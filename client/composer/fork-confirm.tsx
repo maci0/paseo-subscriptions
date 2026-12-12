@@ -89,7 +89,7 @@ export function forkPopover(
 /**
  * Confirmation for continuing a stopped Claude chat in a new agent on this host's OpenCode, offered
  * on every Claude agent's account button regardless of automatic forking. Model and thinking option
- * come from Paseo Subscriptions's settings; refusals (say, a saved model gone from the host's
+ * come from the plugin's settings; refusals (say, a saved model gone from the host's
  * catalog) show here.
  */
 export function openCodeForkPopover(store: ZeroSubStore, agentId: string): ComponentType<PluginButtonContentProps> {

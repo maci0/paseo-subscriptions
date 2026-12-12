@@ -20,9 +20,8 @@ const NEAR_RESET_MS = 24 * 60 * 60_000;
 /** The most a near-reset account may have used of any window, so it still has room to spare. */
 const NEAR_RESET_MAX_USED_PERCENT = 80;
 /**
- * An account that has used this much of its 5-hour window is about to run out of it: when spreading
- * new agents, any account under this ranks ahead of every account past it, unless a window that caps
- * it is full (see `mostAvailable`).
+ * When spreading new agents, prefer accounts below this 5-hour exhaustion threshold unless a binding
+ * window is full (see `mostAvailable`).
  */
 const FIVE_HOUR_GATE_PERCENT = PACE_GATE_PERCENT;
 
@@ -30,7 +29,7 @@ const FIVE_HOUR_MS = FIVE_HOUR_MINUTES * 60_000;
 const WEEK_MS = WEEK_MINUTES * 60_000;
 /** Tunable: how far ahead the 5-hour use is projected. Rests on a low-confidence window size. */
 const PACE_HORIZON_MS = 3_600_000;
-/** Tunable: a young window's burn rate is measured over at least this long, so a first burst doesn't extrapolate wildly. */
+/** Tunable minimum burn-rate interval to avoid overprojecting initial bursts. */
 const MIN_FIVE_HOUR_ELAPSED_MS = 1_800_000;
 /** Tunable: the least share of the week that counts as elapsed, so a fresh week doesn't inflate the pace. */
 const MIN_WEEK_SHARE = 1 / 7;
@@ -42,8 +41,8 @@ const PENDING_WEEKLY_PERCENT = 2;
 /** How long a placement counts as pending, until a usage reading can show it. */
 export const PENDING_MS = 600_000;
 /**
- * The least weekly % an account must have left for its unused week to steer a new Claude agent, as
- * the near weekly reset rule asks of ChatGPT accounts.
+ * Minimum weekly percentage remaining for unused quota to steer new Claude agents, as in ChatGPT's
+ * near-reset rule.
  */
 const WEEKLY_ROOM_MIN_LEFT_PERCENT = 100 - NEAR_RESET_MAX_USED_PERCENT;
 
@@ -58,9 +57,8 @@ function tokens(text: string): string[] {
 }
 
 /**
- * Whether a model limit's scope ("fable") covers a model id ("claude-fable-5-2"): every word of the
- * scope is a word of the model. An unknown or default model is covered by nothing, so it's never
- * kept off an account for a limit of one model.
+ * Every scope word ("fable") must appear as a word in the model ID ("claude-fable-5-2"). Model
+ * limits never exclude unknown or default models.
  */
 export function scopeCoversModel(scope: string, model: string | null | undefined): boolean {
   const have = modelWords(model);
@@ -115,9 +113,8 @@ export function isLimitedFor(account: StoredAccount, now: number, model?: string
 }
 
 /**
- * The agent is pinned to `account` with `allowLimited` (see `Binding`), and the account may keep it
- * past a provider limit: it's signed in, enabled and under every quota maximum set for it. A quota
- * maximum is the user's own ceiling, so `allowLimited` never lifts it.
+ * A pin to `account` with `allowLimited` (see `Binding`) survives provider limits only while signed
+ * in, enabled and below every user quota maximum. `allowLimited` never overrides user ceilings.
  */
 export function keepsPastLimit(account: StoredAccount, binding: Binding | undefined, now: number, usage?: Usage | null): boolean {
   return binding?.allowLimited === true && binding.accountId === account.id && account.signedIn && !account.disabled &&
@@ -129,34 +126,33 @@ export function isUsable(account: StoredAccount, now: number, model?: string | n
 }
 
 /**
- * Routing may put agents on this account by itself: it's usable and not billed per use. No Pi
- * account is ever picked that way: an added one is an API key, and Pi's own login may be one too,
- * so moving work onto either would move it onto a bill nobody chose.
+ * Automatic routing requires a usable account without per-use billing. Exclude all Pi accounts to
+ * avoid unapproved charges. Added accounts use API keys and the CLI login may too.
  */
 export function canStandIn(account: StoredAccount, now: number, model?: string | null, usage?: Usage | null): boolean {
   return account.family !== "pi" && account.auth !== "api" && isUsable(account, now, model, usage);
 }
 
 /**
- * A paid API account that stands in for a subscription (an Azure OpenAI account under ChatGPT, an AWS
- * Bedrock account under Claude), marked so when added. Billed per use, so routing puts agents on it
- * by itself only with `paidApiFallback` on, and only once no subscription account of the family can
- * stand in (see `mostAvailable`). It can always be picked by hand or made the default.
+ * Azure OpenAI (ChatGPT) and AWS Bedrock (Claude) are marked as paid substitutes at creation.
+ * Per-use billing requires `paidApiFallback` for automatic routing and no available family
+ * subscription (see `mostAvailable`). Manual and default selection remain available.
  */
 export function isLastResort(account: StoredAccount): boolean {
   return isAzureAccount(account) || isBedrockAccount(account);
 }
 
 /**
- * An account `paidApiFallback` lets routing move work onto by itself once no subscription account of
- * the family can stand in: a marked stand-in (`isLastResort`) whatever `paidApi` (the preference)
- * says, as on main; and, only with it on, a Claude account on an API key or token to Anthropic's API
- * (`keyOnAnthropicApi`) or a ChatGPT account on an OpenAI API key (`keyOnOpenAiApi`). It's billed per
- * use, left once a subscription account has room, and can always be picked by hand or made the
- * default. With the preference off, a Claude key is an ordinary user-chosen account; a key on
- * another endpoint (gateway, third-party service) always is: whole conversations don't go there
- * unasked. A Pi account never stands in (see `canStandIn`). Only marked ones have their own settings
- * form, error and token counts (see `isLastResort`).
+ * When no family subscription can substitute, `paidApiFallback` allows automatic routing to paid
+ * accounts. Marked substitutes (`isLastResort`) qualify regardless of the `paidApi` preference, as
+ * on main. Only when enabled do direct Claude keys or tokens (`keyOnAnthropicApi`) and ChatGPT keys
+ * (`keyOnOpenAiApi`) also qualify.
+ *
+ * These accounts bill per use, yield when a subscription has room and always allow manual or default
+ * selection. With fallback off, Claude keys require user choice. Other endpoints (gateways, third
+ * parties) always require it to avoid sending conversations unasked. Pi never substitutes (see
+ * `canStandIn`). Only marked accounts have dedicated settings forms, error and token counts (see
+ * `isLastResort`).
  */
 export function isPaidStandIn(account: StoredAccount, paidApi: boolean): boolean {
   if (isLastResort(account)) return true;
@@ -165,18 +161,17 @@ export function isPaidStandIn(account: StoredAccount, paidApi: boolean): boolean
 }
 
 /**
- * Whether a ChatGPT API-key account's key goes to OpenAI's own API, as its identity records it
- * (`api|openai|<hash>`, written when it's added). An account without one counts as elsewhere.
+ * ChatGPT keys target OpenAI only if their identity at creation records `api|openai|<hash>`. Missing
+ * identity counts as elsewhere.
  */
 function keyOnOpenAiApi(account: StoredAccount): boolean {
   return account.identity?.startsWith(`${OPENAI_API_IDENTITY}|`) === true;
 }
 
 /**
- * Whether a Claude API-key account's key goes to Anthropic's API, as its identity records it:
- * `api|<where>|<hash>`, where is `anthropic` (or Anthropic's URL, as earlier versions saved it) or
- * the base URL. A kept key can't move to another base URL without being typed again, which saves a
- * new identity, so this holds. An account without an identity counts as elsewhere.
+ * Claude key identities use `api|<where>|<hash>`. Direct Anthropic keys use `anthropic` or, in older
+ * versions, Anthropic's URL. Others use the base URL. Changing destinations requires reentering the
+ * key and saves a new identity. Missing identity counts as elsewhere.
  */
 function keyOnAnthropicApi(account: StoredAccount): boolean {
   const [kind, where] = account.identity?.split("|") ?? [];
@@ -184,10 +179,8 @@ function keyOnAnthropicApi(account: StoredAccount): boolean {
 }
 
 /**
- * Lower is better. Unknown usage ranks in the middle so a known-quiet account wins over a mystery.
- * A full window of one model only, such as "Weekly · Opus", leaves the account its room for the rest.
- * A window whose reset has passed since the reading starts again empty, so an account that just
- * reset ranks by what it has left, not by the full window its last reading showed.
+ * Lower wins. Unknown usage ranks midrange, behind known low usage. A full model window ("Weekly ·
+ * Opus") leaves other models unaffected. Treat windows reset since the reading as empty.
  */
 export function headroomScore(usage: Usage | null | undefined, now = Date.now()): number {
   if (!usage) return UNKNOWN_SCORE;
@@ -207,8 +200,8 @@ export function fiveHourWindow(usage: Usage): UsageWindow | undefined {
 }
 
 /**
- * Whether the account has used `FIVE_HOUR_GATE_PERCENT` of its 5-hour window, and that window hasn't
- * reset yet. Unknown counts as under the gate.
+ * Has 5-hour usage reached `FIVE_HOUR_GATE_PERCENT` without resetting? Unknown counts as below
+ * threshold.
  */
 export function fiveHourGated(usage: Usage | null | undefined, now: number): boolean {
   const short = usage ? fiveHourWindow(usage) : undefined;
@@ -297,14 +290,12 @@ export function paceScore(usage: Usage | null | undefined, pending: number, now:
 }
 
 /**
- * How fast an account would have to use its week to use all of it: the weekly % left (less agents
- * just placed) per hour until its weekly reset. Higher means more of its week risks resetting unused.
- * Only the account-wide weekly window counts, never one model's. Hours are floored at one 5-hour
- * window, since no account can use its week faster, so a reset minutes away doesn't explode the
- * score. An account with less than
- * `WEEKLY_ROOM_MIN_LEFT_PERCENT` left scores 0. Any reading whose weekly reset is still ahead
- * counts, Claude Code's cached copy too, which is often all an idle account has; `null` when there
- * is none, or its reset has passed.
+ * Account-wide weekly percentage remaining after recent placements per hour to reset. Higher scores
+ * indicate more quota at risk. Exclude model windows. Use at least five hours, the fastest possible
+ * weekly depletion, to avoid inflating imminent resets.
+ *
+ * Score 0 below `WEEKLY_ROOM_MIN_LEFT_PERCENT` remaining. Accept any future weekly reset, including
+ * Claude Code's cache (often the only idle reading). Return `null` for missing or past resets.
  */
 export function weeklyRoomScore(usage: Usage | null | undefined, pending: number, now: number): number | null {
   const week = usage ? weeklyWindow(usage) : undefined;
@@ -344,24 +335,21 @@ export function paceView(usage: Usage | null | undefined, pending: number, now: 
 }
 
 /**
- * The usable account with the most room: one under the 5-hour gate before one past it (by peak alone,
- * an account at 81% of its 5 hours beats one at 88% of its week, and runs out minutes later), then
- * the lowest peak, preferring the default, then the CLI login, on ties. An account with a full window
- * that caps it ranks last, gate or not, though it's usable: its limit lifted at the 5-hour reset with
- * its week still full, say, or ChatGPT credits keep it going. With `pacing`, an account that has used
- * `WEEK_NEARLY_USED_PERCENT` of its week ranks behind the rest, like one past the 5-hour gate.
+ * Prefer usable accounts below the 5-hour gate, then lowest peak, breaking ties by default then CLI
+ * login. Peak alone favors 81% 5-hour usage over 88% weekly despite imminent exhaustion. Full
+ * account-limiting windows always rank last, even if a 5-hour reset lifted the limit with a full
+ * week or ChatGPT credits allow use. With `pacing`, weekly usage reaching `WEEK_NEARLY_USED_PERCENT`
+ * ranks with accounts past the gate.
  *
- * The user's order (`StoredAccount.priority`) comes before the gate and the room left: of the accounts
- * without a full window, the lowest number wins, and unnumbered ones follow. With no numbers set the
- * order is the one above.
+ * Among accounts without full windows, `StoredAccount.priority` precedes gate and room. Lowest
+ * number wins, unnumbered last. Without numbers use normal ranking.
  *
- * With `paidFallback` (the `paidApiFallback` preference), a usable paid API account (`isPaidStandIn`)
- * is chosen once no subscription account can stand in; without it, never.
+ * Only with `paidFallback` (preference `paidApiFallback`) choose a usable paid API account
+ * (`isPaidStandIn`) when no subscription can substitute.
  *
- * With `weeklyRoom` (a new Claude agent, see `chooseAccount`), the accounts outside the 5-hour gate
- * rank by `weeklyRoomScore` first, highest first, and the usual ranking breaks ties. Only when every
- * candidate has a weekly reading: an account without one could be the one most at risk, so a guess
- * isn't made, and the usual ranking decides alone.
+ * With `weeklyRoom` for new Claude agents (see `chooseAccount`), rank accounts outside the gate by
+ * descending `weeklyRoomScore`, breaking ties normally. If any candidate lacks a weekly reading, use
+ * normal ranking alone because that account may have the most at risk.
  */
 /** `StoredAccount.priority` of an account without one: after every numbered account. */
 const UNRANKED = 10;
@@ -474,11 +462,10 @@ function availablePicks(
 }
 
 /**
- * A subscription account at a usage-window limit (5-hour or weekly) whose latest reading shows a
- * banked reset it can spend right now. With `autoRedeem` on, a new agent opens on it, not on
- * a paid stand-in: its first turn hits the limit and spends the reset, as it would with paid fallback
- * off. Signed-out, disabled and budget-limited accounts never count, nor does any API account.
- * Preferred: the user's order (`priority`), the default, then the CLI login, then the most resets left.
+ * With `autoRedeem`, prefer a subscription at a 5-hour or weekly limit whose latest reading shows a
+ * usable banked reset over paid fallback. The new agent's first turn hits the limit and spends the
+ * reset as with paid fallback off. Exclude signed-out, disabled, budget-limited and API accounts.
+ * Prefer user order (`priority`), default, CLI login, then most resets remaining.
  */
 export function withBankedReset(
   state: StoredState,
@@ -545,15 +532,14 @@ export interface RouteInput extends Routing {
   autoSwitch: boolean;
   balanceNewAgents: boolean;
   /**
-   * Whether an existing conversation can open on a different account. When it can't (Codex), a
-   * thread stays on the account it started on, and only brand-new agents are balanced or rerouted.
+   * Can existing conversations change accounts? Otherwise (Codex), threads stay on their starting
+   * account and only new agents can rebalance or reroute.
    */
   portable: boolean;
   usageOf(accountId: string): Usage | null | undefined;
   /**
-   * The account the agent's session runs on now. When its routed account is skipped and this one
-   * can stand in, the agent stays here rather than following whichever account ranks first, which
-   * would move it each time two accounts swap places.
+   * Current session account. If routing skips the assigned account, keep this substitute while
+   * eligible to avoid moves whenever rankings change.
    */
   current?: string;
   /** A paid API account may stand in once every subscription account is out (`paidApiFallback`). */
@@ -561,32 +547,29 @@ export interface RouteInput extends Routing {
   /** Claude Auto mode cannot fall back to Bedrock. Explicit account choices still apply. */
   excludeBedrock?: boolean;
   /**
-   * The `paidApiFallback` preference itself, which decides whether a Claude API key is a paid
-   * stand-in at all (see `isPaidStandIn`); `paidFallback` when left out. Failover may try without
-   * paid fallback first, so subscriptions and banked resets take precedence.
+   * The `paidApiFallback` preference determines Claude key eligibility (see `isPaidStandIn`).
+   * Defaults to `paidFallback`. Failover may first exclude paid accounts to prioritize subscriptions
+   * and banked resets.
    */
   paidApi?: boolean;
   /**
-   * Banked resets are spent when every account is out (`autoRedeem`). With it, a new agent opens on a
-   * limited subscription with a usable reset before a paid stand-in (see `withBankedReset`).
+   * Spend banked resets at provider exhaustion (`autoRedeem`). Prefer limited subscriptions with
+   * usable resets over paid substitutes for new agents (see `withBankedReset`).
    */
   autoRedeem?: boolean;
   /**
-   * The account named for this agent when it was created (`ACCOUNT_METADATA_KEY` in its metadata):
-   * chosen in its composer before it existed. Only a new agent without an account takes it.
+   * Pre-creation composer choice in creation metadata (`ACCOUNT_METADATA_KEY`). Only new agents
+   * without an account use it.
    */
   requested?: string;
   /**
-   * Whether this session may take the one-time "next new agent" pick: one the user's own agents
-   * open, not Paseo's helpers (see `takesNextPick` in service.ts). Only a new agent takes it.
+   * Only new user agents can consume the one-time "next new agent" pick. Exclude Paseo helpers (see
+   * `takesNextPick` in service.ts).
    */
   allowNextPick?: boolean;
   /** Agents recently placed on an account; only read while `balanceNewAgents` is on. */
   pendingOf?(accountId: string): number;
-  /**
-   * The model the agent runs, when known. A limit of that model's own window keeps the agent off the
-   * account; without it only limits of the whole account count.
-   */
+  /** Known agent model, subject to its own window limits. Without it only account-wide limits apply. */
   model?: string | null;
 }
 
@@ -596,21 +579,18 @@ export interface RouteDecision {
   bind: Binding | null;
   /** Why the preferred account was skipped, if it was. */
   skipped: { account: StoredAccount; why: "limited" | "signed_out" | "disabled" } | null;
-  /**
-   * The "next new agent" pick routing looked at, to be cleared: it's spent whether the agent starts
-   * on its account or that account couldn't take it.
-   */
+  /** Clear the inspected "next new agent" pick even if its account couldn't take the agent. */
   nextPick?: NextAgentPick;
 }
 
 /**
- * Which account a session opens on: the agent's own binding, else (for a new agent) the account
- * named for it or the one-time pick, else (for balanced new agents) the roomiest account, else the
- * default (the CLI login for an existing Codex thread Paseo Subscriptions never routed). With
- * automatic switching on, an exhausted or signed-out choice is swapped for the roomiest usable
- * account: always for new agents, for existing ones only when their conversation can move. A
- * disabled choice is always swapped, and the agent keeps its binding so it returns once the account
- * is re-enabled. An agent already on a usable stand-in keeps it (see `RouteInput.current`).
+ * Prefer the binding, then for new agents the creation choice or one-time pick, then the roomiest
+ * account for balanced new agents, then the default (CLI login for previously unrouted Codex
+ * threads).
+ *
+ * With automatic switching, replace exhausted or signed-out choices with the roomiest usable account
+ * for new agents and movable conversations. Always replace disabled choices, preserving bindings for
+ * return on reactivation. Keep usable current substitutes (see `RouteInput.current`).
  */
 export function chooseAccount(state: StoredState, input: RouteInput, fallbacks?: Map<string, StoredAccount | null>): RouteDecision | null {
   const fresh = input.reason === "create";

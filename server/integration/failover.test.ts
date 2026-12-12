@@ -26,7 +26,7 @@ const AGENT = "agent-1";
 
 let root: string;
 let previousHome: string | undefined;
-/** The services the current test made, stopped once it ends. */
+/** Services created by this test, stopped at teardown. */
 const services: Service[] = [];
 let previousLaunchers: string | undefined;
 
@@ -46,7 +46,7 @@ afterEach(async () => {
   else process.env.PASEO_HOME = previousHome;
   if (previousLaunchers === undefined) delete process.env.ZEROSUB_LAUNCHER_DIR;
   else process.env.ZEROSUB_LAUNCHER_DIR = previousLaunchers;
-  // Retried: a write the test set off in the background can still be landing in it.
+  // Retry because a background test write may still be pending.
   await rm(root, { recursive: true, force: true, maxRetries: 5 });
 });
 
@@ -483,7 +483,7 @@ describe("one subscription, one limit", () => {
     // A turn on the CLI login ran into the limit before the reset on the twin, and ends just after it.
     await limitTurn();
     expect((await store.read()).accounts.map((a) => a.limitedUntil)).toEqual([null, null]);
-    expect(sent).toHaveLength(1); // It carries on where it is.
+    expect(sent).toHaveLength(1); // It continues where it is.
   });
 });
 
@@ -1065,7 +1065,7 @@ describe("a failover reload that doesn't land", () => {
     expect(waits.map((wait, index) => wait >= 20 * 2 ** index - 1)).toEqual([true, true, true]);
     const state = await store.read();
     expect(state.sessions[AGENT]).toEqual({ accountId: MAIN, family: "claude", openedAt });
-    expect(state.bindings[AGENT]?.accountId).toBe(HELLO); // where it goes when its session reopens
+    expect(state.bindings[AGENT]?.accountId).toBe(HELLO); // destination on session reopen
     expect(sent).toEqual([]);
     expect(notes).toEqual([expect.objectContaining({ from: "marketing", to: "hello", outcome: "pending", continued: false })]);
     expect(notes[0]?.detail).toBe("Reloading it didn't work: Timed out closing previous session during refresh.");
@@ -1530,7 +1530,7 @@ describe("forking to the other provider", () => {
     it.each(["auto", "user"] as const)("isn't pinned there (fork asked for by %s), and moves back once a Claude subscription has room", async (by) => {
       vi.spyOn(console, "log").mockImplementation(() => undefined);
       const t = await forkOntoBedrock(by);
-      // Paseo Subscriptions's own choice, not the user's: it only holds while no subscription can take the agent.
+      // the plugin's choice, not the user's: it only holds while no subscription can take the agent.
       expect((await t.store.read()).bindings[t.forkId]).toMatchObject({ accountId: BEDROCK, source: "auto" });
       expect(t.notes.at(-1)?.detail).toMatch(/It moves back to a Claude account once one has room/);
       expect((await t.service.view(t.paseo)).agents.find((route) => route.agentId === t.forkId)).toMatchObject({ accountId: BEDROCK, pendingAccountId: null });
@@ -1545,7 +1545,7 @@ describe("forking to the other provider", () => {
       async (by) => {
         vi.spyOn(console, "log").mockImplementation(() => undefined);
         const t = await forkOntoBedrock(by, "key");
-        // Marked as Paseo Subscriptions's own doing: with the setting off the key is no stand-in, so the mark is what's left.
+        // Marked as the plugin's doing: with the setting off the key is no stand-in, so the mark is what's left.
         expect((await t.store.read()).bindings[t.forkId]).toMatchObject({ accountId: KEY, source: "auto", standIn: true });
         t.service.setPreferences(preferences.schema.parse({ forkOtherProvider: true }));
         const summary = await alignWithRoom(t);
@@ -1693,7 +1693,7 @@ describe("forking to the other provider", () => {
       expect(sends[0]?.text).toMatch(/earlier Claude Code session that stopped because every Claude account reached its usage limit/);
       expect(sends[0]?.messageId).toMatch(/^zerosub-handoff-/);
       expect(sends[0]?.text).toContain(`zerosub transfer ${sends[0]?.messageId}`);
-      // OpenCode is a harness, not an account provider: no binding, so no account store entry.
+      // OpenCode is a harness. No account provider, binding or account store entry.
       expect((await store.read()).bindings[fork?.agentId ?? ""]).toBeUndefined();
       expect(notes.at(-1)).toMatchObject({
         outcome: "continued",
@@ -3146,7 +3146,7 @@ describe("forking to the other provider", () => {
       });
       expect(created[0]?.title).toBe("Fix the build (continued on OpenCode)");
       expect(sends[0]?.text).toMatch(/stopped because the work was moved to OpenCode/);
-      // OpenCode is a harness, not an account provider: no binding, so no account store entry.
+      // OpenCode is a harness. No account provider, binding or account store entry.
       expect((await store.read()).bindings[done.agentId]).toBeUndefined();
       expect(notes.at(-1)).toMatchObject({
         reason: "manual",
@@ -5092,7 +5092,7 @@ describe("a move asked for during a turn", () => {
     expect(after.bindings[AGENT]).toMatchObject({ accountId: WORK, source: "user", allowLimited: true });
     expect(reopened).toEqual([AGENT]);
     expect(notes).toEqual([expect.objectContaining({ from: "marketing", to: "work", reason: "limit", outcome: "switched" })]);
-    // The interrupted turn carries on there, and stays there.
+    // The interrupted turn continues there, and stays there.
     expect(sent).toHaveLength(1);
     expect((await service.alignSessions(paseo as never)).reopened).toEqual([]);
     expect((await store.read()).sessions[AGENT]?.accountId).toBe(WORK);
@@ -5886,7 +5886,7 @@ describe("AWS Bedrock as the last resort", () => {
     expect(notes.at(-1)?.detail).toMatch(/AWS Bedrock, a paid API billed per token/);
 
     await service.clearLimit(MAIN);
-    // Past the minute after its turn that alignment leaves an agent alone for.
+    // Past alignment's one-minute grace period after a turn.
     vi.useFakeTimers({ toFake: ["Date"], now: Date.now() + 2 * 60_000 });
     try {
       await service.alignSessions(paseo as never);
@@ -6470,7 +6470,7 @@ describe("a Claude API key as the last resort", () => {
     expect(notes.at(-1)?.detail).toMatch(/: an API key, billed per use\. It moves back to a Claude account once one has room\./);
 
     await service.clearLimit(MAIN);
-    // Past the minute after its turn that alignment leaves an agent alone for.
+    // Past alignment's one-minute grace period after a turn.
     vi.useFakeTimers({ toFake: ["Date"], now: Date.now() + 2 * 60_000 });
     try {
       await service.alignSessions(paseo as never);
@@ -6551,7 +6551,7 @@ describe("a Claude API key as the last resort", () => {
 
   it("still moves an agent kept on the key when the default changed after the setting was turned off, once the new default has room", async () => {
     // As above, with the setting turned off before the default moves: the binding that keeps the agent
-    // on the key is still Paseo Subscriptions's, because paid fallback opened its session there.
+    // on the key is still the plugin's, because paid fallback opened its session there.
     const work = { ...account("claude-work", "work", "managed"), limitedUntil: inFuture(), limitKind: "window" as const, limitedAt: new Date().toISOString() };
     const { service, store, limitTurn, paseo } = await setUp({ ...onlyMain, accounts: [account(MAIN, "main", "main"), work, keyed] as never }, window);
     const keep = { autoSwitch: true, moveAgentsOnDefaultChange: false };
@@ -6683,7 +6683,7 @@ describe("the state contract", () => {
 // A plugin that stops a session at its own threshold (95% of the week, say) sees the limit coming
 // before Paseo Subscriptions does, which sees the account as not out yet, so nothing moves the
 // session and it stays stopped while another account has room. `moveBeforeLimit` lets that plugin move this one agent,
-// between turns, with Paseo Subscriptions's own guards.
+// between turns, with the plugin's guards.
 describe("a move asked for before the limit", () => {
   const nearly = (extra: Partial<StoredState> = {}) => ({
     accounts: [account(MAIN, "main", "main"), account(HELLO, "seat", "managed")] as never,

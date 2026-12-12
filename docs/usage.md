@@ -42,11 +42,11 @@ For Claude or Codex API accounts, **Budget and billing cycle** accepts a monthly
 
 Banked totals include Fable-only resets, shown in parentheses. Use those in Claude Settings → Usage.
 
-Some plans come with banked limit resets: ChatGPT's reset credits, and Claude Code's limit resets. When an account has any, its card shows how many are banked and when they expire, with a **Use reset** button. When an agent is stopped by a limit, its account button offers the reset too, and the agent carries on afterwards.
+Some plans include ChatGPT reset credits or Claude Code limit resets. Cards with banked resets show the count, expiry and **Use reset**. Agents stopped at a limit also offer resets via the account button and resume afterward.
 
-- A reset can't be undone, so Paseo Subscriptions always asks first and says what it refills. Asking again while one is still being used, or within five minutes of one, doesn't spend another.
+- Resets are irreversible. Paseo Subscriptions always requests confirmation and explains what refills. Repeat requests during a reset or within five minutes of one spend no additional reset.
 - **ChatGPT** uses Codex's own reset-credit API, the same one as `/usage` → reset in the Codex CLI. It never spends a credit while nothing is used up.
-- **Claude** uses Claude Code's limit-reset endpoint. Anthropic decides which accounts get resets; so far it reports the tested accounts as not eligible, so the button may not appear for Claude. It shows up by itself once an account has a reset.
+- **Claude** uses Claude Code's limit-reset endpoint. Anthropic determines eligibility and has reported all tested accounts ineligible so far. The button appears automatically once a reset is available.
 - **Use banked resets** (off by default) spends one automatically, but only when every account of that provider is at its limit and the provider confirms the limit at that moment.
 
 ## Codex Fast mode

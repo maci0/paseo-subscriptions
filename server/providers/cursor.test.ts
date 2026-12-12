@@ -77,7 +77,7 @@ describe("recognising Cursor providers", () => {
     expect(families.grokish).toBe("grok");
     expect(families.blank).toBe("cursor");
     expect(acpCommand("cursor", { ...CATALOG, extends: undefined })).toBeNull();
-    // One table for both: Grok's command isn't Cursor's, nor the other way round.
+    // One table for both: Grok's command isn't Cursor's, nor vice versa.
     expect(acpCommand("cursor", { extends: "acp", command: ["grok", "agent", "stdio"] })).toBeNull();
     expect(acpCommand("grok", CATALOG)).toBeNull();
     expect(acpCommand("claude", { extends: "acp", command: ["claude", "acp"] })).toBeNull();

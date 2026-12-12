@@ -104,7 +104,7 @@ describe("moving a home's Keychain entry", () => {
     expect([...keychain.keys()]).toEqual([keychainService(FROM)]);
   });
 
-  /** A sign-in of exactly `bytes` bytes, as Claude Code writes one: its own, then MCP servers' records. */
+  /** Exactly `bytes` bytes in Claude Code order, its sign-in then MCP records. */
   const signIn = (bytes: number) => {
     const [head, tail] = ['{"claudeAiOauth":{"accessToken":"sk-ant-oat-…"},"mcpOAuth":{"plugin:x":{"discoveryState":"', '"}}}'];
     return `${head}${"x".repeat(bytes - Buffer.byteLength(head + tail))}${tail}`;

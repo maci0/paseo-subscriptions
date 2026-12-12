@@ -33,9 +33,9 @@ Stable `agents[]` fields
 | Field | Meaning |
 | --- | --- |
 | `agentId` | Paseo agent ID. |
-| `accountId` | ID of the account the agent is routed to. During a pending move this is already the destination. |
+| `accountId` | Routed account ID, already the destination during a pending move. |
 | `pinned` | True for an account choice recorded for this agent, including a user pick or an automatic switch. |
-| `pendingAccountId` | ID of the account the live session still runs on while an in-place move is pending. It is `null` otherwise, including during Codex hand-offs to another agent. |
+| `pendingAccountId` | Live session's current account ID during a pending in-place move, `null` otherwise, including during Codex hand-offs to another agent. |
 | `movable` | True if the provider supports moving a conversation in place or the agent has no history yet. |
 
 Pass `metadata: {"subscriptions.account": id}` at agent creation. The plugin uses this starting account if it can take the agent.
@@ -92,8 +92,8 @@ Use `subscriptions.agents.move_before_limit` on the `paseo-subscriptions` plugin
 | --- | --- |
 | `moved` | The agent's live session runs on the account now. |
 | `already` | It ran there already. Nothing changed. |
-| `waiting` | A turn (`waitingFor: "turn"`) or background work (`"background"`, listed in `backgroundWork`) is running. Nothing changed and nothing is queued. Ask again once it ends, or with `stopBackgroundWork: true` for background work. |
-| `pending` | The reload outlasted the answer (about 20 seconds) and goes on. Read the result from `subscriptions.state` or the timeline row. |
+| `waiting` | A turn (`waitingFor: "turn"`) or background work (`"background"`, listed in `backgroundWork`) is running. Nothing changed or queued. Ask again once it ends, or with `stopBackgroundWork: true` for background work. |
+| `pending` | Reload continues past the response (about 20 seconds). Read the result from `subscriptions.state` or the timeline row. |
 | `refused` | Not moved. `reason` says why. |
 
 `reason` is set for `waiting` and `refused`, and is `null` otherwise. `retryable: true` means asking again as is can work later. Treat an unknown `reason` as a refusal that isn't worth retrying. Keep `detail` for display.
@@ -104,13 +104,13 @@ Use `subscriptions.agents.move_before_limit` on the `paseo-subscriptions` plugin
 | `background_work` | yes | Background work is running. |
 | `switch_guard` | yes | It changed accounts 4 times in 10 minutes. |
 | `in_progress` | yes | Another move of this agent is under way. |
-| `reload_failed` | yes | The reload failed. The agent stays where it was, and its binding is put back. |
+| `reload_failed` | yes | Reload failed. The agent stays put and its binding is restored. |
 | `auto_switch_off` | no | Automatic switching is off in Paseo Subscriptions. |
 | `not_open` | no | The agent is closed, archived or gone. |
 | `unsupported_provider` | no | This RPC supports only Claude and Pi. It excludes Codex, Grok, Cursor and Antigravity even when `subscriptions.state` reports a new agent as `movable`. For Antigravity, use the Account menu. |
 | `ineligible_target` | no | The account is missing, of another provider, an API key or paid stand-in (with or without paid API fallback), signed out, disabled, at its limit or at a quota maximum. Also returned when the account reached its limit while the agent reloaded, so routing kept the agent where it was. |
 | `user_pinned` | no | The agent is pinned by the user, by `subscriptions.agents.account`, or by `metadata["subscriptions.account"]` at creation (that request pins a portable agent too). Release it with `subscriptions.agents.account` and `accountId: null` first. |
-| `landed_elsewhere` | no | The reload worked, but routing opened the agent on another account, which `accountId` names. |
+| `landed_elsewhere` | no | Reload succeeded, but routing opened the agent on a different account identified by `accountId`. |
 
 The reply's `accountId` names the live session account at response time (`null` if none). To check later, read `subscriptions.state`: `accountId` names the routed account and `pendingAccountId` names the still-live account during a move (`null` once landed).
 

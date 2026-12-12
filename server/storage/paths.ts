@@ -135,7 +135,7 @@ function holdsCliHome(home: string): boolean {
 /**
  * `holdsCliHome`, also through links: `home`, or what it links to, is a CLI's own home or holds what a
  * Cursor home mirrors, compared by real path (by the path itself where it doesn't exist). For signing
- * out a folder that isn't Paseo Subscriptions's own, which may be a link to the CLI's.
+ * out a folder that isn't the plugin's, which may be a link to the CLI's.
  */
 export async function reachesCliHome(home: string): Promise<boolean> {
   const real = (path: string) => realpath(path).catch(() => resolve(path));
@@ -151,7 +151,7 @@ export async function reachesCliHome(home: string): Promise<boolean> {
 }
 
 /**
- * Whether Paseo Subscriptions may delete `home`: a folder of its own directly in `homesDir()`, not a link to one
+ * Whether Paseo Subscriptions may delete `home`: its own folder directly in `homesDir()`, not a link to one
  * elsewhere and never a CLI's own home. Every other home (where added Pi accounts are kept, say)
  * belongs to the user: removing its account only unregisters it.
  */

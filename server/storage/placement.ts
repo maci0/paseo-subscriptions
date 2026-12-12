@@ -27,7 +27,7 @@ function typedPath(typed: string, example: string): string {
 /**
  * The folder typed in the app for `family`'s added accounts' homes, as a full path (`~` is the home
  * folder), made if it isn't there yet; null for the default (empty, or the default typed out). Refused,
- * saying why: a path that isn't full; the home folder or `/` itself; anywhere in Paseo Subscriptions's own
+ * saying why: a path that isn't full; the home folder or `/` itself; anywhere in the plugin's
  * folder, where homes it may delete live; in a CLI's own home or an account's; a file; a folder it
  * can't write to.
  */
@@ -57,7 +57,7 @@ export async function chooseHomesDir(input: string, accounts: readonly StoredAcc
 /**
  * The folder typed in the app to add as-is as a Claude account (see `Service.importAccount`), as a
  * full path. Refused, saying why: not a full path or not a folder; the CLI login's own; already
- * added, inside an added account's folder or holding one; in Paseo Subscriptions's own folder other
+ * added, inside an added account's folder or holding one; in the plugin's folder other
  * than directly in `homes/` (where a removed account's folder is kept); or lacking the `.claude.json`
  * Claude Code keeps in a folder it's started with, so a mistyped folder (a project, say) never gets
  * Claude Code's files.
@@ -90,7 +90,7 @@ export async function chooseImportedHome(input: string, accounts: readonly Store
 /**
  * The folder typed in the app to add back as a Pi account (one Paseo Subscriptions set up, kept when its account
  * was removed), as a full path. Refused, saying why: a path that isn't full, or isn't a folder; Pi's
- * own; one already added, inside an added account's folder or holding one; anywhere in Paseo Subscriptions's own
+ * own; one already added, inside an added account's folder or holding one; anywhere in the plugin's
  * folder but directly in `homes/`; and a folder without the `zerosub.json` Paseo Subscriptions keeps an
  * account's key in.
  */

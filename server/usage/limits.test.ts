@@ -94,7 +94,7 @@ describe("detectClaudeLimit", () => {
       "You've used 92% of your 5-hour limit · resets 7pm (America/Sao_Paulo)",
       "You're close to your usage credit limit",
       "API Error: Server is temporarily limiting requests (not your usage limit) · Retrying",
-      // Fast mode's cooldown: Claude Code carries on at standard speed.
+      // Fast mode's cooldown: Claude Code continues at standard speed.
       "You've hit your fast limit · resets in 12m",
       `I added a rate limiter. ${"x".repeat(700)}\nYou've hit your session limit is what users will see.`,
     ];

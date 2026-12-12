@@ -1,11 +1,8 @@
 /**
- * Which running agents' Account controls are on screen, so the account button shows only where the
- * control isn't (see pills.ts). Paseo keeps a control that doesn't fit the toolbar mounted but
- * hidden there, shows it in the composer's sheet, and doesn't tell the plugin; so each control
- * checks itself (see `useControlShown` in composer-item.tsx).
- *
- * One agent's composer can be mounted several times (a kept tab, a split pane, the sheet): each
- * mount reports separately, and the agent counts as shown while any is.
+ * Show the account button only where running agents' Account controls are hidden (see pills.ts).
+ * Paseo silently keeps overflowing toolbar controls mounted but hidden and shows them in the
+ * composer sheet. Each mount checks visibility (see `useControlShown` in composer-item.tsx). Any
+ * visible mount counts, including kept tabs, split panes and the sheet.
  */
 const shown = new Map<string, Set<object>>();
 const listeners = new Set<(agentId: string) => void>();
@@ -37,10 +34,10 @@ export function subscribeControlShown(listener: (agentId: string) => void): () =
 }
 
 /**
- * Watches one mount of `agentId`'s control, reporting whether it's on screen (`setControlShown`) and
- * in one of Paseo's dialogs (`inSheet`): now, every `everyMs` (Paseo moves it silently), and on each
- * `check`. Its view calls `check` from `onLayout` so a tab entering or leaving view is seen at once,
- * not up to `everyMs` later with both button and control showing. `stop` reports it gone.
+ * Report this `agentId` mount's visibility (`setControlShown`) and Paseo dialog placement
+ * (`inSheet`) immediately, every `everyMs` for silent moves and on `check`. Calling `check` from
+ * `onLayout` detects tab visibility changes immediately, avoiding simultaneous button and control
+ * display for up to `everyMs`. `stop` reports removal.
  */
 export function watchControl(
   agentId: string,
@@ -84,10 +81,8 @@ export function forgetControlsShown(): void {
 }
 
 /**
- * Whether a mounted view is on screen. On the web (desktop app included) the element says: Paseo
- * hides a control that doesn't fit with `visibility: hidden` and no opacity. Elsewhere (phone apps)
- * it can't be told and counts as not shown, so the account button stays: a phone's composer never
- * has room for the control.
+ * Web and desktop detect overflow hiding via `visibility: hidden` and zero opacity. Elsewhere (phone
+ * apps) assume hidden to retain the account button. Phone composers never fit the control.
  */
 export function onScreen(node: unknown): boolean {
   const check = (node as { checkVisibility?: (options?: Record<string, boolean>) => boolean } | null)?.checkVisibility;
@@ -100,10 +95,9 @@ export function onScreen(node: unknown): boolean {
 }
 
 /**
- * Whether a mounted view is inside one of Paseo's dialogs: on desktop, the composer's sheet (the
- * panel the model's name opens), where a control that doesn't fit the toolbar goes. The control's
- * own menu would open over a dialog holding keyboard focus, so there it is Paseo's list. Elsewhere
- * (phone apps) it can't be told and counts as not.
+ * Detect Paseo dialogs. On desktop, the model name opens the composer sheet holding overflow
+ * controls. Use Paseo's list there because the dialog retains keyboard focus under custom menus.
+ * Elsewhere (phone apps) assume no dialog when detection is unavailable.
  */
 export function inDialog(node: unknown): boolean {
   const closest = (node as { closest?: (selector: string) => unknown } | null)?.closest;

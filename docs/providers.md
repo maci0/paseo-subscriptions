@@ -15,7 +15,7 @@ Install [Pi](https://github.com/earendil-works/pi) on the daemon host to show th
 - **Base URL** (optional): a gateway that speaks Anthropic's API. Empty uses `https://api.anthropic.com`, even when Pi's own `models.json` sends Anthropic's requests somewhere else.
 - **Proxy** (optional) routes all agent requests, including other providers. Edit it with the card's globe button. The card shows the IP Anthropic sees (e.g. `IP: 203.0.113.7 (US)`) by fetching Anthropic's `cdn-cgi/trace` through the proxy on add, proxy change and every 30 minutes. Check the CLI login only with a proxy and no Anthropic redirect in `models.json`. Skip added accounts with a custom base URL.
 
-Choose a Pi account via the agent's account button or `/account`, or make it the default. Pi moves agents in place by reopening the session file on the other key. Any Pi account, including the CLI login, may bill per use, so Paseo Subscriptions never automatically routes agents onto Pi accounts. "Balance new agents" leaves new Pi agents on the default and agents with refused keys stay until you pick another account. Pi reports no usage, so its accounts have no usage bars, banked resets or automatic switching. They never fork to another provider.
+Select Pi accounts via the account button, `/account` or the default. Pi moves agents in place by reopening the session file on the other key. Any Pi account, including the CLI login, may bill per use, so Paseo Subscriptions never automatically routes agents onto Pi accounts. "Balance new agents" leaves new Pi agents on the default and agents with refused keys stay until you pick another account. Pi reports no usage, so its accounts have no usage bars, banked resets or automatic switching. They never fork to another provider.
 
 The CLI login card's key button updates the Anthropic key in `auth.json` (`anthropic`, replacing any Anthropic `/login` sign-in) and the base URL in `models.json` (`providers.anthropic.baseUrl`). Its globe button sets `httpProxy` in `settings.json`. Terminal `pi` reads these files too.
 
@@ -52,7 +52,7 @@ Grok supports SuperGrok and X Premium+. The section appears when a Paseo provide
 - **Conversations stay on their starting account.** Use the account button, `/account`, next-agent pick or default for new Grok agents. Existing conversations stay put when the default changes and have no hand-off. Start a new agent to use another account.
 - **Weekly usage.** The plugin reads `grok usage --json` in the account home. It accepts weekly reports with status `ok`, usage from 0–100% and a valid reset time. For unknown formats, check `/usage` inside Grok. The card explains timeouts and known CLI errors.
 - **No automatic switching, banked resets or cross-provider forks.** The plugin does not monitor Grok turns for limits or sign-outs.
-- An account that still has Grok conversations on it can't be removed until you archive them.
+- Archive all Grok conversations on an account before you can remove it.
 
 How it works:
 
@@ -72,7 +72,7 @@ Cursor is optional and currently Linux-only. Its section appears when a Paseo pr
 - **Conversations stay on their starting account**, as with [Grok](#grok-accounts).
 - **Usage unavailable.** `cursor-agent` exposes no plan usage command. Paseo Subscriptions never queries Cursor's dashboard with the account login. Check it in Cursor's dashboard.
 - **No automatic switching or cross-provider forks.** The plugin does not monitor Cursor turns for limits or sign-outs.
-- An account that still has Cursor conversations on it can't be removed until you archive them.
+- Archive all Cursor conversations on an account before you can remove it.
 
 How it works:
 

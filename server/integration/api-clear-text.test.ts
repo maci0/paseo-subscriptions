@@ -154,7 +154,7 @@ describe("an API account with a plain http:// base URL", () => {
     await store.update((draft) => void draft.accounts.push({ id: MAIN_ACCOUNT_ID.claude, family: "claude", label: "CLI", kind: "main", home: null, createdAt: "2026-11-15T00:00:00.000Z" } as never));
     await mainSettings({});
     await service.addApiAccount({ label: "Gateway", key: KEY, keyKind: "api_key", baseUrl: GATEWAY });
-    // Set in the file by hand afterwards: saving it again sends the key nowhere it doesn't go already.
+    // Set in the file manually afterwards: saving it again sends the key nowhere it doesn't go already.
     await mainSettings({ HTTPS_PROXY: "http://10.0.0.1:3128" });
     await service.setProxy(MAIN_ACCOUNT_ID.claude, "http://10.0.0.1:3128");
     expect((await readMainProxy()).proxy).toBe("http://10.0.0.1:3128");

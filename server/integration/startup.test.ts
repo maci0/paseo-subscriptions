@@ -45,7 +45,7 @@ function adapter(family: "claude" | "codex"): FamilyAdapter {
   };
 }
 
-/** Every upkeep pass the service starts, so the test can wait for them before it stops the service. */
+/** All service upkeep passes, so tests can await them before shutdown. */
 function trackTicks(service: Service): Array<Promise<void>> {
   const ticks: Array<Promise<void>> = [];
   const target = service as unknown as { tick(): Promise<void> };

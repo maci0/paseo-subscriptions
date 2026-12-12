@@ -54,7 +54,7 @@ afterEach(async () => {
     if (value === undefined) delete process.env[key];
     else process.env[key] = value;
   }
-  // Retried: a write the test set off in the background can still be landing in it.
+  // Retry because a background test write may still be pending.
   await rm(root, { recursive: true, force: true, maxRetries: 5 });
 });
 
@@ -1040,7 +1040,7 @@ describe("an account's own proxy and the no-proxy list", () => {
     expect(env.NO_PROXY).toBe(env.no_proxy);
     expect(accountSettings({}, account, { NO_PROXY: "*" }).env).toMatchObject(NO_PROXY_PINNED);
 
-    // Without a proxy of its own, an account keeps what it inherits.
+    // Without its own proxy, an account keeps what it inherits.
     expect(accountSettings(main, { env: { MY_VAR: "x" } }, inherited).env).toEqual({ ...main.env, MY_VAR: "x" });
   });
 

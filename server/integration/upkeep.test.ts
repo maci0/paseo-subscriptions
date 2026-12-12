@@ -32,7 +32,7 @@ afterEach(async () => {
   else process.env.PASEO_HOME = previousHome;
   if (previousLaunchers === undefined) delete process.env.ZEROSUB_LAUNCHER_DIR;
   else process.env.ZEROSUB_LAUNCHER_DIR = previousLaunchers;
-  // Retried: a write the test set off in the background can still be landing in it.
+  // Retry because a background test write may still be pending.
   await rm(root, { recursive: true, force: true, maxRetries: 5 });
 });
 

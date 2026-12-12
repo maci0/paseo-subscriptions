@@ -5,7 +5,7 @@ import { CODEX_FAST_METADATA_KEY, HANDOFF_ACCOUNT_METADATA_KEY } from "../../sha
 
 type PaseoApi = PluginHookContext["paseo"];
 
-/** Label on a continuation agent naming the agent it carries on from. */
+/** Label on a continuation agent naming the agent it continues from. */
 export const CONTINUED_FROM_LABEL = "subscriptions.continued-from";
 
 /** Existing continuation tabs retain their original parent label. */
@@ -361,7 +361,7 @@ export async function continueInNewAgent(options: {
   why?: string;
   bind(agentId: string): Promise<void>;
   /**
-   * The account `bind` puts the new agent on, for Paseo Subscriptions's own create hook: Paseo 0.16 and later
+   * The account `bind` puts the new agent on, for the plugin's create hook: Paseo 0.16 and later
    * pass it there in the request's metadata, which carries no agent ID to look the binding up by.
    */
   accountId?: string;

@@ -342,7 +342,7 @@ function FamilySection({
             </Text>
             {weekly !== null ? (
               <Text style={[text.small, { fontWeight: "600", color: quotaColor(palette, weekly, theme.colors.foreground) }]}>
-                Weekly{readings > 1 ? " avg" : ""} · {weekly}% used
+                Weekly{readings > 1 ? " average" : ""} · {weekly}% used
               </Text>
             ) : null}
             {resetSummary ? <Text style={text.small}>{resetSummary}</Text> : null}
@@ -423,7 +423,7 @@ function FamilySection({
   );
 }
 
-/** One of the icon buttons in a card's header. */
+/** Card header icon button. */
 interface CardAction {
   icon: string;
   label: string;
@@ -492,7 +492,7 @@ function AccountCard({
   const plan = azure || bedrock ? null : formatPlan(account.plan);
   const subtitle = accountSubtitle(account);
   const signedOut = account.status === "signed_out";
-  // A signed-out account reports only that as its status, but may be disabled too.
+  // Signed-out status can mask a disabled account.
   const disabled = isDisabled(account);
 
   const windows = account.usage?.windows ?? [];
@@ -571,8 +571,8 @@ function AccountCard({
     }
   }
 
-  // Read how this account's Claude Code reaches Anthropic: through its own proxy, if present.
-  // What comes back, a reading or why there's none, shows on the card.
+  // Check Claude Code's route to Anthropic via the account proxy if set.
+  // Show the reading or failure reason on the card.
   async function refreshUsage() {
     setBusy("usage");
     try {
@@ -621,7 +621,7 @@ function AccountCard({
         : signingOut
           ? `Removed ${account.label} from Paseo Subscriptions; it's signed out once no agent runs on it, and its files are kept`
           : `Removed ${account.label} from Paseo Subscriptions; its sign-in and files are kept`;
-      // An older server only says how many agents ran on it, not how moving them went.
+      // Older servers report only agent counts, omitting move outcomes.
       const message = result.moves
         ? describeReopen(removed, result.moves)
         : result.movedAgents > 0

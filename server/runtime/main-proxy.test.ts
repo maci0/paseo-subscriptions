@@ -123,7 +123,7 @@ describe("the CLI login's proxy", () => {
 
   it("is changed in main's settings when they set one, which Claude Code would go by, leaving the rest as it was", async () => {
     await writeMainProxy("http://127.0.0.1:2020");
-    // Main's settings symlinked, readable by others, with a proxy set by hand.
+    // Main's settings symlinked, readable by others, with a proxy set manually.
     const real = join(root, "dotfiles", "claude-settings.json");
     await mkdir(join(root, "dotfiles"));
     const old = "http://127.0.0.1:1133";
@@ -154,7 +154,7 @@ describe("the CLI login's proxy", () => {
     expect(JSON.parse(await readFile(join(backups, copy!), "utf8"))).toEqual(before);
     expect((await stat(join(backups, copy!))).mode & 0o777).toBe(0o600);
 
-    // Paseo Subscriptions's no-proxy list goes with it; the file's own returns.
+    // the plugin's no-proxy list goes with it; the file's own returns.
     await writeMainProxy(null);
     expect(JSON.parse(await readFile(real, "utf8"))).toEqual({ model: "opus", env: { NO_PROXY: "localhost", FOO: "1" } });
     expect(await readMainProxy()).toEqual({ proxy: null, file: null });
@@ -253,7 +253,7 @@ describe("the CLI login's proxy", () => {
       await expect(writeMainProxy("http://127.0.0.1:7890"), entry).rejects.toThrow(block);
       expect(await readMainProxy(), entry).toEqual({ proxy: old, file });
     }
-    // Paseo Subscriptions's own entry, in another case or space-separated, still doesn't count.
+    // The plugin's entry, in another case or space-separated, still doesn't count.
     await mainSettings({ HTTPS_PROXY: old, no_proxy: "localhost, Downloads.Claude.AI", NO_PROXY: "corp.example downloads.claude.ai" });
     expect(await mainProxyBlock()).toBeNull();
   });

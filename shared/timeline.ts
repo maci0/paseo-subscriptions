@@ -36,7 +36,7 @@ export const SwitchRowSchema = z.object({
   resetsAt: z.string().nullable(),
   /** A follow-up was sent so the interrupted turn continues. */
   continued: z.boolean(),
-  /** The conversation could not move in place and carries on in this new agent. */
+  /** The conversation could not move in place and continues in this new agent. */
   continuedIn: z.object({ agentId: z.string(), title: z.string() }).nullable().default(null),
   /** Set when `continuedIn` runs on the other provider (a fork from Claude to ChatGPT, or back). */
   toFamily: FamilySchema.nullable().default(null),
@@ -44,7 +44,7 @@ export const SwitchRowSchema = z.object({
   toProvider: z.string().nullable().default(null),
   /**
    * `switched`: the agent now runs on `to`. `pending`: it moves when its session next starts.
-   * `continued`: the work goes on in `continuedIn`. `stayed`: it remains on `from` (see `detail`).
+   * `continued`: the work continues in `continuedIn`. `stayed`: it remains on `from` (see `detail`).
    * `reset`: a banked reset refilled `from`, and the agent stayed on it.
    */
   outcome: z.enum(["switched", "pending", "continued", "stayed", "reset"]).default("switched"),

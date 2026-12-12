@@ -11,7 +11,7 @@ import { Service } from "../service";
 import { MAIN_ACCOUNT_ID, StateStore, findAccount, type StoredState } from "./state";
 import { absentPi } from "../testing/fakes.test-support";
 
-// Added Claude accounts are signed in inside Paseo Subscriptions's own homes/, then kept in a folder of the
+// Added Claude accounts are signed in inside the plugin's homes/, then kept in a folder of the
 // user's (~/.claude-config unless they pick another), moved there with their Keychain entry once
 // nothing runs on them. Changing the folder moves them all again.
 
@@ -46,7 +46,7 @@ afterEach(async () => {
     if (saved[key] === undefined) delete process.env[key];
     else process.env[key] = saved[key];
   }
-  // Retried: a write the test set off in the background can still be landing in it.
+  // Retry because a background test write may still be pending.
   await rm(root, { recursive: true, force: true, maxRetries: 5 });
 });
 
@@ -714,7 +714,7 @@ describe("adding a folder that's already signed in", () => {
       auth: "subscription",
       signedIn: true,
     });
-    // Neither in homes/ nor in a folder picked before, so it stays where it is, as it is.
+    // Neither in homes/ nor in a folder picked before, so it stays put, as it is.
     await service.placeHomes();
     expect(await homeOf(store, id)).toBe(folder);
     expect(await readFile(join(folder, "settings.json"), "utf8")).toBe('{"model":"opus"}');

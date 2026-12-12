@@ -4,8 +4,8 @@ import { describe, expect, it, vi } from "vitest";
 import { addApiAccount } from "../../shared/rpc";
 import { ApiAccountForm } from "./api-account";
 
-// As in screens.test.ts: no React Native renderer, so a step is called as the function it is, hooks
-// kept per mounted step, its return searched for the views it hands Paseo.
+// As in screens.test.ts, call steps directly without a React Native renderer.
+// Keep hooks per mounted step and find Paseo views in the result.
 const hooks = vi.hoisted(() => {
   let cells: unknown[] = [];
   let index = 0;

@@ -139,7 +139,7 @@ const WORKSPACE = "workspace-1";
 
 let root: string;
 let previousHome: string | undefined;
-/** Every service a test set up, stopped before its directory goes so nothing it saves lands in the next test's. */
+/** Stop each test service before directory removal to prevent writes into the next test's directory. */
 const services: Service[] = [];
 
 beforeEach(async () => {
@@ -178,7 +178,7 @@ async function storeWith(state: Partial<StoredState>): Promise<StateStore> {
 }
 
 interface Options {
-  /** Runs when routing prepares an added account's home, after it has decided and before it records where the agent opens. */
+  /** Runs during added-home preparation, after route selection and before recording the opening account. */
   prepareHome?: () => Promise<void>;
   /** CLI sign-in status for a home (`null`: the CLI login). */
   identity?: (home: string | null) => Promise<Identity>;

@@ -33,7 +33,7 @@ function cause(row: SwitchRow): string | null {
   }
 }
 
-/** The work went on in a new agent on the other provider (Claude ↔ ChatGPT), or on OpenCode. */
+/** Work continued in a new agent on the other provider (Claude ↔ ChatGPT), or on OpenCode. */
 function isFork(row: SwitchRow): boolean {
   return row.toProvider !== null || (row.toFamily !== null && row.toFamily !== row.family);
 }

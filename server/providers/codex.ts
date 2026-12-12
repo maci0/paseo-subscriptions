@@ -45,7 +45,7 @@ class AppServer {
 
   private constructor(private readonly child: ChildProcessWithoutNullStreams) {
     child.stdin.on("error", () => undefined);
-    // Decoding the stream, not each chunk, keeps a character split across two chunks whole.
+    // Stream decoding preserves characters split across chunks.
     child.stdout.setEncoding("utf8");
     child.stderr.setEncoding("utf8");
     child.stdout.on("data", (text: string) => this.receive(text));
@@ -225,7 +225,7 @@ export class CodexAdapter implements FamilyAdapter {
   }
 
   /**
-   * An Azure OpenAI account's session: its home (whose `config.toml` selects Paseo Subscriptions's
+   * An Azure OpenAI account's session: its home (whose `config.toml` selects the plugin's
    * Azure provider, remade if the shared one changed) and the key in that provider's variable. Throws
    * when the key can't be read, so the session never opens on Azure without it.
    */

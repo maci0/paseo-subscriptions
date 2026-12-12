@@ -371,7 +371,7 @@ describe("the accounts screen", () => {
     const section = find(setUp({ accounts }).surface(), (element) => typeof element.type === "function" && element.type.name === "FamilySection");
     const draw = mount(section.type as (props: unknown) => ReactNode, section.props);
     expect(find(draw(), named("ProviderIcon")).props.provider).toBe("claude");
-    expect(textOf(draw())).toContain("Weekly avg · 70% used");
+    expect(textOf(draw())).toContain("Weekly average · 70% used");
     expect(textOf(draw())).toContain("3 banked resets (1 Fable)");
     (find(draw(), named("Pressable")).props.onPress as () => void)();
     expect([...elements(draw())].some((element) => element.props.account)).toBe(false);
@@ -655,7 +655,7 @@ describe("the accounts screen", () => {
     it("names the folder under the Claude accounts, and only there", () => {
       const { hint } = open({ dir: "~/.claude-config", isDefault: true });
       expect(textOf(hint())).toContain("~/.claude-config");
-      // Older servers don't say, and keep accounts in Paseo Subscriptions's own folder.
+      // Older servers don't say, and keep accounts in the plugin's folder.
       const section = find(setUp().surface(), (element) => typeof element.type === "function" && element.type.name === "FamilySection");
       const tree = mount(section.type as (props: unknown) => ReactNode, section.props)();
       expect([...elements(tree)].some((element) => typeof element.type === "function" && element.type.name === "HomesHint")).toBe(false);

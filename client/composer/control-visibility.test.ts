@@ -77,7 +77,7 @@ describe("which agents' Account controls are on screen", () => {
       vi.advanceTimersByTime(1);
       expect(controlShown("a")).toBe(true);
       expect(inSheet.mock.calls).toEqual([[false], [true]]);
-      // Gone: reported as not shown, and neither the timer nor a late layout brings it back.
+      // After removal, neither timer nor late layout restores visibility.
       watcher.stop();
       expect(controlShown("a")).toBe(false);
       watcher.check();

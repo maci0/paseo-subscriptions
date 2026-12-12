@@ -12,7 +12,7 @@ type Theme = PluginSurfaceProps["theme"];
 
 /**
  * Pi accounts: Pi's own login (`~/.pi/agent`), and added accounts, each an Anthropic API key with an
- * optional base URL and proxy in an agent directory of its own. Everything here is only shown for Pi.
+ * optional base URL and proxy in its own agent directory. Everything here is only shown for Pi.
  */
 
 export function useInputStyle(theme: Theme) {
@@ -297,7 +297,7 @@ function KeyForm({
 }: {
   theme: Theme;
   store: ZeroSubStore;
-  /** The account being edited; absent when adding one. */
+  /** Account being edited, absent on add. */
   account?: AccountView;
   onDone(): void;
   onCancel(): void;

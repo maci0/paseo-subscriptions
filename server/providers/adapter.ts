@@ -76,13 +76,13 @@ export interface LoginHandle {
 
 /** Where an account's CLI gets its proxy (see `FamilyAdapter.proxyState`). */
 export interface ProxyState {
-  /** Its own proxy, or null when inherited. */
+  /** Its own proxy, or null if inherited. */
   own: string | null;
-  /** The user's file its own proxy is kept in, where setting one changes it; null when that's Paseo Subscriptions's own. */
+  /** The user's file its own proxy is kept in, where setting one changes it; null when that's the plugin's. */
   file: string | null;
   /** Inherited proxy and its source, or null for a direct connection. */
   inherited: { proxy: string; from: string } | null;
-  /** Reason proxy editing is blocked, or null when allowed. */
+  /** Reason proxy editing is blocked, or null if allowed. */
   blocked?: string | null;
 }
 

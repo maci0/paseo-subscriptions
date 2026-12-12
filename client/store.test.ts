@@ -274,7 +274,7 @@ describe("createZeroSubStore with a usage refresh under way", () => {
     const calls = client.rpc.mock.calls.length;
     usage.resolve(view({ warnings: ["usage"] }));
     await refreshing;
-    // Its answer is older than the ones shown since, so the store asks again for the newest.
+    // The response predates displayed data, so the store requests the latest.
     expect(client.rpc).toHaveBeenCalledTimes(calls + 1);
     expect(store.current.state).toBe(latest);
   });

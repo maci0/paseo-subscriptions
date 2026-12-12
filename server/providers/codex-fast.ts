@@ -13,7 +13,7 @@ type SpeedControl = {
   choices?: readonly { value: string; label: string }[];
 };
 
-/** The option API introduced in Paseo 0.15. Keep Paseo Subscriptions's older SDK minimum for other features. */
+/** The option API introduced in Paseo 0.15. Keep the plugin's older SDK minimum for other features. */
 export interface CodexSpeedState {
   metadata?: Readonly<Record<string, unknown>> | null;
   controls?: readonly SpeedControl[];

@@ -15,11 +15,11 @@ Choose **Claude → Add → API key or token**. Select the key type and enter th
 
 ## OpenAI API-key accounts
 
-A ChatGPT (Codex) account can use an OpenAI API key to run agents on OpenAI's API, billed per use by OpenAI.
+ChatGPT (Codex) agents can use an OpenAI API key. OpenAI bills API requests per use.
 
-**Add one.** Under ChatGPT (Codex), choose **Add → OpenAI API key** and enter a name and key. Codex uses its own API-key login (`account/login/start` with `type: "apiKey"`, as in `codex login --with-api-key`) to write the key to the account's `auth.json`. The first turn reveals a refused key and the card asks for a replacement. The key goes only to OpenAI's API. For another endpoint, add an [Azure OpenAI account](#azure-openai-accounts). Use the card's key button to change it. An empty field keeps the key. The registry keeps only a short hash (`api|openai|<hash>`) and the app shows only the last four characters.
+Under ChatGPT (Codex), choose **Add → OpenAI API key** and enter a name and key. Codex uses its own API-key login (`account/login/start` with `type: "apiKey"`, as in `codex login --with-api-key`) to write the key to the account's `auth.json`. The first turn reveals a refused key and the card asks for a replacement. The key goes only to OpenAI's API. For another endpoint, add an [Azure OpenAI account](#azure-openai-accounts). Use the card's key button to change it. An empty field keeps the key. The registry keeps only a short hash (`api|openai|<hash>`) and the app shows only the last four characters.
 
-**When it's used.** As for an [Azure OpenAI account](#azure-openai-accounts) (see **Routing** there); the timeline says the agent moved to an OpenAI API key, billed per use. It has no usage windows, banked resets or Fast mode.
+See **Routing** under [Azure OpenAI accounts](#azure-openai-accounts) for the same rules. The timeline reports moves to a pay-per-use OpenAI API key. The account has no usage windows, banked resets or Fast mode.
 
 ## Azure OpenAI accounts
 
@@ -75,7 +75,7 @@ Instead of bars, the card reports UTC calendar-month input, cached input and out
 
 
 - As in Codex, a `profile` in `~/.codex/config.toml` can override `model_provider`. Leave inline `model_providers = { … }` unchanged. Codex writes (e.g. project trust) go to the generated copy and are lost on regeneration. Set them in `~/.codex/config.toml`.
-- The key reaches Codex through the session's environment, which Paseo starts the agent with; anything that can read that process's environment can read it.
+- Paseo passes the key to Codex in the session environment. Anyone with process environment access can read it.
 - Counts require the Codex session file. A missing file (more than 120 days back or stored elsewhere) counts as "couldn't be counted", and the card flags incomplete totals. Terminal turns are excluded.
 - Existing Azure conversations keep their tabs. Only new agents return to subscriptions when room is available.
 
@@ -135,7 +135,7 @@ Instead of bars, the card reports UTC calendar-month input, cache read/write and
 ### Limitations
 
 
-- An access key reaches Claude Code through the session's environment, which Paseo starts the agent with; anything that can read that process's environment can read it. Use the host's credentials or a profile to keep it out of Paseo Subscriptions's files.
+- Paseo passes an access key to Claude Code in the session environment. Anyone with process environment access can read it. Use the host's credentials or a profile to keep it out of Paseo Subscriptions's files.
 - Project settings (`.claude/settings.json` in a repository) that set another provider or AWS credentials still apply on top, as they would in Claude Code.
 - Token counts need the Claude Code session file. A turn whose file isn't found is counted as "couldn't be counted", and the card says the totals are short. Turns run on the account from a terminal aren't seen.
-- The check covers the credentials, not each model: a model your AWS account hasn't enabled in the region shows up as a refusal on its first turn.
+- Validation checks credentials only. Models your AWS account hasn't enabled in the region fail on first use.

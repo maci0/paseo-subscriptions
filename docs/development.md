@@ -17,7 +17,7 @@ paseo plugin reload paseo-subscriptions
 paseo plugin logs paseo-subscriptions
 ```
 
-`bun run guard:context` (also runs first inside `bun run test`) fails when any tracked or staged path sits under `.context/`, and `bun run guard:history` fails when any commit since `origin/main` contains one. Keep local scratch out of the repository; the guard works on any machine, no local hook needed.
+`bun run guard:context` runs first in `bun run test` and rejects tracked or staged paths under `.context/`. `bun run guard:history` rejects such paths in any commit since `origin/main`. Keep local scratch out of the repository. The guard works everywhere without local hooks.
 
 ## Code layout
 

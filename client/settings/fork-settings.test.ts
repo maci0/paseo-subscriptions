@@ -19,7 +19,7 @@ vi.mock("@getpaseo/plugin/client", () => ({
   usePaseo: () => ({ providers: { listModels: async () => (catalogError ? { error: catalogError } : { models: catalog }) } }),
 }));
 
-// Keep hook state across direct component calls and run effects immediately.
+// Drive hooks manually across direct component calls, retaining state and running effects immediately.
 let state: unknown[];
 let cursor: number;
 vi.mock("react", () => ({
@@ -52,7 +52,7 @@ const rowsOf = (element: unknown): Row[] => {
   return children === undefined ? [element as Row] : ([children].flat() as Row[]);
 };
 
-/** Renders once for the loading state, lets the catalog land, then renders again and reports the rows. */
+/** Render loading, await the catalog, then rerender and report rows. */
 const render = async (overrides: Partial<Preferences> = {}) => {
   const saved: Array<Partial<Preferences>> = [];
   const draw = () => {

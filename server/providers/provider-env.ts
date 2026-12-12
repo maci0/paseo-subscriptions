@@ -2,7 +2,7 @@ import { FAMILIES, type Family } from "../../shared/model";
 
 /**
  * Each family's built-in provider `env` from Paseo's config (e.g. `agents.providers.claude.env`),
- * which Paseo layers over the daemon's environment per session. Paseo Subscriptions's calls with an
+ * which Paseo layers over the daemon's environment per session. The plugin's calls with an
  * account's token and the CLI processes it starts for an account use it too, so they go out like
  * that account's agents (e.g. through a proxy set there). Empty until the config is first read, and
  * for a provider not routed because it brings its own credentials; an unreadable config keeps the

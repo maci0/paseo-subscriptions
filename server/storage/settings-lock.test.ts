@@ -3,7 +3,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-/** Holds the next read of `path` until `release` is called, so a sync can be caught halfway. */
+/** Block the next read of `path` until `release` to inspect mid-sync state. */
 const gate = vi.hoisted((): { path: string | null; reached: () => void; release: () => void } => ({ path: null, reached: () => {}, release: () => {} }));
 
 vi.mock("node:fs/promises", async (importOriginal) => {
@@ -31,7 +31,7 @@ beforeEach(async () => {
 afterEach(async () => {
   if (previous === undefined) delete process.env.CLAUDE_CONFIG_DIR;
   else process.env.CLAUDE_CONFIG_DIR = previous;
-  // Retried: a write the test set off in the background can still be landing in it.
+  // Retry because a background test write may still be pending.
   await rm(root, { recursive: true, force: true, maxRetries: 5 });
 });
 

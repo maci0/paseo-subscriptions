@@ -28,7 +28,7 @@ import type { RunResult } from "../runtime/run-command";
 import { canStandIn, isLastResort, isPaidStandIn, mostAvailable } from "../routing/selection";
 import { emptyState, StoredAccountSchema, type StoredAccount } from "../storage/state";
 
-// AWS's own documentation examples, not real credentials.
+// Dummy credentials from AWS documentation.
 const KEY_ID = "AKIAIOSFODNN7EXAMPLE";
 const SECRET = "wJalrXUtnFEMI/K7MDENG/bPxRfiCYEXAMPLEKEY";
 const TOKEN = "IQoJb3JpZ2luX2VjEXAMPLESESSIONTOKEN";
@@ -191,7 +191,7 @@ describe("Bedrock account files", () => {
     expect(isBedrockHome(plain)).toBe(false);
     expect((await new ClaudeAdapter().env(plain)).CLAUDE_CODE_USE_BEDROCK).toBeUndefined();
 
-    // A Bedrock home's own file stays a file of its own, and a proxy set for it (#64) leaves Bedrock on.
+    // The Bedrock file stays local and setting a proxy (#64) keeps Bedrock enabled.
     const home = join(root, "home");
     await writeBedrockAccount(home, account());
     await prepareClaudeHome(home, true);

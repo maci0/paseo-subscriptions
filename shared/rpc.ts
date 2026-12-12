@@ -218,7 +218,7 @@ export const setClaudeHomesDir = defineRpc({
   output: z.object({ ok: z.literal(true), dir: z.string(), moving: z.number() }),
 });
 
-/** Adds a folder Claude Code is signed in with already as a Claude account, where it is. */
+/** Add an existing signed-in Claude Code folder in place as a Claude account. */
 export const importAccount = defineRpc({
   name: "subscriptions.accounts.import",
   input: z.object({ path: z.string().trim().min(1).max(1024) }),
@@ -254,7 +254,7 @@ export type ReopenSummary = z.infer<typeof ReopenSummarySchema>;
 /** `movedAgents`: how many agents ran on the account. `moves`: how moving them went (older servers don't say). */
 export const removeAccount = defineRpc({
   name: "subscriptions.accounts.remove",
-  /** `signOut`: also sign out an account whose folder stays (one kept outside Paseo Subscriptions's own); an older server ignores it. */
+  /** `signOut`: also sign out an account whose folder stays (one kept outside the plugin's); an older server ignores it. */
   input: z.object({ accountId: z.string(), signOut: z.boolean().optional() }),
   output: z.object({ ok: z.literal(true), movedAgents: z.number(), moves: ReopenSummarySchema.optional() }),
 });
@@ -298,7 +298,7 @@ export const redeemReset = defineRpc({
   name: "subscriptions.accounts.redeem",
   input: z.object({
     accountId: z.string(),
-    /** An agent stopped by this account's limit; it carries on after a successful reset. */
+    /** An agent stopped by this account's limit; it continues after a successful reset. */
     agentId: z.string().optional(),
   }),
   output: RedeemResultSchema,
@@ -356,7 +356,7 @@ const MoveBeforeLimitReasonSchema = z.enum([
   "busy_turn",
   /** `waiting`: background work is running (see `backgroundWork`). Ask again once it ends, or with `stopBackgroundWork`. */
   "background_work",
-  /** Automatic switching is off in Paseo Subscriptions's settings. */
+  /** Automatic switching is off in the plugin's settings. */
   "auto_switch_off",
   /** The agent is closed, archived or gone. */
   "not_open",
@@ -389,7 +389,7 @@ const MoveBeforeLimitResultSchema = z.object({
   reason: MoveBeforeLimitReasonSchema.nullable().default(null),
   /** Asking again as is can succeed later (see `reason`). */
   retryable: z.boolean().default(false),
-  /** The account the agent's live session runs on when Paseo Subscriptions answered, or null when it has none. */
+  /** The account the agent's live session runs on when Paseo Subscriptions answered, or null if it has none. */
   accountId: z.string().nullable().default(null),
   /** Display text; not for matching. */
   detail: z.string().nullable(),

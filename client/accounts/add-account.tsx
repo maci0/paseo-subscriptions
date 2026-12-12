@@ -28,7 +28,7 @@ export function AddAccountModal({
   theme: Theme;
   layout: PluginSurfaceProps["layout"];
   host: PluginSurfaceProps["host"];
-  /** The app knows several hosts, so say which one gets the account. */
+  /** Identify the destination host in multi-host apps. */
   multiHost: boolean;
   store: ZeroSubStore;
   family: Family;
@@ -37,9 +37,9 @@ export function AddAccountModal({
 }) {
   const text = useText(theme);
   const { state } = useStore(store);
-  // A browser sign-in finishes by redirecting to `localhost` on the host's computer, so it only
+  // A browser sign-in finishes by redirecting to `localhost` on the host, so it only
   // works from a browser there, and never on hosts without a desktop (servers, containers).
-  // Phones start with a code; the browser stays on offer for someone at the host's computer.
+  // Phones start with a code; the browser stays on offer for someone at the host.
   const mobile = layout.platform === "ios" || layout.platform === "android";
   const hostBrowser = state?.browserSignIn !== false;
   const [method, setMethod] = useState<LoginMethod>(family !== "antigravity" && hostBrowser && !mobile ? "browser" : "code");
@@ -57,7 +57,7 @@ export function AddAccountModal({
   const [apiAdded, setApiAdded] = useState<string | null>(null);
   const [apiWarning, setApiWarning] = useState<string | null>(null);
   const [imported, setImported] = useState<string | null>(null);
-  // Each start gets a number; only the newest one's answer counts.
+  // Number starts and accept only the latest response.
   const attempt = useRef(0);
   /** A sign-in was started for the proxy step as it was last left. */
   const started = useRef(false);
@@ -119,7 +119,7 @@ export function AddAccountModal({
 
   // Back to the proxy step: the sign-in started with the old one stops, and starts again after.
   const changeProxy = useCallback(() => {
-    // A start still under way is answered for an older attempt, so it's canceled when it comes back.
+    // Cancel a pending older attempt when it responds.
     attempt.current += 1;
     started.current = false;
     if (loginId && !finished) void store.rpc(cancelLogin, { loginId }).catch(() => undefined);
@@ -333,7 +333,7 @@ export function SignInSteps({
   login: LoginView;
   family: Family;
   method: LoginMethod;
-  /** A browser on the host's computer can finish the sign-in, so offer that route too. */
+  /** Offer browser sign-in when the host browser can finish it. */
   browserUsable: boolean;
   onSwitch(method: LoginMethod): void;
 }) {
@@ -574,7 +574,7 @@ function ModeStep({
   family: "claude" | "codex";
   /** Agents move off an account at its limit by themselves only with automatic switching on. */
   autoSwitch: boolean;
-  /** Paid API accounts may take work over by themselves once every subscription is out. */
+  /** Paid API accounts may take over automatically once all subscriptions are exhausted. */
   paidFallback: boolean;
   onSubscription(): void;
   onApi(): void;
@@ -669,7 +669,7 @@ function Choice({ theme, title, detail, onPress }: { theme: Theme; title: string
   );
 }
 
-/** Adds a folder Claude Code is signed in with already, where it is. */
+/** Add an existing signed-in Claude Code folder in place. */
 function ImportStep({ theme, store, onDone, onCancel }: { theme: Theme; store: ZeroSubStore; onDone(accountId: string): void; onCancel(): void }) {
   const text = useText(theme);
   const inputStyle = useInputStyle(theme);

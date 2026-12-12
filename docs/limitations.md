@@ -9,7 +9,7 @@
 
 ## Claude and shared settings
 
-- **MCP servers that use OAuth** (Linear, Notion, …) store their tokens per Claude account, so sign in to them once on each account, unless you turn on [Share MCP sign-ins between Claude accounts](accounts.md#share-mcp-sign-ins-between-claude-accounts-optional) (not on macOS).
+- **OAuth MCP servers** (Linear, Notion, …) store tokens per Claude account. Sign in once per account unless you enable [Share MCP sign-ins between Claude accounts](accounts.md#share-mcp-sign-ins-between-claude-accounts-optional) (not on macOS).
 - **Large Keychain entries delay Claude home moves on macOS.** Added accounts move from `homes/` to `~/.claude-config` or the folder selected under Claude accounts. The plugin copies their Keychain entry as hex via `security -i` stdin, keeping it out of the process list. Its ~4,000-character line limit caps entries at about 1.9 KB. MCP sign-ins (`mcpOAuth`) can exceed that. The account keeps working in its current folder, and its card explains the delay. The plugin rechecks every 30 minutes and moves it once the entry fits.
 - **Shared settings affect every account.** In `~/.claude/settings.json`, `apiKeyHelper` or API-key `env` makes all Claude accounts use that key instead of subscriptions. In `~/.grok/config.toml`, an `[auth]` command, customer SSO (`[grok_com_config.oidc]`) or a model's `api_key` similarly signs in every Grok account.
 
@@ -25,7 +25,7 @@
 ## Usage, sessions and sign-in
 
 - **Idle Claude accounts show the latest reading** until used or refreshed. After the reset time or at a limit, background sign-in renewal can refresh it at most every 30 minutes, including after early resets or resets from another host. Anthropic rate-limits the endpoint shared with Claude Code and Paseo, so readings can lag by minutes. The card then gives the reading time. `$PASEO_HOME/paseo-subscriptions/data/usage.json` preserves readings across restarts.
-- **A Claude process can remain after a move.** Rarely, an untracked second Claude Code process keeps running on the old account for the same session. The plugin leaves processes it did not start alone. This is a Paseo bug. Check with `pgrep -af stream-json` and stop the extra process manually. See [getpaseo/paseo#9408](https://github.com/getpaseo/paseo/issues/9408) and [#4450](https://github.com/getpaseo/paseo/issues/4450).
+- **A Claude process can remain after a move.** A rare Paseo bug leaves an untracked second Claude Code process running the same session on the old account. The plugin stops only processes it started. Check with `pgrep -af stream-json` and stop the extra process manually. See [getpaseo/paseo#9408](https://github.com/getpaseo/paseo/issues/9408) and [#4450](https://github.com/getpaseo/paseo/issues/4450).
 - **Password-protected daemons.** If daemon reload is unavailable, the CLI fallback (`paseo agent reload`) cannot authenticate. Agents switch at their next session start, as shown in the account button and timeline.
 - **Imported Codex threads** (`paseo agent import`) use the CLI login that holds standalone Codex sessions.
 - **Background workspace agents** (`paseo workspace create --background`) are absent from Paseo's plugin agent list and have no account button. Use `/account` in the message box. Routing at open, turn-limit failover and account-removal moves still apply. Default changes, disabling accounts and the 30-second check do not move them.

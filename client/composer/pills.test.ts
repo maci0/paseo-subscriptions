@@ -251,13 +251,13 @@ describe("account pills", () => {
     expect(rows(pill.items())).toEqual([
       // Hours and minutes, or days and hours.
       ["work", "5h 4% ↻2h40m · 7d 24% ↻1d17h"],
-      // A full window says it already.
+      // A full window already indicates this.
       ["home", "5h 100% ↻2h40m · 7d 61% ↻1d17h"],
       ["busy (limit reached)", "5h 40% ↻2h40m · 7d 50% ↻1d17h"],
       // With no reading, the same windows, empty, and the limit's own end.
       ["away (limit reached ↻4h10m)", "5h – · 7d –"],
     ]);
-    // The pill has room for the usage only; its tooltip has the account, then one line per window of usage.
+    // Only usage fits the pill. The tooltip lists the account, then each window on its own line.
     expect(pill.face()).toMatchObject({
       label: "Claude · 5h 4 · 7d 24",
       title: "Claude account: work\n5h 4% · resets in 2h40m (18:00)\n7d 24% · resets in 1d17h (Fri 09:00)\nIP: 203.0.113.7 (US)",

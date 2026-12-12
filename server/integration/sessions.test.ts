@@ -33,7 +33,7 @@ beforeEach(async () => {
   process.env.PASEO_HOME = root;
 });
 
-/** Every service a test set up, stopped before its directory goes so nothing it saves lands in the next test's. */
+/** Stop each test service before directory removal to prevent writes into the next test's directory. */
 const services: Service[] = [];
 
 afterEach(async () => {
@@ -42,7 +42,7 @@ afterEach(async () => {
   else process.env.PASEO_HOME = previousHome;
   if (previousLaunchers === undefined) delete process.env.ZEROSUB_LAUNCHER_DIR;
   else process.env.ZEROSUB_LAUNCHER_DIR = previousLaunchers;
-  // Retried: a write the test set off in the background can still be landing in it.
+  // Retry because a background test write may still be pending.
   await rm(root, { recursive: true, force: true, maxRetries: 5 });
 });
 
@@ -310,7 +310,7 @@ describe("a session that opens without Paseo Subscriptions's answer", () => {
     await Promise.all(background);
     const state = await store.read();
     expect(state.sessions[AGENT]).toBeUndefined();
-    expect(state.bindings[AGENT]?.accountId).toBe(HELLO); // where it goes when its session reopens
+    expect(state.bindings[AGENT]?.accountId).toBe(HELLO); // destination on session reopen
     const route = (await service.view(paseo)).agents.find((entry) => entry.agentId === AGENT);
     expect(route).toMatchObject({ accountId: HELLO, pendingAccountId: MAIN, waiting: "restart" });
   });

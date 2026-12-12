@@ -28,11 +28,10 @@ export const FOLLOW = "follow";
 export const MANAGE = "manage";
 
 /**
- * Account control options for a composer whose agent doesn't exist yet. Null with fewer than two
- * accounts, the account button off, a provider Paseo Subscriptions doesn't route, or a host whose
- * Paseo keeps no agent metadata for the choice (a 0.16 app on an older host would fail to create the
- * agent). Offers only accounts that can take a new agent, as routing skips the others. The first
- * option names none and says where the agent then starts.
+ * Before creation, offer accounts eligible for new agents. The first option leaves the choice open
+ * and shows the resulting route. Return null for fewer than two accounts, a disabled account button,
+ * unrouted providers or hosts lacking agent metadata support (a 0.16 app would fail to create the
+ * agent on an older host).
  */
 export function accountChoices(state: StateView, provider: string | null, chosen: unknown): AccountChoices | null {
   if (!state.showComposerPill || state.agentMetadata !== true || !provider) return null;
@@ -66,12 +65,10 @@ export function accountChoices(state: StateView, provider: string | null, chosen
 }
 
 /**
- * Account control options for a running agent: its account first (with the one it's moving from
- * during a move, as on the account button), the accounts it can move to, back to the default, and
- * the Accounts screen. The agent's account notes when it started there because its weekly reset was
- * near. Null when the agent isn't routed or its provider has one account. Actions needing
- * confirmation (a banked reset, a fork to the other provider) stay on the account button, which
- * shows for them (see pills.ts).
+ * List the current account first, including the source during moves as on the account button. Note
+ * starts due to a near weekly reset. Then list destinations, return to default and Accounts. Return
+ * null for unrouted agents or single-account providers. Confirmations (banked reset, cross-provider
+ * fork) keep the account button visible and remain there (see pills.ts).
  */
 export function agentChoices(state: StateView, agentId: string): AccountChoices | null {
   const context = agentContext(state, agentId);
@@ -161,15 +158,13 @@ function detail(account: AccountView, next: boolean, lead?: string): string | un
 }
 
 /**
- * The Account control, in every composer. Before the agent exists (a new agent's tab, the New
- * workspace screen) the choice travels in the new agent's metadata and routing starts the agent on
- * it. For a running agent it shows and moves the agent's account, so the account stays in one place
- * after the first message. Paseo identifies a composer's agent only through its metadata, so the
- * daemon writes the agent's ID there (see `AGENT_METADATA_KEY`); until then the control shows nothing.
+ * Every composer uses this Account control. New tabs and New workspace pass the starting account to
+ * routing via creation metadata. After the first message the same control shows and moves the
+ * account. Paseo identifies running agents only by metadata, so show nothing until the daemon writes
+ * the agent ID (see `AGENT_METADATA_KEY`).
  *
- * `added` tells the account button whether to step back (see pills.ts). With `keepComposerPill` on,
- * it steps back only while a running agent's control is on screen, as each control reports (see
- * `useControlShown`).
+ * `added` tells the account button when to yield (see pills.ts). With `keepComposerPill`, yield only
+ * while a running agent's control reports visible (see `useControlShown`).
  */
 export function contributeComposerItem(client: PluginClientContext, store: ZeroSubStore): { added: boolean; stop(): void } {
   const none = { added: false, stop() {} };
@@ -271,9 +266,9 @@ export function contributeComposerItem(client: PluginClientContext, store: ZeroS
 const VISIBILITY_CHECK_MS = 500;
 
 /**
- * Reports whether this mount of `agentId`'s control is on screen (see control-visibility.ts), so the
- * account button shows only where it isn't: a composer too narrow for it, where Paseo hides it in
- * the toolbar and moves it to the composer's sheet. Also whether this mount is the sheet's.
+ * Report visibility and sheet placement for this mount of `agentId`'s control (see
+ * control-visibility.ts). Narrow composers hide the toolbar control and move it to the sheet. Show
+ * the account button only where the control is hidden.
  */
 function useControlShown(agentId: string, web: boolean) {
   const ref = useRef<View>(null);

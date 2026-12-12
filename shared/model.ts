@@ -23,7 +23,7 @@ export const OPENCODE_PROVIDER = "opencode";
 export const OPENCODE_LABEL = "OpenCode";
 /**
  * The provider a stopped chat can carry on with when every account of its own is out (Claude ↔
- * ChatGPT); null for Pi, whose added accounts are billed per use and never take work over by themselves,
+ * ChatGPT); null for Pi, whose added accounts are billed per use and never take over automatically,
  * and for Grok, Cursor and Antigravity, whose chats don't fork to another provider.
  */
 export const OTHER_FAMILY: Record<Family, Family | null> = { claude: "codex", codex: "claude", pi: null, grok: null, cursor: null, antigravity: null };
@@ -41,7 +41,7 @@ export function shownFamilies(accounts: readonly { family: Family }[]): Family[]
 }
 
 /**
- * For a provider whose conversations can't change accounts in place: one with history carries on in a
+ * For a provider whose conversations can't change accounts in place: one with history continues in a
  * new agent on the account picked for it (Codex and Antigravity). False for Grok and Cursor, which stay on their
  * account until moving them is known to work; only new agents follow a pick or the default.
  */
@@ -199,7 +199,7 @@ export function onAnthropicApi(baseUrl: string | null | undefined): boolean {
 export const ApiSummarySchema = TrafficSwitchesSchema.extend({
   /** Left out by providers whose accounts only take an API key (Pi's). */
   keyKind: ApiKeyKindSchema.default("api_key"),
-  /** The key's last four characters, or empty for a key too short to show any of it. */
+  /** Last four key characters, or empty if too short to expose. */
   keyHint: z.string(),
   /** Where Anthropic's requests go, or null for Anthropic's API. */
   baseUrl: z.string().nullable(),
@@ -290,7 +290,7 @@ const AzureSummarySchema = z.object({
   /** The endpoint's base URL, e.g. `https://<resource>.openai.azure.com/openai/v1`. */
   endpoint: z.string(),
   host: z.string(),
-  /** The key's last four characters, or empty for a key too short to show any of it. */
+  /** Last four key characters, or empty if too short to expose. */
   keyHint: z.string(),
   /** USD per million tokens, by model (deployment name). */
   prices: z.record(z.string(), ApiPriceSchema).default({}),
@@ -445,7 +445,7 @@ const AccountViewSchema = z.object({
   /** Where the account's requests come from, as Anthropic sees them; null when unknown or not Anthropic. */
   egress: EgressSchema.nullable().default(null),
   /**
-   * The home is outside Paseo Subscriptions's own `homes/` folder (where added Pi accounts are kept): removing the
+   * The home is outside the plugin's `homes/` folder (where added Pi accounts are kept): removing the
    * account only takes it out of Paseo Subscriptions, and its folder, key and script stay.
    */
   externalHome: z.boolean().default(false),
@@ -462,7 +462,7 @@ const AccountViewSchema = z.object({
   sessionsShared: z.boolean().nullable().default(null),
   /**
    * The account's home is due to move to `to`, and hasn't yet: what it waits for, or what went wrong.
-   * `stays`: why it stays where it is instead, which isn't an error (null from older servers).
+   * `stays`: why it stays put instead, which isn't an error (null from older servers).
    */
   moving: z
     .object({ to: z.string(), waiting: z.string().nullable(), error: z.string().nullable(), stays: z.string().nullable().default(null) })
@@ -562,7 +562,7 @@ export const ACCOUNT_METADATA_KEY = "subscriptions.account";
 export const CODEX_FAST_METADATA_KEY = "subscriptions.codex-fast";
 
 /**
- * Metadata on a hand-off's create naming the account it's bound to, for Paseo Subscriptions's own `agent.create`
+ * Metadata on a hand-off's create naming the account it's bound to, for the plugin's `agent.create`
  * hook (which has no agent ID to look the binding up by). The hook removes it again.
  */
 export const HANDOFF_ACCOUNT_METADATA_KEY = "subscriptions.handoff-account";
@@ -603,14 +603,14 @@ export const StateViewSchema = z.object({
   keepComposerPill: z.boolean().default(true),
   /** This host's Paseo lists OpenCode, so "Continue on OpenCode" can work. */
   openCodeAvailable: z.boolean().default(false),
-  /** Accounts at their limit are skipped, so agents can't be moved onto one by hand either. */
+  /** Accounts at their limit are skipped, so agents can't be moved onto one manually either. */
   autoSwitch: z.boolean().default(true),
   /** New agents without an account of their own start on the one with the most room, not on the default. */
   balanceNewAgents: z.boolean().optional(),
   routingStrategy: z.enum(["usage", "weighted", "soonest"]).optional(),
   nextAccount: z.record(z.string(), z.string()).optional(),
   unclaimedHomes: z.array(z.string()).optional(),
-  /** While spreading is on: per family, the account a new agent naming none would start on. */
+  /** With spreading enabled, each family's starting account for new agents without a pick. */
   pacedNext: z.record(z.string(), z.string()).optional(),
   /**
    * This host's Paseo keeps agent metadata (0.16 and later), which carries the Account control's
@@ -619,7 +619,7 @@ export const StateViewSchema = z.object({
    * to create the agent on an older host.
    */
   agentMetadata: z.boolean().optional(),
-  /** Paid API accounts (Azure OpenAI, AWS Bedrock) may take work over by themselves once every subscription is out. */
+  /** Paid API accounts (Azure OpenAI, AWS Bedrock) may take over automatically once all subscriptions are exhausted. */
   paidApiFallback: z.boolean().optional(),
   /** "Keep going after a switch": the follow-up goes out after a switch or a banked reset. */
   autoContinue: z.boolean().default(true),

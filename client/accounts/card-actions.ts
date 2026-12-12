@@ -54,7 +54,7 @@ export function splitCardActions(keys: readonly CardActionKey[], limit = 3): { i
 }
 
 /**
- * Whether the Remove dialog asks about signing the account out: its folder is outside Paseo Subscriptions's own,
+ * Whether the Remove dialog asks about signing the account out: its folder is outside the plugin's,
  * so it stays, signed in unless the user says otherwise. A Pi account's key is in that folder.
  */
 export function offersSignOut(account: Pick<AccountView, "family" | "auth" | "externalHome">): boolean {

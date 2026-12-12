@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from "vitest";
 import { SwitchRowSchema, type SwitchRow } from "../shared/timeline";
 
-// The row note is pure text, but it lives beside react-native views a Node test can't load.
+// Node tests can't load the react-native views beside this plain-text row note.
 vi.mock("react-native", () => ({ Text: () => null, View: () => null }));
 vi.mock("@getpaseo/plugin/client/ui", () => ({ Icon: () => null }));
 

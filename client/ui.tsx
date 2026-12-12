@@ -14,7 +14,7 @@ export function targetSize(web: number) {
 
 type ButtonTone = "primary" | "secondary" | "danger" | "ghost";
 
-/** How a tooltip lines up with its control. `end` keeps a right-hand control's tip out of the next card. */
+/** Tooltip alignment. `end` keeps a right-hand control's tip out of the next card. */
 export type TooltipAlign = "start" | "center" | "end";
 
 const TOOLTIP_HOVER_MS = 350;

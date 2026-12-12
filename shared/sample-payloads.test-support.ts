@@ -246,7 +246,7 @@ export const sampleContinuedTimelineItem: SampleSwitchTimelineItem = {
   },
 };
 
-/** Every Claude account is at its limit, so the agent stays where it is. */
+/** All Claude accounts are limited, so the agent stays put. */
 export const sampleExhaustedTimelineItem: SampleSwitchTimelineItem = {
   type: "plugin",
   id: "switch-1795543800000",

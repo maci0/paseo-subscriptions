@@ -81,7 +81,7 @@ function bypassingClaude(settingsEnv: Readonly<Record<string, string>>): string[
 
 /**
  * Why the CLI login can't get a proxy: main's settings put Anthropic or Claude on a no-proxy list,
- * which Claude Code applies over Paseo Subscriptions's. Null when it can.
+ * which Claude Code applies over the plugin's. Null when it can.
  */
 export async function mainProxyBlock(env = mainSettingsEnv()): Promise<string | null> {
   const keys = bypassingClaude(await env);
@@ -112,8 +112,8 @@ function noProxyRecordPath(): string {
 }
 
 /**
- * Main's settings' (`env`) no-proxy variables before Paseo Subscriptions's list: the recorded ones
- * where that list remains, else the current value (edited by hand since, say).
+ * Main's settings' (`env`) no-proxy variables before the plugin's list: the recorded ones
+ * where that list remains, else the current value (edited manually since, say).
  */
 async function noProxyBefore(env: Readonly<Record<string, unknown>>): Promise<Record<string, unknown>> {
   const record = await readJson(noProxyRecordPath()).catch(() => undefined);
@@ -129,7 +129,7 @@ async function noProxyBefore(env: Readonly<Record<string, unknown>>): Promise<Re
 
 /**
  * Sets the proxy variables in main's settings (all four to `proxy`, or none with `null`), leaving
- * the rest unchanged. A proxy brings Paseo Subscriptions's no-proxy list; clearing it restores the
+ * the rest unchanged. A proxy brings the plugin's no-proxy list; clearing it restores the
  * file's previous no-proxy variables. Writes to the real path, so a symlinked settings file
  * (dotfiles, say) stays linked, with its permissions. The old file is first copied to `backups/`.
  */
@@ -167,7 +167,7 @@ async function writeProxyToMainSettings(proxy: string | null): Promise<void> {
   const kept = (await readdir(backups)).filter((name) => SETTINGS_BACKUP.test(name)).sort();
   for (const name of kept.slice(0, -SETTINGS_BACKUPS)) await rm(join(backups, name), { force: true });
 
-  // Recorded first, so the file never holds Paseo Subscriptions's list without a record of what it replaced.
+  // Recorded first, so the file never holds the plugin's list without a record of what it replaced.
   if (noProxy) await writeJsonAtomic(noProxyRecordPath(), { before, wrote: noProxy });
   await writeJsonAtomic(path, { ...settings, env }, { mode: (await stat(path)).mode & 0o777 });
   if (!noProxy) await rm(noProxyRecordPath(), { force: true });

@@ -140,7 +140,7 @@ export class CodexContinuations {
 
   /**
    * The agent to create a continuation of `agentId` under, so a sub-agent's continuation stays a
-   * sub-agent of its starter: that parent, or where the parent's task carries on if Paseo
+   * sub-agent of its starter: that parent, or where the parent's task continues if Paseo
    * Subscriptions continued it too (another ChatGPT tab, or the other provider). None without a
    * parent, when it's archived or gone, or when the lookup fails: the hand-off then goes ahead
    * without a parent rather than not at all.
@@ -350,7 +350,7 @@ export class CodexContinuations {
 }
 
 /**
- * Finds the task a tab belongs to. Only ancestors carrying Paseo Subscriptions's continuation label count, so
+ * Finds the task a tab belongs to. Only ancestors carrying the plugin's continuation label count, so
  * unrelated agents in the same workspace (even on the same account) never join this task.
  */
 async function findTask(paseo: PaseoApi, state: StoredState, original: Agent): Promise<{ root: string; ancestors: Agent[] }> {
@@ -569,7 +569,7 @@ function byTime(updates: Update[]): Update[] {
   return updates.sort((a, b) => a.timestamp.localeCompare(b.timestamp));
 }
 
-/** Paseo Subscriptions's own earlier handoff prompts, which the destination mustn't receive again. */
+/** The plugin's earlier handoff prompts, which the destination mustn't receive again. */
 function ownHandoff(item: Extract<AgentTimelineItem, { type: "user_message" }>, baselineMessageId: string | undefined, mayHaveLegacyHandoff: boolean): boolean {
   if (baselineMessageId !== undefined && item.clientMessageId === baselineMessageId) return false;
   if (item.clientMessageId?.startsWith(MESSAGE_PREFIX)) return true;

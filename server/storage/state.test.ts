@@ -16,7 +16,7 @@ afterEach(async () => {
   vi.restoreAllMocks();
   vi.unstubAllEnvs();
   await chmod(join(dir, "state.json"), 0o600).catch(() => undefined);
-  // Retried: a write the test set off in the background can still be landing in it.
+  // Retry because a background test write may still be pending.
   await rm(dir, { recursive: true, force: true, maxRetries: 5 });
 });
 
@@ -198,7 +198,7 @@ describe("StateStore backups", () => {
       vi.spyOn(console, "error").mockImplementation(() => undefined);
       const writer = new StateStore(path());
       await writer.update((draft) => Object.assign(draft, { accounts: [{ ...account, label: "older" }], opencodeForks: { "agent-1": { forkAgentId: "fork-1", seen: MARK } } }));
-      // The registry is written before its snapshot, and a failed snapshot is tolerated: the file is newer.
+      // Registry writes precede snapshots. A tolerated snapshot failure leaves the file newer.
       await writeFile(path(), JSON.stringify({ accounts: [account, { id: "broken", family: "gemini" }], opencodeForks: { "agent-1": reservation(stage) } }));
 
       const state = await new StateStore(path()).read();

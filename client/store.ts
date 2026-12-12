@@ -18,8 +18,8 @@ export interface StoreSnapshot {
 }
 
 /**
- * One poller per installation feeds the surface, composer pills and commands.
- * Polling is cheap: the daemon answers from memory and refreshes usage on its own schedule.
+ * One poller per installation serves the surface, composer pills and commands. The daemon answers
+ * from memory and refreshes usage independently.
  */
 export interface ZeroSubStore {
   readonly current: StoreSnapshot;
@@ -35,8 +35,8 @@ export interface ZeroSubStore {
 }
 
 /**
- * A closure, not a class: Hermes in React Native 0.81 has no class support in eval'd code. This bundle is
- * large enough to be compiled lazily, so a class silently becomes undefined and `new` throws reading `.prototype`.
+ * Use a closure because React Native 0.81 Hermes lacks classes in evaluated code. Lazy compilation
+ * of this large bundle silently leaves classes undefined, so `new` throws reading `.prototype`.
  */
 export function createZeroSubStore(client: PluginClientContext): ZeroSubStore {
   let snapshot: StoreSnapshot = { state: null, error: null, updatedAt: null };
@@ -48,8 +48,8 @@ export function createZeroSubStore(client: PluginClientContext): ZeroSubStore {
   let inFlight: Promise<void> | null = null;
   let next: Promise<void> | null = null;
   /**
-   * Explicit usage refreshes under way, by account ("" for every account). One can take the daemon
-   * ~15 s, so they run beside plain queries instead of blocking them and the actions awaiting them.
+   * Active explicit refreshes by account ("" for all). Run alongside queries to avoid blocking them
+   * and dependent actions for ~15 s.
    */
   const usageInFlight = new Map<string, Promise<void>>();
   let issued = 0;
@@ -145,7 +145,7 @@ export function createZeroSubStore(client: PluginClientContext): ZeroSubStore {
     return run;
   }
 
-  /** One state query. Resolves to whether its answer was shown: an older, slower answer never replaces a newer one. */
+  /** Return whether this query's result was shown. Older responses never overwrite newer ones. */
   function query(withUsage: boolean, accountId?: string): Promise<boolean> {
     const sequence = ++issued;
     return client
@@ -211,17 +211,14 @@ function isOpen(step: string): boolean {
   return step === "starting" || step === "waiting" || step === "verifying";
 }
 
-/** An error in words for the user. Paseo checks RPC input against its schema first, and Zod's error is a JSON list. */
+/** User-facing error. Paseo validates RPC input first and Zod returns a JSON error list. */
 export function describe(error: unknown): string {
   const issues = zodIssues(error);
   if (issues) return issues.map(describeIssue).join(" ");
   return messageOf(error);
 }
 
-/**
- * An error's message without what Paseo wraps a plugin handler's error in: `Request failed: `
- * before it, ` requestType=… code=…` after.
- */
+/** Strip Paseo's plugin error prefix `Request failed: ` and suffix ` requestType=… code=…`. */
 function messageOf(error: unknown): string {
   const message = error instanceof Error ? error.message : String(error);
   const unwrapped = message.replace(/\s+requestType=\S+(?:\s+code=\S+)?\s*$/, "").replace(/^Request failed: /, "");
@@ -290,8 +287,8 @@ function describeIssue(issue: Issue): string {
 }
 
 /**
- * Paseo stopped waiting for the daemon's answer. The plugin doesn't stop with it, so what was asked
- * for may still be under way, or done: say that rather than that it failed.
+ * Report a timeout without claiming failure. The daemon may still be working or have finished after
+ * Paseo stopped waiting.
  */
 export function stoppedWaiting(error: unknown): boolean {
   return /Plugin RPC timed out|Timeout waiting for message/i.test(describe(error));

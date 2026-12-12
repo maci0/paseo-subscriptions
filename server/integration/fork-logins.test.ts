@@ -1,4 +1,4 @@
-// Paseo Subscriptions's own behavior around signing an account in again, kept apart from upstream's cleanup tests.
+// Test plugin reauthentication separately from upstream cleanup.
 import { mkdir, mkdtemp, readdir, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -15,7 +15,7 @@ import { absentPi } from "../testing/fakes.test-support";
 let root: string;
 let previousHome: string | undefined;
 let previousLaunchers: string | undefined;
-/** The services the current test made, stopped once it ends. */
+/** Services created by this test, stopped at teardown. */
 const services: Service[] = [];
 
 beforeEach(async () => {
@@ -35,7 +35,7 @@ afterEach(async () => {
   else process.env.PASEO_HOME = previousHome;
   if (previousLaunchers === undefined) delete process.env.ZEROSUB_LAUNCHER_DIR;
   else process.env.ZEROSUB_LAUNCHER_DIR = previousLaunchers;
-  // Retried: a write the test set off in the background can still be landing in it.
+  // Retry because a background test write may still be pending.
   await rm(root, { recursive: true, force: true, maxRetries: 5 });
 });
 

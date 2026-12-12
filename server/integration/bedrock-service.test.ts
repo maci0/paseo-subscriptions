@@ -13,7 +13,7 @@ import type { Reopener } from "../routing/reopen";
 import { Service } from "../service";
 import { StateStore, findAccount } from "../storage/state";
 
-// AWS's own documentation examples, not real credentials.
+// Dummy credentials from AWS documentation.
 const KEY_ID = "AKIAIOSFODNN7EXAMPLE";
 const SECRET = "wJalrXUtnFEMI/K7MDENG/bPxRfiCYEXAMPLEKEY";
 const OPUS = "global.anthropic.claude-opus-example-v1:0";

@@ -122,7 +122,7 @@ export function isAccountHome(home: string, family?: Family): boolean {
 
 /**
  * Deletes a managed home under its lock, so a sync can't re-add entries meanwhile. Top-level symlinks
- * into the user's CLI home are unlinked first; nothing outside Paseo Subscriptions's directory is followed or removed. Only a folder made for an account
+ * into the user's CLI home are unlinked first; nothing outside the plugin's directory is followed or removed. Only a folder made for an account
  * (`isAccountHome`) is removed; a link put in its place stays.
  */
 export function removeHome(home: string): Promise<void> {
@@ -630,9 +630,9 @@ async function readSettings(path: string): Promise<Json | null> {
  * Writes the account's `settings.json` as main's settings with the account's overrides on top, so
  * each account can carry its own `env` (a proxy, say) while everything else stays shared.
  *
- * `settings.account.json` marks the file as Paseo Subscriptions's, so every home gets one (empty) at first sync, even
+ * `settings.account.json` marks the file as the plugin's, so every home gets one (empty) at first sync, even
  * without main settings, before Claude Code can write its own `settings.json` (for `/model`, say). A
- * plain `settings.json` without the marker is hand-made and left alone, except in a home of Paseo Subscriptions's own
+ * plain `settings.json` without the marker is hand-made and left alone, except in a home of the plugin's
  * (`isOwnHome`): there Claude Code wrote it before the marker existed, so it becomes the overrides and
  * main's settings apply under it again. A user link (`userSettingsLink`) is left alone too. A file
  * that doesn't parse stops the sync and keeps the previous one: dropping the overrides would quietly
@@ -796,7 +796,7 @@ function settingsListKeys(entries: readonly unknown[]): Map<string | null, Set<s
  * effective no-proxy list (from `inherited`, Paseo's start environment, then the merged `env`) minus
  * entries that would send Anthropic or Claude traffic past the proxy, plus localhost, 127.0.0.1 and
  * `downloads.claude.ai`. Claude Code applies them over what it inherits, so a `NO_PROXY` in main's
- * settings, the daemon or a shell can't send the account direct while Paseo Subscriptions's calls for it use the
+ * settings, the daemon or a shell can't send the account direct while the plugin's calls for it use the
  * proxy. Other accounts get the plain merge.
  */
 export function accountSettings(main: Json, account: Json, inherited: Readonly<Record<string, string | undefined>> = {}): Json {
@@ -824,7 +824,7 @@ function stringEnv(settings: Json | null): Record<string, string> {
   return strings;
 }
 
-/** The proxy set in the account's own settings, or null when inherited. */
+/** The proxy set in the account's own settings, or null if inherited. */
 export async function readAccountProxy(home: string): Promise<string | null> {
   return proxyFromEnv(await readClaudeAccountEnv(home));
 }
@@ -835,7 +835,7 @@ export async function readClaudeAccountEnv(home: string): Promise<Record<string,
 
 /**
  * Where `home`'s `settings.json` links to when the link is the user's: in a home that isn't
- * Paseo Subscriptions's own (see `isOwnHome`), a link to anything but main's settings, which homes of earlier
+ * the plugin's (see `isOwnHome`), a link to anything but main's settings, which homes of earlier
  * versions link to. Such a link stays unchanged.
  */
 async function userSettingsLink(home: string): Promise<string | null> {
@@ -1154,7 +1154,7 @@ function codexPrivate(name: string): boolean {
 /**
  * Brings a Codex home's shared entries in step with main; `wanted` as for `prepareClaudeHome`. An
  * Azure OpenAI account's home (see azure.ts) also keeps `config.toml` to itself: it's the shared one
- * with Paseo Subscriptions's Azure provider set, remade here and at each session open.
+ * with the plugin's Azure provider set, remade here and at each session open.
  */
 export function prepareCodexHome(home: string, force = false, wanted?: () => Promise<boolean>): Promise<void> {
   return withHome(home, async () => {
@@ -1419,7 +1419,7 @@ interface PiAccount {
 /**
  * Entries of Pi's agent directory an added account keeps to itself: its sign-ins (`auth.json`) and
  * where its Anthropic requests go (`models.json`), both made here, Pi's model catalog cache, which
- * it fills from the providers it can reach with its own key, Paseo Subscriptions's own file, and locks and
+ * it fills from the providers it can reach with its own key, the plugin's file, and locks and
  * scratch files. Settings, sessions, extensions, skills, prompts and the rest are shared.
  */
 function piPrivate(name: string): boolean {
@@ -1788,7 +1788,7 @@ export async function clearTextProviders(login: boolean): Promise<string[]> {
   const env: Record<string, string | undefined> = { ...process.env, ...providerEnv("pi") };
   const inEnv = (name: string) => (name === "anthropic" ? PI_ANTHROPIC_CREDENTIAL_ENV : [PI_KEY_ENV[name] ?? []].flat()).some((key) => env[key]?.trim());
   // The login's proxy is also `httpProxy` in Pi's own settings, which a `pi` run from a terminal
-  // applies without Paseo Subscriptions's no-proxy list, and Pi adds none of its own: so for the login, this
+  // applies without the plugin's no-proxy list, and Pi adds none of its own: so for the login, this
   // machine's addresses count too unless the no-proxy list keeps them direct.
   const clear = (value: unknown) => typeof value === "string" && (login ? crossesInheritedProxy(value, env) : sentInTheClear(value));
   // Set to something: an empty key or header list, or `authHeader: false`, sends nothing.

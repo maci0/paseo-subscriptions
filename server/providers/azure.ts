@@ -16,7 +16,7 @@ import { bypassesProxy, proxiedFetch, proxyFromEnv } from "../runtime/proxy";
  * - `azure.json` (mode 600) holds the endpoint, the key and the user's price table. The key is never
  *   logged, written to the registry, or sent to the app (only its last four characters).
  * - `config.toml` isn't a link to `~/.codex/config.toml`: it's that file with `model_provider` set to
- *   Paseo Subscriptions's Azure provider, whose key Codex reads from `AZURE_KEY_ENV` (set for each session it opens).
+ *   the plugin's Azure provider, whose key Codex reads from `AZURE_KEY_ENV` (set for each session it opens).
  * - There's no `auth.json`: nothing signs in.
  */
 
@@ -158,7 +158,7 @@ function scanLine(line: string, openString: string | null): { depth: number; ope
 }
 
 /**
- * The Azure home's `config.toml`: the shared one with Codex's provider set to Paseo Subscriptions's
+ * The Azure home's `config.toml`: the shared one with Codex's provider set to the plugin's
  * Azure provider. A top-level `model_provider` (and a top-level dotted key or table for the
  * `zerosub_azure` provider) is removed, `model_provider` goes first (before any table header, so it
  * stays top-level), and the provider's table goes last. Everything else (comments, profiles, other

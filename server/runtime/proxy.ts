@@ -108,7 +108,7 @@ export function withClaudeNoProxy(noProxy: string | null): string {
 
 /**
  * Validates a user-typed proxy and returns its canonical form. Only http:// and https:// are
- * accepted: all Claude Code, Pi and Paseo Subscriptions's own requests can use. A proxy still
+ * accepted: all Claude Code, Pi and the plugin's requests can use. A proxy still
  * holding the masked password (see `maskProxy`) is rejected.
  */
 export function normalizeProxy(input: string): string {

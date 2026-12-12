@@ -14,13 +14,13 @@ let previousHome: string | undefined;
 beforeEach(async () => {
   root = await mkdtemp(join(tmpdir(), "zerosub-launchers-"));
   previousHome = process.env.PASEO_HOME;
-  process.env.PASEO_HOME = join(root, "zero sub"); // Paseo Subscriptions's own homes are in here
+  process.env.PASEO_HOME = join(root, "zero sub"); // the plugin's homes are in here
 });
 
 afterEach(async () => {
   if (previousHome === undefined) delete process.env.PASEO_HOME;
   else process.env.PASEO_HOME = previousHome;
-  // Retried: a write the test set off in the background can still be landing in it.
+  // Retry because a background test write may still be pending.
   await rm(root, { recursive: true, force: true, maxRetries: 5 });
 });
 
@@ -157,7 +157,7 @@ describe("generated scripts", () => {
 });
 
 describe("scripts for homes outside homes/", () => {
-  /** Moved out by hand; Paseo Subscriptions must never delete what starts it. */
+  /** Moved out manually; Paseo Subscriptions must never delete what starts it. */
   const external = () => join(root, "claude-config", "claude-mine");
   const mine = () => ({ id: "claude-mine01", label: "Mine", home: external() });
 
@@ -230,7 +230,7 @@ describe("scripts for homes outside homes/", () => {
     expect(names.get(other.id)).toBe("claude-mine-other0.sh");
     expect(await readFile(join(directory, "claude-mine.sh"), "utf8")).toBe(kept);
 
-    // Registered again by hand: its script is Paseo Subscriptions's to manage again.
+    // Registered again manually: its script is the plugin's to manage again.
     await writeLaunchers([other, mine()], directory);
     expect(await readFile(join(directory, "claude-mine.sh"), "utf8")).toBe(renderLauncher(mine()));
   });
@@ -261,7 +261,7 @@ describe("what isn't a plain script of Paseo Subscriptions's", () => {
     expect((await lstat(join(directory, "claude-work.sh"))).isSymbolicLink()).toBe(true);
     expect(await readFile(elsewhere, "utf8")).toBe("#!/bin/sh\necho mine\n");
 
-    // An alias the user made for one of Paseo Subscriptions's own scripts outlives the account.
+    // An alias the user made for one of the plugin's scripts outlives the account.
     await symlink(join(directory, "claude-work-abc123.sh"), join(directory, "cw.sh"));
     await writeLaunchers([], directory);
     expect(await readlink(join(directory, "cw.sh"))).toBe(join(directory, "claude-work-abc123.sh"));

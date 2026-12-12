@@ -29,7 +29,7 @@ afterEach(async () => {
     if (value === undefined) delete process.env[key];
     else process.env[key] = value;
   }
-  // Retried: a write the test set off in the background can still be landing in it.
+  // Retry because a background test write may still be pending.
   await rm(root, { recursive: true, force: true, maxRetries: 5 });
 });
 
@@ -102,7 +102,7 @@ describe("the address Anthropic sees an account's requests come from", () => {
   it("is asked of Anthropic's own host through the account's proxy, the way its Claude Code goes", async () => {
     const seen: string[] = [];
     proxy = createServer();
-    // Refusing the tunnel keeps the test off the network; what it was asked for counts.
+    // Refuse the tunnel to test requests offline.
     proxy.on("connect", (req, socket) => void (seen.push(req.url ?? ""), socket.end("HTTP/1.1 407 Nope\r\n\r\n")));
     const port = await new Promise<number>((resolve) => proxy!.listen(0, "127.0.0.1", () => resolve((proxy!.address() as AddressInfo).port)));
     const home = join(root, "homes", "claude-c");

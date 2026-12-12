@@ -55,7 +55,7 @@ interface Standing {
   /** The provider a stopped chat can carry on with; null for Pi. */
   other: Family | null;
   offerFork: boolean;
-  /** "Continue on OpenCode" by hand: a Claude agent on a host that has OpenCode. */
+  /** "Continue on OpenCode" manually: a Claude agent on a host that has OpenCode. */
   offerOpenCode: boolean;
   /** Accounts at their limit can't be picked. */
   autoSwitch: boolean;
@@ -71,15 +71,14 @@ interface Move {
 type MoveStarted = (move: Move, answer: Promise<unknown>) => void;
 
 /**
- * Shows a running agent's account and opens its provider's account menu. With the Account
- * control available, the pill yields to it, except for actions requiring confirmation. With
- * `keepComposerPill` on, the pill yields only while the control is visible.
+ * Show the running agent's account and open its provider menu. Yield to the Account control except
+ * for confirmations. With `keepComposerPill`, yield only to visible controls.
  */
 export function contributePills(client: PluginClientContext, store: ZeroSubStore, inComposer = false): () => void {
   const agents = new Map<string, TrackedAgent>();
   /**
-   * `face` is the pill's label, tooltip and icon, which Paseo updates in place. The menu reads the
-   * store itself (see `accountMenu`), so Paseo gets it once: a new one would close it.
+   * Paseo updates `face` (label, tooltip and icon) in place. Register the store-backed menu once
+   * (see `accountMenu`) because replacing it closes it.
    */
   const pills = new Map<string, { agent: TrackedAgent; registration: PluginButtonRegistration; face: PillFace }>();
   /** Moves asked for from a menu and not answered yet, by agent. */
@@ -285,8 +284,8 @@ export function contributePills(client: PluginClientContext, store: ZeroSubStore
 }
 
 /**
- * `agent`'s menu. Made here rather than in `sync`'s loop: Hermes on the phone scopes `let` and
- * `const` to the function, not the block, so a closure made in a loop sees the loop's last agent.
+ * Build `agent`'s menu outside the `sync` loop. Phone Hermes function-scopes `let` and `const`, so
+ * loop closures would capture the last agent.
  */
 function pillMenu(client: PluginClientContext, store: ZeroSubStore, agent: TrackedAgent, moveStarted: MoveStarted, inComposer: boolean) {
   return accountMenu(store, (state) => {
@@ -296,9 +295,8 @@ function pillMenu(client: PluginClientContext, store: ZeroSubStore, agent: Track
 }
 
 /**
- * The account button's menu for `agent`, for the Account control to open where the control shows
- * instead of the button (see composer-item.tsx). The menu is whole there: nothing steps back for
- * the control it opens from.
+ * Let the Account control open the full `agent` account button menu when replacing that button (see
+ * composer-item.tsx). Suppress no entries here.
  */
 export function agentMenu(client: PluginClientContext, store: ZeroSubStore, agent: { id: string; provider: string }) {
   const tracked: TrackedAgent = { id: agent.id, workspaceId: "", provider: agent.provider };
@@ -307,7 +305,7 @@ export function agentMenu(client: PluginClientContext, store: ZeroSubStore, agen
   return pillMenu(client, store, tracked, moveStarted, false);
 }
 
-/** Where `agent` stands, or null when it gets no pill; `inComposer` as for `contributePills`. */
+/** Where `agent` stands, or null if it gets no pill; `inComposer` as for `contributePills`. */
 function standingOf(state: StateView, agent: TrackedAgent, inComposer: boolean, index?: StateIndex): Standing | null {
   if (!state.showComposerPill) return null;
   const family = state.providers[agent.provider];
@@ -332,7 +330,7 @@ function standingOf(state: StateView, agent: TrackedAgent, inComposer: boolean, 
     !accounts.some(standsIn) &&
     (index ? index.byFamily.get(other)?.some(standsIn) === true : state.accounts.some((account) => account.family === other && standsIn(account)));
   // OpenCode is a harness, not an account: once this host has it, any Claude agent can continue there
-  // by hand, regardless of account state or automatic forking. Even a single ready account gets the
+  // manually, regardless of account state or automatic forking. Even a single ready account gets the
   // pill for that entry; Codex still needs two accounts or a way out of a limit.
   const offerOpenCode = family === "claude" && state.openCodeAvailable;
   if (accounts.length < 2 && !(offerOpenCode || (current.status === "limited" && (offerReset || offerFork)))) return null;
@@ -348,13 +346,13 @@ function standingOf(state: StateView, agent: TrackedAgent, inComposer: boolean, 
 }
 
 /**
- * The pill's label, tooltip and icon. The pill is at most 160 points wide: room for the usage
- * without percent signs (`5h 17 · 7d 37`; with them the second window is cut off), not the account.
- * The tooltip has both: provider and account first (`Claude account: work`; on a phone Paseo heads
- * the menu with only this line), then one countdown line per window as in the menu, and the address
- * Anthropic currently sees the agent's requests from, as Claude Code's status line shows it. Paseo
- * updates them in place as the store polls. During a move, from here (`moving`) or on the daemon,
- * the pill names both accounts. The icon is the same for every provider (see `accountTitle`).
+ * The 160-point pill fits usage alone (`5h 17 · 7d 37`). Percent signs truncate the second window’s value.
+ * The tooltip starts with provider and account (`Claude account: work`, the only phone menu heading
+ * line), then one countdown per window as in the menu and the source address Anthropic sees,
+ * matching Claude Code's status line.
+ *
+ * Paseo updates the pill and tooltip in place as the store polls. During local (`moving`) or daemon
+ * moves show both accounts on the pill. All providers share an icon (see `accountTitle`).
  */
 function faceFor(state: StateView, { family, accounts, route, current }: Standing, moving: Move | undefined, running: AccountView | undefined, now: number): PillFace {
   const icon = current.status === "limited" ? "CircleAlert" : "CircleUserRound";
@@ -366,9 +364,8 @@ function faceFor(state: StateView, { family, accounts, route, current }: Standin
 }
 
 /**
- * What the account button says: the account's usage without percent signs (`5h 17 · 7d 37`), else
- * its name, or both accounts while a move is under way. The Account control says the same
- * for a running agent (see composer-item.tsx).
+ * Show usage without percent signs (`5h 17 · 7d 37`), falling back to the account name. Show both
+ * names during moves. The running agent's Account control matches (see composer-item.tsx).
  */
 export function pillFace(current: AccountView, running: AccountView | undefined, waiting: StateView["agents"][number]["waiting"], now: number): { label: string; title: string } {
   const text = pillText(current, running ?? null, waiting);
@@ -502,11 +499,10 @@ function menuEntries(
 }
 
 /**
- * An account's usage, under its name in the menu: "5h 4% ↻2h40m · 7d 24% ↻1d17h", for each window
- * that stops the whole account and how long until it resets, then any ChatGPT credits. With no
- * reading (it failed, or none yet) the windows are there, empty, so every entry reads alike;
- * an account the provider reports no usage for (an API account, a Grok or Cursor account, any Pi
- * account; see `reportsUsage`) has none.
+ * Under each menu account, show account-wide window usage and reset countdowns ("5h 4% ↻2h40m · 7d
+ * 24% ↻1d17h"), then ChatGPT credits if any. Keep empty windows for failed or pending readings to
+ * align entries. Omit windows for accounts without usage reports (API, Grok, Cursor and all Pi
+ * accounts, see `reportsUsage`).
  */
 export function usageLine(account: AccountView, now: number): string | null {
   const windows = shownWindows(account, now);
@@ -533,7 +529,7 @@ export function accountName(state: StateView, account: AccountView, now: number)
       return `${account.label} (quota maximum reached${until ? ` ↻${until}` : ""})`;
     }
     const windows = shownWindows(account, now);
-    // A full window says it already.
+    // A full window already indicates this.
     if (windows.some((usageWindow) => usageWindow.percent >= 100)) return account.label;
     // With no reading to say when, the limit's own end does.
     const until = windows.length > 0 ? null : formatCountdown(account.limitedUntil, now);
@@ -548,8 +544,8 @@ export function accountName(state: StateView, account: AccountView, now: number)
 }
 
 /**
- * The windows that stop the whole account, as a full "Weekly · Opus" doesn't, as they stand at
- * `now`. None for a signed-out account, whose last reading may be long gone.
+ * Account-wide limiting windows at `now`, excluding model limits like "Weekly · Opus". Omit
+ * signed-out accounts' potentially stale readings.
  */
 function shownWindows(account: AccountView, now: number): { name: string; percent: number; resetsAt: string | null }[] {
   if (account.status === "signed_out" || !account.usage) return [];

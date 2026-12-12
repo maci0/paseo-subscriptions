@@ -2,7 +2,7 @@ Manage Claude, Codex, Antigravity, Grok, Cursor and Pi accounts in the Paseo sid
 
 ## Getting started
 
-Use Paseo 0.21.1+ on daemon and clients. Install the provider CLI on the host, enable the provider in Paseo, then use its login or add sidebar accounts. Added Antigravity and Cursor accounts currently require Linux.
+Use Paseo 0.21.1+ on daemon and clients. Install the provider CLI on the host, enable the provider in Paseo, then use its login or add accounts in the sidebar. Added Antigravity and Cursor accounts currently require Linux.
 
 ## Usage and billing
 
@@ -12,4 +12,4 @@ Track renewals, mark estimates and see expiring resets. Banked totals include Fa
 
 The plugin reads CLI sign-ins, usage reports, session files and Paseo history, creates account directories, writes configuration and launchers, and contacts providers for login, usage and account actions. Use one installation per host. Migrate ZeroSub and Paseo Subscriptions through 2.7 before installing. Version 2.8 uses the `paseo-subscriptions` plugin ID and `subscriptions.*` RPCs.
 
-Switches may copy history to another account home. Continuations may send conversations and tool results across accounts or providers. Cross-provider fallback and automatic paid API fallback are optional. Providers bill paid requests.
+Switches may copy history to another account home. Continuations may send conversations and tool results across accounts or providers. Cross-provider and automatic paid API fallback are optional. Providers bill paid requests.

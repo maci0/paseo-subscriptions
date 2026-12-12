@@ -8,9 +8,9 @@ Manage Claude, ChatGPT (Codex), Antigravity, Grok, Cursor and Pi accounts in [Pa
 
 ## Install
 
-Use one installation per host. **Upgrading from ZeroSub or v2.7 and earlier?** [Migrate before installing](docs/migration.md) to preserve accounts, settings and sessions. Update integrations to [`subscriptions.*`](docs/contracts.md). Old RPC names no longer work.
+Install once per host. **Upgrading from ZeroSub or v2.7 and earlier?** [Migrate before installing](docs/migration.md) to preserve accounts, settings and sessions. Update integrations to [`subscriptions.*`](docs/contracts.md). Old RPC names no longer work.
 
-Use Paseo 0.21.1+ on the daemon and clients. Enable **Settings → Plugins → Enable plugins**. Install the provider CLI on the daemon host and enable its provider in Paseo.
+Use Paseo 0.21.1+ on the daemon and clients. Enable **Settings → Plugins → Enable plugins**. On the daemon host, install the provider CLI. Enable the provider in Paseo.
 
 ```bash
 paseo plugin install git:maci0/paseo-subscriptions
@@ -20,7 +20,7 @@ paseo plugin install git:maci0/paseo-subscriptions
 
 1. Open **Paseo Subscriptions** in the sidebar. Existing CLI logins appear automatically. Select **Add** under Claude or ChatGPT to sign in from any device.
 2. Pick an account in the composer or set a default. Expand a card to set priority and weight. Choose a routing strategy in **Account settings → Setup → New agents**.
-3. Drag a quota slider to set a limit for that account. Enable **Switch at the limit** in **Account settings → Limits** to move eligible agents.
+3. Drag an account’s quota slider to set its limit. Enable **Switch at the limit** in **Account settings → Limits** to move eligible agents.
 
 Paid API fallback is off by default. Charges can exceed credits. Switching or continuing a chat can share history and tool results across accounts or providers. Review [privacy and removal](docs/privacy.md).
 

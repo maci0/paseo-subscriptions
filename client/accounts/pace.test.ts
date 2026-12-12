@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from "vitest";
 import type { PaceView } from "../../shared/model";
 
-// The copy is pure text, but it lives beside react-native views a Node test can't load.
+// Node tests can't load the react-native views beside this pure text.
 vi.mock("react-native", () => ({ Text: () => null, View: () => null }));
 
 import { describePace, type PaceCopy } from "./pace";

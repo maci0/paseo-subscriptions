@@ -13,7 +13,7 @@ import { absentPi } from "../testing/fakes.test-support";
 
 let root: string;
 let previousHome: string | undefined;
-/** The services the current test made, stopped once it ends. */
+/** Services created by this test, stopped at teardown. */
 const services: Service[] = [];
 
 beforeEach(async () => {
@@ -124,7 +124,7 @@ describe("cleaning up homes", () => {
       cleanup: { [home("claude-aaaaaaaaaaaa")]: { family: "claude", accountId: "claude-aaaaaaaaaaaa", why: "removed", at: "x" } },
       sessions: { "agent-1": { accountId: "claude-aaaaaaaaaaaa", family: "claude", openedAt: "x" } } as never,
     });
-    // Asking Paseo whether the account's last agent still runs takes a while; the registry changes meanwhile.
+    // The registry changes while Paseo checks whether the account's last agent still runs.
     const paseo = {
       agents: {
         list: async () => ({ entries: [], pageInfo: { hasMore: false, nextCursor: null } }),

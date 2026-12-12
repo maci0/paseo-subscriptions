@@ -2,7 +2,7 @@
 
 [All guides](../README.md#guides)
 
-Run once on each daemon host with Bun and the same `PASEO_HOME` as the daemon (default `~/.paseo`). Finish sign-ins, account moves and cleanup first. On macOS, move managed Claude homes outside the old data directory through **Provider setup** to preserve Keychain access.
+Run once per daemon host using Bun and the daemon's `PASEO_HOME` (default `~/.paseo`). Finish sign-ins, account moves and cleanup first. On macOS, move managed Claude homes outside the old data directory through **Provider setup** to preserve Keychain access.
 
 ## Upgrade
 
@@ -28,11 +28,11 @@ Verify **running**, account defaults, usage limits and **Account settings**. Kee
 ## What moves
 
 - The registry, managed homes, usage, backups, bindings and session records move together from `$PASEO_HOME/zerosub` to `$PASEO_HOME/paseo-subscriptions/data`. External homes and `paseo-subscriptions/bin` stay in place.
-- A directory link keeps old absolute paths usable by running processes and older backups. New sessions use the new managed paths. No agent restart is required.
+- A directory link preserves old absolute paths for running processes and older backups. New sessions use the new managed paths. Agents need no restart.
 - Host preferences are copied to `plugin-settings/paseo-subscriptions`. Migration saves a recovery snapshot with the new paths and keeps the original registry at `paseo-subscriptions/pre-migration-state.json`.
 
 ## Recovery
 
 If migration stops abruptly on 2.10+, keep both plugins off. Once the process has exited, run `bun run migrate --resume` from the same checkout with the same daemon home. The `paseo-subscriptions/.migrating` hard link preserves the original registry until migration completes. Never edit or delete it. The filesystem must support hard links.
 
-The migration refuses an active old runtime, an installed new runtime or conflicting destination data. It never merges registries. If it stops before moving data and no migration marker exists, verify that `zerosub` is still the original directory and re-enable it with `paseo plugin enable zerosub` if needed. After a successful move, retry a failed installation without rerunning migration. Never run both plugins against the same accounts.
+Migration rejects an active old runtime, an installed new runtime or conflicting destination data. It never merges registries. If it stops before moving data and no migration marker exists, verify that `zerosub` is still the original directory and re-enable it with `paseo plugin enable zerosub` if needed. After a successful move, retry a failed installation without rerunning migration. Never run both plugins against the same accounts.

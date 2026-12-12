@@ -9,8 +9,8 @@
 
 ## Automatic switching
 
-Open **Accounts → Account settings → Limits**. Keep **Switch at the limit** on to switch at limits. **Paid fallback** is separate and off by default.
-- For provider limits, only the CLIs' own notices trigger a switch. [Custom maximums](usage.md#set-a-quota-maximum) apply independently. Recognized notices include Claude Code's "You've hit your 5-hour limit · resets 3pm" ("session limit" before Claude Code 2.1.312) and Codex's "You’ve hit your usage limit…". Claude Code's per-model notices ("You've hit your Fable limit", "You've reached your Fable 5.2 limit") are read too, but they limit that model only: the agent moves to an account that can run its model, idle agents on other models stay where they are, and the account stays available for every other model until the model's window resets.
+Open **Accounts → Account settings → Limits**. Keep **Switch at the limit** on for automatic switching. **Paid fallback** is separate and off by default.
+- For provider limits, only the CLIs' own notices trigger a switch. [Custom maximums](usage.md#set-a-quota-maximum) apply independently. Recognized notices include Claude Code's "You've hit your 5-hour limit · resets 3pm" ("session limit" before Claude Code 2.1.312) and Codex's "You’ve hit your usage limit…". Claude Code's per-model notices ("You've hit your Fable limit", "You've reached your Fable 5.2 limit") limit only that model until its window resets. The agent moves to an account supporting its model. Other models remain available and their idle agents stay put.
 - The plugin reads completed turns from the agent's timeline and records switch outcomes there.
 - **Reload retries** sets how many times to retry a failed reload during an automatic switch (0–3, default 3). Retries wait 15, 30, then 60 seconds.
 - **Keep going after a switch** sends the follow-up unless you've written to or archived the agent since the limit. The follow-up would interrupt your new turn.
@@ -20,17 +20,17 @@ Open **Accounts → Account settings → Limits**. Keep **Switch at the limit** 
 
 ## When every account of a provider is out
 
-Paseo Subscriptions tries these in order, and a timeline note says which one happened.
+Paseo Subscriptions tries these in order and records the outcome on the timeline.
 
-1. **Use a banked reset**, if you turned on **Use banked resets**.
+1. **Use a banked reset**, if you enabled **Use banked resets**.
 2. **Use paid APIs as a last resort** sends ChatGPT to [OpenAI](api-accounts.md#openai-api-key-accounts) or [Azure](api-accounts.md#azure-openai-accounts) and Claude to [Anthropic](api-accounts.md#anthropic-api-accounts) or [Bedrock](api-accounts.md#aws-bedrock-accounts) if enabled and eligible. Requests are billed per use. Claude returns when a subscription has room. Pi and custom endpoints never stand in.
-3. **Fork the chat to the other provider**, if you turned on **Fork when all accounts are out** (off by default). A stopped Claude chat continues in a new ChatGPT agent, or the other way round:
-   - The new agent opens in the same workspace (under the same parent, for a sub-agent) with the conversation so far and goes straight back to work. If that conversation began as a hand-off itself, only the start and end of the earlier one are quoted. It uses the other provider's default model and its account with the most room left.
-   - **OpenCode instead:** in the settings under the fork switch, **Fork a stopped Claude chat to** can point at **OpenCode** rather than ChatGPT. A stopped Claude chat then continues on this host's OpenCode, using the model and thinking option picked there from OpenCode's catalog (or the host's default when the host marks one). OpenCode is a harness, not an account provider: the fork uses no Paseo Subscriptions account, and nothing is added to your accounts. If the saved model or thinking option is no longer in the host's catalog, the fork is refused with a note rather than falling back to another model.
+3. **Fork the chat to the other provider**, if you enabled **Fork when all accounts are out** (off by default). A stopped Claude chat continues in a new ChatGPT agent, or vice versa:
+   - The new agent immediately resumes the conversation in the same workspace (under the same parent for sub-agents), using the other provider's default model and account with the most room. If the conversation began with a hand-off, quote only the earlier conversation's start and end.
+   - **OpenCode instead:** under the fork switch, set **Fork a stopped Claude chat to** to **OpenCode** instead of ChatGPT. The chat continues on this host's OpenCode with the selected catalog model and thinking option (or host default if marked). OpenCode is a harness. Forks neither use nor add Paseo Subscriptions accounts. If either saved choice leaves the host's catalog, the fork fails with a note and no model fallback.
    - On ChatGPT the fork gets a mode no looser than the original's. Bypass becomes Full Access, and Accept File Edits becomes Default Permissions. Codex has no read-only or ask-first mode, so a Claude agent in Plan Mode or Always Ask isn't forked to ChatGPT. On OpenCode the fork gets Plan (for a Claude agent in Plan or Default mode) or Build, under the host's own permission policy, where Build edits files and runs shell without asking. That can allow more than the original's Claude mode; hosts that want it tighter can restrict `permissions` in their `opencode.jsonc`. Choosing OpenCode as the destination is the opt-in.
-   - The original agent stays as it was, and prompting it again while its provider is still out points to the same fork rather than starting another.
+   - The original agent stays unchanged. Prompting it while its provider remains exhausted points to the same fork.
    - With the option off, a stopped agent's account button offers **Continue on ChatGPT (new agent)…** (or Claude) instead, with a confirmation.
-   - By hand, a stopped Claude chat can also continue on OpenCode at any time: its account button offers **Continue on OpenCode (new agent)…**, with or without the automatic fork turned on, using the OpenCode model and thinking option picked in the settings.
+   - Regardless of automatic forking, a stopped Claude chat's account button always offers **Continue on OpenCode (new agent)…** using the configured OpenCode model and thinking option.
 4. **Stop and say so**, with the time the account frees up.
 
 ## Claude vs. ChatGPT when switching mid-conversation

@@ -413,7 +413,7 @@ export class ClaudeAdapter implements FamilyAdapter {
     if (isBedrockHome(home)) return;
     const { command, prefix } = await providerCommand("claude");
     const result = await run(command, [...prefix, "auth", "logout"], { env: spawnEnv(await this.env(home), "claude"), timeoutMs: 30_000 });
-    if (process.platform !== "darwin") return; // Elsewhere the login lives in the home itself.
+    if (process.platform !== "darwin") return; // Elsewhere the home stores the login.
     // Don't leave a live refresh token in the keychain for a home about to be deleted. The CLI's
     // logout exits 0 even when deleting the entry failed, so the entry is checked either way.
     const service = keychainService(home);
@@ -445,19 +445,19 @@ export class ClaudeAdapter implements FamilyAdapter {
   }
 
   /**
-   * Why `home`'s folder stays where it is: on macOS its Keychain entry moves with it (see
+   * Why `home`'s folder stays put: on macOS its Keychain entry moves with it (see
    * `copyCredentials`), and one too long to write through `security -i` can't. Claude Code's
    * `mcpOAuth` records alone can make it that long. Null when it can move.
    */
   async homeStays(home: string): Promise<string | null> {
-    if (process.platform !== "darwin") return null; // Elsewhere the login lives in the home itself.
+    if (process.platform !== "darwin") return null; // Elsewhere the home stores the login.
     const secret = await readKeychainEntry(home);
     // Every added home's entry is named alike, so it's as long written for the folder it would move to.
     return secret !== null && addEntryCommand(home, secret) === null ? KEYCHAIN_TOO_LONG : null;
   }
 
   async copyCredentials(from: string, to: string): Promise<void> {
-    if (process.platform !== "darwin") return; // Elsewhere the login lives in the home itself.
+    if (process.platform !== "darwin") return; // Elsewhere the home stores the login.
     const secret = await readKeychainEntry(from);
     // Signed out, or copied before and the old entry already gone: nothing to carry over.
     if (secret === null) return;
@@ -528,7 +528,7 @@ class ClaudeLogin extends ProgressEmitter implements LoginHandle {
         resolve({ ok: false, message: friendlyFailure(failure ?? this.stderr.trim()) });
       });
     });
-    // Decoding the stream, not each chunk, keeps a character split across two chunks whole.
+    // Stream decoding preserves characters split across chunks.
     this.child.stdout.setEncoding("utf8");
     this.child.stderr.setEncoding("utf8");
     this.child.stdout.on("data", (chunk: string) => {
@@ -593,7 +593,7 @@ function friendlyFailure(message: string): string {
 // --------------------------------------------------------------------------- network
 
 /**
- * The proxy Claude Code would use for this account to reach `target`, or null when direct: Paseo's
+ * The proxy Claude Code would use for this account to reach `target`, or null if direct: Paseo's
  * launch environment (the daemon's, the provider's configured `env` over it, and for the CLI login
  * its proxy set here), with the account's `settings.json` `env` on top as at Claude Code startup,
  * then its no-proxy list. An unparseable added account's settings file is an error, not "no proxy",
@@ -714,11 +714,11 @@ async function readKeychainEntry(home: string): Promise<string | null> {
 /** Longest command `security -i` takes on one line. */
 const SECURITY_LINE_MAX = 4_000;
 
-/** Why a home whose Keychain entry is too long to copy stays where it is (see `ClaudeAdapter.homeStays`). */
+/** Why a home whose Keychain entry is too long to copy stays put (see `ClaudeAdapter.homeStays`). */
 const KEYCHAIN_TOO_LONG = "its Keychain sign-in is too long to copy without showing it in the process list";
 
 /**
- * The `security -i` command that writes `secret` as the home's Keychain entry, or null when it's
+ * The `security -i` command that writes `secret` as the home's Keychain entry, or null if it's
  * longer than one line of `security -i`: the rest would run as another command.
  */
 function addEntryCommand(home: string, secret: string): string | null {

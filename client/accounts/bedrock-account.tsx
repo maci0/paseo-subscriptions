@@ -50,7 +50,7 @@ export function bedrockCardDetails(account: AccountView): string | null {
   return `${bedrock.region} · ${source}`;
 }
 
-/** This month's tokens and estimated cost, in place of the usage bars of a subscription account. */
+/** Monthly tokens and estimated cost replace subscription usage bars. */
 export function BedrockUsage({ theme, account, paidFallback }: { theme: Theme; account: AccountView; paidFallback: boolean }) {
   const text = useText(theme);
   if (!account.bedrock) return null;
@@ -88,7 +88,7 @@ function toRows(prices: Readonly<Record<string, ApiPrice>>): PriceRow[] {
   }));
 }
 
-/** The table typed in, or the first problem with it. */
+/** Entered table or its first error. */
 function fromRows(rows: readonly PriceRow[]): Record<string, ApiPrice> | string {
   const prices: Record<string, ApiPrice> = {};
   for (const row of rows) {
@@ -107,9 +107,9 @@ function fromRows(rows: readonly PriceRow[]): Record<string, ApiPrice> | string 
 }
 
 /**
- * An AWS Bedrock account's fields. Adding asks for a name, region (prefilled from the host's AWS
- * setup when it names one, looked up as the form opens), credential source and optional model
- * overrides; editing keeps a stored secret unless replaced and adds the price table behind the card's cost estimate.
+ * Add Bedrock with a name, region (prefilled from host AWS
+ * settings if available on open), credential source and optional model
+ * overrides. Edits retain stored secrets unless replaced and add prices for card estimates.
  */
 export function BedrockAccountForm({
   theme,
@@ -121,9 +121,9 @@ export function BedrockAccountForm({
 }: {
   theme: Theme;
   store: ZeroSubStore;
-  /** The account being edited; absent when adding one. */
+  /** Account being edited, absent on add. */
   account?: AccountView;
-  /** Paid API accounts may take work over by themselves once every subscription is out. */
+  /** Paid API accounts may take over automatically once all subscriptions are exhausted. */
   paidFallback: boolean;
   onDone(accountId: string, warning: string | null): void;
   onCancel(): void;
@@ -213,7 +213,7 @@ export function BedrockAccountForm({
     onChangeText(value: string): void;
     placeholder: string;
     label: string;
-    /** As long as the RPC takes, so a longer value can't be typed in only to be refused. */
+    /** Match the RPC length limit to prevent rejected input. */
     maxLength: number;
     secure?: boolean;
     autoFocus?: boolean;

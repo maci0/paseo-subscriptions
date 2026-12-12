@@ -46,7 +46,7 @@ export function ResetConfirm({
   theme: Theme;
   store: ZeroSubStore;
   account: AccountView;
-  /** The agent stopped by this account's limit; it carries on after the reset when the follow-up is on. */
+  /** The agent stopped by this account's limit; it continues after the reset when the follow-up is on. */
   agentId?: string;
   onFinished(result: RedeemResult): void;
   onCancel(): void;

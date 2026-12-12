@@ -9,7 +9,7 @@ export interface RunResult {
 }
 
 const MAX_OUTPUT_BYTES = 1024 * 1024;
-/** How long output may arrive after the child exits before pipes held by its children are released. */
+/** Output grace period after child exit before releasing pipes held by descendants. */
 const EXIT_DRAIN_MS = 1_000;
 
 /** Runs a command to completion with a timeout. Never throws for a non-zero exit. */

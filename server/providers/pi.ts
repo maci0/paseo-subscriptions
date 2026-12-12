@@ -59,7 +59,7 @@ async function allowedLoginProxy(settings: Promise<string | null>): Promise<stri
   return proxy;
 }
 
-/** `account` is an added account's, for one without a proxy of its own. */
+/** `account` is an added account's, for one without its own proxy. */
 async function loginProxyForAgents(
   account?: { key: string | null; baseUrl: string | null },
   allowed?: () => Promise<string | null>,

@@ -211,7 +211,7 @@ const CleanupSchema = z.object({
   at: z.string(),
   /**
    * Only sign it out: the home of a removed account the user asked to sign out, kept outside
-   * Paseo Subscriptions's own `homes/`, so its folder is theirs and stays.
+   * the plugin's `homes/`, so its folder is theirs and stays.
    */
   signOutOnly: z.boolean().optional(),
 });

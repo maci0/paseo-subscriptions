@@ -18,8 +18,8 @@ const KEY_KINDS: readonly { label: string; value: ApiKeyKind }[] = [
 ];
 
 /**
- * The fields of an API account. Adding asks for a name, key and optional proxy; editing keeps
- * the key unless replaced, and the proxy has its own button on the card. A Pi account
+ * Add with a name, key and optional proxy. Edits keep
+ * the key unless replaced. A separate card button edits the proxy. Pi
  * takes an Anthropic API key and base URL only: Claude Code's traffic switches don't apply to Pi.
  */
 export function ApiAccountForm({
@@ -32,7 +32,7 @@ export function ApiAccountForm({
 }: {
   theme: Theme;
   store: ZeroSubStore;
-  /** The account being edited; absent when adding one. */
+  /** Account being edited, absent on add. */
   account?: AccountView;
   /** A ChatGPT account takes an OpenAI API key only: no key type, base URL, proxy or traffic switches. */
   family?: "claude" | "codex";
@@ -95,7 +95,7 @@ export function ApiAccountForm({
     onChangeText(value: string): void;
     placeholder: string;
     label: string;
-    /** As long as the RPC takes, so a longer value can't be typed in only to be refused. */
+    /** Match the RPC length limit to prevent rejected input. */
     maxLength: number;
     secure?: boolean;
     autoFocus?: boolean;

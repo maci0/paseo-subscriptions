@@ -1,6 +1,6 @@
 /**
- * A backstop against runaway switching if limit detection misfires turn after turn. Only moves that
- * happened count, so a real limit can always move an agent.
+ * Guard against repeated false limits. Count only completed
+ * moves so real limits can still trigger switches.
  */
 export class SwitchGuard {
   private readonly moves = new Map<string, number[]>();

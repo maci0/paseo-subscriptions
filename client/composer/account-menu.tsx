@@ -12,7 +12,7 @@ export type MenuEntry =
       kind: "item";
       id: string;
       title: string;
-      /** A line of its own under the title. */
+      /** A separate line under the title. */
       detail?: string | null;
       icon: string;
       disabled?: boolean;

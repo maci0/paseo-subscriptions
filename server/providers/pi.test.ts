@@ -328,7 +328,7 @@ describe("PiAdapter", () => {
 
   it("gives agents a proxy already in Pi's settings only while a plain-http:// key in models.json wouldn't cross it", async () => {
     const adapter = new PiAdapter();
-    // Set before Paseo Subscriptions checked anything, or by hand: nothing refused it.
+    // Set before Paseo Subscriptions checked anything, or manually: nothing refused it.
     await writeFile(join(main, "settings.json"), JSON.stringify({ defaultProvider: "anthropic", httpProxy: "http://10.0.0.1:3128" }));
     const plain = { providers: { ollama: { baseUrl: "http://gw.example.com", apiKey: "k" } } };
     await writeFile(join(main, "models.json"), JSON.stringify(plain));
@@ -404,7 +404,7 @@ describe("PiAdapter", () => {
   it("sets no new proxy on Pi's own login while a plain-http:// provider in its models.json is kept direct only by `*` or an entry like `.com`", async () => {
     const adapter = new PiAdapter();
     await writeFile(join(main, "models.json"), JSON.stringify({ providers: { ollama: { baseUrl: "http://gw.example.com", apiKey: "k" } } }));
-    // A `pi` from a terminal keeps it direct, but Paseo Subscriptions's agents get the list without these.
+    // A `pi` from a terminal keeps it direct, but the plugin's agents get the list without these.
     for (const noProxy of ["*", ".com", "localhost,.com"]) {
       process.env.NO_PROXY = noProxy;
       await expect(adapter.setProxy(null, "http://10.0.0.1:3128"), noProxy).rejects.toThrow(/ollama/);
@@ -425,7 +425,7 @@ describe("PiAdapter", () => {
     // undici reads no_proxy wherever it's set, even empty, and NO_PROXY only without it.
     expect(crossesInheritedProxy("http://127.0.0.1:4000", { no_proxy: "", NO_PROXY: "127.0.0.1" })).toBe(true);
     expect(crossesInheritedProxy("http://127.0.0.1:4000", { no_proxy: "intranet.example", NO_PROXY: "*" })).toBe(true);
-    // Paseo Subscriptions's agents get the list without `*` or entries that would also cover Anthropic (`.com`),
+    // the plugin's agents get the list without `*` or entries that would also cover Anthropic (`.com`),
     // so a host counts as direct only where both lists keep it so.
     expect(crossesInheritedProxy("http://gw.example.com", { NO_PROXY: "*" })).toBe(true);
     expect(crossesInheritedProxy("http://gw.example.com", { NO_PROXY: ".com" })).toBe(true);
@@ -606,7 +606,7 @@ describe("Pi's own login's key", () => {
       await expect(adapter.setApi(null, { key: "sk-new-key-0000000000", baseUrl: null }), lock).rejects.toThrow(/right now/);
       expect(JSON.parse(await readFile(real, "utf8")).anthropic.key, lock).toBe("sk-main");
       await rm(lock, { recursive: true });
-      // Nothing of Paseo Subscriptions's own is left behind to hold Pi up.
+      // Nothing of the plugin's is left behind to hold Pi up.
       expect((await readdir(main)).concat(await readdir(join(root, "dotfiles"))).filter((name) => name.endsWith(".lock"))).toEqual([]);
     }
     await adapter.setApi(null, { key: "sk-new-key-0000000000", baseUrl: null });
@@ -1184,7 +1184,7 @@ describe("Pi accounts in the service", () => {
     try {
       const id = await service.addApiAccount({ label: "Gateway", key: KEY, baseUrl: "http://gw.example.com", proxy: "http://127.0.0.1:7890" });
       const home = findAccount(await store.read(), id)!.home!;
-      // The CLI login has a proxy of its own, which an account without one goes through.
+      // The CLI login has its own proxy, which an account without one goes through.
       await writeFile(join(main, "settings.json"), JSON.stringify({ defaultProvider: "anthropic", httpProxy: "http://alice:S3cr3tPw@10.0.0.1:3128" }));
       const refused = await service.setProxy(id, "").then(() => null, (error: unknown) => String(error));
       expect(refused).toMatch(/plain http:\/\//);

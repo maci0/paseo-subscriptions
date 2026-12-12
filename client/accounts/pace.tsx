@@ -128,7 +128,7 @@ function PaceRow({ left, right }: { left: ReactNode; right: ReactNode }) {
   return <View style={{ flexDirection: "row", flexWrap: "wrap", justifyContent: "space-between", columnGap: 8 }}>{left}{right}</View>;
 }
 
-/** How pacing reads an account: the 5-hour projection against the gate, the weekly use, and pending agents. */
+/** Pacing inputs include the 5-hour projection vs. gate, weekly use and pending agents. */
 export function PaceSection({ theme, pace }: { theme: Theme; pace: PaceView }) {
   const text = useText(theme);
   const colors = theme.colors;

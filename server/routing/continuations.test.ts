@@ -21,7 +21,7 @@ type Create = Parameters<ReturnType<PaseoApi["workspaces"]["ref"]>["agents"]["cr
 type Snapshot = NonNullable<Awaited<ReturnType<ReturnType<PaseoApi["agents"]["ref"]>["refresh"]>>>["agent"];
 type Entry = { item: AgentTimelineItem; timestamp: string; seqStart: number; seqEnd: number; turnId?: string };
 let dir: string;
-/** The services the current test made, stopped once it ends. */
+/** Services created by this test, stopped at teardown. */
 const services: Service[] = [];
 let previousLaunchers: string | undefined;
 beforeEach(async () => {
@@ -33,7 +33,7 @@ afterEach(async () => {
   await Promise.all(services.splice(0).map((service) => service.stop()));
   if (previousLaunchers === undefined) delete process.env.ZEROSUB_LAUNCHER_DIR;
   else process.env.ZEROSUB_LAUNCHER_DIR = previousLaunchers;
-  // Retried: a write the test set off in the background can still be landing in it.
+  // Retry because a background test write may still be pending.
   await rm(dir, { recursive: true, force: true, maxRetries: 5 });
 });
 

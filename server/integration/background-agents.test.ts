@@ -121,7 +121,7 @@ describe("a background agent", () => {
     expect(summary.reopened).toEqual([]);
     expect(summary.failed).toEqual([{ agentId: HELPER, error: refusal }]);
     const state = await store.read();
-    expect(state.bindings[HELPER]).toMatchObject({ accountId: MAIN, source: "user" }); // where it goes when its session reopens
+    expect(state.bindings[HELPER]).toMatchObject({ accountId: MAIN, source: "user" }); // destination on session reopen
     expect(state.sessions[HELPER]).toEqual({ accountId: OTHER, family: "claude", openedAt: LONG_AGO });
   });
 });

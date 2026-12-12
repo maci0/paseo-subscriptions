@@ -132,13 +132,13 @@ type PaseoApi = PluginHookContext["paseo"];
 type TurnEnded = PluginHookEvents["agent.turn.after"] & { timeline?: readonly AgentTimelineItem[] };
 
 const PROVIDER_NAME: Record<Family, string> = { claude: "Claude Code", codex: "Codex", pi: "Pi", grok: "Grok", cursor: "Cursor", antigravity: "Antigravity" };
-/** How often to read usage: accounts in use, the defaults, and the rest. Adapters space reads further. */
+/** Usage polling intervals for active, default and other accounts. Adapters space reads further. */
 const USAGE_BUSY_MS = 60_000;
 const USAGE_DEFAULT_MS = 5 * 60_000;
 const USAGE_IDLE_MS = 20 * 60_000;
-/** Background reads renew an expired sign-in (slow) at most this often per account. Explicit refreshes (↻) aren't limited. */
+/** Per-account minimum interval for slow background sign-in renewals. Explicit refreshes (↻) are exempt. */
 const RENEW_LOGIN_MS = 30 * 60_000;
-/** An account counts as in use for this long after one of its agents starts or ends a turn. */
+/** Account activity lasts this long after any agent starts or ends a turn. */
 const ACTIVE_WINDOW_MS = 15 * 60_000;
 const UPKEEP_MS = 30_000;
 const IDENTITY_MS = 30 * 60_000;
@@ -159,18 +159,18 @@ const LOGIN_TTL_MS = 15 * 60_000;
 const LOGIN_GRACE_MS = 3_000;
 const REMOVED_WHILE_SIGNING_IN = "That account was removed while you were signing in, so it wasn't added back.";
 const PRUNE_MS = 10 * 60_000;
-/** Cleanup passes a home's sign-out (or sign-in check) may fail in before it's given up on. */
+/** Failed home sign-out or sign-in check passes allowed before cleanup gives up. */
 const CLEANUP_TRIES = 3;
 /** After a reset, limit notices from turns that were already running are stale. */
 const RESET_GRACE_MS = 5 * 60_000;
 const AGENT_LIST_MS = 3_000;
-/** Paseo answers an availability read by probing every provider, so the state view reuses one for this long. */
+/** Cache availability for the state view because each read probes every provider. */
 const OPENCODE_AVAILABLE_MS = 60_000;
-/** How long a default change waits for sessions already being routed to record their account. */
+/** Default-change wait for in-flight routes to record session accounts. */
 const ROUTING_WAIT_MS = 5_000;
-/** How long the end of a turn waits for Paseo to page the agent's timeline. The SDK itself waits 60 s. */
+/** Turn-end timeout for Paseo timeline paging. The SDK waits 60 s. */
 const TURN_READ_MS = 10_000;
-/** How long routing waits for an agent's mode before assuming Auto (see `excludesBedrock`). */
+/** Routing timeout before assuming Auto mode (see `excludesBedrock`). */
 const MODE_READ_MS = 3_000;
 /** An agent whose move to an account didn't land isn't moved there again for this long. */
 const ALIGN_RETRY_MS = 30 * 60_000;
@@ -186,25 +186,25 @@ const TURN_SETTLE_MS = 60_000;
  * or an hour), so moving it costs its next turn nothing extra. A pacing move only takes these.
  */
 const CACHE_COLD_MS = 60 * 60_000;
-/** The most agents one pacing pass moves; the next live reading starts another if the account is still paced. */
+/** Maximum agents moved per pacing pass. The next live reading starts another if pacing still applies. */
 const PACING_MOVES_PER_PASS = 3;
-/** A pacing pass leaves an agent idle longer than this where it is. */
+/** Pacing skips agents idle longer than this. */
 const PACING_MOVE_MAX_IDLE_MS = 24 * 60 * 60_000;
 /**
  * How long an RPC that moves agents or spends a reset waits for that before answering, since Paseo
- * gives up on an RPC after 30 s. The work carries on, and timeline notes and the state say how it went.
+ * gives up on an RPC after 30 s. The work continues, and timeline notes and the state say how it went.
  */
 const REPLY_WAIT_MS = 20_000;
-/** How long a usage refresh asked for by hand waits for readings; renewing a sign-in can take a minute. */
+/** Manual usage refresh timeout. Sign-in renewal can take a minute. */
 const USAGE_REPLY_MS = 15_000;
 /**
  * How often to check the address each added Pi account's requests come from, besides once the
  * daemon starts and when its proxy changes. Each check is a request Anthropic's edge sees without a key.
  */
 const EGRESS_MS = 30 * 60_000;
-/** A home an agent was routed to this recently isn't moved yet: its session may only now be starting. */
+/** Delay home moves after routing because the session may still be starting. */
 const ROUTED_SETTLE_MS = 30_000;
-/** A home that has to stay where it is (see `FamilyAdapter.homeStays`) is asked about again after this long. */
+/** Recheck immovable homes after this delay (see `FamilyAdapter.homeStays`). */
 const HOME_STAYS_MS = 30 * 60_000;
 
 const DEFAULT_PREFERENCES: Preferences = {
@@ -250,7 +250,7 @@ interface HomeMove {
   committed: boolean;
 }
 
-/** A move that gave way to something started on the home meanwhile (see `moveAccountHome`). */
+/** Move deferred for intervening work on the home (see `moveAccountHome`). */
 class MoveGaveWay extends Error {}
 
 /** Where the registry keeps the folder each family's added accounts' homes are kept in. */
@@ -261,20 +261,20 @@ interface AgentInfo {
   provider: string;
   status: string;
   archived: boolean;
-  /** The conversation has started (so a Codex thread already holds account-bound reasoning). */
+  /** Conversation started, so Codex reasoning is already account-bound. */
   hasHistory: boolean;
   title: string | null;
   /** When the user last sent it a message (ms), or 0. */
   lastMessageAt: number;
   /** When Paseo last changed the agent (ms), or 0. */
   updatedAt: number;
-  /** Shells and monitors it left running after its turn (Paseo 0.16+; 0 before). A reload cancels them. */
+  /** Shells and monitors left running after the turn (Paseo 0.16+, otherwise 0). Reload cancels them. */
   backgroundWork: number;
-  /** Its permission mode now, as Paseo names it (Claude's `auto`, say), or null when Paseo gives none. */
+  /** Current Paseo permission mode (e.g. Claude's `auto`), or null if omitted. */
   modeId: string | null;
-  /** Its metadata holds its own ID (see `AGENT_METADATA_KEY`). Null when Paseo sends no metadata (before 0.16). */
+  /** Metadata includes the agent's ID (see `AGENT_METADATA_KEY`). Null without metadata (before Paseo 0.16). */
   named: boolean | null;
-  /** The model the agent runs, when Paseo says (a limit of one model's own window depends on it). */
+  /** Model reported by Paseo, if available, for model-specific window limits. */
   model: string | null;
   managedFast: boolean;
 }
@@ -287,7 +287,7 @@ interface AgentInfo {
 type ForkDelivery = "sent" | "up-to-date" | "found" | "uncertain";
 type OpenCodeCreateConfig = NonNullable<NonNullable<OpenCodeFork["pending"]>["config"]>;
 
-/** What a fork attempt settles on: the new (or found) continuation and where the row says it went, or `skipped` with the reason nothing was started. */
+/** New or existing continuation and destination reported in the row, or `skipped` with the reason nothing started. */
 type ForkOutcome =
   | {
       fork: Continuation;
@@ -319,18 +319,18 @@ const OPENCODE_IN_FLIGHT = "A continuation of this agent on OpenCode is being se
 const SOURCE_BUSY_REFUSAL = "This agent is working or waiting for permission. Wait for it to stop, then continue it on OpenCode.";
 const NEWER_REFUSAL = "This agent received a newer message while Paseo Subscriptions prepared the handoff. Nothing was sent; try again.";
 
-/** The conversation a handoff carries: no plugin rows, and none of Paseo Subscriptions' handoff prompts. */
+/** Handoff conversation excluding plugin rows and Paseo Subscriptions' handoff prompts. */
 function meaningful<T extends { item: AgentTimelineItem }>(entries: readonly T[]): T[] {
   return entries
     .filter((entry) => ["user_message", "assistant_message", "tool_call", "todo"].includes(entry.item.type))
     .filter((entry) => !(entry.item.type === "user_message" && entry.item.clientMessageId?.startsWith(MESSAGE_PREFIX)));
 }
 
-/** A reference a person can find: the fork's title, or its known agent ID when it has none. */
+/** Human-readable fork reference using the title or, if absent, the known agent ID. */
 const forkRef = (fork: { id: string; title?: string | null }): string =>
   fork.title?.trim() ? fork.title : `${OPENCODE_LABEL} agent ${fork.id}`;
 
-/** Whether two OpenCode creates send Paseo the same request: everything but the prompt's reason. */
+/** Compare OpenCode create requests to Paseo ignoring only the prompt's reason. */
 function sameCreate(reserved: OpenCodeCreateConfig | undefined, next: OpenCodeCreateConfig): boolean {
   const keys = ["provider", "modeId", "thinkingOptionId", "workspaceId", "cwd", "parentId", "title"] as const;
   return reserved !== undefined && keys.every((key) => (reserved[key] ?? null) === (next[key] ?? null));
@@ -358,7 +358,7 @@ interface Deferred {
   row: SwitchRow | null;
   unattended: boolean;
 }
-/** A reload under way: sessions opened since it started, and what the first one recorded in place of what. */
+/** Sessions opened during reload and what the first recorded and replaced. */
 interface Reload {
   opens: number;
   opened?: { replaced: LiveSession | undefined; wrote: LiveSession };
@@ -368,7 +368,7 @@ interface Placement {
   accountId: string;
   at: number;
 }
-/** What routing an interactive session recorded, taken back if the session opens without it (see `onSessionOpen`). */
+/** Interactive routing record, reverted if the session opens without it (see `onSessionOpen`). */
 interface Opening {
   startedAt: number;
   session?: LiveSession;
@@ -381,12 +381,12 @@ interface Opening {
 }
 type Problem = { kind: "limit"; hit: LimitHit } | { kind: "signed_out" };
 
-/** Why a conversation of a provider without hand-off (Grok's, Cursor's) can't be given another account. */
+/** Why providers without handoff (Grok, Cursor) cannot move conversations between accounts. */
 function stays(family: Family, on: string | null): string {
   return `${FAMILY_LABEL[family]} conversations stay on the account they started on${on ? ` (${on})` : ""}. Start a new agent to use another account; new agents follow your pick and the default.`;
 }
 
-/** What a same-conversation reload has to put back if the other account cannot read the thread. */
+/** State to restore if the destination cannot read the thread after same-conversation reload. */
 interface ConversationMemberPin {
   chainId: string;
   accountId: string;
@@ -436,7 +436,7 @@ function hasBackgroundWork(agent: AgentInfo): boolean {
   return agent.backgroundWork > 0;
 }
 
-/** Reasons a caller can retry as they are: the agent or Paseo Subscriptions is busy, not the request wrong. */
+/** Retry unchanged when the agent or Paseo Subscriptions is busy and the request is valid. */
 const RETRYABLE_MOVE_REASONS: ReadonlySet<MoveBeforeLimitReason | null> = new Set(["busy_turn", "background_work", "switch_guard", "in_progress", "reload_failed"]);
 
 /** `subscriptions.agents.move_before_limit`'s reply (see the RPC). */
@@ -470,7 +470,7 @@ function backgroundWorkOf(paseo: PaseoApi, agentId: string): BackgroundWorkHandl
   }
 }
 
-/** The background work a reopen would end: Paseo's list less the daemon's own work. Null when it can't be listed. */
+/** Background work lost on reopen, excluding daemon jobs. Null if Paseo cannot list it. */
 async function workAReopenEnds(paseo: PaseoApi, agentId: string): Promise<ListedWork[] | null> {
   const handle = backgroundWorkOf(paseo, agentId);
   if (!handle) return null;
@@ -530,7 +530,7 @@ function takesNextPick(request: PluginSessionOpenRequest): boolean {
   return request.purpose === "interactive" && Boolean(request.workspaceId) && (background === undefined || background === false);
 }
 
-/** Whether this host's Paseo keeps agent metadata (0.16 and later): its SDK can then write it. */
+/** Whether Paseo retains agent metadata (0.16+), enabling SDK writes. */
 function takesAgentMetadata(paseo: PaseoApi): boolean {
   try {
     return typeof (paseo.agents.ref("paseo-subscriptions") as unknown as { setMetadata?: unknown }).setMetadata === "function";
@@ -545,7 +545,7 @@ const CREATED_MODE_METADATA_KEY = "subscriptions.created-mode";
 
 type AgentCreateRequest = PluginBeforeRequests["agent.create"];
 
-/** The mode a new agent's create request stashed in its metadata (see `CREATED_MODE_METADATA_KEY`). */
+/** Mode saved in agent metadata at creation (see `CREATED_MODE_METADATA_KEY`). */
 function createdMode(request: PluginSessionOpenRequest): string | undefined {
   const { metadata } = request as { metadata?: Readonly<Record<string, unknown>> | null };
   const value = metadata?.[CREATED_MODE_METADATA_KEY];
@@ -595,11 +595,11 @@ export class Service {
    * same time. Each resolves when its move is done. See `claim` and `tryClaim`.
    */
   private readonly switching = new Map<string, Promise<void>>();
-  /** When alignment last tried a reload of each agent that didn't land, to which account, and whether it said so. */
+  /** Last unsuccessful alignment reload per agent, with time, target account and whether reported. */
   private readonly alignedAt = new Map<string, { accountId: string; at: number; noted?: boolean }>();
-  /** Agents whose last reload didn't work, and the account it was for; cleared when their session next opens. */
+  /** Agents with failed last reloads and their targets. Clear on next session open. */
   private readonly failedMoves = new Map<string, string>();
-  /** Reloads under way, by agent: sessions opened since, and what the first one recorded and replaced. */
+  /** Per-agent reloads in progress, sessions opened since and what the first recorded and replaced. */
   private readonly reloads = new Map<string, Reload>();
   /**
    * Agents whose live session opened without routing's answer (routing failed, or Paseo stopped
@@ -608,14 +608,14 @@ export class Service {
   private readonly unrouted = new Set<string>();
   /** When each agent's last turn started or ended; see `noteTurn`. */
   private readonly turnAt = new Map<string, number>();
-  /** When each agent's current or last turn started, to count a Bedrock turn's messages (see `countBedrockTurn`). */
+  /** Current or last turn start per agent for counting Bedrock messages (see `countBedrockTurn`). */
   private readonly turnStartedAt = new Map<string, number>();
   /**
    * The account a Codex agent reloaded off, until the first turn after that reload ends. A decrypt
    * or resume failure pins it back and opens today's new tab. Any other ending drops the record.
    */
   private readonly sameConversationProbe = new Map<string, SameConversationProbe>();
-  /** This agent already failed to resume on the other account, so the next limit uses a new tab. */
+  /** Resume on the other account failed. Use a new tab at the next limit. */
   private readonly sameConversationBlocked = new Set<string>();
   private aligning = false;
   /**
@@ -629,34 +629,34 @@ export class Service {
   private readonly egressProbes = new Map<string, symbol>();
   /** Proxy checks depend on other accounts' settings, so serialize checks with their writes. */
   private readonly accountSettings = new Mutex();
-  /** A pass moving homes to where they're kept (see `placeHomes`); a call during one gets that one. */
+  /** Concurrent home placement calls share one pass (see `placeHomes`). */
   private placing: Promise<void> | null = null;
   /** The move of each account's home under way now (see `moveAccountHome`). */
   private readonly moving = new Map<string, HomeMove>();
   /** Recorded moves being finished, by account (see `finishOne`). */
   private readonly finishing = new Map<string, Promise<void>>();
-  /** Each account's last finished move, for a session routed from a registry read before it. */
+  /** Last completed move per account for sessions routed from earlier registry reads. */
   private readonly moved = new Map<string, { from: string; to: string }>();
-  /** Paseo Subscriptions's own calls running on each home (see `onAccount`), which a move of it gives way to. */
+  /** Home moves wait for these per-home plugin calls (see `onAccount`). */
   private readonly homeCalls = new Map<string, number>();
   /** When routing last opened a session on each account. */
   private readonly routedAt = new Map<string, number>();
-  /** Why each account whose home is due to move hasn't moved yet: what it waits for, or what went wrong. */
+  /** Pending home moves by account, with blockers or errors. */
   private readonly moveNotes = new Map<string, { waiting: string | null; error: string | null }>();
-  /** Accounts whose home has to stay where it is: which home, why, and when that was asked (see `whyStays`). */
+  /** Immovable account homes, reasons and check times (see `whyStays`). */
   private readonly staying = new Map<string, { home: string; why: string; at: number }>();
   /** Each account's script, as the launchers were last written. */
   private launcherFiles: Map<string, string> | null = null;
   private readonly launcherLock = new Mutex();
   /** OpenCode fork handoffs in flight, by source agent; duplicate requests join the first call. */
   private readonly openCodeForkInFlight = new Map<string, Promise<ForkOutcome>>();
-  /** Interactive sessions being routed right now, and their agents. Where each opens isn't recorded yet. */
+  /** Interactive sessions and agents being routed before recording where they open. */
   private readonly routing = new Map<Promise<unknown>, string>();
   private readonly claimedNextPicks = new Map<Family, Opening>();
   /** One failover at a time per exhausted account. */
   private readonly failoverLocks = new KeyedMutex();
   private readonly switchGuard = new SwitchGuard();
-  /** When Paseo Subscriptions last told an agent's timeline why it didn't switch, by agent and notice, so it says so once. */
+  /** Last timeline explanation for skipping a switch, keyed by agent and notice to prevent repeats. */
   private readonly guardNoticeAt = new Map<string, number>();
   /** When each account's agents last started or ended a turn, to read busy accounts often. */
   private readonly activeAt = new Map<string, number>();
@@ -664,7 +664,7 @@ export class Service {
   private readonly usageRetryAt = new Map<string, { at: number; provider: boolean }>();
   /** When a usage read last asked each account's CLI to renew its sign-in. */
   private readonly renewAttemptAt = new Map<string, number>();
-  /** Accounts whose last usage read was live, rather than an error or the CLI's cached copy. */
+  /** Accounts with live last readings, excluding errors and CLI cache hits. */
   private readonly usageLive = new Set<string>();
   private usageDirty = false;
   private usageWrite = Promise.resolve();
@@ -1049,7 +1049,7 @@ export class Service {
         continue;
       }
       if (owned.has(home)) {
-        // An account uses it again (put back by hand, say), so it's never signed out from under it.
+        // An account uses it again (put back manually, say), so it's never signed out from under it.
         await this.store.update((draft) => {
           if (draft.accounts.some((account) => account.home === home)) delete draft.cleanup[home];
         });
@@ -2001,7 +2001,7 @@ export class Service {
 
   /**
    * What AWS says about a Bedrock account's credentials now (see `checkBedrock`): its refusal when it
-   * refuses them, or null when they work or the check couldn't get an answer (no aws command, the
+   * refuses them, or null if they work or the check couldn't get an answer (no aws command, the
    * network, a role that can't list inference profiles), which leaves the account as it is.
    */
   private async bedrockRefusesCredentials(account: StoredAccount): Promise<string | null> {
@@ -2128,7 +2128,7 @@ export class Service {
   ): Promise<(() => Promise<void>) | undefined> {
     const adapter = this.adapters[family];
     const now = Date.now();
-    // A parked Codex tab stays stopped: its task carries on in another tab. A failed lookup must not
+    // A parked Codex tab stays stopped: its task continues in another tab. A failed lookup must not
     // stop the limit from being recorded below.
     const elsewhere = adapter.portable
       ? null
@@ -2572,7 +2572,7 @@ export class Service {
 
   /**
    * Spends one banked reset on `account`, one attempt at a time per subscription. A reset this host just
-   * spent is shared: concurrent failovers carry on with it, and asking again by hand (a retry after
+   * spent is shared: concurrent failovers carry on with it, and asking again manually (a retry after
    * Paseo stopped waiting, say) doesn't spend a second one. `automatic` use spends one only while
    * the provider still sees the limit, so hosts sharing the account can't spend two on the same limit.
    */
@@ -2642,7 +2642,7 @@ export class Service {
    * A user-requested reset, optionally resuming the agent that was stopped by the limit. Renewing the
    * sign-in and the provider's answer can take longer than Paseo waits for an RPC, so after a while
    * this answers `pending` and the reset goes on: the account's usage, and the agent's timeline if it
-   * carries on, show the result. A second request meanwhile is answered `pending` too, and one just
+   * continues, show the result. A second request meanwhile is answered `pending` too, and one just
    * after a reset `already_used`; neither spends another.
    */
   async redeem(paseo: PaseoApi, accountId: string, agentId?: string): Promise<RedeemResult> {
@@ -3027,7 +3027,7 @@ export class Service {
       account = withBankedReset(state, other, (id) => this.usage.get(id), now) ?? account;
     }
     if (!account) {
-      // API accounts are billed per use, so they take work over by themselves only with
+      // API accounts are billed per use, so they take over automatically only with
       // `paidApiFallback`; say so rather than "at its limit".
       // The setting is suggested only where it would help: off, and an account it would let stand in
       // has room. A key on another endpoint, or a ChatGPT key that isn't Azure's, never stands in.
@@ -3208,7 +3208,7 @@ export class Service {
   /**
    * Settles the hold recovery put on every source when it couldn't read the fork records at all.
    * Only a source with an OpenCode continuation (archived ones included) can have lost a record, so
-   * each such source gets a hold of its own and the global hold goes: agents without one, and agents
+   * each such source gets its own hold and the global hold goes: agents without one, and agents
    * created later, fork as before. It stays while Paseo's agent list can't be read whole.
    */
   private async settleGlobalHold(paseo: PaseoApi): Promise<void> {
@@ -4429,7 +4429,7 @@ export class Service {
 
   /**
    * Answers an RPC that moves agents by `replyBy` with what's known: agents still moving are in
-   * `pending`, and the move carries on, its outcome in each agent's timeline and the next state.
+   * `pending`, and the move continues, its outcome in each agent's timeline and the next state.
    */
   private async answerBy(replyBy: number, moves: Promise<ReopenSummary>, summary: ReopenSummary): Promise<ReopenSummary> {
     // What the moves follow from (a new default, a disabled account) is saved already, so a move that
@@ -5532,7 +5532,7 @@ export class Service {
     if (until) void this.refreshUsage(accountId, true).catch((error: unknown) => log("could not refresh ChatGPT usage for Fast mode", error));
   }
 
-  /** The background work a reopen would end, or null when there's none (work the daemon owns doesn't count). */
+  /** The background work a reopen would end, or null if there's none (work the daemon owns doesn't count). */
   private async workingInBackground(paseo: PaseoApi, info: AgentInfo): Promise<{ listed: ListedWork[] | null; jobs: BackgroundJob[] } | null> {
     if (!hasBackgroundWork(info)) return null;
     const listed = await workAReopenEnds(paseo, info.id);
@@ -5749,7 +5749,7 @@ export class Service {
     const affected = Object.entries(state.sessions)
       .filter(([, session]) => session.accountId === accountId)
       .map(([agentId]) => agentId);
-    // A home kept outside Paseo Subscriptions's own `homes/` (where added Claude and Pi accounts are kept) is the
+    // A home kept outside the plugin's `homes/` (where added Claude and Pi accounts are kept) is the
     // user's: removing its account only takes it out of Paseo Subscriptions, and its folder, sign-in or key and
     // script stay. Asked to, it's signed out too, once nothing runs on it. A Pi or Claude API account's
     // sign-in is the key in its folder, which stays, so there's nothing to sign out.
@@ -6241,7 +6241,7 @@ export class Service {
       await this.followMainSettings(account.family);
     } else {
       void this.checkEgress(account);
-      // The CLI login's proxy kept in main's settings is every added account's without one of its own.
+      // Added accounts without proxies inherit the CLI login's proxy from main's settings.
       if (account.kind === "main" && kept?.file) void this.followMainSettings(account.family);
     }
     return proxy ? maskProxy(proxy) : null;
@@ -6486,8 +6486,8 @@ export class Service {
 
   /**
    * Adds a folder Claude Code is signed in with already (with a subscription) as an account: one the
-   * user set up, or one Paseo Subscriptions kept when its account was removed. The folder stays where it is,
-   * unless it's in Paseo Subscriptions's `homes/` or a folder picked before, which it moves out of like any
+   * user set up, or one Paseo Subscriptions kept when its account was removed. The folder stays put,
+   * unless it's in the plugin's `homes/` or a folder picked before, which it moves out of like any
    * account's (see `placeHomes`); removing the account later only takes it out of Paseo Subscriptions, as for
    * any folder outside `homes/`. Refused, saying why, for a folder `chooseImportedHome` turns down,
    * one not signed in with a Claude subscription, or one signed in as an account here already.
@@ -6519,7 +6519,7 @@ export class Service {
       }
       const duplicate = managedLoginDuplicate(draft, "claude", identity);
       if (duplicate) throw new Error(`${identity.email ?? shown} is already added as "${duplicate.label}".`);
-      // A folder of Paseo Subscriptions's own gets its ID back: a managed account's ID matches its folder's name there.
+      // A folder of the plugin's gets its ID back: a managed account's ID matches its folder's name there.
       const name = basename(home);
       const id = inHomesDir(home) && /^claude-[0-9a-f]{12}$/.test(name) && !findAccount(draft, name) ? name : `claude-${randomBytes(6).toString("hex")}`;
       account = newAccount({ id, family: "claude", kind: "managed", home });
@@ -6541,7 +6541,7 @@ export class Service {
   /**
    * Adds back a Pi account from its folder, which Paseo Subscriptions set up and kept when the account was
    * removed (outside `homes/`, removing one only unregisters it): its key, base URL and proxy are
-   * still in its `zerosub.json`. The folder stays where it is, unless it's in `homes/` or a folder
+   * still in its `zerosub.json`. The folder stays put, unless it's in `homes/` or a folder
    * picked before, which it moves out of like any account's. Its name is the folder's.
    */
   async importPiAccount(input: string): Promise<string> {
@@ -6550,7 +6550,7 @@ export class Service {
       const shown = shownPath(home);
       const { key, baseUrl, proxy } = await readPiAccount(home);
       if (!key) throw new Error(`${shown} has no API key in its zerosub.json. Add a new account with its API key instead.`);
-      // As for a new proxy on the CLI login (see `refuseClearTextFollowers`): without a proxy of its own it
+      // As for a new proxy on the CLI login (see `refuseClearTextFollowers`): without its own proxy it
       // would go through the one it inherits, which could read a key sent over plain http://, to this
       // machine too (`inherited` is null where the no-proxy list keeps the base URL direct).
       if (!proxy && plainHttp(baseUrl)) {
@@ -6591,7 +6591,7 @@ export class Service {
   /**
    * Changes the folder `family`'s added accounts' homes are kept in (empty: the default,
    * `~/.claude-config` or `~/.pi-config`). New accounts go there, and the accounts in the folder it
-   * replaces, or still in Paseo Subscriptions's `homes/`, move there one at a time as nothing runs on them (see
+   * replaces, or still in the plugin's `homes/`, move there one at a time as nothing runs on them (see
    * `placeHomes`). Returns the folder as shown, and how many accounts are due to move.
    */
   async setHomesDir(input: string, family: PlacedFamily): Promise<{ dir: string; moving: number }> {
@@ -6623,7 +6623,7 @@ export class Service {
 
   /**
    * Moves added Claude and Pi accounts' homes to the folder they're kept in (see `homesDirFor`): a
-   * new account's from Paseo Subscriptions's own `homes/`, where it was set up, and every account's from a
+   * new account's from the plugin's `homes/`, where it was set up, and every account's from a
    * folder picked before. Moves cut short (the plugin stopped halfway) are finished first. Each home
    * moves only while nothing runs on it (see `moveAccountHome`); one in use waits for a later pass,
    * and the app says why. Only families whose adapter can tell what runs on a home take part. One
@@ -6674,7 +6674,7 @@ export class Service {
       if (!due.some((account) => account.id === accountId)) this.staying.delete(accountId);
     }
     if (due.length === 0) return this.forgetEmptiedFolders(state);
-    // A home known to stay where it is is left alone, not even scanned, until it's asked about again (see `whyStays`).
+    // Skip immovable homes, even scans, until recheck (see `whyStays`).
     const movable: typeof due = [];
     for (const account of due) {
       if (this.staying.get(account.id)?.home !== account.home || !(await this.whyStays(account))) movable.push(account);
@@ -6722,7 +6722,7 @@ export class Service {
 
   /**
    * Added Claude and Pi accounts whose homes are due to move: a folder of their own (a link stays
-   * where it points) in Paseo Subscriptions's `homes/` or a folder picked before, and no move of theirs under way.
+   * where it points) in the plugin's `homes/` or a folder picked before, and no move of theirs under way.
    * Only families whose adapter can tell what runs on a home (the real ones; not test doubles).
    */
   private async dueMoves(state: StoredState): Promise<Array<StoredAccount & { home: string }>> {
@@ -6746,7 +6746,7 @@ export class Service {
     return due;
   }
 
-  /** Why an account's home can't move just now, or null when it can. */
+  /** Why an account's home can't move just now, or null if it can. */
   private moveBlocker(account: StoredAccount & { home: string }, inUse: ReadonlySet<string>): string | null {
     const { home } = account;
     if ([...this.logins.values()].some((login) => login.home === home && (!login.finishedAt || login.saving))) return "it's being signed in";
@@ -6758,7 +6758,7 @@ export class Service {
   }
 
   /**
-   * Why an account's home has to stay where it is (see `FamilyAdapter.homeStays`), or null when it
+   * Why an account's home has to stay where it is (see `FamilyAdapter.homeStays`), or null if it
    * can move. Once it stays, it's asked again only after `HOME_STAYS_MS`, and moves once the answer
    * changes. When asking fails, the move is tried, and says what went wrong.
    */
@@ -6777,7 +6777,7 @@ export class Service {
 
   /**
    * Moves an account's home to `to`, once nothing runs on it. Nothing waits for the move: a session
-   * routed to the home, or a call of Paseo Subscriptions's on it, while the folder is being moved makes the move
+   * routed to the home, or a call of the plugin's on it, while the folder is being moved makes the move
    * give way (the folder goes back, and it's tried at a later pass), and once the move is saved
    * they're given the new folder (see `homeNow`). The move is recorded first (`moves`), so one
    * cut short is finished or undone at the next pass (see `finishMove`). What the CLI keeps for the
@@ -7226,7 +7226,7 @@ function autoModeSkipNote(label: string): string {
   return `${label} (AWS Bedrock) wasn't used: Bedrock can't run Claude's Auto mode, which needs the Anthropic API. Switch this agent to another mode (Accept File Edits, say) to let it move there.`;
 }
 
-/** The timeline's word when Paseo refused Auto mode on a Bedrock account the agent was put on by hand or as the default. */
+/** The timeline's word when Paseo refused Auto mode on a Bedrock account the agent was put on manually or as the default. */
 function autoModeRefusedNote(label: string): string {
   return `Claude's Auto mode can't run on ${label}: on AWS Bedrock it needs the Anthropic API, so Paseo didn't start the turn. Pick another mode for this agent (Accept File Edits, say), or move it to a Claude subscription account. ${label} stays usable.`;
 }
@@ -7474,7 +7474,7 @@ async function lookUpAgent(paseo: PaseoApi, agentId: string): Promise<AgentInfo 
   return agent ? toAgentInfo(agent) : null;
 }
 
-/** The agent, or null when it's gone or can't be looked up: for callers that then leave it alone. */
+/** The agent, or null if it's gone or can't be looked up: for callers that then leave it alone. */
 async function agentInfo(paseo: PaseoApi, agentId: string): Promise<AgentInfo | null> {
   return lookUpAgent(paseo, agentId).catch(() => null);
 }

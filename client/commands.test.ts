@@ -41,7 +41,7 @@ function account(status: AccountView["status"], nextAgentUntil: string | null): 
   };
 }
 
-/** The Command Center entries contributed for these accounts, and the RPCs they send. */
+/** Command Center entries for these accounts and their RPCs. */
 function commandCenter(accounts: AccountView[]) {
   const items: Array<{ title: string; onSelect(): unknown }> = [];
   const client = {
