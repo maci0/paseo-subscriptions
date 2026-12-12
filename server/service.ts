@@ -100,7 +100,7 @@ import { detectAzureLimit, detectAzureSignOut, detectBedrockAutoModeRefusal, det
 import { canSignInWithBrowser } from "./machine";
 import { equivalentMode, withinMode } from "./modes";
 import { antigravityConversationId, copyAntigravityConversation } from "./antigravity";
-import { homesDir, inHomesDir, isOwnHome, reachesCliHome, shownPath } from "./paths";
+import { homesDir, inHomesDir, isOwnHome, paseoBin, reachesCliHome, shownPath } from "./paths";
 import { chooseHomesDir, chooseImportedHome, chooseImportedPiHome, homesDirFor, PLACED, placeFor, type PlacedFamily } from "./placement";
 import { maskProxy, normalizeProxy } from "./proxy";
 import { Reopener, hostCanReload } from "./reopen";
@@ -4649,7 +4649,8 @@ export class Service {
       paidApiFallback: this.prefs.paidApiFallback,
       autoContinue: this.prefs.autoContinue,
       warnings: await this.warnings(),
-      launchers: claudeScripts.length > 0 ? launcherDir() : null,
+      launchers: claudeScripts.length ? (state.claudeLaunchers && paseoBin()) || launcherDir() : null,
+      launcherMigration: claudeScripts.length && !state.claudeLaunchers ? paseoBin() ?? undefined : undefined,
       piLaunchers: piScripts.length > 0 ? piLauncherDir() : null,
       claudeHomes: this.adapters.claude.homesInUse ? { dir: shownPath(homesNow("claude")), isDefault: state.claudeHomes.dir === null } : null,
       piHomes: this.adapters.pi.homesInUse ? { dir: shownPath(homesNow("pi")), isDefault: state.piHomes.dir === null } : null,
@@ -5766,6 +5767,20 @@ export class Service {
     );
   }
 
+  async migrateClaudeLaunchers(): Promise<void> {
+    const directory = paseoBin();
+    if (!directory) throw new Error("ZEROSUB_LAUNCHER_DIR controls the script folder.");
+    const state = await this.store.read();
+    if (state.claudeLaunchers) return;
+    const accounts = this.launcherAccounts(state);
+    if (!accounts.length) throw new Error("No Claude scripts to migrate.");
+    await writeLaunchers(accounts, directory);
+    await this.store.update((draft) => {
+      draft.claudeLaunchers = "both";
+    });
+    await this.refreshLaunchers();
+  }
+
   /**
    * Rewrites the account scripts when the accounts or their names changed. A removed account's
    * script goes when its home does (`leaving`, or gone); one whose home stays is released to the user.
@@ -5777,7 +5792,13 @@ export class Service {
     // A home that's moving keeps its account's script, rewritten for where it's gone.
     const moved = new Map(Object.values(state.moves).map((move) => [resolve(move.from), move.to]));
     const files = new Map<string, string>();
-    const kinds: [LauncherKind, string][] = [["claude", launcherDir()]];
+    const bin = state.claudeLaunchers && paseoBin();
+    const kinds: [LauncherKind, string][] = [["claude", bin || launcherDir()]];
+    if (bin && state.claudeLaunchers === "both") {
+      await writeLaunchers(this.launcherAccounts(state), launcherDir(), leaving, moved).catch((error: unknown) =>
+        log("could not update legacy Claude scripts", error),
+      );
+    }
     if (this.adapters.pi.homesInUse) kinds.push(["pi", piLauncherDir()]);
     for (const [kind, directory] of kinds) {
       const accounts = this.launcherAccounts(state, kind);

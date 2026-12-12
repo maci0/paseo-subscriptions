@@ -6389,7 +6389,7 @@ describe("a move asked for before the limit", () => {
   const withJobs = async () => {
     const run = await setUp(nearly(), unused);
     run.work.supported = true;
-    run.work.items = [{ id: "b1", kind: "shell", description: "Run the test suite", command: "npm test", canStop: true }];
+    run.work.items = [{ id: "b1", kind: "shell", description: "Run the test suite", command: "bun run test", canStop: true }];
     (run.agent as Record<string, unknown>).backgroundWork = { count: 1 };
     return run;
   };
@@ -6399,7 +6399,7 @@ describe("a move asked for before the limit", () => {
     expect(await service.moveBeforeLimit(paseo as never, AGENT, HELLO)).toEqual({
       outcome: "waiting", reason: "background_work", retryable: true, accountId: MAIN,
       detail: "It has background work running. Ask again once it ends, or with stopBackgroundWork.", waitingFor: "background",
-      backgroundWork: [{ kind: "shell", description: "Run the test suite", command: "npm test" }], stopped: [],
+      backgroundWork: [{ kind: "shell", description: "Run the test suite", command: "bun run test" }], stopped: [],
     });
     expect(reopened).toEqual([]);
   });
@@ -6407,7 +6407,7 @@ describe("a move asked for before the limit", () => {
   it("stops the background work and moves at once when asked to", async () => {
     const { service, paseo, reopened, work, notes, store } = await withJobs();
     const result = await service.moveBeforeLimit(paseo as never, AGENT, HELLO, { stopBackgroundWork: true });
-    expect(result).toMatchObject({ outcome: "moved", accountId: HELLO, waitingFor: null, stopped: [{ kind: "shell", description: "Run the test suite", command: "npm test" }] });
+    expect(result).toMatchObject({ outcome: "moved", accountId: HELLO, waitingFor: null, stopped: [{ kind: "shell", description: "Run the test suite", command: "bun run test" }] });
     expect(work.stopped).toEqual(["b1"]);
     expect(reopened).toEqual([AGENT]);
     expect((await store.read()).sessions[AGENT]?.accountId).toBe(HELLO);
@@ -6428,7 +6428,7 @@ describe("a move asked for before the limit", () => {
     const mixed = await withJobs();
     mixed.work.items = [...daemonWork, ...mixed.work.items];
     expect(await mixed.service.moveBeforeLimit(mixed.paseo as never, AGENT, HELLO)).toMatchObject({
-      outcome: "waiting", reason: "background_work", backgroundWork: [{ kind: "shell", description: "Run the test suite", command: "npm test" }],
+      outcome: "waiting", reason: "background_work", backgroundWork: [{ kind: "shell", description: "Run the test suite", command: "bun run test" }],
     });
     expect(await mixed.service.moveBeforeLimit(mixed.paseo as never, AGENT, HELLO, { stopBackgroundWork: true })).toMatchObject({ outcome: "moved" });
     expect(mixed.work.stopped).toEqual(["b1"]);
@@ -6455,7 +6455,7 @@ describe("a move asked for before the limit", () => {
     }) as typeof ref;
     expect(await service.moveBeforeLimit(paseo as never, AGENT, HELLO, { stopBackgroundWork: true })).toMatchObject({
       outcome: "waiting", reason: "busy_turn", retryable: true, accountId: MAIN,
-      stopped: [{ kind: "shell", description: "Run the test suite", command: "npm test" }],
+      stopped: [{ kind: "shell", description: "Run the test suite", command: "bun run test" }],
     });
     expect(work.stopped).toEqual(["b1"]);
     expect(reopened).toEqual([]);

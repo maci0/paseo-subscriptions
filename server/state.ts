@@ -270,6 +270,7 @@ export const StoredStateSchema = z.object({
     .default({ claude: null, codex: null, pi: null }),
   /** Where added Pi accounts' homes are kept: `dir` (null: `~/.pi-config`), and folders picked before whose accounts still move to it. */
   piHomes: HomesSchema.default({ dir: null, from: [] }),
+  claudeLaunchers: z.enum(["paseo", "both"]).optional(),
   /** Where added Claude accounts' homes are kept, as for Pi's (`dir` null: `~/.claude-config`). */
   claudeHomes: HomesSchema.default({ dir: null, from: [] }),
   /** Homes being moved, by account (see `Service.placeHomes`). */
@@ -323,6 +324,7 @@ export function salvageState(raw: unknown): { state: StoredState; dropped: boole
       cleanup: records(CleanupSchema, source.cleanup),
       nextAgent: { claude: null, codex: null, pi: null },
       piHomes: keep(HomesSchema, source.piHomes ?? {}) ?? { dir: null, from: [] },
+      claudeLaunchers: keep(StoredStateSchema.shape.claudeLaunchers, source.claudeLaunchers) ?? undefined,
       claudeHomes: keep(HomesSchema, source.claudeHomes ?? {}) ?? { dir: null, from: [] },
       moves: records(MoveSchema, source.moves),
     },
@@ -447,7 +449,7 @@ export class StateStore {
       if (whole.success) return whole.data;
     }
     const snapshot = await this.newestSnapshot();
-    if (text === undefined && !snapshot) return emptyState(); // A new install.
+    if (text === undefined && !snapshot) return { ...emptyState(), claudeLaunchers: "paseo" }; // A new install.
     const problem = text === undefined ? "missing" : !text.trim() ? "empty" : raw === undefined ? "not valid JSON" : "partly invalid";
     const kept = text === undefined ? null : await this.keepAside();
     let state: StoredState;

@@ -1,3 +1,4 @@
+import { nextActions } from "../shared/planning";
 import { AccountPlan, Planning } from "./planning";
 import { useHosts, useSettings, type PluginSurfaceProps } from "@getpaseo/plugin/client";
 import { Icon, Modal, TextInput, useToast } from "@getpaseo/plugin/client/ui";
@@ -6,7 +7,7 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import { ScrollView, Text, View } from "react-native";
 import { codexFastExpiresAt } from "../shared/codex-fast-date";
 import { accountSubtitle, describeReopen, formatAge, formatCredits, formatExtraUsage, formatPlan, isDisabled, paidStandIn, staleNotice, usageSummary } from "../shared/format";
-import { FAMILY_LABEL, HAND_OFF, shownFamilies, type AccountView, type Family, type StateView } from "../shared/model";
+import { FAMILY_LABEL, shownFamilies, type AccountView, type Family, type StateView } from "../shared/model";
 import { preferences } from "../shared/preferences";
 import {
   clearAccountLimit,
@@ -59,47 +60,49 @@ export function AccountsSurface(props: PluginSurfaceProps & { store: ZeroSubStor
 
   // An optional provider (Pi, Grok, Cursor) shows once its CLI login is registered (its CLI is there,
   // and for Grok and Cursor a Paseo provider runs it) or an account of it was added.
+  const [settingsOpen, setSettingsOpen] = useState(false);
+  const [planningOpen, setPlanningOpen] = useState(false);
+  const actions = state ? nextActions(state.accounts, Date.now()) : [];
   const families = shownFamilies(state?.accounts ?? []);
   return (
     <View style={{ flex: 1, backgroundColor: theme.colors.surface0 }}>
       <ScrollView
         contentContainerStyle={{
-          padding: layout.compact ? 16 : 28,
-          gap: layout.compact ? 20 : 28,
-          maxWidth: 820,
+          padding: layout.compact ? 12 : 20,
+          gap: 18,
+          maxWidth: 1240,
           width: "100%",
           alignSelf: "center",
         }}
       >
-        <View style={{ gap: 6 }}>
-          <Text style={[text.small, { fontWeight: "600", letterSpacing: 0.4 }]}>Paseo Subscriptions</Text>
-          <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: 8 }}>
-            <Text style={text.title} accessibilityRole="header">
-              Subscription accounts
-            </Text>
+        <View style={{ gap: 8 }}>
+          <View style={{ flexDirection: "row", alignItems: "center", gap: 4 }}>
+            <Text style={[text.title, { flex: 1 }]} accessibilityRole="header">Accounts</Text>
             {state ? (
-              <IconButton
-                theme={theme}
-                icon="RefreshCw"
-                label="Refresh usage"
-                tooltip="Refresh usage for every account now"
-                tooltipPlacement="bottom"
-                busy={refreshing}
-                onPress={() => void refreshUsage()}
-              />
+              <Button theme={theme} icon="CalendarDays" label={actions.length ? actions.length + (actions.length === 1 ? " action" : " actions") : "Plan"}
+                accessibilityLabel="Planning and Vertex AI" size="small"
+                tooltip="Renewals, next actions and Vertex AI" tooltipAlign="center" tooltipPlacement="bottom"
+                onPress={() => setPlanningOpen(!planningOpen)} />
+            ) : null}
+            <IconButton theme={theme} icon="SlidersHorizontal" label="Account settings"
+              tooltip="Switching, composer and fallback" tooltipAlign="end" tooltipPlacement="bottom"
+              onPress={() => setSettingsOpen(!settingsOpen)} />
+            {state ? (
+              <IconButton theme={theme} icon="RefreshCw" label="Refresh usage" tooltip="Refresh all accounts"
+                tooltipAlign="end" tooltipPlacement="bottom" busy={refreshing} onPress={() => void refreshUsage()} />
             ) : null}
           </View>
-          <Text style={text.muted}>
-            Keep several Claude, ChatGPT, Grok and Cursor accounts signed in, and run Pi on several Anthropic API keys. Each agent uses one;{" "}
-            {state?.autoSwitch
-              ? state.autoContinue
-                ? "when a Claude or ChatGPT account hits its limit, agents move to another and keep going."
-                : "when a Claude or ChatGPT account hits its limit, agents move to another and wait for you there."
-              : "when an account hits its limit, move its agents to another from their account button, or turn on automatic switching below."}
-          </Text>
+          {state ? (
+            <View style={{ flexDirection: "row", alignItems: "center", flexWrap: "wrap", gap: 6 }}>
+              <Icon name="CircleCheck" size={14} color={theme.colors.statusSuccess} />
+              <Text style={text.muted}>{state.accounts.filter((a) => a.status === "ready").length} of {state.accounts.length} ready</Text>
+              <Text style={text.muted}>·</Text>
+              <Text style={text.muted}>{state.autoSwitch ? state.autoContinue ? "Auto-switch and resume" : "Pause after switching" : "Manual switching"}</Text>
+              {multiHost ? <Text style={text.muted}>· {host.label}</Text> : null}
+            </View>
+          ) : null}
         </View>
-
-        {multiHost ? <HostScope theme={theme} label={host.label} /> : null}
+        {settingsOpen ? <AutomationSettings theme={theme} compact={layout.compact} /> : null}
 
         {error && (offline || !state) ? (
           <Card theme={theme}>
@@ -126,7 +129,7 @@ export function AccountsSurface(props: PluginSurfaceProps & { store: ZeroSubStor
           <StaleNotice theme={theme} message={staleNotice(updatedAt, error)} onRetry={() => void store.refresh()} />
         ) : null}
 
-        {state ? <Planning theme={theme} store={store} accounts={state.accounts} /> : null}
+        {state && planningOpen ? <Planning theme={theme} store={store} actions={actions} /> : null}
         {state?.warnings.map((warning) => (
           <Card theme={theme} key={warning}>
             <Text style={text.warning}>{warning}</Text>
@@ -151,7 +154,6 @@ export function AccountsSurface(props: PluginSurfaceProps & { store: ZeroSubStor
             ))
           : null}
 
-        <AutomationSettings theme={theme} compact={layout.compact} />
       </ScrollView>
 
       {adding?.family === "pi" ? (
@@ -207,35 +209,6 @@ function StaleNotice({ theme, message, onRetry }: { theme: Theme; message: strin
   );
 }
 
-/** Says whose accounts these are when the app knows several hosts. */
-function HostScope({ theme, label }: { theme: Theme; label: string }) {
-  const text = useText(theme);
-  return (
-    <View
-      style={{
-        flexDirection: "row",
-        alignItems: "flex-start",
-        gap: 10,
-        padding: 12,
-        borderRadius: 10,
-        borderWidth: 1,
-        borderColor: theme.colors.border,
-        backgroundColor: theme.colors.surface1,
-      }}
-    >
-      <Icon name="Server" size={16} color={theme.colors.foregroundMuted} />
-      <View style={{ flex: 1, gap: 2 }}>
-        <Text style={text.strong}>Accounts on {label}</Text>
-        <Text style={text.small}>
-          Only agents on this host use them. Each host keeps its own accounts and settings, so sign in on
-          each host you use. Switch hosts with the host picker at the top; a host shows up there once Paseo Subscriptions
-          is installed on it.
-        </Text>
-      </View>
-    </View>
-  );
-}
-
 const SECTION_TITLE: Record<Family, string> = { claude: "Claude", codex: "ChatGPT (Codex)", pi: "Pi", grok: "Grok", cursor: "Cursor", antigravity: "Antigravity" };
 
 function FamilySection({
@@ -258,16 +231,22 @@ function FamilySection({
   onSignIn(account: AccountView): void;
 }) {
   const text = useText(theme);
+  const [showSetup, setShowSetup] = useState(false);
+  const hasSetup = family === "pi" || (family === "claude" && (state.launchers || state.claudeHomes));
   return (
-    <View style={{ gap: 10 }}>
-      <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between" }}>
+    <View style={{ gap: 8 }}>
+      <View style={{ flexDirection: "row", alignItems: "center", gap: 6 }}>
         <Text style={text.heading} accessibilityRole="header">
           {SECTION_TITLE[family]}
         </Text>
+        <Text style={[text.muted, { flex: 1 }]}>{accounts.length}</Text>
+        {hasSetup ? <IconButton theme={theme} icon="FolderOpen" label="Provider setup"
+          tooltip="Folders and terminal settings" tooltipAlign="end" onPress={() => setShowSetup(!showSetup)} /> : null}
         <Button
           theme={theme}
           icon="Plus"
-          label={compact ? "Add" : "Add account"}
+          size="small"
+          label="Add"
           accessibilityLabel={`Add ${FAMILY_LABEL[family]} account`}
           tooltip={
             family === "pi"
@@ -282,43 +261,36 @@ function FamilySection({
           onPress={onAdd}
         />
       </View>
-      {accounts.length === 0 ? (
-        <Text style={text.muted}>No {FAMILY_LABEL[family]} accounts yet.</Text>
+      {hasSetup && showSetup ? (
+        <>
+          {family === "pi" ? <PiSectionNotes theme={theme} state={state} accounts={accounts} store={store} /> : null}
+          {family === "claude" && state.launchers ? (
+            <ShellHint
+              theme={theme}
+              directory={state.launchers}
+              migration={state.launcherMigration ? { directory: state.launcherMigration, store } : undefined}
+              accounts={accounts}
+              example="claude-<account>.sh"
+              note="Claude uses the account’s settings and proxy over shell defaults."
+            />
+          ) : null}
+          {family === "claude" && state.claudeHomes ? <HomesHint theme={theme} family="claude" homes={state.claudeHomes} store={store} /> : null}
+        </>
       ) : null}
-      {family === "pi" ? <PiSectionNotes theme={theme} state={state} accounts={accounts} store={store} /> : null}
-      {family === "claude" && state.launchers ? (
-        <ShellHint
-          theme={theme}
-          directory={state.launchers}
-          accounts={accounts}
-          example="claude-<account>.sh"
-          note="Each runs claude on its account, with its settings and proxy, whatever your shell exports."
-        />
-      ) : null}
-      {family === "claude" && state.claudeHomes ? <HomesHint theme={theme} family="claude" homes={state.claudeHomes} store={store} /> : null}
-      {!HAND_OFF[family] ? (
-        <Text style={text.small}>
-          A {FAMILY_LABEL[family]} conversation stays on the account it started on. New agents use the default account, or the
-          one you pick for them.
-        </Text>
-      ) : null}
-      {chunk(accounts, compact ? 1 : 2).map((row) => (
-        <View key={row.map((account) => account.id).join()} style={{ flexDirection: "row", gap: 10 }}>
-          {row.map((account) => (
+      <View style={{ flexDirection: "row", flexWrap: "wrap", alignItems: "flex-start", gap: 10 }}>
+        {accounts.map((account) => (
+          <View key={account.id} style={{ flexBasis: compact ? "100%" : 328, flexGrow: 1, flexShrink: 1, minWidth: 0 }}>
             <AccountCard
-              key={account.id}
               account={account}
               theme={theme}
               store={store}
               paidFallback={state.paidApiFallback ?? false}
               ranks={accounts.filter((other) => other.family !== "pi" && other.auth !== "api").length}
-              compact={compact}
               onSignIn={() => onSignIn(account)}
             />
-          ))}
-          {!compact && row.length === 1 ? <View style={{ flex: 1 }} /> : null}
-        </View>
-      ))}
+          </View>
+        ))}
+      </View>
     </View>
   );
 }
@@ -340,7 +312,6 @@ function AccountCard({
   store,
   paidFallback,
   ranks,
-  compact,
   onSignIn,
 }: {
   account: AccountView;
@@ -351,7 +322,6 @@ function AccountCard({
   /** How many places the family's order has: its accounts that routing picks by itself. */
   ranks: number;
   /** A phone-sized screen: the header's buttons get a row of their own, so the name keeps its room. */
-  compact: boolean;
   onSignIn(): void;
 }) {
   const text = useText(theme);
@@ -374,6 +344,7 @@ function AccountCard({
     : (piCardDetails(account) ?? claudeCardDetails(account) ?? azureCardDetails(account) ?? openAiCardDetails(account));
   const [confirmRemove, setConfirmRemove] = useState(false);
   // A wide card's buttons past the first few, shown under the name (see `splitCardActions`).
+  const [expanded, setExpanded] = useState(false);
   const [moreActions, setMoreActions] = useState(false);
   // Moving the sessions folder copies and renames files, so the card's button asks first.
   const [confirmSessions, setConfirmSessions] = useState(false);
@@ -392,7 +363,7 @@ function AccountCard({
   const disabled = isDisabled(account);
   const faded = disabled ? { opacity: 0.55 } : null;
   const windows = account.usage?.windows ?? [];
-  const agents = account.agentCount === 0 ? "No agents" : `${account.agentCount} agent${account.agentCount === 1 ? "" : "s"}`;
+  const agents = account.agentCount === 0 ? "Idle" : `${account.agentCount} agent${account.agentCount === 1 ? "" : "s"}`;
   const freshness = !signedOut && account.usage && windows.length > 0 ? `updated ${formatAge(account.usage.fetchedAt)}` : null;
 
   // Sets the account aside for a while, or brings it back; its agents move off it and back.
@@ -457,7 +428,7 @@ function AccountCard({
     }
   }, [account, store, toast]);
 
-  // Read the way this account's Claude Code reaches Anthropic: through its own proxy, if it has one.
+  // Read the way this account's Claude Code reaches Anthropic: through its own proxy, if present.
   // What comes back, a reading or why there's none, shows on the card.
   const refreshUsage = useCallback(async () => {
     setBusy("usage");
@@ -656,18 +627,8 @@ function AccountCard({
       onPress={action.onPress}
     />
   );
-  // On a phone the buttons go on a row under the name, which leaves the name its room: up to nine 30 pt
-  // buttons beside it would leave a 375 pt phone's card none. That row is 261 pt wide there (eight take
-  // 254, a ninth wraps) and starts 75 pt from the screen's left, so a 240 pt tip opens rightwards from
-  // the first two, centred over the next three and leftwards from the rest, and stays on screen; a
-  // wrapped one counts from its row's start.
   const rowAlign = (index: number): TooltipAlign => (index % 8 < 2 ? "start" : index % 8 < 5 ? "center" : "end");
-  const actionRow = compact ? (
-    <View style={{ flexDirection: "row", flexWrap: "wrap", alignItems: "center", gap: 2, marginLeft: -6 }}>
-      {keys.map((key, index) => iconButton(offered[key], rowAlign(index)))}
-    </View>
-  ) : (
-    // Beside the name on a wider screen only a few, and "…" for the rest (see `splitCardActions`).
+  const actionRow = (
     <View style={{ flexDirection: "row", alignItems: "center", gap: 2, marginTop: -4, marginRight: -6 }}>
       {split.inline.map((key) => iconButton(offered[key], "end"))}
       {split.more.length > 0
@@ -686,7 +647,7 @@ function AccountCard({
   );
   // Under the name and the card's full width, so the name stays readable; it starts at the card's left.
   const moreRow =
-    !compact && moreActions && split.more.length > 0 ? (
+    moreActions && split.more.length > 0 ? (
       <View style={{ flexDirection: "row", flexWrap: "wrap", alignItems: "center", gap: 2, marginLeft: -6, marginTop: -6 }}>
         {split.more.map((key, index) => iconButton(offered[key], rowAlign(index)))}
       </View>
@@ -694,9 +655,9 @@ function AccountCard({
 
   return (
     <Card theme={theme} fill>
-      <View style={{ flexDirection: "row", alignItems: "flex-start", gap: 12 }}>
+      <View style={{ flexDirection: "row", alignItems: "flex-start", gap: 8 }}>
         <View style={faded}>
-          <Avatar theme={theme} label={account.label} />
+          <Avatar theme={theme} account={account} />
         </View>
         <View style={{ flex: 1, minWidth: 0, gap: 6 }}>
           <View style={[{ gap: 3 }, faded]}>
@@ -709,9 +670,8 @@ function AccountCard({
               </Text>
             ) : null}
           </View>
-          {compact ? actionRow : null}
         </View>
-        {compact ? null : actionRow}
+        {actionRow}
       </View>
       {moreRow}
 
@@ -719,7 +679,7 @@ function AccountCard({
         {account.isDefault ? <Badge theme={theme} label="Default" tone="accent" /> : null}
         {account.priority ? <Badge theme={theme} label={`Order ${account.priority}`} /> : null}
         {disabled ? <Badge theme={theme} label="Disabled" /> : null}
-        {plan ? <Badge theme={theme} label={plan} /> : null}
+        {plan ? <Text style={text.small}>{plan}</Text> : null}
         {azure ? (
           <Badge theme={theme} label="Azure · API" />
         ) : bedrock ? (
@@ -727,7 +687,7 @@ function AccountCard({
         ) : api ? (
           <Badge theme={theme} label="API" />
         ) : null}
-        {account.kind === "main" ? <Badge theme={theme} label="CLI login" /> : null}
+        {account.kind === "main" ? <Text style={text.small}>{plan ? "· CLI login" : "CLI login"}</Text> : null}
         {account.status === "limited" ? <Badge theme={theme} label="Limit reached" tone="danger" /> : null}
         {account.status === "signed_out" ? <Badge theme={theme} label="Signed out" tone="warning" /> : null}
         {account.pace?.gated ? <Badge theme={theme} label="Held back" tone="warning" /> : null}
@@ -735,7 +695,7 @@ function AccountCard({
         {resets && !signedOut ? <Badge theme={theme} label={resetBadge(resets)} tone="accent" /> : null}
       </View>
 
-      {details ? (
+      {expanded && details ? (
         <Text selectable style={[text.small, faded]} numberOfLines={3}>
           {details}
         </Text>
@@ -750,7 +710,7 @@ function AccountCard({
         </Text>
       ) : null}
 
-      <View style={[{ gap: 10 }, faded]}>
+      <View style={[{ gap: 5 }, faded]}>
         {signedOut ? (
           <Text style={text.small}>
             {bedrock
@@ -765,6 +725,8 @@ function AccountCard({
           <AzureUsage theme={theme} account={account} paidFallback={paidFallback} />
         ) : bedrock ? (
           <BedrockUsage theme={theme} account={account} paidFallback={paidFallback} />
+        ) : api && !expanded ? (
+          <Text style={text.small}>Pay per use{paidFallback && paidStandIn(account) ? " · Fallback enabled" : ""}</Text>
         ) : api ? (
           <Text style={text.small}>
             {[
@@ -785,7 +747,7 @@ function AccountCard({
               theme={theme}
               limit={limit}
               ceiling={account.quotaCeilings?.[limit.id] ?? 100}
-              onCeiling={async (percent) => {
+              onCeiling={!expanded ? undefined : async (percent) => {
                 try {
                   await store.rpc(setQuotaCeiling, { accountId: account.id, windowId: limit.id, percent });
                   await store.refresh();
@@ -798,8 +760,8 @@ function AccountCard({
         ) : (
           <Text style={text.small}>{account.usage?.error ?? summary ?? "Checking usage…"}</Text>
         )}
-        <AccountPlan theme={theme} store={store} account={account} />
-        {account.pace ? (
+        {expanded || account.planSettings ? <AccountPlan theme={theme} store={store} account={account} expanded={expanded} /> : null}
+        {expanded && account.pace ? (
           <View style={{ borderTopWidth: 1, borderTopColor: theme.colors.border, paddingTop: 10 }}>
             <PaceSection theme={theme} pace={account.pace} />
           </View>
@@ -818,23 +780,20 @@ function AccountCard({
         {!signedOut && resets?.blockedReason ? <Text style={text.small}>{resets.blockedReason}</Text> : null}
       </View>
 
-      {/* Pinned to the bottom, so cards side by side line up however much each one shows. */}
       <View
         style={{
-          marginTop: "auto",
-          minHeight: 38,
-          paddingTop: 10,
+          paddingTop: 6,
           borderTopWidth: 1,
           borderTopColor: theme.colors.border,
           flexDirection: "row",
           flexWrap: "wrap",
           alignItems: "center",
-          justifyContent: "space-between",
-          columnGap: 8,
+          columnGap: 6,
           rowGap: 8,
         }}
       >
-        <Text style={[text.small, { flexShrink: 1 }]} numberOfLines={1}>
+        <Icon name="Bot" size={14} color={theme.colors.foregroundMuted} />
+        <Text style={[text.small, { flex: 1 }]} numberOfLines={1}>
           {disabled ? "Disabled for new agents" : freshness ? `${agents} · ${freshness}` : agents}
         </Text>
         {signedOut ? (
@@ -888,6 +847,9 @@ function AccountCard({
             onPress={() => setConfirmReset(true)}
           />
         ) : null}
+        <IconButton theme={theme} icon={expanded ? "ChevronUp" : "ChevronDown"}
+          label={expanded ? "Hide details" : "Show details"} tooltip="Details, billing and quota limits"
+          tooltipAlign="end" onPress={() => setExpanded(!expanded)} />
       </View>
       <Modal title="Use a banked reset?" open={confirmReset} onOpenChange={setConfirmReset}>
         <Modal.Content>
@@ -1060,14 +1022,14 @@ function RenameModal({
   );
 }
 
-function Avatar({ theme, label }: { theme: Theme; label: string }) {
-  const initial = label.trim().charAt(0).toUpperCase() || "?";
+function Avatar({ theme, account }: { theme: Theme; account: AccountView }) {
+  const initial = account.label.trim().charAt(0).toUpperCase() || "?";
   return (
     <View
       style={{
-        width: 36,
-        height: 36,
-        borderRadius: 18,
+        width: 32,
+        height: 32,
+        borderRadius: 10,
         alignItems: "center",
         justifyContent: "center",
         backgroundColor: theme.colors.surface2,
@@ -1076,6 +1038,10 @@ function Avatar({ theme, label }: { theme: Theme; label: string }) {
       }}
     >
       <Text style={{ color: theme.colors.foreground, fontSize: 15, fontWeight: "700" }}>{initial}</Text>
+      <View style={{ position: "absolute", right: -3, bottom: -3, width: 11, height: 11, borderRadius: 6,
+        borderWidth: 2, borderColor: theme.colors.surface1,
+        backgroundColor: account.status === "ready" ? theme.colors.statusSuccess : account.status === "limited" ? theme.colors.statusDanger :
+          account.status === "signed_out" ? theme.colors.statusWarning : theme.colors.foregroundMuted }} />
     </View>
   );
 }
@@ -1195,10 +1161,3 @@ function AutomationSettings({ theme, compact }: { theme: Theme; compact: boolean
 function stillMoving(label: string): string {
   return `Still moving agents for ${label}. Their timelines say when each has switched.`;
 }
-
-function chunk<T>(items: T[], size: number): T[][] {
-  const rows: T[][] = [];
-  for (let i = 0; i < items.length; i += size) rows.push(items.slice(i, i + size));
-  return rows;
-}
-

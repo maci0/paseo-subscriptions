@@ -200,6 +200,12 @@ export const setAccountSessionsShared = defineRpc({
   output: z.object({ ok: z.literal(true), shared: z.boolean() }),
 });
 
+export const migrateClaudeLaunchers = defineRpc({
+  name: "zerosub.accounts.migrate-launchers",
+  input: z.object({}),
+  output: z.object({ ok: z.literal(true) }),
+});
+
 /**
  * Changes the folder added Claude accounts' homes are kept in (empty: the default, `~/.claude-config`);
  * the accounts kept before move there. `moving`: how many are due to move.

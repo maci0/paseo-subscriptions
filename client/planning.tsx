@@ -3,7 +3,7 @@ import { SettingsSwitch, TextInput } from "@getpaseo/plugin/client/ui";
 import { useState } from "react";
 import { Text, View } from "react-native";
 import type { AccountView } from "../shared/model";
-import { discoverVertex, nextActions, PlanSchema, setPlan, type Plan } from "../shared/planning";
+import { discoverVertex, PlanSchema, setPlan, type Plan } from "../shared/planning";
 import type { ZeroSubStore } from "./store";
 import { Button, Card, useText } from "./ui";
 
@@ -20,10 +20,9 @@ function Field({ theme, label, value, change }: Pick<Props, "theme"> & {
   </View>;
 }
 
-export function Planning({ theme, store, accounts }: Props & { accounts: AccountView[] }) {
+export function Planning({ theme, store, actions }: Props & { actions: string[] }) {
   const text = useText(theme);
-  const actions = nextActions(accounts, Date.now());
-  const [open, setOpen] = useState(false);
+  const [vertex, setVertex] = useState(false);
   const [project, setProject] = useState("");
   const [region, setRegion] = useState("us-central1");
   const [busy, setBusy] = useState(false);
@@ -43,8 +42,8 @@ export function Planning({ theme, store, accounts }: Props & { accounts: Account
   return <Card theme={theme}>
     {actions.length ? <Text style={text.heading}>Next actions</Text> : null}
     {actions.map((action, index) => <Text key={index} style={text.body}>{action}</Text>)}
-    <Button theme={theme} label={open ? "Hide Vertex AI" : "Discover Vertex AI models"} onPress={() => setOpen(!open)} />
-    {open ? <>
+    <Button theme={theme} label={vertex ? "Hide Vertex AI" : "Discover Vertex AI models"} onPress={() => setVertex(!vertex)} />
+    {vertex ? <>
       <Text style={text.muted}>Lists deployed endpoints using the daemon’s active gcloud account. Traffic share shows which models receive requests.</Text>
       <Field theme={theme} label="Google Cloud project ID" value={project} change={(value) => { setProject(value); setResult(""); }} />
       <Field theme={theme} label="Region" value={region} change={(value) => { setRegion(value); setResult(""); }} />
@@ -56,7 +55,7 @@ export function Planning({ theme, store, accounts }: Props & { accounts: Account
 
 const rates = { input: "Input", cachedInput: "Cached input", cacheWrite: "Cache writes", output: "Output" } as const;
 
-export function AccountPlan({ theme, store, account }: Props & { account: AccountView }) {
+export function AccountPlan({ theme, store, account, expanded }: Props & { account: AccountView; expanded: boolean }) {
   const text = useText(theme);
   const [editing, setEditing] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -93,11 +92,21 @@ export function AccountPlan({ theme, store, account }: Props & { account: Accoun
     }
   }
   return <View style={{ gap: 8 }}>
-    {plan?.kind === "budget" ? <Text style={text.body}>
-      Estimated ${(account.spent ?? 0).toFixed(2)} of ${plan.usd} · resets on day {plan.day} at {plan.time} {plan.zone}
-      {account.uncounted ? " · " + account.uncounted + " unmeasured turns" : ""}
-    </Text> : plan?.kind === "renewal" ? <Text style={text.body}>{plan.estimated ? "Estimated renewal" : "Renewal"} · {plan.date}</Text> : null}
-    {!editing ? <Button theme={theme} size="small" label={api ? "Budget and billing cycle" : "Renewal date"} onPress={() => {
+    {plan?.kind === "budget" ? (
+      <View style={{ gap: 4 }}>
+        <Text style={text.small}>Estimated ${(account.spent ?? 0).toFixed(2)} of ${plan.usd}</Text>
+        <View style={{ height: 8, borderRadius: 4, backgroundColor: theme.colors.surface2 }}>
+          <View style={{
+            height: 8, borderRadius: 4, width: `${Math.min(100, (account.spent ?? 0) * 100 / plan.usd)}%`,
+            backgroundColor: (account.spent ?? 0) >= plan.usd ? theme.colors.statusDanger :
+              (account.spent ?? 0) >= plan.usd * 0.8 ? theme.colors.statusWarning : theme.colors.statusSuccess,
+          }} />
+        </View>
+        {expanded ? <Text style={text.small}>Resets on day {plan.day} at {plan.time} {plan.zone}</Text> : null}
+        {account.uncounted ? <Text style={text.warning}>{account.uncounted} unmeasured turns</Text> : null}
+      </View>
+    ) : plan?.kind === "renewal" ? <Text style={text.small}>{plan.estimated ? "Estimated renewal" : "Renewal"} · {plan.date}</Text> : null}
+    {!expanded ? null : !editing ? <Button theme={theme} size="small" label={api ? "Budget and billing cycle" : "Renewal date"} onPress={() => {
       setValues({ day: "1", time: "00:00", zone: "UTC", ...Object.fromEntries(Object.entries(plan ?? {}).map(([key, value]) => [key, String(value)])) });
       setError("");
       setEditing(true);

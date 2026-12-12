@@ -2,7 +2,7 @@ import type { ReactElement, ReactNode } from "react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { AccountView, StateView } from "../shared/model";
 import { DEFAULT_CONTINUE_PROMPT, preferences, type Preferences } from "../shared/preferences";
-import { setCodexFastUntil } from "../shared/rpc";
+import { migrateClaudeLaunchers, setCodexFastUntil } from "../shared/rpc";
 import { accountMenu, type MenuEntry } from "./account-menu";
 import { AccountsSurface } from "./accounts-surface";
 import { PreferencesScreen } from "./settings-screen";
@@ -306,10 +306,9 @@ describe("the accounts screen", () => {
   }
 
   it("says agents wait at a switch when they don't keep going by themselves", () => {
-    const intro = (tree: Element) => textOf(find(tree, (element) => element.type === "Text" && textOf(element).startsWith("Keep several")));
-    expect(intro(setUp().surface())).toContain("agents move to another and keep going.");
-    expect(intro(setUp({ autoContinue: false }).surface())).toContain("agents move to another and wait for you there.");
-    expect(intro(setUp({ autoSwitch: false }).surface())).toContain("turn on automatic switching below.");
+    expect(textOf(setUp().surface())).toContain("Auto-switch and resume");
+    expect(textOf(setUp({ autoContinue: false }).surface())).toContain("Pause after switching");
+    expect(textOf(setUp({ autoSwitch: false }).surface())).toContain("Manual switching");
   });
 
   it("says above Pi's accounts what a proxy on them reaches, and only there", () => {
@@ -323,7 +322,11 @@ describe("the accounts screen", () => {
         walk(element.props?.children);
       };
       walk(tree);
-      return found.map((section) => ({ family: section.props.family, tree: mount(section.type as (props: unknown) => ReactNode, section.props)() }));
+      return found.map((section) => {
+        const render = mount(section.type as (props: unknown) => ReactNode, section.props);
+        if (section.props.family === "pi") (find(render(), named("IconButton", "Provider setup")).props.onPress as () => void)();
+        return { family: section.props.family, tree: render() };
+      });
     };
     const noted = (tree: Element) => {
       try {
@@ -502,12 +505,27 @@ describe("the accounts screen", () => {
   });
 
   describe("where accounts are kept", () => {
+    it("offers script migration beside the current PATH and refreshes after success", async () => {
+      const { surface, store } = setUp({ launchers: "/legacy", launcherMigration: "/paseo/bin" });
+      const section = find(surface(), (element) => typeof element.type === "function" && element.type.name === "FamilySection");
+      const draw = mount(section.type as (props: unknown) => ReactNode, section.props);
+      (find(draw(), named("IconButton", "Provider setup")).props.onPress as () => void)();
+      const hint = find(draw(), (element) => typeof element.type === "function" && element.type.name === "ShellHint");
+      const tree = mount(hint.type as (props: unknown) => ReactNode, hint.props)();
+      expect(textOf(tree)).toContain('export PATH="/legacy:$PATH"');
+      expect(textOf(tree)).toContain("/paseo/bin");
+      await (find(tree, named("Button", "Migrate scripts")).props.onPress as () => void)();
+      expect(store.rpc).toHaveBeenCalledWith(migrateClaudeLaunchers, {});
+      expect(store.refresh).toHaveBeenCalled();
+    });
+
     /** The folder box, opened from under the Claude accounts. */
     function open(claudeHomes: StateView["claudeHomes"]) {
       const { surface, store } = setUp({ claudeHomes });
       const section = find(surface(), (element) => typeof element.type === "function" && element.type.name === "FamilySection");
-      const tree = mount(section.type as (props: unknown) => ReactNode, section.props)();
-      const hint = find(tree, (element) => typeof element.type === "function" && element.type.name === "HomesHint");
+      const drawSection = mount(section.type as (props: unknown) => ReactNode, section.props);
+      (find(drawSection(), named("IconButton", "Provider setup")).props.onPress as () => void)();
+      const hint = find(drawSection(), (element) => typeof element.type === "function" && element.type.name === "HomesHint");
       const render = mount(hint.type as (props: unknown) => ReactNode, hint.props);
       (find(render(), (element) => element.type === "IconButton" && element.props.label === "Change where accounts are kept").props.onPress as () => void)();
       const modal = find(render(), (element) => typeof element.type === "function" && element.type.name === "HomesModal");
@@ -589,7 +607,8 @@ describe("the accounts screen", () => {
     const closed = labels(render());
     expect(closed).toContain("More actions");
     expect(closed).not.toContain("Remove");
-    expect(closed).toHaveLength(4);
+    expect(closed).toContain("Show details");
+    expect(closed).toHaveLength(5);
     (find(render(), named("IconButton", "More actions")).props.onPress as () => void)();
     const opened = labels(render());
     expect(opened).toContain("Fewer actions");

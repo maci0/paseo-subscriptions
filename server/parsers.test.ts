@@ -91,7 +91,7 @@ describe("hand-off transcript", () => {
       name: "shell",
       status: "completed",
       error: null,
-      detail: { type: "shell", command: "npm test", exitCode: 1 },
+      detail: { type: "shell", command: "bun run test", exitCode: 1 },
     } as AgentTimelineItem,
     {
       type: "tool_call",
@@ -108,7 +108,7 @@ describe("hand-off transcript", () => {
     const transcript = buildTranscript(timeline);
     expect(transcript).toContain("User: Add dark mode to the settings page.");
     expect(transcript).toContain("Assistant: I'll start with the theme tokens.");
-    expect(transcript).toContain("[ran `npm test` → exit 1]");
+    expect(transcript).toContain("[ran `bun run test` → exit 1]");
     expect(transcript).toContain("[edited src/theme.ts]");
     expect(transcript).toContain("- [x] Theme tokens\n- [ ] Toggle UI");
     expect(transcript).not.toContain("chain of thought");

@@ -4,9 +4,8 @@ import { join, resolve } from "node:path";
 import { isOwnHome, launcherDir, paseoHome, piLauncherDir } from "./paths";
 
 /**
- * A script per added Claude account that starts the Claude CLI on it, for use outside Paseo: put
- * `~/.claude-config` on `PATH` once, then run `claude-work.sh`. Accounts added later get theirs
- * without touching the shell profile again. `ZEROSUB_LAUNCHER_DIR` puts them somewhere else.
+ * Add the script directory shown in Provider setup to PATH once, then run `claude-work.sh`.
+ * Later accounts use the same PATH. `ZEROSUB_LAUNCHER_DIR` overrides the directory.
  *
  * Each script sets exactly what Paseo Subscriptions sets for an agent on that account, then hands over to
  * `claude`, so the caller's shell is untouched. The account's proxy (and an API account's key,
@@ -244,7 +243,9 @@ async function writeScript(directory: string, name: string, content: string, exp
   const temporary = join(directory, `.${name}.${randomBytes(4).toString("hex")}.tmp`);
   try {
     await writeFile(temporary, content, { mode: 0o755 });
-    if ((await readEntry(path)) === expected) await rename(temporary, path);
+    const current = await readEntry(path);
+    if (current === expected) await rename(temporary, path);
+    else if (current !== content) throw new Error(`Script changed while writing ${path}`);
   } finally {
     await rm(temporary, { force: true });
   }

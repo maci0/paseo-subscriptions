@@ -597,6 +597,7 @@ export const StateViewSchema = z.object({
   browserSignIn: z.boolean().default(true),
   /** Directory with a `claude-<account>.sh` script per added Claude account, to put on `PATH`. */
   launchers: z.string().nullable().default(null),
+  launcherMigration: z.string().optional(),
   /** Directory with a `pi-<account>.sh` script per added Pi account, to put on `PATH`. */
   piLaunchers: z.string().nullable().default(null),
   /** The folder added Pi accounts' homes are kept in (`~/.pi-config`, say), and whether it's the default. */

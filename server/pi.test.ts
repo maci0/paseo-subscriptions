@@ -1344,9 +1344,40 @@ describe("the account scripts", () => {
     vi.spyOn(console, "error").mockImplementation((...args: unknown[]) => void errors.push(args.map(String).join(" ")));
     vi.spyOn(console, "log").mockImplementation(() => undefined);
     const service = piService(new InstalledPi(), store);
-    return { service, errors };
+    return { service, errors, store };
   }
   const failed = (errors: string[], kind: string) => errors.some((line) => line.includes(`could not write the ${kind} account scripts`));
+  it("uses Paseo for new installs and migrates legacy scripts only after a successful write", async () => {
+    vi.stubEnv("HOME", root);
+    const { service, store } = await setUp("pi");
+    const view = () => service.view({ agents: { list: async () => ({ entries: [], pageInfo: { hasMore: false } }) } } as never);
+    const legacy = join(root, ".claude-config");
+    const folder = join(root, "paseo", "paseo-subscriptions");
+    const bin = join(folder, "bin");
+    try {
+      expect((await store.read()).claudeLaunchers).toBe("paseo");
+      await store.update((draft) => { delete draft.claudeLaunchers; });
+      await expect(service.migrateClaudeLaunchers()).rejects.toThrow("ZEROSUB_LAUNCHER_DIR");
+      expect((await view()).launcherMigration).toBeUndefined();
+      delete process.env.ZEROSUB_LAUNCHER_DIR;
+      await mkdir(folder, { recursive: true });
+      await writeFile(bin, "keep");
+      await expect(service.migrateClaudeLaunchers()).rejects.toThrow();
+      expect(await view()).toMatchObject({ launchers: legacy, launcherMigration: bin });
+      await rm(bin);
+      await service.migrateClaudeLaunchers();
+      expect((await view()).launchers).toBe(bin);
+      expect((await store.read()).claudeLaunchers).toBe("both");
+      await service.rename("claude-aaaaaaaaaaaa", "Studio");
+      for (const dir of [legacy, bin]) {
+        expect(await readFile(join(dir, "claude-studio.sh"), "utf8")).toContain(join(root, "elsewhere", "claude-work"));
+      }
+    } finally {
+      await service.stop();
+      vi.unstubAllEnvs();
+    }
+  });
+
 
   it("still writes Pi's when Claude's folder can't be made, and says it was Claude's", async () => {
     const { service, errors } = await setUp("claude");

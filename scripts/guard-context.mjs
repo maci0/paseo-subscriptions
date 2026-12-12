@@ -1,8 +1,8 @@
-#!/usr/bin/env node
+#!/usr/bin/env bun
 // Keeps local scratch out of the repository. Default mode fails when a tracked or staged path sits
 // under a `.context/` directory at any depth; `--history <base>` also fails when any commit since
 // `<base>` contains one, even if it was removed again later. Contributors on any machine run this
-// through npm scripts; nothing here depends on a local hook being installed.
+// through Bun scripts; nothing here depends on a local hook being installed.
 
 import { execFileSync } from "node:child_process";
 

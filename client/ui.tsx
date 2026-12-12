@@ -299,17 +299,18 @@ export function UsageBar({ theme, limit, ceiling, onCeiling }: {
     percent >= 90 ? colors.statusDanger : percent >= 70 ? colors.statusWarning : colors.statusSuccess;
   const reset = formatResetIn(limit.resetsAt);
   const bar = (
-    <View pointerEvents="none" style={{ height: 6, borderRadius: 3, backgroundColor: colors.surface2, overflow: "hidden" }}>
-      <View style={{ width: `${percent}%`, height: 6, backgroundColor: fill }} />
+    <View pointerEvents="none" style={{ height: 8, borderRadius: 4, backgroundColor: colors.surface2, overflow: "hidden" }}>
+      <View style={{ width: `${percent}%`, height: 8, borderRadius: 4, backgroundColor: fill }} />
     </View>
   );
   return (
-    <View style={{ gap: 4 }}>
+    <View style={{ gap: 2 }}>
       <View style={{ flexDirection: "row", flexWrap: "wrap", justifyContent: "space-between", columnGap: 8 }}>
         <Text style={{ color: colors.foregroundMuted, fontSize: 12 }}>{limit.label}</Text>
         <Text style={{ color: colors.foregroundMuted, fontSize: 12 }}>
           <Text style={{ color: colors.foreground, fontWeight: "600" }}>{formatPercent(percent)}</Text> used
           {reset ? ` · resets ${reset}` : ""}
+          {!onCeiling && ceiling < 100 ? ` · max ${ceiling}%` : ""}
         </Text>
       </View>
       {onCeiling ? (
@@ -390,9 +391,9 @@ export function Card({
   return (
     <View
       style={{
-        ...(fill ? { flex: 1, minWidth: 0 } : null),
-        padding: 16,
-        gap: 12,
+        ...(fill ? { minWidth: 0 } : null),
+        padding: fill ? 12 : 16,
+        gap: fill ? 8 : 12,
         borderRadius: 12,
         borderWidth: 1,
         borderColor: theme.colors.border,

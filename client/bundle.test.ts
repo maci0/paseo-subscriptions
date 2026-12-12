@@ -1,3 +1,4 @@
+/// <reference types="node" />
 import { fileURLToPath } from "node:url";
 import { build } from "esbuild";
 import ts from "typescript";

@@ -2,7 +2,9 @@
 
 Use several Claude, ChatGPT (Codex), Grok and Cursor subscriptions side by side in [Paseo](https://paseo.sh), without logging in and out of the CLI, and run Paseo's Pi agents on several Anthropic API keys, each with its own proxy.
 
-![Paseo Subscriptions accounts dashboard showing Claude and ChatGPT (Codex) accounts, usage bars, and Automatic switching toggles](https://raw.githubusercontent.com/maci0/paseo-subscriptions/main/images/dashboard.png)
+![Accounts with sample usage and reset times](images/dashboard.png)
+
+[Dark mode](images/dashboard-dark.png) · [Phone layout](images/dashboard-compact.png)
 
 - **Add accounts in the app.** Click **Add account** under Claude or ChatGPT and sign in on any device, including your phone. You don't need a terminal, environment variables or config files.
 - **Your existing CLI logins show up automatically.** Nothing changes until you add a second account.
@@ -191,6 +193,10 @@ Paseo Subscriptions tries these in order, and a timeline note says which one hap
    - With the option off, a stopped agent's account button offers **Continue on ChatGPT (new agent)…** (or Claude) instead, with a confirmation.
    - By hand, a stopped Claude chat can also continue on OpenCode at any time: its account button offers **Continue on OpenCode (new agent)…**, with or without the automatic fork turned on, using the OpenCode model and thinking option picked in the settings.
 4. **Stop and say so**, with the time the account frees up.
+
+## Claude terminal scripts
+
+Fresh installs put Claude scripts in `$PASEO_HOME/paseo-subscriptions/bin` (normally `~/.paseo/paseo-subscriptions/bin`). In **Accounts → Claude → Provider setup**, select **Migrate scripts** to keep that folder and `~/.claude-config` in sync. Replace the old PATH line in your shell profile with the one shown. The old line still works. Migration leaves account homes, credentials and shell profiles untouched. Setting `ZEROSUB_LAUNCHER_DIR` overrides the script location and hides migration.
 
 ## OpenAI API-key accounts
 
@@ -524,7 +530,7 @@ Call `zerosub.agents.move_before_limit` on the `zerosub` plugin to move one agen
 ```
 
 ```json
-{ "outcome": "waiting", "reason": "background_work", "retryable": true, "accountId": "claude-main", "detail": "…", "waitingFor": "background", "backgroundWork": [{ "kind": "shell", "description": "Run the test suite", "command": "npm test" }], "stopped": [] }
+{ "outcome": "waiting", "reason": "background_work", "retryable": true, "accountId": "claude-main", "detail": "…", "waitingFor": "background", "backgroundWork": [{ "kind": "shell", "description": "Run the test suite", "command": "bun run test" }], "stopped": [] }
 ```
 
 | `outcome` | Meaning |
@@ -587,17 +593,17 @@ Consumers accept unknown `reason` and `family` values and missing optional field
 ```bash
 git clone https://github.com/maci0/paseo-subscriptions.git
 cd paseo-subscriptions
-npm install
+bun install --frozen-lockfile
 paseo plugin install "$(pwd)"   # run the working copy
 
-npm run typecheck      # client and server bundles, separately
-npm test               # .context guard first, then routing, failover, limit detection, usage, resets, forks
-npm run audit:mobile   # no DOM/HTML in client code
+bun run typecheck      # client and server bundles, separately
+bun run test           # .context guard first, then routing, failover, limit detection, usage, resets, forks
+bun run audit:mobile   # no DOM/HTML in client code
 paseo plugin reload zerosub
 paseo plugin logs zerosub
 ```
 
-`npm run guard:context` (also runs first inside `npm test`) fails when any tracked or staged path sits under `.context/`, and `npm run guard:history` fails when any commit since `origin/main` contains one. Keep local scratch out of the repository; the guard works on any machine, no local hook needed.
+`bun run guard:context` (also runs first inside `bun run test`) fails when any tracked or staged path sits under `.context/`, and `bun run guard:history` fails when any commit since `origin/main` contains one. Keep local scratch out of the repository; the guard works on any machine, no local hook needed.
 
 Code layout:
 

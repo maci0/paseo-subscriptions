@@ -10,9 +10,8 @@ export type PlacedFamily = LauncherKind;
 export const PLACED: readonly PlacedFamily[] = ["claude", "pi"];
 
 /**
- * Where `family`'s added accounts' homes are kept: the folder picked in the app, else the script
- * directory (`~/.claude-config`, `~/.pi-config`), beside each account's script. Paseo Subscriptions sets new
- * accounts up inside its own `homes/` and moves them here once they're saved (see `Service.placeHomes`).
+ * Added accounts start in `homes/`. Once saved, they move to the selected folder or the
+ * configured default (normally `~/.claude-config` or `~/.pi-config`). See `Service.placeHomes`.
  */
 export function homesDirFor(family: PlacedFamily, homes: Homes): string {
   return homes.dir ?? (family === "pi" ? piLauncherDir() : launcherDir());

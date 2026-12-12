@@ -4,7 +4,7 @@ import { useCallback, useMemo, useState, type ReactNode } from "react";
 import { Text, View } from "react-native";
 import { egressText } from "../shared/format";
 import { HIDDEN, type AccountView, type StateView } from "../shared/model";
-import { addApiAccount, importPiAccount, setAccountProxy, setClaudeHomesDir, setPiHomesDir, updateApiAccount } from "../shared/rpc";
+import { addApiAccount, importPiAccount, migrateClaudeLaunchers, setAccountProxy, setClaudeHomesDir, setPiHomesDir, updateApiAccount } from "../shared/rpc";
 import { describe, type ZeroSubStore } from "./store";
 import { Button, IconButton, useText } from "./ui";
 
@@ -113,6 +113,7 @@ export function ShellHint({
   directory,
   accounts,
   example,
+  migration,
   note,
 }: {
   theme: Theme;
@@ -120,11 +121,26 @@ export function ShellHint({
   accounts: AccountView[];
   /** What a script is called, shown while there's none. */
   example: string;
+  migration?: { directory: string; store: ZeroSubStore };
   /** What else to know about the scripts. */
   note: string;
 }) {
   const text = useText(theme);
   const toast = useToast();
+  const [saving, setSaving] = useState(false);
+  async function migrate() {
+    if (!migration || saving) return;
+    setSaving(true);
+    try {
+      await migration.store.rpc(migrateClaudeLaunchers, {});
+      await migration.store.refresh();
+      toast.show("Scripts ready. Copy the new PATH line to your shell profile.", { variant: "success" });
+    } catch (error) {
+      toast.error(describe(error));
+    } finally {
+      setSaving(false);
+    }
+  }
   // Readable when the path needs no quoting, which is nearly always.
   const line = /^[\w./~+@%-]+$/.test(directory) ? `export PATH="${directory}:$PATH"` : `export PATH='${directory.replace(/'/g, "'\\''")}':"$PATH"`;
   const commands = accounts.flatMap((account) => (account.launcher ? [account.launcher] : []));
@@ -141,12 +157,17 @@ export function ShellHint({
       <Icon name="SquareTerminal" size={16} color={theme.colors.foregroundMuted} />
       <View style={{ flex: 1, gap: 4 }}>
         <Text style={text.small}>
-          From a terminal on this host: add this line to your shell profile once, then run {commands.length > 0 ? commands.join(", ") : example}.
-          Accounts added later work without changing it. {note}
+          Add this line to your shell profile once. Run {commands.length > 0 ? commands.join(", ") : example}. {note}
         </Text>
         <Text selectable style={[text.small, { color: theme.colors.foreground }]}>
           {line}
         </Text>
+        {migration ? (
+          <View style={{ alignItems: "flex-start", gap: 4 }}>
+            <Text style={text.small}>Keep scripts separate from credentials in {migration.directory}. Your current PATH will still work.</Text>
+            <Button theme={theme} size="small" label="Migrate scripts" tooltip="Keep both folders in sync without editing your shell profile" busy={saving} onPress={() => void migrate()} />
+          </View>
+        ) : null}
       </View>
       <IconButton theme={theme} icon="Copy" label="Copy" tooltip="Copy the line for your shell profile" onPress={() => void copy()} />
     </View>

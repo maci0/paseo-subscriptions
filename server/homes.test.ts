@@ -247,7 +247,7 @@ describe("prepareClaudeHome", () => {
     const signedIn = JSON.parse(await readFile(join(home, ".claude.json"), "utf8"));
     signedIn.oauthAccount = { emailAddress: "b@example.com" };
     signedIn.mcpServers = { ...signedIn.mcpServers, mine: { command: "mine-mcp" } };
-    signedIn.projects = { "/work": { allowedTools: ["Bash(npm test)"] } };
+    signedIn.projects = { "/work": { allowedTools: ["Bash(bun run test)"] } };
     await writeFile(join(home, ".claude.json"), JSON.stringify(signedIn));
 
     await sync(
@@ -267,7 +267,7 @@ describe("prepareClaudeHome", () => {
       linear: { url: "https://mcp.linear.app" },
       mine: { command: "mine-mcp" },
     });
-    expect(synced.projects["/work"]).toEqual({ allowedTools: ["Bash(npm test)", "Bash(ls)"], hasTrustDialogAccepted: true });
+    expect(synced.projects["/work"]).toEqual({ allowedTools: ["Bash(bun run test)", "Bash(ls)"], hasTrustDialogAccepted: true });
     expect(await lstat(join(home, ".claude.json.lock")).catch(() => null)).toBeNull();
   });
 

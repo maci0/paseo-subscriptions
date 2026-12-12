@@ -7,7 +7,11 @@ export function paseoHome(): string {
   return configured ? resolve(configured) : join(homedir(), ".paseo");
 }
 
-/** Everything Paseo Subscriptions writes lives here: its registry and the per-account credential homes. */
+export function paseoBin(): string | null {
+  return process.env.ZEROSUB_LAUNCHER_DIR?.trim() ? null : join(paseoHome(), "paseo-subscriptions", "bin");
+}
+
+/** Registry and per-account credential homes. */
 export function dataDir(): string {
   return join(paseoHome(), "zerosub");
 }
@@ -81,7 +85,7 @@ export function mainPiDir(): string {
 }
 
 /**
- * Where each added Claude account's script goes (`claude-<account>.sh`, see server/launchers.ts):
+ * Default Claude home parent and legacy script directory (`claude-<account>.sh`, see server/launchers.ts):
  * `~/.claude-config`, or `ZEROSUB_LAUNCHER_DIR`.
  */
 export function launcherDir(): string {
