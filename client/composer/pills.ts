@@ -528,6 +528,10 @@ export function accountName(state: StateView, account: AccountView, now: number)
   if (account.status === "signed_out") return `${account.label} (signed out${account.disabled ? ", disabled" : ""})`;
   if (isDisabled(account)) return `${account.label} (disabled)`;
   if (account.status === "limited") {
+    if (account.ceilingHit) {
+      const until = formatCountdown(account.limitedUntil, now);
+      return `${account.label} (quota maximum reached${until ? ` ↻${until}` : ""})`;
+    }
     const windows = shownWindows(account, now);
     // A full window says it already.
     if (windows.some((usageWindow) => usageWindow.percent >= 100)) return account.label;

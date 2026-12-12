@@ -40,9 +40,14 @@ export function showLimit(usage: Usage, resetsAt: string | null): Usage {
  * the CLI's own cached copy only replaces a reading it is newer than.
  */
 export function mergeUsage(previous: Usage | undefined, next: Usage): Usage {
+  // Antigravity reads credits separately from quota windows.
+  if (next.agyCredits === undefined && previous?.agyCredits !== undefined) {
+    next = { ...next, agyCredits: previous.agyCredits, agyCreditsCached: true };
+  }
   if (!previous || previous.windows.length === 0) return next;
-  // Antigravity reads credits separately, so a new balance can arrive even when quotas fail.
-  if (next.windows.length === 0) return { ...previous, error: next.error, agyCredits: next.agyCredits ?? previous.agyCredits };
+  if (next.windows.length === 0) {
+    return { ...previous, error: next.error, agyCredits: next.agyCredits, agyCreditsCached: next.agyCreditsCached };
+  }
   if (next.cached && Date.parse(next.fetchedAt) <= Date.parse(previous.fetchedAt)) return previous;
   // A spend read can clear extra usage with null; reads without spend keep the last value.
   if (next.extraUsage === undefined && previous.extraUsage != null) return { ...next, extraUsage: previous.extraUsage };

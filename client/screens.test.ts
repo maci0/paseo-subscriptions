@@ -4,7 +4,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { AccountView, StateView } from "../shared/model";
 import { discoverVertex } from "../shared/planning";
 import { DEFAULT_CONTINUE_PROMPT, preferences, type Preferences } from "../shared/preferences";
-import { migrateClaudeLaunchers, setCodexFastUntil } from "../shared/rpc";
+import { migrateClaudeLaunchers, setCodexFastUntil, setQuotaCeiling } from "../shared/rpc";
 import { accountMenu, type MenuEntry } from "./composer/account-menu";
 import { AccountsSurface } from "./accounts/accounts-surface";
 import { AccountPlan, Planning } from "./accounts/planning";
@@ -638,6 +638,20 @@ describe("the accounts screen", () => {
       expect(shown).not.toContain("Couldn't move");
       expect(shown).not.toContain("Moving its folder");
     });
+  });
+
+  it("saves the selected window on the selected account without opening details", async () => {
+    const usage = {
+      fetchedAt: new Date().toISOString(), cached: false, error: null, resets: null, credits: null,
+      windows: ["five_hour", "weekly"].map(id => ({ id, label: id, usedPercent: 50, resetsAt: null })),
+    };
+    const { card, store } = setUp({ accounts: [account("work", { usage }), account("home", { usage, quotaCeilings: { weekly: 80 } })] });
+    const bars = [...elements(card("home")())].filter(named("UsageBar"));
+    expect(bars.map(bar => bar.props.ceiling)).toEqual([100, 80]);
+    const { windowId, onCeiling } = bars[1]!.props;
+    await (onCeiling as (id: string, percent: number) => Promise<void>)(windowId as string, 65);
+    expect(store.rpc).toHaveBeenCalledWith(setQuotaCeiling, { accountId: "home", windowId: "weekly", percent: 65 });
+    expect(store.refresh).toHaveBeenCalledOnce();
   });
 
   it("refreshes one Claude subscription account's usage from its card", () => {

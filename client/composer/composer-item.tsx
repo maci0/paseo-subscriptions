@@ -131,8 +131,9 @@ function entriesForAgent(state: StateView, context: AgentContext, now: number, i
       continue;
     }
     const name = accountName(state, account, now);
-    const usage = usageLine(account, now);
-    entries.push({ id: option.value, label: account === current || route.movable ? name : route.family === "antigravity" ? `Switch to ${name}` : `Continue on ${name}`, ...(usage ? { description: usage } : {}) });
+    const reason = account === current ? selectionNote(route.selectionReason) : undefined;
+    const description = [reason, usageLine(account, now)].filter(Boolean).join(" · ");
+    entries.push({ id: option.value, label: account === current || route.movable ? name : route.family === "antigravity" ? `Switch to ${name}` : `Continue on ${name}`, ...(description ? { description } : {}) });
   }
   return entries;
 }
@@ -143,10 +144,10 @@ function takesAgents(state: StateView, account: AccountView): boolean {
 }
 
 function detail(account: AccountView, next: boolean, lead?: string): string | undefined {
-  // A pace and a lead: the lead (a one-time pick, or why the agent started here) wins over pacing's verdict.
-  if (account.pace) return lead ?? paceVerdict(account.pace, next);
+  // The one-time pick or start reason takes precedence over pacing.
+  if (account.pace && account.status !== "limited") return lead ?? paceVerdict(account.pace, next);
   const parts = lead ? [lead] : [];
-  if (account.status === "limited") parts.push("Limit reached");
+  if (account.status === "limited") parts.push(account.ceilingHit ? "Quota maximum reached" : "Limit reached");
   else {
     // A full window of one model only (Claude's "Weekly · Opus") isn't the account's room.
     const peak = account.usage ? accountPeak(account.usage.windows) : null;

@@ -1,5 +1,5 @@
 import { execFileSync, spawn, spawnSync } from "node:child_process";
-import { mkdir, mkdtemp, rm, utimes, writeFile } from "node:fs/promises";
+import { mkdir, mkdtemp, rm, symlink, utimes, writeFile } from "node:fs/promises";
 import { once } from "node:events";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -25,10 +25,13 @@ describe("Antigravity accounts", () => {
         const id = "7747ca9c-b8f8-4d73-8a25-3276c9cc53a3";
         const from = join(root, "from");
         const to = join(root, "to");
+        const alias = join(root, "alias");
         const directory = (home: string) => join(home, ".gemini", "antigravity-cli", "conversations");
         const db = (home: string) => join(directory(home), `${id}.db`);
         await mkdir(directory(from), { recursive: true });
         execFileSync("sqlite3", [db(from), "CREATE TABLE history (message); INSERT INTO history VALUES ('first');"]);
+        await symlink(from, alias);
+        expect(await copyAntigravityConversation(id, from, alias)).toBe(false);
         expect(await copyAntigravityConversation(id, from, to)).toBe(true);
         expect(execFileSync("sqlite3", [db(to), "SELECT message FROM history;"], { encoding: "utf8" })).toBe("first\n");
         // An untouched installed snapshot must not look newer than its own source.

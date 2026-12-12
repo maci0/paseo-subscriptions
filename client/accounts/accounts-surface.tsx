@@ -409,6 +409,14 @@ function AccountCard({
   const disabled = isDisabled(account);
   const faded = disabled ? { opacity: 0.55 } : null;
   const windows = account.usage?.windows ?? [];
+  const saveCeiling = useCallback(async (windowId: string, percent: number) => {
+    try {
+      await store.rpc(setQuotaCeiling, { accountId: account.id, windowId, percent });
+      await store.refresh();
+    } catch (error) {
+      toast.error(describe(error));
+    }
+  }, [account.id, store, toast]);
   const agents = account.agentCount === 0 ? "Idle" : `${account.agentCount} agent${account.agentCount === 1 ? "" : "s"}`;
   const freshness = !signedOut && account.usage && windows.length > 0 ? `updated ${formatAge(account.usage.fetchedAt)}` : null;
 
@@ -801,14 +809,8 @@ function AccountCard({
               usedPercent={limit.usedPercent}
               reset={formatResetIn(limit.resetsAt)}
               ceiling={account.quotaCeilings?.[limit.id] ?? 100}
-              onCeiling={!expanded ? undefined : async (percent) => {
-                try {
-                  await store.rpc(setQuotaCeiling, { accountId: account.id, windowId: limit.id, percent });
-                  await store.refresh();
-                } catch (error) {
-                  toast.error(describe(error));
-                }
-              }}
+              windowId={limit.id}
+              onCeiling={saveCeiling}
             />
           ))
         ) : (
@@ -827,7 +829,7 @@ function AccountCard({
           </View>
         ) : null}
         {!signedOut && account.usage?.agyCredits != null ? (
-          <Text style={text.small}>{account.usage.agyCredits} AI credits left</Text>
+          <Text style={text.small}>{account.usage.agyCredits} AI credits left{account.usage.agyCreditsCached ? " (last known)" : ""}</Text>
         ) : null}
         {!signedOut && credits ? <Text style={text.small}>{formatCredits(credits)}</Text> : null}
         {!signedOut && extraUsage ? <Text style={text.small}>{extraUsage}</Text> : null}
@@ -908,7 +910,7 @@ function AccountCard({
           />
         ) : null}
         <IconButton theme={theme} icon={expanded ? "ChevronUp" : "ChevronDown"}
-          label={expanded ? "Hide details" : "Show details"} tooltip="Details, billing and quota limits"
+          label={expanded ? "Hide details" : "Show details"} tooltip="Details and billing"
           tooltipAlign="end" onPress={() => setExpanded(!expanded)} />
       </View>
       {confirmReset ? <Modal title="Use a banked reset?" open onOpenChange={setConfirmReset}>

@@ -573,6 +573,11 @@ describe("a running agent's control, as the account button shows it", () => {
     expect(setUp(running([main, work]), { context: "agent", metadata: { [AGENT_METADATA_KEY]: "another-agent" } }).render()).toBeNull();
   });
 
+  it("keeps the start reason in the usage list", async () => {
+    const face = await combo(running([main, work], { selectionReason: "weekly_reset" }));
+    expect(face.entries.map((entry) => entry.description)).toEqual(["Weekly reset was near · 5h 42%", "5h 7%", undefined]);
+  });
+
   it("names both accounts while a move is under way, and says why an account can't be used", async () => {
     const moving = await combo(running([main, work], { accountId: "work", pinned: true, pendingAccountId: "main", waiting: "turn" }));
     expect(moving.value.label).toBe("Claude · main → work");
@@ -581,6 +586,8 @@ describe("a running agent's control, as the account button shows it", () => {
     const out = await combo(running([full, work], {}, { autoSwitch: false }));
     expect(out.value.label).toBe("Claude · 5h 100");
     expect(out.entries[0]).toEqual({ id: "main", label: "main", description: "5h 100%" });
+    const capped = await combo(running([{ ...full, ceilingHit: true, usage: used(80) }, work]));
+    expect(capped.entries[0]).toEqual({ id: "main", label: "main (quota maximum reached)", description: "5h 80%" });
   });
 
   it("offers a ChatGPT thread its continuation by name", async () => {

@@ -176,6 +176,26 @@ it.each(["manual", "automatic", "rollback"] as const)("handles an Antigravity sa
   }
 });
 
+it("stops an Antigravity switch if a different native conversation opens during the copy", async () => {
+  const t = await setup("antigravity");
+  const root = t.agents.get("root")!;
+  root.runtimeInfo = { provider: "antigravity", sessionId: "7747ca9c-b8f8-4d73-8a25-3276c9cc53a3" };
+  const copy = vi.spyOn(antigravity, "copyAntigravityConversation").mockImplementation(async () => {
+    root.runtimeInfo = { provider: "antigravity", sessionId: "c0fe52d5-7ca6-4066-86f7-da61e14aacf4" };
+    return true;
+  });
+  try {
+    await expect(t.service().setAgentAccount(t.paseo, "root", "b")).rejects.toThrow("original chat changed");
+    const state = await t.store.read();
+    expect(state.bindings.root?.accountId).toBe("a");
+    expect(state.sessions.root?.accountId).toBe("a");
+    expect(t.created).toHaveLength(0);
+    expect(t.sent).toHaveLength(0);
+  } finally {
+    copy.mockRestore();
+  }
+});
+
 it("continues an Antigravity chat on the selected account without changing its original binding", async () => {
   const t = await setup("antigravity");
   const result = await t.service().setAgentAccount(t.paseo, "root", "b");

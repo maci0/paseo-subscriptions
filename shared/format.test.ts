@@ -203,9 +203,9 @@ describe("account presentation", () => {
   });
 
   it("puts a reached limit first", () => {
-    expect(usageSummary({ ...account, status: "limited", limitedUntil: "2026-09-23T13:30:00Z" }, NOW)).toBe(
-      "Limit reached · resets in 1h 30m",
-    );
+    const limited = { ...account, status: "limited" as const, limitedUntil: "2026-09-23T13:30:00Z" };
+    expect(usageSummary(limited, NOW)).toBe("Limit reached · resets in 1h 30m");
+    expect(usageSummary({ ...limited, ceilingHit: true }, NOW)).toBe("Quota maximum reached · resets in 1h 30m");
   });
 
   it("names the credits a full window falls back on", () => {

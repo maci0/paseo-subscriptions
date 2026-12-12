@@ -9,7 +9,7 @@ Use multiple Claude, ChatGPT (Codex), Antigravity, Grok and Cursor accounts in [
 - **Add accounts in the app.** Under Claude or ChatGPT, select **Add** and sign in from any device, including a phone. Once installed, sign-in needs no terminal, environment variables or config files.
 - **Existing CLI logins appear automatically.**
 - **Pick an account per agent.** The message box's account button shows and switches each Claude or Codex agent's account. Paseo 0.16+ also offers an **Account** control inside the message box, before the first message, to pick a new agent's account.
-- **Automatic failover.** At a 5-hour or weekly limit, the agent moves to the account with the most room and continues. New agents skip exhausted accounts. Model-specific windows (**Weekly · Fable**, **Weekly · Opus**, etc.) block only that model.
+- **Automatic failover.** At a 5-hour or weekly limit, the agent moves to the account with the most room and continues. New agents skip exhausted accounts. Provider limits on model-specific windows (**Weekly · Fable**, **Weekly · Opus**, etc.) block only that model.
 - **Live usage.** Each account shows 5-hour and weekly usage, reset times and any ChatGPT credits or Claude extra usage. Busy Claude accounts refresh about every three minutes. Other busy accounts refresh about every minute and after each turn. Limits appear immediately.
 - **Banked resets.** Spend available resets from the account card or the agent's account button.
 - **Temporary Codex Fast mode.** Set an end date on the ChatGPT account whose agents should use Fast after a reset. See [Codex Fast mode](#codex-fast-mode).
@@ -26,6 +26,8 @@ Use multiple Claude, ChatGPT (Codex), Antigravity, Grok and Cursor accounts in [
 ## Planning and usage
 
 Banked totals include Fable-only resets, shown in parentheses. Use those in Claude Settings → Usage.
+
+Drag a quota slider on an account card or use the arrow keys to set **Max** for that window. At or above any custom maximum, even a model-specific one, the whole account shows **Limit reached**. With automatic switching on, eligible agents move to another available account. Set **Max** to 100% to remove that cap. Provider limits still apply.
 
 Quota bars turn amber at 70% used and red at 90% when theme contrast allows. Each provider averages the highest weekly reading per signed-in subscription, including disabled accounts and excluding cached or failed readings.
 
@@ -56,7 +58,7 @@ Paseo Subscriptions builds on Kapybara's MIT-licensed [ZeroSub](https://github.c
      - To keep open agents on their current accounts, turn off **Move open agents when the default changes** (Accounts → **Account settings → Setup** or **Settings → Plugins → zerosub → Paseo Subscriptions preferences**, below "plugin preferences"). Open agents following the default stay pinned across reopens unless the account is signed out, disabled or limited. New and currently closed agents use the new default.
      - These agents still switch at a limit. To adopt the new default, select **Follow default** from the account button or enter `/account default`.
    - **The account button in an agent's message box** moves that agent. Its tooltip and phone menu heading show provider and account (e.g. `Claude account: work`) to distinguish matching names. During a move it shows both accounts (e.g. `personal → work`). The agent uses the first until reopening. The tooltip gives the timing (idle, turn end, background work ends or next session start). Reload failures appear on the button with the reason and in the timeline.
-   - With automatic switching on, selecting a limited account is refused because the agent would switch away. Choose another account or click **Mark as available again** if it has room. A model-specific limit (e.g. **Weekly · Fable**) blocks only agents on that model, with an explanatory message.
+   - With automatic switching on, selecting a limited account is refused because the agent would switch away. Choose another account or click **Mark as available again** if it has room. A provider's model-specific limit (e.g. **Weekly · Fable**) blocks only agents on that model, with an explanatory message.
    - **`/account work`** in the message box, or `/account default` to follow the default again.
    - **⌘K → "Make … the default"**.
    - **Disable for now** (card pause button) keeps the account signed in and stops routing to it. Agents move immediately or after their busy turn and return on **Enable**. Existing ChatGPT conversations stay because they cannot change accounts. The provider's last usable account cannot be disabled.
@@ -393,7 +395,7 @@ Built against cursor-agent 2026.11.13 and Paseo 0.15.4 on Linux. The real CLI ve
 
 On Linux, use Paseo's built-in Antigravity provider with `agy` 1.5+, or a custom profile (`extends: "acp"`) that runs `agy` by name or path, or `agy-<version>`, with `acp`. Leave profiles as configured if disabled, passing directory or endpoint flags (`--gemini-dir`, `--gemini_dir`, `--app-data-dir`, `--app_data_dir`, `--cli_dir_name`, `--cloud_code_endpoint`, `--use_stubby_auth`) or setting `HOME`, `USERPROFILE` or Antigravity auth variables in `env`. The CLI login uses Paseo's environment. For a separate sign-in, select **Antigravity → Add**, open Google's sign-in page and paste the returned code.
 
-Added accounts run `agy` with a private home and file-backed sign-in. Agent tools inherit that home. Select an account for a new agent or set the default. For an idle conversation, select another account from the Account menu. The plugin copies the conversation with `sqlite3` and reopens the tab on that login. If either step is unsafe, it can continue in a new tab. **Automatic switching** can switch to an eligible account on a quota error. **Keep going after a switch** resumes work. As with Claude, matching personal Google sign-ins pause one entry for new agents. For an existing pair, set the preferred entry as default. Desktop identity uses Linux Secret Service via `secret-tool` (`libsecret-tools` on Debian and Ubuntu). Quota buckets from `agy /usage` and AI credits from `agy /credits` are for reference.
+Added accounts run `agy` with a private home and file-backed sign-in. Agent tools inherit that home. Select an account for a new agent or set the default. For an idle conversation, select another account from the Account menu. The plugin copies the conversation with `sqlite3` on the daemon host and reopens the tab on that login. If either step is unsafe, it can continue in a new tab. **Automatic switching** can switch to an eligible account on a quota error. **Keep going after a switch** resumes work. As with Claude, matching personal Google sign-ins pause one entry for new agents. For an existing pair, set the preferred entry as default. Desktop identity uses Linux Secret Service via `secret-tool` (`libsecret-tools` on Debian and Ubuntu). Set limits on quota buckets from `agy /usage`. AI credits from `agy /credits` are for reference.
 
 ## Several hosts
 
@@ -534,7 +536,7 @@ The call throws, and changes nothing, when:
 - The agent is gone, or its provider uses no Paseo Subscriptions accounts.
 - The account is missing, of another family, signed out or disabled.
 - The account is at its quota maximum, or (without the flag, with automatic switching on) at its limit.
-- `allowLimited` is set for an agent whose conversation can't move in place (Codex, Grok, Cursor, Antigravity). Only Claude and Pi agents take it.
+- `allowLimited` is set for Codex, Grok, Cursor or Antigravity. Only Claude and Pi support this flag.
 
 `ReopenSummary` lists the agent in `reopened` once its session moves. `deferred` means it moves after its busy turn. `pending` means it was still moving when Paseo Subscriptions answered (after about 20 seconds); its timeline says how that went. `failed` carries an `error` for a reload that didn't land, and the agent moves when its session next opens. `continuedIn` is only set when a conversation that can't move in place carried on in a new agent; it's always `null` for a pin with `allowLimited`. An empty summary means the agent had no live session to move. The pin is saved in every case except a throw.
 
@@ -577,7 +579,7 @@ Use `zerosub.agents.move_before_limit` on the `zerosub` plugin to move one agent
 | `reload_failed` | yes | The reload failed. The agent stays where it was, and its binding is put back. |
 | `auto_switch_off` | no | Automatic switching is off in Paseo Subscriptions. |
 | `not_open` | no | The agent is closed, archived or gone. |
-| `unsupported_provider` | no | Its conversation can't move in place: Codex, Grok, Cursor and Antigravity agents, even one whose `zerosub.state` row says `movable` because it has no history yet. Only Claude and Pi agents move. |
+| `unsupported_provider` | no | This RPC supports only Claude and Pi. It excludes Codex, Grok, Cursor and Antigravity even when `zerosub.state` reports a new agent as `movable`. For Antigravity, use the Account menu. |
 | `ineligible_target` | no | The account is missing, of another provider, an API key or paid stand-in (with or without paid API fallback), signed out, disabled, at its limit or at a quota maximum. Also returned when the account reached its limit while the agent reloaded, so routing kept the agent where it was. |
 | `user_pinned` | no | The agent is pinned by the user, by `zerosub.agents.account`, or by `metadata["zerosub.account"]` at creation (that request pins a portable agent too). Release it with `zerosub.agents.account` and `accountId: null` first. |
 | `landed_elsewhere` | no | The reload worked, but routing opened the agent on another account, which `accountId` names. |

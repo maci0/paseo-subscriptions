@@ -1,5 +1,6 @@
 import "../testing/atomic-writes.test-support";
-import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
+import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
+import { execFileSync, spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -151,6 +152,7 @@ interface SetUpOptions {
   opened?: (agentId: string) => Promise<void>;
   /** Replaces parts of the Claude adapter. */
   claude?: Partial<FamilyAdapter>;
+  antigravity?: Partial<FamilyAdapter>;
   /** Reads turns with a real detector instead of taking every failed turn for a limit. */
   detectLimit?: FamilyAdapter["detectLimit"];
   /** The tail of the agent's timeline as Paseo returns it when asked. */
@@ -168,11 +170,12 @@ async function setUp(state: Partial<StoredState>, hit: () => LimitHit, options: 
   await store.update((draft) => Object.assign(draft, state));
   const reopened: string[] = [];
   const fake = fakePaseo(options.recent);
+  if (options.antigravity) fake.agent.provider = "antigravity";
   const context = { paseo: fake.paseo } as never;
   // Paseo asks for the new session's environment before it closes the old session, so the hook has
   // run by the time `paseo agent reload` returns, even when the reload then failed.
   const reopenedSession = (id: string) =>
-    service.onSessionOpen({ agentId: id, provider: "claude", reason: "refresh", purpose: "interactive", env: {} } as never, context);
+    service.onSessionOpen({ agentId: id, provider: fake.agent.provider, reason: "refresh", purpose: "interactive", env: {} } as never, context);
   const reopener = {
     locate: async () => "/usr/local/bin/paseo",
     reopen: async (id: string) => {
@@ -194,7 +197,7 @@ async function setUp(state: Partial<StoredState>, hit: () => LimitHit, options: 
       return { ok: true as const };
     },
   };
-  const families = { resolve: async () => ({ claude: "claude" as const }) };
+  const families = { resolve: async () => ({ claude: "claude" as const, antigravity: "antigravity" as const }) };
   const claude = {
     ...claudeAdapter(hit),
     ...(options.detectLimit ? { detectLimit: options.detectLimit } : {}),
@@ -204,7 +207,10 @@ async function setUp(state: Partial<StoredState>, hit: () => LimitHit, options: 
     ...options.claude,
   };
   const service = new Service(
-    { claude, codex: claudeAdapter(hit), pi: absentPi() },
+    {
+      claude, codex: claudeAdapter(hit), pi: absentPi(),
+      ...(options.antigravity && { antigravity: { ...claude, family: "antigravity", portable: false, ...options.antigravity } }),
+    },
     store,
     families as unknown as FamilyResolver,
     reopener as unknown as Reopener,
@@ -4581,21 +4587,108 @@ describe("aligning agents with their accounts", () => {
     expect(notes[0]).toMatchObject({ from: "marketing", to: "hello", reason: "limit", outcome: "switched" });
   });
 
-  it("queues a quota-cap switch as soon as usage arrives and moves the agent after its turn", async () => {
-    const redeemReset = vi.fn<FamilyAdapter["redeemReset"]>(async () => ({ outcome: "reset", message: "reset", left: 0 }));
-    const { service, store, reopened, paseo, agent } = await setUp(onMarketing(), hit, {
-      claude: { redeemReset },
+  it("marks the whole account limited and switches an idle agent when its custom ceiling is saved", async () => {
+    const resetsAt = inFuture();
+    const { service, store, reopened, paseo, notes } = await setUp(onMarketing(), hit, {
       usage: () => ({
         fetchedAt: new Date().toISOString(),
-        windows: [{ id: "five_hour", label: "5-hour", usedPercent: 81, resetsAt: inFuture() }],
+        windows: [{ id: "seven_day_opus", label: "Weekly · Opus", usedPercent: 81, resetsAt }],
         error: null, cached: false, resets: null,
       }),
     });
-    await store.update((draft) => { draft.accounts.find((entry) => entry.id === MAIN)!.quotaCeilings = { five_hour: 80 }; });
+    service.attach(paseo as never);
+    await service.refreshUsage(MAIN, true);
+    expect(reopened).toEqual([]);
+
+    await service.setQuotaCeiling(MAIN, "seven_day_opus", 80);
+
+    await vi.waitFor(() => expect(notes.at(-1)).toMatchObject({ reason: "limit", outcome: "switched", to: "hello" }));
+    const state = await store.read();
+    expect(state.sessions[AGENT]?.accountId).toBe(HELLO);
+    expect(state.accounts.find((entry) => entry.id === MAIN)).toMatchObject({ quotaCeilings: { seven_day_opus: 80 }, limitedUntil: null });
+    expect((await service.view(paseo as never)).accounts.find((entry) => entry.id === MAIN)).toMatchObject({
+      status: "limited", limitedUntil: resetsAt, ceilingHit: true,
+    });
+
+    await service.setQuotaCeiling(MAIN, "seven_day_opus", 100);
+
+    expect((await service.view(paseo as never)).accounts.find((entry) => entry.id === MAIN)).toMatchObject({ status: "ready", ceilingHit: false });
+  });
+
+  it.skipIf(process.platform !== "linux" || spawnSync("sqlite3", ["-version"]).status !== 0)(
+    "switches the native Antigravity conversation after its turn when a custom ceiling is reached",
+    async () => {
+      const accountFor = (id: string) => ({ ...account(id, id, "managed"), family: "antigravity" as const, home: join(root, id) });
+      const from = accountFor("agy-from");
+      const to = accountFor("agy-to");
+      const sessionId = "81318fea-3900-4805-8684-2febb454bdcd";
+      const fromDir = join(from.home, ".gemini", "antigravity-cli", "conversations");
+      const toDb = join(to.home, ".gemini", "antigravity-cli", "conversations", `${sessionId}.db`);
+      await mkdir(fromDir, { recursive: true });
+      execFileSync("sqlite3", [join(fromDir, `${sessionId}.db`), "CREATE TABLE history (message); INSERT INTO history VALUES ('first');"]);
+      const { service, store, reopened, paseo, notes, agent } = await setUp({
+        accounts: [from, to] as never,
+        defaults: { claude: null, codex: null, pi: null, antigravity: from.id },
+        bindings: { [AGENT]: { accountId: from.id, source: "thread", at: openedAt } },
+        sessions: { [AGENT]: { accountId: from.id, family: "antigravity", openedAt } },
+      }, hit, {
+        antigravity: {},
+        usage: () => ({
+          fetchedAt: new Date().toISOString(),
+          windows: [{ id: "agy-gemini-5h", label: "5h · Gemini", usedPercent: 81, resetsAt: inFuture() }],
+          error: null, cached: false, resets: null,
+        }),
+      });
+      Object.assign(agent, { runtimeInfo: { sessionId } });
+      const context = { paseo } as never;
+      service.setPreferences(preferences.schema.parse({ autoSwitch: false }));
+      await service.refreshUsage(from.id, true);
+      await service.setQuotaCeiling(from.id, "agy-gemini-5h", 80);
+      expect((await service.alignSessions(paseo as never)).reopened).toEqual([]);
+      expect(reopened).toEqual([]);
+
+      agent.status = "running";
+      const eventAgent = { id: AGENT, provider: "antigravity" };
+      await service.onTurnStarted(eventAgent, context);
+      const align = vi.spyOn(service, "alignSessions");
+      service.setPreferences(preferences.schema.parse({ autoSwitch: true }));
+      expect((await align.mock.results[0]?.value)?.deferred).toEqual([AGENT]);
+      expect(reopened).toEqual([]);
+
+      agent.status = "idle";
+      await service.onTurnEnded({ agent: eventAgent, turnId: "t", outcome: { kind: "completed" }, timeline: [] } as never, context);
+
+      expect(reopened).toEqual([AGENT]);
+      expect((await store.read()).sessions[AGENT]?.accountId).toBe(to.id);
+      expect(notes.at(-1)).toMatchObject({ reason: "limit", outcome: "switched", sameConversation: true });
+      expect(execFileSync("sqlite3", [toDb, "SELECT message FROM history;"], { encoding: "utf8" })).toBe("first\n");
+    },
+  );
+
+  it("queues a quota-cap switch when usage arrives after a ceiling saved during the read", async () => {
+    const redeemReset = vi.fn<FamilyAdapter["redeemReset"]>(async () => ({ outcome: "reset", message: "reset", left: 0 }));
+    const reading = (usedPercent: number): UsageRead => ({
+      fetchedAt: new Date().toISOString(),
+      windows: [{ id: "five_hour", label: "5-hour", usedPercent, resetsAt: inFuture() }],
+      error: null, cached: false, resets: null,
+    });
+    let finish!: (value: UsageRead) => void;
+    const later = new Promise<UsageRead>((resolve) => { finish = resolve; });
+    const usage = vi.fn<FamilyAdapter["usage"]>(async () => reading(70))
+      .mockImplementationOnce(async () => reading(70))
+      .mockImplementationOnce(() => later);
+    const { service, reopened, paseo, agent } = await setUp(onMarketing(), hit, { claude: { redeemReset, usage } });
     service.setPreferences(preferences.schema.parse({ autoRedeem: true }));
+    await service.refreshUsage(MAIN, true);
     agent.status = "running";
     await service.onTurnStarted({ id: AGENT, provider: "claude" }, { paseo } as never);
-    await service.refreshUsage(MAIN, true);
+    const refresh = service.refreshUsage(MAIN, true);
+    await vi.waitFor(() => expect(usage).toHaveBeenCalledTimes(2));
+    const align = vi.spyOn(service, "alignSessions");
+    await service.setQuotaCeiling(MAIN, "five_hour", 80);
+    await align.mock.results[0]?.value;
+    finish(reading(81));
+    await refresh;
     await vi.waitFor(async () => {
       const view = await service.view(paseo as never);
       expect(view.agents.find((entry) => entry.agentId === AGENT)?.waiting).toBe("turn");
@@ -5800,7 +5893,7 @@ describe("AWS Bedrock as the last resort", () => {
       expect(notes.at(-1)).toMatchObject({ outcome: "stayed" });
     });
 
-    it("spends a reset for a five-hour provider limit when only the Opus ceiling was hit", async () => {
+    it("respects the Opus ceiling when the provider five-hour limit also hits", async () => {
       const calls: Array<string | null> = [];
       const { service, store, notes, limitTurn } = await setUp(onlyMain, window, {
         ...redeeming("reset", calls),
@@ -5817,8 +5910,8 @@ describe("AWS Bedrock as the last resort", () => {
       await store.update((draft) => { draft.accounts.find((entry) => entry.id === MAIN)!.quotaCeilings = { seven_day_opus: 80 }; });
       service.setPreferences(preferences.schema.parse({ autoRedeem: true }));
       await limitTurn();
-      expect(calls).toHaveLength(1);
-      expect(notes.at(-1)).toMatchObject({ outcome: "reset" });
+      expect(calls).toEqual([]);
+      expect(notes.at(-1)).toMatchObject({ outcome: "stayed" });
     });
 
     it("moves onto Bedrock only once no reset could be spent", async () => {
@@ -5874,7 +5967,7 @@ describe("AWS Bedrock as the last resort", () => {
       expect((await t.store.read()).sessions.fresh?.accountId).toBe(bedrock.id);
     });
 
-    it("routes a new agent to a banked reset before Bedrock when only the Opus ceiling is reached", async () => {
+    it("routes a new agent to Bedrock when the Opus ceiling rules out spending a reset", async () => {
       const t = await limitedWithReset(true, {});
       t.reading.windows.push({ id: "seven_day_opus", label: "Weekly · Opus", usedPercent: 81, resetsAt: inFuture() });
       await t.store.update((draft) => {
@@ -5883,7 +5976,7 @@ describe("AWS Bedrock as the last resort", () => {
 
       await t.open("fresh", "create");
 
-      expect((await t.store.read()).sessions.fresh?.accountId).toBe(MAIN);
+      expect((await t.store.read()).sessions.fresh?.accountId).toBe(bedrock.id);
     });
 
     it("keeps an existing agent on its limited subscription when it resumes or is aligned, so its next turn spends the reset", async () => {

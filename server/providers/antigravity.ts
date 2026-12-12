@@ -130,20 +130,22 @@ export async function copyAntigravityConversation(id: string, from: string | nul
   const existing = await conversationFile(dest);
   const wal = await conversationFile(src + "-wal");
   const freshness = Math.max(source.mtimeMs, wal?.mtimeMs ?? 0);
-  if (existing && (!existing.isFile() || existing.mtimeMs > freshness)) return false;
+  if (existing && (!existing.isFile() || existing.mtimeMs > freshness ||
+      (existing.dev === source.dev && existing.ino === source.ino))) return false;
   if (await conversationInUse(dest)) return false;
   await mkdir(directory, { recursive: true, mode: 0o700 });
   const temporary = await mkdtemp(join(directory, ".zerosub-"));
   try {
     const backup = join(temporary, "conversation.db");
-    const result = await run("sqlite3", ["-readonly", "-cmd", ".timeout 5000", src, `VACUUM INTO '${backup.replaceAll("'", "''")}'`], { timeoutMs: 8_000 });
-    if (result.code !== 0) return false;
+    const result = await run("sqlite3", ["-batch", "-init", "/dev/null", "-readonly", "-cmd", ".timeout 5000", src, `VACUUM INTO '${backup.replaceAll("'", "''")}'`], { timeoutMs: 8_000 });
+    if (result.code !== 0 || result.timedOut) return false;
     await chmod(backup, 0o600);
     await utimes(backup, source.atime, new Date(Math.floor(freshness)));
     if (await conversationInUse(dest)) return false;
     if (existing) {
       const latest = await lstat(dest);
-      if (latest.ino !== existing.ino || latest.mtimeMs !== existing.mtimeMs) return false;
+      if (latest.dev !== existing.dev || latest.ino !== existing.ino ||
+          latest.mtimeMs !== existing.mtimeMs || latest.ctimeMs !== existing.ctimeMs) return false;
       await rename(backup, dest);
     } else {
       await link(backup, dest);

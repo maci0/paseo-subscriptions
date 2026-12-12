@@ -115,6 +115,7 @@ export const UsageSchema = z.object({
   /** Credits the account can spend past full windows, when the provider reports any. */
   credits: CreditsSchema.nullable().default(null),
   agyCredits: z.number().nonnegative().optional(),
+  agyCreditsCached: z.boolean().optional(),
   /** Claude extra usage, when the usage response reports it. Shown on the account card. */
   extraUsage: ExtraUsageSchema.nullable().optional(),
 });

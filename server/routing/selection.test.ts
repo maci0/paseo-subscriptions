@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import type { Usage } from "../../shared/model";
 import { applyEnv } from "../providers/adapter";
 import { parseRateLimits } from "../providers/codex";
-import { canStandIn, chooseAccount, fiveHourGated, headroomScore, weeklyRoomScore, isLastResort, isLimitedFor, isPaidStandIn, mostAvailable, paceScore, paceView, scopeCoversModel } from "./selection";
+import { canStandIn, chooseAccount, fiveHourGated, headroomScore, weeklyRoomScore, isLastResort, isLimitedFor, isPaidStandIn, mostAvailable, paceScore, paceView, quotaCeilingHit, scopeCoversModel } from "./selection";
 import { emptyState, type StoredAccount, type StoredState } from "../storage/state";
 
 const NOW = Date.parse("2026-09-23T12:00:00Z");
@@ -72,7 +72,18 @@ it("routes around an account at a configured usage ceiling until that window res
   expect(chooseAccount(state, { ...input, now: NOW + 60_000 })?.account.id).toBe(first.id);
 });
 
-it("applies a Fable ceiling only to Fable agents", () => {
+it("reports the last capped window to reset, including unknown reset times", () => {
+  const capped = account({ id: "work", quotaCeilings: { five_hour: 60, weekly: 75 } });
+  const reading = usage(60);
+  reading.windows[0]!.resetsAt = new Date(NOW + 60_000).toISOString();
+  const weekly = { id: "weekly", label: "Weekly", usedPercent: 75, resetsAt: new Date(NOW + 120_000).toISOString() };
+  reading.windows.push(weekly);
+  expect(quotaCeilingHit(capped, reading, NOW)).toBe(weekly);
+  reading.windows[0]!.resetsAt = null;
+  expect(quotaCeilingHit(capped, reading, NOW)).toBe(reading.windows[0]);
+});
+
+it("routes every model around an account at its Fable ceiling", () => {
   const first = account({ id: "first", quotaCeilings: { weekly_fable: 80 } });
   const second = account({ id: "second" });
   const state = stateWith([first, second], { defaults: { claude: first.id, codex: null, pi: null } });
@@ -80,8 +91,8 @@ it("applies a Fable ceiling only to Fable agents", () => {
   reading.windows = [{ id: "weekly_fable", label: "Weekly · Fable", usedPercent: 90, resetsAt: null }];
   const input = { ...base, reason: "create" as const, usageOf: (id: string) => id === first.id ? reading : null };
   expect(chooseAccount(state, { ...input, model: "claude-fable-5" })?.account.id).toBe(second.id);
-  expect(chooseAccount(state, { ...input, model: "claude-sonnet-5" })?.account.id).toBe(first.id);
-  expect(chooseAccount(state, input)?.account.id).toBe(first.id);
+  expect(chooseAccount(state, { ...input, model: "claude-sonnet-5" })?.account.id).toBe(second.id);
+  expect(chooseAccount(state, input)?.account.id).toBe(second.id);
 });
 
 it("moves an agent from a capped stand-in to a third account with room", () => {

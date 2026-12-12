@@ -348,7 +348,7 @@ function sameForkPlace(left: Agent, right: Agent): boolean {
 
 /** `unchecked`: Paseo couldn't say how the agent was doing, so it wasn't reloaded at all. */
 type ReopenResult =
-  | { outcome: "reopened"; speedError?: string }
+  | { outcome: "reopened"; speedError?: string; sameConversation?: true }
   | { outcome: "deferred" | "closed" }
   | { outcome: "failed"; error: string; timedOut: boolean; unchecked?: boolean };
 /**
@@ -1973,7 +1973,8 @@ export class Service {
         const info = await lookUpAgent(paseo, agentId).catch(() => null);
         if (info && !this.movesUnattended(state, info, family, current, target, Date.now())) return;
       }
-      const result = await this.reopenAgent(paseo, agentId, { row, settle: !polled, background: polled, unattended: entry.unattended });
+      const result = await this.reopenRoutedAgent(paseo, agentId, family, state, current, target, { row, settle: !polled, background: polled, unattended: entry.unattended });
+      if (result.outcome === "reopened" && result.sameConversation) this.switchGuard.note(agentId, Date.now());
       if (row) await this.noteOutcome(paseo, agentId, row, result);
     } finally {
       release();
@@ -2288,8 +2289,7 @@ export class Service {
     }
 
     try {
-      if (family === "antigravity" && await this.untouchedSince(paseo, agentId, endedAt) &&
-          await this.switchAntigravityInPlace(paseo, agentId, account, next, "auto")) {
+      if (family === "antigravity" && await this.switchAntigravityInPlace(paseo, agentId, account, next, "auto", { endedAt })) {
         this.switchGuard.note(agentId, now);
         const continued = await this.carryOn(paseo, agentId, endedAt);
         await this.appendRow(paseo, agentId, { ...base, to: next.label, reason, outcome: "switched", sameConversation: true, continued });
@@ -2508,7 +2508,7 @@ export class Service {
 
   private async spendReset(account: StoredAccount, automatic: boolean): Promise<RedeemReply> {
     // A cap can be set while a failover waits to redeem.
-    if (automatic && this.atQuotaCeiling(await this.store.read(), account.id, Date.now(), null)) {
+    if (automatic && this.atQuotaCeiling(await this.store.read(), account.id, Date.now())) {
       return { outcome: "unavailable", message: "The account has reached its configured quota maximum.", left: null };
     }
     if (this.recentlyRedeemed(account.id)) {
@@ -2776,7 +2776,7 @@ export class Service {
     if (routed && routed.account.id !== exhausted && !routed.skipped) {
       const usage = this.usage.get(routed.account.id);
       // A pin with `allowLimited` holds at a limit too: pinning the agent elsewhere would undo it.
-      if (isUsable(routed.account, now, model, usage) || keepsPastLimit(routed.account, state.bindings[agentId], now, model, usage)) return { account: routed.account, pin: false };
+      if (isUsable(routed.account, now, model, usage) || keepsPastLimit(routed.account, state.bindings[agentId], now, usage)) return { account: routed.account, pin: false };
     }
     const roomiest = mostAvailable(state, family, (id) => this.usage.get(id), now, new Set([exhausted]), paid, this.pacing(now), model, false, excludeBedrock);
     return roomiest && { account: roomiest, pin: true };
@@ -2876,7 +2876,7 @@ export class Service {
           from: from?.label ?? null,
           to: next.label,
           reason,
-          resetsAt: reason === "pacing" ? null : limitEnd(findAccount(latest, accountId), this.agentModels.get(agentId), now),
+          resetsAt: reason === "pacing" ? null : limitEnd(findAccount(latest, accountId), this.agentModels.get(agentId), now, this.usage.get(accountId)),
           continued: false,
           continuedIn: null,
           toFamily: null,
@@ -3810,28 +3810,40 @@ export class Service {
 
   private async switchAntigravityInPlace(
     paseo: PaseoApi, agentId: string, from: StoredAccount, to: StoredAccount, source: "auto" | "user",
+    options: { endedAt?: number; ceiling?: true } = {},
   ): Promise<boolean> {
-    const initial = await snapshot(paseo, agentId);
+    const { endedAt, ceiling } = options;
+    const initial = await (endedAt === undefined ? snapshot(paseo, agentId) : this.untouchedSince(paseo, agentId, endedAt));
     if (!initial || initial.archivedAt || initial.status === "closed") return false;
+    const turn = this.turnAt.get(agentId);
     const before = await waitForSource(paseo, initial, source);
     const sessionId = before.runtimeInfo?.sessionId;
     if (!sessionId || before.status === "closed") return false;
     const nativeId = antigravityConversationId(sessionId);
     if (!nativeId) return false;
-    const copied = await copyAntigravityConversation(nativeId, this.homeNow(from), this.homeNow(to)).catch((error: unknown) => {
+    const fromHome = this.homeNow(from);
+    const toHome = this.homeNow(to);
+    const copied = await copyAntigravityConversation(nativeId, fromHome, toHome).catch((error: unknown) => {
       log(`could not snapshot Antigravity conversation for ${agentId}`, error);
       return false;
     });
     if (!copied) return false;
     const current = await snapshot(paseo, agentId);
-    if (!current || !ready(current) || current.status === "closed" || current.lastUserMessageAt !== before.lastUserMessageAt) {
+    if (!current || !ready(current) || current.status === "closed" ||
+        current.lastUserMessageAt !== before.lastUserMessageAt || current.runtimeInfo?.sessionId !== sessionId) {
       throw new Error("The original chat changed during the switch. Try again when it is idle.");
     }
     let previous: Binding | undefined;
     const switched: Binding = { accountId: to.id, source, at: new Date().toISOString() };
     await this.store.update((draft) => {
+      const origin = findAccount(draft, from.id);
       const target = findAccount(draft, to.id);
-      if (!target?.signedIn || target.disabled || target.identity !== to.identity ||
+      const now = Date.now();
+      if (this.stopped || this.turnAt.get(agentId) !== turn ||
+          !origin || origin.identity !== from.identity || this.homeNow(origin) !== fromHome ||
+          !target?.signedIn || target.disabled || target.identity !== to.identity || this.homeNow(target) !== toHome ||
+          (ceiling && (!this.prefs.autoSwitch || !this.atQuotaCeiling(draft, from.id, now) ||
+            !isUsable(target, now, this.agentModels.get(agentId), this.usage.get(target.id)))) ||
           this.runningOn(draft, agentId, "antigravity") !== from.id) {
         throw new Error("The Antigravity account changed during the switch. Check Accounts and try again.");
       }
@@ -3841,7 +3853,7 @@ export class Service {
     let result: ReopenResult | undefined;
     let landed = false;
     try {
-      result = await this.reopenAgent(paseo, agentId, { settle: source === "auto", sameConversation: true });
+      result = await this.reopenAgent(paseo, agentId, { settle: source === "auto" && !ceiling, sameConversation: true, unattended: ceiling });
       const after = result.outcome === "reopened" ? await snapshot(paseo, agentId).catch(() => undefined) : undefined;
       landed = after?.runtimeInfo?.sessionId === sessionId &&
         (await this.store.read()).sessions[agentId]?.accountId === to.id;
@@ -3946,7 +3958,7 @@ export class Service {
       excludeBedrock,
       paidApi: this.prefs.paidApiFallback,
       autoRedeem: this.prefs.autoRedeem,
-      portable: this.adapters[family].portable,
+      portable: this.adapters[family].portable || (family === "antigravity" && this.prefs.autoSwitch && this.atQuotaCeiling(state, current, now)),
       usageOf: (id) => this.usage.get(id),
       current,
       pendingOf: (id) => this.pendingOn(id, now),
@@ -3998,12 +4010,12 @@ export class Service {
   /** The agent is pinned to `accountId` with `allowLimited`, and the account may keep it past a limit (see `keepsPastLimit`). */
   private keptAtLimit(state: StoredState, agentId: string, accountId: string): boolean {
     const account = findAccount(state, accountId);
-    return !!account && keepsPastLimit(account, state.bindings[agentId], Date.now(), this.agentModels.get(agentId), this.usage.get(account.id));
+    return !!account && keepsPastLimit(account, state.bindings[agentId], Date.now(), this.usage.get(account.id));
   }
 
-  private atQuotaCeiling(state: StoredState, accountId: string | undefined, now: number, model?: string | null): boolean {
+  private atQuotaCeiling(state: StoredState, accountId: string | undefined, now: number): boolean {
     const account = findAccount(state, accountId);
-    return !!account && !!quotaCeilingHit(account, this.usage.get(account.id), now, model);
+    return !!account && !!quotaCeilingHit(account, this.usage.get(account.id), now);
   }
 
   /** The user was using the agent a moment ago: a turn started or ended, or they sent a message. */
@@ -4178,11 +4190,38 @@ export class Service {
     return { outcome: "deferred" };
   }
 
+  private async reopenRoutedAgent(
+    paseo: PaseoApi, agentId: string, family: Family, state: StoredState, current: string, target: string,
+    options: Parameters<Service["reopenAgent"]>[2] = {},
+  ): Promise<ReopenResult> {
+    if (family !== "antigravity" || !this.prefs.autoSwitch || !this.atQuotaCeiling(state, current, Date.now())) {
+      return this.reopenAgent(paseo, agentId, options);
+    }
+    const from = findAccount(state, current);
+    const to = findAccount(state, target);
+    if (!from || !to) return { outcome: "closed" };
+    try {
+      const agent = await lookUpAgent(paseo, agentId);
+      if (!agent || agent.archived || agent.status === "closed") return { outcome: "closed" };
+      if ((busy(agent) && !options.settle) ||
+          (options.background && this.recentlyActive(agent, Date.now())) ||
+          (options.unattended && (await this.workingInBackground(paseo, agent)) !== null)) {
+        return this.defer(agentId, options.row ?? null, options.unattended ?? false);
+      }
+      if (await this.switchAntigravityInPlace(paseo, agentId, from, to, "auto", { ceiling: true })) {
+        return { outcome: "reopened", sameConversation: true };
+      }
+      return { outcome: "failed", error: "Couldn't reopen the Antigravity conversation on the other account.", timedOut: false };
+    } catch (error) {
+      return { outcome: "failed", error: describe(error), timedOut: false };
+    }
+  }
+
   /** Notes how a move came out: where the agent landed, or that it moves when its session next starts. */
   private async noteOutcome(paseo: PaseoApi, agentId: string, row: SwitchRow, result: ReopenResult): Promise<void> {
     if (result.outcome === "reopened") {
       const detail = result.speedError ? joinDetails(row.detail, `Couldn't check Codex speed: ${result.speedError}`) : row.detail;
-      await this.appendRow(paseo, agentId, await this.landed({ ...row, detail }, agentId));
+      await this.appendRow(paseo, agentId, await this.landed({ ...row, detail, ...(result.sameConversation ? { sameConversation: true } : {}) }, agentId));
     } else if (result.outcome === "failed") {
       await this.appendRow(paseo, agentId, { ...row, outcome: "pending", detail: failureDetail(result), at: new Date().toISOString() });
     }
@@ -4233,7 +4272,7 @@ export class Service {
           from: findAccount(state, current)?.label ?? fromLabels.get(current) ?? null,
           to: findAccount(state, target)?.label ?? target,
           reason: why,
-          resetsAt: why === "limit" ? limitEnd(findAccount(state, current), this.agentModels.get(agentId), Date.now()) : null,
+          resetsAt: why === "limit" ? limitEnd(findAccount(state, current), this.agentModels.get(agentId), Date.now(), this.usage.get(current)) : null,
           continued: false,
           continuedIn: null,
           toFamily: null,
@@ -4242,7 +4281,7 @@ export class Service {
           detail: null,
           at: new Date().toISOString(),
         };
-        const result = await this.reopenAgent(paseo, agentId, { row, background: options.background });
+        const result = await this.reopenRoutedAgent(paseo, agentId, family, state, current, target, { row, background: options.background, unattended: options.background });
         if (result.outcome === "reopened") summary.reopened.push(agentId);
         else if (result.outcome === "deferred") summary.deferred.push(agentId);
         else if (result.outcome === "failed") summary.failed.push({ agentId, error: result.error });
@@ -4315,7 +4354,7 @@ export class Service {
           continue;
         }
         const current = this.runningOn(state, agentId, family);
-        if (active && !this.atQuotaCeiling(state, current, now, this.agentModels.get(agentId) ?? null)) continue;
+        if (active && !this.atQuotaCeiling(state, current, now)) continue;
         const target = this.targetFor(state, agentId, family, current);
         if (!current || !target || target === current) continue;
         // A reload cancels what the agent is doing, so nobody having asked, it only leaves an account
@@ -4506,8 +4545,12 @@ export class Service {
       history.push(fiveHourWindow(usage)?.usedPercent ?? "?");
       this.usageHistory.set(accountId, history);
       const now = Date.now();
-      if (this.prefs.autoSwitch && this.paseo && quotaCeilingHit(account, usage, now)) {
-        void this.alignSessions(this.paseo).catch((error: unknown) => log("aligning agents failed", error));
+      if (this.prefs.autoSwitch && this.paseo) {
+        const latest = await this.store.read();
+        if (!current()) return;
+        if (this.prefs.autoSwitch && this.paseo && this.atQuotaCeiling(latest, accountId, now)) {
+          void this.alignSessions(this.paseo).catch((error: unknown) => log("aligning agents failed", error));
+        }
       }
       // With "Use ChatGPT credits when a limit is reached" on, credits keep an account going past a
       // full window, so a full window alone isn't a limit then.
@@ -4742,7 +4785,7 @@ export class Service {
       }
     }
     const accounts: AccountView[] = state.accounts.map((account) => {
-      const ceiling = quotaCeilingHit(account, this.usage.get(account.id), now, null);
+      const ceiling = quotaCeilingHit(account, this.usage.get(account.id), now);
       const limited = isLimited(account, now);
       const proxy = proxies.get(account.id);
       return {
@@ -4757,7 +4800,7 @@ export class Service {
         disabled: account.disabled,
         isDefault: defaultAccount(state, account.family)?.id === account.id,
         nextAgentUntil: nextPickUntil(state, account.id, account.family, now),
-        limitedUntil: limited ? account.limitedUntil : ceiling?.resetsAt ?? null,
+        limitedUntil: accountLimitEnd(limited ? account.limitedUntil : null, ceiling),
         ...planView(apiMonths, account.id, now),
         quotaCeilings: account.quotaCeilings,
         ...(account.priority ? { priority: account.priority } : {}),
@@ -5165,7 +5208,7 @@ export class Service {
 
   async clearLimit(accountId: string): Promise<void> {
     const state = await this.store.update((draft) => {
-      if (this.atQuotaCeiling(draft, accountId, Date.now(), null)) throw new Error("Raise the quota maximum before marking this account available.");
+      if (this.atQuotaCeiling(draft, accountId, Date.now())) throw new Error("Raise the quota maximum before marking this account available.");
       const account = findAccount(draft, accountId);
       if (!account) return;
       for (const slot of [account, ...sameSubscription(draft, account)]) {
@@ -5211,10 +5254,9 @@ export class Service {
     if (accountId && this.prefs.autoSwitch) {
       const now = Date.now();
       if (!allowLimited && isLimited(target, now)) throw new Error(limitedPick(target.label));
-      // Only a limit of this agent's own model refuses it; another model's leaves the account open.
-      const model = await this.modelOf(paseo, agentId);
       // A quota maximum is the user's own ceiling, so `allowLimited` doesn't lift it.
-      if (this.atQuotaCeiling(state, target.id, now, model)) throw new Error(`${target.label} reached its quota maximum. Raise it in Accounts or pick another account.`);
+      if (this.atQuotaCeiling(state, target.id, now)) throw new Error(`${target.label} reached its quota maximum. Raise it in Accounts or pick another account.`);
+      const model = await this.modelOf(paseo, agentId);
       const scope = Object.entries(target.modelLimits).find(([name, limit]) => Date.parse(limit.until) > now && scopeCoversModel(name, model))?.[0];
       if (scope && !allowLimited) throw new Error(limitedModelPick(target.label, scope));
     }
@@ -5298,7 +5340,8 @@ export class Service {
       const ceilings = { ...account.quotaCeilings };
       if (percent === 100) delete ceilings[windowId];
       else ceilings[windowId] = percent;
-      account.quotaCeilings = ceilings;
+      if (percent === 100 && !Object.keys(ceilings).length) delete account.quotaCeilings;
+      else account.quotaCeilings = ceilings;
     });
     if (this.paseo) void this.alignSessions(this.paseo).catch((error: unknown) => log("aligning agents failed", error));
   }
@@ -7106,12 +7149,18 @@ function newAccount(fields: Pick<StoredAccount, "id" | "family" | "kind" | "home
   };
 }
 
-/** When the account's limit that keeps an agent on `model` off it lifts: its own, else that of the model's window. */
-function limitEnd(account: StoredAccount | undefined, model: string | null | undefined, now: number): string | null {
+function accountLimitEnd(until: string | null, ceiling: UsageWindow | undefined): string | null {
+  if (!ceiling) return until;
+  if (!until || !ceiling.resetsAt) return ceiling.resetsAt;
+  return Date.parse(ceiling.resetsAt) > Date.parse(until) ? ceiling.resetsAt : until;
+}
+
+function limitEnd(account: StoredAccount | undefined, model: string | null | undefined, now: number, usage: Usage | undefined): string | null {
   if (!account) return null;
-  if (account.limitedUntil && isLimited(account, now)) return account.limitedUntil;
-  let latest = now;
-  let end = account.limitedUntil;
+  const ceiling = quotaCeilingHit(account, usage, now);
+  let end = accountLimitEnd(isLimited(account, now) ? account.limitedUntil : null, ceiling);
+  if (ceiling && !end) return null;
+  let latest = end ? Date.parse(end) : now;
   for (const [scope, limit] of Object.entries(account.modelLimits)) {
     const at = Date.parse(limit.until);
     if (at > latest && scopeCoversModel(scope, model)) {

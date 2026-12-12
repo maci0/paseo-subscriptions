@@ -76,21 +76,28 @@ function matchesScope(scope: string, have: ReadonlySet<string>): boolean {
   return wanted.length > 0 && wanted.every((token) => have.has(token));
 }
 
-/** Omit model to check all windows, or pass null to check account-wide windows only. */
-export function quotaCeilingHit(account: StoredAccount, usage: Usage | null | undefined, now: number, model?: string | null): UsageWindow | undefined {
+/** A user ceiling on any usage window caps the whole account. */
+export function quotaCeilingHit(account: StoredAccount, usage: Usage | null | undefined, now: number): UsageWindow | undefined {
   const ceilings = account.quotaCeilings;
-  if (!ceilings) return undefined;
-  return usage?.windows.find((window) => {
+  if (!ceilings || !usage) return undefined;
+  let hit: UsageWindow | undefined;
+  let latest = now;
+  for (const window of usage.windows) {
     const ceiling = ceilings[window.id];
-    return typeof ceiling === "number" && window.usedPercent >= ceiling &&
-      (!window.resetsAt || Date.parse(window.resetsAt) > now) &&
-      (model === undefined || capsAccount(window) || scopeCoversModel(windowScope(window), model));
-  });
+    if (typeof ceiling !== "number" || window.usedPercent < ceiling) continue;
+    if (!window.resetsAt) return window;
+    const reset = Date.parse(window.resetsAt);
+    if (reset > latest) {
+      hit = window;
+      latest = reset;
+    }
+  }
+  return hit;
 }
 
 /** The account is at a limit of its own, or at the limit of a model window that covers `model`. */
 export function isLimitedFor(account: StoredAccount, now: number, model?: string | null, usage?: Usage | null): boolean {
-  if (isLimited(account, now) || quotaCeilingHit(account, usage, now, model ?? null)) return true;
+  if (isLimited(account, now) || quotaCeilingHit(account, usage, now)) return true;
   const limits = account.modelLimits;
   if (!model || !limits) return false;
   for (const scope in limits) {
@@ -104,9 +111,9 @@ export function isLimitedFor(account: StoredAccount, now: number, model?: string
  * past a provider limit: it's signed in, enabled and under every quota maximum set for it. A quota
  * maximum is the user's own ceiling, so `allowLimited` never lifts it.
  */
-export function keepsPastLimit(account: StoredAccount, binding: Binding | undefined, now: number, model?: string | null, usage?: Usage | null): boolean {
+export function keepsPastLimit(account: StoredAccount, binding: Binding | undefined, now: number, usage?: Usage | null): boolean {
   return binding?.allowLimited === true && binding.accountId === account.id && account.signedIn && !account.disabled &&
-    !quotaCeilingHit(account, usage, now, model ?? null);
+    !quotaCeilingHit(account, usage, now);
 }
 
 export function isUsable(account: StoredAccount, now: number, model?: string | null, usage?: Usage | null): boolean {
@@ -426,7 +433,7 @@ export function withBankedReset(
         !account.signedIn || account.disabled || account.limitKind !== "window" || !isLimited(account, now)) continue;
     const usage = usageOf(account.id);
     const resets = usage?.resets;
-    if (!resets?.usableNow || !(resets.available > 0) || quotaCeilingHit(account, usage, now, null)) continue;
+    if (!resets?.usableNow || !(resets.available > 0) || quotaCeilingHit(account, usage, now)) continue;
     if (best) {
       const order = (account.priority ?? UNRANKED) - (best.priority ?? UNRANKED) ||
         Number(best.id === preferred) - Number(account.id === preferred) ||
@@ -625,7 +632,7 @@ export function chooseAccount(state: StoredState, input: RouteInput): RouteDecis
   const why = !account.signedIn ? "signed_out" : account.disabled ? "disabled" : isLimitedFor(account, input.now, input.model, input.usageOf(account.id)) ? "limited" : null;
   const mayMove = fresh || input.portable;
   // Pinned with `allowLimited`: the agent runs on this account past its limit on purpose.
-  const keepLimited = why === "limited" && account === bound && keepsPastLimit(account, binding, input.now, input.model, input.usageOf(account.id));
+  const keepLimited = why === "limited" && account === bound && keepsPastLimit(account, binding, input.now, input.usageOf(account.id));
   if (why && mayMove && !keepLimited && (input.autoSwitch || why !== "limited")) {
     const staying = findAccount(state, input.current);
     // A paid stand-in is only kept while no subscription account could take over from it.

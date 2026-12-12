@@ -62,8 +62,9 @@ describe("extra usage in usage.json", () => {
 
 describe("mergeUsage", () => {
   it("keeps the last windows through a failed or rate-limited refresh", () => {
-    const merged = mergeUsage(reading({ agyCredits: 20 }), reading({ fetchedAt: "2026-09-23T08:05:00.000Z", windows: [], error: "offline", agyCredits: 0 }));
+    const merged = mergeUsage(reading({ agyCredits: 20, agyCreditsCached: true }), reading({ fetchedAt: "2026-09-23T08:05:00.000Z", windows: [], error: "offline", agyCredits: 0 }));
     expect(merged.agyCredits).toBe(0);
+    expect(merged.agyCreditsCached).toBeUndefined();
     expect(merged.windows).toHaveLength(3);
     expect(merged.error).toBe("offline");
     expect(merged.fetchedAt).toBe("2026-09-23T08:00:00.000Z");
@@ -75,6 +76,15 @@ describe("mergeUsage", () => {
     const newer = reading({ fetchedAt: "2026-09-23T08:30:00.000Z", cached: true });
     expect(mergeUsage(reading(), newer)).toBe(newer);
     expect(mergeUsage(undefined, older)).toBe(older);
+  });
+
+  it("keeps the last Antigravity balance when the quota refresh succeeds without it", () => {
+    const previous = reading({ windows: [], agyCredits: 20 });
+    const next = reading({ fetchedAt: "2026-09-23T08:05:00.000Z" });
+    const merged = mergeUsage(previous, next);
+    expect(merged).toEqual({ ...next, agyCredits: 20, agyCreditsCached: true });
+    expect(UsageSchema.parse(merged).agyCreditsCached).toBe(true);
+    expect(mergeUsage(merged, { ...next, agyCredits: 0 })).toEqual({ ...next, agyCredits: 0 });
   });
 });
 

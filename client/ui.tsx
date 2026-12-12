@@ -279,67 +279,42 @@ export const Badge = memo(function Badge({
   );
 });
 
-export const UsageBar = memo(function UsageBar({ theme, label, usedPercent, reset, ceiling, onCeiling }: {
+export const UsageBar = memo(function UsageBar({ theme, label, usedPercent, reset, ceiling, windowId, onCeiling }: {
   theme: Theme;
   label: string;
   usedPercent: number;
   reset: string | null;
   ceiling: number;
-  onCeiling?(percent: number): Promise<void>;
+  windowId: string;
+  onCeiling(windowId: string, percent: number): Promise<void>;
 }) {
-  const saving = useRef(false);
+  const pending = useRef<number | null>(null);
   const colors = theme.colors;
   const percent = Math.min(100, Math.max(0, usedPercent));
   const used = formatPercent(percent);
   const fill = quotaColor(quotaPalette(colors.surface1), percent, colors.foreground);
-  const bar = (
-    <View pointerEvents="none" style={{ height: 4, borderRadius: 2, backgroundColor: colors.surface2, overflow: "hidden" }}>
-      <View style={{ width: `${percent}%`, height: 4, borderRadius: 2, backgroundColor: fill }} />
-    </View>
-  );
-  return (
-    <View style={{ gap: 2 }}>
-      <View style={{ flexDirection: "row", flexWrap: "wrap", alignItems: "center", gap: 8 }}>
-        <Text style={{ color: colors.foregroundMuted, fontSize: 12, minWidth: 48 }}>{label}</Text>
-        {!onCeiling ? <View style={{ flex: 1, minWidth: 40 }}>{bar}</View> : null}
-        {reset ? <Text style={{ color: colors.foregroundMuted, fontSize: 12, minWidth: onCeiling ? undefined : 100, textAlign: "right" }}>Resets {reset}</Text> : null}
-        {!onCeiling && ceiling < 100 ? <Text style={{ color: colors.foregroundMuted, fontSize: 12 }}>Max {ceiling}%</Text> : null}
-        <Text accessibilityLabel={`${used} used`} style={{ color: fill, fontSize: 12, fontWeight: "700", textAlign: "right", minWidth: 34 }}>{used}</Text>
-      </View>
-      {onCeiling ? (
-        <QuotaSlider saving={saving} colors={colors} label={label} used={used} ceiling={ceiling} onCeiling={onCeiling}>
-          {bar}
-        </QuotaSlider>
-      ) : null}
-    </View>
-  );
-});
-
-function QuotaSlider({ saving, colors, label, used, ceiling, onCeiling, children }: {
-  saving: { current: boolean };
-  colors: Theme["colors"];
-  label: string;
-  used: string;
-  ceiling: number;
-  onCeiling(percent: number): Promise<void>;
-  children: ReactNode;
-}) {
   const [draft, setDraft] = useState<number | null>(null);
   const trackWidth = useRef(0);
   const drag = useRef<{ offset: number; x: number; released: boolean } | null>(null);
   const max = draft ?? ceiling;
   const save = async (value: number) => {
     drag.current = null;
-    if (saving.current || value === ceiling) {
-      if (!saving.current) setDraft(null);
+    if (pending.current !== null) {
+      pending.current = value;
+      setDraft(value);
       return;
     }
-    saving.current = true;
+    if (value === ceiling) return setDraft(null);
+    pending.current = value;
     setDraft(value);
     try {
-      await onCeiling(value);
+      // Serialize writes and keep only the latest key repeat while the host replies.
+      do {
+        value = pending.current;
+        await onCeiling(windowId, value);
+      } while (pending.current !== value);
     } finally {
-      saving.current = false;
+      pending.current = null;
       setDraft(null);
     }
   };
@@ -352,7 +327,9 @@ function QuotaSlider({ saving, colors, label, used, ceiling, onCeiling, children
     else setDraft(value);
   };
   return (
-    <View style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
+    <View style={{ flexDirection: "row", alignItems: "center", flexWrap: "wrap", gap: 8 }}>
+      <Text style={{ color: colors.foregroundMuted, fontSize: 12, minWidth: 48 }}>{label}</Text>
+      <Text accessibilityLabel={`${used} used`} style={{ color: fill, fontSize: 12, minWidth: 34, textAlign: "right", fontWeight: "700" }}>{used}</Text>
       <View
         accessible
         accessibilityRole="adjustable"
@@ -384,7 +361,7 @@ function QuotaSlider({ saving, colors, label, used, ceiling, onCeiling, children
           trackWidth.current = event.nativeEvent.layout.width;
           updateDrag();
         }}
-        onStartShouldSetResponder={() => !saving.current}
+        onStartShouldSetResponder={() => pending.current === null}
         onResponderGrant={({ nativeEvent }) => {
           const x = nativeEvent.locationX;
           drag.current = { offset: nativeEvent.pageX - x, x, released: false };
@@ -401,9 +378,11 @@ function QuotaSlider({ saving, colors, label, used, ceiling, onCeiling, children
           updateDrag();
         }}
         onResponderTerminate={() => { drag.current = null; setDraft(null); }}
-        style={{ flex: 1, minHeight: 32, justifyContent: "center" }}
+        style={{ flex: 1, minWidth: 84, minHeight: 32, justifyContent: "center" }}
       >
-        {children}
+        <View pointerEvents="none" style={{ height: 4, borderRadius: 2, backgroundColor: colors.surface2 }}>
+          <View style={{ width: `${percent}%`, height: 4, borderRadius: 2, backgroundColor: fill }} />
+        </View>
         <View
           pointerEvents="none"
           style={{
@@ -413,10 +392,11 @@ function QuotaSlider({ saving, colors, label, used, ceiling, onCeiling, children
           }}
         />
       </View>
-      <Text style={{ color: colors.foregroundMuted, fontSize: 12, minWidth: 66, textAlign: "right" }}>Max {max}%</Text>
+      <Text style={{ color: colors.foregroundMuted, fontSize: 12, minWidth: 58, textAlign: "right" }}>Max {max}%</Text>
+      {reset ? <Text style={{ color: colors.foregroundMuted, fontSize: 12, minWidth: 98, textAlign: "right" }}>Resets {reset}</Text> : null}
     </View>
   );
-}
+});
 
 export function Card({
   theme,

@@ -55,7 +55,7 @@ export function contributeCommands(client: PluginClientContext, store: ZeroSubSt
           );
         }
         if (isDisabled(match)) throw new Error(`${match.label} is disabled. Enable it in Accounts first.`);
-        if (match.status === "limited" && state.autoSwitch) throw new Error(limitedPick(match.label));
+        if (match.status === "limited" && state.autoSwitch) throw new Error(limitedPick(match.label, match.ceilingHit));
         await move(match.id, match.label);
       },
     }),

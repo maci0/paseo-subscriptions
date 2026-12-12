@@ -203,12 +203,13 @@ describe("a new Claude account", () => {
     const staged = join(homes(), `claude-${login.id}`);
     fake.keychain.set(staged, '{"claudeAiOauth":{"accessToken":"t"}}');
     fake.signedIn.add(staged);
+    const copying = new Promise<void>((resolve) => (fake.copying = resolve));
     fake.finish({ ok: true, message: null });
 
     const placed = join(kept(), "claude-ada");
-    await vi.waitFor(async () => expect(await homeOf(store, `claude-${login.id}`)).toBe(placed));
-    // The pass that moved it is done (a call during one gets that one).
+    await copying;
     await service.placeHomes();
+    expect(await homeOf(store, `claude-${login.id}`)).toBe(placed);
     expect(await readFile(join(kept(), "claude-ada.sh"), "utf8")).toContain(`CLAUDE_CONFIG_DIR='${placed}'`);
     expect(await readFile(join(placed, "settings.account.json"), "utf8")).toBe("{}");
     expect(await there(staged)).toBe(false);

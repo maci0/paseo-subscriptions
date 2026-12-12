@@ -218,7 +218,8 @@ export function moveProblem(summary: ReopenSummary, to: string): string | null {
 }
 
 /** Why an agent can't be moved onto an account at its limit while automatic switching is on. */
-export function limitedPick(label: string): string {
+export function limitedPick(label: string, ceilingHit?: boolean): string {
+  if (ceilingHit) return `${label} reached its quota maximum. Raise it in Accounts or pick another account.`;
   return `${label} is at its limit, and with automatic switching on the agent would move straight off it again. Pick another account, or mark ${label} as available again on its card in Accounts if it has room.`;
 }
 
@@ -266,7 +267,8 @@ export function usageSummary(account: AccountView, now: number = Date.now()): st
   if (account.status === "disabled") return "Disabled for now";
   if (account.status === "limited") {
     const reset = formatResetIn(account.limitedUntil, now);
-    return reset ? `Limit reached · resets ${reset}` : "Limit reached";
+    const status = account.ceilingHit ? "Quota maximum reached" : "Limit reached";
+    return reset ? `${status} · resets ${reset}` : status;
   }
   const peak = account.usage ? peakUsage(account.usage.windows) : null;
   if (!peak) return null;
