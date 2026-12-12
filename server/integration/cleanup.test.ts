@@ -6,6 +6,7 @@ import type { FamilyAdapter, LoginHandle } from "../providers/adapter";
 import type { FamilyResolver } from "../providers/families";
 import { ProgressEmitter } from "../providers/adapter";
 import type { Reopener } from "../routing/reopen";
+import * as readings from "../usage/readings";
 import { Service } from "../service";
 import { StateStore, type StoredState } from "../storage/state";
 import { absentPi } from "../testing/fakes.test-support";
@@ -86,7 +87,7 @@ async function setUp(state: Partial<StoredState>, options: { signedIn?: (home: s
     { locate: async () => null } as unknown as Reopener,
   );
   services.push(service);
-  return { service, store, loggedOut, logins, paseo: paseo as never };
+  return { service, store, loggedOut, logins, adapter, paseo: paseo as never };
 }
 
 const account = (id: string) => ({ id, family: "claude" as const, label: id, kind: "managed" as const, home: home(id), createdAt: "2026-10-01T00:00:00Z" });
@@ -315,6 +316,53 @@ describe("cleaning up homes", () => {
     expect(await exists(signedIn)).toBe(true);
     expect(await exists(apiKey)).toBe(false);
     expect((await store.read()).cleanup).toEqual({});
+  });
+
+  it("finishes an older usage write before flushing the latest reading on stop", async () => {
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+    const id = "claude-aaaaaaaaaaaa";
+    const { service } = await setUp({ accounts: [account(id) as never] });
+    let release!: () => void;
+    const pending = new Promise<void>((resolve) => { release = resolve; });
+    const save = vi.spyOn(readings, "saveReadings").mockResolvedValue().mockReturnValueOnce(pending);
+    await service.refreshUsage(id, true);
+    await vi.advanceTimersByTimeAsync(3_000);
+    expect(save).toHaveBeenCalledOnce();
+    await service.refreshUsage(id, true);
+    const stopped = service.stop();
+    await vi.advanceTimersByTimeAsync(0);
+    const writes = save.mock.calls.length;
+    release();
+    await stopped;
+    expect(writes).toBe(1);
+    expect(save).toHaveBeenCalledTimes(2);
+  });
+
+  it("cancels a sign-in handle that arrives after shutdown", async () => {
+    const { service, adapter } = await setUp({});
+    const handle = new FakeLogin();
+    const cancel = vi.spyOn(handle, "cancel");
+    vi.spyOn(adapter, "login").mockImplementationOnce(async () => {
+      await service.stop();
+      return handle;
+    });
+    const login = await service.startLogin("claude", "browser");
+    expect(cancel).toHaveBeenCalledOnce();
+    expect(login.step).toBe("canceled");
+    await expect(service.startLogin("claude", "browser")).rejects.toThrow("plugin stopped");
+  });
+
+  it("cancels pending cleanup on stop and leaves the unfinished home for the next run", async () => {
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+    const { service, store, paseo } = await setUp({});
+    service.attach(paseo);
+    const login = await service.startLogin("claude", "browser");
+    await service.cancelLogin(login.id);
+    const cleanup = vi.spyOn(service, "cleanUpHomes").mockResolvedValue();
+    await service.stop();
+    await vi.advanceTimersByTimeAsync(4_000);
+    expect(cleanup).not.toHaveBeenCalled();
+    expect(Object.keys((await store.read()).cleanup)).toHaveLength(1);
   });
 
   it("lists a new sign-in for cleanup until its account is saved, and cleans up one that failed", async () => {

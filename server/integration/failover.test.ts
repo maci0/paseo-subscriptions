@@ -461,6 +461,10 @@ describe("one subscription, one limit", () => {
       expect(await automatic).toMatchObject({ outcome: "reset", message: "A reset was just used on this account." });
       expect((await service.redeem(paseo as never, TWIN)).outcome).toBe("already_used");
       expect(redeemReset.mock.calls.map(([home]) => home)).toEqual([null, join(tmpdir(), HELLO)]);
+      const refresh = vi.spyOn(service, "refreshUsage");
+      await service.stop();
+      await vi.advanceTimersByTimeAsync(5_000);
+      expect(refresh).not.toHaveBeenCalled();
     } finally {
       release();
       await first;

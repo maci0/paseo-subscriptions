@@ -669,6 +669,7 @@ export class Service {
   private readonly renewAttemptAt = new Map<string, number>();
   /** Accounts whose last usage read was live, rather than an error or the CLI's cached copy. */
   private readonly usageLive = new Set<string>();
+  private usageWrite = Promise.resolve();
   private usageSave: ReturnType<typeof setTimeout> | null = null;
   private readonly lastRedeemAt = new Map<string, number>();
   /** Accounts a banked reset is being spent on right now. */
@@ -685,6 +686,7 @@ export class Service {
   private openCodeCache: { at: number; available: boolean } | null = null;
   private checkingOpenCode: Promise<boolean> | null = null;
   private lastPrune = 0;
+  private delayed?: Set<ReturnType<typeof setTimeout>>;
   private cleaning: Promise<void> | null = null;
   /** Failed cleanup attempts this run, by home. */
   private readonly cleanupFailures = new Map<string, number>();
@@ -765,12 +767,16 @@ export class Service {
     this.stopped = true;
     if (this.timer) clearInterval(this.timer);
     clearTimeout(this.codexSpeedExpiry);
+    if (this.delayed) {
+      for (const timer of this.delayed) clearTimeout(timer);
+      this.delayed = undefined;
+    }
+    for (const login of this.logins.values()) if (!login.finishedAt) await this.cancelLogin(login.id);
     if (this.usageSave) {
       clearTimeout(this.usageSave);
-      await saveReadings(this.usage).catch(() => undefined);
+      this.flushUsage();
     }
-    for (const login of this.logins.values()) login.handle?.cancel();
-    await Promise.allSettled([this.starting, this.upkeep]);
+    await Promise.allSettled([this.starting, this.upkeep, this.cleaning, this.usageWrite]);
   }
 
   // ------------------------------------------------------------------ upkeep
@@ -1160,13 +1166,22 @@ export class Service {
     );
   }
 
+  private after(ms: number, work: () => void): void {
+    if (this.stopped) return;
+    const timers = this.delayed ??= new Set();
+    const timer = setTimeout(() => {
+      timers.delete(timer);
+      work();
+    }, ms);
+    timers.add(timer);
+    timer.unref?.();
+  }
+
   private scheduleCleanup(): void {
     const paseo = this.paseo;
-    if (!paseo) return;
-    setTimeout(
-      () => void this.cleanUpHomes(paseo).catch((error: unknown) => log("cleanup failed", error)),
-      LOGIN_GRACE_MS + 500,
-    ).unref?.();
+    if (paseo) this.after(LOGIN_GRACE_MS + 500, () => {
+      void this.cleanUpHomes(paseo).catch((error: unknown) => log("cleanup failed", error));
+    });
   }
 
   // ------------------------------------------------------------------ hooks
@@ -2547,10 +2562,10 @@ export class Service {
     });
     if (left !== null) this.updateResetCount(accountId, left);
     // Let the provider settle before reading the refilled usage.
-    setTimeout(() => {
+    this.after(5_000, () => {
       this.usageAttemptAt.delete(accountId);
       void this.refreshUsage(accountId, true).catch(() => undefined);
-    }, 5_000).unref?.();
+    });
   }
 
   private updateResetCount(accountId: string, left: number): void {
@@ -4643,12 +4658,15 @@ export class Service {
   private setUsage(accountId: string, usage: Usage | null): void {
     if (usage) this.usage.set(accountId, usage);
     else if (!this.usage.delete(accountId)) return;
-    if (this.usageSave) return;
-    this.usageSave = setTimeout(() => {
-      this.usageSave = null;
-      void saveReadings(this.usage).catch((error: unknown) => log("could not save usage", error));
-    }, 3_000);
+    if (this.stopped || this.usageSave) return;
+    this.usageSave = setTimeout(() => this.flushUsage(), 3_000);
     this.usageSave.unref?.();
+  }
+
+  private flushUsage(): void {
+    this.usageSave = null;
+    this.usageWrite = this.usageWrite.then(() => saveReadings(this.usage))
+      .catch((error: unknown) => log("could not save usage", error));
   }
 
   // ------------------------------------------------------------------ RPC: state
@@ -6803,6 +6821,7 @@ export class Service {
       if (login.family === family && !login.finishedAt) await this.cancelLogin(login.id);
     }
     const state = await this.store.read();
+    if (this.stopped) throw new Error("The plugin stopped before sign-in could start.");
     const existing = accountId ? findAccount(state, accountId) : undefined;
     if (accountId && (!existing || existing.family !== family)) throw new Error("That account no longer exists.");
     if (existing && isBedrockAccount(existing)) throw new Error(`${existing.label} uses AWS credentials. Change them from its card instead.`);
@@ -6854,6 +6873,7 @@ export class Service {
       if (home) await this.adapters[family].prepareHome(home, existing ? this.stillHas(existing) : undefined);
       // Shared before the CLI starts, as the proxy is; an abandoned sign-in's home goes with its link.
       if (home && share) await this.adapters[family].shareSessions?.(home, true);
+      if (session.finishedAt) return session.view;
       const handle = await this.adapters[family].login(home, method);
       if (session.finishedAt) {
         handle.cancel();
