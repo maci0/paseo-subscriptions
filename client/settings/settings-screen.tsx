@@ -62,7 +62,7 @@ export function PreferencesScreen({ theme, host, onOpenAccounts }: Pick<PluginSu
     <>
       {settings.saveError && !savedPrompt ? <Text style={{ color: theme.colors.statusDanger }}>{settings.saveError}</Text> : null}
       {multiHost ? (
-        <Text style={muted}>These apply to agents on {host.label}. Each host keeps its own accounts and preferences.</Text>
+        <Text style={muted}>Settings apply to {host.label} only. Each host has its own accounts.</Text>
       ) : null}
       {!onOpenAccounts ? (
         <View accessibilityRole="tablist" style={{ flexDirection: "row", flexWrap: "wrap", gap: 4 }}>
@@ -88,7 +88,7 @@ export function PreferencesScreen({ theme, host, onOpenAccounts }: Pick<PluginSu
             />
             <SettingsSelect
               label="Reload retries"
-              hint="Extra attempts if reloading the agent fails during an automatic switch."
+              hint="Retry a failed reload after an automatic switch. Choose 0 to stop after the first attempt."
               options={failoverRetryOptions}
               value={String(settings.values.failoverRetries)}
               disabled={settings.saving || !settings.values.autoSwitch}
@@ -96,7 +96,7 @@ export function PreferencesScreen({ theme, host, onOpenAccounts }: Pick<PluginSu
             />
             <SettingsSwitch
               label="Use banked resets"
-              hint="When all accounts are out, spend a reset before paying. Irreversible. Off by default."
+              hint="When all accounts hit their limits, use a reset before paying. This cannot be undone. Off by default."
               value={settings.values.autoRedeem}
               disabled={settings.saving || !settings.values.autoSwitch}
               onValueChange={(autoRedeem) => save({ autoRedeem })}
@@ -127,7 +127,7 @@ export function PreferencesScreen({ theme, host, onOpenAccounts }: Pick<PluginSu
           <SettingsCard>
             <SettingsSwitch
               label="Resume Codex in the same tab"
-              hint="Try the same tab when changing ChatGPT accounts in one workspace. A different workspace, email-only login or exhausted workspace credits opens a new tab. A failed resume restores the original account and opens a new tab."
+              hint="Switch in place within a ChatGPT workspace. Other workspaces, email-only logins and depleted workspace credits require a new tab. If resume fails, restore the original account and open a new tab."
               value={settings.values.codexSameConversation}
               disabled={settings.saving || !settings.values.autoSwitch}
               onValueChange={(codexSameConversation) => save({ codexSameConversation })}

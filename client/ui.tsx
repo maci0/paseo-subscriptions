@@ -109,7 +109,7 @@ export function Button({
   icon?: string;
   tone?: ButtonTone;
   /** `small` fits a card's footer. */
-  size?: "regular" | "small";
+  size?: "regular" | "small" | "menu";
   onPress(): void;
   disabled?: boolean;
   busy?: boolean;
@@ -119,7 +119,8 @@ export function Button({
   tooltipAlign?: TooltipAlign;
   tooltipPlacement?: "top" | "bottom";
 }) {
-  const small = size === "small";
+  const menu = size === "menu";
+  const small = size !== "regular";
   const tip = useTooltip(tooltip);
   const colors = theme.colors;
   const palette = tone === "primary"
@@ -129,7 +130,7 @@ export function Button({
       : { background: colors.surface2, foreground: tone === "danger" ? colors.statusDanger : colors.foreground, border: colors.border };
   const inactive = disabled || busy;
   return (
-    <View style={{ position: "relative", zIndex: tip.visible ? 1000 : undefined }}>
+    <View style={{ position: "relative", zIndex: tip.visible ? 1000 : undefined, ...(menu && { width: "50%" }) }}>
       <Pressable
         accessibilityRole="button"
         accessibilityLabel={accessibilityLabel ?? label}
@@ -138,17 +139,18 @@ export function Button({
         disabled={inactive}
         onPress={onPress}
         {...tip.handlers}
-        style={({ pressed }) => ({
+        style={({ pressed, hovered }: { pressed: boolean; hovered?: boolean }) => ({
           flexDirection: "row",
           alignItems: "center",
-          justifyContent: "center",
+          justifyContent: menu ? "flex-start" : "center",
+          minHeight: menu ? 40 : small ? 30 : 36,
           gap: small ? 5 : 6,
-          paddingHorizontal: small ? 10 : 12,
+          paddingHorizontal: menu ? 6 : small ? 10 : 12,
           paddingVertical: small ? 5 : 8,
           borderRadius: small ? 7 : 8,
-          borderWidth: 1,
+          borderWidth: menu ? 0 : 1,
           borderColor: palette.border,
-          backgroundColor: palette.background,
+          backgroundColor: menu && !pressed && !hovered ? "transparent" : palette.background,
           opacity: inactive ? 0.55 : pressed ? 0.8 : 1,
         })}
       >
@@ -157,7 +159,7 @@ export function Button({
         ) : icon ? (
           <Icon name={icon} size={small ? 13 : 15} color={palette.foreground} />
         ) : null}
-        <Text style={{ color: palette.foreground, fontSize: small ? 12 : 13, fontWeight: "600" }}>{label}</Text>
+        <Text style={{ color: palette.foreground, flexShrink: 1, fontSize: small ? 12 : 13, fontWeight: "600" }}>{label}</Text>
       </Pressable>
       {tip.visible && tooltip ? <TooltipBubble theme={theme} text={tooltip} placement={tooltipPlacement} align={tooltipAlign} /> : null}
     </View>

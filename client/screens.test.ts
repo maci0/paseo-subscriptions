@@ -104,7 +104,7 @@ function find(tree: ReactNode, match: (element: Element) => boolean): Element {
 
 /** A card's button; one a wide card keeps under "…" is found once "…" is opened. */
 function cardButton(render: () => ReactNode, label: string): Element | undefined {
-  const look = () => [...elements(render())].find((element) => (element.type === "IconButton" || element.type === "Button") && element.props.label === label);
+  const look = () => [...elements(render())].find((element) => (element.type === "IconButton" || (element.type === "Button" && element.props.size === "menu")) && element.props.label === label);
   const shown = look();
   if (shown) return shown;
   const more = [...elements(render())].find((element) => element.type === "IconButton" && element.props.label === "More actions");
@@ -366,10 +366,21 @@ describe("the accounts screen", () => {
     const section = find(setUp({ accounts }).surface(), (element) => typeof element.type === "function" && element.type.name === "FamilySection");
     const draw = mount(section.type as (props: unknown) => ReactNode, section.props);
     expect(find(draw(), named("ProviderIcon")).props.provider).toBe("claude");
-    expect(textOf(draw())).toContain("70% weekly avg");
+    expect(textOf(draw())).toContain("Weekly avg · 70% used");
     expect(textOf(draw())).toContain("3 banked resets (1 Fable)");
     (find(draw(), named("Pressable")).props.onPress as () => void)();
     expect([...elements(draw())].some((element) => element.props.account)).toBe(false);
+  });
+
+  it("keeps one toolbar panel open at a time", () => {
+    const { surface } = setUp();
+    const click = (label: string) => (find(surface(), named("IconButton", label)).props.onPress as () => void)();
+    click("Account settings");
+    expect(find(surface(), named("IconButton", "Close account settings"))).toBeDefined();
+    click("Account display");
+    expect(find(surface(), named("IconButton", "Account settings"))).toBeDefined();
+    click("Close display options");
+    expect(find(surface(), named("IconButton", "Account display"))).toBeDefined();
   });
 
   it("filters table rows and opens only the selected card", () => {
@@ -719,12 +730,12 @@ describe("the accounts screen", () => {
       accounts: [account("work", { isDefault: true }), home],
     });
     const render = card("home");
-    const labels = (tree: Element) => [...elements(tree)].filter((element) => element.type === "IconButton").map((element) => element.props.label);
+    const labels = (tree: Element) => [...elements(tree)].filter(element => element.type === "IconButton" || element.type === "Button").map((element) => element.props.label);
     const closed = labels(render());
     expect(closed).toContain("More actions");
     expect(closed).not.toContain("Remove");
     expect(closed).toContain("Show details");
-    expect(closed).toHaveLength(5);
+    expect([...elements(render())].filter(named("IconButton"))).toHaveLength(5);
     (find(render(), named("IconButton", "More actions")).props.onPress as () => void)();
     const opened = labels(render());
     expect(opened).toContain("Fewer actions");

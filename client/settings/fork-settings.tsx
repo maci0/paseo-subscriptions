@@ -158,7 +158,7 @@ export function ModelFallback({ rule, save, saving }: {
 }) {
   const [provider, setProvider] = useState<Rule["provider"] | "">(rule?.provider ?? "");
   return <>
-    <SettingsSelect label="Backup model" hint="If no account can run the requested model, new agents can use a backup on a subscription. Requires auto-switching."
+    <SettingsSelect label="Backup model" hint="New agents can use another model on a subscription if the requested model is unavailable. Requires auto-switching."
       value={provider} disabled={saving} options={[
         { value: "", label: "Off" },
         ...(["claude", "codex", "antigravity"] as const).map(value => ({ value, label: FAMILY_LABEL[value] })),
@@ -183,7 +183,7 @@ function ModelPair({ provider, rule, save, saving }: {
   return <>
     <SettingsSelect label="Requested model" value={from} options={choices} disabled={saving} onValueChange={value => { setFrom(value); if (value === to) setTo(""); }} />
     <SettingsSelect label="Use instead" value={to} options={choices.filter(c => !c.value || c.value !== from)} disabled={saving} onValueChange={setTo} />
-    <SettingsAction label={active ? "Backup enabled" : "Enable this pair"} actionLabel="Save"
+    <SettingsAction label={active ? "Backup enabled" : "Use this backup"} actionLabel="Save"
       disabled={saving || active || from === to || ![from, to].every(id => options.some(o => o.value === id))}
       onPress={() => save({ provider, from, to })} />
   </>;
