@@ -32,7 +32,7 @@ const usageDefaults = {
 /**
  * Synthetic Paseo Subscriptions payloads for documentation, tests, and other plugins.
  *
- * `sampleState` is a `zerosub.state` RPC response with two Claude and two
+ * `sampleState` is a `subscriptions.state` RPC response with two Claude and two
  * ChatGPT (Codex) subscription accounts: one ready and one limited account per
  * family. The switch examples show independent scenarios as read from a
  * Paseo timeline, with the Paseo Subscriptions row in `data`.

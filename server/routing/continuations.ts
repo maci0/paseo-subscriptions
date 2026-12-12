@@ -2,7 +2,7 @@ import { createHash, randomUUID } from "node:crypto";
 import type { PluginHookContext } from "@getpaseo/plugin/server";
 import { sameAccountIdentity } from "./account-identity";
 import type { AgentTimelineItem } from "../providers/adapter";
-import { buildTranscript, CONTINUED_FROM_LABEL, continueInNewAgent, keepEnds, PARENT_LABEL, promptInstruction, type Continuation } from "./handoff";
+import { buildTranscript, continuedFrom, CONTINUED_FROM_LABEL, continueInNewAgent, keepEnds, PARENT_LABEL, promptInstruction, type Continuation } from "./handoff";
 import { KeyedMutex } from "../storage/json-file";
 import { isUsable } from "./selection";
 import { findAccount, MAIN_ACCOUNT_ID, StateStore, type ContinuationChain, type StoredAccount, type StoredState } from "../storage/state";
@@ -357,14 +357,14 @@ async function findTask(paseo: PaseoApi, state: StoredState, original: Agent): P
   let root = chainOf(state, original.id);
   const ancestors: Agent[] = [original];
   if (!root) {
-    let parent = original.labels?.[CONTINUED_FROM_LABEL];
+    let parent = continuedFrom(original.labels);
     while (parent && !ancestors.some((agent) => agent.id === parent)) {
       const agent = await snapshot(paseo, parent);
       if (!agent || !samePlace(original, agent)) break;
       ancestors.push(agent);
       root = chainOf(state, agent.id);
       if (root) break;
-      parent = agent.labels?.[CONTINUED_FROM_LABEL];
+      parent = continuedFrom(agent.labels);
     }
   }
   root ??= ancestors.at(-1)!.id;
@@ -386,7 +386,7 @@ async function adoptDescendants(paseo: PaseoApi, original: Agent, ancestors: Age
     if (page >= MAX_PAGES) throw new Error(incomplete);
     const result = await paseo.agents.list({ filter, page: { limit: 200, ...(cursor ? { cursor } : {}) } });
     for (const { agent } of result.entries) {
-      if (agent.labels?.[CONTINUED_FROM_LABEL] && samePlace(original, agent)) related.push(agent);
+      if (continuedFrom(agent.labels) && samePlace(original, agent)) related.push(agent);
     }
     if (!result.pageInfo.hasMore) break;
     if (!result.pageInfo.nextCursor || result.pageInfo.nextCursor === cursor) throw new Error(incomplete);
@@ -396,7 +396,7 @@ async function adoptDescendants(paseo: PaseoApi, original: Agent, ancestors: Age
   for (let added = true; added;) {
     added = false;
     for (const agent of related) {
-      const parent = agent.labels?.[CONTINUED_FROM_LABEL];
+      const parent = continuedFrom(agent.labels);
       if (parent && known.has(parent) && !known.has(agent.id)) {
         ancestors.unshift(agent);
         known.add(agent.id);
@@ -407,12 +407,16 @@ async function adoptDescendants(paseo: PaseoApi, original: Agent, ancestors: Age
 }
 
 async function crossProviderFork(paseo: PaseoApi, source: Agent): Promise<string | undefined> {
-  const filter = { labels: { [CONTINUED_FROM_LABEL]: source.id } };
+  return await findFork(paseo, source, CONTINUED_FROM_LABEL) ?? findFork(paseo, source, "zerosub.continued-from");
+}
+
+async function findFork(paseo: PaseoApi, source: Agent, label: string): Promise<string | undefined> {
+  const filter = { labels: { [label]: source.id } };
   let cursor: string | undefined;
   for (let page = 0; page < MAX_PAGES; page += 1) {
     const result = await paseo.agents.list({ filter, page: { limit: 200, ...(cursor ? { cursor } : {}) } });
     for (const { agent } of result.entries) {
-      if (agent.labels?.[CONTINUED_FROM_LABEL] === source.id && agent.provider !== source.provider && !agent.archivedAt) return agent.id;
+      if (continuedFrom(agent.labels) === source.id && agent.provider !== source.provider && !agent.archivedAt) return agent.id;
     }
     if (!result.pageInfo.hasMore || !result.pageInfo.nextCursor || result.pageInfo.nextCursor === cursor) break;
     cursor = result.pageInfo.nextCursor;

@@ -93,7 +93,7 @@ import { claudeCliCredentialConflict } from "./providers/claude";
 import { codexHandoffMode, encryptedResumeFailure, sameWorkspace, turnFailedText } from "./routing/codex-same-conversation";
 import { CodexContinuations, MESSAGE_PREFIX, UnresolvableEpochError, fitInstructions, matchesTransfer, readUpdates, ready, sentDigestOf, snapshot, transferMarker, waitForCreated, waitForSource, type Agent } from "./routing/continuations";
 import { CODEX_FAST_METADATA_KEY, HANDOFF_ACCOUNT_METADATA_KEY, canUseCodexFast, codexFastChoice, standardSpeed, syncCodexSpeed, type CodexSpeedCatalog, type CodexSpeedHandle, type CodexSpeedState } from "./providers/codex-fast";
-import { CONTINUED_FROM_LABEL, PARENT_LABEL, buildTranscript, continueInNewAgent, continuationPrompt, promptInstruction, updatePrompt, type Continuation } from "./routing/handoff";
+import { continuedFrom, PARENT_LABEL, buildTranscript, continueInNewAgent, continuationPrompt, promptInstruction, updatePrompt, type Continuation } from "./routing/handoff";
 import { launcherDir, launcherNames, piLauncherDir, writeLaunchers, type LauncherAccount, type LauncherKind } from "./storage/launchers";
 import { codexSessionsShared, prepareClaudeHome, crossesInheritedProxy, isAccountHome, moveHome, normalizeBaseUrl, plainHttp, readPiAccount, readPiAccountForAgents, removeHome, sentInTheClear, setShareMcpSignIns } from "./storage/homes";
 import { KeyedMutex, Mutex } from "./storage/json-file";
@@ -441,7 +441,7 @@ function hasBackgroundWork(agent: AgentInfo): boolean {
 /** Reasons a caller can retry as they are: the agent or Paseo Subscriptions is busy, not the request wrong. */
 const RETRYABLE_MOVE_REASONS: ReadonlySet<MoveBeforeLimitReason | null> = new Set(["busy_turn", "background_work", "switch_guard", "in_progress", "reload_failed"]);
 
-/** `zerosub.agents.move_before_limit`'s reply (see the RPC). */
+/** `subscriptions.agents.move_before_limit`'s reply (see the RPC). */
 type MoveBeforeLimitReply = MoveBeforeLimitResult;
 
 /** One item of Paseo's background-work list, as a plugin's agent handle returns it. */
@@ -546,7 +546,7 @@ function takesAgentMetadata(paseo: PaseoApi): boolean {
  * in, from `agent.create` to its first session: Paseo can't say the mode of an agent it hasn't made
  * yet, and Bedrock can't run Claude's Auto mode (see `excludesBedrock`). Read at session open.
  */
-const CREATED_MODE_METADATA_KEY = "zerosub.created-mode";
+const CREATED_MODE_METADATA_KEY = "subscriptions.created-mode";
 
 type AgentCreateRequest = PluginBeforeRequests["agent.create"];
 
@@ -3164,7 +3164,7 @@ export class Service {
     if (!(await this.store.read()).opencodeHolds[ALL_SOURCES]) return;
     const sources = new Set<string>();
     const complete = await scanAgents(paseo, { includeArchived: true, includeBackground: true }, (agent) => {
-      const source = agent.labels?.[CONTINUED_FROM_LABEL];
+      const source = continuedFrom(agent.labels);
       if (source && agent.provider === OPENCODE_PROVIDER) sources.add(source);
     });
     if (!complete) return;
@@ -3249,7 +3249,7 @@ export class Service {
     if (parentId !== expectedParent || original.labels?.[PARENT_LABEL] !== source.original.labels?.[PARENT_LABEL]) return { refused: MOVED_REFUSAL };
     // A reserved creation's source must still be where it was reserved; the fork moving with it isn't enough.
     if (config && ((original.workspaceId ?? null) !== config.workspaceId || (original.cwd ?? null) !== config.cwd)) return { refused: MOVED_REFUSAL };
-    if (!fork || !ready(fork) || fork.provider !== OPENCODE_PROVIDER || fork.labels?.[CONTINUED_FROM_LABEL] !== agentId ||
+    if (!fork || !ready(fork) || fork.provider !== OPENCODE_PROVIDER || continuedFrom(fork.labels) !== agentId ||
       !sameForkPlace(original, fork) || fork.labels?.[PARENT_LABEL]?.trim() !== expectedParent) return { refused: MOVED_REFUSAL };
     if (config && (fork.lastUserMessageAt || fork.title !== config.title)) return { refused: MOVED_REFUSAL };
     if (!withinMode(sourceModes, original.currentModeId, targetModes, fork.currentModeId)) return { refused: MODE_REFUSAL };
@@ -5589,7 +5589,7 @@ export class Service {
           if (result.outcome === "failed" && result.timedOut) {
             // The reload may yet open: the binding stays, and the row says the move is still to come.
             await this.noteOutcome(paseo, agentId, row, result);
-            return reply("pending", null, "The reload is taking a while. The agent's timeline and zerosub.state say where it lands.", { stopped: ended });
+            return reply("pending", null, "The reload is taking a while. The agent's timeline and subscriptions.state say where it lands.", { stopped: ended });
           }
           await restore();
           if (result.outcome === "failed") return reply("refused", "reload_failed", `It couldn't be reopened on that account: ${result.error}`, { stopped });
@@ -5601,7 +5601,7 @@ export class Service {
       handedOff = true;
       if (await settles(move, replyBy - Date.now())) return move;
       move.catch((error: unknown) => log(`moving ${agentId} before the limit failed`, error));
-      return reply("pending", null, "It's still moving. The agent's timeline and zerosub.state say where it lands.", { stopped: ended });
+      return reply("pending", null, "It's still moving. The agent's timeline and subscriptions.state say where it lands.", { stopped: ended });
     } finally {
       if (!handedOff) release();
     }
@@ -7387,7 +7387,7 @@ const MAX_PAGES = 100;
 const INCOMPLETE_AGENTS = "Paseo returned an incomplete agent list. Check the host before retrying.";
 
 function continuationTabs(paseo: PaseoApi, source: string): Promise<AgentInfo[]> {
-  return matchingAgents(paseo, (agent) => agent.labels?.[CONTINUED_FROM_LABEL] === source);
+  return matchingAgents(paseo, (agent) => continuedFrom(agent.labels) === source);
 }
 
 async function matchingAgents(paseo: PaseoApi, matches: (agent: AgentSnapshot) => boolean): Promise<AgentInfo[]> {

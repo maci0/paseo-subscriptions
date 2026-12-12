@@ -6,7 +6,12 @@ import { CODEX_FAST_METADATA_KEY, HANDOFF_ACCOUNT_METADATA_KEY } from "../../sha
 type PaseoApi = PluginHookContext["paseo"];
 
 /** Label on a continuation agent naming the agent it carries on from. */
-export const CONTINUED_FROM_LABEL = "zerosub.continued-from";
+export const CONTINUED_FROM_LABEL = "subscriptions.continued-from";
+
+/** Existing continuation tabs retain their original parent label. */
+export function continuedFrom(labels?: Readonly<Record<string, string>> | null) {
+  return labels?.[CONTINUED_FROM_LABEL] ?? labels?.["zerosub.continued-from"];
+}
 /** Paseo's label naming the agent a sub-agent was created by (`PARENT_AGENT_ID_LABEL`). */
 export const PARENT_LABEL = "paseo.parent-agent-id";
 

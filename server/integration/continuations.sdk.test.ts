@@ -443,7 +443,7 @@ describe("Codex continuations through the Paseo SDK", () => {
 
     const creates = t.daemon.requests("agent.create.request");
     expect(creates).toHaveLength(1);
-    expect(creates[0]).toMatchObject({ agentId: b.agentId, idempotencyKey: b.agentId, workspaceId: WORKSPACE_ID, labels: { "zerosub.continued-from": ROOT } });
+    expect(creates[0]).toMatchObject({ agentId: b.agentId, idempotencyKey: b.agentId, workspaceId: WORKSPACE_ID, labels: { "subscriptions.continued-from": ROOT } });
     expect(creates[0]!.initialPrompt).toBeUndefined();
     expect(t.daemon.agents.size).toBe(2);
 
@@ -480,11 +480,11 @@ describe("Codex continuations through the Paseo SDK", () => {
 
     const creates = t.daemon.requests("agent.create.request");
     expect(creates).toHaveLength(1);
-    expect(creates[0]).toMatchObject({ agentId: b.agentId, workspaceId: WORKSPACE_ID, labels: { "zerosub.continued-from": ROOT, "paseo.parent-agent-id": lead } });
+    expect(creates[0]).toMatchObject({ agentId: b.agentId, workspaceId: WORKSPACE_ID, labels: { "subscriptions.continued-from": ROOT, "paseo.parent-agent-id": lead } });
     // `parent` would go out as callerAgentId, which Paseo also uses to place the agent and attribute its prompts.
     expect(creates[0]!.callerAgentId).toBeUndefined();
     expect(creates[0]!.initialPrompt).toBeUndefined();
-    expect(t.daemon.agents.get(b.agentId)!.snapshot.labels).toEqual({ "zerosub.continued-from": ROOT, "paseo.parent-agent-id": lead });
+    expect(t.daemon.agents.get(b.agentId)!.snapshot.labels).toEqual({ "subscriptions.continued-from": ROOT, "paseo.parent-agent-id": lead });
     expect(t.daemon.requests("send_agent_message_request").map((send) => send.agentId)).toEqual([b.agentId]);
     t.expectCleanWire(p);
   });

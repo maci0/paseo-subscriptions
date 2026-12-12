@@ -1438,7 +1438,7 @@ describe("forking to the other provider", () => {
     const fork = created[0];
     expect(fork?.config).toEqual({ provider: "codex/gpt-5.6-sol", modeId: "full-access" });
     expect(fork?.title).toBe("Fix the build (continued on ChatGPT)");
-    expect(fork?.labels).toEqual({ "zerosub.continued-from": AGENT });
+    expect(fork?.labels).toEqual({ "subscriptions.continued-from": AGENT });
     expect(fork?.prompt).toMatch(/earlier Claude Code session that stopped because every Claude account reached its usage limit/);
     expect((await store.read()).bindings[fork?.agentId ?? ""]).toMatchObject({ accountId: CODEX_MAIN, source: "thread" });
     expect(notes.at(-1)).toMatchObject({ outcome: "continued", toFamily: "codex", to: "hello", continuedIn: { agentId: fork?.agentId } });
@@ -1566,14 +1566,14 @@ describe("forking to the other provider", () => {
 
   it.each([
     ["its parent", [], "lead"],
-    ["where its parent's own work went on ChatGPT", [{ id: "lead-on-chatgpt", provider: "codex", labels: { "zerosub.continued-from": "lead" } }], "lead-on-chatgpt"],
+    ["where its parent's own work went on ChatGPT", [{ id: "lead-on-chatgpt", provider: "codex", labels: { "subscriptions.continued-from": "lead" } }], "lead-on-chatgpt"],
   ])("carries a sub-agent's work on as a sub-agent of %s", async (_, moved, parent) => {
     const lead = { id: "lead", provider: "claude", status: "idle", title: "Lead the release", workspaceId: "ws-1", archivedAt: null, labels: {} };
     const others = [lead, ...moved.map((agent) => ({ status: "idle", title: "Lead the release (continued on ChatGPT)", workspaceId: "ws-1", archivedAt: null, ...agent }))];
     const { created, limitTurn } = await setUpFork("bypassPermissions", [], { "paseo.parent-agent-id": "lead" }, others);
     await limitTurn();
     expect(created).toHaveLength(1);
-    expect(created[0]?.labels).toEqual({ "zerosub.continued-from": AGENT, "paseo.parent-agent-id": parent });
+    expect(created[0]?.labels).toEqual({ "subscriptions.continued-from": AGENT, "paseo.parent-agent-id": parent });
     expect(created[0]?.prompt).toMatch(/earlier Claude Code session that stopped because every Claude account reached its usage limit/);
   });
 
@@ -1674,7 +1674,7 @@ describe("forking to the other provider", () => {
         thinkingOptionId: "high",
       });
       expect(fork?.title).toBe("Fix the build (continued on OpenCode)");
-      expect(fork?.labels).toEqual({ "zerosub.continued-from": AGENT });
+      expect(fork?.labels).toEqual({ "subscriptions.continued-from": AGENT });
       expect(fork?.idempotencyKey).toBe(fork?.agentId);
       // The fork is created promptless; the handoff is delivered afterwards under a reserved ID.
       expect(created[0]?.prompt).toBeUndefined();
@@ -1712,7 +1712,7 @@ describe("forking to the other provider", () => {
       currentModeId: "build",
       workspaceId: "ws-1",
       archivedAt: null,
-      labels: { "zerosub.continued-from": AGENT },
+      labels: { "subscriptions.continued-from": AGENT },
       ...overrides,
     });
     const digestOf = (text: string) => createHash("sha256").update(text).digest("hex");
@@ -1873,7 +1873,7 @@ describe("forking to the other provider", () => {
     });
 
     it("never sends to a recorded fork that names a different source", async () => {
-      const setup = await setUpReuse({ labels: { "zerosub.continued-from": "different-source" } }, { seen: MARK });
+      const setup = await setUpReuse({ labels: { "subscriptions.continued-from": "different-source" } }, { seen: MARK });
       setup.addTurn(AGENT, { type: "user_message", text: "Now also update the CHANGELOG" }, "user-2");
       await expect(setup.service.forkAgent(setup.paseo, AGENT, "opencode")).rejects.toThrow(/moved/);
       expect(setup.sends).toHaveLength(0);
@@ -1926,7 +1926,7 @@ describe("forking to the other provider", () => {
         idempotencyKey: RESERVED.targetId,
         title: CREATE_CONFIG.title,
         config: { provider: CREATE_CONFIG.provider, modeId: CREATE_CONFIG.modeId, thinkingOptionId: CREATE_CONFIG.thinkingOptionId },
-        labels: { "zerosub.continued-from": AGENT },
+        labels: { "subscriptions.continued-from": AGENT },
       });
       expect(setup.sends).toHaveLength(1);
       expect(setup.sends[0]!.messageId).toBe(RESERVED.messageId);
@@ -2103,7 +2103,7 @@ describe("forking to the other provider", () => {
       await setUpFork("bypassPermissions", [], {}, [], { prefs: PREFS });
       await writeFile(join(root, "state.json"), "{ not json");
       // Another agent's OpenCode continuation, whose record went with the damaged registry.
-      const older = opencodeAgent("oc-older", { labels: { "zerosub.continued-from": "agent-older" } });
+      const older = opencodeAgent("oc-older", { labels: { "subscriptions.continued-from": "agent-older" } });
       const second = await setUpFork("bypassPermissions", [], {}, [older], { prefs: PREFS });
       expect(Object.keys((await second.store.read()).opencodeHolds)).toEqual(["*"]);
       await second.limitTurn();
@@ -2298,7 +2298,7 @@ describe("forking to the other provider", () => {
       const parents = ["parent-a", "parent-b"].map((id) => ({ id, provider: "claude", status: "idle", workspaceId: "ws-1", archivedAt: null, labels: {} }));
       const setup = await setUpFork("bypassPermissions", [], { "paseo.parent-agent-id": "parent-a" }, parents, { prefs: PREFS });
       await setup.store.update((draft) => { draft.opencodeForks[AGENT] = { forkAgentId: RESERVED.targetId, seen: MARK }; });
-      setup.byId.set(RESERVED.targetId, opencodeAgent(RESERVED.targetId, { labels: { "zerosub.continued-from": AGENT, "paseo.parent-agent-id": "parent-a" } }));
+      setup.byId.set(RESERVED.targetId, opencodeAgent(RESERVED.targetId, { labels: { "subscriptions.continued-from": AGENT, "paseo.parent-agent-id": "parent-a" } }));
       setup.addTurn(AGENT, { type: "user_message", text: "Now also update the CHANGELOG" }, "user-2");
       // Calls 1-4 are the earlier checks; call 5 is the catalog read inside the check right before the send.
       let reads = 0;
@@ -2341,7 +2341,7 @@ describe("forking to the other provider", () => {
       ["moved workspace", { workspaceId: "ws-2" }],
       ["busy target", { status: "running" }],
       ["pending permission", { pendingPermissions: [{ id: "p1" }] }],
-      ["changed parent", { labels: { "zerosub.continued-from": AGENT, "paseo.parent-agent-id": "elsewhere" } }],
+      ["changed parent", { labels: { "subscriptions.continued-from": AGENT, "paseo.parent-agent-id": "elsewhere" } }],
       ["changed provider", { provider: "claude" }],
     ])("keeps a resumed creation reserved when its target has a %s", async (_, overrides) => {
       const setup = await setUpReuse(overrides, reservedCreation());
@@ -2614,7 +2614,7 @@ describe("forking to the other provider", () => {
       };
       await refused({ workspaceId: "ws-2" });
       await refused({ status: "running" });
-      await refused({ labels: { "zerosub.continued-from": AGENT, "paseo.parent-agent-id": "elsewhere" } });
+      await refused({ labels: { "subscriptions.continued-from": AGENT, "paseo.parent-agent-id": "elsewhere" } });
       await refused({ pendingPermissions: [{ id: "p1" }] });
     });
 
@@ -2965,7 +2965,7 @@ describe("forking to the other provider", () => {
       title: "Fix the build (continued on ChatGPT)",
       workspaceId: "ws-1",
       archivedAt: null,
-      labels: { "zerosub.continued-from": AGENT },
+      labels: { "subscriptions.continued-from": AGENT },
     };
     const openCodeAgent = { ...chatGptAgent, id: "oc-fork", provider: "opencode", title: "Fix the build (continued on OpenCode)" };
     const AUTO = { forkOtherProvider: true };
@@ -6171,11 +6171,11 @@ describe("AWS Bedrock as the last resort", () => {
 
     it("notes a new agent's mode in its create request only for Claude, with paid fallback on and a Bedrock account", async () => {
       const { service, paseo } = await setUp(onlyMain, window);
-      const request = (provider: string) => ({ config: { provider, cwd: root, modeId: "acceptEdits" }, metadata: { "zerosub.account": "x" } });
+      const request = (provider: string) => ({ config: { provider, cwd: root, modeId: "acceptEdits" }, metadata: { "subscriptions.account": "x" } });
       expect(await service.onAgentCreate(request("claude") as never, { paseo } as never)).toBeUndefined();
       service.setPreferences(preferences.schema.parse({ paidApiFallback: true }));
       expect(await service.onAgentCreate(request("codex") as never, { paseo } as never)).toBeUndefined();
-      expect(((await service.onAgentCreate(request("claude") as never, { paseo } as never)) as { metadata?: unknown } | undefined)?.metadata).toEqual({ "zerosub.account": "x", "zerosub.created-mode": "acceptEdits" });
+      expect(((await service.onAgentCreate(request("claude") as never, { paseo } as never)) as { metadata?: unknown } | undefined)?.metadata).toEqual({ "subscriptions.account": "x", "subscriptions.created-mode": "acceptEdits" });
       const noBedrock = await setUp({ ...onlyMain, accounts: [account(MAIN, "main", "main")] as never }, window);
       noBedrock.service.setPreferences(preferences.schema.parse({ paidApiFallback: true }));
       expect(await noBedrock.service.onAgentCreate(request("claude") as never, { paseo } as never)).toBeUndefined();
@@ -6569,7 +6569,7 @@ describe("the state contract", () => {
   const oneAccount = () => ({ accounts: [account(MAIN, "marketing", "main")] as never, defaults: { claude: MAIN, codex: null, pi: null }, sessions: {} });
 
   it("serves version 1 of the state RPC, including unversioned responses", async () => {
-    expect(getState.name).toBe("zerosub.state");
+    expect(getState.name).toBe("subscriptions.state");
     expect(getState.output).toBe(StateViewSchema);
     const { service, paseo } = await setUp(oneAccount(), () => null as never);
     const view = await service.view(paseo as never);

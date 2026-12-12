@@ -1,6 +1,6 @@
 {
   "name": "paseo-subscriptions",
-  "version": "2.6.0",
+  "version": "2.7.0",
   "description": "Manage subscriptions, track usage and switch accounts in Paseo.",
   "keywords": [
     "paseo",
@@ -35,6 +35,7 @@
     "!**/*.test.ts",
     "!**/*.test-support.ts",
     "README.md",
+    "docs/",
     "OVERVIEW.md",
     "LICENSE"
   ],

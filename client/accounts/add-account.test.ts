@@ -182,7 +182,7 @@ describe("adding a folder that's signed in already", () => {
     (add().props.onPress as () => void)();
     await nextTurn();
     expect(textOf(draw())).toContain("work (work@acme.com) · Max is ready, signed in as it was.");
-    expect(store.rpc).toHaveBeenCalledWith(expect.objectContaining({ name: "zerosub.accounts.import" }), { path: "~/.claude-config/claude-work" });
+    expect(store.rpc).toHaveBeenCalledWith(expect.objectContaining({ name: "subscriptions.accounts.import" }), { path: "~/.claude-config/claude-work" });
     expect(store.refresh).toHaveBeenCalled();
   });
 

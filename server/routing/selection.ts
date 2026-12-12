@@ -246,7 +246,7 @@ export function weeklyWindow(usage: Usage): UsageWindow | undefined {
     usage.windows.find((window) => window.minutes == null && (window.id === "seven_day" || window.id === "secondary"));
 }
 
-/** Lower is better. Combines the 5-hour projection and the weekly pace; see the README. */
+/** Lower is better. Combines the 5-hour projection and the weekly pace; see `docs/routing.md`. */
 export function paceScore(usage: Usage | null | undefined, pending: number, now: number): PaceScore {
   const fiveCharge = PENDING_FIVE_HOUR_PERCENT * pending;
   const weekCharge = PENDING_WEEKLY_PERCENT * pending;

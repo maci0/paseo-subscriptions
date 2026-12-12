@@ -83,7 +83,7 @@ const BindingSchema = z.object({
   /**
    * Keep the agent on this account even while it's at its limit (it runs on the account's extra
    * usage, say): routing doesn't swap it, and a limit doesn't move it or carry it on elsewhere. Only
-   * set by `zerosub.agents.account` with `allowLimited`; signed-out and disabled accounts still swap.
+   * set by `subscriptions.agents.account` with `allowLimited`; signed-out and disabled accounts still swap.
    */
   allowLimited: z.literal(true).optional(),
 });

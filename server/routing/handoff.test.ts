@@ -351,7 +351,7 @@ describe("starting the new agent", () => {
     await continueInNewAgent({ paseo, sourceAgentId: "sub", why: "its account reached its limit", parentId: "lead", bind: async () => {} });
     expect(created).toHaveLength(1);
     expect(created[0]!.via).toBe("workspace");
-    expect(created[0]!.request.labels).toEqual({ "zerosub.continued-from": "sub", "paseo.parent-agent-id": "lead" });
+    expect(created[0]!.request.labels).toEqual({ "subscriptions.continued-from": "sub", "paseo.parent-agent-id": "lead" });
     // `parent` would send the prompt as a message from the lead agent instead.
     expect(created[0]!.request).not.toHaveProperty("parent");
     expect(created[0]!.request.prompt).toContain("Write the parser for the new format.");
@@ -363,7 +363,7 @@ describe("starting the new agent", () => {
     expect(created).toHaveLength(1);
     expect(created[0]!.via).toBe("folder");
     expect(created[0]!.request.cwd).toBe("/repo/packages/parser");
-    expect(created[0]!.request.labels).toEqual({ "zerosub.continued-from": "sub", "paseo.parent-agent-id": "lead" });
+    expect(created[0]!.request.labels).toEqual({ "subscriptions.continued-from": "sub", "paseo.parent-agent-id": "lead" });
     expect(created[0]!.request).not.toHaveProperty("parent");
     expect(created[0]!.request).not.toHaveProperty("prompt");
   });
@@ -371,7 +371,7 @@ describe("starting the new agent", () => {
   it("labels it only as a continuation when there's no parent to give it", async () => {
     const { paseo, created } = fake("ws-1");
     await continueInNewAgent({ paseo, sourceAgentId: "sub", why: "a limit", deferPrompt: true, bind: async () => {} });
-    expect(created[0]!.request.labels).toEqual({ "zerosub.continued-from": "sub" });
+    expect(created[0]!.request.labels).toEqual({ "subscriptions.continued-from": "sub" });
   });
 
   it("skips loading history for a promptless create", async () => {

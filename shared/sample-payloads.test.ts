@@ -4,7 +4,7 @@ import { sampleState, sampleSwitchTimelineItems } from "./sample-payloads.test-s
 import { SWITCH_ROW_KIND, SWITCH_ROW_VERSION, SwitchRowSchema } from "./timeline";
 
 describe("sample payloads", () => {
-  it("matches the zerosub.state RPC output", () => {
+  it("matches the subscriptions.state RPC output", () => {
     expect(StateViewSchema.parse(sampleState)).toEqual(sampleState);
   });
 

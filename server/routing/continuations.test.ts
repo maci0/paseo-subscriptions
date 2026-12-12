@@ -1055,7 +1055,7 @@ describe("Codex account continuations", () => {
 
 describe("Codex continuations of a sub-agent", () => {
   const PARENT = "paseo.parent-agent-id";
-  const FROM = "zerosub.continued-from";
+  const FROM = "subscriptions.continued-from";
 
   /** Makes root a sub-agent of a lead agent with a task and a ChatGPT tab of its own. */
   async function withLead(t: Awaited<ReturnType<typeof setup>>) {
