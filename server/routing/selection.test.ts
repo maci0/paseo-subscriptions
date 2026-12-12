@@ -869,6 +869,19 @@ describe("AWS Bedrock accounts", () => {
   const usageOf = (id: string) => (id === bedrock.id ? null : usage(70));
   const on = { ...base, paidFallback: true };
 
+  it("shares fallback rankings within a view without crossing model, payment or Bedrock rules", () => {
+    const modelLimits = { opus: { until: "2026-09-24T00:00:00Z", at: "2026-09-23T11:00:00Z", source: "turn" as const } };
+    const state = stateWith([out(cli), { ...sub, modelLimits }, bedrock]);
+    const fallbacks = new Map<string, StoredAccount | null>();
+    const input = { ...on, usageOf, reason: "refresh" as const, model: "opus" };
+    expect(chooseAccount(state, input, fallbacks)?.account.id).toBe(bedrock.id);
+    expect(chooseAccount(state, { ...input, agentId: "other" }, fallbacks)?.account.id).toBe(bedrock.id);
+    expect(fallbacks.size).toBe(1);
+    expect(chooseAccount(state, { ...input, model: "sonnet" }, fallbacks)?.account.id).toBe(sub.id);
+    expect(chooseAccount(state, { ...input, paidFallback: false }, fallbacks)?.account.id).toBe(cli.id);
+    expect(chooseAccount(state, { ...input, excludeBedrock: true }, fallbacks)?.account.id).toBe(cli.id);
+  });
+
   it("are never picked by routing with paid API fallback off, only by hand", () => {
     const state = stateWith([out(cli), { ...sub, disabled: true }, bedrock]);
     expect(mostAvailable(state, "claude", usageOf, NOW)).toBeUndefined();

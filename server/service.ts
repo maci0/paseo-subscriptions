@@ -3946,6 +3946,7 @@ export class Service {
     paid = this.prefs.paidApiFallback,
     now = Date.now(),
     excludeBedrock = this.excludesBedrock(family, agentId),
+    fallbacks?: Map<string, StoredAccount | null>,
   ): RouteDecision | null {
     return chooseAccount(state, {
       agentId,
@@ -3963,7 +3964,7 @@ export class Service {
       current,
       pendingOf: (id) => this.pendingOn(id, now),
       model: this.agentModels.get(agentId) ?? null,
-    });
+    }, fallbacks);
   }
 
   /** While spreading is on: per family, the account a new agent naming none would start on. */
@@ -4673,6 +4674,7 @@ export class Service {
 
     const routes: AgentRoute[] = [];
     const unbound = new Map<string, string | null>();
+    const fallbacks = new Map<string, StoredAccount | null>();
     const counts = new Map<string, number>();
     for (const agent of agents) {
       const family = families[agent.provider];
@@ -4685,7 +4687,7 @@ export class Service {
       const key = binding || state.sessions[agent.id] ? null : `${family}:${live}:${excludeBedrock}:${this.agentModels.get(agent.id) ?? ""}`;
       let accountId = key ? unbound.get(key) : undefined;
       if (accountId === undefined) {
-        accountId = this.routeFor(state, agent.id, family, current, this.prefs.paidApiFallback, now, excludeBedrock)?.account.id ?? null;
+        accountId = this.routeFor(state, agent.id, family, current, this.prefs.paidApiFallback, now, excludeBedrock, fallbacks)?.account.id ?? null;
         if (key) unbound.set(key, accountId);
       }
       if (!accountId) continue;

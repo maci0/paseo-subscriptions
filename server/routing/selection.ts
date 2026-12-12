@@ -548,7 +548,7 @@ export interface RouteDecision {
  * disabled choice is always swapped, and the agent keeps its binding so it returns once the account
  * is re-enabled. An agent already on a usable stand-in keeps it (see `RouteInput.current`).
  */
-export function chooseAccount(state: StoredState, input: RouteInput): RouteDecision | null {
+export function chooseAccount(state: StoredState, input: RouteInput, fallbacks?: Map<string, StoredAccount | null>): RouteDecision | null {
   const fresh = input.reason === "create";
   const pacing: Pacing | undefined = input.balanceNewAgents
     ? { pendingOf: (id) => input.pendingOf?.(id) ?? 0 }
@@ -643,11 +643,20 @@ export function chooseAccount(state: StoredState, input: RouteInput): RouteDecis
       return canStandIn(stand, input.now, input.model, usage) ||
         (standIn(stand) && isUsable(stand, input.now, input.model, usage));
     };
-    let alternative =
-      staying && staying.family === input.family && staying.id !== account.id &&
-      (!input.excludeBedrock || !isBedrockAccount(staying)) && stays(staying) && keeps(staying)
-        ? staying
-        : mostAvailable(state, input.family, input.usageOf, input.now, new Set([account.id]), input.paidFallback, pacing, input.model, false, input.excludeBedrock);
+    let alternative: StoredAccount | undefined;
+    if (staying && staying.family === input.family && staying.id !== account.id &&
+        (!input.excludeBedrock || !isBedrockAccount(staying)) && stays(staying) && keeps(staying)) {
+      alternative = staying;
+    } else {
+      // One view shares a fixed state, time and pacing. The skipped account already fails isUsable.
+      const key = fallbacks && `${input.family}:${!!input.excludeBedrock}:${!!input.paidFallback}:${input.model ?? ""}`;
+      const cached = key ? fallbacks?.get(key) : undefined;
+      if (cached !== undefined) alternative = cached ?? undefined;
+      else {
+        alternative = mostAvailable(state, input.family, input.usageOf, input.now, undefined, input.paidFallback, pacing, input.model, false, input.excludeBedrock);
+        if (key) fallbacks?.set(key, alternative ?? null);
+      }
+    }
     // Before a paid stand-in, a limited subscription with a usable banked reset: the account itself
     // (it stays, and its first turn spends the reset) or another one.
     if (alternative && standIn(alternative) && input.autoRedeem) {
