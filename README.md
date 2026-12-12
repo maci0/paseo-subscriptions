@@ -55,7 +55,7 @@ Paseo Subscriptions builds on Kapybara's MIT-licensed [ZeroSub](https://github.c
    - Members of one ChatGPT Team or Business workspace can each be added. Email distinguishes them. If Codex omits it, the plugin refuses to add a second account from that workspace or sign a member back in.
 3. Choose which account agents use:
    - **Make default** applies to new agents and agents following the default. Open Claude agents switch immediately or after their busy turn.
-     - To keep open agents on their current accounts, turn off **Move open agents when the default changes** (Accounts → **Account settings → Setup** or **Settings → Plugins → zerosub → Paseo Subscriptions preferences**, below "plugin preferences"). Open agents following the default stay pinned across reopens unless the account is signed out, disabled or limited. New and currently closed agents use the new default.
+     - To keep open agents on their current accounts, turn off **Move agents to the new default** (Accounts → **Account settings → Setup** or **Settings → Plugins → zerosub → Paseo Subscriptions preferences**, below "plugin preferences"). Open agents following the default stay pinned across reopens unless the account is signed out, disabled or limited. New and currently closed agents use the new default.
      - These agents still switch at a limit. To adopt the new default, select **Follow default** from the account button or enter `/account default`.
    - **The account button in an agent's message box** moves that agent. Its tooltip and phone menu heading show provider and account (e.g. `Claude account: work`) to distinguish matching names. During a move it shows both accounts (e.g. `personal → work`). The agent uses the first until reopening. The tooltip gives the timing (idle, turn end, background work ends or next session start). Reload failures appear on the button with the reason and in the timeline.
    - With automatic switching on, selecting a limited account is refused because the agent would switch away. Choose another account or click **Mark as available again** if it has room. A provider's model-specific limit (e.g. **Weekly · Fable**) blocks only agents on that model, with an explanatory message.
@@ -110,7 +110,7 @@ After the first message, the control stays in place and shows the agent's accoun
 - In a narrow composer, Paseo moves the control under the model and shows the usage pill above the message box. Visibility is checked at layout (including tab visibility changes) and every half second, so tabs and resizing update the pill. Native phone and tablet apps cannot detect visibility and always show the pill. Phones lack room for the control. Tablets show both.
 - The pill also stays visible for actions requiring confirmation: a limited account with an alternative, or **Continue on OpenCode** for Claude on a host with OpenCode.
 
-Turn off **Show the account pill where the Account control doesn't fit** (Accounts → **Account settings → Setup → Composer**, or plugin preferences) to restore the old behavior. The control shows the account name and suppresses the pill even when hidden.
+Turn off **Keep usage visible** (Accounts → **Account settings → Setup → Composer**, or plugin preferences) to restore the old behavior. The control shows the account name and suppresses the pill even when hidden.
 
 - Older agents get the control at the next session open (usually the next message).
 - The control identifies the agent solely through metadata (`zerosub.agent`), written at session open. If the write fails, only the account button is available.
@@ -133,7 +133,7 @@ A new workspace has no account button and, before Paseo 0.16, no **Account** con
 
 ### Keep a Codex chat in the same conversation (optional)
 
-**Keep a Codex chat in the same conversation** is off by default and applies to ChatGPT accounts in the same workspace (`chatgpt|<workspace>|<email>`). A manual switch reloads the same agent and waits for your next message. Automatic usage-limit switches also try this route. The same tab alone writes the thread. Before reload, the other account must link `sessions/` to the same directory. A plain directory is insufficient. On Windows, a failed junction warns and leaves that account with the new tab.
+**Resume Codex in the same tab** is off by default and applies to ChatGPT accounts in the same workspace (`chatgpt|<workspace>|<email>`). A manual switch reloads the same agent and waits for your next message. Automatic usage-limit switches also try this route. The same tab alone writes the thread. Before reload, the other account must link `sessions/` to the same directory. A plain directory is insufficient. On Windows, a failed junction warns and leaves that account with the new tab.
 
 Open a new tab when:
 
@@ -150,7 +150,7 @@ On 2026-11-15, the author's fork continued a conversation from member A to membe
 
 ### Share MCP sign-ins between Claude accounts (optional)
 
-**Share MCP sign-ins between Claude accounts** is off by default. Claude Code stores each account's MCP OAuth sign-ins separately (e.g. Linear, Notion), so switching accounts can require signing in again. Sharing makes each server's sign-in available across accounts. Keep it off if you use different identities on the same server (e.g. work and personal Linear), because the newest sign-in wins.
+**Share MCP sign-ins** is off by default. Claude Code stores each account's MCP OAuth sign-ins separately (e.g. Linear, Notion), so switching accounts can require signing in again. Sharing makes each server's sign-in available across accounts. Keep it off if you use different identities on the same server (e.g. work and personal Linear), because the newest sign-in wins.
 
 - Every 30 seconds, sync each server's `mcpOAuth` entry in `.credentials.json` between the CLI login and each added account. Copy to an account with no token, or replace its token when both have expiries and the source expires later. Tokens without an expiry only fill missing tokens. Sign-ins and refreshes propagate within a minute.
 - Reread under Claude Code's `.storage-write.lock` and change only `mcpOAuth`. Never copy or change the Claude sign-in or create `.credentials.json` for signed-out accounts.
@@ -167,7 +167,7 @@ Some plans come with banked limit resets: ChatGPT's reset credits, and Claude Co
 - A reset can't be undone, so Paseo Subscriptions always asks first and says what it refills. Asking again while one is still being used, or within five minutes of one, doesn't spend another.
 - **ChatGPT** uses Codex's own reset-credit API, the same one as `/usage` → reset in the Codex CLI. It never spends a credit while nothing is used up.
 - **Claude** uses Claude Code's limit-reset endpoint. Anthropic decides which accounts get resets; so far it reports the tested accounts as not eligible, so the button may not appear for Claude. It shows up by itself once an account has a reset.
-- **Use banked resets when every account is out** (off by default) spends one automatically, but only when every account of that provider is at its limit and the provider confirms the limit at that moment.
+- **Use banked resets** (off by default) spends one automatically, but only when every account of that provider is at its limit and the provider confirms the limit at that moment.
 
 ### Codex Fast mode
 
@@ -184,7 +184,7 @@ Fast usually consumes more included allowance per turn. See [OpenAI's Fast mode 
 Codex can spend prepaid ChatGPT credits at the account limit. These credits differ from banked reset credits. The card displays them under the usage bars (e.g. "57,714 ChatGPT credits left"), and the account button shows them beside usage.
 
 - By default, limited accounts are skipped until reset, even with credits. New agents use other accounts' free room first. Resets expire unused room, while credits persist. **Mark as available again** lasts only until the next reading confirms the limit.
-- **Use ChatGPT credits when a limit is reached** (off by default, in Accounts or plugin preferences) keeps accounts with credits in use at the limit. New agents can spend credits even when another account has room.
+- **Use ChatGPT credits at the limit** (off by default, in Accounts or plugin preferences) keeps accounts with credits in use at the limit. New agents can spend credits even when another account has room.
 - A limit that stopped a Codex agent persists until reset even with this setting on, because credits failed to cover it.
 
 ### Claude extra usage
@@ -195,9 +195,9 @@ For Claude pay-as-you-go extra usage, the card shows the status below the bars, 
 
 Paseo Subscriptions tries these in order, and a timeline note says which one happened.
 
-1. **Use a banked reset**, if you turned on **Use banked resets when every account is out**.
-2. **Move to a paid API account** with room, if you turned on **Use paid API accounts when every subscription is out**: an [OpenAI API-key account](#openai-api-key-accounts) or an [Azure OpenAI account](#azure-openai-accounts) for a ChatGPT agent; an [AWS Bedrock account](#aws-bedrock-accounts) or a Claude account on an API key or token to Anthropic's own API (not one for another endpoint, which is used only when you pick it) for a Claude agent, as it would to another account of its provider. A free reset always goes first: these are billed per use. A Claude agent moves back once a subscription account has room. Pi accounts never stand in.
-3. **Fork the chat to the other provider**, if you turned on **When every account is out, fork the chat to the other provider** (off by default). A stopped Claude chat continues in a new ChatGPT agent, or the other way round:
+1. **Use a banked reset**, if you turned on **Use banked resets**.
+2. **Move to a paid API account** with room, if you turned on **Use paid APIs as a last resort**: an [OpenAI API-key account](#openai-api-key-accounts) or an [Azure OpenAI account](#azure-openai-accounts) for a ChatGPT agent; an [AWS Bedrock account](#aws-bedrock-accounts) or a Claude account on an API key or token to Anthropic's own API (not one for another endpoint, which is used only when you pick it) for a Claude agent, as it would to another account of its provider. A free reset always goes first: these are billed per use. A Claude agent moves back once a subscription account has room. Pi accounts never stand in.
+3. **Fork the chat to the other provider**, if you turned on **Fork when all accounts are out** (off by default). A stopped Claude chat continues in a new ChatGPT agent, or the other way round:
    - The new agent opens in the same workspace (under the same parent, for a sub-agent) with the conversation so far and goes straight back to work. If that conversation began as a hand-off itself, only the start and end of the earlier one are quoted. It uses the other provider's default model and its account with the most room left.
    - **OpenCode instead:** in the settings under the fork switch, **Fork a stopped Claude chat to** can point at **OpenCode** rather than ChatGPT. A stopped Claude chat then continues on this host's OpenCode, using the model and thinking option picked there from OpenCode's catalog (or the host's default when the host marks one). OpenCode is a harness, not an account provider: the fork uses no Paseo Subscriptions account, and nothing is added to your accounts. If the saved model or thinking option is no longer in the host's catalog, the fork is refused with a note rather than falling back to another model.
    - On ChatGPT the fork gets a mode no looser than the original's. Bypass becomes Full Access, and Accept File Edits becomes Default Permissions. Codex has no read-only or ask-first mode, so a Claude agent in Plan Mode or Always Ask isn't forked to ChatGPT. On OpenCode the fork gets Plan (for a Claude agent in Plan or Default mode) or Build, under the host's own permission policy, where Build edits files and runs shell without asking. That can allow more than the original's Claude mode; hosts that want it tighter can restrict `permissions` in their `opencode.jsonc`. Choosing OpenCode as the destination is the opt-in.
@@ -234,9 +234,9 @@ No sign-in. On add or endpoint/key changes, the daemon checks the key with `GET 
 
 **Routing.** Billed per use. By default, select it with the account button, `/account <name>` or the next-agent pick, or make it the default for new agents. Automatic routing skips it for limit failover, new-agent balancing, an unavailable default and **Fork the chat to the other provider**.
 
-In **Accounts → Account settings → Limits → Paid fallback** or plugin preferences, enable **Use paid API accounts when every subscription is out**. This host-wide switch defaults to off. Charges can continue after credits run out.
+In **Accounts → Account settings → Limits → Paid fallback** or plugin preferences, enable **Use paid APIs as a last resort**. This host-wide switch defaults to off. Charges can continue after credits run out.
 
-- Automatic routing uses Azure only when all ChatGPT subscriptions are limited, disabled or signed out. A limited agent spends an available banked reset first if **Use banked resets when every account is out** is on. Otherwise it continues in its Azure tab, as with another ChatGPT account. The timeline cites paid Azure fallback and exhausted subscriptions. A stopped Claude chat forked via **Fork the chat to the other provider** can also land on Azure when no ChatGPT subscription has room, with a corresponding note. OpenCode forks use no Paseo Subscriptions account.
+- Automatic routing uses Azure only when all ChatGPT subscriptions are limited, disabled or signed out. A limited agent spends an available banked reset first if **Use banked resets** is on. Otherwise it continues in its Azure tab, as with another ChatGPT account. The timeline cites paid Azure fallback and exhausted subscriptions. A stopped Claude chat forked via **Fork the chat to the other provider** can also land on Azure when no ChatGPT subscription has room, with a corresponding note. OpenCode forks use no Paseo Subscriptions account.
 - With banked reset use also enabled, new ChatGPT agents, including Claude forks, prefer a limited subscription whose latest reading shows a usable reset. The first turn spends it. Azure is used only when no reset can be spent.
 - New agents return to subscriptions once one has room. Existing Azure conversations stay there.
 
@@ -281,11 +281,11 @@ Under Claude, choose **Add → AWS Bedrock** and enter the following. The same c
 
 No sign-in. On add or credential/region changes, the daemon runs `aws sts get-caller-identity`, then `aws bedrock list-inference-profiles` in the region if `aws` is installed. Missing, invalid or expired credentials and nonexistent profiles prevent saving. A missing CLI, offline host or refused profile listing permits saving with a warning. The first turn confirms access. Edit the region, credentials, models or rates with the card's key button. An empty secret keeps it for the same key ID. Removal moves agents to the default, deletes token counts and deletes the home, settings and access key once no open agent uses it.
 
-**Routing.** As for [Azure OpenAI accounts](#azure-openai-accounts): selected by hand or as the default, skipped by automatic routing unless the same **Use paid API accounts when every subscription is out** switch is on. Then it takes over as a last resort:
+**Routing.** As for [Azure OpenAI accounts](#azure-openai-accounts): selected by hand or as the default, skipped by automatic routing unless the same **Use paid APIs as a last resort** switch is on. Then it takes over as a last resort:
 
-- Automatic fallback requires every Claude subscription to be limited, disabled or signed out. A limited agent first tries another subscription with room, then a usable banked reset if **Use banked resets when every account is out** is on. Only then does it switch to Bedrock in place, with a timeline note that paid Bedrock replaced exhausted subscriptions.
+- Automatic fallback requires every Claude subscription to be limited, disabled or signed out. A limited agent first tries another subscription with room, then a usable banked reset if **Use banked resets** is on. Only then does it switch to Bedrock in place, with a timeline note that paid Bedrock replaced exhausted subscriptions.
 - With banked reset use enabled, a limited subscription whose latest reading shows a usable reset takes priority. New agents start there. Existing agents stay on resume or the 30-second check and spend the reset on their next turn. Without a usable reset, agents can start on or switch to Bedrock.
-- Bedrock fallback does not pin agents. When their own or another subscription has room, or has a usable banked reset with reset use enabled, the 30-second check moves them back and notes it in the timeline. New agents also return to subscriptions. This includes ChatGPT continuations landed on Bedrock via **Fork the chat to the other provider** or **Continue on Claude (new agent)…**. Explicit picks and Bedrock defaults stay. Changing away from a Bedrock default with **Move open agents when the default changes** off keeps open agents pinned there.
+- Bedrock fallback does not pin agents. When their own or another subscription has room, or has a usable banked reset with reset use enabled, the 30-second check moves them back and notes it in the timeline. New agents also return to subscriptions. This includes ChatGPT continuations landed on Bedrock via **Fork the chat to the other provider** or **Continue on Claude (new agent)…**. Explicit picks and Bedrock defaults stay. Changing away from a Bedrock default with **Move agents to the new default** off keeps open agents pinned there.
 
 **Claude's Auto mode.** Paseo refuses Auto-mode turns on Bedrock ("Claude Auto mode requires the Anthropic API"). Auto is Paseo's default Claude mode. For Auto and unknown modes, failover, new and resumed agents, the 30-second check and ChatGPT forks skip Bedrock. Eligible direct Anthropic keys remain available with paid fallback enabled. If this leaves an agent limited, its timeline explains why and asks for a different mode, e.g. Accept File Edits. Paseo cannot supply the mode before creation. On 0.16+, the plugin records `zerosub.created-mode` when paid fallback is on and a Bedrock account exists, letting eligible new agents start on Bedrock. On older versions, agents start on a subscription and only move after first-turn failover. Explicit or default Auto-mode placement still receives Paseo's refusal. The timeline asks for another mode and the account stays unchanged.
 

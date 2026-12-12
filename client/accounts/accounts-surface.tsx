@@ -328,6 +328,7 @@ function FamilySection({
         {accounts.map((account) => (
           <View key={account.id} style={{ flexBasis: compact ? "100%" : 328, flexGrow: 1, flexShrink: 1, minWidth: 0 }}>
             <AccountCard
+              compact={compact}
               account={account}
               theme={theme}
               store={store}
@@ -356,6 +357,7 @@ const priorities = [{ label: "Unranked", value: "none" }, ...levels];
 const weights = levels.map(({ value }) => ({ label: value + "×", value }));
 
 function AccountCard({
+  compact,
   account,
   theme,
   store,
@@ -367,7 +369,7 @@ function AccountCard({
   store: ZeroSubStore;
   /** Azure and Bedrock can automatically take over when all subscriptions are exhausted. */
   paidFallback: boolean;
-  /** Number of accounts in this family eligible for automatic routing. */
+  compact: boolean;
   onSignIn(): void;
 }) {
   const text = useText(theme);
@@ -666,7 +668,7 @@ function AccountCard({
     }
   }
   const keys = cardActions(account);
-  const split = splitCardActions(keys);
+  const split = splitCardActions(keys, compact ? 2 : 3);
   const iconButton = (key: CardActionKey | "more", action: CardAction, align: TooltipAlign) => (
     <IconButton
       key={key}
@@ -715,11 +717,11 @@ function AccountCard({
         </View>
         <View style={{ flex: 1, minWidth: 0, gap: 6 }}>
           <View style={[{ gap: 3 }, faded]}>
-            <Text style={text.strong} numberOfLines={1}>
+            <Text style={text.strong} numberOfLines={expanded ? undefined : 1}>
               {account.label}
             </Text>
             {subtitle ? (
-              <Text style={text.small} numberOfLines={1}>
+              <Text style={text.small} numberOfLines={expanded ? undefined : 1}>
                 {subtitle}
               </Text>
             ) : null}
@@ -731,8 +733,9 @@ function AccountCard({
 
       <View style={[{ flexDirection: "row", flexWrap: "wrap", alignItems: "center", gap: 6 }, faded]}>
         {account.isDefault ? <Badge theme={theme} label="Default" tone="accent" /> : null}
-        {account.priority ? <Badge theme={theme} label={`Priority ${account.priority}`} /> : null}
-        {account.weight ? <Badge theme={theme} label={`Weight ${account.weight}×`} /> : null}
+        {account.priority || account.weight ? (
+          <Badge theme={theme} label={[account.priority && `Priority ${account.priority}`, account.weight && `Weight ${account.weight}×`].filter(Boolean).join(" · ")} />
+        ) : null}
         {disabled ? <Badge theme={theme} label="Disabled" /> : null}
         {plan ? <Badge theme={theme} label={plan} /> : null}
         {azure ? (
@@ -742,7 +745,7 @@ function AccountCard({
         ) : api ? (
           <Badge theme={theme} label="API" />
         ) : null}
-        {account.kind === "main" ? <Text style={text.small}>{plan ? "· CLI login" : "CLI login"}</Text> : null}
+        {account.kind === "main" ? <Text style={text.small}>CLI login</Text> : null}
         {account.status === "limited" ? <Badge theme={theme} label="Limit reached" tone="danger" /> : null}
         {account.status === "signed_out" ? <Badge theme={theme} label="Signed out" tone="warning" /> : null}
         {account.pace?.gated ? <Badge theme={theme} label="Held back" tone="warning" /> : null}
@@ -814,10 +817,10 @@ function AccountCard({
         )}
         {expanded && !api && account.family !== "pi" ? (
           <SettingsCard>
-            <SettingsSelect label="Priority" hint="1 goes first. Unranked accounts go last."
+            <SettingsSelect label="Priority" hint="1 first, unranked last."
               value={String(account.priority ?? "none")} options={priorities} disabled={busy !== null}
               onValueChange={(value) => changePriority({ priority: value === "none" ? null : Number(value) })} />
-            <SettingsSelect label="Weight" hint="In weighted rotation, 2× gets twice as many new agents as 1× at the same priority."
+            <SettingsSelect label="Weight" hint="Weighted rotation only. 2× gets twice the starts at equal priority."
               value={String(account.weight ?? 1)} options={weights} disabled={busy !== null}
               onValueChange={(value) => changePriority({ weight: Number(value) })} />
           </SettingsCard>

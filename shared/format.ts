@@ -301,7 +301,7 @@ export function canStandIn(account: Pick<AccountView, "status" | "auth" | "famil
 }
 
 /**
- * Allowed to stand in by "Use paid API accounts when every subscription is out" (server `isPaidStandIn`
+ * Allowed to stand in by "Use paid APIs as a last resort" (server `isPaidStandIn`
  * with it on): Azure OpenAI, AWS Bedrock, Claude on an Anthropic API key or token, or ChatGPT on an
  * OpenAI API key. A key with unreadable settings counts as going elsewhere.
  */

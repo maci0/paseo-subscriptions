@@ -65,8 +65,8 @@ export function PreferencesScreen({ theme, host, onOpenAccounts }: Pick<PluginSu
             <Pressable key={name} accessibilityRole="tab" aria-selected={tab === name}
               onPress={() => setTab(name)}
               style={{ flexGrow: 1, paddingHorizontal: 6, minHeight: 36, justifyContent: "center", alignItems: "center",
-                borderRadius: 8, backgroundColor: tab === name ? theme.colors.accent : theme.colors.surface2 }}>
-              <Text style={{ fontSize: 13, fontWeight: "600", color: tab === name ? theme.colors.accentForeground : theme.colors.foreground }}>{name}</Text>
+                borderRadius: 8, backgroundColor: tab === name ? theme.colors.foreground : theme.colors.surface2 }}>
+              <Text style={{ fontSize: 13, fontWeight: "600", color: tab === name ? theme.colors.surface0 : theme.colors.foreground }}>{name}</Text>
             </Pressable>
           ))}
         </View>
@@ -75,15 +75,15 @@ export function PreferencesScreen({ theme, host, onOpenAccounts }: Pick<PluginSu
         <SettingsSection title="Automatic switching">
           <SettingsCard>
             <SettingsSwitch
-              label="Switch accounts when one hits its limit"
-              hint="Move to the subscription with the most room. Paid API fallback is a separate choice below."
+              label="Switch at the limit"
+              hint="Choose another eligible subscription. Paid fallback is separate."
               value={settings.values.autoSwitch}
               disabled={settings.saving}
               onValueChange={(autoSwitch) => save({ autoSwitch })}
             />
             <SettingsSwitch
-              label="Use banked resets when every account is out"
-              hint="Spend a scarce reset before using a paid API. Resets cannot be undone. Off by default."
+              label="Use banked resets"
+              hint="When all accounts are out, spend a reset before paying. Irreversible. Off by default."
               value={settings.values.autoRedeem}
               disabled={settings.saving || !settings.values.autoSwitch}
               onValueChange={(autoRedeem) => save({ autoRedeem })}
@@ -93,15 +93,15 @@ export function PreferencesScreen({ theme, host, onOpenAccounts }: Pick<PluginSu
         <SettingsSection title="Paid fallback">
           <SettingsCard>
             <SettingsSwitch
-              label="Use paid API accounts when every subscription is out"
-              hint="Use Anthropic or Bedrock for Claude and OpenAI or Azure for ChatGPT when all subscriptions are limited, disabled or signed out. Charges may exceed credits. Claude returns when a subscription has room. Off by default. Excludes Pi and custom endpoints."
+              label="Use paid APIs as a last resort"
+              hint="Charges can exceed credits. When all subscriptions are limited, disabled or signed out, Claude uses Anthropic or Bedrock and ChatGPT uses OpenAI or Azure. Claude switches back when possible. Off by default. Excludes Pi and custom endpoints."
               value={settings.values.paidApiFallback}
               disabled={settings.saving}
               onValueChange={(paidApiFallback) => save({ paidApiFallback })}
             />
             <SettingsSwitch
-              label="Use ChatGPT credits when a limit is reached"
-              hint="Keep a limited ChatGPT account in use while it has credits. Even new agents may spend credits before other subscriptions fill up."
+              label="Use ChatGPT credits at the limit"
+              hint="Keep using the account while credits last. New agents may spend them before other subscriptions fill up."
               value={settings.values.useCredits}
               disabled={settings.saving}
               onValueChange={(useCredits) => save({ useCredits })}
@@ -113,7 +113,7 @@ export function PreferencesScreen({ theme, host, onOpenAccounts }: Pick<PluginSu
         <SettingsSection title="Resume work">
           <SettingsCard>
             <SettingsSwitch
-              label="Keep a Codex chat in the same conversation"
+              label="Resume Codex in the same tab"
               hint="Try the same tab when changing ChatGPT accounts in one workspace. A different workspace, email-only login or exhausted workspace credits opens a new tab. A failed resume restores the original account and opens a new tab."
               value={settings.values.codexSameConversation}
               disabled={settings.saving || !settings.values.autoSwitch}
@@ -155,7 +155,7 @@ export function PreferencesScreen({ theme, host, onOpenAccounts }: Pick<PluginSu
         <SettingsSection title="Continue with another provider">
           <SettingsCard>
             <SettingsSwitch
-              label="When every account is out, fork the chat to the other provider"
+              label="Fork when all accounts are out"
               hint="Copy the conversation to a new agent. The original stays intact. Claude and ChatGPT keep permissions at least as strict. OpenCode uses this host’s Plan or Build policy, which may allow more."
               value={settings.values.forkOtherProvider}
               disabled={settings.saving || !settings.values.autoSwitch}
@@ -182,7 +182,10 @@ export function PreferencesScreen({ theme, host, onOpenAccounts }: Pick<PluginSu
             ) : null}
             <SettingsSelect<Preferences["routingStrategy"] | "default">
               label="Account selection"
-              hint="Priority comes first. Soonest uses weekly resets, then short windows if no weekly reset is known. Set priority and weight on each account."
+              hint={!settings.values.balanceNewAgents ? "Use the default when available."
+                : settings.values.routingStrategy === "soonest" ? "Within priority, prefer weekly resets, then short windows."
+                : settings.values.routingStrategy === "weighted" ? "Split starts by weight within each priority."
+                : "Compare quota within each priority."}
               options={[
                 { value: "default", label: "Default account" },
                 { value: "usage", label: "Available quota" },
@@ -194,7 +197,7 @@ export function PreferencesScreen({ theme, host, onOpenAccounts }: Pick<PluginSu
               onValueChange={(value) => save({ balanceNewAgents: value !== "default", routingStrategy: value === "default" ? "usage" : value })}
             />
             <SettingsSwitch
-              label="Move open agents when the default changes"
+              label="Move agents to the new default"
               hint="When off, open agents keep their account across reopens while usable. New and closed agents follow the new default. Codex threads stay put."
               value={settings.values.moveAgentsOnDefaultChange}
               disabled={settings.saving}
@@ -210,7 +213,7 @@ export function PreferencesScreen({ theme, host, onOpenAccounts }: Pick<PluginSu
         <SettingsSection title="Claude sign-ins">
           <SettingsCard>
             <SettingsSwitch
-              label="Share MCP sign-ins between Claude accounts"
+              label="Share MCP sign-ins"
               hint="Copy each MCP server’s newest sign-in between Claude accounts every 30 seconds. Claude logins stay separate. Off by default and unavailable on macOS. Turning this off keeps existing copies."
               value={settings.values.shareMcpSignIns}
               disabled={settings.saving}

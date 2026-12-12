@@ -196,7 +196,7 @@ describe("the preferences screen", () => {
     const select = (name: string) => (find(render(), (e) => e.props.accessibilityRole === "tab" && textOf(e) === name).props.onPress as () => void)();
     const sections = () => [...elements(render())].filter(named("SettingsSection")).map(e => e.props.title);
     expect(sections()).toEqual(["Automatic switching", "Paid fallback"]);
-    const paid = find(render(), named("SettingsSwitch", "Use paid API accounts when every subscription is out"));
+    const paid = find(render(), named("SettingsSwitch", "Use paid APIs as a last resort"));
     expect(paid.props.value).toBe(false);
     (paid.props.onValueChange as (value: boolean) => void)(true);
     expect(settings.values).toMatchObject({ paidApiFallback: true, autoSwitch: true, useCredits: false });
@@ -250,7 +250,7 @@ describe("the preferences screen", () => {
 
   it("shows why a save failed beside what was saved", () => {
     const { settings, render, box, press } = setUp("Keep at it.");
-    const toggle = find(render(), named("SettingsSwitch", "Switch accounts when one hits its limit"));
+    const toggle = find(render(), named("SettingsSwitch", "Switch at the limit"));
     (toggle.props.onValueChange as (value: boolean) => void)(true);
     settings.saveError = "The settings changed elsewhere.";
     expect(box(render()).input.props.error ?? null).toBeNull();

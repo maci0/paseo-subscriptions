@@ -2984,7 +2984,7 @@ export class Service {
       const setting = !this.prefs.paidApiFallback && api.some((entry) => isPaidStandIn(entry, true));
       return {
         skipped: api.length > 0
-          ? `The only ${name} accounts with room use an API key, which Paseo Subscriptions doesn't move work onto by itself. To use one, start a ${name} agent and pick it from the agent's account button${setting ? ', or turn on "Use paid API accounts when every subscription is out"' : ""}.`
+          ? `The only ${name} accounts with room use an API key, which Paseo Subscriptions doesn't move work onto by itself. To use one, start a ${name} agent and pick it from the agent's account button${setting ? ', or turn on "Use paid APIs as a last resort"' : ""}.`
           : `Every ${name} account is at its limit too.`,
       };
     }
@@ -4584,7 +4584,7 @@ export class Service {
           void this.alignSessions(this.paseo).catch((error: unknown) => log("aligning agents failed", error));
         }
       }
-      // With "Use ChatGPT credits when a limit is reached" on, credits keep an account going past a
+      // With "Use ChatGPT credits at the limit" on, credits keep an account going past a
       // full window, so a full window alone isn't a limit then.
       const creditsCover = this.prefs.useCredits && usage.credits != null;
       // One model's own full window (Claude's "Weekly · Opus") leaves the account usable for the rest:

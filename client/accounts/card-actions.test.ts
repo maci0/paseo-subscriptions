@@ -183,6 +183,7 @@ describe("a wide card's buttons beside the name", () => {
 
   it("are all of them when one more than three would take the place of \"…\"", () => {
     expect(splitCardActions(["next", "default", "rename", "remove"])).toEqual({ inline: ["next", "default", "rename", "remove"], more: [] });
+    expect(splitCardActions(["next", "priority", "default", "rename"], 2)).toEqual({ inline: ["next", "default"], more: ["priority", "rename"] });
     expect(splitCardActions(["rename"])).toEqual({ inline: ["rename"], more: [] });
   });
 });

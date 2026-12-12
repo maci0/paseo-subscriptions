@@ -327,8 +327,8 @@ export const UsageBar = memo(function UsageBar({ theme, label, usedPercent, rese
     else setDraft(value);
   };
   return (
-    <View style={{ flexDirection: "row", alignItems: "center", flexWrap: "wrap", gap: 8 }}>
-      <Text style={{ color: colors.foregroundMuted, fontSize: 12, minWidth: 48 }}>{label}</Text>
+    <View style={{ flexDirection: "row", alignItems: "center", gap: 7 }}>
+      <Text style={{ color: colors.foregroundMuted, fontSize: 12, width: 48 }}>{label.replace(" · ", "\n")}</Text>
       <Text accessibilityLabel={`${used} used`} style={{ color: fill, fontSize: 12, minWidth: 34, textAlign: "right", fontWeight: "700" }}>{used}</Text>
       <View
         accessible
@@ -378,7 +378,7 @@ export const UsageBar = memo(function UsageBar({ theme, label, usedPercent, rese
           updateDrag();
         }}
         onResponderTerminate={() => { drag.current = null; setDraft(null); }}
-        style={{ flex: 1, minWidth: 84, minHeight: 32, justifyContent: "center" }}
+        style={{ flex: 1, minWidth: 0, minHeight: 32, justifyContent: "center" }}
       >
         <View pointerEvents="none" style={{ height: 4, borderRadius: 2, backgroundColor: colors.surface2 }}>
           <View style={{ width: `${percent}%`, height: 4, borderRadius: 2, backgroundColor: fill }} />
@@ -392,8 +392,12 @@ export const UsageBar = memo(function UsageBar({ theme, label, usedPercent, rese
           }}
         />
       </View>
-      <Text style={{ color: colors.foregroundMuted, fontSize: 12, minWidth: 58, textAlign: "right" }}>Max {max}%</Text>
-      {reset ? <Text style={{ color: colors.foregroundMuted, fontSize: 12, minWidth: 98, textAlign: "right" }}>Resets {reset}</Text> : null}
+      <View style={{ minWidth: 98, alignItems: "flex-end", gap: 1 }}>
+        {reset ? <Text style={{ color: colors.foregroundMuted, fontSize: 12 }}>Resets {reset}</Text> : null}
+        {max < 100 || draft !== null || !reset ? (
+          <Text style={{ color: colors.foreground, fontSize: 12, fontWeight: "600" }}>Max {max}%</Text>
+        ) : null}
+      </View>
     </View>
   );
 });

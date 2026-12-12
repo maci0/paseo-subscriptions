@@ -41,21 +41,14 @@ export function inOrder<T extends Pick<AccountView, "priority">>(accounts: reado
   return [...accounts].sort((a, b) => (a.priority ?? 10) - (b.priority ?? 10));
 }
 
-/** How many buttons a wide card keeps beside the account's name; the rest open from "…" under it. */
-const INLINE_CARD_ACTIONS = 3;
-
-/** Kept beside the name first, when the card has them: the most used. */
+/** Prefer common actions beside the account name. */
 const INLINE_FIRST: readonly CardActionKey[] = ["clear", "usage", "default", "next"];
 
-/**
- * A wide card's buttons sit beside the account's name, and nine leave it little room: up to
- * `INLINE_CARD_ACTIONS` stay there, the rest open from "…" into a row under it. One more than that
- * fits as well as "…", so then all stay. Both keep the card's order.
- */
-export function splitCardActions(keys: readonly CardActionKey[]): { inline: readonly CardActionKey[]; more: readonly CardActionKey[] } {
-  if (keys.length <= INLINE_CARD_ACTIONS + 1) return { inline: keys, more: [] };
-  const kept = new Set(INLINE_FIRST.filter((key) => keys.includes(key)).slice(0, INLINE_CARD_ACTIONS));
-  for (const key of keys) if (kept.size < INLINE_CARD_ACTIONS) kept.add(key);
+/** Keep both rows in order. One extra action fits in the overflow button’s place. */
+export function splitCardActions(keys: readonly CardActionKey[], limit = 3): { inline: readonly CardActionKey[]; more: readonly CardActionKey[] } {
+  if (keys.length <= limit + 1) return { inline: keys, more: [] };
+  const kept = new Set(INLINE_FIRST.filter((key) => keys.includes(key)).slice(0, limit));
+  for (const key of keys) if (kept.size < limit) kept.add(key);
   return { inline: keys.filter((key) => kept.has(key)), more: keys.filter((key) => !kept.has(key)) };
 }
 

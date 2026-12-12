@@ -21,8 +21,8 @@ describe("ComposerPillRows", () => {
   it("shows both pill switches, on by default, and saves each to its own preference", () => {
     const { rows, saved } = render();
     expect(rows.map((row) => [row.props.label, row.props.value, row.props.disabled])).toEqual([
-      ["Show the account pill in the composer", true, false],
-      ["Show the account pill where the Account control doesn't fit", true, false],
+      ["Show account pill", true, false],
+      ["Keep usage visible", true, false],
     ]);
     rows[0]!.props.onValueChange(false);
     rows[1]!.props.onValueChange(false);

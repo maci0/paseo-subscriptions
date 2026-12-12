@@ -188,8 +188,7 @@ export const OPENAI_API_IDENTITY = "api|openai";
 
 /**
  * Whether a Claude API key with this base URL goes to Anthropic's API: no base URL, or
- * Anthropic's typed out. Only such a key stands in with "Use paid API accounts when every
- * subscription is out" (see `isPaidStandIn`); one on another endpoint is used only when chosen.
+ * Anthropic's typed out. Only such a key stands in with "Use paid APIs as a last resort" (see `isPaidStandIn`); one on another endpoint is used only when chosen.
  */
 export function onAnthropicApi(baseUrl: string | null | undefined): boolean {
   const url = baseUrl?.trim().replace(/\/+$/, "").toLowerCase();

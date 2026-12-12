@@ -61,7 +61,7 @@ export function forkPopover(
           <Text style={text.warning}>
             {api
               ? `Your ${FAMILY_LABEL[to]} accounts with room use an API key, which Paseo Subscriptions doesn't move work onto by itself${
-                  setting ? ` unless "Use paid API accounts when every subscription is out" is on` : `: start a ${FAMILY_LABEL[to]} agent and pick one from its account button`
+                  setting ? ` unless "Use paid APIs as a last resort" is on` : `: start a ${FAMILY_LABEL[to]} agent and pick one from its account button`
                 }.`
               : `No ${FAMILY_LABEL[to]} account has room right now.`}
           </Text>
