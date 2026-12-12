@@ -8,6 +8,10 @@ import { formatPercent } from "../shared/format";
 type Theme = PluginHostProps["theme"];
 export const Icon = memo(HostIcon);
 
+export function targetSize(web: number) {
+  return Platform.OS === "android" ? 48 : Platform.OS === "ios" ? 44 : web;
+}
+
 type ButtonTone = "primary" | "secondary" | "danger" | "ghost";
 
 /** How a tooltip lines up with its control. `end` keeps a right-hand control's tip out of the next card. */
@@ -143,7 +147,7 @@ export function Button({
           flexDirection: "row",
           alignItems: "center",
           justifyContent: menu ? "flex-start" : "center",
-          minHeight: menu ? 40 : small ? 30 : 36,
+          minHeight: targetSize(menu ? 40 : small ? 30 : 36),
           gap: small ? 5 : 6,
           paddingHorizontal: menu ? 6 : small ? 10 : 12,
           paddingVertical: small ? 5 : 8,
@@ -218,8 +222,8 @@ const IconControl = memo(function IconControl({
         style={(state) => {
           const active = state.pressed || (state as { hovered?: boolean }).hovered;
           return {
-            width: 30,
-            height: 30,
+            width: targetSize(30),
+            height: targetSize(30),
             borderRadius: 8,
             alignItems: "center",
             justifyContent: "center",
@@ -391,7 +395,7 @@ export const UsageBar = memo(function UsageBar({ theme, compact, label, usedPerc
           updateDrag();
         }}
         onResponderTerminate={() => { drag.current = null; setDraft(null); }}
-        style={{ flex: compact ? undefined : 1, minWidth: 0, minHeight: 32, justifyContent: "center" }}
+        style={{ flex: compact ? undefined : 1, minWidth: 0, minHeight: targetSize(32), justifyContent: "center" }}
       >
         <View pointerEvents="none" style={{ height: 4, borderRadius: 2, backgroundColor: colors.surface2 }}>
           <View style={{ width: `${percent}%`, height: 4, borderRadius: 2, backgroundColor: fill }} />
@@ -423,8 +427,9 @@ export function Card({
     <View
       style={{
         ...(fill ? { minWidth: 0 } : null),
-        padding: fill ? 9 : 16,
-        gap: fill ? 5 : 12,
+        padding: fill ? 12 : 16,
+        paddingBottom: fill ? 8 : 16,
+        gap: fill ? 8 : 12,
         borderRadius: 12,
         borderWidth: 1,
         borderColor: theme.colors.border,

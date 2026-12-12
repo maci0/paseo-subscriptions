@@ -69,6 +69,7 @@ vi.mock("@getpaseo/plugin/client/ui", () => ({
   useToast: () => paseo.toast,
 }));
 vi.mock("./ui", () => ({
+  targetSize: (web: number) => web,
   Badge: "Badge",
   Button: "Button",
   Card: "Card",

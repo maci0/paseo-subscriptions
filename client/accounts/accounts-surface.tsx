@@ -29,7 +29,7 @@ import { PaceSection } from "./pace";
 import { ResetConfirm, redeemToast, resetBadge } from "../reset-confirm";
 import { describe, stoppedWaiting, useStore, VISIBLE_POLL_MS, type ZeroSubStore } from "../store";
 import { quotaColor, quotaPalette } from "../colors";
-import { Badge, Button, Card, Icon, IconButton, UsageBar, useText } from "../ui";
+import { Badge, Button, Card, Icon, IconButton, UsageBar, targetSize, useText } from "../ui";
 import { AccountRow, DisplayControls, filterLabels, initialDisplay, RoutePreview, selectionLabel, TableHeader, type Display } from "./dashboard";
 import { metrics, sortedAccounts } from "./metrics";
 import { cardActions, splitCardActions, claudeCardDetails, offersSignOut, openAiCardDetails, removeText, type CardActionKey } from "./card-actions";
@@ -100,20 +100,20 @@ export function AccountsSurface(props: PluginSurfaceProps & { store: ZeroSubStor
     <View style={{ flex: 1, backgroundColor: theme.colors.surface0 }}
       onLayout={event => {
         const width = event.nativeEvent.layout.width;
-        setSize(width < 310 ? "narrow" : width < 620 ? "compact" : "wide");
+        setSize(width < targetSize(30) * 4 + 200 ? "narrow" : width < 620 ? "compact" : "wide");
       }}>
       <ScrollView
         contentContainerStyle={{
-          padding: compact ? 8 : 12,
-          gap: 10,
+          padding: narrow ? 8 : compact ? 12 : 16,
+          gap: compact ? 12 : 16,
           maxWidth: 1240,
           width: "100%",
           alignSelf: "center",
         }}
       >
-        <View style={{ gap: 4 }}>
-          <View style={{ flexDirection: "row", alignItems: "center", gap: 4 }}>
-            <Text style={[text.title, { flex: compact ? 1 : undefined, fontSize: narrow ? 18 : text.title.fontSize }]} accessibilityRole="header">Accounts</Text>
+        <View style={{ gap: 8 }}>
+          <View style={{ flexDirection: "row", alignItems: "center", gap: narrow ? 0 : 4 }}>
+            <Text style={[text.title, { flex: compact ? 1 : undefined, fontSize: narrow ? 15 : text.title.fontSize }]} accessibilityRole="header">Accounts</Text>
             {!compact ? <View style={{ flex: 1, marginLeft: 8 }}>{summary}</View> : null}
             {state && narrow ? (
               <IconButton theme={theme} icon={planningOpen ? "X" : "CalendarDays"}
@@ -145,7 +145,7 @@ export function AccountsSurface(props: PluginSurfaceProps & { store: ZeroSubStor
           <Text selectable style={text.small}>{state.unclaimedHomes.join("\n")}</Text>
         </Card> : null}
         {visitedSettings ? (
-          <View key={host.id} style={{ display: settingsOpen ? "flex" : "none", gap: compact ? 16 : 20 }}>
+          <View key={host.id} style={{ display: settingsOpen ? "flex" : "none" }}>
             <PreferencesScreen theme={theme} host={host} />
           </View>
         ) : null}
@@ -319,8 +319,11 @@ function FamilySection({
   const weekly = readings ? Math.round(total / readings) : null;
   const capacity = measured > 1 ? (weeklyLeft / 100).toFixed(2) + " / " + measured + " weekly quotas left" : null;
   const strategy = next && selectionLabel(state, next);
+  const previewButton = !collapsed && family !== "pi" && (accounts.length > 1 || accounts.some(a => a.excludedModels?.length)) ? (
+    <Button size="small" theme={theme} label={preview ? "Close" : "Preview"} accessibilityLabel={(preview ? "Close routing preview for " : "Preview routing for ") + title} onPress={() => setSection(preview ? null : "preview")} />
+  ) : null;
   return (
-    <View style={{ gap: 4 }}>
+    <View style={{ gap: 8 }}>
       <View style={{ flexDirection: "row", alignItems: "center", gap: 6 }}>
         <Pressable
           accessibilityRole={accounts.length ? "button" : "header"}
@@ -328,10 +331,10 @@ function FamilySection({
           aria-expanded={accounts.length ? !collapsed : undefined}
           accessibilityLabel={`${title}, ${count} account${accounts.length === 1 ? "" : "s"}${weekly === null ? "" : `, weekly${readings > 1 ? " average" : ""} ${weekly}% used`}${resetSummary ? `, ${resetSummary}` : ""}`}
           onPress={() => { setCollapsed(!collapsed); setSection(null); }}
-          style={{ flex: 1, minWidth: 0, minHeight: 32, flexDirection: "row", alignItems: "center", gap: 6 }}
+          style={{ flex: 1, minWidth: 0, minHeight: targetSize(32), flexDirection: "row", alignItems: "center", gap: 6 }}
         >
           <ProviderIcon provider={family} size={19} color={accent} />
-          <View style={{ flex: 1, flexDirection: "row", flexWrap: "wrap", alignItems: "center", columnGap: 8 }}>
+          <View style={{ flex: 1, flexDirection: "row", flexWrap: "wrap", alignItems: "center", columnGap: 8, rowGap: 4 }}>
             <Text style={[text.heading, { color: accent }]} accessibilityRole="header">
               {title}{accounts.length > 1 ? ` (${count})` : ""}
             </Text>
@@ -346,6 +349,7 @@ function FamilySection({
         </Pressable>
         {hasSetup ? <IconButton theme={theme} icon={showSetup ? "X" : "FolderOpen"} label={showSetup ? "Close provider setup" : "Provider setup"}
           tooltip={showSetup ? "Close provider setup" : "Folders and terminal settings"} tooltipAlign="end" onPress={() => { setCollapsed(false); setSection(showSetup ? null : "setup"); }} /> : null}
+        {!compact ? previewButton : null}
         <Button
           theme={theme}
           icon="Plus"
@@ -365,7 +369,7 @@ function FamilySection({
           onPress={onAdd}
         />
       </View>
-      {!collapsed && family !== "pi" && (accounts.length > 1 || accounts.some(a => a.excludedModels?.length)) ? <>
+      {previewButton ? <>
         <View style={{ flexDirection: "row", alignItems: "center", flexWrap: "wrap", gap: 6 }}>
           <View style={{ flex: 1, minWidth: 0, gap: 2 }}>
             <Text style={text.muted} numberOfLines={2}>
@@ -374,7 +378,7 @@ function FamilySection({
             {compact && strategy ? <Text style={text.small}>{strategy}</Text> : null}
             {capacity ? <Text style={text.small}>{capacity}</Text> : null}
           </View>
-          <Button size="small" theme={theme} label={preview ? "Close" : "Preview"} accessibilityLabel={(preview ? "Close routing preview for " : "Preview routing for ") + title} onPress={() => setSection(preview ? null : "preview")} />
+          {compact ? previewButton : null}
         </View>
         {preview ? <RoutePreview theme={theme} family={family} store={store} accounts={accounts} /> : null}
       </> : null}
@@ -394,10 +398,10 @@ function FamilySection({
           {family === "claude" && state.claudeHomes ? <HomesHint theme={theme} family="claude" homes={state.claudeHomes} store={store} /> : null}
         </>
       ) : null}
-      {!collapsed && accounts.length > 0 ? <View style={display.dense ? { gap: 2 } : { flexDirection: "row", flexWrap: "wrap", alignItems: "flex-start", gap: 10 }}>
+      {!collapsed && accounts.length > 0 ? <View style={display.dense ? undefined : { flexDirection: "row", flexWrap: "wrap", alignItems: "flex-start", gap: 12 }}>
         {display.dense ? <TableHeader compact={compact} theme={theme} /> : null}
         {visible.map((account) => (
-          <View key={account.id} style={display.dense ? {} : { flexBasis: compact ? "100%" : 328, flexGrow: 1, flexShrink: 1, minWidth: 0 }}>
+          <View key={account.id} style={display.dense ? selected === account.id ? { gap: 8, marginBottom: 8 } : undefined : { flexBasis: compact ? "100%" : 328, flexGrow: 1, flexShrink: 1, minWidth: 0 }}>
             {display.dense ? <AccountRow theme={theme} account={account} compact={compact} next={account === next}
               stats={stats.get(account)!} open={selected === account.id} toggle={() => setSelected(selected === account.id ? "" : account.id)} /> : null}
             {!display.dense || selected === account.id ? <AccountCard
@@ -753,7 +757,7 @@ function AccountCard({
     }
   }
   const keys = cardActions(account);
-  const split = splitCardActions(keys, compact ? 2 : 3);
+  const split = splitCardActions(keys, compact ? (targetSize(30) > 30 ? 1 : 2) : 3);
   const iconButton = (key: CardActionKey | "more", action: CardAction) => (
     <IconButton
       key={key}
@@ -768,7 +772,7 @@ function AccountCard({
     />
   );
   const actionRow = (
-    <View style={{ flexDirection: "row", alignItems: "center", gap: 2, marginTop: -4, marginRight: -6 }}>
+    <View style={{ flexDirection: "row", alignItems: "center", gap: 2 }}>
       {split.inline.map((key) => iconButton(key, offered(key)))}
       {split.more.length > 0
         ? iconButton(
@@ -798,19 +802,17 @@ function AccountCard({
 
   return (
     <Card theme={theme} fill>
-      <View style={{ flexDirection: "row", alignItems: "flex-start", gap: 8 }}>
+      <View style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
         <Avatar theme={theme} label={account.label} status={disabled ? "disabled" : account.status} />
-        <View style={{ flex: 1, minWidth: 0, gap: 6 }}>
-          <View style={{ gap: 3 }}>
-            <Text style={text.strong} numberOfLines={expanded ? undefined : 1}>
-              {account.label}
+        <View style={{ flex: 1, minWidth: 0, gap: 3 }}>
+          <Text style={text.strong} numberOfLines={expanded ? undefined : 1}>
+            {account.label}
+          </Text>
+          {subtitle ? (
+            <Text style={text.small} numberOfLines={expanded ? undefined : 1}>
+              {subtitle}
             </Text>
-            {subtitle ? (
-              <Text style={text.small} numberOfLines={expanded ? undefined : 1}>
-                {subtitle}
-              </Text>
-            ) : null}
-          </View>
+          ) : null}
         </View>
         {actionRow}
       </View>
@@ -855,7 +857,7 @@ function AccountCard({
         </Text>
       ) : null}
 
-      <View style={{ gap: 5 }}>
+      <View style={{ gap: 6 }}>
         {signedOut ? (
           <Text style={text.small}>
             {bedrock
@@ -953,7 +955,7 @@ function AccountCard({
 
       <View
         style={{
-          paddingTop: 2,
+          paddingTop: 4,
           borderTopWidth: 1,
           borderTopColor: theme.colors.border,
           flexDirection: "row",

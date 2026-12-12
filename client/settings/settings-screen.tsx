@@ -1,3 +1,4 @@
+import { targetSize } from "../ui";
 import { useHosts, useSettings, type PluginSurfaceProps } from "@getpaseo/plugin/client";
 import {
   SettingsAction,
@@ -42,7 +43,7 @@ export function PreferencesScreen({ theme, host, onOpenAccounts }: Pick<PluginSu
         {settings.status === "invalid" ? (
           <>
             <SettingsAction label="Restore defaults" actionLabel="Reset" onPress={() => void settings.reset()} />
-            {settings.saveError ? <Text style={{ color: theme.colors.statusDanger }}>{settings.saveError}</Text> : null}
+            {settings.saveError ? <Text style={{ color: theme.colors.statusDanger, marginBottom: 12 }}>{settings.saveError}</Text> : null}
           </>
         ) : null}
       </SettingsSection>
@@ -62,14 +63,14 @@ export function PreferencesScreen({ theme, host, onOpenAccounts }: Pick<PluginSu
     <>
       {settings.saveError && !savedPrompt ? <Text style={{ color: theme.colors.statusDanger }}>{settings.saveError}</Text> : null}
       {multiHost ? (
-        <Text style={muted}>Settings apply to {host.label} only. Each host has its own accounts.</Text>
+        <Text style={[muted, { marginBottom: 12 }]}>Settings apply to {host.label} only. Each host has its own accounts.</Text>
       ) : null}
       {!onOpenAccounts ? (
-        <View accessibilityRole="tablist" style={{ flexDirection: "row", flexWrap: "wrap", gap: 4 }}>
+        <View accessibilityRole="tablist" style={{ flexDirection: "row", flexWrap: "wrap", gap: 4, marginBottom: 16 }}>
           {tabs.map((name) => (
             <Pressable key={name} accessibilityRole="tab" aria-selected={tab === name}
               onPress={() => setTab(name)}
-              style={{ flexGrow: 1, paddingHorizontal: 6, minHeight: 36, justifyContent: "center", alignItems: "center",
+              style={{ flexGrow: 1, paddingHorizontal: 6, minHeight: targetSize(36), justifyContent: "center", alignItems: "center",
                 borderRadius: 8, backgroundColor: tab === name ? theme.colors.foreground : theme.colors.surface2 }}>
               <Text style={{ fontSize: 13, fontWeight: "600", color: tab === name ? theme.colors.surface0 : theme.colors.foreground }}>{name}</Text>
             </Pressable>

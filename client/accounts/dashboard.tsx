@@ -6,7 +6,7 @@ import { formatResetIn } from "../../shared/format";
 import type { AccountView, Family, StateView } from "../../shared/model";
 import { previewRoute } from "../../shared/rpc";
 import { quotaPalette } from "../colors";
-import { Button, Card, Icon, useText } from "../ui";
+import { Button, Card, Icon, targetSize, useText } from "../ui";
 import { describe, type ZeroSubStore } from "../store";
 import { metrics, type AccountSort } from "./metrics";
 
@@ -87,7 +87,7 @@ export function RoutePreview({ theme, store, family, accounts }: {
 
 export function TableHeader({ theme, compact }: { theme: Theme; compact: boolean }) {
   const text = useText(theme);
-  return <View style={{ flexDirection: "row", paddingHorizontal: 8, gap: 6 }}>
+  return <View style={{ flexDirection: "row", paddingHorizontal: 12, paddingVertical: 6, gap: 6 }}>
     <Text style={[text.small, { flex: 1 }]}>Account</Text>
     <Text style={[text.small, { width: 64 }]}>Status</Text>
     <Text style={[text.small, { width: 50, textAlign: "right" }]}>Left</Text>
@@ -118,7 +118,7 @@ export function AccountRow({ theme, account, compact, next, open, toggle, stats 
     : next ? theme.colors.accent : theme.colors.foregroundMuted;
   return <Pressable accessibilityRole="button" aria-expanded={open} onPress={toggle}
     accessibilityLabel={[account.label, status, stats.room !== null && room + " left", reset && "Resets " + reset, stats.cost !== null && "Cost " + cost, alert].filter(Boolean).join(", ")}
-    style={{ minHeight: 44, paddingHorizontal: 8, paddingVertical: 5, borderBottomWidth: 1, borderColor: theme.colors.border,
+    style={{ minHeight: targetSize(44), paddingHorizontal: 12, paddingVertical: 6, borderBottomWidth: 1, borderColor: theme.colors.border,
       backgroundColor: open ? theme.colors.surface2 : theme.colors.surface1, justifyContent: "center" }}>
     <View style={{ flexDirection: "row", alignItems: "center", gap: 6 }}>
       <Text numberOfLines={1} style={[text.strong, { flex: 1 }]}>{account.label}</Text>
