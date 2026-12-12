@@ -393,6 +393,7 @@ const AccountViewSchema = z.object({
   quotaCeilings: z.record(z.string(), z.number().int().min(1).max(99)).optional(),
   /** The user's order among the family's accounts (see the server's `StoredAccount.priority`). Missing when unset. */
   priority: z.number().int().min(1).max(9).optional(),
+  weight: z.number().int().min(1).max(9).optional(),
   codexFastUntil: z.iso.date().optional(),
   id: z.string(),
   family: FamilySchema,

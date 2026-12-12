@@ -51,7 +51,7 @@ export const setQuotaCeiling = defineRpc({
 
 export const setAccountPriority = defineRpc({
   name: "zerosub.accounts.priority",
-  input: z.object({ accountId: z.string(), priority: z.number().int().min(1).max(9).nullable() }),
+  input: z.object({ accountId: z.string(), priority: z.number().int().min(1).max(9).nullable().optional(), weight: z.number().int().min(1).max(9).optional() }),
   output: OkSchema,
 });
 

@@ -23,6 +23,7 @@ export const preferences = defineSettings({
     moveAgentsOnDefaultChange: z.boolean().default(true),
     /** Route new agents by usage, overriding the default. */
     balanceNewAgents: z.boolean().default(false),
+    routingStrategy: z.enum(["usage", "soonest", "weighted"]).default("usage"),
     /** Spend a banked reset if all accounts for the provider are limited. */
     autoRedeem: z.boolean().default(false),
     /**

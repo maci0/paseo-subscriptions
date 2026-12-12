@@ -1,7 +1,7 @@
 import { nextActions } from "../../shared/planning";
 import { AccountPlan, Planning } from "./planning";
 import { openExternalUrl, useHosts, type PluginSurfaceProps } from "@getpaseo/plugin/client";
-import { Modal, ProviderIcon, SettingsCard, SettingsSwitch, TextInput, useToast } from "@getpaseo/plugin/client/ui";
+import { Modal, ProviderIcon, SettingsCard, SettingsSelect, SettingsSwitch, TextInput, useToast } from "@getpaseo/plugin/client/ui";
 import { memo, useCallback, useEffect, useMemo, useState } from "react";
 import { Pressable, ScrollView, Text, View } from "react-native";
 import { codexFastExpiresAt } from "../../shared/codex-fast-date";
@@ -245,10 +245,9 @@ function FamilySection({
   const palette = quotaPalette(theme.colors.surface0);
   const accent = family === "claude" || family === "codex" || family === "antigravity"
     ? palette?.[family] ?? theme.colors.foreground : theme.colors.foreground;
-  let ranks = 0, total = 0, readings = 0, banked = 0, fable = 0;
+  let total = 0, readings = 0, banked = 0, fable = 0;
   for (const account of accounts) {
     if (family === "pi" || account.auth === "api") continue;
-    ranks++;
     if (!account.usage || account.usage.cached || account.usage.error || account.status === "signed_out") continue;
     banked += account.usage.resets?.available ?? 0;
     fable += account.usage.fableResets ?? 0;
@@ -333,7 +332,6 @@ function FamilySection({
               theme={theme}
               store={store}
               paidFallback={state.paidApiFallback ?? false}
-              ranks={ranks}
               onSignIn={() => onSignIn(account)}
             />
           </View>
@@ -353,12 +351,15 @@ interface CardAction {
   onPress(): void;
 }
 
+const levels = Array.from({ length: 9 }, (_, i) => ({ label: String(i + 1), value: String(i + 1) }));
+const priorities = [{ label: "Unranked", value: "none" }, ...levels];
+const weights = levels.map(({ value }) => ({ label: value + "×", value }));
+
 function AccountCard({
   account,
   theme,
   store,
   paidFallback,
-  ranks,
   onSignIn,
 }: {
   account: AccountView;
@@ -367,7 +368,6 @@ function AccountCard({
   /** Azure and Bedrock can automatically take over when all subscriptions are exhausted. */
   paidFallback: boolean;
   /** Number of accounts in this family eligible for automatic routing. */
-  ranks: number;
   onSignIn(): void;
 }) {
   const text = useText(theme);
@@ -454,12 +454,10 @@ function AccountCard({
     }
   }
 
-  const nextPriority = account.priority ? (account.priority < Math.min(ranks, 9) ? account.priority + 1 : null) : 1;
-  async function changePriority() {
+  async function changePriority(patch: { priority: number | null } | { weight: number }) {
     setBusy("priority");
     try {
-      await store.rpc(setAccountPriority, { accountId: account.id, priority: nextPriority });
-      toast.show(nextPriority ? `${account.label} is now number ${nextPriority} in the order` : `${account.label} has no place in the order`, { variant: "success" });
+      await store.rpc(setAccountPriority, { accountId: account.id, ...patch });
       await store.refresh();
     } catch (error) {
       toast.error(describe(error));
@@ -587,12 +585,9 @@ function AccountCard({
       case "priority":
         return {
           icon: "ListOrdered",
-          label: account.priority ? `Order: number ${account.priority}` : "Set its place in the order",
-          tooltip: `Order: when Paseo Subscriptions picks an account by itself, one with room and a lower number goes first. ${
-            nextPriority ? `Click to make it number ${nextPriority}` : "Click to take it out of the order"
-          }`,
-          busy: busy === "priority",
-          onPress: changePriority,
+          label: "Priority and weight",
+          tooltip: "Set automatic routing priority and weight",
+          onPress: () => setExpanded(!expanded),
         };
       case "toggle":
         return {
@@ -736,7 +731,8 @@ function AccountCard({
 
       <View style={[{ flexDirection: "row", flexWrap: "wrap", alignItems: "center", gap: 6 }, faded]}>
         {account.isDefault ? <Badge theme={theme} label="Default" tone="accent" /> : null}
-        {account.priority ? <Badge theme={theme} label={`Order ${account.priority}`} /> : null}
+        {account.priority ? <Badge theme={theme} label={`Priority ${account.priority}`} /> : null}
+        {account.weight ? <Badge theme={theme} label={`Weight ${account.weight}×`} /> : null}
         {disabled ? <Badge theme={theme} label="Disabled" /> : null}
         {plan ? <Badge theme={theme} label={plan} /> : null}
         {azure ? (
@@ -816,6 +812,16 @@ function AccountCard({
         ) : (
           <Text style={text.small}>{account.usage?.error ?? usageSummary(account) ?? "Checking usage…"}</Text>
         )}
+        {expanded && !api && account.family !== "pi" ? (
+          <SettingsCard>
+            <SettingsSelect label="Priority" hint="1 goes first. Unranked accounts go last."
+              value={String(account.priority ?? "none")} options={priorities} disabled={busy !== null}
+              onValueChange={(value) => changePriority({ priority: value === "none" ? null : Number(value) })} />
+            <SettingsSelect label="Weight" hint="In weighted rotation, 2× gets twice as many new agents as 1× at the same priority."
+              value={String(account.weight ?? 1)} options={weights} disabled={busy !== null}
+              onValueChange={(value) => changePriority({ weight: Number(value) })} />
+          </SettingsCard>
+        ) : null}
         {expanded && directApi ? (
           <Button theme={theme} size="small" label="Check provider credits" icon="ExternalLink"
             onPress={() => void openExternalUrl(account.family === "codex"

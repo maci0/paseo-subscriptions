@@ -56,6 +56,7 @@ export const StoredAccountSchema = z.object({
    * with room and a lower number goes first, whatever the others have left. Unnumbered accounts come after.
    */
   priority: z.number().int().min(1).max(9).optional(),
+  weight: z.number().int().min(1).max(9).optional(),
   /** Last UTC calendar day on which Paseo Subscriptions may enable Fast on this ChatGPT login. */
   codexFastUntil: z.iso.date().optional(),
   createdAt: z.string(),

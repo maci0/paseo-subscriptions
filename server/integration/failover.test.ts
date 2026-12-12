@@ -5566,6 +5566,26 @@ describe("pending placements", () => {
     expect(pendingOn(service, MAIN) + pendingOn(service, HELLO)).toBe(1);
   });
 
+  it("splits concurrent creates by weight within the first eligible priority", async () => {
+    const { service, store, paseo } = await setUp({
+      accounts: [account(MAIN, "work", "main"), account(HELLO, "personal", "managed")] as never,
+      defaults: { claude: MAIN, codex: null, pi: null },
+    }, () => { throw new Error("unused"); });
+    service.setPreferences(preferences.schema.parse({ balanceNewAgents: true, routingStrategy: "weighted" }));
+    await service.setPriority(HELLO, 1);
+    await service.setPriority(HELLO, undefined, 2);
+    const create = (agentId: string) => service.onSessionOpen({
+      agentId, provider: "claude", reason: "create", purpose: "interactive", workspaceId: "ws-1", env: {},
+    } as never, { paseo } as never);
+    await create("priority");
+    expect((await store.read()).sessions.priority?.accountId).toBe(HELLO);
+    await service.setPriority(MAIN, 1);
+    const ids = ["one", "two", "three"];
+    await Promise.all(ids.map(create));
+    const { sessions } = await store.read();
+    expect(ids.map(id => sessions[id]?.accountId).sort()).toEqual([MAIN, HELLO, HELLO].sort());
+  });
+
   it("spreads concurrent new agents by pending placements", async () => {
     const { service, store, paseo } = await setUp(
       {

@@ -1,3 +1,4 @@
+import type { Preferences } from "../../shared/preferences";
 import { capsAccount, windowScope } from "../../shared/format";
 import { isAzureAccount, isBedrockAccount, onAnthropicApi, OPENAI_API_IDENTITY, PACE_GATE_PERCENT, WEEK_NEARLY_USED_PERCENT, type Family, type PaceView, type Usage, type UsageWindow } from "../../shared/model";
 import { FIVE_HOUR_MINUTES, WEEK_MINUTES } from "../providers/codex";
@@ -209,8 +210,23 @@ export function fiveHourGated(usage: Usage | null | undefined, now: number): boo
   return short.usedPercent >= FIVE_HOUR_GATE_PERCENT;
 }
 
-/** Agents Paseo Subscriptions placed on an account that its latest usage reading may not show yet. */
-export interface Pacing {
+interface Routing {
+  routingStrategy?: Preferences["routingStrategy"];
+  weightTurn?: number;
+}
+
+function resetRank(usage: Usage | null | undefined, now: number): [number, number] {
+  if (usage && !usage.error) {
+    const week = Date.parse(weeklyWindow(usage)?.resetsAt ?? "");
+    if (week > now) return [0, week];
+    const short = Date.parse(fiveHourWindow(usage)?.resetsAt ?? "");
+    if (short > now) return [1, short];
+  }
+  return [2, 0];
+}
+
+/** Recent placements may not appear in the latest usage reading. */
+export interface Pacing extends Routing {
   pendingOf(accountId: string): number;
 }
 
@@ -364,6 +380,8 @@ export function mostAvailable(
   }
   if (candidates.length < 2) return candidates[0];
 
+  const weightTurn = pacing?.routingStrategy === "weighted" && candidates[0]!.auth !== "api" ? pacing.weightTurn : undefined;
+  const rotation: StoredAccount[] | undefined = weightTurn === undefined ? undefined : [];
   const preferred = defaultAccount(state, family)?.id;
   const pendingByIndex = weeklyRoom && pacing ? candidates.map((account) => pacing.pendingOf(account.id)) : undefined;
   const rooms = weeklyRoom ? candidates.map((account, i) => weeklyRoomScore(usageOf(account.id), pendingByIndex?.[i] ?? 0, now)) : undefined;
@@ -380,32 +398,45 @@ export function mostAvailable(
       }
     }
     const score = groupScore ?? headroomScore(usage, now);
+    const tier = [score >= 100 ? 1 : 0, account.priority ?? UNRANKED];
+    if (rotation) return tier;
     const pending = pendingByIndex?.[i] ?? pacing?.pendingOf(account.id) ?? 0;
     const pace = pacing && groupScore === undefined ? paceScore(usage, pending, now) : undefined;
-    return [
-      score >= 100 ? 1 : 0,
-      account.priority ?? UNRANKED,
+    if (pacing?.routingStrategy === "soonest") tier.push(...resetRank(usage, now));
+    tier.push(
       (pace ? pace.gated || pace.weekHeld : fiveHourGated(usage, now)) ? 1 : 0,
       byRoom ? -(rooms?.[i] ?? 0) : 0,
       groupScore === undefined ? pace?.score ?? score : score + pending * PENDING_FIVE_HOUR_PERCENT,
       account.id === preferred ? 0 : 1,
       account.kind === "main" ? 0 : 1,
       Date.parse(account.createdAt) || 0,
-    ];
+    );
+    return tier;
   };
   let best = candidates[0]!;
   let bestRank = rank(best, 0);
+  rotation?.push(best);
   for (let i = 1; i < candidates.length; i++) {
     const candidate = candidates[i]!;
     const candidateRank = rank(candidate, i);
+    let delta = 0;
     for (let j = 0; j < candidateRank.length; j++) {
-      const delta = candidateRank[j]! - bestRank[j]!;
+      delta = candidateRank[j]! - bestRank[j]!;
       if (delta === 0) continue;
       if (delta < 0) {
         best = candidate;
         bestRank = candidateRank;
+        if (rotation) rotation.length = 0;
       }
       break;
+    }
+    if (delta <= 0) rotation?.push(candidate);
+  }
+  if (rotation && weightTurn !== undefined) {
+    let turn = weightTurn % rotation.reduce((sum, a) => sum + (a.weight ?? 1), 0);
+    for (const account of rotation) {
+      turn -= account.weight ?? 1;
+      if (turn < 0) return account;
     }
   }
   return best;
@@ -448,7 +479,7 @@ export function withBankedReset(
 }
 
 /** Prefer a weekly reset within a day only when every usable account has fresh, complete usage. */
-function soonestWeeklyReset(state: StoredState, usageOf: RouteInput["usageOf"], now: number): StoredAccount | undefined {
+function soonestWeeklyReset(state: StoredState, usageOf: RouteInput["usageOf"], now: number, model?: string | null): StoredAccount | undefined {
   const valid = (window: UsageWindow | undefined, reset: number) =>
     !!window && Number.isFinite(window.usedPercent) && window.usedPercent >= 0 && window.usedPercent <= 100 && reset > now;
   let soonest: StoredAccount | undefined;
@@ -456,7 +487,8 @@ function soonestWeeklyReset(state: StoredState, usageOf: RouteInput["usageOf"], 
   for (const account of state.accounts) {
     if (account.family !== "codex" || account.auth === "api") continue;
     const usage = usageOf(account.id);
-    if (!isUsable(account, now, null, usage)) continue;
+    if (!isUsable(account, now, model, usage)) continue;
+    if (account.priority) return undefined;
     if (!usage || usage.error || usage.cached) return undefined;
     const age = now - Date.parse(usage.fetchedAt);
     if (!Number.isFinite(age) || age < 0 || age > FRESH_READING_MS) return undefined;
@@ -473,7 +505,7 @@ function soonestWeeklyReset(state: StoredState, usageOf: RouteInput["usageOf"], 
   return soonest;
 }
 
-export interface RouteInput {
+export interface RouteInput extends Routing {
   agentId: string;
   family: Family;
   reason: "create" | "resume" | "refresh" | "import";
@@ -551,7 +583,7 @@ export interface RouteDecision {
 export function chooseAccount(state: StoredState, input: RouteInput, fallbacks?: Map<string, StoredAccount | null>): RouteDecision | null {
   const fresh = input.reason === "create";
   const pacing: Pacing | undefined = input.balanceNewAgents
-    ? { pendingOf: (id) => input.pendingOf?.(id) ?? 0 }
+    ? { routingStrategy: input.routingStrategy, pendingOf: (id) => input.pendingOf?.(id) ?? 0 }
     : undefined;
 
   // Whether an account is a paid stand-in, by the preference, not this one choice's `paidFallback`.
@@ -598,11 +630,13 @@ export function chooseAccount(state: StoredState, input: RouteInput, fallbacks?:
     }
   }
   if (!account && fresh && input.balanceNewAgents && accountsOf(state, input.family).length > 1) {
-    const nearReset = input.family === "codex" ? soonestWeeklyReset(state, input.usageOf, input.now) : undefined;
+    const usageBased = !input.routingStrategy || input.routingStrategy === "usage";
+    if (pacing && input.routingStrategy === "weighted") pacing.weightTurn = input.weightTurn ?? 0;
+    const nearReset = usageBased && input.family === "codex" ? soonestWeeklyReset(state, input.usageOf, input.now, input.model) : undefined;
     const headroom = nearReset ? undefined : mostAvailable(state, input.family, input.usageOf, input.now, undefined, input.paidFallback, pacing, input.model, false, input.excludeBedrock);
     // A new Claude agent goes where the most of a week would otherwise reset unused (see
     // `weeklyRoomScore`). It says so only when that changed the pick.
-    const weeklyRoom = input.family === "claude"
+    const weeklyRoom = usageBased && input.family === "claude"
       ? mostAvailable(state, input.family, input.usageOf, input.now, undefined, input.paidFallback, pacing, input.model, true, input.excludeBedrock)
       : undefined;
     account = nearReset ?? weeklyRoom ?? headroom;

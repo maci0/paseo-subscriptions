@@ -217,6 +217,7 @@ const DEFAULT_PREFERENCES: Preferences = {
   continuePrompt: DEFAULT_CONTINUE_PROMPT,
   moveAgentsOnDefaultChange: true,
   balanceNewAgents: false,
+  routingStrategy: "usage",
   shareMcpSignIns: false,
   showComposerPill: true,
   keepComposerPill: true,
@@ -365,6 +366,7 @@ interface Reload {
   opened?: { replaced: LiveSession | undefined; wrote: LiveSession };
 }
 interface Placement {
+  rotation?: Family;
   accountId: string;
   at: number;
 }
@@ -1224,7 +1226,8 @@ export class Service {
         requested: requestedAccount(request),
         model: config.model,
         usageOf: (id) => this.usage.get(id),
-        pendingOf: (id) => this.pendingOn(id, now),
+        ...this.pacing(now),
+        weightTurn: this.turns.codex,
       };
       const route = chooseAccount(state, input);
       if (this.prefs.balanceNewAgents && route?.bind?.source !== "user" && accountsOf(state, "codex").some(
@@ -1486,14 +1489,18 @@ export class Service {
   /** Agents placed on an account in the last `PENDING_MS`, which its latest usage reading may not show yet. */
   private readonly placements = new Map<string, number[]>();
 
-  private notePlacement(accountId: string, now: number): Placement {
+  private readonly turns: Partial<Record<Family, number>> = {};
+
+  private notePlacement(accountId: string, now: number, rotation?: Family): Placement {
+    if (rotation) this.turns[rotation] = (this.turns[rotation] ?? 0) + 1;
     const times = this.placements.get(accountId);
     if (times) times.push(now);
     else this.placements.set(accountId, [now]);
-    return { accountId, at: now };
+    return { accountId, at: now, rotation };
   }
 
-  private undoPlacement({ accountId, at }: Placement): void {
+  private undoPlacement({ accountId, at, rotation }: Placement): void {
+    if (rotation) this.turns[rotation]!--;
     const times = this.placements.get(accountId);
     if (!times) return;
     const index = times.indexOf(at);
@@ -1509,7 +1516,7 @@ export class Service {
   }
 
   private pacing(now: number): Pacing | undefined {
-    return this.prefs.balanceNewAgents ? { pendingOf: (id) => this.pendingOn(id, now) } : undefined;
+    return this.prefs.balanceNewAgents ? { routingStrategy: this.prefs.routingStrategy, pendingOf: (id) => this.pendingOn(id, now) } : undefined;
   }
 
   private readonly usageHistory = new Map<string, (number | "?")[]>();
@@ -1589,7 +1596,8 @@ export class Service {
       current: request.reason === "create" ? undefined : this.standingIn(state, request.agentId, family, request.reason === "refresh"),
       requested: request.reason === "create" ? requestedAccount(request) : undefined,
       allowNextPick: takesNextPick(request),
-      pendingOf: (id) => this.pendingOn(id, now),
+      ...this.pacing(now),
+      weightTurn: this.turns[family],
       model: this.agentModels.get(request.agentId) ?? null,
     };
     let first = chooseAccount(state, input);
@@ -1610,8 +1618,9 @@ export class Service {
     if (first.bind?.source === "balance") this.logPlacement(state, family, request.agentId, first.account, now, first.bind.selectionReason ? `new agent, ${first.bind.selectionReason}` : "new agent");
     // Recorded before any await, so concurrent creates see each other's placements, and moved below
     // if the session opens elsewhere. Only the user's own agents count, not Paseo's helpers.
-    const placement =
-      takesNextPick(request) && (request.reason === "create" || first.skipped) ? this.notePlacement(first.account.id, now) : undefined;
+    const weighted = first.bind?.source === "balance" && this.prefs.routingStrategy === "weighted" && first.account.auth !== "api";
+    const placement = takesNextPick(request) && (request.reason === "create" || first.skipped)
+      ? this.notePlacement(first.account.id, now, weighted ? family : undefined) : undefined;
     if (opening) opening.placement = placement;
     let decision = first;
     const assertRegistered = (latest: StoredState) => {
@@ -1668,7 +1677,7 @@ export class Service {
     if (account.id !== first.account.id) {
       if (placement) {
         this.undoPlacement(placement);
-        if (opening) opening.placement = this.notePlacement(account.id, now);
+        if (opening) opening.placement = this.notePlacement(account.id, now, placement.rotation);
       }
       await prepare(account);
     }
@@ -2871,7 +2880,7 @@ export class Service {
         let move: { account: StoredAccount; pin: boolean } | undefined;
         if (reason === "pacing") {
           // Turning either preference off stops a pass that's already running.
-          if (!this.prefs.balanceNewAgents || !this.prefs.autoSwitch || !this.paced(findAccount(latest, accountId), now)) return;
+          if (!this.prefs.balanceNewAgents || this.prefs.routingStrategy !== "usage" || !this.prefs.autoSwitch || !this.paced(findAccount(latest, accountId), now)) return;
           const next = mostAvailable(latest, family, (id) => this.usage.get(id), now, new Set([accountId]), false, this.pacing(now), this.agentModels.get(agentId));
           // Only to an account with room in both windows that stays under the gate with this agent.
           if (!next || headroomScore(this.usage.get(next.id), now) >= 100) continue;
@@ -3981,7 +3990,8 @@ export class Service {
       portable: this.adapters[family].portable || (family === "antigravity" && this.prefs.autoSwitch && this.atQuotaCeiling(state, current, now)),
       usageOf: (id) => this.usage.get(id),
       current,
-      pendingOf: (id) => this.pendingOn(id, now),
+      ...this.pacing(now),
+      weightTurn: this.turns[family],
       model: this.agentModels.get(agentId) ?? null,
     }, fallbacks);
   }
@@ -4005,7 +4015,8 @@ export class Service {
         autoRedeem: this.prefs.autoRedeem,
         portable: this.adapters[family].portable,
         usageOf: (id) => this.usage.get(id),
-        pendingOf: (id) => this.pendingOn(id, now),
+        ...this.pacing(now),
+        weightTurn: this.turns[family],
       });
       if (decision?.bind?.source === "balance") next[family] = decision.account.id;
     }
@@ -4067,7 +4078,7 @@ export class Service {
    */
   private relieveIfPaced(accountId: string): void {
     const paseo = this.paseo;
-    if (!paseo || !this.prefs.balanceNewAgents || !this.prefs.autoSwitch || this.relieving.has(accountId)) return;
+    if (!paseo || !this.prefs.balanceNewAgents || this.prefs.routingStrategy !== "usage" || !this.prefs.autoSwitch || this.relieving.has(accountId)) return;
     this.relieving.add(accountId);
     void (async () => {
       const state = await this.store.read();
@@ -4804,7 +4815,7 @@ export class Service {
     };
     // Pacing only chooses between two or more accounts that can take agents by themselves.
     const pacedFamilies = new Map<Family, number>();
-    if (this.prefs.balanceNewAgents) {
+    if (this.prefs.balanceNewAgents && this.prefs.routingStrategy === "usage") {
       for (const account of state.accounts) {
         if (canStandIn(account, now, null, this.usage.get(account.id))) {
           pacedFamilies.set(account.family, (pacedFamilies.get(account.family) ?? 0) + 1);
@@ -4831,6 +4842,7 @@ export class Service {
         ...planView(apiMonths, account.id, now),
         quotaCeilings: account.quotaCeilings,
         ...(account.priority ? { priority: account.priority } : {}),
+        ...(account.weight ? { weight: account.weight } : {}),
         codexFastUntil: account.codexFastUntil,
         ceilingHit: !!ceiling,
         usage: this.usage.get(account.id) ?? null,
@@ -5393,12 +5405,14 @@ export class Service {
     await this.apiUsage.setPlan(accountId, plan);
   }
 
-  async setPriority(accountId: string, priority: number | null): Promise<void> {
+  async setPriority(accountId: string, priority?: number | null, weight?: number): Promise<void> {
     await this.store.update((draft) => {
       const account = findAccount(draft, accountId);
       if (!account) throw new Error("That account no longer exists.");
       if (priority === null) delete account.priority;
-      else account.priority = priority;
+      else if (priority !== undefined) account.priority = priority;
+      if (weight === 1) delete account.weight;
+      else if (weight !== undefined) account.weight = weight;
     });
   }
 

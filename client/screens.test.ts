@@ -60,6 +60,7 @@ vi.mock("@getpaseo/plugin/client/ui", () => ({
   SettingsInput: "SettingsInput",
   SettingsSection: "SettingsSection",
   SettingsSwitch: "SettingsSwitch",
+  SettingsSelect: "SettingsSelect",
   copyText: () => undefined,
   Icon: "Icon",
   ProviderIcon: "ProviderIcon",
@@ -371,23 +372,13 @@ describe("the accounts screen", () => {
     expect([...elements(draw())].some((element) => element.props.account)).toBe(false);
   });
 
-  it("counts routing ranks once per account regardless of how many cards use it", () => {
-    let reads = 0;
-    const accounts = Array.from({ length: 32 }, (_, index) => {
-      const entry = account(String(index));
-      return Object.defineProperty(entry, "auth", {
-        get() {
-          reads++;
-          return index % 2 ? "api" : "subscription";
-        },
-      });
-    });
-    const section = find(setUp({ accounts }).surface(), (element) => typeof element.type === "function" && element.type.name === "FamilySection");
-    const render = mount(section.type as (props: unknown) => ReactNode, section.props);
-    const cards = [...elements(render())].filter((element) => typeof element.type === "function" && element.type.name === "AccountCard");
-    expect(cards).toHaveLength(32);
-    expect(cards.every((card) => card.props.ranks === 16)).toBe(true);
-    expect(reads).toBe(32);
+  it("edits weight without changing priority", async () => {
+    const { card, store } = setUp();
+    const render = card("home");
+    (cardButton(render, "Priority and weight")!.props.onPress as () => void)();
+    const weight = find(render(), named("SettingsSelect", "Weight"));
+    await (weight.props.onValueChange as (value: string) => Promise<void>)("3");
+    expect(store.rpc).toHaveBeenCalledWith(expect.anything(), { accountId: expect.any(String), weight: 3 });
   });
 
   it("says above Pi's accounts what a proxy on them reaches, and only there", () => {

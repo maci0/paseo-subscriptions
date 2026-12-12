@@ -220,6 +220,28 @@ describe("chooseAccount", () => {
     expect(mostAvailable(refused, "pi", () => null, NOW)).toBeUndefined();
   });
 
+  it("prefers future weekly resets, then short resets, within priority", () => {
+    const a = account({ id: "a", family: "codex" });
+    const b = account({ id: "b", family: "codex" });
+    const state = stateWith([a, b]);
+    const reading = (short: number, week: number) => ({
+      ...usage(30), windows: codexWindows([30, new Date(NOW + short).toISOString()], [40, new Date(NOW + week).toISOString()]),
+    });
+    const choose = (week: number, routingStrategy: "soonest" | "usage" = "soonest") => chooseAccount(state, {
+      ...base, family: "codex", portable: false, balanceNewAgents: true, reason: "create", routingStrategy,
+      usageOf: id => id === a.id ? reading(60_000, week) : reading(120_000, 300_000),
+    })?.account.id;
+    expect(choose(400_000)).toBe(b.id);
+    expect(choose(-1000)).toBe(b.id);
+    a.priority = 1;
+    expect(choose(400_000)).toBe(a.id);
+    expect(choose(400_000, "usage")).toBe(a.id);
+    delete a.priority;
+    const shortOnly = (id: string) => reading(id === a.id ? 120_000 : 60_000, -1000);
+    expect(chooseAccount(state, { ...base, reason: "create", family: "codex", balanceNewAgents: true,
+      routingStrategy: "soonest", usageOf: shortOnly })?.account.id).toBe(b.id);
+  });
+
   it("prefers a near weekly reset for new Codex agents with sufficient headroom", () => {
     const soon = account({ id: "codex-soon", family: "codex" });
     const later = account({ id: "codex-later", family: "codex" });

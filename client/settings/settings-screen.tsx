@@ -4,6 +4,7 @@ import {
   SettingsCard,
   SettingsInput,
   SettingsSection,
+  SettingsSelect,
   SettingsSwitch,
 } from "@getpaseo/plugin/client/ui";
 import { useState } from "react";
@@ -179,12 +180,18 @@ export function PreferencesScreen({ theme, host, onOpenAccounts }: Pick<PluginSu
                 onPress={onOpenAccounts}
               />
             ) : null}
-            <SettingsSwitch
-              label="Spread new agents across accounts"
-              hint="Use available quota instead of the default. With fresh readings for all candidates, ChatGPT favors a weekly reset within 24 hours if both windows have at least 20% left. Otherwise pacing decides."
-              value={settings.values.balanceNewAgents}
+            <SettingsSelect<Preferences["routingStrategy"] | "default">
+              label="Account selection"
+              hint="Priority comes first. Soonest uses weekly resets, then short windows if no weekly reset is known. Set priority and weight on each account."
+              options={[
+                { value: "default", label: "Default account" },
+                { value: "usage", label: "Available quota" },
+                { value: "soonest", label: "Soonest reset" },
+                { value: "weighted", label: "Weighted rotation" },
+              ]}
+              value={settings.values.balanceNewAgents ? settings.values.routingStrategy : "default"}
               disabled={settings.saving}
-              onValueChange={(balanceNewAgents) => save({ balanceNewAgents })}
+              onValueChange={(value) => save({ balanceNewAgents: value !== "default", routingStrategy: value === "default" ? "usage" : value })}
             />
             <SettingsSwitch
               label="Move open agents when the default changes"
