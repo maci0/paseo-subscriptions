@@ -261,7 +261,7 @@ describe("the sign-in link", () => {
   it("shows a Claude link to copy into a private window first, and still offers to open it", () => {
     const { tree, buttons, button } = draw("claude", { codeUrl: "https://claude.example/oauth?code=true", url: "http://localhost:5555/cb" });
     expect(textOf(tree)).toContain("https://claude.example/oauth?code=true");
-    expect(textOf(tree)).toContain("Open it in a private window so your browser stays signed in as you.");
+    expect(textOf(tree)).toContain("Open the link in a private window to keep your current browser sign-in.");
     expect(buttons.map((element) => element.props.label)).toEqual(["Copy link", "Open in browser", "Continue"]);
     expect(button("Copy link")!.props.tone).toBe("primary");
     expect(button("Open in browser")!.props.tone).toBeUndefined();

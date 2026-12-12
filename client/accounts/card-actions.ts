@@ -1,7 +1,7 @@
 import { FAMILY_LABEL, type AccountView } from "../../shared/model";
 import { egressText, isDisabled } from "../../shared/format";
 
-export type CardActionKey = "clear" | "next" | "default" | "priority" | "toggle" | "fast" | "usage" | "api" | "azure" | "bedrock" | "proxy" | "sessions" | "rename" | "remove";
+export type CardActionKey = "clear" | "next" | "default" | "priority" | "toggle" | "fast" | "usage" | "api" | "azure" | "bedrock" | "proxy" | "sessions" | "login" | "rename" | "remove";
 
 /** Which buttons an account's card shows, in order. The card gives each its icon, label and handler. */
 export function cardActions(
@@ -31,6 +31,7 @@ export function cardActions(
   if (account.proxyEditable) keys.push("proxy");
   // Only an added Claude account's can be shared, and an older server doesn't say.
   if (typeof account.sessionsShared === "boolean") keys.push("sessions");
+  if (!signedOut && account.family !== "pi" && account.auth === "subscription") keys.push("login");
   keys.push("rename");
   if (account.kind !== "main") keys.push("remove");
   return keys;

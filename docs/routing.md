@@ -21,6 +21,14 @@ Choose **Account settings → Setup → New agents → Account selection**. Expl
 
 With **Available quota** and **Switch at the limit** on, each usage reading can move up to 3 Claude agents idle for at least an hour and at most a day off an account projected to reach 80% of its 5-hour window. Destinations need room in both windows, must stay below 80% of their 5-hour window with the agents added and must have used under 90% of the week. Longer-idle agents stay because their next turn costs more without the conversation cached on the destination. Manually assigned agents and ChatGPT agents stay too. ChatGPT threads cannot change accounts.
 
+## Backup model
+
+Under **Account settings → Setup → New agents → Backup model**, choose Claude, ChatGPT or Antigravity. Select the requested model and its replacement, then **Save**. One pair applies per host. Choose **Off** to remove it.
+
+With auto-switching on, a new agent can use the replacement if the requested model has no route and a subscription can run the replacement. The host must list the replacement and support the requested thinking option. Explicit account picks, handoffs, existing sessions and default model requests keep their model. Preview checks the model you enter before substitution.
+
+The catalog cannot guarantee plan access. Models can differ in quality and quota use.
+
 ## Model exclusions
 
 Expand a subscription or API account and use **Skip models**. Save up to 32 comma-separated IDs or single words. Matching ignores case. `opus` matches `claude-opus-4`, while `gpt-5.4` matches only that exact ID. Clear the field and save to remove all exclusions.

@@ -5613,6 +5613,35 @@ describe("pending placements", () => {
     expect(pendingOn(service, MAIN) + pendingOn(service, HELLO)).toBe(1);
   });
 
+  it("uses a compatible backup for new agents only when the requested model has no route", async () => {
+    const { service, paseo, store } = await setUp({
+      accounts: [account(MAIN, "work", "main"), account(HELLO, "personal", "managed")] as never,
+      defaults: { claude: MAIN, codex: null, pi: null },
+    }, () => { throw new Error("unused"); });
+    const listModels = vi.fn(async () => ({ models: [{ id: "sonnet", thinkingOptions: [{ id: "low" }] }] }));
+    Object.assign(paseo, { providers: { listModels } });
+    const create = async (thinkingOptionId = "low", metadata = {}) => {
+      const request = { config: { provider: "claude", cwd: root, model: "opus", thinkingOptionId }, metadata };
+      return await service.onAgentCreate(request as never, { paseo } as never) ?? request;
+    };
+    await service.setPriority(MAIN, undefined, undefined, ["opus", "sonnet"]);
+    await service.setPriority(HELLO, undefined, undefined, ["opus"]);
+    expect((await create()).config.model).toBe("opus");
+    service.setPreferences(preferences.schema.parse({ modelFallback: { provider: "claude", from: "opus", to: "sonnet" } }));
+    expect((await create("low", { "subscriptions.account": MAIN })).config.model).toBe("opus");
+    expect(listModels).not.toHaveBeenCalled();
+    expect((await create("high")).config.model).toBe("opus");
+    const changed = await create();
+    expect(changed.config.model).toBe("sonnet");
+    await service.onSessionOpen({ provider: "claude", agentId: "new", reason: "create", purpose: "interactive", metadata: changed.metadata, env: {} } as never, { paseo } as never);
+    expect((await store.read()).sessions.new?.accountId).toBe(HELLO);
+    await service.setNextAgent(HELLO, true);
+    expect((await create()).config.model).toBe("opus");
+    await service.setNextAgent(HELLO, false);
+    await service.setPriority(MAIN, undefined, undefined, []);
+    expect((await create()).config.model).toBe("opus");
+  });
+
   it("previews an outage without consuming a one-time pick", async () => {
     const { service, store } = await setUp({
       accounts: [account(MAIN, "work", "main"), account(HELLO, "personal", "managed")] as never,

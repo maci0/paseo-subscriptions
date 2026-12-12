@@ -209,6 +209,7 @@ const HOME_STAYS_MS = 30 * 60_000;
 
 const DEFAULT_PREFERENCES: Preferences = {
   autoSwitch: true,
+  modelFallback: null,
   failoverRetries: MAX_FAILOVER_RETRIES,
   autoContinue: true,
   continuePrompt: DEFAULT_CONTINUE_PROMPT,
@@ -538,11 +539,8 @@ function takesAgentMetadata(paseo: PaseoApi): boolean {
   }
 }
 
-/**
- * Agent metadata (Paseo 0.16 and later) carrying the permission mode a new Claude agent was created
- * in, from `agent.create` to its first session: Paseo can't say the mode of an agent it hasn't made
- * yet, and Bedrock can't run Claude's Auto mode (see `excludesBedrock`). Read at session open.
- */
+/** Paseo 0.16+ passes the requested model and Claude mode to first open before the agent is queryable. Bedrock cannot run Auto mode. */
+const CREATED_MODEL_METADATA_KEY = "subscriptions.created-model";
 const CREATED_MODE_METADATA_KEY = "subscriptions.created-mode";
 
 type AgentCreateRequest = PluginBeforeRequests["agent.create"];
@@ -1370,12 +1368,46 @@ export class Service {
     });
   }
 
-  /**
-   * Before Paseo creates an agent: a new Claude agent's mode goes into its metadata, so routing knows
-   * it when the first session opens (see `CREATED_MODE_METADATA_KEY`). Only while paid fallback could
-   * put it on Bedrock, and only on a Paseo that keeps metadata (0.16 and later, where the request
-   * always carries it); otherwise the request stays unchanged.
-   */
+  private async modelOnCreate(request: AgentCreateRequest, paseo: PaseoApi): Promise<AgentCreateRequest> {
+    const { config, metadata } = request;
+    const { model, provider, thinkingOptionId } = config;
+    if (!metadata || !model || model === "default") return request;
+    const rule = this.prefs.modelFallback;
+    const state = await this.store.read();
+    const applies = rule && rule.provider === provider && rule.from === model && rule.to !== model &&
+      rule.to !== "default" && this.prefs.autoSwitch && !requestedAccount(request);
+    if (!applies && !state.accounts.some(a => a.excludedModels?.length || Object.keys(a.modelLimits).length)) return request;
+    // The new agent may not be queryable when its first session opens.
+    const withModel = (id: string) => ({
+      ...request, config: id === model ? config : { ...config, model: id },
+      metadata: { ...metadata, [CREATED_MODEL_METADATA_KEY]: id },
+    });
+    if (!applies) return withModel(model);
+    const family = rule.provider;
+    const eligible = (snapshot: StoredState) => {
+      const now = Date.now();
+      const pick = snapshot.nextAgent?.[family];
+      if (pick && Date.parse(pick.until) > now) return false;
+      if (this.predict(snapshot, family, now, model)) return false;
+      if (this.prefs.paidApiFallback && snapshot.accounts.some(a => a.family === family && isPaidStandIn(a, true) &&
+          isUsable(a, now, model, this.usage.get(a.id)))) return false;
+      const target = this.predict(snapshot, family, now, rule.to)?.account;
+      return target && canStandIn(target, now, rule.to, this.usage.get(target.id));
+    };
+    if (!eligible(state) || this.availability.get(family)?.ok === false ||
+        (await this.families.resolve(paseo))[provider] !== family) return withModel(model);
+    const catalog = paseo.providers.listModels(provider, { cwd: config.cwd }).catch(() => null);
+    if (!await settles(catalog, 1500)) return withModel(model);
+    const result = await catalog;
+    if (!result) return withModel(model);
+    const { models, error } = result;
+    const target = models?.find(entry => entry.id === rule.to && entry.isSelectable !== false);
+    if (error || !target || (thinkingOptionId && thinkingOptionId !== "default" &&
+        !target.thinkingOptions?.some(option => option.id === thinkingOptionId))) return withModel(model);
+    if (this.prefs.modelFallback !== rule || !this.prefs.autoSwitch || !eligible(await this.store.read())) return withModel(model);
+    return withModel(rule.to);
+  }
+
   async onAgentCreate(original: AgentCreateRequest, context: PluginHookContext): Promise<AgentCreateRequest | undefined> {
     this.attach(context.paseo);
     // A hand-off's account is only for this hook: it isn't kept on the agent.
@@ -1386,6 +1418,13 @@ export class Service {
     if (sent && HANDOFF_ACCOUNT_METADATA_KEY in sent) {
       const { [HANDOFF_ACCOUNT_METADATA_KEY]: _removed, ...rest } = sent;
       request = { ...original, metadata: rest } as AgentCreateRequest;
+    }
+    if (!handoffAccount) {
+      try {
+        request = await this.modelOnCreate(request, context.paseo);
+      } catch (error) {
+        log("could not check the new agent’s model", error);
+      }
     }
     const unchanged = request === original ? undefined : request;
 
@@ -1579,8 +1618,9 @@ export class Service {
     if (reload) reload.opens += 1;
     const ownReload = reload?.opens === 1;
     const state = await this.store.read();
-    // Paseo's session_open says nothing of the model, so ask once; `routeFor` reads the same value.
-    await settles(this.modelOf(context.paseo, request.agentId), 3_000);
+    const createdModel = request.reason === "create" ? request.metadata?.[CREATED_MODEL_METADATA_KEY] : undefined;
+    if (typeof createdModel === "string" && createdModel) this.agentModels.set(request.agentId, createdModel);
+    else await settles(this.modelOf(context.paseo, request.agentId), 3_000);
     const input: RouteInput = {
       agentId: request.agentId,
       family,
@@ -7054,10 +7094,12 @@ export class Service {
           draft.accounts.push(account);
           if (session.home) delete draft.cleanup[session.home];
         }
-        // Cleared first, so a limit the account brings from another slot (see applyIdentity) stands.
-        account.limitedUntil = null;
-        account.limitKind = null;
-        account.modelLimits = {};
+        // Renewing an active login does not reset its quota.
+        if (!account.signedIn) {
+          account.limitedUntil = null;
+          account.limitKind = null;
+          account.modelLimits = {};
+        }
         handedOver = applyIdentity(account, identity, draft);
         enforceSubscriptionLoginPair(draft, account, this.adapters[account.family].portable);
       });
@@ -7077,6 +7119,7 @@ export class Service {
     }
     if (accountId) this.identityCheckedAt.set(accountId, Date.now());
     if (accountId && handedOver) this.forgetReading(accountId);
+    else if (accountId && !this.usageRetryAt.get(accountId)?.provider) this.usageRetryAt.delete(accountId);
     session.accountId = accountId;
     // A new account's script is there by the time the app says it's added; its home then moves out
     // of `homes/` to where accounts are kept.

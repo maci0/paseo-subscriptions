@@ -96,7 +96,8 @@ export function AddAccountModal({
   }, [proxyDone, mode, begin, method]);
 
   const login = state?.logins.find((entry) => entry.id === loginId) ?? null;
-  const account = login?.accountId ? state?.accounts.find((entry) => entry.id === login.accountId) : undefined;
+  const targetId = accountId ?? login?.accountId;
+  const account = targetId ? state?.accounts.find(entry => entry.id === targetId) : undefined;
   const finished = login ? login.step === "done" || login.step === "failed" || login.step === "canceled" : false;
   const signingIn = mode === "subscription" && proxyDone && !startError && !finished;
   useEffect(() => signingIn ? store.watchClosely() : undefined, [store, signingIn]);
@@ -235,7 +236,7 @@ export function AddAccountModal({
       <>
         <Text style={text.danger}>{startError}</Text>
         <Row>
-          <Button theme={theme} label="Close" tooltip="Close without adding an account" tooltipAlign="end" onPress={close} />
+          <Button theme={theme} label="Close" tooltip="Close sign-in" tooltipAlign="end" onPress={close} />
           {askProxy ? (
             <Button theme={theme} label="Change proxy" tooltip="Go back and change the proxy for this account" tooltipAlign="end" onPress={changeProxy} />
           ) : null}
@@ -272,10 +273,10 @@ export function AddAccountModal({
     body = (
       <>
         <Text style={text.heading}>You're signed in</Text>
-        <Text style={text.body}>
+        {accountId ? <Text style={text.body}>{who}</Text> : <Text style={text.body}>
           {who} is ready. New {FAMILY_LABEL[family]} agents{multiHost ? ` on ${host.label}` : ""} can use it, and you can
           move an agent to it from the account button in the message box.
-        </Text>
+        </Text>}
         <Row>
           <Button theme={theme} tone="primary" label="Done" tooltip="Close this window" tooltipAlign="end" onPress={onClose} />
         </Row>
@@ -288,7 +289,7 @@ export function AddAccountModal({
           {login.message ?? (login.step === "canceled" ? "Sign-in was canceled." : "Sign-in failed.")}
         </Text>
         <Row>
-          <Button theme={theme} label="Close" tooltip="Close without adding an account" tooltipAlign="end" onPress={close} />
+          <Button theme={theme} label="Close" tooltip="Close sign-in" tooltipAlign="end" onPress={close} />
           <Button
             theme={theme}
             tone="primary"
@@ -306,6 +307,9 @@ export function AddAccountModal({
   return (
     <Modal title={title} open onOpenChange={(open) => (open ? undefined : close())}>
       <Modal.Content>
+        {accountId && account && !finished ? (
+          <Text style={text.body}>Sign in as {account.email || account.label}{multiHost ? " on " + host.label : ""}. For a different account, choose Add.</Text>
+        ) : null}
         {multiHost && !accountId && login?.step !== "done" ? (
           <Text style={text.small}>Adds the account on {host.label} only. Other hosts sign in separately.</Text>
         ) : null}
@@ -385,15 +389,15 @@ export function SignInSteps({
       <Step theme={theme} number={1} title={`Open the ${service} sign-in page`}>
         <Text style={text.muted}>
           {pasteFlow || login.userCode || anywhere
-            ? "Sign in with the account you want to add. This works on any device, including your phone."
-            : "Sign in with the account you want to add, using a browser on the host's own computer. It finishes by itself."}
+            ? "Sign in on any device, including your phone."
+            : "Use a browser on the computer running Paseo. Sign-in finishes automatically."}
         </Text>
         {privateWindow && link ? (
           <>
             <Text selectable numberOfLines={2} style={text.small}>
               {link}
             </Text>
-            <Text style={text.muted}>Open it in a private window so your browser stays signed in as you.</Text>
+            <Text style={text.muted}>Open the link in a private window to keep your current browser sign-in.</Text>
           </>
         ) : null}
         <Row start>
@@ -413,7 +417,7 @@ export function SignInSteps({
                 theme={theme}
                 icon="ExternalLink"
                 label="Open in browser"
-                tooltip={`Open the sign-in page in your browser. It stays signed in to ${service} as the account you add.`}
+                tooltip={`Open the sign-in page in your browser. Your browser will stay signed in to ${service} with this account.`}
                 tooltipAlign="start"
                 disabled={!link}
                 onPress={open}
@@ -511,7 +515,7 @@ export function SignInSteps({
           style={{ alignSelf: "flex-start", paddingVertical: 4 }}
         >
           <Text style={{ color: theme.colors.accent, fontSize: 13, fontWeight: "600" }}>
-            {method === "code" ? "At the host's computer? Use its browser instead" : "On a different device? Use a code instead"}
+            {method === "code" ? "Use the host browser instead" : "Use a code on another device"}
           </Text>
         </Pressable>
       ) : null}

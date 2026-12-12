@@ -104,7 +104,7 @@ function find(tree: ReactNode, match: (element: Element) => boolean): Element {
 
 /** A card's button; one a wide card keeps under "…" is found once "…" is opened. */
 function cardButton(render: () => ReactNode, label: string): Element | undefined {
-  const look = () => [...elements(render())].find((element) => element.type === "IconButton" && element.props.label === label);
+  const look = () => [...elements(render())].find((element) => (element.type === "IconButton" || element.type === "Button") && element.props.label === label);
   const shown = look();
   if (shown) return shown;
   const more = [...elements(render())].find((element) => element.type === "IconButton" && element.props.label === "More actions");
@@ -384,6 +384,13 @@ describe("the accounts screen", () => {
     expect([...elements(draw())].some(component("AccountCard"))).toBe(false);
     (rows[0]!.props.toggle as () => void)();
     expect(find(draw(), component("AccountCard")).props.account).toEqual(accounts[1]);
+  });
+
+  it("opens sign-in for the selected active subscription", () => {
+    const { surface, card } = setUp({ accounts: [account("work"), account("home")] });
+    (cardButton(card("work"), "Sign in again")!.props.onPress as () => void)();
+    const modal = find(surface(), named("AddAccountModal"));
+    expect(modal.props).toMatchObject({ accountId: "work", family: "claude" });
   });
 
   it("validates model exclusions before saving", async () => {

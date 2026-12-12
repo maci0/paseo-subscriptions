@@ -697,6 +697,8 @@ function AccountCard({
           busy: busy === "sessions",
           onPress: () => setConfirmSessions(true),
         };
+      case "login":
+        return { icon: "LogIn", label: "Sign in again", tooltip: "Renew your sign-in for " + account.label, onPress: onSignIn };
       case "rename":
         return { icon: "Pencil", label: "Rename", tooltip: "Rename this account", onPress: () => setRenaming(true) };
       case "remove":
@@ -752,7 +754,9 @@ function AccountCard({
   const moreRow =
     moreActions && split.more.length > 0 ? (
       <View style={{ flexDirection: "row", flexWrap: "wrap", alignItems: "center", gap: 2, marginLeft: -6, marginTop: -6 }}>
-        {split.more.map((key, index) => iconButton(key, offered(key), rowAlign(index)))}
+        {split.more.map((key, index) => key === "login"
+          ? <Button key={key} theme={theme} size="small" {...offered(key)} />
+          : iconButton(key, offered(key), rowAlign(index)))}
       </View>
     ) : null;
   const removeCopy = confirmRemove ? removeText(account, signOut) : null;

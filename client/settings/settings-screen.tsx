@@ -11,7 +11,7 @@ import { useState } from "react";
 import { Pressable, Text, View } from "react-native";
 import { DEFAULT_CONTINUE_PROMPT, MAX_FAILOVER_RETRIES, preferences, type Preferences } from "../../shared/preferences";
 import { ComposerPillRows } from "./composer-settings";
-import { ForkDestinationRows, OpenCodeForkRows } from "./fork-settings";
+import { ForkDestinationRows, ModelFallback, OpenCodeForkRows } from "./fork-settings";
 
 const failoverRetryOptions = Array.from({ length: MAX_FAILOVER_RETRIES + 1 }, (_, count) => ({
   value: String(count),
@@ -209,6 +209,8 @@ export function PreferencesScreen({ theme, host, onOpenAccounts }: Pick<PluginSu
               disabled={settings.saving}
               onValueChange={(value) => save({ balanceNewAgents: value !== "default", routingStrategy: value === "default" ? "usage" : value })}
             />
+            <ModelFallback key={JSON.stringify(settings.values.modelFallback)} rule={settings.values.modelFallback}
+              save={modelFallback => save({ modelFallback })} saving={settings.saving} />
             <SettingsSwitch
               label="Move agents to the new default"
               hint="When off, open agents keep their account across reopens while usable. New and closed agents follow the new default. Codex threads stay put."

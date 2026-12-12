@@ -18,6 +18,8 @@
    - Elsewhere, choose **Use a code instead**. For Claude, paste the code shown after sign-in. For ChatGPT, enter the Paseo code on the page. Phones and hosts without desktops (servers, containers, daemons started over SSH) default to code sign-in.
    - Members of one ChatGPT Team or Business workspace can each be added. Email distinguishes them. If Codex omits it, the plugin refuses to add a second account from that workspace or sign a member back in.
 
+To renew a sign-in before it expires, open **More actions → Sign in again** on the account card. Use the same login to keep the account’s settings and quota limits. For a different login, choose **Add**. Update API keys on the card and use `/login` inside Pi.
+
 ## Set defaults and switch accounts
 
 [Automatic selection](routing.md) governs new agents. [Failover](failover.md) governs switches at limits.

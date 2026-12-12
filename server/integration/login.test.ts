@@ -16,7 +16,7 @@ afterEach(async () => {
   await rm(root, { recursive: true, force: true, maxRetries: 5 });
 });
 
-async function login(email: string | null, existingId?: string, storedEmail = "first@example.com") {
+async function login(email: string | null, existingId?: string, storedEmail = "first@example.com", cancel = false) {
   vi.stubEnv("PASEO_HOME", root);
   const store = new StateStore(join(root, "state.json"));
   await store.update((draft) => {
@@ -25,7 +25,7 @@ async function login(email: string | null, existingId?: string, storedEmail = "f
       id: "codex-existing", family: "codex", label: "first", autoLabel: false,
       kind: "managed", auth: "subscription", home: root, email: storedEmail, plan: "team", organization: null,
       identity: "chatgpt|team-workspace", signedIn: true, disabled: false,
-      limitedUntil: null, limitKind: null, limitedAt: null, modelLimits: {}, createdAt: new Date().toISOString(),
+      limitedUntil: "2099-01-01T00:00:00Z", limitKind: "window", limitedAt: null, modelLimits: {}, createdAt: new Date().toISOString(),
     });
   });
   const identity: Identity = {
@@ -41,7 +41,7 @@ async function login(email: string | null, existingId?: string, storedEmail = "f
     login: async () => ({
       progress: { step: "starting", url: null, codeUrl: null, userCode: null, message: null },
       onProgress: () => undefined, submitCode: async () => undefined, cancel: () => undefined,
-      finished: Promise.resolve({ ok: true, message: null }),
+      finished: cancel ? new Promise<never>(() => {}) : Promise.resolve({ ok: true, message: null }),
     }),
     logout: async () => undefined,
     detectLimit: () => null, detectSignOut: () => null,
@@ -49,6 +49,10 @@ async function login(email: string | null, existingId?: string, storedEmail = "f
   };
   service = new Service({ codex: adapter, claude: adapter, pi: absentPi() }, store);
   const started = await service.startLogin("codex", "browser", existingId);
+  if (cancel) {
+    await service.cancelLogin(started.id);
+    return { view: await service.submitCode(started.id, ""), state: await store.read() };
+  }
   let view = started;
   await vi.waitFor(async () => {
     view = await service.submitCode(started.id, "");
@@ -71,9 +75,18 @@ describe("Codex login with legacy account identities", () => {
     expect(state.accounts.filter((a) => a.kind === "managed")).toHaveLength(1);
   });
 
+  it("keeps the active account when renewal is canceled", async () => {
+    const { view, state } = await login("first@example.com", "codex-existing", undefined, true);
+    expect(view.step).toBe("canceled");
+    expect(state.accounts.find(a => a.id === "codex-existing")).toMatchObject({
+      signedIn: true, email: "first@example.com", limitedUntil: "2099-01-01T00:00:00Z",
+    });
+  });
+
   it("lets a legacy member sign back in and upgrades its stored identity", async () => {
     const { view, state } = await login("first@example.com", "codex-existing");
     expect(view.step).toBe("done");
+    expect(state.accounts.find(a => a.id === "codex-existing")?.limitedUntil).toBe("2099-01-01T00:00:00Z");
     expect(state.accounts.find((a) => a.id === "codex-existing")?.identity)
       .toBe("chatgpt|team-workspace|first@example.com");
   });
