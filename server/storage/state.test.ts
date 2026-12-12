@@ -57,6 +57,11 @@ it("migrates homes, live sessions and preferences without merging or moving exte
   expect(await readFile(join(root, "pre-migration-state.json"), "utf8")).toBe(JSON.stringify(state));
   expect(await readFile(join(dir, "plugin-settings", "paseo-subscriptions", "preferences.json"), "utf8")).toContain('"autoSwitch":false');
   await expect(migrate()).rejects.toThrow("Expected a local");
+  await rm(join(root, "data", "state.json"));
+  vi.spyOn(console, "error").mockImplementation(() => {});
+  const restored = await new StateStore().read();
+  expect(restored.accounts).toEqual(updated.accounts);
+  expect(restored.sessions).toEqual(updated.sessions);
 });
 
 describe("salvageState", () => {

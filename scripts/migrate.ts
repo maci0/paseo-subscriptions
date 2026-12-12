@@ -5,7 +5,7 @@ import { basename, dirname, join, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
 import { dataDir, paseoHome } from "../server/storage/paths";
 import { readJson, writeJsonAtomic } from "../server/storage/json-file";
-import { StoredStateSchema, type StoredState } from "../server/storage/state";
+import { snapshotName, StoredStateSchema, type StoredState } from "../server/storage/state";
 
 async function stat(path: string) {
   return lstat(path).catch((error: NodeJS.ErrnoException) => {
@@ -43,6 +43,11 @@ export async function migrate() {
     account.home = join(target, "homes", basename(account.home));
   }
 
+  const backups = join(old, "backups");
+  if ((await stat(backups))?.isSymbolicLink()) throw new Error("Expected a local backups directory.");
+  const snapshot = join(target, "backups", snapshotName(new Date()));
+  if (await stat(join(backups, basename(snapshot)))) throw new Error("Snapshot already exists. Retry migration.");
+
   const config = await stat(prefs);
   if (config && !config.isFile()) throw new Error("Expected a local preferences file.");
   if (config) {
@@ -51,7 +56,7 @@ export async function migrate() {
   }
   await mkdir(root, { recursive: true, mode: 0o700 });
   await copyFile(registry, backup, constants.COPYFILE_EXCL);
-  let created = false, copied = false, moved = false, linked = false;
+  let created = false, copied = false, moved = false, linked = false, savedSnapshot = false;
   try {
     if (config) {
       await mkdir(next, { mode: 0o700 });
@@ -63,8 +68,11 @@ export async function migrate() {
     moved = true;
     await symlink(target, old, "junction");
     linked = true;
+    await writeJsonAtomic(snapshot, state);
+    savedSnapshot = true;
     await writeJsonAtomic(join(target, "state.json"), state);
   } catch (error) {
+    if (savedSnapshot) await unlink(snapshot);
     if (linked) await unlink(old);
     if (moved) await rename(target, old);
     if (copied) await unlink(join(next, "preferences.json"));

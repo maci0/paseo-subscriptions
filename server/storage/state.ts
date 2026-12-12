@@ -344,7 +344,7 @@ const SNAPSHOT_TIERS = [
 ];
 const SNAPSHOT_NAME = /^state-\d{4}-\d{2}-\d{2}T\d{2}-\d{2}-\d{2}-\d{3}Z\.json$/;
 
-function snapshotName(at: Date): string {
+export function snapshotName(at: Date): string {
   return `state-${at.toISOString().replace(/[:.]/g, "-")}.json`;
 }
 

@@ -9,7 +9,7 @@ Run once on each daemon host with Bun and the same `PASEO_HOME` as the daemon (d
 Keep existing sessions open. Avoid starting agents or changing accounts during the switch. Use `paseo-bun` instead of `paseo` throughout if needed and set `PASEO_CLI=paseo-bun` for the migration command.
 
 ```bash
-git clone --branch v2.8.0 --depth 1 https://github.com/maci0/paseo-subscriptions.git
+git clone --branch v2.9.0 --depth 1 https://github.com/maci0/paseo-subscriptions.git
 cd paseo-subscriptions
 bun install --frozen-lockfile
 paseo plugin disable zerosub
@@ -19,7 +19,7 @@ bun run migrate
 Only after migration succeeds, install the new runtime and reload clients.
 
 ```bash
-paseo plugin install git:maci0/paseo-subscriptions --ref v2.8.0
+paseo plugin install git:maci0/paseo-subscriptions --ref v2.9.0
 paseo plugin ls paseo-subscriptions
 ```
 
@@ -29,7 +29,7 @@ Verify **running**, account defaults, usage limits and **Account settings**. Kee
 
 - The registry, managed homes, usage, backups, bindings and session records move together from `$PASEO_HOME/zerosub` to `$PASEO_HOME/paseo-subscriptions/data`. External homes and `paseo-subscriptions/bin` stay in place.
 - A directory link keeps old absolute paths usable by running processes and older backups. New sessions use the new managed paths. No agent restart is required.
-- Host preferences are copied to `plugin-settings/paseo-subscriptions`. The original registry is saved at `paseo-subscriptions/pre-migration-state.json`.
+- Host preferences are copied to `plugin-settings/paseo-subscriptions`. Migration saves a recovery snapshot with the new paths and keeps the original registry at `paseo-subscriptions/pre-migration-state.json`.
 
 ## Recovery
 
