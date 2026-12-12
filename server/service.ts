@@ -388,7 +388,10 @@ interface ConversationMemberPin {
   email: string | null;
 }
 
+type ConversationSwitch = { reason: "manual" } | { reason: "limit"; message: string; endedAt: number };
+
 interface SameConversationProbe {
+  reason: ConversationSwitch["reason"];
   fromAccountId: string;
   toAccountId: string;
   previousBinding: Binding | undefined;
@@ -2161,7 +2164,9 @@ export class Service {
       return;
     }
 
-    if (!adapter.portable && (await this.keptSameConversation(paseo, agentId, account, next, problem, base, reason, endedAt))) return;
+    if (problem.kind === "limit" && !adapter.portable && await this.keptSameConversation(paseo, agentId, account, next, base, {
+      reason: "limit", message: problem.hit.message, endedAt,
+    })) return;
 
     if (adapter.portable) {
       // Never pinned to a paid stand-in (Bedrock): it's only there until a subscription account has
@@ -2544,12 +2549,17 @@ export class Service {
    * it. Null when its timeline can't be read.
    */
   private async lastTurnHitLimit(paseo: PaseoApi, agentId: string, family: Family): Promise<boolean | null> {
+    const hit = await this.lastTurnLimit(paseo, agentId, family);
+    return hit === undefined ? null : hit !== null;
+  }
+
+  private async lastTurnLimit(paseo: PaseoApi, agentId: string, family: Family): Promise<LimitHit | null | undefined> {
     try {
       const page = await paseo.agents.ref(agentId).timeline.refetch({ direction: "tail", limit: 40 });
       const timeline = page.entries.map((entry) => entry.item);
-      return this.adapters[family].detectLimit({ outcome: { kind: "completed" }, timeline }) !== null;
+      return this.adapters[family].detectLimit({ outcome: { kind: "completed" }, timeline });
     } catch {
-      return null;
+      return undefined;
     }
   }
 
@@ -3526,18 +3536,22 @@ export class Service {
     agentId: string,
     account: StoredAccount,
     next: StoredAccount,
-    problem: Problem,
     base: Omit<SwitchRow, "to" | "reason" | "outcome">,
-    reason: SwitchRow["reason"],
-    endedAt: number,
+    move: ConversationSwitch,
   ): Promise<boolean> {
-    if (problem.kind !== "limit" || account.family !== "codex" || next.family !== "codex") return false;
+    if (account.family !== "codex" || next.family !== "codex") return false;
+    let limitMessage = move.reason === "limit" ? move.message : null;
+    if (move.reason === "manual" && account.limitKind === "budget" && isLimited(account, Date.now())) {
+      const hit = await this.lastTurnLimit(paseo, agentId, "codex");
+      if (!hit) return false;
+      limitMessage = hit.message;
+    }
     const eligible = codexHandoffMode({
       enabled: this.prefs.codexSameConversation && !this.sameConversationBlocked.has(agentId),
       sameWorkspace: sameWorkspace(account.identity, next.identity),
       // The link is checked below, after the other gates, so a disabled option does not touch homes.
       sessionsShared: true,
-      limitMessage: problem.hit.message,
+      limitMessage,
     });
     if (eligible === "new-tab") return false;
     await this.prepareSharedSessions(account);
@@ -3548,7 +3562,7 @@ export class Service {
     const previousBinding = seen.bindings[agentId];
     const members = this.conversationPins(seen, agentId);
     await this.store.update((draft) => {
-      draft.bindings[agentId] = { accountId: next.id, source: "auto", at: new Date().toISOString() };
+      draft.bindings[agentId] = { accountId: next.id, source: move.reason === "manual" ? "user" : "auto", at: new Date().toISOString() };
       for (const chain of Object.values(draft.continuations)) {
         const member = chain.members[agentId];
         if (!member) continue;
@@ -3565,18 +3579,18 @@ export class Service {
       return false;
     }
     this.switchGuard.note(agentId, Date.now());
-    this.sameConversationProbe.set(agentId, { fromAccountId: account.id, toAccountId: next.id, previousBinding, members });
-    const continued = !result.speedError && this.prefs.autoContinue && (await this.untouchedSince(paseo, agentId, endedAt));
+    this.sameConversationProbe.set(agentId, { reason: move.reason, fromAccountId: account.id, toAccountId: next.id, previousBinding, members });
+    const continued = move.reason === "limit" && !result.speedError && this.prefs.autoContinue && (await this.untouchedSince(paseo, agentId, move.endedAt));
     await this.appendRow(paseo, agentId, {
       ...base,
       to: next.label,
-      reason,
+      reason: move.reason,
       continued,
       outcome: "switched",
       sameConversation: true,
       detail: result.speedError ? joinDetails(base.detail, `Couldn't check Codex speed, so nothing was sent: ${result.speedError}`) : base.detail,
     });
-    if (continued) await this.carryOn(paseo, agentId, endedAt);
+    if (continued) await this.carryOn(paseo, agentId, move.endedAt);
     return true;
   }
 
@@ -3599,57 +3613,33 @@ export class Service {
       const from = findAccount(state, probe.fromAccountId);
       const to = findAccount(state, probe.toAccountId);
       if (!from || !to || family !== "codex") return;
-      if (!this.prefs.autoContinue) {
-        await this.appendRow(paseo, agentId, {
-          family,
-          from: from.label,
-          to: to.label,
-          reason: "limit",
-          resetsAt: from.limitedUntil,
-          continued: false,
-          continuedIn: null,
-          toFamily: null,
-          toProvider: null,
-          outcome: "stayed",
-          detail: `New ${FAMILY_LABEL[family]} agents will use ${to.label}.`,
-          at: new Date().toISOString(),
-        });
-        return;
+      const manual = probe.reason === "manual";
+      let continuedIn: Continuation | null = null;
+      let detail = `New ${FAMILY_LABEL[family]} agents will use ${to.label}.`;
+      if (manual || this.prefs.autoContinue) {
+        const why = manual ? `you selected ${to.label}` : `its ChatGPT account (${from.label}) reached its usage limit`;
+        try {
+          continuedIn = await this.continueElsewhere(paseo, agentId, to, `${why}, and ${to.label} could not resume the thread`, timeline, manual ? "user" : "auto");
+          detail = `${to.label} could not resume this thread.`;
+        } catch (error) {
+          detail = `Couldn't continue on ${to.label}: ${describe(error)}`;
+          log(`could not continue ${agentId} on ${to.label}`, error);
+        }
       }
-      const why = `its ChatGPT account (${from.label}) reached its usage limit, and ${to.label} could not resume the thread`;
-      try {
-        const continuation = await this.continueElsewhere(paseo, agentId, to, why, timeline, "auto");
-        await this.appendRow(paseo, agentId, {
-          family,
-          from: from.label,
-          to: to.label,
-          reason: "limit",
-          resetsAt: from.limitedUntil,
-          continued: true,
-          continuedIn: continuation,
-          toFamily: null,
-          toProvider: null,
-          outcome: "continued",
-          detail: `${to.label} could not resume this thread.`,
-          at: new Date().toISOString(),
-        });
-      } catch (error) {
-        log(`could not continue ${agentId} on ${to.label}`, error);
-        await this.appendRow(paseo, agentId, {
-          family,
-          from: from.label,
-          to: to.label,
-          reason: "limit",
-          resetsAt: from.limitedUntil,
-          continued: false,
-          continuedIn: null,
-          toFamily: null,
-          toProvider: null,
-          outcome: "stayed",
-          detail: `Couldn't continue on ${to.label}: ${describe(error)}`,
-          at: new Date().toISOString(),
-        });
-      }
+      await this.appendRow(paseo, agentId, {
+        family,
+        from: from.label,
+        to: to.label,
+        reason: probe.reason,
+        resetsAt: manual ? null : from.limitedUntil,
+        continued: continuedIn !== null,
+        continuedIn,
+        toFamily: null,
+        toProvider: null,
+        outcome: continuedIn ? "continued" : "stayed",
+        detail,
+        at: new Date().toISOString(),
+      });
     } finally {
       release();
     }
@@ -3756,8 +3746,9 @@ export class Service {
     timeline: readonly AgentTimelineItem[] | undefined,
     source: "auto" | "user",
     endedAt?: number,
+    tryReload?: () => Promise<boolean>,
   ): Promise<Continuation> {
-    if (target.family === "codex") return this.continuations.continue(paseo, agentId, target, why, source);
+    if (target.family === "codex") return this.continuations.continue(paseo, agentId, target, why, source, tryReload);
     if (endedAt !== undefined && !(await this.untouchedSince(paseo, agentId, endedAt))) {
       throw new Error("The original chat was used or closed after the quota error.");
     }
@@ -5046,15 +5037,15 @@ export class Service {
         const current = binding?.source === "thread" ? binding.accountId : state.sessions[agentId]?.accountId ?? binding?.accountId ?? this.runningOn(state, agentId, family);
         if (current === target.id) return emptySummary();
         if (!HAND_OFF[family]) throw new Error(stays(family, findAccount(state, current)?.label ?? null));
-        const from = findAccount(state, current)?.label ?? null;
+        const account = findAccount(state, current);
+        const row = {
+          family, from: account?.label ?? null, to: target.label, reason: "manual" as const,
+          resetsAt: null, toFamily: null, toProvider: null, at: new Date().toISOString(),
+          continued: false, continuedIn: null, detail: null,
+        };
         const handoff = this.withSwitch(agentId, async (): Promise<ReopenSummary> => {
-          const original = findAccount(state, current);
-          if (family === "antigravity" && original && await this.switchAntigravityInPlace(paseo, agentId, original, target, "user")) {
-            await this.appendRow(paseo, agentId, {
-              family, from, to: target.label, reason: "manual", resetsAt: null,
-              continued: false, continuedIn: null, toFamily: null, toProvider: null,
-              outcome: "switched", sameConversation: true, detail: null, at: new Date().toISOString(),
-            });
+          if (family === "antigravity" && account && await this.switchAntigravityInPlace(paseo, agentId, account, target, "user")) {
+            await this.appendRow(paseo, agentId, { ...row, outcome: "switched", sameConversation: true });
             return { ...emptySummary(), reopened: [agentId] };
           }
           const continuation = await this.continueElsewhere(
@@ -5064,20 +5055,17 @@ export class Service {
             `you moved the work to your ${FAMILY_LABEL[family]} account "${target.label}"`,
             undefined,
             "user",
+            undefined,
+            accountId && account && this.prefs.codexSameConversation
+              ? () => this.keptSameConversation(paseo, agentId, account, target, row, { reason: "manual" })
+              : undefined,
           );
+          if (continuation.agentId === agentId) return { ...emptySummary(), reopened: [agentId] };
           await this.appendRow(paseo, agentId, {
-            family,
-            from,
-            to: target.label,
-            reason: "manual",
-            resetsAt: null,
+            ...row,
             continued: true,
             continuedIn: continuation,
-            toFamily: null,
-            toProvider: null,
             outcome: "continued",
-            detail: null,
-            at: new Date().toISOString(),
           });
           return { ...emptySummary(), continuedIn: continuation };
         });
@@ -5086,18 +5074,9 @@ export class Service {
         handoff.catch(async (error: unknown) => {
           log(`could not continue ${agentId} on ${target.label}`, error);
           await this.appendRow(paseo, agentId, {
-            family,
-            from,
-            to: target.label,
-            reason: "manual",
-            resetsAt: null,
-            continued: false,
-            continuedIn: null,
-            toFamily: null,
-            toProvider: null,
+            ...row,
             outcome: "stayed",
             detail: `Couldn't continue on ${target.label}: ${describe(error)}`,
-            at: new Date().toISOString(),
           });
         });
         return { ...emptySummary(), pending: [agentId] };
