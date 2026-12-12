@@ -9,7 +9,7 @@ Run once on each daemon host with Bun and the same `PASEO_HOME` as the daemon (d
 Keep existing sessions open. Avoid starting agents or changing accounts during the switch. Use `paseo-bun` instead of `paseo` throughout if needed and set `PASEO_CLI=paseo-bun` for the migration command.
 
 ```bash
-git clone --branch v2.9.0 --depth 1 https://github.com/maci0/paseo-subscriptions.git
+git clone --branch v2.10.0 --depth 1 https://github.com/maci0/paseo-subscriptions.git
 cd paseo-subscriptions
 bun install --frozen-lockfile
 paseo plugin disable zerosub
@@ -19,7 +19,7 @@ bun run migrate
 Only after migration succeeds, install the new runtime and reload clients.
 
 ```bash
-paseo plugin install git:maci0/paseo-subscriptions --ref v2.9.0
+paseo plugin install git:maci0/paseo-subscriptions --ref v2.10.0
 paseo plugin ls paseo-subscriptions
 ```
 
@@ -33,4 +33,6 @@ Verify **running**, account defaults, usage limits and **Account settings**. Kee
 
 ## Recovery
 
-The migration refuses an active old runtime, an installed new runtime or conflicting destination data. It never merges registries. If it stops before moving data, verify that `zerosub` is still the original directory and re-enable it with `paseo plugin enable zerosub` if needed. After a successful move, retry a failed installation without rerunning migration. Never run both plugins against the same accounts.
+If migration stops abruptly on 2.10+, keep both plugins off. Once the process has exited, run `bun run migrate --resume` from the same checkout with the same daemon home. The `paseo-subscriptions/.migrating` hard link preserves the original registry until migration completes. Never edit or delete it. The filesystem must support hard links.
+
+The migration refuses an active old runtime, an installed new runtime or conflicting destination data. It never merges registries. If it stops before moving data and no migration marker exists, verify that `zerosub` is still the original directory and re-enable it with `paseo plugin enable zerosub` if needed. After a successful move, retry a failed installation without rerunning migration. Never run both plugins against the same accounts.

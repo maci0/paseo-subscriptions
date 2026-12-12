@@ -48,6 +48,9 @@ import {
 } from "./shared/rpc";
 
 export default function contribute(server: PluginServerContext) {
+  if (lstatSync(join(paseoHome(), "paseo-subscriptions", ".migrating"), { throwIfNoEntry: false })) {
+    throw new Error("Migration incomplete. Run bun run migrate --resume before installing. See docs/migration.md.");
+  }
   const old = join(paseoHome(), "zerosub");
   const entry = lstatSync(old, { throwIfNoEntry: false });
   if (entry && (!entry.isSymbolicLink() || realpathSync(old) !== realpathSync(dataDir()))) {

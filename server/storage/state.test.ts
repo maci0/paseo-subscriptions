@@ -1,7 +1,7 @@
 import { migrate } from "../../scripts/migrate";
-import { chmod, mkdir, mkdtemp, readdir, readFile, rm, stat, writeFile } from "node:fs/promises";
+import { chmod, link, mkdir, mkdtemp, readdir, readFile, rm, stat, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { StateStore, salvageState, snapshotsToKeep } from "./state";
 
@@ -62,6 +62,23 @@ it("migrates homes, live sessions and preferences without merging or moving exte
   const restored = await new StateStore().read();
   expect(restored.accounts).toEqual(updated.accounts);
   expect(restored.sessions).toEqual(updated.sessions);
+});
+
+it("resumes after the directory move only if the registry still matches", async () => {
+  vi.stubEnv("PASEO_HOME", dir);
+  const root = join(dir, "paseo-subscriptions");
+  const registry = join(root, "data", "state.json");
+  const marker = join(root, ".migrating");
+  await mkdir(dirname(registry), { recursive: true });
+  await writeFile(marker, JSON.stringify({ accounts: [account] }));
+  await writeFile(registry, '{"accounts":[]}');
+  await expect(migrate(true)).rejects.toThrow("Registry changed");
+  expect(await readFile(registry, "utf8")).toBe('{"accounts":[]}');
+  await rm(registry);
+  await link(marker, registry);
+  await expect(migrate(true)).resolves.toMatchObject({ accounts: 1 });
+  expect(await readFile(join(dir, "zerosub", "state.json"), "utf8")).toBe(await readFile(registry, "utf8"));
+  await expect(stat(marker)).rejects.toMatchObject({ code: "ENOENT" });
 });
 
 describe("salvageState", () => {
