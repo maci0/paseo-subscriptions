@@ -3,7 +3,7 @@ import { AccountPlan, Planning } from "./planning";
 import { openExternalUrl, useHosts, type PluginSurfaceProps } from "@getpaseo/plugin/client";
 import { Modal, ProviderIcon, SettingsAction, SettingsCard, SettingsInput, SettingsSelect, SettingsSwitch, TextInput, useToast } from "@getpaseo/plugin/client/ui";
 import { memo, useCallback, useEffect, useMemo, useState } from "react";
-import { Pressable, ScrollView, Text, View } from "react-native";
+import { Platform, Pressable, ScrollView, Text, View } from "react-native";
 import { codexFastExpiresAt } from "../../shared/codex-fast-date";
 import { accountSubtitle, describeReopen, formatAge, formatCredits, formatExtraUsage, formatPlan, formatResetIn, isDisabled, paidStandIn, staleNotice, usageSummary } from "../../shared/format";
 import { ExcludedModelsSchema, FAMILY_LABEL, shownFamilies, type AccountView, type Family, type StateView } from "../../shared/model";
@@ -87,6 +87,8 @@ export function AccountsSurface(props: PluginSurfaceProps & { store: ZeroSubStor
   if (state) {
     for (const account of state.accounts) if (account.status === "ready" && !isDisabled(account)) ready++;
   }
+  // Let toolbar hints escape the web View stacking context without covering provider hints.
+  const toolbarLayer = Platform.OS === "web" ? ("auto" as unknown as number) : undefined;
   const summary = state && state.accounts.length > 0 ? (
     <View style={{ flexDirection: "row", alignItems: "center", flexWrap: "wrap", gap: 6 }}>
       <Icon name={ready ? "CircleCheck" : "CircleAlert"} size={14} color={ready ? theme.colors.statusSuccess : theme.colors.statusWarning} />
@@ -111,8 +113,8 @@ export function AccountsSurface(props: PluginSurfaceProps & { store: ZeroSubStor
           alignSelf: "center",
         }}
       >
-        <View style={{ gap: 8 }}>
-          <View style={{ flexDirection: "row", alignItems: "center", gap: narrow ? 0 : 4 }}>
+        <View style={{ gap: 8, zIndex: toolbarLayer }}>
+          <View style={{ zIndex: toolbarLayer, flexDirection: "row", alignItems: "center", gap: narrow ? 0 : 4 }}>
             <Text style={[text.title, { flex: compact ? 1 : undefined, fontSize: narrow ? 15 : text.title.fontSize }]} accessibilityRole="header">Accounts</Text>
             {!compact ? <View style={{ flex: 1, marginLeft: 8 }}>{summary}</View> : null}
             {state && narrow ? (

@@ -8,8 +8,8 @@ import {
   SettingsSelect,
   SettingsSwitch,
 } from "@getpaseo/plugin/client/ui";
-import { useState } from "react";
-import { Pressable, Text, View } from "react-native";
+import { useRef, useState } from "react";
+import { Platform, Pressable, Text, View } from "react-native";
 import { DEFAULT_CONTINUE_PROMPT, MAX_FAILOVER_RETRIES, preferences, type Preferences } from "../../shared/preferences";
 import { ComposerPillRows } from "./composer-settings";
 import { ForkDestinationRows, ModelFallback, OpenCodeForkRows } from "./fork-settings";
@@ -25,6 +25,7 @@ const tabs = ["Limits", "Resume", "Handoffs", "Setup"] as const;
 export function PreferencesScreen({ theme, host, onOpenAccounts }: Pick<PluginSurfaceProps, "theme" | "host"> & { onOpenAccounts?(): void }) {
   const settings = useSettings(preferences);
   const [tab, setTab] = useState<typeof tabs[number]>("Limits");
+  const tabRefs = useRef<(View | null)[]>([]);
   const multiHost = useHosts().length > 1;
   // What's typed into the follow-up box, over which saved message. The box only takes its text when
   // made, so it's made again once the saved one changes (restored, say, or on another device).
@@ -67,8 +68,25 @@ export function PreferencesScreen({ theme, host, onOpenAccounts }: Pick<PluginSu
       ) : null}
       {!onOpenAccounts ? (
         <View accessibilityRole="tablist" style={{ flexDirection: "row", flexWrap: "wrap", gap: 4, marginBottom: 16 }}>
-          {tabs.map((name) => (
+          {tabs.map((name, index) => (
             <Pressable key={name} accessibilityRole="tab" aria-selected={tab === name}
+              {...(Platform.OS === "web" ? {
+                ref: (node: View | null) => { tabRefs.current[index] = node; },
+                tabIndex: tab === name ? 0 : -1,
+                onKeyDown: (event: { key: string; preventDefault(): void }) => {
+                  let next: number;
+                  switch (event.key) {
+                    case "ArrowRight": next = (index + 1) % tabs.length; break;
+                    case "ArrowLeft": next = (index + tabs.length - 1) % tabs.length; break;
+                    case "Home": next = 0; break;
+                    case "End": next = tabs.length - 1; break;
+                    default: return;
+                  }
+                  event.preventDefault();
+                  setTab(tabs[next]!);
+                  tabRefs.current[next]?.focus();
+                },
+              } : {})}
               onPress={() => setTab(name)}
               style={{ flexGrow: 1, paddingHorizontal: 6, minHeight: targetSize(36), justifyContent: "center", alignItems: "center",
                 borderRadius: 8, backgroundColor: tab === name ? theme.colors.foreground : theme.colors.surface2 }}>

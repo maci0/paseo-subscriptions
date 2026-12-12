@@ -47,12 +47,13 @@ const paseo = vi.hoisted(() => ({
 vi.mock("react", async (importOriginal) => ({
   ...(await importOriginal<typeof import("react")>()),
   useState: hooks.useState,
+  useRef: (current: unknown) => ({ current }),
   useCallback: (callback: unknown) => callback,
   useMemo: (make: () => unknown) => make(),
   useEffect: () => undefined,
   useSyncExternalStore: (_subscribe: unknown, read: () => unknown) => read(),
 }));
-vi.mock("react-native", () => ({ ScrollView: "ScrollView", Text: "Text", View: "View", Pressable: "Pressable", ActivityIndicator: "ActivityIndicator" }));
+vi.mock("react-native", () => ({ Platform: { OS: "web" }, ScrollView: "ScrollView", Text: "Text", View: "View", Pressable: "Pressable", ActivityIndicator: "ActivityIndicator" }));
 vi.mock("@getpaseo/plugin/client", () => ({ useHosts: () => [{ serverId: "host", status: "online" }], useSettings: () => paseo.settings }));
 vi.mock("@getpaseo/plugin/client/ui", () => ({
   SettingsAction: "SettingsAction",
@@ -201,7 +202,10 @@ describe("the preferences screen", () => {
     expect(paid.props.value).toBe(false);
     (paid.props.onValueChange as (value: boolean) => void)(true);
     expect(settings.values).toMatchObject({ paidApiFallback: true, autoSwitch: true, useCredits: false });
-    select("Resume");
+    const limits = find(render(), e => e.props.accessibilityRole === "tab" && e.props.tabIndex === 0);
+    expect(textOf(limits)).toBe("Limits");
+    (limits.props.onKeyDown as (event: unknown) => void)({ key: "ArrowRight", preventDefault: vi.fn() });
+    expect(textOf(find(render(), e => e.props.accessibilityRole === "tab" && e.props.tabIndex === 0))).toBe("Resume");
     box(render()).type("Unsaved");
     select("Handoffs");
     expect(sections()).toEqual(["Continue with another provider", "Continue on OpenCode"]);

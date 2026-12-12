@@ -60,11 +60,13 @@ function TooltipBubble({
   theme,
   text,
   placement,
+  width = TOOLTIP_WIDTH,
   align,
 }: {
   theme: Theme;
   text: string;
   placement: "top" | "bottom";
+  width?: number;
   align: TooltipAlign;
 }) {
   const vertical = placement === "top" ? { bottom: "100%" as const, marginBottom: 6 } : { top: "100%" as const, marginTop: 6 };
@@ -73,9 +75,9 @@ function TooltipBubble({
       ? { right: 0, alignItems: "flex-end" as const }
       : align === "start"
         ? { left: 0, alignItems: "flex-start" as const }
-        : { left: "50%" as const, marginLeft: -TOOLTIP_WIDTH / 2, alignItems: "center" as const };
+        : { left: "50%" as const, marginLeft: -width / 2, alignItems: "center" as const };
   return (
-    <View pointerEvents="none" style={{ position: "absolute", width: TOOLTIP_WIDTH, zIndex: 1000, ...vertical, ...horizontal }}>
+    <View pointerEvents="none" style={{ position: "absolute", width, zIndex: 1000, ...vertical, ...horizontal }}>
       <View style={{ paddingHorizontal: 8, paddingVertical: 5, borderRadius: 6, backgroundColor: theme.colors.foreground }}>
         <Text style={{ color: theme.colors.surface0, fontSize: 12, lineHeight: 16 }}>{text}</Text>
       </View>
@@ -246,7 +248,7 @@ const IconControl = memo(function IconControl({
           )
         }
       </Pressable>
-      {tip.visible ? <TooltipBubble theme={theme} text={hint} placement={tooltipPlacement} align={tooltipAlign} /> : null}
+      {tip.visible ? <TooltipBubble theme={theme} text={hint} width={176} placement={tooltipPlacement} align={tooltipAlign} /> : null}
     </View>
   );
 });
