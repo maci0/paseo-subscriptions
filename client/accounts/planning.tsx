@@ -4,7 +4,7 @@ import { useState } from "react";
 import { Text, View } from "react-native";
 import type { AccountView } from "../../shared/model";
 import { discoverVertex, PlanSchema, setPlan, type Plan } from "../../shared/planning";
-import type { ZeroSubStore } from "../store";
+import { describe, type ZeroSubStore } from "../store";
 import { Button, Card, useText } from "../ui";
 
 type Props = { theme: PluginScreenProps["theme"]; store: ZeroSubStore };
@@ -35,7 +35,7 @@ export function Planning({ theme, store, actions }: Props & { actions: string[] 
       const rows = await store.rpc(discoverVertex, input);
       setResult(input.project + " · " + input.region + "\n" + (rows.map((row) => row.name + " · " + row.endpoint + " · " + row.traffic + "% traffic").join("\n") || "No deployed models in this region."));
     } catch (error) {
-      setResult(error instanceof Error ? error.message : String(error));
+      setResult(describe(error));
     } finally {
       setBusy(false);
     }
@@ -45,11 +45,11 @@ export function Planning({ theme, store, actions }: Props & { actions: string[] 
     {actions.map((action, index) => <Text key={index} style={text.body}>{action}</Text>)}
     <Button theme={theme} label={vertex ? "Hide Vertex AI" : "Discover Vertex AI models"} onPress={() => setVertex(!vertex)} />
     {vertex ? <>
-      <Text style={text.muted}>Lists deployed endpoints using the daemon’s active gcloud account. Traffic share shows which models receive requests.</Text>
+      <Text style={text.muted}>Uses the daemon’s active gcloud account. Traffic percentage is the configured share for each model on its endpoint.</Text>
       <Field theme={theme} label="Google Cloud project ID" value={project} editable={!busy} change={(value) => { setProject(value); setResult(""); }} />
       <Field theme={theme} label="Region" value={region} editable={!busy} change={(value) => { setRegion(value); setResult(""); }} />
       <Button theme={theme} label="List deployments" busy={busy} disabled={!input.project || !input.region} onPress={() => void discover()} />
-      {result ? <Text selectable style={text.body}>{result}</Text> : null}
+      {result ? <Text selectable accessibilityLiveRegion="polite" style={text.body}>{result}</Text> : null}
     </> : null}
   </Card>;
 }
@@ -67,7 +67,10 @@ export function AccountPlan({ theme, store, account, expanded }: Props & { accou
   const api = account.auth === "api";
   if (account.family === "pi" || (api && account.family !== "codex" && account.family !== "claude")) return null;
   const field = (key: string, label: string) => <Field key={key} theme={theme} label={label} value={values[key] ?? ""} editable={!busy}
-    change={(value) => setValues((old) => ({ ...old, [key]: value }))} />;
+    change={(value) => {
+      setValues((old) => ({ ...old, [key]: value }));
+      setError("");
+    }} />;
   function number(key: string) {
     return values[key]?.trim() ? Number(values[key]) : NaN;
   }
@@ -78,17 +81,17 @@ export function AccountPlan({ theme, store, account, expanded }: Props & { accou
       let next: Plan | null = null;
       if (!clear) {
         const parsed = PlanSchema.safeParse(api ? {
-          kind: "budget", usd: number("usd"), day: number("day"), time: values.time, zone: values.zone,
+          kind: "budget", usd: number("usd"), day: number("day"), time: values.time?.trim(), zone: values.zone,
           input: number("input"), cachedInput: number("cachedInput"), cacheWrite: number("cacheWrite"), output: number("output"),
-        } : { kind: "renewal", date: values.date, estimated: values.estimated === "true" });
-        if (!parsed.success) throw new Error(api ? "Enter a positive budget, valid cycle and all four rates." : "Enter a valid date in YYYY-MM-DD format.");
+        } : { kind: "renewal", date: values.date?.trim(), estimated: values.estimated === "true" });
+        if (!parsed.success) throw new Error(api ? "Enter a budget above $0, a valid billing cycle and four rates of $0 or more." : "Enter a valid date in YYYY-MM-DD format.");
         next = parsed.data;
       }
       await store.rpc(setPlan, { accountId: account.id, plan: next });
       await store.refresh();
       setEditing(false);
     } catch (cause) {
-      setError(cause instanceof Error ? cause.message : String(cause));
+      setError(describe(cause));
     } finally {
       setBusy(false);
     }
@@ -96,7 +99,7 @@ export function AccountPlan({ theme, store, account, expanded }: Props & { accou
   return <View style={{ gap: 8 }}>
     {plan?.kind === "budget" ? (
       <View style={{ gap: 4 }}>
-        <Text style={text.small}>Est. ${Math.abs(plan.usd - spent).toFixed(2)} {spent > plan.usd ? "over budget" : "left in budget"}{expanded ? ` · ${spent.toFixed(2)} of ${plan.usd} spent` : ""}</Text>
+        <Text style={text.small}>Est. ${Math.abs(plan.usd - spent).toFixed(2)} {spent > plan.usd ? "over budget" : "left in budget"}{expanded ? ` · $${spent.toFixed(2)} of $${plan.usd} spent` : ""}</Text>
         <View style={{ height: 8, borderRadius: 4, backgroundColor: theme.colors.surface2 }}>
           <View style={{
             height: 8, borderRadius: 4, width: `${Math.min(100, spent * 100 / plan.usd)}%`,
@@ -118,17 +121,17 @@ export function AccountPlan({ theme, store, account, expanded }: Props & { accou
         {field("day", "Rollover day (1–31, capped at month end)")}
         {field("time", "Local time (HH:MM)")}
         {field("zone", "Time zone (e.g. Asia/Singapore)")}
-        <Text style={text.muted}>USD per million tokens across models. Only measured turns here count from setup. The budget warns at 80%. Clearing it clears the estimate.</Text>
+        <Text style={text.muted}>Rates in USD per million tokens apply to future usage across models. Only measured turns in the current cycle count, starting at setup. A review reminder appears at 80%.</Text>
         {Object.entries(rates).map(([key, label]) => field(key, label))}
       </> : <>
         {field("date", "Renewal (YYYY-MM-DD)")}
         <SettingsSwitch label="Estimated date" disabled={busy} value={values.estimated === "true"} onValueChange={(value) => setValues({ ...values, estimated: String(value) })} />
       </>}
-      {error ? <Text style={text.danger}>{error}</Text> : null}
+      {error ? <Text accessibilityRole="alert" accessibilityLiveRegion="polite" style={text.danger}>{error}</Text> : null}
       <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 6 }}>
         <Button theme={theme} label="Save" busy={busy} onPress={() => void save(false)} />
         <Button theme={theme} label="Cancel" disabled={busy} onPress={() => setEditing(false)} />
-        {plan ? <Button theme={theme} label="Clear" disabled={busy} onPress={() => void save(true)} /> : null}
+        {plan ? <Button theme={theme} label={api ? "Clear budget and estimate" : "Clear renewal date"} disabled={busy} onPress={() => void save(true)} /> : null}
       </View>
     </>}
   </View>;

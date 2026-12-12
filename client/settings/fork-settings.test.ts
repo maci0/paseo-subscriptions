@@ -4,6 +4,7 @@ import { preferences, type Preferences } from "../../shared/preferences";
 // The row components are React Native views that don't load here; pass their props straight through
 // so the test can assert on labels, hints, disabled flags and options.
 vi.mock("@getpaseo/plugin/client/ui", () => ({
+  SettingsAction: (props: Record<string, unknown>) => props,
   SettingsRow: (props: Record<string, unknown>) => props,
   SettingsSelect: (props: Record<string, unknown>) => props,
 }));
@@ -18,14 +19,18 @@ vi.mock("@getpaseo/plugin/client", () => ({
   usePaseo: () => ({ providers: { listModels: async () => (catalogError ? { error: catalogError } : { models: catalog }) } }),
 }));
 
-// The component is called as a function, so drive its hooks by hand: one state holder, effects run now.
-let state: unknown;
+// Keep hook state across direct component calls and run effects immediately.
+let state: unknown[];
+let cursor: number;
 vi.mock("react", () => ({
-  useState: (initial: unknown) => [state ?? initial, (next: unknown) => { state = next; }],
+  useState: (initial: unknown) => {
+    const slot = cursor++;
+    return [state[slot] ?? initial, (next: unknown) => { state[slot] = next; }];
+  },
   useEffect: (effect: () => unknown) => { effect(); },
 }));
 
-const { ForkDestinationRows, OpenCodeForkRows } = await import("./fork-settings");
+const { ForkDestinationRows, ModelFallback, OpenCodeForkRows } = await import("./fork-settings");
 
 const values = (overrides: Partial<Preferences> = {}): Preferences => ({ ...preferences.schema.parse({}), ...overrides });
 
@@ -37,6 +42,7 @@ interface Row {
     value?: string;
     options?: Array<{ label: string; value: string }>;
     onValueChange?: (value: string) => void;
+    onPress?: () => void;
   };
 }
 
@@ -49,7 +55,10 @@ const rowsOf = (element: unknown): Row[] => {
 /** Renders once for the loading state, lets the catalog land, then renders again and reports the rows. */
 const render = async (overrides: Partial<Preferences> = {}) => {
   const saved: Array<Partial<Preferences>> = [];
-  const draw = () => OpenCodeForkRows({ values: values(overrides), saving: false, onSave: (patch) => saved.push(patch) });
+  const draw = () => {
+    cursor = 0;
+    return OpenCodeForkRows({ values: values(overrides), saving: false, onSave: (patch) => saved.push(patch) });
+  };
   draw();
   for (let round = 0; round < 5; round += 1) await Promise.resolve();
   const rows = rowsOf(draw());
@@ -61,7 +70,8 @@ const render = async (overrides: Partial<Preferences> = {}) => {
 beforeEach(() => {
   catalog = CATALOG;
   catalogError = undefined;
-  state = undefined;
+  state = [];
+  cursor = 0;
 });
 
 describe("Paseo 0.16 thinking catalog", () => {
@@ -124,7 +134,7 @@ describe("OpenCodeForkRows and ForkDestinationRows", () => {
 
   it("lists no thinking options while the catalog is loading", async () => {
     catalog = CATALOG;
-    state = { status: "loading" };
+    state = [{ status: "loading" }];
     const rows = rowsOf(OpenCodeForkRows({ values: values(), saving: false, onSave: () => undefined }));
     expect(rows.find((row) => row.props.label === "OpenCode model")?.props.hint).toBe("Loading this host's OpenCode catalog…");
     expect(rows.every((row) => row.props.options === undefined || row.props.label !== "OpenCode thinking")).toBe(true);
@@ -163,5 +173,61 @@ describe("OpenCodeForkRows and ForkDestinationRows", () => {
     // Back to Host default: the host's marked default offers "high", so it stands.
     picked.byLabel("OpenCode model").props.onValueChange!("");
     expect(picked.saved.at(-1)).toEqual({ forkOpenCodeModel: "" });
+  });
+});
+
+describe("ModelFallback", () => {
+  const rule = { provider: "claude", from: "old", to: "backup" } as const;
+  const backup = { id: "backup", label: "Backup" };
+
+  it("keeps the saved backup visible during edits and a failed disable", () => {
+    const save = vi.fn();
+    const draw = () => {
+      cursor = 0;
+      return rowsOf(ModelFallback({ rule, save, saving: false }));
+    };
+    draw().find(row => row.props.label === "Backup provider")!.props.onValueChange!("codex");
+    const rows = draw();
+    expect(rows.find(row => row.props.label === "Saved backup")!.props.hint).toContain("old → backup");
+    expect(save).not.toHaveBeenCalled();
+    rows.find(row => row.props.label === "Remove saved backup")!.props.onPress!();
+    expect(save).toHaveBeenCalledWith(null);
+    expect(draw().find(row => row.props.label === "Saved backup")!.props.hint).toContain("old → backup");
+  });
+
+  const renderPair = async () => {
+    const save = vi.fn();
+    const pair = rowsOf(ModelFallback({ rule, save, saving: false })).at(-1)! as Row & { type(props: Row["props"]): unknown };
+    const draw = () => {
+      cursor = 1;
+      return rowsOf(pair.type(pair.props));
+    };
+    draw();
+    await Promise.resolve();
+    return { draw, save };
+  };
+
+  it("shows a saved unavailable model and requires a valid replacement", async () => {
+    catalog = [{ id: "new", label: "New" }, backup];
+    const { draw, save } = await renderPair();
+    const requested = draw()[0]!;
+    expect(requested.props.options).toContainEqual({ value: "old", label: "old (unavailable)" });
+    expect(draw().at(-1)!.props.disabled).toBe(true);
+    requested.props.onValueChange!("new");
+    const action = draw().at(-1)!;
+    expect(action.props.disabled).toBe(false);
+    action.props.onPress!();
+    expect(save).toHaveBeenCalledWith({ ...rule, from: "new" });
+  });
+
+  it.each([
+    ["offline", [], "Couldn't load models: offline"],
+    [undefined, [{ id: "default", label: "Default" }], "This provider has no selectable models."],
+    [undefined, [backup], "A backup requires two selectable models. Choose another provider."],
+  ] as const)("shows the catalog status for %s", async (error, models, hint) => {
+    catalogError = error;
+    catalog = [...models];
+    const { draw } = await renderPair();
+    expect(draw()[0]?.props.hint).toBe(hint);
   });
 });

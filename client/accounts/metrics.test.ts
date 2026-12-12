@@ -34,7 +34,7 @@ describe("account metrics", () => {
       { ...current.usage!, fetchedAt: iso(-1) },
       { ...current.usage!, cached: true },
       { ...current.usage!, error: "offline" },
-      { ...current.usage!, windows: [{ ...week, resetsAt: iso(-1) }] },
+      { ...current.usage!, windows: [short, { ...week, resetsAt: iso(-1) }] },
     ]) {
       expect(metrics({ ...current, usage }, now)).toMatchObject({
         stale: true, room: null, reset: null, forecast: null, waste: null, weekly: null,

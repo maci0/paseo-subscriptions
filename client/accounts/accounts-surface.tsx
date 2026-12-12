@@ -36,10 +36,17 @@ import { cardActions, splitCardActions, claudeCardDetails, offersSignOut, openAi
 
 type Theme = PluginSurfaceProps["theme"];
 
+function matchesFilter(account: AccountView, filter: Display["filter"]) {
+  return filter === "disabled" ? isDisabled(account) : account.status === filter;
+}
+
 export function AccountsSurface(props: PluginSurfaceProps & { store: ZeroSubStore }) {
   const { theme, layout, host, store } = props;
   const { state, error, updatedAt } = useStore(store);
   const text = useText(theme);
+  const [size, setSize] = useState<"wide" | "compact" | "narrow">("wide");
+  const compact = layout.compact || size !== "wide";
+  const narrow = size === "narrow";
   const [adding, setAdding] = useState<{ family: Family; accountId?: string } | null>(null);
   const [refreshing, setRefreshing] = useState(false);
   const refreshUsage = useCallback(async () => {
@@ -60,18 +67,27 @@ export function AccountsSurface(props: PluginSurfaceProps & { store: ZeroSubStor
 
   const [display, setDisplay] = useState(initialDisplay);
   const [panel, setPanel] = useState<"display" | "settings" | "plan" | null>(null);
-  const togglePanel = (name: NonNullable<typeof panel>) => setPanel(panel === name ? null : name);
+  // Keep settings drafts when another toolbar panel takes focus.
+  const [visitedSettings, setVisitedSettings] = useState(false);
+  const togglePanel = (name: NonNullable<typeof panel>) => {
+    if (name === "settings") setVisitedSettings(true);
+    setPanel(panel === name ? null : name);
+  };
   const displayOpen = panel === "display";
   const settingsOpen = panel === "settings";
   const planningOpen = panel === "plan";
   const actions = state && planningOpen ? nextActions(state.accounts, Date.now()) : null;
   const actionCount = actions?.length ?? (state ? nextActions(state.accounts, Date.now(), true) : 0);
   const families = shownFamilies(state?.accounts ?? []);
+  const filtered = display.filter !== "all";
+  const groups = state ? families.map(family => ({
+    family, accounts: state.accounts.filter(a => a.family === family),
+  })).filter(group => !filtered || group.accounts.some(a => matchesFilter(a, display.filter))) : [];
   let ready = 0;
   if (state) {
-    for (const account of state.accounts) if (account.status === "ready") ready++;
+    for (const account of state.accounts) if (account.status === "ready" && !isDisabled(account)) ready++;
   }
-  const summary = state ? (
+  const summary = state && state.accounts.length > 0 ? (
     <View style={{ flexDirection: "row", alignItems: "center", flexWrap: "wrap", gap: 6 }}>
       <Icon name={ready ? "CircleCheck" : "CircleAlert"} size={14} color={ready ? theme.colors.statusSuccess : theme.colors.statusWarning} />
       <Text style={text.muted}>{ready} of {state.accounts.length} ready</Text>
@@ -81,10 +97,14 @@ export function AccountsSurface(props: PluginSurfaceProps & { store: ZeroSubStor
     </View>
   ) : null;
   return (
-    <View style={{ flex: 1, backgroundColor: theme.colors.surface0 }}>
+    <View style={{ flex: 1, backgroundColor: theme.colors.surface0 }}
+      onLayout={event => {
+        const width = event.nativeEvent.layout.width;
+        setSize(width < 310 ? "narrow" : width < 620 ? "compact" : "wide");
+      }}>
       <ScrollView
         contentContainerStyle={{
-          padding: layout.compact ? 8 : 12,
+          padding: compact ? 8 : 12,
           gap: 10,
           maxWidth: 1240,
           width: "100%",
@@ -93,9 +113,13 @@ export function AccountsSurface(props: PluginSurfaceProps & { store: ZeroSubStor
       >
         <View style={{ gap: 4 }}>
           <View style={{ flexDirection: "row", alignItems: "center", gap: 4 }}>
-            <Text style={[text.title, { flex: layout.compact ? 1 : undefined }]} accessibilityRole="header">Accounts</Text>
-            {!layout.compact ? <View style={{ flex: 1, marginLeft: 8 }}>{summary}</View> : null}
-            {state ? (
+            <Text style={[text.title, { flex: compact ? 1 : undefined, fontSize: narrow ? 18 : text.title.fontSize }]} accessibilityRole="header">Accounts</Text>
+            {!compact ? <View style={{ flex: 1, marginLeft: 8 }}>{summary}</View> : null}
+            {state && narrow ? (
+              <IconButton theme={theme} icon={planningOpen ? "X" : "CalendarDays"}
+                label={planningOpen ? "Close planning" : "Planning and Vertex AI"} tooltipPlacement="bottom"
+                onPress={() => togglePanel("plan")} />
+            ) : state ? (
               <Button theme={theme} icon={planningOpen ? "X" : "CalendarDays"} label={planningOpen ? "Close" : actionCount ? `Plan (${actionCount})` : "Plan"}
                 accessibilityLabel={planningOpen ? "Close planning" : "Planning and Vertex AI"} size="small"
                 tooltip={planningOpen ? "Close planning" : "Renewals, next actions and Vertex AI"} tooltipAlign="center" tooltipPlacement="bottom"
@@ -108,10 +132,10 @@ export function AccountsSurface(props: PluginSurfaceProps & { store: ZeroSubStor
               onPress={() => togglePanel("settings")} />
             {state ? (
               <IconButton theme={theme} icon="RefreshCw" label="Refresh usage" tooltip="Refresh all accounts"
-                tooltipAlign="end" tooltipPlacement="bottom" busy={refreshing} onPress={() => void refreshUsage()} />
+                tooltipAlign="end" tooltipPlacement="bottom" disabled={offline} busy={refreshing} onPress={() => void refreshUsage()} />
             ) : null}
           </View>
-          {layout.compact ? summary : null}
+          {compact ? summary : null}
         </View>
         {displayOpen ? <DisplayControls display={display} change={setDisplay} /> : display.filter !== "all" ?
           <Button theme={theme} size="small" icon="X" label={filterLabels[display.filter] + " only · Clear filter"} onPress={() => setDisplay({ ...display, filter: "all" })} /> : null}
@@ -120,19 +144,17 @@ export function AccountsSurface(props: PluginSurfaceProps & { store: ZeroSubStor
           <Text style={text.muted}>Check backups before restoring a missing account. These folders were left intact.</Text>
           <Text selectable style={text.small}>{state.unclaimedHomes.join("\n")}</Text>
         </Card> : null}
-        {settingsOpen ? (
-          <View style={{ gap: layout.compact ? 16 : 20 }}>
+        {visitedSettings ? (
+          <View key={host.id} style={{ display: settingsOpen ? "flex" : "none", gap: compact ? 16 : 20 }}>
             <PreferencesScreen theme={theme} host={host} />
           </View>
         ) : null}
 
-        {error && (offline || !state) ? (
+        {(offline || (error && !state)) ? (
           <Card theme={theme}>
             <Text style={text.danger}>
               {offline
-                ? `Can't reach ${host.label}. Its accounts are saved on that machine${
-                    state ? "; this is how they looked last." : " and show up here once it reconnects."
-                  }`
+                ? `Cannot reach ${host.label}. ${state ? "Showing the last saved accounts." : "Accounts will appear when the host reconnects."}`
                 : `Could not reach the daemon: ${error}`}
             </Text>
             <Button
@@ -158,18 +180,22 @@ export function AccountsSurface(props: PluginSurfaceProps & { store: ZeroSubStor
           </Card>
         ))}
 
-        {!state && !error ? <Text style={text.muted}>Loading accounts…</Text> : null}
+        {!state && !error && !offline ? <Text style={text.muted}>Loading accounts…</Text> : null}
 
+        {state && !offline && !error && !filtered && !state.accounts.length ? (
+          <Text style={text.muted}>Choose Add beside a provider to connect your first account.</Text>
+        ) : null}
+        {state && filtered && !groups.length ? <Text style={text.muted}>No accounts match this filter.</Text> : null}
         {state
-          ? families.map((family) => (
+          ? groups.map(({ family, accounts }) => (
               <FamilySection
                 key={family}
                 family={family}
                 display={display}
-                accounts={state.accounts.filter((account) => account.family === family)}
+                accounts={accounts}
                 state={state}
                 theme={theme}
-                compact={layout.compact}
+                compact={compact}
                 store={store}
                 onAdd={() => setAdding({ family })}
                 onSignIn={(account) => setAdding({ family, accountId: account.id })}
@@ -260,10 +286,11 @@ function FamilySection({
   const showSetup = section === "setup";
   const [selected, setSelected] = useState("");
   const now = Date.now();
-  const next = accounts.find(a => a.id === state.nextAccount?.[family]);
+  const next = accounts.find(a => a.id === state.nextAccount?.[family] && !isDisabled(a) && a.status !== "signed_out" && a.status !== "checking");
   const stats = new Map(accounts.map(a => [a, metrics(a, now)]));
-  const visible = collapsed ? [] : sortedAccounts(accounts.filter(a => display.filter === "all" ||
-    (isDisabled(a) ? "disabled" : a.status) === display.filter), display.sort, a => stats.get(a)!);
+  const matching = display.filter === "all" ? accounts : accounts.filter(a => matchesFilter(a, display.filter));
+  const visible = collapsed ? [] : sortedAccounts(matching, display.sort, a => stats.get(a)!);
+  const count = matching.length === accounts.length ? String(accounts.length) : matching.length + " of " + accounts.length;
   let weeklyLeft = 0, measured = 0;
   const hasSetup = family === "pi" || (family === "claude" && (state.launchers || state.claudeHomes));
   const title = family === "codex" ? "ChatGPT (Codex)" : FAMILY_LABEL[family];
@@ -274,7 +301,7 @@ function FamilySection({
   for (const account of accounts) {
     if (family === "pi" || account.auth === "api") continue;
     const reading = stats.get(account)!;
-    if (!account.usage || reading.stale || account.status === "signed_out") continue;
+    if (!account.usage || reading.stale || account.status === "signed_out" || account.status === "checking" || isDisabled(account)) continue;
     if (reading.weekly !== null) { weeklyLeft += reading.weekly; measured++; }
     banked += account.usage.resets?.available ?? 0;
     fable += account.usage.fableResets ?? 0;
@@ -296,16 +323,17 @@ function FamilySection({
     <View style={{ gap: 4 }}>
       <View style={{ flexDirection: "row", alignItems: "center", gap: 6 }}>
         <Pressable
-          accessibilityRole="button"
-          aria-expanded={!collapsed}
-          accessibilityLabel={`${title}, ${accounts.length} account${accounts.length === 1 ? "" : "s"}${weekly === null ? "" : `, weekly${readings > 1 ? " average" : ""} ${weekly}% used`}${resetSummary ? `, ${resetSummary}` : ""}`}
+          accessibilityRole={accounts.length ? "button" : "header"}
+          disabled={!accounts.length}
+          aria-expanded={accounts.length ? !collapsed : undefined}
+          accessibilityLabel={`${title}, ${count} account${accounts.length === 1 ? "" : "s"}${weekly === null ? "" : `, weekly${readings > 1 ? " average" : ""} ${weekly}% used`}${resetSummary ? `, ${resetSummary}` : ""}`}
           onPress={() => { setCollapsed(!collapsed); setSection(null); }}
           style={{ flex: 1, minWidth: 0, minHeight: 32, flexDirection: "row", alignItems: "center", gap: 6 }}
         >
           <ProviderIcon provider={family} size={19} color={accent} />
           <View style={{ flex: 1, flexDirection: "row", flexWrap: "wrap", alignItems: "center", columnGap: 8 }}>
             <Text style={[text.heading, { color: accent }]} accessibilityRole="header">
-              {title}{accounts.length > 1 ? ` (${accounts.length})` : ""}
+              {title}{accounts.length > 1 ? ` (${count})` : ""}
             </Text>
             {weekly !== null ? (
               <Text style={[text.small, { fontWeight: "600", color: quotaColor(palette, weekly, theme.colors.foreground) }]}>
@@ -314,7 +342,7 @@ function FamilySection({
             ) : null}
             {resetSummary ? <Text style={text.small}>{resetSummary}</Text> : null}
           </View>
-          <Icon name={collapsed ? "ChevronRight" : "ChevronDown"} color={theme.colors.foregroundMuted} size={15} />
+          {accounts.length ? <Icon name={collapsed ? "ChevronRight" : "ChevronDown"} color={theme.colors.foregroundMuted} size={15} /> : null}
         </Pressable>
         {hasSetup ? <IconButton theme={theme} icon={showSetup ? "X" : "FolderOpen"} label={showSetup ? "Close provider setup" : "Provider setup"}
           tooltip={showSetup ? "Close provider setup" : "Folders and terminal settings"} tooltipAlign="end" onPress={() => { setCollapsed(false); setSection(showSetup ? null : "setup"); }} /> : null}
@@ -367,7 +395,7 @@ function FamilySection({
         </>
       ) : null}
       {!collapsed && accounts.length > 0 ? <View style={display.dense ? { gap: 2 } : { flexDirection: "row", flexWrap: "wrap", alignItems: "flex-start", gap: 10 }}>
-        {!visible.length ? <Text style={text.small}>No matching accounts</Text> : display.dense ? <TableHeader compact={compact} theme={theme} /> : null}
+        {display.dense ? <TableHeader compact={compact} theme={theme} /> : null}
         {visible.map((account) => (
           <View key={account.id} style={display.dense ? {} : { flexBasis: compact ? "100%" : 328, flexGrow: 1, flexShrink: 1, minWidth: 0 }}>
             {display.dense ? <AccountRow theme={theme} account={account} compact={compact} next={account === next}
@@ -460,7 +488,7 @@ function AccountCard({
   const signedOut = account.status === "signed_out";
   // A signed-out account reports only that as its status, but may be disabled too.
   const disabled = isDisabled(account);
-  const faded = disabled ? { opacity: 0.55 } : null;
+
   const windows = account.usage?.windows ?? [];
   const saveCeiling = useCallback(async (windowId: string, percent: number) => {
     try {
@@ -471,7 +499,7 @@ function AccountCard({
     }
   }, [account.id, store, toast]);
   const agents = account.agentCount === 0 ? "Idle" : `${account.agentCount} agent${account.agentCount === 1 ? "" : "s"}`;
-  const freshness = !signedOut && account.usage && windows.length > 0 ? `updated ${formatAge(account.usage.fetchedAt)}` : null;
+  const freshness = account.status !== "checking" && !signedOut && !disabled && !stats.stale && account.usage && windows.length > 0 ? `updated ${formatAge(account.usage.fetchedAt)}` : null;
 
   // Sets the account aside for a while, or brings it back; its agents move off it and back.
   async function toggle() {
@@ -771,11 +799,9 @@ function AccountCard({
   return (
     <Card theme={theme} fill>
       <View style={{ flexDirection: "row", alignItems: "flex-start", gap: 8 }}>
-        <View style={faded}>
-          <Avatar theme={theme} label={account.label} status={account.status} />
-        </View>
+        <Avatar theme={theme} label={account.label} status={disabled ? "disabled" : account.status} />
         <View style={{ flex: 1, minWidth: 0, gap: 6 }}>
-          <View style={[{ gap: 3 }, faded]}>
+          <View style={{ gap: 3 }}>
             <Text style={text.strong} numberOfLines={expanded ? undefined : 1}>
               {account.label}
             </Text>
@@ -790,7 +816,7 @@ function AccountCard({
       </View>
       {moreRow}
 
-      <View style={[{ flexDirection: "row", flexWrap: "wrap", alignItems: "center", gap: 6 }, faded]}>
+      <View style={{ flexDirection: "row", flexWrap: "wrap", alignItems: "center", gap: 6 }}>
         {account.isDefault ? <Badge theme={theme} label="Default" tone="accent" /> : null}
         {account.priority || account.weight ? (
           <Badge theme={theme} label={[account.priority && `Priority ${account.priority}`, account.weight && `Weight ${account.weight}×`].filter(Boolean).join(" · ")} />
@@ -805,7 +831,8 @@ function AccountCard({
           <Badge theme={theme} label="API" />
         ) : null}
         {account.kind === "main" ? <Text style={text.small}>CLI login</Text> : null}
-        {account.status === "limited" ? <Badge theme={theme} label="Limit reached" tone="danger" /> : null}
+        {account.status === "checking" ? <Badge theme={theme} label="Checking" /> : null}
+        {account.status === "limited" ? <Badge theme={theme} label={account.ceilingHit ? "Quota maximum reached" : "Limit reached"} tone="danger" /> : null}
         {account.status === "signed_out" ? <Badge theme={theme} label="Signed out" tone="warning" /> : null}
         {account.pace?.gated ? <Badge theme={theme} label="Held back" tone="warning" /> : null}
         {fastUntil ? <Badge theme={theme} label={`Fast until ${fastUntil}`} tone="accent" /> : null}
@@ -814,12 +841,12 @@ function AccountCard({
       </View>
 
       {details ? (
-        <Text selectable style={[text.small, faded]} numberOfLines={3}>
+        <Text selectable style={text.small} numberOfLines={3}>
           {details}
         </Text>
       ) : null}
       {account.moving ? (
-        <Text style={[account.moving.error ? text.danger : text.small, faded]}>
+        <Text style={account.moving.error ? text.danger : text.small}>
           {account.moving.error
             ? `Couldn't move its folder to ${account.moving.to}: ${account.moving.error}`
             : account.moving.stays
@@ -828,7 +855,7 @@ function AccountCard({
         </Text>
       ) : null}
 
-      <View style={[{ gap: 5 }, faded]}>
+      <View style={{ gap: 5 }}>
         {signedOut ? (
           <Text style={text.small}>
             {bedrock
@@ -861,6 +888,7 @@ function AccountCard({
         ) : windows.length > 0 ? (
           windows.map((limit) => (
             <UsageBar
+              compact={compact}
               key={limit.id}
               theme={theme}
               label={limit.label}
@@ -871,10 +899,11 @@ function AccountCard({
               onCeiling={saveCeiling}
             />
           ))
-        ) : (
+        ) : disabled ? null : (
           <Text style={text.small}>{account.usage?.error ?? usageSummary(account) ?? "Checking usage…"}</Text>
         )}
-        {stats.stale ? <Text style={text.warning}>Stale usage · refresh to update</Text> : null}
+        {stats.stale && !signedOut && !disabled && windows.length > 0 && !account.usage?.error ?
+          <Text style={text.warning}>Usage may be out of date. Refresh to check.</Text> : null}
         {stats.forecast || stats.waste ? <Text style={text.muted}>{stats.forecast ?? stats.waste}</Text> : null}
         {routing && !api && account.family !== "pi" ? (
           <SettingsCard>
@@ -913,7 +942,7 @@ function AccountCard({
         ) : null}
         {!signedOut && credits ? <Text style={text.small}>{formatCredits(credits)}</Text> : null}
         {!signedOut && extraUsage ? <Text style={text.small}>{extraUsage}</Text> : null}
-        {!signedOut && windows.length > 0 && account.usage?.error ? <Text style={text.small}>{account.usage.error}</Text> : null}
+        {!signedOut && !disabled && windows.length > 0 && account.usage?.error ? <Text style={text.warning}>Last known usage · {account.usage.error}</Text> : null}
         {!signedOut && expanded && !!fableResets && !resets?.blockedReason ? (
           <Text style={text.small}>Use Fable resets in Claude Settings → Usage.</Text>
         ) : !signedOut && fableResets === undefined && account.usage?.checkResetsInClaude && !resets?.blockedReason ? (
@@ -936,7 +965,7 @@ function AccountCard({
       >
         <Icon name="Bot" size={14} color={theme.colors.foregroundMuted} />
         <Text style={[text.small, { flex: 1 }]} numberOfLines={1}>
-          {disabled ? "Disabled for new agents" : freshness ? `${agents} · ${freshness}` : agents}
+          {freshness ? `${agents} · ${freshness}` : agents}
         </Text>
         {signedOut ? (
           <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 8 }}>

@@ -281,10 +281,11 @@ export const Badge = memo(function Badge({
   );
 });
 
-export const UsageBar = memo(function UsageBar({ theme, label, usedPercent, reset, ceiling, windowId, onCeiling }: {
+export const UsageBar = memo(function UsageBar({ theme, compact, label, usedPercent, reset, ceiling, windowId, onCeiling }: {
   theme: Theme;
   label: string;
   usedPercent: number;
+  compact?: boolean;
   reset: string | null;
   ceiling: number;
   windowId: string;
@@ -328,10 +329,20 @@ export const UsageBar = memo(function UsageBar({ theme, label, usedPercent, rese
     if (point.released) void save(value);
     else setDraft(value);
   };
+  const value = <Text accessibilityLabel={`${used} used`} style={{ color: fill, fontSize: 12, minWidth: 34, textAlign: "right", fontWeight: "700" }}>{used}</Text>;
+  const resetText = reset ? <Text style={{ color: colors.foregroundMuted, fontSize: 12 }}>Resets {reset}</Text> : null;
+  const maximum = max < 100 || draft !== null || !reset ? <Text style={{ color: colors.foreground, fontSize: 12, fontWeight: "600" }}>Max {max}%</Text> : null;
   return (
-    <View style={{ flexDirection: "row", alignItems: "center", gap: 7 }}>
-      <Text style={{ color: colors.foregroundMuted, fontSize: 12, width: 48 }}>{label.replace(" · ", "\n")}</Text>
-      <Text accessibilityLabel={`${used} used`} style={{ color: fill, fontSize: 12, minWidth: 34, textAlign: "right", fontWeight: "700" }}>{used}</Text>
+    <View style={compact ? {} : { flexDirection: "row", alignItems: "center", gap: 7 }}>
+      {compact ? (
+        <View style={{ flexDirection: "row", alignItems: "center", gap: 6, flexWrap: "wrap" }}>
+          <Text style={{ color: colors.foregroundMuted, fontSize: 12, flexGrow: 1 }}>{label}</Text>
+          {value}{maximum}{resetText}
+        </View>
+      ) : <>
+        <Text style={{ color: colors.foregroundMuted, fontSize: 12, width: 48 }}>{label.replace(" · ", "\n")}</Text>
+        {value}
+      </>}
       <View
         accessible
         accessibilityRole="adjustable"
@@ -380,7 +391,7 @@ export const UsageBar = memo(function UsageBar({ theme, label, usedPercent, rese
           updateDrag();
         }}
         onResponderTerminate={() => { drag.current = null; setDraft(null); }}
-        style={{ flex: 1, minWidth: 0, minHeight: 32, justifyContent: "center" }}
+        style={{ flex: compact ? undefined : 1, minWidth: 0, minHeight: 32, justifyContent: "center" }}
       >
         <View pointerEvents="none" style={{ height: 4, borderRadius: 2, backgroundColor: colors.surface2 }}>
           <View style={{ width: `${percent}%`, height: 4, borderRadius: 2, backgroundColor: fill }} />
@@ -394,12 +405,7 @@ export const UsageBar = memo(function UsageBar({ theme, label, usedPercent, rese
           }}
         />
       </View>
-      <View style={{ minWidth: 98, alignItems: "flex-end", gap: 1 }}>
-        {reset ? <Text style={{ color: colors.foregroundMuted, fontSize: 12 }}>Resets {reset}</Text> : null}
-        {max < 100 || draft !== null || !reset ? (
-          <Text style={{ color: colors.foreground, fontSize: 12, fontWeight: "600" }}>Max {max}%</Text>
-        ) : null}
-      </View>
+      {!compact ? <View style={{ minWidth: 98, alignItems: "flex-end", gap: 1 }}>{resetText}{maximum}</View> : null}
     </View>
   );
 });
@@ -439,8 +445,8 @@ export function useText(theme: Theme) {
       strong: { color: theme.colors.foreground, fontSize: 14, fontWeight: "600" as const },
       muted: { color: theme.colors.foregroundMuted, fontSize: 13 },
       small: { color: theme.colors.foregroundMuted, fontSize: 12 },
-      danger: { color: theme.colors.statusDanger, fontSize: 13 },
-      warning: { color: theme.colors.statusWarning, fontSize: 13 },
+      danger: { color: quotaPalette(theme.colors.surface1)?.critical ?? theme.colors.statusDanger, fontSize: 13 },
+      warning: { color: quotaPalette(theme.colors.surface1)?.warn ?? theme.colors.statusWarning, fontSize: 13 },
       mono: { color: theme.colors.foreground, fontSize: 20, fontWeight: "700" as const, letterSpacing: 2 },
     }),
     [theme],

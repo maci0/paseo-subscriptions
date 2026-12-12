@@ -372,6 +372,28 @@ describe("the accounts screen", () => {
     expect([...elements(draw())].some((element) => element.props.account)).toBe(false);
   });
 
+  it("guides first sign-in and hides empty provider groups while filtering", () => {
+    const empty = textOf(setUp({ accounts: [] }).surface());
+    expect(empty).toContain("connect your first account");
+    expect(empty).not.toContain("0 of 0");
+    const { surface } = setUp();
+    (find(surface(), named("IconButton", "Account display")).props.onPress as () => void)();
+    const controls = find(surface(), e => typeof e.type === "function" && e.type.name === "DisplayControls");
+    (controls.props.change as (value: unknown) => void)({ dense: false, sort: "priority", filter: "limited" });
+    expect(textOf(surface())).toContain("No accounts match");
+    expect([...elements(surface())].some(e => e.props.family)).toBe(false);
+  });
+
+  it("uses the compact table when the panel is narrower than the host", () => {
+    const { surface } = setUp();
+    const layout = surface().props.onLayout as (event: unknown) => void;
+    const section = () => find(surface(), e => e.props.family === "claude");
+    layout({ nativeEvent: { layout: { width: 480 } } });
+    expect(section().props.compact).toBe(true);
+    layout({ nativeEvent: { layout: { width: 900 } } });
+    expect(section().props.compact).toBe(false);
+  });
+
   it("keeps one toolbar panel open at a time", () => {
     const { surface } = setUp();
     const click = (label: string) => (find(surface(), named("IconButton", label)).props.onPress as () => void)();

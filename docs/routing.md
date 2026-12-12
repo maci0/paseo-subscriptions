@@ -23,7 +23,7 @@ With **Available quota** and **Switch at the limit** on, each usage reading can 
 
 ## Backup model
 
-Under **Account settings → Setup → New agents → Backup model**, choose Claude, ChatGPT or Antigravity. Select the requested model and its replacement, then **Save**. One pair applies per host. Choose **Off** to remove it.
+Under **Account settings → Setup → New agents → Backup provider**, choose Claude, ChatGPT or Antigravity. Select the requested model and its replacement, then **Save**. One pair applies per host. Choose **Disable** to remove the saved backup.
 
 With auto-switching on, a new agent can use the replacement if the requested model has no route and a subscription can run the replacement. The host must list the replacement and support the requested thinking option. Explicit account picks, handoffs, existing sessions and default model requests keep their model. Preview checks the model you enter before substitution.
 

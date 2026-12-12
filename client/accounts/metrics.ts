@@ -85,6 +85,10 @@ export function metrics(account: AccountView, now: number) {
     }
   }
 
+  if (stale) {
+    room = reset = null;
+    forecast = waste = null;
+  }
   if (account.status === "limited" || account.ceilingHit) {
     const until = Date.parse(account.limitedUntil ?? "");
     room = 0;
