@@ -17,6 +17,7 @@ const LIMIT_LABELS: Record<string, string> = {
   seven_day_overage_included: "Fable weekly",
 };
 
+const UNAVAILABLE = "Limit resets aren't available right now.";
 const INELIGIBLE: Record<string, string> = {
   config_off: "Limit resets aren't switched on for this account.",
   tier: "This plan doesn't include limit resets.",
@@ -27,7 +28,7 @@ const INELIGIBLE: Record<string, string> = {
   no_grant: "No banked resets on this account.",
   tenure: "This account isn't eligible for resets yet.",
   other_experiment: "This account is in a different limit experiment.",
-  unavailable: "Limit resets aren't available right now.",
+  unavailable: UNAVAILABLE,
 };
 
 type Json = Record<string, unknown>;
@@ -41,7 +42,7 @@ function limitTypes(value: unknown): string[] {
 }
 
 function labels(types: readonly string[]): string[] {
-  return [...new Set(types.map((type) => Object.hasOwn(LIMIT_LABELS, type) ? LIMIT_LABELS[type]! : "weekly"))];
+  return [...new Set(types.map((type) => (Object.hasOwn(LIMIT_LABELS, type) ? LIMIT_LABELS[type] : undefined) ?? "weekly"))];
 }
 
 function ineligibleMessage(reason: unknown): string | undefined {
@@ -131,7 +132,7 @@ export function parseClaudeResets(block: unknown, now: number = Date.now()): Cla
   if (fable) {
     blockedReason = "Use this Fable reset in Claude under Settings → Usage.";
   } else if (!eligible) {
-    blockedReason = ineligibleMessage(block.ineligible_reason) ?? INELIGIBLE.unavailable!;
+    blockedReason = ineligibleMessage(block.ineligible_reason) ?? UNAVAILABLE;
   } else if (cooldown && Date.parse(cooldown) > now) {
     blockedReason = `Resets are cooling down until ${new Date(cooldown).toLocaleString()}.`;
   } else if (!next || !nextId) {

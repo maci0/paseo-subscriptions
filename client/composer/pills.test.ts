@@ -1,3 +1,4 @@
+import { required } from "../../shared/required.test-support";
 import type { PluginButton, PluginClientContext } from "@getpaseo/plugin/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { AccountView, StateView } from "../../shared/model";
@@ -56,7 +57,7 @@ function account(id: string, overrides: Partial<AccountView> = {}): AccountView 
   };
 }
 
-function used(percent: number): AccountView["usage"] {
+function used(percent: number): NonNullable<AccountView["usage"]> {
   return {
     fetchedAt: "2026-10-28T10:00:00Z",
     windows: [{ id: "five_hour", label: "5-hour", usedPercent: percent, resetsAt: null }],
@@ -115,21 +116,21 @@ async function harness(initial: StateView, provider = "claude", inComposer = fal
     rpc: vi.fn(),
   } as unknown as ZeroSubStore;
   const registration = { update: vi.fn(), remove: vi.fn() };
-  let observer: { snapshot(page: unknown): void; update(message: unknown): void } | null = null;
+  const listener: { observer?: { snapshot(page: unknown): void; update(message: unknown): void } } = {};
   const release = vi.fn(async () => undefined);
   const client = {
     addComposerPill: vi.fn((_: { button: PluginButton; agentId: string; workspaceId: string }) => registration),
     openScreen: vi.fn(),
     paseo: {
       agents: {
-        list: vi.fn<(options: unknown) => Promise<unknown>>(async () => ({ subscription: { subscribe: (next: typeof observer) => void (observer = next), release } })),
+        list: vi.fn<(options: unknown) => Promise<unknown>>(async () => ({ subscription: { subscribe: (next: typeof listener.observer) => { listener.observer = next; }, release } })),
       },
     },
   };
   const stop = contributePills(client as unknown as PluginClientContext, store, inComposer);
   cleanups.push(stop);
   await vi.advanceTimersByTimeAsync(0);
-  observer!.snapshot({ entries: [{ agent: { id: AGENT, workspaceId: "ws-1", provider } }], pageInfo: { hasMore: false, nextCursor: null } });
+  required(listener.observer).snapshot({ entries: [{ agent: { id: AGENT, workspaceId: "ws-1", provider } }], pageInfo: { hasMore: false, nextCursor: null } });
   return {
     store,
     client,
@@ -142,13 +143,13 @@ async function harness(initial: StateView, provider = "claude", inComposer = fal
     },
     /** Paseo reporting a change to an agent, maybe one the pill hasn't seen. */
     agentChanged(id: string, workspaceId: string | null = "ws-1") {
-      observer!.update({ type: "agent_update", payload: { kind: "upsert", agent: { id, workspaceId, provider } } });
+      required(listener.observer).update({ type: "agent_update", payload: { kind: "upsert", agent: { id, workspaceId, provider } } });
     },
     agentRemoved(id: string) {
-      observer!.update({ type: "agent_update", payload: { kind: "remove", agentId: id } });
+      required(listener.observer).update({ type: "agent_update", payload: { kind: "remove", agentId: id } });
     },
     snapshot(ids: string[], older = false) {
-      observer!.snapshot({
+      required(listener.observer).snapshot({
         entries: ids.map((id) => ({ agent: { id, workspaceId: "ws-1", provider } })),
         pageInfo: { hasMore: older, nextCursor: older ? "next" : null },
       });
@@ -243,9 +244,9 @@ describe("account pills", () => {
       { id: "seven_day_opus", label: "Weekly · Opus", usedPercent: 100, resetsAt: null },
     ];
     const egress = { ip: "203.0.113.7", country: "US", checkedAt: new Date(2026, 9, 28, 15, 18).toISOString(), error: null };
-    const work = account("work", { isDefault: true, proxy: "http://127.0.0.1:2020", egress, usage: { ...used(0)!, windows: windows(4, 24) } });
-    const home = account("home", { status: "limited", usage: { ...used(0)!, windows: windows(100, 61) } });
-    const busy = account("busy", { status: "limited", usage: { ...used(0)!, windows: windows(40, 50) } });
+    const work = account("work", { isDefault: true, proxy: "http://127.0.0.1:2020", egress, usage: { ...used(0), windows: windows(4, 24) } });
+    const home = account("home", { status: "limited", usage: { ...used(0), windows: windows(100, 61) } });
+    const busy = account("busy", { status: "limited", usage: { ...used(0), windows: windows(40, 50) } });
     const away = account("away", { status: "limited", limitedUntil: new Date(2026, 9, 28, 19, 30).toISOString() });
     const pill = await harness(view([work, home, busy, away]));
     expect(rows(pill.items())).toEqual([
@@ -285,7 +286,7 @@ describe("account pills", () => {
     const egress = (ip: string) => ({ ip, country: "US", checkedAt: new Date().toISOString(), error: null });
     const work = account("work", { isDefault: true, egress: egress("203.0.113.7"), usage: used(10) });
     const moving = view([work, account("home", { egress: egress("198.51.100.4"), usage: used(20) })]);
-    moving.agents = [{ ...moving.agents[0]!, accountId: "home", pinned: true, pendingAccountId: "work", waiting: "turn" }];
+    moving.agents = [{ ...required(moving.agents[0]), accountId: "home", pinned: true, pendingAccountId: "work", waiting: "turn" }];
     const pill = await harness(moving);
     expect(pill.face()).toMatchObject({
       label: "Claude · work → home",
@@ -303,7 +304,7 @@ describe("account pills", () => {
     expect(pill.store.rpc).toHaveBeenCalledWith(setAgentAccount, { agentId: AGENT, accountId: "home" });
     expect(pill.face()).toMatchObject({ label: "Claude · work → home", title: "Claude account: moving to home…" });
     const moved = view([account("work", { isDefault: true }), account("home")]);
-    moved.agents = [{ ...moved.agents[0]!, accountId: "home", pinned: true }];
+    moved.agents = [{ ...required(moved.agents[0]), accountId: "home", pinned: true }];
     pill.publish(moved);
     answer({ continuedIn: null, reopened: [], pending: [], deferred: [], failed: [] });
     await pressed;
@@ -328,7 +329,7 @@ describe("account pills", () => {
 
   it("starts a window past its reset again from nothing", async () => {
     vi.setSystemTime(new Date(2026, 9, 28, 17, 59));
-    const reading = { ...used(0)!, windows: [{ id: "five_hour", label: "5-hour", usedPercent: 4, resetsAt: new Date(2026, 9, 28, 18, 0).toISOString() }] };
+    const reading = { ...used(0), windows: [{ id: "five_hour", label: "5-hour", usedPercent: 4, resetsAt: new Date(2026, 9, 28, 18, 0).toISOString() }] };
     const state = view([account("work", { isDefault: true }), account("home", { usage: reading })]);
     const pill = await harness(state);
     expect(rows(pill.items())).toContainEqual(["home", "5h 4% ↻1m"]);
@@ -366,8 +367,8 @@ describe("account pills", () => {
     let routeReads = 0;
     let providerReads = 0;
     let usageReads = 0;
-    const state = view([{ ...initial.accounts[0]!, get usage() { usageReads += 1; return used(10); } }, initial.accounts[1]!], {
-      agents: ids.map((id) => ({ ...initial.agents[0]!, get agentId() { routeReads += 1; return id; } })),
+    const state = view([{ ...required(initial.accounts[0]), get usage() { usageReads += 1; return used(10); } }, required(initial.accounts[1])], {
+      agents: ids.map((id) => ({ ...required(initial.agents[0]), get agentId() { routeReads += 1; return id; } })),
       providers: { get claude() { providerReads += 1; return "claude" as const; } },
     });
     pill.publish(state);
@@ -407,10 +408,10 @@ describe("account pills", () => {
     pill.publish(view([work, home]));
     expect(pill.registration.update).not.toHaveBeenCalled();
     const moving = view([work, home]);
-    moving.agents = [{ ...moving.agents[0]!, accountId: "home", pinned: true, pendingAccountId: "work", waiting: "turn" }];
+    moving.agents = [{ ...required(moving.agents[0]), accountId: "home", pinned: true, pendingAccountId: "work", waiting: "turn" }];
     pill.publish(moving);
     const landed = view([work, home]);
-    landed.agents = [{ ...moving.agents[0]!, pendingAccountId: null, waiting: null }];
+    landed.agents = [{ ...required(moving.agents[0]), pendingAccountId: null, waiting: null }];
     pill.publish(landed);
     expect(pill.registration.update).toHaveBeenCalledTimes(2);
     const patch = pill.registration.update.mock.calls.at(-1)?.[0] as Partial<PluginButton>;
@@ -430,7 +431,7 @@ describe("account pills", () => {
 
   it("offers a banked reset as a confirmation that reads the account itself", async () => {
     const resets = { available: 1, usableNow: true, blockedReason: null, expiresAt: null, refills: [], label: null };
-    const work = account("work", { isDefault: true, status: "limited", usage: { ...used(100)!, resets } });
+    const work = account("work", { isDefault: true, status: "limited", usage: { ...used(100), resets } });
     const pill = await harness(view([work, account("home", { status: "limited" })]));
     // It gets the account's id and reads the account from the store, so it never shows an old copy.
     expect(pill.items()[0]).toMatchObject({ id: "use-reset", behavior: { kind: "popover" } });
@@ -440,7 +441,7 @@ describe("account pills", () => {
   it("doesn't offer a banked reset on an account that's signed out", async () => {
     // Usage keeps the resets it last read when a signed-out account reports no windows.
     const resets = { available: 1, usableNow: true, blockedReason: null, expiresAt: null, refills: [], label: null };
-    const work = account("work", { isDefault: true, status: "signed_out", usage: { ...used(40)!, resets } });
+    const work = account("work", { isDefault: true, status: "signed_out", usage: { ...used(40), resets } });
     const pill = await harness(view([work, account("home")]));
     expect(pill.items().map((item) => item.id)).not.toContain("use-reset");
   });
@@ -625,7 +626,7 @@ describe("the account button's reason row", () => {
   });
 
   it("puts a ChatGPT account's credits after its usage", async () => {
-    const usage = { ...used(20)!, credits: { unlimited: false, balance: 57714 } };
+    const usage = { ...used(20), credits: { unlimited: false, balance: 57714 } };
     const state = view([account("work", { family: "codex", isDefault: true, usage }), account("home", { family: "codex" })], {}, "codex");
     const pill = await harness(state, "codex");
     expect(rows(pill.items())).toContainEqual(["work", "5h 20% · 57,714 ChatGPT credits left"]);

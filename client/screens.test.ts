@@ -1,3 +1,4 @@
+import { required } from "../shared/required.test-support";
 import { setImmediate as nextTurn } from "node:timers/promises";
 import type { ReactElement, ReactNode } from "react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
@@ -155,6 +156,8 @@ it("locks Vertex coordinates during discovery and displays the submitted project
   expect(input(project).props.editable).toBe(true);
 });
 
+const Confirm = () => null;
+
 describe("the preferences screen", () => {
   function setUp(continuePrompt: string, sidebar = false) {
     const settings = {
@@ -185,8 +188,8 @@ describe("the preferences screen", () => {
     /** The box in `tree`, which has to be the latest render. */
     const box = (tree: Element) => {
       const input = find(tree, named("SettingsInput"));
-      const shown = mounted!;
-      return { input, text: shown.text, type: (text: string) => ((shown.text = text), (input.props.onChangeText as (text: string) => void)(text)) };
+      const shown = required(mounted);
+      return { input, text: shown.text, type: (text: string) => { shown.text = text; (input.props.onChangeText as (text: string) => void)(text); } };
     };
     const press = (tree: Element, label: string) => (find(tree, named("SettingsAction", label)).props.onPress as () => void)();
     const saveDisabled = (tree: Element) => find(tree, named("SettingsAction", "Save the follow-up message")).props.disabled;
@@ -420,13 +423,13 @@ describe("the accounts screen", () => {
     const rows = [...elements(draw())].filter(component("AccountRow"));
     expect(rows.map(row => row.props.account)).toEqual([accounts[1]]);
     expect([...elements(draw())].some(component("AccountCard"))).toBe(false);
-    (rows[0]!.props.toggle as () => void)();
+    (required(rows[0]).props.toggle as () => void)();
     expect(find(draw(), component("AccountCard")).props.account).toEqual(accounts[1]);
   });
 
   it("opens sign-in for the selected active subscription", () => {
     const { surface, card } = setUp({ accounts: [account("work"), account("home")] });
-    (cardButton(card("work"), "Sign in again")!.props.onPress as () => void)();
+    (required(cardButton(card("work"), "Sign in again")).props.onPress as () => void)();
     const modal = find(surface(), named("AddAccountModal"));
     expect(modal.props).toMatchObject({ accountId: "work", family: "claude" });
   });
@@ -434,7 +437,7 @@ describe("the accounts screen", () => {
   it("validates model exclusions before saving", async () => {
     const { card, store } = setUp();
     const render = card("home");
-    (cardButton(render, "Priority and weight")!.props.onPress as () => void)();
+    (required(cardButton(render, "Priority and weight")).props.onPress as () => void)();
     const edit = find(render(), named("SettingsInput", "Skip models")).props.onChangeText as (text: string) => void;
     const save = () => find(render(), named("SettingsAction", "Model exclusions")).props;
     edit("*");
@@ -448,7 +451,7 @@ describe("the accounts screen", () => {
   it("edits weight without changing priority", async () => {
     const { card, store } = setUp();
     const render = card("home");
-    (cardButton(render, "Priority and weight")!.props.onPress as () => void)();
+    (required(cardButton(render, "Priority and weight")).props.onPress as () => void)();
     const weight = find(render(), named("SettingsSelect", "Weight"));
     await (weight.props.onValueChange as (value: string) => Promise<void>)("3");
     expect(store.rpc).toHaveBeenCalledWith(expect.anything(), { accountId: expect.any(String), weight: 3 });
@@ -470,7 +473,7 @@ describe("the accounts screen", () => {
       ["pi", true],
     ]);
     // The notes are upstream's own (client/accounts/pi-accounts.tsx), its note about proxies among them.
-    const notes = find(withPi[2]!.tree, isPiNote);
+    const notes = find(required(withPi[2]).tree, isPiNote);
     const note = find(mount(notes.type as (props: unknown) => ReactNode, notes.props)(), (element) => typeof element.type === "function" && element.type.name === "PiProxyNote");
     const text = textOf(mount(note.type as (props: unknown) => ReactNode, note.props)());
     expect(text).toContain("Agents already running keep the network they started with");
@@ -484,7 +487,7 @@ describe("the accounts screen", () => {
     function open(proxy: string | null, overrides: Partial<AccountView> = {}) {
       const { card } = setUp({ accounts: [account("work", { isDefault: true }), account("home", { proxy, proxyEditable: true, ...overrides })] });
       const render = card("home");
-      (cardButton(render, "Proxy")!.props.onPress as () => void)();
+      (required(cardButton(render, "Proxy")).props.onPress as () => void)();
       const modal = find(render(), (element) => typeof element.type === "function" && element.type.name === "ProxyModal");
       const draw = mount(modal.type as (props: unknown) => ReactNode, modal.props);
       const input = (tree: Element) => find(tree, named("TextInput"));
@@ -559,7 +562,7 @@ describe("the accounts screen", () => {
     function open(until?: string) {
       const { card, store } = setUp({ accounts: [account("work", { isDefault: true }), account("home", { family: "codex", codexFastUntil: until })] });
       const render = card("home", "codex");
-      (cardButton(render, "Fast mode")!.props.onPress as () => void)();
+      (required(cardButton(render, "Fast mode")).props.onPress as () => void)();
       const modal = find(render(), (element) => typeof element.type === "function" && element.type.name === "CodexFastModal");
       const draw = mount(modal.type as (props: unknown) => ReactNode, modal.props);
       const input = (tree: Element) => find(tree, named("TextInput"));
@@ -712,7 +715,7 @@ describe("the accounts screen", () => {
     const { card, store } = setUp({ accounts: [account("work", { usage }), account("home", { usage, quotaCeilings: { weekly: 80 } })] });
     const bars = [...elements(card("home")())].filter(named("UsageBar"));
     expect(bars.map(bar => bar.props.ceiling)).toEqual([100, 80]);
-    const { windowId, onCeiling } = bars[1]!.props;
+    const { windowId, onCeiling } = required(bars[1]).props;
     await (onCeiling as (id: string, percent: number) => Promise<void>)(windowId as string, 65);
     expect(store.rpc).toHaveBeenCalledWith(setQuotaCeiling, { accountId: "home", windowId: "weekly", percent: 65 });
     expect(store.refresh).toHaveBeenCalledOnce();
@@ -722,7 +725,7 @@ describe("the accounts screen", () => {
     const { card, store } = setUp({ accounts: [account("work", { isDefault: true }), account("home"), account("metered", { auth: "api" })] });
     const button = (render: () => Element) =>
       [...elements(render())].find((element) => element.type === "IconButton" && element.props.label === "Refresh usage");
-    (button(card("home"))!.props.onPress as () => void)();
+    (required(button(card("home"))).props.onPress as () => void)();
     expect(store.refresh).toHaveBeenCalledWith({ refreshUsage: true, accountId: "home" });
     // An API account has no usage to read.
     expect(button(card("metered"))).toBeUndefined();
@@ -741,7 +744,7 @@ describe("the accounts screen", () => {
   it("opens the OpenAI key editor for a Codex API account", () => {
     const { card } = setUp({ accounts: [account("metered", { family: "codex", auth: "api" })] });
     const render = card("metered", "codex");
-    (cardButton(render, "API settings")!.props.onPress as () => void)();
+    (required(cardButton(render, "API settings")).props.onPress as () => void)();
     expect(find(render(), named("ApiAccountModal")).props.account).toMatchObject({ family: "codex", id: "metered" });
   });
 
@@ -784,12 +787,12 @@ describe("the accounts screen", () => {
     const confirm = (render: () => Element, label: string) => find(render(), (element) => element.type === "Button" && element.props.label === label);
     const home = card("home");
     // The card's button only asks.
-    (button(home, "Use the default sessions folder")!.props.onPress as () => void)();
+    (required(button(home, "Use the default sessions folder")).props.onPress as () => void)();
     expect(store.rpc).not.toHaveBeenCalled();
     await (confirm(home, "Use the default folder").props.onPress as () => Promise<void>)();
     expect(store.rpc).toHaveBeenLastCalledWith(expect.anything(), { accountId: "home", shared: true });
     const shared = card("shared");
-    (button(shared, "Use its own sessions folder")!.props.onPress as () => void)();
+    (required(button(shared, "Use its own sessions folder")).props.onPress as () => void)();
     await (confirm(shared, "Use its own folder").props.onPress as () => Promise<void>)();
     expect(store.rpc).toHaveBeenLastCalledWith(expect.anything(), { accountId: "shared", shared: false });
     // Where the server doesn't offer it (the CLI login, another provider, an older server), there's none.
@@ -802,18 +805,18 @@ describe("the accounts screen", () => {
     const signOutSwitch = (render: () => Element) => [...elements(render())].find((element) => element.type === "SettingsSwitch" && element.props.label === "Also sign it out");
     const removeButton = (render: () => Element) => find(render(), (element) => element.type === "Button" && element.props.label === "Remove");
     const render = card("home");
-    (cardButton(render, "Remove")!.props.onPress as () => void)();
-    expect(signOutSwitch(render)!.props.value).toBe(false);
-    (signOutSwitch(render)!.props.onValueChange as (value: boolean) => void)(true);
+    (required(cardButton(render, "Remove")).props.onPress as () => void)();
+    expect(required(signOutSwitch(render)).props.value).toBe(false);
+    (required(signOutSwitch(render)).props.onValueChange as (value: boolean) => void)(true);
     expect(removeButton(render).props.tooltip).toContain("sign it out");
     await (removeButton(render).props.onPress as () => Promise<void>)();
     expect(store.rpc).toHaveBeenLastCalledWith(expect.anything(), { accountId: "home", signOut: true });
     // Opened again, it starts off.
-    (cardButton(render, "Remove")!.props.onPress as () => void)();
-    expect(signOutSwitch(render)!.props.value).toBe(false);
+    (required(cardButton(render, "Remove")).props.onPress as () => void)();
+    expect(required(signOutSwitch(render)).props.value).toBe(false);
     // A folder Paseo Subscriptions deletes is always signed out: nothing to ask.
     const own = card("own");
-    (cardButton(own, "Remove")!.props.onPress as () => void)();
+    (required(cardButton(own, "Remove")).props.onPress as () => void)();
     expect(signOutSwitch(own)).toBeUndefined();
     await (removeButton(own).props.onPress as () => Promise<void>)();
     expect(store.rpc).toHaveBeenLastCalledWith(expect.anything(), { accountId: "own" });
@@ -823,7 +826,7 @@ describe("the accounts screen", () => {
     const { card, store } = setUp();
     store.rpc.mockRejectedValue(new Error("Plugin RPC timed out after 30000ms"));
     const render = card("home");
-    (cardButton(render, "Remove")!.props.onPress as () => void)();
+    (required(cardButton(render, "Remove")).props.onPress as () => void)();
     const remove = find(render(), (element) => element.type === "Button" && element.props.label === "Remove");
     await (remove.props.onPress as () => Promise<void>)();
     expect(paseo.toast.error).not.toHaveBeenCalled();
@@ -873,13 +876,12 @@ describe("an agent's account menu", () => {
   });
 
   it("opens a confirmation in its place, the same one as it re-renders", () => {
-    const Confirm = () => null;
     const entries: MenuEntry[] = [{ kind: "item", id: "use-reset", title: "Use a banked reset…", icon: "TimerReset", behavior: { kind: "popover", Content: Confirm } }];
     const { close, render, entry } = setUp(entries);
     (entry("Use a banked reset…").props.onPress as () => void)();
     expect(close).not.toHaveBeenCalled();
     // The menu builds its entries afresh each time; what's open stays what was opened.
-    entries[0] = { ...entries[0]!, behavior: { kind: "popover", Content: () => null } } as MenuEntry;
+    entries[0] = { ...entries[0], behavior: { kind: "popover", Content: () => null } } as MenuEntry;
     const shown = render();
     expect(shown.type).toBe(Confirm);
     expect(shown.props).toMatchObject({ close });

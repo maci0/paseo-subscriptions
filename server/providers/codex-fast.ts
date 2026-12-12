@@ -35,7 +35,7 @@ export interface CodexSpeedCatalog {
 
 /** Use account/rateLimits windows current at this instant, including any user-set quota ceiling. */
 export function canUseCodexFast(account: StoredAccount | undefined, usage: Usage | undefined, now: number): boolean {
-  if (!account || account.family !== "codex" || account.auth !== "subscription" || !usage || usage.error || usage.cached || !isUsable(account, now, null, usage)) return false;
+  if (account?.family !== "codex" || account.auth !== "subscription" || !usage || usage.error || usage.cached || !isUsable(account, now, null, usage)) return false;
   if (!(now < codexFastExpiresAt(account.codexFastUntil))) return false;
   if (!(Date.parse(usage.fetchedAt) > now - MAX_READING_AGE_MS)) return false;
   const weekly = weeklyWindow(usage);

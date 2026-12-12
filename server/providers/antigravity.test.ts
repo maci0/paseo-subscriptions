@@ -56,7 +56,7 @@ describe("Antigravity accounts", () => {
         expect(await copyAntigravityConversation(id, from, to)).toBe(false);
         const older = new Date(Date.now() - 1000);
         await utimes(db(to), older, older);
-        await writeFile(db(to) + "-wal", "");
+        await writeFile(`${db(to)}-wal`, "");
         expect(await copyAntigravityConversation(id, from, to)).toBe(false);
       } finally {
         await rm(root, { recursive: true, force: true });

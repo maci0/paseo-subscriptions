@@ -1,3 +1,4 @@
+import { required } from "../../shared/required.test-support";
 import { mkdir, mkdtemp, readdir, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -105,7 +106,7 @@ describe("an API account with a plain http:// base URL", () => {
   it("is added with a proxy typed in along with its key, and then keeps that one", async () => {
     const { service, store } = setUp();
     const id = await service.addApiAccount({ label: "Gateway", key: KEY, keyKind: "api_key", baseUrl: GATEWAY, proxy: "http://127.0.0.1:7890" });
-    const home = (await store.read()).accounts.find((account) => account.id === id)!.home!;
+    const home = required((await store.read()).accounts.find((account) => account.id === id)?.home);
 
     // A new proxy would read a key it was never typed in for; with none, the main one would.
     await expect(service.setProxy(id, "http://10.0.0.2:8080")).rejects.toThrow(/plain http:\/\//);
@@ -125,7 +126,7 @@ describe("an API account with a plain http:// base URL", () => {
     await mainSettings({ HTTPS_PROXY: "http://10.0.0.1:3128" });
     const id = await service.addApiAccount({ label: "Gateway", key: KEY, keyKind: "api_key", baseUrl: "https://gw.example.com:4443" });
     await expect(service.updateApiAccount(id, { key: KEY, keyKind: "api_key", baseUrl: GATEWAY })).rejects.toThrow(/plain http:\/\//);
-    const home = (await store.read()).accounts.find((account) => account.id === id)!.home!;
+    const home = required((await store.read()).accounts.find((account) => account.id === id)?.home);
     expect(JSON.parse(await readFile(join(home, "settings.json"), "utf8")).env.ANTHROPIC_BASE_URL).toBe("https://gw.example.com:4443");
   });
 
@@ -164,7 +165,7 @@ describe("an API account with a plain http:// base URL", () => {
     const { service, store } = setUp();
     const id = await service.addApiAccount({ label: "Gateway", key: KEY, keyKind: "api_key", baseUrl: GATEWAY, proxy: "http://127.0.0.1:7890" });
     await service.setProxy(id, "http://127.0.0.1:7890");
-    expect(await readAccountProxy((await store.read()).accounts.find((account) => account.id === id)!.home!)).toBe("http://127.0.0.1:7890");
+    expect(await readAccountProxy(required((await store.read()).accounts.find((account) => account.id === id)?.home))).toBe("http://127.0.0.1:7890");
   });
 
   it("is moved to plain http:// with a proxy of its own, whatever the CLI login's", async () => {
@@ -172,7 +173,7 @@ describe("an API account with a plain http:// base URL", () => {
     await mainSettings({ HTTPS_PROXY: "http://10.0.0.1:3128" });
     const id = await service.addApiAccount({ label: "Gateway", key: KEY, keyKind: "api_key", baseUrl: "https://gw.example.com:4443", proxy: "http://127.0.0.1:7890" });
     await service.updateApiAccount(id, { key: KEY, keyKind: "api_key", baseUrl: GATEWAY });
-    const home = (await store.read()).accounts.find((account) => account.id === id)!.home!;
+    const home = required((await store.read()).accounts.find((account) => account.id === id)?.home);
     expect(JSON.parse(await readFile(join(home, "settings.json"), "utf8")).env.ANTHROPIC_BASE_URL).toBe(GATEWAY);
   });
 });
@@ -183,8 +184,8 @@ describe("a key saved with Anthropic's API typed out", () => {
     const id = await service.addApiAccount({ label: "First", key: KEY, keyKind: "api_key" });
     // Saved by an earlier version, which kept the URL as typed.
     await store.update((draft) => {
-      const account = draft.accounts.find((entry) => entry.id === id)!;
-      account.identity = account.identity!.replace("api|anthropic|", "api|https://api.anthropic.com|");
+      const account = required(draft.accounts.find((entry) => entry.id === id));
+      account.identity = required(account.identity).replace("api|anthropic|", "api|https://api.anthropic.com|");
     });
     await expect(service.addApiAccount({ label: "Again", key: KEY, keyKind: "api_key" })).rejects.toThrow(/already added/);
     await expect(service.addApiAccount({ label: "Typed", key: KEY, keyKind: "api_key", baseUrl: "https://api.anthropic.com" })).rejects.toThrow(/already added/);

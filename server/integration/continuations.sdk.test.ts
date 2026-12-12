@@ -35,6 +35,7 @@
  * request timeouts are fixed at 60s or more (and creation has none), so a dropped socket is
  * the fast and realistic way to lose an acknowledgement.
  */
+import { required } from "../../shared/required.test-support";
 import { randomUUID } from "node:crypto";
 import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
@@ -43,11 +44,11 @@ import { createPaseoApi } from "@getpaseo/client";
 import { DaemonClient, type DaemonClientConfig } from "@getpaseo/client/internal/daemon-client";
 import type { DaemonTransport, DaemonTransportFactory } from "@getpaseo/client/internal/daemon-client-transport-types";
 import {
-  AgentSnapshotPayloadSchema,
-  AgentTimelineEntryPayloadSchema,
-  AgentTimelineItemPayloadSchema,
-  CreationSnapshotSchema,
-  SessionOutboundMessageSchema,
+  type AgentSnapshotPayloadSchema,
+  type AgentTimelineEntryPayloadSchema,
+  type AgentTimelineItemPayloadSchema,
+  type CreationSnapshotSchema,
+  type SessionOutboundMessageSchema,
   WSInboundMessageSchema,
   WSOutboundMessageSchema,
   type SessionInboundMessage,
@@ -139,7 +140,7 @@ class FakeDaemon {
 
   /** What the person does in the app: a typed prompt and the agent's answer, outside Paseo Subscriptions. */
   userTurn(agentId: string, text: string, answer: string): void {
-    const agent = this.agents.get(agentId)!;
+    const agent = required(this.agents.get(agentId));
     const turnId = `turn-${++this.serial}`;
     this.append(agent, { type: "user_message", text, clientMessageId: randomUUID() }, turnId);
     this.append(agent, { type: "assistant_message", text: answer }, turnId);
@@ -206,9 +207,9 @@ class FakeDaemon {
       return;
     }
     const message = parsed.data;
-    if (message.type === "ping") return frame({ type: "pong" });
+    if (message.type === "ping") { frame({ type: "pong" }); return; }
     if (message.type === "hello") {
-      return connection.deliver({
+      connection.deliver({
         type: "status",
         payload: {
           status: "server_info", serverId: "fake-daemon", hostname: "fake-host", version: "0.9.1",
@@ -219,6 +220,7 @@ class FakeDaemon {
           },
         },
       });
+      return;
     }
     if (message.type !== "session") return;
     const request = message.message;
@@ -308,7 +310,7 @@ class FakeDaemon {
   private create(request: Inbound<"agent.create.request">): Outbound {
     const respond = (creation: Creation): Outbound => ({
       type: "agent.create.response",
-      payload: { requestId: request.requestId, agent: structuredClone(this.agents.get(creation.agentId!)!.snapshot), error: null, creation },
+      payload: { requestId: request.requestId, agent: structuredClone(required(this.agents.get(required(creation.agentId))).snapshot), error: null, creation },
     });
     const key = request.idempotencyKey ?? request.requestId;
     const replay = this.creations.get(key);
@@ -345,8 +347,8 @@ class FakeDaemon {
     const limit = request.limit === 0 ? Number.POSITIVE_INFINITY : request.limit ?? 500;
     let entries: Entry[] = [];
     if (!stale && direction === "tail") entries = all.slice(-limit);
-    else if (!stale && direction === "before") entries = all.filter((entry) => entry.seqEnd < request.cursor!.seq).slice(-limit);
-    else if (!stale) entries = all.filter((entry) => entry.seqStart > request.cursor!.seq).slice(0, limit);
+    else if (!stale && direction === "before") entries = all.filter((entry) => entry.seqEnd < required(request.cursor).seq).slice(-limit);
+    else if (!stale) entries = all.filter((entry) => entry.seqStart > required(request.cursor).seq).slice(0, limit);
     const first = entries[0];
     const last = entries.at(-1);
     const maxSeq = all.at(-1)?.seqEnd ?? 0;
@@ -356,7 +358,7 @@ class FakeDaemon {
         requestId: request.requestId, agentId: request.agentId, agent: agent ? structuredClone(agent.snapshot) : null, direction, projection, epoch,
         reset: false, staleCursor: stale, gap: false, window: { minSeq: all[0]?.seqStart ?? 0, maxSeq, nextSeq: maxSeq + 1 },
         startCursor: first ? { epoch, seq: first.seqStart } : null, endCursor: last ? { epoch, seq: last.seqEnd } : null,
-        hasOlder: Boolean(first && all[0]!.seqStart < first.seqStart), hasNewer: Boolean(last && maxSeq > last.seqEnd),
+        hasOlder: Boolean(first && required(all[0]).seqStart < first.seqStart), hasNewer: Boolean(last && maxSeq > last.seqEnd),
         entries: structuredClone(entries), error: agent ? null : "Agent not found",
       },
     };
@@ -388,7 +390,7 @@ async function setup() {
   const daemon = new FakeDaemon(dir);
   daemon.addAgent(ROOT);
   daemon.userTurn(ROOT, "Repair the build; preserve the public API.", "The parser has been repaired; tests still need work.");
-  const account = (id: string): StoredAccount => accounts.find((entry) => entry.id === id)!;
+  const account = (id: string): StoredAccount => required(accounts.find((entry) => entry.id === id));
 
   /** One plugin process: its own SDK client over a fresh socket to the shared daemon. */
   async function plugin(options: { reconnect?: boolean } = {}) {
@@ -444,26 +446,26 @@ describe("Codex continuations through the Paseo SDK", () => {
     const creates = t.daemon.requests("agent.create.request");
     expect(creates).toHaveLength(1);
     expect(creates[0]).toMatchObject({ agentId: b.agentId, idempotencyKey: b.agentId, workspaceId: WORKSPACE_ID, labels: { "subscriptions.continued-from": ROOT } });
-    expect(creates[0]!.initialPrompt).toBeUndefined();
+    expect(required(creates[0]).initialPrompt).toBeUndefined();
     expect(t.daemon.agents.size).toBe(2);
 
     const sends = t.daemon.requests("send_agent_message_request");
     expect(sends.map((send) => send.agentId)).toEqual([b.agentId, ROOT, b.agentId]);
     for (const send of sends) {
       expect(send.messageId).toMatch(/^zerosub-handoff-/);
-      const receipts = t.daemon.receipts(send.agentId, send.messageId!);
+      const receipts = t.daemon.receipts(send.agentId, required(send.messageId));
       expect(receipts).toHaveLength(1);
-      expect(receipts[0]!.turnId).toBeTruthy();
+      expect(required(receipts[0]).turnId).toBeTruthy();
     }
-    const toRoot = t.daemon.receipts(ROOT, sends[1]!.messageId!)[0]!.item;
+    const toRoot = required(t.daemon.receipts(ROOT, required(sends[1]?.messageId))[0]).item;
     expect(toRoot.type === "user_message" && toRoot.text).toContain("Only change the test now");
     expect(toRoot.type === "user_message" && toRoot.text).not.toContain("Repair the build");
-    const backToB = t.daemon.receipts(b.agentId, sends[2]!.messageId!)[0]!.item;
+    const backToB = required(t.daemon.receipts(b.agentId, required(sends[2]?.messageId))[0]).item;
     expect(backToB.type === "user_message" && backToB.text).toContain("Committed the tested change");
     expect(backToB.type === "user_message" && backToB.text).not.toContain("Added the regression test");
 
     expect(t.daemon.requests("fetch_agent_timeline_request").every((request) => request.projection === "canonical")).toBe(true);
-    const chain = (await new StateStore(t.path).read()).continuations[ROOT]!;
+    const chain = required((await new StateStore(t.path).read()).continuations[ROOT]);
     expect(chain.pending).toBeUndefined();
     expect(chain.activeAgentId).toBe(b.agentId);
     t.expectCleanWire(p);
@@ -473,7 +475,7 @@ describe("Codex continuations through the Paseo SDK", () => {
     const t = await setup();
     const lead = "0d8f6a1e-3b7c-4f2a-9e55-7c1b2a9d4e10";
     t.daemon.addAgent(lead, { title: "Lead the release" });
-    t.daemon.agents.get(ROOT)!.snapshot.labels = { "paseo.parent-agent-id": lead };
+    required(t.daemon.agents.get(ROOT)).snapshot.labels = { "paseo.parent-agent-id": lead };
     const p = await t.plugin();
     const b = await p.manager.continue(p.paseo, ROOT, t.account("b"), why, "user");
     await t.daemon.idle();
@@ -482,9 +484,9 @@ describe("Codex continuations through the Paseo SDK", () => {
     expect(creates).toHaveLength(1);
     expect(creates[0]).toMatchObject({ agentId: b.agentId, workspaceId: WORKSPACE_ID, labels: { "subscriptions.continued-from": ROOT, "paseo.parent-agent-id": lead } });
     // `parent` would go out as callerAgentId, which Paseo also uses to place the agent and attribute its prompts.
-    expect(creates[0]!.callerAgentId).toBeUndefined();
-    expect(creates[0]!.initialPrompt).toBeUndefined();
-    expect(t.daemon.agents.get(b.agentId)!.snapshot.labels).toEqual({ "subscriptions.continued-from": ROOT, "paseo.parent-agent-id": lead });
+    expect(required(creates[0]).callerAgentId).toBeUndefined();
+    expect(required(creates[0]).initialPrompt).toBeUndefined();
+    expect(required(t.daemon.agents.get(b.agentId)).snapshot.labels).toEqual({ "subscriptions.continued-from": ROOT, "paseo.parent-agent-id": lead });
     expect(t.daemon.requests("send_agent_message_request").map((send) => send.agentId)).toEqual([b.agentId]);
     t.expectCleanWire(p);
   });
@@ -499,10 +501,10 @@ describe("Codex continuations through the Paseo SDK", () => {
     const dropped = t.daemon.dropReplyTo("send_agent_message_request");
     await expect(p.manager.continue(p.paseo, b.agentId, t.account("a"), why, "user")).rejects.toThrow(/connection reset|Connection lost|Transport closed/i);
     await dropped;
-    const lost = t.daemon.requests("send_agent_message_request").at(-1)!;
+    const lost = required(t.daemon.requests("send_agent_message_request").at(-1));
     expect(lost.agentId).toBe(ROOT);
-    expect(t.daemon.receipts(ROOT, lost.messageId!)).toHaveLength(1); // Delivered daemon-side.
-    expect((await new StateStore(t.path).read()).continuations[ROOT]!.pending).toMatchObject({ agentId: ROOT, messageId: lost.messageId, stage: "sending" });
+    expect(t.daemon.receipts(ROOT, required(lost.messageId))).toHaveLength(1); // Delivered daemon-side.
+    expect(required((await new StateStore(t.path).read()).continuations[ROOT]).pending).toMatchObject({ agentId: ROOT, messageId: lost.messageId, stage: "sending" });
 
     await p.client.connect(); // The SDK reconnects on its own; wait until it has.
     await t.daemon.idle();
@@ -511,9 +513,9 @@ describe("Codex continuations through the Paseo SDK", () => {
     // Count on the wire, not just the timeline: the fake's dedup must not hide a resend.
     expect(t.daemon.requests("send_agent_message_request").filter((send) => send.messageId === lost.messageId)).toHaveLength(1);
     expect(t.daemon.requests("send_agent_message_request")).toHaveLength(2);
-    expect(t.daemon.receipts(ROOT, lost.messageId!)).toHaveLength(1);
+    expect(t.daemon.receipts(ROOT, required(lost.messageId))).toHaveLength(1);
     expect(t.daemon.agents.size).toBe(2);
-    const chain = (await new StateStore(t.path).read()).continuations[ROOT]!;
+    const chain = required((await new StateStore(t.path).read()).continuations[ROOT]);
     expect(chain.pending).toBeUndefined();
     expect(chain.activeAgentId).toBe(ROOT);
     t.expectCleanWire(p);
@@ -532,8 +534,8 @@ describe("Codex continuations through the Paseo SDK", () => {
     expect(t.daemon.agents.size).toBe(2);
     const sends = t.daemon.requests("send_agent_message_request");
     expect(sends.map((send) => send.agentId)).toEqual([b.agentId]);
-    expect(t.daemon.receipts(b.agentId, sends[0]!.messageId!)).toHaveLength(1);
-    expect((await new StateStore(t.path).read()).continuations[ROOT]!.pending).toBeUndefined();
+    expect(t.daemon.receipts(b.agentId, required(sends[0]?.messageId))).toHaveLength(1);
+    expect(required((await new StateStore(t.path).read()).continuations[ROOT]).pending).toBeUndefined();
     t.expectCleanWire(p);
   });
 
@@ -545,7 +547,7 @@ describe("Codex continuations through the Paseo SDK", () => {
     await dropped;
     await first.close(); // The plugin process goes away with the creation unacknowledged.
     await expect(attempt).rejects.toThrow(/closed/i);
-    const reserved = (await new StateStore(t.path).read()).continuations[ROOT]!.pending!;
+    const reserved = required((await new StateStore(t.path).read()).continuations[ROOT]?.pending);
     expect(reserved.stage).toBe("creating");
     expect(t.daemon.agents.has(reserved.agentId)).toBe(true); // Created daemon-side anyway.
 
@@ -561,7 +563,7 @@ describe("Codex continuations through the Paseo SDK", () => {
     expect(sends).toHaveLength(1);
     expect(sends[0]).toMatchObject({ agentId: reserved.agentId, messageId: reserved.messageId });
     expect(t.daemon.receipts(reserved.agentId, reserved.messageId)).toHaveLength(1);
-    expect((await new StateStore(t.path).read()).continuations[ROOT]!.pending).toBeUndefined();
+    expect(required((await new StateStore(t.path).read()).continuations[ROOT]).pending).toBeUndefined();
     t.expectCleanWire(first, second);
   });
 });

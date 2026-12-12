@@ -1,3 +1,4 @@
+import { required } from "../../shared/required.test-support";
 import { migrate } from "../../scripts/migrate";
 import { chmod, link, mkdir, mkdtemp, readdir, readFile, rm, stat, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
@@ -142,7 +143,7 @@ describe("StateStore backups", () => {
   it("snapshots every write, readable only by the owner", async () => {
     const store = new StateStore(path());
     const saved = await labelled("me")(store);
-    expect(await store.update((draft) => { draft.accounts[0]!.label = "me"; })).toBe(saved);
+    expect(await store.update((draft) => { required(draft.accounts[0]).label = "me"; })).toBe(saved);
     const [name] = await snapshots();
     expect(name).toMatch(/^state-\d{4}-\d{2}-\d{2}T\d{2}-\d{2}-\d{2}-\d{3}Z\.json$/);
     expect((await stat(join(backups(), name ?? ""))).mode & 0o777).toBe(0o600);

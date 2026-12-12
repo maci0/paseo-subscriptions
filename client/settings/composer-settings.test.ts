@@ -1,3 +1,4 @@
+import { required } from "../../shared/required.test-support";
 import { describe, expect, it, vi } from "vitest";
 import { preferences, type Preferences } from "../../shared/preferences";
 
@@ -24,8 +25,8 @@ describe("ComposerPillRows", () => {
       ["Show account pill", true, false],
       ["Keep usage visible", true, false],
     ]);
-    rows[0]!.props.onValueChange(false);
-    rows[1]!.props.onValueChange(false);
+    required(rows[0]).props.onValueChange(false);
+    required(rows[1]).props.onValueChange(false);
     expect(saved).toEqual([{ showComposerPill: false }, { keepComposerPill: false }]);
   });
 

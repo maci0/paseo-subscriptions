@@ -37,19 +37,19 @@ export function nextActions(accounts: AccountView[], now: number, countOnly = fa
   for (const account of accounts) {
     const plan = account.planSettings;
     if (plan?.kind === "renewal") {
-      if (actions) actions.push({ at: Date.parse(plan.date), text: account.label + " · Review " + (plan.estimated ? "estimated " : "") + "renewal on " + plan.date });
+      if (actions) actions.push({ at: Date.parse(plan.date), text: `${account.label} · Review ${plan.estimated ? "estimated " : ""}renewal on ${plan.date}` });
       else count++;
     }
     const reset = account.usage?.resets;
     if (reset?.available && reset.expiresAt) {
       const at = Date.parse(reset.expiresAt);
       if (at > now && at - now <= 7 * 86400000) {
-        if (actions) actions.push({ at, text: account.label + " · Banked reset expires " + reset.expiresAt.slice(0, 10) });
+        if (actions) actions.push({ at, text: `${account.label} · Banked reset expires ${reset.expiresAt.slice(0, 10)}` });
         else count++;
       }
     }
     if (plan?.kind === "budget" && account.spent != null && account.spent >= plan.usd * 0.8) {
-      if (actions) actions.push({ at: now, text: account.label + " · Review API spend ($" + account.spent.toFixed(2) + " of $" + plan.usd + ")" });
+      if (actions) actions.push({ at: now, text: `${account.label} · Review API spend ($${account.spent.toFixed(2)} of $${plan.usd})` });
       else count++;
     }
     const usage = account.usage;
@@ -58,7 +58,7 @@ export function nextActions(accounts: AccountView[], now: number, countOnly = fa
       if (window.usedPercent >= 80 || !window.resetsAt) continue;
       const at = Date.parse(window.resetsAt);
       if (at > now && at - now <= 86400000) {
-        if (actions) actions.push({ at, text: account.label + " · " + window.label + " has " + Math.round(100 - window.usedPercent) + "% left until " + new Date(at).toLocaleString() });
+        if (actions) actions.push({ at, text: `${account.label} · ${window.label} has ${Math.round(100 - window.usedPercent)}% left until ${new Date(at).toLocaleString()}` });
         else count++;
       }
     }

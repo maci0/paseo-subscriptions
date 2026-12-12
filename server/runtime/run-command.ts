@@ -98,11 +98,13 @@ export function run(
 
 /** Strips ANSI escape sequences (colors, cursor movement, OSC hyperlinks) from terminal output. */
 export function stripAnsi(text: string): string {
+  // biome-ignore-start lint/suspicious/noControlCharactersInRegex: Match terminal escape and bell characters.
   return text
     .replace(/\u001b\][^\u0007\u001b]*(?:\u0007|\u001b\\)/g, "")
     .replace(/\u001b\[[0-?]*[ -/]*[@-~]/g, "")
     .replace(/\u001b[@-Z\\-_]/g, "")
     .replace(/\r/g, "\n");
+  // biome-ignore-end lint/suspicious/noControlCharactersInRegex: End terminal escape patterns.
 }
 
 export function firstUrl(text: string, pattern: RegExp): string | null {

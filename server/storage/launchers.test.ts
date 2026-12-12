@@ -61,7 +61,7 @@ async function launch(shell: "sh" | "bash" | "zsh", directory: string, call: str
   await mkdir(bin, { recursive: true });
   await writeFile(
     join(bin, "claude"),
-    '#!/bin/sh\nprintf "dir=%s\\nsecure=%s\\ntoken=%s\\nkey=%s\\n" "$CLAUDE_CONFIG_DIR" "$CLAUDE_SECURESTORAGE_CONFIG_DIR" "${CLAUDE_CODE_OAUTH_TOKEN-unset}" "${ANTHROPIC_API_KEY-unset}"\nfor a in "$@"; do printf "arg=%s\\n" "$a"; done\n',
+    `#!/bin/sh\nprintf "dir=%s\\nsecure=%s\\ntoken=%s\\nkey=%s\\n" "$CLAUDE_CONFIG_DIR" "$CLAUDE_SECURESTORAGE_CONFIG_DIR" "\${CLAUDE_CODE_OAUTH_TOKEN-unset}" "\${ANTHROPIC_API_KEY-unset}"\nfor a in "$@"; do printf "arg=%s\\n" "$a"; done\n`,
     { mode: 0o755 },
   );
   const program = `${call}; printf "after=%s\\n" "\${CLAUDE_CONFIG_DIR-unset}"`;

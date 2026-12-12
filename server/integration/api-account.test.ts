@@ -1,3 +1,4 @@
+import { required } from "../../shared/required.test-support";
 import { chmod, mkdir, mkdtemp, readdir, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -198,7 +199,7 @@ describe("an API account that can't be stored", () => {
       await expect(service.addApiAccount({ label: "x", keyKind: "api_key", key: KEY })).rejects.toThrow(/Try again/);
       const left = await readdir(homes);
       expect(left).toHaveLength(1);
-      expect(Object.keys((await store.read()).cleanup)).toEqual([join(homes, left[0]!)]);
+      expect(Object.keys((await store.read()).cleanup)).toEqual([join(homes, required(left[0]))]);
     } finally {
       await chmod(homes, 0o755);
     }

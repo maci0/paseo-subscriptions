@@ -93,8 +93,8 @@ export function parseAntigravityUsage(output: string): UsageWindow[] {
   const windows = new Map<string, UsageWindow>();
   for (const line of body.response.split("\n")) {
     const [group, period, remaining, reset] = line.trim().split("\t");
-    if (!group || !/^(Weekly|Five Hour) Limit Remaining$/.test(period ?? "") || !/^\d{1,3}(?:\.\d+)?%$/.test(remaining ?? "")) continue;
-    const left = Number(remaining!.slice(0, -1));
+    if (!group || !/^(Weekly|Five Hour) Limit Remaining$/.test(period ?? "") || !remaining || !/^\d{1,3}(?:\.\d+)?%$/.test(remaining)) continue;
+    const left = Number(remaining.slice(0, -1));
     if (left > 100) continue;
     const span = period === "Weekly Limit Remaining" ? "Weekly" : "5-hour";
     const key = group.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "");
@@ -128,7 +128,7 @@ export async function copyAntigravityConversation(id: string, from: string | nul
   const source = await conversationFile(src);
   if (!source?.isFile()) return false;
   const existing = await conversationFile(dest);
-  const wal = await conversationFile(src + "-wal");
+  const wal = await conversationFile(`${src}-wal`);
   const freshness = Math.max(source.mtimeMs, wal?.mtimeMs ?? 0);
   if (existing && (!existing.isFile() || existing.mtimeMs > freshness ||
       (existing.dev === source.dev && existing.ino === source.ino))) return false;

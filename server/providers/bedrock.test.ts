@@ -1,3 +1,4 @@
+import { required } from "../../shared/required.test-support";
 import { lstat, mkdir, mkdtemp, readFile, rm, stat, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -183,7 +184,7 @@ describe("Bedrock account files", () => {
 
   it("is private to every Claude home: never linked in from ~/.claude, and only a Bedrock home has one", async () => {
     // Even if the main directory had one, an added account's home doesn't get it.
-    await writeFile(join(process.env.CLAUDE_CONFIG_DIR!, "bedrock.json"), JSON.stringify({ region: "us-east-1", source: "host" }));
+    await writeFile(join(required(process.env.CLAUDE_CONFIG_DIR), "bedrock.json"), JSON.stringify({ region: "us-east-1", source: "host" }));
     const plain = join(root, "plain");
     await mkdir(plain, { recursive: true });
     await prepareClaudeHome(plain, true);
@@ -220,7 +221,7 @@ describe("Bedrock account files", () => {
     await writeFile(join(projects, "-home-me-app", `${session}.jsonl`), lines.join("\n"));
     const path = await findClaudeSession(session, projects);
     expect(path).not.toBeNull();
-    const messages = await readClaudeSession(path!, Date.parse("2026-11-15T10:00:00Z"));
+    const messages = await readClaudeSession(required(path), Date.parse("2026-11-15T10:00:00Z"));
     expect(messages).toEqual([
       { id: "msg_1", model: OPUS, count: { input: 1210, cachedInput: 1000, cacheWrite: 200, output: 50 } },
       { id: "msg_2", model: OPUS, count: { input: 3, cachedInput: 0, cacheWrite: 0, output: 7 } },
@@ -229,7 +230,7 @@ describe("Bedrock account files", () => {
     const now = Date.parse("2026-11-15T10:01:00Z");
     expect(await store.countMessages("claude-b", session, messages, now)).toBe(2);
     expect(await store.countMessages("claude-b", session, messages, now)).toBe(0);
-    const month = (await store.read()).accounts["claude-b"]!;
+    const month = required((await store.read()).accounts["claude-b"]);
     expect(month.models[OPUS]).toEqual({ input: 1213, cachedInput: 1000, cacheWrite: 200, output: 57 });
     // Cache reads and writes priced on their own; a write without a price counts at the input price.
     expect(estimateApiCost(month, { [OPUS]: { input: 10, cachedInput: 1, cacheWrite: 20, output: 50 } }).usd).toBeCloseTo((13 * 10 + 1000 * 1 + 200 * 20 + 57 * 50) / 1e6);

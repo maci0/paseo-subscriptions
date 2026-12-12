@@ -1,3 +1,4 @@
+import { required } from "../../shared/required.test-support";
 import { describe, expect, it } from "vitest";
 import { UsageSchema, type Usage } from "../../shared/model";
 import { SwitchGuard } from "../routing/switch-guard";
@@ -35,7 +36,7 @@ describe("showLimit", () => {
 
   it("ignores a malformed window reset time", () => {
     const original = reading();
-    original.windows[0]!.resetsAt = "unknown";
+    required(original.windows[0]).resetsAt = "unknown";
     expect(showLimit(original, "2026-09-29T20:00:00.000Z").windows.map((window) => window.usedPercent)).toEqual([92, 100, 0]);
   });
 });

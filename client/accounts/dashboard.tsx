@@ -8,7 +8,8 @@ import { previewRoute } from "../../shared/rpc";
 import { quotaPalette } from "../colors";
 import { Button, Card, Icon, targetSize, useText } from "../ui";
 import { describe, type ZeroSubStore } from "../store";
-import { metrics, type AccountSort } from "./metrics";
+import type { metrics, AccountSort } from "./metrics";
+import { keyedTextRows } from "./text-rows";
 
 type Theme = PluginSurfaceProps["theme"];
 type Filter = "all" | AccountView["status"];
@@ -73,9 +74,9 @@ export function RoutePreview({ theme, store, family, accounts }: {
     </View>
     {!busy && result ? <View accessibilityLiveRegion="polite" style={{ gap: 6 }}>
       {typeof result === "string" ? <Text selectable style={text.danger}>{result}</Text> : <>
-        <Text style={text.strong}>{result.selected ? "Next agent · " + result.selected : "No available account"}</Text>
-        {result.reasons.map(({ label, reason }, index) => (
-          <View key={index} style={{ flexDirection: "row", gap: 12 }}>
+        <Text style={text.strong}>{result.selected ? `Next agent · ${result.selected}` : "No available account"}</Text>
+        {keyedTextRows(result.reasons, ({ label, reason }) => JSON.stringify([label, reason])).map(({ key, row: { label, reason } }) => (
+          <View key={key} style={{ flexDirection: "row", gap: 12 }}>
             <Text style={[text.muted, { flex: 1 }]}>{label}</Text>
             <Text style={[text.muted, { flexShrink: 1, textAlign: "right" }]}>{reason}</Text>
           </View>
@@ -107,17 +108,17 @@ export function AccountRow({ theme, account, compact, next, open, toggle, stats 
   const status = account.status === "ready" ? stats.stale ? "Stale" : next ? "Next" : "Ready" :
     account.status === "limited" ? "Limited" : account.status === "disabled" ? "Disabled" : account.status === "checking" ? "Checking" : "Signed out";
   const reset = stats.reset ? formatResetIn(new Date(stats.reset).toISOString()) : null;
-  const room = stats.room === null ? "—" : Math.round(stats.room) + "%";
-  const cost = stats.cost === null ? "—" : "$" + stats.cost.toFixed(2);
+  const room = stats.room === null ? "–" : `${Math.round(stats.room)}%`;
+  const cost = stats.cost === null ? "–" : `$${stats.cost.toFixed(2)}`;
   const alert = stats.forecast ?? stats.waste;
-  const detail = [compact && reset && "Resets " + reset, compact && stats.cost !== null && "Cost " + cost, alert].filter(Boolean).join(" · ");
+  const detail = [compact && reset && `Resets ${reset}`, compact && stats.cost !== null && `Cost ${cost}`, alert].filter(Boolean).join(" · ");
   const palette = quotaPalette(theme.colors.surface1);
   const statusColor = account.status === "limited" || account.status === "signed_out"
     ? palette?.critical ?? theme.colors.foreground
     : stats.stale ? palette?.warn ?? theme.colors.foreground
     : next ? theme.colors.accent : theme.colors.foregroundMuted;
   return <Pressable accessibilityRole="button" aria-expanded={open} onPress={toggle}
-    accessibilityLabel={[account.label, status, stats.room !== null && room + " left", reset && "Resets " + reset, stats.cost !== null && "Cost " + cost, alert].filter(Boolean).join(", ")}
+    accessibilityLabel={[account.label, status, stats.room !== null && `${room} left`, reset && `Resets ${reset}`, stats.cost !== null && `Cost ${cost}`, alert].filter(Boolean).join(", ")}
     style={{ minHeight: targetSize(44), paddingHorizontal: 12, paddingVertical: 6, borderBottomWidth: 1, borderColor: theme.colors.border,
       backgroundColor: open ? theme.colors.surface2 : theme.colors.surface1, justifyContent: "center" }}>
     <View style={{ flexDirection: "row", alignItems: "center", gap: 6 }}>
@@ -125,9 +126,9 @@ export function AccountRow({ theme, account, compact, next, open, toggle, stats 
       <Text style={[text.small, { width: 64, color: statusColor }]}>{status}</Text>
       <Text style={[text.small, { width: 50, textAlign: "right" }]}>{room}</Text>
       {!compact ? <>
-        <Text style={[text.small, { width: 85, textAlign: "right" }]}>{reset ?? "—"}</Text>
+        <Text style={[text.small, { width: 85, textAlign: "right" }]}>{reset ?? "–"}</Text>
         <Text style={[text.small, { width: 83, textAlign: "right" }]}>{cost}</Text>
-        <Text style={[text.small, { width: 105, textAlign: "right" }]}>{account.auth === "api" || account.family === "pi" ? "—" : (account.priority ?? "–") + " / " + (account.weight ?? 1) + "×"}</Text>
+        <Text style={[text.small, { width: 105, textAlign: "right" }]}>{account.auth === "api" || account.family === "pi" ? "–" : `${account.priority ?? "–"} / ${account.weight ?? 1}×`}</Text>
       </> : null}
       <Icon name={open ? "ChevronUp" : "ChevronDown"} size={14} color={theme.colors.foregroundMuted} />
     </View>

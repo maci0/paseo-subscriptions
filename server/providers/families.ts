@@ -131,7 +131,7 @@ const ACP_FAMILIES = Object.keys(ACP_COMMANDS) as Family[];
  * `extends: "acp"`, not disabled, with that agent's binary and arguments. Null otherwise.
  */
 export function acpCommand(family: Family, entry: Record<string, unknown> | undefined): string | null {
-  if (!entry || entry.extends !== "acp" || entry.enabled === false) return null;
+  if (entry?.extends !== "acp" || entry.enabled === false) return null;
   return matchesAcpCommand(family, entry.command);
 }
 
@@ -189,7 +189,8 @@ export class FamilyResolver {
 
   async resolve(paseo: PaseoApi): Promise<Record<string, Family>> {
     if (this.cache && Date.now() - this.cache.at < CACHE_MS) return this.cache.value;
-    return this.reading ??= this.read(paseo).finally(() => { this.reading = null; });
+    this.reading ??= this.read(paseo).finally(() => { this.reading = null; });
+    return this.reading;
   }
 
   private async read(paseo: PaseoApi): Promise<Record<string, Family>> {

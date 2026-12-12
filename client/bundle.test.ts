@@ -1,4 +1,5 @@
 /// <reference types="node" />
+import { required } from "../shared/required.test-support";
 import { fileURLToPath } from "node:url";
 import { build } from "esbuild";
 import ts from "typescript";
@@ -39,7 +40,7 @@ async function clientBundle(): Promise<string> {
     logLevel: "silent",
     write: false,
   });
-  return result.outputFiles[0]!.text;
+  return required(result.outputFiles[0]).text;
 }
 
 function parse(code: string): ts.SourceFile {
@@ -133,6 +134,6 @@ it("keeps classes and loop captures out of the Hermes client bundle", async () =
   const source = parse(code);
   expect(classLines(source)).toEqual([]);
   // esbuild's helper copies the bundle's exports, only `default`, so its loop runs once.
-  const lines = loopCaptures(source, new Set(["__copyProps"])).map((line) => `${line}: ${code.split("\n")[line - 1]!.trim()}`);
+  const lines = loopCaptures(source, new Set(["__copyProps"])).map((line) => `${line}: ${required(code.split("\n")[line - 1]).trim()}`);
   expect(lines).toEqual([]);
 });

@@ -1,3 +1,4 @@
+import { required } from "../../shared/required.test-support";
 import { mkdir, mkdtemp, readFile, rm, symlink, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -122,7 +123,7 @@ describe("azureConfigToml", () => {
       "web_search = true",
     ].join("\n");
     const toml = azureConfigToml(shared, ENDPOINT);
-    expect(toml).toContain('[not.a.table]\n' + String.raw`escaped triple quote \"""` + '\nmodel_provider = "inside a string"\n"""');
+    expect(toml).toContain(`[not.a.table]\n${String.raw`escaped triple quote \"""`}\nmodel_provider = "inside a string"\n"""`);
     expect(toml).toContain('notify = [\n  "a",\n  ["b"]\n]');
     expect(toml).not.toContain('"openai"');
     expect(toml).toContain("[tools]\nweb_search = true");
@@ -302,7 +303,7 @@ describe("Azure token counts", () => {
       await writeFile(original, lines.map((line) => JSON.stringify(line)).join("\n") + suffix);
       const path = await findRollout(thread, root);
       expect(path).toBe(original);
-      expect(await readRollout(path!)).toEqual({ model: "gpt-français-🌲", total: { input: 1200, cachedInput: 500, cacheWrite: 0, output: 70 } });
+      expect(await readRollout(required(path))).toEqual({ model: "gpt-français-🌲", total: { input: 1200, cachedInput: 500, cacheWrite: 0, output: 70 } });
       const elsewhere = join(root, "other", "2026", "11", "15");
       await mkdir(elsewhere, { recursive: true });
       await writeFile(join(elsewhere, `rollout-2026-11-15T10-00-00-extra${thread}.jsonl`), "");

@@ -1,3 +1,4 @@
+import { strict as assert } from "node:assert";
 import { createHash, randomBytes } from "node:crypto";
 import { lstat, mkdir, readdir, readFile, rename, rm, writeFile } from "node:fs/promises";
 import { join, resolve } from "node:path";
@@ -310,20 +311,29 @@ export async function writeLaunchers(
     }
   }
   const chosen = names ?? launcherNames(accounts, kept, kind);
-  const wanted = new Map(accounts.map((account) => [chosen.get(account.id)!, renderLauncher(account, kind, tag)]));
+  const namedAccounts = accounts.map((account) => {
+    const name = chosen.get(account.id);
+    assert(name !== undefined, `Missing launcher name for ${account.id}`);
+    return { account, name };
+  });
+  const wanted = new Map(namedAccounts.map(({ account, name }) => [name, renderLauncher(account, kind, tag)]));
   let previous: Map<string, string> | undefined;
   const misplaced = (name: string, content: string) => {
     if (!names || !namedFor(name, content, kind)) return false;
     // Repair only intact scripts at the names the independent 1.36.1 pass would choose.
     if (!previous) {
       const oldNames = launcherNames(accounts, kept, kind);
-      previous = new Map(accounts.map(({ id }) => [oldNames.get(id)!, wanted.get(chosen.get(id)!)!]));
+      previous = new Map(namedAccounts.map(({ account, name }) => {
+        const oldName = oldNames.get(account.id);
+        const content = wanted.get(name);
+        assert(oldName !== undefined && content !== undefined);
+        return [oldName, content];
+      }));
     }
     return previous.get(name) === content;
   };
   if (names) {
-    for (const account of accounts) {
-      const name = chosen.get(account.id)!;
+    for (const { account, name } of namedAccounts) {
       const home = kept.get(name);
       if (home === undefined || (home !== null && resolve(home) === resolve(account.home))) continue;
       const current = mine.get(name);

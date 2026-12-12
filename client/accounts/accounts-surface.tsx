@@ -140,7 +140,7 @@ export function AccountsSurface(props: PluginSurfaceProps & { store: ZeroSubStor
           {compact ? summary : null}
         </View>
         {displayOpen ? <DisplayControls display={display} change={setDisplay} /> : display.filter !== "all" ?
-          <Button theme={theme} size="small" icon="X" label={filterLabels[display.filter] + " only · Clear filter"} onPress={() => setDisplay({ ...display, filter: "all" })} /> : null}
+          <Button theme={theme} size="small" icon="X" label={`${filterLabels[display.filter]} only · Clear filter`} onPress={() => setDisplay({ ...display, filter: "all" })} /> : null}
         {settingsOpen && state?.unclaimedHomes?.length ? <Card theme={theme}>
           <Text style={text.strong}>Unlinked account folders at startup</Text>
           <Text style={text.muted}>Check backups before restoring a missing account. These folders were left intact.</Text>
@@ -290,9 +290,10 @@ function FamilySection({
   const now = Date.now();
   const next = accounts.find(a => a.id === state.nextAccount?.[family] && !isDisabled(a) && a.status !== "signed_out" && a.status !== "checking");
   const stats = new Map(accounts.map(a => [a, metrics(a, now)]));
+  const read = (account: AccountView) => stats.get(account) ?? metrics(account, now);
   const matching = display.filter === "all" ? accounts : accounts.filter(a => matchesFilter(a, display.filter));
-  const visible = collapsed ? [] : sortedAccounts(matching, display.sort, a => stats.get(a)!);
-  const count = matching.length === accounts.length ? String(accounts.length) : matching.length + " of " + accounts.length;
+  const visible = collapsed ? [] : sortedAccounts(matching, display.sort, read);
+  const count = matching.length === accounts.length ? String(accounts.length) : `${matching.length} of ${accounts.length}`;
   let weeklyLeft = 0, measured = 0;
   const hasSetup = family === "pi" || (family === "claude" && (state.launchers || state.claudeHomes));
   const title = family === "codex" ? "ChatGPT (Codex)" : FAMILY_LABEL[family];
@@ -302,7 +303,7 @@ function FamilySection({
   let total = 0, readings = 0, banked = 0, fable = 0;
   for (const account of accounts) {
     if (family === "pi" || account.auth === "api") continue;
-    const reading = stats.get(account)!;
+    const reading = read(account);
     if (!account.usage || reading.stale || account.status === "signed_out" || account.status === "checking" || isDisabled(account)) continue;
     if (reading.weekly !== null) { weeklyLeft += reading.weekly; measured++; }
     banked += account.usage.resets?.available ?? 0;
@@ -319,7 +320,7 @@ function FamilySection({
   }
   const resetSummary = banked ? resetBadge(banked, fable) : "";
   const weekly = readings ? Math.round(total / readings) : null;
-  const capacity = measured > 1 ? (weeklyLeft / 100).toFixed(2) + " / " + measured + " weekly quotas left" : null;
+  const capacity = measured > 1 ? `${(weeklyLeft / 100).toFixed(2)} / ${measured} weekly quotas left` : null;
   const strategy = next && selectionLabel(state, next);
   const previewButton = !collapsed && family !== "pi" && (accounts.length > 1 || accounts.some(a => a.excludedModels?.length)) ? (
     <Button size="small" theme={theme} label={preview ? "Close" : "Preview"} accessibilityLabel={(preview ? "Close routing preview for " : "Preview routing for ") + title} onPress={() => setSection(preview ? null : "preview")} />
@@ -375,7 +376,7 @@ function FamilySection({
         <View style={{ flexDirection: "row", alignItems: "center", flexWrap: "wrap", gap: 6 }}>
           <View style={{ flex: 1, minWidth: 0, gap: 2 }}>
             <Text style={text.muted} numberOfLines={2}>
-              {next ? <>Next agent · <Text style={text.strong}>{next.label}</Text>{!compact ? " · " + strategy : ""}</> : "No suggested account"}
+              {next ? <>Next agent · <Text style={text.strong}>{next.label}</Text>{!compact ? ` · ${strategy}` : ""}</> : "No suggested account"}
             </Text>
             {compact && strategy ? <Text style={text.small}>{strategy}</Text> : null}
             {capacity ? <Text style={text.small}>{capacity}</Text> : null}
@@ -405,9 +406,9 @@ function FamilySection({
         {visible.map((account) => (
           <View key={account.id} style={display.dense ? selected === account.id ? { gap: 8, marginBottom: 8 } : undefined : { flexBasis: compact ? "100%" : 328, flexGrow: 1, flexShrink: 1, minWidth: 0 }}>
             {display.dense ? <AccountRow theme={theme} account={account} compact={compact} next={account === next}
-              stats={stats.get(account)!} open={selected === account.id} toggle={() => setSelected(selected === account.id ? "" : account.id)} /> : null}
+              stats={read(account)} open={selected === account.id} toggle={() => setSelected(selected === account.id ? "" : account.id)} /> : null}
             {!display.dense || selected === account.id ? <AccountCard
-              stats={stats.get(account)!}
+              stats={read(account)}
               dense={display.dense}
               compact={compact}
               account={account}
@@ -435,7 +436,7 @@ interface CardAction {
 
 const levels = Array.from({ length: 9 }, (_, i) => ({ label: String(i + 1), value: String(i + 1) }));
 const priorities = [{ label: "Unranked", value: "none" }, ...levels];
-const weights = levels.map(({ value }) => ({ label: value + "×", value }));
+const weights = levels.map(({ value }) => ({ label: `${value}×`, value }));
 
 function AccountCard({
   stats, dense,
@@ -739,7 +740,7 @@ function AccountCard({
           onPress: () => setConfirmSessions(true),
         };
       case "login":
-        return { icon: "LogIn", label: "Sign in again", tooltip: "Renew your sign-in for " + account.label, onPress: onSignIn };
+        return { icon: "LogIn", label: "Sign in again", tooltip: `Renew your sign-in for ${account.label}`, onPress: onSignIn };
       case "rename":
         return { icon: "Pencil", label: "Rename", tooltip: "Rename this account", onPress: () => setRenaming(true) };
       case "remove":
@@ -947,7 +948,7 @@ function AccountCard({
         {!signedOut && credits ? <Text style={text.small}>{formatCredits(credits)}</Text> : null}
         {!signedOut && extraUsage ? <Text style={text.small}>{extraUsage}</Text> : null}
         {!signedOut && !disabled && windows.length > 0 && account.usage?.error ? <Text style={text.warning}>Last known usage · {account.usage.error}</Text> : null}
-        {!signedOut && expanded && !!fableResets && !resets?.blockedReason ? (
+        {!signedOut && expanded && fableResets && !resets?.blockedReason ? (
           <Text style={text.small}>Use Fable resets in Claude Settings → Usage.</Text>
         ) : !signedOut && fableResets === undefined && account.usage?.checkResetsInClaude && !resets?.blockedReason ? (
           <Text style={text.small}>Check for banked Fable resets in Claude under Settings → Usage.</Text>

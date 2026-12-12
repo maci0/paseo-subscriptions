@@ -1,3 +1,4 @@
+import { required } from "../../shared/required.test-support";
 import { mkdtemp, rm, writeFile } from "node:fs/promises";
 import { createServer, type Server } from "node:http";
 import type { AddressInfo } from "node:net";
@@ -93,8 +94,8 @@ describe("Claude usage read", () => {
     answer([() => Response.json(body)]);
     const usage = await new ClaudeAdapter().usage(home);
     expect(calls).toHaveLength(1);
-    expect(new URL(calls[0]!).searchParams.has("skip_spend")).toBe(false);
-    expect(new URL(calls[0]!).searchParams.get("cedar_ember")).toBe("1");
+    expect(new URL(required(calls[0])).searchParams.has("skip_spend")).toBe(false);
+    expect(new URL(required(calls[0])).searchParams.get("cedar_ember")).toBe("1");
     expect(usage.extraUsage).toEqual({ enabled: true, spend: 1234, limit: 5000, currency: "USD" });
   });
 
@@ -129,7 +130,7 @@ describe("Claude usage read", () => {
     answer([() => new Response("spend limit unavailable", { status: 503 }), () => Response.json(withoutSpend)]);
     const usage = await new ClaudeAdapter().usage(home);
     expect(calls).toHaveLength(2);
-    expect(new URL(calls[1]!).searchParams.get("skip_spend")).toBe("1");
+    expect(new URL(required(calls[1])).searchParams.get("skip_spend")).toBe("1");
     expect(usage.error).toBeNull();
     expect(usage.windows.map((window) => window.id)).toEqual(["five_hour", "seven_day"]);
     expect(usage.extraUsage).toBeUndefined();
@@ -140,7 +141,7 @@ describe("Claude usage read", () => {
     answer([() => new Response("unsupported spend read", { status: 400 }), () => Response.json(withoutSpend)]);
     const usage = await new ClaudeAdapter().usage(home);
     expect(calls).toHaveLength(2);
-    expect(new URL(calls[1]!).searchParams.get("skip_spend")).toBe("1");
+    expect(new URL(required(calls[1])).searchParams.get("skip_spend")).toBe("1");
     expect(usage.error).toBeNull();
     expect(usage.windows.map((window) => window.id)).toEqual(["five_hour", "seven_day"]);
     expect(usage.extraUsage).toBeUndefined();
@@ -150,7 +151,7 @@ describe("Claude usage read", () => {
     answer([() => Response.json(body), () => Response.json({ ...body, extra_usage: null })]);
     const adapter = new ClaudeAdapter();
     const previous = await adapter.usage(home);
-    expect(formatExtraUsage(previous.extraUsage!)).toContain("Extra usage on");
+    expect(formatExtraUsage(required(previous.extraUsage))).toContain("Extra usage on");
     const next = await adapter.usage(home);
     const merged = mergeUsage(UsageSchema.parse(previous), UsageSchema.parse(next));
     expect(merged.extraUsage).toBeNull();
@@ -192,7 +193,7 @@ describe("Claude's calls with an account's token", () => {
       seen.push(request.url ?? "");
       socket.end("HTTP/1.1 403 Nope\r\n\r\n");
     });
-    const port = await new Promise<number>((resolve) => proxy!.listen(0, "127.0.0.1", () => resolve((proxy!.address() as AddressInfo).port)));
+    const port = await new Promise<number>((resolve) => required(proxy).listen(0, "127.0.0.1", () => resolve((required(proxy).address() as AddressInfo).port)));
     await writeFile(join(home, "settings.json"), JSON.stringify({ env: { HTTPS_PROXY: `http://127.0.0.1:${port}` } }));
     answer([]);
 

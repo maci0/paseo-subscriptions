@@ -9,7 +9,10 @@ export function localClock(zone: string): Intl.DateTimeFormat {
     timeZone: zone, year: "numeric", month: "2-digit", day: "2-digit",
     hour: "2-digit", minute: "2-digit", hourCycle: "h23",
   });
-  if (clocks.size === 32) clocks.delete(clocks.keys().next().value!);
+  if (clocks.size === 32) {
+    const oldest = clocks.keys().next();
+    if (!oldest.done) clocks.delete(oldest.value);
+  }
   clocks.set(zone, clock);
   return clock;
 }

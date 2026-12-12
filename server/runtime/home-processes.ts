@@ -12,7 +12,7 @@ export function homesInEnvironment(line: string, homes: readonly string[], varia
   const has = (needle: string) => {
     for (let at = line.indexOf(needle); at >= 0; at = line.indexOf(needle, at + 1)) {
       const end = at + needle.length;
-      if ((at === 0 || separator.test(line[at - 1]!)) && (end === line.length || separator.test(line[end]!))) return true;
+      if ((at === 0 || separator.test(line.charAt(at - 1))) && (end === line.length || separator.test(line.charAt(end)))) return true;
     }
     return false;
   };
@@ -38,7 +38,7 @@ export async function eachProcessEnvironment(visit: (line: string) => void): Pro
     const child = spawn("/bin/ps", ["-xEww", "-o", "command="], { stdio: ["ignore", "pipe", "pipe"] });
     const timer = setTimeout(() => child.kill("SIGKILL"), 15_000);
     let stderr = "";
-    child.stderr.on("data", (chunk: Buffer) => void (stderr += chunk.toString("utf8").slice(0, 2_000)));
+    child.stderr.on("data", (chunk: Buffer) => { stderr += chunk.toString("utf8").slice(0, 2_000); });
     createInterface({ input: child.stdout }).on("line", visit);
     child.on("error", (error) => {
       clearTimeout(timer);

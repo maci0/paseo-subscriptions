@@ -138,9 +138,9 @@ export function detectAntigravityLimit(event: TurnEvent, now = new Date()): Limi
   const individual = /^(?:⚠️?\s*)?(?:(?:RESOURCE_EXHAUSTED \(code 429\)|error):\s*)?Individual quota reached\. Please upgrade your subscription to increase your limits\. Resets in ((?:\d+[hms])+)[.!]?$/i;
   for (const text of notices(event, true)) {
     const line = firstLine(text);
-    const match = individual.exec(line);
-    if (!match) continue;
-    const seconds = [...match[1]!.matchAll(/(\d+)([hms])/gi)].reduce(
+    const duration = individual.exec(line)?.[1];
+    if (!duration) continue;
+    const seconds = [...duration.matchAll(/(\d+)([hms])/gi)].reduce(
       (sum, [, count, unit]) => sum + Number(count) * (unit?.toLowerCase() === "h" ? 3600 : unit?.toLowerCase() === "m" ? 60 : 1), 0,
     );
     const reset = new Date(now.getTime() + seconds * 1000);

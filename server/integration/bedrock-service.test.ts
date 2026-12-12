@@ -1,3 +1,4 @@
+import { required } from "../../shared/required.test-support";
 import { lstat, mkdir, mkdtemp, readdir, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
@@ -129,7 +130,7 @@ describe("AWS Bedrock accounts in the service", () => {
     });
     expect(warning).toBeNull();
     expect(aws.check).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ region: "eu-central-1", source: "keys" }));
-    const account = findAccount(await store.read(), accountId)!;
+    const account = required(findAccount(await store.read(), accountId));
     expect(account).toMatchObject({ family: "claude", auth: "api", provider: "bedrock", plan: "AWS Bedrock", kind: "managed" });
     const registry = await readFile(join(root, "paseo", "paseo-subscriptions", "data", "state.json"), "utf8");
     expect(registry).not.toContain(SECRET);
@@ -137,7 +138,7 @@ describe("AWS Bedrock accounts in the service", () => {
 
     const { paseo } = fakePaseo();
     const view = await service.view(paseo as never);
-    const card = view.accounts.find((entry) => entry.id === accountId)!;
+    const card = required(view.accounts.find((entry) => entry.id === accountId));
     expect(card.bedrock).toMatchObject({ region: "eu-central-1", source: "keys", keyHint: KEY_ID.slice(-4), models: { opus: OPUS } });
     expect(card.api).toBeNull();
     expect(card.apiEditable).toBe(false);
@@ -155,7 +156,7 @@ describe("AWS Bedrock accounts in the service", () => {
       ANTHROPIC_API_KEY: "",
       ANTHROPIC_DEFAULT_OPUS_MODEL: OPUS,
     });
-    const settings = await readFile(join(account.home!, "settings.json"), "utf8");
+    const settings = await readFile(join(required(account.home), "settings.json"), "utf8");
     expect(JSON.parse(settings).env).toMatchObject({ CLAUDE_CODE_USE_BEDROCK: "1", ANTHROPIC_API_KEY: "" });
     expect(settings).not.toContain(SECRET);
     expect(settings).not.toContain("apiKeyHelper");
@@ -163,9 +164,9 @@ describe("AWS Bedrock accounts in the service", () => {
 
     // An empty secret keeps the stored one for the same key ID; moving to the host's own credentials drops it.
     await service.updateBedrockAccount(accountId, { source: "keys", secretAccessKey: "" });
-    expect(await readFile(join(account.home!, "bedrock.json"), "utf8")).toContain(SECRET);
+    expect(await readFile(join(required(account.home), "bedrock.json"), "utf8")).toContain(SECRET);
     await service.updateBedrockAccount(accountId, { source: "host" });
-    expect(await readFile(join(account.home!, "bedrock.json"), "utf8")).not.toContain(SECRET);
+    expect(await readFile(join(required(account.home), "bedrock.json"), "utf8")).not.toContain(SECRET);
     expect(logged.join("\n")).not.toContain(SECRET);
   });
 
@@ -193,15 +194,15 @@ describe("AWS Bedrock accounts in the service", () => {
     await open(service, paseo);
     const before = Date.now();
     await endTurn(service, paseo, "API Error: 429 Too many tokens, please wait before trying again.");
-    let account = findAccount(await store.read(), accountId)!;
+    let account = required(findAccount(await store.read(), accountId));
     expect(account.signedIn).toBe(true);
     expect(Date.parse(account.limitedUntil ?? "") - before).toBeGreaterThanOrEqual(BEDROCK_THROTTLE_MS - 1_000);
     expect(Date.parse(account.limitedUntil ?? "") - before).toBeLessThanOrEqual(BEDROCK_THROTTLE_MS + 5_000);
     await service.clearLimit(accountId);
     await endTurn(service, paseo, "API Error: 403 AccessDeniedException: You don't have access to the model with the specified model ID.");
-    account = findAccount(await store.read(), accountId)!;
+    account = required(findAccount(await store.read(), accountId));
     expect(account.signedIn).toBe(false);
-    const card = (await service.view(paseo as never)).accounts.find((entry) => entry.id === accountId)!;
+    const card = required((await service.view(paseo as never)).accounts.find((entry) => entry.id === accountId));
     expect(card.status).toBe("signed_out");
     expect(card.apiError).toMatch(/AccessDeniedException/);
     await service.updateBedrockAccount(accountId, { models: { model: "eu.anthropic.claude-sonnet-example-v1:0" } });
@@ -217,7 +218,7 @@ describe("AWS Bedrock accounts in the service", () => {
     await service.setAgentAccount(paseo as never, "agent-1", accountId).catch(() => undefined);
     await open(service, paseo);
     aws.check.mockClear();
-    const account = async () => findAccount(await store.read(), accountId)!;
+    const account = async () => required(findAccount(await store.read(), accountId));
     return { service, paseo, aws, account };
   }
 
@@ -339,11 +340,11 @@ describe("AWS Bedrock accounts in the service", () => {
       await service.onTurnEnded({ agent: { id: "agent-1", provider: "claude" }, turnId: null, outcome: { kind: "completed" }, timeline: [] } as never, { paseo } as never);
       expect(count).toHaveBeenCalledOnce();
       await vi.advanceTimersByTimeAsync(1_500);
-      await count.mock.results[0]!.value;
+      await required(count.mock.results[0]).value;
     } finally {
       vi.useRealTimers();
     }
-    const card = (await service.view(paseo as never)).accounts.find((entry) => entry.id === accountId)!;
+    const card = required((await service.view(paseo as never)).accounts.find((entry) => entry.id === accountId));
     expect(card.bedrock?.usage?.models[OPUS]).toEqual({ input: 13_000, cachedInput: 10_000, cacheWrite: 2_000, output: 500 });
   });
 
@@ -392,7 +393,7 @@ describe("a Bedrock account's home (#69)", () => {
     claude.homesInUse = async () => new Set<string>();
     const { service, store } = setUp(fakeAws(), claude);
     const { accountId } = await service.addBedrockAccount({ label: "Bedrock", region: "eu-central-1", source: "keys", accessKeyId: KEY_ID, secretAccessKey: SECRET });
-    const home = findAccount(await store.read(), accountId)!.home!;
+    const home = required(findAccount(await store.read(), accountId)?.home);
     expect(dirname(home)).toBe(join(root, "paseo", "paseo-subscriptions", "data", "homes"));
     await service.placeHomes();
     expect(findAccount(await store.read(), accountId)?.home).toBe(home);
@@ -476,8 +477,8 @@ describe("Bedrock and API-key Claude accounts (#65) stay apart", () => {
 
     const { paseo } = fakePaseo();
     const cards = (await service.view(paseo as never)).accounts;
-    const keyCard = cards.find((entry) => entry.id === keyed)!;
-    const bedrockCard = cards.find((entry) => entry.id === bedrock)!;
+    const keyCard = required(cards.find((entry) => entry.id === keyed));
+    const bedrockCard = required(cards.find((entry) => entry.id === bedrock));
     expect(keyCard).toMatchObject({ bedrock: null, apiEditable: true, api: { keyKind: "api_key" } });
     expect(bedrockCard).toMatchObject({ apiEditable: false, api: null, bedrock: { region: "eu-central-1", source: "host" } });
 
@@ -492,7 +493,7 @@ describe("Bedrock and API-key Claude accounts (#65) stay apart", () => {
     await service.setAgentAccount(paseo as never, "agent-1", keyed).catch(() => undefined);
     const opened = await open(service, paseo);
     expect(opened?.env.CLAUDE_CODE_USE_BEDROCK).toBeUndefined();
-    const settings = JSON.parse(await readFile(join(findAccount(state, keyed)!.home!, "settings.json"), "utf8"));
+    const settings = JSON.parse(await readFile(join(required(findAccount(state, keyed)?.home), "settings.json"), "utf8"));
     expect(settings.env).toMatchObject({ ANTHROPIC_API_KEY: "sk-ant-api03-example-key-0123456789", CLAUDE_CODE_USE_BEDROCK: "" });
     expect(aws.check).toHaveBeenCalledOnce();
   });

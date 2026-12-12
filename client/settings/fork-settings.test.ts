@@ -1,3 +1,4 @@
+import { required } from "../../shared/required.test-support";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { preferences, type Preferences } from "../../shared/preferences";
 
@@ -64,7 +65,7 @@ const render = async (overrides: Partial<Preferences> = {}) => {
   const rows = rowsOf(draw());
   const destination = ForkDestinationRows({ values: values(overrides), saving: false, onSave: () => undefined }) as unknown as Row;
   const all = [destination, ...rows];
-  return { byLabel: (label: string) => all.find((row) => row.props.label === label)!, saved };
+  return { byLabel: (label: string) => required(all.find((row) => row.props.label === label)), saved };
 };
 
 beforeEach(() => {
@@ -83,7 +84,7 @@ describe("Paseo 0.16 thinking catalog", () => {
     expect(thinking.props.options).toEqual([{ label: "Model default", value: "" }, { label: "High", value: "high" }]);
     expect(thinking.props.value).toBe("");
     // Another model that also lists Default: the saved value becomes Model default rather than staying.
-    view.byLabel("OpenCode model").props.onValueChange!("opencode/kimi-k3");
+    required(view.byLabel("OpenCode model").props.onValueChange)("opencode/kimi-k3");
     expect(view.saved).toEqual([{ forkOpenCodeModel: "opencode/kimi-k3", forkOpenCodeThinking: "" }]);
   });
 });
@@ -124,7 +125,7 @@ describe("OpenCodeForkRows and ForkDestinationRows", () => {
     catalog = CATALOG.filter((entry) => !("isDefault" in entry));
     const { byLabel } = await render();
     const model = byLabel("OpenCode model");
-    expect(model.props.options!.map((option) => option.label)).not.toContain("Host default");
+    expect(required(model.props.options).map((option) => option.label)).not.toContain("Host default");
     expect(model.props.hint).toBe("This host marks no OpenCode default; pick a model.");
     const thinking = byLabel("OpenCode thinking");
     expect(thinking.props.disabled).toBe(true);
@@ -157,7 +158,7 @@ describe("OpenCodeForkRows and ForkDestinationRows", () => {
 
   it("saves a picked model and clears a thinking option the model drops", async () => {
     const view = await render({ forkOtherProvider: true, autoSwitch: true });
-    view.byLabel("OpenCode model").props.onValueChange!("opencode/glm-5p3-flash");
+    required(view.byLabel("OpenCode model").props.onValueChange)("opencode/glm-5p3-flash");
     expect(view.saved).toEqual([{ forkOpenCodeModel: "opencode/glm-5p3-flash", forkOpenCodeThinking: "" }]);
 
     const picked = await render({ forkOpenCodeModel: "opencode/glm-5p3-flash", forkOpenCodeThinking: "high" });
@@ -165,13 +166,13 @@ describe("OpenCodeForkRows and ForkDestinationRows", () => {
       { label: "Model default", value: "" },
       { label: "High", value: "high" },
     ]);
-    picked.byLabel("OpenCode thinking").props.onValueChange!("high");
+    required(picked.byLabel("OpenCode thinking").props.onValueChange)("high");
     expect(picked.saved).toEqual([{ forkOpenCodeThinking: "high" }]);
     // The freshly picked model offers no thinking options, so the saved one can't stand.
-    picked.byLabel("OpenCode model").props.onValueChange!("opencode/other");
+    required(picked.byLabel("OpenCode model").props.onValueChange)("opencode/other");
     expect(picked.saved.at(-1)).toEqual({ forkOpenCodeModel: "opencode/other", forkOpenCodeThinking: "" });
     // Back to Host default: the host's marked default offers "high", so it stands.
-    picked.byLabel("OpenCode model").props.onValueChange!("");
+    required(picked.byLabel("OpenCode model").props.onValueChange)("");
     expect(picked.saved.at(-1)).toEqual({ forkOpenCodeModel: "" });
   });
 });
@@ -186,18 +187,18 @@ describe("ModelFallback", () => {
       cursor = 0;
       return rowsOf(ModelFallback({ rule, save, saving: false }));
     };
-    draw().find(row => row.props.label === "Backup provider")!.props.onValueChange!("codex");
+    required(draw().find(row => row.props.label === "Backup provider")?.props.onValueChange)("codex");
     const rows = draw();
-    expect(rows.find(row => row.props.label === "Saved backup")!.props.hint).toContain("old → backup");
+    expect(required(rows.find(row => row.props.label === "Saved backup")).props.hint).toContain("old → backup");
     expect(save).not.toHaveBeenCalled();
-    rows.find(row => row.props.label === "Remove saved backup")!.props.onPress!();
+    required(rows.find(row => row.props.label === "Remove saved backup")?.props.onPress)();
     expect(save).toHaveBeenCalledWith(null);
-    expect(draw().find(row => row.props.label === "Saved backup")!.props.hint).toContain("old → backup");
+    expect(required(draw().find(row => row.props.label === "Saved backup")).props.hint).toContain("old → backup");
   });
 
   const renderPair = async () => {
     const save = vi.fn();
-    const pair = rowsOf(ModelFallback({ rule, save, saving: false })).at(-1)! as Row & { type(props: Row["props"]): unknown };
+    const pair = rowsOf(ModelFallback({ rule, save, saving: false })).at(-1) as Row & { type(props: Row["props"]): unknown };
     const draw = () => {
       cursor = 1;
       return rowsOf(pair.type(pair.props));
@@ -210,13 +211,13 @@ describe("ModelFallback", () => {
   it("shows a saved unavailable model and requires a valid replacement", async () => {
     catalog = [{ id: "new", label: "New" }, backup];
     const { draw, save } = await renderPair();
-    const requested = draw()[0]!;
+    const requested = required(draw()[0]);
     expect(requested.props.options).toContainEqual({ value: "old", label: "old (unavailable)" });
-    expect(draw().at(-1)!.props.disabled).toBe(true);
-    requested.props.onValueChange!("new");
-    const action = draw().at(-1)!;
+    expect(required(draw().at(-1)).props.disabled).toBe(true);
+    required(requested.props.onValueChange)("new");
+    const action = required(draw().at(-1));
     expect(action.props.disabled).toBe(false);
-    action.props.onPress!();
+    required(action.props.onPress)();
     expect(save).toHaveBeenCalledWith({ ...rule, from: "new" });
   });
 

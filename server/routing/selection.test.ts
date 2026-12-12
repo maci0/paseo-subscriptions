@@ -1,3 +1,4 @@
+import { required } from "../../shared/required.test-support";
 import { describe, expect, it } from "vitest";
 import type { Usage } from "../../shared/model";
 import { applyEnv } from "../providers/adapter";
@@ -66,7 +67,7 @@ it("routes around an account at a configured usage ceiling until that window res
   const second = account({ id: "second" });
   const state = stateWith([first, second], { defaults: { claude: first.id, codex: null, pi: null } });
   const reading = usage(60);
-  reading.windows[0]!.resetsAt = new Date(NOW + 60_000).toISOString();
+  required(reading.windows[0]).resetsAt = new Date(NOW + 60_000).toISOString();
   const input = { ...base, reason: "create" as const, usageOf: (id: string) => id === first.id ? reading : usage(85) };
   expect(chooseAccount(state, input)?.account.id).toBe(second.id);
   expect(chooseAccount(state, { ...input, now: NOW + 60_000 })?.account.id).toBe(first.id);
@@ -75,11 +76,11 @@ it("routes around an account at a configured usage ceiling until that window res
 it("reports the last capped window to reset, including unknown reset times", () => {
   const capped = account({ id: "work", quotaCeilings: { five_hour: 60, weekly: 75 } });
   const reading = usage(60);
-  reading.windows[0]!.resetsAt = new Date(NOW + 60_000).toISOString();
+  required(reading.windows[0]).resetsAt = new Date(NOW + 60_000).toISOString();
   const weekly = { id: "weekly", label: "Weekly", usedPercent: 75, resetsAt: new Date(NOW + 120_000).toISOString() };
   reading.windows.push(weekly);
   expect(quotaCeilingHit(capped, reading, NOW)).toBe(weekly);
-  reading.windows[0]!.resetsAt = null;
+  required(reading.windows[0]).resetsAt = null;
   expect(quotaCeilingHit(capped, reading, NOW)).toBe(reading.windows[0]);
 });
 
@@ -501,7 +502,7 @@ describe("mostAvailable", () => {
     const team2 = account({ id: "claude-team2", priority: 2 });
     const state = stateWith([personal, team1, team2], { defaults: { claude: "claude-team1", codex: null, pi: null } });
     const room: Record<string, number> = { "claude-main": 0, "claude-team1": 70, "claude-team2": 85 };
-    const usageOf = (id: string) => usage(room[id]!);
+    const usageOf = (id: string) => usage(required(room[id]));
     expect(mostAvailable(state, "claude", usageOf, NOW)?.id).toBe("claude-team1");
     // Team 1 at its limit: Team 2 next, though it is past the 5-hour gate and Personal is unused.
     expect(mostAvailable(state, "claude", usageOf, NOW, new Set(["claude-team1"]))?.id).toBe("claude-team2");
@@ -1104,7 +1105,7 @@ describe("pacing", () => {
     const picks: string[] = [];
     const pending = new Map<string, number>();
     for (let n = 0; n < 3; n += 1) {
-      const pick = mostAvailable(state, "claude", usageOf, PNOW, new Set(), false, { pendingOf: (id) => pending.get(id) ?? 0 })!;
+      const pick = required(mostAvailable(state, "claude", usageOf, PNOW, new Set(), false, { pendingOf: (id) => pending.get(id) ?? 0 }));
       picks.push(pick.id);
       pending.set(pick.id, (pending.get(pick.id) ?? 0) + 1);
     }

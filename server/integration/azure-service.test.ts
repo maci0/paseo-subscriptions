@@ -1,3 +1,4 @@
+import { required } from "../../shared/required.test-support";
 import { mkdir, mkdtemp, readFile, rm, stat, symlink } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -92,16 +93,16 @@ describe("Azure OpenAI accounts in the service", () => {
     expect(warning).toBeNull();
     expect(fetch).toHaveBeenCalledWith(`${ENDPOINT}/models`, expect.objectContaining({ headers: expect.objectContaining({ "api-key": KEY }) }));
 
-    const account = findAccount(await store.read(), accountId)!;
+    const account = required(findAccount(await store.read(), accountId));
     expect(account).toMatchObject({ family: "codex", auth: "api", provider: "azure", kind: "managed" });
-    expect((await stat(join(account.home!, AZURE_FILE))).mode & 0o777).toBe(0o600);
+    expect((await stat(join(required(account.home), AZURE_FILE))).mode & 0o777).toBe(0o600);
     const registry = await readFile(join(root, "paseo", "paseo-subscriptions", "data", "state.json"), "utf8");
     expect(registry).not.toContain(KEY);
     expect(JSON.stringify(await store.read())).not.toContain(KEY);
 
     const { paseo } = fakePaseo();
     const view = await service.view(paseo as never);
-    const card = view.accounts.find((entry) => entry.id === accountId)!;
+    const card = required(view.accounts.find((entry) => entry.id === accountId));
     expect(card.azure).toMatchObject({ endpoint: ENDPOINT, host: "example-resource.openai.azure.com", keyHint: KEY.slice(-4) });
     expect(card.apiEditable).toBe(false);
     expect(JSON.stringify(view)).not.toContain(KEY);
@@ -114,7 +115,7 @@ describe("Azure OpenAI accounts in the service", () => {
     );
     expect(opened?.env.CODEX_HOME).toBe(account.home);
     expect(opened?.env[AZURE_KEY_ENV]).toBe(KEY);
-    const config = await readFile(join(account.home!, "config.toml"), "utf8");
+    const config = await readFile(join(required(account.home), "config.toml"), "utf8");
     expect(config).toContain(`base_url = "${ENDPOINT}"`);
     expect(config).not.toContain(KEY);
 
@@ -155,7 +156,7 @@ describe("Azure OpenAI accounts in the service", () => {
     );
     const endTurn = (outcome: unknown, timeline: unknown[] = []) =>
       service.onTurnEnded({ agent: { id: "agent-1", provider: "codex" }, turnId: "turn-1", outcome, timeline } as never, { paseo } as never);
-    const account = async () => findAccount(await store.read(), accountId)!;
+    const account = async () => required(findAccount(await store.read(), accountId));
     return { endTurn, account };
   }
 
@@ -219,7 +220,7 @@ describe("Azure OpenAI accounts in the service", () => {
       } as never,
       { paseo } as never,
     );
-    const account = findAccount(await store.read(), accountId)!;
+    const account = required(findAccount(await store.read(), accountId));
     expect(account.signedIn).toBe(true);
     const until = Date.parse(account.limitedUntil ?? "");
     expect(until - before).toBeGreaterThanOrEqual(AZURE_RATE_LIMIT_MS - 1_000);
@@ -306,7 +307,7 @@ async function failoverSetUp(paidApiFallback: boolean, autoRedeem = false, redee
     timelines.set(id, []);
   };
   const add = (id: string, item: AgentTimelineItem) => {
-    const entries = timelines.get(id)!;
+    const entries = required(timelines.get(id));
     const seq = entries.length + 1;
     entries.push({ item, timestamp: new Date(1_700_000_000_000 + clock++ * 1000).toISOString(), seqStart: seq, seqEnd: seq, turnId: "accepted-turn" });
   };
@@ -318,20 +319,20 @@ async function failoverSetUp(paidApiFallback: boolean, autoRedeem = false, redee
   const notes: SwitchRow[] = [];
   const create = vi.fn(async (request: Create) => {
     created.push(request);
-    addAgent(request.agentId!, { labels: request.labels, title: request.title, currentModeId: request.config.modeId ?? null, lastUserMessageAt: null });
-    const binding = (await store.read()).bindings[request.agentId!];
+    addAgent(required(request.agentId), { labels: request.labels, title: request.title, currentModeId: request.config.modeId ?? null, lastUserMessageAt: null });
+    const binding = (await store.read()).bindings[required(request.agentId)];
     await store.update((draft) => {
-      draft.sessions[request.agentId!] = { accountId: binding?.accountId ?? "azure", family: "codex", openedAt: "now" };
+      draft.sessions[required(request.agentId)] = { accountId: binding?.accountId ?? "azure", family: "codex", openedAt: "now" };
     });
   });
   const refetch = async (id: string, options: { direction?: string; cursor?: { epoch: string; seq: number }; limit?: number }) => {
     const all = timelines.get(id) ?? [];
-    const eligible = all.filter((entry) => options.direction !== "before" || entry.seqEnd < options.cursor!.seq);
+    const eligible = all.filter((entry) => options.direction !== "before" || entry.seqEnd < required(options.cursor).seq);
     const entries = eligible.slice(-(options.limit ?? 500));
     return {
       epoch: "epoch-1", window: { minSeq: 1, maxSeq: all.length, nextSeq: all.length + 1 }, entries,
-      startCursor: entries.length ? { epoch: "epoch-1", seq: entries[0]!.seqStart } : null,
-      endCursor: entries.length ? { epoch: "epoch-1", seq: entries.at(-1)!.seqEnd } : null,
+      startCursor: entries.length ? { epoch: "epoch-1", seq: required(entries[0]).seqStart } : null,
+      endCursor: entries.length ? { epoch: "epoch-1", seq: required(entries.at(-1)).seqEnd } : null,
       hasOlder: eligible.length > entries.length, gap: false, staleCursor: false,
     };
   };
@@ -396,7 +397,7 @@ describe("moving work onto Azure by itself", () => {
     await t.endTurn(LIMIT);
     expect(t.created).toHaveLength(1);
     const state = await t.store.read();
-    expect(state.bindings[t.created[0]!.agentId!]?.accountId).toBe("azure");
+    expect(state.bindings[required(t.created[0]?.agentId)]?.accountId).toBe("azure");
     expect(t.notes.at(-1)).toMatchObject({ outcome: "continued", to: "Azure" });
     expect(t.notes.at(-1)?.detail).toMatch(/Azure OpenAI, a paid API billed per token/);
   });
@@ -407,7 +408,7 @@ describe("moving work onto Azure by itself", () => {
     await t.store.update((draft) => void draft.accounts.push(codexAccount({ id: "b", kind: "managed", home: join(root, "b"), identity: "chatgpt|ws|b@example.com" })));
     await t.endTurn(LIMIT);
     expect(t.created).toHaveLength(1);
-    expect((await t.store.read()).bindings[t.created[0]!.agentId!]?.accountId).toBe("b");
+    expect((await t.store.read()).bindings[required(t.created[0]?.agentId)]?.accountId).toBe("b");
     expect(t.notes.at(-1)?.detail ?? null).toBeNull();
   });
 });
@@ -427,7 +428,7 @@ describe("a banked reset and Azure, both on", () => {
     vi.spyOn(console, "log").mockImplementation(() => undefined);
     const t = await failoverSetUp(true, true, "reset");
     await t.store.update((draft) => {
-      Object.assign(draft.accounts.find((account) => account.id === "a")!, {
+      Object.assign(required(draft.accounts.find((account) => account.id === "a")), {
         limitedUntil: new Date(Date.now() + 3 * 60 * 60_000).toISOString(), limitKind: "window", limitedAt: new Date().toISOString(),
       });
     });
@@ -456,8 +457,8 @@ describe("a banked reset and Azure, both on", () => {
     await t.endTurn(LIMIT);
     expect(t.redeemReset).toHaveBeenCalledTimes(1);
     expect(t.created).toHaveLength(1);
-    expect(t.redeemReset.mock.invocationCallOrder[0]!).toBeLessThan(t.create.mock.invocationCallOrder[0]!);
-    expect((await t.store.read()).bindings[t.created[0]!.agentId!]?.accountId).toBe("azure");
+    expect(t.redeemReset.mock.invocationCallOrder[0]).toBeLessThan(required(t.create.mock.invocationCallOrder[0]));
+    expect((await t.store.read()).bindings[required(t.created[0]?.agentId)]?.accountId).toBe("azure");
     expect(t.notes.at(-1)).toMatchObject({ outcome: "continued", to: "Azure" });
   });
 });

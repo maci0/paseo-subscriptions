@@ -1,6 +1,6 @@
 import type { PluginSurfaceProps } from "@getpaseo/plugin/client";
 import { Modal, TextInput, useToast } from "@getpaseo/plugin/client/ui";
-import { useCallback, useState, type ReactNode } from "react";
+import { useCallback, useRef, useState, type ReactNode } from "react";
 import { Text, View } from "react-native";
 import { apiUsageLines } from "../../shared/format";
 import type { AccountView, ApiPrice } from "../../shared/model";
@@ -46,6 +46,7 @@ export function AzureUsage({ theme, account, paidFallback }: { theme: Theme; acc
 }
 
 interface PriceRow {
+  id: number;
   model: string;
   input: string;
   cachedInput: string;
@@ -54,7 +55,7 @@ interface PriceRow {
 
 function toRows(prices: Readonly<Record<string, ApiPrice>>): PriceRow[] {
   const show = (value: number | null) => (value === null ? "" : String(value));
-  return Object.entries(prices).map(([model, price]) => ({ model, input: show(price.input), cachedInput: show(price.cachedInput), output: show(price.output) }));
+  return Object.entries(prices).map(([model, price], id) => ({ id, model, input: show(price.input), cachedInput: show(price.cachedInput), output: show(price.output) }));
 }
 
 /** Entered table or its first error. */
@@ -107,6 +108,7 @@ export function AzureAccountForm({
   const [endpoint, setEndpoint] = useState(current?.endpoint ?? "");
   const [key, setKey] = useState("");
   const [rows, setRows] = useState<PriceRow[]>(() => toRows(current?.prices ?? {}));
+  const nextRowId = useRef(rows.length);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const ready = editing ? Boolean(endpoint.trim()) : Boolean(label.trim() && endpoint.trim() && key.trim());
@@ -160,12 +162,12 @@ export function AzureAccountForm({
       accessibilityLabel={props.label}
     />
   );
-  const cell = (index: number, field: keyof PriceRow, placeholder: string, flex: number) =>
+  const cell = (row: PriceRow, field: Exclude<keyof PriceRow, "id">, placeholder: string, flex: number) =>
     input({
-      value: rows[index]![field],
-      onChangeText: (value) => setRows((all) => all.map((row, at) => (at === index ? { ...row, [field]: value } : row))),
+      value: row[field],
+      onChangeText: (value) => setRows((all) => all.map((current) => (current.id === row.id ? { ...current, [field]: value } : current))),
       placeholder,
-      label: field === "model" ? "Model" : `${placeholder} price of ${rows[index]!.model}`,
+      label: field === "model" ? "Model" : `${placeholder} price of ${row.model}`,
       maxLength: field === "model" ? 200 : 12,
       flex,
     });
@@ -200,18 +202,18 @@ export function AzureAccountForm({
             Per model (deployment name), for the cost estimate on the card. Without prices the card shows tokens only. Cached input
             without a price counts at the input price.
           </Text>
-          {rows.map((_, index) => (
-            <View key={index} style={{ flexDirection: "row", alignItems: "center", gap: 6 }}>
-              {cell(index, "model", "Model", 2)}
-              {cell(index, "input", "Input", 1)}
-              {cell(index, "cachedInput", "Cached", 1)}
-              {cell(index, "output", "Output", 1)}
+          {rows.map((row) => (
+            <View key={row.id} style={{ flexDirection: "row", alignItems: "center", gap: 6 }}>
+              {cell(row, "model", "Model", 2)}
+              {cell(row, "input", "Input", 1)}
+              {cell(row, "cachedInput", "Cached", 1)}
+              {cell(row, "output", "Output", 1)}
               <IconButton
                 theme={theme}
                 icon="Trash2"
                 label="Remove price"
                 tooltip="Remove this model's prices"
-                onPress={() => setRows((all) => all.filter((_, at) => at !== index))}
+                onPress={() => setRows((all) => all.filter((current) => current.id !== row.id))}
               />
             </View>
           ))}
@@ -223,9 +225,10 @@ export function AzureAccountForm({
               label="Add model"
               tooltip="Add prices for another model"
               tooltipAlign="start"
-              onPress={() =>
-                setRows((all) => [...all, { model: used.find((model) => !all.some((row) => row.model === model)) ?? "", input: "", cachedInput: "", output: "" }])
-              }
+              onPress={() => {
+                const id = nextRowId.current++;
+                setRows((all) => [...all, { id, model: used.find((model) => !all.some((row) => row.model === model)) ?? "", input: "", cachedInput: "", output: "" }])
+              }}
             />
           </View>
         </Field>

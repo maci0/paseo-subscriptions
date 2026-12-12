@@ -1,3 +1,4 @@
+import { required } from "../../shared/required.test-support";
 import { lstat, mkdir, mkdtemp, readdir, readFile, realpath, rm, stat, symlink, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -151,8 +152,8 @@ describe("the CLI login's proxy", () => {
     const backups = join(root, "paseo", "paseo-subscriptions", "data", "backups");
     const [copy, ...more] = (await readdir(backups)).filter((name) => name.startsWith("claude-settings-"));
     expect(more).toEqual([]);
-    expect(JSON.parse(await readFile(join(backups, copy!), "utf8"))).toEqual(before);
-    expect((await stat(join(backups, copy!))).mode & 0o777).toBe(0o600);
+    expect(JSON.parse(await readFile(join(backups, required(copy)), "utf8"))).toEqual(before);
+    expect((await stat(join(backups, required(copy)))).mode & 0o777).toBe(0o600);
 
     // the plugin's no-proxy list goes with it; the file's own returns.
     await writeMainProxy(null);

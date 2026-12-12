@@ -1,5 +1,5 @@
 import { SidebarRow } from "@getpaseo/plugin/client/ui";
-import type { PluginClientContext } from "@getpaseo/plugin/client";
+import type { PluginClientContext, PluginSidebarItemProps } from "@getpaseo/plugin/client";
 import { AccountsSurface } from "./client/accounts/accounts-surface";
 import { contributeCommands } from "./client/commands";
 import { contributeComposerItem } from "./client/composer/composer-item";
@@ -9,21 +9,29 @@ import { createZeroSubStore } from "./client/store";
 import { SwitchRowView } from "./client/switch-row";
 import { SWITCH_ROW_KIND, SWITCH_ROW_VERSION, SwitchRowSchema } from "./shared/timeline";
 
+function AccountsSidebarItem({ currentScreen, openScreen }: PluginSidebarItemProps) {
+  return <SidebarRow icon="Users" active={currentScreen?.screenId === "accounts"} onPress={() => openScreen({ screenId: "accounts" })} />;
+}
+
 export default function contribute(client: PluginClientContext) {
   const store = createZeroSubStore(client);
   store.start();
 
-  client.addScreen({ id: "accounts", title: "Paseo Subscriptions", Component: (props) => <AccountsSurface {...props} store={store} /> });
+  client.addScreen({
+    id: "accounts",
+    title: "Paseo Subscriptions",
+    // biome-ignore lint/correctness/noComponentHookFactories: Registration binds the store once per plugin activation.
+    Component: (props) => <AccountsSurface {...props} store={store} />,
+  });
   client.addSidebarHeaderItem({
     id: "accounts", title: "Paseo Subscriptions",
-    Component: ({ currentScreen, openScreen }) => (
-      <SidebarRow icon="Users" active={currentScreen?.screenId === "accounts"} onPress={() => openScreen({ screenId: "accounts" })} />
-    ),
+    Component: AccountsSidebarItem,
   });
   client.addSettingsScreen({
     id: "preferences",
     title: "Paseo Subscriptions preferences",
     icon: "SlidersHorizontal",
+    // biome-ignore lint/correctness/noComponentHookFactories: Registration binds the client once per plugin activation.
     Component: (props) => (
       <PreferencesScreen {...props} onOpenAccounts={() => client.openScreen({ screenId: "accounts" })} />
     ),

@@ -30,12 +30,13 @@ export function accountMenu(
   store: ZeroSubStore,
   entriesOf: (state: StateView) => readonly MenuEntry[],
 ): ComponentType<PluginButtonContentProps> {
+  // biome-ignore lint/correctness/noComponentHookFactories: The host mounts a stable menu component for each pill.
   return function AccountMenu(props: PluginButtonContentProps) {
     const { theme, close } = props;
     const colors = theme.colors;
     const toast = useToast();
     const { state } = useStore(store);
-    useEffect(() => store.watch(VISIBLE_POLL_MS), [store]);
+    useEffect(() => store.watch(VISIBLE_POLL_MS), []);
     // The confirmation open in the menu's place: kept as it opened, so it keeps what's typed or under way.
     const [page, setPage] = useState<ComponentType<PluginButtonContentProps> | null>(null);
     if (page) {

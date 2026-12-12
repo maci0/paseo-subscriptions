@@ -1,3 +1,4 @@
+import { required } from "../../shared/required.test-support";
 import { setImmediate as nextTurn } from "node:timers/promises";
 import type { ReactElement, ReactNode } from "react";
 import { describe, expect, it, vi } from "vitest";
@@ -120,7 +121,7 @@ describe("adding a Claude account", () => {
     const choices = shown.flatMap((element) => (typeof element.props.title === "string" ? [element.props.title] : []));
     expect(choices).toEqual(["Claude subscription", "API key or token", "A folder that's signed in already", "AWS Bedrock"]);
     // Off by default, Bedrock is only used when chosen, and the chooser says so.
-    const bedrock = shown.find((element) => element.props.title === "AWS Bedrock")!;
+    const bedrock = required(shown.find((element) => element.props.title === "AWS Bedrock"));
     expect(bedrock.props.detail).toMatch(/used only when you choose it/);
     expect(store.rpc).not.toHaveBeenCalled();
   });
@@ -129,7 +130,7 @@ describe("adding a Claude account", () => {
     const { store, step } = setUpAccount("claude");
     store.state.paidApiFallback = true;
     const modes = step("ModeStep");
-    const bedrock = [...elements(mount(modes.type as (props: unknown) => ReactNode, modes.props)())].find((element) => element.props.title === "AWS Bedrock")!;
+    const bedrock = required([...elements(mount(modes.type as (props: unknown) => ReactNode, modes.props)())].find((element) => element.props.title === "AWS Bedrock"));
     expect(bedrock.props.detail).toMatch(/only when every Claude subscription account is out/);
   });
 
@@ -263,22 +264,22 @@ describe("the sign-in link", () => {
     expect(textOf(tree)).toContain("https://claude.example/oauth?code=true");
     expect(textOf(tree)).toContain("Open the link in a private window to keep your current browser sign-in.");
     expect(buttons.map((element) => element.props.label)).toEqual(["Copy link", "Open in browser", "Continue"]);
-    expect(button("Copy link")!.props.tone).toBe("primary");
-    expect(button("Open in browser")!.props.tone).toBeUndefined();
+    expect(required(button("Copy link")).props.tone).toBe("primary");
+    expect(required(button("Open in browser")).props.tone).toBeUndefined();
   });
 
   it("does the same for a Claude sign-in that finishes in the host's browser", () => {
     const { tree, button } = draw("claude", { codeUrl: "https://claude.example/oauth?code=true", url: "https://claude.example/oauth" }, "browser");
     expect(textOf(tree)).toContain("https://claude.example/oauth");
     expect(textOf(tree)).toContain("private window");
-    expect(button("Copy link")!.props.tone).toBe("primary");
+    expect(required(button("Copy link")).props.tone).toBe("primary");
   });
 
   it("does the same for a ChatGPT sign-in", () => {
     const { tree, button } = draw("codex", { url: "https://chatgpt.example/device", userCode: "ABCD-1234" });
     expect(textOf(tree)).toContain("https://chatgpt.example/device");
     expect(textOf(tree)).toContain("private window");
-    expect(button("Copy link")!.props.tone).toBe("primary");
+    expect(required(button("Copy link")).props.tone).toBe("primary");
     expect(button("Open in browser")).toBeTruthy();
   });
 
@@ -286,6 +287,6 @@ describe("the sign-in link", () => {
     const { tree, buttons, button } = draw("cursor", { url: "https://cursor.example/login" });
     expect(textOf(tree)).not.toContain("private window");
     expect(buttons.map((element) => element.props.label)).toEqual(["Open sign-in page", "Copy link"]);
-    expect(button("Open sign-in page")!.props.tone).toBe("primary");
+    expect(required(button("Open sign-in page")).props.tone).toBe("primary");
   });
 });

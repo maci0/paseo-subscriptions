@@ -1,3 +1,4 @@
+import { required } from "../../shared/required.test-support";
 import { mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -18,7 +19,7 @@ vi.mock("../runtime/run-command", async (original) => ({
 }));
 
 const { ClaudeAdapter } = await import("./claude");
-const platform = Object.getOwnPropertyDescriptor(process, "platform")!;
+const platform = required(Object.getOwnPropertyDescriptor(process, "platform"));
 
 beforeEach(() => {
   Object.defineProperty(process, "platform", { value: "darwin" });

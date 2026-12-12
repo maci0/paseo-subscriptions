@@ -966,14 +966,14 @@ export class Service {
     // Paseo's list leaves out agents in background workspaces, which still run and open sessions, so
     // one missing from it is looked up: only one Paseo doesn't know, or one of its hidden helpers, is
     // gone. One it can't say about now stays for a later pass.
-    for (const id in state.sessions) if (old(state.sessions[id]!.openedAt)) unlisted.add(id);
-    for (const id in state.bindings) if (old(state.bindings[id]!.at)) unlisted.add(id);
-    const chainIds = Object.keys(state.continuations);
-    if (!unlisted.size && !chainIds.length) return;
+    for (const [id, session] of Object.entries(state.sessions)) if (old(session.openedAt)) unlisted.add(id);
+    for (const [id, binding] of Object.entries(state.bindings)) if (old(binding.at)) unlisted.add(id);
+    const continuationEntries = Object.entries(state.continuations);
+    if (!unlisted.size && !continuationEntries.length) return;
     const listed = new Map<string, boolean>();
     const complete = await scanAgents(paseo, { includeArchived: true, includeBackground: true }, (agent) => {
       unlisted.delete(agent.id);
-      if (chainIds.length) listed.set(agent.id, !agent.archivedAt);
+      if (continuationEntries.length) listed.set(agent.id, !agent.archivedAt);
     });
     if (!complete) return;
     const gone = new Set<string>();
@@ -992,7 +992,7 @@ export class Service {
     const unsettled = (pending: ContinuationChain["pending"]) => pending?.stage === "sending" && listed.has(pending.agentId);
     const stale = (chain: ContinuationChain) =>
       !unsettled(chain.pending) && Object.keys(chain.members).every((id) => !listed.get(id) && !this.switching.has(id));
-    const chains = chainIds.filter((id) => stale(state.continuations[id]!));
+    const chains = continuationEntries.filter(([, chain]) => stale(chain));
     if (!gone.size && !chains.length) return;
     await this.store.update((draft) => {
       for (const id of gone) {
@@ -1001,9 +1001,9 @@ export class Service {
         if (session && old(session.openedAt)) delete draft.sessions[id];
         if (binding && old(binding.at)) delete draft.bindings[id];
       }
-      for (const id of chains) {
+      for (const [id, previous] of chains) {
         const chain = draft.continuations[id];
-        if (chain && isDeepStrictEqual(chain, state.continuations[id]) && stale(chain)) delete draft.continuations[id];
+        if (chain && isDeepStrictEqual(chain, previous) && stale(chain)) delete draft.continuations[id];
       }
     });
   }
@@ -1173,7 +1173,8 @@ export class Service {
 
   private after(ms: number, work: () => void): void {
     if (this.stopped) return;
-    const timers = this.delayed ??= new Set();
+    this.delayed ??= new Set();
+    const timers = this.delayed;
     const timer = setTimeout(() => {
       timers.delete(timer);
       work();
@@ -1245,7 +1246,7 @@ export class Service {
     if (speed.error || !codexFastChoice(speed) || !standardSpeed(speed)) return undefined;
     const latest = await this.store.read();
     const checkedAt = Date.now();
-    if (!accounts.every((account) => this.canUseFast(findAccount(latest, account!.id), checkedAt))) return undefined;
+    if (!accounts.every((account) => this.canUseFast(findAccount(latest, account?.id), checkedAt))) return undefined;
 
     const { metadata } = request as { metadata?: Record<string, unknown> | null };
     return {
@@ -1540,7 +1541,7 @@ export class Service {
   }
 
   private undoPlacement({ accountId, at, rotation }: Placement): void {
-    if (rotation) this.turns[rotation]!--;
+    if (rotation && this.turns[rotation] !== undefined) this.turns[rotation]--;
     const times = this.placements.get(accountId);
     if (!times) return;
     const index = times.indexOf(at);
@@ -2295,12 +2296,13 @@ export class Service {
       // Opt-in: every account of this provider is out, so carry on with the other provider, or on
       // the host's OpenCode when a stopped Claude chat was pointed there in the settings.
       const toOpenCode = family === "claude" && this.prefs.claudeForkDestination === "opencode";
-      if (this.prefs.forkOtherProvider && (toOpenCode || otherFamily)) {
+      const destination = toOpenCode ? OPENCODE_LABEL : otherFamily && FAMILY_LABEL[otherFamily];
+      if (this.prefs.forkOtherProvider && destination) {
         const result = await (toOpenCode
           ? this.forkToOpenCode(paseo, agentId, "auto")
           : this.forkToOtherProvider(paseo, agentId, family, timeline, "auto")
         ).catch((error: unknown) => ({
-          skipped: `Couldn't continue on ${toOpenCode ? OPENCODE_LABEL : FAMILY_LABEL[otherFamily!]}: ${describe(error)}`,
+          skipped: `Couldn't continue on ${destination}: ${describe(error)}`,
         }));
         if ("fork" in result) {
           this.switchGuard.note(agentId, now);
@@ -2341,10 +2343,10 @@ export class Service {
       const skipped = accountsOf(latest, family).flatMap(candidate => {
         if (candidate.id === account.id) return [];
         const why = this.skipReason(candidate, now, this.agentModels.get(agentId));
-        return why ? [candidate.label + " · " + why] : [];
+        return why ? [`${candidate.label} · ${why}`] : [];
       });
       await this.appendRow(paseo, agentId, { ...base, to: account.label, reason: "exhausted", outcome: "stayed",
-        detail: joinDetails(autoModeSkip, detail, hint, skipped.length ? skipped.join(", ") + "." : null) });
+        detail: joinDetails(autoModeSkip, detail, hint, skipped.length ? `${skipped.join(", ")}.` : null) });
       return;
     }
 
@@ -3454,7 +3456,7 @@ export class Service {
     copies?: AgentInfo[],
   ): Promise<ForkOutcome> {
     const chatGptCopy = (copies ?? await continuationTabs(paseo, agentId)).find((agent) => agent.provider !== OPENCODE_PROVIDER);
-    if (chatGptCopy) return { skipped: alreadyContinued(chatGptCopy.title ?? `${PROVIDER_NAME["codex"]} agent ${chatGptCopy.id}`) };
+    if (chatGptCopy) return { skipped: alreadyContinued(chatGptCopy.title ?? `${PROVIDER_NAME.codex} agent ${chatGptCopy.id}`) };
     // A create whose outcome was never seen may be in Paseo under its key, which stays tied to its
     // first request: only that exact request may be sent again.
     if (retry && !retry.createFailed) {
@@ -3583,7 +3585,7 @@ export class Service {
   /** Sends the reserved initial handoff to a created promptless fork, under its reserved message ID. */
   private async deliverReservedOpenCode(paseo: PaseoApi, agentId: string, fork: Agent): Promise<ForkOutcome> {
     const pending = (await this.store.read()).opencodeForks[agentId]?.pending;
-    if (!pending || pending.stage !== "creating") {
+    if (pending?.stage !== "creating") {
       throw new Error("The OpenCode fork's reservation changed during the handoff. Check the fork's chat and retry.");
     }
     const config = pending.config;
@@ -5001,7 +5003,8 @@ export class Service {
    */
   private async openCodeAvailable(paseo: PaseoApi): Promise<boolean> {
     if (this.openCodeCache && Date.now() - this.openCodeCache.at < OPENCODE_AVAILABLE_MS) return this.openCodeCache.available;
-    return this.checkingOpenCode ??= this.checkOpenCode(paseo).finally(() => { this.checkingOpenCode = null; });
+    this.checkingOpenCode ??= this.checkOpenCode(paseo).finally(() => { this.checkingOpenCode = null; });
+    return this.checkingOpenCode;
   }
 
   private async checkOpenCode(paseo: PaseoApi): Promise<boolean> {
@@ -5042,7 +5045,10 @@ export class Service {
       if (this.naming.has(agentId)) this.unnamed.add(agentId);
       log(`could not write ${agentId}'s ID to its metadata; its account button stays above the message box`, error);
     };
-    if (typeof agent.setMetadata !== "function") return failed(new Error("this Paseo SDK has no setMetadata"));
+    if (typeof agent.setMetadata !== "function") {
+      failed(new Error("this Paseo SDK has no setMetadata"));
+      return;
+    }
     void agent.setMetadata({ [AGENT_METADATA_KEY]: agentId }).catch(failed);
   }
 
@@ -5144,7 +5150,8 @@ export class Service {
       if (until) draft.nextAgent[account.family] = { accountId: account.id, until };
       else if (draft.nextAgent[account.family]?.accountId === account.id) draft.nextAgent[account.family] = null;
     });
-    const account = findAccount(state, accountId)!;
+    const account = findAccount(state, accountId);
+    if (!account) throw new Error("That account no longer exists.");
     console.log(`[Paseo Subscriptions] next new ${account.family} agent: ${enabled ? account.label : "pick canceled"}`);
     return { until };
   }
@@ -5753,8 +5760,9 @@ export class Service {
     // user's: removing its account only takes it out of Paseo Subscriptions, and its folder, sign-in or key and
     // script stay. Asked to, it's signed out too, once nothing runs on it. A Pi or Claude API account's
     // sign-in is the key in its folder, which stays, so there's nothing to sign out.
-    const kept = account.home !== null && !(await isOwnHome(account.home));
-    const signsOut = kept && signOut && account.family !== "pi" && account.auth !== "api" && !(await reachesCliHome(account.home!));
+    const { home } = account;
+    const kept = home !== null && !(await isOwnHome(home));
+    const signsOut = kept && signOut && account.family !== "pi" && account.auth !== "api" && !(await reachesCliHome(home));
     await this.store.update((draft) => {
       const removed = findAccount(draft, accountId);
       const peer = removed && subscriptionLoginPeer(draft, removed);
@@ -5846,7 +5854,10 @@ export class Service {
     } catch (error) {
       const removed = await removeHome(home).then(
         () => true,
-        (failure: unknown) => (log(`could not delete the half-made home ${home}; the cleanup pass tries again`, failure), false),
+        (failure: unknown) => {
+          log(`could not delete the half-made home ${home}; the cleanup pass tries again`, failure);
+          return false;
+        },
       );
       if (removed) await this.store.update((draft) => void delete draft.cleanup[home]).catch(() => undefined);
       throw error;
@@ -5863,7 +5874,7 @@ export class Service {
    */
   async updateAzureAccount(accountId: string, input: { endpoint?: string; key?: string; prices?: Record<string, ApiPrice> }): Promise<{ warning: string | null }> {
     return this.onAccount(accountId, async (account) => {
-      if (!account || !account.home) throw new Error("That account no longer exists.");
+      if (!account?.home) throw new Error("That account no longer exists.");
       if (!isAzureAccount(account)) throw new Error(`${account.label} isn't an Azure OpenAI account.`);
       const home = account.home;
       const current = await readAzureAccount(home);
@@ -5980,7 +5991,10 @@ export class Service {
     } catch (error) {
       const removed = await removeHome(home).then(
         () => true,
-        (failure: unknown) => (log(`could not delete the half-made home ${home}; the cleanup pass tries again`, failure), false),
+        (failure: unknown) => {
+          log(`could not delete the half-made home ${home}; the cleanup pass tries again`, failure);
+          return false;
+        },
       );
       if (removed) await this.store.update((draft) => void delete draft.cleanup[home]).catch(() => undefined);
       throw error;
@@ -5998,7 +6012,7 @@ export class Service {
    */
   async updateBedrockAccount(accountId: string, input: Partial<BedrockInput> & { prices?: Record<string, ApiPrice> }): Promise<{ warning: string | null }> {
     return this.onAccount(accountId, async (stored) => {
-      if (!stored || !stored.home) throw new Error("That account no longer exists.");
+      if (!stored?.home) throw new Error("That account no longer exists.");
       if (!isBedrockAccount(stored)) throw new Error(`${stored.label} isn't an AWS Bedrock account.`);
       const home = stored.home;
       const current = await readBedrockAccount(home);
@@ -6215,7 +6229,8 @@ export class Service {
       const kept = main ? await adapter.proxyState?.(null).catch(() => null) : null;
       if (main && account.family === "pi" && proxy && proxy !== kept?.own) await this.refuseClearTextFollowers(account.family);
       if (main && adapter.clearTextProxy && proxy && proxy !== kept?.own) await this.refuseClaudeFollowers(account.family, proxy);
-      const keyed = !main && account.auth === "api" && adapter.clearTextProxy ? await adapter.api?.(account.home).catch(() => null) : null;
+      const clearTextProxy = adapter.clearTextProxy?.bind(adapter);
+      const keyed = !main && account.auth === "api" && clearTextProxy ? await adapter.api?.(account.home).catch(() => null) : null;
       const before = keyed ? (await adapter.proxyState?.(account.home))?.own ?? null : null;
       // As with a new base URL, a key is never sent somewhere new: over plain http:// a proxy reads it.
       if (keyed && proxy && proxy !== before && sentInTheClear(keyed.baseUrl)) {
@@ -6225,8 +6240,8 @@ export class Service {
       }
       await adapter.setProxy(main ? null : account.home, proxy, this.stillHas(account));
       // Without its own, it goes through the one it inherits: put its own back if that would read the key.
-      if (keyed && !proxy && before && account.home) {
-        const through = await adapter.clearTextProxy!(account.home, keyed.baseUrl);
+      if (clearTextProxy && keyed && !proxy && before && account.home) {
+        const through = await clearTextProxy(account.home, keyed.baseUrl);
         if (through) {
           await adapter.setProxy(account.home, before, this.stillHas(account));
           throw new Error(
@@ -6312,12 +6327,13 @@ export class Service {
    */
   private async refuseClaudeFollowers(family: Family, proxy: string): Promise<void> {
     const adapter = this.adapters[family];
+    if (!adapter.clearTextProxy) return;
     for (const account of accountsOf(await this.store.read(), family)) {
       const home = this.homeNow(account);
       if (account.kind !== "managed" || account.auth !== "api" || !home) continue;
       if ((await adapter.proxyState?.(home).catch(() => null))?.own) continue;
       const api = await adapter.api?.(home).catch(() => null);
-      if (api && (await adapter.clearTextProxy!(home, api.baseUrl, proxy))) {
+      if (api && (await adapter.clearTextProxy(home, api.baseUrl, proxy))) {
         throw new Error(
           `${account.label} has no proxy of its own and sends its key over plain http:// to ${api.baseUrl}, so this proxy could read it. Give ${account.label} an https:// base URL, or a proxy of its own, first.`,
         );
@@ -6347,7 +6363,8 @@ export class Service {
    */
   private async checkEgress(account: StoredAccount): Promise<void> {
     const adapter = this.adapters[account.family];
-    if (this.stopped || !adapter.egress || !account.signedIn) return;
+    const egress = adapter.egress?.bind(adapter);
+    if (this.stopped || !egress || !account.signedIn) return;
     // Paseo Subscriptions checks Pi's CLI login too: its proxy reaches its agents (see `PiAdapter.env`).
     if (account.kind === "main" ? account.family !== "claude" && account.family !== "pi" : !account.home) return;
     const { id } = account;
@@ -6357,7 +6374,7 @@ export class Service {
     this.egressCheckedAt.set(id, now);
     const checkedAt = new Date(now).toISOString();
     try {
-      const seen = await this.onAccount(id, async (current) => (current?.signedIn && (current.home || current.kind === "main") ? adapter.egress!(current.home) : null));
+      const seen = await this.onAccount(id, async (current) => (current?.signedIn && (current.home || current.kind === "main") ? egress(current.home) : null));
       if (this.stopped || this.egressProbes.get(id) !== probe) return;
       if (seen) this.egress.set(id, { ...seen, checkedAt, error: null });
       else this.egress.delete(id);
@@ -6432,7 +6449,10 @@ export class Service {
       // Gone now, or left on the cleanup list for a later pass.
       const removed = await removeHome(home).then(
         () => true,
-        (failure: unknown) => (log(`could not delete the half-made home ${home}; the cleanup pass tries again`, failure), false),
+        (failure: unknown) => {
+          log(`could not delete the half-made home ${home}; the cleanup pass tries again`, failure);
+          return false;
+        },
       );
       if (removed) await this.store.update((draft) => void delete draft.cleanup[home]).catch(() => undefined);
       throw error;
@@ -6510,8 +6530,7 @@ export class Service {
     }
     if (!identity.identity) throw new Error(`${shown} uses an API key or token, not a Claude subscription. Add it with "API key or token" instead.`);
     const conflict = await claudeCliCredentialConflict(home);
-    let account: StoredAccount | undefined;
-    await this.store.update((draft) => {
+    const state = await this.store.update((draft) => {
       if (draft.accounts.some((entry) => entry.home && resolve(entry.home) === home)) throw new Error(`${shown} is already added.`);
       const cli = mainAccount(draft, "claude");
       if (conflict === "shared" || (conflict === "indirect" && cli?.auth === "subscription" && sameAccountIdentity("claude", cli, identity))) {
@@ -6522,14 +6541,15 @@ export class Service {
       // A folder of the plugin's gets its ID back: a managed account's ID matches its folder's name there.
       const name = basename(home);
       const id = inHomesDir(home) && /^claude-[0-9a-f]{12}$/.test(name) && !findAccount(draft, name) ? name : `claude-${randomBytes(6).toString("hex")}`;
-      account = newAccount({ id, family: "claude", kind: "managed", home });
+      const account = newAccount({ id, family: "claude", kind: "managed", home });
       draft.accounts.push(account);
       applyIdentity(account, identity, draft);
       enforceSubscriptionLoginPair(draft, account, this.adapters.claude.portable);
       // A removed account's folder that's back isn't cleaned up after all.
       for (const folder of Object.keys(draft.cleanup)) if (resolve(folder) === home) delete draft.cleanup[folder];
     });
-    const added = account!;
+    const added = state.accounts.find((account) => account.home === home);
+    if (!added) throw new Error(`Could not find the imported account in ${shown}.`);
     this.identityCheckedAt.set(added.id, Date.now());
     console.log(`[Paseo Subscriptions] added ${home}, signed in already, as ${added.label}`);
     await this.placeHomes().catch((error: unknown) => log("moving accounts' homes failed", error));
@@ -6545,7 +6565,7 @@ export class Service {
    * picked before, which it moves out of like any account's. Its name is the folder's.
    */
   async importPiAccount(input: string): Promise<string> {
-    const added = await this.accountSettings.run(async () => {
+    const { added, home } = await this.accountSettings.run(async () => {
       const home = await chooseImportedPiHome(input, (await this.store.read()).accounts);
       const shown = shownPath(home);
       const { key, baseUrl, proxy } = await readPiAccount(home);
@@ -6562,14 +6582,13 @@ export class Service {
         }
       }
       const identity = apiIdentity("pi", baseUrl, keyDigest(key));
-      let account: StoredAccount | undefined;
-      await this.store.update((draft) => {
+      const state = await this.store.update((draft) => {
         if (draft.accounts.some((entry) => entry.home && resolve(entry.home) === home)) throw new Error(`${shown} is already added.`);
         const duplicate = accountsOf(draft, "pi").find((entry) => sameApiIdentity(entry.identity, identity));
         if (duplicate) throw new Error(`That key is already added as "${duplicate.label}".`);
         const name = basename(home);
         const id = inHomesDir(home) && /^pi-[0-9a-f]{12}$/.test(name) && !findAccount(draft, name) ? name : `pi-${randomBytes(6).toString("hex")}`;
-        account = newAccount({ id, family: "pi", kind: "managed", home, auth: "api" });
+        const account = newAccount({ id, family: "pi", kind: "managed", home, auth: "api" });
         account.label = name.slice(0, 40);
         account.autoLabel = false;
         account.identity = identity;
@@ -6577,9 +6596,10 @@ export class Service {
         // A folder in `homes/` waiting to be cleaned up is an account's again.
         delete draft.cleanup[home];
       });
-      return account!;
+      const added = state.accounts.find((account) => account.home === home);
+      if (!added) throw new Error(`Could not find the imported account in ${shown}.`);
+      return { added, home };
     });
-    const home = added.home!;
     await this.adapters.pi.prepareHome(home, this.stillHas(added)).catch((error: unknown) => log(`could not refresh the home of ${added.label}`, error));
     console.log(`[Paseo Subscriptions] added the Pi account in ${home} back as ${added.label}`);
     await this.placeHomes().catch((error: unknown) => log("moving accounts' homes failed", error));
@@ -6685,7 +6705,9 @@ export class Service {
       const homes = movable.filter((account) => account.family === family).map((account) => account.home);
       if (homes.length === 0) continue;
       try {
-        for (const home of await this.adapters[family].homesInUse!(homes)) inUse.add(home);
+        const adapter = this.adapters[family];
+        if (!adapter.homesInUse) throw new Error(`${PROVIDER_NAME[family]} cannot check which homes are in use`);
+        for (const home of await adapter.homesInUse(homes)) inUse.add(home);
       } catch (error) {
         for (const account of movable.filter((entry) => entry.family === family)) {
           unknown.add(account.id);
@@ -6787,7 +6809,8 @@ export class Service {
   private async moveAccountHome(account: StoredAccount & { home: string }, to: string): Promise<boolean> {
     const adapter = this.adapters[account.family];
     const from = account.home;
-    const homesInUse = (homes: readonly string[]) => adapter.homesInUse!(homes);
+    const homesInUse = adapter.homesInUse?.bind(adapter);
+    if (!homesInUse) throw new Error(`${PROVIDER_NAME[account.family]} cannot check which homes are in use`);
     const waiting = this.moveBlocker(account, await homesInUse([from]));
     if (waiting) {
       this.moveNotes.set(account.id, { waiting, error: null });
@@ -6798,7 +6821,7 @@ export class Service {
     const run: HomeMove = { from, to, committed: false };
     this.moving.set(account.id, run);
     try {
-      await this.store.update((draft) => void (draft.moves[account.id] = move));
+      await this.store.update((draft) => { draft.moves[account.id] = move; });
       let copied = false;
       try {
         await adapter.copyCredentials?.(from, to);

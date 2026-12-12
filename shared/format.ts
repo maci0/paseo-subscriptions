@@ -54,8 +54,8 @@ export function formatCountdown(resetsAt: string | null, now: number = Date.now(
 /** "5h", "7d": a window's name the way a status line writes it (see `windowLabel` in server/providers/codex.ts). */
 export function shortWindowLabel(label: string): string {
   if (label === "Weekly") return "7d";
-  const span = /^(\d+)-(hour|day|minute)$/.exec(label);
-  return span ? `${span[1]}${span[2]![0]}` : label;
+  const [, count, unit] = /^(\d+)-(hour|day|minute)$/.exec(label) ?? [];
+  return count && unit ? `${count}${unit[0]}` : label;
 }
 
 export function formatPercent(value: number): string {
@@ -331,7 +331,8 @@ let utcMonthName: Intl.DateTimeFormat | undefined;
 /** A paid API account's month on its card: tokens and price-table cost ("cost unknown" until a model with tokens has a price). */
 export function apiUsageLines(account: Pick<AzureSummary, "prices" | "usage">, now: number = Date.now()): { tokens: string; cost: string; note: string | null } {
   const month = account.usage;
-  const name = (utcMonthName ??= new Intl.DateTimeFormat("en-US", { month: "long", timeZone: "UTC" })).format(now);
+  utcMonthName ??= new Intl.DateTimeFormat("en-US", { month: "long", timeZone: "UTC" });
+  const name = utcMonthName.format(now);
   const total = totalTokens(month);
   const cache = total.cacheWrite > 0 ? `${formatTokens(total.cachedInput)} cache read, ${formatTokens(total.cacheWrite)} cache write` : `${formatTokens(total.cachedInput)} cached`;
   const tokens = `${name}: ${formatTokens(total.input)} input (${cache}) · ${formatTokens(total.output)} output tokens`;

@@ -260,8 +260,7 @@ export function estimateApiCost(month: ApiMonth | null, prices: Readonly<Record<
     if (perMillion == null) complete = false;
     else usd = (usd ?? 0) + (tokens / 1_000_000) * perMillion;
   }
-  for (const model of Object.keys(month.models)) {
-    const count = month.models[model]!;
+  for (const [model, count] of Object.entries(month.models)) {
     const price = Object.hasOwn(prices, model) ? prices[model] : undefined;
     const input = price?.input;
     add(Math.max(0, count.input - count.cachedInput - count.cacheWrite), input);

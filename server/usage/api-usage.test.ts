@@ -19,19 +19,19 @@ it("keeps the saved accounting snapshot when a message batch cannot be written",
     const original = await store.read();
     const saved = structuredClone(original);
     const batch = [first, { ...first, id: "m2" }, { ...first, id: "m3", model: "other" }];
-    await rename(path, path + ".saved");
+    await rename(path, `${path}.saved`);
     await mkdir(path);
     await expect(store.countMessages("a", "s", batch, now)).rejects.toThrow();
     expect(await store.read()).toBe(original);
     expect(original).toEqual(saved);
 
     await rmdir(path);
-    await rename(path + ".saved", path);
+    await rename(`${path}.saved`, path);
     expect(await store.countMessages("a", "s", batch, now)).toBe(2);
     expect(original).toEqual(saved);
     const updated = await new ApiUsageStore(path).read();
     expect(updated.messages?.s?.ids).toEqual(["m1", "m2", "m3"]);
-    expect(updated.accounts.a?.models["constructor"]).toEqual({ input: 2e6, cachedInput: 1e6, cacheWrite: 0, output: 2e6 });
+    expect(updated.accounts.a?.models.constructor).toEqual({ input: 2e6, cachedInput: 1e6, cacheWrite: 0, output: 2e6 });
     expect(updated.accounts.a?.models.other).toEqual(first.count);
     expect(updated.plans?.a?.spent).toBe(16.5);
   } finally {

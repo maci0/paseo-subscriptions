@@ -227,21 +227,21 @@ describe("a turn that failed before it started", () => {
   // A message sent to a closed session: Paseo never starts the turn (no id) or records the message,
   // so the timeline ends with the previous turn plus the failure's error row.
   const closed = failed("Claude session is closed");
-  const after = (...texts: string[]): AgentTimelineItem[] => [
+  const afterTurn = (...texts: string[]): AgentTimelineItem[] => [
     ...turn(...texts),
     { type: "assistant_message", text: "[System Error] Claude session is closed" },
   ];
 
   it("doesn't read the previous turn's limit or sign-out again", () => {
-    const timeline = after("You've hit your weekly limit · resets Sep 25 at 3:30pm (Asia/Calcutta)");
+    const timeline = afterTurn("You've hit your weekly limit · resets Sep 25 at 3:30pm (Asia/Calcutta)");
     expect(detectClaudeLimit({ outcome: closed, timeline, turnId: null }, NOW)).toBeNull();
-    expect(detectClaudeSignOut({ outcome: closed, timeline: after("Not logged in · Please run /login"), turnId: null })).toBeNull();
-    const codex = after("[System Error] You’ve hit your usage limit. Try again at 3:45 PM.");
+    expect(detectClaudeSignOut({ outcome: closed, timeline: afterTurn("Not logged in · Please run /login"), turnId: null })).toBeNull();
+    const codex = afterTurn("[System Error] You’ve hit your usage limit. Try again at 3:45 PM.");
     expect(detectCodexLimit({ outcome: failed("stream disconnected"), timeline: codex, turnId: null }, NOW)).toBeNull();
   });
 
   it("still reads its own failure", () => {
-    const hit = detectClaudeLimit({ outcome: failed("Claude AI usage limit reached|1790150000"), timeline: after("Done."), turnId: null }, NOW);
+    const hit = detectClaudeLimit({ outcome: failed("Claude AI usage limit reached|1790150000"), timeline: afterTurn("Done."), turnId: null }, NOW);
     expect(hit?.resetsAt).toBe(new Date(1790150000 * 1000).toISOString());
   });
 });

@@ -1,3 +1,4 @@
+import { required } from "../../shared/required.test-support";
 import "../testing/atomic-writes.test-support";
 import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { execFileSync, spawnSync } from "node:child_process";
@@ -140,7 +141,7 @@ type ReloadEnd = "no session" | "works" | "fails" | "times out" | "fails after a
 /** Reloads that end each way in turn, the last way thereafter. */
 function inOrder(...ends: [ReloadEnd, ...ReloadEnd[]]): () => ReloadEnd {
   let next = 0;
-  return () => ends[Math.min(next++, ends.length - 1)]!;
+  return () => required(ends[Math.min(next++, ends.length - 1)]);
 }
 
 interface SetUpOptions {
@@ -201,8 +202,8 @@ async function setUp(state: Partial<StoredState>, hit: () => LimitHit, options: 
   const claude = {
     ...claudeAdapter(hit),
     ...(options.detectLimit ? { detectLimit: options.detectLimit } : {}),
-    ...(options.usage ? { usage: async () => options.usage!() } : {}),
-    ...(options.identity ? { identity: async () => options.identity!() } : {}),
+    ...(options.usage ? { usage: async () => required(options.usage)() } : {}),
+    ...(options.identity ? { identity: async () => required(options.identity)() } : {}),
     ...(options.detectSignOut ? { detectSignOut: options.detectSignOut } : {}),
     ...options.claude,
   };
@@ -447,7 +448,7 @@ describe("one subscription, one limit", () => {
       window,
       { claude: { redeemReset } },
     );
-    const twinAccount = (await store.read()).accounts.find(({ id }) => id === TWIN)!;
+    const twinAccount = required((await store.read()).accounts.find(({ id }) => id === TWIN));
     const autoRedeem = service as unknown as { redeemOn(account: StoredAccount, automatic: boolean): Promise<{ outcome: string; message: string }> };
     vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
     const first = service.redeem(paseo as never, MAIN);
@@ -511,7 +512,7 @@ describe("when the CLI login changes hands", () => {
     percent = 40;
     await (service as unknown as { refreshIdentity(id: string): Promise<void> }).refreshIdentity(MAIN);
     await service.refreshUsage(MAIN, true);
-    const main = (await store.read()).accounts.find((a) => a.id === MAIN)!;
+    const main = required((await store.read()).accounts.find((a) => a.id === MAIN));
     const shown = (await service.view(fakePaseo().paseo as never)).accounts.find((a) => a.id === MAIN);
     return { main, shown };
   }
@@ -1061,7 +1062,7 @@ describe("a failover reload that doesn't land", () => {
     await limitTurn();
     expect(started).toHaveLength(4);
     // 20, 40 and 80 ms at least; a timer can fire a millisecond early.
-    const waits = started.slice(1).map((at, index) => at - started[index]!);
+    const waits = started.slice(1).map((at, index) => at - required(started[index]));
     expect(waits.map((wait, index) => wait >= 20 * 2 ** index - 1)).toEqual([true, true, true]);
     const state = await store.read();
     expect(state.sessions[AGENT]).toEqual({ accountId: MAIN, family: "claude", openedAt });
@@ -1175,7 +1176,7 @@ describe("a failover reload that doesn't land", () => {
     });
     stopAtLimit = (id) =>
       service.onTurnEnded({ agent: { id, provider: "claude" }, turnId: "t", outcome: { kind: "failed", error: { message: "limit" } }, timeline: [] } as never, { paseo } as never);
-    const agent = (await paseo.agents.ref().refresh()).agent!;
+    const agent = required((await paseo.agents.ref().refresh()).agent);
     const other = { ...agent, id: OTHER };
     paseo.agents.list = async () => ({ entries: [{ agent }, { agent: other }], pageInfo: { hasMore: false, nextCursor: null } });
     const { ref } = paseo.agents;
@@ -1404,7 +1405,7 @@ describe("forking to the other provider", () => {
               }
               const rows = timelines.get(id) ?? [];
               const limit = options.limit ?? 500;
-              const older = options.direction === "before" && options.cursor ? rows.filter((row) => row.seqEnd < options.cursor!.seq) : rows;
+              const older = options.direction === "before" && options.cursor ? rows.filter((row) => row.seqEnd < required(options.cursor).seq) : rows;
               const page = older.slice(-limit);
               return {
                 entries: page,
@@ -1413,7 +1414,7 @@ describe("forking to the other provider", () => {
                 epoch: epochOf(id),
                 window: { maxSeq: rows.reduce((max, row) => Math.max(max, row.seqEnd), 0) },
                 hasOlder: older.length > page.length,
-                startCursor: page.length ? { epoch: epochOf(id), seq: page[0]!.seqEnd } : null,
+                startCursor: page.length ? { epoch: epochOf(id), seq: required(page[0]).seqEnd } : null,
               };
             },
           },
@@ -1464,7 +1465,7 @@ describe("forking to the other provider", () => {
     for (const usableNow of [true, false]) {
       const { service, store, created, notes, limitTurn } = await setUpFork("bypassPermissions", [], {}, [], { prefs });
       await store.update((draft) => {
-        Object.assign(draft.accounts.find((entry) => entry.id === CODEX_MAIN)!, limit);
+        Object.assign(required(draft.accounts.find((entry) => entry.id === CODEX_MAIN)), limit);
         draft.accounts.push({ ...account("azure", "Azure", "managed"), family: "codex", auth: "api", provider: "azure" } as never);
       });
       (service as unknown as { usage: Map<string, unknown> }).usage.set(CODEX_MAIN, reading(usableNow));
@@ -1502,8 +1503,8 @@ describe("forking to the other provider", () => {
         await t.service.forkAgent(t.paseo, AGENT);
       }
       expect(t.created).toHaveLength(1);
-      const forkId = t.created[0]!.agentId;
-      expect(t.created[0]!.config.provider.startsWith("claude")).toBe(true);
+      const forkId = required(t.created[0]).agentId;
+      expect(required(t.created[0]).config.provider.startsWith("claude")).toBe(true);
       // Its session opens where it was bound.
       await t.service.onSessionOpen({ agentId: forkId, provider: "claude", reason: "create", purpose: "interactive", env: {}, workspaceId: "ws-1", cwd: root } as never, { paseo: t.paseo } as never);
       expect((await t.store.read()).sessions[forkId]?.accountId).toBe(onto === "bedrock" ? BEDROCK : KEY);
@@ -1600,7 +1601,7 @@ describe("forking to the other provider", () => {
     await limitTurn();
     expect(pendingOn(service, CODEX_MAIN)).toBe(0);
     await service.onSessionOpen(
-      { agentId: created[0]!.agentId, provider: "codex", reason: "create", purpose: "interactive", workspaceId: "ws-1", env: {} } as never,
+      { agentId: required(created[0]).agentId, provider: "codex", reason: "create", purpose: "interactive", workspaceId: "ws-1", env: {} } as never,
       context,
     );
     expect(pendingOn(service, CODEX_MAIN)).toBe(1);
@@ -1766,15 +1767,15 @@ describe("forking to the other provider", () => {
       const setup = await setUpFork("bypassPermissions", [], {}, [], { prefs: PREFS });
       await setup.limitTurn();
       expect(setup.created).toHaveLength(1);
-      const forkId = setup.created[0]!.agentId;
+      const forkId = required(setup.created[0]).agentId;
       setup.addTurn(AGENT, { type: "user_message", text: "Now also update the CHANGELOG" }, "user-2");
       await setup.limitTurn();
       expect(setup.created).toHaveLength(1);
       const updates = setup.sends.filter((send) => send.text.includes("Now also update the CHANGELOG"));
       expect(updates).toHaveLength(1);
-      expect(updates[0]!.agentId).toBe(forkId);
-      expect(updates[0]!.messageId).toMatch(/^zerosub-handoff-/);
-      expect(updates[0]!.text).toContain(`zerosub transfer ${updates[0]!.messageId}`);
+      expect(required(updates[0]).agentId).toBe(forkId);
+      expect(required(updates[0]).messageId).toMatch(/^zerosub-handoff-/);
+      expect(required(updates[0]).text).toContain(`zerosub transfer ${required(updates[0]).messageId}`);
       expect(setup.notes.at(-1)).toMatchObject({ outcome: "continued", continuedIn: { agentId: forkId } });
       // Nothing new on the source: nothing is sent, and the row says so instead of claiming a handoff.
       await setup.limitTurn();
@@ -1799,7 +1800,7 @@ describe("forking to the other provider", () => {
       }));
       setup.addTurn(AGENT, toolPrompt("paseo-system:nightly", "heartbeat", "Run the nightly regression check"));
       await setup.limitTurn();
-      const update = setup.sends.at(-1)!.text;
+      const update = required(setup.sends.at(-1)).text;
       const users = update.slice(update.indexOf("<user-updates>"), update.indexOf("</user-updates>"));
       const progress = update.slice(update.indexOf("<progress-updates>"), update.indexOf("</progress-updates>"));
       expect(users).toContain("STOP: do not push anything");
@@ -1812,7 +1813,7 @@ describe("forking to the other provider", () => {
     const duringWatermarkWrite = async (act: (setup: Awaited<ReturnType<typeof setUpFork>>) => void) => {
       const setup = await setUpReuse({}, { seen: MARK });
       setup.addTurn(AGENT, { type: "plugin", id: "external-note", pluginId: "synthetic", kind: "note", version: 1, data: {} });
-      const inspected = setup.timelines.get(AGENT)!.at(-1)!.seqEnd;
+      const inspected = required(setup.timelines.get(AGENT)?.at(-1)).seqEnd;
       const save = setup.store.update.bind(setup.store);
       let done = false;
       setup.store.update = async (change) => {
@@ -1831,10 +1832,10 @@ describe("forking to the other provider", () => {
         setup.addTurn(AGENT, { type: "user_message", text: "Now also update the CHANGELOG" }, "user-2"));
       await expect(setup.service.forkAgent(setup.paseo, AGENT, "opencode")).rejects.toThrow(/newer message/);
       expect(setup.sends).toHaveLength(0);
-      expect((await setup.store.read()).opencodeForks[AGENT]!.seen).toEqual({ epoch: "epoch-1", seq: inspected });
+      expect(required((await setup.store.read()).opencodeForks[AGENT]).seen).toEqual({ epoch: "epoch-1", seq: inspected });
       expect((await setup.service.forkAgent(setup.paseo, AGENT, "opencode")).delivery).toBe("sent");
       expect(setup.sends).toHaveLength(1);
-      expect(setup.sends[0]!.text).toContain("Now also update the CHANGELOG");
+      expect(required(setup.sends[0]).text).toContain("Now also update the CHANGELOG");
       expect(setup.created).toHaveLength(0);
     });
 
@@ -1848,23 +1849,23 @@ describe("forking to the other provider", () => {
             if (refreshed !== AGENT) return;
             setup.hooks.onRefresh = undefined;
             setup.addTurn(AGENT, { type: "user_message", text: "Now also update the CHANGELOG" }, "user-2");
-            setup.byId.get(AGENT)!.lastUserMessageAt = "2026-09-23T07:30:00.000Z";
+            required(setup.byId.get(AGENT)).lastUserMessageAt = "2026-09-23T07:30:00.000Z";
           };
         };
       });
       await expect(setup.service.forkAgent(setup.paseo, AGENT, "opencode")).rejects.toThrow(/newer message/);
       expect(setup.sends).toHaveLength(0);
-      expect((await setup.store.read()).opencodeForks[AGENT]!.seen?.seq).toBe(inspected);
+      expect(required((await setup.store.read()).opencodeForks[AGENT]).seen?.seq).toBe(inspected);
       expect((await setup.service.forkAgent(setup.paseo, AGENT, "opencode")).delivery).toBe("sent");
       expect(setup.sends).toHaveLength(1);
-      expect(setup.sends[0]!.text).toContain("Now also update the CHANGELOG");
+      expect(required(setup.sends[0]).text).toContain("Now also update the CHANGELOG");
     });
 
     it("refuses up-to-date when the source starts working while the watermark is saved", async () => {
-      const { setup, inspected } = await duringWatermarkWrite((setup) => { setup.byId.get(AGENT)!.status = "running"; });
+      const { setup, inspected } = await duringWatermarkWrite((setup) => { required(setup.byId.get(AGENT)).status = "running"; });
       await expect(setup.service.forkAgent(setup.paseo, AGENT, "opencode")).rejects.toThrow(/working or waiting for permission/);
       expect(setup.sends).toHaveLength(0);
-      expect((await setup.store.read()).opencodeForks[AGENT]!.seen?.seq).toBe(inspected);
+      expect(required((await setup.store.read()).opencodeForks[AGENT]).seen?.seq).toBe(inspected);
     });
 
     it.each([
@@ -1879,7 +1880,7 @@ describe("forking to the other provider", () => {
       expect(done.delivery).toBe("found");
       expect(setup.notes.at(-1)?.detail).toMatch(detail);
       expect(setup.sends).toHaveLength(0);
-      expect((await setup.store.read()).opencodeForks[AGENT]!.seen?.seq).toBe(inspected);
+      expect(required((await setup.store.read()).opencodeForks[AGENT]).seen?.seq).toBe(inspected);
     });
 
     it("never sends to a recorded fork that names a different source", async () => {
@@ -1903,9 +1904,9 @@ describe("forking to the other provider", () => {
       expect((await setup.service.forkAgent(setup.paseo, AGENT, "opencode")).delivery).toBe("up-to-date");
       expect(setup.sends).toHaveLength(0);
       expect(setup.timelines.get(AGENT)).toHaveLength(3);
-      expect((await setup.store.read()).opencodeForks[AGENT]!.seen).toEqual({
+      expect(required((await setup.store.read()).opencodeForks[AGENT]).seen).toEqual({
         epoch: "epoch-1",
-        seq: setup.timelines.get(AGENT)!.at(-2)!.seqEnd,
+        seq: required(setup.timelines.get(AGENT)?.at(-2)).seqEnd,
       });
       expect(setup.notes).toHaveLength(2);
       expect(setup.notes.every((note) => note.delivery === "up-to-date")).toBe(true);
@@ -1920,7 +1921,7 @@ describe("forking to the other provider", () => {
       expect(setup.sends).toHaveLength(0);
       expect(setup.notes.at(-1)).toMatchObject({ outcome: "stayed", delivery: "found" });
       expect(setup.notes.at(-1)?.detail).toMatch(/couldn't tell what it has already received/);
-      expect((await setup.store.read()).opencodeForks[AGENT]!.seen).toEqual(MARK);
+      expect(required((await setup.store.read()).opencodeForks[AGENT]).seen).toEqual(MARK);
     });
 
     it("retries a lost create acknowledgement with the same target, idempotency key, and message ID", async () => {
@@ -1939,8 +1940,8 @@ describe("forking to the other provider", () => {
         labels: { "subscriptions.continued-from": AGENT },
       });
       expect(setup.sends).toHaveLength(1);
-      expect(setup.sends[0]!.messageId).toBe(RESERVED.messageId);
-      expect((await setup.store.read()).opencodeForks[AGENT]!.pending).toBeUndefined();
+      expect(required(setup.sends[0]).messageId).toBe(RESERVED.messageId);
+      expect(required((await setup.store.read()).opencodeForks[AGENT]).pending).toBeUndefined();
     });
 
     it("retries a lost create on Paseo 0.9.1 to 0.10.3, where refreshing the absent target throws", async () => {
@@ -1965,10 +1966,10 @@ describe("forking to the other provider", () => {
       setup.hooks.createError = "GLM is down";
       await expect(setup.service.forkAgent(setup.paseo, AGENT, "opencode")).rejects.toThrow(/GLM is down/);
       delete setup.hooks.createError;
-      const reserved = (await setup.store.read()).opencodeForks[AGENT]!.pending!;
+      const reserved = required((await setup.store.read()).opencodeForks[AGENT]?.pending);
       expect(reserved.createFailed).toBe(true);
       setup.service.setPreferences(preferences.schema.parse({ ...PREFS, forkOpenCodeModel: "opencode/kimi-k3" }));
-      setup.byId.get(AGENT)!.title = "Fix the build and the tests";
+      required(setup.byId.get(AGENT)).title = "Fix the build and the tests";
       const done = await setup.service.forkAgent(setup.paseo, AGENT, "opencode");
       expect(done.delivery).toBe("sent");
       // Paseo keeps the failed request under its key, so a changed request needs a key of its own.
@@ -1977,12 +1978,12 @@ describe("forking to the other provider", () => {
         title: "Fix the build and the tests (continued on OpenCode)",
         config: { provider: "opencode/opencode/kimi-k3" },
       });
-      expect(setup.created[0]!.agentId).not.toBe(reserved.targetId);
-      expect(setup.created[0]!.idempotencyKey).toBe(setup.created[0]!.agentId);
+      expect(required(setup.created[0]).agentId).not.toBe(reserved.targetId);
+      expect(required(setup.created[0]).idempotencyKey).toBe(required(setup.created[0]).agentId);
       expect(setup.sends).toHaveLength(1);
-      expect(setup.sends[0]!.messageId).not.toBe(reserved.messageId);
-      const record = (await setup.store.read()).opencodeForks[AGENT]!;
-      expect(record.forkAgentId).toBe(setup.created[0]!.agentId);
+      expect(required(setup.sends[0]).messageId).not.toBe(reserved.messageId);
+      const record = required((await setup.store.read()).opencodeForks[AGENT]);
+      expect(record.forkAgentId).toBe(required(setup.created[0]).agentId);
       expect(record.pending).toBeUndefined();
     });
 
@@ -1991,7 +1992,7 @@ describe("forking to the other provider", () => {
       setup.hooks.createError = "GLM is down";
       await expect(setup.service.forkAgent(setup.paseo, AGENT, "opencode")).rejects.toThrow(/GLM is down/);
       delete setup.hooks.createError;
-      const reserved = (await setup.store.read()).opencodeForks[AGENT]!.pending!;
+      const reserved = required((await setup.store.read()).opencodeForks[AGENT]?.pending);
       const done = await setup.service.forkAgent(setup.paseo, AGENT, "opencode");
       expect(done.agentId).toBe(reserved.targetId);
       expect(setup.created).toHaveLength(1);
@@ -2004,7 +2005,7 @@ describe("forking to the other provider", () => {
       setup.hooks.clientError = "Daemon client closed";
       await expect(setup.service.forkAgent(setup.paseo, AGENT, "opencode")).rejects.toThrow(/Daemon client closed/);
       delete setup.hooks.clientError;
-      const reserved = (await setup.store.read()).opencodeForks[AGENT]!.pending!;
+      const reserved = required((await setup.store.read()).opencodeForks[AGENT]?.pending);
       expect(reserved.createFailed).toBeUndefined();
       // The daemon may still finish that create, so a changed pick must not mint new IDs.
       setup.service.setPreferences(preferences.schema.parse({ ...PREFS, forkOpenCodeModel: "opencode/kimi-k3" }));
@@ -2018,17 +2019,17 @@ describe("forking to the other provider", () => {
       setup.hooks.lostCreate = true;
       await expect(setup.service.forkAgent(setup.paseo, AGENT, "opencode")).rejects.toThrow(/Daemon client closed/);
       delete setup.hooks.lostCreate;
-      const reserved = (await setup.store.read()).opencodeForks[AGENT]!.pending!;
+      const reserved = required((await setup.store.read()).opencodeForks[AGENT]?.pending);
       // The reserved request goes again; Paseo keeps that key failed for good, so it can never land.
       await expect(setup.service.forkAgent(setup.paseo, AGENT, "opencode")).rejects.toThrow(/agent_request_outcome_unknown/);
-      expect((await setup.store.read()).opencodeForks[AGENT]!.pending).toMatchObject({ targetId: reserved.targetId, createFailed: true });
+      expect(required((await setup.store.read()).opencodeForks[AGENT]).pending).toMatchObject({ targetId: reserved.targetId, createFailed: true });
       const done = await setup.service.forkAgent(setup.paseo, AGENT, "opencode");
       expect(done.delivery).toBe("sent");
       expect(setup.created).toHaveLength(1);
-      expect(setup.created[0]!.agentId).not.toBe(reserved.targetId);
-      expect(setup.created[0]!.idempotencyKey).toBe(setup.created[0]!.agentId);
+      expect(required(setup.created[0]).agentId).not.toBe(reserved.targetId);
+      expect(required(setup.created[0]).idempotencyKey).toBe(required(setup.created[0]).agentId);
       expect(setup.sends).toHaveLength(1);
-      expect(setup.sends[0]!.messageId).not.toBe(reserved.messageId);
+      expect(required(setup.sends[0]).messageId).not.toBe(reserved.messageId);
     });
 
     it("marks a create failed when Paseo refuses its key for another request", async () => {
@@ -2038,12 +2039,12 @@ describe("forking to the other provider", () => {
       delete setup.hooks.createError;
       // An outcome-unknown reservation whose frozen request no longer matches Paseo's record of the key.
       await setup.store.update((draft) => {
-        const pending = draft.opencodeForks[AGENT]!.pending!;
+        const pending = required(draft.opencodeForks[AGENT]?.pending);
         delete pending.createFailed;
-        pending.config!.title = "Another title";
+        required(pending.config).title = "Another title";
       });
       await expect(setup.service.forkAgent(setup.paseo, AGENT, "opencode")).rejects.toThrow(/agent_request_key_conflict/);
-      expect((await setup.store.read()).opencodeForks[AGENT]!.pending!.createFailed).toBe(true);
+      expect(required((await setup.store.read()).opencodeForks[AGENT]?.pending).createFailed).toBe(true);
     });
 
     it("retries a create interrupted before its outcome was seen with the reserved request, not the new model pick", async () => {
@@ -2053,9 +2054,9 @@ describe("forking to the other provider", () => {
       delete setup.hooks.createError;
       // The service stopped before it saw the rejection: Paseo has the request, the record doesn't know how it ended.
       await setup.store.update((draft) => {
-        delete draft.opencodeForks[AGENT]!.pending!.createFailed;
+        delete required(draft.opencodeForks[AGENT]?.pending).createFailed;
       });
-      const reserved = (await setup.store.read()).opencodeForks[AGENT]!.pending!;
+      const reserved = required((await setup.store.read()).opencodeForks[AGENT]?.pending);
       setup.service.setPreferences(preferences.schema.parse({ ...PREFS, forkOpenCodeModel: "opencode/kimi-k3" }));
       const done = await setup.service.forkAgent(setup.paseo, AGENT, "opencode");
       expect(done.delivery).toBe("sent");
@@ -2153,7 +2154,7 @@ describe("forking to the other provider", () => {
     /** Runs `change` when `continueInNewAgent` itself refreshes the source, after every earlier check. */
     const atHelperRefresh = (setup: Awaited<ReturnType<typeof setUpFork>>, change: (source: Record<string, unknown>) => void) => {
       setup.hooks.onRefresh = (id) => {
-        if (id === AGENT && new Error().stack?.includes("continueInNewAgent")) change(setup.byId.get(AGENT)!);
+        if (id === AGENT && new Error().stack?.includes("continueInNewAgent")) change(required(setup.byId.get(AGENT)));
       };
     };
 
@@ -2178,7 +2179,7 @@ describe("forking to the other provider", () => {
       atHelperRefresh(setup, (source) => { source.workspaceId = "ws-2"; });
       await expect(setup.service.forkAgent(setup.paseo, AGENT, "opencode")).rejects.toThrow(/moved/);
       expect(setup.created).toHaveLength(0);
-      const pending = (await setup.store.read()).opencodeForks[AGENT]!.pending;
+      const pending = required((await setup.store.read()).opencodeForks[AGENT]).pending;
       expect(pending?.stage).toBe("creating");
       // Its outcome is still unknown: only the frozen request may go out under its key.
       expect(pending?.createFailed).toBeUndefined();
@@ -2189,31 +2190,31 @@ describe("forking to the other provider", () => {
       atHelperRefresh(setup, (source) => { source.workspaceId = "ws-2"; });
       await expect(setup.service.forkAgent(setup.paseo, AGENT, "opencode")).rejects.toThrow(/moved/);
       expect(setup.created).toHaveLength(0);
-      const first = (await setup.store.read()).opencodeForks[AGENT]!.pending!;
+      const first = required((await setup.store.read()).opencodeForks[AGENT]?.pending);
       expect(first.createFailed).toBe(true);
       const done = await setup.service.forkAgent(setup.paseo, AGENT, "opencode");
       expect(done.delivery).toBe("sent");
       expect(setup.created).toHaveLength(1);
       expect(setup.created[0]).toMatchObject({ workspaceId: "ws-2" });
-      expect(setup.created[0]!.agentId).not.toBe(first.targetId);
+      expect(required(setup.created[0]).agentId).not.toBe(first.targetId);
     });
 
     it("keeps a failed create's reservation retryable when the source moves before it is sent again", async () => {
       const setup = await setUpFork("bypassPermissions", [], {}, [], { prefs: PREFS });
       await setup.store.update((draft) => {
         draft.opencodeForks[AGENT] = reservedCreation();
-        draft.opencodeForks[AGENT].pending!.createFailed = true;
+        required(draft.opencodeForks[AGENT].pending).createFailed = true;
       });
       atHelperRefresh(setup, (source) => { source.workspaceId = "ws-2"; });
       await expect(setup.service.forkAgent(setup.paseo, AGENT, "opencode")).rejects.toThrow(/moved/);
       expect(setup.created).toHaveLength(0);
-      const pending = (await setup.store.read()).opencodeForks[AGENT]!.pending!;
+      const pending = required((await setup.store.read()).opencodeForks[AGENT]?.pending);
       expect(pending.targetId).toBe(RESERVED.targetId);
       expect(pending.createFailed).toBe(true);
       const done = await setup.service.forkAgent(setup.paseo, AGENT, "opencode");
       expect(done.delivery).toBe("sent");
       expect(setup.created).toHaveLength(1);
-      expect(setup.created[0]!.agentId).not.toBe(RESERVED.targetId);
+      expect(required(setup.created[0]).agentId).not.toBe(RESERVED.targetId);
     });
 
     it.each([
@@ -2235,7 +2236,7 @@ describe("forking to the other provider", () => {
       expect(setup.sends).toHaveLength(0);
       expect(setup.notes.at(-1)?.detail).not.toMatch(/newer message/);
       expect(setup.notes.at(-1)?.detail).toMatch(kind === "gap" ? /couldn't read this agent's handoff history/ : /couldn't tell what it has already received/);
-      const record = (await setup.store.read()).opencodeForks[AGENT]!;
+      const record = required((await setup.store.read()).opencodeForks[AGENT]);
       expect(record.seen).toEqual(MARK);
       expect(record.pending).toBeUndefined();
     });
@@ -2253,7 +2254,7 @@ describe("forking to the other provider", () => {
       expect(done.delivery).toBe("uncertain");
       expect(setup.sends).toHaveLength(0);
       expect(setup.notes.at(-1)).toMatchObject({ outcome: "stayed" });
-      expect((await setup.store.read()).opencodeForks[AGENT]!.pending?.stage).toBe("creating");
+      expect(required((await setup.store.read()).opencodeForks[AGENT]).pending?.stage).toBe("creating");
     });
 
     /** Rewrites the registry file as a restart would find it. */
@@ -2313,7 +2314,7 @@ describe("forking to the other provider", () => {
       // Calls 1-4 are the earlier checks; call 5 is the catalog read inside the check right before the send.
       let reads = 0;
       setup.hooks.onModes = () => {
-        if (++reads === 5) (setup.byId.get(AGENT)!.labels as Record<string, string>)["paseo.parent-agent-id"] = "parent-b";
+        if (++reads === 5) (required(setup.byId.get(AGENT)).labels as Record<string, string>)["paseo.parent-agent-id"] = "parent-b";
       };
       await expect(setup.service.forkAgent(setup.paseo, AGENT, "opencode")).rejects.toThrow(/moved/);
       expect(setup.sends).toHaveLength(0);
@@ -2330,7 +2331,7 @@ describe("forking to the other provider", () => {
       await expect(setup.service.forkAgent(setup.paseo, AGENT, "opencode")).rejects.toThrow(/moved/);
       expect(setup.created).toHaveLength(1);
       expect(setup.sends).toHaveLength(0);
-      expect((await setup.store.read()).opencodeForks[AGENT]!.pending?.stage).toBe("creating");
+      expect(required((await setup.store.read()).opencodeForks[AGENT]).pending?.stage).toBe("creating");
     });
 
     it("re-reads the persisted reservation after a restart-shaped rebuild of the service", async () => {
@@ -2344,7 +2345,7 @@ describe("forking to the other provider", () => {
       expect(done.agentId).toBe(RESERVED.targetId);
       expect(first.created).toHaveLength(0);
       expect(second.created).toHaveLength(1);
-      expect(second.created[0]!.agentId).toBe(RESERVED.targetId);
+      expect(required(second.created[0]).agentId).toBe(RESERVED.targetId);
     });
 
     it.each([
@@ -2359,13 +2360,13 @@ describe("forking to the other provider", () => {
       expect(done.delivery).toBe("uncertain");
       expect(setup.sends).toHaveLength(0);
       expect(setup.created).toHaveLength(0);
-      expect((await setup.store.read()).opencodeForks[AGENT]!.pending?.stage).toBe("creating");
+      expect(required((await setup.store.read()).opencodeForks[AGENT]).pending?.stage).toBe("creating");
       expect(setup.notes.at(-1)).toMatchObject({ outcome: "stayed", delivery: "uncertain" });
     });
 
     it("resumes a promptless creation with the exact legacy digest of an oversized transcript", async () => {
       const todo = "Task list at the time it stopped:\n- [ ] Finish";
-      const text = "x".repeat(40_000 - "User:  STOP".length - todo.length) + " STOP";
+      const text = `${"x".repeat(40_000 - "User:  STOP".length - todo.length)} STOP`;
       const legacy = continuationPrompt(`User: ${text}\n\n${todo}`, whyOf("user"), "Claude Code");
       const digest = digestOf(`${legacy}\nzerosub transfer ${RESERVED.messageId}`);
       const setup = await setUpFork("bypassPermissions", [
@@ -2373,18 +2374,18 @@ describe("forking to the other provider", () => {
         { item: { type: "todo", items: [{ text: "Finish", completed: false }] } },
       ], {}, [], { prefs: PREFS });
       const record = reservedCreation("user", digest);
-      record.pending!.seen = { epoch: MARK.epoch, seq: 2 };
+      required(record.pending).seen = { epoch: MARK.epoch, seq: 2 };
       await setup.store.update((draft) => { draft.opencodeForks[AGENT] = record; });
       setup.byId.set(RESERVED.targetId, opencodeAgent(RESERVED.targetId));
       const done = await setup.service.forkAgent(setup.paseo, AGENT, "opencode");
       expect(done.agentId).toBe(RESERVED.targetId);
       expect(setup.created).toHaveLength(0);
       expect(setup.sends).toHaveLength(1);
-      expect(setup.sends[0]!.messageId).toBe(RESERVED.messageId);
-      const transcript = setup.sends[0]!.text.match(/<previous-session>\n([\s\S]*?)\n<\/previous-session>/)?.[1];
+      expect(required(setup.sends[0]).messageId).toBe(RESERVED.messageId);
+      const transcript = required(setup.sends[0]).text.match(/<previous-session>\n([\s\S]*?)\n<\/previous-session>/)?.[1];
       expect(transcript?.length).toBeLessThanOrEqual(40_000);
       expect(transcript).toMatch(/STOP$/);
-      expect((await setup.store.read()).opencodeForks[AGENT]!.pending).toBeUndefined();
+      expect(required((await setup.store.read()).opencodeForks[AGENT]).pending).toBeUndefined();
     });
 
     it("rebuilds an automatic fork with its reserved reason when a manual retry delivers it", async () => {
@@ -2396,9 +2397,9 @@ describe("forking to the other provider", () => {
       expect(done.agentId).toBe(RESERVED.targetId);
       expect(setup.created).toHaveLength(1);
       expect(setup.sends).toHaveLength(1);
-      expect(setup.sends[0]!.messageId).toBe(RESERVED.messageId);
-      expect(setup.sends[0]!.text).toContain("every Claude account reached its usage limit");
-      expect((await setup.store.read()).opencodeForks[AGENT]!.pending).toBeUndefined();
+      expect(required(setup.sends[0]).messageId).toBe(RESERVED.messageId);
+      expect(required(setup.sends[0]).text).toContain("every Claude account reached its usage limit");
+      expect(required((await setup.store.read()).opencodeForks[AGENT]).pending).toBeUndefined();
     });
 
     it("keeps a manually reserved reason when the retry is automatic", async () => {
@@ -2409,21 +2410,21 @@ describe("forking to the other provider", () => {
       await setup.limitTurn();
       expect(setup.created).toHaveLength(1);
       expect(setup.sends).toHaveLength(1);
-      expect(setup.sends[0]!.text).toContain("the work was moved to OpenCode");
-      expect((await setup.store.read()).opencodeForks[AGENT]!.pending).toBeUndefined();
+      expect(required(setup.sends[0]).text).toContain("the work was moved to OpenCode");
+      expect(required((await setup.store.read()).opencodeForks[AGENT]).pending).toBeUndefined();
     });
 
     it("keeps a legacy reservation without a saved reason uncertain instead of guessing the trigger", async () => {
       const setup = await setUpReuse({}, reservedCreation("auto"));
       await setup.store.update((draft) => {
-        const config = draft.opencodeForks[AGENT]!.pending!.config!;
+        const config = required(draft.opencodeForks[AGENT]?.pending?.config);
         delete config.why;
       });
       const done = await setup.service.forkAgent(setup.paseo, AGENT, "opencode");
       expect(done.delivery).toBe("uncertain");
       expect(setup.created).toHaveLength(0);
       expect(setup.sends).toHaveLength(0);
-      expect((await setup.store.read()).opencodeForks[AGENT]!.pending?.stage).toBe("creating");
+      expect(required((await setup.store.read()).opencodeForks[AGENT]).pending?.stage).toBe("creating");
     });
 
     it("names the reserved fork by its known ID when it has no title to show", async () => {
@@ -2447,7 +2448,7 @@ describe("forking to the other provider", () => {
       ];
       setup.timelines.set(RESERVED.targetId, rows);
       await setup.service.forkAgent(setup.paseo, AGENT, "opencode");
-      const record = (await setup.store.read()).opencodeForks[AGENT]!;
+      const record = required((await setup.store.read()).opencodeForks[AGENT]);
       expect(record.pending).toBeUndefined();
       expect(setup.sends.filter((send) => send.agentId === RESERVED.targetId)).toHaveLength(0);
       expect(setup.timelineReads.filter((read) => read.id === RESERVED.targetId)).toHaveLength(2);
@@ -2467,7 +2468,7 @@ describe("forking to the other provider", () => {
       const done = await setup.service.forkAgent(setup.paseo, AGENT, "opencode");
       expect(done.delivery).toBe("uncertain");
       expect(setup.sends).toHaveLength(0);
-      expect((await setup.store.read()).opencodeForks[AGENT]!.pending?.messageId).toBe("zerosub-handoff-m1");
+      expect(required((await setup.store.read()).opencodeForks[AGENT]).pending?.messageId).toBe("zerosub-handoff-m1");
       expect(setup.timelineReads.filter((read) => read.id === RESERVED.targetId).length).toBeLessThanOrEqual(10);
     });
 
@@ -2481,7 +2482,7 @@ describe("forking to the other provider", () => {
       const done = await setup.service.forkAgent(setup.paseo, AGENT, "opencode");
       expect(done.delivery).toBe("uncertain");
       expect(setup.sends).toHaveLength(0);
-      expect((await setup.store.read()).opencodeForks[AGENT]!.pending?.messageId).toBe("zerosub-handoff-m1");
+      expect(required((await setup.store.read()).opencodeForks[AGENT]).pending?.messageId).toBe("zerosub-handoff-m1");
     });
 
     it("settles a pending send by marker and digest when a reload dropped the message ID", async () => {
@@ -2494,12 +2495,12 @@ describe("forking to the other provider", () => {
       setup.timelines.set(RESERVED.targetId, [{ item: { type: "user_message", text: sent }, seqEnd: 1 }]);
       setup.addTurn(AGENT, { type: "user_message", text: "Now also update the CHANGELOG" }, "user-2");
       await setup.service.forkAgent(setup.paseo, AGENT, "opencode");
-      const record = (await setup.store.read()).opencodeForks[AGENT]!;
+      const record = required((await setup.store.read()).opencodeForks[AGENT]);
       expect(record.pending).toBeUndefined();
       // The settled reservation's mark, then the update's mark on top of it.
       expect(record.seen).toEqual({ epoch: "epoch-1", seq: 2 });
       expect(setup.sends).toHaveLength(1);
-      expect(setup.sends[0]!.text).toContain("Now also update the CHANGELOG");
+      expect(required(setup.sends[0]).text).toContain("Now also update the CHANGELOG");
     });
 
     it("reconciles a first-page receipt with a single read of the fork's timeline", async () => {
@@ -2512,7 +2513,7 @@ describe("forking to the other provider", () => {
       const done = await setup.service.forkAgent(setup.paseo, AGENT, "opencode");
       expect(done.delivery).toBe("up-to-date");
       expect(setup.sends).toHaveLength(0);
-      expect((await setup.store.read()).opencodeForks[AGENT]!.pending).toBeUndefined();
+      expect(required((await setup.store.read()).opencodeForks[AGENT]).pending).toBeUndefined();
       expect(setup.timelineReads.filter((read) => read.id === RESERVED.targetId)).toHaveLength(1);
     });
 
@@ -2525,7 +2526,7 @@ describe("forking to the other provider", () => {
       // The fork's timeline holds no marker: no trustworthy receipt either way.
       const done = await setup.service.forkAgent(setup.paseo, AGENT, "opencode");
       expect(done.delivery).toBe("uncertain");
-      expect((await setup.store.read()).opencodeForks[AGENT]!.pending?.messageId).toBe("zerosub-handoff-m1");
+      expect(required((await setup.store.read()).opencodeForks[AGENT]).pending?.messageId).toBe("zerosub-handoff-m1");
       expect(setup.sends).toHaveLength(0);
       expect(setup.notes.at(-1)).toMatchObject({ outcome: "stayed", continuedIn: { agentId: RESERVED.targetId } });
       expect(setup.notes.at(-1)?.detail).toMatch(/couldn't be confirmed \(transfer zerosub-handoff-m1\)/);
@@ -2541,14 +2542,14 @@ describe("forking to the other provider", () => {
         seededPending({ stage: "sending", targetId: RESERVED.targetId, messageId: "zerosub-handoff-m1", seen: MARK, sentDigest: digestOf(sent) }),
       );
       expect((await setup.service.forkAgent(setup.paseo, AGENT, "opencode")).delivery).toBe("uncertain");
-      if (archived) setup.byId.get(RESERVED.targetId)!.archivedAt = "2026-09-23T08:00:00.000Z";
+      if (archived) required(setup.byId.get(RESERVED.targetId)).archivedAt = "2026-09-23T08:00:00.000Z";
       else setup.byId.delete(RESERVED.targetId);
       const done = await setup.service.forkAgent(setup.paseo, AGENT, "opencode");
       expect(done.delivery).toBe("sent");
       expect(done.agentId).not.toBe(RESERVED.targetId);
       expect(setup.created).toHaveLength(1);
       expect(setup.sends).toHaveLength(1);
-      const record = (await setup.store.read()).opencodeForks[AGENT]!;
+      const record = required((await setup.store.read()).opencodeForks[AGENT]);
       expect(record.forkAgentId).toBe(done.agentId);
       expect(record.pending).toBeUndefined();
     });
@@ -2579,9 +2580,9 @@ describe("forking to the other provider", () => {
       ]);
       await setup.service.forkAgent(setup.paseo, AGENT, "opencode");
       expect(setup.sends).toHaveLength(0); // reconciled, not resent
-      const rows = setup.timelines.get(RESERVED.targetId)!;
+      const rows = required(setup.timelines.get(RESERVED.targetId));
       expect(rows.filter((row) => row.item.type === "user_message" && row.item.clientMessageId === "zerosub-handoff-u1")).toHaveLength(1);
-      expect((await setup.store.read()).opencodeForks[AGENT]!.pending).toBeUndefined();
+      expect(required((await setup.store.read()).opencodeForks[AGENT]).pending).toBeUndefined();
     });
 
     it("replaces a settled fork that was archived later", async () => {
@@ -2589,7 +2590,7 @@ describe("forking to the other provider", () => {
       const done = await setup.service.forkAgent(setup.paseo, AGENT, "opencode");
       expect(done.agentId).not.toBe(RESERVED.targetId);
       expect(setup.created).toHaveLength(1);
-      expect((await setup.store.read()).opencodeForks[AGENT]!.forkAgentId).toBe(done.agentId);
+      expect(required((await setup.store.read()).opencodeForks[AGENT]).forkAgentId).toBe(done.agentId);
     });
 
     it("transfers an imported handoff as instructions, filtering only its own message IDs", async () => {
@@ -2602,7 +2603,7 @@ describe("forking to the other provider", () => {
       );
       setup.addTurn(AGENT, { type: "user_message", text: "Old reserved copy" }, "zerosub-handoff-old");
       await setup.limitTurn();
-      const update = setup.sends.at(-1)!;
+      const update = required(setup.sends.at(-1));
       expect(update.text).toContain("This task is continuing from an earlier session");
       expect(update.text).not.toContain("Old reserved copy");
     });
@@ -2639,11 +2640,11 @@ describe("forking to the other provider", () => {
 
     it("refuses to keep sending to an older fork once the source moved to a more careful mode", async () => {
       const setup = await setUpReuse({}, { seen: MARK });
-      setup.byId.get(AGENT)!.currentModeId = "plan";
+      required(setup.byId.get(AGENT)).currentModeId = "plan";
       setup.addTurn(AGENT, { type: "user_message", text: "Now also update the CHANGELOG" }, "user-2");
       await expect(setup.service.forkAgent(setup.paseo, AGENT, "opencode")).rejects.toThrow(/mode changed/);
       expect(setup.sends).toHaveLength(0);
-      expect((await setup.store.read()).opencodeForks[AGENT]!.seen).toEqual(MARK);
+      expect(required((await setup.store.read()).opencodeForks[AGENT]).seen).toEqual(MARK);
     });
 
     it.each([
@@ -2651,7 +2652,7 @@ describe("forking to the other provider", () => {
       ["a mode the catalog doesn't list", "mystery", "bypassPermissions"],
     ])("refuses a fork now in %s", async (_, forkMode, sourceMode) => {
       const setup = await setUpReuse({ currentModeId: forkMode }, { seen: MARK });
-      setup.byId.get(AGENT)!.currentModeId = sourceMode;
+      required(setup.byId.get(AGENT)).currentModeId = sourceMode;
       setup.addTurn(AGENT, { type: "user_message", text: "Now also update the CHANGELOG" }, "user-2");
       await expect(setup.service.forkAgent(setup.paseo, AGENT, "opencode")).rejects.toThrow(/mode changed/);
       expect(setup.sends).toHaveLength(0);
@@ -2673,21 +2674,21 @@ describe("forking to the other provider", () => {
       };
       await expect(setup.service.forkAgent(setup.paseo, AGENT, "opencode")).rejects.toThrow(/newer message/);
       expect(setup.sends).toHaveLength(0);
-      expect((await setup.store.read()).opencodeForks[AGENT]!.pending).toBeUndefined();
-      expect((await setup.store.read()).opencodeForks[AGENT]!.seen).toEqual(MARK);
+      expect(required((await setup.store.read()).opencodeForks[AGENT]).pending).toBeUndefined();
+      expect(required((await setup.store.read()).opencodeForks[AGENT]).seen).toEqual(MARK);
     });
 
     it("rebuilds an undelivered reserved creation with the source's newer instruction", async () => {
       const setup = await setUpReuse({}, reservedCreation());
       setup.addTurn(AGENT, { type: "user_message", text: "STOP, DO NOT MODIFY ANYTHING" }, "user-2");
-      const stopSeq = setup.timelines.get(AGENT)!.at(-1)!.seqEnd;
+      const stopSeq = required(setup.timelines.get(AGENT)?.at(-1)).seqEnd;
       const done = await setup.service.forkAgent(setup.paseo, AGENT, "opencode");
       expect(done.delivery).toBe("sent");
       expect(setup.sends).toHaveLength(1);
-      expect(setup.sends[0]!.messageId).toBe(RESERVED.messageId);
-      expect(setup.sends[0]!.text).toContain("STOP, DO NOT MODIFY ANYTHING");
+      expect(required(setup.sends[0]).messageId).toBe(RESERVED.messageId);
+      expect(required(setup.sends[0]).text).toContain("STOP, DO NOT MODIFY ANYTHING");
       // The rebuilt reservation's mark covers the STOP, not the row Paseo Subscriptions appended afterwards.
-      expect((await setup.store.read()).opencodeForks[AGENT]!.seen?.seq).toBe(stopSeq);
+      expect(required((await setup.store.read()).opencodeForks[AGENT]).seen?.seq).toBe(stopSeq);
     });
 
     /** Runs `act` once, right after the store commits a sending reservation. */
@@ -2710,13 +2711,13 @@ describe("forking to the other provider", () => {
       duringSendingWrite(setup, () => setup.addTurn(AGENT, { type: "user_message", text: "STOP, DO NOT MODIFY ANYTHING" }, "user-3"));
       await expect(setup.service.forkAgent(setup.paseo, AGENT, "opencode")).rejects.toThrow(/newer message/);
       expect(setup.sends).toHaveLength(0);
-      const record = (await setup.store.read()).opencodeForks[AGENT]!;
+      const record = required((await setup.store.read()).opencodeForks[AGENT]);
       expect(record.pending).toBeUndefined();
       expect(record.seen).toEqual(MARK);
       // Nothing was dispatched, so the next call carries both instructions in one send.
       await setup.service.forkAgent(setup.paseo, AGENT, "opencode");
       expect(setup.sends).toHaveLength(1);
-      expect(setup.sends[0]!.text).toContain("STOP, DO NOT MODIFY ANYTHING");
+      expect(required(setup.sends[0]).text).toContain("STOP, DO NOT MODIFY ANYTHING");
     });
 
     it("returns a creation to its reserved state when a STOP lands while it is being written", async () => {
@@ -2724,13 +2725,13 @@ describe("forking to the other provider", () => {
       duringSendingWrite(setup, () => setup.addTurn(AGENT, { type: "user_message", text: "STOP, DO NOT MODIFY ANYTHING" }, "user-2"));
       await expect(setup.service.forkAgent(setup.paseo, AGENT, "opencode")).rejects.toThrow(/newer message/);
       expect(setup.sends).toHaveLength(0);
-      const pending = (await setup.store.read()).opencodeForks[AGENT]!.pending!;
+      const pending = required((await setup.store.read()).opencodeForks[AGENT]?.pending);
       expect(pending.stage).toBe("creating");
       await setup.service.forkAgent(setup.paseo, AGENT, "opencode");
       expect(setup.created).toHaveLength(1);
       expect(setup.sends).toHaveLength(1);
-      expect(setup.sends[0]!.messageId).toBe(pending.messageId);
-      expect(setup.sends[0]!.text).toContain("STOP, DO NOT MODIFY ANYTHING");
+      expect(required(setup.sends[0]).messageId).toBe(pending.messageId);
+      expect(required(setup.sends[0]).text).toContain("STOP, DO NOT MODIFY ANYTHING");
     });
 
     it.each([
@@ -2741,11 +2742,11 @@ describe("forking to the other provider", () => {
       setup.addTurn(AGENT, { type: "user_message", text: "Now also update the CHANGELOG" }, "user-2");
       let reads = 0;
       setup.hooks.onRefetch = (id) => {
-        if (id === AGENT && ++reads === read) setup.byId.get(AGENT)!.currentModeId = "plan";
+        if (id === AGENT && ++reads === read) required(setup.byId.get(AGENT)).currentModeId = "plan";
       };
       await expect(setup.service.forkAgent(setup.paseo, AGENT, "opencode")).rejects.toThrow(/mode changed/);
       expect(setup.sends).toHaveLength(0);
-      expect((await setup.store.read()).opencodeForks[AGENT]!.pending).toBeUndefined();
+      expect(required((await setup.store.read()).opencodeForks[AGENT]).pending).toBeUndefined();
     });
 
     it("never sends a reservation whose original prompt doesn't match its digest, even with newer input", async () => {
@@ -2754,7 +2755,7 @@ describe("forking to the other provider", () => {
       const done = await setup.service.forkAgent(setup.paseo, AGENT, "opencode");
       expect(done.delivery).toBe("uncertain");
       expect(setup.sends).toHaveLength(0);
-      expect((await setup.store.read()).opencodeForks[AGENT]!.pending?.sentDigest).toBe(digestOf("a different reserved prompt"));
+      expect(required((await setup.store.read()).opencodeForks[AGENT]).pending?.sentDigest).toBe(digestOf("a different reserved prompt"));
       expect(setup.notes.at(-1)).toMatchObject({ outcome: "stayed", delivery: "uncertain" });
     });
 
@@ -2779,7 +2780,7 @@ describe("forking to the other provider", () => {
       const setup = await setUpFork("bypassPermissions", [], {}, [], { prefs: PREFS, sourceStatus: "running" });
       let reads = 0;
       setup.hooks.onRefresh = (id) => {
-        if (id === AGENT && ++reads === 3) setup.byId.get(id)!.status = "idle";
+        if (id === AGENT && ++reads === 3) required(setup.byId.get(id)).status = "idle";
       };
       await finishForkWait(setup.limitTurn);
       expect(reads).toBeGreaterThanOrEqual(3);
@@ -2791,10 +2792,10 @@ describe("forking to the other provider", () => {
       const setup = await setUpReuse({}, { seen: MARK });
       setup.addTurn(AGENT, { type: "user_message", text: "CONTINUE EVERYTHING" }, "user-2");
       setup.addTurn(AGENT, { type: "assistant_message", text: "Continuing with the release." });
-      setup.addTurn(AGENT, { type: "todo", items: [{ text: "Ship it " + "t".repeat(200_000), completed: false }] });
+      setup.addTurn(AGENT, { type: "todo", items: [{ text: `Ship it ${"t".repeat(200_000)}`, completed: false }] });
       setup.addTurn(AGENT, { type: "user_message", text: "STOP, DO NOT MODIFY ANYTHING" }, "user-3");
       await setup.service.forkAgent(setup.paseo, AGENT, "opencode");
-      const text = setup.sends[0]!.text;
+      const text = required(setup.sends[0]).text;
       expect(text.length).toBeLessThan(42_000);
       expect(text).toContain("[… omitted …]");
       expect(text.indexOf("Task list at the time it stopped:")).toBeLessThan(text.indexOf("STOP, DO NOT MODIFY ANYTHING"));
@@ -2816,7 +2817,7 @@ describe("forking to the other provider", () => {
       };
       await setup.service.forkAgent(setup.paseo, AGENT, "opencode");
       expect(setup.sends).toHaveLength(1);
-      expect(setup.sends[0]!.text).toContain("STOP, DO NOT MODIFY ANYTHING");
+      expect(required(setup.sends[0]).text).toContain("STOP, DO NOT MODIFY ANYTHING");
     });
 
     it.each([true, false])("waits for an initializing fork before delivering (becomes idle: %s)", async (becomesIdle) => {
@@ -2826,7 +2827,7 @@ describe("forking to the other provider", () => {
       setup.hooks.onRefresh = (id) => {
         if (setup.byId.get(id)?.status !== "initializing") return;
         reads++;
-        if (becomesIdle && reads === 2) setup.byId.get(id)!.status = "idle";
+        if (becomesIdle && reads === 2) required(setup.byId.get(id)).status = "idle";
       };
 
       const done = await finishForkWait(() => setup.service.forkAgent(setup.paseo, AGENT, "opencode"));
@@ -2836,7 +2837,7 @@ describe("forking to the other provider", () => {
       if (becomesIdle) expect(reads).toBe(2);
       else {
         expect(reads).toBeGreaterThan(1);
-        expect((await setup.store.read()).opencodeForks[AGENT]!.pending?.stage).toBe("creating");
+        expect(required((await setup.store.read()).opencodeForks[AGENT]).pending?.stage).toBe("creating");
       }
     });
 
@@ -2850,7 +2851,7 @@ describe("forking to the other provider", () => {
       };
       expect((await setup.service.forkAgent(setup.paseo, AGENT, "opencode")).delivery).toBe("sent");
       expect(setup.sends).toHaveLength(1);
-      expect((await setup.store.read()).opencodeForks[AGENT]!.pending).toBeUndefined();
+      expect(required((await setup.store.read()).opencodeForks[AGENT]).pending).toBeUndefined();
     });
 
     it("stays uncertain, keeping the transfer, when the send and the receipt read both throw", async () => {
@@ -2866,9 +2867,9 @@ describe("forking to the other provider", () => {
       const done = await setup.service.forkAgent(setup.paseo, AGENT, "opencode");
       expect(done.delivery).toBe("uncertain");
       expect(done.agentId).toBe(RESERVED.targetId);
-      const pending = (await setup.store.read()).opencodeForks[AGENT]!.pending;
-      expect(pending?.messageId).toBe(setup.sends[0]!.messageId);
-      expect(setup.notes.at(-1)?.detail).toContain(setup.sends[0]!.messageId!);
+      const pending = required((await setup.store.read()).opencodeForks[AGENT]).pending;
+      expect(pending?.messageId).toBe(required(setup.sends[0]).messageId);
+      expect(setup.notes.at(-1)?.detail).toContain(required(setup.sends[0]?.messageId));
       expect(setup.sends).toHaveLength(1);
     });
 
@@ -2889,7 +2890,7 @@ describe("forking to the other provider", () => {
       };
       await setup.service.forkAgent(setup.paseo, AGENT, "opencode");
       expect(setup.sends).toHaveLength(0);
-      expect((await setup.store.read()).opencodeForks[AGENT]!.seen).toEqual({ epoch: "epoch-1", seq: 1 });
+      expect(required((await setup.store.read()).opencodeForks[AGENT]).seen).toEqual({ epoch: "epoch-1", seq: 1 });
       expect(setup.notes.at(-1)?.detail).toMatch(/couldn't read this agent's handoff history/);
     });
 
@@ -3039,7 +3040,7 @@ describe("forking to the other provider", () => {
       setup.hooks.createError = "OpenCode couldn't start";
       await expect(setup.service.forkAgent(setup.paseo, AGENT, "opencode")).rejects.toThrow(/couldn't start/);
       delete setup.hooks.createError;
-      const reserved = (await setup.store.read()).opencodeForks[AGENT]!.pending!;
+      const reserved = required((await setup.store.read()).opencodeForks[AGENT]?.pending);
       await expect(setup.service.forkAgent(setup.paseo, AGENT)).rejects.toThrow();
       expect(setup.created).toHaveLength(0);
       expect((await setup.store.read()).opencodeForks[AGENT]?.pending?.targetId).toBe(reserved.targetId);
@@ -3075,7 +3076,7 @@ describe("forking to the other provider", () => {
         async () => ({ providers: [], error: "probe failed" }),
         async () => ({ providers: [{ provider: "opencode", available: false }] }),
       ];
-      const listAvailable = vi.fn(() => answers.shift()!());
+      const listAvailable = vi.fn(() => required(answers.shift())());
       (paseo as { providers: { listAvailable: unknown } }).providers.listAvailable = listAvailable;
       const start = Date.now();
       vi.useFakeTimers({ toFake: ["Date"] });
@@ -3292,7 +3293,7 @@ describe("usage readings", () => {
       const started = Date.now();
       const retryAt = started + 5 * 60_000;
       const reading = full(null)();
-      const available = { ...reading, windows: [{ ...reading.windows[0]!, usedPercent: 25 }] };
+      const available = { ...reading, windows: [{ ...required(reading.windows[0]), usedPercent: 25 }] };
       const usage = vi.fn<FamilyAdapter["usage"]>()
         .mockResolvedValueOnce(available)
         .mockRejectedValueOnce(new Error("Usage temporarily unavailable"))
@@ -3386,7 +3387,7 @@ describe("usage readings", () => {
   it("limits a model by its own full window, and lifts it once the window has room", async () => {
     let reading = fableFull;
     const { service, store, paseo } = await setUp(state(), unused, { usage: () => reading() });
-    const main = async () => (await store.read()).accounts.find((a) => a.id === MAIN)!;
+    const main = async () => required((await store.read()).accounts.find((a) => a.id === MAIN));
     await service.refreshUsage(MAIN, true);
     expect((await main()).modelLimits.fable).toMatchObject({ source: "reading" });
     expect((await main()).limitedUntil).toBeNull();
@@ -3888,7 +3889,7 @@ describe("changing the default account", () => {
     expect(reopened).toEqual([]);
     expect((await store.read()).sessions.working?.accountId).toBe(MAIN);
 
-    agents[0]!.backgroundWork.count = 0;
+    required(agents[0]).backgroundWork.count = 0;
     await service.alignSessions(paseo);
     expect(reopened).toEqual(["working"]);
     expect((await store.read()).sessions.working?.accountId).toBe(WORK);
@@ -3926,7 +3927,7 @@ describe("changing the default account", () => {
       [{ id: "failing", status: "idle", backgroundWork: 1 }],
     );
     // Alignment has the agent (looking it over, say) as its turn ends at the limit.
-    const release = (service as unknown as { tryClaim(agentId: string): (() => void) | null }).tryClaim("failing")!;
+    const release = required((service as unknown as { tryClaim(agentId: string): (() => void) | null }).tryClaim("failing"));
     const ended = service.onTurnEnded({ agent: { id: "failing", provider: "claude" }, turnId: null, outcome: { kind: "failed", error: { message: "limit" } }, timeline: [] } as never, context);
     await vi.waitFor(async () => expect((await store.read()).accounts.find((entry) => entry.id === MAIN)?.limitedUntil).not.toBeNull());
     expect(reopened).toEqual([]);
@@ -3995,7 +3996,7 @@ describe("changing the default account", () => {
     });
     await service.onTurnEnded({ agent: { id: "failing", provider: "claude" }, turnId: null, outcome: { kind: "failed", error: { message: "limit" } }, timeline: [] } as never, context);
     await vi.waitFor(() => expect(pass).toHaveBeenCalled());
-    await pass.mock.results[0]!.value;
+    await required(pass.mock.results[0]).value;
     expect(reopened).not.toContain("quiet");
     const state = await store.read();
     expect(state.sessions.quiet?.accountId).toBe(MAIN);
@@ -4067,16 +4068,16 @@ describe("changing the default account", () => {
     );
     // Alignment's move waits for the turn; the turn ends with a dev server still running.
     expect((await service.alignSessions(paseo)).deferred).toEqual(["drifted"]);
-    agents[0]!.status = "idle";
-    agents[0]!.backgroundWork.count = 1;
+    required(agents[0]).status = "idle";
+    required(agents[0]).backgroundWork.count = 1;
     await service.onTurnEnded({ agent: { id: "drifted", provider: "claude" }, turnId: null, outcome: { kind: "completed" }, timeline: [] } as never, context);
     expect(reopened).toEqual([]);
 
     // A switch the user asked for waits for the turn, and once alignment finds it idle, not for background work.
     await service.setAgentAccount(paseo, "picked", "claude-spare");
     expect(reopened).toEqual([]);
-    agents[1]!.status = "idle";
-    agents[1]!.backgroundWork.count = 1;
+    required(agents[1]).status = "idle";
+    required(agents[1]).backgroundWork.count = 1;
     vi.useFakeTimers({ toFake: ["Date"] });
     try {
       vi.setSystemTime(Date.now() + 5_000); // past the daemon's cached list of agents
@@ -4536,7 +4537,7 @@ describe("a limit hit while the agent is being moved", () => {
       hit,
       { claude: { redeemReset: async () => ({ outcome: "reset", message: "Limits reset", left: 0 }) } },
     );
-    const agent = (await paseo.agents.ref().refresh()).agent!;
+    const agent = required((await paseo.agents.ref().refresh()).agent);
     const other = { ...agent, id: OTHER };
     paseo.agents.list = async () => ({ entries: [{ agent }, { agent: other }], pageInfo: { hasMore: false, nextCursor: null } });
     const { ref } = paseo.agents;
@@ -4777,7 +4778,7 @@ describe("aligning agents with their accounts", () => {
         error: null, cached: false, resets: null,
       }),
     });
-    await store.update((draft) => { draft.accounts.find((entry) => entry.id === MAIN)!.quotaCeilings = { five_hour: 80 }; });
+    await store.update((draft) => { required(draft.accounts.find((entry) => entry.id === MAIN)).quotaCeilings = { five_hour: 80 }; });
     agent.lastUserMessageAt = new Date().toISOString();
     await service.refreshUsage(MAIN, true);
     expect((await service.alignSessions(paseo as never)).deferred).toEqual([AGENT]);
@@ -4864,7 +4865,7 @@ describe("aligning agents with their accounts", () => {
       const waiting = async () => (await service.view(paseo as never)).agents.find((route) => route.agentId === AGENT)?.waiting;
       expect(await waiting()).toBe("idle");
       // As alignment records a reload of it that didn't land (see `alignSessions`).
-      const target = (await service.view(paseo as never)).agents.find((route) => route.agentId === AGENT)!.accountId;
+      const target = required((await service.view(paseo as never)).agents.find((route) => route.agentId === AGENT)).accountId;
       (service as unknown as { alignedAt: Map<string, { accountId: string; at: number }> }).alignedAt.set(AGENT, { accountId: target, at: Date.now() });
       // Alignment won't try again for a while, so the button doesn't say "once it's idle" meanwhile.
       expect(await waiting()).toBe("restart");
@@ -5504,7 +5505,7 @@ describe("renewing an expired sign-in in the background", () => {
     expect(asked).toEqual([]);
     // Enabled again, the next read renews it.
     await store.update((draft) => {
-      draft.accounts[0]!.disabled = false;
+      required(draft.accounts[0]).disabled = false;
     });
     await readAt(service, 65);
     expect(asked).toEqual([65]);
@@ -5526,7 +5527,7 @@ describe("renewing an expired sign-in in the background", () => {
       if (!fresh) return { fetchedAt: new Date(NOW - 15 * MINUTE).toISOString(), windows: [fiveHour(100, resetsAt)], error: null, cached: true, resets: null };
       return { fetchedAt: new Date().toISOString(), windows: [fiveHour(used, resetsAt)], error: null, cached: false, resets: null };
     });
-    const limitedUntil = async () => (await store.read()).accounts[0]!.limitedUntil;
+    const limitedUntil = async () => required((await store.read()).accounts[0]).limitedUntil;
 
     await readAt(service, -10); // full, so the reading records the window limit
     expect(await limitedUntil()).not.toBeNull();
@@ -5574,18 +5575,18 @@ describe("the account button's reason row", () => {
     expect((await route())?.selectionReason).toBeUndefined();
 
     await store.update((draft) => {
-      draft.bindings[AGENT]!.selectionReason = "weekly_reset";
+      required(draft.bindings[AGENT]).selectionReason = "weekly_reset";
     });
     expect(await route()).toMatchObject({ accountId: HELLO, selectionReason: "weekly_reset" });
 
     await store.update((draft) => {
-      draft.bindings[AGENT]!.selectionReason = "weekly_room";
+      required(draft.bindings[AGENT]).selectionReason = "weekly_room";
     });
     expect(await route()).toMatchObject({ accountId: HELLO, selectionReason: "weekly_room" });
 
     // Moved off it for now, so the account the menu shows wasn't picked for its reset.
     await store.update((draft) => {
-      draft.accounts.find((entry) => entry.id === HELLO)!.limitedUntil = inFuture();
+      required(draft.accounts.find((entry) => entry.id === HELLO)).limitedUntil = inFuture();
     });
     expect((await route())?.accountId).toBe(MAIN);
     expect((await route())?.selectionReason).toBeUndefined();
@@ -5847,7 +5848,7 @@ describe("an API account at a limit with every other account out", () => {
         sessions: { [AGENT]: { accountId: "claude-api", family: "claude", openedAt: "2026-09-23T07:00:00.000Z" } },
       },
       () => ({ kind: "window", resetsAt: inFuture(), message: "429 from the gateway" }),
-      { claude: { redeemReset: async (home: string | null) => (redeemed.push(home), { outcome: "reset", message: "Limits reset.", left: 0 }) } },
+      { claude: { redeemReset: async (home: string | null) => { redeemed.push(home); return { outcome: "reset", message: "Limits reset.", left: 0 }; } } },
     );
     service.setPreferences(preferences.schema.parse({ autoRedeem: true }));
     await limitTurn();
@@ -5929,7 +5930,7 @@ describe("AWS Bedrock as the last resort", () => {
     );
     service.setPreferences(preferences.schema.parse({ paidApiFallback: true }));
     // A second agent, idle on Bedrock, that moving idle agents off a throttled account looks at.
-    const agent = (await paseo.agents.ref().refresh()).agent!;
+    const agent = required((await paseo.agents.ref().refresh()).agent);
     const other = { ...agent, id: OTHER };
     paseo.agents.list = async () => ({ entries: [{ agent }, { agent: other }], pageInfo: { hasMore: false, nextCursor: null } });
     const { ref } = paseo.agents;
@@ -5943,7 +5944,7 @@ describe("AWS Bedrock as the last resort", () => {
       { paseo } as never,
     );
     expect(idle).toHaveBeenCalledTimes(1);
-    await idle.mock.results[0]!.value;
+    await required(idle.mock.results[0]).value;
     const state = await store.read();
     expect(state.accounts.find((entry) => entry.id === bedrock.id)?.limitedUntil).not.toBeNull();
     expect(reopened).toEqual([]);
@@ -6001,7 +6002,7 @@ describe("AWS Bedrock as the last resort", () => {
 
   describe("with banked resets used automatically too", () => {
     const redeeming = (outcome: "reset" | "none", calls: Array<string | null>) => ({
-      claude: { redeemReset: async (home: string | null) => (calls.push(home), outcome === "reset" ? { outcome, message: "Limits reset.", left: 0 } : { outcome, message: "No banked resets.", left: 0 }) },
+      claude: { redeemReset: async (home: string | null) => { calls.push(home); return outcome === "reset" ? { outcome, message: "Limits reset.", left: 0 } : { outcome, message: "No banked resets.", left: 0 }; } },
     });
 
     it("spends the free reset first, and doesn't move the agent onto Bedrock", async () => {
@@ -6026,7 +6027,7 @@ describe("AWS Bedrock as the last resort", () => {
           resets: { available: 1, usableNow: true, blockedReason: null, expiresAt: null, refills: [], label: null },
         }),
       });
-      await store.update((draft) => { draft.accounts.find((entry) => entry.id === MAIN)!.quotaCeilings = { five_hour: 80 }; });
+      await store.update((draft) => { required(draft.accounts.find((entry) => entry.id === MAIN)).quotaCeilings = { five_hour: 80 }; });
       service.setPreferences(preferences.schema.parse({ autoRedeem: true }));
       await limitTurn();
       expect(calls).toEqual([]);
@@ -6047,7 +6048,7 @@ describe("AWS Bedrock as the last resort", () => {
           resets: { available: 1, usableNow: true, blockedReason: null, expiresAt: null, refills: [], label: null },
         }),
       });
-      await store.update((draft) => { draft.accounts.find((entry) => entry.id === MAIN)!.quotaCeilings = { seven_day_opus: 80 }; });
+      await store.update((draft) => { required(draft.accounts.find((entry) => entry.id === MAIN)).quotaCeilings = { seven_day_opus: 80 }; });
       service.setPreferences(preferences.schema.parse({ autoRedeem: true }));
       await limitTurn();
       expect(calls).toEqual([]);
@@ -6070,7 +6071,7 @@ describe("AWS Bedrock as the last resort", () => {
       const t = await setUp({ ...onlyMain, accounts: accounts as never }, window);
       t.service.setPreferences(preferences.schema.parse({ paidApiFallback: true, autoRedeem: true, ...prefs }));
       await t.store.update((draft) => {
-        Object.assign(draft.accounts.find((entry) => entry.id === MAIN)!, { limitedUntil: inFuture(), limitKind: "window", limitedAt: new Date().toISOString() });
+        Object.assign(required(draft.accounts.find((entry) => entry.id === MAIN)), { limitedUntil: inFuture(), limitKind: "window", limitedAt: new Date().toISOString() });
       });
       const reading: Usage = {
         fetchedAt: new Date().toISOString(), windows: [{ id: "five_hour", label: "5-hour", usedPercent: 100, resetsAt: null }],
@@ -6102,7 +6103,7 @@ describe("AWS Bedrock as the last resort", () => {
 
     it("does not route a new agent to a capped subscription for its banked reset", async () => {
       const t = await limitedWithReset(true, {});
-      await t.store.update((draft) => { draft.accounts.find((entry) => entry.id === MAIN)!.quotaCeilings = { five_hour: 80 }; });
+      await t.store.update((draft) => { required(draft.accounts.find((entry) => entry.id === MAIN)).quotaCeilings = { five_hour: 80 }; });
       await t.open("fresh", "create");
       expect((await t.store.read()).sessions.fresh?.accountId).toBe(bedrock.id);
     });
@@ -6111,7 +6112,7 @@ describe("AWS Bedrock as the last resort", () => {
       const t = await limitedWithReset(true, {});
       t.reading.windows.push({ id: "seven_day_opus", label: "Weekly · Opus", usedPercent: 81, resetsAt: inFuture() });
       await t.store.update((draft) => {
-        draft.accounts.find((entry) => entry.id === MAIN)!.quotaCeilings = { seven_day_opus: 80 };
+        required(draft.accounts.find((entry) => entry.id === MAIN)).quotaCeilings = { seven_day_opus: 80 };
       });
 
       await t.open("fresh", "create");
@@ -6217,7 +6218,7 @@ describe("AWS Bedrock as the last resort", () => {
       const { service, store, paseo } = await setUp(mixed, window);
       service.setPreferences(preferences.schema.parse({ paidApiFallback: true }));
       await store.update((draft) => {
-        Object.assign(draft.accounts.find((entry) => entry.id === MAIN)!, { limitedUntil: inFuture(), limitKind: "window", limitedAt: inPast() });
+        Object.assign(required(draft.accounts.find((entry) => entry.id === MAIN)), { limitedUntil: inFuture(), limitKind: "window", limitedAt: inPast() });
       });
       const { metadata } = await createdIn(service, paseo, "auto");
       await service.onSessionOpen(
@@ -6232,7 +6233,7 @@ describe("AWS Bedrock as the last resort", () => {
       const { service, store, agent, paseo } = await setUp(onlyMain, window);
       service.setPreferences(preferences.schema.parse({ paidApiFallback: true }));
       await store.update((draft) => {
-        Object.assign(draft.accounts.find((entry) => entry.id === MAIN)!, { limitedUntil: inFuture(), limitKind: "window", limitedAt: new Date().toISOString() });
+        Object.assign(required(draft.accounts.find((entry) => entry.id === MAIN)), { limitedUntil: inFuture(), limitKind: "window", limitedAt: new Date().toISOString() });
       });
       const open = (agentId: string, reason: "create" | "resume") =>
         service.onSessionOpen({ agentId, provider: "claude", reason, purpose: "interactive", env: {}, workspaceId: "w", cwd: root } as never, { paseo } as never);
@@ -6251,7 +6252,7 @@ describe("AWS Bedrock as the last resort", () => {
       const { service, store, paseo } = await setUp(onlyMain, window);
       service.setPreferences(preferences.schema.parse({ paidApiFallback: true }));
       await store.update((draft) => {
-        Object.assign(draft.accounts.find((entry) => entry.id === MAIN)!, { limitedUntil: inFuture(), limitKind: "window", limitedAt: new Date().toISOString() });
+        Object.assign(required(draft.accounts.find((entry) => entry.id === MAIN)), { limitedUntil: inFuture(), limitKind: "window", limitedAt: new Date().toISOString() });
       });
       const open = (agentId: string, metadata: Record<string, unknown> | undefined) =>
         service.onSessionOpen(
@@ -6289,7 +6290,7 @@ describe("AWS Bedrock as the last resort", () => {
         service.setPreferences(preferences.schema.parse({ paidApiFallback: true }));
         agent.currentModeId = mode;
         await store.update((draft) => {
-          Object.assign(draft.accounts.find((entry) => entry.id === MAIN)!, { limitedUntil: inFuture(), limitKind: "window", limitedAt: new Date().toISOString() });
+          Object.assign(required(draft.accounts.find((entry) => entry.id === MAIN)), { limitedUntil: inFuture(), limitKind: "window", limitedAt: new Date().toISOString() });
           draft.sessions[AGENT] = { accountId: MAIN, family: "claude", openedAt: new Date().toISOString() };
         });
         vi.useFakeTimers({ toFake: ["Date"], now: Date.now() + 2 * 60_000 });
@@ -6320,7 +6321,7 @@ describe("AWS Bedrock as the last resort", () => {
         { agent: { id: AGENT, provider: "claude" }, turnId: null, outcome: { kind: "failed", error: { message: "Claude Auto mode requires the Anthropic API. Choose another mode to use Bedrock." } }, timeline: [] } as never,
         { paseo } as never,
       );
-      const account = (await store.read()).accounts.find((entry) => entry.id === bedrock.id)!;
+      const account = required((await store.read()).accounts.find((entry) => entry.id === bedrock.id));
       expect(account).toMatchObject({ signedIn: true, limitedUntil: null });
       expect((await store.read()).sessions[AGENT]?.accountId).toBe(bedrock.id);
       expect(notes.at(-1)).toMatchObject({ outcome: "stayed", to: "bedrock" });
@@ -6350,14 +6351,14 @@ describe("one model's limit", () => {
     defaults: { claude: MAIN, codex: null, pi: null },
     sessions: { [AGENT]: { accountId: MAIN, family: "claude" as const, openedAt: "2026-09-23T07:00:00.000Z" }, ...sessions },
   });
-  const accountOf = async (store: StateStore, id: string) => (await store.read()).accounts.find((entry) => entry.id === id)!;
+  const accountOf = async (store: StateStore, id: string) => required((await store.read()).accounts.find((entry) => entry.id === id));
 
   it("notes the latest active reset covering the agent's model", async () => {
     const latest = new Date(Date.now() + 60 * 60_000).toISOString();
     const { service, store, agent, paseo, notes } = await setUp(state(), fableHit);
     (agent as { model?: string }).model = MODEL.fable;
     await store.update((draft) => {
-      draft.accounts.find(({ id }) => id === MAIN)!.modelLimits = {
+      required(draft.accounts.find(({ id }) => id === MAIN)).modelLimits = {
         fable: { until: inFuture(), at: inPast(), source: "turn" },
         "fable-5": { until: latest, at: inPast(), source: "turn" },
         "fable-2": { until: inPast(), at: inPast(), source: "turn" },
@@ -6375,7 +6376,7 @@ describe("one model's limit", () => {
     const main = await accountOf(store, MAIN);
     expect(main.limitedUntil).toBeNull();
     expect(main.modelLimits.fable).toMatchObject({ source: "turn" });
-    expect(Date.parse(main.modelLimits.fable!.until)).toBeGreaterThan(Date.now());
+    expect(Date.parse(required(main.modelLimits.fable).until)).toBeGreaterThan(Date.now());
     expect(reopened).toEqual([AGENT]);
     expect((await store.read()).sessions[AGENT]?.accountId).toBe(HELLO);
     expect(notes.at(-1)).toMatchObject({ from: "marketing", to: "hello", outcome: "switched" });
@@ -6841,7 +6842,7 @@ describe("a move asked for before the limit", () => {
         // Both the target and the account it's leaving reach their limits as it reloads: routing sends it to work.
         reloading: async () => {
           await store.update((draft) => {
-            for (const id of [HELLO, MAIN]) draft.accounts.find((entry) => entry.id === id)!.limitedUntil = inFuture();
+            for (const id of [HELLO, MAIN]) required(draft.accounts.find((entry) => entry.id === id)).limitedUntil = inFuture();
           });
         },
       },
@@ -6859,7 +6860,7 @@ describe("a move asked for before the limit", () => {
     const run = await setUp(nearly(), unused, {
       reloading: async () => {
         await store.update((draft) => {
-          draft.accounts.find((entry) => entry.id === HELLO)!.limitedUntil = inFuture();
+          required(draft.accounts.find((entry) => entry.id === HELLO)).limitedUntil = inFuture();
         });
       },
     });

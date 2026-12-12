@@ -92,7 +92,7 @@ function fakeAdapter(fake: Fake): FamilyAdapter {
     identity: async (home: string | null): Promise<Identity> => {
       fake.calls.push(`identity ${home}`);
       const signedIn = home !== null && fake.signedIn.has(home);
-      const email = !signedIn ? null : fake.emails.has(home) ? fake.emails.get(home)! : "ada@example.com";
+      const email = !signedIn ? null : fake.emails.has(home) ? fake.emails.get(home) ?? null : "ada@example.com";
       return { signedIn, email, plan: null, organization: null, identity: email ? `personal|${email}` : null };
     },
     usage: async () => ({ fetchedAt: new Date().toISOString(), windows: [], error: null, cached: false, resets: null }),
@@ -294,7 +294,7 @@ describe("moving an account's home", () => {
     await makeHome(home);
     fake.keychain.set(home, "token");
     await seed({ accounts: [main, managed("claude-aaaaaaaaaaaa", "Work", home)], defaults: { claude: "claude-aaaaaaaaaaaa", codex: null, pi: null } });
-    let release = () => undefined as void;
+    let release: () => void = () => undefined;
     fake.holdCopy = new Promise<void>((resolve) => (release = resolve));
     const copying = new Promise<void>((resolve) => (fake.copying = resolve));
     try {
@@ -333,7 +333,7 @@ describe("moving an account's home", () => {
     await makeHome(home);
     fake.keychain.set(home, "token");
     await seed({ accounts: [main, managed("claude-aaaaaaaaaaaa", "Work", home)] });
-    let release = () => undefined as void;
+    let release: () => void = () => undefined;
     fake.holdCopy = new Promise<void>((resolve) => (release = resolve));
     const copying = new Promise<void>((resolve) => (fake.copying = resolve));
 
@@ -352,7 +352,7 @@ describe("moving an account's home", () => {
     await rm(from, { recursive: true });
     fake.keychain.set(from, "other");
     fake.keychain.set(to, "clash");
-    await store.update((draft) => void (draft.moves["claude-aaaaaaaaaaaa"] = { from, to, at: "2026-10-29T00:00:00.000Z", family: "claude" }));
+    await store.update((draft) => { draft.moves["claude-aaaaaaaaaaaa"] = { from, to, at: "2026-10-29T00:00:00.000Z", family: "claude" }; });
     vi.spyOn(console, "error").mockImplementation(() => undefined);
     await expect(service.startLogin("claude", "code", "claude-aaaaaaaaaaaa")).rejects.toThrow(/being moved/);
     expect(await there(from)).toBe(false);

@@ -32,6 +32,8 @@ export interface ApiUsageFile {
   messages?: Record<string, { ids: string[]; at: string }>;
 }
 
+type ApiUsageSnapshot = ApiUsageFile & Required<Pick<ApiUsageFile, "messages">>;
+
 /** A thread or session not counted for this long is forgotten (a Codex thread's next turn counts from what it had then). */
 const MARK_KEEP_MS = 62 * 24 * 60 * 60_000;
 /** Message ids kept per Claude Code session: far more than one turn writes. */
@@ -69,7 +71,8 @@ export function addApiTokens(month: ApiMonth | undefined, model: string, delta: 
 }
 
 function accumulate(models: ApiMonth["models"], model: string, delta: TokenCount): void {
-  const entry = Object.hasOwn(models, model) ? models[model]! : EMPTY_COUNT;
+  const previous = Object.hasOwn(models, model) ? models[model] : undefined;
+  const entry = previous ?? EMPTY_COUNT;
   models[model] = {
     input: entry.input + delta.input,
     cachedInput: entry.cachedInput + delta.cachedInput,
@@ -101,8 +104,10 @@ export function tokenDelta(previous: TokenCount | undefined, total: TokenCount):
 }
 
 function budgetForCharge(file: ApiUsageFile, id: string, now: number) {
-  const previous = file.plans?.[id];
-  if (!previous || previous.plan.kind !== "budget") return;
+  const plans = file.plans;
+  if (!plans) return;
+  const previous = plans[id];
+  if (previous?.plan.kind !== "budget") return;
   const cycle = cycleKey(previous.plan, now);
   if (previous.cycle && cycle < previous.cycle) return;
   const entry = { ...previous, plan: previous.plan, cycle };
@@ -110,7 +115,7 @@ function budgetForCharge(file: ApiUsageFile, id: string, now: number) {
     entry.spent = 0;
     entry.uncounted = 0;
   }
-  file.plans![id] = entry;
+  plans[id] = entry;
   return entry;
 }
 
@@ -139,7 +144,7 @@ function usagePath(): string {
 }
 
 export class ApiUsageStore {
-  private cached: ApiUsageFile | null = null;
+  private cached: ApiUsageSnapshot | null = null;
   private readonly mutex = new Mutex();
 
   constructor(private readonly path: string = usagePath()) {}
@@ -147,7 +152,7 @@ export class ApiUsageStore {
   async read(): Promise<ApiUsageFile> {
     if (this.cached) return this.cached;
     const raw = (await readJson(this.path).catch(() => undefined)) as Partial<ApiUsageFile> | undefined;
-    const file: ApiUsageFile = { accounts: {}, threads: {}, messages: {} };
+    const file: ApiUsageSnapshot = { accounts: {}, threads: {}, messages: {} };
     for (const [id, value] of Object.entries(raw?.plans ?? {})) {
       const parsed = Ledger.safeParse(value);
       if (!parsed.success) continue;
@@ -158,7 +163,8 @@ export class ApiUsageStore {
           continue;
         }
       }
-      (file.plans ??= {})[id] = parsed.data;
+      file.plans ??= {};
+      file.plans[id] = parsed.data;
     }
     for (const [id, value] of Object.entries(raw?.accounts ?? {})) {
       const parsed = ApiMonthSchema.safeParse(value);
@@ -170,13 +176,13 @@ export class ApiUsageStore {
     }
     for (const [id, value] of Object.entries(raw?.messages ?? {})) {
       const parsed = MessageMarkSchema.safeParse(value);
-      if (parsed.success) file.messages![id] = parsed.data;
+      if (parsed.success) file.messages[id] = parsed.data;
     }
     this.cached ??= file;
     return this.cached;
   }
 
-  private update(change: (draft: ApiUsageFile) => void | false): Promise<ApiUsageFile> {
+  private update(change: (draft: ApiUsageSnapshot) => boolean): Promise<ApiUsageFile> {
     return this.mutex.run(async () => {
       const snapshot = await this.read();
       // Copy individual records where they change; old readers keep the last saved snapshot.
@@ -186,7 +192,7 @@ export class ApiUsageStore {
         messages: { ...snapshot.messages },
         ...(snapshot.plans && { plans: { ...snapshot.plans } }),
       };
-      if (change(draft) === false) return snapshot;
+      if (!change(draft)) return snapshot;
       const now = Date.now();
       for (const [id, mark] of Object.entries(draft.threads)) if (now - Date.parse(mark.at) > MARK_KEEP_MS) delete draft.threads[id];
       for (const [id, mark] of Object.entries(draft.messages)) if (now - Date.parse(mark.at) > MARK_KEEP_MS) delete draft.messages[id];
@@ -207,6 +213,7 @@ export class ApiUsageStore {
       charge(budgetForCharge(draft, accountId, now), delta);
       draft.threads[threadId] = { ...reading.total, at: new Date(now).toISOString() };
       if (delta.input + delta.output > 0) draft.accounts[accountId] = addApiTokens(draft.accounts[accountId], reading.model ?? fallbackModel, delta, now);
+      return true;
     });
     return delta;
   }
@@ -226,7 +233,7 @@ export class ApiUsageStore {
     let added = 0;
     await this.update((draft) => {
       const at = new Date(now).toISOString();
-      const previousIds = draft.messages![sessionId]?.ids;
+      const previousIds = draft.messages[sessionId]?.ids;
       const seen = new Set(previousIds);
       let month: ApiMonth | undefined;
       let budget: ReturnType<typeof budgetForCharge>;
@@ -244,7 +251,8 @@ export class ApiUsageStore {
         added += 1;
       }
       const ids = added ? [...seen] : previousIds ?? [];
-      draft.messages![sessionId] = { ids: ids.length > MESSAGE_IDS_KEPT ? ids.slice(-MESSAGE_IDS_KEPT) : ids, at };
+      draft.messages[sessionId] = { ids: ids.length > MESSAGE_IDS_KEPT ? ids.slice(-MESSAGE_IDS_KEPT) : ids, at };
+      return true;
     });
     return added;
   }
@@ -253,17 +261,20 @@ export class ApiUsageStore {
     await this.update((draft) => {
       charge(budgetForCharge(draft, accountId, now), null);
       draft.accounts[accountId] = addUncounted(draft.accounts[accountId], now);
+      return true;
     });
   }
 
   async setPlan(accountId: string, plan: Plan | null) {
     const cycle = plan?.kind === "budget" ? cycleKey(plan, Date.now()) : undefined;
     await this.update((draft) => {
-      const plans = draft.plans ??= {};
+      draft.plans ??= {};
+      const plans = draft.plans;
       const old = plans[accountId];
       if (!plan) delete plans[accountId];
       else if (old && old.cycle === cycle) plans[accountId] = { ...old, plan };
       else plans[accountId] = { plan, cycle, spent: 0, uncounted: 0 };
+      return true;
     });
   }
 
@@ -272,6 +283,7 @@ export class ApiUsageStore {
       if (!draft.accounts[accountId] && !draft.plans?.[accountId]) return false;
       delete draft.accounts[accountId];
       delete draft.plans?.[accountId];
+      return true;
     });
   }
 }

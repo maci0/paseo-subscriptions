@@ -1,3 +1,4 @@
+import { required } from "../../shared/required.test-support";
 import { EventEmitter } from "node:events";
 import { writeFileSync } from "node:fs";
 import { mkdtemp, rm } from "node:fs/promises";
@@ -29,17 +30,17 @@ vi.mock("node:child_process", () => ({
           responses.requests.push({ method: request.method, params: request.params });
           // What Codex 0.175 writes for an API-key login.
           if (request.method === "account/login/start" && request.params?.type === "apiKey") {
-            writeFileSync(join(options.env.CODEX_HOME!, "auth.json"), JSON.stringify({ auth_mode: "apikey", OPENAI_API_KEY: request.params.apiKey }));
+            writeFileSync(join(required(options.env.CODEX_HOME), "auth.json"), JSON.stringify({ auth_mode: "apikey", OPENAI_API_KEY: request.params.apiKey }));
           }
           if (request.id !== undefined && request.method === "account/rateLimits/read" && responses.limitsFail) {
-            queueMicrotask(() => stdout.write(JSON.stringify({ id: request.id, error: { message: "rate limits unavailable" } }) + "\n"));
+            queueMicrotask(() => stdout.write(`${JSON.stringify({ id: request.id, error: { message: "rate limits unavailable" } })}\n`));
           } else if (request.id !== undefined) {
             const result = request.method === "account/read"
               ? { account: { type: "chatgpt", email: responses.email, planType: responses.plan } }
               : request.method === "account/rateLimits/read"
                 ? { accountId: responses.workspace, rateLimits: null }
                 : {};
-            queueMicrotask(() => stdout.write(JSON.stringify({ id: request.id, result }) + "\n"));
+            queueMicrotask(() => stdout.write(`${JSON.stringify({ id: request.id, result })}\n`));
           }
           callback();
         },

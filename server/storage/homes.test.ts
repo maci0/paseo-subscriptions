@@ -1,3 +1,4 @@
+import { required } from "../../shared/required.test-support";
 import { chmod, lstat, mkdir, mkdtemp, readFile, readdir, readlink, realpath, rm, rmdir, stat, symlink, utimes, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join, sep } from "node:path";
@@ -400,8 +401,8 @@ describe("prepareClaudeHome", () => {
       expect(await readFile(join(main, "sessions", "3.json"), "utf8")).toBe("main");
       const [backup, ...others] = await backups(home);
       expect(others).toEqual([]);
-      expect(await readFile(join(home, backup!, "2.json"), "utf8")).toBe("running");
-      expect(await readFile(join(home, backup!, "3.json"), "utf8")).toBe("account");
+      expect(await readFile(join(home, required(backup), "2.json"), "utf8")).toBe("running");
+      expect(await readFile(join(home, required(backup), "3.json"), "utf8")).toBe("account");
       // Sharing again changes nothing.
       await shareClaudeSessions(home, true);
       expect(await backups(home)).toHaveLength(1);

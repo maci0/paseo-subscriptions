@@ -49,7 +49,7 @@ describe("reopening through the host", () => {
   function withoutCli(): { reopener: Reopener; looked: () => number } {
     let count = 0;
     const reopener = new Reopener();
-    reopener.locate = async () => (count++, null);
+    reopener.locate = async () => { count++; return null; };
     return { reopener, looked: () => count };
   }
 

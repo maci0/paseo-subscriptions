@@ -1,3 +1,4 @@
+import { required } from "../../shared/required.test-support";
 import { cp, lstat, mkdir, mkdtemp, readdir, readFile, readlink, realpath, rename, rm, stat, symlink, writeFile } from "node:fs/promises";
 import { createServer } from "node:http";
 import type { AddressInfo } from "node:net";
@@ -106,7 +107,7 @@ describe("a Pi account's generated files", () => {
     expect(piLiteral("sk-ant-plain")).toBe("sk-ant-plain");
     expect(piLiteral("!echo leaked")).toBe("$!echo leaked");
     expect(piLiteral("sk$HOME")).toBe("sk$$HOME");
-    expect(piLiteral("${X}")).toBe("$${X}");
+    expect(piLiteral(`\${X}`)).toBe(`$\${X}`);
     expect(piLiteral("$!")).toBe("$$!");
     expect(piLiteral("a!b")).toBe("a!b");
     expect(piAuth(undefined, "!echo$X")).toEqual({ anthropic: { type: "api_key", key: "$!echo$$X" } });
@@ -712,7 +713,7 @@ it("keeps only the newest egress probe and drops replies after account removal",
   const service = piService(pi, store);
   const paseo = { agents: { list: async () => ({ entries: [], pageInfo: { hasMore: false } }) } };
   const id = await service.addApiAccount({ label: "Gateway", key: KEY });
-  const account = findAccount(await store.read(), id)!;
+  const account = required(findAccount(await store.read(), id));
   const internal = service as unknown as {
     checkEgress(target: typeof account): Promise<void>;
     egress: Map<string, { ip: string | null }>;
@@ -883,7 +884,7 @@ describe("Pi accounts in the service", () => {
     await service.start();
     try {
       const id = await service.addApiAccount({ label: "Gateway", key: KEY, baseUrl: "http://gw.example.com" });
-      const home = findAccount(await store.read(), id)!.home!;
+      const home = required(findAccount(await store.read(), id)?.home);
       await expect(service.setProxy(MAIN_ACCOUNT_ID.pi, "http://127.0.0.1:7890")).rejects.toThrow(/Gateway has no proxy of its own/);
       expect(JSON.parse(await readFile(join(main, "settings.json"), "utf8"))).toEqual({ defaultProvider: "anthropic" });
       // Once it's gone, nothing would send a key through the proxy in the clear.
@@ -907,7 +908,7 @@ describe("Pi accounts in the service", () => {
     try {
       process.env.NO_PROXY = "gw.example.com";
       const id = await service.addApiAccount({ label: "Gateway", key: KEY, baseUrl: "http://gw.example.com" });
-      const home = findAccount(await store.read(), id)!.home!;
+      const home = required(findAccount(await store.read(), id)?.home);
       // Its agents would get the CLI login's proxy with these left out of their list, and send the key through it.
       for (const noProxy of ["*", ".com", "localhost,.com"]) {
         process.env.NO_PROXY = noProxy;
@@ -933,7 +934,7 @@ describe("Pi accounts in the service", () => {
     try {
       process.env.NO_PROXY = "gw.example.com";
       const id = await service.addApiAccount({ label: "Gateway", key: KEY, baseUrl: "http://gw.example.com" });
-      const home = findAccount(await store.read(), id)!.home!;
+      const home = required(findAccount(await store.read(), id)?.home);
       await service.setProxy(MAIN_ACCOUNT_ID.pi, "http://10.0.0.1:3128");
       expect((await new PiAdapter().env(home)).HTTPS_PROXY).toBe("http://10.0.0.1:3128");
       // Changed after the proxy was accepted: its agents get no proxy variables, and go direct as on main.
@@ -958,7 +959,7 @@ describe("Pi accounts in the service", () => {
     try {
       await service.setProxy(MAIN_ACCOUNT_ID.pi, "http://10.0.0.1:3128");
       const id = await service.addApiAccount({ label: "Gateway", key: KEY, baseUrl: "http://gw.example.com" });
-      const home = findAccount(await store.read(), id)!.home!;
+      const home = required(findAccount(await store.read(), id)?.home);
       const adapter = new PiAdapter();
       for (const noProxy of [undefined, "*", ".com"]) {
         if (noProxy === undefined) delete process.env.NO_PROXY;
@@ -975,7 +976,7 @@ describe("Pi accounts in the service", () => {
       // On https:// it gets the login's proxy as before, and its card says so.
       delete process.env.NO_PROXY;
       const safe = await service.addApiAccount({ label: "Secure", key: `${KEY}-https`, baseUrl: "https://gw.example.com" });
-      const safeHome = findAccount(await store.read(), safe)!.home!;
+      const safeHome = required(findAccount(await store.read(), safe)?.home);
       expect((await new PiAdapter().env(safeHome)).HTTPS_PROXY).toBe("http://10.0.0.1:3128");
       expect((await new PiAdapter().proxyState(safeHome)).inherited).toEqual({ proxy: "http://10.0.0.1:3128", from: expect.stringMatching(/^the CLI login \(httpProxy in /) });
     } finally {
@@ -991,7 +992,7 @@ describe("Pi accounts in the service", () => {
     await service.start();
     try {
       const id = await service.addApiAccount({ label: "Local", key: KEY, baseUrl: "http://127.0.0.1:4000" });
-      const home = findAccount(await store.read(), id)!.home!;
+      const home = required(findAccount(await store.read(), id)?.home);
       // Paseo Subscriptions keeps this machine direct for the agents it starts, but the login's proxy also reaches
       // the account as httpProxy, which Pi applies elsewhere with nothing but the environment's NO_PROXY.
       await expect(service.setProxy(MAIN_ACCOUNT_ID.pi, "http://10.0.0.1:3128")).rejects.toThrow(/Local.*plain http:\/\//);
@@ -1008,7 +1009,7 @@ describe("Pi accounts in the service", () => {
       // than crossing the login's proxy in the clear: the checks and the agents read the same list.
       process.env.NO_PROXY = "127.0.0.1,gw.internal";
       const remote = await service.addApiAccount({ label: "Intranet", key: `${KEY}-2`, baseUrl: "http://gw.internal:4000" });
-      const remoteEnv = await new PiAdapter().env(findAccount(await store.read(), remote)!.home!);
+      const remoteEnv = await new PiAdapter().env(required(findAccount(await store.read(), remote)?.home));
       expect(remoteEnv.HTTPS_PROXY).toBe("http://10.0.0.1:3128");
       expect(remoteEnv.NO_PROXY?.split(",")).toContain("gw.internal");
       process.env.NO_PROXY = "127.0.0.1";
@@ -1183,7 +1184,7 @@ describe("Pi accounts in the service", () => {
     await service.start();
     try {
       const id = await service.addApiAccount({ label: "Gateway", key: KEY, baseUrl: "http://gw.example.com", proxy: "http://127.0.0.1:7890" });
-      const home = findAccount(await store.read(), id)!.home!;
+      const home = required(findAccount(await store.read(), id)?.home);
       // The CLI login has its own proxy, which an account without one goes through.
       await writeFile(join(main, "settings.json"), JSON.stringify({ defaultProvider: "anthropic", httpProxy: "http://alice:S3cr3tPw@10.0.0.1:3128" }));
       const refused = await service.setProxy(id, "").then(() => null, (error: unknown) => String(error));
@@ -1208,7 +1209,7 @@ describe("Pi accounts in the service", () => {
     await service.start();
     try {
       const id = await service.addApiAccount({ label: "Local", key: KEY, baseUrl: "http://127.0.0.1:4000", proxy: "http://127.0.0.1:7890" });
-      const home = findAccount(await store.read(), id)!.home!;
+      const home = required(findAccount(await store.read(), id)?.home);
       // Under a proxy from the daemon's environment nothing keeps this machine direct but NO_PROXY.
       process.env.HTTPS_PROXY = "http://10.0.0.9:3128";
       await expect(service.setProxy(id, "")).rejects.toThrow(/plain http:\/\//);
@@ -1318,7 +1319,7 @@ describe("Pi accounts in the service", () => {
     const store = new StateStore(join(root, "state.json"));
     const service = piService(new InstalledPi(), store, {
       locate: async () => "/usr/local/bin/paseo",
-      reopen: async (agentId: string) => (reopened.push(agentId), { ok: true as const }),
+      reopen: async (agentId: string) => { reopened.push(agentId); return { ok: true as const }; },
     } as unknown as Reopener);
     const reopened: string[] = [];
     const sent: string[] = [];
@@ -1532,7 +1533,7 @@ describe("the account scripts", () => {
       await tick();
       await rename(from, to);
       await store.update((draft) => {
-        findAccount(draft, accountId)!.home = to;
+        required(findAccount(draft, accountId)).home = to;
         draft.moves[accountId] = { from, to, at, family: "claude" };
       });
       process.env.ZEROSUB_LAUNCHER_DIR = join(root, "a-file", "claude-config");

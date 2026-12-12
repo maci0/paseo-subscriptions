@@ -32,8 +32,8 @@ if (mode === "--history") {
     }
   }
   if (bad.size > 0) {
-    console.error("guard:context: .context paths exist in history since " + base + ":");
-    for (const path of bad) console.error("  " + path);
+    console.error(`guard:context: .context paths exist in history since ${base}:`);
+    for (const path of bad) console.error(`  ${path}`);
     process.exit(1);
   }
   process.exit(0);
@@ -43,7 +43,7 @@ if (mode === undefined) {
   const bad = paths(["ls-files", "-z"]).filter(inContext); // tracked or staged: the index is the truth here
   if (bad.length > 0) {
     console.error("guard:context: .context paths are tracked or staged. Remove them from the index; never commit local scratch:");
-    for (const path of bad) console.error("  " + path);
+    for (const path of bad) console.error(`  ${path}`);
     process.exit(1);
   }
   process.exit(0);

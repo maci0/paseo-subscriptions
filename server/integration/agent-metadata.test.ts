@@ -1,3 +1,4 @@
+import { required } from "../../shared/required.test-support";
 import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -98,7 +99,7 @@ it("keeps model limits and explicit bindings separate when sharing routes within
     { id: "a", model: "opus" }, { id: "b", model: "fable" }, { id: "c", model: "opus" }, { id: "d", model: "opus" },
   ]);
   await store.update((draft) => {
-    draft.accounts[0]!.modelLimits.fable = { until: new Date(Date.now() + 60_000).toISOString(), at: "now", source: "turn" };
+    required(draft.accounts[0]).modelLimits.fable = { until: new Date(Date.now() + 60_000).toISOString(), at: "now", source: "turn" };
     draft.bindings.c = { accountId: HELLO, source: "user", at: "now" };
   });
   expect((await service.view(paseo)).agents.map((route) => route.accountId)).toEqual([MAIN, HELLO, HELLO, MAIN]);

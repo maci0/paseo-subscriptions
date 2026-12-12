@@ -1,4 +1,5 @@
 // The nesting, tag-pairing and cut-off cases are adapted from liloli's tests in #14.
+import { required } from "../../shared/required.test-support";
 import type { PluginHookContext } from "@getpaseo/plugin/server";
 import { describe, expect, it, vi } from "vitest";
 import type { AgentTimelineItem } from "../providers/adapter";
@@ -123,7 +124,7 @@ describe("quoting an earlier hand-off", () => {
   });
 
   it("bounds deeply nested hand-offs without exhausting the call stack", () => {
-    const shortened = shortenEarlierHandOff(OPEN.repeat(50_000) + "Original request" + CLOSE.repeat(50_000));
+    const shortened = shortenEarlierHandOff(`${OPEN.repeat(50_000)}Original request${CLOSE.repeat(50_000)}`);
     expect(count(shortened, OPEN)).toBe(1);
     expect(count(shortened, CLOSE)).toBe(1);
     expect(shortened.length).toBeLessThan(7_000);
@@ -190,7 +191,7 @@ describe("clipping a transcript", () => {
     expect(transcript).toMatch(/User \(original request and latest instruction\):[\s\S]*STOP, DO NOT MODIFY ANYTHING$/);
     expect(transcript).toContain("[… omitted …]");
     expect(transcript.indexOf("Task list at the time it stopped:")).toBeLessThan(transcript.indexOf("STOP, DO NOT MODIFY ANYTHING"));
-    expect(transcript.match(/Please do the work\./g)!.length).toBeLessThan(400);
+    expect(required(transcript.match(/Please do the work\./g)).length).toBeLessThan(400);
   });
 });
 
@@ -227,7 +228,7 @@ describe("ordering and bounds", () => {
 
   it("counts the separator before the task list against the transcript budget", () => {
     const todo = "Task list at the time it stopped:\n- [ ] Finish";
-    const text = "x".repeat(40_000 - "User:  STOP".length - todo.length) + " STOP";
+    const text = `${"x".repeat(40_000 - "User:  STOP".length - todo.length)} STOP`;
     const transcript = buildTranscript([user(text), { type: "todo", items: [{ text: "Finish", completed: false }] }]);
     expect(transcript.length).toBeLessThanOrEqual(40_000);
     expect(transcript).toContain(todo);
@@ -350,34 +351,34 @@ describe("starting the new agent", () => {
     const { paseo, created } = fake("ws-1");
     await continueInNewAgent({ paseo, sourceAgentId: "sub", why: "its account reached its limit", parentId: "lead", bind: async () => {} });
     expect(created).toHaveLength(1);
-    expect(created[0]!.via).toBe("workspace");
-    expect(created[0]!.request.labels).toEqual({ "subscriptions.continued-from": "sub", "paseo.parent-agent-id": "lead" });
+    expect(required(created[0]).via).toBe("workspace");
+    expect(required(created[0]).request.labels).toEqual({ "subscriptions.continued-from": "sub", "paseo.parent-agent-id": "lead" });
     // `parent` would send the prompt as a message from the lead agent instead.
-    expect(created[0]!.request).not.toHaveProperty("parent");
-    expect(created[0]!.request.prompt).toContain("Write the parser for the new format.");
+    expect(required(created[0]).request).not.toHaveProperty("parent");
+    expect(required(created[0]).request.prompt).toContain("Write the parser for the new format.");
   });
 
   it("does the same for an agent outside a workspace, in its own folder", async () => {
     const { paseo, created } = fake();
     await continueInNewAgent({ paseo, sourceAgentId: "sub", why: "a limit", deferPrompt: true, parentId: "lead", bind: async () => {} });
     expect(created).toHaveLength(1);
-    expect(created[0]!.via).toBe("folder");
-    expect(created[0]!.request.cwd).toBe("/repo/packages/parser");
-    expect(created[0]!.request.labels).toEqual({ "subscriptions.continued-from": "sub", "paseo.parent-agent-id": "lead" });
-    expect(created[0]!.request).not.toHaveProperty("parent");
-    expect(created[0]!.request).not.toHaveProperty("prompt");
+    expect(required(created[0]).via).toBe("folder");
+    expect(required(created[0]).request.cwd).toBe("/repo/packages/parser");
+    expect(required(created[0]).request.labels).toEqual({ "subscriptions.continued-from": "sub", "paseo.parent-agent-id": "lead" });
+    expect(required(created[0]).request).not.toHaveProperty("parent");
+    expect(required(created[0]).request).not.toHaveProperty("prompt");
   });
 
   it("labels it only as a continuation when there's no parent to give it", async () => {
     const { paseo, created } = fake("ws-1");
     await continueInNewAgent({ paseo, sourceAgentId: "sub", why: "a limit", deferPrompt: true, bind: async () => {} });
-    expect(created[0]!.request.labels).toEqual({ "subscriptions.continued-from": "sub" });
+    expect(required(created[0]).request.labels).toEqual({ "subscriptions.continued-from": "sub" });
   });
 
   it("skips loading history for a promptless create", async () => {
     const { paseo, created, refetch } = fake();
     await continueInNewAgent({ paseo, sourceAgentId: "sub", bind: async () => {} });
-    expect(created[0]!.request).not.toHaveProperty("prompt");
+    expect(required(created[0]).request).not.toHaveProperty("prompt");
     expect(refetch).not.toHaveBeenCalled();
   });
 
@@ -390,13 +391,13 @@ describe("starting the new agent", () => {
       bind: async () => {},
       target: { provider: "opencode", label: "OpenCode", modeId: "build", model: "opencode/glm-5p3-flash", thinkingOptionId: "high" },
     });
-    expect(created[0]!.request.config).toEqual({
+    expect(required(created[0]).request.config).toEqual({
       provider: "opencode/opencode/glm-5p3-flash",
       modeId: "build",
       thinkingOptionId: "high",
     });
     expect(modelLookups()).toBe(0); // a catalog model was picked: no default lookup
-    expect(created[0]!.request.title).toBe("Write the parser (continued on OpenCode)");
+    expect(required(created[0]).request.title).toBe("Write the parser (continued on OpenCode)");
   });
 
   it("falls back to the provider's default model when the target picks none", async () => {
@@ -408,7 +409,7 @@ describe("starting the new agent", () => {
       bind: async () => {},
       target: { provider: "codex", label: "ChatGPT", modeId: "auto" },
     });
-    expect(created[0]!.request.config).toEqual({ provider: "codex/gpt-test", modeId: "auto" });
+    expect(required(created[0]).request.config).toEqual({ provider: "codex/gpt-test", modeId: "auto" });
   });
 
   it("carries an orchestrator's agent_message instructions into the new agent's prompt", async () => {
@@ -433,8 +434,8 @@ describe("starting the new agent", () => {
       },
     })) as unknown as typeof paseo.agents.ref;
     await continueInNewAgent({ paseo, sourceAgentId: "sub", why: "its account reached its limit", parentId: "lead", bind: async () => {} });
-    expect(created[0]!.request.prompt).toContain("From Lead (lead): Write the parser for the new format.");
-    expect(created[0]!.request.prompt).not.toContain("[agent_message]");
+    expect(required(created[0]).request.prompt).toContain("From Lead (lead): Write the parser for the new format.");
+    expect(required(created[0]).request.prompt).not.toContain("[agent_message]");
   });
 
   it("leaves behind the Fast speed Paseo Subscriptions set, and names the account for the create hook", async () => {
@@ -450,14 +451,14 @@ describe("starting the new agent", () => {
 
     paseo.agents.ref = fastSource({ [CODEX_FAST_METADATA_KEY]: true });
     await continueInNewAgent({ paseo, sourceAgentId: "sub", deferPrompt: true, accountId: "codex-other", bind: async () => {} });
-    expect(created[0]!.request.config).toMatchObject({ featureValues: { plan_mode: true } });
-    expect(created[0]!.request.config).not.toHaveProperty("featureValues.service_tier");
-    expect(created[0]!.request.metadata).toEqual({ [HANDOFF_ACCOUNT_METADATA_KEY]: "codex-other" });
+    expect(required(created[0]).request.config).toMatchObject({ featureValues: { plan_mode: true } });
+    expect(required(created[0]).request.config).not.toHaveProperty("featureValues.service_tier");
+    expect(required(created[0]).request.metadata).toEqual({ [HANDOFF_ACCOUNT_METADATA_KEY]: "codex-other" });
 
     // Fast the user chose themselves goes with the work.
     paseo.agents.ref = fastSource({});
     await continueInNewAgent({ paseo, sourceAgentId: "sub", deferPrompt: true, bind: async () => {} });
-    expect(created[1]!.request.config).toMatchObject({ featureValues: { service_tier: "priority", plan_mode: true } });
-    expect(created[1]!.request).not.toHaveProperty("metadata");
+    expect(required(created[1]).request.config).toMatchObject({ featureValues: { service_tier: "priority", plan_mode: true } });
+    expect(required(created[1]).request).not.toHaveProperty("metadata");
   });
 });

@@ -779,7 +779,10 @@ function settingsListKeys(entries: readonly unknown[]): Map<string | null, Set<s
     const group = isHookGroup(entry) ? entry : null;
     const matcher = group ? canonicalJson(group.matcher ?? "") : null;
     let keys = result.get(matcher);
-    if (!keys) result.set(matcher, (keys = new Set()));
+    if (!keys) {
+      keys = new Set();
+      result.set(matcher, keys);
+    }
     if (group) for (const hook of group.hooks) keys.add(canonicalJson(hook));
     else keys.add(canonicalJson(entry));
   }

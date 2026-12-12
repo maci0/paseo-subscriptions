@@ -147,7 +147,8 @@ export class ClaudeAdapter implements FamilyAdapter {
         settings ??= mainSettingsEnv();
         if (home) {
           const own = proxyFromEnv(await accountEnv(home));
-          return { own, file: null, inherited: await (inherited ??= inheritedClaudeProxy(false, settings)), blocked: null };
+          inherited ??= inheritedClaudeProxy(false, settings);
+          return { own, file: null, inherited: await inherited, blocked: null };
         }
         const { proxy, file } = await readMainProxy(settings);
         return { own: proxy, file, inherited: await inheritedClaudeProxy(true, settings), blocked: await mainProxyBlock(settings) };

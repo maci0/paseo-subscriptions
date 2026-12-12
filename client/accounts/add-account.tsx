@@ -308,7 +308,7 @@ export function AddAccountModal({
     <Modal title={title} open onOpenChange={(open) => (open ? undefined : close())}>
       <Modal.Content>
         {accountId && account && !finished ? (
-          <Text style={text.body}>Sign in as {account.email || account.label}{multiHost ? " on " + host.label : ""}. For a different account, choose Add.</Text>
+          <Text style={text.body}>Sign in as {account.email || account.label}{multiHost ? ` on ${host.label}` : ""}. For a different account, choose Add.</Text>
         ) : null}
         {multiHost && !accountId && login?.step !== "done" ? (
           <Text style={text.small}>Adds the account on {host.label} only. Other hosts sign in separately.</Text>

@@ -1,3 +1,4 @@
+import { required } from "../../shared/required.test-support";
 import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -506,7 +507,7 @@ describe("agents Paseo doesn't list", () => {
     const pruning = (service as unknown as { prune(paseo: unknown): Promise<void> }).prune(paseo);
     await lookup.reached;
     await store.update((draft) => {
-      draft.sessions[AGENT]!.openedAt = draft.bindings[AGENT]!.at = new Date().toISOString();
+      required(draft.sessions[AGENT]).openedAt = required(draft.bindings[AGENT]).at = new Date().toISOString();
     });
     lookup.release();
     await pruning;

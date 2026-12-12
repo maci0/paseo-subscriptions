@@ -1,3 +1,4 @@
+import { required } from "../../shared/required.test-support";
 import { EventEmitter } from "node:events";
 import { PassThrough } from "node:stream";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -125,7 +126,7 @@ describe("Codex app-server process handling", () => {
     });
     const read = new CodexAdapter().identity(null);
     await vi.waitFor(() => expect(held).toHaveLength(1));
-    const id = held[0]!.id;
+    const id = required(held[0]).id;
     const quarter = "🙂".repeat(64 * 1024);
     for (let i = 0; i < 4; i++) child.stdout.write(quarter);
     expect(warn).not.toHaveBeenCalled(); // exactly 1 MiB is still allowed

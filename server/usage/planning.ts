@@ -31,7 +31,7 @@ const Endpoints = z.array(z.object({
 }));
 
 export async function vertexModels({ project, region }: { project: string; region: string }) {
-  const result = await run("gcloud", ["ai", "endpoints", "list", "--project=" + project, "--region=" + region,
+  const result = await run("gcloud", ["ai", "endpoints", "list", `--project=${project}`, `--region=${region}`,
     "--quiet", "--format=json(name,displayName,deployedModels,trafficSplit)"], { timeoutMs: 15000 });
   if (result.code !== 0 || result.timedOut) throw new Error("Check gcloud on the daemon, its active project permissions and the region.");
   return Endpoints.parse(JSON.parse(result.stdout)).flatMap((endpoint) => endpoint.deployedModels.map((model) => ({

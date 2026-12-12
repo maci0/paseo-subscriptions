@@ -1,3 +1,4 @@
+import { required } from "../../shared/required.test-support";
 import { EventEmitter } from "node:events";
 import { createServer as createHttpServer, type Server as HttpServer } from "node:http";
 import { request as secureRequest } from "node:https";
@@ -117,7 +118,7 @@ describe("openTunnel", () => {
 
   it("fails rather than going direct when the proxy is unreachable", async () => {
     const closed = await listen(createServer());
-    await new Promise((resolve) => servers.pop()!.close(resolve));
+    await new Promise((resolve) => required(servers.pop()).close(resolve));
     await expect(openTunnel(`http://127.0.0.1:${closed}`, "example.com", 443)).rejects.toThrow("Proxy connection failed");
   });
 
@@ -173,7 +174,7 @@ describe("proxiedFetch", () => {
   it("sends an https request through the proxy's tunnel, never straight to the host", async () => {
     // A host only the proxy reaches: it doesn't resolve, so a direct connection fails.
     let hello = "";
-    const target = await listen(createServer((socket) => socket.once("data", (chunk: Buffer) => ((hello = chunk.toString("latin1")), socket.destroy()))));
+    const target = await listen(createServer((socket) => socket.once("data", (chunk: Buffer) => { hello = chunk.toString("latin1"); socket.destroy(); })));
     const proxy = await connectProxy({ to: target });
     await expect(proxiedFetch(`http://127.0.0.1:${proxy.port}`, "https://usage.zerosub.test/api", { signal: AbortSignal.timeout(5_000) })).rejects.toThrow();
     expect(proxy.seen.map((entry) => entry.url)).toEqual(["usage.zerosub.test:443"]);

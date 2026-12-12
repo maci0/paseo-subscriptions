@@ -7,7 +7,7 @@ import { Hint, useText } from "../ui";
 type Theme = PluginHostProps["theme"];
 
 /** A run of text; the bold ones are the numbers, as in the usage rows above. */
-type Segment = { text: string; bold?: boolean };
+type Segment = { text: string } & ({ bold: true; id: "used" | "elapsed" | "projected" } | { bold?: false });
 
 export interface PaceCopy {
   fiveHour: Segment[];
@@ -34,17 +34,17 @@ export function describePace(pace: PaceView): PaceCopy {
     const gone = r(weekElapsed);
     standing = used > gone ? "ahead" : used < gone ? "behind" : "on";
     weekly = [
-      { text: `${r(weeklyUsed)}%`, bold: true },
+      { id: "used", text: `${r(weeklyUsed)}%`, bold: true },
       { text: " used · " },
-      { text: `${gone}%`, bold: true },
+      { id: "elapsed", text: `${gone}%`, bold: true },
       { text: ` elapsed · ${STANDING_LABEL[standing]}` },
     ];
-  } else if (weeklyUsed !== null) weekly = [{ text: `${r(weeklyUsed)}%`, bold: true }, { text: " used" }];
+  } else if (weeklyUsed !== null) weekly = [{ id: "used", text: `${r(weeklyUsed)}%`, bold: true }, { text: " used" }];
   return {
     fiveHour:
       fiveHourUsed === null
         ? [{ text: `No 5-hour reading yet. Pacing counts it as ${r(fiveHourProjected)}%.` }]
-        : [{ text: `${r(fiveHourUsed)}%`, bold: true }, { text: " now · " }, { text: `${r(fiveHourProjected)}%`, bold: true }, { text: " projected" }],
+        : [{ id: "used", text: `${r(fiveHourUsed)}%`, bold: true }, { text: " now · " }, { id: "projected", text: `${r(fiveHourProjected)}%`, bold: true }, { text: " projected" }],
     pending: pending === 0 ? null : `+${pending} new agent${pending === 1 ? "" : "s"} not in the reading yet`,
     pendingDetail:
       pending === 0
@@ -63,9 +63,9 @@ function Segments({ theme, parts }: { theme: Theme; parts: Segment[] }) {
   const colors = theme.colors;
   return (
     <Text style={{ color: colors.foregroundMuted, fontSize: 12 }}>
-      {parts.map((part, index) =>
+      {parts.map((part) =>
         part.bold ? (
-          <Text key={index} style={{ color: colors.foreground, fontWeight: "600" }}>
+          <Text key={part.id} style={{ color: colors.foreground, fontWeight: "600" }}>
             {part.text}
           </Text>
         ) : (
@@ -103,9 +103,9 @@ function PaceBar({
         aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.round(Math.min(100, now))}
         style={{ height: 6, borderRadius: 3, backgroundColor: colors.surface2, overflow: "hidden", marginTop: 3 }}
       >
-        {fills.map(([percent, opacity], index) => (
+        {fills.map(([percent, opacity]) => (
           <View
-            key={index}
+            key={opacity}
             style={{ position: "absolute", left: 0, top: 0, height: 6, borderRadius: 3, width: `${Math.min(100, percent)}%`, backgroundColor: color, opacity }}
           />
         ))}

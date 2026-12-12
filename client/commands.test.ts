@@ -1,3 +1,4 @@
+import { required } from "../shared/required.test-support";
 import { describe, expect, it, vi } from "vitest";
 import type { AccountView, StateView } from "../shared/model";
 import { setNextAgentAccount } from "../shared/rpc";
@@ -98,7 +99,7 @@ describe("next new agent commands", () => {
       const { items, rpc } = commandCenter([account(status, "2026-11-13T12:10:00.000Z")]);
       const cancel = items.filter((item) => item.title === "Cancel: next new Claude agent on hello");
       expect(cancel, status).toHaveLength(1);
-      await cancel[0]!.onSelect();
+      await required(cancel[0]).onSelect();
       expect(rpc, status).toHaveBeenCalledWith(setNextAgentAccount, { accountId: "claude-hello", enabled: false });
     }
   });

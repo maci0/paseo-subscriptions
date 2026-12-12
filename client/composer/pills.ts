@@ -311,10 +311,11 @@ function standingOf(state: StateView, agent: TrackedAgent, inComposer: boolean, 
   const family = state.providers[agent.provider];
   if (!family) return null;
   const accounts = index ? index.byFamily.get(family) : state.accounts.filter((account) => account.family === family);
-  if (!accounts?.length) return null;
+  const first = accounts?.[0];
+  if (!accounts || !first) return null;
   const route = index ? index.routes.get(agent.id) : state.agents.find((entry) => entry.agentId === agent.id);
   const routed = index && route ? index.byId.get(route.accountId) : accounts.find((account) => account.id === route?.accountId);
-  const current = (routed?.family === family ? routed : undefined) ?? accounts.find((account) => account.isDefault) ?? accounts[0]!;
+  const current = (routed?.family === family ? routed : undefined) ?? accounts.find((account) => account.isDefault) ?? first;
   // A banked reset is worth offering where the agent stopped, even with a single account. A
   // signed-out account can't spend one (the server refuses), though its usage still lists them.
   const resets = current.usage?.resets ?? null;

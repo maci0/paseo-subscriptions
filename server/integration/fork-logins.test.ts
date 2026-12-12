@@ -1,4 +1,5 @@
 // Test plugin reauthentication separately from upstream cleanup.
+import { required } from "../../shared/required.test-support";
 import { mkdir, mkdtemp, readdir, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -114,7 +115,7 @@ function start(fake: Fake = newFake(), family: Family = "claude") {
     fake.finish({ ok: true, message: null });
     await Promise.resolve(); // The service receives the sign-in result in a promise callback.
     expect(finish.mock.results).toHaveLength(next + 1);
-    await finish.mock.results[next]!.value;
+    await required(finish.mock.results[next]).value;
   }
   return { service, store, fake, completeLogin };
 }
@@ -185,7 +186,7 @@ it.each([
     return result;
   };
 
-  const added = (await signIn("done"))!.accountId!;
+  const added = required((await signIn("done"))?.accountId);
   const paired = await store.read();
   expect(paired.defaults[family]).toBe(added);
   expect(paired.accounts.find((account) => account.id === cli.id)).toMatchObject({ disabled: true, pausedFor: added, signedIn: true });

@@ -1,3 +1,4 @@
+import { required } from "../../shared/required.test-support";
 import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -146,7 +147,7 @@ describe("usage readings", () => {
     const home = account(HELLO, "hello", "managed").home;
     try {
       await store.update((draft) => {
-        draft.accounts.find((entry) => entry.id === HELLO)!.disabled = true;
+        required(draft.accounts.find((entry) => entry.id === HELLO)).disabled = true;
       });
       await tick();
       await vi.waitFor(() => expect(egress).toHaveBeenCalledWith(null));

@@ -107,7 +107,9 @@ export function isLimitedFor(account: StoredAccount, now: number, model?: string
   const limits = account.modelLimits;
   if (!model || !limits) return false;
   for (const scope in limits) {
-    if (Object.hasOwn(limits, scope) && Date.parse(limits[scope]!.until) > now && scopeCoversModel(scope, model)) return true;
+    if (!Object.hasOwn(limits, scope)) continue;
+    const limit = limits[scope];
+    if (limit && Date.parse(limit.until) > now && scopeCoversModel(scope, model)) return true;
   }
   return false;
 }
@@ -371,29 +373,32 @@ export function mostAvailable(
 }
 
 function compareRanks(a: number[], b: number[]): number {
-  for (let i = 0; i < a.length; i++) {
-    const difference = a[i]! - b[i]!;
+  for (const [index, rank] of a.entries()) {
+    const other = b[index];
+    if (other === undefined) return 1;
+    const difference = rank - other;
     if (difference !== 0) return difference;
   }
-  return 0;
+  return a.length - b.length;
 }
 
-function weightedPick(accounts: StoredAccount[], weightTurn: number): StoredAccount {
-  const weights = accounts.map((account) => account.weight ?? 1);
-  const total = weights.reduce((sum, weight) => sum + weight, 0);
-  const scores = weights.map(() => 0);
-  let winner = 0;
+function weightedPick(accounts: StoredAccount[], weightTurn: number): StoredAccount | undefined {
+  const rotation = accounts.map((account) => ({ account, weight: account.weight ?? 1, score: 0 }));
+  const first = rotation[0];
+  if (!first) return undefined;
+  const total = rotation.reduce((sum, entry) => sum + entry.weight, 0);
+  let winner = first;
   // Smooth weighted round robin repeats after each full cycle, so previews only replay its remainder.
   const target = weightTurn % total;
   for (let turn = 0; turn <= target; turn++) {
-    winner = 0;
-    for (let i = 0; i < weights.length; i++) {
-      scores[i] = scores[i]! + weights[i]!;
-      if (scores[i]! > scores[winner]!) winner = i;
+    winner = first;
+    for (const entry of rotation) {
+      entry.score += entry.weight;
+      if (entry.score > winner.score) winner = entry;
     }
-    scores[winner] = scores[winner]! - total;
+    winner.score -= total;
   }
-  return accounts[winner]!;
+  return winner.account;
 }
 
 function availablePicks(
@@ -415,9 +420,10 @@ function availablePicks(
       eligible(account) && (!excludeBedrock || !isBedrockAccount(account)) &&
       isPaidStandIn(account, paidFallback) && isUsable(account, now, model, usageOf(account.id)));
   }
-  if (candidates.length < 2) return { headroom: candidates[0] };
+  const first = candidates[0];
+  if (!first || candidates.length < 2) return { headroom: first };
 
-  const weightTurn = pacing?.routingStrategy === "weighted" && candidates[0]!.auth !== "api" ? pacing.weightTurn : undefined;
+  const weightTurn = pacing?.routingStrategy === "weighted" && first.auth !== "api" ? pacing.weightTurn : undefined;
   const preferred = defaultAccount(state, family)?.id;
   const words = family === "antigravity" ? modelWords(model) : undefined;
   const ranked = candidates.map((account) => {
@@ -447,11 +453,12 @@ function availablePicks(
     return { account, tier, room, tail };
   });
   const byRoom = weeklyRoom && ranked.every((entry) => entry.room !== null);
-  let headroom = ranked[0]!;
+  let headroom = ranked[0];
+  if (!headroom) return {};
   let weekly = headroom;
   for (const candidate of ranked.slice(1)) {
     if ((compareRanks(candidate.tier, headroom.tier) || compareRanks(candidate.tail, headroom.tail)) < 0) headroom = candidate;
-    if (byRoom && (compareRanks(candidate.tier, weekly.tier) || weekly.room! - candidate.room! ||
+    if (byRoom && weekly.room !== null && candidate.room !== null && (compareRanks(candidate.tier, weekly.tier) || weekly.room - candidate.room ||
         compareRanks(candidate.tail, weekly.tail)) < 0) weekly = candidate;
   }
   if (weightTurn !== undefined) {
@@ -680,9 +687,10 @@ export function chooseAccount(state: StoredState, input: RouteInput, fallbacks?:
   const keepLimited = why === "limited" && account === bound && keepsPastLimit(account, binding, input.now, input.usageOf(account.id));
   if (why && mayMove && !keepLimited && (input.autoSwitch || why !== "limited")) {
     const staying = findAccount(state, input.current);
+    const accountId = account.id;
     // A paid stand-in is only kept while no subscription account could take over from it.
     const keeps = (stand: StoredAccount) =>
-      !standIn(stand) || !state.accounts.some((other) => other.family === input.family && other.id !== account!.id && canStandIn(other, input.now, input.model, input.usageOf(other.id)));
+      !standIn(stand) || !state.accounts.some((other) => other.family === input.family && other.id !== accountId && canStandIn(other, input.now, input.model, input.usageOf(other.id)));
     const stays = (stand: StoredAccount) => {
       const usage = input.usageOf(stand.id);
       return canStandIn(stand, input.now, input.model, usage) ||

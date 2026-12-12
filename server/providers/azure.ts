@@ -41,7 +41,7 @@ interface AzureAccount {
  * the app go by. No other Codex home can have the file: it's never linked in from `~/.codex`.
  */
 export function isAzureHome(home: string | null | undefined): home is string {
-  return Boolean(home) && existsSync(join(home!, AZURE_FILE));
+  return !!home && existsSync(join(home, AZURE_FILE));
 }
 
 /**
@@ -133,7 +133,7 @@ function scanLine(line: string, openString: string | null): { depth: number; ope
         quote = null;
         continue;
       }
-      const char = line[index]!;
+      const char = line.charAt(index);
       if (quote === '"' && char === "\\") index += 2;
       else {
         if (char === quote) quote = null;
@@ -146,7 +146,7 @@ function scanLine(line: string, openString: string | null): { depth: number; ope
       index += 3;
       continue;
     }
-    const char = line[index]!;
+    const char = line.charAt(index);
     if (char === "#") break;
     if (char === '"' || char === "'") quote = char;
     else if (char === "[") depth += 1;
@@ -193,10 +193,10 @@ export function azureConfigToml(shared: string, endpoint: string): string {
     dropValue = !sawTable && AZURE_VALUE.test(line);
     if (!dropValue && !dropTable) out.push(line);
   }
-  while (out.length > 0 && out[out.length - 1]!.trim() === "") out.pop();
+  while (out.at(-1)?.trim() === "") out.pop();
   return [
     "# Made by Paseo Subscriptions for an Azure OpenAI account from ~/.codex/config.toml; it's remade when that changes,",
-    "# so edit ~/.codex/config.toml instead. The API key isn't here: Codex reads it from " + AZURE_KEY_ENV + ".",
+    `# so edit ~/.codex/config.toml instead. The API key isn't here: Codex reads it from ${AZURE_KEY_ENV}.`,
     `model_provider = ${JSON.stringify(AZURE_PROVIDER_ID)}`,
     "",
     ...(out.length > 0 ? [...out, ""] : []),
@@ -349,7 +349,10 @@ export async function findRollout(threadId: string, sessions = join(mainCodexHom
         if (name) {
           const path = join(dir, name);
           rolloutPaths.delete(threadId);
-          if (rolloutPaths.size >= ROLLOUT_CACHE_SIZE) rolloutPaths.delete(rolloutPaths.keys().next().value!);
+          if (rolloutPaths.size >= ROLLOUT_CACHE_SIZE) {
+            const oldest = rolloutPaths.keys().next();
+            if (!oldest.done) rolloutPaths.delete(oldest.value);
+          }
           rolloutPaths.set(threadId, { sessions, path });
           return path;
         }

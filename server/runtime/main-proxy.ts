@@ -232,7 +232,8 @@ export async function inheritedClaudeProxy(main = false, settingsEnv = mainSetti
   const env: Record<string, string | undefined> = { ...process.env, ...provider, ...settings };
   // Claude Code's order: the first proxy variable set wins.
   const key = PROXY_KEYS.find((name) => env[name]?.trim());
-  if (!key || bypassesProxy(noProxyFromEnv(env), "https://api.anthropic.com")) return null;
+  const proxy = key && env[key]?.trim();
+  if (!key || !proxy || bypassesProxy(noProxyFromEnv(env), "https://api.anthropic.com")) return null;
   const from = key in settings ? mainSettingsName() : key in provider ? "the Claude provider's env in Paseo's config" : "the daemon's environment";
-  return { proxy: env[key]!.trim(), from };
+  return { proxy, from };
 }

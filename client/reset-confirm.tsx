@@ -124,6 +124,7 @@ export function resetPopover(
   accountId: string,
   agentId: string,
 ): ComponentType<PluginButtonContentProps> {
+  // biome-ignore lint/correctness/noComponentHookFactories: The menu retains the selected component until the confirmation closes.
   return function ResetPopover({ theme, close }: PluginButtonContentProps) {
     const toast = useToast();
     const text = useText(theme);

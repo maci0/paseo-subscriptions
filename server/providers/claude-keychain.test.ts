@@ -1,3 +1,4 @@
+import { required } from "../../shared/required.test-support";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 // Moving a home moves its Keychain entry: Claude Code names the entry after the folder's path. These
@@ -17,7 +18,7 @@ vi.mock("../runtime/run-command", async (original) => ({
     if (args[0] === "delete-generic-password") return done(keychain.delete(service) ? 0 : 44);
     const add = /^add-generic-password -U -a "[^"]+" -s "([^"]+)" -X "([0-9a-f]+)"\n$/.exec(options.input ?? "");
     if (args[0] === "-i" && add) {
-      keychain.set(add[1]!, Buffer.from(add[2]!, "hex").toString("utf8"));
+      keychain.set(required(add[1]), Buffer.from(required(add[2]), "hex").toString("utf8"));
       return done(0);
     }
     return done(1);
@@ -37,7 +38,7 @@ const TO = "/Users/ada/.claude-config/claude-work";
 const SIGN_IN = '{"claudeAiOauth":{"accessToken":"sk-ant-oat-…","refreshToken":"…","expiresAt":1}}';
 
 describe("moving a home's Keychain entry", () => {
-  const platform = Object.getOwnPropertyDescriptor(process, "platform")!;
+  const platform = required(Object.getOwnPropertyDescriptor(process, "platform"));
   const user = process.env.USER;
   beforeEach(() => {
     Object.defineProperty(process, "platform", { ...platform, value: "darwin" });
@@ -158,7 +159,7 @@ describe("which homes Claude Code runs on", () => {
   });
 
   it("isn't asked where processes can't be listed, so accounts stay in homes/ there", () => {
-    const platform = Object.getOwnPropertyDescriptor(process, "platform")!;
+    const platform = required(Object.getOwnPropertyDescriptor(process, "platform"));
     try {
       for (const [name, offered] of [["darwin", true], ["linux", true], ["win32", false]] as const) {
         Object.defineProperty(process, "platform", { ...platform, value: name });

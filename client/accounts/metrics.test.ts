@@ -1,3 +1,4 @@
+import { required } from "../../shared/required.test-support";
 import { describe, expect, it } from "vitest";
 import type { AccountView, UsageWindow } from "../../shared/model";
 import { metrics, sortedAccounts } from "./metrics";
@@ -30,11 +31,12 @@ describe("account metrics", () => {
 
   it("ignores old, cached and expired readings", () => {
     const current = account([week]);
+    const reading = required(current.usage);
     for (const usage of [
-      { ...current.usage!, fetchedAt: iso(-1) },
-      { ...current.usage!, cached: true },
-      { ...current.usage!, error: "offline" },
-      { ...current.usage!, windows: [short, { ...week, resetsAt: iso(-1) }] },
+      { ...reading, fetchedAt: iso(-1) },
+      { ...reading, cached: true },
+      { ...reading, error: "offline" },
+      { ...reading, windows: [short, { ...week, resetsAt: iso(-1) }] },
     ]) {
       expect(metrics({ ...current, usage }, now)).toMatchObject({
         stale: true, room: null, reset: null, forecast: null, waste: null, weekly: null,

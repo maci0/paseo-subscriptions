@@ -1,3 +1,4 @@
+import { required } from "../../shared/required.test-support";
 import { mkdir, mkdtemp, rm, symlink } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -111,10 +112,10 @@ async function setup(options: {
     return agent;
   }
   function add(id: string, item: AgentTimelineItem) {
-    const entries = timelines.get(id)!;
+    const entries = required(timelines.get(id));
     const seq = entries.length + 1;
     entries.push({ item, timestamp: new Date(1_700_000_000_000 + clock++ * 1000).toISOString(), seqStart: seq, seqEnd: seq, turnId: "accepted-turn" });
-    if (item.type === "user_message") agents.get(id)!.lastUserMessageAt = entries.at(-1)!.timestamp;
+    if (item.type === "user_message") required(agents.get(id)).lastUserMessageAt = required(entries.at(-1)).timestamp;
   }
   addAgent("root", options.speed ? {
     controls: FAST_CONTROLS,
@@ -132,20 +133,20 @@ async function setup(options: {
   const speedScan = new Promise<void>((resolve) => { releaseSpeedScan = resolve; });
   const create = vi.fn(async (request: Create) => {
     created.push(request);
-    addAgent(request.agentId!, { labels: request.labels, title: request.title, currentModeId: request.config.modeId ?? null, lastUserMessageAt: null });
-    const binding = (await store.read()).bindings[request.agentId!];
+    addAgent(required(request.agentId), { labels: request.labels, title: request.title, currentModeId: request.config.modeId ?? null, lastUserMessageAt: null });
+    const binding = (await store.read()).bindings[required(request.agentId)];
     await store.update((draft) => {
-      draft.sessions[request.agentId!] = { accountId: binding?.accountId ?? "b", family: "codex", openedAt: "now" };
+      draft.sessions[required(request.agentId)] = { accountId: binding?.accountId ?? "b", family: "codex", openedAt: "now" };
     });
   });
   const refetch = async (id: string, options: { direction?: string; cursor?: { epoch: string; seq: number }; limit?: number }) => {
     const all = timelines.get(id) ?? [];
-    const eligible = all.filter((entry) => options.direction !== "before" || entry.seqEnd < options.cursor!.seq);
+    const eligible = all.filter((entry) => options.direction !== "before" || entry.seqEnd < required(options.cursor).seq);
     const entries = eligible.slice(-(options.limit ?? 500));
     return {
       epoch: "epoch-1", window: { minSeq: 1, maxSeq: all.length, nextSeq: all.length + 1 }, entries,
-      startCursor: entries.length ? { epoch: "epoch-1", seq: entries[0]!.seqStart } : null,
-      endCursor: entries.length ? { epoch: "epoch-1", seq: entries.at(-1)!.seqEnd } : null,
+      startCursor: entries.length ? { epoch: "epoch-1", seq: required(entries[0]).seqStart } : null,
+      endCursor: entries.length ? { epoch: "epoch-1", seq: required(entries.at(-1)).seqEnd } : null,
       hasOlder: eligible.length > entries.length, gap: false, staleCursor: false,
     };
   };
@@ -164,12 +165,12 @@ async function setup(options: {
         setOptions: async (patch: { service_tier: "fast" | "default" }) => {
           if (options.speedWriteFails) throw new Error("speed unavailable");
           await new Promise<void>((resolve) => setImmediate(resolve));
-          const agent = agents.get(id)!;
+          const agent = required(agents.get(id));
           agent.options = { ...agent.options, ...patch, service_tier: patch.service_tier === "fast" ? "priority" : patch.service_tier };
           speedEvents.push({ kind: "setOptions", id, tier: agent.options.service_tier });
         },
         setMetadata: async (patch: Record<string, true | null>) => {
-          const agent = agents.get(id)!;
+          const agent = required(agents.get(id));
           agent.metadata = { ...agent.metadata, ...patch };
         },
         send: async (text: string) => {

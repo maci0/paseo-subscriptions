@@ -69,8 +69,8 @@ export function contributeCommands(client: PluginClientContext, store: ZeroSubSt
   });
   let previous: ReturnType<typeof fields>[] = [];
   const unchanged = (a: AccountView, i: number) => {
-    const old = previous[i]!;
-    return a.id === old.id && a.family === old.family && a.label === old.label && a.email === old.email &&
+    const old = previous[i];
+    return old !== undefined && a.id === old.id && a.family === old.family && a.label === old.label && a.email === old.email &&
       a.isDefault === old.isDefault && Boolean(a.nextAgentUntil) === old.pending && canSelect(a) === old.available;
   };
   const dynamic: Array<() => void> = [];

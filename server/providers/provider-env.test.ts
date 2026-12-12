@@ -1,3 +1,4 @@
+import { required } from "../../shared/required.test-support";
 import { mkdir, mkdtemp, readFile, realpath, rm, writeFile } from "node:fs/promises";
 import { createServer, type Server } from "node:http";
 import type { AddressInfo } from "node:net";
@@ -103,8 +104,8 @@ describe("the address Anthropic sees an account's requests come from", () => {
     const seen: string[] = [];
     proxy = createServer();
     // Refuse the tunnel to test requests offline.
-    proxy.on("connect", (req, socket) => void (seen.push(req.url ?? ""), socket.end("HTTP/1.1 407 Nope\r\n\r\n")));
-    const port = await new Promise<number>((resolve) => proxy!.listen(0, "127.0.0.1", () => resolve((proxy!.address() as AddressInfo).port)));
+    proxy.on("connect", (req, socket) => { seen.push(req.url ?? ""); socket.end("HTTP/1.1 407 Nope\r\n\r\n"); });
+    const port = await new Promise<number>((resolve) => required(proxy).listen(0, "127.0.0.1", () => resolve((required(proxy).address() as AddressInfo).port)));
     const home = join(root, "homes", "claude-c");
     await writeAccountProxy(home, `http://127.0.0.1:${port}`);
     await expect(claudeEgress(home)).rejects.toThrow("HTTP 407");

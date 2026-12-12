@@ -66,8 +66,7 @@ export function shortenEarlierHandOff(text: string): string {
     open = text.indexOf(OPEN, start);
   }
   let inner = text.slice(start, end);
-  while (layers.length) {
-    const { before, after } = layers.pop()!;
+  for (const { before, after } of layers.reverse()) {
     const kept = keepEnds(neutralise(inner).trim(), MAX_EARLIER_HANDOFF, "[… middle of that earlier session omitted …]");
     inner = `${neutralise(before)}${OPEN}\n${kept}\n${CLOSE}${neutralise(after)}`;
   }
@@ -258,7 +257,8 @@ export function buildTranscript(timeline: readonly AgentTimelineItem[], max = MA
   let remaining = room;
   for (let index = lines.length - 1; index >= 0; index -= 1) {
     if (index === latest?.index) continue;
-    const line = lines[index]!;
+    const line = lines[index];
+    if (line === undefined) continue;
     const separator = recent.length ? "\n\n" : "";
     remaining -= line.length + separator.length;
     if (remaining < 0) {

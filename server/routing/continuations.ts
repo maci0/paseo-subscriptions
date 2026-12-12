@@ -5,7 +5,7 @@ import type { AgentTimelineItem } from "../providers/adapter";
 import { buildTranscript, continuedFrom, CONTINUED_FROM_LABEL, continueInNewAgent, keepEnds, PARENT_LABEL, promptInstruction, type Continuation } from "./handoff";
 import { KeyedMutex } from "../storage/json-file";
 import { isUsable } from "./selection";
-import { findAccount, MAIN_ACCOUNT_ID, StateStore, type ContinuationChain, type StoredAccount, type StoredState } from "../storage/state";
+import { findAccount, MAIN_ACCOUNT_ID, type StateStore, type ContinuationChain, type StoredAccount, type StoredState } from "../storage/state";
 
 type PaseoApi = PluginHookContext["paseo"];
 export type Agent = NonNullable<Awaited<ReturnType<ReturnType<PaseoApi["agents"]["ref"]>["refresh"]>>>["agent"];
@@ -78,10 +78,13 @@ export async function snapshot(paseo: PaseoApi, agentId: string): Promise<Agent 
 }
 
 /** Commit exactly the reserved context, whether the acknowledgement arrived normally or on retry. */
-function completeHandoff(chain: ContinuationChain): void {
-  const pending = chain.pending!;
-  chain.members[pending.agentId]!.seen = pending.seen;
-  delete chain.members[pending.agentId]!.unstarted;
+function completeHandoff(chain: ContinuationChain | undefined): void {
+  const pending = chain?.pending;
+  if (!chain || !pending) throw new Error("The handoff reservation is missing.");
+  const destination = chain.members[pending.agentId];
+  if (!destination) throw new Error("The handoff destination is missing.");
+  destination.seen = pending.seen;
+  delete destination.unstarted;
   chain.activeAgentId = pending.agentId;
   if (pending.replaceHistory) {
     chain.baselineMessageId = pending.messageId;
@@ -192,7 +195,7 @@ export class CodexContinuations {
       const sourceAgent = await waitForSource(paseo, original, source);
       const state = await this.store.read();
       const account = findAccount(state, target.id);
-      if (!account || account.family !== "codex" || !isUsable(account, Date.now())) {
+      if (account?.family !== "codex" || !isUsable(account, Date.now())) {
         throw new Error("That ChatGPT account is no longer available. Enable it, sign in or wait for its limit to reset.");
       }
       const snapshots = await memberSnapshots(paseo, chain, sourceAgent);
@@ -228,7 +231,9 @@ export class CodexContinuations {
       if (!members[sourceAgentId]) throw new Error("Couldn't establish this Codex thread's account. Reopen it before switching.");
       draft.continuations[root] = { activeAgentId: sourceAgentId, members };
     });
-    return next.continuations[root]!;
+    const chain = next.continuations[root];
+    if (!chain) throw new Error("The continuation record could not be saved.");
+    return chain;
   }
 
   /**
@@ -244,7 +249,7 @@ export class CodexContinuations {
     const pending = chain.pending;
     if (!pending) return {};
     const agent = await snapshot(paseo, pending.agentId);
-    const release = () => this.store.update((draft) => { delete draft.continuations[root]!.pending; });
+    const release = () => this.store.update((draft) => { delete draft.continuations[root]?.pending; });
     if (pending.stage === "creating") {
       if (!agent?.archivedAt && chain.members[pending.agentId]?.accountId === target.id) {
         // No prompt is sent during creation, so retrying this same idempotent creation is safe.
@@ -258,7 +263,7 @@ export class CodexContinuations {
     if (agent && !agent.archivedAt) {
       const history = await readUpdates(paseo, pending.agentId, undefined, pending.messageId);
       if (history.entries.some((entry) => delivered(entry, pending.messageId))) {
-        await this.store.update((draft) => completeHandoff(draft.continuations[root]!));
+        await this.store.update((draft) => completeHandoff(draft.continuations[root]));
         return { done: { agentId: agent.id, title: agent.title ?? "Codex task" } };
       }
     }
@@ -294,7 +299,8 @@ export class CodexContinuations {
   ): Promise<void> {
     const { targetId } = destination;
     await this.store.update((draft) => {
-      const current = draft.continuations[root]!;
+      const current = draft.continuations[root];
+      if (!current) throw new Error("The continuation record is missing.");
       if (!destination.agent) current.members[targetId] = { ...member(account), unstarted: true };
       current.pending = {
         agentId: targetId,
@@ -341,10 +347,14 @@ export class CodexContinuations {
       if (!untouched(sourceAgent, sourceNow) || !createdOk || !stillUsable(state, account)) {
         throw new Error("The task or account changed while its tab was being created. Check the active tab and retry the switch.");
       }
-      await this.store.update((draft) => { draft.continuations[root]!.pending!.stage = "sending"; });
+      await this.store.update((draft) => {
+        const pending = draft.continuations[root]?.pending;
+        if (!pending) throw new Error("The handoff reservation is missing.");
+        pending.stage = "sending";
+      });
     }
     await paseo.agents.ref(targetId).send(prompt, { messageId });
-    await this.store.update((draft) => completeHandoff(draft.continuations[root]!));
+    await this.store.update((draft) => completeHandoff(draft.continuations[root]));
     return result;
   }
 }
@@ -367,7 +377,7 @@ async function findTask(paseo: PaseoApi, state: StoredState, original: Agent): P
       parent = continuedFrom(agent.labels);
     }
   }
-  root ??= ancestors.at(-1)!.id;
+  root ??= ancestors.at(-1)?.id ?? original.id;
   if (!state.continuations[root]) await adoptDescendants(paseo, original, ancestors);
   return { root, ancestors };
 }
@@ -519,11 +529,11 @@ function pickDestination(
   }
   if (!candidate) return { targetId: reserved?.agentId ?? randomUUID() };
   const [targetId, entry] = candidate;
-  const agent = snapshots.get(targetId)!;
-  if (entry.unstarted && agent.lastUserMessageAt) {
+  const agent = snapshots.get(targetId);
+  if (entry.unstarted && agent?.lastUserMessageAt) {
     throw new Error(`The unstarted tab ${targetId} received another message. Check it and archive it before retrying.`);
   }
-  if (!ready(agent)) throw new Error("The account's existing tab isn't ready to continue. Check it before switching.");
+  if (!agent || !ready(agent)) throw new Error("The account's existing tab isn't ready to continue. Check it before switching.");
   if (agent.currentModeId !== sourceAgent.currentModeId) {
     throw new Error(`The existing tab ${targetId} has a different permission mode. Align its mode with the current tab before switching.`);
   }
@@ -543,13 +553,14 @@ async function gatherUpdates(
   const { targetId } = destination;
   const known = destination.entry?.seen ?? {};
   // A deleted or moved tab must not strand the task or leak a different task's new history.
-  const lost = (id: string) => {
+  const lost = ([id, entry]: [string, ContinuationChain["members"][string]]) => {
     const agent = snapshots.get(id);
-    return !agent || !samePlace(sourceAgent, agent) || state.bindings[id]?.accountId !== chain.members[id]!.accountId;
+    return !agent || !samePlace(sourceAgent, agent) || state.bindings[id]?.accountId !== entry.accountId;
   };
-  const others = Object.keys(chain.members).filter((id) => id !== targetId && !chain.members[id]!.unstarted);
-  const obsolete = others.filter((id) => id !== sourceAgent.id && lost(id));
-  if (obsolete.length || (others.includes(sourceAgent.id) && lost(sourceAgent.id))) {
+  const others = Object.entries(chain.members).filter(([id, entry]) => id !== targetId && !entry.unstarted);
+  const missing = others.filter(lost).map(([id]) => id);
+  const obsolete = missing.filter((id) => id !== sourceAgent.id);
+  if (missing.length) {
     // The current source already received the earlier work in its last successful handoff.
     // Marks for the deltas this replaces are discarded as well.
     const history = await readUpdates(paseo, sourceAgent.id);
@@ -557,7 +568,7 @@ async function gatherUpdates(
   }
   const seen = { ...known };
   const updates: Update[] = [];
-  for (const id of others) {
+  for (const [id] of others) {
     const delta = await readUpdates(paseo, id, seen[id]);
     seen[id] = delta.mark;
     updates.push(...delta.entries);
@@ -585,13 +596,15 @@ function ownHandoff(item: Extract<AgentTimelineItem, { type: "user_message" }>, 
 export function fitInstructions(texts: string[], max = MAX_INSTRUCTIONS): string {
   const length = texts.reduce((total, text) => total + text.length + 2, -2);
   if (length <= max) return texts.join("\n\n");
-  const first = texts[0]!;
+  const first = texts[0];
+  if (first === undefined) return "";
   if (texts.length === 1) return keepEnds(first, max, OMITTED);
   const head = keepEnds(first, MAX_ORIGIN, OMITTED);
   let room = max - head.length - 100; // Leaves space for the note below.
   const recent: string[] = [];
-  for (let index = texts.length - 1; index > 0 && room > 0; index -= 1) {
-    const text = texts[index]!;
+  for (let index = texts.length - 1; index > 0 && room > 0; index--) {
+    const text = texts[index];
+    if (text === undefined) continue;
     if (text.length + 2 > room && recent.length) break;
     // The latest instruction always stays, shortened if it alone is too long.
     const kept = text.length + 2 > room ? keepEnds(text, room - 2, OMITTED) : text;
@@ -690,8 +703,8 @@ export async function readUpdates(
     batches.push(page.entries);
   }
   const entries = [];
-  for (let index = batches.length - 1; index >= 0; index -= 1) {
-    for (const entry of batches[index]!) if (entry.seqEnd > after) entries.push(entry);
+  for (const batch of batches.reverse()) {
+    for (const entry of batch) if (entry.seqEnd > after) entries.push(entry);
   }
   return { mark, entries };
 }

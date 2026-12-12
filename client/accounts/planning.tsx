@@ -6,6 +6,7 @@ import type { AccountView } from "../../shared/model";
 import { discoverVertex, PlanSchema, setPlan, type Plan } from "../../shared/planning";
 import { describe, type ZeroSubStore } from "../store";
 import { Button, Card, useText } from "../ui";
+import { keyedTextRows } from "./text-rows";
 
 type Props = { theme: PluginScreenProps["theme"]; store: ZeroSubStore };
 
@@ -33,7 +34,7 @@ export function Planning({ theme, store, actions }: Props & { actions: string[] 
     setResult("");
     try {
       const rows = await store.rpc(discoverVertex, input);
-      setResult(input.project + " · " + input.region + "\n" + (rows.map((row) => row.name + " · " + row.endpoint + " · " + row.traffic + "% traffic").join("\n") || "No deployed models in this region."));
+      setResult(`${input.project} · ${input.region}\n${rows.map((row) => `${row.name} · ${row.endpoint} · ${row.traffic}% traffic`).join("\n") || "No deployed models in this region."}`);
     } catch (error) {
       setResult(describe(error));
     } finally {
@@ -42,7 +43,7 @@ export function Planning({ theme, store, actions }: Props & { actions: string[] 
   }
   return <Card theme={theme}>
     {actions.length ? <Text style={text.heading}>Next actions</Text> : null}
-    {actions.map((action, index) => <Text key={index} style={text.body}>{action}</Text>)}
+    {keyedTextRows(actions, (action) => action).map(({ key, row: action }) => <Text key={key} style={text.body}>{action}</Text>)}
     <Button theme={theme} label={vertex ? "Hide Vertex AI" : "Discover Vertex AI models"} onPress={() => setVertex(!vertex)} />
     {vertex ? <>
       <Text style={text.muted}>Uses the daemon’s active gcloud account. Traffic percentage is the configured share for each model on its endpoint.</Text>

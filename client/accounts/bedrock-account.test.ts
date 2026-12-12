@@ -1,3 +1,4 @@
+import { required } from "../../shared/required.test-support";
 import { setImmediate as nextTurn } from "node:timers/promises";
 import type { ReactElement, ReactNode } from "react";
 import { describe, expect, it, vi } from "vitest";
@@ -81,8 +82,8 @@ function setUp(rpc: (contract: unknown, input: unknown) => Promise<unknown>, acc
     hooks.run(cells, () =>
       BedrockAccountForm({ theme, store, account: account as AccountView | undefined, paidFallback: false, onDone: done, onCancel: () => undefined } as never),
     ) as Element;
-  const input = (label: string) => [...elements(draw())].find((element) => element.type === "TextInput" && element.props.accessibilityLabel === label)!;
-  const button = (label: string) => [...elements(draw())].find((element) => element.type === "Button" && element.props.label === label)!;
+  const input = (label: string) => required([...elements(draw())].find((element) => element.type === "TextInput" && element.props.accessibilityLabel === label));
+  const button = (label: string) => required([...elements(draw())].find((element) => element.type === "Button" && element.props.label === label));
   return { store, done, draw, input, button };
 }
 
@@ -91,7 +92,7 @@ describe("the AWS Bedrock form", () => {
     const { store, draw, input } = setUp(async (contract) => (contract === detectBedrockRegion ? { region: "eu-central-1", source: "config" } : null));
     draw();
     expect(store.rpc).toHaveBeenCalledTimes(1);
-    expect(store.rpc.mock.calls[0]![0]).toBe(detectBedrockRegion);
+    expect(required(store.rpc.mock.calls[0])[0]).toBe(detectBedrockRegion);
     await nextTurn();
     expect(input("AWS region").props.value).toBe("eu-central-1");
     const text = [...elements(draw())].map((element) => element.props.children).filter((child) => typeof child === "string");
@@ -120,7 +121,7 @@ describe("the AWS Bedrock form", () => {
     (input("AWS region").props.onChangeText as (value: string) => void)("us-east-1");
     expect(button("Add account").props.disabled).toBe(false);
     const sources = [...elements(draw())].filter((element) => element.type === "Pressable");
-    (sources.find((element) => element.props.accessibilityLabel === "Access key")!.props.onPress as () => void)();
+    (required(sources.find((element) => element.props.accessibilityLabel === "Access key")).props.onPress as () => void)();
     expect(button("Add account").props.disabled).toBe(true);
     (input("Access key ID").props.onChangeText as (value: string) => void)("AKIAIOSFODNN7EXAMPLE");
     (input("Secret access key").props.onChangeText as (value: string) => void)("wJalrXUtnFEMI/K7MDENG/bPxRfiCYEXAMPLEKEY");
@@ -128,7 +129,7 @@ describe("the AWS Bedrock form", () => {
     await (button("Add account").props.onPress as () => Promise<void>)();
     await nextTurn();
     expect(done).toHaveBeenCalledWith("claude-1", null);
-    const [, sent] = store.rpc.mock.calls.find(([contract]) => contract === addBedrockAccount)!;
+    const [, sent] = required(store.rpc.mock.calls.find(([contract]) => contract === addBedrockAccount));
     expect(sent).toMatchObject({ label: "Bedrock", region: "us-east-1", source: "keys", accessKeyId: "AKIAIOSFODNN7EXAMPLE", profile: undefined });
   });
 
@@ -143,7 +144,7 @@ describe("the AWS Bedrock form", () => {
     expect(store.rpc).not.toHaveBeenCalled();
     expect(button("Save").props.disabled).toBe(false);
     await (button("Save").props.onPress as () => Promise<void>)();
-    const [contract, sent] = store.rpc.mock.calls[0]!;
+    const [contract, sent] = required(store.rpc.mock.calls[0]);
     expect(contract).toBe(updateBedrockAccount);
     expect(sent).toMatchObject({ accountId: "claude-1", source: "keys", accessKeyId: undefined, secretAccessKey: undefined });
     expect(bedrockCardDetails(account)).toBe("eu-central-1 · access key …MPLE");

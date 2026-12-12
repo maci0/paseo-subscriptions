@@ -128,8 +128,10 @@ async function inheritedPiProxy(
   // Otherwise Pi goes as without Paseo Subscriptions: the environment's proxy, else `httpProxy`, past
   // the environment's no-proxy list.
   if (bypassesProxy(env.no_proxy ?? env.NO_PROXY ?? null, target)) return null;
-  const key = PROXY_KEYS.find((name) => env[name]?.trim());
-  if (key) return { proxy: env[key]!.trim(), from: key in provider ? "the Pi provider's env in Paseo's config" : "the daemon's environment" };
+  for (const key of PROXY_KEYS) {
+    const proxy = env[key]?.trim();
+    if (proxy) return { proxy, from: key in provider ? "the Pi provider's env in Paseo's config" : "the daemon's environment" };
+  }
   if (!account) return null;
   const own = await (lookups ? lookups.settings() : settingsProxy());
   return own ? { proxy: own, from: `httpProxy in ${shownPath(mainSettingsPath())}` } : null;

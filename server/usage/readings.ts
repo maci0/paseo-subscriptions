@@ -26,7 +26,8 @@ export function showLimit(usage: Usage, resetsAt: string | null): Usage {
   let match = -1;
   for (const [index, window] of usage.windows.entries()) {
     const distance = window.resetsAt ? Math.abs(Date.parse(window.resetsAt) - at) : Infinity;
-    if (distance <= MATCH_MS && (match < 0 || window.usedPercent > usage.windows[match]!.usedPercent)) match = index;
+    const previous = usage.windows[match];
+    if (distance <= MATCH_MS && (!previous || window.usedPercent > previous.usedPercent)) match = index;
   }
   const window = usage.windows[match];
   if (!window || window.usedPercent >= 100) return usage;

@@ -1,3 +1,4 @@
+import { required } from "../../shared/required.test-support";
 import { chmod, mkdir, mkdtemp, realpath, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -139,7 +140,7 @@ describe("routing a session of a family that isn't available", () => {
     expect(routed?.env).toMatchObject({ XDG_CONFIG_HOME: join(root, "paseo", "paseo-subscriptions", "data", "homes", "cursor-a"), KEEP: "1" });
     const state = await store.read();
     expect(state.sessions[AGENT]).toMatchObject({ accountId: "cursor-a", family: "cursor" });
-    expect(Date.parse(state.sessions[AGENT]!.openedAt)).toBeGreaterThan(Date.parse(EARLIER));
+    expect(Date.parse(required(state.sessions[AGENT]).openedAt)).toBeGreaterThan(Date.parse(EARLIER));
     expect(state.bindings[AGENT]).toEqual(binding);
     await service.stop();
   });

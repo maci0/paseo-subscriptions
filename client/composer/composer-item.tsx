@@ -1,7 +1,7 @@
 import type { PluginClientContext, PluginHostProps } from "@getpaseo/plugin/client";
 import * as paseoClient from "@getpaseo/plugin/client";
 import * as paseoUi from "@getpaseo/plugin/client/ui";
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactElement } from "react";
 import { View } from "react-native";
 import { accountPeak, accountTitle, formatCredits, formatPercent, isDisabled, paceVerdict, pillText, selectionNote } from "../../shared/format";
 import { ACCOUNT_METADATA_KEY, AGENT_METADATA_KEY, HAND_OFF, type AccountView, type StateView } from "../../shared/model";
@@ -181,6 +181,7 @@ export function contributeComposerItem(client: PluginClientContext, store: ZeroS
     return finishAccountMove(store.rpc(setAgentAccount, { agentId, accountId }), to?.label ?? "the default account");
   };
 
+  // biome-ignore lint/correctness/noComponentHookFactories: Registration creates this control once per plugin activation.
   const AgentControl = ({ state, context, provider, host }: { state: StateView; context: AgentContext; provider: string | null; host: PluginHostProps }) => {
     const { route, current, running, waiting } = context;
     const agentId = route.agentId;
@@ -194,7 +195,7 @@ export function contributeComposerItem(client: PluginClientContext, store: ZeroS
     // get the list even when not compact (tablet, landscape phone): the pill's menu needs
     // `position: fixed`, which only React Native for the web has.
     const icon = current.status === "limited" ? "CircleAlert" : "CircleUserRound";
-    let control;
+    let control: ReactElement;
     // In the composer's sheet (a dialog of Paseo's), the list below too: see `inDialog`.
     if (Menu) {
       const face = pillFace(current, running, waiting, Date.now());
@@ -208,7 +209,10 @@ export function contributeComposerItem(client: PluginClientContext, store: ZeroS
           title={accountTitle(route.family)}
           icon={icon}
           value={{ id: current.id, label }}
-          search={async ({ query }) => matching(entries ??= entriesForAgent(state, context, now, inSheet), query)}
+          search={async ({ query }) => {
+            entries ??= entriesForAgent(state, context, now, inSheet);
+            return matching(entries, query);
+          }}
           onSelect={({ item }) => move(state, agentId, current.id, item.id)}
         />
       );
@@ -231,6 +235,7 @@ export function contributeComposerItem(client: PluginClientContext, store: ZeroS
     );
   };
 
+  // biome-ignore lint/correctness/noComponentHookFactories: The host registers this component once per plugin activation.
   const AccountItem = (host: PluginHostProps) => {
     const composer = useComposer();
     const { state } = useStore(store);

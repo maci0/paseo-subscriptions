@@ -1,3 +1,4 @@
+import { required } from "../../shared/required.test-support";
 import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -154,17 +155,17 @@ describe("temporary Fast mode for one ChatGPT account", () => {
     const { service, context, store, request, usage, setOptions } = await setUp([
       live("managed", { options: { service_tier: "priority" }, metadata: { [CODEX_FAST_METADATA_KEY]: true } }),
     ]);
-    usage.windows[0]!.usedPercent = 90;
+    required(usage.windows[0]).usedPercent = 90;
     vi.mocked(Date.now).mockReturnValue(CUTOFF - 40_000);
-    await store.update((draft) => { draft.accounts[0]!.codexFastUntil = "2026-11-25"; });
+    await store.update((draft) => { required(draft.accounts[0]).codexFastUntil = "2026-11-25"; });
     await service.refreshUsage(MAIN, true);
     await expect(service.onAgentCreate(request, context)).resolves.toBeUndefined();
     await vi.waitFor(() => expect(setOptions).toHaveBeenCalledExactlyOnceWith("managed", { service_tier: "default" }));
-    usage.windows[0]!.usedPercent = 20;
+    required(usage.windows[0]).usedPercent = 20;
     vi.mocked(Date.now).mockReturnValue(CUTOFF + 60_000);
     await service.refreshUsage(MAIN, true);
     await expect(service.onAgentCreate(request, context)).resolves.toBeUndefined();
-    usage.windows[0]!.resetsAt = "2026-12-02T00:01:00Z";
+    required(usage.windows[0]).resetsAt = "2026-12-02T00:01:00Z";
     vi.mocked(Date.now).mockReturnValue(CUTOFF + 61_000);
     await service.refreshUsage(MAIN, true);
     await expect(service.onAgentCreate(request, context)).resolves.toMatchObject({
@@ -188,8 +189,8 @@ describe("temporary Fast mode for one ChatGPT account", () => {
 
     // Bound to an opted-in account, it still waits for the CLI login a failed route falls back to.
     await store.update((draft) => {
-      draft.accounts[1]!.codexFastUntil = UNTIL;
-      delete draft.accounts[0]!.codexFastUntil;
+      required(draft.accounts[1]).codexFastUntil = UNTIL;
+      delete required(draft.accounts[0]).codexFastUntil;
     });
     await expect(service.onAgentCreate(handoff(OTHER), context)).resolves.toEqual({ ...request, metadata: { other: "kept" } });
   });

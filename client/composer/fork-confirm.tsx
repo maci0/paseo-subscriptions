@@ -19,6 +19,7 @@ export function forkPopover(
   from: Family,
   to: Family,
 ): ComponentType<PluginButtonContentProps> {
+  // biome-ignore lint/correctness/noComponentHookFactories: The menu retains the selected component until the confirmation closes.
   return function ForkPopover({ theme, close }: PluginButtonContentProps) {
     const toast = useToast();
     const text = useText(theme);
@@ -93,6 +94,7 @@ export function forkPopover(
  * catalog) show here.
  */
 export function openCodeForkPopover(store: ZeroSubStore, agentId: string): ComponentType<PluginButtonContentProps> {
+  // biome-ignore lint/correctness/noComponentHookFactories: The menu retains the selected component until the confirmation closes.
   return function OpenCodeForkPopover({ theme, close }: PluginButtonContentProps) {
     const toast = useToast();
     const text = useText(theme);

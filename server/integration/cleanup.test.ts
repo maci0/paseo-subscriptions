@@ -1,3 +1,4 @@
+import { required } from "../../shared/required.test-support";
 import { mkdir, mkdtemp, readdir, rm, stat, symlink } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join, sep } from "node:path";
@@ -376,9 +377,9 @@ describe("cleaning up homes", () => {
     const { service, store, logins, loggedOut, paseo } = await setUp({}, { signedIn: () => signedIn });
     service.attach(paseo);
     const first = await service.startLogin("claude", "browser");
-    const firstHome = Object.keys((await store.read()).cleanup)[0]!;
+    const firstHome = required(Object.keys((await store.read()).cleanup)[0]);
     expect((await store.read()).cleanup[firstHome]).toMatchObject({ why: "unfinished", accountId: `claude-${first.id}` });
-    logins[0]!.finish({ ok: false, message: "nope" });
+    required(logins[0]).finish({ ok: false, message: "nope" });
     await vi.waitFor(async () => expect((await service.view(paseo)).logins[0]?.step).toBe("failed"));
     await service.cleanUpHomes(paseo);
     expect(loggedOut).toEqual([]);
@@ -388,9 +389,9 @@ describe("cleaning up homes", () => {
     expect(await readdir(homes())).toEqual([]);
 
     await service.startLogin("claude", "browser");
-    const secondHome = Object.keys((await store.read()).cleanup)[0]!;
+    const secondHome = required(Object.keys((await store.read()).cleanup)[0]);
     signedIn = true;
-    logins[1]!.finish({ ok: true, message: null });
+    required(logins[1]).finish({ ok: true, message: null });
     // Signed in fine: the account is saved and its home is off the list.
     await vi.waitFor(async () => expect((await store.read()).accounts.some((entry) => entry.home === secondHome)).toBe(true));
     expect((await store.read()).cleanup).toEqual({});

@@ -89,7 +89,10 @@ class AppServer {
 
   on(method: string, listener: (params: Json) => void): void {
     let set = this.listeners.get(method);
-    if (!set) this.listeners.set(method, (set = new Set()));
+    if (!set) {
+      set = new Set();
+      this.listeners.set(method, set);
+    }
     set.add(listener);
   }
 
@@ -306,7 +309,7 @@ export class CodexAdapter implements FamilyAdapter {
       const account = ((await server.request("account/read", {})) ?? {}) as Json;
       const details = account.account as { type?: unknown; email?: unknown; planType?: unknown } | null;
       const fetchedAt = new Date().toISOString();
-      if (!details || details.type !== "chatgpt") {
+      if (details?.type !== "chatgpt") {
         const signedIn = Boolean(details);
         return {
           identity: { signedIn, email: null, plan: signedIn ? "API key" : null, organization: null, identity: null },

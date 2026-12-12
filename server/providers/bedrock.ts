@@ -84,7 +84,7 @@ const REGION = /^[a-z]{2}(?:-[a-z]+)+-\d{1,2}$/;
  * routing and the app go by. No other Claude home can have the file: it's never linked in.
  */
 export function isBedrockHome(home: string | null | undefined): home is string {
-  return Boolean(home) && existsSync(join(home!, BEDROCK_FILE));
+  return !!home && existsSync(join(home, BEDROCK_FILE));
 }
 
 /** An AWS region code, like `us-east-1` or `eu-central-1`. */
@@ -425,9 +425,9 @@ export async function readClaudeSession(path: string, since: number): Promise<Ar
       pending += chunk;
       continue;
     }
-    record(pending + lines[0]);
-    for (let index = 1; index < lines.length - 1; index++) record(lines[index]!);
-    pending = lines.at(-1)!;
+    lines[0] = pending + lines[0];
+    pending = lines.pop() ?? "";
+    for (const line of lines) record(line);
   }
   if (pending) record(pending);
   return [...messages.values()];

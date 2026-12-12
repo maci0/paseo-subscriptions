@@ -82,8 +82,10 @@ export function PreferencesScreen({ theme, host, onOpenAccounts }: Pick<PluginSu
                     case "End": next = tabs.length - 1; break;
                     default: return;
                   }
+                  const nextTab = tabs[next];
+                  if (!nextTab) return;
                   event.preventDefault();
-                  setTab(tabs[next]!);
+                  setTab(nextTab);
                   tabRefs.current[next]?.focus();
                 },
               } : {})}
@@ -141,7 +143,7 @@ export function PreferencesScreen({ theme, host, onOpenAccounts }: Pick<PluginSu
           </SettingsCard>
         </SettingsSection>
       </>) : null}
-      {onOpenAccounts || tab === "Resume" ? (<>
+      {onOpenAccounts || tab === "Resume" ? (
         <SettingsSection title="Resume work">
           <SettingsCard>
             <SettingsSwitch
@@ -182,7 +184,7 @@ export function PreferencesScreen({ theme, host, onOpenAccounts }: Pick<PluginSu
             />
           </SettingsCard>
         </SettingsSection>
-      </>) : null}
+      ) : null}
       {onOpenAccounts || tab === "Handoffs" ? (<>
         <SettingsSection title="Continue with another provider">
           <SettingsCard>
