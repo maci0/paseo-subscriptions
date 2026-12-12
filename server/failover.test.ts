@@ -588,7 +588,7 @@ describe("failover", () => {
     expect(notes.at(-1)?.detail).toContain("did not open a new provider session");
   });
 
-  it("blames the CLI login for a session ZeroSub never routed, even when the agent is bound elsewhere", async () => {
+  it("blames the CLI login for a session Paseo Subscriptions never routed, even when the agent is bound elsewhere", async () => {
     // Today's incident: the agent's session predates zerosub, and a switch to "hello" was waiting.
     const { store, reopened, sent, notes, limitTurn } = await setUp(
       {
@@ -1429,7 +1429,7 @@ describe("forking to the other provider", () => {
     it.each(["auto", "user"] as const)("isn't pinned there (fork asked for by %s), and moves back once a Claude subscription has room", async (by) => {
       vi.spyOn(console, "log").mockImplementation(() => undefined);
       const t = await forkOntoBedrock(by);
-      // ZeroSub's own choice, not the user's: it only holds while no subscription can take the agent.
+      // Paseo Subscriptions's own choice, not the user's: it only holds while no subscription can take the agent.
       expect((await t.store.read()).bindings[t.forkId]).toMatchObject({ accountId: BEDROCK, source: "auto" });
       expect(t.notes.at(-1)?.detail).toMatch(/It moves back to a Claude account once one has room/);
       expect((await t.service.view(t.paseo)).agents.find((route) => route.agentId === t.forkId)).toMatchObject({ accountId: BEDROCK, pendingAccountId: null });
@@ -1444,7 +1444,7 @@ describe("forking to the other provider", () => {
       async (by) => {
         vi.spyOn(console, "log").mockImplementation(() => undefined);
         const t = await forkOntoBedrock(by, "key");
-        // Marked as ZeroSub's own doing: with the setting off the key is no stand-in, so the mark is what's left.
+        // Marked as Paseo Subscriptions's own doing: with the setting off the key is no stand-in, so the mark is what's left.
         expect((await t.store.read()).bindings[t.forkId]).toMatchObject({ accountId: KEY, source: "auto", standIn: true });
         t.service.setPreferences(preferences.schema.parse({ forkOtherProvider: true }));
         const summary = await alignWithRoom(t);
@@ -2574,7 +2574,7 @@ describe("forking to the other provider", () => {
       expect(setup.sends).toHaveLength(1);
       expect(setup.sends[0]!.messageId).toBe(RESERVED.messageId);
       expect(setup.sends[0]!.text).toContain("STOP, DO NOT MODIFY ANYTHING");
-      // The rebuilt reservation's mark covers the STOP, not the row ZeroSub appended afterwards.
+      // The rebuilt reservation's mark covers the STOP, not the row Paseo Subscriptions appended afterwards.
       expect((await setup.store.read()).opencodeForks[AGENT]!.seen?.seq).toBe(stopSeq);
     });
 
@@ -3404,7 +3404,7 @@ describe("changing the default account", () => {
       updatedAt,
       backgroundWork: { count: backgroundWork ?? 0 },
     }));
-    /** The timeline notes ZeroSub added, by agent. */
+    /** The timeline notes Paseo Subscriptions added, by agent. */
     const notes: Array<{ agentId: string; data: { reason: string } }> = [];
     const paseo = {
       config: { get: async () => ({ config: { providers: {} } }) },
@@ -4028,7 +4028,7 @@ describe("changing the default account", () => {
       [
         { id: "idle", status: "idle" },
         { id: "busy", status: "running" },
-        { id: "unrouted", status: "idle" }, // opened before ZeroSub routed anything, so on the CLI login
+        { id: "unrouted", status: "idle" }, // opened before Paseo Subscriptions routed anything, so on the CLI login
         { id: "chosen", status: "idle" },
         { id: "closed", status: "closed" },
         { id: "there", status: "idle" }, // already on the new default
@@ -4201,7 +4201,7 @@ describe("changing the default account", () => {
         sessions: { reloading: session(WORK) },
       },
       [
-        { id: "fresh", status: "initializing" }, // listed before Paseo asked ZeroSub where to open it
+        { id: "fresh", status: "initializing" }, // listed before Paseo asked Paseo Subscriptions where to open it
         { id: "reloading", status: "idle" },
       ],
       {
@@ -5427,7 +5427,7 @@ describe("pending placements", () => {
         { paseo } as never,
       );
       expect(logged.mock.calls.map((call) => String(call[0]))).toContainEqual(
-        expect.stringMatching(/\[ZeroSub\] placed agent-new on .*5h .* wk .* score .* gated (yes|no) pending \d+ seen 5h \S+ week room /),
+        expect.stringMatching(/\[Paseo Subscriptions\] placed agent-new on .*5h .* wk .* score .* gated (yes|no) pending \d+ seen 5h \S+ week room /),
       );
     } finally {
       logged.mockRestore();
@@ -5542,7 +5542,7 @@ describe("an API account at a limit with every other account out", () => {
   });
 });
 
-/** What a Claude agent's create request comes out of ZeroSub as, created in `modeId`; `metadata` null is a Paseo before 0.16, which has none. */
+/** What a Claude agent's create request comes out of Paseo Subscriptions as, created in `modeId`; `metadata` null is a Paseo before 0.16, which has none. */
 async function createdIn(service: Service, paseo: unknown, modeId: string | undefined, metadata: Record<string, unknown> | null = {}) {
   const request = { config: { provider: "claude", cwd: root, ...(modeId ? { modeId } : {}) }, ...(metadata ? { metadata } : {}) };
   return ((await service.onAgentCreate(request as never, { paseo } as never)) ?? request) as { metadata?: Record<string, unknown> };
@@ -5772,7 +5772,7 @@ describe("AWS Bedrock as the last resort", () => {
       };
       (t.service as unknown as { usage: Map<string, Usage> }).usage.set(MAIN, reading);
       // A new agent is created in Accept File Edits, as Paseo 0.16 does it: its create request goes
-      // through ZeroSub first, and the session opens with the metadata it came out with.
+      // through Paseo Subscriptions first, and the session opens with the metadata it came out with.
       const open = async (agentId: string, reason: "create" | "resume" | "refresh") => {
         const created = reason === "create" ? await createdIn(t.service, t.paseo, "acceptEdits") : undefined;
         await t.service.onSessionOpen(
@@ -6183,7 +6183,7 @@ describe("a Claude API key as the last resort", () => {
 
   it("still moves an agent kept on the key when the default changed after the setting was turned off, once the new default has room", async () => {
     // As above, with the setting turned off before the default moves: the binding that keeps the agent
-    // on the key is still ZeroSub's, because paid fallback opened its session there.
+    // on the key is still Paseo Subscriptions's, because paid fallback opened its session there.
     const work = { ...account("claude-work", "work", "managed"), limitedUntil: inFuture(), limitKind: "window" as const, limitedAt: new Date().toISOString() };
     const { service, store, limitTurn, paseo } = await setUp({ ...onlyMain, accounts: [account(MAIN, "main", "main"), work, keyed] as never }, window);
     const keep = { autoSwitch: true, moveAgentsOnDefaultChange: false };
@@ -6204,7 +6204,7 @@ describe("a Claude API key as the last resort", () => {
     expect((await store.read()).sessions[AGENT]?.accountId).toBe(work.id);
   });
 
-  it("says why when an agent ZeroSub bound to the key goes back onto it, with the setting off", async () => {
+  it("says why when an agent Paseo Subscriptions bound to the key goes back onto it, with the setting off", async () => {
     // Bound there by an earlier fallback (`standIn`), and every subscription is out again.
     const { service, store, notes, limitTurn } = await setUp(
       { ...onlyMain, bindings: { [AGENT]: { accountId: keyed.id, source: "auto", at: "2026-09-23T07:00:00.000Z", standIn: true } } } as never,
@@ -6318,9 +6318,9 @@ describe("the state contract", () => {
 });
 
 // A plugin that stops a session at its own threshold (95% of the week, say) sees the limit coming
-// before ZeroSub does: to ZeroSub the account isn't out yet, so nothing moves the session and it stays
+// before Paseo Subscriptions does: to Paseo Subscriptions the account isn't out yet, so nothing moves the session and it stays
 // stopped while another account has room. `moveBeforeLimit` lets that plugin move this one agent,
-// between turns, with ZeroSub's own guards.
+// between turns, with Paseo Subscriptions's own guards.
 describe("a move asked for before the limit", () => {
   const nearly = (extra: Partial<StoredState> = {}) => ({
     accounts: [account(MAIN, "main", "main"), account(HELLO, "seat", "managed")] as never,

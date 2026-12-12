@@ -297,7 +297,7 @@ export interface ContinuationTarget {
 }
 
 /**
- * A hand-off's options without the speed ZeroSub set on its source: the new agent starts at Standard,
+ * A hand-off's options without the speed Paseo Subscriptions set on its source: the new agent starts at Standard,
  * and its own account decides whether it runs Fast. A speed the user chose is carried over.
  */
 function withoutManagedSpeed(
@@ -324,7 +324,7 @@ export async function continueInNewAgent(options: {
   why?: string;
   bind(agentId: string): Promise<void>;
   /**
-   * The account `bind` puts the new agent on, for ZeroSub's own create hook: Paseo 0.16 and later
+   * The account `bind` puts the new agent on, for Paseo Subscriptions's own create hook: Paseo 0.16 and later
    * pass it there in the request's metadata, which carries no agent ID to look the binding up by.
    */
   accountId?: string;

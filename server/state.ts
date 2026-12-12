@@ -55,7 +55,7 @@ export const StoredAccountSchema = z.object({
    * with room and a lower number goes first, whatever the others have left. Unnumbered accounts come after.
    */
   priority: z.number().int().min(1).max(9).optional(),
-  /** Last UTC calendar day on which ZeroSub may enable Fast on this ChatGPT login. */
+  /** Last UTC calendar day on which Paseo Subscriptions may enable Fast on this ChatGPT login. */
   codexFastUntil: z.iso.date().optional(),
   createdAt: z.string(),
 });
@@ -72,7 +72,7 @@ export const BindingSchema = z.object({
   at: z.string(),
   selectionReason: z.enum(["weekly_reset", "weekly_room", "headroom"]).optional(),
   /**
-   * ZeroSub bound the agent to a paid stand-in by itself (a fork while every subscription was out, or
+   * Paseo Subscriptions bound the agent to a paid stand-in by itself (a fork while every subscription was out, or
    * kept there when the default changed), so it isn't the agent's own route: routing lets go of it once
    * a subscription account can take the agent, even after `paidApiFallback` is turned off and a Claude
    * key no longer counts as a stand-in (see `chooseAccount` and `Service.leavesPaid`).
@@ -208,7 +208,7 @@ export const CleanupSchema = z.object({
   at: z.string(),
   /**
    * Only sign it out: the home of a removed account the user asked to sign out, kept outside
-   * ZeroSub's own `homes/`, so its folder is theirs and stays.
+   * Paseo Subscriptions's own `homes/`, so its folder is theirs and stays.
    */
   signOutOnly: z.boolean().optional(),
 });
@@ -400,7 +400,7 @@ export class StateStore {
   private async write(state: StoredState): Promise<void> {
     await writeJsonAtomic(this.path, state);
     // The registry itself is saved; a snapshot that can't be written only costs a backup.
-    await this.snapshot(state).catch((error: unknown) => console.error("[ZeroSub] could not back up the state file", message(error)));
+    await this.snapshot(state).catch((error: unknown) => console.error("[Paseo Subscriptions] could not back up the state file", message(error)));
   }
 
   private async snapshot(state: StoredState): Promise<void> {
@@ -471,8 +471,8 @@ export class StateStore {
     // file (it's written second, and its failure is tolerated), so its records are never restored:
     // only the file's valid ones stay, and every record that was lost becomes a hold.
     Object.assign(state, recoveredForks(raw, new Date().toISOString()));
-    console.error(`[ZeroSub] ${this.path} was ${problem}${kept ? `; kept it as ${kept}` : ""}; ${outcome}`);
-    await this.write(state).catch((error: unknown) => console.error("[ZeroSub] could not save the recovered state file", message(error)));
+    console.error(`[Paseo Subscriptions] ${this.path} was ${problem}${kept ? `; kept it as ${kept}` : ""}; ${outcome}`);
+    await this.write(state).catch((error: unknown) => console.error("[Paseo Subscriptions] could not save the recovered state file", message(error)));
     return state;
   }
 

@@ -47,10 +47,10 @@ export default function contribute(server: PluginServerContext) {
   const applySettings = (state: PluginSettingsState<typeof preferences.schema>) => {
     if (state.status === "ready") service.setPreferences(state.values);
   };
-  void settings.read().then(applySettings, (error: unknown) => console.error("[ZeroSub] could not read preferences", describe(error)));
+  void settings.read().then(applySettings, (error: unknown) => console.error("[Paseo Subscriptions] could not read preferences", describe(error)));
   const stopSettings = settings.subscribe(applySettings);
 
-  void service.start().catch((error: unknown) => console.error("[ZeroSub] startup failed; trying again in 30 s", describe(error)));
+  void service.start().catch((error: unknown) => console.error("[Paseo Subscriptions] startup failed; trying again in 30 s", describe(error)));
 
   // Never let routing break or stall an agent: on any error, or if it takes too long (Paseo fails
   // a hook after 30s), the session simply opens on its usual login. Routing is told it was given
@@ -60,7 +60,7 @@ export default function contribute(server: PluginServerContext) {
     let timer: ReturnType<typeof setTimeout> | undefined;
     const deadline = new Promise<undefined>((resolve) => {
       timer = setTimeout(() => {
-        console.error(`[ZeroSub] routing ${request.agentId} took too long; using the default login`);
+        console.error(`[Paseo Subscriptions] routing ${request.agentId} took too long; using the default login`);
         late.abort();
         resolve(undefined);
       }, 15_000);
@@ -68,7 +68,7 @@ export default function contribute(server: PluginServerContext) {
     try {
       return await Promise.race([service.onSessionOpen(request, context, late.signal), deadline]);
     } catch (error) {
-      console.error(`[ZeroSub] could not route ${request.agentId}; using the default login`, describe(error));
+      console.error(`[Paseo Subscriptions] could not route ${request.agentId}; using the default login`, describe(error));
       return undefined;
     } finally {
       clearTimeout(timer);
@@ -81,7 +81,7 @@ export default function contribute(server: PluginServerContext) {
     try {
       return await service.onAgentCreate(request, context);
     } catch (error) {
-      console.error("[ZeroSub] could not prepare a new agent's options", describe(error));
+      console.error("[Paseo Subscriptions] could not prepare a new agent's options", describe(error));
       return undefined;
     }
   });
@@ -93,7 +93,7 @@ export default function contribute(server: PluginServerContext) {
   // Failover can take longer than a hook invocation is allowed to, so it runs in the background.
   server.on("agent.turn_ended", (event, context) => {
     void service.onTurnEnded(event, context).catch((error: unknown) => {
-      console.error(`[ZeroSub] failover for ${event.agent.id} failed`, describe(error));
+      console.error(`[Paseo Subscriptions] failover for ${event.agent.id} failed`, describe(error));
     });
   });
   // A new agent is in the next state the app reads, so its composer has its account at once.
@@ -111,7 +111,7 @@ export default function contribute(server: PluginServerContext) {
       void service.onAgentClosed(event.agent.id).catch(() => undefined);
     });
   } catch (error) {
-    console.error("[ZeroSub] this Paseo doesn't report closed agents", describe(error));
+    console.error("[Paseo Subscriptions] this Paseo doesn't report closed agents", describe(error));
   }
 
   server.handle(getState, ({ refreshUsage, accountId }, { paseo }) => service.view(paseo, refreshUsage, accountId));

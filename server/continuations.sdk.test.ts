@@ -2,7 +2,7 @@
  * Double-hand-off protection, driven through the real Paseo client SDK.
  *
  * Real: `DaemonClient` (@getpaseo/client/internal/daemon-client) wrapped by `createPaseoApi`, so
- * every call ZeroSub makes goes through the SDK's own request building, creation lifecycle
+ * every call Paseo Subscriptions makes goes through the SDK's own request building, creation lifecycle
  * (idempotency keys, caller-selected IDs, reconnect recovery), waiters and response validation.
  * Wire frames are JSON text envelopes, as the SDK sends them: `hello`, `ping`/`pong`, and
  * `{ type: "session", message }`. The fake parses every inbound frame with the protocol's
@@ -11,7 +11,7 @@
  *
  * Modelled: the daemon itself. No daemon, server or in-process harness ships in node_modules.
  * @getpaseo/{client,plugin,protocol,relay} hold only the SDK, the plugin contracts, the schemas
- * and relay encryption. So this file models the daemon behaviour ZeroSub relies on:
+ * and relay encryption. So this file models the daemon behaviour Paseo Subscriptions relies on:
  * - server_info advertises the features of a current (0.9.x) daemon, including creationLifecycle,
  *   agentRequestReceipts, ownedSubscriptions, canonicalSubmittedPrompts and agentTurnIdentity.
  *   Without creationLifecycle the SDK refuses caller-selected agent IDs.
@@ -27,7 +27,7 @@
  * - canonical timeline pages: one seq per entry, with epoch, window.minSeq/maxSeq/nextSeq,
  *   seqStart/seqEnd, start/end cursors and hasOlder/hasNewer. The "before" cursor is exclusive.
  *   gap and staleCursor are false unless the cursor's epoch is stale. "projected" is served as
- *   canonical (ZeroSub's continuation path never asks for it).
+ *   canonical (Paseo Subscriptions's continuation path never asks for it).
  * - fetch_agent returns `agent: null` and `error: null` for an unknown ID, and matches only the
  *   full ID (the real daemon also resolves prefixes and titles).
  * - a turn runs briefly and then goes idle with a short assistant reply.
@@ -137,7 +137,7 @@ class FakeDaemon {
     return entry;
   }
 
-  /** What the person does in the app: a typed prompt and the agent's answer, outside ZeroSub. */
+  /** What the person does in the app: a typed prompt and the agent's answer, outside Paseo Subscriptions. */
   userTurn(agentId: string, text: string, answer: string): void {
     const agent = this.agents.get(agentId)!;
     const turnId = `turn-${++this.serial}`;

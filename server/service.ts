@@ -264,7 +264,7 @@ interface AgentInfo {
   /** The conversation has started (so a Codex thread already holds account-bound reasoning). */
   hasHistory: boolean;
   title: string | null;
-  /** The agent this one carries on from, when ZeroSub started it as a continuation. */
+  /** The agent this one carries on from, when Paseo Subscriptions started it as a continuation. */
   continuedFrom: string | null;
   /** When the user last sent it a message (ms), or 0. */
   lastMessageAt: number;
@@ -307,19 +307,19 @@ const RECEIPT_PAGES = 10;
 const FOUND_DETAIL =
   "Found the existing OpenCode continuation, but couldn't tell what it has already received. Nothing was sent; open that chat to inspect it against this agent's latest instructions.";
 const HISTORY_GAP_DETAIL =
-  "ZeroSub couldn't read this agent's handoff history, so it can't prove what the continuation has. Nothing was sent; check both chats.";
+  "Paseo Subscriptions couldn't read this agent's handoff history, so it can't prove what the continuation has. Nothing was sent; check both chats.";
 const uncertainDetail = (title: string, messageId: string): string =>
-  `The last handoff to “${title}” couldn't be confirmed (transfer ${messageId}). Open that chat before retrying; ZeroSub won't send it a second copy. To continue in a new chat instead, archive that one.`;
+  `The last handoff to “${title}” couldn't be confirmed (transfer ${messageId}). Open that chat before retrying; Paseo Subscriptions won't send it a second copy. To continue in a new chat instead, archive that one.`;
 const alreadyContinued = (title: string): string =>
   `This agent was already continued in “${title}”. Nothing was started; carry on in that chat.`;
 const MOVED_REFUSAL = "The existing OpenCode continuation moved, is working or is waiting for permission. Check that chat before retrying.";
 const MODE_REFUSAL =
   "This agent's mode changed since the OpenCode continuation was set up. Nothing was sent; check both chats before retrying.";
 const HOLD_REFUSAL =
-  "ZeroSub's record of what it sent to OpenCode for this agent is damaged or incomplete, so it can't tell whether a continuation already has this work. Nothing was sent. Check this agent's OpenCode chats; to start a new continuation anyway, choose Continue on OpenCode again.";
+  "Paseo Subscriptions's record of what it sent to OpenCode for this agent is damaged or incomplete, so it can't tell whether a continuation already has this work. Nothing was sent. Check this agent's OpenCode chats; to start a new continuation anyway, choose Continue on OpenCode again.";
 const OPENCODE_IN_FLIGHT = "A continuation of this agent on OpenCode is being set up. Wait for it to finish, then check that chat.";
 const SOURCE_BUSY_REFUSAL = "This agent is working or waiting for permission. Wait for it to stop, then continue it on OpenCode.";
-const NEWER_REFUSAL = "This agent received a newer message while ZeroSub prepared the handoff. Nothing was sent; try again.";
+const NEWER_REFUSAL = "This agent received a newer message while Paseo Subscriptions prepared the handoff. Nothing was sent; try again.";
 
 /** The conversation a handoff carries: no plugin rows, and none of our own handoff prompts. */
 function meaningful<T extends { item: AgentTimelineItem }>(entries: readonly T[]): T[] {
@@ -431,7 +431,7 @@ function hasBackgroundWork(agent: AgentInfo): boolean {
   return agent.backgroundWork > 0;
 }
 
-/** Reasons a caller can retry as they are: the agent or ZeroSub is busy, not the request wrong. */
+/** Reasons a caller can retry as they are: the agent or Paseo Subscriptions is busy, not the request wrong. */
 const RETRYABLE_MOVE_REASONS: ReadonlySet<MoveBeforeLimitReason | null> = new Set(["busy_turn", "background_work", "switch_guard", "in_progress", "reload_failed"]);
 
 /** `zerosub.agents.move_before_limit`'s reply (see the RPC). */
@@ -632,7 +632,7 @@ export class Service {
   private readonly finishing = new Map<string, Promise<void>>();
   /** Each account's last finished move, for a session routed from a registry read before it. */
   private readonly moved = new Map<string, { from: string; to: string }>();
-  /** ZeroSub's own calls running on each home (see `onAccount`), which a move of it gives way to. */
+  /** Paseo Subscriptions's own calls running on each home (see `onAccount`), which a move of it gives way to. */
   private readonly homeCalls = new Map<string, number>();
   /** When routing last opened a session on each account. */
   private readonly routedAt = new Map<string, number>();
@@ -649,7 +649,7 @@ export class Service {
   /** One failover at a time per exhausted account. */
   private readonly failoverLocks = new Map<string, Mutex>();
   private readonly switchGuard = new SwitchGuard();
-  /** When ZeroSub last told an agent's timeline why it didn't switch, by agent and notice, so it says so once. */
+  /** When Paseo Subscriptions last told an agent's timeline why it didn't switch, by agent and notice, so it says so once. */
   private readonly guardNoticeAt = new Map<string, number>();
   /** When each account's agents last started or ended a turn, to read busy accounts often. */
   private readonly activeAt = new Map<string, number>();
@@ -683,9 +683,9 @@ export class Service {
   /** Startup's steps have all worked; until they have, each upkeep tries them again. See `startUp`. */
   private started = false;
   private starting: Promise<void> | null = null;
-  /** When this run began: a session recorded before it may have ended while ZeroSub was off. */
+  /** When this run began: a session recorded before it may have ended while Paseo Subscriptions was off. */
   private readonly startedAt = Date.now();
-  /** Whether records of sessions that ended while ZeroSub was off are forgotten yet (once a run). */
+  /** Whether records of sessions that ended while Paseo Subscriptions was off are forgotten yet (once a run). */
   private endedForgotten = false;
 
   private readonly adapters: Record<Family, FamilyAdapter>;
@@ -820,7 +820,7 @@ export class Service {
       else if (!login.finishedAt && now - Date.parse(login.view.startedAt) > LOGIN_TTL_MS) void this.cancelLogin(id);
     }
     // Keep added Claude and Pi homes in step with main (shared entries, generated settings; a Pi home's
-    // sign-ins too) even when they're only used from a terminal, which ZeroSub never sees start.
+    // sign-ins too) even when they're only used from a terminal, which Paseo Subscriptions never sees start.
     for (const account of (await this.store.read()).accounts) {
       if ((account.family === "claude" || account.family === "pi") && account.kind === "managed" && account.home && !this.moving.has(account.id)) {
         await this.adapters[account.family]
@@ -832,7 +832,7 @@ export class Service {
     await this.refreshLaunchers().catch((error: unknown) => log("could not write the shell launchers", error));
     if (this.paseo) {
       this.checkCodexSpeed();
-      await this.forgetEndedSessions(this.paseo).catch((error: unknown) => log("could not check which agents closed while ZeroSub was off", error));
+      await this.forgetEndedSessions(this.paseo).catch((error: unknown) => log("could not check which agents closed while Paseo Subscriptions was off", error));
       void this.alignSessions(this.paseo).catch((error: unknown) => log("aligning agents failed", error));
       await this.cleanUpHomes(this.paseo);
     }
@@ -866,7 +866,7 @@ export class Service {
 
   /** The CLI login now belongs to someone else, so the last reading, its refresh timing and a reset just spent were the previous person's. */
   private forgetReading(accountId: string): void {
-    console.log(`[ZeroSub] the CLI login for ${accountId} changed hands; dropping its old usage and limit`);
+    console.log(`[Paseo Subscriptions] the CLI login for ${accountId} changed hands; dropping its old usage and limit`);
     this.setUsage(accountId, null);
     this.usageLive.delete(accountId);
     this.usageRetryAt.delete(accountId);
@@ -877,9 +877,9 @@ export class Service {
 
   /**
    * Forgets records from before this run of sessions that have ended since: an agent that closed
-   * while ZeroSub was off sent no `agent.closed`, and opened again while ZeroSub is off it runs on
+   * while Paseo Subscriptions was off sent no `agent.closed`, and opened again while Paseo Subscriptions is off it runs on
    * the CLI login. Once a run, when Paseo lists every agent. One that closed and opened again while
-   * ZeroSub was off looks like one that stayed open, so its record stays until its session next opens.
+   * Paseo Subscriptions was off looks like one that stayed open, so its record stays until its session next opens.
    */
   private async forgetEndedSessions(paseo: PaseoApi): Promise<void> {
     if (this.endedForgotten) return;
@@ -972,12 +972,12 @@ export class Service {
       // A removed account's folder of the user's is only signed out, and never a CLI's own login.
       const signOutOnly = entry.signOutOnly === true && entry.why === "removed" && isAbsolute(home) && !(await reachesCliHome(home));
       if (!signOutOnly && !isAccountHome(home, entry.family)) {
-        // Only a folder ZeroSub made in homes/ is ever signed out or deleted. An entry naming anything
+        // Only a folder Paseo Subscriptions made in homes/ is ever signed out or deleted. An entry naming anything
         // else (a hand edit, say) could otherwise sign out the CLI's own login, keychain entry and all.
         await this.store.update((draft) => {
           delete draft.cleanup[home];
         });
-        console.error(`[ZeroSub] left ${home} alone: it isn't an account home in ${homesDir()}`);
+        console.error(`[Paseo Subscriptions] left ${home} alone: it isn't an account home in ${homesDir()}`);
         continue;
       }
       if (owned.has(home)) {
@@ -1058,7 +1058,7 @@ export class Service {
       delete draft.cleanup[home];
       for (const agentId of users) if (draft.sessions[agentId]?.accountId === entry.accountId) delete draft.sessions[agentId];
     });
-    console.log(`[ZeroSub] ${outcome}`);
+    console.log(`[Paseo Subscriptions] ${outcome}`);
   }
 
   /**
@@ -1095,7 +1095,7 @@ export class Service {
     const stray = await this.strayHomes();
     if (stray.length === 0) return;
     console.error(
-      `[ZeroSub] no account uses ${stray.join(", ")} in ${homesDir()}, so ${stray.length === 1 ? "it is" : "they are"} left alone. ` +
+      `[Paseo Subscriptions] no account uses ${stray.join(", ")} in ${homesDir()}, so ${stray.length === 1 ? "it is" : "they are"} left alone. ` +
         "If accounts are missing, restore state.json; otherwise sign them out and delete them yourself.",
     );
   }
@@ -1436,11 +1436,11 @@ export class Service {
       const room = family === "claude" ? weeklyRoomScore(this.usage.get(account.id), this.pendingOn(account.id, now), now) : null;
       return `${account.label} 5h ${pace.fiveHour.toFixed(1)} wk ${pace.weekly.toFixed(1)} score ${pace.score.toFixed(1)} gated ${pace.gated ? "yes" : "no"} pending ${this.pendingOn(account.id, now)} seen 5h ${seen}${family === "claude" ? ` week room ${room === null ? "?" : room.toFixed(2)}` : ""}`;
     });
-    console.log(`[ZeroSub] placed ${agentId} on ${chosen.label} (${why}): ${parts.join("; ")}`);
+    console.log(`[Paseo Subscriptions] placed ${agentId} on ${chosen.label} (${why}): ${parts.join("; ")}`);
   }
 
   /**
-   * A session of a family that isn't available here runs on the CLI login, like any session ZeroSub
+   * A session of a family that isn't available here runs on the CLI login, like any session Paseo Subscriptions
    * didn't route: so the account recorded for the session before goes, unless a session opened since
    * replaced it, and a reload of ours counts as not landed. Bindings stay, so the agent goes back to
    * its account once the family is available again.
@@ -1469,7 +1469,7 @@ export class Service {
     // recorded. Until availability is first checked, sessions are routed as usual.
     if (this.availability.get(family)?.ok === false) {
       if (opening) opening.unavailable = true;
-      console.log(`[ZeroSub] ${request.provider} agent ${request.agentId} not routed: ${PROVIDER_NAME[family]} isn't available here (${request.reason})`);
+      console.log(`[Paseo Subscriptions] ${request.provider} agent ${request.agentId} not routed: ${PROVIDER_NAME[family]} isn't available here (${request.reason})`);
       return undefined;
     }
     const adapter = this.adapters[family];
@@ -1509,7 +1509,7 @@ export class Service {
     if (first && family === "claude" && input.paidFallback && isBedrockAccount(first.account)) {
       const unpaid = chooseAccount(state, { ...input, paidFallback: false });
       if (unpaid?.account.id !== first.account.id && runsAutoMode(await this.modeAtOpen(context.paseo, request))) {
-        console.log(`[ZeroSub] ${request.agentId} not routed to ${first.account.label}: it's in Claude's Auto mode, which Bedrock can't run`);
+        console.log(`[Paseo Subscriptions] ${request.agentId} not routed to ${first.account.label}: it's in Claude's Auto mode, which Bedrock can't run`);
         input.paidFallback = false;
         first = unpaid;
       }
@@ -1563,7 +1563,7 @@ export class Service {
     if (placement) placement.accountId = account.id;
     if (account.id !== first.account.id) await prepare(account);
     if (decision.nextPick && Date.parse(decision.nextPick.until) > now) {
-      console.log(`[ZeroSub] next-agent pick ${decision.bind?.source === "user" ? "used" : "dropped, as its account can't take agents now"}: ${request.agentId}`);
+      console.log(`[Paseo Subscriptions] next-agent pick ${decision.bind?.source === "user" ? "used" : "dropped, as its account can't take agents now"}: ${request.agentId}`);
     }
     // An agent is named as its session opens rather than all of them at once: the write counts as
     // a change to the agent, and would put every agent at the top of lists sorted by their last one.
@@ -1574,11 +1574,11 @@ export class Service {
     // lists the agent only after this, so the list is dropped again once it says so (`onAgentCreated`).
     if (request.reason === "create") this.agentCache = null;
     if (input.requested && seenBinding === undefined && !(decision.bind?.source === "user" && account.id === input.requested)) {
-      console.log(`[ZeroSub] the account chosen for ${request.agentId} before it started can't take it now, so it starts as any new agent would`);
+      console.log(`[Paseo Subscriptions] the account chosen for ${request.agentId} before it started can't take it now, so it starts as any new agent would`);
     }
     this.activeAt.set(account.id, now);
     console.log(
-      `[ZeroSub] ${request.provider} agent ${request.agentId} → ${account.label} (${request.reason}${
+      `[Paseo Subscriptions] ${request.provider} agent ${request.agentId} → ${account.label} (${request.reason}${
         decision.skipped ? `; skipped ${decision.skipped.account.label}: ${decision.skipped.why}` : ""
       })`,
     );
@@ -1651,7 +1651,7 @@ export class Service {
       // Paseo refuses Claude's Auto mode on Bedrock. The account is fine: the agent's mode isn't.
       const autoRefused = bedrock ? detectBedrockAutoModeRefusal(turn) : null;
       if (autoRefused && ranAccount) {
-        console.log(`[ZeroSub] ${agentId} can't run in Auto mode on ${ranAccount.label}: ${autoRefused}`);
+        console.log(`[Paseo Subscriptions] ${agentId} can't run in Auto mode on ${ranAccount.label}: ${autoRefused}`);
         this.agentModes.set(agentId, CLAUDE_AUTO_MODE);
         await this.noteBedrockTurn(context.paseo, agentId, ranAccount, autoModeRefusedNote(ranAccount.label));
         if (this.deferred.has(agentId)) await this.finishDeferred(context.paseo, agentId, family);
@@ -1659,7 +1659,7 @@ export class Service {
       }
       const unavailable = bedrock ? detectBedrockModelUnavailable(turn) : null;
       if (unavailable && ranAccount) {
-        console.log(`[ZeroSub] ${agentId}'s model isn't available on ${ranAccount.label}: ${unavailable.message}`);
+        console.log(`[Paseo Subscriptions] ${agentId}'s model isn't available on ${ranAccount.label}: ${unavailable.message}`);
         await this.noteBedrockTurn(context.paseo, agentId, ranAccount, bedrockModelNote(ranAccount.label, unavailable.model));
         if (this.deferred.has(agentId)) await this.finishDeferred(context.paseo, agentId, family);
         return;
@@ -1724,7 +1724,7 @@ export class Service {
 
   /**
    * A closed agent runs nowhere until a session opens again: through routing, which records it, or
-   * while ZeroSub is off, on the CLI login, which no record stands for. So its record goes, unless a
+   * while Paseo Subscriptions is off, on the CLI login, which no record stands for. So its record goes, unless a
    * session opened since the close.
    */
   async onAgentClosed(agentId: string): Promise<void> {
@@ -1828,7 +1828,7 @@ export class Service {
     if (!settings) return true;
     const check = await checkAzureKey(settings.endpoint, settings.key);
     if (check.ok) return false;
-    if (!check.fatal) console.log(`[ZeroSub] ${account.label}'s turn failed on what looked like a refused key, but it couldn't be checked: ${check.message} It stays signed in.`);
+    if (!check.fatal) console.log(`[Paseo Subscriptions] ${account.label}'s turn failed on what looked like a refused key, but it couldn't be checked: ${check.message} It stays signed in.`);
     return check.fatal;
   }
 
@@ -1843,7 +1843,7 @@ export class Service {
     const check = await this.aws.check(settings).catch((error: unknown): BedrockCheck => ({ ok: false, fatal: false, message: error instanceof Error ? error.message : String(error) }));
     if (check.ok) return null;
     if (!check.fatal) {
-      console.log(`[ZeroSub] ${account.label}'s turn failed on what looked like refused AWS credentials, but they couldn't be checked: ${check.message} It stays usable.`);
+      console.log(`[Paseo Subscriptions] ${account.label}'s turn failed on what looked like refused AWS credentials, but they couldn't be checked: ${check.message} It stays usable.`);
       return null;
     }
     return check.message;
@@ -1981,7 +1981,7 @@ export class Service {
         await this.noteElsewhere(paseo, agentId, account, "limit", null, elsewhere, "resume");
         return;
       }
-      console.log(`[ZeroSub] ${account.label} was just reset; ${agentId} carries on where it is`);
+      console.log(`[Paseo Subscriptions] ${account.label} was just reset; ${agentId} carries on where it is`);
       if (this.prefs.autoContinue && this.switchGuard.allows(agentId, now)) {
         this.switchGuard.note(agentId, now);
         await this.carryOn(paseo, agentId, endedAt);
@@ -2003,7 +2003,7 @@ export class Service {
           resetsAt = exact;
           await this.markModelLimited(account.id, hit.scope, exact, "turn");
         }
-        console.log(`[ZeroSub] ${account.label} hit its ${hit.scope} limit (agent ${agentId}): ${hit.message}`);
+        console.log(`[Paseo Subscriptions] ${account.label} hit its ${hit.scope} limit (agent ${agentId}): ${hit.message}`);
       } else {
         await this.markLimited(account.id, resetsAt, hit.kind, "turn");
         if (hit.kind === "window") {
@@ -2018,17 +2018,17 @@ export class Service {
             await this.markLimited(account.id, exact, "window", "turn");
           }
         }
-        console.log(`[ZeroSub] ${account.label} hit a ${hit.kind} limit (agent ${agentId}): ${hit.message}`);
+        console.log(`[Paseo Subscriptions] ${account.label} hit a ${hit.kind} limit (agent ${agentId}): ${hit.message}`);
       }
     } else {
-      console.log(`[ZeroSub] ${account.label} is signed out (agent ${agentId})`);
+      console.log(`[Paseo Subscriptions] ${account.label} is signed out (agent ${agentId})`);
     }
 
     if (!this.prefs.autoSwitch) return;
     if (problem.kind === "limit" && this.keptAtLimit(await this.store.read(), agentId, account.id)) {
       // Pinned there with `allowLimited`: its work belongs on this account, so it stops where it is.
       // The row says so, so a caller sees the stop was intended (`allowLimited`), not a lack of room.
-      console.log(`[ZeroSub] ${agentId} is kept on ${account.label} past its limit; not moving it`);
+      console.log(`[Paseo Subscriptions] ${agentId} is kept on ${account.label} past its limit; not moving it`);
       await this.appendRow(paseo, agentId, {
         family,
         from: account.label,
@@ -2041,7 +2041,7 @@ export class Service {
         toProvider: null,
         outcome: "stayed",
         allowLimited: true,
-        detail: `It's pinned to ${account.label} past its limit, so ZeroSub left it there. Pick another account from the account button to carry on elsewhere.`,
+        detail: `It's pinned to ${account.label} past its limit, so Paseo Subscriptions left it there. Pick another account from the account button to carry on elsewhere.`,
         at: new Date(now).toISOString(),
       });
       return;
@@ -2065,7 +2065,7 @@ export class Service {
     };
     const reason = problem.kind;
     if (!this.switchGuard.allows(agentId, now)) {
-      console.warn(`[ZeroSub] not switching ${agentId} again: it changed accounts ${this.switchGuard.limit} times in 10 minutes`);
+      console.warn(`[Paseo Subscriptions] not switching ${agentId} again: it changed accounts ${this.switchGuard.limit} times in 10 minutes`);
       // Say so once, so the user knows to pick an account rather than wait.
       if (this.noticeDue(agentId, now)) {
         await this.appendRow(paseo, agentId, {
@@ -2073,7 +2073,7 @@ export class Service {
           to: account.label,
           reason,
           outcome: "stayed",
-          detail: `It changed accounts ${this.switchGuard.limit} times in 10 minutes, so ZeroSub stopped switching it for now. Pick an account from the account button to carry on.`,
+          detail: `It changed accounts ${this.switchGuard.limit} times in 10 minutes, so Paseo Subscriptions stopped switching it for now. Pick an account from the account button to carry on.`,
         });
       }
       return;
@@ -2104,20 +2104,20 @@ export class Service {
         if (reply.outcome === "not_limited") {
           // Refilled since this turn stopped (another host sharing the account, or the user, spent
           // a reset), so carry on here without spending a second one.
-          console.log(`[ZeroSub] ${account.label} has room again; ${agentId} carries on where it is`);
+          console.log(`[Paseo Subscriptions] ${account.label} has room again; ${agentId} carries on where it is`);
           this.switchGuard.note(agentId, now);
           await this.afterReset(account.id, reply.left);
           if (this.prefs.autoContinue) await this.carryOn(paseo, agentId, endedAt);
           return;
         }
-        console.log(`[ZeroSub] no automatic reset for ${account.label}: ${reply.message}`);
+        console.log(`[Paseo Subscriptions] no automatic reset for ${account.label}: ${reply.message}`);
       }
       if (adapter.portable && this.prefs.paidApiFallback) {
         move = this.nextAccount(await this.store.read(), agentId, family, account.id, true);
         next = move?.account;
         // Bedrock can't run Claude's Auto mode: an agent in it would fail every turn there.
         if (next && isBedrockAccount(next) && runsAutoMode(await this.modeOf(paseo, agentId))) {
-          console.log(`[ZeroSub] not moving ${agentId} onto ${next.label}: it's in Claude's Auto mode, which Bedrock can't run`);
+          console.log(`[Paseo Subscriptions] not moving ${agentId} onto ${next.label}: it's in Claude's Auto mode, which Bedrock can't run`);
           autoModeSkip = autoModeSkipNote(next.label);
           move = undefined;
           next = undefined;
@@ -2156,7 +2156,7 @@ export class Service {
           });
           return;
         }
-        console.log(`[ZeroSub] not continuing ${agentId}: ${result.skipped}`);
+        console.log(`[Paseo Subscriptions] not continuing ${agentId}: ${result.skipped}`);
         detail = result.skipped;
       } else if (otherFamily && mostAvailable(latest, otherFamily, (id) => this.usage.get(id), now, new Set(), this.prefs.paidApiFallback)) {
         detail = `Or continue on ${FAMILY_LABEL[otherFamily]} in a new agent from the account button.`;
@@ -2323,7 +2323,7 @@ export class Service {
     return true;
   }
 
-  /** Says why ZeroSub left a parked Codex tab alone, instead of silently doing nothing. */
+  /** Says why Paseo Subscriptions left a parked Codex tab alone, instead of silently doing nothing. */
   private async noteElsewhere(
     paseo: PaseoApi,
     agentId: string,
@@ -2333,7 +2333,7 @@ export class Service {
     elsewhere: Continuation,
     skipped: "switch" | "resume",
   ): Promise<void> {
-    console.log(`[ZeroSub] not ${skipped === "switch" ? "switching" : "resuming"} ${agentId} automatically: its task continues in ${elsewhere.agentId}`);
+    console.log(`[Paseo Subscriptions] not ${skipped === "switch" ? "switching" : "resuming"} ${agentId} automatically: its task continues in ${elsewhere.agentId}`);
     const now = Date.now();
     if (!this.noticeDue(`${agentId}:elsewhere`, now)) return;
     await this.appendRow(paseo, agentId, {
@@ -2347,7 +2347,7 @@ export class Service {
       toFamily: null,
       toProvider: null,
       outcome: "stayed",
-      detail: `This task continues in “${elsewhere.title}”, so ZeroSub didn't ${skipped} this tab automatically. Carry on there, or pick an account from the account button to continue from here.`,
+      detail: `This task continues in “${elsewhere.title}”, so Paseo Subscriptions didn't ${skipped} this tab automatically. Carry on there, or pick an account from the account button to continue from here.`,
       at: new Date(now).toISOString(),
     });
   }
@@ -2406,7 +2406,7 @@ export class Service {
         const reply = await this.adapters[account.family]
           .redeemReset(account.home, { onlyAtLimit: automatic })
           .catch((error: unknown): RedeemReply => ({ outcome: "error", message: describe(error), left: null }));
-        console.log(`[ZeroSub] banked reset on ${account.label}: ${reply.outcome}`);
+        console.log(`[Paseo Subscriptions] banked reset on ${account.label}: ${reply.outcome}`);
         if (reply.outcome === "reset") {
           const at = Date.now();
           this.lastRedeemAt.set(account.id, at);
@@ -2511,8 +2511,8 @@ export class Service {
   }
 
   /**
-   * The account an agent's live session really runs on. ZeroSub records every session it routes; one
-   * it never routed (opened before ZeroSub was installed, or while it was stopped) has no account
+   * The account an agent's live session really runs on. Paseo Subscriptions records every session it routes; one
+   * it never routed (opened before Paseo Subscriptions was installed, or while it was stopped) has no account
    * override, so it runs on the CLI login.
    */
   private runningOn(state: StoredState, agentId: string, family: Family): string | undefined {
@@ -2571,7 +2571,7 @@ export class Service {
    */
   private async carryOn(paseo: PaseoApi, agentId: string, endedAt: number): Promise<void> {
     if (!(await this.untouchedSince(paseo, agentId, endedAt))) {
-      console.log(`[ZeroSub] not continuing ${agentId}: it was used or put away since its limit`);
+      console.log(`[Paseo Subscriptions] not continuing ${agentId}: it was used or put away since its limit`);
       return;
     }
     await paseo.agents
@@ -2830,7 +2830,7 @@ export class Service {
       const setting = !this.prefs.paidApiFallback && api.some((entry) => isPaidStandIn(entry, true));
       return {
         skipped: api.length > 0
-          ? `The only ${name} accounts with room use an API key, which ZeroSub doesn't move work onto by itself. To use one, start a ${name} agent and pick it from the agent's account button${setting ? ', or turn on "Use paid API accounts when every subscription is out"' : ""}.`
+          ? `The only ${name} accounts with room use an API key, which Paseo Subscriptions doesn't move work onto by itself. To use one, start a ${name} agent and pick it from the agent's account button${setting ? ', or turn on "Use paid API accounts when every subscription is out"' : ""}.`
           : `Every ${name} account is at its limit too.`,
       };
     }
@@ -2845,7 +2845,7 @@ export class Service {
     if (!modeId) {
       const current = sourceModes.find((mode) => mode.id === original.currentModeId)?.label;
       return {
-        skipped: `${name} has no mode as careful as this agent's${current ? ` (“${current}”)` : ""}, so ZeroSub didn't continue it there.`,
+        skipped: `${name} has no mode as careful as this agent's${current ? ` (“${current}”)` : ""}, so Paseo Subscriptions didn't continue it there.`,
       };
     }
     // A fork in Claude's Auto mode can't run on Bedrock (see `paidFor`): a subscription account, or none.
@@ -2885,7 +2885,7 @@ export class Service {
         });
       },
     });
-    console.log(`[ZeroSub] ${agentId} continues on ${name} (${account.label}) in ${fork.agentId}`);
+    console.log(`[Paseo Subscriptions] ${agentId} continues on ${name} (${account.label}) in ${fork.agentId}`);
     return {
       fork,
       to: account.label,
@@ -3264,13 +3264,13 @@ export class Service {
     const savedModel = this.prefs.forkOpenCodeModel;
     const model = savedModel ? models?.find((entry) => entry.id === savedModel) : models?.find((entry) => entry.isDefault);
     if (savedModel && !model) {
-      return { skipped: "The saved OpenCode model is no longer in this host's catalog. Pick one in ZeroSub's settings." };
+      return { skipped: "The saved OpenCode model is no longer in this host's catalog. Pick one in Paseo Subscriptions's settings." };
     }
-    if (!model) return { skipped: `No OpenCode model is marked default on this host. Pick one in ZeroSub's settings.` };
+    if (!model) return { skipped: `No OpenCode model is marked default on this host. Pick one in Paseo Subscriptions's settings.` };
     // A "default" saved from Paseo 0.16's own Default option sends no variant, as the model default does.
     const thinking = this.prefs.forkOpenCodeThinking === "default" ? "" : this.prefs.forkOpenCodeThinking;
     if (thinking && !model.thinkingOptions?.some((option) => option.id === thinking)) {
-      return { skipped: `“${model.label}” no longer offers the saved thinking option. Pick one in ZeroSub's settings.` };
+      return { skipped: `“${model.label}” no longer offers the saved thinking option. Pick one in Paseo Subscriptions's settings.` };
     }
 
     const [sourceModes, targetModes] = await Promise.all([
@@ -3281,7 +3281,7 @@ export class Service {
     if (!modeId) {
       const current = sourceModes.find((mode) => mode.id === original.currentModeId)?.label;
       return {
-        skipped: `${OPENCODE_LABEL} has no mode as careful as this agent's${current ? ` (“${current}”)` : ""}, so ZeroSub didn't continue it there.`,
+        skipped: `${OPENCODE_LABEL} has no mode as careful as this agent's${current ? ` (“${current}”)` : ""}, so Paseo Subscriptions didn't continue it there.`,
       };
     }
 
@@ -3937,7 +3937,7 @@ export class Service {
     const families = await this.families.resolve(paseo);
     const family = families[info.provider];
     const state = await this.store.read();
-    // A thread whose session opened without ZeroSub (on the CLI login) belongs to the account it's
+    // A thread whose session opened without Paseo Subscriptions (on the CLI login) belongs to the account it's
     // pinned to, which holds its history, so it reopens there.
     // A same-conversation reload already pinned this thread to the other account. This guard would
     // pin it back to the session it is leaving, so that one reload skips it.
@@ -3980,10 +3980,10 @@ export class Service {
       }
       if (result.ok && this.unrouted.has(agentId)) {
         // Paseo stopped waiting for routing and reopened the session as it was (see `onSessionOpen`).
-        result = { ok: false, error: "ZeroSub couldn't pick its account in time, so it reopened on your CLI login", timedOut: false };
+        result = { ok: false, error: "Paseo Subscriptions couldn't pick its account in time, so it reopened on your CLI login", timedOut: false };
       }
       if (!result.ok) {
-        console.warn(`[ZeroSub] could not reopen ${agentId}: ${result.error}`);
+        console.warn(`[Paseo Subscriptions] could not reopen ${agentId}: ${result.error}`);
         // Paseo asks for the new session's environment before it closes the old one, so a failed reload
         // has still recorded a session that never opened. One that ran out of time may yet open, unless
         // it's tried again: the next reload records where the session opens. Only this reload's own
@@ -4188,7 +4188,7 @@ export class Service {
       for (const agentId of summary.reopened) this.switchGuard.note(agentId, Date.now());
       if (summary.reopened.length + summary.deferred.length + summary.failed.length > 0) {
         console.log(
-          `[ZeroSub] aligned agents with their accounts: ${summary.reopened.length} moved, ${summary.deferred.length} after their turn, ${summary.failed.length} failed`,
+          `[Paseo Subscriptions] aligned agents with their accounts: ${summary.reopened.length} moved, ${summary.deferred.length} after their turn, ${summary.failed.length} failed`,
         );
       }
       return summary;
@@ -4266,7 +4266,7 @@ export class Service {
    * (picked for it, or made the default) is routed there anyway, so it never comes to this.
    *
    * A Claude key is a stand-in only while `paidApiFallback` is on. A session paid fallback opened on
-   * one (`LiveSession.standIn`), or a binding ZeroSub made to one (`Binding.standIn`), still counts
+   * one (`LiveSession.standIn`), or a binding Paseo Subscriptions made to one (`Binding.standIn`), still counts
    * after the setting is turned off, so the agent is moved back all the same, once the account it goes
    * to can take it: not onto one that's out too. A stand-in that is the agent's own route is where it
    * belongs, so a move onto it (Bedrock to the key the user picked) goes ahead as on any other account.
@@ -4285,7 +4285,7 @@ export class Service {
 
   /**
    * Whether a session opening on `account` is there only by paid fallback: a paid stand-in, or an
-   * account ZeroSub bound the agent to as one (`Binding.standIn`), that isn't where the agent routes
+   * account Paseo Subscriptions bound the agent to as one (`Binding.standIn`), that isn't where the agent routes
    * (see `routeOf`).
    */
   private fellBackTo(state: StoredState, agentId: string, family: Family, account: StoredAccount): boolean {
@@ -4296,7 +4296,7 @@ export class Service {
 
   /**
    * Where an agent routes by its own choice: the account it's bound to, or else the default it
-   * follows. A binding ZeroSub made to a paid stand-in (`Binding.standIn`) isn't its choice.
+   * follows. A binding Paseo Subscriptions made to a paid stand-in (`Binding.standIn`) isn't its choice.
    */
   private routeOf(state: StoredState, agentId: string, family: Family): StoredAccount | undefined {
     const binding = state.bindings[agentId];
@@ -4783,7 +4783,7 @@ export class Service {
       if (enabled) draft.nextAgent[account.family] = { accountId: account.id, until: until! };
       else if (draft.nextAgent[account.family]?.accountId === account.id) draft.nextAgent[account.family] = null;
     });
-    console.log(`[ZeroSub] next new ${account.family} agent: ${enabled ? account.label : "back to the default"}`);
+    console.log(`[Paseo Subscriptions] next new ${account.family} agent: ${enabled ? account.label : "back to the default"}`);
     return { until };
   }
 
@@ -4819,7 +4819,7 @@ export class Service {
           });
           throw error;
         });
-        console.log(`[ZeroSub] ${account.label} is the default now; ${kept} open agent(s) stay on their account`);
+        console.log(`[Paseo Subscriptions] ${account.label} is the default now; ${kept} open agent(s) stay on their account`);
         // Agents that can't stay where they are move as they would with the switch on; nothing else does.
         agentIds = moving;
       }
@@ -4870,7 +4870,7 @@ export class Service {
       if (enabled && target.signedIn && peer) preferSubscriptionLogin(draft, target, peer, this.adapters[target.family].portable);
       if (!enabled) dropNextPick(draft, target);
     });
-    console.log(`[ZeroSub] ${account.label} is ${enabled ? "enabled" : "disabled"}`);
+    console.log(`[Paseo Subscriptions] ${account.label} is ${enabled ? "enabled" : "disabled"}`);
     let stayed = 0;
     if (!enabled && !this.adapters[account.family].portable) {
       // Threads with history can't move, so they stay whatever reconciling does.
@@ -4897,7 +4897,7 @@ export class Service {
 
   /**
    * Pins every existing agent of a non-portable provider to the account it runs on now, before the
-   * default changes. Agents that haven't opened a session since ZeroSub was installed have no pin yet.
+   * default changes. Agents that haven't opened a session since Paseo Subscriptions was installed have no pin yet.
    */
   private async pinThreads(paseo: PaseoApi, family: Family): Promise<void> {
     const families = await this.families.resolve(paseo);
@@ -4910,7 +4910,7 @@ export class Service {
     await this.store.update((draft) => {
       for (const agent of unpinned) {
         if (draft.bindings[agent.id]) continue;
-        // A thread lives where its session ran: the CLI login when ZeroSub never routed it.
+        // A thread lives where its session ran: the CLI login when Paseo Subscriptions never routed it.
         draft.bindings[agent.id] = { accountId: this.runningOn(draft, agent.id, family) ?? current.id, source: "thread", at };
       }
     });
@@ -5358,8 +5358,8 @@ export class Service {
     const affected = Object.entries(state.sessions)
       .filter(([, session]) => session.accountId === accountId)
       .map(([agentId]) => agentId);
-    // A home kept outside ZeroSub's own `homes/` (where added Claude and Pi accounts are kept) is the
-    // user's: removing its account only takes it out of ZeroSub, and its folder, sign-in or key and
+    // A home kept outside Paseo Subscriptions's own `homes/` (where added Claude and Pi accounts are kept) is the
+    // user's: removing its account only takes it out of Paseo Subscriptions, and its folder, sign-in or key and
     // script stay. Asked to, it's signed out too, once nothing runs on it. A Pi or Claude API account's
     // sign-in is the key in its folder, which stays, so there's nothing to sign out.
     const kept = account.home !== null && !(await isOwnHome(account.home));
@@ -5393,7 +5393,7 @@ export class Service {
     if (isLastResort(account)) await this.apiUsage.forget(accountId).catch((error: unknown) => log(`could not forget ${account.label}'s token counts`, error));
     if (account.home && kept) {
       const what = signsOut ? "it's signed out once nothing runs on it, and its files and script stay" : "its files and script stay";
-      console.log(`[ZeroSub] removed ${account.label} from ZeroSub only: ${account.home} isn't a folder ZeroSub made in ${homesDir()}; ${what}`);
+      console.log(`[Paseo Subscriptions] removed ${account.label} from Paseo Subscriptions only: ${account.home} isn't a folder Paseo Subscriptions made in ${homesDir()}; ${what}`);
     }
     // Its script is released rather than deleted when its home stays (see writeLaunchers).
     await this.refreshLaunchers(account.home && !kept ? [account.home] : []).catch((error: unknown) => log("could not write the shell launchers", error));
@@ -5453,7 +5453,7 @@ export class Service {
     } finally {
       this.creatingHomes.delete(home);
     }
-    console.log(`[ZeroSub] added Azure OpenAI account ${input.label.trim()} (${new URL(endpoint).host})${check.ok ? "" : "; its key couldn't be checked"}`);
+    console.log(`[Paseo Subscriptions] added Azure OpenAI account ${input.label.trim()} (${new URL(endpoint).host})${check.ok ? "" : "; its key couldn't be checked"}`);
     return { accountId: id, warning: check.ok ? null : `Saved, but the key couldn't be checked: ${check.message}` };
   }
 
@@ -5522,7 +5522,7 @@ export class Service {
       return;
     }
     await this.apiUsage.noteUncounted(accountId);
-    console.log(`[ZeroSub] couldn't find the Codex session file of ${agentId}, so its last turn's tokens aren't counted`);
+    console.log(`[Paseo Subscriptions] couldn't find the Codex session file of ${agentId}, so its last turn's tokens aren't counted`);
   }
 
   // ------------------------------------------------------------------ AWS Bedrock accounts
@@ -5582,7 +5582,7 @@ export class Service {
     } finally {
       this.creatingHomes.delete(home);
     }
-    console.log(`[ZeroSub] added AWS Bedrock account ${input.label.trim()} (${account.region}, ${account.source} credentials)${check.ok ? "" : "; its credentials couldn't be checked"}`);
+    console.log(`[Paseo Subscriptions] added AWS Bedrock account ${input.label.trim()} (${account.region}, ${account.source} credentials)${check.ok ? "" : "; its credentials couldn't be checked"}`);
     return { accountId: id, warning: check.ok ? null : `Saved, but ${lowerFirst(check.message)}` };
   }
 
@@ -5663,7 +5663,7 @@ export class Service {
       return;
     }
     await this.apiUsage.noteUncounted(accountId);
-    console.log(`[ZeroSub] couldn't find the Claude Code session file of ${agentId}, so its last turn's tokens aren't counted`);
+    console.log(`[Paseo Subscriptions] couldn't find the Claude Code session file of ${agentId}, so its last turn's tokens aren't counted`);
   }
 
   // ------------------------------------------------------------------ Pi accounts
@@ -5830,7 +5830,7 @@ export class Service {
   /**
    * A new proxy on the CLI login is also every added account's without one of its own, so it's
    * refused while one of those sends its key over plain http:// through it: to this machine too,
-   * unless the no-proxy list keeps it direct. ZeroSub gives Paseo's agents this machine's addresses
+   * unless the no-proxy list keeps it direct. Paseo Subscriptions gives Paseo's agents this machine's addresses
    * as direct, but the proxy also reaches the account as `httpProxy` in its settings, which Pi
    * applies without that list wherever the variables are missing (see `crossesInheritedProxy`).
    */
@@ -5908,7 +5908,7 @@ export class Service {
   private async checkEgress(account: StoredAccount): Promise<void> {
     const adapter = this.adapters[account.family];
     if (!adapter.egress || !account.signedIn) return;
-    // ZeroSub checks Pi's CLI login too: its proxy reaches its agents (see `PiAdapter.env`).
+    // Paseo Subscriptions checks Pi's CLI login too: its proxy reaches its agents (see `PiAdapter.env`).
     if (account.kind === "main" ? account.family !== "claude" && account.family !== "pi" : !account.home) return;
     this.egressCheckedAt.set(account.id, Date.now());
     const checkedAt = new Date().toISOString();
@@ -6036,9 +6036,9 @@ export class Service {
 
   /**
    * Adds a folder Claude Code is signed in with already (with a subscription) as an account: one the
-   * user set up, or one ZeroSub kept when its account was removed. The folder stays where it is,
-   * unless it's in ZeroSub's `homes/` or a folder picked before, which it moves out of like any
-   * account's (see `placeHomes`); removing the account later only takes it out of ZeroSub, as for
+   * user set up, or one Paseo Subscriptions kept when its account was removed. The folder stays where it is,
+   * unless it's in Paseo Subscriptions's `homes/` or a folder picked before, which it moves out of like any
+   * account's (see `placeHomes`); removing the account later only takes it out of Paseo Subscriptions, as for
    * any folder outside `homes/`. Refused, saying why, for a folder `chooseImportedHome` turns down,
    * one not signed in with a Claude subscription, or one signed in as an account here already.
    * Returns the new account's ID.
@@ -6051,7 +6051,7 @@ export class Service {
     // subscription, and its sessions would run on Bedrock under a subscription account's name.
     if (isBedrockHome(home)) throw new Error(`${shown} is an AWS Bedrock account's folder, not one signed in with a Claude subscription. Add it again with "AWS Bedrock" instead.`);
     const identity = await this.adapters.claude.identity(home).catch((error: unknown) => {
-      throw new Error(`ZeroSub couldn't tell whether ${shown} is signed in: ${describe(error)}`);
+      throw new Error(`Paseo Subscriptions couldn't tell whether ${shown} is signed in: ${describe(error)}`);
     });
     if (!identity.signedIn) {
       throw new Error(
@@ -6069,7 +6069,7 @@ export class Service {
       }
       const duplicate = managedLoginDuplicate(draft, "claude", identity);
       if (duplicate) throw new Error(`${identity.email ?? shown} is already added as "${duplicate.label}".`);
-      // A folder of ZeroSub's own gets its ID back: a managed account's ID matches its folder's name there.
+      // A folder of Paseo Subscriptions's own gets its ID back: a managed account's ID matches its folder's name there.
       const name = basename(home);
       const id = inHomesDir(home) && /^claude-[0-9a-f]{12}$/.test(name) && !findAccount(draft, name) ? name : `claude-${randomBytes(6).toString("hex")}`;
       account = newAccount({ id, family: "claude", kind: "managed", home });
@@ -6081,7 +6081,7 @@ export class Service {
     });
     const added = account!;
     this.identityCheckedAt.set(added.id, Date.now());
-    console.log(`[ZeroSub] added ${home}, signed in already, as ${added.label}`);
+    console.log(`[Paseo Subscriptions] added ${home}, signed in already, as ${added.label}`);
     await this.placeHomes().catch((error: unknown) => log("moving accounts' homes failed", error));
     await this.refreshLaunchers().catch((error: unknown) => log("could not write the shell launchers", error));
     void this.refreshUsage(added.id, true).catch(() => undefined);
@@ -6089,7 +6089,7 @@ export class Service {
   }
 
   /**
-   * Adds back a Pi account from its folder, which ZeroSub set up and kept when the account was
+   * Adds back a Pi account from its folder, which Paseo Subscriptions set up and kept when the account was
    * removed (outside `homes/`, removing one only unregisters it): its key, base URL and proxy are
    * still in its `zerosub.json`. The folder stays where it is, unless it's in `homes/` or a folder
    * picked before, which it moves out of like any account's. Its name is the folder's.
@@ -6128,7 +6128,7 @@ export class Service {
     });
     const added = account!;
     await this.adapters.pi.prepareHome(home, this.stillHas(added)).catch((error: unknown) => log(`could not refresh the home of ${added.label}`, error));
-    console.log(`[ZeroSub] added the Pi account in ${home} back as ${added.label}`);
+    console.log(`[Paseo Subscriptions] added the Pi account in ${home} back as ${added.label}`);
     await this.placeHomes().catch((error: unknown) => log("moving accounts' homes failed", error));
     await this.refreshLaunchers().catch((error: unknown) => log("could not write the shell launchers", error));
     void this.checkEgress(added);
@@ -6138,7 +6138,7 @@ export class Service {
   /**
    * Changes the folder `family`'s added accounts' homes are kept in (empty: the default,
    * `~/.claude-config` or `~/.pi-config`). New accounts go there, and the accounts in the folder it
-   * replaces, or still in ZeroSub's `homes/`, move there one at a time as nothing runs on them (see
+   * replaces, or still in Paseo Subscriptions's `homes/`, move there one at a time as nothing runs on them (see
    * `placeHomes`). Returns the folder as shown, and how many accounts are due to move.
    */
   async setHomesDir(input: string, family: PlacedFamily): Promise<{ dir: string; moving: number }> {
@@ -6154,7 +6154,7 @@ export class Service {
     });
     this.moveNotes.clear();
     const dir = homesDirFor(family, updated[key]);
-    console.log(`[ZeroSub] added ${FAMILY_LABEL[family]} accounts' homes are kept in ${dir} now`);
+    console.log(`[Paseo Subscriptions] added ${FAMILY_LABEL[family]} accounts' homes are kept in ${dir} now`);
     void this.placeHomes().catch((error: unknown) => log("moving accounts' homes failed", error));
     const moving = (await this.dueMoves(updated)).filter((account) => account.family === family && this.staying.get(account.id)?.home !== account.home);
     return { dir: shownPath(dir), moving: moving.length };
@@ -6170,7 +6170,7 @@ export class Service {
 
   /**
    * Moves added Claude and Pi accounts' homes to the folder they're kept in (see `homesDirFor`): a
-   * new account's from ZeroSub's own `homes/`, where it was set up, and every account's from a
+   * new account's from Paseo Subscriptions's own `homes/`, where it was set up, and every account's from a
    * folder picked before. Moves cut short (the plugin stopped halfway) are finished first. Each home
    * moves only while nothing runs on it (see `moveAccountHome`); one in use waits for a later pass,
    * and the app says why. Only families whose adapter can tell what runs on a home take part. One
@@ -6239,7 +6239,7 @@ export class Service {
       } catch (error) {
         for (const account of movable.filter((entry) => entry.family === family)) {
           unknown.add(account.id);
-          this.moveNotes.set(account.id, { waiting: null, error: `ZeroSub couldn't tell whether anything runs on it: ${describe(error)}` });
+          this.moveNotes.set(account.id, { waiting: null, error: `Paseo Subscriptions couldn't tell whether anything runs on it: ${describe(error)}` });
         }
       }
     }
@@ -6272,7 +6272,7 @@ export class Service {
 
   /**
    * Added Claude and Pi accounts whose homes are due to move: a folder of their own (a link stays
-   * where it points) in ZeroSub's `homes/` or a folder picked before, and no move of theirs under way.
+   * where it points) in Paseo Subscriptions's `homes/` or a folder picked before, and no move of theirs under way.
    * Only families whose adapter can tell what runs on a home (the real ones; not test doubles).
    */
   private async dueMoves(state: StoredState): Promise<Array<StoredAccount & { home: string }>> {
@@ -6302,7 +6302,7 @@ export class Service {
     if ([...this.logins.values()].some((login) => login.home === home && (!login.finishedAt || login.saving))) return "it's being signed in";
     if (this.creatingHomes.has(home)) return "it's being set up";
     if (inUse.has(home)) return `${PROVIDER_NAME[account.family]} runs on it (an agent or a terminal); it moves once that stops`;
-    if ((this.homeCalls.get(home) ?? 0) > 0) return "ZeroSub is working on it";
+    if ((this.homeCalls.get(home) ?? 0) > 0) return "Paseo Subscriptions is working on it";
     if (Date.now() - (this.routedAt.get(account.id) ?? 0) < ROUTED_SETTLE_MS) return "an agent has just started on it";
     return null;
   }
@@ -6320,14 +6320,14 @@ export class Service {
       this.staying.delete(account.id);
       return null;
     }
-    if (known?.home !== account.home || known.why !== why) console.log(`[ZeroSub] the home of ${account.label} stays in ${account.home}: ${why}`);
+    if (known?.home !== account.home || known.why !== why) console.log(`[Paseo Subscriptions] the home of ${account.label} stays in ${account.home}: ${why}`);
     this.staying.set(account.id, { home: account.home, why, at: Date.now() });
     return why;
   }
 
   /**
    * Moves an account's home to `to`, once nothing runs on it. Nothing waits for the move: a session
-   * routed to the home, or a call of ZeroSub's on it, while the folder is being moved makes the move
+   * routed to the home, or a call of Paseo Subscriptions's on it, while the folder is being moved makes the move
    * give way (the folder goes back, and it's tried at a later pass), and once the move is saved
    * they're given the new folder (see `homeNow`). The move is written down first (`moves`), so one
    * cut short is finished or undone at the next pass (see `finishMove`). What the CLI keeps for the
@@ -6360,7 +6360,7 @@ export class Service {
             : [...this.logins.values()].some((login) => login.home === from && !login.finishedAt)
               ? "it's being signed in"
               : (this.homeCalls.get(from) ?? 0) > 0
-              ? "ZeroSub is working on it"
+              ? "Paseo Subscriptions is working on it"
               : (this.routedAt.get(account.id) ?? 0) >= startedAt
                 ? "an agent has just started on it"
                 : null;
@@ -6427,13 +6427,13 @@ export class Service {
       const holds = async (path: string) => (adapter?.holdsAccount ? adapter.holdsAccount(path) : false);
       const [holdsFrom, holdsTo] = atFrom && atTo ? [await holds(move.from), await holds(move.to)] : [false, false];
       if (atFrom && atTo && holdsTo && !holdsFrom) {
-        console.log(`[ZeroSub] ${move.from} was made again while ${account.label} moved to ${move.to}, which holds its sign-in or key; finishing the move and leaving ${move.from} alone (delete it yourself)`);
+        console.log(`[Paseo Subscriptions] ${move.from} was made again while ${account.label} moved to ${move.to}, which holds its sign-in or key; finishing the move and leaving ${move.from} alone (delete it yourself)`);
       } else if (atFrom || !atTo) {
         throw new Error(
           !atFrom
-            ? `ZeroSub stopped while moving ${shownPath(move.from)} to ${shownPath(move.to)}, and neither is there now.`
+            ? `Paseo Subscriptions stopped while moving ${shownPath(move.from)} to ${shownPath(move.to)}, and neither is there now.`
             : holdsFrom
-              ? `ZeroSub stopped while copying ${shownPath(move.from)} to ${shownPath(move.to)} on another disk, and both are there now. The account still uses ${shownPath(move.from)}: delete ${shownPath(move.to)}, and the move starts again at ZeroSub's next check.`
+              ? `Paseo Subscriptions stopped while copying ${shownPath(move.from)} to ${shownPath(move.to)} on another disk, and both are there now. The account still uses ${shownPath(move.from)}: delete ${shownPath(move.to)}, and the move starts again at Paseo Subscriptions's next check.`
               : `Both ${shownPath(move.from)} and ${shownPath(move.to)} are there, and neither holds ${account.label}'s sign-in or key. Sign it in again, or give it its key again, from its card.`,
         );
       }
@@ -6445,16 +6445,16 @@ export class Service {
       account = findAccount(await this.store.read(), accountId);
     }
     if (account?.home === move.to && adapter?.dropOldCredentials && !(await adapter.dropOldCredentials(move.from, move.to))) {
-      console.log(`[ZeroSub] kept the sign-in saved for ${move.from}: ${move.to} has none of its own`);
+      console.log(`[Paseo Subscriptions] kept the sign-in saved for ${move.from}: ${move.to} has none of its own`);
     }
     // While the move is still on record, so the account's script is rewritten, not released.
     if (account?.home === move.to) await this.refreshLaunchers();
     await forget();
     this.moveNotes.delete(accountId);
     if (account?.home === move.to && atFrom) {
-      console.log(`[ZeroSub] ${move.from} is still there after ${account.label} moved to ${move.to}; it's an old copy, left alone (delete it yourself)`);
+      console.log(`[Paseo Subscriptions] ${move.from} is still there after ${account.label} moved to ${move.to}; it's an old copy, left alone (delete it yourself)`);
     }
-    if (account?.home === move.to) console.log(`[ZeroSub] moved the home of ${account.label} from ${move.from} to ${move.to}`);
+    if (account?.home === move.to) console.log(`[Paseo Subscriptions] moved the home of ${account.label} from ${move.from} to ${move.to}`);
   }
 
   /** Stops moving accounts out of folders picked before once none of theirs is left there. */
@@ -6649,7 +6649,7 @@ export class Service {
     } catch (error) {
       // A new account's home is then cleaned up as an unfinished sign-in, like any that failed.
       log("could not save the account just signed in", error);
-      session.view = { ...session.view, step: "failed", message: `Signed in, but ZeroSub couldn't save the account: ${describe(error)}` };
+      session.view = { ...session.view, step: "failed", message: `Signed in, but Paseo Subscriptions couldn't save the account: ${describe(error)}` };
       this.scheduleCleanup();
       return;
     } finally {
@@ -7069,7 +7069,7 @@ function deadline<T>(task: Promise<T>, ms: number, message: string): Promise<T> 
 }
 
 function log(message: string, error: unknown): void {
-  console.error(`[ZeroSub] ${message}`, describe(error));
+  console.error(`[Paseo Subscriptions] ${message}`, describe(error));
 }
 
 export function describe(error: unknown): string {

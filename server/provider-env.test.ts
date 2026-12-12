@@ -58,7 +58,7 @@ describe("a provider's env from Paseo's config", () => {
     expect(providerEnv("claude")).toEqual({ HTTPS_PROXY: "http://provider:1", NODE_EXTRA_CA_CERTS: "/ca.pem" });
   });
 
-  it("goes under what ZeroSub sets for the CLI processes it starts, as Paseo layers it for a session", () => {
+  it("goes under what Paseo Subscriptions sets for the CLI processes it starts, as Paseo layers it for a session", () => {
     process.env.HTTPS_PROXY = "http://daemon:1";
     process.env.CLAUDE_CONFIG_DIR = "/daemon";
     rememberProviderEnvs({ claude: "claude" }, { claude: { env: { HTTPS_PROXY: "http://provider:2", EXTRA: "1" } } });
@@ -68,7 +68,7 @@ describe("a provider's env from Paseo's config", () => {
     expect(spawnEnv({}, "codex").HTTPS_PROXY).toBe("http://daemon:1");
   });
 
-  it("decides the proxy for ZeroSub's own calls under the account's settings, and its no-proxy list too", async () => {
+  it("decides the proxy for Paseo Subscriptions's own calls under the account's settings, and its no-proxy list too", async () => {
     const home = join(root, "homes", "claude-a");
     await mkdir(home, { recursive: true });
     await writeFile(join(home, "settings.json"), "{}");

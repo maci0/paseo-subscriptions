@@ -10,7 +10,7 @@ import { Service } from "./service";
 import { MAIN_ACCOUNT_ID, StateStore, type StoredState } from "./state";
 import { preferences } from "../shared/preferences";
 
-// Where ZeroSub records an agent's session must be where it really runs: the account button, the
+// Where Paseo Subscriptions records an agent's session must be where it really runs: the account button, the
 // 30-second check and failover all go by that record.
 
 const MAIN = MAIN_ACCOUNT_ID.claude;
@@ -179,7 +179,7 @@ const live = (id: string, provider: "claude" | "codex" = "claude"): Agent => ({
   lastUserMessageAt: EARLIER,
 });
 
-describe("a session that opens without ZeroSub's answer", () => {
+describe("a session that opens without Paseo Subscriptions's answer", () => {
   it("runs on the CLI login when routing takes too long, and shows the move still to come", async () => {
     const held = gate();
     const { service, store, paseo, open, reopened } = await setUp(
@@ -361,7 +361,7 @@ describe("a session that opens without ZeroSub's answer", () => {
 });
 
 describe("closed agents", () => {
-  it("forget where they ran, so one reopened while ZeroSub is off counts as on the CLI login", async () => {
+  it("forget where they ran, so one reopened while Paseo Subscriptions is off counts as on the CLI login", async () => {
     const { service, store, paseo } = await setUp(
       {
         accounts: claudeAccounts(),
@@ -387,7 +387,7 @@ describe("closed agents", () => {
     expect((await store.read()).sessions[AGENT]?.accountId).toBe(HELLO);
   });
 
-  it("left from before ZeroSub started are forgotten once Paseo lists them as closed", async () => {
+  it("left from before Paseo Subscriptions started are forgotten once Paseo lists them as closed", async () => {
     const { service, store } = await setUp(
       {
         accounts: claudeAccounts(),
@@ -465,7 +465,7 @@ describe("agents Paseo doesn't list", () => {
 });
 
 describe("ChatGPT threads with history", () => {
-  it("go back to their own account when their session opened without ZeroSub", async () => {
+  it("go back to their own account when their session opened without Paseo Subscriptions", async () => {
     const { service, store, paseo, reopened } = await setUp(
       {
         accounts: codexAccounts(),
@@ -482,7 +482,7 @@ describe("ChatGPT threads with history", () => {
     expect(state.sessions[AGENT]?.accountId).toBe(CODEX_WORK);
   });
 
-  it("stay where ZeroSub opened them when they gained history while waiting to move", async () => {
+  it("stay where Paseo Subscriptions opened them when they gained history while waiting to move", async () => {
     const { service, store, paseo, reopened } = await setUp(
       {
         accounts: codexAccounts(),

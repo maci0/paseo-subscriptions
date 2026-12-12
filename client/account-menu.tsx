@@ -22,7 +22,7 @@ export type MenuEntry =
     };
 
 /**
- * An agent's account menu, drawn by ZeroSub rather than Paseo: Paseo's menus are one line an entry,
+ * An agent's account menu, drawn by Paseo Subscriptions rather than Paseo: Paseo's menus are one line an entry,
  * too narrow for an account and its usage, so here each entry wraps. It reads the store as it
  * renders, so it keeps up while open, and Paseo never has to replace it (which would close it). An
  * action closes the menu, and what it throws shows as a toast; a confirmation opens in its place.

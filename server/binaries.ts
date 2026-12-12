@@ -126,7 +126,7 @@ export function browserCaptureScript(): Promise<string | null> {
       await chmod(path, 0o700);
       return path;
     } catch (error) {
-      console.warn("[ZeroSub] could not create the browser shim", error instanceof Error ? error.message : error);
+      console.warn("[Paseo Subscriptions] could not create the browser shim", error instanceof Error ? error.message : error);
       return null;
     }
   })();

@@ -390,8 +390,8 @@ export function BedrockAccountForm({
       {editing ? null : <SessionsSwitch value={shareSessions} onValueChange={setShareSessions} />}
       <Text style={text.small}>
         {paidFallback
-          ? "Billed per token by AWS. With paid API accounts turned on, ZeroSub moves Claude agents onto it by itself only when every Claude subscription account is out, and back once one has room; you can always pick it for an agent or make it the default."
-          : "Billed per token by AWS, so ZeroSub never moves agents onto it by itself: it's used only as the default or when you pick it for an agent."}{" "}
+          ? "Billed per token by AWS. With paid API accounts turned on, Paseo Subscriptions moves Claude agents onto it by itself only when every Claude subscription account is out, and back once one has room; you can always pick it for an agent or make it the default."
+          : "Billed per token by AWS, so Paseo Subscriptions never moves agents onto it by itself: it's used only as the default or when you pick it for an agent."}{" "}
         The credentials are checked with the host's aws command when it has one.
       </Text>
       {error ? <Text style={text.danger}>{error}</Text> : null}

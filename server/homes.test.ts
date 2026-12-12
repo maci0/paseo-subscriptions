@@ -166,7 +166,7 @@ describe("prepareClaudeHome", () => {
     expect(await readFile(join(main, "settings.json"), "utf8")).toBe('{"model":"opus"}');
   });
 
-  it("leaves a link to other settings alone in a home that isn't ZeroSub's own", async () => {
+  it("leaves a link to other settings alone in a home that isn't Paseo Subscriptions's own", async () => {
     const main = join(root, "main");
     const dotfiles = join(root, "dotfiles");
     const home = join(root, "elsewhere", "claude-work");
@@ -188,7 +188,7 @@ describe("prepareClaudeHome", () => {
     expect(await readFile(join(dotfiles, "work.json"), "utf8")).toBe('{"model":"haiku"}');
   });
 
-  it("replaces any link in a home of ZeroSub's own", async () => {
+  it("replaces any link in a home of Paseo Subscriptions's own", async () => {
     const main = join(root, "main");
     const dotfiles = join(root, "dotfiles");
     const home = join(root, "zerosub", "homes", "claude-own");
@@ -296,7 +296,7 @@ describe("prepareClaudeHome", () => {
     expect(synced.mcpServers).toEqual({ linear: { url: "https://mcp.linear.app" } });
   });
 
-  it("leaves the user's own links alone in a home that isn't ZeroSub's own", async () => {
+  it("leaves the user's own links alone in a home that isn't Paseo Subscriptions's own", async () => {
     const main = join(root, "main");
     const dotfiles = join(root, "dotfiles");
     const elsewhere = join(root, "elsewhere", "claude-work");
@@ -372,7 +372,7 @@ describe("prepareClaudeHome", () => {
       expect((await lstat(join(home, "sessions"))).isDirectory()).toBe(true);
     });
 
-    it("are shared the same in a home that isn't ZeroSub's own", async () => {
+    it("are shared the same in a home that isn't Paseo Subscriptions's own", async () => {
       const { main, home } = paths("claude-f", "elsewhere");
       process.env.PASEO_HOME = join(root, "paseo");
       await mkdir(join(home, "sessions"), { recursive: true });
@@ -929,7 +929,7 @@ describe("a home's settings.account.json marker", () => {
     expect(JSON.parse(await readFile(join(home, "settings.json"), "utf8"))).toEqual({ permissions: { allow: ["Bash(ls)", "Bash(pwd)"] } });
   });
 
-  it("is added to a home of ZeroSub's own left without one, keeping what Claude Code wrote there as its overrides", async () => {
+  it("is added to a home of Paseo Subscriptions's own left without one, keeping what Claude Code wrote there as its overrides", async () => {
     process.env.PASEO_HOME = root;
     const main = join(root, "main");
     const home = join(root, "zerosub", "homes", "claude-stuck");

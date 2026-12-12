@@ -184,8 +184,8 @@ export function AddAccountModal({
           {added?.label ?? "The account"} is ready. Make it the default, or pick it for an agent from the account button in
           the message box;{" "}
           {added && paidStandIn(added) && state?.paidApiFallback
-            ? `ZeroSub moves agents onto it by itself only when every ${azure ? "ChatGPT" : "Claude"} subscription account is out.`
-            : "ZeroSub never moves agents onto it by itself."}
+            ? `Paseo Subscriptions moves agents onto it by itself only when every ${azure ? "ChatGPT" : "Claude"} subscription account is out.`
+            : "Paseo Subscriptions never moves agents onto it by itself."}
         </Text>
         {apiWarning ? <Text style={text.warning}>{apiWarning}</Text> : null}
         <Row>
@@ -704,7 +704,7 @@ function ImportStep({ theme, store, onDone, onCancel }: { theme: Theme; store: Z
     <View style={{ gap: 12 }}>
       <Text style={text.strong}>Folder on this host</Text>
       <Text style={text.muted}>
-        The folder Claude Code was started with as CLAUDE_CONFIG_DIR, written the same way: its sign-in is saved under that exact path. ZeroSub
+        The folder Claude Code was started with as CLAUDE_CONFIG_DIR, written the same way: its sign-in is saved under that exact path. Paseo Subscriptions
         checks who it's signed in as, and adds it unless that account is here already.
       </Text>
       <TextInput
@@ -721,8 +721,8 @@ function ImportStep({ theme, store, onDone, onCancel }: { theme: Theme; store: Z
         accessibilityLabel="Folder to add"
       />
       <Text style={text.small}>
-        A full path; ~ is your home folder. Its files are kept as they are; ZeroSub only adds what it shares with your other accounts. Removing the
-        account here later only takes it out of ZeroSub again.
+        A full path; ~ is your home folder. Its files are kept as they are; Paseo Subscriptions only adds what it shares with your other accounts. Removing the
+        account here later only takes it out of Paseo Subscriptions again.
       </Text>
       {error ? <Text style={text.danger}>{error}</Text> : null}
       <Row>

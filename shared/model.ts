@@ -446,8 +446,8 @@ export const AccountViewSchema = z.object({
   /** Where the account's requests come from, as Anthropic sees them; null when unknown or not Anthropic. */
   egress: EgressSchema.nullable().default(null),
   /**
-   * The home is outside ZeroSub's own `homes/` folder (where added Pi accounts are kept): removing the
-   * account only takes it out of ZeroSub, and its folder, key and script stay.
+   * The home is outside Paseo Subscriptions's own `homes/` folder (where added Pi accounts are kept): removing the
+   * account only takes it out of Paseo Subscriptions, and its folder, key and script stay.
    */
   externalHome: z.boolean().default(false),
   /** Set for an Azure OpenAI account (a ChatGPT/Codex account on an API key); null for any other. */
@@ -559,11 +559,11 @@ export type LoginView = z.infer<typeof LoginViewSchema>;
  */
 export const ACCOUNT_METADATA_KEY = "zerosub.account";
 
-/** Agent metadata marking a Fast speed ZeroSub set, so only that speed is undone again. */
+/** Agent metadata marking a Fast speed Paseo Subscriptions set, so only that speed is undone again. */
 export const CODEX_FAST_METADATA_KEY = "zerosub.codex-fast";
 
 /**
- * Metadata on a hand-off's create naming the account it's bound to, for ZeroSub's own `agent.create`
+ * Metadata on a hand-off's create naming the account it's bound to, for Paseo Subscriptions's own `agent.create`
  * hook (which has no agent ID to look the binding up by). The hook removes it again.
  */
 export const HANDOFF_ACCOUNT_METADATA_KEY = "zerosub.handoff-account";
@@ -576,7 +576,7 @@ export const HANDOFF_ACCOUNT_METADATA_KEY = "zerosub.handoff-account";
 export const AGENT_METADATA_KEY = "zerosub.agent";
 
 export const StateViewSchema = z.object({
-  /** ZeroSub 1.30.0 and earlier omit the version but use the same v1 shape. */
+  /** Paseo Subscriptions 1.30.0 and earlier omit the version but use the same v1 shape. */
   version: z.literal(1).default(1),
   accounts: z.array(AccountViewSchema),
   agents: z.array(AgentRouteSchema),

@@ -62,7 +62,7 @@ export function PiSectionNotes({ theme, state, accounts, store }: { theme: Theme
     <>
       <Text style={text.small}>
         Each added Pi account is an Anthropic API key, with its own base URL and proxy if you like. Its agents use that key for Claude models and
-        share Pi's settings, sessions and other API keys; subscription sign-ins (/login) stay on the CLI login, whose files ZeroSub changes only when you edit its key or proxy on its card.
+        share Pi's settings, sessions and other API keys; subscription sign-ins (/login) stay on the CLI login, whose files Paseo Subscriptions changes only when you edit its key or proxy on its card.
       </Text>
       <PiProxyNote theme={theme} />
       {state.piLaunchers ? (
@@ -80,7 +80,7 @@ export function PiSectionNotes({ theme, state, accounts, store }: { theme: Theme
 }
 
 /**
- * What a proxy set on a Pi card does and doesn't reach: it goes to the agents ZeroSub routes as
+ * What a proxy set on a Pi card does and doesn't reach: it goes to the agents Paseo Subscriptions routes as
  * environment variables, and to Pi elsewhere as its `httpProxy` setting and through the scripts.
  */
 function PiProxyNote({ theme }: { theme: Theme }) {
@@ -89,7 +89,7 @@ function PiProxyNote({ theme }: { theme: Theme }) {
     "Pi agents Paseo starts or reopens on the account get it as https_proxy, HTTPS_PROXY, http_proxy and HTTP_PROXY, ahead of httpProxy in Pi's settings. Every request they make goes through it, Anthropic's and other providers' alike; only localhost, 127.0.0.1 and ::1 stay direct.",
     "Agents already running keep the network they started with until they reopen.",
     "It's also written as httpProxy in Pi's settings: an added account's in the settings.json of its folder, and Pi's own login's in ~/.pi/agent/settings.json once you set one on its card (added accounts without a proxy of their own share it). So pi started anywhere else goes through it too, but only when its environment names no proxy of its own, and a NO_PROXY there can still send Anthropic's requests around it. An account's pi-<account>.sh script sets the same variables as its agents get, so it doesn't depend on that.",
-    "An agent whose routing doesn't answer in time (ZeroSub stopped, say) opens without it, on the CLI login.",
+    "An agent whose routing doesn't answer in time (Paseo Subscriptions stopped, say) opens without it, on the CLI login.",
     "The IP on a card is the address Anthropic sees through that account's proxy. If this machine already sends everything through a system-wide or TUN proxy, going direct can show the same address, so give each key a proxy with its own exit to tell them apart.",
   ];
   return (
@@ -153,7 +153,7 @@ export function ShellHint({
   );
 }
 
-/** What the folder setting says for each family whose added accounts' folders ZeroSub keeps outside its own. */
+/** What the folder setting says for each family whose added accounts' folders Paseo Subscriptions keeps outside its own. */
 const HOMES_COPY = {
   claude: {
     name: "Claude",
@@ -233,10 +233,10 @@ function HomesModal({ theme, family, homes, store, onClose }: { theme: Theme; fa
     <Modal title={`Where ${copy.name} accounts are kept`} open onOpenChange={(open) => (open ? undefined : onClose())}>
       <Modal.Content>
         <Text style={text.muted}>
-          {`Now: ${homes.dir}${homes.isDefault ? ", beside the terminal scripts" : ""}. Each added account has a folder of its own there (its ${copy.variable}), named after it like its script, with its ${copy.holds}; new ones are ${copy.setUp} inside ZeroSub's own folder, then moved there.`}
+          {`Now: ${homes.dir}${homes.isDefault ? ", beside the terminal scripts" : ""}. Each added account has a folder of its own there (its ${copy.variable}), named after it like its script, with its ${copy.holds}; new ones are ${copy.setUp} inside Paseo Subscriptions's own folder, then moved there.`}
         </Text>
         <Text style={text.muted}>
-          {`Saving another folder moves every account kept here, and any still in ZeroSub's own folder, to it. Each moves once nothing runs on it: ${copy.runner} using it holds it back until it stops. Removing an account later only takes it out of ZeroSub; ${copy.leftBehind}.`}
+          {`Saving another folder moves every account kept here, and any still in Paseo Subscriptions's own folder, to it. Each moves once nothing runs on it: ${copy.runner} using it holds it back until it stops. Removing an account later only takes it out of Paseo Subscriptions; ${copy.leftBehind}.`}
         </Text>
         <TextInput
           value={dir}
@@ -352,8 +352,8 @@ function KeyForm({
       )}
       <Text style={text.small}>
         {main
-          ? "This changes Pi's own ~/.pi/agent/auth.json and models.json, which pi in a terminal uses too (a copy of each as it was is kept in ZeroSub's backups). An Anthropic sign-in made with /login there is replaced by the key. Pi agents started afterwards use it; running ones keep theirs until they reopen."
-          : "Billed per use, so ZeroSub never moves agents onto it by itself: it's used only as the default or when you pick it for an agent. The key stays on this host."}
+          ? "This changes Pi's own ~/.pi/agent/auth.json and models.json, which pi in a terminal uses too (a copy of each as it was is kept in Paseo Subscriptions's backups). An Anthropic sign-in made with /login there is replaced by the key. Pi agents started afterwards use it; running ones keep theirs until they reopen."
+          : "Billed per use, so Paseo Subscriptions never moves agents onto it by itself: it's used only as the default or when you pick it for an agent. The key stays on this host."}
       </Text>
       {error ? <Text style={text.danger}>{error}</Text> : null}
       <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 8, justifyContent: "flex-end" }}>
@@ -373,7 +373,7 @@ function KeyForm({
   );
 }
 
-/** Adds back a Pi account from the folder ZeroSub kept when it was removed (its key, base URL and proxy are in it). */
+/** Adds back a Pi account from the folder Paseo Subscriptions kept when it was removed (its key, base URL and proxy are in it). */
 function FolderForm({ theme, store, onDone, onCancel }: { theme: Theme; store: ZeroSubStore; onDone(): void; onCancel(): void }) {
   const text = useText(theme);
   const inputStyle = useInputStyle(theme);
@@ -440,7 +440,7 @@ export function AddPiAccountModal({ theme, store, onClose }: { theme: Theme; sto
             size="small"
             tone={mode === "folder" ? "primary" : "secondary"}
             label="A folder set up already"
-            tooltip="Add back an account removed earlier, from the folder ZeroSub kept"
+            tooltip="Add back an account removed earlier, from the folder Paseo Subscriptions kept"
             tooltipAlign="start"
             onPress={() => setMode("folder")}
           />

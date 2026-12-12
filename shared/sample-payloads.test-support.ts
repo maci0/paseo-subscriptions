@@ -3,12 +3,12 @@ import type { StateView } from "./model";
 import type { SwitchRow } from "./timeline";
 
 /**
- * Synthetic ZeroSub payloads for documentation, tests, and other plugins.
+ * Synthetic Paseo Subscriptions payloads for documentation, tests, and other plugins.
  *
  * `sampleState` is a `zerosub.state` RPC response with two Claude and two
  * ChatGPT (Codex) subscription accounts: one ready and one limited account per
  * family. The switch examples show independent scenarios as read from a
- * Paseo timeline, with the ZeroSub row in `data`.
+ * Paseo timeline, with the Paseo Subscriptions row in `data`.
  *
  * All account and agent identities and paths are fictional.
  */

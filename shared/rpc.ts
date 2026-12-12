@@ -227,7 +227,7 @@ export const setPiHomesDir = defineRpc({
   output: z.object({ ok: z.literal(true), dir: z.string(), moving: z.number() }),
 });
 
-/** Adds back a Pi account from the folder ZeroSub kept when it was removed. */
+/** Adds back a Pi account from the folder Paseo Subscriptions kept when it was removed. */
 export const importPiAccount = defineRpc({
   name: "zerosub.accounts.pi.import",
   input: z.object({ path: z.string().trim().min(1).max(1024) }),
@@ -249,7 +249,7 @@ export type ReopenSummary = z.infer<typeof ReopenSummarySchema>;
 /** `movedAgents`: how many agents ran on the account. `moves`: how moving them went (older servers don't say). */
 export const removeAccount = defineRpc({
   name: "zerosub.accounts.remove",
-  /** `signOut`: also sign out an account whose folder stays (one kept outside ZeroSub's own); an older server ignores it. */
+  /** `signOut`: also sign out an account whose folder stays (one kept outside Paseo Subscriptions's own); an older server ignores it. */
   input: z.object({ accountId: z.string(), signOut: z.boolean().optional() }),
   output: z.object({ ok: z.literal(true), movedAgents: z.number(), moves: ReopenSummarySchema.optional() }),
 });
@@ -355,7 +355,7 @@ export const MoveBeforeLimitReasonSchema = z.enum([
   "busy_turn",
   /** `waiting`: background work is running (see `backgroundWork`). Ask again once it ends, or with `stopBackgroundWork`. */
   "background_work",
-  /** Automatic switching is off in ZeroSub's settings. */
+  /** Automatic switching is off in Paseo Subscriptions's settings. */
   "auto_switch_off",
   /** The agent is closed, archived or gone. */
   "not_open",
@@ -389,7 +389,7 @@ export const MoveBeforeLimitResultSchema = z.object({
   reason: MoveBeforeLimitReasonSchema.nullable().default(null),
   /** Asking again as is can succeed later (see `reason`). */
   retryable: z.boolean().default(false),
-  /** The account the agent's live session runs on when ZeroSub answered, or null when it has none. */
+  /** The account the agent's live session runs on when Paseo Subscriptions answered, or null when it has none. */
   accountId: z.string().nullable().default(null),
   /** Display text; not for matching. */
   detail: z.string().nullable(),
@@ -407,8 +407,8 @@ export type MoveBeforeLimitResult = z.infer<typeof MoveBeforeLimitResultSchema>;
 
 /**
  * Moves one agent, between turns, to the named account before its own account is at its limit. For a
- * plugin that stops a session at its own threshold below 100% (where ZeroSub sees no limit yet), so
- * it can move the session to an account with room instead of holding it. The move is ZeroSub's own,
+ * plugin that stops a session at its own threshold below 100% (where Paseo Subscriptions sees no limit yet), so
+ * it can move the session to an account with room instead of holding it. The move is Paseo Subscriptions's own,
  * as after a limit: the agent isn't pinned to the account, and every guard of an automatic move
  * applies. See README, Plugin contracts.
  */

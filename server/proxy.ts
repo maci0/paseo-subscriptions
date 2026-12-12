@@ -17,7 +17,7 @@ export function proxyFromEnv(env: Record<string, string | undefined>): string | 
 
 export const NO_PROXY_KEYS = ["no_proxy", "NO_PROXY"] as const;
 
-/** Hosts that stay direct when ZeroSub gives a process a proxy: this machine, where a local gateway may be. */
+/** Hosts that stay direct when Paseo Subscriptions gives a process a proxy: this machine, where a local gateway may be. */
 export const REQUIRED_NO_PROXY = ["localhost", "127.0.0.1", "::1"] as const;
 
 /** For Claude Code, its updater's host as well. */
@@ -108,7 +108,7 @@ export function withClaudeNoProxy(noProxy: string | null): string {
 
 /**
  * Checks a proxy typed by the user and returns it in canonical form. Only http:// and https://
- * proxies are accepted: they're what Claude Code, Pi and ZeroSub's own requests can all use. One
+ * proxies are accepted: they're what Claude Code, Pi and Paseo Subscriptions's own requests can all use. One
  * still holding the hidden password it was shown with (see `maskProxy`) isn't a proxy to save.
  */
 export function normalizeProxy(input: string): string {
@@ -231,7 +231,7 @@ interface ProxiedInit {
 
 /**
  * `fetch`, but through `proxy` when one is set, the way the account's CLI would reach the same
- * host for that account. Only https:// targets are supported; that's all ZeroSub calls.
+ * host for that account. Only https:// targets are supported; that's all Paseo Subscriptions calls.
  */
 export async function proxiedFetch(proxy: string | null, target: string, init: ProxiedInit = {}): Promise<Response> {
   if (!proxy) return fetch(target, init);

@@ -219,7 +219,7 @@ export class AntigravityAdapter implements FamilyAdapter {
   async logout(): Promise<void> {}
 
   async redeemReset(): Promise<RedeemReply> {
-    return { outcome: "none", message: "Antigravity has no banked resets in ZeroSub.", left: null };
+    return { outcome: "none", message: "Antigravity has no banked resets in Paseo Subscriptions.", left: null };
   }
 
   detectLimit(event: TurnEvent) { return detectAntigravityLimit(event); }

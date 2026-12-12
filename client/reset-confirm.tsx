@@ -149,7 +149,7 @@ export function resetPopover(
           />
         ) : (
           <>
-            <Text style={text.body}>That account is no longer in ZeroSub.</Text>
+            <Text style={text.body}>That account is no longer in Paseo Subscriptions.</Text>
             <Button theme={theme} label="Close" tooltip="Close this window" tooltipAlign="end" onPress={close} />
           </>
         )}

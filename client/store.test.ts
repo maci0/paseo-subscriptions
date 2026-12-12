@@ -314,7 +314,7 @@ describe("describe", () => {
 
   it("leaves other errors as they are", () => {
     expect(describeError(new Error("Plugin RPC timed out"))).toBe("Plugin RPC timed out");
-    expect(describeError(new Error("[ZeroSub] not JSON"))).toBe("[ZeroSub] not JSON");
+    expect(describeError(new Error("[Paseo Subscriptions] not JSON"))).toBe("[Paseo Subscriptions] not JSON");
     expect(describeError("plain")).toBe("plain");
   });
 });

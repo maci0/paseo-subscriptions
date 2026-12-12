@@ -243,8 +243,8 @@ export function AzureAccountForm({
       ) : null}
       <Text style={text.small}>
         {paidFallback
-          ? "Billed per token by Azure. With paid API accounts turned on, ZeroSub moves ChatGPT agents onto it by itself only when every ChatGPT subscription account is out; you can always pick it for an agent or make it the default."
-          : "Billed per token by Azure, so ZeroSub never moves agents onto it by itself: it's used only as the default or when you pick it for an agent."}{" "}
+          ? "Billed per token by Azure. With paid API accounts turned on, Paseo Subscriptions moves ChatGPT agents onto it by itself only when every ChatGPT subscription account is out; you can always pick it for an agent or make it the default."
+          : "Billed per token by Azure, so Paseo Subscriptions never moves agents onto it by itself: it's used only as the default or when you pick it for an agent."}{" "}
         The key is checked against the endpoint and stays on this host, readable only by you.
       </Text>
       {error ? <Text style={text.danger}>{error}</Text> : null}

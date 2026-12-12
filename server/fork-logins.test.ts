@@ -1,4 +1,4 @@
-// ZeroSub's own behavior around signing an account in again, kept apart from upstream's cleanup tests.
+// Paseo Subscriptions's own behavior around signing an account in again, kept apart from upstream's cleanup tests.
 import { mkdir, mkdtemp, readdir, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -331,7 +331,7 @@ describe("a sign-in into an account that's being removed", () => {
     fake.signedIn.add(home);
     fake.finish({ ok: true, message: null });
     await vi.waitFor(async () => expect((await stepOf(service, login.id))?.step).toBe("failed"));
-    expect((await stepOf(service, login.id))?.message).toBe("Signed in, but ZeroSub couldn't save the account: disk full");
+    expect((await stepOf(service, login.id))?.message).toBe("Signed in, but Paseo Subscriptions couldn't save the account: disk full");
     // Still listed for cleanup, as any failed sign-in.
     expect(Object.keys((await store.read()).cleanup)).toEqual([home]);
   });

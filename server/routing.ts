@@ -188,7 +188,7 @@ export function fiveHourGated(usage: Usage | null | undefined, now: number): boo
   return short.usedPercent >= FIVE_HOUR_GATE_PERCENT;
 }
 
-/** Agents ZeroSub placed on an account that its latest usage reading may not show yet. */
+/** Agents Paseo Subscriptions placed on an account that its latest usage reading may not show yet. */
 export interface Pacing {
   pendingOf(accountId: string): number;
 }
@@ -487,7 +487,7 @@ export interface RouteDecision {
 /**
  * Which account a session opens on: the agent's own binding, else (for a new agent) the account
  * named for it or the one-time pick, else (for balanced new agents) the
- * roomiest account, else the default (the CLI login for an existing Codex thread ZeroSub never
+ * roomiest account, else the default (the CLI login for an existing Codex thread Paseo Subscriptions never
  * routed). An exhausted or signed-out choice is swapped for the roomiest usable account when
  * automatic switching is on — for new agents always, and for existing ones only when their
  * conversation can move between accounts. A disabled choice is always swapped,
@@ -511,7 +511,7 @@ export function chooseAccount(state: StoredState, input: RouteInput): RouteDecis
   const bound = findAccount(state, binding?.accountId);
   let account = bound && bound.family === input.family ? bound : undefined;
   let bind: Binding | null = null;
-  // A paid stand-in (Bedrock) that ZeroSub bound the agent to by itself (a ChatGPT chat continued on
+  // A paid stand-in (Bedrock) that Paseo Subscriptions bound the agent to by itself (a ChatGPT chat continued on
   // Claude while every subscription was out) only holds it until a subscription account can take it:
   // one with room, or, with `autoRedeem`, a limited one with a banked reset to spend. Then the agent
   // routes as an unbound one would, and alignment takes it off the bill. One the user put there stays.
@@ -565,8 +565,8 @@ export function chooseAccount(state: StoredState, input: RouteInput): RouteDecis
     }
   }
   if (!account) {
-    // An existing Codex thread ZeroSub never routed (imported from the user's own CLI, or started
-    // while ZeroSub was off) ran on the CLI login, so it belongs to that login: on any other account
+    // An existing Codex thread Paseo Subscriptions never routed (imported from the user's own CLI, or started
+    // while Paseo Subscriptions was off) ran on the CLI login, so it belongs to that login: on any other account
     // its encrypted reasoning can't be read. Only a brand-new agent follows the default.
     const unrouted = !input.portable && !fresh && !state.sessions[input.agentId] ? mainAccount(state, input.family) : undefined;
     account = unrouted ?? defaultAccount(state, input.family);

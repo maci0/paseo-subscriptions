@@ -402,7 +402,7 @@ describe("starting the new agent", () => {
     expect(created[0]!.request.prompt).not.toContain("[agent_message]");
   });
 
-  it("leaves behind the Fast speed ZeroSub set, and names the account for the create hook", async () => {
+  it("leaves behind the Fast speed Paseo Subscriptions set, and names the account for the create hook", async () => {
     const { paseo, created } = fake("ws-1");
     const fastSource = (metadata: Record<string, unknown>) => (() => ({
       refresh: async () => ({

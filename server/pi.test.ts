@@ -213,7 +213,7 @@ describe("a Pi account's home", () => {
   });
 });
 
-/** The variables ZeroSub sends a Pi process through `proxy` with, this machine kept direct. */
+/** The variables Paseo Subscriptions sends a Pi process through `proxy` with, this machine kept direct. */
 const viaProxy = (P: string) => ({
   https_proxy: P,
   HTTPS_PROXY: P,
@@ -250,7 +250,7 @@ describe("PiAdapter", () => {
     const adapter = new PiAdapter();
     const env = await adapter.env(home, { cwd: "/work" });
     expect(env.PI_CODING_AGENT_SESSION_DIR).toBeUndefined();
-    // ZeroSub: given as variables, with this machine kept direct, so nothing it inherits outranks it.
+    // Paseo Subscriptions: given as variables, with this machine kept direct, so nothing it inherits outranks it.
     expect(env).toEqual({ PI_CODING_AGENT_DIR: home, ...BLANK_ANTHROPIC, ...viaProxy("http://10.0.0.1:3128") });
     expect(await adapter.proxyState(home)).toEqual({
       own: null,
@@ -307,11 +307,11 @@ describe("PiAdapter", () => {
 
   it("gives agents a proxy already in Pi's settings only while a plain-http:// key in models.json wouldn't cross it", async () => {
     const adapter = new PiAdapter();
-    // Set before ZeroSub checked anything, or by hand: nothing refused it.
+    // Set before Paseo Subscriptions checked anything, or by hand: nothing refused it.
     await writeFile(join(main, "settings.json"), JSON.stringify({ defaultProvider: "anthropic", httpProxy: "http://10.0.0.1:3128" }));
     const plain = { providers: { ollama: { baseUrl: "http://gw.example.com", apiKey: "k" } } };
     await writeFile(join(main, "models.json"), JSON.stringify(plain));
-    // No proxy variables: Pi applies httpProxy itself with the environment's no-proxy list, as without ZeroSub.
+    // No proxy variables: Pi applies httpProxy itself with the environment's no-proxy list, as without Paseo Subscriptions.
     expect(await adapter.env(null)).toEqual({ PI_CODING_AGENT_DIR: null });
     // `*` and `.com` keep the gateway direct for a terminal's `pi`, but not in the list agents would get.
     for (const noProxy of ["*", ".com"]) {
@@ -366,14 +366,14 @@ describe("PiAdapter", () => {
     await writeFile(join(main, "auth.json"), "{}");
     await writeFile(join(main, "models.json"), JSON.stringify({ providers: { anthropic: { baseUrl: remote } } }));
     await adapter.setProxy(null, "http://10.0.0.1:3128");
-    // A gateway on this machine is no way around it: ZeroSub keeps it direct for the agents it starts,
+    // A gateway on this machine is no way around it: Paseo Subscriptions keeps it direct for the agents it starts,
     // but a `pi` run from a terminal applies httpProxy with no NO_PROXY of Pi's own, and undici then
     // sends every host through the proxy, this machine's included.
     await writeFile(join(main, "auth.json"), JSON.stringify(keyed));
     await writeFile(join(main, "models.json"), JSON.stringify({ providers: { anthropic: { baseUrl: "http://127.0.0.1:4000", apiKey: "k" } } }));
     await expect(adapter.setProxy(null, "http://10.0.0.2:3128")).rejects.toThrow(/Anthropic.*plain http:\/\/.*NO_PROXY/);
     expect(JSON.parse(await readFile(join(main, "settings.json"), "utf8")).httpProxy).toBe("http://10.0.0.1:3128");
-    // Unless the environment's NO_PROXY keeps it direct; the agents ZeroSub starts keep it direct too.
+    // Unless the environment's NO_PROXY keeps it direct; the agents Paseo Subscriptions starts keep it direct too.
     process.env.NO_PROXY = "127.0.0.1";
     await adapter.setProxy(null, "http://10.0.0.2:3128");
     expect(JSON.parse(await readFile(join(main, "settings.json"), "utf8")).httpProxy).toBe("http://10.0.0.2:3128");
@@ -383,7 +383,7 @@ describe("PiAdapter", () => {
   it("sets no new proxy on Pi's own login while a plain-http:// provider in its models.json is kept direct only by `*` or an entry like `.com`", async () => {
     const adapter = new PiAdapter();
     await writeFile(join(main, "models.json"), JSON.stringify({ providers: { ollama: { baseUrl: "http://gw.example.com", apiKey: "k" } } }));
-    // A `pi` from a terminal keeps it direct, but ZeroSub's agents get the list without these.
+    // A `pi` from a terminal keeps it direct, but Paseo Subscriptions's agents get the list without these.
     for (const noProxy of ["*", ".com", "localhost,.com"]) {
       process.env.NO_PROXY = noProxy;
       await expect(adapter.setProxy(null, "http://10.0.0.1:3128"), noProxy).rejects.toThrow(/ollama/);
@@ -404,7 +404,7 @@ describe("PiAdapter", () => {
     // undici reads no_proxy wherever it's set, even empty, and NO_PROXY only without it.
     expect(crossesInheritedProxy("http://127.0.0.1:4000", { no_proxy: "", NO_PROXY: "127.0.0.1" })).toBe(true);
     expect(crossesInheritedProxy("http://127.0.0.1:4000", { no_proxy: "intranet.example", NO_PROXY: "*" })).toBe(true);
-    // ZeroSub's agents get the list without `*` or entries that would also cover Anthropic (`.com`),
+    // Paseo Subscriptions's agents get the list without `*` or entries that would also cover Anthropic (`.com`),
     // so a host counts as direct only where both lists keep it so.
     expect(crossesInheritedProxy("http://gw.example.com", { NO_PROXY: "*" })).toBe(true);
     expect(crossesInheritedProxy("http://gw.example.com", { NO_PROXY: ".com" })).toBe(true);
@@ -585,7 +585,7 @@ describe("Pi's own login's key", () => {
       await expect(adapter.setApi(null, { key: "sk-new-key-0000000000", baseUrl: null }), lock).rejects.toThrow(/right now/);
       expect(JSON.parse(await readFile(real, "utf8")).anthropic.key, lock).toBe("sk-main");
       await rm(lock, { recursive: true });
-      // Nothing of ZeroSub's own is left behind to hold Pi up.
+      // Nothing of Paseo Subscriptions's own is left behind to hold Pi up.
       expect((await readdir(main)).concat(await readdir(join(root, "dotfiles"))).filter((name) => name.endsWith(".lock"))).toEqual([]);
     }
     await adapter.setApi(null, { key: "sk-new-key-0000000000", baseUrl: null });
@@ -767,7 +767,7 @@ describe("Pi accounts in the service", () => {
       expect((await store.read()).accounts.some((account) => account.id === id)).toBe(false);
       expect((await store.read()).cleanup).toEqual({});
       expect((await stat(join(home, "zerosub.json"))).isFile()).toBe(true);
-      expect(await readFile(join(root, "pi-config", "pi-work-key.sh"), "utf8")).toContain("# No longer managed by ZeroSub");
+      expect(await readFile(join(root, "pi-config", "pi-work-key.sh"), "utf8")).toContain("# No longer managed by Paseo Subscriptions");
 
       // And it comes back from its folder, key, proxy and script as they were.
       await expect(service.importPiAccount(join(root, "nowhere"))).rejects.toThrow(/no folder/);
@@ -775,7 +775,7 @@ describe("Pi accounts in the service", () => {
       const back = await service.importPiAccount(home);
       expect((await store.read()).accounts.find((account) => account.id === back)).toMatchObject({ family: "pi", auth: "api", home, label: "pi-work-key" });
       await expect(service.importPiAccount(home)).rejects.toThrow(/already added/);
-      expect(await readFile(join(root, "pi-config", "pi-work-key.sh"), "utf8")).toContain("# Generated by ZeroSub");
+      expect(await readFile(join(root, "pi-config", "pi-work-key.sh"), "utf8")).toContain("# Generated by Paseo Subscriptions");
       // Another folder holding the same key is the same account.
       const copy = join(root, "pi-config", "pi-work-copy");
       await cp(home, copy, { recursive: true });
@@ -901,7 +901,7 @@ describe("Pi accounts in the service", () => {
     try {
       const id = await service.addApiAccount({ label: "Local", key: KEY, baseUrl: "http://127.0.0.1:4000" });
       const home = findAccount(await store.read(), id)!.home!;
-      // ZeroSub keeps this machine direct for the agents it starts, but the login's proxy also reaches
+      // Paseo Subscriptions keeps this machine direct for the agents it starts, but the login's proxy also reaches
       // the account as httpProxy, which Pi applies elsewhere with nothing but the environment's NO_PROXY.
       await expect(service.setProxy(MAIN_ACCOUNT_ID.pi, "http://10.0.0.1:3128")).rejects.toThrow(/Local.*plain http:\/\//);
       expect(JSON.parse(await readFile(join(main, "settings.json"), "utf8")).httpProxy).toBeUndefined();
@@ -1100,7 +1100,7 @@ describe("Pi accounts in the service", () => {
       // The message names the proxy without its password, as the card does.
       expect(refused).not.toContain("S3cr3tPw");
       expect(JSON.parse(await readFile(join(home, "zerosub.json"), "utf8")).proxy).toBe("http://127.0.0.1:7890");
-      // Without one there, the key goes straight to the gateway, as it would without ZeroSub.
+      // Without one there, the key goes straight to the gateway, as it would without Paseo Subscriptions.
       await writeFile(join(main, "settings.json"), JSON.stringify({ defaultProvider: "anthropic" }));
       await service.setProxy(id, "");
       expect(JSON.parse(await readFile(join(home, "zerosub.json"), "utf8")).proxy).toBeUndefined();

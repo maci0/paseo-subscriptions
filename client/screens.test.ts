@@ -523,7 +523,7 @@ describe("the accounts screen", () => {
     it("names the folder under the Claude accounts, and only there", () => {
       const { hint } = open({ dir: "~/.claude-config", isDefault: true });
       expect(textOf(hint())).toContain("~/.claude-config");
-      // Older servers don't say, and keep accounts in ZeroSub's own folder.
+      // Older servers don't say, and keep accounts in Paseo Subscriptions's own folder.
       const section = find(setUp().surface(), (element) => typeof element.type === "function" && element.type.name === "FamilySection");
       const tree = mount(section.type as (props: unknown) => ReactNode, section.props)();
       expect([...elements(tree)].some((element) => typeof element.type === "function" && element.type.name === "HomesHint")).toBe(false);
@@ -636,7 +636,7 @@ describe("the accounts screen", () => {
     // Opened again, it starts off.
     (cardButton(render, "Remove")!.props.onPress as () => void)();
     expect(signOutSwitch(render)!.props.value).toBe(false);
-    // A folder ZeroSub deletes is always signed out: nothing to ask.
+    // A folder Paseo Subscriptions deletes is always signed out: nothing to ask.
     const own = card("own");
     expect(signOutSwitch(own)).toBeUndefined();
     await (removeButton(own).props.onPress as () => Promise<void>)();

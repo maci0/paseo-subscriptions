@@ -478,14 +478,14 @@ describe("non-portable conversations (Codex)", () => {
     expect(chooseAccount(state, { ...codex, reason: "resume", usageOf: () => null })?.account.id).toBe("codex-main");
   });
 
-  it("gives an existing thread ZeroSub never routed to the CLI login, whatever the default", () => {
+  it("gives an existing thread Paseo Subscriptions never routed to the CLI login, whatever the default", () => {
     const state = stateWith([main, work], { defaults: { claude: null, codex: "codex-work", pi: null } });
     for (const reason of ["resume", "refresh", "import"] as const) {
       const decision = chooseAccount(state, { ...codex, reason, usageOf: () => null });
       expect(decision?.account.id).toBe("codex-main");
       expect(decision?.bind).toMatchObject({ accountId: "codex-main", source: "thread" });
     }
-    // A brand-new agent, and a thread ZeroSub opened before (it has a session record), follow the default.
+    // A brand-new agent, and a thread Paseo Subscriptions opened before (it has a session record), follow the default.
     expect(chooseAccount(state, { ...codex, reason: "create", usageOf: () => null })?.account.id).toBe("codex-work");
     const routed = stateWith([main, work], {
       defaults: { claude: null, codex: "codex-work", pi: null },
@@ -583,14 +583,14 @@ describe("disabled accounts", () => {
   });
 });
 
-describe("threads ZeroSub never routed (Codex)", () => {
+describe("threads Paseo Subscriptions never routed (Codex)", () => {
   const main = account({ id: "codex-main", family: "codex", kind: "main", home: null });
   const work = account({ id: "codex-work", family: "codex" });
   const codex = { ...base, family: "codex" as const, portable: false };
   const byDefault = (patch: Partial<StoredState> = {}) => stateWith([main, work], { defaults: { claude: null, codex: "codex-work", pi: null }, ...patch });
 
   it("belong to the CLI login they ran on, whether resumed, reloaded or imported", () => {
-    // Started while ZeroSub was off, say: no pin and no session record.
+    // Started while Paseo Subscriptions was off, say: no pin and no session record.
     for (const reason of ["resume", "refresh", "import"] as const) {
       const decision = chooseAccount(byDefault(), { ...codex, reason, usageOf: () => null });
       expect(decision?.account.id).toBe("codex-main");
@@ -602,7 +602,7 @@ describe("threads ZeroSub never routed (Codex)", () => {
     expect(chooseAccount(byDefault(), { ...codex, reason: "create", usageOf: () => null })?.account.id).toBe("codex-work");
   });
 
-  it("follow the default when ZeroSub routed their session but the pin is gone", () => {
+  it("follow the default when Paseo Subscriptions routed their session but the pin is gone", () => {
     // Removing an account drops its pins; a thread without history then moves like a new one.
     const recorded = byDefault({ sessions: { "agent-1": { accountId: "codex-gone", family: "codex", openedAt: "x" } } });
     expect(chooseAccount(recorded, { ...codex, reason: "refresh", usageOf: () => null })?.account.id).toBe("codex-work");
@@ -908,7 +908,7 @@ describe("AWS Bedrock accounts", () => {
     expect(chooseAccount(stateWith([out(cli), out(sub), bedrock], { bindings }), { ...on, reason: "refresh", current: bedrock.id, usageOf })?.account.id).toBe(bedrock.id);
   });
 
-  it("hold an agent ZeroSub bound there by itself (a ChatGPT chat continued on Claude) only until a subscription can take it", () => {
+  it("hold an agent Paseo Subscriptions bound there by itself (a ChatGPT chat continued on Claude) only until a subscription can take it", () => {
     const bind = (source: "auto" | "user") => ({ "agent-1": { accountId: bedrock.id, source, at: "2026-09-23T00:00:00Z" } });
     // While every subscription is out, it stays.
     expect(chooseAccount(stateWith([out(cli), out(sub), bedrock], { bindings: bind("auto") }), { ...on, reason: "refresh", current: bedrock.id, usageOf })?.account.id).toBe(bedrock.id);

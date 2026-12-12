@@ -11,7 +11,7 @@ export function contributeCommands(client: PluginClientContext, store: ZeroSubSt
   removers.push(
     client.addCommandCenterItem({
       id: "open-accounts",
-      title: "Manage subscription accounts (ZeroSub)",
+      title: "Manage subscription accounts (Paseo Subscriptions)",
       icon: "Users",
       keywords: ["zerosub", "claude", "chatgpt", "codex", "pi", "grok", "cursor", "account", "subscription", "login", "switch"],
       context: "global",

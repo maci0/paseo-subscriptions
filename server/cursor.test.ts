@@ -506,7 +506,7 @@ describe("Cursor on macOS and Windows", () => {
       // Both stay listed, and in place, for a later pass…
       expect(Object.keys((await store.read()).cleanup).sort()).toEqual([removed, unfinished]);
       expect(await missing(removed)).toBe(false);
-      for (const home of [removed, unfinished]) expect(errors).toHaveBeenCalledWith(`[ZeroSub] cleaning up ${home} failed`, CURSOR_UNSUPPORTED[platform]);
+      for (const home of [removed, unfinished]) expect(errors).toHaveBeenCalledWith(`[Paseo Subscriptions] cleaning up ${home} failed`, CURSOR_UNSUPPORTED[platform]);
       // …until cleanup gives up, as on a sign-out that keeps failing: the removed account's home goes, the other stays.
       await service.cleanUpHomes(paseoWith(false) as never);
       await service.cleanUpHomes(paseoWith(false) as never);

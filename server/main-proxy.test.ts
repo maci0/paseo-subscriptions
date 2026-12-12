@@ -62,7 +62,7 @@ describe("the CLI login's proxy", () => {
     expect(await adapter.env(null)).toEqual({ CLAUDE_CONFIG_DIR: null, CLAUDE_SECURESTORAGE_CONFIG_DIR: null, ...expected });
     // Without it, the daemon's no-proxy list would send it around the provider's proxy.
     expect(await adapter.proxyState(null)).toEqual({ own: proxy, file: null, inherited: null, blocked: null });
-    // The CLI processes ZeroSub starts for it, and its own calls with the login's token, go the same way.
+    // The CLI processes Paseo Subscriptions starts for it, and its own calls with the login's token, go the same way.
     expect(spawnEnv(await adapter.env(null), "claude")).toMatchObject(expected);
     expect(await accountProxy(null, USAGE)).toBe(proxy);
     // An added account keeps its own settings.
@@ -135,7 +135,7 @@ describe("the CLI login's proxy", () => {
     expect(JSON.parse(await readFile(join(backups, copy!), "utf8"))).toEqual(before);
     expect((await stat(join(backups, copy!))).mode & 0o777).toBe(0o600);
 
-    // ZeroSub's no-proxy list goes with it, and the file's own is back.
+    // Paseo Subscriptions's no-proxy list goes with it, and the file's own is back.
     await writeMainProxy(null);
     expect(JSON.parse(await readFile(real, "utf8"))).toEqual({ model: "opus", env: { NO_PROXY: "localhost", FOO: "1" } });
     expect(await readMainProxy()).toEqual({ proxy: null, file: null });
@@ -223,7 +223,7 @@ describe("the CLI login's proxy", () => {
     }
   });
 
-  it("still can't be set past any other entry for Anthropic or Claude there, beside ZeroSub's own", async () => {
+  it("still can't be set past any other entry for Anthropic or Claude there, beside Paseo Subscriptions's own", async () => {
     const file = join(root, "main", "settings.json");
     const block = `${file} sets NO_PROXY in its env with Anthropic or Claude on it, so Claude Code goes around any proxy for them. Take those entries out there first.`;
     const old = "http://127.0.0.1:1133";
@@ -233,7 +233,7 @@ describe("the CLI login's proxy", () => {
       await expect(writeMainProxy("http://127.0.0.1:7890"), entry).rejects.toThrow(block);
       expect(await readMainProxy(), entry).toEqual({ proxy: old, file });
     }
-    // ZeroSub's own entry doesn't count in another case, or with spaces between entries, either.
+    // Paseo Subscriptions's own entry doesn't count in another case, or with spaces between entries, either.
     await mainSettings({ HTTPS_PROXY: old, no_proxy: "localhost, Downloads.Claude.AI", NO_PROXY: "corp.example downloads.claude.ai" });
     expect(await mainProxyBlock()).toBeNull();
   });

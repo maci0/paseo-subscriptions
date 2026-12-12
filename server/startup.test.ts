@@ -69,7 +69,7 @@ describe("starting up", () => {
       { locate: async () => null } as unknown as Reopener,
     );
     const ticks = trackTicks(service);
-    // The registry can't be written for a moment (a full disk, say) just as ZeroSub starts.
+    // The registry can't be written for a moment (a full disk, say) just as Paseo Subscriptions starts.
     const update = store.update.bind(store);
     let failures = 1;
     store.update = (change) => (failures-- > 0 ? Promise.reject(new Error("ENOSPC: no space left on device")) : update(change));

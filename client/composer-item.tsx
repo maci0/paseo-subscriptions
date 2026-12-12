@@ -70,7 +70,7 @@ export const MANAGE = "manage";
 
 /**
  * What the account control offers in a composer whose agent doesn't exist yet, or null when there's
- * nothing to choose: fewer than two accounts, the account button turned off, a provider ZeroSub
+ * nothing to choose: fewer than two accounts, the account button turned off, a provider Paseo Subscriptions
  * doesn't route, or a host whose Paseo keeps no agent metadata to carry the choice in (an app from
  * 0.16 can be talking to an older host, which would then fail to create the agent). Only accounts
  * that can take a new agent are offered, as routing would pass over the others. The first option
@@ -290,7 +290,7 @@ export function contributeComposerItem(client: PluginClientContext, store: ZeroS
   try {
     return { added: true, stop: host.addComposerItem({ id: "account", Component: AccountItem }) };
   } catch (error) {
-    console.warn("[ZeroSub] could not add the account control to composers", error);
+    console.warn("[Paseo Subscriptions] could not add the account control to composers", error);
     return none;
   }
 }

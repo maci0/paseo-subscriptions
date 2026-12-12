@@ -120,10 +120,10 @@ describe("a card's details and Remove dialog with Grok and Cursor", () => {
     expect(removeText(removable("cursor")).body).toContain("Existing Cursor conversations");
   });
 
-  it("names ZeroSub and keeps an outside folder", () => {
+  it("names Paseo Subscriptions and keeps an outside folder", () => {
     const outside = removeText(removable("claude", { externalHome: true, home: "/x/claude-work", launcher: "claude-work.sh" }));
-    expect(outside.body).toContain("only removes the account from ZeroSub");
-    expect(outside.tooltip).toContain("ZeroSub");
+    expect(outside.body).toContain("only removes the account from Paseo Subscriptions");
+    expect(outside.tooltip).toContain("Paseo Subscriptions");
   });
 
   it("asks about signing out only where the folder stays, and says what happens either way", () => {
@@ -138,7 +138,7 @@ describe("a card's details and Remove dialog with Grok and Cursor", () => {
     const signingOut = removeText(outside, true);
     expect(signingOut.body).toContain("signs it out on this machine once no agent runs on it");
     expect(signingOut.body).toContain("its files and its terminal script claude-work.sh stay.");
-    expect(signingOut.tooltip).toContain("Remove it from ZeroSub and sign it out");
+    expect(signingOut.tooltip).toContain("Remove it from Paseo Subscriptions and sign it out");
     // Where it isn't asked, it changes nothing.
     expect(removeText(removable("pi", { externalHome: true }), true)).toEqual(removeText(removable("pi", { externalHome: true })));
   });

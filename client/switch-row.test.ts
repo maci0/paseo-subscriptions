@@ -69,15 +69,15 @@ describe("describing a switch row", () => {
   it.each([
     [
       "up-to-date",
-      "The work is already up to date in “Fix the build (continued on OpenCode)” on OpenCode; ZeroSub sent nothing new. DETAIL",
+      "The work is already up to date in “Fix the build (continued on OpenCode)” on OpenCode; Paseo Subscriptions sent nothing new. DETAIL",
     ],
     [
       "found",
-      "ZeroSub found the existing OpenCode continuation “Fix the build (continued on OpenCode)” but couldn't tell what it has received. Nothing was sent; open that chat to check it against the latest instructions. DETAIL",
+      "Paseo Subscriptions found the existing OpenCode continuation “Fix the build (continued on OpenCode)” but couldn't tell what it has received. Nothing was sent; open that chat to check it against the latest instructions. DETAIL",
     ],
     [
       "uncertain",
-      "ZeroSub couldn't confirm its last handoff to “Fix the build (continued on OpenCode)”. Nothing more was sent; open that chat before retrying. DETAIL",
+      "Paseo Subscriptions couldn't confirm its last handoff to “Fix the build (continued on OpenCode)”. Nothing more was sent; open that chat before retrying. DETAIL",
     ],
   ] as const)("describes a %s fork without claiming it continued", (delivery, expected) => {
     const note = describeRow(
@@ -117,11 +117,11 @@ describe("describing a switch row", () => {
         reason: "exhausted",
         to: "marketing",
         outcome: "stayed",
-        detail: "The saved OpenCode model is no longer in this host's catalog. Pick one in ZeroSub's settings.",
+        detail: "The saved OpenCode model is no longer in this host's catalog. Pick one in Paseo Subscriptions's settings.",
       }),
     );
     expect(note).toBe(
-      "Every Claude account is at its limit. Add another account, use a banked reset from the account button, or wait. The saved OpenCode model is no longer in this host's catalog. Pick one in ZeroSub's settings.",
+      "Every Claude account is at its limit. Add another account, use a banked reset from the account button, or wait. The saved OpenCode model is no longer in this host's catalog. Pick one in Paseo Subscriptions's settings.",
     );
   });
 

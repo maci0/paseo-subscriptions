@@ -141,7 +141,7 @@ export class CodexContinuations {
   /**
    * The agent to create a continuation of `agentId` under, so a sub-agent's continuation is still
    * a sub-agent of the agent that started it: that parent, or where the parent's own task carries
-   * on if ZeroSub has continued it too (in another ChatGPT tab, or on the other provider). None for
+   * on if Paseo Subscriptions has continued it too (in another ChatGPT tab, or on the other provider). None for
    * an agent without a parent, or when the parent is archived or gone. A failed lookup means none
    * too: the hand-off goes ahead without a parent rather than not at all.
    */
@@ -167,7 +167,7 @@ export class CodexContinuations {
       const parent = parentId && parentId !== agentId ? await snapshot(paseo, parentId) : undefined;
       return parent && !parent.archivedAt ? parent.id : undefined;
     } catch (error) {
-      console.error(`[ZeroSub] couldn't look up the parent of ${agentId}; continuing it without one`, error instanceof Error ? error.message : error);
+      console.error(`[Paseo Subscriptions] couldn't look up the parent of ${agentId}; continuing it without one`, error instanceof Error ? error.message : error);
       return undefined;
     }
   }
@@ -366,7 +366,7 @@ export class CodexContinuations {
 }
 
 /**
- * Finds the task a tab belongs to. Only ancestors carrying ZeroSub's continuation label count, so
+ * Finds the task a tab belongs to. Only ancestors carrying Paseo Subscriptions's continuation label count, so
  * unrelated agents in the same workspace (even on the same account) never join this task.
  */
 async function findTask(paseo: PaseoApi, state: StoredState, original: Agent): Promise<{ root: string; ancestors: Agent[] }> {
@@ -574,7 +574,7 @@ function byTime(updates: Update[]): Update[] {
   return updates.sort((a, b) => a.timestamp.localeCompare(b.timestamp));
 }
 
-/** ZeroSub's own earlier handoff prompts, which the destination mustn't receive again. */
+/** Paseo Subscriptions's own earlier handoff prompts, which the destination mustn't receive again. */
 function ownHandoff(item: Extract<AgentTimelineItem, { type: "user_message" }>, chain: ContinuationChain): boolean {
   if (chain.baselineMessageId !== undefined && item.clientMessageId === chain.baselineMessageId) return false;
   if (item.clientMessageId?.startsWith(MESSAGE_PREFIX)) return true;

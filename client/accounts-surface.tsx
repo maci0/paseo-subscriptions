@@ -71,7 +71,7 @@ export function AccountsSurface(props: PluginSurfaceProps & { store: ZeroSubStor
         }}
       >
         <View style={{ gap: 6 }}>
-          <Text style={[text.small, { fontWeight: "600", letterSpacing: 0.4 }]}>ZeroSub</Text>
+          <Text style={[text.small, { fontWeight: "600", letterSpacing: 0.4 }]}>Paseo Subscriptions</Text>
           <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: 8 }}>
             <Text style={text.title} accessibilityRole="header">
               Subscription accounts
@@ -226,7 +226,7 @@ function HostScope({ theme, label }: { theme: Theme; label: string }) {
         <Text style={text.strong}>Accounts on {label}</Text>
         <Text style={text.small}>
           Only agents on this host use them. Each host keeps its own accounts and settings, so sign in on
-          each host you use. Switch hosts with the host picker at the top; a host shows up there once ZeroSub
+          each host you use. Switch hosts with the host picker at the top; a host shows up there once Paseo Subscriptions
           is installed on it.
         </Text>
       </View>
@@ -503,8 +503,8 @@ function AccountCard({
       const removed = !account.externalHome
         ? `Removed ${account.label}`
         : signingOut
-          ? `Removed ${account.label} from ZeroSub; it's signed out once no agent runs on it, and its files are kept`
-          : `Removed ${account.label} from ZeroSub; its sign-in and files are kept`;
+          ? `Removed ${account.label} from Paseo Subscriptions; it's signed out once no agent runs on it, and its files are kept`
+          : `Removed ${account.label} from Paseo Subscriptions; its sign-in and files are kept`;
       // An older server only says how many agents ran on it, not how moving them went.
       const message = result.moves
         ? describeReopen(removed, result.moves)
@@ -560,7 +560,7 @@ function AccountCard({
       key: "priority",
       icon: "ListOrdered",
       label: account.priority ? `Order: number ${account.priority}` : "Set its place in the order",
-      tooltip: `Order: when ZeroSub picks an account by itself, one with room and a lower number goes first. ${
+      tooltip: `Order: when Paseo Subscriptions picks an account by itself, one with room and a lower number goes first. ${
         nextPriority ? `Click to make it number ${nextPriority}` : "Click to take it out of the order"
       }`,
       busy: busy === "priority",
@@ -628,7 +628,7 @@ function AccountCard({
       key: "remove",
       icon: "Trash2",
       label: "Remove",
-      tooltip: account.externalHome ? "Remove from ZeroSub only: its sign-in, files and launcher stay" : api
+      tooltip: account.externalHome ? "Remove from Paseo Subscriptions only: its sign-in, files and launcher stay" : api
           ? "Remove: delete its saved key"
           : "Remove: sign it out and delete its saved login",
       tone: "danger",

@@ -2,5 +2,7 @@
   "id": "zerosub",
   "requirements": {
     "paseo": ">=0.9.1"
-  }
+  },
+  "name": "Paseo Subscriptions",
+  "description": "Manage subscriptions, track usage and switch accounts in Paseo."
 }

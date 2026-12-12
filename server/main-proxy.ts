@@ -7,9 +7,9 @@ import { providerEnv } from "./provider-env";
 import { NO_PROXY_KEYS, PROXY_KEYS, bypassesProxy, noProxyFromEnv, proxyFromEnv, withClaudeNoProxy, withoutClaudeDomains } from "./proxy";
 
 /**
- * Where the proxy set in ZeroSub for the CLI's own login is kept while `~/.claude/settings.json`
+ * Where the proxy set in Paseo Subscriptions for the CLI's own login is kept while `~/.claude/settings.json`
  * sets none. That file is the CLI login's settings, and every account's settings are made from it,
- * so a proxy isn't added to it: the CLI login's sessions, and the CLI processes ZeroSub starts for
+ * so a proxy isn't added to it: the CLI login's sessions, and the CLI processes Paseo Subscriptions starts for
  * it, get it as environment variables instead (see `mainProxyEnv`). When the file does set a proxy,
  * Claude Code applies it over those variables, so the CLI login's proxy is changed there instead
  * (see `writeMainProxy`).
@@ -50,7 +50,7 @@ export async function mainSettingsEnv(): Promise<Record<string, string>> {
   const unreadable = (why: string): Record<string, string> => {
     if (!unreadableSettings.has(path)) {
       unreadableSettings.add(path);
-      console.error(`[ZeroSub] ${why}; its env sets no proxy for the CLI login until it's fixed`);
+      console.error(`[Paseo Subscriptions] ${why}; its env sets no proxy for the CLI login until it's fixed`);
     }
     return {};
   };
@@ -70,7 +70,7 @@ export async function mainSettingsEnv(): Promise<Record<string, string>> {
 
 /**
  * The no-proxy variables in `settingsEnv` that send Anthropic or Claude traffic past any proxy. The
- * entries ZeroSub adds itself (see `withClaudeNoProxy`) don't count: the list it writes there with a
+ * entries Paseo Subscriptions adds itself (see `withClaudeNoProxy`) don't count: the list it writes there with a
  * proxy has Claude's updater host on it, and that mustn't stop the proxy being changed.
  */
 function bypassingClaude(settingsEnv: Readonly<Record<string, string>>): string[] {
@@ -82,7 +82,7 @@ function bypassingClaude(settingsEnv: Readonly<Record<string, string>>): string[
 
 /**
  * Why no proxy can be set for the CLI login: main's settings put Anthropic or Claude on a no-proxy
- * list, which Claude Code applies over the one ZeroSub starts it with. Null when one can.
+ * list, which Claude Code applies over the one Paseo Subscriptions starts it with. Null when one can.
  */
 export async function mainProxyBlock(): Promise<string | null> {
   const keys = bypassingClaude(await mainSettingsEnv());
@@ -92,7 +92,7 @@ export async function mainProxyBlock(): Promise<string | null> {
 
 /**
  * The CLI login's own proxy: the one main's settings set, which Claude Code applies over anything
- * else, with `file` naming them; else the one set in ZeroSub. Null when it uses whatever it inherits.
+ * else, with `file` naming them; else the one set in Paseo Subscriptions. Null when it uses whatever it inherits.
  */
 export async function readMainProxy(): Promise<{ proxy: string | null; file: string | null }> {
   const inSettings = proxyFromEnv(await mainSettingsEnv());
@@ -100,12 +100,12 @@ export async function readMainProxy(): Promise<{ proxy: string | null; file: str
   return { proxy: await readSavedProxy(), file: null };
 }
 
-/** How many copies of main's settings from before ZeroSub changed them are kept. */
+/** How many copies of main's settings from before Paseo Subscriptions changed them are kept. */
 const SETTINGS_BACKUPS = 5;
 const SETTINGS_BACKUP = /^claude-settings-\d{4}-\d{2}-\d{2}T\d{2}-\d{2}-\d{2}-\d{3}Z\.json$/;
 
 /**
- * The no-proxy variables main's settings had before ZeroSub put its own list in them with a proxy,
+ * The no-proxy variables main's settings had before Paseo Subscriptions put its own list in them with a proxy,
  * and that list, so they get them back when the proxy is cleared (see `writeProxyToMainSettings`).
  */
 function noProxyRecordPath(): string {
@@ -113,7 +113,7 @@ function noProxyRecordPath(): string {
 }
 
 /**
- * The no-proxy variables main's settings (`env`) had before ZeroSub's list: the recorded ones where
+ * The no-proxy variables main's settings (`env`) had before Paseo Subscriptions's list: the recorded ones where
  * that list still is, else what's there (one changed by hand since, say).
  */
 async function noProxyBefore(env: Readonly<Record<string, unknown>>): Promise<Record<string, unknown>> {
@@ -130,10 +130,10 @@ async function noProxyBefore(env: Readonly<Record<string, unknown>>): Promise<Re
 
 /**
  * Sets the proxy variables in main's settings (all four to `proxy`, or none with `null`), leaving
- * the rest as it is. A proxy comes with ZeroSub's no-proxy list, which goes with it again: the
+ * the rest as it is. A proxy comes with Paseo Subscriptions's no-proxy list, which goes with it again: the
  * no-proxy variables the file had before are put back. It's written where it really is, so a
  * settings file linked in from elsewhere (dotfiles, say) stays linked, with its permissions; the
- * file as it was is kept in ZeroSub's `backups/` first.
+ * file as it was is kept in Paseo Subscriptions's `backups/` first.
  */
 async function writeProxyToMainSettings(proxy: string | null): Promise<void> {
   const path = await realpath(mainSettingsPath());
@@ -169,7 +169,7 @@ async function writeProxyToMainSettings(proxy: string | null): Promise<void> {
   const kept = (await readdir(backups)).filter((name) => SETTINGS_BACKUP.test(name)).sort();
   for (const name of kept.slice(0, -SETTINGS_BACKUPS)) await rm(join(backups, name), { force: true });
 
-  // Recorded first, so the file never has ZeroSub's list without a note of what it replaced.
+  // Recorded first, so the file never has Paseo Subscriptions's list without a note of what it replaced.
   if (noProxy) await writeJsonAtomic(noProxyRecordPath(), { before, wrote: noProxy });
   await writeJsonAtomic(path, { ...settings, env }, { mode: (await stat(path)).mode & 0o777 });
   if (!noProxy) await rm(noProxyRecordPath(), { force: true });
@@ -182,7 +182,7 @@ const writes = new Mutex();
 /**
  * Sets (or clears, with `null`) the CLI login's proxy: in main's settings when they set one, which
  * every account without a proxy of its own (and `claude` in a terminal) then uses too, else in
- * ZeroSub's own file. Refused while main's settings send Anthropic past any proxy (see
+ * Paseo Subscriptions's own file. Refused while main's settings send Anthropic past any proxy (see
  * `mainProxyBlock`).
  */
 export function writeMainProxy(proxy: string | null): Promise<void> {
@@ -200,7 +200,7 @@ export function writeMainProxy(proxy: string | null): Promise<void> {
 }
 
 /**
- * What the CLI login is started with for the proxy set in ZeroSub, nothing without one or while
+ * What the CLI login is started with for the proxy set in Paseo Subscriptions, nothing without one or while
  * main's settings set a proxy (Claude Code would go by theirs): all four proxy variables, so nothing
  * it inherits outranks the proxy, and the no-proxy list it would otherwise have (from the daemon's
  * environment, the Claude provider's `env` in Paseo's config and main's settings) without the

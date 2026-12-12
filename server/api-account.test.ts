@@ -148,7 +148,7 @@ describe("adding an API account", () => {
     ]);
     const account = (await store.read()).accounts.find((entry) => entry.id === id);
     expect(account).toMatchObject({ auth: "api", label: "Gateway", autoLabel: false, kind: "managed", home, signedIn: true });
-    // The key itself is never kept in ZeroSub's state, and the saved account is off the cleanup list.
+    // The key itself is never kept in Paseo Subscriptions's state, and the saved account is off the cleanup list.
     expect(JSON.stringify(await store.read())).not.toContain(KEY);
     expect((await store.read()).cleanup).toEqual({});
   });

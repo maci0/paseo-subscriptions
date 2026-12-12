@@ -274,12 +274,12 @@ export class ClaudeAdapter implements FamilyAdapter {
     const note = describeResetBlock(block);
     if (this.resetNotes.get(key) === note) return;
     this.resetNotes.set(key, note);
-    console.log(`[ZeroSub] Claude limit resets for ${key}: ${note}`);
+    console.log(`[Paseo Subscriptions] Claude limit resets for ${key}: ${note}`);
   }
 
   /**
    * Has Claude Code itself refresh an expired sign-in: `claude -p /usage` runs locally (no model
-   * call, no cost) and fetches usage with Claude Code's own refresh-and-lock logic. ZeroSub never
+   * call, no cost) and fetches usage with Claude Code's own refresh-and-lock logic. Paseo Subscriptions never
    * refreshes tokens itself, so two refreshers can't race and burn a single-use refresh token.
    */
   private renewLogin(home: string | null): Promise<Credentials | null> {
@@ -438,7 +438,7 @@ export class ClaudeAdapter implements FamilyAdapter {
     // Signed out, or copied before and the old entry already gone: nothing to carry over.
     if (secret === null) return;
     if (!secret.trimStart().startsWith("{") || !parseJsonObject(secret)) {
-      throw new Error(`the Keychain entry "${keychainService(from)}" isn't what Claude Code writes, so ZeroSub left it where it is`);
+      throw new Error(`the Keychain entry "${keychainService(from)}" isn't what Claude Code writes, so Paseo Subscriptions left it where it is`);
     }
     const there = await readKeychainEntry(to);
     if (there === secret) return;

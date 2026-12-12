@@ -45,13 +45,13 @@ async function settingsProxy(): Promise<string | null> {
 }
 
 /**
- * ZeroSub: the CLI login's proxy as its agents may get it as variables at launch, or null. Setting it
+ * Paseo Subscriptions: the CLI login's proxy as its agents may get it as variables at launch, or null. Setting it
  * is refused while a key would cross it over plain http:// (see `writePiMainProxy` and
  * `Service.refuseClearTextFollowers`), but what those checks read can change after it's set: a
  * `models.json` edited, the no-proxy list narrowed to `*`, an account added, or a proxy set before
- * ZeroSub gave it out at all. So the same checks run again here, and while one fails agents get no
+ * Paseo Subscriptions gave it out at all. So the same checks run again here, and while one fails agents get no
  * proxy variables: Pi then applies `httpProxy` itself with the environment's no-proxy list, as it
- * does without ZeroSub. A `models.json` that doesn't parse fails them. `account` is an added
+ * does without Paseo Subscriptions. A `models.json` that doesn't parse fails them. `account` is an added
  * account's, for one without a proxy of its own.
  */
 async function loginProxyForAgents(account?: { key: string | null; baseUrl: string | null }): Promise<string | null> {
@@ -110,7 +110,7 @@ export async function inheritedPiProxy(
 ): Promise<{ proxy: string; from: string } | null> {
   const provider = providerEnv("pi");
   const env: Record<string, string | undefined> = { ...process.env, ...provider };
-  // ZeroSub: where its agents are given the CLI login's proxy as variables (see `PiAdapter.env`), it
+  // Paseo Subscriptions: where its agents are given the CLI login's proxy as variables (see `PiAdapter.env`), it
   // outranks what they inherit, and `target` goes past it only where both lists keep it direct: the
   // environment's, which a `pi` started elsewhere applies to `httpProxy` in the account's settings,
   // and the one the agents get (see `proxyVariables`), which leaves out `*` and entries like `.com`.
@@ -119,7 +119,7 @@ export async function inheritedPiProxy(
     const given = await loginProxyForAgents(account);
     if (given) return piKeepsDirect(target, env) ? null : { proxy: given, from: `the CLI login (httpProxy in ${shownPath(mainSettingsPath())})` };
   }
-  // Otherwise nothing is given, and Pi goes as it would without ZeroSub: the environment's proxy, else
+  // Otherwise nothing is given, and Pi goes as it would without Paseo Subscriptions: the environment's proxy, else
   // `httpProxy` in the settings, past the environment's no-proxy list.
   if (bypassesProxy(env.no_proxy ?? env.NO_PROXY ?? null, target)) return null;
   const key = PROXY_KEYS.find((name) => env[name]?.trim());
@@ -141,7 +141,7 @@ async function piProxyFor(env: Record<string, string | undefined>, target: strin
 // --------------------------------------------------------------------------- the CLI login's files
 //
 // Only ever written when the user changes the CLI login's key, base URL or proxy from its card:
-// nothing else in ZeroSub writes Pi's own files.
+// nothing else in Paseo Subscriptions writes Pi's own files.
 
 function mainAuthPath(): string {
   return join(mainPiDir(), "auth.json");
@@ -179,7 +179,7 @@ async function readMainPiApi(): Promise<ApiSummary | null> {
 const PI_BACKUPS = 5;
 
 /**
- * Keeps a copy of one of Pi's own files as it was before ZeroSub changes it, in ZeroSub's
+ * Keeps a copy of one of Pi's own files as it was before Paseo Subscriptions changes it, in Paseo Subscriptions's
  * `backups/` (readable only by you), the last five of each.
  */
 async function backUp(kind: "auth" | "models" | "settings", value: unknown): Promise<void> {
@@ -256,11 +256,11 @@ const mainWrites = new Mutex();
 /**
  * Sets (or clears, with `null`) Pi's own login's proxy as `httpProxy` in its `settings.json`, which
  * Pi applies wherever it runs on that login while its environment names no proxy, and which added
- * accounts without a proxy of their own share. ZeroSub gives it to Pi agents as variables too (see
+ * accounts without a proxy of their own share. Paseo Subscriptions gives it to Pi agents as variables too (see
  * `PiAdapter.env`). Like an added account's, a new proxy is refused while a key or sign-in it would
  * carry goes over plain http://, wherever Pi takes it from (see `clearTextProviders`): to this
  * machine too, unless the no-proxy list keeps it direct, since a `pi` run from a terminal applies the
- * setting without ZeroSub's variables and Pi adds nothing to that list. The file is backed up first
+ * setting without Paseo Subscriptions's variables and Pi adds nothing to that list. The file is backed up first
  * and written under Pi's own lock.
  */
 async function writePiMainProxy(proxy: string | null): Promise<void> {
@@ -312,7 +312,7 @@ async function writeMainPiApi(config: { key: string | null; baseUrl: string | nu
       previousBase === baseUrl
         ? undefined
         : await readJson(await realpath(mainModelsPath()).catch(() => mainModelsPath())).catch(() => {
-            throw new Error(`${shownPath(mainModelsPath())} isn't plain JSON (it may have comments), so ZeroSub leaves it as it is. Change the Anthropic base URL there by hand.`);
+            throw new Error(`${shownPath(mainModelsPath())} isn't plain JSON (it may have comments), so Paseo Subscriptions leaves it as it is. Change the Anthropic base URL there by hand.`);
           });
     if (models !== undefined && !isObject(models)) throw new Error(`${shownPath(mainModelsPath())} isn't a JSON object`);
     await withPiLock(mainAuthPath(), async () => {
@@ -361,7 +361,7 @@ function shellQuote(value: string): string {
  * it changes.
  */
 async function writeLaunchEnv(home: string, variables: Record<string, string>): Promise<void> {
-  const lines = ["# Written by ZeroSub: the proxy and environment this account's Pi agents get in Paseo. Don't edit: it's rewritten when that changes."];
+  const lines = ["# Written by Paseo Subscriptions: the proxy and environment this account's Pi agents get in Paseo. Don't edit: it's rewritten when that changes."];
   for (const [key, value] of Object.entries(variables)) lines.push(`export ${key}=${shellQuote(value)}`);
   const content = `${lines.join("\n")}\n`;
   const path = join(home, PI_LAUNCH_ENV);
@@ -379,9 +379,9 @@ async function writeLaunchEnv(home: string, variables: Record<string, string>): 
 
 /**
  * Pi, which Paseo runs as its built-in `pi` provider. The CLI login is Pi's own agent directory
- * (`~/.pi/agent`) with whatever it's signed in to, and ZeroSub leaves it as it is. An added account
+ * (`~/.pi/agent`) with whatever it's signed in to, and Paseo Subscriptions leaves it as it is. An added account
  * is an Anthropic API key, with an optional base URL and proxy, in an agent directory of its own
- * (`PI_CODING_AGENT_DIR`, in ZeroSub's `homes/`) that shares everything else with the CLI login's
+ * (`PI_CODING_AGENT_DIR`, in Paseo Subscriptions's `homes/`) that shares everything else with the CLI login's
  * (see `preparePiHome`). Sessions are kept in the CLI login's sessions folder whichever account
  * opens them, so a conversation moves between accounts and stays where Paseo looks for it after an
  * account is removed.
@@ -417,7 +417,7 @@ export class PiAdapter implements FamilyAdapter {
   readonly mainApi = true;
 
   async env(home: string | null, session?: { cwd: string }): Promise<EnvPatch> {
-    // ZeroSub: the CLI login's own proxy (`httpProxy` in Pi's settings) is given as variables too, with
+    // Paseo Subscriptions: the CLI login's own proxy (`httpProxy` in Pi's settings) is given as variables too, with
     // this machine's addresses kept direct: Pi only applies the setting while its environment names no
     // proxy, and adds no no-proxy list of its own. Only while the clear-text checks still pass (see
     // `loginProxyForAgents`). The directory is cleared, so an agent moved back from an added account
@@ -439,8 +439,8 @@ export class PiAdapter implements FamilyAdapter {
     // goes when the account does. Pi is told the folder it would use for the CLI login instead.
     if (session && !(await sessionDirConfigured())) patch.PI_CODING_AGENT_SESSION_DIR = await piSessionDir(session.cwd);
     // Given as variables, so nothing the agent inherits outranks the account's own proxy. Without one,
-    // it inherits whatever the daemon and Pi's own settings give it, as Pi does without ZeroSub.
-    // ZeroSub: without a proxy of its own it goes through the CLI login's, given the same way, while
+    // it inherits whatever the daemon and Pi's own settings give it, as Pi does without Paseo Subscriptions.
+    // Paseo Subscriptions: without a proxy of its own it goes through the CLI login's, given the same way, while
     // the clear-text checks still pass for it (see `loginProxyForAgents`), but with its base URL's
     // host left in the no-proxy list: the checks take a host the list keeps direct as direct (see
     // `crossesInheritedProxy`), so its agents must go direct to it too.
@@ -546,7 +546,7 @@ export class PiAdapter implements FamilyAdapter {
    * reaches Anthropic from its own address); for the CLI login that's an Anthropic base URL in its `models.json`.
    */
   async egress(home: string | null): Promise<{ ip: string; country: string | null } | null> {
-    // ZeroSub: the CLI login's is checked too, but only while a proxy is set on it (`httpProxy`), and
+    // Paseo Subscriptions: the CLI login's is checked too, but only while a proxy is set on it (`httpProxy`), and
     // not while its `models.json` sends Anthropic's requests elsewhere. Without one nothing is sent.
     if (!home && !(await settingsProxy())) return null;
     const baseUrl = home ? (await readPiAccount(home)).baseUrl : await mainAnthropicBaseUrl();

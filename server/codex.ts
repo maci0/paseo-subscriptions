@@ -74,7 +74,7 @@ class AppServer {
     try {
       await server.request(
         "initialize",
-        { clientInfo: { name: CLIENT_NAME, title: "Paseo ZeroSub", version: "1.35.0" }, capabilities: { experimentalApi: false } },
+        { clientInfo: { name: CLIENT_NAME, title: "Paseo Paseo Subscriptions", version: "1.35.0" }, capabilities: { experimentalApi: false } },
         60_000,
       );
       server.send({ method: "initialized" });
@@ -169,13 +169,13 @@ class AppServer {
   private skipOversized(): void {
     if (this.warnedOversized) return;
     this.warnedOversized = true;
-    console.warn("[ZeroSub] skipped a Codex message over the 1 MiB limit");
+    console.warn("[Paseo Subscriptions] skipped a Codex message over the 1 MiB limit");
   }
 
   private dispatch(message: Json): void {
     const id = typeof message.id === "number" ? message.id : null;
     if (id !== null && typeof message.method === "string") {
-      // A request from the server (e.g. external token refresh); ZeroSub never uses external auth.
+      // A request from the server (e.g. external token refresh); Paseo Subscriptions never uses external auth.
       this.send({ id, error: { code: -32601, message: "Not supported" } });
       return;
     }
@@ -218,7 +218,7 @@ export class CodexAdapter implements FamilyAdapter {
   }
 
   /**
-   * An Azure OpenAI account's session: its home (whose `config.toml` selects ZeroSub's Azure provider,
+   * An Azure OpenAI account's session: its home (whose `config.toml` selects Paseo Subscriptions's Azure provider,
    * remade now if the shared one changed) and the key in the variable that provider reads. Throws when
    * the key can't be read, so the session isn't opened on Azure without it.
    */

@@ -201,7 +201,7 @@ export class FamilyResolver {
       value = familiesFromConfig(providers);
       rememberProviderEnvs(value, providers);
     } catch (error) {
-      console.warn("[ZeroSub] could not read provider config; using built-in providers only", describe(error));
+      console.warn("[Paseo Subscriptions] could not read provider config; using built-in providers only", describe(error));
       value = Object.fromEntries(BUILT_IN.map((family) => [family, family]));
     }
     this.cache = { at: Date.now(), value };

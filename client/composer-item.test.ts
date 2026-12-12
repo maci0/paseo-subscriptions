@@ -153,12 +153,12 @@ describe("the accounts a composer without an agent offers", () => {
   });
 
   it("offers nothing where the host's Paseo keeps no agent metadata to carry the choice in", () => {
-    // An app from 0.16 with a host before it, or a ZeroSub on the host from before it said.
+    // An app from 0.16 with a host before it, or a Paseo Subscriptions on the host from before it said.
     expect(accountChoices(view([main, work], { agentMetadata: false }), "claude", undefined)).toBeNull();
     expect(accountChoices(view([main, work], { agentMetadata: undefined }), "claude", undefined)).toBeNull();
   });
 
-  it("offers nothing without a second account, with the account button off, or for a provider ZeroSub doesn't route", () => {
+  it("offers nothing without a second account, with the account button off, or for a provider Paseo Subscriptions doesn't route", () => {
     expect(accountChoices(view([main]), "claude", undefined)).toBeNull();
     expect(accountChoices(view([main, account("chatgpt", { family: "codex" })]), "claude", undefined)).toBeNull();
     expect(accountChoices(view([main, work], { showComposerPill: false }), "claude", undefined)).toBeNull();

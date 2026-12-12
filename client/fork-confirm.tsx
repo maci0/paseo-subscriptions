@@ -61,7 +61,7 @@ export function forkPopover(
         {target ? null : (
           <Text style={text.warning}>
             {api.length > 0
-              ? `Your ${FAMILY_LABEL[to]} accounts with room use an API key, which ZeroSub doesn't move work onto by itself${
+              ? `Your ${FAMILY_LABEL[to]} accounts with room use an API key, which Paseo Subscriptions doesn't move work onto by itself${
                   setting ? ` unless "Use paid API accounts when every subscription is out" is on` : `: start a ${FAMILY_LABEL[to]} agent and pick one from its account button`
                 }.`
               : `No ${FAMILY_LABEL[to]} account has room right now.`}
@@ -90,7 +90,7 @@ export function forkPopover(
 /**
  * Confirmation for carrying a stopped Claude chat on in a new agent on this host's OpenCode, offered
  * on every Claude agent's account button whether or not automatic forking is on. The model and
- * thinking option come from ZeroSub's settings; refusals (say, a saved model that has left the
+ * thinking option come from Paseo Subscriptions's settings; refusals (say, a saved model that has left the
  * host's catalog) show right here.
  */
 export function openCodeForkPopover(store: ZeroSubStore, agentId: string): ComponentType<PluginButtonContentProps> {
@@ -135,7 +135,7 @@ export function openCodeForkPopover(store: ZeroSubStore, agentId: string): Compo
         <Text style={text.heading}>Continue on OpenCode?</Text>
         <Text style={text.body}>
           This starts a new OpenCode agent in this workspace with the conversation so far, using the OpenCode model and
-          thinking option picked in ZeroSub's settings. It gets Plan or Build under this host's OpenCode permission
+          thinking option picked in Paseo Subscriptions's settings. It gets Plan or Build under this host's OpenCode permission
           policy. Build edits files and runs shell without asking, so it can allow more than Claude does. Claude's Auto classifier and
           sandbox rules aren't copied. This agent stays as it is.
         </Text>

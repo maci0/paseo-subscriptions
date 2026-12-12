@@ -19,7 +19,7 @@ const CONFIG_DIRS = [
  * Gives the whole run its own folders, which the test workers inherit. Tests point them at their own
  * folders while they run; anything that writes after its test has ended (a Service nobody stopped,
  * say), or a test that doesn't set one, lands here, never in the real ~/.paseo, ~/.claude, or the
- * folders ZeroSub keeps added accounts in (~/.claude-config, ~/.pi-config) — however vitest is started.
+ * folders Paseo Subscriptions keeps added accounts in (~/.claude-config, ~/.pi-config) — however vitest is started.
  */
 export default async function setup(): Promise<() => Promise<void>> {
   const home = await mkdtemp(join(tmpdir(), "zerosub-test-home-"));

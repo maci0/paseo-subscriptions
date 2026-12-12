@@ -33,7 +33,7 @@ export async function eachProcessEnvironment(visit: (line: string) => void): Pro
     }
     return;
   }
-  if (process.platform !== "darwin") throw new Error(`ZeroSub can't tell which processes use a home on ${process.platform}`);
+  if (process.platform !== "darwin") throw new Error(`Paseo Subscriptions can't tell which processes use a home on ${process.platform}`);
   await new Promise<void>((resolve, reject) => {
     const child = spawn("/bin/ps", ["-xEww", "-o", "command="], { stdio: ["ignore", "pipe", "pipe"] });
     const timer = setTimeout(() => child.kill("SIGKILL"), 15_000);

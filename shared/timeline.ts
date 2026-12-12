@@ -56,7 +56,7 @@ export const SwitchRowSchema = z.object({
    */
   sameConversation: z.boolean().optional(),
   /**
-   * On a `stayed` row for a `limit`: the agent is pinned to `from` with `allowLimited`, so ZeroSub
+   * On a `stayed` row for a `limit`: the agent is pinned to `from` with `allowLimited`, so Paseo Subscriptions
    * left it there on purpose. Absent otherwise, and on rows from older servers.
    */
   allowLimited: z.literal(true).optional(),

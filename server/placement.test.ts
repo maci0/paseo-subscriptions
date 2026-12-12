@@ -11,7 +11,7 @@ import { Service } from "./service";
 import { MAIN_ACCOUNT_ID, StateStore, findAccount, type StoredState } from "./state";
 import { absentPi } from "./fakes.test-support";
 
-// Added Claude accounts are signed in inside ZeroSub's own homes/, then kept in a folder of the
+// Added Claude accounts are signed in inside Paseo Subscriptions's own homes/, then kept in a folder of the
 // user's (~/.claude-config unless they pick another), moved there with their Keychain entry once
 // nothing runs on them. Changing the folder moves them all again.
 
@@ -211,7 +211,7 @@ describe("a new Claude account", () => {
     expect([...fake.keychain]).toEqual([[placed, '{"claudeAiOauth":{"accessToken":"t"}}']]);
     expect((await store.read()).moves).toEqual({});
 
-    // Kept outside homes/, removing it only takes it out of ZeroSub.
+    // Kept outside homes/, removing it only takes it out of Paseo Subscriptions.
     const view = await service.view(paseo);
     expect(view.claudeHomes).toEqual({ dir: kept(), isDefault: true });
     expect(view.accounts.find((account) => account.home === placed)).toMatchObject({ externalHome: true, moving: null });
@@ -630,7 +630,7 @@ describe("changing where accounts are kept", () => {
     await writeFile(join(root, "a-file"), "");
     await expect(chooseHomesDir("accounts", accounts)).rejects.toThrow("Enter a full path");
     await expect(chooseHomesDir("~", accounts)).rejects.toThrow("not ~ itself");
-    await expect(chooseHomesDir(join(root, "zerosub", "x"), accounts)).rejects.toThrow("inside ZeroSub's own folder");
+    await expect(chooseHomesDir(join(root, "zerosub", "x"), accounts)).rejects.toThrow("inside Paseo Subscriptions's own folder");
     await expect(chooseHomesDir(join(root, "main", "accounts"), accounts)).rejects.toThrow("a CLI's own folder");
     await expect(chooseHomesDir(join(kept(), "claude-work", "x"), accounts)).rejects.toThrow("inside the folder of Work");
     await expect(chooseHomesDir(join(root, "a-file"), accounts)).rejects.toThrow("is a file");
@@ -748,7 +748,7 @@ describe("adding a folder that's already signed in", () => {
     expect(switchedBack.accounts.filter((account) => !account.disabled).map((account) => account.id)).toEqual([main.id]);
   });
 
-  it.each([false, true])("restores the CLI routing on removal only if ZeroSub paused it (manually disabled: %s)", async (disabled) => {
+  it.each([false, true])("restores the CLI routing on removal only if Paseo Subscriptions paused it (manually disabled: %s)", async (disabled) => {
     const { service, store, fake } = start();
     const folder = join(root, "elsewhere", "claude-isolated");
     await makeHome(folder);
@@ -865,8 +865,8 @@ describe("adding a folder that's already signed in", () => {
     expect(await refusal(work)).toContain("is already added, as Work");
     expect(await refusal(join(work, "projects"))).toContain("inside the folder of Work");
     expect(await refusal(kept())).toContain("holds the folder of Work");
-    expect(await refusal(join(root, "zerosub"))).toContain("ZeroSub's own folder");
-    expect(await refusal(homes())).toContain("ZeroSub's own folder");
+    expect(await refusal(join(root, "zerosub"))).toContain("Paseo Subscriptions's own folder");
+    expect(await refusal(homes())).toContain("Paseo Subscriptions's own folder");
     expect(await refusal("~")).toContain("isn't a Claude Code folder");
     // Not a folder Claude Code was started with: it isn't even asked, so it writes nothing there.
     expect(await refusal(elsewhere("project"))).toContain("there's no .claude.json in it");

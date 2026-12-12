@@ -136,7 +136,7 @@ export function contributePills(client: PluginClientContext, store: ZeroSubStore
         });
         pills.set(agent.id, { registration, face: key });
       } catch (error) {
-        console.warn("[ZeroSub] could not add account pill", error);
+        console.warn("[Paseo Subscriptions] could not add account pill", error);
       }
     }
   }
@@ -179,7 +179,7 @@ export function contributePills(client: PluginClientContext, store: ZeroSubStore
           sync();
           const next = pageInfo.hasMore ? (pageInfo.nextCursor ?? null) : null;
           void loadOlder(next, generation).catch((error: unknown) => {
-            if (!stopped) console.warn("[ZeroSub] could not list older agents", error);
+            if (!stopped) console.warn("[Paseo Subscriptions] could not list older agents", error);
           });
         },
         update: (message) => {
@@ -205,7 +205,7 @@ export function contributePills(client: PluginClientContext, store: ZeroSubStore
       return undefined;
     })
     .catch((error: unknown) => {
-      if (!stopped) console.error("[ZeroSub] agent observation failed", error);
+      if (!stopped) console.error("[Paseo Subscriptions] agent observation failed", error);
     });
 
   return () => {

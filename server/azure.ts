@@ -16,7 +16,7 @@ import { bypassesProxy, proxiedFetch, proxyFromEnv } from "./proxy";
  * - `azure.json` (mode 600) holds the endpoint, the key and the user's price table. The key is never
  *   logged, never written to the registry, and never sent to the app (only its last four characters).
  * - `config.toml` isn't a link to `~/.codex/config.toml`: it's that file with `model_provider` set to
- *   ZeroSub's Azure provider, whose key Codex reads from `AZURE_KEY_ENV` (set for each session it opens).
+ *   Paseo Subscriptions's Azure provider, whose key Codex reads from `AZURE_KEY_ENV` (set for each session it opens).
  * - There's no `auth.json`: nothing signs in.
  */
 
@@ -156,7 +156,7 @@ function tomlString(value: string): string {
 }
 
 /**
- * The Azure home's `config.toml`: the shared one, with Codex's provider set to ZeroSub's Azure
+ * The Azure home's `config.toml`: the shared one, with Codex's provider set to Paseo Subscriptions's Azure
  * provider. Only what that needs changes: a top-level `model_provider` (and a top-level dotted key or
  * table for the `zerosub_azure` provider) is taken out, `model_provider` goes in first (before any
  * table header, so it stays top-level), and the provider's table goes at the end. Everything else,
@@ -199,7 +199,7 @@ export function azureConfigToml(shared: string, endpoint: string): string {
   }
   while (out.length > 0 && out[out.length - 1]!.trim() === "") out.pop();
   return [
-    "# Made by ZeroSub for an Azure OpenAI account from ~/.codex/config.toml; it's remade when that changes,",
+    "# Made by Paseo Subscriptions for an Azure OpenAI account from ~/.codex/config.toml; it's remade when that changes,",
     "# so edit ~/.codex/config.toml instead. The API key isn't here: Codex reads it from " + AZURE_KEY_ENV + ".",
     `model_provider = ${tomlString(AZURE_PROVIDER_ID)}`,
     "",

@@ -221,7 +221,7 @@ it("automatically continues an Antigravity chat after its model hits a quota", a
 });
 
 describe("Codex account continuations", () => {
-  it("starts a hand-off from ZeroSub's Fast at Standard and names its account for the create hook", async () => {
+  it("starts a hand-off from Paseo Subscriptions's Fast at Standard and names its account for the create hook", async () => {
     const t = await setup();
     const root = t.agents.get("root")!;
     Object.assign(root, {
@@ -1085,7 +1085,7 @@ describe("Codex continuations of a sub-agent", () => {
     expect(t.created[0]!.labels).toEqual({ [FROM]: "root" });
   });
 
-  it("follows a parent that ZeroSub continued on the other provider", async () => {
+  it("follows a parent that Paseo Subscriptions continued on the other provider", async () => {
     const t = await setup();
     await withLead(t);
     t.addAgent("old-fork", { provider: "claude", labels: { [FROM]: "lead" }, archivedAt: "2026-10-02T00:00:00Z" });

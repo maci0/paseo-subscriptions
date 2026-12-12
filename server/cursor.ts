@@ -126,7 +126,7 @@ export class CursorAdapter implements FamilyAdapter {
   }
 
   /**
-   * `cursor-agent` has no command that shows plan usage, and ZeroSub doesn't call Cursor's dashboard
+   * `cursor-agent` has no command that shows plan usage, and Paseo Subscriptions doesn't call Cursor's dashboard
    * API with the account's login, so usage stays unavailable.
    */
   async usage(): Promise<UsageRead> {

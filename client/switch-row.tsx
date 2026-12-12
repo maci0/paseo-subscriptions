@@ -42,13 +42,13 @@ export function describeRow(row: SwitchRow): string {
     const title = row.continuedIn.title;
     const detail = row.detail ? ` ${row.detail}` : "";
     if (row.delivery === "up-to-date") {
-      return `The work is already up to date in “${title}” on ${row.to}; ZeroSub sent nothing new.${detail}`;
+      return `The work is already up to date in “${title}” on ${row.to}; Paseo Subscriptions sent nothing new.${detail}`;
     }
     if (row.delivery === "found") {
-      return `ZeroSub found the existing OpenCode continuation “${title}” but couldn't tell what it has received. Nothing was sent; open that chat to check it against the latest instructions.${detail}`;
+      return `Paseo Subscriptions found the existing OpenCode continuation “${title}” but couldn't tell what it has received. Nothing was sent; open that chat to check it against the latest instructions.${detail}`;
     }
     if (row.delivery === "uncertain") {
-      return `ZeroSub couldn't confirm its last handoff to “${title}”. Nothing more was sent; open that chat before retrying.${detail}`;
+      return `Paseo Subscriptions couldn't confirm its last handoff to “${title}”. Nothing more was sent; open that chat before retrying.${detail}`;
     }
     const reset = formatResetIn(row.resetsAt);
     const lead =
@@ -96,7 +96,7 @@ export function describeRow(row: SwitchRow): string {
   }
 }
 
-/** Inline note in an agent's timeline when ZeroSub moved it to another account. */
+/** Inline note in an agent's timeline when Paseo Subscriptions moved it to another account. */
 export function SwitchRowView({ item, theme }: PluginTimelineItemProps<SwitchRow>) {
   const row = item.data;
   const forked = isFork(row);

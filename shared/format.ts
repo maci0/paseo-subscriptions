@@ -108,7 +108,7 @@ const ACCOUNT_WINDOWS = new Set(["five_hour", "seven_day", "primary", "secondary
 /**
  * Whether a full window stops the whole account. The others only cap one model or surface, such as
  * Claude's "Weekly · Opus": the account still works with the rest, and a turn that does hit one
- * says so itself. Windows ZeroSub doesn't know count as the narrower kind.
+ * says so itself. Windows Paseo Subscriptions doesn't know count as the narrower kind.
  */
 export function capsAccount(window: UsageWindow): boolean {
   return ACCOUNT_WINDOWS.has(window.id);
@@ -298,7 +298,7 @@ export function reportsUsage(account: Pick<AccountView, "auth" | "family">): boo
 }
 
 /**
- * ZeroSub may carry work on with this account by itself: it's ready, and not billed per use, or with
+ * Paseo Subscriptions may carry work on with this account by itself: it's ready, and not billed per use, or with
  * paid API fallback on a paid stand-in (`paidStandIn`); not a Pi account (Pi's own login may be an
  * API key too). The app's side of `canStandIn` and `isPaidStandIn` in server/routing.ts, which pick
  * where forks and switches go: any other API key is used only when picked.

@@ -78,7 +78,7 @@ export interface LoginHandle {
 export interface ProxyState {
   /** Its own proxy, or null when it uses whatever it inherits. */
   own: string | null;
-  /** The user's file its own proxy is kept in, where setting one changes it; null when that's ZeroSub's own. */
+  /** The user's file its own proxy is kept in, where setting one changes it; null when that's Paseo Subscriptions's own. */
   file: string | null;
   /** The proxy it goes through without one of its own, and where that's set; null when that's direct. */
   inherited: { proxy: string; from: string } | null;
@@ -88,7 +88,7 @@ export interface ProxyState {
 
 /**
  * Launch-environment changes for a session. `null` means "inherit the daemon's value": the key is
- * dropped from the per-session override map, and left untouched for processes ZeroSub spawns.
+ * dropped from the per-session override map, and left untouched for processes Paseo Subscriptions spawns.
  */
 export type EnvPatch = Record<string, string | null>;
 
@@ -150,7 +150,7 @@ export interface FamilyAdapter {
   clearTextProxy?(home: string, baseUrl: string | null, through?: string): Promise<string | null>;
   /**
    * Where an account's CLI (`home === null`: the CLI's own login) gets its proxy, for providers that
-   * let ZeroSub set one per account (Claude's and Pi's).
+   * let Paseo Subscriptions set one per account (Claude's and Pi's).
    */
   proxyState?(home: string | null): Promise<ProxyState>;
   /** Sets (or clears, with `null`) an account's proxy, for processes started afterwards. `wanted` as for `setApi`. */
@@ -221,7 +221,7 @@ export function missingAdapter(family: Family): FamilyAdapter {
 }
 
 /**
- * The environment for a process ZeroSub spawns against `patch`: what Paseo gives a session of the
+ * The environment for a process Paseo Subscriptions spawns against `patch`: what Paseo gives a session of the
  * family's provider, the daemon's environment with the provider's configured `env` over it.
  */
 export function spawnEnv(patch: EnvPatch, family: Family): NodeJS.ProcessEnv {

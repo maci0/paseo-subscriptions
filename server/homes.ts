@@ -62,7 +62,7 @@ async function syncOverlay(home: string, spec: OverlaySpec): Promise<void> {
   await mkdir(home, { recursive: true, mode: 0o700 });
   await mkdir(spec.main, { recursive: true, mode: 0o700 });
   for (const directory of spec.shareDirs) await mkdir(join(spec.main, directory), { recursive: true });
-  // A home that isn't ZeroSub's own (see `isOwnHome`) is the user's: a link there is only changed or
+  // A home that isn't Paseo Subscriptions's own (see `isOwnHome`) is the user's: a link there is only changed or
   // dropped when it points into main, as the ones made here do. One the user made elsewhere stays.
   const own = await isOwnHome(home);
   const mains = [resolve(spec.main), await realpath(spec.main).catch(() => resolve(spec.main))];
@@ -95,7 +95,7 @@ async function syncOverlay(home: string, spec: OverlaySpec): Promise<void> {
     try {
       await symlink(target, link, process.platform === "win32" && targetStat.isDirectory() ? "junction" : undefined);
     } catch (error) {
-      console.warn(`[ZeroSub] could not share ${name} with ${home}`, error instanceof Error ? error.message : error);
+      console.warn(`[Paseo Subscriptions] could not share ${name} with ${home}`, error instanceof Error ? error.message : error);
     }
   }
 
@@ -108,7 +108,7 @@ async function syncOverlay(home: string, spec: OverlaySpec): Promise<void> {
 }
 
 /**
- * Whether `home` is a folder ZeroSub made for an account (of `family`, when given): a direct child
+ * Whether `home` is a folder Paseo Subscriptions made for an account (of `family`, when given): a direct child
  * of `homesDir()`, named `<family>-<id>`, written out in full. A path with `..` in it, or one
  * elsewhere, is not, even if it starts with `homesDir()`.
  */
@@ -119,7 +119,7 @@ export function isAccountHome(home: string, family?: Family): boolean {
 
 /**
  * Deletes a managed home. Its top level holds symlinks into the user's real CLI home, so those are
- * unlinked first; nothing outside ZeroSub's own directory is ever followed or removed: only a folder
+ * unlinked first; nothing outside Paseo Subscriptions's own directory is ever followed or removed: only a folder
  * it made for an account (see `isAccountHome`) goes, and a link put in its place is left as it is.
  * It holds the home's lock, so a sync never puts entries back while the home is being deleted.
  */
@@ -346,7 +346,7 @@ async function readJsonObject(path: string): Promise<Record<string, unknown> | n
 }
 
 /**
- * One of Pi's own files as Pi reads it, so nothing Pi acts on is hidden from ZeroSub: a byte order
+ * One of Pi's own files as Pi reads it, so nothing Pi acts on is hidden from Paseo Subscriptions: a byte order
  * mark is dropped, and in `models.json` (`comments`) so are `//` comments and trailing commas
  * (`stripJsonComments` in Pi, the same from 1.4.0 to 1.5.2). Undefined without the file; throws when Pi couldn't parse it either.
  */
@@ -441,7 +441,7 @@ async function syncClaudeGlobalConfig(home: string): Promise<void> {
     if (!current) {
       // The account's identity lives in this file, so one that doesn't read (half written, damaged,
       // unreadable) is never replaced by just what's shared. The next sync tries again.
-      if (!unreadableConfigs.has(home)) console.warn(`[ZeroSub] left ${target} alone: it doesn't read as a JSON object`);
+      if (!unreadableConfigs.has(home)) console.warn(`[Paseo Subscriptions] left ${target} alone: it doesn't read as a JSON object`);
       unreadableConfigs.add(home);
       return false;
     }
@@ -622,10 +622,10 @@ async function readSettings(path: string): Promise<Json | null> {
  * Writes the account's `settings.json` as main's settings with the account's overrides on top, so
  * each account can carry its own `env` (a proxy, say) while everything else stays shared.
  *
- * `settings.account.json` marks a file as ZeroSub's, so a home gets one (empty) at its first sync,
+ * `settings.account.json` marks a file as Paseo Subscriptions's, so a home gets one (empty) at its first sync,
  * whether or not main has settings, before Claude Code can write a `settings.json` of its own there
  * (for `/model`, say). A plain `settings.json` without one was made by hand and is left alone, except
- * in a home of ZeroSub's own (see `isOwnHome`): there it's what Claude Code wrote into a home made
+ * in a home of Paseo Subscriptions's own (see `isOwnHome`): there it's what Claude Code wrote into a home made
  * before the marker was, so it becomes the account's overrides, and main's settings apply under it
  * again. A link the user made (see `userSettingsLink`) is left alone too. A file that doesn't parse
  * stops the sync and keeps the previous one: dropping the account's overrides would quietly send it
@@ -642,7 +642,7 @@ async function syncClaudeSettings(home: string): Promise<void> {
     if (!current.isFile() || !(await isOwnHome(home))) return;
     account = (await readSettings(target)) ?? {};
     await writeJsonAtomically(overrides, account);
-    console.log(`[ZeroSub] kept ${target}, which had no ${ACCOUNT_SETTINGS}, as that account's own settings; main's settings apply under it again`);
+    console.log(`[Paseo Subscriptions] kept ${target}, which had no ${ACCOUNT_SETTINGS}, as that account's own settings; main's settings apply under it again`);
   }
   if (!account) {
     account = {};
@@ -774,7 +774,7 @@ function hooksFor(groups: readonly unknown[], group: HookGroup): unknown[] {
  * merged `env`) without the entries that would send Anthropic or Claude traffic past the proxy,
  * plus localhost, 127.0.0.1 and `downloads.claude.ai`. Claude Code applies them over what it
  * inherits, so a `NO_PROXY` in main's settings, the daemon or a shell can't send the account out
- * directly while ZeroSub's own calls for it go through the proxy. Any other account gets the
+ * directly while Paseo Subscriptions's own calls for it go through the proxy. Any other account gets the
  * plain merge.
  */
 export function accountSettings(main: Json, account: Json, inherited: Readonly<Record<string, string | undefined>> = {}): Json {
@@ -808,7 +808,7 @@ export async function readAccountProxy(home: string): Promise<string | null> {
 
 /**
  * Where `home`'s `settings.json` links to when the link is the user's: in a home that isn't
- * ZeroSub's own (see `isOwnHome`), a link to anything but main's settings, which homes of earlier
+ * Paseo Subscriptions's own (see `isOwnHome`), a link to anything but main's settings, which homes of earlier
  * versions link to. Such a link is left as it is.
  */
 async function userSettingsLink(home: string): Promise<string | null> {
@@ -826,7 +826,7 @@ async function readOverrides(home: string): Promise<Json> {
   await mkdir(home, { recursive: true, mode: 0o700 });
   const link = await userSettingsLink(home);
   // Overrides written here would never reach Claude Code, which reads the linked file.
-  if (link) throw new Error(`${join(home, "settings.json")} links to ${link}, which ZeroSub leaves as it is: set this there instead`);
+  if (link) throw new Error(`${join(home, "settings.json")} links to ${link}, which Paseo Subscriptions leaves as it is: set this there instead`);
   const account = await readSettings(join(home, ACCOUNT_SETTINGS));
   if (account) return account;
   const target = join(home, "settings.json");
@@ -1042,7 +1042,7 @@ export function prepareClaudeHome(home: string, force = false, wanted?: () => Pr
     await syncClaudeGlobalConfig(home);
     await syncClaudeSettings(home);
     // Last, and on its own: a credential store that can't be written now is tried again next sync.
-    await syncClaudeMcpOAuth(home).catch((error: unknown) => console.warn(`[ZeroSub] could not share MCP sign-ins with ${home}`, error instanceof Error ? error.message : error));
+    await syncClaudeMcpOAuth(home).catch((error: unknown) => console.warn(`[Paseo Subscriptions] could not share MCP sign-ins with ${home}`, error instanceof Error ? error.message : error));
     lastSync.set(home, Date.now());
   });
 }
@@ -1126,7 +1126,7 @@ function codexPrivate(name: string): boolean {
 /**
  * Brings a Codex home's shared entries in step with main; `wanted` as for `prepareClaudeHome`. An
  * Azure OpenAI account's home (see azure.ts) also keeps `config.toml` to itself: it's the shared one
- * with ZeroSub's Azure provider set, remade here and at each session open.
+ * with Paseo Subscriptions's Azure provider set, remade here and at each session open.
  */
 export function prepareCodexHome(home: string, force = false, wanted?: () => Promise<boolean>): Promise<void> {
   return withHome(home, async () => {
@@ -1370,7 +1370,7 @@ export function normalizeBaseUrl(input: string): string {
 export const KEY_HINT_MIN_LENGTH = 12;
 
 /**
- * An added Pi account's own settings, kept by ZeroSub in its home (mode 600): the Anthropic API key
+ * An added Pi account's own settings, kept by Paseo Subscriptions in its home (mode 600): the Anthropic API key
  * and base URL it uses, and its proxy. Pi never reads it; `auth.json` and `models.json` are made
  * from it (see `preparePiHome`), and the proxy goes to the account's sessions as environment
  * variables (see `PiAdapter.env`).
@@ -1391,7 +1391,7 @@ export interface PiAccount {
 /**
  * Entries of Pi's agent directory an added account keeps to itself: its sign-ins (`auth.json`) and
  * where its Anthropic requests go (`models.json`), both made here, Pi's model catalog cache, which
- * it fills from the providers it can reach with its own key, ZeroSub's own file, and locks and
+ * it fills from the providers it can reach with its own key, Paseo Subscriptions's own file, and locks and
  * scratch files. Settings, sessions, extensions, skills, prompts and the rest are shared.
  */
 function piPrivate(name: string): boolean {
@@ -1533,7 +1533,7 @@ async function syncPiFiles(home: string): Promise<void> {
     unreadablePiModels.delete(modelsPath);
   } catch {
     // Still written, so the account's key never goes to a base URL it wasn't set up with.
-    if (!unreadablePiModels.has(modelsPath)) console.warn(`[ZeroSub] ${modelsPath} doesn't parse; added Pi accounts don't get its models until it's fixed`);
+    if (!unreadablePiModels.has(modelsPath)) console.warn(`[Paseo Subscriptions] ${modelsPath} doesn't parse; added Pi accounts don't get its models until it's fixed`);
     unreadablePiModels.add(modelsPath);
   }
   await writeIfChanged(join(home, "models.json"), piModels(mainModels, account.baseUrl));
@@ -1548,7 +1548,7 @@ const unreadablePiSettings = new Set<string>();
  * proxy, so Pi started on the account's folder anywhere else (`PI_CODING_AGENT_DIR=<folder> pi` in
  * a terminal, say) goes through it too, as long as its environment names no proxy (Pi only fills
  * the proxy variables in from `httpProxy` when they're unset). It's remade from the CLI login's at
- * every sync, so what Pi writes to it there doesn't last. A home ZeroSub made is the only kind a
+ * every sync, so what Pi writes to it there doesn't last. A home Paseo Subscriptions made is the only kind a
  * Pi account has, so the generated file is replaced by the link again once the proxy goes; while
  * the CLI login has no settings to link to, it stays with `httpProxy` taken out.
  */
@@ -1562,7 +1562,7 @@ async function syncPiSettings(home: string, proxy: string | null): Promise<void>
       main = await readPiOwnJson(mainSettings);
       unreadablePiSettings.delete(mainSettings);
     } catch {
-      if (!unreadablePiSettings.has(mainSettings)) console.warn(`[ZeroSub] ${mainSettings} isn't valid JSON; added Pi accounts with a proxy keep the rest of their settings as they were until it's fixed`);
+      if (!unreadablePiSettings.has(mainSettings)) console.warn(`[Paseo Subscriptions] ${mainSettings} isn't valid JSON; added Pi accounts with a proxy keep the rest of their settings as they were until it's fixed`);
       unreadablePiSettings.add(mainSettings);
       // The rest stays as it was, but never the proxy: the account's may have changed since.
       if (current?.isFile()) main = await readJsonObject(target);
@@ -1753,13 +1753,13 @@ export async function clearTextProviders(login: boolean): Promise<string[]> {
   try {
     models = await readPiOwnJson(modelsPath, true);
   } catch {
-    if (login) throw new Error(`${modelsPath} doesn't parse, so ZeroSub can't tell whether a key there would cross the proxy over plain http://. Fix it before setting a proxy.`);
+    if (login) throw new Error(`${modelsPath} doesn't parse, so Paseo Subscriptions can't tell whether a key there would cross the proxy over plain http://. Fix it before setting a proxy.`);
   }
   const providers = isObject(models) && isObject(models.providers) ? models.providers : {};
   const env: Record<string, string | undefined> = { ...process.env, ...providerEnv("pi") };
   const inEnv = (name: string) => (name === "anthropic" ? PI_ANTHROPIC_CREDENTIAL_ENV : [PI_KEY_ENV[name] ?? []].flat()).some((key) => env[key]?.trim());
   // The login's proxy is also `httpProxy` in Pi's own settings, which a `pi` run from a terminal
-  // applies without ZeroSub's no-proxy list, and Pi adds none of its own: so for the login, this
+  // applies without Paseo Subscriptions's no-proxy list, and Pi adds none of its own: so for the login, this
   // machine's addresses count too unless the no-proxy list keeps them direct.
   const clear = (value: unknown) => typeof value === "string" && (login ? crossesInheritedProxy(value, env) : sentInTheClear(value));
   // Set to something: an empty key or header list, or `authHeader: false`, sends nothing.
@@ -1780,9 +1780,9 @@ export async function clearTextProviders(login: boolean): Promise<string[]> {
 }
 
 /**
- * Whether requests to `baseUrl` would cross a proxy ZeroSub gives an added account unencrypted:
+ * Whether requests to `baseUrl` would cross a proxy Paseo Subscriptions gives an added account unencrypted:
  * plain http:// to anywhere but the hosts that always stay direct (`REQUIRED_NO_PROXY`, which
- * ZeroSub puts in that account's no-proxy list; see `proxyVariables`). For a proxy Pi takes itself,
+ * Paseo Subscriptions puts in that account's no-proxy list; see `proxyVariables`). For a proxy Pi takes itself,
  * see `crossesInheritedProxy`.
  */
 export function sentInTheClear(baseUrl: string | null): boolean {
@@ -1810,7 +1810,7 @@ export function plainHttp(baseUrl: string | null): boolean {
 const PI_ANTHROPIC_DOMAINS = ["anthropic.com", "claude.ai", "claude.com"];
 
 /**
- * The no-proxy list ZeroSub gives a Pi agent it sends through a proxy: the one in `env`, the agent's
+ * The no-proxy list Paseo Subscriptions gives a Pi agent it sends through a proxy: the one in `env`, the agent's
  * environment otherwise, without anything that would send Anthropic's traffic, or `baseHost`'s, past
  * the proxy (`*`, or an entry like `.com`; see `withoutDomains`), plus this machine's addresses.
  */
@@ -1821,7 +1821,7 @@ export function piAgentNoProxy(env: Record<string, string | undefined>, baseHost
 /**
  * Whether a Pi process goes straight to `target` past a proxy it inherits. Only when both no-proxy
  * lists keep it direct: the one in `env`, as a `pi` run from a terminal reads it (as undici does:
- * `no_proxy` wherever it's set, even empty, else `NO_PROXY`), and the one ZeroSub gives its agents
+ * `no_proxy` wherever it's set, even empty, else `NO_PROXY`), and the one Paseo Subscriptions gives its agents
  * (`piAgentNoProxy`), which drops `*` and entries like `.com`.
  */
 export function piKeepsDirect(target: string, env: Record<string, string | undefined>): boolean {

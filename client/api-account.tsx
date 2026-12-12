@@ -206,11 +206,11 @@ export function ApiAccountForm({
       <Text style={text.small}>
         {!claude
           ? paidFallback
-            ? "Billed per use. With paid API accounts turned on, ZeroSub moves ChatGPT agents onto it by itself only when every ChatGPT subscription account is out; new agents go back to one once it has room. You can always pick it for an agent, or make it the default."
-            : "Billed per use, so ZeroSub never moves agents onto it by itself: it's used only as the default or when you pick it for an agent."
+            ? "Billed per use. With paid API accounts turned on, Paseo Subscriptions moves ChatGPT agents onto it by itself only when every ChatGPT subscription account is out; new agents go back to one once it has room. You can always pick it for an agent, or make it the default."
+            : "Billed per use, so Paseo Subscriptions never moves agents onto it by itself: it's used only as the default or when you pick it for an agent."
           : paidFallback && onAnthropicApi(baseUrl)
-            ? "Billed per use. With paid API accounts turned on, ZeroSub moves Claude agents onto it by itself only when every Claude subscription account is out, and back once one has room; you can always pick it for an agent, or make it the default."
-            : `Billed per use, so ZeroSub never moves agents onto it by itself${
+            ? "Billed per use. With paid API accounts turned on, Paseo Subscriptions moves Claude agents onto it by itself only when every Claude subscription account is out, and back once one has room; you can always pick it for an agent, or make it the default."
+            : `Billed per use, so Paseo Subscriptions never moves agents onto it by itself${
                 paidFallback ? " (with paid API accounts turned on, only a key on Anthropic's own API stands in)" : ""
               }: it's used only as the default or when you pick it for an agent.`}{" "}
         The key stays on this host.

@@ -12,7 +12,7 @@ import { MAIN_ACCOUNT_ID, StateStore } from "./state";
 import { absentPi } from "./fakes.test-support";
 
 // An API account's key goes in a header Claude Code sends to its base URL. Over plain http:// any
-// proxy on the way reads it, so ZeroSub never sends one through a proxy it wasn't typed in with.
+// proxy on the way reads it, so Paseo Subscriptions never sends one through a proxy it wasn't typed in with.
 // The real adapter writes the account's files here; nothing is started and nothing goes out.
 
 const VARIABLES = ["PASEO_HOME", "CLAUDE_CONFIG_DIR", "ZEROSUB_LAUNCHER_DIR", "ZEROSUB_PI_DIR", "HTTPS_PROXY", "https_proxy", "HTTP_PROXY", "http_proxy", "ALL_PROXY", "all_proxy", "NO_PROXY", "no_proxy"];

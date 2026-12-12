@@ -7,7 +7,7 @@ export function paseoHome(): string {
   return configured ? resolve(configured) : join(homedir(), ".paseo");
 }
 
-/** Everything ZeroSub writes lives here: its registry and the per-account credential homes. */
+/** Everything Paseo Subscriptions writes lives here: its registry and the per-account credential homes. */
 export function dataDir(): string {
   return join(paseoHome(), "zerosub");
 }
@@ -104,7 +104,7 @@ export function shownPath(path: string): string {
   return path === home ? "~" : path.startsWith(`${home}${sep}`) ? `~${path.slice(home.length)}` : path;
 }
 
-/** Whether `home` is a folder directly in `homesDir()`, where ZeroSub makes homes. */
+/** Whether `home` is a folder directly in `homesDir()`, where Paseo Subscriptions makes homes. */
 export function inHomesDir(home: string): boolean {
   return dirname(resolve(home)) === homesDir();
 }
@@ -126,7 +126,7 @@ export function holdsCliHome(home: string): boolean {
 /**
  * `holdsCliHome`, also through links: `home`, or what it links to, is a CLI's own home or holds what a
  * Cursor home mirrors, compared by real path (by the path itself where it doesn't exist). For signing
- * out a folder that isn't ZeroSub's own, which may be a link to the CLI's.
+ * out a folder that isn't Paseo Subscriptions's own, which may be a link to the CLI's.
  */
 export async function reachesCliHome(home: string): Promise<boolean> {
   const real = (path: string) => realpath(path).catch(() => resolve(path));
@@ -143,7 +143,7 @@ export async function reachesCliHome(home: string): Promise<boolean> {
 }
 
 /**
- * Whether ZeroSub may delete `home`: a folder of its own directly in `homesDir()`, not a link to one
+ * Whether Paseo Subscriptions may delete `home`: a folder of its own directly in `homesDir()`, not a link to one
  * elsewhere and never a CLI's own home. Every other home (where added Pi accounts are kept, say)
  * belongs to the user: removing its account only unregisters it.
  */
