@@ -1251,3 +1251,23 @@ describe("ChatGPT API-key accounts with paid API fallback", () => {
     expect(isPaidStandIn({ ...key, family: "claude" }, true)).toBe(false);
   });
 });
+
+it("balances Antigravity by the requested model group, accounting for pending agents", () => {
+  const family = "antigravity";
+  const state = stateWith([account({ id: "a", family }), account({ id: "b", family })]);
+  const usageOf = (id: string) => ({
+    ...usage(0),
+    windows: [
+      { id: "agy-gemini-models-weekly", label: "Gemini", usedPercent: id === "a" ? 40 : 45, resetsAt: null },
+      { id: "agy-claude-and-gpt-models-5-hour", label: "Claude and GPT", usedPercent: id === "a" ? 95 : 20, resetsAt: null },
+    ],
+  });
+  const pick = (model: string, pending = 0) => chooseAccount(state, {
+    ...base, family, usageOf, model, reason: "create", portable: false, balanceNewAgents: true,
+    pendingOf: (id) => id === "a" ? pending : 0,
+  })?.account.id;
+  expect(pick("gemini-4-hydrogen")).toBe("a");
+  expect(pick("gemini-4-neon", 1)).toBe("b");
+  expect(pick("claude-opus")).toBe("b");
+  expect(pick("gpt-5")).toBe("b");
+});

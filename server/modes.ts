@@ -21,6 +21,7 @@ export function equivalentMode(
   sourceModes: readonly ModeInfo[],
   sourceModeId: string | null | undefined,
   targetModes: readonly ModeInfo[],
+  preferred?: string,
 ): string | null {
   const ceiling = tierOf(sourceModes.find((mode) => mode.id === sourceModeId));
   if (ceiling < 0) return null;
@@ -28,7 +29,7 @@ export function equivalentMode(
   for (const mode of targetModes) {
     const tier = tierOf(mode);
     if (tier < 0 || tier > ceiling) continue;
-    if (!best || tier > best.tier) best = { id: mode.id, tier };
+    if (!best || tier > best.tier || (tier === best.tier && mode.id === preferred)) best = { id: mode.id, tier };
   }
   return best?.id ?? null;
 }

@@ -215,7 +215,7 @@ export function contributeComposerItem(client: PluginClientContext, store: ZeroS
   if (typeof host.addComposerItem !== "function" || typeof useComposer !== "function" || !Select) return none;
 
   const move = (state: StateView, agentId: string, choices: AccountChoices, value: string): void | Promise<void> => {
-    if (value === MANAGE) return client.openSurface("accounts");
+    if (value === MANAGE) return client.openScreen({ screenId: "accounts" });
     if (value === choices.value) return;
     const accountId = value === FOLLOW ? null : value;
     const family = state.agents.find((entry) => entry.agentId === agentId)?.family;
@@ -248,7 +248,7 @@ export function contributeComposerItem(client: PluginClientContext, store: ZeroS
             title={face.choices.title}
             icon={face.icon}
             value={face.value}
-            search={async ({ query }) => matching(face.entries, query)}
+            search={async ({ query }) => matching(inSheet ? face.entries.filter((item) => item.id !== MANAGE) : face.entries, query)}
             onSelect={({ item }) => move(state, agentId, face.choices, item.id)}
           />
         ) : (
@@ -256,7 +256,7 @@ export function contributeComposerItem(client: PluginClientContext, store: ZeroS
             title={choices.title}
             icon={choices.icon}
             value={choices.value}
-            options={choices.options}
+            options={inSheet ? choices.options.filter((item) => item.value !== MANAGE) : choices.options}
             onValueChange={({ value }) => move(state, agentId, choices, value)}
           />
         )}

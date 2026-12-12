@@ -458,7 +458,7 @@ describe("moving an account's home", () => {
     const request = {
       agentId: "agent-1", workspaceId: null, provider: "claude", cwd: root,
       reason: "create" as const, purpose: "interactive" as const, env: {},
-      title: null, background: false, labels: {}, metadata: {}, tools: [], mcpServers: {},
+      title: null, background: false, labels: {}, metadata: {}, tools: [], mcpServers: {}, capabilities: { tools: false, disabledTools: [], appendSystemPrompt: false, mcpServers: false },
     };
     const opened = await service.onSessionOpen(request, { paseo } as never);
     expect(opened?.env.CLAUDE_CONFIG_DIR).toBe(to);

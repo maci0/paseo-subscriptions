@@ -21,6 +21,7 @@ describe("equivalentMode", () => {
     expect(equivalentMode(CLAUDE, "acceptEdits", CODEX)).toBe("auto");
     expect(equivalentMode(CODEX, "full-access", CLAUDE)).toBe("bypassPermissions");
     expect(equivalentMode(CODEX, "auto-review", CLAUDE)).toBe("acceptEdits");
+    expect(equivalentMode(CODEX, "auto-review", CLAUDE, "auto")).toBe("auto");
   });
 
   it("never picks a more permissive mode than the original had", () => {

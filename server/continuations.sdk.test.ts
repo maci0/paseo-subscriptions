@@ -213,7 +213,7 @@ class FakeDaemon {
         payload: {
           status: "server_info", serverId: "fake-daemon", hostname: "fake-host", version: "0.9.1",
           features: {
-            creationLifecycle: true, agentRequestReceipts: true, workspaceRequestReceipts: true, ownedSubscriptions: true,
+            entityMetadata: true, creationLifecycle: true, agentRequestReceipts: true, workspaceRequestReceipts: true, ownedSubscriptions: true,
             explicitEventSubscriptions: true, selectiveAgentTimeline: true, canonicalSubmittedPrompts: true, agentTurnIdentity: true,
             providersSnapshot: true, providersSnapshotCwd: true, pluginTimelineItems: true, stableProjectIdentity: true,
           },
@@ -266,6 +266,8 @@ class FakeDaemon {
             }],
           },
         };
+      case "list_provider_features_request":
+        return { type: "list_provider_features_response", payload: { requestId: request.requestId, provider: request.draftConfig.provider, features: [{ type: "toggle", id: "fast_mode", label: "Fast", value: true }], fetchedAt: this.now() } };
       case "list_provider_models_request":
         return {
           type: "list_provider_models_response",

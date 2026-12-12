@@ -1,3 +1,4 @@
+import { SidebarRow } from "@getpaseo/plugin/client/ui";
 import type { PluginClientContext } from "@getpaseo/plugin/client";
 import { AccountsSurface } from "./client/accounts-surface";
 import { contributeCommands } from "./client/commands";
@@ -12,14 +13,19 @@ export default function contribute(client: PluginClientContext) {
   const store = createZeroSubStore(client);
   store.start();
 
-  client.addSurface("accounts", (props) => <AccountsSurface {...props} store={store} />);
-  client.addSidebarItem({ id: "accounts", title: "Paseo Subscriptions", icon: "Users", surface: "accounts" });
+  client.addScreen({ id: "accounts", title: "Paseo Subscriptions", Component: (props) => <AccountsSurface {...props} store={store} /> });
+  client.addSidebarHeaderItem({
+    id: "accounts", title: "Paseo Subscriptions",
+    Component: ({ currentScreen, openScreen }) => (
+      <SidebarRow icon="Users" active={currentScreen?.screenId === "accounts"} onPress={() => openScreen({ screenId: "accounts" })} />
+    ),
+  });
   client.addSettingsScreen({
     id: "preferences",
     title: "Paseo Subscriptions preferences",
     icon: "SlidersHorizontal",
     Component: (props) => (
-      <PreferencesScreen {...props} onOpenAccounts={() => client.openSurface("accounts")} />
+      <PreferencesScreen {...props} onOpenAccounts={() => client.openScreen({ screenId: "accounts" })} />
     ),
   });
   client.addTimelineRenderer({

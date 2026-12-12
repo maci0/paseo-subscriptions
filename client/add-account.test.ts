@@ -46,7 +46,7 @@ vi.mock("react", async (importOriginal) => ({
 }));
 vi.mock("react-native", () => ({ Text: "Text", View: "View", Pressable: "Pressable", ActivityIndicator: "ActivityIndicator" }));
 vi.mock("@getpaseo/plugin/client", () => ({ openExternalUrl: async () => undefined }));
-vi.mock("@getpaseo/plugin/client/react-native", () => ({
+vi.mock("@getpaseo/plugin/client/ui", () => ({
   copyText: () => undefined,
   Modal: Object.assign(() => null, { Content: "ModalContent" }),
   TextInput: "TextInput",

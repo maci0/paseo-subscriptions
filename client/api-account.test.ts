@@ -47,14 +47,14 @@ vi.mock("react", async (importOriginal) => ({
 }));
 vi.mock("react-native", () => ({ Text: "Text", View: "View", Pressable: "Pressable", ActivityIndicator: "ActivityIndicator" }));
 vi.mock("@getpaseo/plugin/client", () => ({ openExternalUrl: async () => undefined }));
-vi.mock("@getpaseo/plugin/client/react-native", () => ({
+vi.mock("@getpaseo/plugin/client/ui", () => ({
+  SettingsCard: "SettingsCard", SettingsSelect: "SettingsSelect", SettingsSwitch: "SettingsSwitch",
   copyText: () => undefined,
   Modal: Object.assign(() => null, { Content: "ModalContent" }),
   TextInput: "TextInput",
   useToast: () => ({ show: () => undefined, error: () => undefined }),
 }));
 vi.mock("./ui", () => ({ Button: "Button", useText: () => new Proxy({}, { get: () => ({}) }) }));
-vi.mock("@getpaseo/plugin/client/ui", () => ({ SettingsCard: "SettingsCard", SettingsSelect: "SettingsSelect", SettingsSwitch: "SettingsSwitch" }));
 vi.mock("./store", async (importOriginal) => ({
   ...(await importOriginal<typeof import("./store")>()),
   useStore: (store: { state: unknown }) => ({ state: store.state }),

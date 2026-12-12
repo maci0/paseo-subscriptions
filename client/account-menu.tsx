@@ -1,5 +1,5 @@
 import type { PluginButtonContentProps } from "@getpaseo/plugin/client";
-import { Icon, useToast } from "@getpaseo/plugin/client/react-native";
+import { Icon, useToast } from "@getpaseo/plugin/client/ui";
 import { useEffect, useState, type ComponentType } from "react";
 import { Pressable, Text, View } from "react-native";
 import type { StateView } from "../shared/model";

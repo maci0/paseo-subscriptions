@@ -1,5 +1,5 @@
 import { openExternalUrl, type PluginSurfaceProps } from "@getpaseo/plugin/client";
-import { copyText, Modal, TextInput, useToast } from "@getpaseo/plugin/client/react-native";
+import { copyText, Modal, TextInput, useToast } from "@getpaseo/plugin/client/ui";
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { ActivityIndicator, Pressable, Text, View } from "react-native";
 import { formatPlan, paidStandIn } from "../shared/format";

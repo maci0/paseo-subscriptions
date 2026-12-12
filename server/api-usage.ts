@@ -3,6 +3,8 @@ import { dirname, join } from "node:path";
 import { z } from "zod";
 import { ApiMonthSchema, ApiPriceSchema, TokenCountSchema, usageMonth, type ApiMonth, type ApiPrice, type TokenCount } from "../shared/model";
 import { Mutex, readJson, writeJsonAtomic } from "./json-file";
+import { PlanSchema, type Plan } from "../shared/planning";
+import { cycleKey } from "./planning";
 import { dataDir } from "./paths";
 
 /**
@@ -16,7 +18,15 @@ const ThreadMarkSchema = TokenCountSchema.extend({ at: z.string() });
 /** The messages of one Claude Code session already counted (see `countMessages`). */
 const MessageMarkSchema = z.object({ ids: z.array(z.string()).default([]), at: z.string() });
 
+const Ledger = z.object({
+  plan: PlanSchema,
+  cycle: z.string().optional(),
+  spent: z.number().default(0),
+  uncounted: z.number().default(0),
+});
+
 export interface ApiUsageFile {
+  plans?: Record<string, z.infer<typeof Ledger>>;
   accounts: Record<string, ApiMonth>;
   threads: Record<string, TokenCount & { at: string }>;
   /** By Claude Code session id. Missing in files written before Bedrock accounts. */
@@ -83,6 +93,34 @@ export function tokenDelta(previous: TokenCount | undefined, total: TokenCount):
   };
 }
 
+function charge(file: ApiUsageFile, id: string, count: TokenCount | null, now: number) {
+  const entry = file.plans?.[id];
+  if (!entry || entry.plan.kind !== "budget") return;
+  const rates = entry.plan;
+  const cycle = cycleKey(rates, now);
+  if (entry.cycle && cycle < entry.cycle) return;
+  if (entry.cycle !== cycle) {
+    entry.cycle = cycle;
+    entry.spent = 0;
+    entry.uncounted = 0;
+  }
+  if (!count) {
+    entry.uncounted++;
+    return;
+  }
+  const input = Math.max(0, count.input - count.cachedInput - count.cacheWrite);
+  entry.spent += (input * rates.input + count.cachedInput * rates.cachedInput +
+    count.cacheWrite * rates.cacheWrite + count.output * rates.output) / 1_000_000;
+}
+
+export function planView(file: ApiUsageFile, id: string, now: number) {
+  const entry = file.plans?.[id];
+  if (!entry) return {};
+  if (entry.plan.kind === "renewal") return { planSettings: entry.plan };
+  const current = entry.cycle === cycleKey(entry.plan, now);
+  return { planSettings: entry.plan, spent: current ? entry.spent : 0, uncounted: current ? entry.uncounted : 0 };
+}
+
 function usagePath(): string {
   return join(dataDir(), "api-usage.json");
 }
@@ -97,6 +135,18 @@ export class ApiUsageStore {
     if (this.cached) return this.cached;
     const raw = (await readJson(this.path).catch(() => undefined)) as Partial<ApiUsageFile> | undefined;
     const file: ApiUsageFile = { accounts: {}, threads: {}, messages: {} };
+    for (const [id, value] of Object.entries(raw?.plans ?? {})) {
+      const parsed = Ledger.safeParse(value);
+      if (!parsed.success) continue;
+      if (parsed.data.plan.kind === "budget") {
+        try {
+          cycleKey(parsed.data.plan, Date.now());
+        } catch {
+          continue;
+        }
+      }
+      (file.plans ??= {})[id] = parsed.data;
+    }
     for (const [id, value] of Object.entries(raw?.accounts ?? {})) {
       const parsed = ApiMonthSchema.safeParse(value);
       if (parsed.success) file.accounts[id] = parsed.data;
@@ -136,6 +186,7 @@ export class ApiUsageStore {
     let delta: TokenCount = EMPTY_COUNT;
     await this.update((draft) => {
       delta = tokenDelta(draft.threads[threadId], reading.total);
+      charge(draft, accountId, delta, now);
       draft.threads[threadId] = { ...reading.total, at: new Date(now).toISOString() };
       if (delta.input + delta.output > 0) draft.accounts[accountId] = addApiTokens(draft.accounts[accountId], reading.model ?? fallbackModel, delta, now);
     });
@@ -163,6 +214,7 @@ export class ApiUsageStore {
         seen.add(message.id);
         mark.ids.push(message.id);
         draft.accounts[accountId] = addApiTokens(draft.accounts[accountId], message.model, message.count, now);
+        charge(draft, accountId, message.count, now);
         added += 1;
       }
       mark.ids = mark.ids.slice(-MESSAGE_IDS_KEPT);
@@ -174,14 +226,28 @@ export class ApiUsageStore {
 
   async noteUncounted(accountId: string, now = Date.now()): Promise<void> {
     await this.update((draft) => {
+      charge(draft, accountId, null, now);
       draft.accounts[accountId] = addUncounted(draft.accounts[accountId], now);
     });
   }
 
+  async setPlan(accountId: string, plan: Plan | null) {
+    const cycle = plan?.kind === "budget" ? cycleKey(plan, Date.now()) : undefined;
+    await this.update((draft) => {
+      const plans = draft.plans ??= {};
+      const old = plans[accountId];
+      if (!plan) delete plans[accountId];
+      else if (old && old.cycle === cycle) old.plan = plan;
+      else plans[accountId] = { plan, cycle, spent: 0, uncounted: 0 };
+    });
+  }
+
   async forget(accountId: string): Promise<void> {
-    if (!(await this.read()).accounts[accountId]) return;
+    const file = await this.read();
+    if (!file.accounts[accountId] && !file.plans?.[accountId]) return;
     await this.update((draft) => {
       delete draft.accounts[accountId];
+      delete draft.plans?.[accountId];
     });
   }
 }

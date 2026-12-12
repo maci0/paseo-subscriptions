@@ -15,8 +15,8 @@ export function contributeCommands(client: PluginClientContext, store: ZeroSubSt
       icon: "Users",
       keywords: ["zerosub", "claude", "chatgpt", "codex", "pi", "grok", "cursor", "account", "subscription", "login", "switch"],
       context: "global",
-      onSelect({ openSurface }) {
-        openSurface("accounts");
+      onSelect({ openScreen }) {
+        openScreen({ screenId: "accounts" });
       },
     }),
   );
@@ -27,13 +27,13 @@ export function contributeCommands(client: PluginClientContext, store: ZeroSubSt
       description: "Switch the subscription account this agent uses",
       argumentHint: "[name | default]",
       context: "agent",
-      async onSubmit({ args, agent, openSurface }) {
+      async onSubmit({ args, agent, openScreen }) {
         const state = await currentState(store);
         const family = state.providers[agent.provider];
         if (!family) throw new Error(`${agent.provider} agents don't use Claude, ChatGPT, Grok or Cursor subscription accounts.`);
         const query = args.trim();
         if (!query) {
-          openSurface("accounts");
+          openScreen({ screenId: "accounts" });
           return;
         }
         const accounts = state.accounts.filter((account) => account.family === family);

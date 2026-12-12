@@ -57,8 +57,6 @@ vi.mock("@getpaseo/plugin/client/ui", () => ({
   SettingsInput: "SettingsInput",
   SettingsSection: "SettingsSection",
   SettingsSwitch: "SettingsSwitch",
-}));
-vi.mock("@getpaseo/plugin/client/react-native", () => ({
   copyText: () => undefined,
   Icon: "Icon",
   Modal: Object.assign(() => null, { Content: "ModalContent" }),

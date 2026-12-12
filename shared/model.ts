@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { PlanSchema } from "./planning";
 
 /**
  * The provider families this plugin manages: the subscription CLIs (Claude Code, Codex, Grok Build,
@@ -394,7 +395,11 @@ export const PaceViewSchema = z.object({
 });
 export type PaceView = z.infer<typeof PaceViewSchema>;
 
+
 export const AccountViewSchema = z.object({
+  planSettings: PlanSchema.optional(),
+  spent: z.number().nullable().optional(),
+  uncounted: z.number().optional(),
   ceilingHit: z.boolean().optional(),
   quotaCeilings: z.record(z.string(), z.number().int().min(1).max(99)).optional(),
   /** The user's order among the family's accounts (see the server's `StoredAccount.priority`). Missing when unset. */

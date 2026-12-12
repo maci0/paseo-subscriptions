@@ -114,7 +114,7 @@ async function harness(initial: StateView, provider = "claude", inComposer = fal
   let observer: { snapshot(page: unknown): void; update(message: unknown): void } | null = null;
   const client = {
     addComposerPill: vi.fn((_: { button: PluginButton }) => registration),
-    openSurface: vi.fn(),
+    openScreen: vi.fn(),
     paseo: {
       agents: {
         list: vi.fn(async () => ({ subscription: { subscribe: (next: typeof observer) => void (observer = next) } })),
@@ -188,7 +188,7 @@ describe("account pills", () => {
     ]);
     // Only the pill's own text is updated: a new menu would close the one open.
     expect(pill.registration.update).toHaveBeenCalledTimes(1);
-    expect(pill.registration.update).toHaveBeenLastCalledWith({ label: "5h 24", title: "Claude account: work\n5h 24%", icon: "CircleUserRound" });
+    expect(pill.registration.update).toHaveBeenLastCalledWith({ label: "Claude · 5h 24", title: "Claude account: work\n5h 24%", icon: "CircleUserRound" });
   });
 
   it("names the provider first in the tooltip, so a Claude and a ChatGPT account of the same name don't look alike", async () => {
@@ -201,8 +201,8 @@ describe("account pills", () => {
     ];
     const claude = await harness(view(accounts));
     const codex = await harness(view(accounts, {}, "codex"), "codex");
-    expect(claude.face()).toMatchObject({ label: "work", title: "Claude account: work", icon: "CircleUserRound" });
-    expect(codex.face()).toMatchObject({ label: "work", title: "ChatGPT account: work", icon: "CircleUserRound" });
+    expect(claude.face()).toMatchObject({ label: "Claude · work", title: "Claude account: work", icon: "CircleUserRound" });
+    expect(codex.face()).toMatchObject({ label: "ChatGPT · work", title: "ChatGPT account: work", icon: "CircleUserRound" });
     // At its limit the account keeps the alert icon, and the tooltip still names the provider.
     codex.publish(view(accounts.map((entry) => (entry.id === "codex-work" ? { ...entry, status: "limited" as const } : entry)), {}, "codex"));
     expect(codex.face()).toMatchObject({ title: "ChatGPT account: work", icon: "CircleAlert" });
@@ -251,7 +251,7 @@ describe("account pills", () => {
     ]);
     // The pill has room for the usage only; its tooltip has the account, then one line per window of usage.
     expect(pill.face()).toMatchObject({
-      label: "5h 4 · 7d 24",
+      label: "Claude · 5h 4 · 7d 24",
       title: "Claude account: work\n5h 4% · resets in 2h40m (18:00)\n7d 24% · resets in 1d17h (Fri 09:00)\nIP: 203.0.113.7 (US)",
     });
     // The countdowns keep up as time goes by.
@@ -280,7 +280,7 @@ describe("account pills", () => {
     moving.agents = [{ ...moving.agents[0]!, accountId: "home", pinned: true, pendingAccountId: "work", waiting: "turn" }];
     const pill = await harness(moving);
     expect(pill.face()).toMatchObject({
-      label: "work → home",
+      label: "Claude · work → home",
       // The address is the one of the account the agent still runs on.
       title: "Claude account: work, moving to home when its current turn ends\nIP: 203.0.113.7 (US)",
     });
@@ -293,14 +293,14 @@ describe("account pills", () => {
     vi.mocked(pill.store.rpc).mockReturnValue(new Promise((resolve) => (answer = resolve)) as never);
     const pressed = press(pill.items(), "account-1");
     expect(pill.store.rpc).toHaveBeenCalledWith(setAgentAccount, { agentId: AGENT, accountId: "home" });
-    expect(pill.face()).toMatchObject({ label: "work → home", title: "Claude account: moving to home…" });
+    expect(pill.face()).toMatchObject({ label: "Claude · work → home", title: "Claude account: moving to home…" });
     const moved = view([account("work", { isDefault: true }), account("home")]);
     moved.agents = [{ ...moved.agents[0]!, accountId: "home", pinned: true }];
     pill.publish(moved);
     answer({ continuedIn: null, reopened: [], pending: [], deferred: [], failed: [] });
     await pressed;
     await vi.advanceTimersByTimeAsync(0);
-    expect(pill.face()).toMatchObject({ label: "home", title: "Claude account: home" });
+    expect(pill.face()).toMatchObject({ label: "Claude · home", title: "Claude account: home" });
   });
 
   it("says why a move from the menu didn't happen now", async () => {
@@ -315,7 +315,7 @@ describe("account pills", () => {
     await expect(press(pill.items(), "account-1")).rejects.toThrow("Couldn't reload this agent onto home (Agent is busy)");
     await vi.advanceTimersByTimeAsync(0);
     // The pill goes back to what the daemon says.
-    expect(pill.face()).toMatchObject({ label: "work" });
+    expect(pill.face()).toMatchObject({ label: "Claude · work" });
   });
 
   it("starts a window past its reset again from nothing", async () => {
@@ -363,7 +363,7 @@ describe("account pills", () => {
     pill.publish(landed);
     expect(pill.registration.update).toHaveBeenCalledTimes(2);
     const patch = pill.registration.update.mock.calls.at(-1)?.[0] as Partial<PluginButton>;
-    expect(patch).toEqual({ label: "home", title: "Claude account: home", icon: "CircleUserRound" });
+    expect(patch).toEqual({ label: "Claude · home", title: "Claude account: home", icon: "CircleUserRound" });
     // The check mark has moved in the menu all the same.
     expect(pill.items().find((item) => item.id === "account-1")).toMatchObject({ icon: "CircleCheck", disabled: true });
   });
@@ -674,7 +674,7 @@ describe("the account button's menu, opened from the Account control", () => {
     setControlShown(AGENT, {}, true);
     const rpc = vi.fn(async () => ({ reopened: [AGENT], deferred: [], failed: [], pending: [], continuedIn: null }));
     const store = { current: { state, error: null, updatedAt: 0 }, refresh: vi.fn(async () => undefined), rpc } as unknown as ZeroSubStore;
-    const menu = agentMenu({ openSurface: vi.fn() } as unknown as PluginClientContext, store, { id: AGENT, provider: "claude" }) as unknown as {
+    const menu = agentMenu({ openScreen: vi.fn() } as unknown as PluginClientContext, store, { id: AGENT, provider: "claude" }) as unknown as {
       entriesOf(state: StateView): readonly MenuEntry[];
     };
     const items = menu.entriesOf(state);

@@ -1,5 +1,5 @@
 import type { PluginSurfaceProps } from "@getpaseo/plugin/client";
-import { Modal, TextInput, useToast } from "@getpaseo/plugin/client/react-native";
+import { Modal, TextInput, useToast } from "@getpaseo/plugin/client/ui";
 import { useCallback, useState } from "react";
 import { Text, View } from "react-native";
 import { CodexFastUntilSchema, codexFastExpiresAt } from "../shared/codex-fast-date";

@@ -4,7 +4,7 @@ import { basename, dirname, isAbsolute, join, resolve } from "node:path";
 import type {
   PluginBeforeRequests,
   PluginHookContext,
-  PluginLifecycleEvents,
+  PluginHookEvents,
   PluginSessionOpenRequest,
 } from "@getpaseo/plugin/server";
 import { codexFastExpiresAt } from "../shared/codex-fast-date";
@@ -60,7 +60,8 @@ import {
 } from "./adapter";
 import { FamilyResolver } from "./families";
 import { sameAccountIdentity, withoutWorkspace } from "./account-identity";
-import { ApiUsageStore, currentMonth, type ApiUsageFile } from "./api-usage";
+import type { Plan } from "../shared/planning";
+import { ApiUsageStore, planView, currentMonth, type ApiUsageFile } from "./api-usage";
 import {
   azureIdentity,
   azureSummary,
@@ -127,7 +128,7 @@ import {
 } from "./state";
 
 type PaseoApi = PluginHookContext["paseo"];
-type TurnEnded = Omit<PluginLifecycleEvents["agent.turn_ended"], "timeline"> & { timeline?: readonly AgentTimelineItem[] };
+type TurnEnded = PluginHookEvents["agent.turn.after"] & { timeline?: readonly AgentTimelineItem[] };
 
 const PROVIDER_NAME: Record<Family, string> = { claude: "Claude Code", codex: "Codex", pi: "Pi", grok: "Grok", cursor: "Cursor", antigravity: "Antigravity" };
 /** How often to read usage: accounts in use, the defaults, and the rest. Adapters space reads further. */
@@ -687,6 +688,7 @@ export class Service {
   private readonly startedAt = Date.now();
   /** Whether records of sessions that ended while Paseo Subscriptions was off are forgotten yet (once a run). */
   private endedForgotten = false;
+  private retryEndedAt = 0;
 
   private readonly adapters: Record<Family, FamilyAdapter>;
 
@@ -780,7 +782,10 @@ export class Service {
         main.label = `${FAMILY_LABEL[family]} (CLI login)`;
         draft.accounts.unshift(main);
       }
-      if (identity) handedOver = applyIdentity(main, identity, draft);
+      if (identity) {
+        handedOver = applyIdentity(main, identity, draft);
+        if (family === "codex") enforceSubscriptionLoginPair(draft, main, false);
+      }
       if (!main.label) main.label = `${FAMILY_LABEL[family]} (CLI login)`;
     });
     if (handedOver) this.forgetReading(MAIN_ACCOUNT_ID[family]);
@@ -806,7 +811,7 @@ export class Service {
       const attempted = this.usageAttemptAt.get(account.id) ?? 0;
       const busy = now - (this.activeAt.get(account.id) ?? 0) < ACTIVE_WINDOW_MS;
       const isDefault = defaultAccount(state, account.family)?.id === account.id;
-      const every = account.disabled ? USAGE_IDLE_MS : busy ? USAGE_BUSY_MS : isDefault ? USAGE_DEFAULT_MS : USAGE_IDLE_MS;
+      const every = account.disabled ? USAGE_IDLE_MS : busy ? (account.family === "claude" ? 180_000 : USAGE_BUSY_MS) : isDefault ? USAGE_DEFAULT_MS : USAGE_IDLE_MS;
       if (account.signedIn && now - attempted > every) {
         void this.refreshUsage(account.id).catch((error: unknown) => log(`usage refresh for ${account.label} failed`, error));
       }
@@ -859,7 +864,10 @@ export class Service {
     let handedOver = false;
     await this.store.update((draft) => {
       const target = findAccount(draft, accountId);
-      if (target) handedOver = applyIdentity(target, identity, draft);
+      if (target) {
+        handedOver = applyIdentity(target, identity, draft);
+        if (target.family === "codex") enforceSubscriptionLoginPair(draft, target, false);
+      }
     });
     if (handedOver) this.forgetReading(accountId);
   }
@@ -882,7 +890,13 @@ export class Service {
    * Paseo Subscriptions was off looks like one that stayed open, so its record stays until its session next opens.
    */
   private async forgetEndedSessions(paseo: PaseoApi): Promise<void> {
-    if (this.endedForgotten) return;
+    if (this.endedForgotten || Date.now() < this.retryEndedAt) return;
+    // A large archive can exceed the paging cap. Never restart that scan on each upkeep tick.
+    this.retryEndedAt = Date.now() + PRUNE_MS;
+    if (!Object.values((await this.store.read()).sessions).some((session) => Date.parse(session.openedAt) < this.startedAt)) {
+      this.endedForgotten = true;
+      return;
+    }
     const { agents, complete } = await listAgents(paseo, true);
     if (!complete) return;
     const ended = new Set(agents.filter((agent) => agent.archived || agent.status === "closed").map((agent) => agent.id));
@@ -899,7 +913,7 @@ export class Service {
   /** Forget bindings and sessions of agents that no longer exist (including Paseo's internal helpers). */
   private async prune(paseo: PaseoApi): Promise<void> {
     const now = Date.now();
-    if (now - this.lastPrune < PRUNE_MS) return;
+    if (now - this.lastPrune < 6 * 60 * 60_000) return;
     this.lastPrune = now;
     const { agents, complete } = await listAgents(paseo, true);
     if (!complete) return; // Can't tell "gone" from "not listed".
@@ -1627,8 +1641,8 @@ export class Service {
     const ranAccount = findAccount(ranOn, accountId);
     const azure = ranAccount !== undefined && isAzureAccount(ranAccount);
     const bedrock = ranAccount !== undefined && isBedrockAccount(ranAccount);
-    if (azure && accountId) void this.countAzureTurn(context.paseo, agentId, accountId).catch((error: unknown) => log(`could not count the tokens of ${agentId}'s turn`, error));
-    if (bedrock && accountId) {
+    if (ranAccount?.auth === "api" && ranAccount.family === "codex" && accountId) void this.countAzureTurn(context.paseo, agentId, accountId).catch((error: unknown) => log(`could not count the tokens of ${agentId}'s turn`, error));
+    if (ranAccount?.auth === "api" && ranAccount.family === "claude" && accountId) {
       const startedAt = this.turnStartedAt.get(agentId) ?? endedAt - 60 * 60_000;
       void this.countBedrockTurn(context.paseo, agentId, accountId, startedAt).catch((error: unknown) => log(`could not count the tokens of ${agentId}'s turn`, error));
     }
@@ -2841,7 +2855,7 @@ export class Service {
       paseo.providers.listModes(original.provider).then((result) => result.modes ?? []),
       paseo.providers.listModes(provider).then((result) => result.modes ?? []),
     ]);
-    const modeId = equivalentMode(sourceModes, original.currentModeId, targetModes);
+    const modeId = equivalentMode(sourceModes, original.currentModeId, targetModes, source === "auto" && other === "claude" ? "auto" : undefined);
     if (!modeId) {
       const current = sourceModes.find((mode) => mode.id === original.currentModeId)?.label;
       return {
@@ -4585,6 +4599,7 @@ export class Service {
         isDefault: defaultAccount(state, account.family)?.id === account.id,
         nextAgentUntil: nextPickUntil(state, account.id, account.family, now),
         limitedUntil: isLimited(account, now) ? account.limitedUntil : ceiling?.resetsAt ?? null,
+        ...planView(apiMonths, account.id, now),
         quotaCeilings: account.quotaCeilings,
         ...(account.priority ? { priority: account.priority } : {}),
         codexFastUntil: account.codexFastUntil,
@@ -4718,9 +4733,11 @@ export class Service {
       }
       return result.agents;
     });
-    this.agentCache = { at: Date.now(), agents };
-    agents.catch(() => {
-      this.agentCache = null;
+    this.agentCache = { at: Infinity, agents };
+    void agents.then(() => {
+      if (this.agentCache?.agents === agents) this.agentCache.at = Date.now();
+    }, () => {
+      if (this.agentCache?.agents === agents) this.agentCache = null;
     });
     return agents;
   }
@@ -5105,13 +5122,32 @@ export class Service {
     await this.store.update((draft) => {
       const account = findAccount(draft, accountId);
       if (!account) throw new Error("That account no longer exists.");
-      if (account.family === "antigravity") throw new Error("Antigravity usage is display-only.");
       const ceilings = { ...account.quotaCeilings };
       if (percent === 100) delete ceilings[windowId];
       else ceilings[windowId] = percent;
       account.quotaCeilings = ceilings;
     });
     if (this.paseo) void this.alignSessions(this.paseo).catch((error: unknown) => log("aligning agents failed", error));
+  }
+
+  async managedUsageAccounts() {
+    return (await this.store.read()).accounts
+      .filter((a) => a.kind === "managed" && a.auth === "subscription" && a.signedIn && !a.disabled)
+      .map((a) => ({ key: a.id, input: a.id, label: a.label, provider: a.family }));
+  }
+
+  cachedUsage(id: string) {
+    return this.usage.get(id);
+  }
+
+  async setPlan(accountId: string, plan: Plan | null) {
+    const account = findAccount(await this.store.read(), accountId);
+    if (!account) throw new Error("That account no longer exists.");
+    if (plan?.kind === "budget" && (account.auth !== "api" || !["claude", "codex"].includes(account.family))) {
+      throw new Error("Budgets require a Claude or Codex API account.");
+    }
+    if (plan?.kind === "renewal" && account.auth !== "subscription") throw new Error("Choose a subscription.");
+    await this.apiUsage.setPlan(accountId, plan);
   }
 
   async setPriority(accountId: string, priority: number | null): Promise<void> {
@@ -5351,7 +5387,7 @@ export class Service {
         throw new Error(
           `${stranded.length} ${FAMILY_LABEL[account.family]} conversation${one ? "" : "s"} still ${one ? "runs" : "run"} on ${account.label} and can't move to another account. Archive ${
             one ? "it" : "them"
-          } (the work stays in your files)${elsewhere}, then remove ${account.label}.`,
+          } (the work stays in your files)${elsewhere}, then remove ${account.label}. Blocking agents: ${stranded.map((agent) => agent.title ? `${agent.title} (${agent.id})` : agent.id).join(", ")}.`,
         );
       }
     }
@@ -5390,7 +5426,7 @@ export class Service {
     }
     this.setUsage(accountId, null);
     this.egress.delete(accountId);
-    if (isLastResort(account)) await this.apiUsage.forget(accountId).catch((error: unknown) => log(`could not forget ${account.label}'s token counts`, error));
+    await this.apiUsage.forget(accountId).catch((error: unknown) => log(`could not forget ${account.label}'s token counts`, error));
     if (account.home && kept) {
       const what = signsOut ? "it's signed out once nothing runs on it, and its files and script stay" : "its files and script stay";
       console.log(`[Paseo Subscriptions] removed ${account.label} from Paseo Subscriptions only: ${account.home} isn't a folder Paseo Subscriptions made in ${homesDir()}; ${what}`);
@@ -5514,7 +5550,8 @@ export class Service {
       | undefined;
     const ids = [agent?.persistence?.nativeHandle, agent?.persistence?.sessionId].filter((id): id is string => typeof id === "string" && id !== "");
     for (const threadId of new Set(ids)) {
-      const path = await findRollout(threadId);
+      const home = findAccount(await this.store.read(), accountId)?.home;
+      const path = (home ? await findRollout(threadId, join(home, "sessions")) : null) ?? await findRollout(threadId);
       if (!path) continue;
       const reading = parseRollout(await readFile(path, "utf8"));
       if (!reading) continue;
@@ -5656,7 +5693,8 @@ export class Service {
       | undefined;
     const ids = [agent?.persistence?.sessionId, agent?.persistence?.nativeHandle].filter((id): id is string => typeof id === "string" && id !== "");
     for (const sessionId of new Set(ids)) {
-      const path = await findClaudeSession(sessionId);
+      const home = findAccount(await this.store.read(), accountId)?.home;
+      const path = (home ? await findClaudeSession(sessionId, join(home, "projects")) : null) ?? await findClaudeSession(sessionId);
       if (!path) continue;
       // A little slack for the clocks of the hook and of Claude Code's own timestamps.
       await this.apiUsage.countMessages(accountId, sessionId, parseClaudeSession(await readFile(path, "utf8"), startedAt - 5_000));

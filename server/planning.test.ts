@@ -1,0 +1,53 @@
+import { mkdtemp, rm } from "node:fs/promises";
+import { join } from "node:path";
+import { tmpdir } from "node:os";
+import { expect, it, vi } from "vitest";
+import type { AccountView } from "../shared/model";
+import { nextActions, type Budget } from "../shared/planning";
+import { ApiUsageStore, planView } from "./api-usage";
+import { cycleKey, vertexModels } from "./planning";
+import { run } from "./process";
+
+vi.mock("./process", () => ({ run: vi.fn() }));
+
+const budget: Budget = { kind: "budget", usd: 10, day: 31, time: "08:15", zone: "Asia/Singapore", input: 2, cachedInput: 1, cacheWrite: 3, output: 4 };
+
+it("clamps a custom billing day in February and uses the configured local minute", () => {
+  expect(cycleKey(budget, Date.parse("2027-02-28T00:14Z"))).toBe("2027-01");
+  expect(cycleKey(budget, Date.parse("2027-02-28T00:15Z"))).toBe("2027-02");
+});
+
+it("persists per-key estimates once per message and resets at rollover", async () => {
+  const root = await mkdtemp(join(tmpdir(), "subscription-budget-"));
+  const path = join(root, "usage.json");
+  try {
+    const store = new ApiUsageStore(path);
+    await store.setPlan("a", budget);
+    const message = { id: "m", model: "test", count: { input: 1e6, cachedInput: 5e5, cacheWrite: 0, output: 1e6 } };
+    await store.countMessages("a", "session", [message, message]);
+    const file = await new ApiUsageStore(path).read();
+    expect(planView(file, "a", Date.now()).spent).toBe(5.5);
+    expect(planView(file, "b", Date.now())).toEqual({});
+    expect(planView(file, "a", Date.now() + 33 * 86400000).spent).toBe(0);
+    await store.forget("a");
+    expect(planView(await store.read(), "a", Date.now())).toEqual({});
+  } finally {
+    await rm(root, { recursive: true, force: true });
+  }
+});
+
+it("warns before a reset expires and labels a manually estimated renewal", () => {
+  const a = { label: "Work", planSettings: { kind: "renewal", date: "2027-03-01", estimated: true },
+    usage: { resets: { available: 1, expiresAt: "2027-02-28" } } } as AccountView;
+  expect(nextActions([a], Date.parse("2027-02-26"))).toEqual([
+    "Work · Banked reset expires 2027-02-28", "Work · Review estimated renewal on 2027-03-01",
+  ]);
+});
+
+it("discovers deployed Vertex models and traffic shares without inference", async () => {
+  vi.mocked(run).mockResolvedValue({ code: 0, timedOut: false, stderr: "", stdout: JSON.stringify([
+    { name: "endpoint", deployedModels: [{ id: "1", model: "test" }], trafficSplit: { "1": 100 } },
+  ]) });
+  expect(await vertexModels({ project: "demo-project", region: "us-central1" })).toEqual([{ name: "test", endpoint: "endpoint", traffic: 100 }]);
+  expect(vi.mocked(run).mock.calls[0]?.[1]).toContain("--project=demo-project");
+});

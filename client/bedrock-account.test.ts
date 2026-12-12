@@ -52,7 +52,7 @@ vi.mock("react", async (importOriginal) => ({
   useEffect: hooks.useEffect,
 }));
 vi.mock("react-native", () => ({ Text: "Text", View: "View", Pressable: "Pressable" }));
-vi.mock("@getpaseo/plugin/client/react-native", () => ({
+vi.mock("@getpaseo/plugin/client/ui", () => ({
   Modal: Object.assign(() => null, { Content: "ModalContent" }),
   TextInput: "TextInput",
   useToast: () => ({ show: () => undefined, error: () => undefined }),

@@ -3,7 +3,7 @@ import { SwitchRowSchema, type SwitchRow } from "../shared/timeline";
 
 // The row note is pure text, but it lives beside react-native views a Node test can't load.
 vi.mock("react-native", () => ({ Text: () => null, View: () => null }));
-vi.mock("@getpaseo/plugin/client/react-native", () => ({ Icon: () => null }));
+vi.mock("@getpaseo/plugin/client/ui", () => ({ Icon: () => null }));
 
 import { describeRow } from "./switch-row";
 

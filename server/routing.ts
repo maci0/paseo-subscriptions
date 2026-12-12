@@ -63,6 +63,7 @@ function tokens(text: string): string[] {
  */
 export function scopeCoversModel(scope: string, model: string | null | undefined): boolean {
   if (!model || model.toLowerCase() === "default") return false;
+  if (scope.includes("/")) return scope.split("/").some((part) => scopeCoversModel(part, model));
   const wanted = tokens(scope);
   if (wanted.length === 0) return false;
   const have = new Set(tokens(model));
@@ -342,14 +343,15 @@ export function mostAvailable(
   const byRoom = rooms.length > 0 && rooms.every((room) => room !== null);
   const rank = (account: StoredAccount) => {
     const usage = usageOf(account.id);
-    const score = headroomScore(usage, now);
-    const pace = pacing ? paceScore(usage, pendingOf(account), now) : undefined;
+    const group = family === "antigravity" ? usage?.windows.filter((entry) => scopeCoversModel(windowScope(entry), model)) : undefined;
+    const score = group?.length ? Math.max(...group.map((entry) => entry.resetsAt && Date.parse(entry.resetsAt) <= now ? 0 : entry.usedPercent)) : headroomScore(usage, now);
+    const pace = pacing && !group?.length ? paceScore(usage, pendingOf(account), now) : undefined;
     return [
       score >= 100 ? 1 : 0,
       account.priority ?? UNRANKED,
       (pace ? pace.gated || pace.weekHeld : fiveHourGated(usage, now)) ? 1 : 0,
       byRoom ? -(weeklyRoomScore(usage, pendingOf(account), now) ?? 0) : 0,
-      pace ? pace.score : score,
+      group?.length ? score + pendingOf(account) * PENDING_FIVE_HOUR_PERCENT : pace?.score ?? score,
       account.id === preferred ? 0 : 1,
       account.kind === "main" ? 0 : 1,
       Date.parse(account.createdAt) || 0,

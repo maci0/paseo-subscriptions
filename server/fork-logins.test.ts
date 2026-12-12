@@ -336,3 +336,14 @@ describe("a sign-in into an account that's being removed", () => {
     expect(Object.keys((await store.read()).cleanup)).toEqual([home]);
   });
 });
+
+it("pairs the CLI slot after a restart exposes the same managed Codex identity", async () => {
+  const family = "codex";
+  const identity = "chatgpt|workspace|new@example.com";
+  const cli = { ...main, id: MAIN_ACCOUNT_ID.codex, family, signedIn: true, identity: "chatgpt|old|old@example.com" };
+  const added = { ...managed("codex-existing", join(homes(), "codex-existing")), family, signedIn: true, email: "new@example.com", identity };
+  await seed({ accounts: [cli, added] as never });
+  const { service, store } = start({ ...newFake(), mainSignedIn: true, identityKey: identity }, family);
+  await service.start();
+  expect((await store.read()).accounts.find((a) => a.id === cli.id)).toMatchObject({ disabled: true, pausedFor: added.id, signedIn: true });
+});

@@ -146,9 +146,10 @@ it.each(["manual", "automatic", "rollback"] as const)("handles an Antigravity sa
     ...ref(id),
     async reload() {
       const agentId = typeof id === "string" ? id : id.id;
-      await service.onSessionOpen({ agentId, workspaceId: root.workspaceId ?? null, provider: "antigravity", cwd: dir, reason: "refresh", purpose: "interactive", env: {} }, { paseo: t.paseo } as never);
+      await service.onSessionOpen({ agentId, workspaceId: root.workspaceId ?? null, provider: "antigravity", cwd: dir, reason: "refresh", purpose: "interactive", env: {}, title: null, background: false, labels: {}, metadata: {}, tools: [], mcpServers: {}, capabilities: { tools: false, disabledTools: [], appendSystemPrompt: false, mcpServers: false } }, { paseo: t.paseo } as never);
       const account = (await t.store.read()).sessions[agentId]?.accountId;
       root.runtimeInfo = { provider: "antigravity", sessionId: mode === "rollback" && account === "b" ? "changed" : sessionId };
+      return null;
     },
   } as ReturnType<typeof ref>));
   try {

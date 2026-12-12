@@ -1,5 +1,5 @@
 import type { PluginButtonContentProps, PluginHostProps } from "@getpaseo/plugin/client";
-import { useToast } from "@getpaseo/plugin/client/react-native";
+import { useToast } from "@getpaseo/plugin/client/ui";
 import { useCallback, useState, type ComponentType } from "react";
 import { Text, View } from "react-native";
 import type { AccountView, ResetOffer } from "../shared/model";

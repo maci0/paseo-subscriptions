@@ -119,6 +119,9 @@ export function capsAccount(window: UsageWindow): boolean {
  * the window's id. It names the key of an account's `modelLimits`.
  */
 export function windowScope(window: UsageWindow): string {
+  if (window.id.startsWith("agy-")) {
+    return window.id.slice(4).replace(/-(weekly|5-hour)$/, "").replace(/-models$/, "").replace(/^claude-(and-)?gpt$/, "claude/gpt");
+  }
   const named = window.label.match(/^Weekly\s*·\s*(.+)$/i)?.[1]?.trim();
   return (named || window.id).toLowerCase();
 }

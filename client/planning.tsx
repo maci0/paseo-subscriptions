@@ -1,0 +1,124 @@
+import type { PluginScreenProps } from "@getpaseo/plugin/client";
+import { SettingsSwitch, TextInput } from "@getpaseo/plugin/client/ui";
+import { useState } from "react";
+import { Text, View } from "react-native";
+import type { AccountView } from "../shared/model";
+import { discoverVertex, nextActions, PlanSchema, setPlan, type Plan } from "../shared/planning";
+import type { ZeroSubStore } from "./store";
+import { Button, Card, useText } from "./ui";
+
+type Props = { theme: PluginScreenProps["theme"]; store: ZeroSubStore };
+
+function Field({ theme, label, value, change }: Pick<Props, "theme"> & {
+  label: string; value: string; change(value: string): void;
+}) {
+  const text = useText(theme);
+  return <View style={{ gap: 4 }}>
+    <Text style={text.muted}>{label}</Text>
+    <TextInput accessibilityLabel={label} value={value} onChangeText={change} autoCapitalize="none" autoCorrect={false}
+      style={{ color: theme.colors.foreground, borderWidth: 1, borderColor: theme.colors.border, borderRadius: 6, padding: 8 }} />
+  </View>;
+}
+
+export function Planning({ theme, store, accounts }: Props & { accounts: AccountView[] }) {
+  const text = useText(theme);
+  const actions = nextActions(accounts, Date.now());
+  const [open, setOpen] = useState(false);
+  const [project, setProject] = useState("");
+  const [region, setRegion] = useState("us-central1");
+  const [busy, setBusy] = useState(false);
+  const [result, setResult] = useState("");
+  async function discover() {
+    setBusy(true);
+    setResult("");
+    try {
+      const rows = await store.rpc(discoverVertex, { project, region });
+      setResult(project + " · " + region + "\n" + (rows.map((row) => row.name + " · " + row.endpoint + " · " + row.traffic + "% traffic").join("\n") || "No deployed models in this region."));
+    } catch (error) {
+      setResult(error instanceof Error ? error.message : String(error));
+    } finally {
+      setBusy(false);
+    }
+  }
+  return <Card theme={theme}>
+    {actions.length ? <Text style={text.heading}>Next actions</Text> : null}
+    {actions.map((action, index) => <Text key={index} style={text.body}>{action}</Text>)}
+    <Button theme={theme} label={open ? "Hide Vertex AI" : "Discover Vertex AI models"} onPress={() => setOpen(!open)} />
+    {open ? <>
+      <Text style={text.muted}>Lists deployed endpoints using the daemon’s active gcloud account. Traffic share shows which models receive requests.</Text>
+      <Field theme={theme} label="Google Cloud project ID" value={project} change={(value) => { setProject(value); setResult(""); }} />
+      <Field theme={theme} label="Region" value={region} change={(value) => { setRegion(value); setResult(""); }} />
+      <Button theme={theme} label="List deployments" busy={busy} disabled={!project || !region || busy} onPress={() => void discover()} />
+      {result ? <Text selectable style={text.body}>{result}</Text> : null}
+    </> : null}
+  </Card>;
+}
+
+const rates = { input: "Input", cachedInput: "Cached input", cacheWrite: "Cache writes", output: "Output" } as const;
+
+export function AccountPlan({ theme, store, account }: Props & { account: AccountView }) {
+  const text = useText(theme);
+  const [editing, setEditing] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+  const [values, setValues] = useState<Record<string, string>>({});
+  const plan = account.planSettings;
+  const api = account.auth === "api";
+  if (account.family === "pi" || (api && account.family !== "codex" && account.family !== "claude")) return null;
+  const field = (key: string, label: string) => <Field key={key} theme={theme} label={label} value={values[key] ?? ""}
+    change={(value) => setValues((old) => ({ ...old, [key]: value }))} />;
+  function number(key: string) {
+    return values[key]?.trim() ? Number(values[key]) : NaN;
+  }
+  async function save(clear: boolean) {
+    setBusy(true);
+    setError("");
+    try {
+      let next: Plan | null = null;
+      if (!clear) {
+        const parsed = PlanSchema.safeParse(api ? {
+          kind: "budget", usd: number("usd"), day: number("day"), time: values.time, zone: values.zone,
+          input: number("input"), cachedInput: number("cachedInput"), cacheWrite: number("cacheWrite"), output: number("output"),
+        } : { kind: "renewal", date: values.date, estimated: values.estimated === "true" });
+        if (!parsed.success) throw new Error(api ? "Enter a positive budget, valid cycle and all four rates." : "Enter a valid date in YYYY-MM-DD format.");
+        next = parsed.data;
+      }
+      await store.rpc(setPlan, { accountId: account.id, plan: next });
+      await store.refresh({ fresh: true });
+      setEditing(false);
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : String(cause));
+    } finally {
+      setBusy(false);
+    }
+  }
+  return <View style={{ gap: 8 }}>
+    {plan?.kind === "budget" ? <Text style={text.body}>
+      Estimated ${(account.spent ?? 0).toFixed(2)} of ${plan.usd} · resets on day {plan.day} at {plan.time} {plan.zone}
+      {account.uncounted ? " · " + account.uncounted + " unmeasured turns" : ""}
+    </Text> : plan?.kind === "renewal" ? <Text style={text.body}>{plan.estimated ? "Estimated renewal" : "Renewal"} · {plan.date}</Text> : null}
+    {!editing ? <Button theme={theme} size="small" label={api ? "Budget and billing cycle" : "Renewal date"} onPress={() => {
+      setValues({ day: "1", time: "00:00", zone: "UTC", ...Object.fromEntries(Object.entries(plan ?? {}).map(([key, value]) => [key, String(value)])) });
+      setError("");
+      setEditing(true);
+    }} /> : <>
+      {api ? <>
+        {field("usd", "Monthly budget (USD)")}
+        {field("day", "Rollover day (1–31, capped at month end)")}
+        {field("time", "Local time (HH:MM)")}
+        {field("zone", "Time zone (e.g. Asia/Singapore)")}
+        <Text style={text.muted}>USD per million tokens across models. Only measured turns here count from setup. The budget warns at 80%. Clearing it clears the estimate.</Text>
+        {Object.entries(rates).map(([key, label]) => field(key, label))}
+      </> : <>
+        {field("date", "Renewal (YYYY-MM-DD)")}
+        <SettingsSwitch label="Estimated date" value={values.estimated === "true"} onValueChange={(value) => setValues({ ...values, estimated: String(value) })} />
+      </>}
+      {error ? <Text style={text.danger}>{error}</Text> : null}
+      <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 6 }}>
+        <Button theme={theme} label="Save" disabled={busy} busy={busy} onPress={() => void save(false)} />
+        <Button theme={theme} label="Cancel" disabled={busy} onPress={() => setEditing(false)} />
+        {plan ? <Button theme={theme} label="Clear" disabled={busy} onPress={() => void save(true)} /> : null}
+      </View>
+    </>}
+  </View>;
+}

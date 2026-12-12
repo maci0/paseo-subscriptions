@@ -1,5 +1,5 @@
 import type { PluginButtonContentProps, PluginHostProps } from "@getpaseo/plugin/client";
-import { Icon } from "@getpaseo/plugin/client/react-native";
+import { Icon } from "@getpaseo/plugin/client/ui";
 import { useEffect, useRef, useState, type ComponentType } from "react";
 import { Pressable, ScrollView, Text, View, useWindowDimensions } from "react-native";
 

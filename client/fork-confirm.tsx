@@ -1,5 +1,5 @@
 import type { PluginButtonContentProps } from "@getpaseo/plugin/client";
-import { useToast } from "@getpaseo/plugin/client/react-native";
+import { useToast } from "@getpaseo/plugin/client/ui";
 import { useState, type ComponentType } from "react";
 import { Text, View } from "react-native";
 import { canStandIn, paidStandIn } from "../shared/format";

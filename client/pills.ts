@@ -300,7 +300,7 @@ function faceFor(state: StateView, { family, accounts, route, current }: Standin
   const icon = current.status === "limited" ? "CircleAlert" : "CircleUserRound";
   const target = moving && (moving.accountId ?? accounts.find((account) => account.isDefault)?.id);
   if (moving && target !== current.id && !route?.pendingAccountId) {
-    return { label: `${shortLabel(current, 12)} → ${shortLabel(moving, 12)}`, title: `${accountTitle(family)}: moving to ${moving.label}…`, icon };
+    return { label: `${FAMILY_LABEL[family]} · ${shortLabel(current, 12)} → ${shortLabel(moving, 12)}`, title: `${accountTitle(family)}: moving to ${moving.label}…`, icon };
   }
   return { label: pillLabel(state, current, route, now), title: pillTitle(state, current, route, now), icon };
 }
@@ -314,7 +314,8 @@ export function pillLabel(state: StateView, current: AccountView, route: StateVi
   const running = route?.pendingAccountId ? state.accounts.find((account) => account.id === route.pendingAccountId) : undefined;
   const text = pillText(current, running ?? null, route?.waiting ?? (state.canReopen ? "idle" : "restart"));
   const windows = running ? [] : shownWindows(current, now);
-  return windows.length > 0 ? windows.map(({ name, percent }) => `${name} ${formatPercent(percent).slice(0, -1)}`).join(" · ") : text.label;
+  const label = windows.length > 0 ? windows.map(({ name, percent }) => `${name} ${formatPercent(percent).slice(0, -1)}`).join(" · ") : text.label;
+  return `${FAMILY_LABEL[current.family]} · ${label}`;
 }
 
 /**
@@ -447,7 +448,7 @@ function menuEntries(
     behavior: {
       kind: "action",
       onPress() {
-        client.openSurface("accounts");
+        client.openScreen({ screenId: "accounts" });
       },
     },
   });

@@ -6,6 +6,9 @@ import { CursorAdapter } from "./server/cursor";
 import { GrokAdapter } from "./server/grok";
 import { PiAdapter } from "./server/pi";
 import { Service, describe } from "./server/service";
+import { z } from "zod";
+import { discoverVertex, setPlan } from "./shared/planning";
+import { vertexModels } from "./server/planning";
 import { preferences } from "./shared/preferences";
 import {
   addApiAccount,
@@ -55,7 +58,7 @@ export default function contribute(server: PluginServerContext) {
   // Never let routing break or stall an agent: on any error, or if it takes too long (Paseo fails
   // a hook after 30s), the session simply opens on its usual login. Routing is told it was given
   // up on, so it doesn't record an account the session never opened on.
-  server.before("agent.session_open", async ({ request }, context) => {
+  server.addHook("agent.open.before", async ({ request }, context) => {
     const late = new AbortController();
     let timer: ReturnType<typeof setTimeout> | undefined;
     const deadline = new Promise<undefined>((resolve) => {
@@ -77,7 +80,7 @@ export default function contribute(server: PluginServerContext) {
 
   // Set the speed for an eligible new Codex agent or carry a Claude agent's mode to its first session.
   // On error the request goes on unchanged.
-  server.before("agent.create", async ({ request }, context) => {
+  server.addHook("agent.create.before", async ({ request }, context) => {
     try {
       return await service.onAgentCreate(request, context);
     } catch (error) {
@@ -86,34 +89,44 @@ export default function contribute(server: PluginServerContext) {
     }
   });
 
-  server.on("agent.turn_started", (event, context) => {
+  server.addHook("agent.turn.before", async (event, context) => {
     void service.onTurnStarted(event.agent, context).catch(() => undefined);
   });
 
   // Failover can take longer than a hook invocation is allowed to, so it runs in the background.
-  server.on("agent.turn_ended", (event, context) => {
+  server.addHook("agent.turn.after", async (event, context) => {
     void service.onTurnEnded(event, context).catch((error: unknown) => {
       console.error(`[Paseo Subscriptions] failover for ${event.agent.id} failed`, describe(error));
     });
   });
   // A new agent is in the next state the app reads, so its composer has its account at once.
-  server.on("agent.created", (_event, context) => {
+  server.addHook("agent.create.after", async (_event, context) => {
     service.onAgentCreated(context);
   });
-  server.on("agent.archived", (event) => {
+  server.addHook("agent.archive.after", async (event) => {
     void service.onAgentArchived(event.agent.id).catch(() => undefined);
   });
-  // Paseo 0.11 and later say when an agent closes, though the plugin SDK's types don't list it yet.
-  // An older Paseo refuses the event; agents then keep their record until their session next opens.
-  try {
-    const lifecycle = server as unknown as { on(name: "agent.closed", handler: (event: { agent: { id: string } }) => void): unknown };
-    lifecycle.on("agent.closed", (event) => {
-      void service.onAgentClosed(event.agent.id).catch(() => undefined);
-    });
-  } catch (error) {
-    console.error("[Paseo Subscriptions] this Paseo doesn't report closed agents", describe(error));
-  }
+  server.addHook("agent.close.after", async (event) => {
+    void service.onAgentClosed(event.agent.id).catch(() => undefined);
+  });
 
+  server.handle(discoverVertex, vertexModels);
+  server.handle(setPlan, async ({ accountId, plan }) => {
+    await service.setPlan(accountId, plan);
+    return { ok: true as const };
+  });
+  server.registerUsageSource({
+    id: "subscriptions", label: "Paseo Subscriptions", input: z.string(),
+    discover: async (scope) => scope.kind === "global" ? service.managedUsageAccounts() : [],
+    async fetch(input) {
+      const usage = service.cachedUsage(z.string().parse(input));
+      if (!usage?.windows.length) return { status: "error", error: usage?.error ?? "Waiting for a usage reading." };
+      return {
+        status: "available", observedAt: usage.fetchedAt,
+        windows: usage.windows.map(({ id, label, usedPercent, resetsAt }) => ({ id, label, usedPct: usedPercent, resetsAt })),
+      };
+    },
+  });
   server.handle(getState, ({ refreshUsage, accountId }, { paseo }) => service.view(paseo, refreshUsage, accountId));
   server.handle(startLogin, ({ family, method, accountId, proxy, shareSessions }) => service.startLogin(family, method, accountId, proxy, shareSessions));
   server.handle(submitLoginCode, ({ loginId, code }) => service.submitCode(loginId, code));

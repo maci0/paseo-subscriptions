@@ -1,5 +1,5 @@
 import type { PluginSurfaceProps } from "@getpaseo/plugin/client";
-import { copyText, Icon, Modal, TextInput, useToast } from "@getpaseo/plugin/client/react-native";
+import { copyText, Icon, Modal, TextInput, useToast } from "@getpaseo/plugin/client/ui";
 import { useCallback, useMemo, useState, type ReactNode } from "react";
 import { Text, View } from "react-native";
 import { egressText } from "../shared/format";

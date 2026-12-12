@@ -28,7 +28,6 @@ async function clientBundle(): Promise<string> {
       "@getpaseo/plugin/server/acp",
       "@getpaseo/plugin/client",
       "@getpaseo/plugin/client/ui",
-      "@getpaseo/plugin/client/react-native",
       "@tanstack/react-query",
       "react",
       "react/jsx-runtime",

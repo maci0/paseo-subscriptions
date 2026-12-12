@@ -1,5 +1,5 @@
 import type { PluginTimelineItemProps } from "@getpaseo/plugin/client";
-import { Icon } from "@getpaseo/plugin/client/react-native";
+import { Icon } from "@getpaseo/plugin/client/ui";
 import { Text, View } from "react-native";
 import { formatResetIn } from "../shared/format";
 import { FAMILY_LABEL } from "../shared/model";

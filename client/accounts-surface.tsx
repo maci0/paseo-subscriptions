@@ -1,5 +1,6 @@
+import { AccountPlan, Planning } from "./planning";
 import { useHosts, useSettings, type PluginSurfaceProps } from "@getpaseo/plugin/client";
-import { Icon, Modal, TextInput, useToast } from "@getpaseo/plugin/client/react-native";
+import { Icon, Modal, TextInput, useToast } from "@getpaseo/plugin/client/ui";
 import { SettingsCard, SettingsSwitch } from "@getpaseo/plugin/client/ui";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { ScrollView, Text, View } from "react-native";
@@ -125,6 +126,7 @@ export function AccountsSurface(props: PluginSurfaceProps & { store: ZeroSubStor
           <StaleNotice theme={theme} message={staleNotice(updatedAt, error)} onRetry={() => void store.refresh()} />
         ) : null}
 
+        {state ? <Planning theme={theme} store={store} accounts={state.accounts} /> : null}
         {state?.warnings.map((warning) => (
           <Card theme={theme} key={warning}>
             <Text style={text.warning}>{warning}</Text>
@@ -783,7 +785,7 @@ function AccountCard({
               theme={theme}
               limit={limit}
               ceiling={account.quotaCeilings?.[limit.id] ?? 100}
-              onCeiling={account.family === "antigravity" ? undefined : async (percent) => {
+              onCeiling={async (percent) => {
                 try {
                   await store.rpc(setQuotaCeiling, { accountId: account.id, windowId: limit.id, percent });
                   await store.refresh();
@@ -796,6 +798,7 @@ function AccountCard({
         ) : (
           <Text style={text.small}>{account.usage?.error ?? summary ?? "Checking usage…"}</Text>
         )}
+        <AccountPlan theme={theme} store={store} account={account} />
         {account.pace ? (
           <View style={{ borderTopWidth: 1, borderTopColor: theme.colors.border, paddingTop: 10 }}>
             <PaceSection theme={theme} pace={account.pace} />
