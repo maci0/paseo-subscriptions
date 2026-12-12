@@ -82,7 +82,7 @@ describe("recognising Grok providers", () => {
 describe("prepareGrokHome", () => {
   it("shares sessions and skills but keeps the login and what Grok fetched for the account", async () => {
     const main = join(root, "grok");
-    const home = join(root, "paseo", "zerosub", "homes", "grok-a");
+    const home = join(root, "paseo", "paseo-subscriptions", "data", "homes", "grok-a");
     process.env.GROK_HOME = main;
     await mkdir(join(main, "skills"), { recursive: true });
     await mkdir(join(main, "logs"), { recursive: true });
@@ -103,7 +103,7 @@ describe("prepareGrokHome", () => {
 
   it.skipIf(process.platform !== "linux")("copies policy sources and upgrades old links without replacing account settings", async () => {
     const main = join(root, "grok");
-    const home = join(root, "paseo", "zerosub", "homes", "grok-a");
+    const home = join(root, "paseo", "paseo-subscriptions", "data", "homes", "grok-a");
     process.env.GROK_HOME = main;
     await mkdir(join(main, "hooks"), { recursive: true });
     await mkdir(home, { recursive: true });
@@ -141,7 +141,7 @@ describe("prepareGrokHome", () => {
   });
 
   it("never lets the CLI login's own home be deleted as an account's", async () => {
-    process.env.GROK_HOME = join(root, "paseo", "zerosub", "homes", "grok-main");
+    process.env.GROK_HOME = join(root, "paseo", "paseo-subscriptions", "data", "homes", "grok-main");
     await mkdir(process.env.GROK_HOME, { recursive: true });
     expect(await isOwnHome(process.env.GROK_HOME)).toBe(false);
   });
@@ -328,7 +328,7 @@ function grokAccount(id: string, kind: "main" | "managed"): StoredAccount {
     autoLabel: false,
     kind,
     auth: "subscription",
-    home: kind === "main" ? null : join(root, "paseo", "zerosub", "homes", id),
+    home: kind === "main" ? null : join(root, "paseo", "paseo-subscriptions", "data", "homes", id),
     email: null,
     plan: null,
     organization: null,
@@ -360,7 +360,7 @@ function paseoWith(history: boolean) {
 }
 
 async function grokService(accounts: StoredAccount[], grok?: FamilyAdapter): Promise<{ service: Service; store: StateStore }> {
-  const store = new StateStore(join(root, "paseo", "zerosub", "state.json"));
+  const store = new StateStore(join(root, "paseo", "paseo-subscriptions", "data", "state.json"));
   await store.update((draft) => {
     draft.accounts.push(...accounts);
   });

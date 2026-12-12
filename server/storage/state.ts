@@ -233,7 +233,7 @@ export type Homes = z.infer<typeof HomesSchema>;
 const MoveSchema = z.object({ from: z.string(), to: z.string(), at: z.string(), family: FamilySchema.optional() });
 export type Move = z.infer<typeof MoveSchema>;
 
-const StoredStateSchema = z.object({
+export const StoredStateSchema = z.object({
   version: z.literal(1).default(1),
   accounts: z.array(StoredAccountSchema).default([]),
   defaults: z

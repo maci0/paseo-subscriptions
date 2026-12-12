@@ -3,5 +3,5 @@
   "compilerOptions": {
     "types": ["node"]
   },
-  "include": ["index.server.ts", "server/**/*.ts", "shared/**/*.ts"]
+  "include": ["index.server.ts", "scripts/migrate.ts", "server/**/*.ts", "shared/**/*.ts"]
 }

@@ -1,3 +1,4 @@
+import { migrate } from "../../scripts/migrate";
 import { chmod, mkdir, mkdtemp, readdir, readFile, rm, stat, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -13,6 +14,7 @@ beforeEach(async () => {
 afterEach(async () => {
   vi.useRealTimers();
   vi.restoreAllMocks();
+  vi.unstubAllEnvs();
   await chmod(join(dir, "state.json"), 0o600).catch(() => undefined);
   // Retried: a write the test set off in the background can still be landing in it.
   await rm(dir, { recursive: true, force: true, maxRetries: 5 });
@@ -26,6 +28,36 @@ const account = {
   home: null,
   createdAt: "2026-09-01T00:00:00Z",
 };
+
+it("migrates homes, live sessions and preferences without merging or moving external accounts", async () => {
+  vi.stubEnv("PASEO_HOME", dir);
+  const old = join(dir, "zerosub");
+  const root = join(dir, "paseo-subscriptions");
+  const home = join(old, "homes", "grok-one");
+  const settings = join(dir, "plugin-settings", "zerosub");
+  const custom = join(dir, "custom");
+  const state = {
+    accounts: [{ ...account, id: "one", family: "grok", kind: "managed", home }, { ...account, id: "two", kind: "managed", home: custom }],
+    sessions: { active: { accountId: "one", family: "grok", openedAt: account.createdAt } },
+  };
+  await mkdir(home, { recursive: true });
+  await mkdir(settings, { recursive: true });
+  await mkdir(join(root, "bin"), { recursive: true });
+  await writeFile(join(home, "probe"), "active");
+  await writeFile(join(settings, "preferences.json"), '{"version":1,"values":{"autoSwitch":false}}');
+  await writeFile(join(old, "state.json"), JSON.stringify(state));
+  await writeFile(join(root, "data"), "occupied");
+  await expect(migrate()).rejects.toThrow("Refusing to merge");
+  await rm(join(root, "data"));
+  await expect(migrate()).resolves.toMatchObject({ accounts: 2, sessions: 1 });
+  const updated = await new StateStore().read();
+  expect(updated.sessions).toEqual(state.sessions);
+  expect(updated.accounts.map(a => a.home)).toEqual([join(root, "data", "homes", "grok-one"), custom]);
+  expect(await readFile(join(home, "probe"), "utf8")).toBe("active");
+  expect(await readFile(join(root, "pre-migration-state.json"), "utf8")).toBe(JSON.stringify(state));
+  expect(await readFile(join(dir, "plugin-settings", "paseo-subscriptions", "preferences.json"), "utf8")).toContain('"autoSwitch":false');
+  await expect(migrate()).rejects.toThrow("Expected a local");
+});
 
 describe("salvageState", () => {
   it("keeps valid entries and drops only the broken ones", () => {

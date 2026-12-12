@@ -4,8 +4,8 @@
 
 ## Privacy and security
 
-- Credentials stay in CLI stores. The registry (`$PASEO_HOME/zerosub/state.json`) records names, emails, plans, agent-to-account assignments and continuation links with timeline positions. Handoff text stays in agent histories.
-- Each registry write creates an owner-readable-only snapshot in `$PASEO_HOME/zerosub/backups/`. Retention keeps the last 5 writes and the last write in each of 12 recent hours and 7 recent days (24 files max). If the registry is missing, empty, invalid JSON or contains invalid entries (e.g. after a hand edit), Paseo Subscriptions restores the newest snapshot, saves the damaged file as `state.json.bad-<time>` and logs the recovery.
+- Credentials stay in CLI stores. The registry (`$PASEO_HOME/paseo-subscriptions/data/state.json`) records names, emails, plans, agent-to-account assignments and continuation links with timeline positions. Handoff text stays in agent histories.
+- Each registry write creates an owner-readable-only snapshot in `$PASEO_HOME/paseo-subscriptions/data/backups/`. Retention keeps the last 5 writes and the last write in each of 12 recent hours and 7 recent days (24 files max). If the registry is missing, empty, invalid JSON or contains invalid entries (e.g. after a hand edit), Paseo Subscriptions restores the newest snapshot, saves the damaged file as `state.json.bad-<time>` and logs the recovery.
 - Claude usage uses the account's current access token and Anthropic's usage endpoint, like Paseo's display and `/usage`. If the request with extra-usage spend fails, retry once without spend to preserve the bars. Paseo Subscriptions never logs, stores or directly refreshes tokens. On manual refresh (↻ beside the title) or reset with an expired token, it runs `claude -p /usage` to let Claude Code renew the sign-in. Background renewal runs at most every 30 minutes per account and only after a recorded reset time or at a 5-hour or weekly limit. Codex usage comes from `codex app-server`.
 - Grok usage runs only `grok usage --json` in the account's home. Paseo Subscriptions never calls xAI endpoints or reads Grok tokens.
 - Paseo Subscriptions reads no Cursor usage or tokens and never calls Cursor's dashboard API.
@@ -20,9 +20,9 @@
 
 ## Uninstall
 
-Remove added accounts from **Accounts** before uninstalling. For external Claude homes, select **Also sign it out** when offered if you want to remove the sign-in. Removal preserves external folders and scripts. Before deleting the plugin's data directory, wait for managed-account cleanup to finish. See [Privacy and security](#privacy-and-security).
+Remove added accounts from **Accounts** before uninstalling. For external Claude homes, select **Also sign it out** when offered if you want to remove the sign-in. Removal preserves external folders and scripts. Before deleting data, wait for managed-account cleanup and all sessions to finish. On migrated hosts, remove the old compatibility link only after verifying its target. The migration backup and terminal scripts stay outside `data/`. See [Privacy and security](#privacy-and-security).
 
 ```bash
-paseo plugin remove zerosub
-rm -rf ~/.paseo/zerosub
+paseo plugin remove paseo-subscriptions
+rm -rf "${PASEO_HOME:-$HOME/.paseo}/paseo-subscriptions/data"
 ```

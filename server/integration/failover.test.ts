@@ -1384,7 +1384,7 @@ describe("forking to the other provider", () => {
           timeline: {
             append: async (item: { type: "plugin"; id: string; kind: string; version: number; data: (typeof notes)[number] }) => {
               notes.push(item.data);
-              addTurn(id, { ...item, pluginId: "zerosub" } as AgentTimelineItem);
+              addTurn(id, { ...item, pluginId: "paseo-subscriptions" } as AgentTimelineItem);
             },
             refetch: async (options: { direction?: string; cursor?: { epoch: string; seq: number } | null; limit?: number } = {}) => {
               timelineReads.push({ id, direction: options.direction });

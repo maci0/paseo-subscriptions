@@ -134,7 +134,7 @@ const missing = async (path: string) => (await lstat(path).catch(() => null)) ==
 describe("prepareCursorHome", () => {
   it("mirrors ~/.config except cursor/, which mirrors ~/.cursor except the account's login, cli-config.json and flag cache", async () => {
     const { config, dotCursor } = await mainFolders();
-    const home = join(root, "paseo", "zerosub", "homes", "cursor-a");
+    const home = join(root, "paseo", "paseo-subscriptions", "data", "homes", "cursor-a");
     await prepareCursorHome(home, true);
 
     // The account's XDG_CONFIG_HOME: other tools' settings are the real ones.
@@ -174,7 +174,7 @@ describe("prepareCursorHome", () => {
     await writeFile(join(xdg, "cursor", "auth.json"), "{}");
     await writeFile(join(xdg, "cursor", "cli-config.json"), JSON.stringify({ model: { modelId: "auto" }, authInfo: { userId: 1 } }));
     await writeFile(join(xdg, "cursor", "permissions.json"), "{}");
-    const home = join(root, "paseo", "zerosub", "homes", "cursor-a");
+    const home = join(root, "paseo", "paseo-subscriptions", "data", "homes", "cursor-a");
     await prepareCursorHome(home, true);
     expect(await linkedTo(join(home, "git"), join(xdg, "git"))).toBe(true);
     expect(await linkedTo(join(home, "cursor", "permissions.json"), join(xdg, "cursor", "permissions.json"))).toBe(true);
@@ -187,7 +187,7 @@ describe("prepareCursorHome", () => {
 
   it("lets a tool the agent runs read its usual settings through the account's XDG_CONFIG_HOME", async () => {
     await mainFolders();
-    const home = join(root, "paseo", "zerosub", "homes", "cursor-a");
+    const home = join(root, "paseo", "paseo-subscriptions", "data", "homes", "cursor-a");
     await prepareCursorHome(home, true);
     const patch = await new CursorAdapter("linux").env(home);
     // Cursor passes its environment unchanged to tools such as git.
@@ -198,7 +198,7 @@ describe("prepareCursorHome", () => {
   });
 
   it("keeps a later account's own cli-config.json", async () => {
-    const home = join(root, "paseo", "zerosub", "homes", "cursor-a");
+    const home = join(root, "paseo", "paseo-subscriptions", "data", "homes", "cursor-a");
     await prepareCursorHome(home, true);
     await writeFile(join(home, "cursor", "cli-config.json"), JSON.stringify({ model: { modelId: "mine" } }));
     await mainFolders();
@@ -208,13 +208,13 @@ describe("prepareCursorHome", () => {
   });
 
   it("never lets a folder holding what Cursor accounts mirror be deleted as an account's", async () => {
-    process.env.CURSOR_CONFIG_DIR = join(root, "paseo", "zerosub", "homes", "cursor-main", "settings");
+    process.env.CURSOR_CONFIG_DIR = join(root, "paseo", "paseo-subscriptions", "data", "homes", "cursor-main", "settings");
     await mkdir(process.env.CURSOR_CONFIG_DIR, { recursive: true });
-    expect(await isOwnHome(join(root, "paseo", "zerosub", "homes", "cursor-main"))).toBe(false);
-    expect(await isOwnHome(join(root, "paseo", "zerosub", "homes", "cursor-other"))).toBe(true);
+    expect(await isOwnHome(join(root, "paseo", "paseo-subscriptions", "data", "homes", "cursor-main"))).toBe(false);
+    expect(await isOwnHome(join(root, "paseo", "paseo-subscriptions", "data", "homes", "cursor-other"))).toBe(true);
     process.env.CURSOR_CONFIG_DIR = join(root, "elsewhere");
-    process.env.XDG_CONFIG_HOME = join(root, "paseo", "zerosub", "homes", "cursor-xdg");
-    expect(await isOwnHome(join(root, "paseo", "zerosub", "homes", "cursor-xdg"))).toBe(false);
+    process.env.XDG_CONFIG_HOME = join(root, "paseo", "paseo-subscriptions", "data", "homes", "cursor-xdg");
+    expect(await isOwnHome(join(root, "paseo", "paseo-subscriptions", "data", "homes", "cursor-xdg"))).toBe(false);
   });
 });
 
@@ -378,7 +378,7 @@ function cursorAccount(id: string, kind: "main" | "managed"): StoredAccount {
     autoLabel: false,
     kind,
     auth: "subscription",
-    home: kind === "main" ? null : join(root, "paseo", "zerosub", "homes", id),
+    home: kind === "main" ? null : join(root, "paseo", "paseo-subscriptions", "data", "homes", id),
     email: null,
     plan: null,
     organization: null,
@@ -410,7 +410,7 @@ function paseoWith(history: boolean) {
 }
 
 async function cursorService(accounts: StoredAccount[], cursor?: FamilyAdapter): Promise<{ service: Service; store: StateStore }> {
-  const store = new StateStore(join(root, "paseo", "zerosub", "state.json"));
+  const store = new StateStore(join(root, "paseo", "paseo-subscriptions", "data", "state.json"));
   await store.update((draft) => {
     draft.accounts.push(...accounts);
   });
@@ -482,7 +482,7 @@ describe("Cursor on macOS and Windows", () => {
       await expect(service.startLogin("cursor", "browser")).rejects.toThrow();
       expect((await store.read()).accounts).toEqual([]);
       await service.stop();
-      await rm(join(root, "paseo", "zerosub"), { recursive: true, force: true });
+      await rm(join(root, "paseo", "paseo-subscriptions", "data"), { recursive: true, force: true });
     }
   });
 
@@ -494,8 +494,8 @@ describe("Cursor on macOS and Windows", () => {
     const logged = vi.spyOn(console, "log").mockImplementation(() => undefined);
     for (const platform of ["darwin", "win32"] as const) {
       // A removed account's home, and one an earlier run's sign-in left unfinished.
-      const removed = join(root, "paseo", "zerosub", "homes", "cursor-a");
-      const unfinished = join(root, "paseo", "zerosub", "homes", "cursor-b");
+      const removed = join(root, "paseo", "paseo-subscriptions", "data", "homes", "cursor-a");
+      const unfinished = join(root, "paseo", "paseo-subscriptions", "data", "homes", "cursor-b");
       for (const home of [removed, unfinished]) await prepareCursorHome(home, true);
       const { service, store } = await cursorService([], new CursorAdapter(platform));
       await store.update((draft) => {
@@ -514,7 +514,7 @@ describe("Cursor on macOS and Windows", () => {
       expect(await missing(removed)).toBe(true);
       expect(await missing(unfinished)).toBe(false);
       await service.stop();
-      await rm(join(root, "paseo", "zerosub"), { recursive: true, force: true });
+      await rm(join(root, "paseo", "paseo-subscriptions", "data"), { recursive: true, force: true });
     }
     // cursor-agent never ran, and the CLI login's folders are as they were.
     expect(await missing(ran)).toBe(true);

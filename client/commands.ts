@@ -13,7 +13,7 @@ export function contributeCommands(client: PluginClientContext, store: ZeroSubSt
       id: "open-accounts",
       title: "Manage subscription accounts (Paseo Subscriptions)",
       icon: "Users",
-      keywords: ["zerosub", "claude", "chatgpt", "codex", "pi", "grok", "cursor", "account", "subscription", "login", "switch"],
+      keywords: ["paseo-subscriptions", "claude", "chatgpt", "codex", "pi", "grok", "cursor", "account", "subscription", "login", "switch"],
       context: "global",
       onSelect({ openScreen }) {
         openScreen({ screenId: "accounts" });

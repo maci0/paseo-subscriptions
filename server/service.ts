@@ -535,7 +535,7 @@ function takesNextPick(request: PluginSessionOpenRequest): boolean {
 /** Whether this host's Paseo keeps agent metadata (0.16 and later): its SDK can then write it. */
 function takesAgentMetadata(paseo: PaseoApi): boolean {
   try {
-    return typeof (paseo.agents.ref("zerosub") as unknown as { setMetadata?: unknown }).setMetadata === "function";
+    return typeof (paseo.agents.ref("paseo-subscriptions") as unknown as { setMetadata?: unknown }).setMetadata === "function";
   } catch {
     return false;
   }
@@ -1268,7 +1268,7 @@ export class Service {
       this.codexSpeedRescan ||= rescan;
       return;
     }
-    if (typeof (paseo.agents?.ref?.("zerosub") as CodexSpeedHandle | undefined)?.setOptions !== "function") return;
+    if (typeof (paseo.agents?.ref?.("paseo-subscriptions") as CodexSpeedHandle | undefined)?.setOptions !== "function") return;
     this.syncingCodexSpeed = true;
     void this.syncCodexAgents(paseo)
       .catch((error: unknown) => log("could not check Codex speed", error))

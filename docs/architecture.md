@@ -10,7 +10,7 @@
 
 ## Account homes
 
-Each managed sign-in starts in its own credential home under `$PASEO_HOME/zerosub/homes/`. Added Claude and Pi accounts can move to the folder set in **Provider setup**. Imported homes can stay where they are.
+Each managed sign-in starts in its own credential home under `$PASEO_HOME/paseo-subscriptions/data/homes/`. Added Claude and Pi accounts can move to the folder set in **Provider setup**. Imported homes can stay where they are.
 
 - Sessions receive the account folder as `CLAUDE_CONFIG_DIR` for Claude, `CODEX_HOME` for Codex, `PI_CODING_AGENT_DIR` for Pi, `GROK_HOME` for Grok, `XDG_CONFIG_HOME` for Cursor or `HOME` for Antigravity.
 - The CLIs keep each home's login separate: Claude in its own keychain entry (`.credentials.json` on Linux), Codex, Grok and Cursor in their own `auth.json`.

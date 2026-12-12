@@ -68,7 +68,7 @@ afterEach(async () => {
 
 const mainSettings = (env: Record<string, string>) => writeFile(join(root, "main", "settings.json"), JSON.stringify({ env }));
 const homes = async () => [
-  ...(await readdir(join(root, "zerosub", "homes")).catch(() => [] as string[])),
+  ...(await readdir(join(root, "paseo-subscriptions", "data", "homes")).catch(() => [] as string[])),
   ...(await readdir(join(root, "launchers")).catch(() => [] as string[])),
 ];
 const KEY = "sk-ant-api03-test-0123456789";

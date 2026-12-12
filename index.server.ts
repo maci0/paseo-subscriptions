@@ -1,3 +1,6 @@
+import { lstatSync, realpathSync } from "node:fs";
+import { join } from "node:path";
+import { dataDir, paseoHome } from "./server/storage/paths";
 import type { PluginServerContext, PluginSettingsState } from "@getpaseo/plugin/server";
 import { AntigravityAdapter } from "./server/providers/antigravity";
 import { ClaudeAdapter } from "./server/providers/claude";
@@ -45,6 +48,11 @@ import {
 } from "./shared/rpc";
 
 export default function contribute(server: PluginServerContext) {
+  const old = join(paseoHome(), "zerosub");
+  const entry = lstatSync(old, { throwIfNoEntry: false });
+  if (entry && (!entry.isSymbolicLink() || realpathSync(old) !== realpathSync(dataDir()))) {
+    throw new Error("Existing ZeroSub data found. Run the Paseo Subscriptions migration before starting this plugin. See docs/migration.md.");
+  }
   const service = new Service({ claude: new ClaudeAdapter(), codex: new CodexAdapter(), pi: new PiAdapter(), grok: new GrokAdapter(), cursor: new CursorAdapter(), antigravity: new AntigravityAdapter() });
 
   const settings = server.registerSettings(preferences);

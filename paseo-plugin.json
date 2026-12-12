@@ -1,5 +1,5 @@
 {
-  "id": "zerosub",
+  "id": "paseo-subscriptions",
   "icon": "images/icon.png",
   "media": ["images/dashboard.png", "images/dashboard-dark.png", "images/dashboard-compact.png"],
   "requirements": {

@@ -10,11 +10,11 @@
 
 ## Upgrade to 2.7
 
-Use `subscriptions.*` for RPCs and agent metadata. Replace the old `zerosub.` prefix in callers. There are no RPC aliases. The Paseo plugin ID remains `zerosub`. The state directory and timeline row kind are unchanged.
+Use `subscriptions.*` for RPCs and agent metadata. Replace the old `zerosub.` prefix in callers. There are no RPC aliases. From 2.8, target plugin ID `paseo-subscriptions`. [Migrate existing installations](migration.md). The timeline row kind stays unchanged.
 
 ## The `subscriptions.state` RPC (read-only)
 
-Read account and routing state via `subscriptions.state` on the `zerosub` plugin. `StateViewSchema` defines `version: 1`. Treat an omitted `version` (1.30.0 and earlier) as `1`. Set `refreshUsage` for fresh usage and pass `accountId` to refresh only that account. [StateViewSchema](../shared/model.ts)
+Read account and routing state via `subscriptions.state` on the `paseo-subscriptions` plugin. `StateViewSchema` defines `version: 1`. Treat an omitted `version` (1.30.0 and earlier) as `1`. Set `refreshUsage` for fresh usage and pass `accountId` to refresh only that account. [StateViewSchema](../shared/model.ts)
 
 Stable `accounts[]` fields
 
@@ -44,7 +44,7 @@ Consumers accept unknown `family` values and omitted optional fields. Only renam
 
 ## The `subscriptions.agents.account` RPC
 
-Use `subscriptions.agents.account` on the `zerosub` plugin to pin an agent like the account button. Pass `accountId: null` to restore default routing.
+Use `subscriptions.agents.account` on the `paseo-subscriptions` plugin to pin an agent like the account button. Pass `accountId: null` to restore default routing.
 
 ```json
 { "agentId": "agent-1", "accountId": "claude-work", "allowLimited": true }
@@ -74,7 +74,7 @@ This RPC creates a user pin (`pinned: true` in `subscriptions.state`). Call it w
 
 ## The `subscriptions.agents.move_before_limit` RPC
 
-Use `subscriptions.agents.move_before_limit` on the `zerosub` plugin to move one agent between turns to a named account before its current one reaches a limit. Other plugins can use this at their own thresholds below 100%. The move creates an automatic binding and uses the usual failover guards.
+Use `subscriptions.agents.move_before_limit` on the `paseo-subscriptions` plugin to move one agent between turns to a named account before its current one reaches a limit. Other plugins can use this at their own thresholds below 100%. The move creates an automatic binding and uses the usual failover guards.
 
 ```json
 { "agentId": "agent-1", "accountId": "claude-seat", "stopBackgroundWork": false }

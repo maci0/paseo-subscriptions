@@ -8,13 +8,13 @@ Manage Claude, ChatGPT (Codex), Antigravity, Grok, Cursor and Pi accounts in [Pa
 
 ## Install
 
+Use one installation per host. **Upgrading from ZeroSub or v2.7 and earlier?** [Migrate before installing](docs/migration.md) to preserve accounts, settings and sessions. Update integrations to [`subscriptions.*`](docs/contracts.md). Old RPC names no longer work.
+
 Use Paseo 0.21.1+ on the daemon and clients. Enable **Settings → Plugins → Enable plugins**. Install the provider CLI on the daemon host and enable its provider in Paseo.
 
 ```bash
 paseo plugin install git:maci0/paseo-subscriptions
 ```
-
-Use one installation per host. The plugin shares ZeroSub’s `zerosub` runtime ID and data directory. **Upgrading to 2.7?** Update integrations to [`subscriptions.*`](docs/contracts.md). Old RPC names no longer work.
 
 ## Get started
 

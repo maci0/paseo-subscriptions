@@ -13,8 +13,8 @@ paseo plugin install "$(pwd)"   # run the working copy
 bun run typecheck      # client and server bundles, separately
 bun run test           # .context guard first, then routing, failover, limit detection, usage, resets, forks
 bun run audit:mobile   # no DOM/HTML in client code
-paseo plugin reload zerosub
-paseo plugin logs zerosub
+paseo plugin reload paseo-subscriptions
+paseo plugin logs paseo-subscriptions
 ```
 
 `bun run guard:context` (also runs first inside `bun run test`) fails when any tracked or staged path sits under `.context/`, and `bun run guard:history` fails when any commit since `origin/main` contains one. Keep local scratch out of the repository; the guard works on any machine, no local hook needed.

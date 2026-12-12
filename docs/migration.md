@@ -1,0 +1,36 @@
+# Migrate from ZeroSub or Paseo Subscriptions through 2.7
+
+[All guides](../README.md#guides)
+
+Run once on each daemon host with Bun and the same `PASEO_HOME` as the daemon (default `~/.paseo`). Finish sign-ins, account moves and cleanup first. On macOS, move managed Claude homes outside the old data directory through **Provider setup** to preserve Keychain access.
+
+## Upgrade
+
+Keep existing sessions open. Avoid starting agents or changing accounts during the switch. Use `paseo-bun` instead of `paseo` throughout if needed and set `PASEO_CLI=paseo-bun` for the migration command.
+
+```bash
+git clone --branch v2.8.0 --depth 1 https://github.com/maci0/paseo-subscriptions.git
+cd paseo-subscriptions
+bun install --frozen-lockfile
+paseo plugin disable zerosub
+bun run migrate
+```
+
+Only after migration succeeds, install the new runtime and reload clients.
+
+```bash
+paseo plugin install git:maci0/paseo-subscriptions --ref v2.8.0
+paseo plugin ls paseo-subscriptions
+```
+
+Verify **running**, account defaults, usage limits and **Account settings**. Keep `zerosub` disabled. Update integrations to call [the new plugin ID and RPCs](contracts.md#upgrade-to-27).
+
+## What moves
+
+- The registry, managed homes, usage, backups, bindings and session records move together from `$PASEO_HOME/zerosub` to `$PASEO_HOME/paseo-subscriptions/data`. External homes and `paseo-subscriptions/bin` stay in place.
+- A directory link keeps old absolute paths usable by running processes and older backups. New sessions use the new managed paths. No agent restart is required.
+- Host preferences are copied to `plugin-settings/paseo-subscriptions`. The original registry is saved at `paseo-subscriptions/pre-migration-state.json`.
+
+## Recovery
+
+The migration refuses an active old runtime, an installed new runtime or conflicting destination data. It never merges registries. If it stops before moving data, verify that `zerosub` is still the original directory and re-enable it with `paseo plugin enable zerosub` if needed. After a successful move, retry a failed installation without rerunning migration. Never run both plugins against the same accounts.

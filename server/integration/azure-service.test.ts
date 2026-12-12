@@ -70,10 +70,10 @@ function fakePaseo() {
 }
 
 function setUp() {
-  const store = new StateStore(join(root, "paseo", "zerosub", "state.json"));
+  const store = new StateStore(join(root, "paseo", "paseo-subscriptions", "data", "state.json"));
   const families = { resolve: async () => ({ codex: "codex" }) } as unknown as FamilyResolver;
   const reopener = { locate: async () => null, reopen: async () => ({ ok: true as const }) } as unknown as Reopener;
-  const apiUsage = new ApiUsageStore(join(root, "paseo", "zerosub", "api-usage.json"));
+  const apiUsage = new ApiUsageStore(join(root, "paseo", "paseo-subscriptions", "data", "api-usage.json"));
   const service = new Service({ claude: claudeAdapter(), codex: new CodexAdapter(), pi: absentPi() }, store, families, reopener, apiUsage);
   services.push(service);
   return { service, store };
@@ -95,7 +95,7 @@ describe("Azure OpenAI accounts in the service", () => {
     const account = findAccount(await store.read(), accountId)!;
     expect(account).toMatchObject({ family: "codex", auth: "api", provider: "azure", kind: "managed" });
     expect((await stat(join(account.home!, AZURE_FILE))).mode & 0o777).toBe(0o600);
-    const registry = await readFile(join(root, "paseo", "zerosub", "state.json"), "utf8");
+    const registry = await readFile(join(root, "paseo", "paseo-subscriptions", "data", "state.json"), "utf8");
     expect(registry).not.toContain(KEY);
     expect(JSON.stringify(await store.read())).not.toContain(KEY);
 
@@ -231,7 +231,7 @@ describe("accounts without the Azure marker", () => {
   it("are never taken for Azure, whatever their auth: API-key accounts keep their own form", async () => {
     vi.spyOn(console, "log").mockImplementation(() => undefined);
     const { service, store } = setUp();
-    const home = join(root, "paseo", "zerosub", "homes", "codex-keyed");
+    const home = join(root, "paseo", "paseo-subscriptions", "data", "homes", "codex-keyed");
     await mkdir(home, { recursive: true });
     const keyed = StoredAccountSchema.parse({ id: "codex-keyed", family: "codex", label: "Keyed", kind: "managed", auth: "api", home, createdAt: "2026-10-01T00:00:00.000Z" });
     const claudeKey = StoredAccountSchema.parse({

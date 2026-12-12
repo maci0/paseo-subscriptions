@@ -72,7 +72,7 @@ async function setUp(state: Partial<StoredState>) {
 
 const at = "2026-10-27T00:00:00.000Z";
 const main = { id: MAIN_ACCOUNT_ID.claude, family: "claude" as const, label: "CLI", kind: "main" as const, home: null, createdAt: at };
-const work = () => ({ id: "claude-work01", family: "claude" as const, label: "Work", kind: "managed" as const, home: join(root, "zerosub", "homes", "claude-work01"), createdAt: at });
+const work = () => ({ id: "claude-work01", family: "claude" as const, label: "Work", kind: "managed" as const, home: join(root, "paseo-subscriptions", "data", "homes", "claude-work01"), createdAt: at });
 
 describe("an added Claude account's sessions", () => {
   it("are its own until shared, and its own again once unshared", async () => {
@@ -110,9 +110,9 @@ describe("a new Claude account's sessions", () => {
   it("are shared from the start when asked as it signs in, before the CLI starts", async () => {
     const { service } = await setUp({ accounts: [main] as never });
     const shared = await service.startLogin("claude", "code", undefined, undefined, true);
-    expect((await sessionsOf(join(root, "zerosub", "homes", `claude-${shared.id}`)))?.isSymbolicLink()).toBe(true);
+    expect((await sessionsOf(join(root, "paseo-subscriptions", "data", "homes", `claude-${shared.id}`)))?.isSymbolicLink()).toBe(true);
     const own = await service.startLogin("claude", "code");
-    expect((await sessionsOf(join(root, "zerosub", "homes", `claude-${own.id}`)))?.isSymbolicLink() ?? false).toBe(false);
+    expect((await sessionsOf(join(root, "paseo-subscriptions", "data", "homes", `claude-${own.id}`)))?.isSymbolicLink() ?? false).toBe(false);
   });
 
   it("are left as they are when an account signs in again", async () => {

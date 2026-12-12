@@ -24,7 +24,7 @@
 
 ## Usage, sessions and sign-in
 
-- **Idle Claude accounts show the latest reading** until used or refreshed. After the reset time or at a limit, background sign-in renewal can refresh it at most every 30 minutes, including after early resets or resets from another host. Anthropic rate-limits the endpoint shared with Claude Code and Paseo, so readings can lag by minutes. The card then gives the reading time. `$PASEO_HOME/zerosub/usage.json` preserves readings across restarts.
+- **Idle Claude accounts show the latest reading** until used or refreshed. After the reset time or at a limit, background sign-in renewal can refresh it at most every 30 minutes, including after early resets or resets from another host. Anthropic rate-limits the endpoint shared with Claude Code and Paseo, so readings can lag by minutes. The card then gives the reading time. `$PASEO_HOME/paseo-subscriptions/data/usage.json` preserves readings across restarts.
 - **A Claude process can remain after a move.** Rarely, an untracked second Claude Code process keeps running on the old account for the same session. The plugin leaves processes it did not start alone. This is a Paseo bug. Check with `pgrep -af stream-json` and stop the extra process manually. See [getpaseo/paseo#9408](https://github.com/getpaseo/paseo/issues/9408) and [#4450](https://github.com/getpaseo/paseo/issues/4450).
 - **Password-protected daemons.** If daemon reload is unavailable, the CLI fallback (`paseo agent reload`) cannot authenticate. Agents switch at their next session start, as shown in the account button and timeline.
 - **Imported Codex threads** (`paseo agent import`) use the CLI login that holds standalone Codex sessions.

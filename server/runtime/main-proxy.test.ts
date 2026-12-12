@@ -59,7 +59,7 @@ describe("the CLI login's proxy", () => {
     await mainSettings({ FOO: "1" });
     await writeMainProxy("http://me:secret@10.0.0.1:3128");
     expect(await readMainProxy()).toEqual({ proxy: "http://me:secret@10.0.0.1:3128", file: null });
-    expect(mainProxyPath()).toBe(join(root, "paseo", "zerosub", "cli-login.json"));
+    expect(mainProxyPath()).toBe(join(root, "paseo", "paseo-subscriptions", "data", "cli-login.json"));
     expect((await stat(mainProxyPath())).mode & 0o777).toBe(0o600);
     expect(JSON.parse(await readFile(join(root, "main", "settings.json"), "utf8"))).toEqual({ env: { FOO: "1" } });
 
@@ -148,7 +148,7 @@ describe("the CLI login's proxy", () => {
     expect(await readMainProxy()).toEqual({ proxy: now, file });
     expect(await accountProxy(null, USAGE)).toBe(now);
     // The file as it was is kept, readable only by you.
-    const backups = join(root, "paseo", "zerosub", "backups");
+    const backups = join(root, "paseo", "paseo-subscriptions", "data", "backups");
     const [copy, ...more] = (await readdir(backups)).filter((name) => name.startsWith("claude-settings-"));
     expect(more).toEqual([]);
     expect(JSON.parse(await readFile(join(backups, copy!), "utf8"))).toEqual(before);
@@ -201,7 +201,7 @@ describe("the CLI login's proxy", () => {
   });
 
   it("keeps the five latest copies of main's settings from before it changed them", async () => {
-    const backups = join(root, "paseo", "zerosub", "backups");
+    const backups = join(root, "paseo", "paseo-subscriptions", "data", "backups");
     const backupName = (minute: number) => `claude-settings-2026-10-29T01-0${minute}-00-000Z.json`;
     await mkdir(backups, { recursive: true });
     for (let minute = 0; minute < 6; minute += 1) await writeFile(join(backups, backupName(minute)), "{}");

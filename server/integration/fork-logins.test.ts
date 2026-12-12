@@ -39,7 +39,7 @@ afterEach(async () => {
   await rm(root, { recursive: true, force: true, maxRetries: 5 });
 });
 
-const homes = () => join(root, "zerosub", "homes");
+const homes = () => join(root, "paseo-subscriptions", "data", "homes");
 
 interface Fake {
   mainSignedIn?: boolean;

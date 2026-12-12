@@ -111,7 +111,7 @@ describe("adding a ChatGPT API account", () => {
     const { service, store, calls } = await codexSetUp();
     const id = await service.addApiAccount({ family: "codex", label: "OpenAI", key: ` ${OPENAI_KEY} ` });
     expect(id).toMatch(/^codex-/);
-    const home = join(root, "zerosub", "homes", id);
+    const home = join(root, "paseo-subscriptions", "data", "homes", id);
     expect(calls).toEqual([`api ${home} ${JSON.stringify({ ...OFF, keyKind: "api_key", key: OPENAI_KEY, baseUrl: null })}`, `prepare ${home}`]);
     const account = (await store.read()).accounts.find((entry) => entry.id === id);
     expect(account).toMatchObject({ family: "codex", auth: "api", label: "OpenAI", kind: "managed", home });
@@ -140,7 +140,7 @@ describe("adding an API account", () => {
       proxy: "http://127.0.0.1:7890",
       disableTelemetry: true,
     });
-    const home = join(root, "zerosub", "homes", id);
+    const home = join(root, "paseo-subscriptions", "data", "homes", id);
     expect(calls).toEqual([
       `proxy ${home} http://127.0.0.1:7890`,
       `api ${home} ${JSON.stringify({ ...OFF, disableTelemetry: true, keyKind: "auth_token", key: KEY, baseUrl: "https://gw.example.com" })}`,
@@ -177,7 +177,7 @@ describe("adding an API account", () => {
     const { service, store, failApi } = await setUp();
     failApi.now = true;
     await expect(service.addApiAccount({ label: "x", keyKind: "api_key", key: KEY })).rejects.toThrow(/Try again/);
-    expect(await readdir(join(root, "zerosub", "homes")).catch(() => [])).toEqual([]);
+    expect(await readdir(join(root, "paseo-subscriptions", "data", "homes")).catch(() => [])).toEqual([]);
     expect((await store.read()).accounts.filter((entry) => entry.auth === "api")).toEqual([]);
     expect((await store.read()).cleanup).toEqual({});
   });
@@ -187,7 +187,7 @@ describe("an API account that can't be stored", () => {
   it("stays on the cleanup list when its half-made home can't be deleted, so the key isn't left behind for good", async () => {
     const { service, store, failApi } = await setUp();
     failApi.now = true;
-    const homes = join(root, "zerosub", "homes");
+    const homes = join(root, "paseo-subscriptions", "data", "homes");
     await mkdir(homes, { recursive: true });
     // The home is made with the key in it, then its folder can't be deleted (homes/ read-only), then storing fails.
     failApi.before = async (home) => {
@@ -232,7 +232,7 @@ describe("an API account", () => {
     // Saving without a key keeps it, and tries the account again.
     await service.updateApiAccount(first, { keyKind: "api_key", baseUrl: "https://a.example.com", disableNonessentialTraffic: true });
     expect(calls).toEqual([
-      `api ${join(root, "zerosub", "homes", first)} ${JSON.stringify({ ...OFF, disableNonessentialTraffic: true, keyKind: "api_key", key: null, baseUrl: "https://a.example.com" })}`,
+      `api ${join(root, "paseo-subscriptions", "data", "homes", first)} ${JSON.stringify({ ...OFF, disableNonessentialTraffic: true, keyKind: "api_key", key: null, baseUrl: "https://a.example.com" })}`,
     ]);
     expect((await store.read()).accounts.find((entry) => entry.id === first)?.signedIn).toBe(true);
     // Once the first one has a new key, the second may take its old one there.
@@ -251,9 +251,9 @@ describe("an API account", () => {
     });
     await service.start();
     try {
-      const otherHome = join(root, "zerosub", "homes", other);
+      const otherHome = join(root, "paseo-subscriptions", "data", "homes", other);
       await vi.waitFor(() => expect(calls).toContain(`identity ${otherHome}`));
-      expect(calls).not.toContain(`identity ${join(root, "zerosub", "homes", id)}`);
+      expect(calls).not.toContain(`identity ${join(root, "paseo-subscriptions", "data", "homes", id)}`);
       expect((await store.read()).accounts.find((entry) => entry.id === id)?.signedIn).toBe(false);
     } finally {
       await service.stop();
@@ -270,7 +270,7 @@ describe("an API account", () => {
         autoLabel: false,
         kind: "managed",
         auth: "subscription",
-        home: join(root, "zerosub", "homes", "claude-sub"),
+        home: join(root, "paseo-subscriptions", "data", "homes", "claude-sub"),
         email: null,
         plan: null,
         organization: null,

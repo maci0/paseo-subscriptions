@@ -51,7 +51,7 @@ Azure has no 5-hour or weekly limits. Failed turns can impose a cooldown. HTTP 4
 
 ### Key storage
 
-Only the owner can read `$PASEO_HOME/zerosub/homes/codex-<id>/azure.json`, which stores the key, endpoint and prices. The home stays in managed `homes/`, gets no terminal script and is deleted with the key once no open agent uses it. **A folder that's signed in already** only imports Claude Code folders. Re-add Azure with its key. Never link `azure.json` into or out of a Codex home. The registry marks the Azure account and stores a short key hash for duplicate detection. The app gets only the last four characters. The plugin never logs the key.
+Only the owner can read `$PASEO_HOME/paseo-subscriptions/data/homes/codex-<id>/azure.json`, which stores the key, endpoint and prices. The home stays in managed `homes/`, gets no terminal script and is deleted with the key once no open agent uses it. **A folder that's signed in already** only imports Claude Code folders. Re-add Azure with its key. Never link `azure.json` into or out of a Codex home. The registry marks the Azure account and stores a short key hash for duplicate detection. The app gets only the last four characters. The plugin never logs the key.
 
 ### Session setup
 
@@ -69,7 +69,7 @@ At session open, regenerate the config if `~/.codex/config.toml` changed. Set `C
 
 ### Usage
 
-Instead of bars, the card reports UTC calendar-month input, cached input and output tokens plus estimated cost. After each turn, read `~/.codex/sessions/…/rollout-…-<thread>.jsonl` and add usage since the last count. Store monthly totals by model in `$PASEO_HOME/zerosub/api-usage.json`. Estimate from Codex counts using account rates in USD per million input, cached input and output tokens by model. Unpriced cached input uses the input rate. With no prices, show "cost unknown". Azure's bill is separate.
+Instead of bars, the card reports UTC calendar-month input, cached input and output tokens plus estimated cost. After each turn, read `~/.codex/sessions/…/rollout-…-<thread>.jsonl` and add usage since the last count. Store monthly totals by model in `$PASEO_HOME/paseo-subscriptions/data/api-usage.json`. Estimate from Codex counts using account rates in USD per million input, cached input and output tokens by model. Unpriced cached input uses the input rate. With no prices, show "cost unknown". Azure's bill is separate.
 
 ### Limitations
 
@@ -116,7 +116,7 @@ Bedrock has no 5-hour or weekly limits. Check failed turns, error rows and Claud
 
 ### Credential storage
 
-The owner-only file `$PASEO_HOME/zerosub/homes/claude-<id>/bedrock.json` stores the region, credential source, profile name, model overrides, prices and, for access-key authentication, the key ID, secret and session token. The home stays managed in `homes/`, never moves to `~/.claude-config` or the selected Claude folder, and has no terminal script because the access key is passed in the session environment. Removal deletes it and `bedrock.json`. **A folder that's signed in already** rejects folders containing `bedrock.json`. Re-add via **AWS Bedrock**. Never link `bedrock.json` into or out of a Claude home. The registry records `provider: "bedrock"`, region, source and a short hash of the access key ID. Claude API-key accounts lack the marker and keep their form. The app gets only the ID's last four characters. The plugin never logs secrets and redacts them in displayed `aws` output.
+The owner-only file `$PASEO_HOME/paseo-subscriptions/data/homes/claude-<id>/bedrock.json` stores the region, credential source, profile name, model overrides, prices and, for access-key authentication, the key ID, secret and session token. The home stays managed in `homes/`, never moves to `~/.claude-config` or the selected Claude folder, and has no terminal script because the access key is passed in the session environment. Removal deletes it and `bedrock.json`. **A folder that's signed in already** rejects folders containing `bedrock.json`. Re-add via **AWS Bedrock**. Never link `bedrock.json` into or out of a Claude home. The registry records `provider: "bedrock"`, region, source and a short hash of the access key ID. Claude API-key accounts lack the marker and keep their form. The app gets only the ID's last four characters. The plugin never logs secrets and redacts them in displayed `aws` output.
 
 ### Session setup
 
@@ -130,7 +130,7 @@ Set model variables from the overrides or blank them to exclude subscription mod
 
 ### Usage
 
-Instead of bars, the card reports UTC calendar-month input, cache read/write and output tokens plus estimated cost. After each turn, count assistant messages written since turn start once each from the shared Claude Code file `~/.claude/projects/<project>/<session>.jsonl`. Store monthly totals by model alongside Azure's in `$PASEO_HOME/zerosub/api-usage.json`. Estimate from Claude Code counts using USD per million input, cache read/write and output tokens by Claude Code model name. Unpriced cache reads/writes use the input rate. With no prices, show "cost unknown". AWS's bill is separate.
+Instead of bars, the card reports UTC calendar-month input, cache read/write and output tokens plus estimated cost. After each turn, count assistant messages written since turn start once each from the shared Claude Code file `~/.claude/projects/<project>/<session>.jsonl`. Store monthly totals by model alongside Azure's in `$PASEO_HOME/paseo-subscriptions/data/api-usage.json`. Estimate from Claude Code counts using USD per million input, cache read/write and output tokens by Claude Code model name. Unpriced cache reads/writes use the input rate. With no prices, show "cost unknown". AWS's bill is separate.
 
 ### Limitations
 

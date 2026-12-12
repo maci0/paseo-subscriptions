@@ -13,7 +13,7 @@ export function paseoBin(): string | null {
 
 /** Registry and per-account credential homes. */
 export function dataDir(): string {
-  return join(paseoHome(), "zerosub");
+  return join(paseoHome(), "paseo-subscriptions", "data");
 }
 
 export function statePath(): string {

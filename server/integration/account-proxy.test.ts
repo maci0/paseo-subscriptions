@@ -82,7 +82,7 @@ async function setUp(state: Partial<StoredState> = {}) {
 }
 
 function managed(id: string, label: string) {
-  return { id, family: "claude" as const, label, kind: "managed" as const, home: join(root, "zerosub", "homes", id), createdAt: "2026-10-27T00:00:00.000Z" };
+  return { id, family: "claude" as const, label, kind: "managed" as const, home: join(root, "paseo-subscriptions", "data", "homes", id), createdAt: "2026-10-27T00:00:00.000Z" };
 }
 
 describe("a new account's proxy", () => {
@@ -90,7 +90,7 @@ describe("a new account's proxy", () => {
     const { service, calls } = await setUp();
     const login = await service.startLogin("claude", "code", undefined, " http://127.0.0.1:7890/ ");
     expect(login.step).toBe("waiting");
-    const home = join(root, "zerosub", "homes", `claude-${login.id}`);
+    const home = join(root, "paseo-subscriptions", "data", "homes", `claude-${login.id}`);
     expect(calls).toEqual([`proxy ${home} http://127.0.0.1:7890`, `prepare ${home}`, `login ${home}`]);
   });
 

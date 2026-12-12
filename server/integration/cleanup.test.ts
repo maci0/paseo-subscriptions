@@ -32,7 +32,7 @@ afterEach(async () => {
   await rm(root, { recursive: true, force: true, maxRetries: 5 });
 });
 
-const homes = () => join(root, "zerosub", "homes");
+const homes = () => join(root, "paseo-subscriptions", "data", "homes");
 const home = (name: string) => join(homes(), name);
 const exists = (path: string) => stat(path).then(() => true, () => false);
 
@@ -47,7 +47,7 @@ class FakeLogin extends ProgressEmitter implements LoginHandle {
 }
 
 async function setUp(state: Partial<StoredState>, options: { signedIn?: (home: string | null) => boolean; apiKey?: (home: string) => boolean; signingOut?: (store: StateStore) => Promise<void> } = {}) {
-  const store = new StateStore(join(root, "zerosub", "state.json"));
+  const store = new StateStore(join(root, "paseo-subscriptions", "data", "state.json"));
   await store.update((draft) => Object.assign(draft, state));
   const loggedOut: string[] = [];
   const logins: FakeLogin[] = [];
@@ -160,7 +160,7 @@ describe("cleaning up homes", () => {
 
   it("never signs out or deletes a listed path that isn't one of its own homes", async () => {
     const elsewhere = join(root, "elsewhere", "claude-aaaaaaaaaaaa");
-    const victim = join(root, "zerosub", "victim");
+    const victim = join(root, "paseo-subscriptions", "data", "victim");
     await mkdir(elsewhere, { recursive: true });
     await mkdir(victim, { recursive: true });
     await mkdir(home("claude-bbbbbbbbbbbb"), { recursive: true });

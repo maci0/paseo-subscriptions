@@ -23,7 +23,7 @@
 [Automatic selection](routing.md) governs new agents. [Failover](failover.md) governs switches at limits.
 
 - **Make default** applies to new agents and agents following the default. Open Claude agents switch immediately or after their busy turn.
-  - To keep open agents on their current accounts, turn off **Move agents to the new default** (Accounts → **Account settings → Setup** or **Settings → Plugins → zerosub → Paseo Subscriptions preferences**, below "plugin preferences"). Open agents following the default stay pinned across reopens unless the account is signed out, disabled or limited. New and currently closed agents use the new default.
+  - To keep open agents on their current accounts, turn off **Move agents to the new default** (Accounts → **Account settings → Setup** or **Settings → Plugins → Paseo Subscriptions**, below "plugin preferences"). Open agents following the default stay pinned across reopens unless the account is signed out, disabled or limited. New and currently closed agents use the new default.
   - These agents still switch at a limit. To adopt the new default, select **Follow default** from the account button or enter `/account default`.
 - **The account button in an agent's message box** moves that agent. Its tooltip and phone menu heading show provider and account (e.g. `Claude account: work`) to distinguish matching names. During a move it shows both accounts (e.g. `personal → work`). The agent uses the first until reopening. The tooltip gives the timing (idle, turn end, background work ends or next session start). Reload failures appear on the button with the reason and in the timeline.
 - With automatic switching on, selecting a limited account is refused because the agent would switch away. Choose another account or click **Mark as available again** if it has room. A provider's model-specific limit (e.g. **Weekly · Fable**) blocks only agents on that model, with an explanatory message.
@@ -51,7 +51,7 @@ Turn off **Keep usage visible** (Accounts → **Account settings → Setup → C
 - Older agents get the control at the next session open (usually the next message).
 - The control identifies the agent solely through metadata (`subscriptions.agent`), written at session open. If the write fails, only the account button is available.
 
-Set `subscriptions.account` in creation metadata to the account ID from `$PASEO_HOME/zerosub/state.json`, for example `paseo.agents.create({ …, metadata: { "subscriptions.account": "claude-main" } })`. Paseo Subscriptions reads it once at creation.
+Set `subscriptions.account` in creation metadata to the account ID from `$PASEO_HOME/paseo-subscriptions/data/state.json`, for example `paseo.agents.create({ …, metadata: { "subscriptions.account": "claude-main" } })`. Paseo Subscriptions reads it once at creation.
 
 ## Pick the account for the next new agent
 

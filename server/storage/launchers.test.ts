@@ -25,7 +25,7 @@ afterEach(async () => {
 });
 
 /** A home Paseo Subscriptions made, which it deletes along with its account. */
-const own = (name: string) => join(root, "zero sub", "zerosub", "homes", name);
+const own = (name: string) => join(root, "zero sub", "paseo-subscriptions", "data", "homes", name);
 
 describe("launcherDir", () => {
   it("is ~/.claude-config unless ZEROSUB_LAUNCHER_DIR says otherwise", () => {
@@ -291,7 +291,7 @@ describe("daemons sharing the directory", () => {
   }
   const first = () => join(root, "zero sub");
   const second = () => join(root, "other paseo");
-  const home = (paseo: string, id: string) => join(paseo, "zerosub", "homes", id);
+  const home = (paseo: string, id: string) => join(paseo, "paseo-subscriptions", "data", "homes", id);
 
   it("each keep their own scripts and leave the other's alone", async () => {
     const directory = join(root, "launchers");

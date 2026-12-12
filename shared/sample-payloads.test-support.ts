@@ -204,7 +204,7 @@ type SampleSwitchTimelineItem = Omit<PluginTimelineItem, "data"> & {
 export const sampleSwitchedTimelineItem: SampleSwitchTimelineItem = {
   type: "plugin",
   id: "switch-1795543200000",
-  pluginId: "zerosub",
+  pluginId: "paseo-subscriptions",
   kind: "zerosub-switch",
   version: 1,
   data: {
@@ -227,7 +227,7 @@ export const sampleSwitchedTimelineItem: SampleSwitchTimelineItem = {
 export const sampleContinuedTimelineItem: SampleSwitchTimelineItem = {
   type: "plugin",
   id: "switch-1795543500000",
-  pluginId: "zerosub",
+  pluginId: "paseo-subscriptions",
   kind: "zerosub-switch",
   version: 1,
   data: {
@@ -250,7 +250,7 @@ export const sampleContinuedTimelineItem: SampleSwitchTimelineItem = {
 export const sampleExhaustedTimelineItem: SampleSwitchTimelineItem = {
   type: "plugin",
   id: "switch-1795543800000",
-  pluginId: "zerosub",
+  pluginId: "paseo-subscriptions",
   kind: "zerosub-switch",
   version: 1,
   data: {

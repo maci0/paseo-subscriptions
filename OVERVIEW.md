@@ -10,6 +10,6 @@ Track renewals, mark estimates and see expiring resets. Banked totals include Fa
 
 ## Access and account switching
 
-The plugin reads CLI sign-ins, usage reports, session files and Paseo history, creates account directories, writes configuration and launchers, and contacts providers for login, usage and account actions. Use one installation per host. From 2.7, integrations must use `subscriptions.*` RPCs. ZeroSub shares the `zerosub` runtime ID and per-host account directory.
+The plugin reads CLI sign-ins, usage reports, session files and Paseo history, creates account directories, writes configuration and launchers, and contacts providers for login, usage and account actions. Use one installation per host. Migrate ZeroSub and Paseo Subscriptions through 2.7 before installing. Version 2.8 uses the `paseo-subscriptions` plugin ID and `subscriptions.*` RPCs.
 
 Switches may copy history to another account home. Continuations may send conversations and tool results across accounts or providers. Cross-provider fallback and automatic paid API fallback are optional. Providers bill paid requests.

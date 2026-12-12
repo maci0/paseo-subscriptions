@@ -91,10 +91,10 @@ function claudeAdapter(): ClaudeAdapter {
 }
 
 function setUp(aws: BedrockHost = fakeAws(), claude: FamilyAdapter = claudeAdapter()) {
-  const store = new StateStore(join(root, "paseo", "zerosub", "state.json"));
+  const store = new StateStore(join(root, "paseo", "paseo-subscriptions", "data", "state.json"));
   const families = { resolve: async () => ({ claude: "claude" }) } as unknown as FamilyResolver;
   const reopener = { locate: async () => null, reopen: async () => ({ ok: true as const }) } as unknown as Reopener;
-  const apiUsage = new ApiUsageStore(join(root, "paseo", "zerosub", "api-usage.json"));
+  const apiUsage = new ApiUsageStore(join(root, "paseo", "paseo-subscriptions", "data", "api-usage.json"));
   const service = new Service({ claude, codex: { ...absentPi(), family: "codex" } as FamilyAdapter, pi: absentPi() }, store, families, reopener, apiUsage, aws);
   service.signOutRecheckMs = 0;
   services.push(service);
@@ -131,7 +131,7 @@ describe("AWS Bedrock accounts in the service", () => {
     expect(aws.check).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ region: "eu-central-1", source: "keys" }));
     const account = findAccount(await store.read(), accountId)!;
     expect(account).toMatchObject({ family: "claude", auth: "api", provider: "bedrock", plan: "AWS Bedrock", kind: "managed" });
-    const registry = await readFile(join(root, "paseo", "zerosub", "state.json"), "utf8");
+    const registry = await readFile(join(root, "paseo", "paseo-subscriptions", "data", "state.json"), "utf8");
     expect(registry).not.toContain(SECRET);
     expect(registry).not.toContain(KEY_ID);
 
@@ -393,7 +393,7 @@ describe("a Bedrock account's home (#69)", () => {
     const { service, store } = setUp(fakeAws(), claude);
     const { accountId } = await service.addBedrockAccount({ label: "Bedrock", region: "eu-central-1", source: "keys", accessKeyId: KEY_ID, secretAccessKey: SECRET });
     const home = findAccount(await store.read(), accountId)!.home!;
-    expect(dirname(home)).toBe(join(root, "paseo", "zerosub", "homes"));
+    expect(dirname(home)).toBe(join(root, "paseo", "paseo-subscriptions", "data", "homes"));
     await service.placeHomes();
     expect(findAccount(await store.read(), accountId)?.home).toBe(home);
     expect((await store.read()).moves).toEqual({});

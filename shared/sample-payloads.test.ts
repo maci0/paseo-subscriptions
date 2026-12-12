@@ -12,7 +12,7 @@ describe("sample payloads", () => {
     expect(item).toMatchObject({
       type: "plugin",
       id: `switch-${Date.parse(item.data.at)}`,
-      pluginId: "zerosub",
+      pluginId: "paseo-subscriptions",
       kind: SWITCH_ROW_KIND,
       version: SWITCH_ROW_VERSION,
     });
