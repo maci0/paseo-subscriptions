@@ -30,7 +30,9 @@ import { ResetConfirm, redeemToast, resetBadge } from "../reset-confirm";
 import { describe, stoppedWaiting, useStore, VISIBLE_POLL_MS, type ZeroSubStore } from "../store";
 import { quotaColor, quotaPalette } from "../colors";
 import { Badge, Button, Card, Icon, IconButton, UsageBar, useText, type TooltipAlign } from "../ui";
-import { cardActions, inOrder, splitCardActions, claudeCardDetails, offersSignOut, openAiCardDetails, removeText, type CardActionKey } from "./card-actions";
+import { AccountRow, DisplayControls, initialDisplay, RoutePreview, selectionLabel, TableHeader, type Display } from "./dashboard";
+import { metrics, sortedAccounts } from "./metrics";
+import { cardActions, splitCardActions, claudeCardDetails, offersSignOut, openAiCardDetails, removeText, type CardActionKey } from "./card-actions";
 
 type Theme = PluginSurfaceProps["theme"];
 
@@ -58,6 +60,8 @@ export function AccountsSurface(props: PluginSurfaceProps & { store: ZeroSubStor
 
   // An optional provider (Pi, Grok, Cursor) shows once its CLI login is registered (its CLI is there,
   // and for Grok and Cursor a Paseo provider runs it) or an account of it was added.
+  const [display, setDisplay] = useState(initialDisplay);
+  const [displayOpen, setDisplayOpen] = useState(false);
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [planningOpen, setPlanningOpen] = useState(false);
   const actions = state && planningOpen ? nextActions(state.accounts, Date.now()) : null;
@@ -97,6 +101,8 @@ export function AccountsSurface(props: PluginSurfaceProps & { store: ZeroSubStor
                 tooltip="Renewals, next actions and Vertex AI" tooltipAlign="center" tooltipPlacement="bottom"
                 onPress={() => setPlanningOpen(!planningOpen)} />
             ) : null}
+            {state ? <IconButton theme={theme} icon={displayOpen ? "X" : "ListFilter"} label="Account display"
+              tooltip="Layout, sorting and filters" onPress={() => setDisplayOpen(!displayOpen)} /> : null}
             <IconButton theme={theme} icon={settingsOpen ? "X" : "SlidersHorizontal"} label={settingsOpen ? "Close account settings" : "Account settings"}
               tooltip={settingsOpen ? "Close account settings" : "Limits, paid fallback, resume and setup"} tooltipAlign="end" tooltipPlacement="bottom"
               onPress={() => setSettingsOpen(!settingsOpen)} />
@@ -107,6 +113,13 @@ export function AccountsSurface(props: PluginSurfaceProps & { store: ZeroSubStor
           </View>
           {layout.compact ? summary : null}
         </View>
+        {displayOpen ? <DisplayControls display={display} change={setDisplay} /> : display.filter !== "all" ?
+          <Button theme={theme} size="small" label="Clear account filter" onPress={() => setDisplay({ ...display, filter: "all" })} /> : null}
+        {settingsOpen && state?.unclaimedHomes?.length ? <Card theme={theme}>
+          <Text style={text.strong}>Unlinked account folders at startup</Text>
+          <Text style={text.muted}>Check backups before restoring a missing account. These folders were left intact.</Text>
+          <Text selectable style={text.small}>{state.unclaimedHomes.join("\n")}</Text>
+        </Card> : null}
         {settingsOpen ? (
           <View style={{ gap: layout.compact ? 16 : 20 }}>
             <PreferencesScreen theme={theme} host={host} />
@@ -152,7 +165,8 @@ export function AccountsSurface(props: PluginSurfaceProps & { store: ZeroSubStor
               <FamilySection
                 key={family}
                 family={family}
-                accounts={inOrder(state.accounts.filter((account) => account.family === family))}
+                display={display}
+                accounts={state.accounts.filter((account) => account.family === family)}
                 state={state}
                 theme={theme}
                 compact={layout.compact}
@@ -219,6 +233,7 @@ function StaleNotice({ theme, message, onRetry }: { theme: Theme; message: strin
 }
 
 function FamilySection({
+  display = initialDisplay,
   family,
   accounts,
   state,
@@ -228,6 +243,7 @@ function FamilySection({
   onAdd,
   onSignIn,
 }: {
+  display: Display;
   family: Family;
   accounts: AccountView[];
   state: StateView;
@@ -238,9 +254,20 @@ function FamilySection({
   onSignIn(account: AccountView): void;
 }) {
   const text = useText(theme);
+  const [collapsed, setCollapsed] = useState(false);
+  const [preview, setPreview] = useState(false);
+  const [selected, setSelected] = useState("");
+  const now = Date.now();
+  const next = accounts.find(a => a.id === state.nextAccount?.[family]);
+  const stats = new Map(accounts.map(a => [a, metrics(a, now)]));
+  const visible = collapsed ? [] : sortedAccounts(accounts.filter(a => display.filter === "all" ||
+    (isDisabled(a) ? "disabled" : a.status) === display.filter), display.sort, a => stats.get(a)!);
+  let weeklyLeft = 0, measured = 0;
+  for (const { weekly } of stats.values()) {
+    if (weekly !== null) { weeklyLeft += weekly; measured++; }
+  }
   const [showSetup, setShowSetup] = useState(false);
   const hasSetup = family === "pi" || (family === "claude" && (state.launchers || state.claudeHomes));
-  const [collapsed, setCollapsed] = useState(false);
   const title = family === "codex" ? "ChatGPT (Codex)" : FAMILY_LABEL[family];
   const palette = quotaPalette(theme.colors.surface0);
   const accent = family === "claude" || family === "codex" || family === "antigravity"
@@ -248,7 +275,7 @@ function FamilySection({
   let total = 0, readings = 0, banked = 0, fable = 0;
   for (const account of accounts) {
     if (family === "pi" || account.auth === "api") continue;
-    if (!account.usage || account.usage.cached || account.usage.error || account.status === "signed_out") continue;
+    if (!account.usage || stats.get(account)!.stale || account.status === "signed_out") continue;
     banked += account.usage.resets?.available ?? 0;
     fable += account.usage.fableResets ?? 0;
     // Each account contributes its busiest weekly window once, including model-specific limits.
@@ -308,6 +335,14 @@ function FamilySection({
           onPress={onAdd}
         />
       </View>
+      {!collapsed && family !== "pi" && accounts.length > 1 ? <>
+        <View style={{ flexDirection: "row", alignItems: "center", flexWrap: "wrap", gap: 6 }}>
+          <Text style={[text.muted, { flex: 1 }]}>{next ? "Next · " + next.label + " · " + selectionLabel(state, next) : "No predicted pick"}
+            {measured > 1 ? " · " + (weeklyLeft / 100).toFixed(2) + " / " + measured + " weekly quotas left" : ""}</Text>
+          <Button size="small" theme={theme} label={preview ? "Close preview" : "Preview"} onPress={() => setPreview(!preview)} />
+        </View>
+        {preview ? <RoutePreview theme={theme} family={family} store={store} accounts={accounts} /> : null}
+      </> : null}
       {hasSetup && showSetup ? (
         <>
           {family === "pi" ? <PiSectionNotes theme={theme} state={state} accounts={accounts} store={store} /> : null}
@@ -324,17 +359,22 @@ function FamilySection({
           {family === "claude" && state.claudeHomes ? <HomesHint theme={theme} family="claude" homes={state.claudeHomes} store={store} /> : null}
         </>
       ) : null}
-      {!collapsed && accounts.length > 0 ? <View style={{ flexDirection: "row", flexWrap: "wrap", alignItems: "flex-start", gap: 10 }}>
-        {accounts.map((account) => (
-          <View key={account.id} style={{ flexBasis: compact ? "100%" : 328, flexGrow: 1, flexShrink: 1, minWidth: 0 }}>
-            <AccountCard
+      {!collapsed && accounts.length > 0 ? <View style={display.dense ? { gap: 2 } : { flexDirection: "row", flexWrap: "wrap", alignItems: "flex-start", gap: 10 }}>
+        {!visible.length ? <Text style={text.small}>No matching accounts</Text> : display.dense ? <TableHeader compact={compact} theme={theme} /> : null}
+        {visible.map((account) => (
+          <View key={account.id} style={display.dense ? {} : { flexBasis: compact ? "100%" : 328, flexGrow: 1, flexShrink: 1, minWidth: 0 }}>
+            {display.dense ? <AccountRow theme={theme} account={account} compact={compact} next={account === next}
+              stats={stats.get(account)!} open={selected === account.id} toggle={() => setSelected(selected === account.id ? "" : account.id)} /> : null}
+            {!display.dense || selected === account.id ? <AccountCard
+              stats={stats.get(account)!}
+              dense={display.dense}
               compact={compact}
               account={account}
               theme={theme}
               store={store}
               paidFallback={state.paidApiFallback ?? false}
               onSignIn={() => onSignIn(account)}
-            />
+            /> : null}
           </View>
         ))}
       </View> : null}
@@ -357,6 +397,7 @@ const priorities = [{ label: "Unranked", value: "none" }, ...levels];
 const weights = levels.map(({ value }) => ({ label: value + "×", value }));
 
 function AccountCard({
+  stats, dense,
   compact,
   account,
   theme,
@@ -368,6 +409,8 @@ function AccountCard({
   theme: Theme;
   store: ZeroSubStore;
   /** Azure and Bedrock can automatically take over when all subscriptions are exhausted. */
+  stats: ReturnType<typeof metrics>;
+  dense: boolean;
   paidFallback: boolean;
   compact: boolean;
   onSignIn(): void;
@@ -390,6 +433,7 @@ function AccountCard({
   const [editingBedrock, setEditingBedrock] = useState(false);
   const [confirmRemove, setConfirmRemove] = useState(false);
   // A wide card's buttons past the first few, shown under the name (see `splitCardActions`).
+  const [routing, setRouting] = useState(dense);
   const [expanded, setExpanded] = useState(false);
   const details = !expanded ? null : bedrock
     ? [bedrockCardDetails(account), claudeCardDetails(account)].filter(Boolean).join(" · ")
@@ -473,7 +517,7 @@ function AccountCard({
     const enabled = !account.nextAgentUntil;
     try {
       await store.rpc(setNextAgentAccount, { accountId: account.id, enabled });
-      toast.show(enabled ? `Your next new agent starts on ${account.label} (for the next 10 minutes)` : "Next new agent: back to the default", { variant: "success" });
+      toast.show(enabled ? `Next pick if available · ${account.label} (for the next 10 minutes)` : "Next-agent pick canceled", { variant: "success" });
       await store.refresh();
     } catch (error) {
       toast.error(describe(error));
@@ -569,7 +613,7 @@ function AccountCard({
       case "next":
         return {
           icon: account.nextAgentUntil ? "CircleX" : "SquarePlus",
-          label: account.nextAgentUntil ? "Cancel: next new agent goes back to the default" : "Use for the next new agent",
+          label: account.nextAgentUntil ? "Cancel next-agent pick" : "Use for the next new agent",
           tooltip: account.nextAgentUntil
             ? "Your next new agent starts here. Click to cancel"
             : "Next new agent: the next agent you start (new workspace or tab) uses this account, once",
@@ -589,7 +633,7 @@ function AccountCard({
           icon: "ListOrdered",
           label: "Priority and weight",
           tooltip: "Set automatic routing priority and weight",
-          onPress: () => setExpanded(!expanded),
+          onPress: () => setRouting(!routing),
         };
       case "toggle":
         return {
@@ -815,7 +859,9 @@ function AccountCard({
         ) : (
           <Text style={text.small}>{account.usage?.error ?? usageSummary(account) ?? "Checking usage…"}</Text>
         )}
-        {expanded && !api && account.family !== "pi" ? (
+        {stats.stale ? <Text style={text.warning}>Stale usage · refresh to update</Text> : null}
+        {stats.forecast || stats.waste ? <Text style={text.muted}>{stats.forecast ?? stats.waste}</Text> : null}
+        {routing && !api && account.family !== "pi" ? (
           <SettingsCard>
             <SettingsSelect label="Priority" hint="1 first, unranked last."
               value={String(account.priority ?? "none")} options={priorities} disabled={busy !== null}
@@ -920,7 +966,7 @@ function AccountCard({
         ) : null}
         <IconButton theme={theme} icon={expanded ? "ChevronUp" : "ChevronDown"}
           label={expanded ? "Hide details" : "Show details"} tooltip="Details and billing"
-          tooltipAlign="end" onPress={() => setExpanded(!expanded)} />
+          tooltipAlign="end" onPress={() => { setRouting(!expanded); setExpanded(!expanded); }} />
       </View>
       {confirmReset ? <Modal title="Use a banked reset?" open onOpenChange={setConfirmReset}>
         <Modal.Content>

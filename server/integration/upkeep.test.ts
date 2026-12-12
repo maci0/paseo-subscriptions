@@ -132,6 +132,40 @@ describe("usage readings", () => {
     }
   });
 
+  it("polls a disabled account only after recent activity and still lets it refresh manually", async () => {
+    vi.useFakeTimers({ toFake: ["Date"] });
+    const start = Date.now();
+    const egress = vi.fn(async (_home: string | null) => null);
+    const windows = vi.fn(() => []);
+    const { service, store, context } = await setUp({
+      accounts: accounts(),
+      sessions: { [AGENT]: { accountId: HELLO, family: "claude", openedAt: new Date(start).toISOString() } },
+    }, { egress, windows });
+    const tick = () => (service as unknown as { tick(): Promise<void> }).tick();
+    const refresh = vi.spyOn(service, "refreshUsage");
+    const home = account(HELLO, "hello", "managed").home;
+    try {
+      await store.update((draft) => {
+        draft.accounts.find((entry) => entry.id === HELLO)!.disabled = true;
+      });
+      await tick();
+      await vi.waitFor(() => expect(egress).toHaveBeenCalledWith(null));
+      expect(refresh).not.toHaveBeenCalledWith(HELLO);
+      expect(egress).not.toHaveBeenCalledWith(home);
+      await vi.waitFor(() => expect(windows).toHaveBeenCalledOnce());
+      await service.refreshUsage(HELLO, true);
+      expect(windows).toHaveBeenCalledTimes(2);
+
+      vi.setSystemTime(start + 4 * 60_000);
+      await service.onTurnStarted({ id: AGENT, provider: "claude" }, context);
+      await tick();
+      await vi.waitFor(() => expect(egress).toHaveBeenCalledWith(home));
+      expect(refresh).toHaveBeenCalledWith(HELLO);
+    } finally {
+      await service.stop();
+    }
+  });
+
   it("don't take an account out when only one model's weekly window is full", async () => {
     const { service, store } = await setUp(
       { accounts: accounts() },

@@ -3,7 +3,7 @@ import { useSyncExternalStore } from "react";
 import { moveProblem } from "../shared/format";
 import type { StateView } from "../shared/model";
 import { discoverVertex } from "../shared/planning";
-import { detectBedrockRegion, getState, type ReopenSummary } from "../shared/rpc";
+import { detectBedrockRegion, getState, previewRoute, type ReopenSummary } from "../shared/rpc";
 
 const IDLE_POLL_MS = 20_000;
 /** While the Accounts screen is open, so usage moves as agents use it. */
@@ -72,7 +72,7 @@ export function createZeroSubStore(client: PluginClientContext): ZeroSubStore {
 
   /** Refresh state after mutations, including failures that may have partially applied. */
   const rpc: PluginClientContext["rpc"] = async (contract, input) => {
-    if (contract.name === discoverVertex.name || contract.name === detectBedrockRegion.name) return client.rpc(contract, input);
+    if (contract.name === previewRoute.name || contract.name === discoverVertex.name || contract.name === detectBedrockRegion.name) return client.rpc(contract, input);
     try {
       return await client.rpc(contract, input);
     } finally {

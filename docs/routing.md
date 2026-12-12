@@ -4,11 +4,13 @@
 
 ## Choose accounts for new agents
 
+For providers with multiple accounts, **Preview** simulates a new agent using current readings. Enter a model or mark one account unavailable to see the pick and reasons. Claude uses Auto mode. Preview starts no agent and consumes no one-time pick or rotation turn.
+
 Choose **Account settings → Setup → New agents → Account selection**. Explicit and [next-agent picks](accounts.md#pick-the-account-for-the-next-new-agent) take precedence. [Priority](#priority-and-weight) ranks eligible accounts before the selected strategy breaks ties.
 
 - **Default account** keeps the default when usable.
 - **Soonest reset** prefers the earliest future weekly reset, then the earliest 5-hour reset if no weekly reset is known. Ties and unknown resets use pacing.
-- **Weighted rotation** divides new agents among eligible accounts of equal priority per provider. With weights 2× and 1×, the first gets two of every three starts while both remain eligible. Rotation restarts on plugin reload. Failover uses pacing.
+- **Weighted rotation** spreads new agents among eligible accounts of equal priority per provider. With weights 2× and 1×, the first gets two of every three starts while both remain eligible. Rotation restarts on plugin reload. Failover uses pacing.
 - **Available quota** uses [pacing](#how-pacing-works). Without ranked candidates, ChatGPT prefers an account whose weekly reset is within one day and both windows have at least 20% left, provided every available account has complete readings less than 30 minutes old. Otherwise, and always for Claude, pacing applies.
 
 ## How pacing works
@@ -21,7 +23,7 @@ With **Available quota** and **Switch at the limit** on, each usage reading can 
 
 ## Priority and weight
 
-Automatic routing at a limit or when a new agent cannot use the default normally favors the most room. Open **Priority and weight** under **…** or expand an account. Set priority (1–9 or unranked) and weight (1–9×, default 1×). Cards show custom values and sort by priority.
+Automatic routing at a limit or when a new agent cannot use the default normally favors the most room. Open **Priority and weight** under **…** or expand an account. Set priority (1–9 or unranked) and weight (1–9×, default 1×). Cards show custom values and sort by priority by default.
 
 - The lowest eligible number wins regardless of remaining room. With Team 1, Work 2 and Personal 3, Personal waits until Team and Work reach their limits.
 - Unnumbered accounts come last. The selected strategy breaks ties.

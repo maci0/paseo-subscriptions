@@ -541,7 +541,7 @@ export function accountName(state: StateView, account: AccountView, now: number)
   }
   // While new agents are spread by pace: how this account stands for the next one.
   if (account.pace) {
-    const verdict = paceVerdict(account.pace, state.pacedNext?.[account.family] === account.id);
+    const verdict = paceVerdict(account.pace, (state.nextAccount ?? state.pacedNext)?.[account.family] === account.id);
     return `${account.label} (${verdict.charAt(0).toLowerCase()}${verdict.slice(1)})`;
   }
   return account.label;

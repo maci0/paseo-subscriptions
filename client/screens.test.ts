@@ -372,6 +372,20 @@ describe("the accounts screen", () => {
     expect([...elements(draw())].some((element) => element.props.account)).toBe(false);
   });
 
+  it("filters table rows and opens only the selected card", () => {
+    const accounts = [account("one"), account("two", { status: "limited" })];
+    const component = (name: string) => (e: Element) => typeof e.type === "function" && e.type.name === name;
+    const section = find(setUp({ accounts }).surface(), component("FamilySection"));
+    const draw = mount(section.type as (props: unknown) => ReactNode, {
+      ...section.props, display: { dense: true, sort: "room", filter: "limited" },
+    });
+    const rows = [...elements(draw())].filter(component("AccountRow"));
+    expect(rows.map(row => row.props.account)).toEqual([accounts[1]]);
+    expect([...elements(draw())].some(component("AccountCard"))).toBe(false);
+    (rows[0]!.props.toggle as () => void)();
+    expect(find(draw(), component("AccountCard")).props.account).toEqual(accounts[1]);
+  });
+
   it("edits weight without changing priority", async () => {
     const { card, store } = setUp();
     const render = card("home");

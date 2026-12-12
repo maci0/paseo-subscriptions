@@ -604,6 +604,9 @@ export const StateViewSchema = z.object({
   autoSwitch: z.boolean().default(true),
   /** New agents without an account of their own start on the one with the most room, not on the default. */
   balanceNewAgents: z.boolean().optional(),
+  routingStrategy: z.enum(["usage", "weighted", "soonest"]).optional(),
+  nextAccount: z.record(z.string(), z.string()).optional(),
+  unclaimedHomes: z.array(z.string()).optional(),
   /** While spreading is on: per family, the account a new agent naming none would start on. */
   pacedNext: z.record(z.string(), z.string()).optional(),
   /**

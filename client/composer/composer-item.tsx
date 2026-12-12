@@ -22,7 +22,7 @@ interface AccountChoices {
   title: string;
 }
 
-/** The option that names no account: the agent starts, or goes back to, where the default sends it. */
+/** Route automatically for a draft, or follow the default for a running agent. */
 export const FOLLOW = "follow";
 /** The option that opens the Accounts screen. */
 export const MANAGE = "manage";
@@ -42,20 +42,23 @@ export function accountChoices(state: StateView, provider: string | null, chosen
   if (accounts.length < 2) return null;
   const offered = accounts.filter((account) => takesAgents(state, account));
 
-  // Without a choice: the one-time pick, else (when spreading) the account with the most room, else the default.
-  const picked = offered.find((account) => account.nextAgentUntil);
-  const usual = picked ?? (state.balanceNewAgents ? undefined : offered.find((account) => account.isDefault));
-  const pacedId = state.pacedNext?.[family];
-  const pacedLabel = offered.find((account) => account.id === pacedId)?.label;
-  // A one-time pick overrides pacing for the next agent.
-  const picks = (account: AccountView) => !picked && pacedId === account.id;
+  const predicted = state.nextAccount
+    ? accounts.find((account) => account.id === state.nextAccount?.[family])
+    : offered.find((account) => account.nextAgentUntil) ??
+      offered.find((account) => state.balanceNewAgents ? account.id === state.pacedNext?.[family] : account.isDefault);
+  const picked = predicted?.nextAgentUntil && takesAgents(state, predicted);
+  const strategy = !state.balanceNewAgents ? (predicted && !predicted.isDefault ? "Default unavailable" : "Default account")
+    : state.routingStrategy === "weighted" ? "Weighted rotation"
+    : state.routingStrategy === "soonest" ? "Soonest reset"
+    : "Available quota";
+  const description = picked ? `One-time pick: ${predicted.label}`
+    : predicted ? `${strategy} · Next: ${predicted.label}`
+    : strategy;
   const options: AccountOption[] = [
-    usual
-      ? { value: FOLLOW, label: usual.label, description: detail(usual, picks(usual), picked ? "Picked for the next new agent" : "Default") }
-      : { value: FOLLOW, label: "Automatic", description: pacedLabel ? `Pacing picks ${pacedLabel}` : "The account with the most room" },
+    { value: FOLLOW, label: "Automatic", description },
   ];
   for (const account of offered) {
-    if (account !== usual) options.push({ value: account.id, label: account.label, description: detail(account, picks(account)) });
+    options.push({ value: account.id, label: account.label, description: detail(account, Boolean(state.balanceNewAgents && !picked && predicted === account)) });
   }
   // A choice no longer offered (the provider changed, or its account can't take agents now) reads as none.
   const value = options.some((option) => option.value === chosen) ? (chosen as string) : FOLLOW;
@@ -91,8 +94,7 @@ type AgentContext = NonNullable<ReturnType<typeof agentContext>>;
 
 function choicesForAgent(state: StateView, { route, accounts, current, running, waiting }: AgentContext): AccountChoices {
   const { label } = pillText(current, running ?? null, waiting);
-  // As on the account button: pacing's verdict names the account it picks for the next new agent.
-  const next = (account: AccountView) => state.pacedNext?.[account.family] === account.id;
+  const next = (account: AccountView) => (state.nextAccount ?? state.pacedNext)?.[account.family] === account.id;
   // Why the agent is on this account, as the button's menu says ("Started here: weekly reset was
   // near"), since with the control the button doesn't show for an agent not at a limit. Short: a
   // list cuts descriptions to one line. Replaces pacing's verdict on this account only; without

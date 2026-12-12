@@ -128,14 +128,15 @@ const work = account("work", { usage: used(7) });
 const home = account("home");
 
 describe("the accounts a composer without an agent offers", () => {
-  it("lists the default first, as the choice that names no account, then the others", () => {
+  it("lists automatic routing first, then every eligible account", () => {
     expect(accountChoices(view([work, main, home]), "claude", undefined)).toEqual({
       icon: "CircleUserRound",
       title: "Claude account",
       value: FOLLOW,
       options: [
-        { value: FOLLOW, label: "main", description: "Default · 42% used" },
+        { value: FOLLOW, label: "Automatic", description: "Default account · Next: main" },
         { value: "work", label: "work", description: "7% used" },
+        { value: "main", label: "main", description: "42% used" },
         { value: "home", label: "home", description: undefined },
       ],
     });
@@ -148,7 +149,7 @@ describe("the accounts a composer without an agent offers", () => {
 
   it("reads a choice it doesn't offer as none", () => {
     const state = view([main, work, account("chatgpt", { family: "codex" }), account("out", { status: "signed_out" })]);
-    for (const chosen of ["gone", "chatgpt", "out", "main", "", 7, null, { id: "work" }]) {
+    for (const chosen of ["gone", "chatgpt", "out", "", 7, null, { id: "work" }]) {
       expect(accountChoices(state, "claude", chosen)?.value, String(chosen)).toBe(FOLLOW);
     }
   });
@@ -169,7 +170,7 @@ describe("the accounts a composer without an agent offers", () => {
 
   it("leaves out accounts that can't take a new agent", () => {
     const state = view([main, work, account("out", { status: "signed_out" }), account("off", { status: "disabled" }), account("full", { status: "limited" })]);
-    expect(accountChoices(state, "claude", undefined)?.options.map((option) => option.value)).toEqual([FOLLOW, "work"]);
+    expect(accountChoices(state, "claude", undefined)?.options.map((option) => option.value)).toEqual([FOLLOW, "main", "work"]);
     // With automatic switching off, an agent may start on an account at its limit.
     const manual = accountChoices({ ...state, autoSwitch: false }, "claude", "full");
     expect(manual?.value).toBe("full");
@@ -177,22 +178,41 @@ describe("the accounts a composer without an agent offers", () => {
   });
 
   it("says Automatic when new agents are spread, or the default can't take one, and lists every account", () => {
-    const automatic = { value: FOLLOW, label: "Automatic", description: "The account with the most room" };
+    const automatic = { value: FOLLOW, label: "Automatic", description: "Available quota" };
     expect(accountChoices(view([main, work], { balanceNewAgents: true }), "claude", undefined)?.options).toEqual([
       automatic,
       { value: "main", label: "main", description: "42% used" },
       { value: "work", label: "work", description: "7% used" },
     ]);
     const full = account("main", { isDefault: true, status: "limited" });
-    expect(accountChoices(view([full, work, home]), "claude", undefined)?.options.map((option) => option.label)).toEqual(["Automatic", "work", "home"]);
+    const state = view([full, work, home], { nextAccount: { claude: "work" } });
+    expect(accountChoices(state, "claude", undefined)?.options).toEqual([
+      { value: FOLLOW, label: "Automatic", description: "Default unavailable · Next: work" },
+      { value: "work", label: "work", description: "7% used" },
+      { value: "home", label: "home", description: undefined },
+    ]);
+  });
+
+  it.each([
+    ["usage", "Available quota"],
+    ["weighted", "Weighted rotation"],
+    ["soonest", "Soonest reset"],
+  ] as const)("names the %s routing strategy and its predicted account", (routingStrategy, label) => {
+    const state = view([main, work], {
+      balanceNewAgents: true, routingStrategy, pacedNext: { claude: "main" }, nextAccount: { claude: "work" },
+    });
+    expect(accountChoices(state, "claude", undefined)?.options[0]?.description).toBe(`${label} · Next: work`);
   });
 
   it("puts the next-new-agent pick first, ahead of spreading and the default", () => {
     const picked = account("work", { nextAgentUntil: "2026-11-09T12:10:00Z", usage: used(7) });
     for (const balanceNewAgents of [false, true]) {
-      expect(accountChoices(view([main, picked], { balanceNewAgents }), "claude", undefined)?.options).toEqual([
-        { value: FOLLOW, label: "work", description: "Picked for the next new agent · 7% used" },
+      const choices = accountChoices(view([main, picked], { balanceNewAgents }), "claude", "work");
+      expect(choices?.value).toBe("work");
+      expect(choices?.options).toEqual([
+        { value: FOLLOW, label: "Automatic", description: "One-time pick: work" },
         { value: "main", label: "main", description: "42% used" },
+        { value: "work", label: "work", description: "7% used" },
       ]);
     }
   });
@@ -211,7 +231,7 @@ describe("pacing in the menu", () => {
 
   it("shows pacing on each account while spreading", () => {
     expect(accountChoices(spreading([pacedMain, pacedWork]), "claude", undefined)?.options).toEqual([
-      { value: FOLLOW, label: "Automatic", description: "Pacing picks work" },
+      { value: FOLLOW, label: "Automatic", description: "Available quota · Next: work" },
       { value: "main", label: "main", description: "Held back: busy hour" },
       { value: "work", label: "work", description: "Picks next" },
     ]);
@@ -225,14 +245,14 @@ describe("pacing in the menu", () => {
   it("keeps Automatic's usual text when the paced account isn't offered", () => {
     const out = account("work", { status: "signed_out" });
     const third = account("home");
-    expect(accountChoices(spreading([pacedMain, out, third]), "claude", undefined)?.options[0]?.description).toBe("The account with the most room");
+    expect(accountChoices(spreading([pacedMain, out, third]), "claude", undefined)?.options[0]?.description).toBe("Available quota");
   });
 
   it("keeps the one-time pick first, as the pick, and doesn't say Picks next on another account", () => {
     const picked = account("main", { isDefault: true, nextAgentUntil: "2026-11-09T12:10:00Z", pace: paced({ fiveHourUsed: 5, fiveHourProjected: 6 }) });
     const options = accountChoices(spreading([picked, pacedWork]), "claude", undefined)?.options;
-    expect(options?.[0]).toMatchObject({ label: "main", description: "Picked for the next new agent" });
-    expect(options?.[1]?.description).toBe("Room to spare");
+    expect(options?.[0]).toMatchObject({ label: "Automatic", description: "One-time pick: main" });
+    expect(options?.[2]?.description).toBe("Room to spare");
   });
 });
 
@@ -324,7 +344,7 @@ describe("the account control for an agent that doesn't exist yet", () => {
       const element = setUp(view([main, work]), { context, metadata: { [ACCOUNT_METADATA_KEY]: "work" } }).render();
       expect(element?.type, context).toBe("Select");
       expect(element?.props, context).toMatchObject({ title: "Claude account", icon: "CircleUserRound", value: "work" });
-      expect((element?.props.options as { value: string }[]).map((option) => option.value), context).toEqual([FOLLOW, "work"]);
+      expect((element?.props.options as { value: string }[]).map((option) => option.value), context).toEqual([FOLLOW, "main", "work"]);
     }
     expect(setUp(view([main, work]), { context: "agent" }).render()).toBeNull();
   });

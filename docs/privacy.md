@@ -4,6 +4,8 @@
 
 ## Privacy and security
 
+**Account settings** lists unlinked managed folders detected at startup. Compare them with backups before restoring accounts. The scan leaves files untouched.
+
 - Credentials stay in CLI stores. The registry (`$PASEO_HOME/paseo-subscriptions/data/state.json`) records names, emails, plans, agent-to-account assignments and continuation links with timeline positions. Handoff text stays in agent histories.
 - Each registry write creates an owner-readable-only snapshot in `$PASEO_HOME/paseo-subscriptions/data/backups/`. Retention keeps the last 5 writes and the last write in each of 12 recent hours and 7 recent days (24 files max). If the registry is missing, empty, invalid JSON or contains invalid entries (e.g. after a hand edit), Paseo Subscriptions restores the newest snapshot, saves the damaged file as `state.json.bad-<time>` and logs the recovery.
 - Claude usage uses the account's current access token and Anthropic's usage endpoint, like Paseo's display and `/usage`. If the request with extra-usage spend fails, retry once without spend to preserve the bars. Paseo Subscriptions never logs, stores or directly refreshes tokens. On manual refresh (↻ beside the title) or reset with an expired token, it runs `claude -p /usage` to let Claude Code renew the sign-in. Background renewal runs at most every 30 minutes per account and only after a recorded reset time or at a 5-hour or weekly limit. Codex usage comes from `codex app-server`.

@@ -1,0 +1,65 @@
+import { describe, expect, it } from "vitest";
+import type { AccountView, UsageWindow } from "../../shared/model";
+import { metrics, sortedAccounts } from "./metrics";
+
+const now = Date.parse("2026-12-12T12:00:00Z");
+const iso = (hours: number) => new Date(now + hours * 3_600_000).toISOString();
+const short: UsageWindow = { id: "five_hour", label: "5-hour", usedPercent: 60, resetsAt: iso(3) };
+const week: UsageWindow = { id: "seven_day", label: "Weekly", usedPercent: 20, resetsAt: iso(12) };
+const account = (windows: UsageWindow[], fields: Partial<AccountView> = {}) => ({
+  id: "work",
+  family: "claude",
+  auth: "subscription",
+  status: "ready",
+  usage: { fetchedAt: iso(0), cached: false, error: null, windows },
+  ...fields,
+}) as AccountView;
+
+describe("account metrics", () => {
+  it("projects a configured ceiling and unused weekly quota independently", () => {
+    expect(metrics(account([short, week], { quotaCeilings: { five_hour: 90 } }), now)).toEqual({
+      room: 30,
+      reset: Date.parse(iso(3)),
+      cost: null,
+      stale: false,
+      forecast: "5-hour · limit in ~1h",
+      waste: "Weekly · ~78% unused at reset",
+      weekly: 80,
+    });
+  });
+
+  it("ignores old, cached and expired readings", () => {
+    const current = account([week]);
+    for (const usage of [
+      { ...current.usage!, fetchedAt: iso(-1) },
+      { ...current.usage!, cached: true },
+      { ...current.usage!, error: "offline" },
+      { ...current.usage!, windows: [{ ...week, resetsAt: iso(-1) }] },
+    ]) {
+      expect(metrics({ ...current, usage }, now)).toMatchObject({
+        stale: true, room: null, reset: null, forecast: null, waste: null, weekly: null,
+      });
+    }
+  });
+
+  it("only totals general weekly capacity on ready accounts", () => {
+    const modelOnly = { ...week, id: "seven_day_sonnet", label: "Weekly · Sonnet" };
+    expect(metrics(account([modelOnly]), now).weekly).toBeNull();
+    expect(metrics(account([week], { status: "limited" }), now).weekly).toBeNull();
+    expect(metrics(account([{ ...week, id: "secondary", minutes: 10_080 }], { family: "codex" }), now).weekly).toBe(80);
+  });
+
+  it("uses priority as a tie breaker and puts unknown metrics last", () => {
+    const accounts = [
+      account([short], { id: "later", priority: 2, spent: 3 }),
+      account([week], { id: "weekly", spent: 15 }),
+      account([], { id: "unknown" }),
+      account([short], { id: "first", priority: 1, spent: 3 }),
+    ];
+    const ids = (sort: Parameters<typeof sortedAccounts>[1]) => sortedAccounts(accounts, sort, a => metrics(a, now)).map(({ id }) => id);
+    expect(ids("priority")).toEqual(["first", "later", "weekly", "unknown"]);
+    expect(ids("reset")).toEqual(["first", "later", "weekly", "unknown"]);
+    expect(ids("room")).toEqual(["weekly", "first", "later", "unknown"]);
+    expect(ids("cost")).toEqual(["weekly", "first", "later", "unknown"]);
+  });
+});

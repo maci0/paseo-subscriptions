@@ -5566,6 +5566,20 @@ describe("pending placements", () => {
     expect(pendingOn(service, MAIN) + pendingOn(service, HELLO)).toBe(1);
   });
 
+  it("previews an outage without consuming a one-time pick", async () => {
+    const { service, store } = await setUp({
+      accounts: [account(MAIN, "work", "main"), account(HELLO, "personal", "managed")] as never,
+      defaults: { claude: MAIN, codex: null, pi: null },
+    }, () => { throw new Error("unused"); });
+    await service.setNextAgent(HELLO, true);
+    const before = structuredClone(await store.read());
+    expect((await service.previewRoute("claude", "")).selected).toBe("personal");
+    expect(await service.previewRoute("claude", "", HELLO)).toMatchObject({
+      selected: "work", reasons: expect.arrayContaining([{ label: "personal", reason: "simulated unavailable" }]),
+    });
+    expect(await store.read()).toEqual(before);
+  });
+
   it("splits concurrent creates by weight within the first eligible priority", async () => {
     const { service, store, paseo } = await setUp({
       accounts: [account(MAIN, "work", "main"), account(HELLO, "personal", "managed")] as never,

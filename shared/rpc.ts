@@ -16,6 +16,15 @@ export const getState = defineRpc({
   output: StateViewSchema,
 });
 
+export const previewRoute = defineRpc({
+  name: "subscriptions.preview",
+  input: z.object({ family: FamilySchema, model: z.string().trim().max(200), unavailable: z.string().optional() }),
+  output: z.object({
+    selected: z.string().nullable(),
+    reasons: z.array(z.object({ label: z.string(), reason: z.string() })),
+  }),
+});
+
 export const startLogin = defineRpc({
   name: "subscriptions.login.start",
   input: z.object({

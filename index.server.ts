@@ -20,6 +20,7 @@ import {
   cancelLogin,
   clearAccountLimit,
   getState,
+  previewRoute,
   redeemReset,
   removeAccount,
   renameAccount,
@@ -139,6 +140,7 @@ export default function contribute(server: PluginServerContext) {
       };
     },
   });
+  server.handle(previewRoute, ({ family, model, unavailable }) => service.previewRoute(family, model, unavailable));
   server.handle(getState, ({ refreshUsage, accountId }, { paseo }) => service.view(paseo, refreshUsage, accountId));
   server.handle(startLogin, ({ family, method, accountId, proxy, shareSessions }) => service.startLogin(family, method, accountId, proxy, shareSessions));
   server.handle(submitLoginCode, ({ loginId, code }) => service.submitCode(loginId, code));

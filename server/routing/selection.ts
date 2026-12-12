@@ -371,6 +371,48 @@ export function mostAvailable(
   weeklyRoom = false,
   excludeBedrock = false,
 ): StoredAccount | undefined {
+  const picks = availablePicks(state, family, usageOf, now, exclude, paidFallback, pacing, model, weeklyRoom, excludeBedrock);
+  return picks.weekly ?? picks.headroom;
+}
+
+function compareRanks(a: number[], b: number[]): number {
+  for (let i = 0; i < a.length; i++) {
+    const difference = a[i]! - b[i]!;
+    if (difference !== 0) return difference;
+  }
+  return 0;
+}
+
+function weightedPick(accounts: StoredAccount[], weightTurn: number): StoredAccount {
+  const weights = accounts.map((account) => account.weight ?? 1);
+  const total = weights.reduce((sum, weight) => sum + weight, 0);
+  const scores = weights.map(() => 0);
+  let winner = 0;
+  // Smooth weighted round robin repeats after each full cycle, so previews only replay its remainder.
+  const target = weightTurn % total;
+  for (let turn = 0; turn <= target; turn++) {
+    winner = 0;
+    for (let i = 0; i < weights.length; i++) {
+      scores[i] = scores[i]! + weights[i]!;
+      if (scores[i]! > scores[winner]!) winner = i;
+    }
+    scores[winner] = scores[winner]! - total;
+  }
+  return accounts[winner]!;
+}
+
+function availablePicks(
+  state: StoredState,
+  family: Family,
+  usageOf: RouteInput["usageOf"],
+  now: number,
+  exclude: ReadonlySet<string> | undefined,
+  paidFallback = false,
+  pacing?: Pacing,
+  model?: string | null,
+  weeklyRoom = false,
+  excludeBedrock = false,
+): { headroom?: StoredAccount; weekly?: StoredAccount } {
   const eligible = (account: StoredAccount) => account.family === family && !exclude?.has(account.id);
   let candidates = state.accounts.filter((account) => eligible(account) && canStandIn(account, now, model, usageOf(account.id)));
   if (!candidates.length && paidFallback) {
@@ -378,16 +420,12 @@ export function mostAvailable(
       eligible(account) && (!excludeBedrock || !isBedrockAccount(account)) &&
       isPaidStandIn(account, paidFallback) && isUsable(account, now, model, usageOf(account.id)));
   }
-  if (candidates.length < 2) return candidates[0];
+  if (candidates.length < 2) return { headroom: candidates[0] };
 
   const weightTurn = pacing?.routingStrategy === "weighted" && candidates[0]!.auth !== "api" ? pacing.weightTurn : undefined;
-  const rotation: StoredAccount[] | undefined = weightTurn === undefined ? undefined : [];
   const preferred = defaultAccount(state, family)?.id;
-  const pendingByIndex = weeklyRoom && pacing ? candidates.map((account) => pacing.pendingOf(account.id)) : undefined;
-  const rooms = weeklyRoom ? candidates.map((account, i) => weeklyRoomScore(usageOf(account.id), pendingByIndex?.[i] ?? 0, now)) : undefined;
-  const byRoom = rooms?.every((room) => room !== null);
   const words = family === "antigravity" ? modelWords(model) : undefined;
-  const rank = (account: StoredAccount, i: number) => {
+  const ranked = candidates.map((account) => {
     const usage = usageOf(account.id);
     let groupScore: number | undefined;
     if (words && usage) {
@@ -399,47 +437,33 @@ export function mostAvailable(
     }
     const score = groupScore ?? headroomScore(usage, now);
     const tier = [score >= 100 ? 1 : 0, account.priority ?? UNRANKED];
-    if (rotation) return tier;
-    const pending = pendingByIndex?.[i] ?? pacing?.pendingOf(account.id) ?? 0;
+    if (weightTurn !== undefined) return { account, tier, room: null, tail: [] };
+    const pending = pacing?.pendingOf(account.id) ?? 0;
     const pace = pacing && groupScore === undefined ? paceScore(usage, pending, now) : undefined;
     if (pacing?.routingStrategy === "soonest") tier.push(...resetRank(usage, now));
-    tier.push(
-      (pace ? pace.gated || pace.weekHeld : fiveHourGated(usage, now)) ? 1 : 0,
-      byRoom ? -(rooms?.[i] ?? 0) : 0,
+    tier.push((pace ? pace.gated || pace.weekHeld : fiveHourGated(usage, now)) ? 1 : 0);
+    const tail = [
       groupScore === undefined ? pace?.score ?? score : score + pending * PENDING_FIVE_HOUR_PERCENT,
       account.id === preferred ? 0 : 1,
       account.kind === "main" ? 0 : 1,
       Date.parse(account.createdAt) || 0,
-    );
-    return tier;
-  };
-  let best = candidates[0]!;
-  let bestRank = rank(best, 0);
-  rotation?.push(best);
-  for (let i = 1; i < candidates.length; i++) {
-    const candidate = candidates[i]!;
-    const candidateRank = rank(candidate, i);
-    let delta = 0;
-    for (let j = 0; j < candidateRank.length; j++) {
-      delta = candidateRank[j]! - bestRank[j]!;
-      if (delta === 0) continue;
-      if (delta < 0) {
-        best = candidate;
-        bestRank = candidateRank;
-        if (rotation) rotation.length = 0;
-      }
-      break;
-    }
-    if (delta <= 0) rotation?.push(candidate);
+    ];
+    const room = weeklyRoom ? weeklyRoomScore(usage, pending, now) : null;
+    return { account, tier, room, tail };
+  });
+  const byRoom = weeklyRoom && ranked.every((entry) => entry.room !== null);
+  let headroom = ranked[0]!;
+  let weekly = headroom;
+  for (const candidate of ranked.slice(1)) {
+    if ((compareRanks(candidate.tier, headroom.tier) || compareRanks(candidate.tail, headroom.tail)) < 0) headroom = candidate;
+    if (byRoom && (compareRanks(candidate.tier, weekly.tier) || weekly.room! - candidate.room! ||
+        compareRanks(candidate.tail, weekly.tail)) < 0) weekly = candidate;
   }
-  if (rotation && weightTurn !== undefined) {
-    let turn = weightTurn % rotation.reduce((sum, a) => sum + (a.weight ?? 1), 0);
-    for (const account of rotation) {
-      turn -= account.weight ?? 1;
-      if (turn < 0) return account;
-    }
+  if (weightTurn !== undefined) {
+    const rotation = ranked.filter((candidate) => compareRanks(candidate.tier, headroom.tier) === 0).map((candidate) => candidate.account);
+    return { headroom: weightedPick(rotation, weightTurn) };
   }
-  return best;
+  return { headroom: headroom.account, weekly: byRoom ? weekly.account : undefined };
 }
 
 /**
@@ -633,13 +657,11 @@ export function chooseAccount(state: StoredState, input: RouteInput, fallbacks?:
     const usageBased = !input.routingStrategy || input.routingStrategy === "usage";
     if (pacing && input.routingStrategy === "weighted") pacing.weightTurn = input.weightTurn ?? 0;
     const nearReset = usageBased && input.family === "codex" ? soonestWeeklyReset(state, input.usageOf, input.now, input.model) : undefined;
-    const headroom = nearReset ? undefined : mostAvailable(state, input.family, input.usageOf, input.now, undefined, input.paidFallback, pacing, input.model, false, input.excludeBedrock);
-    // A new Claude agent goes where the most of a week would otherwise reset unused (see
-    // `weeklyRoomScore`). It says so only when that changed the pick.
-    const weeklyRoom = usageBased && input.family === "claude"
-      ? mostAvailable(state, input.family, input.usageOf, input.now, undefined, input.paidFallback, pacing, input.model, true, input.excludeBedrock)
-      : undefined;
-    account = nearReset ?? weeklyRoom ?? headroom;
+    const picks = nearReset ? undefined : availablePicks(
+      state, input.family, input.usageOf, input.now, undefined, input.paidFallback, pacing, input.model,
+      usageBased && input.family === "claude", input.excludeBedrock,
+    );
+    account = nearReset ?? picks?.weekly ?? picks?.headroom;
     // A banked reset is free, so it goes before a paid stand-in, as it does when a turn hits a limit.
     if (account && standIn(account) && input.autoRedeem) {
       account = withBankedReset(state, input.family, input.usageOf, input.now) ?? account;
@@ -647,7 +669,8 @@ export function chooseAccount(state: StoredState, input: RouteInput, fallbacks?:
     // An agent that can move isn't bound to a paid stand-in (Bedrock): it's only there until a
     // subscription account has room. A thread that can't move (Azure's) is, as it lives there.
     if (account && !(input.portable && standIn(account))) {
-      const selectionReason = nearReset ? "weekly_reset" : account.id === weeklyRoom?.id && weeklyRoom.id !== headroom?.id ? "weekly_room" : "headroom";
+      const selectionReason = nearReset ? "weekly_reset" :
+        account.id === picks?.weekly?.id && account.id !== picks.headroom?.id ? "weekly_room" : "headroom";
       bind = { accountId: account.id, source: "balance", selectionReason };
     }
   }

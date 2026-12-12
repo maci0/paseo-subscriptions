@@ -242,6 +242,21 @@ describe("chooseAccount", () => {
       routingStrategy: "soonest", usageOf: shortOnly })?.account.id).toBe(b.id);
   });
 
+  it("interleaves weighted starts within the best eligible priority", () => {
+    const a = account({ id: "a", priority: 2, weight: 3 });
+    const b = account({ id: "b", priority: 2, weight: 2 });
+    const lower = account({ id: "lower", priority: 3, weight: 9 });
+    const full = account({ id: "full", priority: 1, weight: 9 });
+    const limited = account({ id: "limited", priority: 1, limitedUntil: "2026-09-24T00:00:00Z" });
+    const state = stateWith([a, b, lower, full, limited]);
+    const pick = (weightTurn: number) => chooseAccount(state, {
+      ...base, balanceNewAgents: true, reason: "create", routingStrategy: "weighted", weightTurn,
+      usageOf: (id) => usage(id === full.id ? 100 : 20),
+    })?.account.id;
+    const cycle = [a.id, b.id, a.id, b.id, a.id];
+    expect(Array.from({ length: 10 }, (_, turn) => pick(turn))).toEqual([...cycle, ...cycle]);
+  });
+
   it("prefers a near weekly reset for new Codex agents with sufficient headroom", () => {
     const soon = account({ id: "codex-soon", family: "codex" });
     const later = account({ id: "codex-later", family: "codex" });
@@ -354,9 +369,16 @@ describe("weekly room (new Claude agents while spreading)", () => {
   it("starts a new agent where the most of a week would reset unused, and says so", () => {
     // By pace alone north wins (quieter 5-hour window, not ahead of its week). But south has half its
     // week left and 10 hours to use it: 5% an hour, against north's 1.3% and east's 0.8%.
-    const decision = spread({ north: claude(10, 20, 60), south: claude(40, 50, 10), east: claude(30, 20, 100) });
+    const pendingReads: string[] = [];
+    const decision = spread({ north: claude(10, 20, 60), south: claude(40, 50, 10), east: claude(30, 20, 100) }, {
+      pendingOf: (id) => {
+        pendingReads.push(id);
+        return 0;
+      },
+    });
     expect(decision?.account.id).toBe("south");
     expect(decision?.bind).toMatchObject({ accountId: "south", source: "balance", selectionReason: "weekly_room" });
+    expect(pendingReads).toEqual(["north", "south", "east"]);
   });
 
   it("says headroom when the weekly room agrees with the usual pick", () => {

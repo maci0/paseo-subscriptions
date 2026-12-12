@@ -1,0 +1,108 @@
+import { formatResetIn } from "../../shared/format";
+import { estimateApiCost, type AccountView, type UsageWindow } from "../../shared/model";
+import { inOrder } from "./card-actions";
+
+export type AccountSort = "priority" | "room" | "reset" | "cost";
+
+const MINUTE = 60_000;
+const DAY = 1440 * MINUTE;
+const WEEK_MINUTES = 7 * 1440;
+const FRESH_READING_MS = 30 * MINUTE;
+
+function windowMinutes(limit: UsageWindow): number | null {
+  if (limit.minutes != null) return limit.minutes;
+  const label = limit.label.split(" · ")[0];
+  if (limit.id === "five_hour" || label === "5-hour") return 300;
+  if (limit.id === "seven_day" || label === "Weekly") return WEEK_MINUTES;
+  return null;
+}
+
+function accountCost(account: AccountView): number | null {
+  if (account.spent != null) return account.spent;
+  const api = account.azure ?? account.bedrock;
+  if (api) {
+    const cost = estimateApiCost(api.usage, api.prices);
+    return cost.complete ? cost.usd : null;
+  }
+  const extra = account.usage?.extraUsage;
+  return extra?.currency?.toUpperCase() === "USD" && extra.spend !== null ? extra.spend / 100 : null;
+}
+
+export function metrics(account: AccountView, now: number) {
+  const { usage } = account;
+  const cost = accountCost(account);
+  const fetched = Date.parse(usage?.fetchedAt ?? "");
+  const age = now - fetched;
+  const unusable = !usage || !!usage.error || usage.cached || !Number.isFinite(age) || age < 0 || age > FRESH_READING_MS;
+  let stale = !!usage && unusable;
+  let room: number | null = null;
+  let reset: number | null = null;
+  let forecast: string | null = null;
+  let waste: string | null = null;
+  let weekly: number | null = null;
+  let earliestLimit = Infinity;
+  let mostUnused = 19;
+
+  if (!unusable && !account.disabled && (account.status === "ready" || account.status === "limited")) {
+    for (const limit of usage.windows) {
+      const at = Date.parse(limit.resetsAt ?? "");
+      if (limit.resetsAt !== null && (!Number.isFinite(at) || at <= now)) {
+        stale = true;
+        continue;
+      }
+      const used = limit.usedPercent;
+      if (!Number.isFinite(used) || used < 0 || used > 100) continue;
+      const ceiling = account.quotaCeilings?.[limit.id] ?? 100;
+      const remaining = Math.max(0, ceiling - used);
+      room = Math.min(room ?? Infinity, remaining);
+      if (!Number.isFinite(at)) continue;
+      reset = Math.min(reset ?? Infinity, at);
+
+      const minutes = windowMinutes(limit);
+      if (minutes === WEEK_MINUTES && account.status === "ready" && account.auth === "subscription" &&
+          (limit.id === "seven_day" || (account.family === "codex" && limit.minutes === WEEK_MINUTES))) {
+        weekly = Math.min(weekly ?? Infinity, remaining);
+      }
+      const duration = (minutes ?? 0) * MINUTE;
+      const elapsed = fetched - (at - duration);
+      if (elapsed <= 0 || elapsed >= duration) continue;
+
+      // Use a minimum observation period to keep a burst at the start of a window from dominating.
+      const rate = used / Math.max(elapsed, duration / 7, 30 * MINUTE);
+      const reaches = remaining > 0 && rate > 0 ? fetched + remaining / rate : Infinity;
+      if (reaches < Math.min(at, earliestLimit)) {
+        earliestLimit = reaches;
+        const when = formatResetIn(new Date(reaches).toISOString(), now);
+        forecast = when === "now" ? `${limit.label} · near limit` :
+          `${limit.label} · limit ${when?.replace("in ", "in ~")}`;
+      }
+
+      const unused = Math.round(ceiling - used - rate * (at - fetched));
+      if (elapsed >= duration / 4 && at - now <= DAY && unused > mostUnused) {
+        mostUnused = unused;
+        waste = `${limit.label} · ~${unused}% unused at reset`;
+      }
+    }
+  }
+
+  if (account.status === "limited" || account.ceilingHit) {
+    const until = Date.parse(account.limitedUntil ?? "");
+    room = 0;
+    if (until > now) reset = until;
+  }
+
+  return { room, reset, cost, stale, forecast, waste, weekly: stale || account.ceilingHit ? null : weekly };
+}
+
+export function sortedAccounts<T extends AccountView>(accounts: readonly T[], sort: AccountSort, read: (account: T) => ReturnType<typeof metrics>): T[] {
+  const ordered = inOrder(accounts);
+  if (sort === "priority") return ordered;
+  const direction = sort === "reset" ? 1 : -1;
+  return ordered.map((account) => ({ account, value: read(account)[sort] }))
+    .sort((a, b) => {
+      if (a.value === null) return b.value === null ? 0 : 1;
+      if (b.value === null) return -1;
+      return direction * (a.value - b.value);
+    })
+    .map(({ account }) => account);
+}

@@ -845,18 +845,19 @@ export class Service {
     for (const account of state.accounts) {
       // One still on record (both folders there, say) waits: its folder isn't settled.
       if (state.moves[account.id]) continue;
+      const busy = now - (this.activeAt.get(account.id) ?? 0) < ACTIVE_WINDOW_MS;
+      const poll = account.signedIn && (!account.disabled || busy);
       const elapsed = now - (this.usageAttemptAt.get(account.id) ?? 0);
-      if (account.signedIn && account.auth !== "api" && elapsed >= this.adapters[account.family].usageSpacingMs) {
-        const busy = now - (this.activeAt.get(account.id) ?? 0) < ACTIVE_WINDOW_MS;
-        const due = elapsed > USAGE_IDLE_MS || (!account.disabled && (busy
+      if (poll && account.auth !== "api" && elapsed >= this.adapters[account.family].usageSpacingMs) {
+        const due = busy
           ? elapsed > (account.family === "claude" ? 180_000 : USAGE_BUSY_MS)
-          : elapsed > USAGE_DEFAULT_MS && defaultAccount(state, account.family)?.id === account.id));
+          : elapsed > USAGE_IDLE_MS || (elapsed > USAGE_DEFAULT_MS && defaultAccount(state, account.family)?.id === account.id);
         if (due) void this.refreshUsage(account.id).catch((error: unknown) => log(`usage refresh for ${account.label} failed`, error));
       }
       if (account.auth !== "api" && now - (this.identityCheckedAt.get(account.id) ?? 0) > IDENTITY_MS) {
         void this.refreshIdentity(account.id, true).catch(() => undefined);
       }
-      if (account.signedIn && now - (this.egressCheckedAt.get(account.id) ?? 0) >= EGRESS_MS) void this.checkEgress(account);
+      if (poll && now - (this.egressCheckedAt.get(account.id) ?? 0) >= EGRESS_MS) void this.checkEgress(account);
     }
     for (const [id, login] of this.logins) {
       if (login.finishedAt && now - login.finishedAt > LOGIN_TTL_MS) this.logins.delete(id);
@@ -1163,9 +1164,12 @@ export class Service {
     return names.filter((name) => !name.startsWith(".") && !known.has(join(homesDir(), name)));
   }
 
+  private unclaimedHomes?: string[];
+
   private async reportStrayHomes(): Promise<void> {
     const stray = await this.strayHomes();
     if (stray.length === 0) return;
+    this.unclaimedHomes = stray.map(name => shownPath(join(homesDir(), name)));
     console.error(
       `[Paseo Subscriptions] no account uses ${stray.join(", ")} in ${homesDir()}, so ${stray.length === 1 ? "it is" : "they are"} left alone. ` +
         "If accounts are missing, restore state.json; otherwise sign them out and delete them yourself.",
@@ -2297,7 +2301,13 @@ export class Service {
           hint = "Enable Accounts → Account settings → Limits → Paid fallback to use a paid API account when every subscription is out.";
         }
       }
-      await this.appendRow(paseo, agentId, { ...base, to: account.label, reason: "exhausted", outcome: "stayed", detail: joinDetails(autoModeSkip, detail, hint) });
+      const skipped = accountsOf(latest, family).flatMap(candidate => {
+        if (candidate.id === account.id) return [];
+        const why = this.skipReason(candidate, now, this.agentModels.get(agentId));
+        return why ? [candidate.label + " · " + why] : [];
+      });
+      await this.appendRow(paseo, agentId, { ...base, to: account.label, reason: "exhausted", outcome: "stayed",
+        detail: joinDetails(autoModeSkip, detail, hint, skipped.length ? skipped.join(", ") + "." : null) });
       return;
     }
 
@@ -3996,31 +4006,71 @@ export class Service {
     }, fallbacks);
   }
 
-  /** While spreading is on: per family, the account a new agent naming none would start on. */
-  private pacedNextAccounts(state: StoredState, now: number): Record<string, string> | undefined {
-    if (!this.prefs.balanceNewAgents) return undefined;
-    const next: Record<string, string> = {};
-    for (const family of FAMILIES) {
-      if (accountsOf(state, family).length < 2) continue;
-      const decision = chooseAccount(state, {
-        agentId: "",
-        family,
-        reason: "create",
-        now,
-        autoSwitch: this.prefs.autoSwitch,
-        balanceNewAgents: true,
-        paidFallback: this.prefs.paidApiFallback,
-        excludeBedrock: family === "claude",
-        paidApi: this.prefs.paidApiFallback,
-        autoRedeem: this.prefs.autoRedeem,
-        portable: this.adapters[family].portable,
-        usageOf: (id) => this.usage.get(id),
-        ...this.pacing(now),
-        weightTurn: this.turns[family],
-      });
-      if (decision?.bind?.source === "balance") next[family] = decision.account.id;
+  private predict(state: StoredState, family: Family, now: number, model?: string) {
+    const decision = chooseAccount(state, {
+      agentId: "", family, reason: "create", now, model, allowNextPick: true,
+      autoSwitch: this.prefs.autoSwitch, balanceNewAgents: this.prefs.balanceNewAgents,
+      paidFallback: this.prefs.paidApiFallback, paidApi: this.prefs.paidApiFallback,
+      excludeBedrock: family === "claude", autoRedeem: this.prefs.autoRedeem,
+      portable: this.adapters[family].portable, usageOf: id => this.usage.get(id),
+      ...this.pacing(now), weightTurn: this.turns[family],
+    });
+    const chosen = decision?.account;
+    if (!chosen?.signedIn || chosen.disabled) return null;
+    if (this.prefs.autoSwitch && isLimitedFor(chosen, now, model, this.usage.get(chosen.id)) &&
+        !(this.prefs.autoRedeem && withBankedReset(state, family, id => this.usage.get(id), now)?.id === chosen.id)) return null;
+    return decision;
+  }
+
+  private nextAccounts(state: StoredState, now: number) {
+    const nextAccount: Record<string, string> = {};
+    const pacedNext: Record<string, string> | undefined = this.prefs.balanceNewAgents ? {} : undefined;
+    for (const family of new Set(state.accounts.map(a => a.family))) {
+      const decision = this.predict(state, family, now);
+      if (!decision) continue;
+      nextAccount[family] = decision.account.id;
+      if (pacedNext && decision.bind?.source === "balance") pacedNext[family] = decision.account.id;
     }
-    return next;
+    return { nextAccount, pacedNext };
+  }
+
+  private skipReason(account: StoredAccount, now: number, model?: string | null): string | null {
+    if (!account.signedIn) return "signed out";
+    if (account.disabled) return "disabled";
+    const usage = this.usage.get(account.id);
+    if (quotaCeilingHit(account, usage, now)) return "quota maximum reached";
+    if (isLimited(account, now)) return "provider limit";
+    if (isLimitedFor(account, now, model, usage)) return "model limit";
+    if (account.family === "pi") return "manual selection only";
+    if (account.auth === "api") {
+      if (!isPaidStandIn(account, true)) return "manual selection only";
+      if (!this.prefs.paidApiFallback) return "paid fallback off";
+    }
+    return null;
+  }
+
+  async previewRoute(family: Family, model: string, unavailable?: string) {
+    const state = await this.store.read();
+    const now = Date.now();
+    const accounts = accountsOf(state, family);
+    const simulated = unavailable ? { ...state, accounts: state.accounts.map(a => a.id === unavailable ? { ...a, disabled: true } : a) } : state;
+    const decision = this.predict(simulated, family, now, model || undefined);
+    const chosen = decision?.account;
+    const reason = decision?.bind?.source === "user" ? "one-time pick"
+      : chosen?.auth === "api" ? "paid account"
+      : decision?.skipped ? "fallback"
+      : decision?.bind?.source !== "balance" ? "default"
+      : this.prefs.routingStrategy === "weighted" ? "weighted rotation"
+      : this.prefs.routingStrategy === "soonest" ? "soonest reset" : "available quota";
+    return {
+      selected: chosen?.label ?? null,
+      reasons: accounts.map(a => ({
+        label: a.label,
+        reason: a.id === unavailable ? "simulated unavailable" : a === chosen ? reason
+          : this.skipReason(a, now, model) ?? (isBedrockAccount(a) ? "excluded in Auto mode"
+          : a.auth === "api" ? "paid reserve" : chosen && (a.priority ?? 10) > (chosen.priority ?? 10) ? "lower priority" : "eligible"),
+      })),
+    };
   }
 
   /**
@@ -4886,7 +4936,9 @@ export class Service {
       openCodeAvailable: await this.openCodeAvailable(paseo),
       autoSwitch: this.prefs.autoSwitch,
       balanceNewAgents: this.prefs.balanceNewAgents,
-      pacedNext: this.pacedNextAccounts(state, now),
+      ...this.nextAccounts(state, now),
+      routingStrategy: this.prefs.routingStrategy,
+      unclaimedHomes: this.unclaimedHomes,
       agentMetadata: takesAgentMetadata(paseo),
       paidApiFallback: this.prefs.paidApiFallback,
       autoContinue: this.prefs.autoContinue,
@@ -5049,7 +5101,7 @@ export class Service {
       else if (draft.nextAgent[account.family]?.accountId === account.id) draft.nextAgent[account.family] = null;
     });
     const account = findAccount(state, accountId)!;
-    console.log(`[Paseo Subscriptions] next new ${account.family} agent: ${enabled ? account.label : "back to the default"}`);
+    console.log(`[Paseo Subscriptions] next new ${account.family} agent: ${enabled ? account.label : "pick canceled"}`);
     return { until };
   }
 
