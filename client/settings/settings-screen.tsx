@@ -1,0 +1,217 @@
+import { useHosts, useSettings, type PluginSurfaceProps } from "@getpaseo/plugin/client";
+import {
+  SettingsAction,
+  SettingsCard,
+  SettingsInput,
+  SettingsSection,
+  SettingsSwitch,
+} from "@getpaseo/plugin/client/ui";
+import { useState } from "react";
+import { Pressable, Text, View } from "react-native";
+import { DEFAULT_CONTINUE_PROMPT, preferences, type Preferences } from "../../shared/preferences";
+import { ComposerPillRows } from "./composer-settings";
+import { ForkDestinationRows, OpenCodeForkRows } from "./fork-settings";
+
+const tabs = ["Limits", "Resume", "Handoffs", "Setup"] as const;
+
+/** Shared by the Accounts sidebar and plugin preferences. */
+export function PreferencesScreen({ theme, host, onOpenAccounts }: Pick<PluginSurfaceProps, "theme" | "host"> & { onOpenAccounts?(): void }) {
+  const settings = useSettings(preferences);
+  const [tab, setTab] = useState<typeof tabs[number]>("Limits");
+  const multiHost = useHosts().length > 1;
+  // What's typed into the follow-up box, over which saved message. The box only takes its text when
+  // made, so it's made again once the saved one changes (restored, say, or on another device).
+  const [draft, setDraft] = useState<{ over: string; text: string } | null>(null);
+  // Whether the last save was the follow-up's: its box says why that failed, the top any other.
+  const [savedPrompt, setSavedPrompt] = useState(false);
+  // The box goes while the settings can't be shown (a refresh failed, say), and what's typed with it.
+  if (settings.status !== "ready" && draft) setDraft(null);
+  const muted = { color: theme.colors.foregroundMuted };
+  if (settings.status === "loading") return <Text style={muted}>Loading…</Text>;
+  if (settings.status !== "ready") {
+    return (
+      <SettingsSection title="Preferences">
+        <Text style={{ color: theme.colors.statusDanger }}>{settings.error}</Text>
+        <SettingsAction label="Try again" actionLabel="Reload" onPress={() => void settings.reload()} />
+        {settings.status === "invalid" ? (
+          <>
+            <SettingsAction label="Restore defaults" actionLabel="Reset" onPress={() => void settings.reset()} />
+            {settings.saveError ? <Text style={{ color: theme.colors.statusDanger }}>{settings.saveError}</Text> : null}
+          </>
+        ) : null}
+      </SettingsSection>
+    );
+  }
+  const save = (patch: Partial<Preferences>) => {
+    setSavedPrompt("continuePrompt" in patch);
+    void settings.save({ ...settings.values, ...patch }, settings.revision);
+  };
+  const saved = settings.values.continuePrompt;
+  // Typed into a box made for an earlier saved message: it went with that box, even if the saved
+  // message comes back to what it was (restored after a save, say).
+  if (draft && draft.over !== saved) setDraft(null);
+  const message = draft?.over === saved ? draft.text : saved;
+  const typed = draft ? message.trim() : "";
+  return (
+    <>
+      {settings.saveError && !savedPrompt ? <Text style={{ color: theme.colors.statusDanger }}>{settings.saveError}</Text> : null}
+      {multiHost ? (
+        <Text style={muted}>These apply to agents on {host.label}. Each host keeps its own accounts and preferences.</Text>
+      ) : null}
+      {!onOpenAccounts ? (
+        <View accessibilityRole="tablist" style={{ flexDirection: "row", flexWrap: "wrap", gap: 4 }}>
+          {tabs.map((name) => (
+            <Pressable key={name} accessibilityRole="tab" aria-selected={tab === name}
+              onPress={() => setTab(name)}
+              style={{ flexGrow: 1, paddingHorizontal: 6, minHeight: 36, justifyContent: "center", alignItems: "center",
+                borderRadius: 8, backgroundColor: tab === name ? theme.colors.accent : theme.colors.surface2 }}>
+              <Text style={{ fontSize: 13, fontWeight: "600", color: tab === name ? theme.colors.accentForeground : theme.colors.foreground }}>{name}</Text>
+            </Pressable>
+          ))}
+        </View>
+      ) : null}
+      {onOpenAccounts || tab === "Limits" ? (<>
+        <SettingsSection title="Automatic switching">
+          <SettingsCard>
+            <SettingsSwitch
+              label="Switch accounts when one hits its limit"
+              hint="Move to the subscription with the most room. Paid API fallback is a separate choice below."
+              value={settings.values.autoSwitch}
+              disabled={settings.saving}
+              onValueChange={(autoSwitch) => save({ autoSwitch })}
+            />
+            <SettingsSwitch
+              label="Use banked resets when every account is out"
+              hint="Spend a scarce reset before using a paid API. Resets cannot be undone. Off by default."
+              value={settings.values.autoRedeem}
+              disabled={settings.saving || !settings.values.autoSwitch}
+              onValueChange={(autoRedeem) => save({ autoRedeem })}
+            />
+          </SettingsCard>
+        </SettingsSection>
+        <SettingsSection title="Paid fallback">
+          <SettingsCard>
+            <SettingsSwitch
+              label="Use paid API accounts when every subscription is out"
+              hint="Use Anthropic or Bedrock for Claude and OpenAI or Azure for ChatGPT when all subscriptions are limited, disabled or signed out. Charges may exceed credits. Claude returns when a subscription has room. Off by default. Excludes Pi and custom endpoints."
+              value={settings.values.paidApiFallback}
+              disabled={settings.saving}
+              onValueChange={(paidApiFallback) => save({ paidApiFallback })}
+            />
+            <SettingsSwitch
+              label="Use ChatGPT credits when a limit is reached"
+              hint="Keep a limited ChatGPT account in use while it has credits. Even new agents may spend credits before other subscriptions fill up."
+              value={settings.values.useCredits}
+              disabled={settings.saving}
+              onValueChange={(useCredits) => save({ useCredits })}
+            />
+          </SettingsCard>
+        </SettingsSection>
+      </>) : null}
+      {onOpenAccounts || tab === "Resume" ? (<>
+        <SettingsSection title="Resume work">
+          <SettingsCard>
+            <SettingsSwitch
+              label="Keep a Codex chat in the same conversation"
+              hint="Try the same tab when changing ChatGPT accounts in one workspace. A different workspace, email-only login or exhausted workspace credits opens a new tab. A failed resume restores the original account and opens a new tab."
+              value={settings.values.codexSameConversation}
+              disabled={settings.saving || !settings.values.autoSwitch}
+              onValueChange={(codexSameConversation) => save({ codexSameConversation })}
+            />
+            <SettingsSwitch
+              label="Keep going after a switch"
+              hint="Send the follow-up after a switch or banked reset. When off, a stopped ChatGPT task stays paused instead of continuing in another tab."
+              value={settings.values.autoContinue}
+              disabled={settings.saving}
+              onValueChange={(autoContinue) => save({ autoContinue })}
+            />
+            <SettingsInput
+              key={saved}
+              label="Follow-up message"
+              initialValue={message}
+              onChangeText={(text) => setDraft({ over: saved, text })}
+              disabled={settings.saving || !settings.values.autoContinue}
+              error={savedPrompt ? settings.saveError : null}
+            />
+            <SettingsAction
+              label="Save the follow-up message"
+              actionLabel="Save"
+              disabled={settings.saving || !typed || typed === saved}
+              onPress={() => {
+                if (typed && typed !== saved) save({ continuePrompt: typed });
+              }}
+            />
+            <SettingsAction
+              label="Restore the default follow-up"
+              actionLabel="Restore"
+              disabled={settings.saving || settings.values.continuePrompt === DEFAULT_CONTINUE_PROMPT}
+              onPress={() => save({ continuePrompt: DEFAULT_CONTINUE_PROMPT })}
+            />
+          </SettingsCard>
+        </SettingsSection>
+      </>) : null}
+      {onOpenAccounts || tab === "Handoffs" ? (<>
+        <SettingsSection title="Continue with another provider">
+          <SettingsCard>
+            <SettingsSwitch
+              label="When every account is out, fork the chat to the other provider"
+              hint="Copy the conversation to a new agent. The original stays intact. Claude and ChatGPT keep permissions at least as strict. OpenCode uses this host’s Plan or Build policy, which may allow more."
+              value={settings.values.forkOtherProvider}
+              disabled={settings.saving || !settings.values.autoSwitch}
+              onValueChange={(forkOtherProvider) => save({ forkOtherProvider })}
+            />
+            <ForkDestinationRows values={settings.values} saving={settings.saving} onSave={save} />
+          </SettingsCard>
+        </SettingsSection>
+        <SettingsSection title="Continue on OpenCode">
+          <SettingsCard>
+            <OpenCodeForkRows values={settings.values} saving={settings.saving} onSave={save} />
+          </SettingsCard>
+        </SettingsSection>
+      </>) : null}
+      {onOpenAccounts || tab === "Setup" ? (<>
+        <SettingsSection title="New agents">
+          <SettingsCard>
+            {onOpenAccounts ? (
+              <SettingsAction
+                label="Add, remove, and choose default accounts"
+                actionLabel="Open accounts"
+                onPress={onOpenAccounts}
+              />
+            ) : null}
+            <SettingsSwitch
+              label="Spread new agents across accounts"
+              hint="Use available quota instead of the default. With fresh readings for all candidates, ChatGPT favors a weekly reset within 24 hours if both windows have at least 20% left. Otherwise pacing decides."
+              value={settings.values.balanceNewAgents}
+              disabled={settings.saving}
+              onValueChange={(balanceNewAgents) => save({ balanceNewAgents })}
+            />
+            <SettingsSwitch
+              label="Move open agents when the default changes"
+              hint="When off, open agents keep their account across reopens while usable. New and closed agents follow the new default. Codex threads stay put."
+              value={settings.values.moveAgentsOnDefaultChange}
+              disabled={settings.saving}
+              onValueChange={(moveAgentsOnDefaultChange) => save({ moveAgentsOnDefaultChange })}
+            />
+          </SettingsCard>
+        </SettingsSection>
+        <SettingsSection title="Composer">
+          <SettingsCard>
+            <ComposerPillRows values={settings.values} saving={settings.saving} onSave={save} />
+          </SettingsCard>
+        </SettingsSection>
+        <SettingsSection title="Claude sign-ins">
+          <SettingsCard>
+            <SettingsSwitch
+              label="Share MCP sign-ins between Claude accounts"
+              hint="Copy each MCP server’s newest sign-in between Claude accounts every 30 seconds. Claude logins stay separate. Off by default and unavailable on macOS. Turning this off keeps existing copies."
+              value={settings.values.shareMcpSignIns}
+              disabled={settings.saving}
+              onValueChange={(shareMcpSignIns) => save({ shareMcpSignIns })}
+            />
+          </SettingsCard>
+        </SettingsSection>
+      </>) : null}
+    </>
+  );
+}

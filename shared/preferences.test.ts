@@ -43,7 +43,7 @@ describe("preferences", () => {
     const saved = preferences.schema.parse({ autoSwitch: false, moveAgentsOnDefaultChange: false });
     expect(saved.codexSameConversation).toBe(false);
     expect(shipped.safeParse(saved)).toMatchObject({ success: true, data: { autoSwitch: false } });
-    // Paseo won't load preferences saved under a newer version number, so a new switch mustn't bump it.
+    // Do not bump the version for a new switch: Paseo rejects newer saved versions.
     expect(preferences.version).toBe(1);
   });
 });

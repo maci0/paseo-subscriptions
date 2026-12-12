@@ -1,0 +1,53 @@
+import { mkdir, mkdtemp, rename, rm, rmdir } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { expect, it } from "vitest";
+import { ApiUsageStore } from "./api-usage";
+
+it("keeps the saved accounting snapshot when a message batch cannot be written", async () => {
+  const root = await mkdtemp(join(tmpdir(), "paseo-usage-"));
+  try {
+    const path = join(root, "usage.json");
+    const store = new ApiUsageStore(path);
+    const now = Date.now();
+    await store.setPlan("a", {
+      kind: "budget", usd: 10, day: 1, time: "00:00", zone: "UTC",
+      input: 2, cachedInput: 1, cacheWrite: 3, output: 4,
+    });
+    const first = { id: "m1", model: "constructor", count: { input: 1e6, cachedInput: 5e5, cacheWrite: 0, output: 1e6 } };
+    await store.countMessages("a", "s", [first], now);
+    const original = await store.read();
+    const saved = structuredClone(original);
+    const batch = [first, { ...first, id: "m2" }, { ...first, id: "m3", model: "other" }];
+    await rename(path, path + ".saved");
+    await mkdir(path);
+    await expect(store.countMessages("a", "s", batch, now)).rejects.toThrow();
+    expect(await store.read()).toBe(original);
+    expect(original).toEqual(saved);
+
+    await rmdir(path);
+    await rename(path + ".saved", path);
+    expect(await store.countMessages("a", "s", batch, now)).toBe(2);
+    expect(original).toEqual(saved);
+    const updated = await new ApiUsageStore(path).read();
+    expect(updated.messages?.s?.ids).toEqual(["m1", "m2", "m3"]);
+    expect(updated.accounts.a?.models["constructor"]).toEqual({ input: 2e6, cachedInput: 1e6, cacheWrite: 0, output: 2e6 });
+    expect(updated.accounts.a?.models.other).toEqual(first.count);
+    expect(updated.plans?.a?.spent).toBe(16.5);
+  } finally {
+    await rm(root, { recursive: true, force: true });
+  }
+});
+
+it("forgets accounts after any queued usage write", async () => {
+  const root = await mkdtemp(join(tmpdir(), "paseo-usage-"));
+  try {
+    const path = join(root, "usage.json");
+    const store = new ApiUsageStore(path);
+    await store.read();
+    await Promise.all([store.noteUncounted("removed"), store.forget("removed")]);
+    expect((await new ApiUsageStore(path).read()).accounts).toEqual({});
+  } finally {
+    await rm(root, { recursive: true, force: true });
+  }
+});

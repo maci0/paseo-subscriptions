@@ -1,8 +1,8 @@
 import type { PluginClientContext } from "@getpaseo/plugin/client";
-import { describeReopen, isDisabled, limitedPick, moveProblem } from "../shared/format";
+import { describeReopen, isDisabled, limitedPick } from "../shared/format";
 import { FAMILY_LABEL, type AccountView, type StateView } from "../shared/model";
-import { setAgentAccount, setDefaultAccount, setNextAgentAccount, type ReopenSummary } from "../shared/rpc";
-import { stoppedWaiting, type ZeroSubStore } from "./store";
+import { setAgentAccount, setDefaultAccount, setNextAgentAccount } from "../shared/rpc";
+import { finishAccountMove, stoppedWaiting, type ZeroSubStore } from "./store";
 
 /** Command Center entries and the `/account` slash command. */
 export function contributeCommands(client: PluginClientContext, store: ZeroSubStore): () => void {
@@ -37,11 +37,7 @@ export function contributeCommands(client: PluginClientContext, store: ZeroSubSt
           return;
         }
         const accounts = state.accounts.filter((account) => account.family === family);
-        // Paseo shows what a command throws: a refusal, or that the agent couldn't be reloaded.
-        const move = async (accountId: string | null, to: string) => {
-          const problem = moveProblem(await stillMoving(store.rpc(setAgentAccount, { agentId: agent.id, accountId })), to);
-          if (problem) throw new Error(problem);
-        };
+        const move = (accountId: string | null, to: string) => finishAccountMove(store.rpc(setAgentAccount, { agentId: agent.id, accountId }), to);
         if (/^default$/i.test(query)) {
           await move(null, accounts.find((account) => account.isDefault)?.label ?? "the default account");
           return;
@@ -65,21 +61,29 @@ export function contributeCommands(client: PluginClientContext, store: ZeroSubSt
     }),
   );
 
-  // One "Make … the default" entry per account, kept in step with the account list.
-  let dynamic: Array<() => void> = [];
-  let signature = "";
+  // Command callbacks need current account usage, prices and settings.
+  const canSelect = (a: AccountView) => a.status !== "signed_out" && !isDisabled(a);
+  const fields = (a: AccountView) => ({
+    id: a.id, family: a.family, label: a.label, email: a.email, isDefault: a.isDefault,
+    pending: Boolean(a.nextAgentUntil), available: canSelect(a),
+  });
+  let previous: ReturnType<typeof fields>[] = [];
+  const unchanged = (a: AccountView, i: number) => {
+    const old = previous[i]!;
+    return a.id === old.id && a.family === old.family && a.label === old.label && a.email === old.email &&
+      a.isDefault === old.isDefault && Boolean(a.nextAgentUntil) === old.pending && canSelect(a) === old.available;
+  };
+  const dynamic: Array<() => void> = [];
   const syncDynamic = () => {
-    const state = store.current.state;
-    const next = state ? JSON.stringify(state.accounts.map((a) => [a.id, a.label, a.isDefault, a.status, isDisabled(a), a.nextAgentUntil])) : "";
-    if (next === signature) return;
-    signature = next;
+    const accounts = store.current.state?.accounts ?? [];
+    if (accounts.length === previous.length && accounts.every(unchanged)) return;
+    previous = accounts.map(fields);
     for (const remove of dynamic) remove();
-    dynamic = [];
-    if (!state) return;
-    state.accounts.forEach((account, index) => {
-      const pending = Boolean(account.nextAgentUntil);
-      // A waiting pick can always be canceled, whatever has become of its account since.
-      if (pending || (account.status !== "signed_out" && !isDisabled(account))) {
+    dynamic.length = 0;
+    previous.forEach((account, index) => {
+      const { pending, available } = account;
+      // Cancel a pending pick regardless of account changes.
+      if (pending || available) {
         dynamic.push(
           client.addCommandCenterItem({
             id: `next-agent-${index}`,
@@ -96,7 +100,7 @@ export function contributeCommands(client: PluginClientContext, store: ZeroSubSt
           }),
         );
       }
-      if (account.isDefault || account.status === "signed_out" || isDisabled(account)) return;
+      if (account.isDefault || !available) return;
       dynamic.push(
         client.addCommandCenterItem({
           id: `default-${index}`,
@@ -105,9 +109,11 @@ export function contributeCommands(client: PluginClientContext, store: ZeroSubSt
           keywords: ["account", "default", "switch", account.email ?? "", account.family],
           context: "global",
           async onSelect() {
-            const summary = await stillMoving(store.rpc(setDefaultAccount, { accountId: account.id }));
-            // Only a reload that didn't work needs saying; Paseo shows what this throws.
-            if (summary.failed.length > 0) throw new Error(describeReopen(`${account.label} is now the default`, summary));
+            const summary = await store.rpc(setDefaultAccount, { accountId: account.id }).catch((error: unknown) => {
+              if (stoppedWaiting(error)) return null;
+              throw error;
+            });
+            if (summary?.failed.length) throw new Error(describeReopen(`${account.label} is now the default`, summary));
           },
         }),
       );
@@ -121,14 +127,6 @@ export function contributeCommands(client: PluginClientContext, store: ZeroSubSt
     for (const remove of dynamic) remove();
     for (const remove of removers) remove();
   };
-}
-
-/** A move's outcome; nothing to report when Paseo stopped waiting for it, since it goes on regardless. */
-async function stillMoving(request: Promise<ReopenSummary>): Promise<ReopenSummary> {
-  return request.catch((error: unknown) => {
-    if (stoppedWaiting(error)) return { reopened: [], deferred: [], failed: [], pending: [], continuedIn: null };
-    throw error;
-  });
 }
 
 async function currentState(store: ZeroSubStore): Promise<StateView> {

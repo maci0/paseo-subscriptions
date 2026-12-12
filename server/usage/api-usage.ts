@@ -1,0 +1,277 @@
+import { join } from "node:path";
+import { z } from "zod";
+import { ApiMonthSchema, ApiPriceSchema, TokenCountSchema, usageMonth, type ApiMonth, type ApiPrice, type TokenCount } from "../../shared/model";
+import { Mutex, readJson, writeJsonAtomic } from "../storage/json-file";
+import { PlanSchema, type Plan } from "../../shared/planning";
+import { cycleKey } from "./planning";
+import { dataDir } from "../storage/paths";
+
+/**
+ * Monthly token totals of the paid API accounts (Azure OpenAI under ChatGPT, AWS Bedrock under
+ * Claude), counted per turn from the CLIs' own session files, in `$PASEO_HOME/zerosub/api-usage.json`.
+ * No keys, no text.
+ */
+
+/** What one Codex thread had used by the last time its tokens were counted (see `countThread`). */
+const ThreadMarkSchema = TokenCountSchema.extend({ at: z.string() });
+/** The messages of one Claude Code session already counted (see `countMessages`). */
+const MessageMarkSchema = z.object({ ids: z.array(z.string()).default([]), at: z.string() });
+
+const Ledger = z.object({
+  plan: PlanSchema,
+  cycle: z.string().optional(),
+  spent: z.number().default(0),
+  uncounted: z.number().default(0),
+});
+
+export interface ApiUsageFile {
+  plans?: Record<string, z.infer<typeof Ledger>>;
+  accounts: Record<string, ApiMonth>;
+  threads: Record<string, TokenCount & { at: string }>;
+  /** By Claude Code session id. Missing in files written before Bedrock accounts. */
+  messages?: Record<string, { ids: string[]; at: string }>;
+}
+
+/** A thread or session not counted for this long is forgotten (a Codex thread's next turn counts from what it had then). */
+const MARK_KEEP_MS = 62 * 24 * 60 * 60_000;
+/** Message ids kept per Claude Code session: far more than one turn writes. */
+const MESSAGE_IDS_KEPT = 2_000;
+
+const EMPTY_COUNT: TokenCount = { input: 0, cachedInput: 0, cacheWrite: 0, output: 0 };
+
+export function tokenCount(value: unknown): number {
+  return typeof value === "number" && Number.isFinite(value) && value >= 0 ? value : 0;
+}
+
+/** A price table as read back from a file: entries that don't parse, or have no model name, are left out. */
+export function cleanPrices(value: unknown): Record<string, ApiPrice> {
+  const prices: Record<string, ApiPrice> = {};
+  if (!value || typeof value !== "object" || Array.isArray(value)) return prices;
+  for (const [name, entry] of Object.entries(value)) {
+    const model = name.trim();
+    if (!model || model === "__proto__") continue;
+    const parsed = ApiPriceSchema.safeParse(entry);
+    if (parsed.success) prices[model] = parsed.data;
+  }
+  return prices;
+}
+
+function emptyMonth(now: number): ApiMonth {
+  return { month: usageMonth(now), models: {}, uncounted: 0, updatedAt: null };
+}
+
+/** Adds `delta` tokens of `model` to the account's month, starting a new month (UTC) when it has turned. */
+export function addApiTokens(month: ApiMonth | undefined, model: string, delta: TokenCount, now: number): ApiMonth {
+  const current = month && month.month === usageMonth(now) ? structuredClone(month) : emptyMonth(now);
+  accumulate(current.models, model, delta);
+  current.updatedAt = new Date(now).toISOString();
+  return current;
+}
+
+function accumulate(models: ApiMonth["models"], model: string, delta: TokenCount): void {
+  const entry = Object.hasOwn(models, model) ? models[model]! : EMPTY_COUNT;
+  models[model] = {
+    input: entry.input + delta.input,
+    cachedInput: entry.cachedInput + delta.cachedInput,
+    cacheWrite: entry.cacheWrite + delta.cacheWrite,
+    output: entry.output + delta.output,
+  };
+}
+
+/** Notes a turn whose tokens couldn't be read, in the account's month. */
+function addUncounted(month: ApiMonth | undefined, now: number): ApiMonth {
+  const current = currentMonth(month, now) ?? emptyMonth(now);
+  return { ...current, uncounted: current.uncounted + 1, updatedAt: new Date(now).toISOString() };
+}
+
+/** The month as it shows now: an earlier month's totals don't count any more. */
+export function currentMonth(month: ApiMonth | undefined, now: number): ApiMonth | null {
+  return month && month.month === usageMonth(now) ? month : null;
+}
+
+/** How much more a thread used since `previous`; all of `total` when it's new or its count went back. */
+export function tokenDelta(previous: TokenCount | undefined, total: TokenCount): TokenCount {
+  if (!previous || total.input < previous.input || total.output < previous.output) return { ...total };
+  return {
+    input: total.input - previous.input,
+    cachedInput: Math.max(0, total.cachedInput - previous.cachedInput),
+    cacheWrite: Math.max(0, total.cacheWrite - previous.cacheWrite),
+    output: total.output - previous.output,
+  };
+}
+
+function budgetForCharge(file: ApiUsageFile, id: string, now: number) {
+  const previous = file.plans?.[id];
+  if (!previous || previous.plan.kind !== "budget") return;
+  const cycle = cycleKey(previous.plan, now);
+  if (previous.cycle && cycle < previous.cycle) return;
+  const entry = { ...previous, plan: previous.plan, cycle };
+  if (previous.cycle !== cycle) {
+    entry.spent = 0;
+    entry.uncounted = 0;
+  }
+  file.plans![id] = entry;
+  return entry;
+}
+
+function charge(entry: ReturnType<typeof budgetForCharge>, count: TokenCount | null) {
+  if (!entry) return;
+  if (!count) {
+    entry.uncounted++;
+    return;
+  }
+  const rates = entry.plan;
+  const input = Math.max(0, count.input - count.cachedInput - count.cacheWrite);
+  entry.spent += (input * rates.input + count.cachedInput * rates.cachedInput +
+    count.cacheWrite * rates.cacheWrite + count.output * rates.output) / 1_000_000;
+}
+
+export function planView(file: ApiUsageFile, id: string, now: number) {
+  const entry = file.plans?.[id];
+  if (!entry) return {};
+  if (entry.plan.kind === "renewal") return { planSettings: entry.plan };
+  const current = entry.cycle === cycleKey(entry.plan, now);
+  return { planSettings: entry.plan, spent: current ? entry.spent : 0, uncounted: current ? entry.uncounted : 0 };
+}
+
+function usagePath(): string {
+  return join(dataDir(), "api-usage.json");
+}
+
+export class ApiUsageStore {
+  private cached: ApiUsageFile | null = null;
+  private readonly mutex = new Mutex();
+
+  constructor(private readonly path: string = usagePath()) {}
+
+  async read(): Promise<ApiUsageFile> {
+    if (this.cached) return this.cached;
+    const raw = (await readJson(this.path).catch(() => undefined)) as Partial<ApiUsageFile> | undefined;
+    const file: ApiUsageFile = { accounts: {}, threads: {}, messages: {} };
+    for (const [id, value] of Object.entries(raw?.plans ?? {})) {
+      const parsed = Ledger.safeParse(value);
+      if (!parsed.success) continue;
+      if (parsed.data.plan.kind === "budget") {
+        try {
+          cycleKey(parsed.data.plan, Date.now());
+        } catch {
+          continue;
+        }
+      }
+      (file.plans ??= {})[id] = parsed.data;
+    }
+    for (const [id, value] of Object.entries(raw?.accounts ?? {})) {
+      const parsed = ApiMonthSchema.safeParse(value);
+      if (parsed.success) file.accounts[id] = parsed.data;
+    }
+    for (const [id, value] of Object.entries(raw?.threads ?? {})) {
+      const parsed = ThreadMarkSchema.safeParse(value);
+      if (parsed.success) file.threads[id] = parsed.data;
+    }
+    for (const [id, value] of Object.entries(raw?.messages ?? {})) {
+      const parsed = MessageMarkSchema.safeParse(value);
+      if (parsed.success) file.messages![id] = parsed.data;
+    }
+    this.cached ??= file;
+    return this.cached;
+  }
+
+  private update(change: (draft: ApiUsageFile) => void | false): Promise<ApiUsageFile> {
+    return this.mutex.run(async () => {
+      const snapshot = await this.read();
+      // Copy individual records where they change; old readers keep the last saved snapshot.
+      const draft = {
+        accounts: { ...snapshot.accounts },
+        threads: { ...snapshot.threads },
+        messages: { ...snapshot.messages },
+        ...(snapshot.plans && { plans: { ...snapshot.plans } }),
+      };
+      if (change(draft) === false) return snapshot;
+      const now = Date.now();
+      for (const [id, mark] of Object.entries(draft.threads)) if (now - Date.parse(mark.at) > MARK_KEEP_MS) delete draft.threads[id];
+      for (const [id, mark] of Object.entries(draft.messages)) if (now - Date.parse(mark.at) > MARK_KEEP_MS) delete draft.messages[id];
+      await writeJsonAtomic(this.path, draft, { durable: false });
+      this.cached = draft;
+      return draft;
+    });
+  }
+
+  /**
+   * Counts what a Codex thread used since it was last counted, against `accountId`'s month. Each thread
+   * runs on one account (Codex threads can't change accounts), so its whole growth is that account's.
+   */
+  async countThread(accountId: string, threadId: string, reading: { model: string | null; total: TokenCount }, fallbackModel: string, now = Date.now()): Promise<TokenCount> {
+    let delta: TokenCount = EMPTY_COUNT;
+    await this.update((draft) => {
+      delta = tokenDelta(draft.threads[threadId], reading.total);
+      charge(budgetForCharge(draft, accountId, now), delta);
+      draft.threads[threadId] = { ...reading.total, at: new Date(now).toISOString() };
+      if (delta.input + delta.output > 0) draft.accounts[accountId] = addApiTokens(draft.accounts[accountId], reading.model ?? fallbackModel, delta, now);
+    });
+    return delta;
+  }
+
+  /**
+   * Counts a Claude Code session's messages against `accountId`'s month, each once. A Claude
+   * conversation can move between accounts, so only messages of turns run on the account are passed
+   * in; one already counted (Claude Code can write a message's usage on several lines, and a turn's
+   * file is reread at the next) is skipped. Returns how many were new.
+   */
+  async countMessages(
+    accountId: string,
+    sessionId: string,
+    messages: ReadonlyArray<{ id: string; model: string; count: TokenCount }>,
+    now = Date.now(),
+  ): Promise<number> {
+    let added = 0;
+    await this.update((draft) => {
+      const at = new Date(now).toISOString();
+      const previousIds = draft.messages![sessionId]?.ids;
+      const seen = new Set(previousIds);
+      let month: ApiMonth | undefined;
+      let budget: ReturnType<typeof budgetForCharge>;
+      for (const message of messages) {
+        if (seen.has(message.id)) continue;
+        seen.add(message.id);
+        if (!month) {
+          const current = currentMonth(draft.accounts[accountId], now);
+          month = draft.accounts[accountId] = current ? { ...current, models: { ...current.models } } : emptyMonth(now);
+          month.updatedAt = at;
+          budget = budgetForCharge(draft, accountId, now);
+        }
+        accumulate(month.models, message.model, message.count);
+        charge(budget, message.count);
+        added += 1;
+      }
+      const ids = added ? [...seen] : previousIds ?? [];
+      draft.messages![sessionId] = { ids: ids.length > MESSAGE_IDS_KEPT ? ids.slice(-MESSAGE_IDS_KEPT) : ids, at };
+    });
+    return added;
+  }
+
+  async noteUncounted(accountId: string, now = Date.now()): Promise<void> {
+    await this.update((draft) => {
+      charge(budgetForCharge(draft, accountId, now), null);
+      draft.accounts[accountId] = addUncounted(draft.accounts[accountId], now);
+    });
+  }
+
+  async setPlan(accountId: string, plan: Plan | null) {
+    const cycle = plan?.kind === "budget" ? cycleKey(plan, Date.now()) : undefined;
+    await this.update((draft) => {
+      const plans = draft.plans ??= {};
+      const old = plans[accountId];
+      if (!plan) delete plans[accountId];
+      else if (old && old.cycle === cycle) plans[accountId] = { ...old, plan };
+      else plans[accountId] = { plan, cycle, spent: 0, uncounted: 0 };
+    });
+  }
+
+  async forget(accountId: string): Promise<void> {
+    await this.update((draft) => {
+      if (!draft.accounts[accountId] && !draft.plans?.[accountId]) return false;
+      delete draft.accounts[accountId];
+      delete draft.plans?.[accountId];
+    });
+  }
+}

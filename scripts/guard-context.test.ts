@@ -14,7 +14,7 @@ const put = async (path: string) => {
   await writeFile(join(repo, path), "scratch\n");
 };
 /** The guard's exit status in the synthetic repository. */
-const guard = (...args: string[]) => spawnSync(process.execPath, [SCRIPT, ...args], { cwd: repo, encoding: "utf8" }).status;
+const guard = (...args: string[]) => spawnSync("bun", [SCRIPT, ...args], { cwd: repo, encoding: "utf8" }).status;
 
 beforeEach(async () => {
   repo = await mkdtemp(join(tmpdir(), "zerosub-guard-"));
@@ -30,7 +30,7 @@ afterEach(async () => {
 });
 
 describe("guard:context", () => {
-  // Windows filenames can't hold a newline.
+  // Windows forbids newlines in filenames.
   const staged = [".context/x", "client/.context/x", "a/b/.context/é", ...(process.platform === "win32" ? [] : ["client/.context/a\nb"])];
   it.each(staged)("rejects a staged %j", async (path) => {
     await put(path);
@@ -64,7 +64,7 @@ describe("guard:context", () => {
 
 describe("guard:history on a shallow clone", () => {
   it("refuses to vouch for history it can't see, even with the base fetched", async () => {
-    // A hidden middle commit adds nested scratch, and the next removes it.
+    // One commit adds nested scratch; the next removes it.
     await put("client/.context/probe.mjs");
     git("add", "-f", "--", "client/.context/probe.mjs");
     git("commit", "-q", "-m", "scratch");
@@ -86,5 +86,5 @@ describe("guard:history on a shallow clone", () => {
       repo = source;
       await rm(clone, { recursive: true, force: true });
     }
-  }, 30_000); // a dozen git processes; slow when the whole suite runs in parallel
+  }, 30_000); // a dozen git processes; slow under the parallel full suite
 });

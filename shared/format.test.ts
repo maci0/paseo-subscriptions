@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
   paceVerdict,
+  accountPeak,
   accountSubtitle,
   accountTitle,
   apiUsageLines,
@@ -43,7 +44,7 @@ describe("formatResetIn", () => {
 });
 
 describe("formatResetAt", () => {
-  // Local times, so it reads the same in every time zone. 28 October 2026 is a Wednesday.
+  // Use local times for consistent results across zones. 28 October 2026 is Wednesday.
   const now = new Date(2026, 9, 28, 15, 20).getTime();
   const at = (...parts: [number, number, number, number, number, number?, number?]) => new Date(...parts).toISOString();
 
@@ -73,7 +74,7 @@ describe("formatCountdown", () => {
     expect(formatCountdown("2026-10-29T05:26:00Z", now)).toBe("17h26m");
     expect(formatCountdown("2026-10-30T05:40:00Z", now)).toBe("1d17h");
     expect(formatCountdown("2026-10-28T12:26:00Z", now)).toBe("26m");
-    // Each unit is written even when it's nothing, so every entry reads alike.
+    // Show every unit, including zero, for consistent entries.
     expect(formatCountdown("2026-10-28T15:00:00Z", now)).toBe("3h0m");
     expect(formatCountdown("2026-10-30T12:20:00Z", now)).toBe("2d0h");
     expect(formatCountdown("2026-10-28T12:00:30Z", now)).toBe("0m");
@@ -121,6 +122,7 @@ describe("accountSubtitle", () => {
     const email = "ada@example.com";
     expect(accountSubtitle({ email, organization: "ada@example.com's Organization" })).toBe(email);
     expect(accountSubtitle({ email, organization: "Ada's Organization" })).toBe(email);
+    expect(accountSubtitle({ email, organization: "Ada’s Organisation" })).toBe(email);
     expect(accountSubtitle({ email, organization: email })).toBe(email);
     expect(accountSubtitle({ email, organization: null })).toBe(email);
   });
@@ -192,6 +194,14 @@ describe("account presentation", () => {
     expect(usageSummary(account, NOW)).toBe("72% of weekly used · resets in 2d");
   });
 
+  it("keeps the first fullest account-wide window and ignores model limits", () => {
+    const first = { id: "five_hour", label: "5-hour", usedPercent: 70, resetsAt: null };
+    const tied = { ...first, id: "seven_day" };
+    const model = { ...first, id: "seven_day_opus", usedPercent: 100 };
+    expect(accountPeak([model, first, tied])).toBe(first);
+    expect(accountPeak([model])).toBeNull();
+  });
+
   it("puts a reached limit first", () => {
     expect(usageSummary({ ...account, status: "limited", limitedUntil: "2026-09-23T13:30:00Z" }, NOW)).toBe(
       "Limit reached · resets in 1h 30m",
@@ -210,7 +220,9 @@ describe("account presentation", () => {
     expect(formatPlan("prolite")).toBe("Pro Lite");
     expect(formatPlan("max")).toBe("Max");
     expect(formatPlan("something_new")).toBe("Something_new");
+    expect(formatPlan("constructor")).toBe("Constructor");
     expect(shortLabel({ label: "lovelace@analytical.example" })).toBe("lovelace@analytic…");
+    expect(shortLabel({ label: "abcdefghijklmnop😀 repeated" })).toBe("abcdefghijklmnop…");
   });
 });
 
@@ -229,7 +241,7 @@ describe("pillText", () => {
 
   it("names the provider and the account an agent runs on", () => {
     expect(pillText(work, null, null)).toEqual({ label: "work", title: "Claude account: work (ada@example.com)" });
-    // The same name and email on a ChatGPT account reads apart from the Claude one.
+    // Distinguish ChatGPT and Claude accounts with identical names and emails.
     expect(pillText({ ...work, family: "codex" }, null, null).title).toBe("ChatGPT account: work (ada@example.com)");
   });
 
@@ -300,8 +312,8 @@ describe("account state for the app", () => {
     const ready = { ...base, family: "claude" as const, azure: null, bedrock: null, api: null };
     expect(canStandIn(ready)).toBe(true);
     expect(canStandIn({ ...ready, auth: "api" })).toBe(false);
-    // With paid API fallback, a marked paid stand-in (Azure, Bedrock) or a Claude key on Anthropic's own
-    // API, as the server's isPaidStandIn: another API key is used only when picked.
+    // With paid API fallback, paid stand-ins (Azure, Bedrock) and Claude keys on Anthropic's API stand
+    // in, as server isPaidStandIn; other API keys only when picked.
     const bedrock = { ...ready, auth: "api" as const, bedrock: {} as NonNullable<AccountView["bedrock"]> };
     const azure = { ...ready, family: "codex" as const, auth: "api" as const, azure: {} as NonNullable<AccountView["azure"]> };
     expect(canStandIn(bedrock)).toBe(false);
@@ -315,6 +327,7 @@ describe("account state for the app", () => {
     expect(canStandIn(key("https://gw.example.com"), true)).toBe(false);
     // A ChatGPT account on an OpenAI API key stands in too; one whose key couldn't be read doesn't.
     expect(paidStandIn({ ...key(null), family: "codex" })).toBe(true);
+    expect(canStandIn({ ...key(null), fallbackEligible: false }, true)).toBe(false);
     expect(canStandIn({ ...key(null), family: "codex" })).toBe(false);
     expect(canStandIn({ ...key(null), family: "codex" }, true)).toBe(true);
     expect(paidStandIn({ ...ready, family: "codex", auth: "api" })).toBe(false);
@@ -329,9 +342,10 @@ describe("account state for the app", () => {
 
 describe("formatExtraUsage", () => {
   it("shows spend and the monthly cap in the account's currency", () => {
-    expect(formatExtraUsage({ enabled: true, spend: 1234, limit: 5000, currency: "USD" })).toBe("Extra usage on · $12.34 of $50.00 this month");
+    expect(formatExtraUsage({ enabled: true, spend: 1234, limit: 5000, currency: "USD" })).toBe("Extra usage on · $37.66 left of $50.00 this month");
     expect(formatExtraUsage({ enabled: true, spend: 123456, limit: null, currency: "EUR" })).toBe("Extra usage on · €1,234.56 spent this month");
-    expect(formatExtraUsage({ enabled: true, spend: 50, limit: 1000, currency: "cad" })).toBe("Extra usage on · 0.50 CAD of 10.00 CAD this month");
+    expect(formatExtraUsage({ enabled: true, spend: 50, limit: 1000, currency: "cad" })).toBe("Extra usage on · 9.50 CAD left of 10.00 CAD this month");
+    expect(formatExtraUsage({ enabled: true, spend: 1e24, limit: null, currency: "usd" })).toBe("Extra usage on · $1e+22 spent this month");
   });
 
   it("says only that it's on when the spend isn't known, and nothing when it's off", () => {
@@ -356,6 +370,8 @@ describe("Azure usage on the card", () => {
     expect(unpriced.cost).toMatch(/^Cost unknown/);
     const priced = apiUsageLines({ ...azure, prices: { "gpt-5": { input: 1, cachedInput: 0.1, cacheWrite: null, output: 10 } } }, NOW);
     expect(priced.cost).toBe("≈ $2.02 this month");
+    const inherited = Object.create({ "gpt-5": { input: 1, cachedInput: 0.1, cacheWrite: null, output: 10 } });
+    expect(apiUsageLines({ ...azure, prices: inherited }, NOW).cost).toMatch(/^Cost unknown/);
     expect(apiUsageLines({ ...azure, usage: null }, NOW).cost).toBe("No tokens used yet this month");
   });
 

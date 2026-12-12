@@ -2,7 +2,8 @@ import type { PluginClientContext } from "@getpaseo/plugin/client";
 import { useSyncExternalStore } from "react";
 import { moveProblem } from "../shared/format";
 import type { StateView } from "../shared/model";
-import { getState, setAgentAccount } from "../shared/rpc";
+import { discoverVertex } from "../shared/planning";
+import { detectBedrockRegion, getState, type ReopenSummary } from "../shared/rpc";
 
 const IDLE_POLL_MS = 20_000;
 /** While the Accounts screen is open, so usage moves as agents use it. */
@@ -41,12 +42,14 @@ export function createZeroSubStore(client: PluginClientContext): ZeroSubStore {
   let snapshot: StoreSnapshot = { state: null, error: null, updatedAt: null };
   const listeners = new Set<() => void>();
   let timer: ReturnType<typeof setTimeout> | null = null;
+  let lastPoll = Date.now();
+  let dueAt = 0;
   /** The plain state query under way; polls and the refresh after an action share it. */
   let inFlight: Promise<void> | null = null;
+  let next: Promise<void> | null = null;
   /**
-   * Explicit usage refreshes under way, by account ("" for every account). The daemon takes up to
-   * ~15 s over one, so they run beside the plain queries instead of holding them (and every action
-   * waiting on one) up.
+   * Explicit usage refreshes under way, by account ("" for every account). One can take the daemon
+   * ~15 s, so they run beside plain queries instead of blocking them and the actions awaiting them.
    */
   const usageInFlight = new Map<string, Promise<void>>();
   let issued = 0;
@@ -61,16 +64,19 @@ export function createZeroSubStore(client: PluginClientContext): ZeroSubStore {
 
   function stop(): void {
     stopped = true;
-    if (timer) clearTimeout(timer);
+    if (timer !== null) clearTimeout(timer);
+    timer = null;
     listeners.clear();
+    watchers.length = 0;
   }
 
-  /** Calls a daemon handler, then refreshes state so every view sees the result. */
+  /** Refresh state after mutations, including failures that may have partially applied. */
   const rpc: PluginClientContext["rpc"] = async (contract, input) => {
+    if (contract.name === discoverVertex.name || contract.name === detectBedrockRegion.name) return client.rpc(contract, input);
     try {
       return await client.rpc(contract, input);
     } finally {
-      // A poll already in flight started before this action, so ask again once it lands.
+      // Poll again after an in-flight poll that predates this action.
       void refresh({ fresh: true });
     }
   };
@@ -84,6 +90,7 @@ export function createZeroSubStore(client: PluginClientContext): ZeroSubStore {
 
   /** Poll at least this often until the returned function is called. */
   function watch(intervalMs: number): () => void {
+    if (stopped) return () => undefined;
     watchers.push(intervalMs);
     schedule();
     let watching = true;
@@ -102,10 +109,16 @@ export function createZeroSubStore(client: PluginClientContext): ZeroSubStore {
   }
 
   function refresh(options: { refreshUsage?: boolean; fresh?: boolean; accountId?: string } = {}): Promise<void> {
+    if (stopped) return Promise.resolve();
     if (options.refreshUsage) return refreshUsage(options.accountId);
     if (inFlight) {
+      if (next) return next;
       if (!options.fresh) return inFlight;
-      return inFlight.then(() => refresh());
+      next = inFlight.then(() => {
+        next = null;
+        return refresh();
+      });
+      return next;
     }
     const run = query(false).then(() => undefined);
     inFlight = run;
@@ -121,8 +134,7 @@ export function createZeroSubStore(client: PluginClientContext): ZeroSubStore {
     const pending = usageInFlight.get(key);
     if (pending) return pending;
     const run = query(true, accountId).then((shown) => {
-      // A poll that started while usage was being read answered first, maybe with older readings.
-      // The daemon has the new ones now, so ask once more rather than leave them unshown.
+      // A poll started during the usage read answered first, maybe with older readings: ask once more.
       if (!shown) return refresh({ fresh: true });
       return undefined;
     });
@@ -146,10 +158,16 @@ export function createZeroSubStore(client: PluginClientContext): ZeroSubStore {
       })
       .catch((error: unknown) => {
         if (sequence < published) return false;
-        publish({ ...snapshot, error: describe(error) });
+        published = sequence;
+        const message = describe(error);
+        // Refresh the stale-data age even if the message is unchanged.
+        if (snapshot.state || snapshot.error !== message) publish({ ...snapshot, error: message });
         return true;
       })
-      .finally(schedule);
+      .finally(() => {
+        if (sequence >= published) lastPoll = Date.now();
+        schedule();
+      });
   }
 
   function publish(next: StoreSnapshot): void {
@@ -160,10 +178,18 @@ export function createZeroSubStore(client: PluginClientContext): ZeroSubStore {
 
   function schedule(): void {
     if (stopped) return;
-    if (timer) clearTimeout(timer);
     const loginActive = snapshot.state?.logins.some((login) => isOpen(login.step)) ?? false;
-    const delay = Math.min(IDLE_POLL_MS, loginActive ? ACTIVE_POLL_MS : IDLE_POLL_MS, ...watchers);
-    timer = setTimeout(() => void refresh(), delay);
+    const interval = Math.min(loginActive ? ACTIVE_POLL_MS : IDLE_POLL_MS, ...watchers);
+    const deadline = lastPoll + interval;
+    if (timer !== null) {
+      if (deadline === dueAt) return;
+      clearTimeout(timer);
+    }
+    dueAt = deadline;
+    timer = setTimeout(() => {
+      timer = null;
+      void refresh();
+    }, Math.max(0, Math.min(interval, deadline - Date.now())));
   }
 
   return {
@@ -211,7 +237,7 @@ const FIELD_NAMES: Record<string, string> = {
   code: "Code",
 };
 
-/** What Zod 3 and 4 put in an issue, as far as wording it goes. */
+/** What Zod 3 and 4 put in an issue, for wording it. */
 interface Issue {
   code?: string;
   path: unknown[];
@@ -224,7 +250,7 @@ interface Issue {
   minimum?: number | bigint;
 }
 
-/** Zod's issues, from the error itself or from its message, the form they keep once they've crossed an RPC. */
+/** Zod's issues, from the error itself or its message, the form they keep once they've crossed an RPC. */
 function zodIssues(error: unknown): Issue[] | null {
   const own = typeof error === "object" && error !== null ? (error as { issues?: unknown }).issues : undefined;
   if (isIssueList(own)) return own;
@@ -271,13 +297,10 @@ export function stoppedWaiting(error: unknown): boolean {
   return /Plugin RPC timed out|Timeout waiting for message/i.test(describe(error));
 }
 
-/**
- * Moves an agent to an account (`null`: back to following the default), for its account button
- * and its Account control. Throws what Paseo should show: that the agent couldn't be reloaded, say.
- */
-export async function moveAgent(store: ZeroSubStore, agentId: string, accountId: string | null, to: string): Promise<void> {
-  const summary = await store.rpc(setAgentAccount, { agentId, accountId }).catch((error: unknown) => {
-    // The move goes on without Paseo waiting for it, and the account shows it under way.
+/** Report reloading failures from an account switch. A timed-out switch keeps running. */
+export async function finishAccountMove(answer: Promise<ReopenSummary>, to: string): Promise<void> {
+  const summary = await answer.catch((error: unknown) => {
+    // The move continues after Paseo stops waiting. The account shows it as pending.
     if (stoppedWaiting(error)) return null;
     throw error;
   });

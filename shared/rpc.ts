@@ -3,6 +3,9 @@ import { z } from "zod";
 import { CodexFastUntilSchema } from "./codex-fast-date";
 import { ApiKeyKindSchema, ApiPriceSchema, BedrockSourceSchema, FamilySchema, LoginMethodSchema, LoginViewSchema, StateViewSchema, TrafficSwitchesSchema } from "./model";
 
+const OkSchema = z.object({ ok: z.literal(true) });
+const AccountIdSchema = z.object({ accountId: z.string() });
+
 export const getState = defineRpc({
   name: "zerosub.state",
   input: z.object({
@@ -17,12 +20,12 @@ export const startLogin = defineRpc({
   name: "zerosub.login.start",
   input: z.object({
     family: FamilySchema,
-    /** Sign an existing account back in instead of adding a new one. */
+    /** Re-authenticate an existing account. */
     accountId: z.string().optional(),
     method: LoginMethodSchema.default("browser"),
-    /** A new account's proxy, set before the CLI signs in so the sign-in goes through it too. */
+    /** Set the new account's proxy before CLI sign-in to route sign-in through it. */
     proxy: z.string().trim().max(2048).optional(),
-    /** A new Claude account starts on the default sessions folder, `~/.claude/sessions` (see `setAccountSessionsShared`). */
+    /** New Claude accounts use the default sessions folder, `~/.claude/sessions` (see `setAccountSessionsShared`). */
     shareSessions: z.boolean().optional(),
   }),
   output: LoginViewSchema,
@@ -43,40 +46,40 @@ export const cancelLogin = defineRpc({
 export const setQuotaCeiling = defineRpc({
   name: "zerosub.accounts.quota-ceiling",
   input: z.object({ accountId: z.string(), windowId: z.string().min(1).max(128), percent: z.number().int().min(1).max(100) }),
-  output: z.object({ ok: z.literal(true) }),
+  output: OkSchema,
 });
 
 export const setAccountPriority = defineRpc({
   name: "zerosub.accounts.priority",
   input: z.object({ accountId: z.string(), priority: z.number().int().min(1).max(9).nullable() }),
-  output: z.object({ ok: z.literal(true) }),
+  output: OkSchema,
 });
 
 export const setCodexFastUntil = defineRpc({
   name: "zerosub.accounts.codex-fast-until",
   input: z.object({ accountId: z.string(), until: CodexFastUntilSchema }),
-  output: z.object({ ok: z.literal(true) }),
+  output: OkSchema,
 });
 
 export const renameAccount = defineRpc({
   name: "zerosub.accounts.rename",
   input: z.object({ accountId: z.string(), label: z.string().trim().min(1).max(40) }),
-  output: z.object({ ok: z.literal(true) }),
+  output: OkSchema,
 });
 
 const ApiFieldsSchema = TrafficSwitchesSchema.extend({
-  /** Left out for a Pi account, which only takes an API key. */
+  /** Omit for Pi, which accepts only API keys. */
   keyKind: ApiKeyKindSchema.optional(),
-  /** Empty or omitted when editing: keep the current key. */
+  /** Empty or omitted on edit keeps the current key. */
   key: z.string().trim().max(4096).optional(),
-  /** Empty for Anthropic's own API. */
+  /** Empty for Anthropic's API. */
   baseUrl: z.string().trim().max(2048).optional(),
 });
 
 /**
- * Adds an account that uses an API key or token instead of a subscription: a Claude one, or a Pi one
- * (an Anthropic API key Pi agents on it use), with an optional base URL and proxy; or a ChatGPT one
- * (an OpenAI API key, sent with `family: "codex"`, no base URL or proxy).
+ * Adds an API key or token account instead of a subscription: Claude, or Pi (an Anthropic API key its
+ * agents use), with optional base URL and proxy; or ChatGPT (an OpenAI API key, `family: "codex"`,
+ * no base URL or proxy).
  */
 export const addApiAccount = defineRpc({
   name: "zerosub.accounts.api.add",
@@ -86,23 +89,20 @@ export const addApiAccount = defineRpc({
     label: z.string().trim().min(1).max(40),
     key: z.string().trim().min(1).max(4096),
     proxy: z.string().trim().max(2048).optional(),
-    /** A new Claude account starts on the default sessions folder, `~/.claude/sessions` (see `setAccountSessionsShared`). */
+    /** New Claude accounts use the default sessions folder, `~/.claude/sessions` (see `setAccountSessionsShared`). */
     shareSessions: z.boolean().optional(),
   }),
-  output: z.object({ accountId: z.string() }),
+  output: AccountIdSchema,
 });
 
 /** Changes an API account's key (empty or omitted keeps it), base URL or traffic switches; Pi's own login's too. */
 export const updateApiAccount = defineRpc({
   name: "zerosub.accounts.api.update",
   input: ApiFieldsSchema.extend({ accountId: z.string() }),
-  output: z.object({ ok: z.literal(true) }),
+  output: OkSchema,
 });
 
-/**
- * Adds an Azure OpenAI account under ChatGPT (Codex): an endpoint and an API key. The key is checked
- * against the endpoint first; a refused one isn't saved, and `warning` says when it couldn't be checked.
- */
+/** Adds an Azure OpenAI account (endpoint, API key) under ChatGPT (Codex). A key the endpoint refuses isn't saved; `warning` says when it couldn't be checked. */
 export const addAzureAccount = defineRpc({
   name: "zerosub.accounts.azure.add",
   input: z.object({
@@ -130,9 +130,9 @@ const BedrockFields = {
   /** An AWS region code, like `eu-central-1`. */
   region: z.string().trim().min(1).max(40),
   source: BedrockSourceSchema,
-  /** For `profile`: a profile in the host's ~/.aws config. Only its name is stored. */
+  /** For `profile`: store only the profile name from the host's ~/.aws config. */
   profile: z.string().trim().max(128).optional(),
-  /** For `keys`. The secret and session token are written to the account's home and never sent back. */
+  /** For `keys`: store the secret and session token in the account home and never return them. */
   accessKeyId: z.string().trim().max(128).optional(),
   secretAccessKey: z.string().trim().max(1024).optional(),
   sessionToken: z.string().trim().max(4096).optional(),
@@ -147,16 +147,13 @@ const BedrockFields = {
     .optional(),
 };
 
-/**
- * Adds an AWS Bedrock account under Claude. Its credentials are checked with the host's `aws` CLI
- * first, when it has one; refused ones aren't saved, and `warning` says when they couldn't be checked.
- */
+/** Adds an AWS Bedrock account under Claude. Credentials are checked with the host's `aws` CLI if present; refused ones aren't saved; `warning` says when unchecked. */
 export const addBedrockAccount = defineRpc({
   name: "zerosub.accounts.bedrock.add",
   input: z.object({
     label: z.string().trim().min(1).max(40),
     ...BedrockFields,
-    /** A new Claude account starts on the default sessions folder, `~/.claude/sessions` (see `setAccountSessionsShared`). */
+    /** New Claude accounts use the default sessions folder, `~/.claude/sessions` (see `setAccountSessionsShared`). */
     shareSessions: z.boolean().optional(),
   }),
   output: z.object({ accountId: z.string(), warning: z.string().nullable() }),
@@ -176,9 +173,8 @@ export const updateBedrockAccount = defineRpc({
 });
 
 /**
- * The AWS region the host's own setup names (its environment, ~/.aws/config, or the EC2 instance it
- * runs on), to fill in the Bedrock form. Asked for only when that form opens, and answered within a
- * couple of seconds, with null when the host names none.
+ * The host's AWS region (environment, ~/.aws/config, or its EC2 instance) to prefill the Bedrock form.
+ * Requested only when the form opens; answers within a couple of seconds, null when none.
  */
 export const detectBedrockRegion = defineRpc({
   name: "zerosub.accounts.bedrock.region",
@@ -203,13 +199,10 @@ export const setAccountSessionsShared = defineRpc({
 export const migrateClaudeLaunchers = defineRpc({
   name: "zerosub.accounts.migrate-launchers",
   input: z.object({}),
-  output: z.object({ ok: z.literal(true) }),
+  output: OkSchema,
 });
 
-/**
- * Changes the folder added Claude accounts' homes are kept in (empty: the default, `~/.claude-config`);
- * the accounts kept before move there. `moving`: how many are due to move.
- */
+/** Changes the folder for added Claude account homes (empty: default `~/.claude-config`); existing ones move there. `moving`: how many are due. */
 export const setClaudeHomesDir = defineRpc({
   name: "zerosub.accounts.homes",
   input: z.object({ dir: z.string().trim().max(1024) }),
@@ -220,13 +213,10 @@ export const setClaudeHomesDir = defineRpc({
 export const importAccount = defineRpc({
   name: "zerosub.accounts.import",
   input: z.object({ path: z.string().trim().min(1).max(1024) }),
-  output: z.object({ accountId: z.string() }),
+  output: AccountIdSchema,
 });
 
-/**
- * Changes the folder added Pi accounts' homes are kept in (empty: the default, `~/.pi-config`); the
- * accounts kept before move there. `moving`: how many are due to move.
- */
+/** Changes the folder for added Pi account homes (empty: default `~/.pi-config`); existing ones move there. `moving`: how many are due. */
 export const setPiHomesDir = defineRpc({
   name: "zerosub.accounts.pi.homes",
   input: z.object({ dir: z.string().trim().max(1024) }),
@@ -237,15 +227,15 @@ export const setPiHomesDir = defineRpc({
 export const importPiAccount = defineRpc({
   name: "zerosub.accounts.pi.import",
   input: z.object({ path: z.string().trim().min(1).max(1024) }),
-  output: z.object({ accountId: z.string() }),
+  output: AccountIdSchema,
 });
 
-export const ReopenSummarySchema = z.object({
+const ReopenSummarySchema = z.object({
   reopened: z.array(z.string()),
-  /** Busy agents move when their current turn ends. */
+  /** Busy agents move after their current turn. */
   deferred: z.array(z.string()),
   failed: z.array(z.object({ agentId: z.string(), error: z.string() })),
-  /** Still being moved when the answer was sent; the move goes on, and each agent's timeline says how it went. */
+  /** Move continues after the response. Each agent's timeline records its outcome. */
   pending: z.array(z.string()).default([]),
   /** A conversation that could not move in place and continues in this account's agent instead. */
   continuedIn: z.object({ agentId: z.string(), title: z.string() }).nullable().default(null),
@@ -263,10 +253,10 @@ export const removeAccount = defineRpc({
 export const clearAccountLimit = defineRpc({
   name: "zerosub.accounts.available",
   input: z.object({ accountId: z.string() }),
-  output: z.object({ ok: z.literal(true) }),
+  output: OkSchema,
 });
 
-export const RedeemOutcomeSchema = z.enum([
+const RedeemOutcomeSchema = z.enum([
   /** Limits were refilled. */
   "reset",
   /** The provider kept the reset because the account isn't at a limit. */
@@ -285,7 +275,7 @@ export const RedeemOutcomeSchema = z.enum([
 ]);
 export type RedeemOutcome = z.infer<typeof RedeemOutcomeSchema>;
 
-export const RedeemResultSchema = z.object({
+const RedeemResultSchema = z.object({
   outcome: RedeemOutcomeSchema,
   message: z.string(),
   /** Resets left afterwards, when the provider says. */
@@ -335,16 +325,15 @@ export const forkAgent = defineRpc({
     agentId: z.string(),
     title: z.string(),
     /**
-     * Whether the conversation was delivered: `sent` and confirmed, `up-to-date` (nothing new to
-     * send), `found` (an existing continuation without a provable checkpoint; nothing was sent),
-     * or `uncertain` (a previous handoff has no trustworthy receipt; nothing more was sent).
+     * Delivery: `sent` (confirmed), `up-to-date` (nothing new), `found` (existing continuation without
+     * a provable checkpoint; nothing sent), or `uncertain` (prior handoff lacks a trustworthy receipt; nothing more sent).
      */
     delivery: z.enum(["sent", "up-to-date", "found", "uncertain"]).default("sent"),
   }),
 });
 
 /** One piece of background work an agent left running after its turn, as Paseo describes it. */
-export const BackgroundJobSchema = z.object({
+const BackgroundJobSchema = z.object({
   /** Paseo's kind: `shell`, `monitor` (a watcher), or `other`. */
   kind: z.string(),
   description: z.string().nullable(),
@@ -352,11 +341,8 @@ export const BackgroundJobSchema = z.object({
 });
 export type BackgroundJob = z.infer<typeof BackgroundJobSchema>;
 
-/**
- * Why `zerosub.agents.move_before_limit` didn't move the agent, for a caller to act on (`detail` is
- * display text). Callers treat an unknown value as `refused` with nothing to retry.
- */
-export const MoveBeforeLimitReasonSchema = z.enum([
+/** Why `zerosub.agents.move_before_limit` didn't move the agent (`detail` is display text). Callers treat unknown values as `refused`, not retryable. */
+const MoveBeforeLimitReasonSchema = z.enum([
   /** `waiting`: a turn is running. Ask again once it ends. */
   "busy_turn",
   /** `waiting`: background work is running (see `backgroundWork`). Ask again once it ends, or with `stopBackgroundWork`. */
@@ -382,13 +368,12 @@ export const MoveBeforeLimitReasonSchema = z.enum([
 ]);
 export type MoveBeforeLimitReason = z.infer<typeof MoveBeforeLimitReasonSchema>;
 
-export const MoveBeforeLimitResultSchema = z.object({
+const MoveBeforeLimitResultSchema = z.object({
   /**
-   * `moved`: it runs on the account now. `already`: it ran there already. `waiting`: nothing changed;
-   * a turn or background work is running (`waitingFor`), so ask again later. `pending`: the reload
-   * outlasted the answer and goes on; `zerosub.state` and the timeline say where it lands.
-   * `refused`: not moved (`reason`). Releases before `reason` was added answered `waiting` for a
-   * move they left queued instead.
+   * `moved`: now on the account. `already`: was there. `waiting`: unchanged, a turn or background work
+   * runs (`waitingFor`); ask again later. `pending`: reload outlasted the answer; `zerosub.state` and the
+   * timeline say where it lands. `refused`: not moved (`reason`). Releases before `reason` answered
+   * `waiting` for a move they queued instead.
    */
   outcome: z.enum(["moved", "waiting", "already", "refused", "pending"]),
   /** Machine-readable cause for `waiting` and `refused`; null otherwise. */
@@ -403,20 +388,16 @@ export const MoveBeforeLimitResultSchema = z.object({
   waitingFor: z.enum(["turn", "background"]).nullable().default(null),
   /** For `waiting` on background work: the jobs still running. */
   backgroundWork: z.array(BackgroundJobSchema).default([]),
-  /**
-   * Background work this call ended. On `moved` and `pending`: what it stopped, and what the reload
-   * ended. Otherwise only the stops Paseo confirmed, which stay stopped though the agent didn't move.
-   */
+  /** Background work ended: on `moved`/`pending`, stops plus what the reload ended; otherwise only Paseo-confirmed stops, which stay stopped. */
   stopped: z.array(BackgroundJobSchema).default([]),
 });
 export type MoveBeforeLimitResult = z.infer<typeof MoveBeforeLimitResultSchema>;
 
 /**
- * Moves one agent, between turns, to the named account before its own account is at its limit. For a
- * plugin that stops a session at its own threshold below 100% (where Paseo Subscriptions sees no limit yet), so
- * it can move the session to an account with room instead of holding it. The move is Paseo Subscriptions's own,
- * as after a limit: the agent isn't pinned to the account, and every guard of an automatic move
- * applies. See README, Plugin contracts.
+ * Moves one agent between turns to the named account before its own hits its limit. For plugins that
+ * stop a session at their own threshold below 100% (no limit yet for Paseo Subscriptions), to move it
+ * to an account with room instead of holding it. Handled as an automatic move: not pinned, every
+ * guard applies. See README, Plugin contracts.
  */
 export const moveBeforeLimit = defineRpc({
   name: "zerosub.agents.move_before_limit",
@@ -424,9 +405,8 @@ export const moveBeforeLimit = defineRpc({
     agentId: z.string(),
     accountId: z.string(),
     /**
-     * Move now even though the agent has background work: stop the work Paseo can stop, then reopen
-     * it (which ends the rest). Off by default: the answer is `waiting` while background work runs.
-     * Work the daemon owns (heartbeats, its own jobs) outlives a reopen and never holds one back.
+     * Move despite background work: stop what Paseo can, then reopen (ending the rest). Off by default
+     * (`waiting` while it runs). Daemon-owned work (heartbeats, its jobs) survives a reopen and never blocks one.
      */
     stopBackgroundWork: z.boolean().optional(),
   }),
@@ -439,10 +419,7 @@ export const setAgentAccount = defineRpc({
     agentId: z.string(),
     /** `null` makes the agent follow the default account again. */
     accountId: z.string().nullable(),
-    /**
-     * Keep the agent on `accountId` even while that account is at its limit, for an account that
-     * keeps working past it (extra usage). Needs an account; signed-out and disabled ones still swap.
-     */
+    /** Keep the agent on `accountId` past its limit (extra usage). Needs an account; signed-out and disabled ones still swap. */
     allowLimited: z.boolean().optional(),
   }),
   output: ReopenSummarySchema,

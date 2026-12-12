@@ -1,7 +1,8 @@
 import type { PluginClientContext } from "@getpaseo/plugin/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { LoginView, StateView } from "../shared/model";
-import { getState, setAgentAccount } from "../shared/rpc";
+import { discoverVertex } from "../shared/planning";
+import { detectBedrockRegion, getState, setAgentAccount } from "../shared/rpc";
 import { VISIBLE_POLL_MS, createZeroSubStore, describe as describeError, type StoreSnapshot } from "./store";
 
 function view(overrides: Partial<StateView> = {}): StateView {
@@ -33,12 +34,8 @@ function fakeClient() {
 
 function deferred<T>() {
   let resolve!: (value: T) => void;
-  let reject!: (reason?: unknown) => void;
-  const promise = new Promise<T>((res, rej) => {
-    resolve = res;
-    reject = rej;
-  });
-  return { promise, resolve, reject };
+  const promise = new Promise<T>((done) => { resolve = done; });
+  return { promise, resolve };
 }
 
 function createStore() {
@@ -82,21 +79,23 @@ describe("createZeroSubStore", () => {
     await second;
   });
 
-  it("runs a fresh refresh after the in-flight query lands", async () => {
+  it("shares a queued fresh query with callers waiting for the result of an action", async () => {
     const { client, store } = createStore();
-    const stale = deferred<StateView>();
-    const latest = deferred<StateView>();
-    client.rpc.mockReturnValueOnce(stale.promise).mockReturnValueOnce(latest.promise);
-    const first = store.refresh();
+    const first = deferred<StateView>();
+    const second = deferred<StateView>();
+    client.rpc.mockReturnValueOnce(first.promise).mockReturnValueOnce(second.promise);
+    const pending = store.refresh();
     const fresh = store.refresh({ fresh: true });
+    expect(store.refresh()).toBe(fresh);
+    expect(store.refresh({ fresh: true })).toBe(fresh);
     expect(client.rpc).toHaveBeenCalledTimes(1);
-    stale.resolve(view());
-    await first;
+    first.resolve(view());
+    await pending;
     expect(client.rpc).toHaveBeenCalledTimes(2);
-    const state = view({ warnings: ["new"] });
-    latest.resolve(state);
+    const changed = view({ warnings: ["new"] });
+    second.resolve(changed);
     await fresh;
-    expect(store.current.state).toBe(state);
+    expect(store.current.state).toBe(changed);
   });
 
   it("never lets a stale answer overwrite a newer one", async () => {
@@ -112,9 +111,24 @@ describe("createZeroSubStore", () => {
     fast.resolve(newer);
     await fastCall;
     expect(store.current.state).toBe(newer);
+    await vi.advanceTimersByTimeAsync(19_999);
     slow.resolve(view({ warnings: ["old"] }));
     await slowCall;
     expect(store.current.state).toBe(newer);
+    client.rpc.mockResolvedValueOnce(newer);
+    await vi.advanceTimersByTimeAsync(1);
+    expect(client.rpc).toHaveBeenCalledTimes(3);
+  });
+
+  it("keeps a newer error when an older poll succeeds late", async () => {
+    const { client, store } = createStore();
+    const slow = deferred<StateView>();
+    client.rpc.mockReturnValueOnce(slow.promise).mockRejectedValueOnce(new Error("offline"));
+    const pending = store.refresh();
+    await store.refresh({ refreshUsage: true });
+    slow.resolve(view());
+    await pending;
+    expect(store.current).toEqual({ state: null, error: "offline", updatedAt: null });
   });
 
   it("stop prevents further polls and notifications", async () => {
@@ -138,6 +152,18 @@ describe("createZeroSubStore", () => {
     expect(client.rpc).toHaveBeenCalledTimes(2);
   });
 
+  it("does not restart a queued fresh query after stopping", async () => {
+    const { client, store } = createStore();
+    const query = deferred<StateView>();
+    client.rpc.mockReturnValueOnce(query.promise);
+    const pending = store.refresh();
+    const queued = store.refresh({ fresh: true });
+    store.stop();
+    query.resolve(view());
+    await Promise.all([pending, queued, store.refresh({ refreshUsage: true })]);
+    expect(client.rpc).toHaveBeenCalledOnce();
+  });
+
   it("polls watched views faster until unwatch", async () => {
     const { client, store } = createStore();
     client.rpc.mockResolvedValue(view());
@@ -145,7 +171,9 @@ describe("createZeroSubStore", () => {
     await vi.advanceTimersByTimeAsync(0);
     expect(client.rpc).toHaveBeenCalledTimes(1);
     const unwatch = store.watch(VISIBLE_POLL_MS);
-    await vi.advanceTimersByTimeAsync(VISIBLE_POLL_MS);
+    await vi.advanceTimersByTimeAsync(VISIBLE_POLL_MS - 1);
+    store.watch(VISIBLE_POLL_MS)();
+    await vi.advanceTimersByTimeAsync(1);
     expect(client.rpc).toHaveBeenCalledTimes(2);
     await vi.advanceTimersByTimeAsync(VISIBLE_POLL_MS);
     expect(client.rpc).toHaveBeenCalledTimes(3);
@@ -178,6 +206,14 @@ describe("createZeroSubStore", () => {
     stop();
     await vi.advanceTimersByTimeAsync(120_000);
     expect(client.rpc).toHaveBeenCalledTimes(5);
+  });
+
+  it("leaves the state poll alone during provider discovery", async () => {
+    const { client, store } = createStore();
+    client.rpc.mockResolvedValueOnce([]).mockRejectedValueOnce(new Error("offline"));
+    await store.rpc(discoverVertex, { project: "sample-project", region: "us-east1" });
+    await expect(store.rpc(detectBedrockRegion, {})).rejects.toThrow("offline");
+    expect(client.rpc).toHaveBeenCalledTimes(2);
   });
 
   it("asks for fresh state after an action, even while a poll is in flight", async () => {
@@ -216,19 +252,6 @@ describe("createZeroSubStore", () => {
     await vi.advanceTimersByTimeAsync(1_500);
     expect(client.rpc).toHaveBeenCalledTimes(2);
   });
-
-  it("keeps the last state and reports the error when a refresh fails", async () => {
-    const { client, store } = createStore();
-    const state = view();
-    client.rpc.mockResolvedValueOnce(state).mockRejectedValueOnce(new Error("daemon unreachable")).mockResolvedValue(view());
-    await store.refresh();
-    await store.refresh();
-    expect(store.current.state).toBe(state);
-    expect(store.current.error).toBe("daemon unreachable");
-    await vi.advanceTimersByTimeAsync(20_000);
-    expect(client.rpc).toHaveBeenCalledTimes(3);
-    expect(store.current.error).toBeNull();
-  });
 });
 
 describe("createZeroSubStore with a usage refresh under way", () => {
@@ -256,16 +279,7 @@ describe("createZeroSubStore with a usage refresh under way", () => {
     expect(store.current.state).toBe(latest);
   });
 
-  it("shows the usage answer when nothing newer came in meanwhile", async () => {
-    const { client, store } = createStore();
-    const fresh = view({ warnings: ["fresh usage"] });
-    client.rpc.mockResolvedValueOnce(fresh);
-    await store.refresh({ refreshUsage: true });
-    expect(client.rpc).toHaveBeenCalledTimes(1);
-    expect(store.current.state).toBe(fresh);
-  });
-
-  it("shares a second usage refresh with the one under way", async () => {
+  it("shares a pending usage refresh and shows its result", async () => {
     const { client, store } = createStore();
     const usage = deferred<StateView>();
     client.rpc.mockReturnValueOnce(usage.promise);
@@ -273,14 +287,17 @@ describe("createZeroSubStore with a usage refresh under way", () => {
     const second = store.refresh({ refreshUsage: true });
     expect(second).toBe(first);
     expect(client.rpc).toHaveBeenCalledTimes(1);
-    usage.resolve(view());
+    const fresh = view({ warnings: ["fresh usage"] });
+    usage.resolve(fresh);
     await first;
+    expect(store.current.state).toBe(fresh);
   });
 
-  it("remembers when the state shown arrived, and keeps that time while refreshes fail", async () => {
+  it("keeps the last result and its timestamp through a failed poll, then recovers", async () => {
     const { client, store } = createStore();
     vi.setSystemTime(new Date("2026-10-28T10:00:00Z"));
-    client.rpc.mockResolvedValueOnce(view()).mockRejectedValueOnce(new Error("Plugin is not available"));
+    const state = view();
+    client.rpc.mockResolvedValueOnce(state).mockRejectedValue(new Error("Plugin is not available"));
     expect(store.current.updatedAt).toBeNull();
     await store.refresh();
     const arrived = Date.parse("2026-10-28T10:00:00Z");
@@ -289,6 +306,17 @@ describe("createZeroSubStore with a usage refresh under way", () => {
     await store.refresh();
     expect(store.current.error).toBe("Plugin is not available");
     expect(store.current.updatedAt).toBe(arrived);
+    expect(store.current.state).toBe(state);
+    const listener = vi.fn();
+    store.subscribe(listener);
+    await vi.advanceTimersByTimeAsync(20_000);
+    expect(listener).toHaveBeenCalledOnce();
+    expect(store.current.updatedAt).toBe(arrived);
+    expect(store.current.error).toBe("Plugin is not available");
+    client.rpc.mockResolvedValue(view());
+    await vi.advanceTimersByTimeAsync(20_000);
+    expect(client.rpc).toHaveBeenCalledTimes(4);
+    expect(store.current.error).toBeNull();
   });
 });
 

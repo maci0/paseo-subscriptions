@@ -1,5 +1,6 @@
 import { createHash, randomBytes, randomUUID } from "node:crypto";
-import { lstat, readdir, readFile } from "node:fs/promises";
+import { isDeepStrictEqual } from "node:util";
+import { lstat, readdir } from "node:fs/promises";
 import { basename, dirname, isAbsolute, join, resolve } from "node:path";
 import type {
   PluginBeforeRequests,
@@ -57,11 +58,11 @@ import {
   type ProxyState,
   type RedeemReply,
   type UsageRead,
-} from "./adapter";
-import { FamilyResolver } from "./families";
-import { sameAccountIdentity, withoutWorkspace } from "./account-identity";
+} from "./providers/adapter";
+import { FamilyResolver } from "./providers/families";
+import { sameAccountIdentity, withoutWorkspace } from "./routing/account-identity";
 import type { Plan } from "../shared/planning";
-import { ApiUsageStore, planView, currentMonth, type ApiUsageFile } from "./api-usage";
+import { ApiUsageStore, planView, currentMonth, type ApiUsageFile } from "./usage/api-usage";
 import {
   azureIdentity,
   azureSummary,
@@ -69,10 +70,10 @@ import {
   findRollout,
   isAzureHome,
   normalizeAzureEndpoint,
-  parseRollout,
+  readRollout,
   readAzureAccount,
   writeAzureAccount,
-} from "./azure";
+} from "./providers/azure";
 import {
   HOST_AWS,
   bedrockIdentity,
@@ -80,33 +81,33 @@ import {
   findClaudeSession,
   isBedrockHome,
   normalizeRegion,
-  parseClaudeSession,
+  readClaudeSession,
   readBedrockAccount,
   writeBedrockAccount,
   type BedrockAccount,
   type BedrockCheck,
   type BedrockHost,
   type RegionSource,
-} from "./bedrock";
-import { claudeCliCredentialConflict } from "./claude";
-import { codexHandoffMode, encryptedResumeFailure, sameWorkspace, turnFailedText } from "./codex-same-conversation";
-import { CodexContinuations, MESSAGE_PREFIX, UnresolvableEpochError, fitInstructions, matchesTransfer, readUpdates, ready, sentDigestOf, snapshot, transferMarker, waitForCreated, waitForSource, type Agent } from "./continuations";
-import { CODEX_FAST_METADATA_KEY, HANDOFF_ACCOUNT_METADATA_KEY, canUseCodexFast, codexFastChoice, standardSpeed, syncCodexSpeed, type CodexSpeedCatalog, type CodexSpeedHandle, type CodexSpeedState } from "./codex-fast";
-import { CONTINUED_FROM_LABEL, PARENT_LABEL, buildTranscript, continueInNewAgent, continuationPrompt, promptInstruction, updatePrompt, type Continuation } from "./handoff";
-import { launcherDir, launcherNames, piLauncherDir, writeLaunchers, type LauncherAccount, type LauncherKind } from "./launchers";
-import { PI_ACCOUNT_FILE, codexSessionsShared, prepareClaudeHome, crossesInheritedProxy, isAccountHome, moveHome, normalizeBaseUrl, plainHttp, readPiAccount, readPiAccountForAgents, removeHome, sentInTheClear, setShareMcpSignIns } from "./homes";
-import { Mutex } from "./json-file";
-import { detectAzureLimit, detectAzureSignOut, detectBedrockAutoModeRefusal, detectBedrockLimit, detectBedrockModelUnavailable, detectBedrockRefusal, turnRows } from "./limits";
-import { canSignInWithBrowser } from "./machine";
-import { equivalentMode, withinMode } from "./modes";
-import { antigravityConversationId, copyAntigravityConversation } from "./antigravity";
-import { homesDir, inHomesDir, isOwnHome, paseoBin, reachesCliHome, shownPath } from "./paths";
-import { chooseHomesDir, chooseImportedHome, chooseImportedPiHome, homesDirFor, PLACED, placeFor, type PlacedFamily } from "./placement";
-import { maskProxy, normalizeProxy } from "./proxy";
-import { Reopener, hostCanReload } from "./reopen";
-import { SwitchGuard } from "./switch-guard";
-import { loadReadings, mergeUsage, pastReset, saveReadings, showLimit } from "./usage";
-import { canStandIn, chooseAccount, fiveHourWindow, headroomScore, isLastResort, isLimited, isPaidStandIn, isLimitedFor, isUsable, keepsPastLimit, mostAvailable, paceScore, paceView, PENDING_MS, quotaCeilingHit, scopeCoversModel, weeklyRoomScore, weeklyWindow, withBankedReset, type Pacing, type RouteDecision, type RouteInput } from "./routing";
+} from "./providers/bedrock";
+import { claudeCliCredentialConflict } from "./providers/claude";
+import { codexHandoffMode, encryptedResumeFailure, sameWorkspace, turnFailedText } from "./routing/codex-same-conversation";
+import { CodexContinuations, MESSAGE_PREFIX, UnresolvableEpochError, fitInstructions, matchesTransfer, readUpdates, ready, sentDigestOf, snapshot, transferMarker, waitForCreated, waitForSource, type Agent } from "./routing/continuations";
+import { CODEX_FAST_METADATA_KEY, HANDOFF_ACCOUNT_METADATA_KEY, canUseCodexFast, codexFastChoice, standardSpeed, syncCodexSpeed, type CodexSpeedCatalog, type CodexSpeedHandle, type CodexSpeedState } from "./providers/codex-fast";
+import { CONTINUED_FROM_LABEL, PARENT_LABEL, buildTranscript, continueInNewAgent, continuationPrompt, promptInstruction, updatePrompt, type Continuation } from "./routing/handoff";
+import { launcherDir, launcherNames, piLauncherDir, writeLaunchers, type LauncherAccount, type LauncherKind } from "./storage/launchers";
+import { codexSessionsShared, prepareClaudeHome, crossesInheritedProxy, isAccountHome, moveHome, normalizeBaseUrl, plainHttp, readPiAccount, readPiAccountForAgents, removeHome, sentInTheClear, setShareMcpSignIns } from "./storage/homes";
+import { KeyedMutex, Mutex } from "./storage/json-file";
+import { detectAzureLimit, detectAzureSignOut, detectBedrockAutoModeRefusal, detectBedrockLimit, detectBedrockModelUnavailable, detectBedrockRefusal, turnRows } from "./usage/limits";
+import { canSignInWithBrowser } from "./runtime/machine";
+import { equivalentMode, withinMode } from "./routing/modes";
+import { antigravityConversationId, copyAntigravityConversation } from "./providers/antigravity";
+import { homesDir, inHomesDir, isOwnHome, paseoBin, reachesCliHome, shownPath } from "./storage/paths";
+import { chooseHomesDir, chooseImportedHome, chooseImportedPiHome, homesDirFor, PLACED, placeFor, type PlacedFamily } from "./storage/placement";
+import { maskProxy, normalizeProxy } from "./runtime/proxy";
+import { Reopener, hostCanReload } from "./routing/reopen";
+import { SwitchGuard } from "./routing/switch-guard";
+import { loadReadings, mergeUsage, pastReset, saveReadings, showLimit } from "./usage/readings";
+import { canStandIn, chooseAccount, fiveHourWindow, headroomScore, isLastResort, isLimited, isPaidStandIn, isLimitedFor, isUsable, keepsPastLimit, mostAvailable, paceScore, paceView, PENDING_MS, quotaCeilingHit, scopeCoversModel, weeklyRoomScore, withBankedReset, type Pacing, type RouteDecision, type RouteInput } from "./routing/selection";
 import {
   ALL_SOURCES,
   MAIN_ACCOUNT_ID,
@@ -125,7 +126,7 @@ import {
   type StoredAccount,
   type StoredState,
   type TimelineMark,
-} from "./state";
+} from "./storage/state";
 
 type PaseoApi = PluginHookContext["paseo"];
 type TurnEnded = PluginHookEvents["agent.turn.after"] & { timeline?: readonly AgentTimelineItem[] };
@@ -142,9 +143,9 @@ const ACTIVE_WINDOW_MS = 15 * 60_000;
 const UPKEEP_MS = 30_000;
 const IDENTITY_MS = 30 * 60_000;
 /**
- * How long to wait before reading a sign-in again when a signed-in account reads as signed out. Every
- * process on the account's home shares its token, and one reading taken while another process renews
- * it can say signed out for a moment; a sign-out stands only when a second reading says so too.
+ * Delay before re-reading a signed-in account that reads as signed out. Processes on a home share
+ * its token, so a reading taken while another renews it can briefly say signed out; a sign-out
+ * stands only when a second reading agrees.
  */
 const SIGN_OUT_RECHECK_MS = 10_000;
 const AVAILABILITY_MS = 10 * 60_000;
@@ -169,19 +170,19 @@ const OPENCODE_AVAILABLE_MS = 60_000;
 const ROUTING_WAIT_MS = 5_000;
 /** How long the end of a turn waits for Paseo to page the agent's timeline. The SDK itself waits 60 s. */
 const TURN_READ_MS = 10_000;
-/** How long routing waits for Paseo to say an agent's mode before taking it for Auto (see `paidFor`). */
+/** How long routing waits for an agent's mode before assuming Auto (see `excludesBedrock`). */
 const MODE_READ_MS = 3_000;
 /** An agent whose move to an account didn't land isn't moved there again for this long. */
 const ALIGN_RETRY_MS = 30 * 60_000;
 /**
- * How many reloads failover tries to move an agent off an account at its limit, and how long it waits
- * before the second one, doubling before each one after that (see `retryFailover`).
+ * Reloads failover tries to move an agent off an account at its limit, and the wait before the
+ * second, doubling before each later one (see `retryFailover`).
  */
 const FAILOVER_RELOADS = 4;
 const FAILOVER_RELOAD_WAIT_MS = 15_000;
 /**
  * Just after a turn starts or ends, or the user sends a message, alignment leaves the agent alone:
- * failover and waiting switches own it, and a reload would cancel a turn that is about to start.
+ * failover and waiting switches own it, and a reload would cancel a turn about to start.
  */
 const TURN_SETTLE_MS = 60_000;
 /**
@@ -209,7 +210,6 @@ const EGRESS_MS = 30 * 60_000;
 const ROUTED_SETTLE_MS = 30_000;
 /** A home that has to stay where it is (see `FamilyAdapter.homeStays`) is asked about again after this long. */
 const HOME_STAYS_MS = 30 * 60_000;
-const USAGE_HISTORY_SIZE = 12;
 
 const DEFAULT_PREFERENCES: Preferences = {
   autoSwitch: true,
@@ -235,12 +235,12 @@ interface LoginSession {
   family: Family;
   /** Existing account being signed back in. */
   accountId: string | null;
-  /** Where the CLI writes credentials; null for the CLI's own login. */
+  /** CLI credential home. Null for the CLI login. */
   home: string | null;
   handle: LoginHandle | null;
   view: LoginView;
   finishedAt: number | null;
-  /** The account is being written to the registry: its home is in use for as long as that takes. */
+  /** The account is being written to the registry: its home is in use until that finishes. */
   saving: boolean;
 }
 
@@ -265,8 +265,6 @@ interface AgentInfo {
   /** The conversation has started (so a Codex thread already holds account-bound reasoning). */
   hasHistory: boolean;
   title: string | null;
-  /** The agent this one carries on from, when Paseo Subscriptions started it as a continuation. */
-  continuedFrom: string | null;
   /** When the user last sent it a message (ms), or 0. */
   lastMessageAt: number;
   /** When Paseo last changed the agent (ms), or 0. */
@@ -279,7 +277,7 @@ interface AgentInfo {
   named: boolean | null;
   /** The model the agent runs, when Paseo says (a limit of one model's own window depends on it). */
   model: string | null;
-  codexSpeed: CodexSpeedState;
+  managedFast: boolean;
 }
 
 /**
@@ -322,7 +320,7 @@ const OPENCODE_IN_FLIGHT = "A continuation of this agent on OpenCode is being se
 const SOURCE_BUSY_REFUSAL = "This agent is working or waiting for permission. Wait for it to stop, then continue it on OpenCode.";
 const NEWER_REFUSAL = "This agent received a newer message while Paseo Subscriptions prepared the handoff. Nothing was sent; try again.";
 
-/** The conversation a handoff carries: no plugin rows, and none of our own handoff prompts. */
+/** The conversation a handoff carries: no plugin rows, and none of Paseo Subscriptions' handoff prompts. */
 function meaningful<T extends { item: AgentTimelineItem }>(entries: readonly T[]): T[] {
   return entries
     .filter((entry) => ["user_message", "assistant_message", "tool_call", "todo"].includes(entry.item.type))
@@ -366,12 +364,18 @@ interface Reload {
   opens: number;
   opened?: { replaced: LiveSession | undefined; wrote: LiveSession };
 }
+interface Placement {
+  accountId: string;
+  at: number;
+}
 /** What routing an interactive session recorded, taken back if the session opens without it (see `onSessionOpen`). */
 interface Opening {
   startedAt: number;
   session?: LiveSession;
-  /** A Codex thread's pin it wrote, and the one that pin replaced. */
+  /** A thread pin or one-time binding it wrote, and the binding it replaced. */
   pin?: { wrote: Binding; replaced: Binding | undefined };
+  nextPick?: { family: Family; value: NextAgentPick };
+  placement?: Placement;
   /** Routing left the session alone: its family isn't available here (see `route`). */
   unavailable?: boolean;
 }
@@ -538,7 +542,7 @@ function takesAgentMetadata(paseo: PaseoApi): boolean {
 /**
  * Agent metadata (Paseo 0.16 and later) carrying the permission mode a new Claude agent was created
  * in, from `agent.create` to its first session: Paseo can't say the mode of an agent it hasn't made
- * yet, and Bedrock can't run Claude's Auto mode (see `paidFor`). Only read when that session opens.
+ * yet, and Bedrock can't run Claude's Auto mode (see `excludesBedrock`). Read at session open.
  */
 const CREATED_MODE_METADATA_KEY = "zerosub.created-mode";
 
@@ -568,7 +572,7 @@ export class Service {
   private syncingCodexSpeed = false;
   private codexSpeedRescan = false;
   private codexSpeedExpiry: ReturnType<typeof setTimeout> | undefined;
-  private readonly codexSpeedLocks = new Map<string, { mutex: Mutex; users: number }>();
+  private readonly codexSpeedLocks = new KeyedMutex();
   private readonly codexReloads = new Set<string>();
   private readonly codexReloadRescans = new Set<string>();
   private readonly usage = new Map<string, Usage>();
@@ -581,7 +585,7 @@ export class Service {
   private readonly identityCheckedAt = new Map<string, number>();
   private readonly availability = new Map<Family, { ok: boolean; detail: string | null; at: number }>();
   private readonly logins = new Map<string, LoginSession>();
-  private readonly loginLocks: Record<Family, Mutex> = { claude: new Mutex(), codex: new Mutex(), pi: new Mutex(), grok: new Mutex(), cursor: new Mutex(), antigravity: new Mutex() };
+  private readonly loginLocks = new KeyedMutex();
   /** Homes of API accounts being set up, which cleanup must leave alone. */
   private readonly creatingHomes = new Set<string>();
   /**
@@ -625,6 +629,9 @@ export class Service {
   /** Where each added Pi account's requests were last seen coming from (see `checkEgress`). */
   private readonly egress = new Map<string, Egress>();
   private readonly egressCheckedAt = new Map<string, number>();
+  private readonly egressProbes = new Map<string, symbol>();
+  /** Proxy checks depend on other accounts' settings, so serialize checks with their writes. */
+  private readonly accountSettings = new Mutex();
   /** A pass moving homes to where they're kept (see `placeHomes`); a call during one gets that one. */
   private placing: Promise<void> | null = null;
   /** The move of each account's home under way now (see `moveAccountHome`). */
@@ -643,18 +650,20 @@ export class Service {
   private readonly staying = new Map<string, { home: string; why: string; at: number }>();
   /** Each account's script, as the launchers were last written. */
   private launcherFiles: Map<string, string> | null = null;
+  private readonly launcherLock = new Mutex();
   /** OpenCode fork handoffs in flight, by source agent; duplicate requests join the first call. */
   private readonly openCodeForkInFlight = new Map<string, Promise<ForkOutcome>>();
   /** Interactive sessions being routed right now, and their agents. Where each opens isn't recorded yet. */
   private readonly routing = new Map<Promise<unknown>, string>();
+  private readonly claimedNextPicks = new Map<Family, Opening>();
   /** One failover at a time per exhausted account. */
-  private readonly failoverLocks = new Map<string, Mutex>();
+  private readonly failoverLocks = new KeyedMutex();
   private readonly switchGuard = new SwitchGuard();
   /** When Paseo Subscriptions last told an agent's timeline why it didn't switch, by agent and notice, so it says so once. */
   private readonly guardNoticeAt = new Map<string, number>();
   /** When each account's agents last started or ended a turn, to read busy accounts often. */
   private readonly activeAt = new Map<string, number>();
-  /** The provider asked us not to read this account's usage again before then. */
+  /** The provider asked that this account's usage not be read again before then. */
   private readonly usageRetryAt = new Map<string, number>();
   /** When a usage read last asked each account's CLI to renew its sign-in. */
   private readonly renewAttemptAt = new Map<string, number>();
@@ -662,24 +671,25 @@ export class Service {
   private readonly usageLive = new Set<string>();
   private usageSave: ReturnType<typeof setTimeout> | null = null;
   private readonly lastRedeemAt = new Map<string, number>();
-  private readonly redeemLocks = new Map<string, Mutex>();
   /** Accounts a banked reset is being spent on right now. */
-  private readonly redeeming = new Set<string>();
+  private readonly redeeming = new Map<string, { account: StoredAccount; task: Promise<RedeemReply> }>();
   private readonly browserSignIn = canSignInWithBrowser();
   private agentCache: { at: number; agents: Promise<AgentInfo[]> } | null = null;
-  /** Each agent's permission mode as last seen, for routing that can't take some modes (Bedrock and Claude's Auto mode). */
-  private readonly agentModes = new Map<string, string | null>();
+  /** Bedrock fallback requires a known non-Auto Claude mode. */
+  private readonly nonAutoAgents = new Set<string>();
   /**
    * The model each agent runs, as last seen. Routing, alignment and the account button all decide
    * with this one value, so a session that opens somewhere is never moved again by another reading.
    */
   private readonly agentModels = new Map<string, string | null>();
   private openCodeCache: { at: number; available: boolean } | null = null;
+  private checkingOpenCode: Promise<boolean> | null = null;
   private lastPrune = 0;
   private cleaning: Promise<void> | null = null;
   /** Failed cleanup attempts this run, by home. */
   private readonly cleanupFailures = new Map<string, number>();
   private timer: ReturnType<typeof setInterval> | null = null;
+  private upkeep: Promise<void> | null = null;
   private stopped = false;
   /** Startup's steps have all worked; until they have, each upkeep tries them again. See `startUp`. */
   private started = false;
@@ -720,7 +730,7 @@ export class Service {
     if (routingChanged && this.paseo) void this.alignSessions(this.paseo).catch((error: unknown) => log("aligning agents failed", error));
   }
 
-  /** Remember the plugin's SDK connection for background work (cleanup, failover). */
+  /** Keeps the plugin's SDK connection for background work (cleanup, failover). */
   attach(paseo: PaseoApi): void {
     if (this.paseo) return;
     this.paseo = paseo;
@@ -760,6 +770,7 @@ export class Service {
       await saveReadings(this.usage).catch(() => undefined);
     }
     for (const login of this.logins.values()) login.handle?.cancel();
+    await Promise.allSettled([this.starting, this.upkeep]);
   }
 
   // ------------------------------------------------------------------ upkeep
@@ -791,10 +802,24 @@ export class Service {
     if (handedOver) this.forgetReading(MAIN_ACCOUNT_ID[family]);
   }
 
-  private async tick(): Promise<void> {
+  private tick(): Promise<void> {
+    this.upkeep ??= this.runUpkeep().finally(() => {
+      this.upkeep = null;
+    });
+    return this.upkeep;
+  }
+
+  private async runUpkeep(): Promise<void> {
     if (this.stopped) return;
     if (!this.started) await this.startUp().catch((error: unknown) => log("startup still didn't finish; trying again in 30 s", error));
+    if (this.stopped) return;
     const now = Date.now();
+    for (const [id, times] of this.placements) {
+      let kept = 0;
+      for (const at of times) if (at > now - PENDING_MS) times[kept++] = at;
+      if (kept) times.length = kept;
+      else this.placements.delete(id);
+    }
     for (const family of FAMILIES) {
       const availability = this.availability.get(family);
       if (availability && !availability.ok && now - availability.at > AVAILABILITY_MS) {
@@ -803,19 +828,21 @@ export class Service {
     }
     // Moves a stop cut short are finished first: the checks below read an account's folder, and the
     // sync further down would make the old one again.
-    if (this.hasRecordedMoves(await this.store.read())) await this.finishRecordedMoves();
+    await this.finishRecordedMoves();
+    if (this.stopped) return;
     const state = await this.store.read();
     for (const account of state.accounts) {
       // One still on record (both folders there, say) waits: its folder isn't settled.
       if (state.moves[account.id]) continue;
-      const attempted = this.usageAttemptAt.get(account.id) ?? 0;
-      const busy = now - (this.activeAt.get(account.id) ?? 0) < ACTIVE_WINDOW_MS;
-      const isDefault = defaultAccount(state, account.family)?.id === account.id;
-      const every = account.disabled ? USAGE_IDLE_MS : busy ? (account.family === "claude" ? 180_000 : USAGE_BUSY_MS) : isDefault ? USAGE_DEFAULT_MS : USAGE_IDLE_MS;
-      if (account.signedIn && now - attempted > every) {
-        void this.refreshUsage(account.id).catch((error: unknown) => log(`usage refresh for ${account.label} failed`, error));
+      const elapsed = now - (this.usageAttemptAt.get(account.id) ?? 0);
+      if (account.signedIn && account.auth !== "api" && elapsed >= this.adapters[account.family].usageSpacingMs) {
+        const busy = now - (this.activeAt.get(account.id) ?? 0) < ACTIVE_WINDOW_MS;
+        const due = elapsed > USAGE_IDLE_MS || (!account.disabled && (busy
+          ? elapsed > (account.family === "claude" ? 180_000 : USAGE_BUSY_MS)
+          : elapsed > USAGE_DEFAULT_MS && defaultAccount(state, account.family)?.id === account.id));
+        if (due) void this.refreshUsage(account.id).catch((error: unknown) => log(`usage refresh for ${account.label} failed`, error));
       }
-      if (now - (this.identityCheckedAt.get(account.id) ?? 0) > IDENTITY_MS) {
+      if (account.auth !== "api" && now - (this.identityCheckedAt.get(account.id) ?? 0) > IDENTITY_MS) {
         void this.refreshIdentity(account.id, true).catch(() => undefined);
       }
       if (account.signedIn && now - (this.egressCheckedAt.get(account.id) ?? 0) >= EGRESS_MS) void this.checkEgress(account);
@@ -827,12 +854,14 @@ export class Service {
     // Keep added Claude and Pi homes in step with main (shared entries, generated settings; a Pi home's
     // sign-ins too) even when they're only used from a terminal, which Paseo Subscriptions never sees start.
     for (const account of (await this.store.read()).accounts) {
+      if (this.stopped) return;
       if ((account.family === "claude" || account.family === "pi") && account.kind === "managed" && account.home && !this.moving.has(account.id)) {
         await this.adapters[account.family]
           .prepareHome(account.home, this.stillHas(account))
           .catch((error: unknown) => log(`could not refresh the home of ${account.label}`, error));
       }
     }
+    if (this.stopped) return;
     await this.placeHomes().catch((error: unknown) => log("moving accounts' homes failed", error));
     await this.refreshLaunchers().catch((error: unknown) => log("could not write the shell launchers", error));
     if (this.paseo) {
@@ -860,7 +889,7 @@ export class Service {
       await delay(this.signOutRecheckMs);
       identity = await read();
     }
-    if (!identity) return;
+    if (!identity || this.stopped) return;
     let handedOver = false;
     await this.store.update((draft) => {
       const target = findAccount(draft, accountId);
@@ -875,12 +904,19 @@ export class Service {
   /** The CLI login now belongs to someone else, so the last reading, its refresh timing and a reset just spent were the previous person's. */
   private forgetReading(accountId: string): void {
     console.log(`[Paseo Subscriptions] the CLI login for ${accountId} changed hands; dropping its old usage and limit`);
+    this.clearReadings(accountId);
+    void this.refreshUsage(accountId, true).catch(() => undefined);
+  }
+
+  private clearReadings(accountId: string): void {
     this.setUsage(accountId, null);
+    this.usageInFlight.delete(accountId);
+    this.usageHistory.delete(accountId);
     this.usageLive.delete(accountId);
     this.usageRetryAt.delete(accountId);
     this.usageAttemptAt.delete(accountId);
     this.lastRedeemAt.delete(accountId);
-    void this.refreshUsage(accountId, true).catch(() => undefined);
+    this.renewAttemptAt.delete(accountId);
   }
 
   /**
@@ -891,15 +927,17 @@ export class Service {
    */
   private async forgetEndedSessions(paseo: PaseoApi): Promise<void> {
     if (this.endedForgotten || Date.now() < this.retryEndedAt) return;
-    // A large archive can exceed the paging cap. Never restart that scan on each upkeep tick.
+    // A large archive can exceed the paging cap; never restart that scan each upkeep tick.
     this.retryEndedAt = Date.now() + PRUNE_MS;
     if (!Object.values((await this.store.read()).sessions).some((session) => Date.parse(session.openedAt) < this.startedAt)) {
       this.endedForgotten = true;
       return;
     }
-    const { agents, complete } = await listAgents(paseo, true);
+    const ended = new Set<string>();
+    const complete = await scanAgents(paseo, { includeArchived: true, includeBackground: true }, (agent) => {
+      if (agent.archivedAt || agent.status === "closed") ended.add(agent.id);
+    });
     if (!complete) return;
-    const ended = new Set(agents.filter((agent) => agent.archived || agent.status === "closed").map((agent) => agent.id));
     // Every session routing opens this run is recorded afresh, so only older records can be stale.
     const stale = ([agentId, session]: [string, LiveSession]) => ended.has(agentId) && Date.parse(session.openedAt) < this.startedAt;
     if (Object.entries((await this.store.read()).sessions).some(stale)) {
@@ -915,22 +953,22 @@ export class Service {
     const now = Date.now();
     if (now - this.lastPrune < 6 * 60 * 60_000) return;
     this.lastPrune = now;
-    const { agents, complete } = await listAgents(paseo, true);
-    if (!complete) return; // Can't tell "gone" from "not listed".
-    const known = new Set(agents.map((agent) => agent.id));
     const state = await this.store.read();
+    const unlisted = new Set<string>();
     const old = (at: string) => now - (Date.parse(at) || 0) > PRUNE_MS;
     // Paseo's list leaves out agents in background workspaces, which still run and open sessions, so
     // one missing from it is looked up: only one Paseo doesn't know, or one of its hidden helpers, is
     // gone. One it can't say about now stays for a later pass.
-    const unlisted = new Set(
-      [
-        ...Object.entries(state.sessions).map(([id, session]) => [id, session.openedAt] as const),
-        ...Object.entries(state.bindings).map(([id, binding]) => [id, binding.at] as const),
-      ]
-        .filter(([id, at]) => !known.has(id) && old(at))
-        .map(([id]) => id),
-    );
+    for (const id in state.sessions) if (old(state.sessions[id]!.openedAt)) unlisted.add(id);
+    for (const id in state.bindings) if (old(state.bindings[id]!.at)) unlisted.add(id);
+    const chainIds = Object.keys(state.continuations);
+    if (!unlisted.size && !chainIds.length) return;
+    const listed = new Map<string, boolean>();
+    const complete = await scanAgents(paseo, { includeArchived: true, includeBackground: true }, (agent) => {
+      unlisted.delete(agent.id);
+      if (chainIds.length) listed.set(agent.id, !agent.archivedAt);
+    });
+    if (!complete) return;
     const gone = new Set<string>();
     for (const id of unlisted) {
       const agent = await paseo.agents
@@ -942,20 +980,24 @@ export class Service {
         .catch((error: unknown) => (/Agent not found/.test(describe(error)) ? null : undefined));
       if (agent === null || (agent && (agent as { internal?: boolean }).internal)) gone.add(id);
     }
-    const staleSessions = Object.entries(state.sessions).filter(([id, session]) => gone.has(id) && old(session.openedAt));
-    const staleBindings = Object.entries(state.bindings).filter(([id, binding]) => gone.has(id) && old(binding.at));
-    const active = new Set(agents.filter((agent) => !agent.archived).map((agent) => agent.id));
     // A hand-off that may have sent its prompt stays on record while its tab could come back. A
     // failed creation sent nothing, so it doesn't keep the task's record alive.
-    const unsettled = (pending: ContinuationChain["pending"]) => pending?.stage === "sending" && known.has(pending.agentId);
-    const staleChains = Object.entries(state.continuations).filter(([, chain]) =>
-      !unsettled(chain.pending) && Object.keys(chain.members).every((id) => !active.has(id) && !this.switching.has(id)),
-    );
-    if (staleSessions.length === 0 && staleBindings.length === 0 && staleChains.length === 0) return;
+    const unsettled = (pending: ContinuationChain["pending"]) => pending?.stage === "sending" && listed.has(pending.agentId);
+    const stale = (chain: ContinuationChain) =>
+      !unsettled(chain.pending) && Object.keys(chain.members).every((id) => !listed.get(id) && !this.switching.has(id));
+    const chains = chainIds.filter((id) => stale(state.continuations[id]!));
+    if (!gone.size && !chains.length) return;
     await this.store.update((draft) => {
-      for (const [id] of staleSessions) delete draft.sessions[id];
-      for (const [id] of staleBindings) delete draft.bindings[id];
-      for (const [id] of staleChains) delete draft.continuations[id];
+      for (const id of gone) {
+        const session = draft.sessions[id];
+        const binding = draft.bindings[id];
+        if (session && old(session.openedAt)) delete draft.sessions[id];
+        if (binding && old(binding.at)) delete draft.bindings[id];
+      }
+      for (const id of chains) {
+        const chain = draft.continuations[id];
+        if (chain && isDeepStrictEqual(chain, state.continuations[id]) && stale(chain)) delete draft.continuations[id];
+      }
     });
   }
 
@@ -963,7 +1005,7 @@ export class Service {
    * Signs out and deletes the homes listed for cleanup (see `StoredState.cleanup`): a removed
    * account's, and a new account's whose sign-in never finished, once no live agent session runs on
    * it any more. A home that isn't listed is never touched, whatever the registry says about it: a
-   * damaged or hand-edited registry may simply be missing its account. One pass at a time.
+   * damaged or hand-edited registry may be missing its account. One pass at a time.
    */
   cleanUpHomes(paseo: PaseoApi): Promise<void> {
     this.cleaning ??= this.cleanUpPass(paseo).finally(() => {
@@ -974,6 +1016,7 @@ export class Service {
 
   private async cleanUpPass(paseo: PaseoApi): Promise<void> {
     const state = await this.store.read();
+    if (!Object.keys(state.cleanup).length) return;
     const owned = new Set(state.accounts.map((account) => account.home));
     const busy = new Set<string>();
     for (const login of this.logins.values()) {
@@ -983,15 +1026,18 @@ export class Service {
     for (const home of this.creatingHomes) busy.add(home);
     for (const [home, entry] of Object.entries(state.cleanup)) {
       if (busy.has(home)) continue;
-      // A removed account's folder of the user's is only signed out, and never a CLI's own login.
-      const signOutOnly = entry.signOutOnly === true && entry.why === "removed" && isAbsolute(home) && !(await reachesCliHome(home));
-      if (!signOutOnly && !isAccountHome(home, entry.family)) {
-        // Only a folder Paseo Subscriptions made in homes/ is ever signed out or deleted. An entry naming anything
-        // else (a hand edit, say) could otherwise sign out the CLI's own login, keychain entry and all.
+      // Malformed sign-out-only requests are rejected, never fall through to managed cleanup.
+      // Removed accounts in user folders are signed out, not deleted. Managed cleanup requires a
+      // plugin-created folder in homes/. CLI homes are rejected in both cases, even hand-edited
+      // entries, to protect the CLI login and its Keychain entry.
+      const eligible = entry.signOutOnly
+        ? entry.why === "removed" && isAbsolute(home)
+        : isAccountHome(home, entry.family) && await isOwnHome(home);
+      if (!eligible || await reachesCliHome(home)) {
         await this.store.update((draft) => {
           delete draft.cleanup[home];
         });
-        console.error(`[Paseo Subscriptions] left ${home} alone: it isn't an account home in ${homesDir()}`);
+        console.error(`[Paseo Subscriptions] left ${home} alone: unsafe cleanup entry`);
         continue;
       }
       if (owned.has(home)) {
@@ -1096,7 +1142,7 @@ export class Service {
 
   /**
    * Folders in `homesDir()` that no account uses and nothing will clean up: leftovers of an earlier
-   * version, or homes of accounts a damaged registry lost. They are only ever reported.
+   * version, or homes of accounts a damaged registry lost. They are only reported.
    */
   async strayHomes(): Promise<string[]> {
     const state = await this.store.read();
@@ -1222,20 +1268,21 @@ export class Service {
       this.codexSpeedExpiry = setTimeout(() => this.checkCodexSpeed(true), Math.min(nextExpiry - now, 2_147_483_647));
       this.codexSpeedExpiry.unref?.();
     }
-    const { agents } = await listAgents(paseo, false, true);
-    const candidates = agents.filter(({ id, status, archived, codexSpeed }) =>
-      !archived && isLive(status) && (
-        codexSpeed.metadata?.[CODEX_FAST_METADATA_KEY] === true || (
-          codexFastChoice(codexSpeed) !== undefined && standardSpeed(codexSpeed) &&
-          this.canUseFast(findAccount(state, this.runningOn(state, id, "codex")), now)
-        )
-      ),
-    );
+    const candidates: { id: string; provider: string; managed: boolean }[] = [];
+    await scanAgents(paseo, { includeBackground: true }, (agent) => {
+      if (agent.archivedAt || !isLive(agent.status)) return;
+      const speed = agent as CodexSpeedState;
+      const managed = speed.metadata?.[CODEX_FAST_METADATA_KEY] === true;
+      if (managed || (codexFastChoice(speed) !== undefined && standardSpeed(speed) &&
+          this.canUseFast(findAccount(state, this.runningOn(state, agent.id, "codex")), now))) {
+        candidates.push({ id: agent.id, provider: agent.provider, managed });
+      }
+    });
     if (candidates.length === 0) return;
     const families = await this.families.resolve(paseo);
     for (const candidate of candidates) {
       if (this.stopped) return;
-      if (families[candidate.provider] !== "codex" && candidate.codexSpeed.metadata?.[CODEX_FAST_METADATA_KEY] !== true) continue;
+      if (families[candidate.provider] !== "codex" && !candidate.managed) continue;
       try {
         await this.syncCodexAgent(paseo, candidate.id, families);
       } catch (error) {
@@ -1245,78 +1292,66 @@ export class Service {
   }
 
   /** Serialize reload and background speed changes, reading the live account inside the lock. */
-  private async syncCodexAgent(
+  private syncCodexAgent(
     paseo: PaseoApi,
     agentId: string,
     families: Record<string, Family>,
     reload?: Reload,
     wasManaged = false,
   ): Promise<void> {
-    let lock = this.codexSpeedLocks.get(agentId);
-    if (!lock) this.codexSpeedLocks.set(agentId, (lock = { mutex: new Mutex(), users: 0 }));
-    lock.users += 1;
-    try {
-      await lock.mutex.run(async () => {
-        const agent = paseo.agents.ref(agentId);
-        const handle: CodexSpeedHandle = agent as CodexSpeedHandle;
-        const current = await agent.refresh().then((result) => result?.agent).catch((error: unknown) => {
-          if (!reload || wasManaged) throw error;
-          log(`could not refresh ${agentId} to check Codex speed`, error);
-          return undefined;
-        });
-        if (!current || current.archivedAt || !isLive(current.status) || (!reload && current.status === "initializing")) {
-          if (reload && wasManaged) throw new Error("Paseo couldn't check the reopened agent");
-          return;
-        }
-        const speed: CodexSpeedState = current as CodexSpeedState;
-        const managed = speed.metadata?.[CODEX_FAST_METADATA_KEY] === true;
-        if (reload && wasManaged && !speed.metadata) throw new Error("Paseo didn't report the agent's speed metadata");
-        if (reload && !managed) return;
-        if (typeof handle.setMetadata !== "function" || typeof handle.setOptions !== "function") {
-          if (managed && reload) throw new Error("Paseo can't update the managed Codex speed");
-          return;
-        }
-        if (managed && !speed.options) throw new Error("Paseo didn't report the managed Codex speed");
-        const latest = await this.store.read();
-        if (!reload && this.codexReloads.has(agentId)) {
-          this.codexReloadRescans.add(agentId);
-          return;
-        }
-        const session = latest.sessions[agentId];
-        if (reload && (this.unrouted.has(agentId) || !session || session.family !== "codex" ||
-          (reload.opens === 1 && (session.accountId !== reload.opened?.wrote.accountId || session.openedAt !== reload.opened.wrote.openedAt)))) {
-          throw new Error("the reopened session's account changed before its speed could be checked");
-        }
-        const account = findAccount(latest, this.runningOn(latest, agentId, "codex"));
-        const enable = families[current.provider] === "codex" && this.canUseFast(account, Date.now());
-        if (reload && enable) return;
-        const tier = speed.options?.service_tier;
-        if (managed && !enable && tier != null && tier !== "default" && tier !== "fast" && !codexFastChoice(speed)) {
-          throw new Error("Paseo didn't report the Fast speed choice");
-        }
-        await syncCodexSpeed(handle as Required<CodexSpeedHandle>, speed, enable);
-        if (reload) {
-          const after = (await this.store.read()).sessions[agentId];
-          if (this.unrouted.has(agentId) || !after || after.accountId !== session?.accountId || after.openedAt !== session.openedAt) {
-            throw new Error("the reopened session's account changed while its speed was being checked");
-          }
-        }
+    return this.codexSpeedLocks.run(agentId, async () => {
+      const agent = paseo.agents.ref(agentId);
+      const handle: CodexSpeedHandle = agent as CodexSpeedHandle;
+      const current = await agent.refresh().then((result) => result?.agent).catch((error: unknown) => {
+        if (!reload || wasManaged) throw error;
+        log(`could not refresh ${agentId} to check Codex speed`, error);
+        return undefined;
       });
-    } finally {
-      if (--lock.users === 0) this.codexSpeedLocks.delete(agentId);
-    }
+      if (!current || current.archivedAt || !isLive(current.status) || (!reload && current.status === "initializing")) {
+        if (reload && wasManaged) throw new Error("Paseo couldn't check the reopened agent");
+        return;
+      }
+      const speed: CodexSpeedState = current as CodexSpeedState;
+      const managed = speed.metadata?.[CODEX_FAST_METADATA_KEY] === true;
+      if (reload && wasManaged && !speed.metadata) throw new Error("Paseo didn't report the agent's speed metadata");
+      if (reload && !managed) return;
+      if (typeof handle.setMetadata !== "function" || typeof handle.setOptions !== "function") {
+        if (managed && reload) throw new Error("Paseo can't update the managed Codex speed");
+        return;
+      }
+      if (managed && !speed.options) throw new Error("Paseo didn't report the managed Codex speed");
+      const latest = await this.store.read();
+      if (!reload && this.codexReloads.has(agentId)) {
+        this.codexReloadRescans.add(agentId);
+        return;
+      }
+      const session = latest.sessions[agentId];
+      if (reload && (this.unrouted.has(agentId) || !session || session.family !== "codex" ||
+        (reload.opens === 1 && (session.accountId !== reload.opened?.wrote.accountId || session.openedAt !== reload.opened.wrote.openedAt)))) {
+        throw new Error("the reopened session's account changed before its speed could be checked");
+      }
+      const account = findAccount(latest, this.runningOn(latest, agentId, "codex"));
+      const enable = families[current.provider] === "codex" && this.canUseFast(account, Date.now());
+      if (reload && enable) return;
+      const tier = speed.options?.service_tier;
+      if (managed && !enable && tier != null && tier !== "default" && tier !== "fast" && !codexFastChoice(speed)) {
+        throw new Error("Paseo didn't report the Fast speed choice");
+      }
+      await syncCodexSpeed(handle as Required<CodexSpeedHandle>, speed, enable);
+      if (reload) {
+        const after = (await this.store.read()).sessions[agentId];
+        if (this.unrouted.has(agentId) || !after || after.accountId !== session?.accountId || after.openedAt !== session.openedAt) {
+          throw new Error("the reopened session's account changed while its speed was being checked");
+        }
+      }
+    });
   }
 
-  /**
-   * Routes every provider session (create, resume, refresh, import) to the agent's account. When
-   * routing fails, or `abandoned` says Paseo stopped waiting for it, Paseo opens an interactive
-   * session as it asked: on the CLI login. Then nothing routing recorded for it stands.
-   */
   /**
    * Before Paseo creates an agent: a new Claude agent's mode goes into its metadata, so routing knows
    * it when the first session opens (see `CREATED_MODE_METADATA_KEY`). Only while paid fallback could
    * put it on Bedrock, and only on a Paseo that keeps metadata (0.16 and later, where the request
-   * always carries it); otherwise the request is left as it is.
+   * always carries it); otherwise the request stays unchanged.
    */
   async onAgentCreate(original: AgentCreateRequest, context: PluginHookContext): Promise<AgentCreateRequest | undefined> {
     this.attach(context.paseo);
@@ -1344,6 +1379,11 @@ export class Service {
     return { ...request, metadata: { ...metadata, [CREATED_MODE_METADATA_KEY]: modeId } } as AgentCreateRequest;
   }
 
+  /**
+   * Route provider sessions on create, resume, refresh and import. If routing fails or Paseo
+   * stops waiting (`abandoned`), the interactive session opens on the CLI login and routing
+   * records for it are rolled back.
+   */
   async onSessionOpen(
     request: PluginSessionOpenRequest,
     context: PluginHookContext,
@@ -1354,7 +1394,7 @@ export class Service {
     const opening: Opening = { startedAt: Date.now() };
     const routed = this.route(request, context, opening, abandoned);
     this.routing.set(routed, agentId);
-    // Noted before Paseo goes on to open the session, so a reload waiting for it knows (see `reopenAgent`).
+    // Noted before Paseo opens the session, so a reload waiting for it knows (see `reopenAgent`).
     const giveUp = () => this.unrouted.add(agentId);
     abandoned?.addEventListener("abort", giveUp, { once: true });
     try {
@@ -1372,16 +1412,19 @@ export class Service {
         }
         return result;
       }
+      this.unrouted.add(agentId);
+      await this.openedUnrouted(context.paseo, request, opening).catch((undo: unknown) => log(`could not undo routing ${agentId}`, undo));
+      return undefined;
     } catch (error) {
       this.unrouted.add(agentId);
       await this.openedUnrouted(context.paseo, request, opening).catch((undo: unknown) => log(`could not undo routing ${agentId}`, undo));
       throw error;
     } finally {
       abandoned?.removeEventListener("abort", giveUp);
+      const pick = opening.nextPick;
+      if (pick && this.claimedNextPicks.get(pick.family) === opening) this.claimedNextPicks.delete(pick.family);
       this.routing.delete(routed);
     }
-    await this.openedUnrouted(context.paseo, request, opening).catch((undo: unknown) => log(`could not undo routing ${agentId}`, undo));
-    return undefined;
   }
 
   /**
@@ -1394,6 +1437,7 @@ export class Service {
    */
   private async openedUnrouted(paseo: PaseoApi, request: PluginSessionOpenRequest, opening: Opening): Promise<void> {
     const { agentId } = request;
+    if (opening.placement) this.undoPlacement(opening.placement);
     const family = (await this.families.resolve(paseo))[request.provider];
     let startsHere: Family | null = null;
     if (family && !this.adapters[family].portable) {
@@ -1409,46 +1453,57 @@ export class Service {
         if (pin.replaced) draft.bindings[agentId] = pin.replaced;
         else delete draft.bindings[agentId];
       }
+      const pick = opening.nextPick;
+      if (pick && this.claimedNextPicks.get(pick.family) === opening && !draft.nextAgent[pick.family] &&
+          Date.parse(pick.value.until) > Date.now()) {
+        const account = findAccount(draft, pick.value.accountId);
+        if (account?.signedIn && !account.disabled) draft.nextAgent[pick.family] = pick.value;
+      }
       const cliLogin = startsHere && !draft.sessions[agentId] ? mainAccount(draft, startsHere) : undefined;
       if (cliLogin) draft.bindings[agentId] = { accountId: cliLogin.id, source: "thread", at: new Date().toISOString() };
     });
   }
 
   /** Agents placed on an account in the last `PENDING_MS`, which its latest usage reading may not show yet. */
-  private readonly placements: { accountId: string; at: number }[] = [];
+  private readonly placements = new Map<string, number[]>();
 
-  private notePlacement(accountId: string, now: number): { accountId: string; at: number } {
-    const placement = { accountId, at: now };
-    this.placements.push(placement);
-    while (this.placements.length > 0 && this.placements[0]!.at <= now - PENDING_MS) this.placements.shift();
-    return placement;
+  private notePlacement(accountId: string, now: number): Placement {
+    const times = this.placements.get(accountId);
+    if (times) times.push(now);
+    else this.placements.set(accountId, [now]);
+    return { accountId, at: now };
+  }
+
+  private undoPlacement({ accountId, at }: Placement): void {
+    const times = this.placements.get(accountId);
+    if (!times) return;
+    const index = times.indexOf(at);
+    if (index !== -1) times.splice(index, 1);
+    if (!times.length) this.placements.delete(accountId);
   }
 
   private pendingOn(accountId: string, now: number): number {
-    return this.placements.filter((placement) => placement.accountId === accountId && placement.at > now - PENDING_MS).length;
+    let count = 0;
+    const times = this.placements.get(accountId);
+    if (times) for (const at of times) if (at > now - PENDING_MS) count++;
+    return count;
   }
 
   private pacing(now: number): Pacing | undefined {
     return this.prefs.balanceNewAgents ? { pendingOf: (id) => this.pendingOn(id, now) } : undefined;
   }
 
-  /** The latest live readings per account, oldest first, for tuning the pacing constants from the log. */
-  private readonly usageHistory = new Map<string, { at: number; fiveHour: number | null; weekly: number | null }[]>();
-
-  private noteHistory(accountId: string, usage: Usage): void {
-    const list = this.usageHistory.get(accountId) ?? [];
-    list.push({ at: Date.parse(usage.fetchedAt) || Date.now(), fiveHour: fiveHourWindow(usage)?.usedPercent ?? null, weekly: weeklyWindow(usage)?.usedPercent ?? null });
-    while (list.length > USAGE_HISTORY_SIZE) list.shift();
-    this.usageHistory.set(accountId, list);
-  }
+  private readonly usageHistory = new Map<string, (number | "?")[]>();
 
   /** One log line per balanced placement: every candidate's pace scores (and a Claude account's weekly room) and recent 5-hour readings. */
   private logPlacement(state: StoredState, family: Family, agentId: string, chosen: StoredAccount, now: number, why: string): void {
     const parts = accountsOf(state, family).filter((account) => canStandIn(account, now, null, this.usage.get(account.id))).map((account) => {
-      const pace = paceScore(this.usage.get(account.id), this.pendingOn(account.id, now), now);
-      const seen = (this.usageHistory.get(account.id) ?? []).slice(-4).map((entry) => entry.fiveHour ?? "?").join("/") || "none";
-      const room = family === "claude" ? weeklyRoomScore(this.usage.get(account.id), this.pendingOn(account.id, now), now) : null;
-      return `${account.label} 5h ${pace.fiveHour.toFixed(1)} wk ${pace.weekly.toFixed(1)} score ${pace.score.toFixed(1)} gated ${pace.gated ? "yes" : "no"} pending ${this.pendingOn(account.id, now)} seen 5h ${seen}${family === "claude" ? ` week room ${room === null ? "?" : room.toFixed(2)}` : ""}`;
+      const pending = this.pendingOn(account.id, now);
+      const usage = this.usage.get(account.id);
+      const pace = paceScore(usage, pending, now);
+      const seen = this.usageHistory.get(account.id)?.join("/") ?? "none";
+      const room = family === "claude" ? weeklyRoomScore(usage, pending, now) : null;
+      return `${account.label} 5h ${pace.fiveHour.toFixed(1)} wk ${pace.weekly.toFixed(1)} score ${pace.score.toFixed(1)} gated ${pace.gated ? "yes" : "no"} pending ${pending} seen 5h ${seen}${family === "claude" ? ` week room ${room === null ? "?" : room.toFixed(2)}` : ""}`;
     });
     console.log(`[Paseo Subscriptions] placed ${agentId} on ${chosen.label} (${why}): ${parts.join("; ")}`);
   }
@@ -1456,7 +1511,7 @@ export class Service {
   /**
    * A session of a family that isn't available here runs on the CLI login, like any session Paseo Subscriptions
    * didn't route: so the account recorded for the session before goes, unless a session opened since
-   * replaced it, and a reload of ours counts as not landed. Bindings stay, so the agent goes back to
+   * replaced it, and a Paseo Subscriptions reload counts as not landed. Bindings stay, so the agent goes back to
    * its account once the family is available again.
    */
   private async openedUnavailable(request: PluginSessionOpenRequest, opening: Opening): Promise<void> {
@@ -1475,6 +1530,7 @@ export class Service {
     opening?: Opening,
     abandoned?: AbortSignal,
   ): Promise<PluginSessionOpenRequest | undefined> {
+    if (abandoned?.aborted) return undefined;
     this.attach(context.paseo);
     const family = (await this.families.resolve(context.paseo))[request.provider];
     if (!family) return undefined;
@@ -1488,16 +1544,16 @@ export class Service {
     }
     const adapter = this.adapters[family];
     // A move a stop cut short is finished first, so no session opens on a folder that has moved.
-    if (this.hasRecordedMoves(await this.store.read())) await this.finishRecordedMoves();
+    await this.finishRecordedMoves(true);
     const now = Date.now();
     const interactive = request.purpose === "interactive";
-    // The first session a reload of ours opens is the one it rolls back if the reload fails.
+    // The first session a Paseo Subscriptions reload opens is the one it rolls back if the reload fails.
     const reload = interactive ? this.reloads.get(request.agentId) : undefined;
     if (reload) reload.opens += 1;
     const ownReload = reload?.opens === 1;
     const state = await this.store.read();
     // Paseo's session_open says nothing of the model, so ask once; `routeFor` reads the same value.
-    await withTimeout(this.modelOf(context.paseo, request.agentId), 3_000);
+    await settles(this.modelOf(context.paseo, request.agentId), 3_000);
     const input: RouteInput = {
       agentId: request.agentId,
       family,
@@ -1518,14 +1574,17 @@ export class Service {
       model: this.agentModels.get(request.agentId) ?? null,
     };
     let first = chooseAccount(state, input);
-    // Paid fallback would put a Claude agent on Bedrock by itself: not one in Auto mode, which Bedrock
-    // can't run (see `paidFor`). Its mode is asked for only then.
-    if (first && family === "claude" && input.paidFallback && isBedrockAccount(first.account)) {
-      const unpaid = chooseAccount(state, { ...input, paidFallback: false });
-      if (unpaid?.account.id !== first.account.id && runsAutoMode(await this.modeAtOpen(context.paseo, request))) {
-        console.log(`[Paseo Subscriptions] ${request.agentId} not routed to ${first.account.label}: it's in Claude's Auto mode, which Bedrock can't run`);
-        input.paidFallback = false;
-        first = unpaid;
+    // Read a mode only when automatic routing would select Bedrock. Re-routing a raced one-time
+    // pick also excludes Bedrock unless the agent's mode is known to work there.
+    input.excludeBedrock = family === "claude";
+    if (first && input.excludeBedrock && isBedrockAccount(first.account)) {
+      const compatible = chooseAccount(state, input);
+      if (compatible?.account.id !== first.account.id) {
+        input.excludeBedrock = runsAutoMode(await this.modeAtOpen(context.paseo, request));
+        if (input.excludeBedrock) {
+          console.log(`[Paseo Subscriptions] ${request.agentId} not routed to ${first.account.label}: it's in Claude's Auto mode, which Bedrock can't run`);
+          first = compatible;
+        }
       }
     }
     if (!first) return undefined;
@@ -1534,7 +1593,11 @@ export class Service {
     // if the session opens elsewhere. Only the user's own agents count, not Paseo's helpers.
     const placement =
       takesNextPick(request) && (request.reason === "create" || first.skipped) ? this.notePlacement(first.account.id, now) : undefined;
+    if (opening) opening.placement = placement;
     let decision = first;
+    const assertRegistered = (latest: StoredState) => {
+      if (!findAccount(latest, decision.account.id)) throw new Error(`${decision.account.label} was removed while its session was opening.`);
+    };
     const prepare = async (account: StoredAccount) => {
       // Taken before anything else waits, so a move of this home that hasn't finished gives way (see
       // `moveAccountHome`); one that has is followed. Routing itself never waits for a move.
@@ -1546,26 +1609,34 @@ export class Service {
     };
 
     await prepare(first.account);
+    if (abandoned?.aborted) return undefined;
     const seenBinding = state.bindings[request.agentId]?.accountId;
     const bindingChanged = (bind: Binding | null) => bind !== null && seenBinding !== bind.accountId;
     // An interactive session is recorded even when it opens on the account the last one did: when it
     // opened tells it from a session that has ended since (see `onAgentClosed`, `forgetEndedSessions`).
     if (bindingChanged(first.bind) || interactive) {
       await this.store.update((draft) => {
+        if (abandoned?.aborted) return;
         // The pick is claimed here, with the binding it brings, so only one session gets it: one that
         // finds it taken or changed since it decided decides again on what's there now.
         if (decision.nextPick && !samePick(draft.nextAgent[family], decision.nextPick)) {
           decision = chooseAccount(draft, input) ?? { ...first, nextPick: undefined };
         }
-        if (decision.nextPick) draft.nextAgent[family] = null;
+        assertRegistered(draft);
+        if (decision.nextPick) {
+          draft.nextAgent[family] = null;
+          if (opening) {
+            opening.nextPick = { family, value: decision.nextPick };
+            this.claimedNextPicks.set(family, opening);
+          }
+        }
         const { bind } = decision;
-        // Don't overwrite a choice the user made while this decision was being taken.
+        // Don't overwrite a choice the user made during this decision.
         if (bind && bindingChanged(bind) && draft.bindings[request.agentId]?.accountId === seenBinding) {
-          if (opening && !adapter.portable) opening.pin = { wrote: bind, replaced: draft.bindings[request.agentId] };
+          if (opening && (!adapter.portable || decision.nextPick)) opening.pin = { wrote: bind, replaced: draft.bindings[request.agentId] };
           draft.bindings[request.agentId] = bind;
         }
-        // Paseo has opened the session without waiting: `onSessionOpen` sorts out its record.
-        if (!interactive || abandoned?.aborted) return;
+        if (!interactive) return;
         const session: LiveSession = { accountId: decision.account.id, family, openedAt: new Date(now).toISOString() };
         if (this.fellBackTo(draft, request.agentId, family, decision.account)) session.standIn = true;
         if (reload && ownReload) reload.opened = { replaced: draft.sessions[request.agentId], wrote: session };
@@ -1573,9 +1644,19 @@ export class Service {
         if (opening) opening.session = session;
       });
     }
+    if (abandoned?.aborted) return undefined;
     const { account } = decision;
-    if (placement) placement.accountId = account.id;
-    if (account.id !== first.account.id) await prepare(account);
+    if (account.id !== first.account.id) {
+      if (placement) {
+        this.undoPlacement(placement);
+        if (opening) opening.placement = this.notePlacement(account.id, now);
+      }
+      await prepare(account);
+    }
+    const session = typeof request.cwd === "string" && request.cwd ? { cwd: request.cwd } : undefined;
+    const env = await adapter.env(this.homeNow(account), session);
+    if (abandoned?.aborted) return undefined;
+    assertRegistered(await this.store.read());
     if (decision.nextPick && Date.parse(decision.nextPick.until) > now) {
       console.log(`[Paseo Subscriptions] next-agent pick ${decision.bind?.source === "user" ? "used" : "dropped, as its account can't take agents now"}: ${request.agentId}`);
     }
@@ -1596,9 +1677,7 @@ export class Service {
         decision.skipped ? `; skipped ${decision.skipped.account.label}: ${decision.skipped.why}` : ""
       })`,
     );
-    const home = this.homeNow(account);
-    const session = typeof request.cwd === "string" && request.cwd ? { cwd: request.cwd } : undefined;
-    return { ...request, env: applyEnv(await adapter.env(home, session), request.env) };
+    return { ...request, env: applyEnv(env, request.env) };
   }
 
   /**
@@ -1617,8 +1696,9 @@ export class Service {
     this.attach(context.paseo);
     const family = (await this.families.resolve(context.paseo))[agent.provider];
     if (!family) return;
-    const accountId = this.runningOn(await this.store.read(), agent.id, family);
-    if (accountId) this.activeAt.set(accountId, Date.now());
+    const state = await this.store.read();
+    const accountId = this.runningOn(state, agent.id, family);
+    if (accountId && findAccount(state, accountId)) this.activeAt.set(accountId, Date.now());
   }
 
   async onTurnEnded(event: TurnEnded, context: PluginHookContext): Promise<void> {
@@ -1629,16 +1709,16 @@ export class Service {
     const adapter = this.adapters[family];
     const agentId = event.agent.id;
     // The account the turn ran on, read before anything that takes a while: the agent may be moved
-    // meanwhile, and the limit is still this account's. While a reload of ours is under way, it's the
+    // meanwhile, and the limit is still this account's. While a Paseo Subscriptions reload is under way, it's the
     // account of the session that reload's record replaced: Paseo asks where the new session opens
     // before it closes the old one, which can go on answering until then.
     const ranOn = await this.store.read();
     const { opened } = this.reloads.get(agentId) ?? {};
     const accountId = (opened ? (opened.replaced?.accountId ?? mainAccount(ranOn, family)?.id) : this.runningOn(ranOn, agentId, family)) ?? null;
-    if (accountId) this.activeAt.set(accountId, Date.now());
     // An Azure OpenAI or AWS Bedrock account fails on the API's errors, not the subscription's
     // notices, and only a failed turn's (see `detectAzureLimit` and `detectBedrockLimit`).
     const ranAccount = findAccount(ranOn, accountId);
+    if (ranAccount) this.activeAt.set(ranAccount.id, Date.now());
     const azure = ranAccount !== undefined && isAzureAccount(ranAccount);
     const bedrock = ranAccount !== undefined && isBedrockAccount(ranAccount);
     if (ranAccount?.auth === "api" && ranAccount.family === "codex" && accountId) void this.countAzureTurn(context.paseo, agentId, accountId).catch((error: unknown) => log(`could not count the tokens of ${agentId}'s turn`, error));
@@ -1666,7 +1746,7 @@ export class Service {
       const autoRefused = bedrock ? detectBedrockAutoModeRefusal(turn) : null;
       if (autoRefused && ranAccount) {
         console.log(`[Paseo Subscriptions] ${agentId} can't run in Auto mode on ${ranAccount.label}: ${autoRefused}`);
-        this.agentModes.set(agentId, CLAUDE_AUTO_MODE);
+        this.nonAutoAgents.delete(agentId);
         await this.noteBedrockTurn(context.paseo, agentId, ranAccount, autoModeRefusedNote(ranAccount.label));
         if (this.deferred.has(agentId)) await this.finishDeferred(context.paseo, agentId, family);
         return;
@@ -1743,12 +1823,7 @@ export class Service {
    */
   async onAgentClosed(agentId: string): Promise<void> {
     const closedAt = Date.now();
-    this.deferred.delete(agentId);
-    this.alignedAt.delete(agentId);
-    this.failedMoves.delete(agentId);
-    this.unrouted.delete(agentId);
-    this.sameConversationProbe.delete(agentId);
-    this.sameConversationBlocked.delete(agentId);
+    this.clearSession(agentId);
     const ended = (session: LiveSession | undefined) => session !== undefined && Date.parse(session.openedAt) < closedAt;
     if (!ended((await this.store.read()).sessions[agentId])) return;
     await this.store.update((draft) => {
@@ -1768,15 +1843,24 @@ export class Service {
     }
   }
 
-  async onAgentArchived(agentId: string): Promise<void> {
+  private clearSession(agentId: string): void {
     this.deferred.delete(agentId);
     this.alignedAt.delete(agentId);
     this.failedMoves.delete(agentId);
     this.unrouted.delete(agentId);
-    this.turnAt.delete(agentId);
-    this.turnStartedAt.delete(agentId);
     this.sameConversationProbe.delete(agentId);
     this.sameConversationBlocked.delete(agentId);
+  }
+
+  async onAgentArchived(agentId: string): Promise<void> {
+    this.agentCache = null;
+    this.nonAutoAgents.delete(agentId);
+    this.agentModels.delete(agentId);
+    this.naming.delete(agentId);
+    this.unnamed.delete(agentId);
+    this.clearSession(agentId);
+    this.turnAt.delete(agentId);
+    this.turnStartedAt.delete(agentId);
     this.switchGuard.forget(agentId);
     this.guardNoticeAt.delete(agentId);
     this.guardNoticeAt.delete(`${agentId}:elsewhere`);
@@ -1786,7 +1870,7 @@ export class Service {
     });
   }
 
-  /** A note in the agent's timeline about a turn its Bedrock account couldn't run, which leaves the account as it is. */
+  /** Timeline note for a rejected Bedrock turn that leaves the account unchanged. */
   private async noteBedrockTurn(paseo: PaseoApi, agentId: string, account: StoredAccount, detail: string): Promise<void> {
     await this.appendRow(paseo, agentId, {
       family: "claude",
@@ -1898,12 +1982,6 @@ export class Service {
 
   // ------------------------------------------------------------------ limits and failover
 
-  private lockFor(accountId: string): Mutex {
-    let lock = this.failoverLocks.get(accountId);
-    if (!lock) this.failoverLocks.set(accountId, (lock = new Mutex()));
-    return lock;
-  }
-
   /**
    * Deals with a turn that `ranOn` an account at its limit or signed out. When another move has the
    * agent, or it has moved since the turn ended, the limit is still recorded against `ranOn`, but
@@ -1920,7 +1998,7 @@ export class Service {
   ): Promise<void> {
     if (!ranOn) return;
     // A limit of one model's window matters to this agent by its model: learn it before deciding.
-    if (problem.kind === "limit" && problem.hit.scope) await withTimeout(this.modelOf(paseo, agentId), 3_000);
+    if (problem.kind === "limit" && problem.hit.scope) await settles(this.modelOf(paseo, agentId), 3_000);
     let release = this.tryClaim(agentId);
     if (!release) {
       // Another move has the agent (alignment, a switch asked for as the turn ended, a manual Codex
@@ -1943,7 +2021,7 @@ export class Service {
         return;
       }
       exhausted = account.id;
-      retry = await this.lockFor(account.id).run(() => this.failover(paseo, agentId, family, account, timeline, problem, endedAt));
+      retry = await this.failoverLocks.run(account.id, () => this.failover(paseo, agentId, family, account, timeline, problem, endedAt));
     } finally {
       if (!retry) release();
     }
@@ -2011,7 +2089,7 @@ export class Service {
         // account keeps its place for every other model.
         this.rememberScope(agentId, hit.scope);
         await this.markModelLimited(account.id, hit.scope, resetsAt, "turn");
-        await withTimeout(this.refreshUsage(account.id, true), 12_000);
+        await settles(this.refreshUsage(account.id, true), 12_000);
         const exact = this.resetFromUsage(account.id, hit.scope);
         if (exact && Date.parse(exact) > now) {
           resetsAt = exact;
@@ -2025,7 +2103,7 @@ export class Service {
           const shown = this.usage.get(account.id);
           if (shown) this.setUsage(account.id, showLimit(shown, hit.resetsAt));
           // The account was just used, so its token is fresh: ask for the exact reset time.
-          await withTimeout(this.refreshUsage(account.id, true), 12_000);
+          await settles(this.refreshUsage(account.id, true), 12_000);
           const exact = this.resetFromUsage(account.id);
           if (exact && Date.parse(exact) > now) {
             resetsAt = exact;
@@ -2103,7 +2181,7 @@ export class Service {
         const reply = await this.redeemOn(account, true);
         if (reply.outcome === "reset") {
           this.switchGuard.note(agentId, now);
-          const continued = this.prefs.autoContinue && (await this.untouchedSince(paseo, agentId, endedAt));
+          const continued = await this.carryOn(paseo, agentId, endedAt);
           await this.appendRow(paseo, agentId, {
             ...base,
             to: account.label,
@@ -2112,7 +2190,6 @@ export class Service {
             outcome: "reset",
             detail: reply.message,
           });
-          if (continued) await this.carryOn(paseo, agentId, endedAt);
           return;
         }
         if (reply.outcome === "not_limited") {
@@ -2127,14 +2204,15 @@ export class Service {
         console.log(`[Paseo Subscriptions] no automatic reset for ${account.label}: ${reply.message}`);
       }
       if (adapter.portable && this.prefs.paidApiFallback) {
-        move = this.nextAccount(await this.store.read(), agentId, family, account.id, true);
+        const afterReset = await this.store.read();
+        move = this.nextAccount(afterReset, agentId, family, account.id, true, false);
         next = move?.account;
         // Bedrock can't run Claude's Auto mode: an agent in it would fail every turn there.
         if (next && isBedrockAccount(next) && runsAutoMode(await this.modeOf(paseo, agentId))) {
           console.log(`[Paseo Subscriptions] not moving ${agentId} onto ${next.label}: it's in Claude's Auto mode, which Bedrock can't run`);
           autoModeSkip = autoModeSkipNote(next.label);
-          move = undefined;
-          next = undefined;
+          move = this.nextAccount(afterReset, agentId, family, account.id, true, true);
+          next = move?.account;
         }
       } else if (this.prefs.paidApiFallback) {
         next = mostAvailable(await this.store.read(), family, (id) => this.usage.get(id), Date.now(), new Set([account.id]), true, undefined, this.agentModels.get(agentId));
@@ -2175,7 +2253,22 @@ export class Service {
       } else if (otherFamily && mostAvailable(latest, otherFamily, (id) => this.usage.get(id), now, new Set(), this.prefs.paidApiFallback)) {
         detail = `Or continue on ${FAMILY_LABEL[otherFamily]} in a new agent from the account button.`;
       }
-      await this.appendRow(paseo, agentId, { ...base, to: account.label, reason: "exhausted", outcome: "stayed", detail: joinDetails(autoModeSkip, detail) });
+      let hint: string | null = null;
+      if (!this.prefs.paidApiFallback) {
+        const model = this.agentModels.get(agentId);
+        let hasBedrock = false;
+        const hasDirect = latest.accounts.some((candidate) => {
+          if (candidate.family !== family || candidate.id === account.id || !isPaidStandIn(candidate, true) ||
+              !isUsable(candidate, now, model, this.usage.get(candidate.id))) return false;
+          if (!isBedrockAccount(candidate)) return true;
+          hasBedrock = true;
+          return false;
+        });
+        if (hasDirect || (hasBedrock && !runsAutoMode(await this.modeOf(paseo, agentId)))) {
+          hint = "Enable Accounts → Account settings → Limits → Paid fallback to use a paid API account when every subscription is out.";
+        }
+      }
+      await this.appendRow(paseo, agentId, { ...base, to: account.label, reason: "exhausted", outcome: "stayed", detail: joinDetails(autoModeSkip, detail, hint) });
       return;
     }
 
@@ -2198,9 +2291,8 @@ export class Service {
       if (family === "antigravity" && await this.untouchedSince(paseo, agentId, endedAt) &&
           await this.switchAntigravityInPlace(paseo, agentId, account, next, "auto")) {
         this.switchGuard.note(agentId, now);
-        const continued = this.prefs.autoContinue && await this.untouchedSince(paseo, agentId, endedAt);
+        const continued = await this.carryOn(paseo, agentId, endedAt);
         await this.appendRow(paseo, agentId, { ...base, to: next.label, reason, outcome: "switched", sameConversation: true, continued });
-        if (continued) await this.carryOn(paseo, agentId, endedAt);
         return;
       }
     } catch (error) {
@@ -2309,12 +2401,12 @@ export class Service {
   private async noteFailover(paseo: PaseoApi, agentId: string, family: Family, row: SwitchRow, result: ReopenResult, endedAt: number): Promise<void> {
     const moved = result.outcome === "reopened";
     const since = moved && !result.speedError && this.prefs.autoContinue ? await this.stoppedSince(paseo, agentId, family, endedAt) : null;
-    const continued = since !== null && (await this.untouchedSince(paseo, agentId, since));
     const detail = result.outcome === "failed" ? failureDetail(result) : result.outcome === "reopened" && result.speedError
       ? joinDetails(row.detail, `Couldn't check Codex speed, so nothing was sent: ${result.speedError}`)
       : row.detail;
-    await this.appendRow(paseo, agentId, await this.landed({ ...row, continued, outcome: moved ? "switched" : "pending", detail }, agentId));
-    if (since !== null && continued) await this.carryOn(paseo, agentId, since);
+    const landed = await this.landed({ ...row, continued: false, outcome: moved ? "switched" : "pending", detail }, agentId);
+    if (since !== null) landed.continued = await this.carryOn(paseo, agentId, since);
+    await this.appendRow(paseo, agentId, landed);
   }
 
   /**
@@ -2337,7 +2429,7 @@ export class Service {
     return true;
   }
 
-  /** Says why Paseo Subscriptions left a parked Codex tab alone, instead of silently doing nothing. */
+  /** Says why Paseo Subscriptions left a parked Codex tab alone. */
   private async noteElsewhere(
     paseo: PaseoApi,
     agentId: string,
@@ -2392,49 +2484,56 @@ export class Service {
     return Date.now() - (this.lastRedeemAt.get(accountId) ?? 0) < RESET_GRACE_MS;
   }
 
+  private pendingReset(account: StoredAccount): Promise<RedeemReply> | undefined {
+    for (const { account: active, task } of this.redeeming.values()) {
+      if (active.id === account.id || (active.family === account.family && sameAccountIdentity(account.family, active, account))) return task;
+    }
+    return undefined;
+  }
+
   /**
-   * Spends one banked reset on `account`, one attempt at a time per account. A reset this host just
+   * Spends one banked reset on `account`, one attempt at a time per subscription. A reset this host just
    * spent is shared: concurrent failovers carry on with it, and asking again by hand (a retry after
    * Paseo stopped waiting, say) doesn't spend a second one. `automatic` use spends one only while
    * the provider still sees the limit, so hosts sharing the account can't spend two on the same limit.
    */
-  private redeemOn(account: StoredAccount, automatic: boolean): Promise<RedeemReply> {
-    let lock = this.redeemLocks.get(account.id);
-    if (!lock) this.redeemLocks.set(account.id, (lock = new Mutex()));
-    return lock.run(async () => {
-      // Recheck after taking the lock: a cap can be set while a failover waits to redeem.
-      if (automatic && this.atQuotaCeiling(await this.store.read(), account.id, Date.now(), null)) {
-        return { outcome: "unavailable", message: "The account has reached its configured quota maximum.", left: null };
-      }
-      if (this.recentlyRedeemed(account.id)) {
-        if (automatic) return { outcome: "reset", message: "A reset was just used on this account.", left: null };
-        const minutes = Math.floor((Date.now() - (this.lastRedeemAt.get(account.id) ?? 0)) / 60_000);
-        return {
-          outcome: "already_used",
-          message: `A reset was used on ${account.label} ${minutes < 1 ? "moments" : `${minutes} min`} ago, so another one wasn't spent. Refresh usage to see its limits.`,
-          left: null,
-        };
-      }
-      this.redeeming.add(account.id);
-      try {
-        const reply = await this.adapters[account.family]
-          .redeemReset(account.home, { onlyAtLimit: automatic })
-          .catch((error: unknown): RedeemReply => ({ outcome: "error", message: describe(error), left: null }));
-        console.log(`[Paseo Subscriptions] banked reset on ${account.label}: ${reply.outcome}`);
-        if (reply.outcome === "reset") {
-          const at = Date.now();
-          this.lastRedeemAt.set(account.id, at);
-          // The reset refilled the subscription, so stale notices from its other slots are past too.
-          for (const twin of sameSubscription(await this.store.read(), account)) this.lastRedeemAt.set(twin.id, at);
-          await this.afterReset(account.id, reply.left);
-        } else if (reply.left !== null) {
-          this.updateResetCount(account.id, reply.left);
-        }
-        return reply;
-      } finally {
-        this.redeeming.delete(account.id);
-      }
-    });
+  private async redeemOn(account: StoredAccount, automatic: boolean): Promise<RedeemReply> {
+    for (let pending = this.pendingReset(account); pending; pending = this.pendingReset(account)) {
+      await pending.catch(() => undefined);
+    }
+    const task = this.spendReset(account, automatic).finally(() => this.redeeming.delete(account.id));
+    this.redeeming.set(account.id, { account, task });
+    return task;
+  }
+
+  private async spendReset(account: StoredAccount, automatic: boolean): Promise<RedeemReply> {
+    // A cap can be set while a failover waits to redeem.
+    if (automatic && this.atQuotaCeiling(await this.store.read(), account.id, Date.now(), null)) {
+      return { outcome: "unavailable", message: "The account has reached its configured quota maximum.", left: null };
+    }
+    if (this.recentlyRedeemed(account.id)) {
+      if (automatic) return { outcome: "reset", message: "A reset was just used on this account.", left: null };
+      const minutes = Math.floor((Date.now() - (this.lastRedeemAt.get(account.id) ?? 0)) / 60_000);
+      return {
+        outcome: "already_used",
+        message: `A reset was used on ${account.label} ${minutes < 1 ? "moments" : `${minutes} min`} ago, so another one wasn't spent. Refresh usage to see its limits.`,
+        left: null,
+      };
+    }
+    const reply = await this.adapters[account.family]
+      .redeemReset(account.home, { onlyAtLimit: automatic })
+      .catch((error: unknown): RedeemReply => ({ outcome: "error", message: describe(error), left: null }));
+    console.log(`[Paseo Subscriptions] banked reset on ${account.label}: ${reply.outcome}`);
+    if (reply.outcome === "reset") {
+      const at = Date.now();
+      this.lastRedeemAt.set(account.id, at);
+      // The reset refilled the subscription, so stale notices from its other slots are past too.
+      for (const twin of sameSubscription(await this.store.read(), account)) this.lastRedeemAt.set(twin.id, at);
+      await this.afterReset(account.id, reply.left);
+    } else if (reply.left !== null) {
+      this.updateResetCount(account.id, reply.left);
+    }
+    return reply;
   }
 
   private async afterReset(accountId: string, left: number | null): Promise<void> {
@@ -2447,7 +2546,7 @@ export class Service {
       }
     });
     if (left !== null) this.updateResetCount(accountId, left);
-    // Give the provider a moment to settle before reading the refilled usage.
+    // Let the provider settle before reading the refilled usage.
     setTimeout(() => {
       this.usageAttemptAt.delete(accountId);
       void this.refreshUsage(accountId, true).catch(() => undefined);
@@ -2468,21 +2567,23 @@ export class Service {
    * after a reset `already_used`; neither spends another.
    */
   async redeem(paseo: PaseoApi, accountId: string, agentId?: string): Promise<RedeemResult> {
-    const replyBy = Date.now() + REPLY_WAIT_MS;
+    const askedAt = Date.now();
+    const turn = agentId ? this.turnAt.get(agentId) : undefined;
+    const replyBy = askedAt + REPLY_WAIT_MS;
     this.attach(paseo);
     const account = findAccount(await this.store.read(), accountId);
     if (!account) throw new Error("That account no longer exists.");
     if (account.auth === "api") throw new Error(`${account.label} uses an API key, which has no banked resets.`);
     if (!account.signedIn) throw new Error(`${account.label} is signed out. Sign it in first.`);
     const pending = (message: string): RedeemResult => ({ outcome: "pending", message, left: null, continued: false });
-    if (this.redeeming.has(account.id)) {
+    if (this.pendingReset(account)) {
       return pending(`A reset is already being used on ${account.label}. Its limits show here once it's done; don't use another.`);
     }
     const task = (async (): Promise<RedeemResult> => {
       const reply = await this.redeemOn(account, false);
       let continued = false;
       if (reply.outcome === "reset" && agentId) {
-        continued = await this.continueAfterReset(paseo, agentId, account, reply.message).catch(() => false);
+        continued = await this.continueAfterReset(paseo, agentId, account, reply.message, turn, askedAt).catch(() => false);
       }
       return { ...reply, continued };
     })();
@@ -2493,35 +2594,40 @@ export class Service {
     );
   }
 
-  private async continueAfterReset(paseo: PaseoApi, agentId: string, account: StoredAccount, detail: string): Promise<boolean> {
-    if (!this.prefs.autoContinue) return false;
-    const info = await agentInfo(paseo, agentId);
-    if (!info || info.archived || !settled(info.status)) return false;
-    if (this.runningOn(await this.store.read(), agentId, account.family) !== account.id) return false;
-    // Only resume an agent that this limit is known to have stopped.
-    if ((await this.lastTurnHitLimit(paseo, agentId, account.family)) !== true) return false;
-    const elsewhere = this.adapters[account.family].portable ? null : await this.continuations.continuesElsewhere(paseo, agentId);
-    if (elsewhere) {
-      await this.noteElsewhere(paseo, agentId, account, "limit", null, elsewhere, "resume");
-      return false;
+  private async continueAfterReset(
+    paseo: PaseoApi, agentId: string, account: StoredAccount, detail: string, turn: number | undefined, askedAt: number,
+  ): Promise<boolean> {
+    if (!this.prefs.autoContinue || this.turnAt.get(agentId) !== turn) return false;
+    const release = this.tryClaim(agentId);
+    if (!release) return false;
+    try {
+      if (this.runningOn(await this.store.read(), agentId, account.family) !== account.id) return false;
+      // Only resume an agent that this limit is known to have stopped.
+      if ((await this.lastTurnHitLimit(paseo, agentId, account.family)) !== true) return false;
+      const elsewhere = this.adapters[account.family].portable ? null : await this.continuations.continuesElsewhere(paseo, agentId);
+      if (elsewhere) {
+        await this.noteElsewhere(paseo, agentId, account, "limit", null, elsewhere, "resume");
+        return false;
+      }
+      if (!(await this.carryOn(paseo, agentId, turn, askedAt))) return false;
+      await this.appendRow(paseo, agentId, {
+        family: account.family,
+        from: account.label,
+        to: account.label,
+        reason: "limit",
+        resetsAt: null,
+        continued: true,
+        continuedIn: null,
+        toFamily: null,
+        toProvider: null,
+        outcome: "reset",
+        detail,
+        at: new Date().toISOString(),
+      });
+      return true;
+    } finally {
+      release();
     }
-    const at = new Date().toISOString();
-    await this.appendRow(paseo, agentId, {
-      family: account.family,
-      from: account.label,
-      to: account.label,
-      reason: "limit",
-      resetsAt: null,
-      continued: true,
-      continuedIn: null,
-      toFamily: null,
-      toProvider: null,
-      outcome: "reset",
-      detail,
-      at,
-    });
-    await paseo.agents.ref(agentId).send(this.prefs.continuePrompt);
-    return true;
   }
 
   /**
@@ -2542,7 +2648,7 @@ export class Service {
     return live ? this.runningOn(state, agentId, family) : state.sessions[agentId]?.accountId;
   }
 
-  /** The reset time of the window that is full, from the freshest live usage reading. */
+  /** The reset time of the window that's full, from the freshest live usage reading. */
   private resetFromUsage(accountId: string, scope?: string): string | null {
     const usage = this.usage.get(accountId);
     if (!usage || usage.cached) return null;
@@ -2578,27 +2684,31 @@ export class Service {
     }
   }
 
-  /**
-   * Sends the continue prompt to an agent whose turn ended at `endedAt` on a limit. Paseo's send
-   * cancels a turn that's running and unarchives an archived agent, so an agent someone has written
-   * to since, or put away, is left as it is.
-   */
-  private async carryOn(paseo: PaseoApi, agentId: string, endedAt: number): Promise<void> {
-    if (!(await this.untouchedSince(paseo, agentId, endedAt))) {
+  private async carryOn(paseo: PaseoApi, agentId: string, turn: number | undefined, messageBy?: number): Promise<boolean> {
+    if (!this.prefs.autoContinue) return false;
+    const agent = await this.untouchedSince(paseo, agentId, turn, messageBy);
+    if (!agent || !ready(agent) || this.stopped || this.turnAt.get(agentId) !== turn) {
       console.log(`[Paseo Subscriptions] not continuing ${agentId}: it was used or put away since its limit`);
-      return;
+      return false;
     }
-    await paseo.agents
-      .ref(agentId)
-      .send(this.prefs.continuePrompt)
-      .catch((error: unknown) => log(`could not continue ${agentId}`, error));
+    if (!this.prefs.autoContinue) return false;
+    try {
+      // A user turn can still reach the host before this send arrives.
+      await paseo.agents.ref(agentId).send(this.prefs.continuePrompt, { activeTurnBehavior: "queue" });
+      return true;
+    } catch (error) {
+      log(`could not continue ${agentId}`, error);
+      return false;
+    }
   }
 
-  /** No turn has started or ended on the agent since `endedAt`, and it's still open. */
-  private async untouchedSince(paseo: PaseoApi, agentId: string, endedAt: number): Promise<boolean> {
-    if (this.turnAt.get(agentId) !== endedAt) return false;
-    const info = await agentInfo(paseo, agentId);
-    return info !== null && !info.archived && info.status !== "closed";
+  /** Check the turn again after reading the host, which may return a snapshot from before a new turn. */
+  private async untouchedSince(paseo: PaseoApi, agentId: string, turn: number | undefined, messageBy = turn ?? Date.now()): Promise<Agent | undefined> {
+    if (this.stopped || this.turnAt.get(agentId) !== turn) return;
+    const agent = await snapshot(paseo, agentId).catch(() => undefined);
+    if (this.stopped || this.turnAt.get(agentId) !== turn || !agent || agent.archivedAt || agent.status === "closed" ||
+      Date.parse(agent.lastUserMessageAt ?? "") > messageBy) return;
+    return agent;
   }
 
   /**
@@ -2611,31 +2721,34 @@ export class Service {
   }
 
   /**
-   * Whether a paid stand-in may take this agent by itself (`paidApiFallback`). Bedrock can't run
-   * Claude's Auto mode (Paseo refuses to start the turn: "Claude Auto mode requires the Anthropic
-   * API"), so a Claude agent in Auto mode never goes there by itself, nor one whose mode isn't known
-   * yet: Auto is Paseo's default Claude mode. Picking Bedrock by hand, or as the default, still works.
+   * Bedrock can't run Claude Auto mode. Unknown modes count as Auto, Paseo's default. The exclusion
+   * applies only to automatic choices, so explicit picks and defaults still work.
    */
-  private paidFor(family: Family, agentId: string): boolean {
-    return this.prefs.paidApiFallback && !(family === "claude" && runsAutoMode(this.agentModes.get(agentId)));
+  private excludesBedrock(family: Family, agentId: string): boolean {
+    return family === "claude" && !this.nonAutoAgents.has(agentId);
+  }
+
+  private noteMode(agentId: string, mode: string | null): void {
+    if (runsAutoMode(mode)) this.nonAutoAgents.delete(agentId);
+    else this.nonAutoAgents.add(agentId);
   }
 
   /**
    * The mode of an agent whose session is opening. Paseo can't say a brand-new agent's (it doesn't
-   * exist yet), so that comes from what its create request stashed, when there is one.
+   * exist yet), so that comes from what its create request stashed, if present.
    */
   private async modeAtOpen(paseo: PaseoApi, request: PluginSessionOpenRequest): Promise<string | null> {
     const stashed = request.reason === "create" ? createdMode(request) : undefined;
     if (stashed === undefined) return this.modeOf(paseo, request.agentId);
-    this.agentModes.set(request.agentId, stashed);
+    this.noteMode(request.agentId, stashed);
     return stashed;
   }
 
-  /** The agent's permission mode now (null when it can't be told), noted for `paidFor`. */
+  /** Reads the agent's mode for later Bedrock eligibility checks. */
   private async modeOf(paseo: PaseoApi, agentId: string): Promise<string | null> {
     const info = await deadline(agentInfo(paseo, agentId), MODE_READ_MS, "Paseo didn't say the agent's mode in time").catch(() => null);
     const modeId = info?.modeId ?? null;
-    this.agentModes.set(agentId, modeId);
+    this.noteMode(agentId, modeId);
     return modeId;
   }
 
@@ -2654,17 +2767,18 @@ export class Service {
     agentId: string,
     family: Family,
     exhausted: string,
-    paid = this.paidFor(family, agentId),
+    paid = this.prefs.paidApiFallback,
+    excludeBedrock = this.excludesBedrock(family, agentId),
   ): { account: StoredAccount; pin: boolean } | undefined {
     const now = Date.now();
     const model = this.agentModels.get(agentId);
-    const routed = this.routeFor(state, agentId, family, exhausted, paid);
+    const routed = this.routeFor(state, agentId, family, exhausted, paid, now, excludeBedrock);
     if (routed && routed.account.id !== exhausted && !routed.skipped) {
       const usage = this.usage.get(routed.account.id);
       // A pin with `allowLimited` holds at a limit too: pinning the agent elsewhere would undo it.
       if (isUsable(routed.account, now, model, usage) || keepsPastLimit(routed.account, state.bindings[agentId], now, model, usage)) return { account: routed.account, pin: false };
     }
-    const roomiest = mostAvailable(state, family, (id) => this.usage.get(id), now, new Set([exhausted]), paid, this.pacing(now), model);
+    const roomiest = mostAvailable(state, family, (id) => this.usage.get(id), now, new Set([exhausted]), paid, this.pacing(now), model, false, excludeBedrock);
     return roomiest && { account: roomiest, pin: true };
   }
 
@@ -2722,7 +2836,7 @@ export class Service {
         hasBackgroundWork(info) ||
         (reason === "pacing" ? !this.cacheCold(info, Date.now()) || this.idleFor(info, Date.now()) > PACING_MOVE_MAX_IDLE_MS : this.recentlyActive(info, Date.now()))
       ) continue;
-      this.agentModes.set(agentId, info.modeId);
+      this.noteMode(agentId, info.modeId);
       // Left for its own failover, or alone when that can't be told.
       if ((await this.lastTurnHitLimit(paseo, agentId, family)) !== false) continue;
       const release = this.tryClaim(agentId);
@@ -2796,10 +2910,8 @@ export class Service {
     const families = await this.families.resolve(paseo);
     const state = await this.store.read();
     // Prompting the original again while it's still out mustn't start a second copy of the work.
-    const { agents } = await listAgents(paseo, false);
-    const earlier = agents.find(
-      (agent) => agent.continuedFrom === agentId && families[agent.provider] === other,
-    );
+    const copies = await continuationTabs(paseo, agentId);
+    const earlier = copies.find((agent) => families[agent.provider] === other);
     const earlierAccount = earlier && (findAccount(state, state.bindings[earlier.id]?.accountId) ?? mainAccount(state, other));
     if (earlier && earlierAccount) {
       return {
@@ -2812,7 +2924,7 @@ export class Service {
       };
     }
 
-    const openCodeCopy = agents.find((agent) => agent.continuedFrom === agentId && agent.provider === OPENCODE_PROVIDER);
+    const openCodeCopy = copies.find((agent) => agent.provider === OPENCODE_PROVIDER);
     if (openCodeCopy) return { skipped: alreadyContinued(openCodeCopy.title ?? `${OPENCODE_LABEL} agent ${openCodeCopy.id}`) };
     if (this.openCodeForkInFlight.has(agentId)) return { skipped: OPENCODE_IN_FLIGHT };
     // An OpenCode reservation is a continuation while its fork exists. One whose create never landed,
@@ -2862,11 +2974,11 @@ export class Service {
         skipped: `${name} has no mode as careful as this agent's${current ? ` (“${current}”)` : ""}, so Paseo Subscriptions didn't continue it there.`,
       };
     }
-    // A fork in Claude's Auto mode can't run on Bedrock (see `paidFor`): a subscription account, or none.
+    // Auto mode can use a direct Anthropic key even when Bedrock ranked first.
     if (other === "claude" && isBedrockAccount(account) && runsAutoMode(modeId)) {
-      const subscription = mostAvailable(state, other, (id) => this.usage.get(id), now, new Set(), false, this.pacing(now));
-      if (!subscription) return { skipped: autoModeSkipNote(account.label) };
-      account = subscription;
+      const compatible = mostAvailable(state, other, (id) => this.usage.get(id), now, undefined, this.prefs.paidApiFallback, this.pacing(now), undefined, false, true);
+      if (!compatible) return { skipped: autoModeSkipNote(account.label) };
+      account = compatible;
     }
 
     // Every check that can refuse has passed, so the stale reservation goes now.
@@ -2950,10 +3062,9 @@ export class Service {
       if (refusal) return refusal;
     }
     // Prompting the original again while it's still out must reuse its fork, not start a second one.
-    const forkId =
-      record?.forkAgentId ??
-      (await listAgents(paseo, false)).agents.find((agent) => agent.continuedFrom === agentId && agent.provider === OPENCODE_PROVIDER)?.id;
-    if (!forkId) return this.createOpenCodeFork(paseo, agentId, original, source);
+    const copies = record?.forkAgentId ? undefined : await continuationTabs(paseo, agentId);
+    const forkId = record?.forkAgentId ?? copies?.find((agent) => agent.provider === OPENCODE_PROVIDER)?.id;
+    if (!forkId) return this.createOpenCodeFork(paseo, agentId, original, source, undefined, copies);
 
     let fork = await snapshot(paseo, forkId);
     // Reconcile a reservation an earlier call left behind, before anything else happens.
@@ -2996,8 +3107,8 @@ export class Service {
     }
 
     if (!fork || fork.archivedAt) {
-      // A settled fork that is gone or archived may be replaced by a new one. Without a checkpoint,
-      // nothing proves what it received, so it is treated like a lost record.
+      // A new fork may replace a missing or archived settled fork. Without a checkpoint,
+      // nothing proves what it received, so it's treated like a lost record.
       if (!record?.seen) {
         const refusal = await this.askBeforeUnproven(agentId, source);
         if (refusal) return refusal;
@@ -3023,15 +3134,16 @@ export class Service {
    */
   private async settleGlobalHold(paseo: PaseoApi): Promise<void> {
     if (!(await this.store.read()).opencodeHolds[ALL_SOURCES]) return;
-    const { agents, complete } = await listAgents(paseo, true);
+    const sources = new Set<string>();
+    const complete = await scanAgents(paseo, { includeArchived: true, includeBackground: true }, (agent) => {
+      const source = agent.labels?.[CONTINUED_FROM_LABEL];
+      if (source && agent.provider === OPENCODE_PROVIDER) sources.add(source);
+    });
     if (!complete) return;
     await this.store.update((draft) => {
       const hold = draft.opencodeHolds[ALL_SOURCES];
       if (!hold) return;
-      for (const agent of agents) {
-        const source = agent.continuedFrom;
-        if (source && agent.provider === OPENCODE_PROVIDER && !draft.opencodeForks[source]) draft.opencodeHolds[source] ??= { at: hold.at };
-      }
+      for (const source of sources) if (!draft.opencodeForks[source]) draft.opencodeHolds[source] ??= { at: hold.at };
       delete draft.opencodeHolds[ALL_SOURCES];
     });
   }
@@ -3192,10 +3304,10 @@ export class Service {
     try {
       delta = await readUpdates(paseo, agentId, seen, undefined, { onEpochReset: "unresolvable" });
     } catch (error) {
-      // A gap or new epoch means what the fork has can't be proven; refuse honestly instead of guessing.
+      // A gap or new epoch means what the fork has can't be proven: refuse.
       return this.openCodeFound(fork, error instanceof UnresolvableEpochError ? FOUND_DETAIL : HISTORY_GAP_DETAIL);
     }
-    // Only meaningful conversation advances a turn. Plugin rows, including our own notes, do not.
+    // Only meaningful conversation advances a turn. Plugin rows, Paseo Subscriptions' notes included, do not.
     const items = meaningful(delta.entries).map((entry) => entry.item);
     if (!items.length) {
       await this.store.update((draft) => {
@@ -3260,8 +3372,9 @@ export class Service {
     original: Agent,
     source: "auto" | "user",
     retry?: NonNullable<OpenCodeFork["pending"]>,
+    copies?: AgentInfo[],
   ): Promise<ForkOutcome> {
-    const chatGptCopy = (await listAgents(paseo, false)).agents.find((agent) => agent.continuedFrom === agentId && agent.provider !== OPENCODE_PROVIDER);
+    const chatGptCopy = (copies ?? await continuationTabs(paseo, agentId)).find((agent) => agent.provider !== OPENCODE_PROVIDER);
     if (chatGptCopy) return { skipped: alreadyContinued(chatGptCopy.title ?? `${PROVIDER_NAME["codex"]} agent ${chatGptCopy.id}`) };
     // A create whose outcome was never seen may be in Paseo under its key, which stays tied to its
     // first request: only that exact request may be sent again.
@@ -3318,7 +3431,7 @@ export class Service {
     };
     // Paseo keeps a failed create's request under its key: the same request may use that key again,
     // and any other request needs new IDs. The failed one can't land later, so this can't double.
-    // A key Paseo answers with outcome unknown stays failed for good, so it is never reused.
+    // A key Paseo answers with outcome unknown stays failed for good, so it's never reused.
     const reuse = retry !== undefined && !retry.createOutcomeUnknown && sameCreate(retry.config, config);
     const targetId = reuse ? retry.targetId : randomUUID();
     const messageId = reuse ? retry.messageId : `${MESSAGE_PREFIX}${randomUUID()}`;
@@ -3406,15 +3519,19 @@ export class Service {
     }
     if (delta.mark.epoch !== pending.seen.epoch) return this.openCodeUncertain(fork.id, fork.title, pending.messageId);
     const why = config.why;
-    const compose = (entries: typeof delta.entries) =>
-      [continuationPrompt(buildTranscript(entries.map((entry) => entry.item)), why, PROVIDER_NAME.claude), transferMarker(pending.messageId)].join("\n");
+    const compose = (items: AgentTimelineItem[], legacyBudget = false) =>
+      [continuationPrompt(buildTranscript(items, undefined, legacyBudget), why, PROVIDER_NAME.claude), transferMarker(pending.messageId)].join("\n");
     // The reserved prompt must still rebuild to its digest before anything is sent or rebuilt.
-    const reserved = compose(delta.entries.filter((entry) => entry.seqEnd <= pending.seen.seq));
-    if (sentDigestOf(reserved) !== pending.sentDigest) return this.openCodeUncertain(fork.id, fork.title, pending.messageId);
+    const reservedItems = delta.entries.filter((entry) => entry.seqEnd <= pending.seen.seq).map((entry) => entry.item);
+    const reserved = compose(reservedItems);
+    // Earlier versions could exceed the transcript cap. Require their exact digest before replacing it.
+    if (sentDigestOf(reserved) !== pending.sentDigest && sentDigestOf(compose(reservedItems, true)) !== pending.sentDigest) {
+      return this.openCodeUncertain(fork.id, fork.title, pending.messageId);
+    }
     // Nothing has been sent yet (the target is checked promptless below), so source instructions newer
     // than the reservation are folded in by rebuilding it, never left behind an older request.
     const newer = meaningful(delta.entries.filter((entry) => entry.seqEnd > pending.seen.seq)).length > 0;
-    const prompt = newer ? compose(delta.entries) : reserved;
+    const prompt = newer ? compose(delta.entries.map((entry) => entry.item)) : reserved;
     const checked = await this.freshOpenCodeTarget(paseo, agentId, fork.id, delta.mark, config);
     if ("refused" in checked) return this.openCodeUncertain(fork.id, fork.title, pending.messageId);
     await this.store.update((draft) => {
@@ -3446,7 +3563,7 @@ export class Service {
     try {
       await paseo.agents.ref(fork.id).send(prompt, { messageId });
     } catch {
-      // Possibly delivered: the receipt check below decides.
+      // Possibly delivered: the receipt decides.
     }
     return this.confirmOpenCode(paseo, agentId, fork, messageId);
   }
@@ -3595,7 +3712,7 @@ export class Service {
     }
     this.switchGuard.note(agentId, Date.now());
     this.sameConversationProbe.set(agentId, { reason: move.reason, fromAccountId: account.id, toAccountId: next.id, previousBinding, members });
-    const continued = move.reason === "limit" && !result.speedError && this.prefs.autoContinue && (await this.untouchedSince(paseo, agentId, move.endedAt));
+    const continued = move.reason === "limit" && !result.speedError && await this.carryOn(paseo, agentId, move.endedAt);
     await this.appendRow(paseo, agentId, {
       ...base,
       to: next.label,
@@ -3605,7 +3722,6 @@ export class Service {
       sameConversation: true,
       detail: result.speedError ? joinDetails(base.detail, `Couldn't check Codex speed, so nothing was sent: ${result.speedError}`) : base.detail,
     });
-    if (continued) await this.carryOn(paseo, agentId, move.endedAt);
     return true;
   }
 
@@ -3794,8 +3910,11 @@ export class Service {
         state.bindings[continuation.agentId]?.accountId !== target.id) {
       throw new Error(`The new tab is not ready on ${target.label}. No conversation context was sent.`);
     }
-    if (endedAt !== undefined && !(await this.untouchedSince(paseo, agentId, endedAt))) {
-      throw new Error("The original chat was used or closed during the switch. No conversation context was sent.");
+    if (endedAt !== undefined) {
+      const original = await this.untouchedSince(paseo, agentId, endedAt);
+      if (!original || !ready(original) || this.stopped || this.turnAt.get(agentId) !== endedAt) {
+        throw new Error("The original chat was used or closed during the switch. No conversation context was sent.");
+      }
     }
     await paseo.agents.ref(continuation.agentId).send(continuationPrompt(buildTranscript(items), why, FAMILY_LABEL[target.family]));
     return continuation;
@@ -3807,8 +3926,15 @@ export class Service {
    * How routing would open this agent's next session now, including skipping exhausted accounts.
    * `current` is the account its session runs on, which it keeps while that can stand in.
    */
-  private routeFor(state: StoredState, agentId: string, family: Family, current?: string, paid = this.paidFor(family, agentId)): RouteDecision | null {
-    const now = Date.now();
+  private routeFor(
+    state: StoredState,
+    agentId: string,
+    family: Family,
+    current?: string,
+    paid = this.prefs.paidApiFallback,
+    now = Date.now(),
+    excludeBedrock = this.excludesBedrock(family, agentId),
+  ): RouteDecision | null {
     return chooseAccount(state, {
       agentId,
       family,
@@ -3817,6 +3943,7 @@ export class Service {
       autoSwitch: this.prefs.autoSwitch,
       balanceNewAgents: this.prefs.balanceNewAgents,
       paidFallback: paid,
+      excludeBedrock,
       paidApi: this.prefs.paidApiFallback,
       autoRedeem: this.prefs.autoRedeem,
       portable: this.adapters[family].portable,
@@ -3841,6 +3968,7 @@ export class Service {
         autoSwitch: this.prefs.autoSwitch,
         balanceNewAgents: true,
         paidFallback: this.prefs.paidApiFallback,
+        excludeBedrock: family === "claude",
         paidApi: this.prefs.paidApiFallback,
         autoRedeem: this.prefs.autoRedeem,
         portable: this.adapters[family].portable,
@@ -3954,7 +4082,7 @@ export class Service {
     // A thread whose session opened without Paseo Subscriptions (on the CLI login) belongs to the account it's
     // pinned to, which holds its history, so it reopens there.
     // A same-conversation reload already pinned this thread to the other account. This guard would
-    // pin it back to the session it is leaving, so that one reload skips it.
+    // pin it back to the session it's leaving, so that one reload skips it.
     if (!options.sameConversation && family && !this.adapters[family].portable && info.hasHistory && (state.sessions[agentId] || !state.bindings[agentId])) {
       // The thread gained history while waiting, so it can no longer change accounts: keep it put.
       const current = this.runningOn(state, agentId, family);
@@ -3965,7 +4093,7 @@ export class Service {
       }
       return { outcome: "closed" };
     }
-    // Look once more right before reloading: a turn that started meanwhile would be cancelled.
+    // Recheck: a reload would cancel a turn started meanwhile.
     let latest: AgentInfo | null;
     try {
       latest = await lookUpAgent(paseo, agentId);
@@ -4023,7 +4151,7 @@ export class Service {
       let speedError: string | undefined;
       if (family === "codex" && reload.opened) {
         try {
-          await this.syncCodexAgent(paseo, agentId, families, reload, latest.codexSpeed.metadata?.[CODEX_FAST_METADATA_KEY] === true);
+          await this.syncCodexAgent(paseo, agentId, families, reload, latest.managedFast);
         } catch (error) {
           speedError = describe(error);
           log(`could not check Codex speed after reopening ${agentId}`, error);
@@ -4061,7 +4189,7 @@ export class Service {
   }
 
   /**
-   * Reopens every live agent whose session runs on a different account than it is routed to now,
+   * Reopens every live agent whose session runs on a different account than it's routed to now,
    * and notes in its timeline how that went. Busy agents switch (and get their note) after their
    * turn. With no `reason`, each agent's note says why its account no longer fits.
    *
@@ -4191,7 +4319,7 @@ export class Service {
         const target = this.targetFor(state, agentId, family, current);
         if (!current || !target || target === current) continue;
         // A reload cancels what the agent is doing, so nobody having asked, it only leaves an account
-        // it can't work on. One whose account still works moves when its session next opens. A
+        // it can't work on. One whose account still works moves when its session reopens. A
         // ChatGPT thread with history can't work anywhere but the account holding it (see `reopenAgent`).
         if (!this.alignmentTries(state, agent, family, current, target, now)) continue;
         due.set(agentId, target);
@@ -4255,7 +4383,7 @@ export class Service {
     const reason = this.driftReason(state, agent.id, current, target, now);
     const stranded = !this.adapters[family].portable && agent.hasHistory;
     // A throttled paid stand-in (Bedrock) is no reason to move: the target can only be an account
-    // that is out too, so the agent would just be reopened where it can't work.
+    // that's out too, so the agent would be reopened where it can't work.
     const from = findAccount(state, current);
     const to = findAccount(state, target);
     if (from && isPaidStandIn(from, this.prefs.paidApiFallback) && isLimited(from, now) && (!to || !isUsable(to, now, this.agentModels.get(agent.id), this.usage.get(to.id)))) return false;
@@ -4281,8 +4409,8 @@ export class Service {
    *
    * A Claude key is a stand-in only while `paidApiFallback` is on. A session paid fallback opened on
    * one (`LiveSession.standIn`), or a binding Paseo Subscriptions made to one (`Binding.standIn`), still counts
-   * after the setting is turned off, so the agent is moved back all the same, once the account it goes
-   * to can take it: not onto one that's out too. A stand-in that is the agent's own route is where it
+   * after the setting is turned off, so the agent is moved back, once the account it goes
+   * to can take it: not onto one that's out too. A stand-in that's the agent's own route is where it
    * belongs, so a move onto it (Bedrock to the key the user picked) goes ahead as on any other account.
    */
   private leavesPaid(state: StoredState, agentId: string, current: string, target: string, now: number): boolean {
@@ -4342,11 +4470,13 @@ export class Service {
     const pending = this.usageInFlight.get(accountId);
     if (pending) return pending;
     const now = Date.now();
-    // The provider asked us to wait; asking sooner would only be refused again.
+    // The provider asked for a wait; asking sooner is refused again.
     if (now < (this.usageRetryAt.get(accountId) ?? 0)) return Promise.resolve();
     const since = now - (this.usageAttemptAt.get(accountId) ?? 0);
-    const task = (async () => {
+    const current = (): boolean => !this.stopped && this.usageInFlight.get(accountId) === task;
+    const task: Promise<void> = (async () => {
       const account = findAccount(await this.store.read(), accountId);
+      if (!current()) return;
       // An API account (an added Pi account) has no subscription windows to read.
       if (!account || account.auth === "api") return;
       const spacing = this.adapters[account.family].usageSpacingMs;
@@ -4359,6 +4489,7 @@ export class Service {
         .catch(
           (error: unknown): UsageRead => ({ fetchedAt: new Date().toISOString(), windows: [], error: describe(error), cached: false, resets: null }),
         );
+      if (!current()) return;
       if (retryAt) this.usageRetryAt.set(accountId, retryAt);
       else this.usageRetryAt.delete(accountId);
       const usage: Usage = { ...read, credits: read.credits ?? null };
@@ -4370,7 +4501,10 @@ export class Service {
         return;
       }
       this.usageLive.add(accountId);
-      this.noteHistory(accountId, usage);
+      const history = this.usageHistory.get(accountId) ?? [];
+      if (history.length === 4) history.shift();
+      history.push(fiveHourWindow(usage)?.usedPercent ?? "?");
+      this.usageHistory.set(accountId, history);
       const now = Date.now();
       if (this.prefs.autoSwitch && this.paseo && quotaCeilingHit(account, usage, now)) {
         void this.alignSessions(this.paseo).catch((error: unknown) => log("aligning agents failed", error));
@@ -4378,35 +4512,36 @@ export class Service {
       // With "Use ChatGPT credits when a limit is reached" on, credits keep an account going past a
       // full window, so a full window alone isn't a limit then.
       const creditsCover = this.prefs.useCredits && usage.credits != null;
-      const full = creditsCover ? undefined : usage.windows.find((window) => window.usedPercent >= 100 && window.resetsAt);
       // One model's own full window (Claude's "Weekly · Opus") leaves the account usable for the rest:
       // it limits only that model (see `noteModelWindows`), never the account.
-      const cutOff = full && usage.windows.find((window) => window.usedPercent >= 100 && window.resetsAt && capsAccount(window));
-      await this.noteModelWindows(accountId, usage.windows, now);
+      const cutOff = !creditsCover && usage.windows.find((window) => window.usedPercent >= 100 && window.resetsAt && capsAccount(window));
+      await this.noteModelWindows(account, usage.windows, now);
+      if (!current()) return;
       if (cutOff && !isLimited(account, now)) {
         await this.markLimited(accountId, cutOff.resetsAt ?? new Date(now + WINDOW_LIMIT_MS).toISOString(), "window", "reading");
         return;
       }
       // A window limit clears once usage shows room again, or once credits cover it if a reading set
       // it: a limit a turn ran into stands, credits or not. Budget limits never appear in usage
-      // windows, and a fresh limit is trusted for a while (it may be on a window we can't see).
+      // windows, and a fresh limit is trusted for a while (it may be on a window usage doesn't show).
       // Only the account's own windows set or hold its limit, whoever reported it: a model's full
       // window (Claude's "Weekly · Fable") is its own limit, and doesn't hold one a turn set, nor one
       // saved by a version that took any full window for the account's.
       const settled = account.limitedAt ? now - Date.parse(account.limitedAt) > LIMIT_TRUST_MS : true;
       const fromReading = account.limitSource === "reading";
-      const watched = usage.windows.filter(capsAccount);
-      const roomy = (creditsCover && fromReading) || Math.max(...watched.map((window) => window.usedPercent)) < 90;
-      if (!cutOff && account.limitedUntil && account.limitKind === "window" && settled && roomy) {
+      if (!cutOff && account.limitedUntil && account.limitKind === "window" && settled &&
+          ((creditsCover && fromReading) || usage.windows.every((window) => !capsAccount(window) || window.usedPercent < 90))) {
         await this.store.update((draft) => {
           const target = findAccount(draft, accountId);
-          if (!target) return;
+          if (!target || !current() || target.identity !== account.identity || target.limitedAt !== account.limitedAt || target.limitedUntil !== account.limitedUntil) return;
           target.limitedUntil = null;
           target.limitKind = null;
         });
       }
       this.relieveIfPaced(accountId);
-    })().finally(() => this.usageInFlight.delete(accountId));
+    })().finally(() => {
+      if (this.usageInFlight.get(accountId) === task) this.usageInFlight.delete(accountId);
+    });
     this.usageInFlight.set(accountId, task);
     return task;
   }
@@ -4416,8 +4551,8 @@ export class Service {
    * window at 100% limits that model until its reset, unless a limit still stands; one with room
    * again (under 90%) lifts a limit a reading set, or a turn's once it has settled. Past ones are dropped.
    */
-  private async noteModelWindows(accountId: string, windows: readonly UsageWindow[], now: number): Promise<void> {
-    const own = windows.filter((window) => !capsAccount(window));
+  private async noteModelWindows(seen: StoredAccount, windows: readonly UsageWindow[], now: number): Promise<void> {
+    if (!Object.keys(seen.modelLimits).length && !windows.some((window) => window.usedPercent >= 100 && window.resetsAt && !capsAccount(window))) return;
     const apply = (limits: StoredAccount["modelLimits"]): boolean => {
       let changed = false;
       for (const [scope, limit] of Object.entries(limits)) {
@@ -4425,7 +4560,8 @@ export class Service {
         delete limits[scope];
         changed = true;
       }
-      for (const window of own) {
+      for (const window of windows) {
+        if (capsAccount(window)) continue;
         const scope = windowScope(window);
         const held = limits[scope];
         if (window.usedPercent >= 100 && window.resetsAt && Date.parse(window.resetsAt) > now) {
@@ -4439,12 +4575,11 @@ export class Service {
       }
       return changed;
     };
-    // Most readings change nothing, so the registry is only written when one does.
-    const seen = findAccount(await this.store.read(), accountId);
-    if (!seen || !apply(structuredClone(seen.modelLimits))) return;
+    // Write the registry only when a reading changes it.
+    if (!apply({ ...seen.modelLimits })) return;
     await this.store.update((draft) => {
-      const account = findAccount(draft, accountId);
-      if (account) apply(account.modelLimits);
+      const account = findAccount(draft, seen.id);
+      if (account && account.identity === seen.identity) apply(account.modelLimits);
     });
   }
 
@@ -4463,7 +4598,7 @@ export class Service {
   /** Records a reading and saves the readings shortly after, so a restart shows them straight away. */
   private setUsage(accountId: string, usage: Usage | null): void {
     if (usage) this.usage.set(accountId, usage);
-    else this.usage.delete(accountId);
+    else if (!this.usage.delete(accountId)) return;
     if (this.usageSave) return;
     this.usageSave = setTimeout(() => {
       this.usageSave = null;
@@ -4494,17 +4629,25 @@ export class Service {
     const now = Date.now();
 
     const routes: AgentRoute[] = [];
+    const unbound = new Map<string, string | null>();
     const counts = new Map<string, number>();
     for (const agent of agents) {
       const family = families[agent.provider];
       if (!family || agent.archived) continue;
       const live = isLive(agent.status);
-      const accountId = this.targetFor(state, agent.id, family, this.standingIn(state, agent.id, family, live));
+      const current = this.standingIn(state, agent.id, family, live);
+      const binding = state.bindings[agent.id];
+      const excludeBedrock = this.excludesBedrock(family, agent.id);
+      // Without a binding or session, live agents run on main and closed agents have no current account.
+      const key = binding || state.sessions[agent.id] ? null : `${family}:${live}:${excludeBedrock}:${this.agentModels.get(agent.id) ?? ""}`;
+      let accountId = key ? unbound.get(key) : undefined;
+      if (accountId === undefined) {
+        accountId = this.routeFor(state, agent.id, family, current, this.prefs.paidApiFallback, now, excludeBedrock)?.account.id ?? null;
+        if (key) unbound.set(key, accountId);
+      }
       if (!accountId) continue;
       counts.set(accountId, (counts.get(accountId) ?? 0) + 1);
-      const current = live ? this.runningOn(state, agent.id, family) : undefined;
-      const binding = state.bindings[agent.id];
-      const pending = current && current !== accountId ? current : null;
+      const pending = live && current && current !== accountId ? current : null;
       routes.push({
         agentId: agent.id,
         family,
@@ -4527,7 +4670,12 @@ export class Service {
 
     const claudeScripts = this.launcherAccounts(state);
     const piScripts = this.launcherAccounts(state, "pi");
-    const launcherOf = this.launcherFiles ?? new Map([...launcherNames(claudeScripts), ...launcherNames(piScripts, new Map(), "pi")]);
+    const bin = claudeScripts.length ? paseoBin() : null;
+    const mirrored = state.claudeLaunchers === "both" && bin;
+    const launcherOf = this.launcherFiles ?? new Map([
+      ...(mirrored ? [] : launcherNames(claudeScripts)),
+      ...launcherNames(piScripts, new Map(), "pi"),
+    ]);
     const proxies = new Map<string, ProxyState>();
     const apis = new Map<string, ApiSummary | null>();
     const azures = new Map<string, AzureSummary>();
@@ -4535,19 +4683,25 @@ export class Service {
     const apiMonths: ApiUsageFile = await this.apiUsage.read().catch(() => ({ accounts: {}, threads: {} }));
     const external = new Set<string>();
     const sessions = new Map<string, boolean>();
+    const readers = new Map<Family, Pick<FamilyAdapter, "proxyState" | "api">>();
     await Promise.all(
       state.accounts.map(async (account) => {
         const adapter = this.adapters[account.family];
-        // A home of null is the CLI's own login; its files are only read here.
-        if (adapter.proxyState && (account.kind === "main" || account.home)) {
-          const unknown = (error: unknown): ProxyState => ({ own: null, file: null, inherited: null, blocked: describe(error) });
-          proxies.set(account.id, await adapter.proxyState(account.home).catch(unknown));
+        let reader = readers.get(account.family);
+        if (!reader) {
+          reader = adapter.accountViewReader?.() ?? adapter;
+          readers.set(account.family, reader);
         }
-        if (account.kind === "main" && adapter.mainApi && adapter.api) apis.set(account.id, await adapter.api(null).catch(() => null));
+        // Null: the CLI login, whose files are only read here.
+        if (reader.proxyState && (account.kind === "main" || account.home)) {
+          const unknown = (error: unknown): ProxyState => ({ own: null, file: null, inherited: null, blocked: describe(error) });
+          proxies.set(account.id, await reader.proxyState(account.home).catch(unknown));
+        }
+        if (account.kind === "main" && adapter.mainApi && reader.api) apis.set(account.id, await reader.api(null).catch(() => null));
         if (account.kind !== "managed" || !account.home) return;
         if (adapter.homesInUse && !(await isOwnHome(account.home))) external.add(account.id);
         if (adapter.sessionsShared) sessions.set(account.id, await adapter.sessionsShared(account.home).catch(() => false));
-        if (account.auth === "api" && adapter.api) apis.set(account.id, await adapter.api(account.home).catch(() => null));
+        if (account.auth === "api" && reader.api) apis.set(account.id, await reader.api(account.home).catch(() => null));
         if (isAzureAccount(account)) {
           // Only the key's hint goes to the app (see azureSummary).
           const settings = await readAzureAccount(account.home).catch(() => null);
@@ -4579,12 +4733,17 @@ export class Service {
       };
     };
     // Pacing only chooses between two or more accounts that can take agents by themselves.
-    const pacedFamilies = new Set(
-      FAMILIES.filter((family) => state.accounts.filter((other) => other.family === family && canStandIn(other, now, null, this.usage.get(other.id))).length > 1),
-    );
+    const pacedFamilies = new Map<Family, number>();
+    if (this.prefs.balanceNewAgents) {
+      for (const account of state.accounts) {
+        if (canStandIn(account, now, null, this.usage.get(account.id))) {
+          pacedFamilies.set(account.family, (pacedFamilies.get(account.family) ?? 0) + 1);
+        }
+      }
+    }
     const accounts: AccountView[] = state.accounts.map((account) => {
       const ceiling = quotaCeilingHit(account, this.usage.get(account.id), now, null);
-      const limited = isLimited(account, now) || !!ceiling;
+      const limited = isLimited(account, now);
       const proxy = proxies.get(account.id);
       return {
         id: account.id,
@@ -4594,11 +4753,11 @@ export class Service {
         email: account.email,
         plan: account.plan,
         organization: account.organization,
-        status: !account.signedIn ? "signed_out" : account.disabled ? "disabled" : limited ? "limited" : "ready",
+        status: !account.signedIn ? "signed_out" : account.disabled ? "disabled" : limited || ceiling ? "limited" : "ready",
         disabled: account.disabled,
         isDefault: defaultAccount(state, account.family)?.id === account.id,
         nextAgentUntil: nextPickUntil(state, account.id, account.family, now),
-        limitedUntil: isLimited(account, now) ? account.limitedUntil : ceiling?.resetsAt ?? null,
+        limitedUntil: limited ? account.limitedUntil : ceiling?.resetsAt ?? null,
         ...planView(apiMonths, account.id, now),
         quotaCeilings: account.quotaCeilings,
         ...(account.priority ? { priority: account.priority } : {}),
@@ -4609,6 +4768,7 @@ export class Service {
         home: account.home,
         auth: account.auth,
         api: apiView(apis.get(account.id)),
+        fallbackEligible: account.auth === "api" ? isPaidStandIn(account, true) : undefined,
         // Azure and Bedrock accounts have forms of their own (see `azure`, `bedrock`).
         apiEditable: (account.auth === "api" && !isLastResort(account)) || (account.kind === "main" && this.adapters[account.family].mainApi === true),
         proxy: proxy?.own ? maskProxy(proxy.own) : null,
@@ -4622,7 +4782,7 @@ export class Service {
         externalHome: external.has(account.id),
         sessionsShared: sessions.get(account.id) ?? null,
         moving: moving(account),
-        pace: this.prefs.balanceNewAgents && pacedFamilies.has(account.family) && canStandIn(account, now, null, this.usage.get(account.id))
+        pace: (pacedFamilies.get(account.family) ?? 0) > 1 && canStandIn(account, now, null, this.usage.get(account.id))
           ? paceView(this.usage.get(account.id), this.pendingOn(account.id, now), now)
           : null,
         azure: azures.get(account.id) ?? null,
@@ -4648,9 +4808,9 @@ export class Service {
       agentMetadata: takesAgentMetadata(paseo),
       paidApiFallback: this.prefs.paidApiFallback,
       autoContinue: this.prefs.autoContinue,
-      warnings: await this.warnings(),
-      launchers: claudeScripts.length ? (state.claudeLaunchers && paseoBin()) || launcherDir() : null,
-      launcherMigration: claudeScripts.length && !state.claudeLaunchers ? paseoBin() ?? undefined : undefined,
+      warnings: this.warnings(state, canReopen),
+      launchers: claudeScripts.length ? (state.claudeLaunchers && bin) || launcherDir() : null,
+      launcherMigration: state.claudeLaunchers ? undefined : bin ?? undefined,
       piLaunchers: piScripts.length > 0 ? piLauncherDir() : null,
       claudeHomes: this.adapters.claude.homesInUse ? { dir: shownPath(homesNow("claude")), isDefault: state.claudeHomes.dir === null } : null,
       piHomes: this.adapters.pi.homesInUse ? { dir: shownPath(homesNow("pi")), isDefault: state.piHomes.dir === null } : null,
@@ -4658,11 +4818,15 @@ export class Service {
   }
 
   /**
-   * Whether Paseo lists OpenCode as available, read at most once a minute. A failed read keeps the last good
-   * answer and must not break the whole state view. Only the menu entry uses this; the fork checks again itself.
+   * Caches successful OpenCode availability checks for one minute. A failed read keeps the last good
+   * answer and must not break the state view. Only the menu entry uses this; the fork checks itself.
    */
   private async openCodeAvailable(paseo: PaseoApi): Promise<boolean> {
     if (this.openCodeCache && Date.now() - this.openCodeCache.at < OPENCODE_AVAILABLE_MS) return this.openCodeCache.available;
+    return this.checkingOpenCode ??= this.checkOpenCode(paseo).finally(() => { this.checkingOpenCode = null; });
+  }
+
+  private async checkOpenCode(paseo: PaseoApi): Promise<boolean> {
     try {
       const result = await paseo.providers.listAvailable();
       if (result.error) throw new Error(result.error);
@@ -4697,7 +4861,7 @@ export class Service {
     this.naming.add(agentId);
     const agent = paseo.agents.ref(agentId) as unknown as { setMetadata?(patch: Record<string, string>): Promise<unknown> };
     const failed = (error: unknown) => {
-      this.unnamed.add(agentId);
+      if (this.naming.has(agentId)) this.unnamed.add(agentId);
       log(`could not write ${agentId}'s ID to its metadata; its account button stays above the message box`, error);
     };
     if (typeof agent.setMetadata !== "function") return failed(new Error("this Paseo SDK has no setMetadata"));
@@ -4727,12 +4891,14 @@ export class Service {
 
   private cachedAgents(paseo: PaseoApi): Promise<AgentInfo[]> {
     if (this.agentCache && Date.now() - this.agentCache.at < AGENT_LIST_MS) return this.agentCache.agents;
-    const agents = listAgents(paseo, false).then((result) => {
-      for (const agent of result.agents) {
-        this.agentModes.set(agent.id, agent.modeId);
+    const result: AgentInfo[] = [];
+    const agents: Promise<AgentInfo[]> = scanAgents(paseo, undefined, (agent) => result.push(toAgentInfo(agent))).then(() => {
+      if (this.agentCache?.agents !== agents) return result;
+      for (const agent of result) {
+        this.noteMode(agent.id, agent.modeId);
         this.noteModel(agent);
       }
-      return result.agents;
+      return result;
     });
     this.agentCache = { at: Infinity, agents };
     void agents.then(() => {
@@ -4743,9 +4909,8 @@ export class Service {
     return agents;
   }
 
-  private async warnings(): Promise<string[]> {
+  private warnings(state: StoredState, canReopen: boolean): string[] {
     const warnings: string[] = [];
-    const state = await this.store.read();
     for (const family of FAMILIES) {
       const availability = this.availability.get(family);
       // An optional provider (Pi, Grok, Cursor) is only missed once an account of it was added.
@@ -4764,14 +4929,14 @@ export class Service {
     if (process.env.CODEX_ACCESS_TOKEN) {
       warnings.push("The daemon's environment sets CODEX_ACCESS_TOKEN. Codex agents on your CLI login use it instead of a ChatGPT sign-in.");
     }
-    // Only once Grok is on the Accounts screen (its CLI login registered or an account of it added), like `shownFamilies`.
+    // Only once Grok is on the Accounts screen (CLI login registered or an account added), like `shownFamilies`.
     const grokSignIn = process.env.GROK_AUTH_PROVIDER_COMMAND || (process.env.GROK_OIDC_ISSUER && process.env.GROK_OIDC_CLIENT_ID);
     if (grokSignIn && state.accounts.some((account) => account.family === "grok")) {
       warnings.push(
         "The daemon's environment sets a Grok sign-in (GROK_AUTH_PROVIDER_COMMAND, or GROK_OIDC_ISSUER and GROK_OIDC_CLIENT_ID). Grok agents on your CLI login use it; added Grok accounts don't, so one that can only sign in that way may fail to sign in or stay signed in.",
       );
     }
-    // Only once Cursor is on the Accounts screen (its CLI login registered or an account of it added), like `shownFamilies`.
+    // Only once Cursor is on the Accounts screen (CLI login registered or an account added), like `shownFamilies`.
     const cursorLogin = ["CURSOR_API_KEY", "CURSOR_AUTH_TOKEN"].filter((key) => process.env[key]);
     if (cursorLogin.length > 0 && state.accounts.some((account) => account.family === "cursor")) {
       const it = cursorLogin.length > 1 ? "them" : "it";
@@ -4779,7 +4944,7 @@ export class Service {
         `The daemon's environment sets ${cursorLogin.join(" and ")}. Cursor agents on your CLI login use ${it}, and cursor-agent saves ${it} as that login; added Cursor accounts don't.`,
       );
     }
-    if (!(await this.canReopen(this.paseo))) {
+    if (!canReopen) {
       warnings.push(
         "Paseo's command-line tool wasn't found, so running agents change accounts the next time their session starts instead of right away.",
       );
@@ -4791,16 +4956,17 @@ export class Service {
 
   /** Picks (or clears) the account the next new agent of its family starts on, for NEXT_PICK_MS. */
   async setNextAgent(accountId: string, enabled: boolean): Promise<{ until: string | null }> {
-    const account = findAccount(await this.store.read(), accountId);
-    if (!account) throw new Error("That account no longer exists.");
-    if (enabled && !account.signedIn) throw new Error(`${account.label} is signed out. Sign it in first.`);
-    if (enabled && account.disabled) throw new Error(`${account.label} is disabled. Enable it first.`);
     const until = enabled ? new Date(Date.now() + NEXT_PICK_MS).toISOString() : null;
-    await this.store.update((draft) => {
-      draft.nextAgent ??= { claude: null, codex: null, pi: null };
-      if (enabled) draft.nextAgent[account.family] = { accountId: account.id, until: until! };
+    const state = await this.store.update((draft) => {
+      const account = findAccount(draft, accountId);
+      if (!account) throw new Error("That account no longer exists.");
+      if (enabled && !account.signedIn) throw new Error(`${account.label} is signed out. Sign it in first.`);
+      if (enabled && account.disabled) throw new Error(`${account.label} is disabled. Enable it first.`);
+      if (enabled || this.claimedNextPicks.get(account.family)?.nextPick?.value.accountId === accountId) this.claimedNextPicks.delete(account.family);
+      if (until) draft.nextAgent[account.family] = { accountId: account.id, until };
       else if (draft.nextAgent[account.family]?.accountId === account.id) draft.nextAgent[account.family] = null;
     });
+    const account = findAccount(state, accountId)!;
     console.log(`[Paseo Subscriptions] next new ${account.family} agent: ${enabled ? account.label : "back to the default"}`);
     return { until };
   }
@@ -4809,10 +4975,14 @@ export class Service {
   async setDefault(paseo: PaseoApi, accountId: string): Promise<ReopenSummary> {
     const replyBy = Date.now() + REPLY_WAIT_MS;
     this.attach(paseo);
-    const account = findAccount(await this.store.read(), accountId);
-    if (!account) throw new Error("That account no longer exists.");
-    if (!account.signedIn) throw new Error(`${account.label} is signed out. Sign it in first.`);
-    if (account.disabled) throw new Error(`${account.label} is disabled. Enable it before making it the default.`);
+    const eligible = (state: StoredState) => {
+      const account = findAccount(state, accountId);
+      if (!account) throw new Error("That account no longer exists.");
+      if (!account.signedIn) throw new Error(`${account.label} is signed out. Sign it in first.`);
+      if (account.disabled) throw new Error(`${account.label} is disabled. Enable it before making it the default.`);
+      return account;
+    };
+    const account = eligible(await this.store.read());
     const portable = this.adapters[account.family].portable;
     if (!portable) await this.pinThreads(paseo, account.family);
     // Conversations that can't move (Codex threads) are pinned, so this only moves portable ones.
@@ -4821,12 +4991,12 @@ export class Service {
     this.pinning += 1;
     try {
       await this.store.update((draft) => {
-        previous = draft.defaults[account.family] ?? null;
-        draft.defaults[account.family] = account.id;
+        const target = eligible(draft);
+        previous = draft.defaults[target.family] ?? null;
+        draft.defaults[target.family] = target.id;
         // Explicitly choosing an Antigravity default can pair entries added before identity was available.
-        const target = account.family === "antigravity" ? findAccount(draft, account.id) : undefined;
-        const peer = target && subscriptionLoginPeer(draft, target);
-        if (target?.signedIn && !target.disabled && peer?.signedIn) preferSubscriptionLogin(draft, target, peer, portable);
+        const peer = target.family === "antigravity" ? subscriptionLoginPeer(draft, target) : undefined;
+        if (peer?.signedIn) preferSubscriptionLogin(draft, target, peer, portable);
       });
       if (portable && !this.prefs.moveAgentsOnDefaultChange) {
         // The new default is for what comes next: open agents stay on the account they run on. If they
@@ -4862,23 +5032,25 @@ export class Service {
     const account = findAccount(state, accountId);
     if (!account) throw new Error("That account no longer exists.");
     if (account.disabled === !enabled) return { ...emptySummary(), stayed: 0 };
-    if (!enabled && account.family === "pi") {
-      // No Pi account stands in for another (each may be billed), so a disabled one would still be used.
-      throw new Error("Pi accounts can't be disabled. Make another one the default, or pick another for its agents, or remove it.");
-    }
-    if (!enabled && !mostAvailable(state, account.family, (id) => this.usage.get(id), Date.now(), new Set([account.id]), this.prefs.paidApiFallback)) {
-      // Routing only stands in a usable account for a disabled one. Without one, its
-      // agents and new ones would stay on it, or quietly fall back to the CLI login.
-      const others = accountsOf(state, account.family).some((other) => other.id !== account.id && other.signedIn && !other.disabled);
-      throw new Error(
-        others
-          ? `${account.label}'s agents would have nowhere to go: your other ${FAMILY_LABEL[account.family]} accounts are at their limit. Wait for one to reset, or add or enable another account first.`
-          : `${account.label} is the only ${FAMILY_LABEL[account.family]} account in use. Add or enable another one first.`,
-      );
-    }
+    let changed = false;
     await this.store.update((draft) => {
       const target = findAccount(draft, accountId);
-      if (!target) return;
+      if (!target) throw new Error("That account no longer exists.");
+      if (target.disabled === !enabled) return;
+      if (!enabled && target.family === "pi") {
+        // No Pi account stands in for another (each key may be billed), so a disabled one would still be used.
+        throw new Error("Pi accounts can't be disabled. Make another one the default, or pick another for its agents, or remove it.");
+      }
+      if (!enabled && !mostAvailable(draft, target.family, (id) => this.usage.get(id), Date.now(), new Set([target.id]), this.prefs.paidApiFallback)) {
+        // Routing only stands in a usable account for a disabled one. Without one, its
+        // agents and new ones would stay on it, or quietly fall back to the CLI login.
+        const others = draft.accounts.some((other) => other.family === target.family && other.id !== target.id && other.signedIn && !other.disabled);
+        throw new Error(
+          others
+            ? `${target.label}'s agents would have nowhere to go: your other ${FAMILY_LABEL[target.family]} accounts are at their limit. Wait for one to reset, or add or enable another account first.`
+            : `${target.label} is the only ${FAMILY_LABEL[target.family]} account in use. Add or enable another one first.`,
+        );
+      }
       const peer = subscriptionLoginPeer(draft, target);
       if (enabled && peer && !peer.disabled && !target.signedIn) {
         throw new Error(`Sign in to ${target.label} before switching away from ${peer.label}.`);
@@ -4887,26 +5059,23 @@ export class Service {
       delete target.pausedFor;
       if (enabled && target.signedIn && peer) preferSubscriptionLogin(draft, target, peer, this.adapters[target.family].portable);
       if (!enabled) dropNextPick(draft, target);
+      changed = true;
     });
+    if (!changed) return { ...emptySummary(), stayed: 0 };
     console.log(`[Paseo Subscriptions] ${account.label} is ${enabled ? "enabled" : "disabled"}`);
     let stayed = 0;
     if (!enabled && !this.adapters[account.family].portable) {
       // Threads with history can't move, so they stay whatever reconciling does.
       const families = await this.families.resolve(paseo);
       const latest = await this.store.read();
-      const agents = await listAgents(paseo, false).then(
-        (result) => result.agents,
-        (error: unknown) => {
-          log(`could not count the ChatGPT conversations that stay on ${account.label}`, error);
-          return [];
-        },
-      );
-      stayed = agents.filter(
-        (agent) =>
-          families[agent.provider] === account.family &&
-          agent.hasHistory &&
-          this.targetFor(latest, agent.id, account.family, this.runningOn(latest, agent.id, account.family)) === accountId,
-      ).length;
+      try {
+        await scanAgents(paseo, { includeBackground: true }, (agent) => {
+          if (families[agent.provider] === account.family && agent.lastUserMessageAt &&
+              this.targetFor(latest, agent.id, account.family, this.runningOn(latest, agent.id, account.family)) === accountId) stayed++;
+        });
+      } catch (error) {
+        log(`could not count the ChatGPT conversations that stay on ${account.label}`, error);
+      }
     }
     const summary = emptySummary();
     const moved = await this.answerBy(replyBy, this.reconcile(paseo, enabled ? "enabled" : "disabled", undefined, undefined, { summary }), summary);
@@ -4919,17 +5088,20 @@ export class Service {
    */
   private async pinThreads(paseo: PaseoApi, family: Family): Promise<void> {
     const families = await this.families.resolve(paseo);
-    const { agents } = await listAgents(paseo, true);
+    const ids: string[] = [];
+    const complete = await scanAgents(paseo, { includeArchived: true, includeBackground: true }, (agent) => {
+      if (families[agent.provider] === family) ids.push(agent.id);
+    });
+    if (!complete) throw new Error(INCOMPLETE_AGENTS);
     const state = await this.store.read();
     const current = defaultAccount(state, family);
-    const unpinned = agents.filter((agent) => families[agent.provider] === family && !state.bindings[agent.id]);
-    if (!current || unpinned.length === 0) return;
+    if (!current || ids.every((id) => state.bindings[id])) return;
     const at = new Date().toISOString();
     await this.store.update((draft) => {
-      for (const agent of unpinned) {
-        if (draft.bindings[agent.id]) continue;
+      for (const id of ids) {
+        if (draft.bindings[id]) continue;
         // A thread lives where its session ran: the CLI login when Paseo Subscriptions never routed it.
-        draft.bindings[agent.id] = { accountId: this.runningOn(draft, agent.id, family) ?? current.id, source: "thread", at };
+        draft.bindings[id] = { accountId: this.runningOn(draft, id, family) ?? current.id, source: "thread", at };
       }
     });
   }
@@ -4951,15 +5123,15 @@ export class Service {
     previous: string | null = null,
   ): Promise<{ kept: number; moving: string[] }> {
     // A session being routed may have gone by the old default: let it record where it opens first.
-    if (this.routing.size > 0) await withTimeout(Promise.allSettled(this.routing.keys()), ROUTING_WAIT_MS);
+    if (this.routing.size > 0) await settles(Promise.allSettled(this.routing.keys()), ROUTING_WAIT_MS);
     const families = await this.families.resolve(paseo);
-    const open = (await listAgents(paseo, false)).agents.filter(
-      (agent) => families[agent.provider] === family && !agent.archived && isLive(agent.status),
+    const open = await matchingAgents(paseo, (agent) =>
+      families[agent.provider] === family && !agent.archivedAt && isLive(agent.status),
     );
     let kept = 0;
     const moving: string[] = [];
     if (open.length === 0) return { kept, moving };
-    // This listing is fresh, so it is also where the agents' models are read from.
+    // This listing is fresh, so it's also where the agents' models are read from.
     for (const agent of open) this.noteModel(agent);
     const now = Date.now();
     const at = new Date(now).toISOString();
@@ -5225,7 +5397,7 @@ export class Service {
     const target = findAccount(state, accountId);
     const now = Date.now();
     // A limit of one model's window rules an account out only for agents on that model.
-    await withTimeout(this.modelOf(paseo, agentId), 3_000);
+    await settles(this.modelOf(paseo, agentId), 3_000);
     // Only where routing could move the agent by itself: no API key or paid stand-in, under every quota maximum.
     if (!target || target.family !== family || !canStandIn(target, now, this.agentModels.get(agentId), this.usage.get(target.id)) || isPaidStandIn(target, this.prefs.paidApiFallback)) {
       return reply("refused", "ineligible_target", "That account can't take it now.");
@@ -5376,10 +5548,10 @@ export class Service {
     if (!this.adapters[account.family].portable) {
       // These conversations can't move to another ChatGPT account, so removing theirs would strand them.
       const families = await this.families.resolve(paseo);
-      const stranded = (await listAgents(paseo, false)).agents.filter(
+      const stranded = await matchingAgents(paseo,
         (agent) =>
           families[agent.provider] === account.family &&
-          agent.hasHistory &&
+          !!agent.lastUserMessageAt &&
           (state.bindings[agent.id]?.accountId ?? state.sessions[agent.id]?.accountId) === accountId,
       );
       if (stranded.length > 0) {
@@ -5421,12 +5593,21 @@ export class Service {
       if (draft.defaults[account.family] === accountId) draft.defaults[account.family] = null;
       dropNextPick(draft, account);
     });
+    this.egressProbes.delete(accountId);
+    this.egressCheckedAt.delete(accountId);
+    this.egress.delete(accountId);
     // A sign-in into it that's still going would otherwise add it back when it finishes.
     for (const login of this.logins.values()) {
       if (login.accountId === accountId && !login.finishedAt) await this.cancelLogin(login.id);
     }
-    this.setUsage(accountId, null);
-    this.egress.delete(accountId);
+    this.clearReadings(accountId);
+    this.identityCheckedAt.delete(accountId);
+    this.activeAt.delete(accountId);
+    this.routedAt.delete(accountId);
+    this.moved.delete(accountId);
+    this.staying.delete(accountId);
+    this.moveNotes.delete(accountId);
+    this.placements.delete(accountId);
     await this.apiUsage.forget(accountId).catch((error: unknown) => log(`could not forget ${account.label}'s token counts`, error));
     if (account.home && kept) {
       const what = signsOut ? "it's signed out once nothing runs on it, and its files and script stay" : "its files and script stay";
@@ -5528,7 +5709,7 @@ export class Service {
         const target = findAccount(draft, accountId);
         if (!target) return;
         target.identity = azureIdentity(endpoint, key);
-        // A new key or endpoint is worth trying again even if the old one was refused.
+        // A new key or endpoint clears an earlier refusal.
         if (changed) {
           target.signedIn = true;
           target.apiError = null;
@@ -5546,19 +5727,23 @@ export class Service {
    */
   private async countAzureTurn(paseo: PaseoApi, agentId: string, accountId: string): Promise<void> {
     await delay(1_500);
+    const account = await this.accountForUsage(accountId);
+    if (!account) return;
     const agent = (await paseo.agents.ref(agentId).refresh().catch(() => null))?.agent as
       | { persistence?: { sessionId?: string; nativeHandle?: string } | null; model?: string | null }
       | undefined;
     const ids = [agent?.persistence?.nativeHandle, agent?.persistence?.sessionId].filter((id): id is string => typeof id === "string" && id !== "");
     for (const threadId of new Set(ids)) {
-      const home = findAccount(await this.store.read(), accountId)?.home;
+      const { home } = account;
       const path = (home ? await findRollout(threadId, join(home, "sessions")) : null) ?? await findRollout(threadId);
       if (!path) continue;
-      const reading = parseRollout(await readFile(path, "utf8"));
+      const reading = await readRollout(path);
       if (!reading) continue;
+      if (!(await this.accountForUsage(accountId))) return;
       await this.apiUsage.countThread(accountId, threadId, reading, agent?.model ?? "unknown");
       return;
     }
+    if (!(await this.accountForUsage(accountId))) return;
     await this.apiUsage.noteUncounted(accountId);
     console.log(`[Paseo Subscriptions] couldn't find the Codex session file of ${agentId}, so its last turn's tokens aren't counted`);
   }
@@ -5671,7 +5856,7 @@ export class Service {
         const target = findAccount(draft, accountId);
         if (!target) return;
         target.identity = identity;
-        // New credentials, a region or models are worth trying again even if the last ones were refused.
+        // New credentials, region or models clear an earlier refusal.
         target.signedIn = true;
         target.apiError = null;
       });
@@ -5688,21 +5873,31 @@ export class Service {
    */
   private async countBedrockTurn(paseo: PaseoApi, agentId: string, accountId: string, startedAt: number): Promise<void> {
     await delay(1_500);
-    if (this.stopped) return;
+    const account = await this.accountForUsage(accountId);
+    if (!account) return;
     const agent = (await paseo.agents.ref(agentId).refresh().catch(() => null))?.agent as
       | { persistence?: { sessionId?: string; nativeHandle?: string } | null }
       | undefined;
     const ids = [agent?.persistence?.sessionId, agent?.persistence?.nativeHandle].filter((id): id is string => typeof id === "string" && id !== "");
     for (const sessionId of new Set(ids)) {
-      const home = findAccount(await this.store.read(), accountId)?.home;
+      const { home } = account;
       const path = (home ? await findClaudeSession(sessionId, join(home, "projects")) : null) ?? await findClaudeSession(sessionId);
       if (!path) continue;
-      // A little slack for the clocks of the hook and of Claude Code's own timestamps.
-      await this.apiUsage.countMessages(accountId, sessionId, parseClaudeSession(await readFile(path, "utf8"), startedAt - 5_000));
+      // Slack for clock skew between the hook and Claude Code's timestamps.
+      const messages = await readClaudeSession(path, startedAt - 5_000);
+      if (!(await this.accountForUsage(accountId))) return;
+      await this.apiUsage.countMessages(accountId, sessionId, messages);
       return;
     }
+    if (!(await this.accountForUsage(accountId))) return;
     await this.apiUsage.noteUncounted(accountId);
     console.log(`[Paseo Subscriptions] couldn't find the Claude Code session file of ${agentId}, so its last turn's tokens aren't counted`);
+  }
+
+  private async accountForUsage(accountId: string): Promise<StoredAccount | undefined> {
+    if (this.stopped) return;
+    const state = await this.store.read();
+    if (!this.stopped) return findAccount(state, accountId);
   }
 
   // ------------------------------------------------------------------ Pi accounts
@@ -5767,18 +5962,22 @@ export class Service {
     );
   }
 
-  async migrateClaudeLaunchers(): Promise<void> {
-    const directory = paseoBin();
-    if (!directory) throw new Error("ZEROSUB_LAUNCHER_DIR controls the script folder.");
-    const state = await this.store.read();
-    if (state.claudeLaunchers) return;
-    const accounts = this.launcherAccounts(state);
-    if (!accounts.length) throw new Error("No Claude scripts to migrate.");
-    await writeLaunchers(accounts, directory);
-    await this.store.update((draft) => {
-      draft.claudeLaunchers = "both";
+  migrateClaudeLaunchers(): Promise<void> {
+    return this.launcherLock.run(async () => {
+      const directory = paseoBin();
+      if (!directory) throw new Error("ZEROSUB_LAUNCHER_DIR controls the script folder.");
+      const state = await this.store.read();
+      if (state.claudeLaunchers) return;
+      const accounts = this.launcherAccounts(state);
+      if (!accounts.length) throw new Error("No Claude scripts to migrate.");
+      const moved = new Map(Object.values(state.moves).map((move) => [resolve(move.from), move.to]));
+      const names = await writeLaunchers(accounts, launcherDir(), [], moved);
+      await writeLaunchers(accounts, directory, [], moved, "claude", names);
+      await this.store.update((draft) => {
+        draft.claudeLaunchers = "both";
+      });
+      this.launcherFiles = new Map([...this.launcherFiles ?? [], ...names]);
     });
-    await this.refreshLaunchers();
   }
 
   /**
@@ -5787,35 +5986,36 @@ export class Service {
    * Each kind only touches its own scripts; Pi's are written only where Pi accounts are kept
    * outside `homes/` (the real adapter, not test doubles).
    */
-  private async refreshLaunchers(leaving: readonly string[] = []): Promise<void> {
-    const state = await this.store.read();
-    // A home that's moving keeps its account's script, rewritten for where it's gone.
-    const moved = new Map(Object.values(state.moves).map((move) => [resolve(move.from), move.to]));
-    const files = new Map<string, string>();
-    const bin = state.claudeLaunchers && paseoBin();
-    const kinds: [LauncherKind, string][] = [["claude", bin || launcherDir()]];
-    if (bin && state.claudeLaunchers === "both") {
-      await writeLaunchers(this.launcherAccounts(state), launcherDir(), leaving, moved).catch((error: unknown) =>
-        log("could not update legacy Claude scripts", error),
-      );
-    }
-    if (this.adapters.pi.homesInUse) kinds.push(["pi", piLauncherDir()]);
-    for (const [kind, directory] of kinds) {
-      const accounts = this.launcherAccounts(state, kind);
-      try {
-        const written = await writeLaunchers(accounts, directory, leaving, moved, kind);
-        for (const [accountId, name] of written) files.set(accountId, name);
-      } catch (error) {
-        // One kind's folder failing (say, ~/.claude-config can't be made) never stops the other's
-        // scripts; its accounts keep the names they had until it works again.
-        log(`could not write the ${kind === "claude" ? "Claude" : "Pi"} account scripts in ${directory}`, error);
-        for (const account of accounts) {
-          const name = this.launcherFiles?.get(account.id);
-          if (name !== undefined) files.set(account.id, name);
+  private refreshLaunchers(leaving: readonly string[] = [], required?: LauncherKind): Promise<void> {
+    return this.launcherLock.run(async () => {
+      const state = await this.store.read();
+      const moved = new Map(Object.values(state.moves).map((move) => [resolve(move.from), move.to]));
+      const files = new Map<string, string>();
+      const bin = state.claudeLaunchers && paseoBin();
+      const kinds: [LauncherKind, string][] = [["claude", bin || launcherDir()]];
+      if (this.adapters.pi.homesInUse) kinds.push(["pi", piLauncherDir()]);
+      let failure: unknown;
+      for (const [kind, directory] of kinds) {
+        const accounts = this.launcherAccounts(state, kind);
+        try {
+          const legacyNames = kind === "claude" && bin && state.claudeLaunchers === "both"
+            ? await writeLaunchers(accounts, launcherDir(), leaving, moved)
+            : undefined;
+          const written = await writeLaunchers(accounts, directory, leaving, moved, kind, legacyNames);
+          for (const [accountId, name] of written) files.set(accountId, name);
+        } catch (error) {
+          if (kind === required) failure = error;
+          // Keep the last known names and continue with the other kind if a folder is unavailable.
+          log(`could not write the ${kind === "claude" ? "Claude" : "Pi"} account scripts in ${directory}`, error);
+          for (const account of accounts) {
+            const name = this.launcherFiles?.get(account.id);
+            if (name !== undefined) files.set(account.id, name);
+          }
         }
       }
-    }
-    this.launcherFiles = files;
+      this.launcherFiles = files;
+      if (failure !== undefined) throw failure;
+    });
   }
 
   /**
@@ -5824,7 +6024,7 @@ export class Service {
    * in `~/.claude/settings.json`), changed there only when asked to here.
    */
   async setProxy(accountId: string, input: string): Promise<string | null> {
-    const { account, proxy, kept } = await this.onAccount(accountId, async (account) => {
+    const { account, proxy, kept } = await this.accountSettings.run(() => this.onAccount(accountId, async (account) => {
       if (!account) throw new Error("That account no longer exists.");
       const adapter = this.adapters[account.family];
       const main = account.kind === "main";
@@ -5853,7 +6053,7 @@ export class Service {
         }
       }
       return { account, proxy, kept };
-    });
+    }));
     if (account.kind === "main" && account.family === "pi") {
       void this.checkEgress(account);
       await this.followMainSettings(account.family);
@@ -5894,7 +6094,6 @@ export class Service {
    * applies without that list wherever the variables are missing (see `crossesInheritedProxy`).
    */
   private async refuseClearTextFollowers(family: Family): Promise<void> {
-    const adapter = this.adapters[family];
     for (const account of accountsOf(await this.store.read(), family)) {
       const home = this.homeNow(account);
       if (account.kind !== "managed" || !home) continue;
@@ -5966,23 +6165,31 @@ export class Service {
    */
   private async checkEgress(account: StoredAccount): Promise<void> {
     const adapter = this.adapters[account.family];
-    if (!adapter.egress || !account.signedIn) return;
+    if (this.stopped || !adapter.egress || !account.signedIn) return;
     // Paseo Subscriptions checks Pi's CLI login too: its proxy reaches its agents (see `PiAdapter.env`).
     if (account.kind === "main" ? account.family !== "claude" && account.family !== "pi" : !account.home) return;
-    this.egressCheckedAt.set(account.id, Date.now());
-    const checkedAt = new Date().toISOString();
+    const { id } = account;
+    const probe = Symbol();
+    this.egressProbes.set(id, probe);
+    const now = Date.now();
+    this.egressCheckedAt.set(id, now);
+    const checkedAt = new Date(now).toISOString();
     try {
-      const seen = await this.onAccount(account.id, async (current) => (current?.home || current?.kind === "main" ? adapter.egress!(current.home) : null));
-      if (seen) this.egress.set(account.id, { ...seen, checkedAt, error: null });
-      else this.egress.delete(account.id);
+      const seen = await this.onAccount(id, async (current) => (current?.signedIn && (current.home || current.kind === "main") ? adapter.egress!(current.home) : null));
+      if (this.stopped || this.egressProbes.get(id) !== probe) return;
+      if (seen) this.egress.set(id, { ...seen, checkedAt, error: null });
+      else this.egress.delete(id);
     } catch (error) {
-      const last = this.egress.get(account.id);
-      this.egress.set(account.id, {
+      if (this.stopped || this.egressProbes.get(id) !== probe) return;
+      const last = this.egress.get(id);
+      this.egress.set(id, {
         ip: last?.ip ?? null,
         country: last?.country ?? null,
         checkedAt: last?.checkedAt ?? null,
         error: describe(error),
       });
+    } finally {
+      if (this.egressProbes.get(id) === probe) this.egressProbes.delete(id);
     }
   }
 
@@ -6024,18 +6231,20 @@ export class Service {
       await adapter.setApi(home, { ...trafficSwitches(input), keyKind, key, baseUrl });
       await adapter.prepareHome(home);
       if (input.shareSessions) await adapter.shareSessions?.(home, true);
-      // A proxy typed in along with the key is the user's to trust; one the account would only inherit isn't.
-      if (!proxy) await this.refuseClearText(adapter, home, baseUrl);
-      await this.store.update((draft) => {
-        // Checked again here too: another add of the same key may have finished meanwhile.
-        const twin = accountsOf(draft, family).find((entry) => sameApiIdentity(entry.identity, identity));
-        if (twin) throw new Error(`That key is already added as "${twin.label}".`);
-        const account = newAccount({ id, family, kind: "managed", home, auth: "api" });
-        account.label = input.label.trim();
-        account.autoLabel = false;
-        account.identity = identity;
-        draft.accounts.push(account);
-        delete draft.cleanup[home];
+      await this.accountSettings.run(async () => {
+        // A proxy typed in along with the key is the user's to trust; one the account would only inherit isn't.
+        if (!proxy) await this.refuseClearText(adapter, home, baseUrl);
+        await this.store.update((draft) => {
+          // A concurrent add may have saved the same key.
+          const twin = accountsOf(draft, family).find((entry) => sameApiIdentity(entry.identity, identity));
+          if (twin) throw new Error(`That key is already added as "${twin.label}".`);
+          const account = newAccount({ id, family, kind: "managed", home, auth: "api" });
+          account.label = input.label.trim();
+          account.autoLabel = false;
+          account.identity = identity;
+          draft.accounts.push(account);
+          delete draft.cleanup[home];
+        });
       });
     } catch (error) {
       // Gone now, or left on the cleanup list for a later pass.
@@ -6057,7 +6266,7 @@ export class Service {
 
   /** Changes an API account's key (empty keeps it), base URL or traffic switches; Pi's own login's too, when asked to here. */
   async updateApiAccount(accountId: string, input: ApiAccountInput & { key?: string }): Promise<void> {
-    await this.onAccount(accountId, async (account) => {
+    const mainFamily = await this.accountSettings.run(() => this.onAccount(accountId, async (account) => {
       if (!account) throw new Error("That account no longer exists.");
       const adapter = this.adapters[account.family];
       const key = input.key?.trim() || null;
@@ -6065,8 +6274,7 @@ export class Service {
       // Pi's own login keeps its key in Pi's own files, which the adapter changes in place.
       if (account.kind === "main" && adapter.mainApi && adapter.setApi) {
         await adapter.setApi(null, { ...trafficSwitches(input), keyKind: "api_key", key, baseUrl });
-        await this.followMainSettings(account.family);
-        return;
+        return account.family;
       }
       if (isAzureAccount(account)) throw new Error(`${account.label} is an Azure OpenAI account: change its key from its own settings.`);
       if (isBedrockAccount(account)) throw new Error(`${account.label} is an AWS Bedrock account: change its credentials from its own settings.`);
@@ -6088,7 +6296,8 @@ export class Service {
         // refusal may be the endpoint's, so saving its settings again tries it again.
         if (key || account.family !== "pi") target.signedIn = true;
       });
-    });
+    }));
+    if (mainFamily) await this.followMainSettings(mainFamily);
     const account = findAccount(await this.store.read(), accountId);
     if (account) void this.checkEgress(account);
   }
@@ -6154,38 +6363,41 @@ export class Service {
    * picked before, which it moves out of like any account's. Its name is the folder's.
    */
   async importPiAccount(input: string): Promise<string> {
-    const home = await chooseImportedPiHome(input, (await this.store.read()).accounts);
-    const shown = shownPath(home);
-    const { key, baseUrl, proxy } = await readPiAccount(home);
-    if (!key) throw new Error(`${shown} has no API key in its zerosub.json. Add a new account with its API key instead.`);
-    // As for a new proxy on the CLI login (see `refuseClearTextFollowers`): without a proxy of its own it
-    // would go through the one it inherits, which could read a key sent over plain http://, to this
-    // machine too (`inherited` is null where the no-proxy list keeps the base URL direct).
-    if (!proxy && plainHttp(baseUrl)) {
-      const inherited = (await this.adapters.pi.proxyState?.(home))?.inherited;
-      if (inherited) {
-        throw new Error(
-          `${shown} sends its key over plain http:// to ${baseUrl} and has no proxy of its own, so it would go through ${maskProxy(inherited.proxy)} (${inherited.from}), which could read it. Add it as a new account with its key instead.`,
-        );
+    const added = await this.accountSettings.run(async () => {
+      const home = await chooseImportedPiHome(input, (await this.store.read()).accounts);
+      const shown = shownPath(home);
+      const { key, baseUrl, proxy } = await readPiAccount(home);
+      if (!key) throw new Error(`${shown} has no API key in its zerosub.json. Add a new account with its API key instead.`);
+      // As for a new proxy on the CLI login (see `refuseClearTextFollowers`): without a proxy of its own it
+      // would go through the one it inherits, which could read a key sent over plain http://, to this
+      // machine too (`inherited` is null where the no-proxy list keeps the base URL direct).
+      if (!proxy && plainHttp(baseUrl)) {
+        const inherited = (await this.adapters.pi.proxyState?.(home))?.inherited;
+        if (inherited) {
+          throw new Error(
+            `${shown} sends its key over plain http:// to ${baseUrl} and has no proxy of its own, so it would go through ${maskProxy(inherited.proxy)} (${inherited.from}), which could read it. Add it as a new account with its key instead.`,
+          );
+        }
       }
-    }
-    const identity = apiIdentity("pi", baseUrl, keyDigest(key));
-    let account: StoredAccount | undefined;
-    await this.store.update((draft) => {
-      if (draft.accounts.some((entry) => entry.home && resolve(entry.home) === home)) throw new Error(`${shown} is already added.`);
-      const duplicate = accountsOf(draft, "pi").find((entry) => sameApiIdentity(entry.identity, identity));
-      if (duplicate) throw new Error(`That key is already added as "${duplicate.label}".`);
-      const name = basename(home);
-      const id = inHomesDir(home) && /^pi-[0-9a-f]{12}$/.test(name) && !findAccount(draft, name) ? name : `pi-${randomBytes(6).toString("hex")}`;
-      account = newAccount({ id, family: "pi", kind: "managed", home, auth: "api" });
-      account.label = name.slice(0, 40);
-      account.autoLabel = false;
-      account.identity = identity;
-      draft.accounts.push(account);
-      // A folder in `homes/` waiting to be cleaned up is an account's again.
-      delete draft.cleanup[home];
+      const identity = apiIdentity("pi", baseUrl, keyDigest(key));
+      let account: StoredAccount | undefined;
+      await this.store.update((draft) => {
+        if (draft.accounts.some((entry) => entry.home && resolve(entry.home) === home)) throw new Error(`${shown} is already added.`);
+        const duplicate = accountsOf(draft, "pi").find((entry) => sameApiIdentity(entry.identity, identity));
+        if (duplicate) throw new Error(`That key is already added as "${duplicate.label}".`);
+        const name = basename(home);
+        const id = inHomesDir(home) && /^pi-[0-9a-f]{12}$/.test(name) && !findAccount(draft, name) ? name : `pi-${randomBytes(6).toString("hex")}`;
+        account = newAccount({ id, family: "pi", kind: "managed", home, auth: "api" });
+        account.label = name.slice(0, 40);
+        account.autoLabel = false;
+        account.identity = identity;
+        draft.accounts.push(account);
+        // A folder in `homes/` waiting to be cleaned up is an account's again.
+        delete draft.cleanup[home];
+      });
+      return account!;
     });
-    const added = account!;
+    const home = added.home!;
     await this.adapters.pi.prepareHome(home, this.stillHas(added)).catch((error: unknown) => log(`could not refresh the home of ${added.label}`, error));
     console.log(`[Paseo Subscriptions] added the Pi account in ${home} back as ${added.label}`);
     await this.placeHomes().catch((error: unknown) => log("moving accounts' homes failed", error));
@@ -6246,20 +6458,17 @@ export class Service {
    * Finishes the moves on record that aren't under way in this process (ones a stop cut short).
    * Runs before homes are synced or a session is routed: either would otherwise make the old folder
    * again for a home whose registry entry still names it, or open an agent there without its sign-in.
+   * Routing skips records whose home is already saved at the destination.
    */
-  private async finishRecordedMoves(): Promise<void> {
-    for (const [accountId, move] of Object.entries((await this.store.read()).moves)) {
-      if (this.moving.has(accountId)) continue;
+  private async finishRecordedMoves(beforeRouting = false): Promise<void> {
+    const state = await this.store.read();
+    for (const [accountId, move] of Object.entries(state.moves)) {
+      if (this.moving.has(accountId) || (beforeRouting && findAccount(state, accountId)?.home !== move.from)) continue;
       await this.finishOne(accountId, move).catch((error: unknown) => {
         this.moveNotes.set(accountId, { waiting: null, error: describe(error) });
         log(`could not finish moving ${move.from} to ${move.to}`, error);
       });
     }
-  }
-
-  /** Whether a move of an account's home is on record and not under way here: one a stop cut short. */
-  private hasRecordedMoves(state: StoredState): boolean {
-    return Object.keys(state.moves).some((accountId) => !this.moving.has(accountId));
   }
 
   /** `finishMove`, once at a time per account: the pass, routing and the move itself may all ask. */
@@ -6388,7 +6597,7 @@ export class Service {
    * Moves an account's home to `to`, once nothing runs on it. Nothing waits for the move: a session
    * routed to the home, or a call of Paseo Subscriptions's on it, while the folder is being moved makes the move
    * give way (the folder goes back, and it's tried at a later pass), and once the move is saved
-   * they're given the new folder (see `homeNow`). The move is written down first (`moves`), so one
+   * they're given the new folder (see `homeNow`). The move is recorded first (`moves`), so one
    * cut short is finished or undone at the next pass (see `finishMove`). What the CLI keeps for the
    * home outside its folder (Claude's Keychain entry) is copied before the folder moves, and the
    * copy goes again when the move gives way. False when it had to wait after all.
@@ -6463,7 +6672,7 @@ export class Service {
    * before it's saved: the account goes with the one that holds its sign-in or key (see
    * `FamilyAdapter.holdsAccount`). Only the new one does when the old folder was made again after
    * the folder moved (by the CLI on the old script, say): the move is finished, and the old folder
-   * left alone. Otherwise, and when neither folder is there, it's left as it is for the user, and
+   * left alone. Otherwise, and when neither folder is there, it's left unchanged for the user, and
    * the app says so, never asking to delete the folder that holds the account. Once it's saved, the
    * old Keychain entry goes, provided the new one holds the sign-in. The old folder still there
    * after (a copy onto another disk not cleaned up) is left alone, and logged. The account's script
@@ -6503,11 +6712,13 @@ export class Service {
       });
       account = findAccount(await this.store.read(), accountId);
     }
-    if (account?.home === move.to && adapter?.dropOldCredentials && !(await adapter.dropOldCredentials(move.from, move.to))) {
-      console.log(`[Paseo Subscriptions] kept the sign-in saved for ${move.from}: ${move.to} has none of its own`);
+    if (account?.home === move.to) {
+      // Leave the move on record until its scripts point to the new home.
+      if (account.family === "claude" || account.family === "pi") await this.refreshLaunchers([], account.family);
+      if (adapter?.dropOldCredentials && !(await adapter.dropOldCredentials(move.from, move.to))) {
+        console.log(`[Paseo Subscriptions] kept the sign-in saved for ${move.from}: ${move.to} has none of its own`);
+      }
     }
-    // While the move is still on record, so the account's script is rewritten, not released.
-    if (account?.home === move.to) await this.refreshLaunchers();
     await forget();
     this.moveNotes.delete(accountId);
     if (account?.home === move.to && atFrom) {
@@ -6530,7 +6741,7 @@ export class Service {
   // ------------------------------------------------------------------ RPC: sign-in
 
   startLogin(family: Family, method: LoginMethod, accountId?: string, proxy?: string, shareSessions?: boolean): Promise<LoginView> {
-    return this.loginLocks[family].run(() => this.beginLogin(family, method, accountId, proxy, shareSessions));
+    return this.loginLocks.run(family, () => this.beginLogin(family, method, accountId, proxy, shareSessions));
   }
 
   private async beginLogin(family: Family, method: LoginMethod, accountId?: string, proxyInput?: string, shareSessions?: boolean): Promise<LoginView> {
@@ -6899,8 +7110,16 @@ function newAccount(fields: Pick<StoredAccount, "id" | "family" | "kind" | "home
 function limitEnd(account: StoredAccount | undefined, model: string | null | undefined, now: number): string | null {
   if (!account) return null;
   if (account.limitedUntil && isLimited(account, now)) return account.limitedUntil;
-  const scoped = Object.entries(account.modelLimits).filter(([scope, limit]) => Date.parse(limit.until) > now && scopeCoversModel(scope, model));
-  return scoped.sort((a, b) => Date.parse(b[1].until) - Date.parse(a[1].until))[0]?.[1].until ?? account.limitedUntil;
+  let latest = now;
+  let end = account.limitedUntil;
+  for (const [scope, limit] of Object.entries(account.modelLimits)) {
+    const at = Date.parse(limit.until);
+    if (at > latest && scopeCoversModel(scope, model)) {
+      latest = at;
+      end = limit.until;
+    }
+  }
+  return end;
 }
 
 type Limit = Pick<StoredAccount, "limitedUntil" | "limitKind" | "limitedAt" | "limitSource">;
@@ -7019,7 +7238,7 @@ function applyIdentityFields(account: StoredAccount, identity: Identity, state: 
 }
 
 /** "work" for work@acme.com, or the full address when another account would read the same. */
-export function suggestLabel(account: StoredAccount, state: StoredState): string {
+function suggestLabel(account: StoredAccount, state: StoredState): string {
   const others = accountsOf(state, account.family).filter((entry) => entry.id !== account.id);
   if (account.email) {
     const local = account.email.split("@")[0] ?? account.email;
@@ -7037,7 +7256,7 @@ export function suggestLabel(account: StoredAccount, state: StoredState): string
 type AgentSnapshot = Awaited<ReturnType<PaseoApi["agents"]["list"]>>["entries"][number]["agent"];
 
 function toAgentInfo(agent: AgentSnapshot): AgentInfo {
-  const { metadata, controls, options } = agent as CodexSpeedState;
+  const { metadata } = agent as CodexSpeedState;
   return {
     id: agent.id,
     provider: agent.provider,
@@ -7045,14 +7264,13 @@ function toAgentInfo(agent: AgentSnapshot): AgentInfo {
     archived: Boolean(agent.archivedAt),
     hasHistory: Boolean(agent.lastUserMessageAt),
     title: agent.title ?? null,
-    continuedFrom: agent.labels?.[CONTINUED_FROM_LABEL] ?? null,
     lastMessageAt: Date.parse(agent.lastUserMessageAt ?? "") || 0,
     updatedAt: Date.parse(agent.updatedAt) || 0,
     backgroundWork: (agent as { backgroundWork?: { count?: number } }).backgroundWork?.count ?? 0,
     modeId: agent.currentModeId ?? null,
     named: metadata ? metadata[AGENT_METADATA_KEY] === agent.id : null,
     model: agent.model ?? agent.runtimeInfo?.model ?? null,
-    codexSpeed: { metadata, controls, options },
+    managedFast: metadata?.[CODEX_FAST_METADATA_KEY] === true,
   };
 }
 
@@ -7073,28 +7291,43 @@ function unchecked(error: unknown): ReopenResult {
 
 const MAX_PAGES = 100;
 
-async function listAgents(paseo: PaseoApi, includeArchived: boolean, includeBackground = false): Promise<{ agents: AgentInfo[]; complete: boolean }> {
+const INCOMPLETE_AGENTS = "Paseo returned an incomplete agent list. Check the host before retrying.";
+
+function continuationTabs(paseo: PaseoApi, source: string): Promise<AgentInfo[]> {
+  return matchingAgents(paseo, (agent) => agent.labels?.[CONTINUED_FROM_LABEL] === source);
+}
+
+async function matchingAgents(paseo: PaseoApi, matches: (agent: AgentSnapshot) => boolean): Promise<AgentInfo[]> {
   const agents: AgentInfo[] = [];
-  const filter = { ...(includeArchived ? { includeArchived: true } : {}), ...(includeBackground ? { includeBackground: true } : {}) };
+  const complete = await scanAgents(paseo, { includeBackground: true }, (agent) => {
+    if (matches(agent)) agents.push(toAgentInfo(agent));
+  });
+  if (!complete) throw new Error(INCOMPLETE_AGENTS);
+  return agents;
+}
+
+async function scanAgents(
+  paseo: PaseoApi,
+  filter: { includeArchived?: boolean; includeBackground?: boolean } | undefined,
+  visit: (agent: AgentSnapshot) => void,
+): Promise<boolean> {
   let cursor: string | undefined;
   for (let page = 0; page < MAX_PAGES; page += 1) {
     const result = await paseo.agents.list({
-      ...(includeArchived || includeBackground ? { filter } : {}),
+      ...(filter ? { filter } : {}),
       page: { limit: 200, ...(cursor ? { cursor } : {}) },
     });
-    for (const { agent } of result.entries) agents.push(toAgentInfo(agent));
-    if (!result.pageInfo.hasMore || !result.pageInfo.nextCursor) return { agents, complete: true };
-    cursor = result.pageInfo.nextCursor;
+    for (const { agent } of result.entries) visit(agent);
+    if (!result.pageInfo.hasMore) return true;
+    const next = result.pageInfo.nextCursor;
+    if (!next || next === cursor) return false;
+    cursor = next;
   }
-  return { agents, complete: false };
+  return false;
 }
 
 function delay(ms: number): Promise<void> {
   return new Promise((resolve) => setTimeout(resolve, ms));
-}
-
-async function withTimeout(task: Promise<unknown>, ms: number): Promise<void> {
-  await Promise.race([task.catch(() => undefined), delay(ms)]);
 }
 
 /** Whether `task` settles within `ms`. A rejection then is the caller's to read from `task`. */

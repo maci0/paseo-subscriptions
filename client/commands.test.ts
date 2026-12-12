@@ -71,12 +71,28 @@ function commandCenter(accounts: AccountView[]) {
     claudeHomes: null,
   };
   const rpc = vi.fn(async () => ({ until: null }));
-  const store = { current: { state, error: null, updatedAt: 0 }, subscribe: () => () => undefined, rpc, refresh: async () => undefined };
+  let sync!: () => void;
+  const store = { current: { state, error: null, updatedAt: 0 }, subscribe: (listener: () => void) => { sync = listener; return () => undefined; }, rpc, refresh: async () => undefined };
   contributeCommands(client as never, store as never);
-  return { items, rpc };
+  return { items, rpc, sync };
 }
 
 describe("next new agent commands", () => {
+  it("keeps commands through usage changes and updates them on rename or removal", () => {
+    const accounts = [account("ready", null)];
+    const { items, sync } = commandCenter(accounts);
+    const pick = items[1];
+    accounts[0] = { ...account("limited", null), agentCount: 2 };
+    sync();
+    expect(items[1]).toBe(pick);
+    accounts[0].label = "work";
+    sync();
+    expect(items[1]?.title).toContain("use work");
+    accounts.pop();
+    sync();
+    expect(items).toHaveLength(1);
+  });
+
   it("keep the cancel entry of a waiting pick, whatever has become of its account", async () => {
     for (const status of ["ready", "limited", "signed_out", "disabled"] as const) {
       const { items, rpc } = commandCenter([account(status, "2026-11-13T12:10:00.000Z")]);

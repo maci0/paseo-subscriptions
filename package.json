@@ -1,6 +1,6 @@
 {
   "name": "paseo-subscriptions",
-  "version": "1.36.1",
+  "version": "2.0.0",
   "description": "Manage subscriptions, track usage and switch accounts in Paseo.",
   "keywords": [
     "paseo",
@@ -49,7 +49,6 @@
     "@getpaseo/client": "0.21.1",
     "@getpaseo/plugin": "0.21.1",
     "@getpaseo/protocol": "0.21.1",
-    "@tanstack/react-query": "^5.108.7",
     "@types/node": "^22.20.8",
     "@types/react": "~19.2.0",
     "esbuild": "^0.28.2",

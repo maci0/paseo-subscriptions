@@ -21,15 +21,14 @@ function list(items: readonly string[]): string {
 }
 
 /** "2 left · use by Sep 30". */
-export function resetDetail(resets: ResetOffer): string {
+function resetDetail(resets: ResetOffer): string {
   const until = formatDay(resets.expiresAt);
   return `${resets.available} left${until ? ` · use by ${until}` : ""}`;
 }
 
-/** "1 reset · use by Oct 23". */
-export function resetBadge(resets: ResetOffer): string {
-  const until = formatDay(resets.expiresAt);
-  return `${resets.available} reset${resets.available === 1 ? "" : "s"}${until ? ` · use by ${until}` : " banked"}`;
+export function resetBadge(available: number, fable?: number, expiresAt: string | null = null): string {
+  const until = formatDay(expiresAt);
+  return `${available} banked reset${available === 1 ? "" : "s"}${fable ? ` (${fable} Fable)` : ""}${until ? ` · use by ${until}` : ""}`;
 }
 
 /**
@@ -57,7 +56,7 @@ export function ResetConfirm({
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const resets = account.usage?.resets ?? null;
-  // The agent only gets the follow-up with "Keep going after a switch" on.
+  // Follow up only when "Keep going after a switch" is on.
   const carriesOn = agentId !== undefined && (state?.autoContinue ?? true);
 
   const confirm = useCallback(async () => {
@@ -66,7 +65,7 @@ export function ResetConfirm({
     try {
       onFinished(await store.rpc(redeemReset, { accountId: account.id, agentId }));
     } catch (failure) {
-      // The daemon carries on with the reset; using another now could spend a second one.
+      // The reset is still running. Retrying now could spend another.
       if (stoppedWaiting(failure)) {
         onFinished({
           outcome: "pending",
@@ -78,7 +77,7 @@ export function ResetConfirm({
     } finally {
       setBusy(false);
     }
-  }, [store, account.id, agentId, onFinished]);
+  }, [store, account.id, account.label, agentId, onFinished]);
 
   if (!resets) {
     return (
@@ -117,7 +116,7 @@ export function ResetConfirm({
 
 /**
  * The confirmation as popover content for an agent's account button. It reads the account from the
- * store as it renders, so what it says and whether it lets the reset go ahead stay current while it's
+ * store as it renders, so what it says and whether it lets the reset go ahead stay current while
  * open.
  */
 export function resetPopover(

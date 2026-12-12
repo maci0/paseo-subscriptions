@@ -29,30 +29,39 @@ export const discoverVertex = defineRpc({
   output: z.array(z.object({ name: z.string(), endpoint: z.string(), traffic: z.number() })),
 });
 
-export function nextActions(accounts: AccountView[], now: number): string[] {
-  const actions: { at: number; text: string }[] = [];
+export function nextActions(accounts: AccountView[], now: number): string[];
+export function nextActions(accounts: AccountView[], now: number, countOnly: true): number;
+export function nextActions(accounts: AccountView[], now: number, countOnly = false): string[] | number {
+  const actions: { at: number; text: string }[] | undefined = countOnly ? undefined : [];
+  let count = 0;
   for (const account of accounts) {
-    const label = account.label;
     const plan = account.planSettings;
     if (plan?.kind === "renewal") {
-      const at = Date.parse(plan.date);
-      actions.push({ at, text: label + " · Review " + (plan.estimated ? "estimated " : "") + "renewal on " + plan.date });
+      if (actions) actions.push({ at: Date.parse(plan.date), text: account.label + " · Review " + (plan.estimated ? "estimated " : "") + "renewal on " + plan.date });
+      else count++;
     }
     const reset = account.usage?.resets;
     if (reset?.available && reset.expiresAt) {
       const at = Date.parse(reset.expiresAt);
-      if (at > now && at - now <= 7 * 86400000) actions.push({ at, text: label + " · Banked reset expires " + reset.expiresAt.slice(0, 10) });
+      if (at > now && at - now <= 7 * 86400000) {
+        if (actions) actions.push({ at, text: account.label + " · Banked reset expires " + reset.expiresAt.slice(0, 10) });
+        else count++;
+      }
     }
     if (plan?.kind === "budget" && account.spent != null && account.spent >= plan.usd * 0.8) {
-      actions.push({ at: now, text: label + " · Review API spend ($" + account.spent.toFixed(2) + " of $" + plan.usd + ")" });
+      if (actions) actions.push({ at: now, text: account.label + " · Review API spend ($" + account.spent.toFixed(2) + " of $" + plan.usd + ")" });
+      else count++;
     }
-    if (account.status !== "ready" || account.usage?.error || account.usage?.cached) continue;
-    for (const window of account.usage?.windows ?? []) {
-      const at = Date.parse(window.resetsAt ?? "");
-      if (at > now && at - now <= 86400000 && window.usedPercent < 80) {
-        actions.push({ at, text: label + " · " + window.label + " has " + Math.round(100 - window.usedPercent) + "% left until " + new Date(at).toLocaleString() });
+    const usage = account.usage;
+    if (account.status !== "ready" || !usage || usage.error || usage.cached) continue;
+    for (const window of usage.windows) {
+      if (window.usedPercent >= 80 || !window.resetsAt) continue;
+      const at = Date.parse(window.resetsAt);
+      if (at > now && at - now <= 86400000) {
+        if (actions) actions.push({ at, text: account.label + " · " + window.label + " has " + Math.round(100 - window.usedPercent) + "% left until " + new Date(at).toLocaleString() });
+        else count++;
       }
     }
   }
-  return actions.sort((a, b) => a.at - b.at).map((entry) => entry.text);
+  return actions?.sort((a, b) => a.at - b.at).map((entry) => entry.text) ?? count;
 }

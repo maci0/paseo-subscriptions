@@ -6,11 +6,12 @@ import { FAMILY_LABEL } from "../shared/model";
 import type { SwitchRow } from "../shared/timeline";
 
 function cause(row: SwitchRow): string | null {
-  const reset = formatResetIn(row.resetsAt);
   const from = row.from ?? "The previous account";
   switch (row.reason) {
-    case "limit":
+    case "limit": {
+      const reset = formatResetIn(row.resetsAt);
       return `${from} hit its usage limit${reset ? ` (resets ${reset})` : ""}.`;
+    }
     case "signed_out":
       return `${from} is signed out — sign it in again from Accounts.`;
     case "removed":
@@ -50,13 +51,13 @@ export function describeRow(row: SwitchRow): string {
     if (row.delivery === "uncertain") {
       return `Paseo Subscriptions couldn't confirm its last handoff to “${title}”. Nothing more was sent; open that chat before retrying.${detail}`;
     }
-    const reset = formatResetIn(row.resetsAt);
+    const reset = row.reason === "exhausted" ? formatResetIn(row.resetsAt) : null;
     const lead =
       row.reason === "exhausted"
         ? `Every ${FAMILY_LABEL[row.family]} account is at its limit${reset ? ` (${row.from ?? "this one"} resets ${reset})` : ""}, so the work`
         : "The work";
     const destination = row.toProvider ? row.to : (row.toFamily ? FAMILY_LABEL[row.toFamily] : row.to);
-    // A fork to the other provider moved to an account; an OpenCode fork has none to name.
+    // Cross-provider forks name a destination account. OpenCode forks have none.
     return `${lead} continues on ${destination} in a new agent: “${title}”${row.toProvider ? "." : ` (${row.to}).`}${detail}`;
   }
   if (row.reason === "exhausted") {

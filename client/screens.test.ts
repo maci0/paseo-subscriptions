@@ -1,15 +1,18 @@
+import { setImmediate as nextTurn } from "node:timers/promises";
 import type { ReactElement, ReactNode } from "react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { AccountView, StateView } from "../shared/model";
+import { discoverVertex } from "../shared/planning";
 import { DEFAULT_CONTINUE_PROMPT, preferences, type Preferences } from "../shared/preferences";
 import { migrateClaudeLaunchers, setCodexFastUntil } from "../shared/rpc";
-import { accountMenu, type MenuEntry } from "./account-menu";
-import { AccountsSurface } from "./accounts-surface";
-import { PreferencesScreen } from "./settings-screen";
+import { accountMenu, type MenuEntry } from "./composer/account-menu";
+import { AccountsSurface } from "./accounts/accounts-surface";
+import { AccountPlan, Planning } from "./accounts/planning";
+import { PreferencesScreen } from "./settings/settings-screen";
 import type { StoreSnapshot, ZeroSubStore } from "./store";
 
-// There's no React Native renderer here: a screen is called as the function it is, with React's
-// hooks kept per mounted screen, and what it returns is searched for the views it hands Paseo.
+// No React Native renderer here: a screen is called as the function it is, React's hooks kept per
+// mounted screen, its return searched for the views it hands Paseo.
 const hooks = vi.hoisted(() => {
   let cells: unknown[] = [];
   let index = 0;
@@ -59,6 +62,7 @@ vi.mock("@getpaseo/plugin/client/ui", () => ({
   SettingsSwitch: "SettingsSwitch",
   copyText: () => undefined,
   Icon: "Icon",
+  ProviderIcon: "ProviderIcon",
   Modal: Object.assign(() => null, { Content: "ModalContent" }),
   TextInput: "TextInput",
   useToast: () => paseo.toast,
@@ -67,13 +71,13 @@ vi.mock("./ui", () => ({
   Badge: "Badge",
   Button: "Button",
   Card: "Card",
+  Icon: "Icon",
   IconButton: "IconButton",
   UsageBar: "UsageBar",
   useText: () => new Proxy({}, { get: () => ({}) }),
 }));
-vi.mock("./add-account", () => ({ AddAccountModal: "AddAccountModal" }));
-vi.mock("./api-account", () => ({ ApiAccountModal: "ApiAccountModal" }));
-vi.mock("./reset-confirm", () => ({ ResetConfirm: "ResetConfirm", redeemToast: () => undefined, resetBadge: () => "" }));
+vi.mock("./accounts/add-account", () => ({ AddAccountModal: "AddAccountModal" }));
+vi.mock("./accounts/api-account", () => ({ ApiAccountModal: "ApiAccountModal" }));
 
 type Element = ReactElement<Record<string, unknown> & { children?: ReactNode }>;
 
@@ -93,9 +97,8 @@ function* elements(node: ReactNode): Generator<Element> {
 }
 
 function find(tree: ReactNode, match: (element: Element) => boolean): Element {
-  const found = [...elements(tree)].find(match);
-  if (!found) throw new Error("no such element");
-  return found;
+  for (const element of elements(tree)) if (match(element)) return element;
+  throw new Error("no such element");
 }
 
 /** A card's button; one a wide card keeps under "…" is found once "…" is opened. */
@@ -124,8 +127,33 @@ beforeEach(() => {
   paseo.toast = { show: vi.fn(), error: vi.fn() };
 });
 
+it("locks Vertex coordinates during discovery and displays the submitted project and region", async () => {
+  let finish!: (rows: unknown[]) => void;
+  const rpc = vi.fn(() => new Promise<unknown[]>((resolve) => { finish = resolve; }));
+  const draw = mount(Planning, { theme, store: { rpc }, actions: [] } as never);
+  const press = (label: string) => (find(draw(), named("Button", label)).props.onPress as () => void)();
+  const input = (label: string) => {
+    const field = find(draw(), (element) => typeof element.type === "function" && element.type.name === "Field" && element.props.label === label);
+    return find(mount(field.type as (props: unknown) => ReactNode, field.props)(), named("TextInput"));
+  };
+  const project = "Google Cloud project ID";
+  const typeProject = (value: string) => (input(project).props.onChangeText as (value: string) => void)(value);
+  press("Discover Vertex AI models");
+  typeProject("   ");
+  expect(find(draw(), named("Button", "List deployments")).props.disabled).toBe(true);
+  typeProject(" my-project ");
+  press("List deployments");
+  expect(rpc).toHaveBeenCalledWith(discoverVertex, { project: "my-project", region: "us-central1" });
+  expect(input(project).props.editable).toBe(false);
+  expect(input("Region").props.editable).toBe(false);
+  finish([{ name: "Deployed model", endpoint: "Endpoint", traffic: 100 }]);
+  await nextTurn();
+  expect(textOf(draw())).toContain("my-project · us-central1\nDeployed model");
+  expect(input(project).props.editable).toBe(true);
+});
+
 describe("the preferences screen", () => {
-  function setUp(continuePrompt: string) {
+  function setUp(continuePrompt: string, sidebar = false) {
     const settings = {
       status: "ready",
       error: null as string | null,
@@ -140,10 +168,9 @@ describe("the preferences screen", () => {
       reset: vi.fn(async () => false),
     };
     paseo.settings = settings;
-    const draw = mount(PreferencesScreen, { theme, host: { label: "This Mac" }, onOpenAccounts: () => undefined } as never);
-    // The box is uncontrolled, as Paseo's is: it shows the text it was mounted with, then what's typed.
-    // A new key from one render to the next makes a new box, even a key it had before, and so does a
-    // render without the box.
+    const draw = mount(PreferencesScreen, { theme, host: { label: "This Mac" }, onOpenAccounts: sidebar ? undefined : () => undefined } as never);
+    // Uncontrolled, as Paseo's is: shows its mount text, then what's typed. A key change between
+    // renders (even back to an earlier key), or a render without the box, makes a new box.
     let mounted: { key: unknown; text: string } | null = null;
     const render = () => {
       const tree = draw();
@@ -163,28 +190,37 @@ describe("the preferences screen", () => {
     return { settings, render, box, press, saveDisabled };
   }
 
-  it("shows the default follow-up once it's restored, with nothing left to save", async () => {
-    const { settings, render, box, press, saveDisabled } = setUp("Keep at it.");
-    expect(box(render()).text).toBe("Keep at it.");
-    box(render()).type("Something else");
-    expect(saveDisabled(render())).toBe(false);
-
-    press(render(), "Restore the default follow-up");
-    await vi.waitFor(() => expect(settings.values.continuePrompt).toBe(DEFAULT_CONTINUE_PROMPT));
-    expect(box(render()).text).toBe(DEFAULT_CONTINUE_PROMPT);
-    expect(saveDisabled(render())).toBe(true);
+  it("opens on limits, separates paid fallback from switching and preserves drafts between tabs", () => {
+    const { settings, render, box } = setUp("Continue", true);
+    const select = (name: string) => (find(render(), (e) => e.props.accessibilityRole === "tab" && textOf(e) === name).props.onPress as () => void)();
+    const sections = () => [...elements(render())].filter(named("SettingsSection")).map(e => e.props.title);
+    expect(sections()).toEqual(["Automatic switching", "Paid fallback"]);
+    const paid = find(render(), named("SettingsSwitch", "Use paid API accounts when every subscription is out"));
+    expect(paid.props.value).toBe(false);
+    (paid.props.onValueChange as (value: boolean) => void)(true);
+    expect(settings.values).toMatchObject({ paidApiFallback: true, autoSwitch: true, useCredits: false });
+    select("Resume");
+    box(render()).type("Unsaved");
+    select("Handoffs");
+    expect(sections()).toEqual(["Continue with another provider", "Continue on OpenCode"]);
+    select("Setup");
+    expect(sections()).toEqual(["New agents", "Composer", "Claude sign-ins"]);
+    select("Resume");
+    expect(box(render()).text).toBe("Unsaved");
   });
 
   it("keeps nothing typed before a save once the default is restored", async () => {
     const { settings, render, box, press, saveDisabled } = setUp(DEFAULT_CONTINUE_PROMPT);
     box(render()).type("Mine");
     press(render(), "Save the follow-up message");
-    await vi.waitFor(() => expect(settings.values.continuePrompt).toBe("Mine"));
+    expect(settings.values.continuePrompt).toBe("Mine");
     expect(box(render()).text).toBe("Mine");
     expect(saveDisabled(render())).toBe(true);
 
+    box(render()).type("Unsaved");
+    expect(saveDisabled(render())).toBe(false);
     press(render(), "Restore the default follow-up");
-    await vi.waitFor(() => expect(settings.values.continuePrompt).toBe(DEFAULT_CONTINUE_PROMPT));
+    expect(settings.values.continuePrompt).toBe(DEFAULT_CONTINUE_PROMPT);
     expect(box(render()).text).toBe(DEFAULT_CONTINUE_PROMPT);
     expect(saveDisabled(render())).toBe(true);
   });
@@ -194,7 +230,7 @@ describe("the preferences screen", () => {
     box(render()).type("Mine");
     expect(saveDisabled(render())).toBe(false);
 
-    // A refresh fails, and the next one works: the box is made again, with the saved message in it.
+    // A refresh fails, and the next works: the box is made again, with the saved message in it.
     Object.assign(settings, { status: "error", error: "Plugin is not available" });
     expect(textOf(render())).toContain("Plugin is not available");
     Object.assign(settings, { status: "ready", error: null });
@@ -296,8 +332,8 @@ describe("the accounts screen", () => {
     paseo.settings = { status: "ready", values: preferences.schema.parse({}), revision: "1", saving: false, saveError: null, save: vi.fn() };
     const surface = mount(AccountsSurface, { theme, layout: { compact: false }, host: { id: "host", label: "This Mac" }, store } as never);
     /** The card of the account called `label`, mounted on its own. */
-    const card = (label: string) => {
-      const section = find(surface(), (element) => typeof element.type === "function" && element.type.name === "FamilySection");
+    const card = (label: string, family = "claude") => {
+      const section = find(surface(), (element) => typeof element.type === "function" && element.type.name === "FamilySection" && element.props.family === family);
       const tree = mount(section.type as (props: unknown) => ReactNode, section.props)();
       const entry = find(tree, (element) => typeof element.type === "function" && (element.props.account as AccountView | undefined)?.label === label);
       return mount(entry.type as (props: unknown) => ReactNode, entry.props);
@@ -311,44 +347,71 @@ describe("the accounts screen", () => {
     expect(textOf(setUp({ autoSwitch: false }).surface())).toContain("Manual switching");
   });
 
+  it("warns when no accounts are ready", () => {
+    const tree = setUp({ accounts: [account("work", { status: "limited" })] }).surface();
+    expect(textOf(tree)).toContain("0 of 1 ready");
+    expect(find(tree, named("Icon")).props.name).toBe("CircleAlert");
+  });
+
+  it("shows one weekly peak per reporting account and lets the provider collapse", () => {
+    const usage = (values: number[]) => ({
+      fetchedAt: new Date().toISOString(), cached: false, error: null, credits: null, resets: null,
+      windows: values.map((usedPercent, i) => ({ id: String(i), label: i ? "Weekly · Opus" : "5-hour", usedPercent, resetsAt: null })),
+    });
+    const resets = { available: 3, usableNow: false, blockedReason: null, expiresAt: null, refills: [], label: null };
+    const accounts = [account("one", { usage: { ...usage([99, 40, 60]), resets, fableResets: 1 } }), account("two", { usage: usage([30, 80]) }), account("unknown"),
+      account("stale", { usage: { ...usage([20, 10]), cached: true } }),
+      account("failed", { usage: { ...usage([20, 5]), error: "Offline" } })];
+    const section = find(setUp({ accounts }).surface(), (element) => typeof element.type === "function" && element.type.name === "FamilySection");
+    const draw = mount(section.type as (props: unknown) => ReactNode, section.props);
+    expect(find(draw(), named("ProviderIcon")).props.provider).toBe("claude");
+    expect(textOf(draw())).toContain("70% weekly avg");
+    expect(textOf(draw())).toContain("3 banked resets (1 Fable)");
+    (find(draw(), named("Pressable")).props.onPress as () => void)();
+    expect([...elements(draw())].some((element) => element.props.account)).toBe(false);
+  });
+
+  it("counts routing ranks once per account regardless of how many cards use it", () => {
+    let reads = 0;
+    const accounts = Array.from({ length: 32 }, (_, index) => {
+      const entry = account(String(index));
+      return Object.defineProperty(entry, "auth", {
+        get() {
+          reads++;
+          return index % 2 ? "api" : "subscription";
+        },
+      });
+    });
+    const section = find(setUp({ accounts }).surface(), (element) => typeof element.type === "function" && element.type.name === "FamilySection");
+    const render = mount(section.type as (props: unknown) => ReactNode, section.props);
+    const cards = [...elements(render())].filter((element) => typeof element.type === "function" && element.type.name === "AccountCard");
+    expect(cards).toHaveLength(32);
+    expect(cards.every((card) => card.props.ranks === 16)).toBe(true);
+    expect(reads).toBe(32);
+  });
+
   it("says above Pi's accounts what a proxy on them reaches, and only there", () => {
-    const sections = (tree: Element) => {
-      const found: Element[] = [];
-      const walk = (node: unknown) => {
-        if (!node || typeof node !== "object") return;
-        if (Array.isArray(node)) return node.forEach(walk);
-        const element = node as Element;
-        if (typeof element.type === "function" && element.type.name === "FamilySection") found.push(element);
-        walk(element.props?.children);
-      };
-      walk(tree);
-      return found.map((section) => {
+    const sections = (tree: Element) => [...elements(tree)]
+      .filter((element) => typeof element.type === "function" && element.type.name === "FamilySection")
+      .map((section) => {
         const render = mount(section.type as (props: unknown) => ReactNode, section.props);
         if (section.props.family === "pi") (find(render(), named("IconButton", "Provider setup")).props.onPress as () => void)();
         return { family: section.props.family, tree: render() };
       });
-    };
-    const noted = (tree: Element) => {
-      try {
-        find(tree, (element) => typeof element.type === "function" && element.type.name === "PiSectionNotes");
-        return true;
-      } catch {
-        return false;
-      }
-    };
+    const isPiNote = (element: Element) => typeof element.type === "function" && element.type.name === "PiSectionNotes";
     const withPi = sections(setUp({ accounts: [account("work", { isDefault: true }), account("Pi (CLI login)", { family: "pi", kind: "main" })] }).surface());
-    expect(withPi.map((section) => [section.family, noted(section.tree)])).toEqual([
+    expect(withPi.map((section) => [section.family, [...elements(section.tree)].some(isPiNote)])).toEqual([
       ["claude", false],
       ["codex", false],
       ["pi", true],
     ]);
-    // The notes are upstream's own (client/pi-accounts.tsx), with its note about proxies among them.
-    const notes = find(withPi[2]!.tree, (element) => typeof element.type === "function" && element.type.name === "PiSectionNotes");
+    // The notes are upstream's own (client/accounts/pi-accounts.tsx), its note about proxies among them.
+    const notes = find(withPi[2]!.tree, isPiNote);
     const note = find(mount(notes.type as (props: unknown) => ReactNode, notes.props)(), (element) => typeof element.type === "function" && element.type.name === "PiProxyNote");
     const text = textOf(mount(note.type as (props: unknown) => ReactNode, note.props)());
     expect(text).toContain("Agents already running keep the network they started with");
     expect(text).toContain("It's also written as httpProxy in Pi's settings");
-    // Without a Pi account there's no Pi section at all.
+    // Hide the Pi section without a Pi account.
     expect(sections(setUp().surface()).map((section) => section.family)).toEqual(["claude", "codex"]);
   });
 
@@ -428,21 +491,10 @@ describe("the accounts screen", () => {
   });
 
   describe("fast mode box", () => {
-    /** The card of the account called `label` in `family`'s section, mounted on its own. */
-    const sectionCard = (surface: () => Element, family: string, label: string) => {
-      const section = [...elements(surface())].find(
-        (element) => typeof element.type === "function" && element.type.name === "FamilySection" && element.props.family === family,
-      );
-      if (!section) throw new Error(`no ${family} section`);
-      const tree = mount(section.type as (props: unknown) => ReactNode, section.props)();
-      const entry = find(tree, (element) => typeof element.type === "function" && (element.props.account as AccountView | undefined)?.label === label);
-      return mount(entry.type as (props: unknown) => ReactNode, entry.props);
-    };
-
     /** The Fast mode box of the ChatGPT subscription account called `home`, opened from its card. */
     function open(until?: string) {
-      const { surface, store } = setUp({ accounts: [account("work", { isDefault: true }), account("home", { family: "codex", codexFastUntil: until })] });
-      const render = sectionCard(surface, "codex", "home");
+      const { card, store } = setUp({ accounts: [account("work", { isDefault: true }), account("home", { family: "codex", codexFastUntil: until })] });
+      const render = card("home", "codex");
       (cardButton(render, "Fast mode")!.props.onPress as () => void)();
       const modal = find(render(), (element) => typeof element.type === "function" && element.type.name === "CodexFastModal");
       const draw = mount(modal.type as (props: unknown) => ReactNode, modal.props);
@@ -485,16 +537,16 @@ describe("the accounts screen", () => {
 
     it("offers Fast mode on a ChatGPT subscription card only, naming its date there while set", () => {
       const azure = { endpoint: "https://r.openai.azure.com/openai/v1" } as unknown as AccountView["azure"];
-      const { surface } = setUp({
+      const { card } = setUp({
         accounts: [
           account("work", { isDefault: true }),
           account("chat", { family: "codex", codexFastUntil: "2099-12-31" }),
           account("key", { family: "codex", auth: "api", azure }),
         ],
       });
-      const chat = sectionCard(surface, "codex", "chat");
-      const work = sectionCard(surface, "claude", "work");
-      const key = sectionCard(surface, "codex", "key");
+      const chat = card("chat", "codex");
+      const work = card("work");
+      const key = card("key", "codex");
       expect(cardButton(chat, "Fast mode")).toBeDefined();
       expect(cardButton(work, "Fast mode")).toBeUndefined();
       expect(cardButton(key, "Fast mode")).toBeUndefined();
@@ -598,9 +650,33 @@ describe("the accounts screen", () => {
     expect(button(card("metered"))).toBeUndefined();
   });
 
+  it("distinguishes remaining API budget from overspend", () => {
+    const metered = account("metered", { auth: "api", spent: 3.25, planSettings: {
+      kind: "budget", usd: 10, day: 1, time: "00:00", zone: "UTC", input: 1, output: 2, cachedInput: 0, cacheWrite: 0,
+    } });
+    const render = mount(AccountPlan, { theme, store: setUp().store, account: metered, expanded: false } as unknown as Parameters<typeof AccountPlan>[0]);
+    expect(textOf(render())).toContain("Est. $6.75 left in budget");
+    metered.spent = 12;
+    expect(textOf(render())).toContain("Est. $2.00 over budget");
+  });
+
+  it("opens the OpenAI key editor for a Codex API account", () => {
+    const { card } = setUp({ accounts: [account("metered", { family: "codex", auth: "api" })] });
+    const render = card("metered", "codex");
+    (cardButton(render, "API settings")!.props.onPress as () => void)();
+    expect(find(render(), named("ApiAccountModal")).props.account).toMatchObject({ family: "codex", id: "metered" });
+  });
+
   it("keeps a few of a wide card's buttons beside the name, and opens the rest from \"…\" under it", () => {
+    let detailReads = 0;
+    const home = Object.defineProperty(account("home", { status: "limited", proxyEditable: true, launcher: "claude-home.sh" }), "egress", {
+      get() {
+        detailReads++;
+        return null;
+      },
+    });
     const { card } = setUp({
-      accounts: [account("work", { isDefault: true }), account("home", { status: "limited", proxyEditable: true })],
+      accounts: [account("work", { isDefault: true }), home],
     });
     const render = card("home");
     const labels = (tree: Element) => [...elements(tree)].filter((element) => element.type === "IconButton").map((element) => element.props.label);
@@ -615,6 +691,10 @@ describe("the accounts screen", () => {
     expect(opened).toEqual(expect.arrayContaining(["Proxy", "Rename", "Remove"]));
     (find(render(), named("IconButton", "Fewer actions")).props.onPress as () => void)();
     expect(labels(render())).toEqual(closed);
+    (find(render(), named("IconButton", "Show details")).props.onPress as () => void)();
+    expect(detailReads).toBe(0);
+    expect(textOf(render())).toContain("Terminal: claude-home.sh");
+    expect(detailReads).toBe(1);
   });
 
   it("shares an added Claude account's sessions from its card, or gives it its own again, once confirmed", async () => {
@@ -655,6 +735,7 @@ describe("the accounts screen", () => {
     expect(signOutSwitch(render)!.props.value).toBe(false);
     // A folder Paseo Subscriptions deletes is always signed out: nothing to ask.
     const own = card("own");
+    (cardButton(own, "Remove")!.props.onPress as () => void)();
     expect(signOutSwitch(own)).toBeUndefined();
     await (removeButton(own).props.onPress as () => Promise<void>)();
     expect(store.rpc).toHaveBeenLastCalledWith(expect.anything(), { accountId: "own" });
@@ -664,9 +745,9 @@ describe("the accounts screen", () => {
     const { card, store } = setUp();
     store.rpc.mockRejectedValue(new Error("Plugin RPC timed out after 30000ms"));
     const render = card("home");
+    (cardButton(render, "Remove")!.props.onPress as () => void)();
     const remove = find(render(), (element) => element.type === "Button" && element.props.label === "Remove");
     await (remove.props.onPress as () => Promise<void>)();
-    await vi.waitFor(() => expect(paseo.toast.show).toHaveBeenCalled());
     expect(paseo.toast.error).not.toHaveBeenCalled();
     expect(paseo.toast.show).toHaveBeenCalledWith(expect.stringMatching(/^Still removing home/), expect.objectContaining({ variant: "info" }));
   });
@@ -703,7 +784,8 @@ describe("an agent's account menu", () => {
     const { close, entry } = setUp([{ kind: "item", id: "a", title: "home", icon: "Circle", behavior: { kind: "action", onPress } }]);
     (entry("home").props.onPress as () => void)();
     expect(close).toHaveBeenCalled();
-    await vi.waitFor(() => expect(paseo.toast.error).toHaveBeenCalledWith("Couldn't reload this agent onto home."));
+    await nextTurn();
+    expect(paseo.toast.error).toHaveBeenCalledWith("Couldn't reload this agent onto home.");
     expect(onPress).toHaveBeenCalledTimes(1);
   });
 

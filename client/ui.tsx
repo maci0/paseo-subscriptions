@@ -1,13 +1,14 @@
 import type { PluginHostProps } from "@getpaseo/plugin/client";
-import { Icon } from "@getpaseo/plugin/client/ui";
-import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { Icon as HostIcon } from "@getpaseo/plugin/client/ui";
+import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { ActivityIndicator, Platform, Pressable, Text, View } from "react-native";
-import { formatPercent, formatResetIn } from "../shared/format";
-import type { UsageWindow } from "../shared/model";
+import { quotaColor, quotaPalette } from "./colors";
+import { formatPercent } from "../shared/format";
 
 type Theme = PluginHostProps["theme"];
+export const Icon = memo(HostIcon);
 
-export type ButtonTone = "primary" | "secondary" | "danger" | "ghost";
+type ButtonTone = "primary" | "secondary" | "danger" | "ghost";
 
 /** How a tooltip lines up with its control. `end` keeps a right-hand control's tip out of the next card. */
 export type TooltipAlign = "start" | "center" | "end";
@@ -121,12 +122,11 @@ export function Button({
   const small = size === "small";
   const tip = useTooltip(tooltip);
   const colors = theme.colors;
-  const palette = {
-    primary: { background: colors.accent, foreground: colors.accentForeground, border: colors.accent },
-    secondary: { background: colors.surface2, foreground: colors.foreground, border: colors.border },
-    danger: { background: colors.surface2, foreground: colors.statusDanger, border: colors.border },
-    ghost: { background: "transparent", foreground: colors.foregroundMuted, border: "transparent" },
-  }[tone];
+  const palette = tone === "primary"
+    ? { background: colors.accent, foreground: colors.accentForeground, border: colors.accent }
+    : tone === "ghost"
+      ? { background: "transparent", foreground: colors.foregroundMuted, border: "transparent" }
+      : { background: colors.surface2, foreground: tone === "danger" ? colors.statusDanger : colors.foreground, border: colors.border };
   const inactive = disabled || busy;
   return (
     <View style={{ position: "relative", zIndex: tip.visible ? 1000 : undefined }}>
@@ -164,18 +164,7 @@ export function Button({
   );
 }
 
-export function IconButton({
-  theme,
-  icon,
-  label,
-  tone = "default",
-  onPress,
-  disabled,
-  busy,
-  tooltip,
-  tooltipAlign = "end",
-  tooltipPlacement = "top",
-}: {
+type IconButtonProps = {
   theme: Theme;
   icon: string;
   label: string;
@@ -187,7 +176,28 @@ export function IconButton({
   tooltip?: string;
   tooltipAlign?: TooltipAlign;
   tooltipPlacement?: "top" | "bottom";
-}) {
+};
+
+// Polls replace action closures even when the button looks identical.
+export function IconButton({ onPress, ...props }: IconButtonProps) {
+  const press = useRef(onPress);
+  useLayoutEffect(() => { press.current = onPress; }, [onPress]);
+  const invoke = useCallback(() => press.current(), []);
+  return <IconControl {...props} onPress={invoke} />;
+}
+
+const IconControl = memo(function IconControl({
+  theme,
+  icon,
+  label,
+  tone = "default",
+  onPress,
+  disabled,
+  busy,
+  tooltip,
+  tooltipAlign = "end",
+  tooltipPlacement = "top",
+}: IconButtonProps) {
   const colors = theme.colors;
   const inactive = disabled || busy;
   const hint = tooltip ?? label;
@@ -233,25 +243,27 @@ export function IconButton({
       {tip.visible ? <TooltipBubble theme={theme} text={hint} placement={tooltipPlacement} align={tooltipAlign} /> : null}
     </View>
   );
-}
+});
 
-export function Badge({
+const BADGE_COLOR = {
+  muted: "foregroundMuted",
+  accent: "accent",
+  success: "statusSuccess",
+  warning: "statusWarning",
+  danger: "statusDanger",
+} as const;
+
+export const Badge = memo(function Badge({
   theme,
   label,
   tone = "muted",
 }: {
   theme: Theme;
   label: string;
-  tone?: "muted" | "accent" | "success" | "warning" | "danger";
+  tone?: keyof typeof BADGE_COLOR;
 }) {
   const colors = theme.colors;
-  const color = {
-    muted: colors.foregroundMuted,
-    accent: colors.accent,
-    success: colors.statusSuccess,
-    warning: colors.statusWarning,
-    danger: colors.statusDanger,
-  }[tone];
+  const color = colors[BADGE_COLOR[tone]];
   return (
     <View
       style={{
@@ -265,22 +277,60 @@ export function Badge({
       <Text style={{ color, fontSize: 11, fontWeight: "600" }}>{label}</Text>
     </View>
   );
-}
+});
 
-export function UsageBar({ theme, limit, ceiling, onCeiling }: {
+export const UsageBar = memo(function UsageBar({ theme, label, usedPercent, reset, ceiling, onCeiling }: {
   theme: Theme;
-  limit: UsageWindow;
+  label: string;
+  usedPercent: number;
+  reset: string | null;
   ceiling: number;
   onCeiling?(percent: number): Promise<void>;
 }) {
+  const saving = useRef(false);
+  const colors = theme.colors;
+  const percent = Math.min(100, Math.max(0, usedPercent));
+  const used = formatPercent(percent);
+  const fill = quotaColor(quotaPalette(colors.surface1), percent, colors.foreground);
+  const bar = (
+    <View pointerEvents="none" style={{ height: 4, borderRadius: 2, backgroundColor: colors.surface2, overflow: "hidden" }}>
+      <View style={{ width: `${percent}%`, height: 4, borderRadius: 2, backgroundColor: fill }} />
+    </View>
+  );
+  return (
+    <View style={{ gap: 2 }}>
+      <View style={{ flexDirection: "row", flexWrap: "wrap", alignItems: "center", gap: 8 }}>
+        <Text style={{ color: colors.foregroundMuted, fontSize: 12, minWidth: 48 }}>{label}</Text>
+        {!onCeiling ? <View style={{ flex: 1, minWidth: 40 }}>{bar}</View> : null}
+        {reset ? <Text style={{ color: colors.foregroundMuted, fontSize: 12, minWidth: onCeiling ? undefined : 100, textAlign: "right" }}>Resets {reset}</Text> : null}
+        {!onCeiling && ceiling < 100 ? <Text style={{ color: colors.foregroundMuted, fontSize: 12 }}>Max {ceiling}%</Text> : null}
+        <Text accessibilityLabel={`${used} used`} style={{ color: fill, fontSize: 12, fontWeight: "700", textAlign: "right", minWidth: 34 }}>{used}</Text>
+      </View>
+      {onCeiling ? (
+        <QuotaSlider saving={saving} colors={colors} label={label} used={used} ceiling={ceiling} onCeiling={onCeiling}>
+          {bar}
+        </QuotaSlider>
+      ) : null}
+    </View>
+  );
+});
+
+function QuotaSlider({ saving, colors, label, used, ceiling, onCeiling, children }: {
+  saving: { current: boolean };
+  colors: Theme["colors"];
+  label: string;
+  used: string;
+  ceiling: number;
+  onCeiling(percent: number): Promise<void>;
+  children: ReactNode;
+}) {
   const [draft, setDraft] = useState<number | null>(null);
   const trackWidth = useRef(0);
-  const drag = useRef<{ offset: number; percent: number } | null>(null);
-  const saving = useRef(false);
+  const drag = useRef<{ offset: number; x: number; released: boolean } | null>(null);
   const max = draft ?? ceiling;
-  const toPercent = (x: number) => Math.round(Math.min(100, Math.max(1, x / Math.max(1, trackWidth.current) * 100)));
   const save = async (value: number) => {
-    if (!onCeiling || saving.current || value === ceiling) {
+    drag.current = null;
+    if (saving.current || value === ceiling) {
       if (!saving.current) setDraft(null);
       return;
     }
@@ -293,88 +343,77 @@ export function UsageBar({ theme, limit, ceiling, onCeiling }: {
       setDraft(null);
     }
   };
-  const colors = theme.colors;
-  const percent = Math.min(100, Math.max(0, limit.usedPercent));
-  const fill =
-    percent >= 90 ? colors.statusDanger : percent >= 70 ? colors.statusWarning : colors.statusSuccess;
-  const reset = formatResetIn(limit.resetsAt);
-  const bar = (
-    <View pointerEvents="none" style={{ height: 8, borderRadius: 4, backgroundColor: colors.surface2, overflow: "hidden" }}>
-      <View style={{ width: `${percent}%`, height: 8, borderRadius: 4, backgroundColor: fill }} />
-    </View>
-  );
+  // A tap can finish before the first layout. Keep its position until the width arrives.
+  const updateDrag = () => {
+    const point = drag.current;
+    if (!point || !trackWidth.current) return;
+    const value = Math.round(Math.min(100, Math.max(1, point.x / trackWidth.current * 100)));
+    if (point.released) void save(value);
+    else setDraft(value);
+  };
   return (
-    <View style={{ gap: 2 }}>
-      <View style={{ flexDirection: "row", flexWrap: "wrap", justifyContent: "space-between", columnGap: 8 }}>
-        <Text style={{ color: colors.foregroundMuted, fontSize: 12 }}>{limit.label}</Text>
-        <Text style={{ color: colors.foregroundMuted, fontSize: 12 }}>
-          <Text style={{ color: colors.foreground, fontWeight: "600" }}>{formatPercent(percent)}</Text> used
-          {reset ? ` · resets ${reset}` : ""}
-          {!onCeiling && ceiling < 100 ? ` · max ${ceiling}%` : ""}
-        </Text>
+    <View style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
+      <View
+        accessible
+        accessibilityRole="adjustable"
+        accessibilityLabel={`${label} quota maximum, ${used} used`}
+        aria-valuemin={1} aria-valuemax={100} aria-valuenow={max} aria-valuetext={`${max}%`}
+        accessibilityActions={[{ name: "increment" }, { name: "decrement" }]}
+        onAccessibilityAction={(event) => {
+          const step = event.nativeEvent.actionName === "increment" ? 1 : -1;
+          void save(Math.min(100, Math.max(1, max + step)));
+        }}
+        {...(Platform.OS === "web" ? {
+          tabIndex: 0,
+          onKeyDown: (event: { key: string; preventDefault(): void }) => {
+            let next: number;
+            switch (event.key) {
+              case "ArrowLeft":
+              case "ArrowDown": next = Math.max(1, max - 1); break;
+              case "ArrowRight":
+              case "ArrowUp": next = Math.min(100, max + 1); break;
+              case "Home": next = 1; break;
+              case "End": next = 100; break;
+              default: return;
+            }
+            event.preventDefault();
+            void save(next);
+          },
+        } : {})}
+        onLayout={(event) => {
+          trackWidth.current = event.nativeEvent.layout.width;
+          updateDrag();
+        }}
+        onStartShouldSetResponder={() => !saving.current}
+        onResponderGrant={({ nativeEvent }) => {
+          const x = nativeEvent.locationX;
+          drag.current = { offset: nativeEvent.pageX - x, x, released: false };
+          updateDrag();
+        }}
+        onResponderMove={({ nativeEvent }) => {
+          if (!drag.current) return;
+          drag.current.x = nativeEvent.pageX - drag.current.offset;
+          updateDrag();
+        }}
+        onResponderRelease={() => {
+          if (!drag.current) return;
+          drag.current.released = true;
+          updateDrag();
+        }}
+        onResponderTerminate={() => { drag.current = null; setDraft(null); }}
+        style={{ flex: 1, minHeight: 32, justifyContent: "center" }}
+      >
+        {children}
+        <View
+          pointerEvents="none"
+          style={{
+            position: "absolute", left: `${max}%`, top: "50%",
+            marginLeft: -4, marginTop: -9, width: 8, height: 18, borderRadius: 4,
+            backgroundColor: colors.foreground, borderWidth: 1, borderColor: colors.surface1,
+          }}
+        />
       </View>
-      {onCeiling ? (
-        <View style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
-          <View
-            accessible
-            accessibilityRole="adjustable"
-            accessibilityLabel={`${limit.label} quota maximum, ${formatPercent(percent)} used`}
-            accessibilityValue={{ min: 1, max: 100, now: max, text: `${max}%` }}
-            accessibilityActions={[{ name: "increment" }, { name: "decrement" }]}
-            onAccessibilityAction={(event) => {
-              const step = event.nativeEvent.actionName === "increment" ? 1 : -1;
-              void save(Math.min(100, Math.max(1, max + step)));
-            }}
-            {...(Platform.OS === "web" ? {
-              tabIndex: 0,
-              onKeyDown: (event: { key: string; preventDefault(): void }) => {
-                let next: number;
-                switch (event.key) {
-                  case "ArrowLeft":
-                  case "ArrowDown": next = Math.max(1, max - 1); break;
-                  case "ArrowRight":
-                  case "ArrowUp": next = Math.min(100, max + 1); break;
-                  case "Home": next = 1; break;
-                  case "End": next = 100; break;
-                  default: return;
-                }
-                event.preventDefault();
-                void save(next);
-              },
-            } : {})}
-            onLayout={(event) => { trackWidth.current = event.nativeEvent.layout.width; }}
-            onStartShouldSetResponder={() => !saving.current}
-            onResponderGrant={({ nativeEvent }) => {
-              const value = toPercent(nativeEvent.locationX);
-              drag.current = { offset: nativeEvent.pageX - nativeEvent.locationX, percent: value };
-              setDraft(value);
-            }}
-            onResponderMove={({ nativeEvent }) => {
-              if (!drag.current) return;
-              drag.current.percent = toPercent(nativeEvent.pageX - drag.current.offset);
-              setDraft(drag.current.percent);
-            }}
-            onResponderRelease={() => {
-              const value = drag.current?.percent;
-              drag.current = null;
-              if (value !== undefined) void save(value);
-            }}
-            onResponderTerminate={() => { drag.current = null; setDraft(null); }}
-            style={{ flex: 1, minHeight: 32, justifyContent: "center" }}
-          >
-            {bar}
-            <View
-              pointerEvents="none"
-              style={{
-                position: "absolute", left: `${max}%`, top: "50%",
-                marginLeft: -4, marginTop: -9, width: 8, height: 18, borderRadius: 4,
-                backgroundColor: colors.foreground, borderWidth: 1, borderColor: colors.surface1,
-              }}
-            />
-          </View>
-          <Text style={{ color: colors.foregroundMuted, fontSize: 12 }}>Max {max}%</Text>
-        </View>
-      ) : <View style={{ minHeight: 16, justifyContent: "center" }}>{bar}</View>}
+      <Text style={{ color: colors.foregroundMuted, fontSize: 12, minWidth: 66, textAlign: "right" }}>Max {max}%</Text>
     </View>
   );
 }
@@ -392,8 +431,8 @@ export function Card({
     <View
       style={{
         ...(fill ? { minWidth: 0 } : null),
-        padding: fill ? 12 : 16,
-        gap: fill ? 8 : 12,
+        padding: fill ? 9 : 16,
+        gap: fill ? 5 : 12,
         borderRadius: 12,
         borderWidth: 1,
         borderColor: theme.colors.border,

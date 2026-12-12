@@ -1,7 +1,7 @@
 import { defineSettings } from "@getpaseo/plugin";
 import { z } from "zod";
 
-/** Sent after a switch or a reset, so it must read right for both. */
+/** The prompt must suit both switches and resets. */
 export const DEFAULT_CONTINUE_PROMPT =
   "You were interrupted by a usage limit; that has been sorted out. Continue exactly where you left off.";
 
@@ -10,68 +10,64 @@ export const preferences = defineSettings({
   scope: "host",
   version: 1,
   schema: z.object({
-    /** Move an agent to another account of the same provider when its account hits a usage limit. */
+    /** Move agents that hit usage limits to another account of the same provider. */
     autoSwitch: z.boolean().default(true),
-    /** After an automatic switch, send a follow-up so the interrupted turn keeps going. */
+    /** Send a follow-up after automatic switching to resume the interrupted turn. */
     autoContinue: z.boolean().default(true),
     continuePrompt: z.string().trim().min(1).max(500).default(DEFAULT_CONTINUE_PROMPT),
     /**
-     * When the default account changes, open agents that follow it move to the new one. Off, each
-     * stays pinned to the account it runs on (so it stays there when it next opens too), unless that
-     * account can't be used right now, and the new default is for new agents and ones that aren't
-     * open at the time. Codex threads never move either way.
+     * Move open agents following the default when it changes. Off, pin them to their current
+     * account across reopens while usable. New and currently closed agents use the new default.
+     * Codex threads never move either way.
      */
     moveAgentsOnDefaultChange: z.boolean().default(true),
-    /** New agents choose an account by usage instead of the default. */
+    /** Route new agents by usage, overriding the default. */
     balanceNewAgents: z.boolean().default(false),
-    /** When every account of a provider is at its limit, spend a banked reset instead of stopping. */
+    /** Spend a banked reset if all accounts for the provider are limited. */
     autoRedeem: z.boolean().default(false),
     /**
-     * A ChatGPT account at its limit stays in use while it has ChatGPT credits, so new agents may
-     * spend paid credits even while another account still has room. A limit a turn ran into stands.
+     * Keep limited ChatGPT accounts in use while credits remain. New agents may spend credits
+     * while another account has room. Limits hit during a turn still apply.
      */
     useCredits: z.boolean().default(false),
     /**
-     * When every account of a provider is at its limit, carry the chat on in a new agent on the
-     * other provider (Claude ↔ ChatGPT) or, for Claude, on OpenCode. ChatGPT gets a mode no looser than the original's; OpenCode runs the host's policy.
+     * When every account of a provider is limited, continue the chat in a new agent on the other
+     * provider (Claude ↔ ChatGPT) or, for Claude, OpenCode. ChatGPT gets a mode no looser than the
+     * original's; OpenCode runs the host's policy.
      */
     forkOtherProvider: z.boolean().default(false),
-    /** Where a stopped Claude chat continues when the fork option is on. */
+    /** Destination for a stopped Claude chat when forking is enabled. */
     claudeForkDestination: z.enum(["codex", "opencode"]).default("codex"),
     /** OpenCode model for that fork, from this host's catalog. Empty uses the host's default. */
     forkOpenCodeModel: z.string().default(""),
-    /** Thinking option that model offers, from this host's catalog. Empty uses the model's default. */
+    /** Thinking option from the host catalog for that model. Empty uses the model default. */
     forkOpenCodeThinking: z.string().default(""),
     /**
-     * Off unless turned on. Two ChatGPT accounts in one workspace may keep a Codex conversation:
-     * a limit reloads that agent on the other account. Every other case, including a workspace
-     * that is out of credits, still opens a new tab. A failed resume puts the agent back and
-     * opens that tab.
+     * Opt in to reloading the same Codex agent on another ChatGPT account in the same workspace
+     * at a limit. Other cases, including workspace credit exhaustion, open a new tab. Failed
+     * resume restores the previous account and opens that tab.
      */
     codexSameConversation: z.boolean().default(false),
     /**
-     * Off unless turned on. When every subscription account of a provider is out (at its limit,
-     * signed out or disabled), routing may move agents onto a paid API account that stands in for
-     * one (an Azure OpenAI account under ChatGPT; an AWS Bedrock account, or an API key or token
-     * on Anthropic's own API, under Claude), billed per use; a banked reset goes first when
-     * `autoRedeem` is on. Off, such an account is only used when picked for an agent or made the
-     * default, and so is a key for another endpoint either way. Pi accounts never stand in.
+     * Opt in to per-use API fallback when every subscription for the provider is limited, signed
+     * out or disabled. Eligible accounts are Azure OpenAI or OpenAI API keys for ChatGPT, and
+     * AWS Bedrock or Anthropic API keys/tokens for Claude. With `autoRedeem`, banked resets go first.
+     * With fallback off, API accounts require an explicit agent selection or default, as do keys for custom
+     * endpoints regardless of this setting. Pi accounts never stand in.
      */
     paidApiFallback: z.boolean().default(false),
     /**
-     * Off unless turned on. Claude accounts share MCP servers' OAuth sign-ins (Linear, Notion, …)
-     * with the CLI login and each other: each server's newest sign-in is copied into every signed-in
-     * Claude account's credential store, never the account's own Claude sign-in. Off, nothing is
-     * copied, and sign-ins already copied stay where they are.
+     * Opt in to copying each MCP server's newest OAuth sign-in (Linear, Notion, …) to all signed-in
+     * Claude credential stores, including the CLI login. Never copy the Claude sign-in. Turning
+     * sharing off stops copying and preserves previously copied sign-ins.
      */
     shareMcpSignIns: z.boolean().default(false),
     /** Show the account pill in the composer of Claude and Codex agents. */
     showComposerPill: z.boolean().default(true),
     /**
-     * On unless turned off. Where the composer has the Account control (Paseo 0.16 and
-     * later), show the account pill on a running agent while the control isn't on screen: Paseo hides
-     * it in a composer too narrow for it. Off, the pill steps back for the control as it did before,
-     * on screen or not.
+     * On by default. In Paseo 0.16+ composers with an Account control, show the pill for running
+     * agents when the control is off-screen (narrow composer). Off: hide the pill whenever the
+     * control exists, even if hidden.
      */
     keepComposerPill: z.boolean().default(true),
   }),

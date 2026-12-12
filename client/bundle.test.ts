@@ -5,9 +5,9 @@ import ts from "typescript";
 import { expect, it } from "vitest";
 
 /**
- * The phone evaluates what Paseo's daemon builds, so these are the client options of compileTarget() in
+ * The phone evaluates what Paseo's daemon builds: the client options of compileTarget() in
  * getpaseo/paseo packages/server/src/server/plugins/compiler.ts (same in v0.9.1 through v0.11.4, except
- * `mainFields`, added after v0.9.1). Resync them when that file changes:
+ * `mainFields`, added after v0.9.1). Resync when that file changes:
  * https://github.com/getpaseo/paseo/blob/main/packages/server/src/server/plugins/compiler.ts
  * The daemon runs esbuild 0.25.x; we mirror its options, not its version (both keep class syntax at es2020).
  */
@@ -42,9 +42,12 @@ async function clientBundle(): Promise<string> {
   return result.outputFiles[0]!.text;
 }
 
+function parse(code: string): ts.SourceFile {
+  return ts.createSourceFile("client.js", code, ts.ScriptTarget.Latest, true, ts.ScriptKind.JS);
+}
+
 /** Lines with class syntax. Parsing, unlike a regex, ignores comments and strings that say "class". */
-function classLines(code: string): number[] {
-  const source = ts.createSourceFile("client.js", code, ts.ScriptTarget.Latest, true, ts.ScriptKind.JS);
+function classLines(source: ts.SourceFile): number[] {
   const lines: number[] = [];
   const visit = (node: ts.Node): void => {
     if (ts.isClassLike(node)) lines.push(source.getLineAndCharacterOfPosition(node.getStart()).line + 1);
@@ -55,23 +58,17 @@ function classLines(code: string): number[] {
 }
 
 it("finds class declarations and expressions, not the word", () => {
-  expect(classLines('/** class */ const s = "class A {}";\nclass B {}\nconst C = class {};')).toEqual([2, 3]);
-});
-
-// Hermes on the phone can't run classes from an eval'd bundle (see createZeroSubStore).
-it("keeps class syntax out of the client bundle", async () => {
-  expect(classLines(await clientBundle())).toEqual([]);
+  expect(classLines(parse('/** class */ const s = "class A {}";\nclass B {}\nconst C = class {};'))).toEqual([2, 3]);
 });
 
 /**
  * Lines where a closure uses a `let` or `const` of a loop around it: the loop's own variable or one
  * declared in its body. Each iteration gets its own copy in the spec, but not on Hermes, which
  * scopes them to the function, so every such closure sees the last iteration's value. A closure
- * called before the iteration ends is safe all the same; this can't tell, so none are allowed.
+ * called before the iteration ends is safe; this can't tell, so none are allowed.
  * Functions named in `ignore` aren't looked into.
  */
-function loopCaptures(code: string, ignore: ReadonlySet<string> = new Set()): number[] {
-  const source = ts.createSourceFile("client.js", code, ts.ScriptTarget.Latest, true, ts.ScriptKind.JS);
+function loopCaptures(source: ts.SourceFile, ignore: ReadonlySet<string> = new Set()): number[] {
   const lines = new Set<number>();
   const blockScoped = (list: ts.Node): list is ts.VariableDeclarationList =>
     ts.isVariableDeclarationList(list) && (list.flags & ts.NodeFlags.BlockScoped) !== 0;
@@ -127,13 +124,15 @@ it("finds closures that use a loop's let or const, and nothing else", () => {
     "for (var c of list) later(() => c);",
     "function outside() { return a; }",
   ].join("\n");
-  expect(loopCaptures(code)).toEqual([3]);
+  expect(loopCaptures(parse(code))).toEqual([3]);
 });
 
 // What a pill's menu reads its agent with went wrong this way on the phone (see `pillMenu`).
-it("keeps closures from using a loop's let or const in the client bundle", async () => {
+it("keeps classes and loop captures out of the Hermes client bundle", async () => {
   const code = await clientBundle();
+  const source = parse(code);
+  expect(classLines(source)).toEqual([]);
   // esbuild's helper copies the bundle's exports, only `default`, so its loop runs once.
-  const lines = loopCaptures(code, new Set(["__copyProps"])).map((line) => `${line}: ${code.split("\n")[line - 1]!.trim()}`);
+  const lines = loopCaptures(source, new Set(["__copyProps"])).map((line) => `${line}: ${code.split("\n")[line - 1]!.trim()}`);
   expect(lines).toEqual([]);
 });

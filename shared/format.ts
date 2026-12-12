@@ -22,10 +22,7 @@ export function formatResetIn(resetsAt: string | null, now: number = Date.now())
 const WEEKDAYS = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
 const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
 
-/**
- * When a window resets, in local time: "18:00" today, "Fri 09:00" within the week, "Nov 4 09:00"
- * a week on. Null once it has passed.
- */
+/** Reset time in local time: "18:00" today, "Fri 09:00" within the week, else "Nov 4 09:00". Null once passed. */
 export function formatResetAt(resetsAt: string | null, now: number = Date.now()): string | null {
   if (!resetsAt) return null;
   const at = Date.parse(resetsAt);
@@ -33,19 +30,16 @@ export function formatResetAt(resetsAt: string | null, now: number = Date.now())
   const when = new Date(Math.round(at / 60_000) * 60_000);
   const time = `${String(when.getHours()).padStart(2, "0")}:${String(when.getMinutes()).padStart(2, "0")}`;
   const today = new Date(now);
-  const days = Math.round(
-    (new Date(when.getFullYear(), when.getMonth(), when.getDate()).getTime() -
-      new Date(today.getFullYear(), today.getMonth(), today.getDate()).getTime()) /
-      86_400_000,
-  );
+  const days = (Date.UTC(when.getFullYear(), when.getMonth(), when.getDate()) -
+    Date.UTC(today.getFullYear(), today.getMonth(), today.getDate())) / 86_400_000;
   if (days <= 0) return time;
   if (days < 7) return `${WEEKDAYS[when.getDay()]} ${time}`;
   return `${MONTHS[when.getMonth()]} ${when.getDate()} ${time}`;
 }
 
 /**
- * How long until a window resets, as Claude Code's status line counts it: "3h26m", "17h26m", then
- * days and hours from a day on, "1d17h", and minutes in the last hour, "26m". Null once it has passed.
+ * Time to reset as Claude Code's status line counts it: "3h26m", "17h26m", "1d17h" from a day on,
+ * "26m" in the last hour. Null once passed.
  */
 export function formatCountdown(resetsAt: string | null, now: number = Date.now()): string | null {
   if (!resetsAt) return null;
@@ -57,7 +51,7 @@ export function formatCountdown(resetsAt: string | null, now: number = Date.now(
   return hours > 0 ? `${hours}h${minutes % 60}m` : `${minutes}m`;
 }
 
-/** "5h", "7d": a window's name the way a status line writes it (see `windowLabel` in server/codex.ts). */
+/** "5h", "7d": a window's name the way a status line writes it (see `windowLabel` in server/providers/codex.ts). */
 export function shortWindowLabel(label: string): string {
   if (label === "Weekly") return "7d";
   const span = /^(\d+)-(hour|day|minute)$/.exec(label);
@@ -72,7 +66,7 @@ export function formatPercent(value: number): string {
 export function formatCredits(credits: Credits): string {
   if (credits.unlimited) return "Unlimited ChatGPT credits";
   if (credits.balance === null) return "ChatGPT credits available";
-  // Rounding a last fraction of a credit down would read as none left.
+  // Rounding fractional credits down can falsely show zero.
   if (credits.balance < 1) return "Less than 1 ChatGPT credit left";
   const whole = String(Math.floor(credits.balance)).replace(/\B(?=(\d{3})+(?!\d))/g, ",");
   return `${whole} ChatGPT credit${whole === "1" ? "" : "s"} left`;
@@ -82,42 +76,37 @@ const CURRENCY_SIGNS: Record<string, string> = { USD: "$", EUR: "€", GBP: "£"
 
 /** An amount in minor units of `currency` (cents for USD): "$12.34", "1,234.50 CAD". */
 function formatMoney(minor: number, currency: string | null): string {
-  const [whole, cents] = (Math.max(0, minor) / 100).toFixed(2).split(".") as [string, string];
-  const amount = `${whole.replace(/\B(?=(\d{3})+(?!\d))/g, ",")}.${cents}`;
-  const sign = currency ? CURRENCY_SIGNS[currency.toUpperCase()] : undefined;
+  const amount = (Math.max(0, minor) / 100).toFixed(2).replace(/\B(?=(?:\d{3})+\.)/g, ",");
+  const code = currency?.toUpperCase();
+  const sign = code ? CURRENCY_SIGNS[code] : undefined;
   if (sign) return `${sign}${amount}`;
-  return currency ? `${amount} ${currency.toUpperCase()}` : amount;
+  return code ? `${amount} ${code}` : amount;
 }
 
 /**
- * "Extra usage on · $12.34 of $50.00 this month", "Extra usage on · $12.34 spent this month", or
- * "Extra usage on" when the spend isn't known. `null` when it's off: nothing to show then.
+ * "Extra usage on · $37.66 left of $50.00 this month", "Extra usage on · $12.34 spent this month", or
+ * "Extra usage on" when spend is unknown. `null` when off.
  */
 export function formatExtraUsage(extra: ExtraUsage): string | null {
   if (!extra.enabled) return null;
   if (extra.spend === null) return "Extra usage on";
-  const spent = formatMoney(extra.spend, extra.currency);
   return extra.limit === null
-    ? `Extra usage on · ${spent} spent this month`
-    : `Extra usage on · ${spent} of ${formatMoney(extra.limit, extra.currency)} this month`;
+    ? `Extra usage on · ${formatMoney(extra.spend, extra.currency)} spent this month`
+    : `Extra usage on · ${formatMoney(extra.limit - extra.spend, extra.currency)} left of ${formatMoney(extra.limit, extra.currency)} this month`;
 }
 
 /** Claude's 5-hour and weekly windows, and Codex's two (see `parseUsage`, `parseRateLimits`). */
 const ACCOUNT_WINDOWS = new Set(["five_hour", "seven_day", "primary", "secondary"]);
 
 /**
- * Whether a full window stops the whole account. The others only cap one model or surface, such as
- * Claude's "Weekly · Opus": the account still works with the rest, and a turn that does hit one
- * says so itself. Windows Paseo Subscriptions doesn't know count as the narrower kind.
+ * Whether a full window stops the whole account. Others cap one model or surface (Claude's
+ * "Weekly · Opus"): the rest still works, and a turn that hits one says so. Unknown windows count as narrow.
  */
 export function capsAccount(window: UsageWindow): boolean {
   return ACCOUNT_WINDOWS.has(window.id);
 }
 
-/**
- * The model or surface a narrower window belongs to, lowercase: "fable" for "Weekly · Fable", else
- * the window's id. It names the key of an account's `modelLimits`.
- */
+/** A narrow window's model or surface, lowercase ("fable" for "Weekly · Fable", else the window id): the account's `modelLimits` key. */
 export function windowScope(window: UsageWindow): string {
   if (window.id.startsWith("agy-")) {
     return window.id.slice(4).replace(/-(weekly|5-hour)$/, "").replace(/-models$/, "").replace(/^claude-(and-)?gpt$/, "claude/gpt");
@@ -126,16 +115,16 @@ export function windowScope(window: UsageWindow): string {
   return (named || window.id).toLowerCase();
 }
 
-/** The busiest window that caps the whole account: how much room it has left for any model. */
+/** The fullest account-wide window, which limits headroom for all models. */
 export function accountPeak(windows: readonly UsageWindow[]): UsageWindow | null {
-  return peakUsage(windows.filter(capsAccount));
+  return peakUsage(windows, true);
 }
 
-/** The busiest of `windows`, whatever it caps. */
-export function peakUsage(windows: readonly UsageWindow[]): UsageWindow | null {
+/** The fullest of `windows`, regardless of scope. */
+export function peakUsage(windows: readonly UsageWindow[], accountWide = false): UsageWindow | null {
   let peak: UsageWindow | null = null;
   for (const limit of windows) {
-    if (!peak || limit.usedPercent > peak.usedPercent) peak = limit;
+    if ((!peak || limit.usedPercent > peak.usedPercent) && (!accountWide || capsAccount(limit))) peak = limit;
   }
   return peak;
 }
@@ -162,14 +151,17 @@ const PLAN_LABELS: Record<string, string> = {
 
 export function formatPlan(plan: string | null): string | null {
   if (!plan) return null;
-  const key = plan.toLowerCase();
-  return PLAN_LABELS[key] ?? plan.charAt(0).toUpperCase() + plan.slice(1);
+  const known = PLAN_LABELS[plan.toLowerCase()];
+  return typeof known === "string" ? known : plan.charAt(0).toUpperCase() + plan.slice(1);
 }
 
-/** Short name for a composer pill: the nickname, trimmed to fit. */
+/** Trim the nickname to fit the composer pill. */
 export function shortLabel(account: Pick<AccountView, "label">, max = 18): string {
   const label = account.label.trim();
-  return label.length <= max ? label : `${label.slice(0, max - 1)}…`;
+  if (label.length <= max) return label;
+  const end = max - 1;
+  const last = label.charCodeAt(end - 1);
+  return `${label.slice(0, last >= 0xd800 && last <= 0xdbff ? end - 1 : end)}…`;
 }
 
 const MOVES_WHEN: Record<NonNullable<AgentRoute["waiting"]>, string> = {
@@ -180,20 +172,18 @@ const MOVES_WHEN: Record<NonNullable<AgentRoute["waiting"]>, string> = {
 };
 
 /**
- * What the account button's tooltip starts with and the Account control is called for `family`'s
- * agents: "Claude account", "ChatGPT account". A Claude and a ChatGPT account can have the same name
- * (one person signed in to both), and Paseo (0.17) doesn't share its provider icons with plugins, so
- * the button's icon is the same for every provider: this is what tells them apart, also when read out.
+ * Account button tooltip prefix and Account control name for `family`'s agents: "Claude account",
+ * "ChatGPT account". Claude and ChatGPT accounts can share a name (one person on both), and Paseo
+ * (0.17) doesn't share provider icons with plugins, so this is what tells them apart, also when read out.
  */
 export function accountTitle(family: Family): string {
   return `${FAMILY_LABEL[family]} account`;
 }
 
 /**
- * A composer pill's label and tooltip for an agent routed to `account`; the tooltip names the
- * provider first (see `accountTitle`). While its session still runs on another account, both are
- * named, so the pill never claims an account the agent isn't using yet, and the tooltip says when
- * the move happens.
+ * Composer pill label and tooltip for an agent routed to `account`; the tooltip names the provider
+ * first (see `accountTitle`). While the session still runs on another account, both are named so the
+ * pill never claims an account not yet in use, and the tooltip says when the move happens.
  */
 export function pillText(
   account: Pick<AccountView, "label" | "email" | "family">,
@@ -238,18 +228,15 @@ export function limitedModelPick(label: string, scope: string): string {
   return `${label} has reached its ${name} limit, so this agent's model can't run there now. Pick another account or another model.`;
 }
 
-/** One line summarising an account's headroom, e.g. "42% of 5-hour used · resets in 2h". */
-/**
- * The line under an account's name: its email, plus its organization when that adds something.
- * Claude names a personal organization after its owner ("…'s Organization"), which only repeats it.
- */
+/** Line under an account's name: email, plus organization unless it's a personal one ("…'s Organization"), which only repeats it. */
 export function accountSubtitle(account: Pick<AccountView, "email" | "organization">): string | null {
+  const email = account.email;
   const organization = account.organization?.trim() || null;
   const telling =
-    organization && organization.toLowerCase() !== account.email?.toLowerCase() && !/'s organi[sz]ation$/i.test(organization)
+    organization && organization.toLowerCase() !== email?.toLowerCase() && !/['’]s organi[sz]ation$/i.test(organization)
       ? organization
       : null;
-  return [account.email, telling].filter(Boolean).join(" · ") || null;
+  return email && telling ? `${email} · ${telling}` : email || telling;
 }
 
 /** "just now", "6m ago", "3h ago", "2d ago". */
@@ -261,7 +248,7 @@ export function formatAge(at: string, now: number = Date.now()): string {
   return hours < 48 ? `${hours}h ago` : `${Math.round(hours / 24)}d ago`;
 }
 
-/** How old an address may get before it says so: checks run every half hour. */
+/** Address age threshold for display. Checks run every half hour. */
 const EGRESS_FRESH_MS = 60 * 60_000;
 
 /** "IP: 203.0.113.7 (US)", with its age once that's an hour; null before the first check. */
@@ -269,10 +256,12 @@ export function egressText(egress: Egress | null, now: number = Date.now()): str
   if (!egress) return null;
   if (!egress.ip) return egress.error ? "IP: couldn't check" : null;
   const old = egress.checkedAt && now - Date.parse(egress.checkedAt) >= EGRESS_FRESH_MS ? formatAge(egress.checkedAt, now) : null;
-  const notes = [egress.country, old].filter(Boolean).join(", ");
+  const country = egress.country;
+  const notes = country && old ? `${country}, ${old}` : country || old;
   return `IP: ${egress.ip}${notes ? ` (${notes})` : ""}`;
 }
 
+/** Account headroom, e.g. "42% of 5-hour used · resets in 2h". */
 export function usageSummary(account: AccountView, now: number = Date.now()): string | null {
   if (account.status === "disabled") return "Disabled for now";
   if (account.status === "limited") {
@@ -286,37 +275,36 @@ export function usageSummary(account: AccountView, now: number = Date.now()): st
   return reset ? `${base} · resets ${reset}` : base;
 }
 
-/** Set aside by the user, whatever else `status` says. Older servers only said so through `status`. */
+/** User-disabled regardless of `status`. Older servers report this only via `status`. */
 export function isDisabled(account: Pick<AccountView, "status" | "disabled">): boolean {
   return account.disabled || account.status === "disabled";
 }
 
 /**
- * The provider reports usage windows (5-hour, weekly) for this account: a Claude or ChatGPT
- * subscription account's. Not an API account, billed per use, nor a Grok or Cursor account, whose
- * providers never send windows, nor any Pi account, whose CLI reports none.
+ * The provider reports usage windows (5-hour, weekly): Claude or ChatGPT subscription accounts only.
+ * Not API accounts (billed per use), Grok or Cursor (never send windows), or Pi (CLI reports none).
  */
 export function reportsUsage(account: Pick<AccountView, "auth" | "family">): boolean {
   return account.auth !== "api" && (account.family === "claude" || account.family === "codex");
 }
 
 /**
- * Paseo Subscriptions may carry work on with this account by itself: it's ready, and not billed per use, or with
- * paid API fallback on a paid stand-in (`paidStandIn`); not a Pi account (Pi's own login may be an
- * API key too). The app's side of `canStandIn` and `isPaidStandIn` in server/routing.ts, which pick
- * where forks and switches go: any other API key is used only when picked.
+ * Paseo Subscriptions may move work onto this account unprompted: ready and not billed per use, or a
+ * paid stand-in (`paidStandIn`) with paid API fallback on; never Pi (its login may be an API key).
+ * Client side of `canStandIn`/`isPaidStandIn` in server/routing/selection.ts, which pick where forks
+ * and switches go; any other API key is used only when picked.
  */
-export function canStandIn(account: Pick<AccountView, "status" | "auth" | "family" | "azure" | "bedrock" | "api">, paidFallback = false): boolean {
+export function canStandIn(account: Pick<AccountView, "status" | "auth" | "family" | "azure" | "bedrock" | "api" | "fallbackEligible">, paidFallback = false): boolean {
   return account.status === "ready" && account.family !== "pi" && (account.auth !== "api" || (paidFallback && paidStandIn(account)));
 }
 
 /**
- * One "Use paid API accounts when every subscription is out" lets stand in, as the server's
- * `isPaidStandIn` with it on: an Azure OpenAI or AWS Bedrock account, a Claude account on an API
- * key or token that goes to Anthropic's own API, or a ChatGPT account on an OpenAI API key. A key
- * whose settings couldn't be read counts as going elsewhere.
+ * Allowed to stand in by "Use paid API accounts when every subscription is out" (server `isPaidStandIn`
+ * with it on): Azure OpenAI, AWS Bedrock, Claude on an Anthropic API key or token, or ChatGPT on an
+ * OpenAI API key. A key with unreadable settings counts as going elsewhere.
  */
-export function paidStandIn(account: Pick<AccountView, "family" | "auth" | "azure" | "bedrock" | "api">): boolean {
+export function paidStandIn(account: Pick<AccountView, "family" | "auth" | "azure" | "bedrock" | "api" | "fallbackEligible">): boolean {
+  if (account.fallbackEligible === false) return false;
   if (account.azure || account.bedrock) return true;
   if (account.auth !== "api" || account.api === null) return false;
   return account.family === "codex" || (account.family === "claude" && onAnthropicApi(account.api.baseUrl));
@@ -336,13 +324,12 @@ export function formatTokens(count: number): string {
   return `${(count / 1_000_000).toFixed(count < 100_000_000 ? 2 : 0)}M`;
 }
 
-/**
- * A paid API account's month, as its card shows it: its tokens, and the cost estimated from its price
- * table ("cost unknown" while no model that used tokens has a price).
- */
+let utcMonthName: Intl.DateTimeFormat | undefined;
+
+/** A paid API account's month on its card: tokens and price-table cost ("cost unknown" until a model with tokens has a price). */
 export function apiUsageLines(account: Pick<AzureSummary, "prices" | "usage">, now: number = Date.now()): { tokens: string; cost: string; note: string | null } {
   const month = account.usage;
-  const name = new Date(now).toLocaleString("en-US", { month: "long", timeZone: "UTC" });
+  const name = (utcMonthName ??= new Intl.DateTimeFormat("en-US", { month: "long", timeZone: "UTC" })).format(now);
   const total = totalTokens(month);
   const cache = total.cacheWrite > 0 ? `${formatTokens(total.cachedInput)} cache read, ${formatTokens(total.cacheWrite)} cache write` : `${formatTokens(total.cachedInput)} cached`;
   const tokens = `${name}: ${formatTokens(total.input)} input (${cache}) · ${formatTokens(total.output)} output tokens`;
@@ -363,19 +350,14 @@ export function paceVerdict(pace: PaceView, next: boolean): string {
   if (next) return "Picks next";
   if (pace.gated) return "Held back: busy hour";
   if (pace.weeklyUsed !== null && pace.weeklyUsed >= WEEK_NEARLY_USED_PERCENT) return "Week nearly used";
-  // The same standing as the account card's `describePace`.
+  // Match the card's `describePace` status.
   if (pace.weeklyUsed !== null && pace.weekElapsed !== null && Math.round(pace.weeklyUsed + pace.pendingWeekly) > Math.round(pace.weekElapsed)) {
     return "Using week fast";
   }
   return "Room to spare";
 }
 
-/** Beside an agent's account in its list, when the agent started there because the account's weekly reset was near. */
-export const WEEKLY_RESET_NOTE = "Weekly reset was near";
-/** Beside an agent's account in its list, when the agent started there because more of its week would reset unused. */
-export const WEEKLY_ROOM_NOTE = "Week would reset unused";
-
 /** Why the agent started on its account, in the few words its list and its account button's menu say. */
 export function selectionNote(reason: AgentRoute["selectionReason"]): string | undefined {
-  return reason === "weekly_reset" ? WEEKLY_RESET_NOTE : reason === "weekly_room" ? WEEKLY_ROOM_NOTE : undefined;
+  return reason === "weekly_reset" ? "Weekly reset was near" : reason === "weekly_room" ? "Week would reset unused" : undefined;
 }

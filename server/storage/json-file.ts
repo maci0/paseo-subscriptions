@@ -1,0 +1,96 @@
+import { randomBytes } from "node:crypto";
+import { mkdir, open, readFile, rename, rm } from "node:fs/promises";
+import { dirname, join } from "node:path";
+
+/** The file's text, or `undefined` when there is no file. */
+export async function readText(path: string): Promise<string | undefined> {
+  try {
+    return await readFile(path, "utf8");
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code === "ENOENT") return undefined;
+    throw error;
+  }
+}
+
+/** The file's JSON, or `undefined` when there is no file. */
+export async function readJson(path: string): Promise<unknown | undefined> {
+  const raw = await readText(path);
+  return raw === undefined ? undefined : parseJson(raw, path);
+}
+
+export function parseJson(raw: string, path: string): unknown {
+  try {
+    return JSON.parse(raw) as unknown;
+  } catch {
+    // The parser's message quotes the text around the mistake, and settings files hold keys and tokens.
+    throw new Error(`${path} isn't valid JSON`);
+  }
+}
+
+interface AtomicWriteOptions {
+  mode?: number;
+  durable?: boolean;
+  createParent?: boolean;
+}
+
+export async function writeJsonAtomic(path: string, value: unknown, options?: AtomicWriteOptions): Promise<void> {
+  await writeTextAtomic(path, `${JSON.stringify(value, null, 2)}\n`, options);
+}
+
+/**
+ * A sibling temp file and rename prevent partial reads. Durable writes also sync the file before
+ * rename and the directory after it, so a crash leaves the old or new file. Spare copies can skip
+ * these flushes, which take milliseconds on macOS.
+ */
+export async function writeTextAtomic(path: string, text: string, { mode = 0o600, durable = true, createParent = true }: AtomicWriteOptions = {}): Promise<void> {
+  const directory = dirname(path);
+  if (createParent) await mkdir(directory, { recursive: true, mode: 0o700 });
+  const temporary = join(directory, `.${randomBytes(6).toString("hex")}.tmp`);
+  const file = await open(temporary, "wx", mode);
+  try {
+    try {
+      await file.writeFile(text);
+      if (durable) await file.sync();
+    } finally {
+      await file.close();
+    }
+    await rename(temporary, path);
+  } catch (error) {
+    await rm(temporary, { force: true }).catch(() => undefined);
+    throw error;
+  }
+  if (durable) await syncDirectory(directory);
+}
+
+/** Makes a rename in `directory` durable. Skipped where the directory can't be opened or synced. */
+async function syncDirectory(directory: string): Promise<void> {
+  const handle = await open(directory, "r").catch(() => null);
+  if (!handle) return;
+  await handle.sync().catch(() => undefined);
+  await handle.close();
+}
+
+/** Runs async sections one at a time, in call order. */
+export class Mutex {
+  private tail: Promise<unknown> = Promise.resolve();
+
+  run<T>(section: () => Promise<T>): Promise<T> {
+    const result = this.tail.then(section, section);
+    this.tail = result.catch(() => undefined);
+    return result;
+  }
+}
+
+/** Serialize work per key, releasing the key when the last queued operation settles. */
+export class KeyedMutex {
+  private readonly tails = new Map<string, Promise<unknown>>();
+
+  run<T>(key: string, section: () => Promise<T>): Promise<T> {
+    const previous = this.tails.get(key) ?? Promise.resolve();
+    const run = previous.then(section, section).finally(() => {
+      if (this.tails.get(key) === run) this.tails.delete(key);
+    });
+    this.tails.set(key, run);
+    return run;
+  }
+}

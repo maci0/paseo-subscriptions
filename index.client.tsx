@@ -1,10 +1,10 @@
 import { SidebarRow } from "@getpaseo/plugin/client/ui";
 import type { PluginClientContext } from "@getpaseo/plugin/client";
-import { AccountsSurface } from "./client/accounts-surface";
+import { AccountsSurface } from "./client/accounts/accounts-surface";
 import { contributeCommands } from "./client/commands";
-import { contributeComposerItem } from "./client/composer-item";
-import { contributePills } from "./client/pills";
-import { PreferencesScreen } from "./client/settings-screen";
+import { contributeComposerItem } from "./client/composer/composer-item";
+import { contributePills } from "./client/composer/pills";
+import { PreferencesScreen } from "./client/settings/settings-screen";
 import { createZeroSubStore } from "./client/store";
 import { SwitchRowView } from "./client/switch-row";
 import { SWITCH_ROW_KIND, SWITCH_ROW_VERSION, SwitchRowSchema } from "./shared/timeline";

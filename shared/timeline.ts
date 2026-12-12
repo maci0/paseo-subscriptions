@@ -25,7 +25,7 @@ export const SwitchRowSchema = z.object({
     "enabled",
     /** Every account of this provider is at its limit; nothing to switch to. */
     "exhausted",
-    /** `from` is a paid API account (AWS Bedrock) it moved onto by itself, and a subscription account has room again. */
+    /** `from` is a paid API account such as AWS Bedrock it moved onto automatically. A subscription account has room again. */
     "room",
     /** `from` still works but is projected past the 5-hour pacing gate; a cold idle agent moved off it. */
     "pacing",
@@ -48,7 +48,7 @@ export const SwitchRowSchema = z.object({
    * `reset`: a banked reset refilled `from`, and the agent stayed on it.
    */
   outcome: z.enum(["switched", "pending", "continued", "stayed", "reset"]).default("switched"),
-  /** Delivery state for a fork row. Undefined retains the pre-delivery-status rendering. */
+  /** Delivery state for a fork row; undefined keeps the pre-delivery-status rendering. */
   delivery: z.enum(["sent", "up-to-date", "found", "uncertain"]).optional(),
   /**
    * The agent reloaded on `to` and kept this conversation. Absent on older rows, and on a new-tab

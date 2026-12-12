@@ -1,14 +1,14 @@
 import type { PluginServerContext, PluginSettingsState } from "@getpaseo/plugin/server";
-import { AntigravityAdapter } from "./server/antigravity";
-import { ClaudeAdapter } from "./server/claude";
-import { CodexAdapter } from "./server/codex";
-import { CursorAdapter } from "./server/cursor";
-import { GrokAdapter } from "./server/grok";
-import { PiAdapter } from "./server/pi";
+import { AntigravityAdapter } from "./server/providers/antigravity";
+import { ClaudeAdapter } from "./server/providers/claude";
+import { CodexAdapter } from "./server/providers/codex";
+import { CursorAdapter } from "./server/providers/cursor";
+import { GrokAdapter } from "./server/providers/grok";
+import { PiAdapter } from "./server/providers/pi";
 import { Service, describe } from "./server/service";
 import { z } from "zod";
 import { discoverVertex, setPlan } from "./shared/planning";
-import { vertexModels } from "./server/planning";
+import { vertexModels } from "./server/usage/planning";
 import { preferences } from "./shared/preferences";
 import {
   addApiAccount,
@@ -56,9 +56,8 @@ export default function contribute(server: PluginServerContext) {
 
   void service.start().catch((error: unknown) => console.error("[Paseo Subscriptions] startup failed; trying again in 30 s", describe(error)));
 
-  // Never let routing break or stall an agent: on any error, or if it takes too long (Paseo fails
-  // a hook after 30s), the session simply opens on its usual login. Routing is told it was given
-  // up on, so it doesn't record an account the session never opened on.
+  // Routing must never break or stall an agent: on error or timeout (Paseo fails a hook after 30s)
+  // the session opens on its usual login, and routing is told so it records no account it never used.
   server.addHook("agent.open.before", async ({ request }, context) => {
     const late = new AbortController();
     let timer: ReturnType<typeof setTimeout> | undefined;
@@ -79,7 +78,7 @@ export default function contribute(server: PluginServerContext) {
     }
   });
 
-  // Set the speed for an eligible new Codex agent or carry a Claude agent's mode to its first session.
+  // Set an eligible new Codex agent's speed, or carry a Claude agent's mode to its first session.
   // On error the request goes on unchanged.
   server.addHook("agent.create.before", async ({ request }, context) => {
     try {
@@ -94,13 +93,13 @@ export default function contribute(server: PluginServerContext) {
     void service.onTurnStarted(event.agent, context).catch(() => undefined);
   });
 
-  // Failover can take longer than a hook invocation is allowed to, so it runs in the background.
+  // Failover can outlast a hook invocation, so it runs in the background.
   server.addHook("agent.turn.after", async (event, context) => {
     void service.onTurnEnded(event, context).catch((error: unknown) => {
       console.error(`[Paseo Subscriptions] failover for ${event.agent.id} failed`, describe(error));
     });
   });
-  // A new agent is in the next state the app reads, so its composer has its account at once.
+  // A new agent is in the next state the app reads, so its composer shows its account at once.
   server.addHook("agent.create.after", async (_event, context) => {
     service.onAgentCreated(context);
   });
@@ -116,11 +115,12 @@ export default function contribute(server: PluginServerContext) {
     await service.setPlan(accountId, plan);
     return { ok: true as const };
   });
+  const usageAccountId = z.string();
   server.registerUsageSource({
-    id: "subscriptions", label: "Paseo Subscriptions", input: z.string(),
+    id: "subscriptions", label: "Paseo Subscriptions", input: usageAccountId,
     discover: async (scope) => scope.kind === "global" ? service.managedUsageAccounts() : [],
     async fetch(input) {
-      const usage = service.cachedUsage(z.string().parse(input));
+      const usage = service.cachedUsage(usageAccountId.parse(input));
       if (!usage?.windows.length) return { status: "error", error: usage?.error ?? "Waiting for a usage reading." };
       return {
         status: "available", observedAt: usage.fetchedAt,
