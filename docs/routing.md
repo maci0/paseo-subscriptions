@@ -21,6 +21,12 @@ Choose **Account settings → Setup → New agents → Account selection**. Expl
 
 With **Available quota** and **Switch at the limit** on, each usage reading can move up to 3 Claude agents idle for at least an hour and at most a day off an account projected to reach 80% of its 5-hour window. Destinations need room in both windows, must stay below 80% of their 5-hour window with the agents added and must have used under 90% of the week. Longer-idle agents stay because their next turn costs more without the conversation cached on the destination. Manually assigned agents and ChatGPT agents stay too. ChatGPT threads cannot change accounts.
 
+## Model exclusions
+
+Expand a subscription or API account and use **Skip models**. Save up to 32 comma-separated IDs or single words. Matching ignores case. `opus` matches `claude-opus-4`, while `gpt-5.4` matches only that exact ID. Clear the field and save to remove all exclusions.
+
+Automatic selection skips matching accounts when the model is known. Preview another model to compare routes. Unknown and default models match nothing. Exclusions are routing preferences. Manual overrides, pinned threads, disabled auto-switching or a lack of alternatives can keep the original account. Paseo never changes the requested model through this setting.
+
 ## Priority and weight
 
 Automatic routing at a limit or when a new agent cannot use the default normally favors the most room. Open **Priority and weight** under **…** or expand an account. Set priority (1–9 or unranked) and weight (1–9×, default 1×). Cards show custom values and sort by priority by default.

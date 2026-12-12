@@ -43,7 +43,7 @@ import {
   type UsageWindow,
 } from "../shared/model";
 import { capsAccount, limitedModelPick, limitedPick, windowScope } from "../shared/format";
-import { DEFAULT_CONTINUE_PROMPT, type Preferences } from "../shared/preferences";
+import { DEFAULT_CONTINUE_PROMPT, MAX_FAILOVER_RETRIES, type Preferences } from "../shared/preferences";
 import type { BackgroundJob, MoveBeforeLimitReason, MoveBeforeLimitResult, RedeemResult, ReopenSummary } from "../shared/rpc";
 import { SWITCH_ROW_KIND, SWITCH_ROW_VERSION, type SwitchRow } from "../shared/timeline";
 import {
@@ -106,8 +106,8 @@ import { chooseHomesDir, chooseImportedHome, chooseImportedPiHome, homesDirFor, 
 import { maskProxy, normalizeProxy } from "./runtime/proxy";
 import { Reopener, hostCanReload } from "./routing/reopen";
 import { SwitchGuard } from "./routing/switch-guard";
-import { loadReadings, mergeUsage, pastReset, saveReadings, showLimit } from "./usage/readings";
-import { canStandIn, chooseAccount, fiveHourWindow, headroomScore, isLastResort, isLimited, isPaidStandIn, isLimitedFor, isUsable, keepsPastLimit, mostAvailable, paceScore, paceView, PENDING_MS, quotaCeilingHit, scopeCoversModel, weeklyRoomScore, withBankedReset, type Pacing, type RouteDecision, type RouteInput } from "./routing/selection";
+import { loadReadings, mergeUsage, pastReset, retryDelayMs, saveReadings, showLimit } from "./usage/readings";
+import { canStandIn, chooseAccount, excludesModel, fiveHourWindow, headroomScore, isLastResort, isLimited, isPaidStandIn, isLimitedFor, isUsable, keepsPastLimit, mostAvailable, paceScore, paceView, PENDING_MS, quotaCeilingHit, scopeCoversModel, weeklyRoomScore, withBankedReset, type Pacing, type RouteDecision, type RouteInput } from "./routing/selection";
 import {
   ALL_SOURCES,
   MAIN_ACCOUNT_ID,
@@ -174,11 +174,7 @@ const TURN_READ_MS = 10_000;
 const MODE_READ_MS = 3_000;
 /** An agent whose move to an account didn't land isn't moved there again for this long. */
 const ALIGN_RETRY_MS = 30 * 60_000;
-/**
- * Reloads failover tries to move an agent off an account at its limit, and the wait before the
- * second, doubling before each later one (see `retryFailover`).
- */
-const FAILOVER_RELOADS = 4;
+/** Wait before the first failover reload retry, doubling before each later retry. */
 const FAILOVER_RELOAD_WAIT_MS = 15_000;
 /**
  * Just after a turn starts or ends, or the user sends a message, alignment leaves the agent alone:
@@ -213,6 +209,7 @@ const HOME_STAYS_MS = 30 * 60_000;
 
 const DEFAULT_PREFERENCES: Preferences = {
   autoSwitch: true,
+  failoverRetries: MAX_FAILOVER_RETRIES,
   autoContinue: true,
   continuePrompt: DEFAULT_CONTINUE_PROMPT,
   moveAgentsOnDefaultChange: true,
@@ -666,7 +663,7 @@ export class Service {
   /** When each account's agents last started or ended a turn, to read busy accounts often. */
   private readonly activeAt = new Map<string, number>();
   /** The provider asked that this account's usage not be read again before then. */
-  private readonly usageRetryAt = new Map<string, number>();
+  private readonly usageRetryAt = new Map<string, { at: number; provider: boolean }>();
   /** When a usage read last asked each account's CLI to renew its sign-in. */
   private readonly renewAttemptAt = new Map<string, number>();
   /** Accounts whose last usage read was live, rather than an error or the CLI's cached copy. */
@@ -2395,8 +2392,11 @@ export class Service {
     row: SwitchRow,
     endedAt: number,
   ): Promise<(() => Promise<void>) | undefined> {
-    const result = await this.reopenAgent(paseo, agentId, { settle: true, retried: true });
-    if (result.outcome === "failed") return () => this.retryFailover(paseo, agentId, family, from, row, endedAt, result);
+    const retries = this.prefs.failoverRetries;
+    const result = await this.reopenAgent(paseo, agentId, { settle: true, retried: retries > 0 });
+    if (result.outcome === "failed" && retries > 0) {
+      return () => this.retryFailover(paseo, agentId, family, from, row, endedAt, result, retries);
+    }
     await this.noteFailover(paseo, agentId, family, row, result, endedAt);
     return undefined;
   }
@@ -2420,16 +2420,17 @@ export class Service {
     row: SwitchRow,
     endedAt: number,
     failed: Extract<ReopenResult, { outcome: "failed" }>,
+    retries: number,
   ): Promise<void> {
     let result: ReopenResult = failed;
     let failure = failed;
-    for (let tries = 1; tries < FAILOVER_RELOADS && result.outcome !== "reopened"; tries += 1) {
-      await delay(this.failoverReloadWaitMs * 2 ** (tries - 1));
+    for (let retry = 0; retry < retries && result.outcome !== "reopened"; retry += 1) {
+      await delay(this.failoverReloadWaitMs * 2 ** retry);
       const state = await this.store.read();
       const leaving = findAccount(state, from);
       const stays = (leaving && isUsable(leaving, Date.now(), this.agentModels.get(agentId), this.usage.get(from))) || this.targetFor(state, agentId, family, from) === from;
       if (this.stopped || stays) break;
-      result = await this.reopenAgent(paseo, agentId, { settle: true, retried: tries + 1 < FAILOVER_RELOADS });
+      result = await this.reopenAgent(paseo, agentId, { settle: true, retried: retry + 1 < retries });
       if (result.outcome === "failed") failure = result;
     }
     await this.noteFailover(paseo, agentId, family, row, result.outcome === "reopened" ? result : failure, endedAt);
@@ -4018,7 +4019,7 @@ export class Service {
     const chosen = decision?.account;
     if (!chosen?.signedIn || chosen.disabled) return null;
     if (this.prefs.autoSwitch && isLimitedFor(chosen, now, model, this.usage.get(chosen.id)) &&
-        !(this.prefs.autoRedeem && withBankedReset(state, family, id => this.usage.get(id), now)?.id === chosen.id)) return null;
+        !(this.prefs.autoRedeem && withBankedReset(state, family, id => this.usage.get(id), now, model)?.id === chosen.id)) return null;
     return decision;
   }
 
@@ -4040,6 +4041,7 @@ export class Service {
     const usage = this.usage.get(account.id);
     if (quotaCeilingHit(account, usage, now)) return "quota maximum reached";
     if (isLimited(account, now)) return "provider limit";
+    if (excludesModel(account, model)) return "model excluded";
     if (isLimitedFor(account, now, model, usage)) return "model limit";
     if (account.family === "pi") return "manual selection only";
     if (account.auth === "api") {
@@ -4591,8 +4593,8 @@ export class Service {
     const pending = this.usageInFlight.get(accountId);
     if (pending) return pending;
     const now = Date.now();
-    // The provider asked for a wait; asking sooner is refused again.
-    if (now < (this.usageRetryAt.get(accountId) ?? 0)) return Promise.resolve();
+    const retry = this.usageRetryAt.get(accountId);
+    if (retry && now < retry.at && (retry.provider || !renewLogin)) return Promise.resolve();
     const since = now - (this.usageAttemptAt.get(accountId) ?? 0);
     const current = (): boolean => !this.stopped && this.usageInFlight.get(accountId) === task;
     const task: Promise<void> = (async () => {
@@ -4611,13 +4613,14 @@ export class Service {
           (error: unknown): UsageRead => ({ fetchedAt: new Date().toISOString(), windows: [], error: describe(error), cached: false, resets: null }),
         );
       if (!current()) return;
-      if (retryAt) this.usageRetryAt.set(accountId, retryAt);
+      if (retryAt) this.usageRetryAt.set(accountId, { at: retryAt, provider: true });
+      else if (read.error) this.usageRetryAt.set(accountId, { at: Date.now() + retryDelayMs(null), provider: false });
       else this.usageRetryAt.delete(accountId);
       const usage: Usage = { ...read, credits: read.credits ?? null };
       this.setUsage(accountId, mergeUsage(this.usage.get(accountId), usage));
       if (account.codexFastUntil) this.checkCodexSpeed(true);
       // Only a live reading may change an account's limit state.
-      if (usage.windows.length === 0 || usage.error || usage.cached) {
+      if (retryAt || usage.windows.length === 0 || usage.error || usage.cached) {
         this.usageLive.delete(accountId);
         return;
       }
@@ -4890,6 +4893,7 @@ export class Service {
         nextAgentUntil: nextPickUntil(state, account.id, account.family, now),
         limitedUntil: accountLimitEnd(limited ? account.limitedUntil : null, ceiling),
         ...planView(apiMonths, account.id, now),
+        excludedModels: account.excludedModels,
         quotaCeilings: account.quotaCeilings,
         ...(account.priority ? { priority: account.priority } : {}),
         ...(account.weight ? { weight: account.weight } : {}),
@@ -5457,12 +5461,14 @@ export class Service {
     await this.apiUsage.setPlan(accountId, plan);
   }
 
-  async setPriority(accountId: string, priority?: number | null, weight?: number): Promise<void> {
+  async setPriority(accountId: string, priority?: number | null, weight?: number, excludedModels?: string[]): Promise<void> {
     await this.store.update((draft) => {
       const account = findAccount(draft, accountId);
       if (!account) throw new Error("That account no longer exists.");
       if (priority === null) delete account.priority;
       else if (priority !== undefined) account.priority = priority;
+      if (excludedModels?.length) account.excludedModels = [...new Set(excludedModels.map(id => id.toLowerCase()))];
+      else if (excludedModels) delete account.excludedModels;
       if (weight === 1) delete account.weight;
       else if (weight !== undefined) account.weight = weight;
     });

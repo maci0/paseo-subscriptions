@@ -2,7 +2,7 @@ import { chmod, copyFile, readdir, rm } from "node:fs/promises";
 import { dirname, join } from "node:path";
 import { isDeepStrictEqual } from "node:util";
 import { z } from "zod";
-import { AccountKindSchema, ApiProviderSchema, AuthKindSchema, FamilySchema, type Family } from "../../shared/model";
+import { AccountKindSchema, ApiProviderSchema, AuthKindSchema, ExcludedModelsSchema, FamilySchema, type Family } from "../../shared/model";
 import { Mutex, readJson, readText, writeTextAtomic } from "./json-file";
 import { statePath } from "./paths";
 
@@ -50,6 +50,7 @@ export const StoredAccountSchema = z.object({
    * agents on that model off the account; the account itself stays usable for every other model.
    */
   modelLimits: z.record(z.string(), z.object({ until: z.string(), at: z.string(), source: z.enum(["turn", "reading"]) })).default({}),
+  excludedModels: ExcludedModelsSchema.optional(),
   quotaCeilings: z.record(z.string(), z.number().int().min(1).max(99)).optional(),
   /**
    * The user's order for this account among its family's: when routing picks an account by itself, one

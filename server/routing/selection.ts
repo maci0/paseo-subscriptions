@@ -96,9 +96,16 @@ export function quotaCeilingHit(account: StoredAccount, usage: Usage | null | un
   return hit;
 }
 
-/** The account is at a limit of its own, or at the limit of a model window that covers `model`. */
+export function excludesModel(account: StoredAccount, model?: string | null): boolean {
+  if (!account.excludedModels?.length || !model) return false;
+  const id = model.toLowerCase();
+  if (id === "default") return false;
+  const words = tokens(id);
+  return account.excludedModels.some(rule => rule === id || words.includes(rule));
+}
+
 export function isLimitedFor(account: StoredAccount, now: number, model?: string | null, usage?: Usage | null): boolean {
-  if (isLimited(account, now) || quotaCeilingHit(account, usage, now)) return true;
+  if (excludesModel(account, model) || isLimited(account, now) || quotaCeilingHit(account, usage, now)) return true;
   const limits = account.modelLimits;
   if (!model || !limits) return false;
   for (const scope in limits) {
@@ -478,6 +485,7 @@ export function withBankedReset(
   family: Family,
   usageOf: (accountId: string) => Usage | null | undefined,
   now: number,
+  model?: string | null,
 ): StoredAccount | undefined {
   if (family === "pi") return undefined;
   const preferred = defaultAccount(state, family)?.id;
@@ -485,7 +493,7 @@ export function withBankedReset(
   let bestLeft = 0;
   for (const account of state.accounts) {
     if (account.family !== family || account.auth === "api" || isLastResort(account) ||
-        !account.signedIn || account.disabled || account.limitKind !== "window" || !isLimited(account, now)) continue;
+        !account.signedIn || account.disabled || account.limitKind !== "window" || !isLimited(account, now) || excludesModel(account, model)) continue;
     const usage = usageOf(account.id);
     const resets = usage?.resets;
     if (!resets?.usableNow || !(resets.available > 0) || quotaCeilingHit(account, usage, now)) continue;
@@ -627,7 +635,7 @@ export function chooseAccount(state: StoredState, input: RouteInput, fallbacks?:
     account && binding?.source === "auto" && input.portable && (standIn(account) || binding.standIn === true) &&
     ((input.excludeBedrock && isBedrockAccount(account)) ||
       state.accounts.some((other) => other.family === input.family && canStandIn(other, input.now, input.model, input.usageOf(other.id))) ||
-      (input.autoRedeem && withBankedReset(state, input.family, input.usageOf, input.now)))
+      (input.autoRedeem && withBankedReset(state, input.family, input.usageOf, input.now, input.model)))
   ) {
     account = undefined;
   }
@@ -664,7 +672,7 @@ export function chooseAccount(state: StoredState, input: RouteInput, fallbacks?:
     account = nearReset ?? picks?.weekly ?? picks?.headroom;
     // A banked reset is free, so it goes before a paid stand-in, as it does when a turn hits a limit.
     if (account && standIn(account) && input.autoRedeem) {
-      account = withBankedReset(state, input.family, input.usageOf, input.now) ?? account;
+      account = withBankedReset(state, input.family, input.usageOf, input.now, input.model) ?? account;
     }
     // An agent that can move isn't bound to a paid stand-in (Bedrock): it's only there until a
     // subscription account has room. A thread that can't move (Azure's) is, as it lives there.
@@ -717,7 +725,7 @@ export function chooseAccount(state: StoredState, input: RouteInput, fallbacks?:
     // Before a paid stand-in, a limited subscription with a usable banked reset: the account itself
     // (it stays, and its first turn spends the reset) or another one.
     if (alternative && standIn(alternative) && input.autoRedeem) {
-      const banked = withBankedReset(state, input.family, input.usageOf, input.now);
+      const banked = withBankedReset(state, input.family, input.usageOf, input.now, input.model);
       if (banked) alternative = banked.id === account.id ? undefined : banked;
     }
     if (alternative) {

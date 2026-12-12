@@ -9,9 +9,14 @@ import {
 } from "@getpaseo/plugin/client/ui";
 import { useState } from "react";
 import { Pressable, Text, View } from "react-native";
-import { DEFAULT_CONTINUE_PROMPT, preferences, type Preferences } from "../../shared/preferences";
+import { DEFAULT_CONTINUE_PROMPT, MAX_FAILOVER_RETRIES, preferences, type Preferences } from "../../shared/preferences";
 import { ComposerPillRows } from "./composer-settings";
 import { ForkDestinationRows, OpenCodeForkRows } from "./fork-settings";
+
+const failoverRetryOptions = Array.from({ length: MAX_FAILOVER_RETRIES + 1 }, (_, count) => ({
+  value: String(count),
+  label: String(count),
+}));
 
 const tabs = ["Limits", "Resume", "Handoffs", "Setup"] as const;
 
@@ -80,6 +85,14 @@ export function PreferencesScreen({ theme, host, onOpenAccounts }: Pick<PluginSu
               value={settings.values.autoSwitch}
               disabled={settings.saving}
               onValueChange={(autoSwitch) => save({ autoSwitch })}
+            />
+            <SettingsSelect
+              label="Reload retries"
+              hint="Extra attempts if reloading the agent fails during an automatic switch."
+              options={failoverRetryOptions}
+              value={String(settings.values.failoverRetries)}
+              disabled={settings.saving || !settings.values.autoSwitch}
+              onValueChange={(value) => save({ failoverRetries: Number(value) })}
             />
             <SettingsSwitch
               label="Use banked resets"

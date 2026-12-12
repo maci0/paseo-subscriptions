@@ -1,12 +1,12 @@
 import { nextActions } from "../../shared/planning";
 import { AccountPlan, Planning } from "./planning";
 import { openExternalUrl, useHosts, type PluginSurfaceProps } from "@getpaseo/plugin/client";
-import { Modal, ProviderIcon, SettingsCard, SettingsSelect, SettingsSwitch, TextInput, useToast } from "@getpaseo/plugin/client/ui";
+import { Modal, ProviderIcon, SettingsAction, SettingsCard, SettingsInput, SettingsSelect, SettingsSwitch, TextInput, useToast } from "@getpaseo/plugin/client/ui";
 import { memo, useCallback, useEffect, useMemo, useState } from "react";
 import { Pressable, ScrollView, Text, View } from "react-native";
 import { codexFastExpiresAt } from "../../shared/codex-fast-date";
 import { accountSubtitle, describeReopen, formatAge, formatCredits, formatExtraUsage, formatPlan, formatResetIn, isDisabled, paidStandIn, staleNotice, usageSummary } from "../../shared/format";
-import { FAMILY_LABEL, shownFamilies, type AccountView, type Family, type StateView } from "../../shared/model";
+import { ExcludedModelsSchema, FAMILY_LABEL, shownFamilies, type AccountView, type Family, type StateView } from "../../shared/model";
 import { PreferencesScreen } from "../settings/settings-screen";
 import {
   clearAccountLimit,
@@ -335,7 +335,7 @@ function FamilySection({
           onPress={onAdd}
         />
       </View>
-      {!collapsed && family !== "pi" && accounts.length > 1 ? <>
+      {!collapsed && family !== "pi" && (accounts.length > 1 || accounts.some(a => a.excludedModels?.length)) ? <>
         <View style={{ flexDirection: "row", alignItems: "center", flexWrap: "wrap", gap: 6 }}>
           <Text style={[text.muted, { flex: 1 }]}>{next ? "Next · " + next.label + " · " + selectionLabel(state, next) : "No predicted pick"}
             {measured > 1 ? " · " + (weeklyLeft / 100).toFixed(2) + " / " + measured + " weekly quotas left" : ""}</Text>
@@ -500,7 +500,11 @@ function AccountCard({
     }
   }
 
-  async function changePriority(patch: { priority: number | null } | { weight: number }) {
+  const savedModels = account.excludedModels?.join(", ") ?? "";
+  const [modelDraft, setModelDraft] = useState<{ saved: string; value: string }>();
+  const draft = modelDraft?.saved === savedModels ? modelDraft.value : savedModels;
+  const models = routing && draft !== savedModels ? ExcludedModelsSchema.safeParse(draft.split(",").map(id => id.trim()).filter(Boolean)) : null;
+  async function changePriority(patch: { priority: number | null } | { weight: number } | { excludedModels: string[] }) {
     setBusy("priority");
     try {
       await store.rpc(setAccountPriority, { accountId: account.id, ...patch });
@@ -869,6 +873,16 @@ function AccountCard({
             <SettingsSelect label="Weight" hint="Weighted rotation only. 2× gets twice the starts at equal priority."
               value={String(account.weight ?? 1)} options={weights} disabled={busy !== null}
               onValueChange={(value) => changePriority({ weight: Number(value) })} />
+          </SettingsCard>
+        ) : null}
+        {routing && account.family !== "pi" ? (
+          <SettingsCard>
+            <SettingsInput key={savedModels} label="Skip models" placeholder="opus, gpt-5.4"
+              hint="Automatic routing · comma-separated model IDs or single words"
+              initialValue={draft} onChangeText={value => setModelDraft({ saved: savedModels, value })}
+              error={models?.success === false ? "Enter up to 32 model IDs without spaces or wildcards." : null} disabled={busy !== null} />
+            <SettingsAction label="Model exclusions" actionLabel="Save" disabled={busy !== null || !models?.success}
+              onPress={() => { if (models?.success) void changePriority({ excludedModels: models.data }); }} />
           </SettingsCard>
         ) : null}
         {expanded && directApi ? (

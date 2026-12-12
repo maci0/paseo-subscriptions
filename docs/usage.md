@@ -18,7 +18,7 @@
 
 **Left** shows the smallest margin to a window maximum in percentage points. Weekly quotas left sum fresh, ready accounts’ general weekly margins, treating each plan as one quota regardless of size. Forecasts extrapolate use since the window began and flag at least 20 percentage points likely to expire within a day. Cached, failed or over-30-minute-old readings cannot drive forecasts.
 
-Cards show reported windows, resets, ChatGPT credits and Claude extra usage. Busy accounts refresh about once a minute and after turns, subject to provider limits. Claude polls about every three minutes while busy. Antigravity spaces readings at least five minutes apart. Limit notices apply immediately.
+Cards show reported windows, resets, ChatGPT credits and Claude extra usage. Busy accounts refresh about once a minute and after turns, subject to provider limits. Claude polls about every three minutes while busy. Antigravity spaces readings at least five minutes apart. Failed usage reads pause automatic polls for two minutes and keep the last windows. Manual refresh can retry sooner within normal provider spacing. All refreshes honor provider retry times. Limit notices apply immediately.
 
 Quota bars turn amber at 70% used and red at 90% when theme contrast allows. Each provider averages the highest weekly reading per signed-in subscription, including disabled accounts and excluding cached or failed readings.
 

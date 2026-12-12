@@ -5,6 +5,8 @@ import { z } from "zod";
 export const DEFAULT_CONTINUE_PROMPT =
   "You were interrupted by a usage limit; that has been sorted out. Continue exactly where you left off.";
 
+export const MAX_FAILOVER_RETRIES = 3;
+
 export const preferences = defineSettings({
   id: "preferences",
   scope: "host",
@@ -12,6 +14,7 @@ export const preferences = defineSettings({
   schema: z.object({
     /** Move agents that hit usage limits to another account of the same provider. */
     autoSwitch: z.boolean().default(true),
+    failoverRetries: z.number().int().min(0).max(MAX_FAILOVER_RETRIES).default(MAX_FAILOVER_RETRIES),
     /** Send a follow-up after automatic switching to resume the interrupted turn. */
     autoContinue: z.boolean().default(true),
     continuePrompt: z.string().trim().min(1).max(500).default(DEFAULT_CONTINUE_PROMPT),

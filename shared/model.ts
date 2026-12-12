@@ -384,11 +384,14 @@ const PaceViewSchema = z.object({
 export type PaceView = z.infer<typeof PaceViewSchema>;
 
 
+export const ExcludedModelsSchema = z.array(z.string().trim().min(1).max(200).regex(/^[a-z0-9][a-z0-9._:/+-]*$/i)).max(32);
+
 const AccountViewSchema = z.object({
   planSettings: PlanSchema.optional(),
   spent: z.number().nullable().optional(),
   uncounted: z.number().optional(),
   ceilingHit: z.boolean().optional(),
+  excludedModels: ExcludedModelsSchema.optional(),
   quotaCeilings: z.record(z.string(), z.number().int().min(1).max(99)).optional(),
   /** The user's order among the family's accounts (see the server's `StoredAccount.priority`). Missing when unset. */
   priority: z.number().int().min(1).max(9).optional(),

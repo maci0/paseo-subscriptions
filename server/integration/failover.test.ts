@@ -1031,6 +1031,16 @@ describe("a failover reload that doesn't land", () => {
     expect(notes).toEqual([expect.objectContaining({ from: "marketing", to: "hello", outcome: "switched", continued: true })]);
   });
 
+  it.each([0, 1])("limits failed reloads to %i configured retries", async (failoverRetries) => {
+    const { service, store, reopened, sent, notes, limitTurn } = await setUp(onMarketing(), weekly, { reload: "fails" });
+    service.setPreferences(preferences.schema.parse({ failoverRetries }));
+    await limitTurn();
+    expect(reopened).toHaveLength(1 + failoverRetries);
+    expect((await store.read()).sessions[AGENT]?.accountId).toBe(MAIN);
+    expect(sent).toEqual([]);
+    expect(notes).toEqual([expect.objectContaining({ outcome: "pending", continued: false })]);
+  });
+
   it("counts one Paseo didn't answer in time as landed once the next one confirms it", async () => {
     // The command-line tool stopped waiting, and Paseo went on to open the session on hello.
     const { store, reopened, sent, notes, limitTurn } = await setUp(onMarketing(), weekly, { reload: inOrder("times out", "works") });
@@ -3275,6 +3285,43 @@ describe("usage readings", () => {
     );
     return (await store.read()).sessions[NEW_AGENT]?.accountId;
   };
+
+  it("cools down failed usage polls and honors provider retries during manual refresh", async () => {
+    vi.useFakeTimers({ toFake: ["Date"] });
+    try {
+      const started = Date.now();
+      const retryAt = started + 5 * 60_000;
+      const reading = full(null)();
+      const available = { ...reading, windows: [{ ...reading.windows[0]!, usedPercent: 25 }] };
+      const usage = vi.fn<FamilyAdapter["usage"]>()
+        .mockResolvedValueOnce(available)
+        .mockRejectedValueOnce(new Error("Usage temporarily unavailable"))
+        .mockResolvedValueOnce({ ...available, windows: [], retryAt })
+        .mockResolvedValue(available);
+      const { service, store, paseo, reopened } = await setUp(state(), unused, { claude: { usage } });
+      await service.refreshUsage(MAIN, true);
+      await service.refreshUsage(MAIN, true);
+      vi.setSystemTime(started + 60_000);
+      await service.refreshUsage(MAIN);
+      expect(usage).toHaveBeenCalledTimes(2);
+      const shown = (await service.view(paseo as never)).accounts.find((entry) => entry.id === MAIN)?.usage;
+      expect(shown?.windows).toEqual(available.windows);
+      expect(shown?.error).toBe("Usage temporarily unavailable");
+      expect(await limitedUntil(store)).toBeNull();
+      expect(reopened).toEqual([]);
+
+      await service.view(paseo as never, true, MAIN);
+      expect(usage).toHaveBeenCalledTimes(3);
+      vi.setSystemTime(retryAt - 1);
+      await service.view(paseo as never, true, MAIN);
+      expect(usage).toHaveBeenCalledTimes(3);
+      vi.setSystemTime(retryAt);
+      await service.refreshUsage(MAIN);
+      expect(usage).toHaveBeenCalledTimes(4);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
 
   it("doesn't take one model's full window for the whole account's limit", async () => {
     const opusFull = (): UsageRead => ({
@@ -5572,12 +5619,21 @@ describe("pending placements", () => {
       defaults: { claude: MAIN, codex: null, pi: null },
     }, () => { throw new Error("unused"); });
     await service.setNextAgent(HELLO, true);
+    await service.setPriority(HELLO, undefined, undefined, ["Opus", "opus", "gpt-5.4"]);
     const before = structuredClone(await store.read());
+    expect(before.accounts.find(a => a.id === HELLO)?.excludedModels).toEqual(["opus", "gpt-5.4"]);
+    expect(await service.previewRoute("claude", "claude-opus-4")).toMatchObject({
+      selected: "work", reasons: expect.arrayContaining([{ label: "personal", reason: "model excluded" }]),
+    });
+    expect((await service.previewRoute("claude", "gpt-5.4-mini")).selected).toBe("personal");
+    expect((await service.previewRoute("claude", "GPT-5.4")).selected).toBe("work");
     expect((await service.previewRoute("claude", "")).selected).toBe("personal");
     expect(await service.previewRoute("claude", "", HELLO)).toMatchObject({
       selected: "work", reasons: expect.arrayContaining([{ label: "personal", reason: "simulated unavailable" }]),
     });
     expect(await store.read()).toEqual(before);
+    await service.setPriority(HELLO, undefined, undefined, []);
+    expect((await service.previewRoute("claude", "claude-opus-4")).selected).toBe("personal");
   });
 
   it("splits concurrent creates by weight within the first eligible priority", async () => {

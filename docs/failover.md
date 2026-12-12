@@ -12,6 +12,7 @@
 Open **Accounts → Account settings → Limits**. Keep **Switch at the limit** on to switch at limits. **Paid fallback** is separate and off by default.
 - For provider limits, only the CLIs' own notices trigger a switch. [Custom maximums](usage.md#set-a-quota-maximum) apply independently. Recognized notices include Claude Code's "You've hit your 5-hour limit · resets 3pm" ("session limit" before Claude Code 2.1.312) and Codex's "You’ve hit your usage limit…". Claude Code's per-model notices ("You've hit your Fable limit", "You've reached your Fable 5.2 limit") are read too, but they limit that model only: the agent moves to an account that can run its model, idle agents on other models stay where they are, and the account stays available for every other model until the model's window resets.
 - The plugin reads completed turns from the agent's timeline and records switch outcomes there.
+- **Reload retries** sets how many times to retry a failed reload during an automatic switch (0–3, default 3). Retries wait 15, 30, then 60 seconds.
 - **Keep going after a switch** sends the follow-up unless you've written to or archived the agent since the limit. The follow-up would interrupt your new turn.
 - At a limit, an agent's pending user-selected destination takes precedence over the account with the most room.
 - Each agent can switch at most 4 times in 10 minutes. The timeline notes when it hits the cap. Pick an account with the account button to continue.

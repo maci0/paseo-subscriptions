@@ -1,7 +1,7 @@
 import { defineRpc } from "@getpaseo/plugin";
 import { z } from "zod";
 import { CodexFastUntilSchema } from "./codex-fast-date";
-import { ApiKeyKindSchema, ApiPriceSchema, BedrockSourceSchema, FamilySchema, LoginMethodSchema, LoginViewSchema, StateViewSchema, TrafficSwitchesSchema } from "./model";
+import { ApiKeyKindSchema, ApiPriceSchema, BedrockSourceSchema, ExcludedModelsSchema, FamilySchema, LoginMethodSchema, LoginViewSchema, StateViewSchema, TrafficSwitchesSchema } from "./model";
 
 const OkSchema = z.object({ ok: z.literal(true) });
 const AccountIdSchema = z.object({ accountId: z.string() });
@@ -60,7 +60,7 @@ export const setQuotaCeiling = defineRpc({
 
 export const setAccountPriority = defineRpc({
   name: "subscriptions.accounts.priority",
-  input: z.object({ accountId: z.string(), priority: z.number().int().min(1).max(9).nullable().optional(), weight: z.number().int().min(1).max(9).optional() }),
+  input: z.object({ accountId: z.string(), priority: z.number().int().min(1).max(9).nullable().optional(), weight: z.number().int().min(1).max(9).optional(), excludedModels: ExcludedModelsSchema.optional() }),
   output: OkSchema,
 });
 

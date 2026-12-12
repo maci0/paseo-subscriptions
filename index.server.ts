@@ -149,8 +149,8 @@ export default function contribute(server: PluginServerContext) {
     await service.setQuotaCeiling(accountId, windowId, percent);
     return { ok: true as const };
   });
-  server.handle(setAccountPriority, async ({ accountId, priority, weight }) => {
-    await service.setPriority(accountId, priority, weight);
+  server.handle(setAccountPriority, async ({ accountId, priority, weight, excludedModels }) => {
+    await service.setPriority(accountId, priority, weight, excludedModels);
     return { ok: true as const };
   });
   server.handle(setCodexFastUntil, async ({ accountId, until }, { paseo }) => {

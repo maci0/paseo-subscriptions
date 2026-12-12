@@ -386,6 +386,20 @@ describe("the accounts screen", () => {
     expect(find(draw(), component("AccountCard")).props.account).toEqual(accounts[1]);
   });
 
+  it("validates model exclusions before saving", async () => {
+    const { card, store } = setUp();
+    const render = card("home");
+    (cardButton(render, "Priority and weight")!.props.onPress as () => void)();
+    const edit = find(render(), named("SettingsInput", "Skip models")).props.onChangeText as (text: string) => void;
+    const save = () => find(render(), named("SettingsAction", "Model exclusions")).props;
+    edit("*");
+    expect(save().disabled).toBe(true);
+    edit("opus, claude-fable-5");
+    expect(save().disabled).toBe(false);
+    (save().onPress as () => void)();
+    expect(store.rpc).toHaveBeenCalledWith(expect.anything(), { accountId: expect.any(String), excludedModels: ["opus", "claude-fable-5"] });
+  });
+
   it("edits weight without changing priority", async () => {
     const { card, store } = setUp();
     const render = card("home");
