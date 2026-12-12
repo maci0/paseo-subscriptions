@@ -362,6 +362,11 @@ describe("cleaning up homes", () => {
     await service.stop();
     await vi.advanceTimersByTimeAsync(4_000);
     expect(cleanup).not.toHaveBeenCalled();
+    cleanup.mockRestore();
+    const read = vi.spyOn(store, "read");
+    await service.cleanUpHomes(paseo);
+    await expect(service.startLogin("codex", "browser")).rejects.toThrow("plugin stopped");
+    expect(read).not.toHaveBeenCalled();
     expect(Object.keys((await store.read()).cleanup)).toHaveLength(1);
   });
 

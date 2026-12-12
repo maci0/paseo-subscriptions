@@ -669,6 +669,7 @@ export class Service {
   private readonly renewAttemptAt = new Map<string, number>();
   /** Accounts whose last usage read was live, rather than an error or the CLI's cached copy. */
   private readonly usageLive = new Set<string>();
+  private usageDirty = false;
   private usageWrite = Promise.resolve();
   private usageSave: ReturnType<typeof setTimeout> | null = null;
   private readonly lastRedeemAt = new Map<string, number>();
@@ -772,11 +773,12 @@ export class Service {
       this.delayed = undefined;
     }
     for (const login of this.logins.values()) if (!login.finishedAt) await this.cancelLogin(login.id);
-    if (this.usageSave) {
-      clearTimeout(this.usageSave);
-      this.flushUsage();
-    }
-    await Promise.allSettled([this.starting, this.upkeep, this.cleaning, this.usageWrite]);
+    if (this.usageSave) clearTimeout(this.usageSave);
+    // A CLI identity change committing during shutdown can still invalidate a saved reading.
+    await Promise.allSettled([this.starting, this.upkeep, this.cleaning]);
+    await this.store.drain();
+    if (this.usageDirty) this.flushUsage();
+    await this.usageWrite;
   }
 
   // ------------------------------------------------------------------ upkeep
@@ -786,8 +788,9 @@ export class Service {
     const adapter = this.adapters[family];
     const availability = await adapter.available().catch((error: unknown) => ({ ok: false, detail: describe(error) }));
     this.availability.set(family, { ...availability, at: Date.now() });
-    if (!availability.ok) return;
+    if (!availability.ok || this.stopped) return;
     const identity = await adapter.identity(null, { livePlan: family === "claude" }).catch(() => null);
+    if (this.stopped) return;
     this.identityCheckedAt.set(MAIN_ACCOUNT_ID[family], Date.now());
     let handedOver = false;
     await this.store.update((draft) => {
@@ -1014,6 +1017,7 @@ export class Service {
    * damaged or hand-edited registry may be missing its account. One pass at a time.
    */
   cleanUpHomes(paseo: PaseoApi): Promise<void> {
+    if (this.stopped) return this.cleaning ?? Promise.resolve();
     this.cleaning ??= this.cleanUpPass(paseo).finally(() => {
       this.cleaning = null;
     });
@@ -4522,6 +4526,7 @@ export class Service {
    * reads may renew it too, at most every RENEW_LOGIN_MS (see `renewsInBackground`).
    */
   refreshUsage(accountId: string, force = false, renewLogin = false): Promise<void> {
+    if (this.stopped) return Promise.resolve();
     const pending = this.usageInFlight.get(accountId);
     if (pending) return pending;
     const now = Date.now();
@@ -4658,12 +4663,14 @@ export class Service {
   private setUsage(accountId: string, usage: Usage | null): void {
     if (usage) this.usage.set(accountId, usage);
     else if (!this.usage.delete(accountId)) return;
+    this.usageDirty = true;
     if (this.stopped || this.usageSave) return;
     this.usageSave = setTimeout(() => this.flushUsage(), 3_000);
     this.usageSave.unref?.();
   }
 
   private flushUsage(): void {
+    this.usageDirty = false;
     this.usageSave = null;
     this.usageWrite = this.usageWrite.then(() => saveReadings(this.usage))
       .catch((error: unknown) => log("could not save usage", error));
@@ -6808,6 +6815,7 @@ export class Service {
   }
 
   private async beginLogin(family: Family, method: LoginMethod, accountId?: string, proxyInput?: string, shareSessions?: boolean): Promise<LoginView> {
+    if (this.stopped) throw new Error("The plugin stopped before sign-in could start.");
     // Pi's added accounts are API keys, and its own login signs in inside Pi.
     if (family === "pi") throw new Error("Pi accounts use an Anthropic API key: add one with Add account, or change its key from its card. Sign Pi's own login in with /login inside Pi.");
     let availability = this.availability.get(family);

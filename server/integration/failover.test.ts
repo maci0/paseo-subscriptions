@@ -14,7 +14,7 @@ import { Service } from "../service";
 import { MAIN_ACCOUNT_ID, StateStore, type OpenCodeFork, type StoredAccount, type StoredState } from "../storage/state";
 import { buildTranscript, continuationPrompt } from "../routing/handoff";
 import { paceScore } from "../routing/selection";
-import { saveReadings } from "../usage/readings";
+import { loadReadings, saveReadings } from "../usage/readings";
 import { StateViewSchema, type Usage } from "../../shared/model";
 import { getState } from "../../shared/rpc";
 import { preferences } from "../../shared/preferences";
@@ -574,6 +574,23 @@ describe("when the CLI login changes hands", () => {
     expect(await card(service, paseo)).toMatchObject({ email: "new@example.com", status: "ready", limitedUntil: null, usage: null });
     next.land();
     await vi.waitFor(async () => expect((await card(service, paseo))?.usage?.windows.map((w) => w.usedPercent)).toEqual([40]));
+  });
+
+  it.each(["startup", "background"])("clears persisted usage if a %s identity change commits during shutdown", async (phase) => {
+    const { service, store } = await setUp({ accounts: [stale as never] }, hit, { identity: () => as("new"), usage: reading(97) });
+    if (phase === "startup") await saveReadings(new Map([[MAIN, { ...reading(97)(), credits: null }]]));
+    else await service.refreshUsage(MAIN, true);
+    const update = store.update.bind(store);
+    let stopping: Promise<void> | undefined;
+    vi.spyOn(store, "update").mockImplementation(change => update(draft => {
+      change(draft);
+      if (draft.accounts.some(a => a.id === MAIN && a.identity === "new")) stopping ??= service.stop();
+    }));
+    if (phase === "startup") await service.start();
+    else await checkIdentity(service);
+    expect(stopping).toBeDefined();
+    await stopping;
+    expect((await loadReadings()).has(MAIN)).toBe(false);
   });
 
   it("finds a change of hands at startup, and drops the previous person's saved reading and limit", async () => {

@@ -377,6 +377,11 @@ export class StateStore {
     this.backups = join(dirname(path), "backups");
   }
 
+  /** Wait for pending registry writes without loading or changing state. */
+  drain(): Promise<void> {
+    return this.mutex.run(async () => {});
+  }
+
   async read(): Promise<StoredState> {
     if (this.cached) return this.cached;
     return this.mutex.run(async () => {
