@@ -836,7 +836,10 @@ export class Service {
     // sync further down would make the old one again.
     await this.finishRecordedMoves();
     if (this.stopped) return;
-    const state = await this.store.read();
+    let state = await this.store.read();
+    if (state.pausedCliLogins && state.accounts.some(a => this.canPauseCli(state, a))) {
+      state = await this.store.update(draft => this.pauseCliLogins(draft));
+    }
     for (const account of state.accounts) {
       // One still on record (both folders there, say) waits: its folder isn't settled.
       if (state.moves[account.id]) continue;
@@ -4972,6 +4975,7 @@ export class Service {
     return {
       version: 1 as const,
       accounts,
+      hideCliLogins: state.pausedCliLogins !== undefined,
       agents: routes,
       logins: [...this.logins.values()].map((login) => login.view),
       providers: families,
@@ -5204,6 +5208,45 @@ export class Service {
     return this.answerBy(replyBy, this.reconcile(paseo, "default", agentIds, undefined, { summary }), summary);
   }
 
+  private replacement(state: StoredState, account: StoredAccount) {
+    return mostAvailable(state, account.family, id => this.usage.get(id), Date.now(), new Set([account.id]), this.prefs.paidApiFallback);
+  }
+
+  private canPauseCli(state: StoredState, account: StoredAccount) {
+    return account.kind === "main" && !account.disabled && account.family !== "pi" && this.replacement(state, account);
+  }
+
+  private pauseCliLogins(state: StoredState) {
+    if (!state.pausedCliLogins) return;
+    for (const account of state.accounts) {
+      if (!this.canPauseCli(state, account)) continue;
+      state.pausedCliLogins.push(account.id);
+      account.disabled = true;
+      dropNextPick(state, account);
+    }
+  }
+
+  async setCliLoginsHidden(paseo: PaseoApi, hidden: boolean): Promise<ReopenSummary> {
+    this.attach(paseo);
+    const replyBy = Date.now() + REPLY_WAIT_MS;
+    await this.store.update(draft => {
+      if (hidden) {
+        draft.pausedCliLogins ??= [];
+        this.pauseCliLogins(draft);
+      } else if (draft.pausedCliLogins) {
+        for (const id of draft.pausedCliLogins) {
+          const account = findAccount(draft, id);
+          if (account?.kind !== "main") continue;
+          const peer = subscriptionLoginPeer(draft, account);
+          if (!peer || peer.disabled) account.disabled = false;
+        }
+        delete draft.pausedCliLogins;
+      }
+    });
+    const summary = emptySummary();
+    return this.answerBy(replyBy, this.reconcile(paseo, hidden ? "disabled" : "enabled", undefined, undefined, { summary }), summary);
+  }
+
   /**
    * Sets an account aside for a while, or brings it back. A disabled account stays signed in, but
    * nothing is routed to it: its agents move to the next account now (busy ones after their turn)
@@ -5222,11 +5265,12 @@ export class Service {
       const target = findAccount(draft, accountId);
       if (!target) throw new Error("That account no longer exists.");
       if (target.disabled === !enabled) return;
+      if (enabled && target.kind === "main" && draft.pausedCliLogins) throw new Error("Show CLI logins in Account display first.");
       if (!enabled && target.family === "pi") {
         // No Pi account stands in for another (each key may be billed), so a disabled one would still be used.
         throw new Error("Pi accounts can't be disabled. Make another one the default, or pick another for its agents, or remove it.");
       }
-      if (!enabled && !mostAvailable(draft, target.family, (id) => this.usage.get(id), Date.now(), new Set([target.id]), this.prefs.paidApiFallback)) {
+      if (!enabled && !this.replacement(draft, target)) {
         // Routing only stands in a usable account for a disabled one. Without one, its
         // agents and new ones would stay on it, or quietly fall back to the CLI login.
         const others = draft.accounts.some((other) => other.family === target.family && other.id !== target.id && other.signedIn && !other.disabled);

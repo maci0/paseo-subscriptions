@@ -3206,6 +3206,28 @@ describe("forking to the other provider", () => {
 });
 
 describe("disabling an account", () => {
+  it("hides eligible CLI logins and only restores those the switch disabled", async () => {
+    const { service, store } = await setUp({
+      accounts: [
+        account(MAIN, "CLI", "main"), account(HELLO, "work", "managed"),
+        { ...account(MAIN_ACCOUNT_ID.codex, "personal", "main"), family: "codex", disabled: true },
+        { ...account(MAIN_ACCOUNT_ID.pi, "Pi", "main"), family: "pi" },
+        { ...account(MAIN_ACCOUNT_ID.cursor, "Cursor", "main"), family: "cursor" },
+      ] as never,
+    }, () => ({ kind: "window", resetsAt: inFuture(), message: "" }));
+    const paseo = fakePaseo().paseo as never;
+    await service.setCliLoginsHidden(paseo, true);
+    await service.setCliLoginsHidden(paseo, true);
+    const state = await store.read();
+    expect(state.pausedCliLogins).toEqual([MAIN]);
+    expect(state.accounts.filter(a => a.disabled).map(a => a.id)).toEqual([MAIN, MAIN_ACCOUNT_ID.codex]);
+    await expect(service.setAccountEnabled(paseo, MAIN, true)).rejects.toThrow("Account display");
+    await service.setCliLoginsHidden(paseo, false);
+    const restored = await store.read();
+    expect(restored.pausedCliLogins).toBeUndefined();
+    expect(restored.accounts.filter(a => a.disabled).map(a => a.id)).toEqual([MAIN_ACCOUNT_ID.codex]);
+  });
+
   it("moves its agents off and back, and won't disable the last usable account", async () => {
     const { service, store, reopened } = await setUp(
       {

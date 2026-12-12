@@ -577,6 +577,7 @@ export const StateViewSchema = z.object({
   /** Paseo Subscriptions 1.30.0 and earlier omit the version but use the same v1 shape. */
   version: z.literal(1).default(1),
   accounts: z.array(AccountViewSchema),
+  hideCliLogins: z.boolean().optional(),
   agents: z.array(AgentRouteSchema),
   logins: z.array(LoginViewSchema),
   /** Paseo provider IDs (including custom profiles) that route through each family. */

@@ -37,7 +37,7 @@ import { cardActions, splitCardActions, claudeCardDetails, offersSignOut, openAi
 type Theme = PluginSurfaceProps["theme"];
 
 function matchesFilter(account: AccountView, filter: Display["filter"]) {
-  return filter === "disabled" ? isDisabled(account) : account.status === filter;
+  return isDisabled(account) ? filter === "disabled" : account.status === filter;
 }
 
 export function AccountsSurface(props: PluginSurfaceProps & { store: ZeroSubStore }) {
@@ -76,23 +76,26 @@ export function AccountsSurface(props: PluginSurfaceProps & { store: ZeroSubStor
   const displayOpen = panel === "display";
   const settingsOpen = panel === "settings";
   const planningOpen = panel === "plan";
-  const actions = state && planningOpen ? nextActions(state.accounts, Date.now()) : null;
-  const actionCount = actions?.length ?? (state ? nextActions(state.accounts, Date.now(), true) : 0);
-  const families = shownFamilies(state?.accounts ?? []);
+  const accounts = state?.hideCliLogins
+    ? state.accounts.filter(a => a.kind !== "main" || !isDisabled(a))
+    : state?.accounts ?? [];
+  const actions = state && planningOpen ? nextActions(accounts, Date.now()) : null;
+  const actionCount = actions?.length ?? (state ? nextActions(accounts, Date.now(), true) : 0);
+  const families = shownFamilies(accounts);
   const filtered = display.filter !== "all";
   const groups = state ? families.map(family => ({
-    family, accounts: state.accounts.filter(a => a.family === family),
+    family, accounts: accounts.filter(a => a.family === family),
   })).filter(group => !filtered || group.accounts.some(a => matchesFilter(a, display.filter))) : [];
   let ready = 0;
   if (state) {
-    for (const account of state.accounts) if (account.status === "ready" && !isDisabled(account)) ready++;
+    for (const account of accounts) if (account.status === "ready" && !isDisabled(account)) ready++;
   }
   // Let toolbar hints escape the web View stacking context without covering provider hints.
   const toolbarLayer = Platform.OS === "web" ? ("auto" as unknown as number) : undefined;
-  const summary = state && state.accounts.length > 0 ? (
+  const summary = state && accounts.length > 0 ? (
     <View style={{ flexDirection: "row", alignItems: "center", flexWrap: "wrap", gap: 6 }}>
       <Icon name={ready ? "CircleCheck" : "CircleAlert"} size={14} color={ready ? theme.colors.statusSuccess : theme.colors.statusWarning} />
-      <Text style={text.muted}>{ready} of {state.accounts.length} ready</Text>
+      <Text style={text.muted}>{ready} of {accounts.length} ready</Text>
       <Text style={text.muted}>·</Text>
       <Text style={text.muted}>{state.autoSwitch ? state.autoContinue ? "Auto-switch and resume" : "Pause after switching" : "Manual switching"}</Text>
       {multiHost ? <Text style={text.muted}>· {host.label}</Text> : null}
@@ -139,7 +142,7 @@ export function AccountsSurface(props: PluginSurfaceProps & { store: ZeroSubStor
           </View>
           {compact ? summary : null}
         </View>
-        {displayOpen ? <DisplayControls display={display} change={setDisplay} /> : display.filter !== "all" ?
+        {displayOpen ? <DisplayControls display={display} change={setDisplay} store={store} state={state} /> : display.filter !== "all" ?
           <Button theme={theme} size="small" icon="X" label={`${filterLabels[display.filter]} only · Clear filter`} onPress={() => setDisplay({ ...display, filter: "all" })} /> : null}
         {settingsOpen && state?.unclaimedHomes?.length ? <Card theme={theme}>
           <Text style={text.strong}>Unlinked account folders at startup</Text>
@@ -184,7 +187,7 @@ export function AccountsSurface(props: PluginSurfaceProps & { store: ZeroSubStor
 
         {!state && !error && !offline ? <Text style={text.muted}>Loading accounts…</Text> : null}
 
-        {state && !offline && !error && !filtered && !state.accounts.length ? (
+        {state && !offline && !error && !filtered && !accounts.length ? (
           <Text style={text.muted}>Choose Add beside a provider to connect your first account.</Text>
         ) : null}
         {state && filtered && !groups.length ? <Text style={text.muted}>No accounts match this filter.</Text> : null}
@@ -287,6 +290,9 @@ function FamilySection({
   const preview = section === "preview";
   const showSetup = section === "setup";
   const [selected, setSelected] = useState("");
+  const [gridWidth, setGridWidth] = useState(0);
+  const columns = compact ? 1 : Math.max(1, Math.floor((gridWidth + 12) / (328 + 12)));
+  const cardWidth = columns === 1 ? "100%" : Math.floor((gridWidth + 12) / columns) - 12;
   const now = Date.now();
   const next = accounts.find(a => a.id === state.nextAccount?.[family] && !isDisabled(a) && a.status !== "signed_out" && a.status !== "checking");
   const stats = new Map(accounts.map(a => [a, metrics(a, now)]));
@@ -401,10 +407,12 @@ function FamilySection({
           {family === "claude" && state.claudeHomes ? <HomesHint theme={theme} family="claude" homes={state.claudeHomes} store={store} /> : null}
         </>
       ) : null}
-      {!collapsed && accounts.length > 0 ? <View style={display.dense ? undefined : { flexDirection: "row", flexWrap: "wrap", alignItems: "flex-start", gap: 12 }}>
+      {!collapsed && accounts.length > 0 ? <View
+        onLayout={display.dense || compact ? undefined : event => setGridWidth(event.nativeEvent.layout.width)}
+        style={display.dense ? undefined : { flexDirection: "row", flexWrap: "wrap", gap: 12 }}>
         {display.dense ? <TableHeader compact={compact} theme={theme} /> : null}
         {visible.map((account) => (
-          <View key={account.id} style={display.dense ? selected === account.id ? { gap: 8, marginBottom: 8 } : undefined : { flexBasis: compact ? "100%" : 328, flexGrow: 1, flexShrink: 1, minWidth: 0 }}>
+          <View key={account.id} style={display.dense ? selected === account.id ? { gap: 8, marginBottom: 8 } : undefined : { width: cardWidth, minHeight: compact ? 256 : 224 }}>
             {display.dense ? <AccountRow theme={theme} account={account} compact={compact} next={account === next}
               stats={read(account)} open={selected === account.id} toggle={() => setSelected(selected === account.id ? "" : account.id)} /> : null}
             {!display.dense || selected === account.id ? <AccountCard
@@ -804,7 +812,7 @@ function AccountCard({
   const removeCopy = confirmRemove ? removeText(account, signOut) : null;
 
   return (
-    <Card theme={theme} fill>
+    <Card theme={theme} fill muted={disabled}>
       <View style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
         <Avatar theme={theme} label={account.label} status={disabled ? "disabled" : account.status} />
         <View style={{ flex: 1, minWidth: 0, gap: 3 }}>
@@ -822,11 +830,11 @@ function AccountCard({
       {moreRow}
 
       <View style={{ flexDirection: "row", flexWrap: "wrap", alignItems: "center", gap: 6 }}>
-        {account.isDefault ? <Badge theme={theme} label="Default" tone="accent" /> : null}
+        {disabled ? <Badge theme={theme} label="Disabled" tone="inverse" /> : null}
+        {account.isDefault ? <Badge theme={theme} label="Default" tone={disabled ? "muted" : "accent"} /> : null}
         {account.priority || account.weight ? (
           <Badge theme={theme} label={[account.priority && `Priority ${account.priority}`, account.weight && `Weight ${account.weight}×`].filter(Boolean).join(" · ")} />
         ) : null}
-        {disabled ? <Badge theme={theme} label="Disabled" /> : null}
         {plan ? <Badge theme={theme} label={plan} /> : null}
         {azure ? (
           <Badge theme={theme} label="Azure · API" />
@@ -835,7 +843,7 @@ function AccountCard({
         ) : api ? (
           <Badge theme={theme} label="API" />
         ) : null}
-        {account.kind === "main" ? <Text style={text.small}>CLI login</Text> : null}
+        {expanded && account.kind === "main" ? <Text style={text.small}>CLI login</Text> : null}
         {account.status === "checking" ? <Badge theme={theme} label="Checking" /> : null}
         {account.status === "limited" ? <Badge theme={theme} label={account.ceilingHit ? "Quota maximum reached" : "Limit reached"} tone="danger" /> : null}
         {account.status === "signed_out" ? <Badge theme={theme} label="Signed out" tone="warning" /> : null}
@@ -893,6 +901,7 @@ function AccountCard({
         ) : windows.length > 0 ? (
           windows.map((limit) => (
             <UsageBar
+              muted={disabled}
               compact={compact}
               key={limit.id}
               theme={theme}
@@ -958,6 +967,7 @@ function AccountCard({
 
       <View
         style={{
+          marginTop: "auto",
           paddingTop: 4,
           borderTopWidth: 1,
           borderTopColor: theme.colors.border,
@@ -1199,6 +1209,9 @@ function RenameModal({
 }
 
 const Avatar = memo(function Avatar({ theme, label, status }: { theme: Theme } & Pick<AccountView, "label" | "status">) {
+  if (status === "disabled") return <View style={{ width: 32, height: 32, alignItems: "center", justifyContent: "center" }}>
+    <Icon name="CirclePause" size={25} color={theme.colors.foreground} />
+  </View>;
   const initial = label.trimStart().match(/^./u)?.[0].toUpperCase() ?? "?";
   return (
     <View

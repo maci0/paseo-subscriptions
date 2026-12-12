@@ -32,6 +32,7 @@ import {
   setDefaultAccount,
   setNextAgentAccount,
   setAccountEnabled,
+  setCliLoginsHidden,
   forkAgent,
   importAccount,
   importPiAccount,
@@ -177,6 +178,7 @@ export default function contribute(server: PluginServerContext) {
   );
   server.handle(moveBeforeLimit, ({ agentId, accountId, stopBackgroundWork }, { paseo }) => service.moveBeforeLimit(paseo, agentId, accountId, { stopBackgroundWork }));
   server.handle(forkAgent, ({ agentId, destination }, { paseo }) => service.forkAgent(paseo, agentId, destination));
+  server.handle(setCliLoginsHidden, ({ hidden }, { paseo }) => service.setCliLoginsHidden(paseo, hidden));
   server.handle(setAccountEnabled, ({ accountId, enabled }, { paseo }) => service.setAccountEnabled(paseo, accountId, enabled));
   server.handle(addApiAccount, async (input) => ({ accountId: await service.addApiAccount(input) }));
   server.handle(updateApiAccount, async ({ accountId, ...input }) => {

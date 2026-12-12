@@ -316,6 +316,12 @@ export const setDefaultAccount = defineRpc({
   output: ReopenSummarySchema,
 });
 
+export const setCliLoginsHidden = defineRpc({
+  name: "subscriptions.accounts.hide-cli-logins",
+  input: z.object({ hidden: z.boolean() }),
+  output: ReopenSummarySchema,
+});
+
 /** Sets an account aside for a while (nothing is routed to it) or brings it back. */
 export const setAccountEnabled = defineRpc({
   name: "subscriptions.accounts.enabled",

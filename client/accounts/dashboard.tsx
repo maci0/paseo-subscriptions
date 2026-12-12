@@ -1,12 +1,12 @@
 import { useState } from "react";
 import type { PluginSurfaceProps } from "@getpaseo/plugin/client";
-import { SettingsCard, SettingsSelect, TextInput } from "@getpaseo/plugin/client/ui";
+import { SettingsCard, SettingsSelect, SettingsSwitch, TextInput, useToast } from "@getpaseo/plugin/client/ui";
 import { Pressable, Text, View } from "react-native";
-import { formatResetIn } from "../../shared/format";
+import { describeReopen, formatResetIn, isDisabled } from "../../shared/format";
 import type { AccountView, Family, StateView } from "../../shared/model";
-import { previewRoute } from "../../shared/rpc";
+import { previewRoute, setCliLoginsHidden } from "../../shared/rpc";
 import { quotaPalette } from "../colors";
-import { Button, Card, Icon, targetSize, useText } from "../ui";
+import { Badge, Button, Card, Icon, targetSize, useText } from "../ui";
 import { describe, type ZeroSubStore } from "../store";
 import type { metrics, AccountSort } from "./metrics";
 import { keyedTextRows } from "./text-rows";
@@ -20,7 +20,23 @@ const filters = (Object.keys(filterLabels) as Filter[]).map(value => ({ value, l
 export type Display = { dense: boolean; sort: AccountSort; filter: Filter };
 export const initialDisplay: Display = { dense: false, sort: "priority", filter: "all" };
 
-export function DisplayControls({ display, change }: { display: Display; change(value: Display): void }) {
+export function DisplayControls({ display, change, store, state }: {
+  display: Display; change(value: Display): void; store: ZeroSubStore; state: StateView | null;
+}) {
+  const toast = useToast();
+  const [saving, setSaving] = useState(false);
+  async function toggle(hidden: boolean) {
+    setSaving(true);
+    try {
+      const result = await store.rpc(setCliLoginsHidden, { hidden });
+      toast.show(describeReopen(hidden ? "Eligible CLI logins hidden" : "CLI logins shown", result),
+        { variant: result.failed.length ? "warning" : "success" });
+    } catch (error) {
+      toast.error(describe(error));
+    } finally {
+      setSaving(false);
+    }
+  }
   return <SettingsCard>
     <SettingsSelect label="Layout" value={display.dense ? "table" : "cards"}
       options={[{ label: "Cards", value: "cards" }, { label: "Table", value: "table" }]}
@@ -30,6 +46,9 @@ export function DisplayControls({ display, change }: { display: Display; change(
       { label: "Earliest reset", value: "reset" }, { label: "Highest cost", value: "cost" },
     ]} onValueChange={sort => change({ ...display, sort })} />
     <SettingsSelect<Filter> label="Show" value={display.filter} options={filters} onValueChange={filter => change({ ...display, filter })} />
+    <SettingsSwitch label="Hide and disable CLI logins" value={state?.hideCliLogins ?? false} disabled={!state || saving}
+      hint={`Pi and logins without a replacement stay visible. Existing chats move when possible.${state?.paidApiFallback ? " Paid fallback may incur charges." : ""}`}
+      onValueChange={toggle} />
   </SettingsCard>;
 }
 
@@ -105,8 +124,9 @@ export function AccountRow({ theme, account, compact, next, open, toggle, stats 
   theme: Theme; account: AccountView; compact: boolean; next: boolean; open: boolean; toggle(): void; stats: ReturnType<typeof metrics>;
 }) {
   const text = useText(theme);
-  const status = account.status === "ready" ? stats.stale ? "Stale" : next ? "Next" : "Ready" :
-    account.status === "limited" ? "Limited" : account.status === "disabled" ? "Disabled" : account.status === "checking" ? "Checking" : "Signed out";
+  const disabled = isDisabled(account);
+  const status = disabled ? "Disabled" : account.status === "ready" ? stats.stale ? "Stale" : next ? "Next" : "Ready" :
+    account.status === "limited" ? "Limited" : account.status === "checking" ? "Checking" : "Signed out";
   const reset = stats.reset ? formatResetIn(new Date(stats.reset).toISOString()) : null;
   const room = stats.room === null ? "–" : `${Math.round(stats.room)}%`;
   const cost = stats.cost === null ? "–" : `$${stats.cost.toFixed(2)}`;
@@ -120,10 +140,11 @@ export function AccountRow({ theme, account, compact, next, open, toggle, stats 
   return <Pressable accessibilityRole="button" aria-expanded={open} onPress={toggle}
     accessibilityLabel={[account.label, status, stats.room !== null && `${room} left`, reset && `Resets ${reset}`, stats.cost !== null && `Cost ${cost}`, alert].filter(Boolean).join(", ")}
     style={{ minHeight: targetSize(44), paddingHorizontal: 12, paddingVertical: 6, borderBottomWidth: 1, borderColor: theme.colors.border,
-      backgroundColor: open ? theme.colors.surface2 : theme.colors.surface1, justifyContent: "center" }}>
+      backgroundColor: open || disabled ? theme.colors.surface2 : theme.colors.surface1, justifyContent: "center" }}>
     <View style={{ flexDirection: "row", alignItems: "center", gap: 6 }}>
       <Text numberOfLines={1} style={[text.strong, { flex: 1 }]}>{account.label}</Text>
-      <Text style={[text.small, { width: 64, color: statusColor }]}>{status}</Text>
+      {disabled ? <View style={{ width: 64, alignItems: "flex-start" }}><Badge theme={theme} label={status} tone="inverse" /></View>
+        : <Text style={[text.small, { width: 64, color: statusColor }]}>{status}</Text>}
       <Text style={[text.small, { width: 50, textAlign: "right" }]}>{room}</Text>
       {!compact ? <>
         <Text style={[text.small, { width: 85, textAlign: "right" }]}>{reset ?? "–"}</Text>

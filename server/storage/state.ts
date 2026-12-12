@@ -237,6 +237,8 @@ export type Move = z.infer<typeof MoveSchema>;
 export const StoredStateSchema = z.object({
   version: z.literal(1).default(1),
   accounts: z.array(StoredAccountSchema).default([]),
+  // Absent when off. Restore only the CLI logins disabled by this switch.
+  pausedCliLogins: z.array(z.string()).optional(),
   defaults: z
     .object({
       claude: z.string().nullable().default(null),
@@ -316,6 +318,7 @@ export function salvageState(raw: unknown): { state: StoredState; dropped: boole
     state: {
       version: 1,
       accounts,
+      pausedCliLogins: keep(StoredStateSchema.shape.pausedCliLogins, source.pausedCliLogins) ?? undefined,
       defaults,
       bindings: records(BindingSchema, source.bindings),
       sessions: records(LiveSessionSchema, source.sessions),

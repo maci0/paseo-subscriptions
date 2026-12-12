@@ -31,6 +31,7 @@ To renew a sign-in before it expires, open **More actions → Sign in again** on
 - Automatic switching blocks limited accounts to prevent immediate rerouting. Choose another account or, if room remains, click **Mark as available again**. Model-specific provider limits (e.g. **Weekly · Fable**) block only agents using that model and explain why.
 - **`/account work`** in the message box, or `/account default` to follow the default again.
 - **⌘K → "Make … the default"**.
+- **Account display → Hide and disable CLI logins** applies to this host. It sets CLI logins aside as eligible replacements become available. Pi and logins without replacements stay visible. Paid fallback can incur charges. Turning it off restores only logins the switch disabled, unless an added login already uses the same subscription. Terminal sign-ins stay intact.
 - **Disable for now** (card pause button) keeps the account signed in and stops routing to it. Agents move immediately or after their busy turn and return on **Enable**. Existing ChatGPT conversations stay because they cannot change accounts. The provider's last usable account cannot be disabled.
 
 ## The Account control in the message box

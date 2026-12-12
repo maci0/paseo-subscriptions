@@ -254,6 +254,7 @@ const IconControl = memo(function IconControl({
 });
 
 const BADGE_COLOR = {
+  inverse: "foreground",
   muted: "foregroundMuted",
   accent: "accent",
   success: "statusSuccess",
@@ -280,14 +281,16 @@ export const Badge = memo(function Badge({
         borderRadius: 999,
         borderWidth: 1,
         borderColor: tone === "muted" ? colors.border : color,
+        backgroundColor: tone === "inverse" ? color : undefined,
       }}
     >
-      <Text style={{ color, fontSize: 11, fontWeight: "600" }}>{label}</Text>
+      <Text style={{ color: tone === "inverse" ? colors.surface0 : color, fontSize: 11, fontWeight: "600" }}>{label}</Text>
     </View>
   );
 });
 
-export const UsageBar = memo(function UsageBar({ theme, compact, label, usedPercent, reset, ceiling, windowId, onCeiling }: {
+export const UsageBar = memo(function UsageBar({ theme, muted, compact, label, usedPercent, reset, ceiling, windowId, onCeiling }: {
+  muted?: boolean;
   theme: Theme;
   label: string;
   usedPercent: number;
@@ -399,7 +402,7 @@ export const UsageBar = memo(function UsageBar({ theme, compact, label, usedPerc
         onResponderTerminate={() => { drag.current = null; setDraft(null); }}
         style={{ flex: compact ? undefined : 1, minWidth: 0, minHeight: targetSize(32), justifyContent: "center" }}
       >
-        <View pointerEvents="none" style={{ height: 4, borderRadius: 2, backgroundColor: colors.surface2 }}>
+        <View pointerEvents="none" style={{ height: 4, borderRadius: 2, backgroundColor: muted ? colors.surface1 : colors.surface2 }}>
           <View style={{ width: `${percent}%`, height: 4, borderRadius: 2, backgroundColor: fill }} />
         </View>
         <View
@@ -420,22 +423,24 @@ export function Card({
   theme,
   children,
   fill,
+  muted,
 }: {
   theme: Theme;
   children: ReactNode;
   fill?: boolean;
+  muted?: boolean;
 }) {
   return (
     <View
       style={{
-        ...(fill ? { minWidth: 0 } : null),
+        ...(fill ? { minWidth: 0, flexGrow: 1 } : null),
         padding: fill ? 12 : 16,
         paddingBottom: fill ? 8 : 16,
         gap: fill ? 8 : 12,
         borderRadius: 12,
         borderWidth: 1,
         borderColor: theme.colors.border,
-        backgroundColor: theme.colors.surface1,
+        backgroundColor: muted ? theme.colors.surface2 : theme.colors.surface1,
       }}
     >
       {children}

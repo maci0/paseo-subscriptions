@@ -5,7 +5,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { AccountView, StateView } from "../shared/model";
 import { discoverVertex } from "../shared/planning";
 import { DEFAULT_CONTINUE_PROMPT, preferences, type Preferences } from "../shared/preferences";
-import { migrateClaudeLaunchers, setCodexFastUntil, setQuotaCeiling } from "../shared/rpc";
+import { migrateClaudeLaunchers, setCliLoginsHidden, setCodexFastUntil, setQuotaCeiling } from "../shared/rpc";
 import { accountMenu, type MenuEntry } from "./composer/account-menu";
 import { AccountsSurface } from "./accounts/accounts-surface";
 import { AccountPlan, Planning } from "./accounts/planning";
@@ -350,6 +350,13 @@ describe("the accounts screen", () => {
     return { surface, card, store: store as typeof store & ZeroSubStore };
   }
 
+  it("marks a disabled default before its other badges and keeps Enable available", () => {
+    const { card } = setUp({ accounts: [account("work", { disabled: true, isDefault: true })] });
+    const tree = card("work")();
+    expect(find(tree, named("Badge")).props).toMatchObject({ label: "Disabled", tone: "inverse" });
+    expect(find(tree, named("Button", "Enable"))).toBeDefined();
+  });
+
   it("says agents wait at a switch when they don't keep going by themselves", () => {
     expect(textOf(setUp().surface())).toContain("Auto-switch and resume");
     expect(textOf(setUp({ autoContinue: false }).surface())).toContain("Pause after switching");
@@ -392,6 +399,24 @@ describe("the accounts screen", () => {
     expect([...elements(surface())].some(e => e.props.family)).toBe(false);
   });
 
+  it("hides only disabled CLI logins and keeps the switch available", async () => {
+    const managed = account("work", { disabled: true });
+    const only = account("only", { kind: "main", family: "codex" });
+    const { surface, store } = setUp({
+      hideCliLogins: true, accounts: [account("cli", { kind: "main", disabled: true }), managed, only],
+    });
+    expect(find(surface(), e => e.props.family === "claude").props.accounts).toEqual([managed]);
+    expect(find(surface(), e => e.props.family === "codex").props.accounts).toEqual([only]);
+    (find(surface(), named("IconButton", "Account display")).props.onPress as () => void)();
+    const controls = find(surface(), e => typeof e.type === "function" && e.type.name === "DisplayControls");
+    const draw = mount(controls.type as (props: unknown) => ReactNode, controls.props);
+    const toggle = find(draw(), named("SettingsSwitch", "Hide and disable CLI logins"));
+    expect(toggle.props.value).toBe(true);
+    store.rpc.mockResolvedValueOnce({ reopened: [], pending: [], deferred: [], failed: [] });
+    await (toggle.props.onValueChange as (hidden: boolean) => Promise<void>)(false);
+    expect(store.rpc).toHaveBeenCalledWith(setCliLoginsHidden, { hidden: false });
+  });
+
   it("uses the compact table when the panel is narrower than the host", () => {
     const { surface } = setUp();
     const layout = surface().props.onLayout as (event: unknown) => void;
@@ -414,7 +439,7 @@ describe("the accounts screen", () => {
   });
 
   it("filters table rows and opens only the selected card", () => {
-    const accounts = [account("one"), account("two", { status: "limited" })];
+    const accounts = [account("one", { disabled: true, status: "limited" }), account("two", { status: "limited" })];
     const component = (name: string) => (e: Element) => typeof e.type === "function" && e.type.name === name;
     const section = find(setUp({ accounts }).surface(), component("FamilySection"));
     const draw = mount(section.type as (props: unknown) => ReactNode, {
