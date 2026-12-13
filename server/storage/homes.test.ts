@@ -909,6 +909,12 @@ describe("mergeShared", () => {
     expect(mergeShared(false, true)).toBe(true);
     expect(mergeShared(true, false)).toBe(true);
   });
+
+  it("unions an NFD entry with its NFC twin, and objects by sorted keys in NFC", () => {
+    expect(mergeShared(["caf\u00e9"], ["cafe\u0301"])).toEqual(["caf\u00e9"]);
+    expect(mergeShared([{ a: 1, b: 2 }], [{ b: 2, a: 1 }])).toEqual([{ a: 1, b: 2 }]);
+    expect(mergeShared([{ "cafe\u0301": 1 }], [{ "caf\u00e9": 1 }])).toEqual([{ "cafe\u0301": 1 }]);
+  });
 });
 
 describe("account proxy", () => {
@@ -1137,6 +1143,37 @@ describe("a home's settings.account.json marker", () => {
     expect(JSON.parse(await readFile(join(home, "settings.json"), "utf8")).model).toBe("sonnet");
   });
 
+  it("reads a reordered, NFD-respelled rewrite of the generated settings as no edit, so main's values are not frozen into the overrides", async () => {
+    const main = join(root, "main");
+    const home = join(root, "homes", "claude-respelt");
+    process.env.CLAUDE_CONFIG_DIR = main;
+    await mkdir(main, { recursive: true });
+    await writeFile(
+      join(main, "settings.json"),
+      JSON.stringify({ model: "opus", env: { GREETING: "caf\u00e9" }, theme: "dark" }),
+    );
+    await prepareClaudeHome(home, true);
+    const own = await readFile(join(home, "settings.account.json"), "utf8");
+
+    // Claude Code rewrites the file with its keys in another order and the value in NFD:
+    // nothing changed, so the overrides stay empty and main's later change still lands.
+    const generated = JSON.parse(await readFile(join(home, "settings.json"), "utf8")) as Record<string, unknown>;
+    const respelt = { theme: generated.theme, env: { GREETING: "cafe\u0301" }, model: generated.model };
+    await writeFile(join(home, "settings.json"), JSON.stringify(respelt));
+    await prepareClaudeHome(home, true);
+    expect(await readFile(join(home, "settings.account.json"), "utf8")).toBe(own);
+
+    await writeFile(
+      join(main, "settings.json"),
+      JSON.stringify({ model: "sonnet", env: { GREETING: "th\u00e9" }, theme: "light" }),
+    );
+    await prepareClaudeHome(home, true);
+    expect(JSON.parse(await readFile(join(home, "settings.json"), "utf8"))).toMatchObject({
+      model: "sonnet",
+      env: { GREETING: "th\u00e9" },
+      theme: "light",
+    });
+  });
   it("keeps only the account's own permission rules and hooks from what Claude Code saves, so main's later removals and changes reach it", async () => {
     const main = join(root, "main");
     const home = join(root, "homes", "claude-lists");

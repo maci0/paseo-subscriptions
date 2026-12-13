@@ -10,6 +10,7 @@ import { AZURE_QUOTA_MS, AZURE_RATE_LIMIT_MS, detectAzureLimit, detectAzureSignO
 import type { TurnEvent } from "./adapter";
 import {
   AZURE_KEY_ENV,
+  azureIdentity,
   checkAzureKey,
   findRollout,
   normalizeAzureEndpoint,
@@ -30,6 +31,13 @@ function topLevel(toml: string): string {
   return header < 0 ? toml : toml.slice(0, header);
 }
 
+describe("azureIdentity", () => {
+  it("hashes an NFD endpoint and key as their NFC twins", () => {
+    expect(azureIdentity("https://gw.example.com/cafe\u0301/v1", "ke\u0301y")).toBe(
+      azureIdentity("https://gw.example.com/caf\u00e9/v1", "k\u00e9y"),
+    );
+  });
+});
 describe("azureConfigToml", () => {
   it("sets the provider on an empty shared config", () => {
     const toml = azureConfigToml("", ENDPOINT);

@@ -1145,6 +1145,20 @@ describe("Pi accounts in the service", () => {
       const copy = join(root, "pi-config", "pi-work-copy");
       await cp(home, copy, { recursive: true });
       await expect(service.importPiAccount(copy)).rejects.toThrow('That key is already added as "pi-work-key".');
+      // The same key spelled NFD is the same account: the identity digest is over its NFC spelling,
+      // so a respelt copy of the folder (its key file rewritten in NFD) is still a duplicate.
+      const respelt = join(root, "pi-config", "pi-work-respelt");
+      await cp(home, respelt, { recursive: true });
+      const ownFile = join(respelt, "zerosub.json");
+      const withKey = (key: string) => JSON.stringify({ key, baseUrl: null, proxy: null });
+      await writeFile(ownFile, withKey("cafe\u0301-key-0123456789"));
+      const nfcId = await service.addApiAccount({
+        label: "Respelt twin",
+        family: "pi",
+        key: "caf\u00e9-key-0123456789",
+      });
+      expect(nfcId).toBeTruthy();
+      await expect(service.importPiAccount(respelt)).rejects.toThrow('That key is already added as "Respelt twin".');
     } finally {
       await service.stop();
     }

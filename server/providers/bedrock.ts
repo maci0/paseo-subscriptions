@@ -133,16 +133,17 @@ export function bedrockSummary(account: BedrockAccount, usage: ApiMonth | null):
 export function bedrockIdentity(
   account: Pick<BedrockAccount, "region" | "source" | "profile" | "accessKeyId">,
 ): string {
+  // NFC: a profile name or key ID read from `bedrock.json` in NFD must hash/compare as its NFC twin.
   const who =
     account.source === "profile"
-      ? `profile:${account.profile}`
+      ? `profile:${account.profile?.normalize("NFC") ?? ""}`
       : account.source === "keys"
         ? `key:${createHash("sha256")
-            .update(account.accessKeyId ?? "")
+            .update((account.accessKeyId ?? "").normalize("NFC"))
             .digest("hex")
             .slice(0, 16)}`
         : "host";
-  return `bedrock|${account.region}|${who}`;
+  return `bedrock|${account.region.normalize("NFC")}|${who}`;
 }
 
 /**

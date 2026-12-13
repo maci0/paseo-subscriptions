@@ -9280,7 +9280,8 @@ function sameApiIdentity(identity: string | null, wanted: string): boolean {
 }
 
 function keyDigest(key: string): string {
-  return createHash("sha256").update(key).digest("hex").slice(0, 16);
+  // Hash the NFC spelling: the same key pasted in NFD is the same account, not a duplicate.
+  return createHash("sha256").update(key.normalize("NFC")).digest("hex").slice(0, 16);
 }
 
 function newAccount(

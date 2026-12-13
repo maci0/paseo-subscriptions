@@ -476,9 +476,9 @@ export function mergeShared(current: unknown, main: unknown, removedKeys: Readon
   }
   if (Array.isArray(main)) {
     const union = Array.isArray(current) ? [...current] : [];
-    const seen = new Set(union.map((entry) => JSON.stringify(entry)));
+    const seen = new Set(union.map((entry) => canonicalJson(entry)));
     for (const entry of main) {
-      const key = JSON.stringify(entry);
+      const key = canonicalJson(entry);
       if (seen.has(key)) continue;
       seen.add(key);
       union.push(entry);
@@ -869,9 +869,11 @@ function canonicalJson(value: unknown): string {
   if (isRecord(value))
     return `{${Object.keys(value)
       .sort()
-      .map((key) => `${JSON.stringify(key)}:${canonicalJson(value[key])}`)
+      .map((key) => `${JSON.stringify(key.normalize("NFC"))}:${canonicalJson(value[key])}`)
       .join(",")}}`;
-  return JSON.stringify(value) ?? "null";
+  // NFC so an NFD spelling of the same entry (a filename, a tool name) dedupes and compares
+  // equal to its NFC twin, as `fold`/`nfc` do at the other text boundaries.
+  return JSON.stringify(typeof value === "string" ? value.normalize("NFC") : value) ?? "null";
 }
 
 async function readSettings(path: string): Promise<Json | null> {
@@ -970,7 +972,9 @@ async function foldSavedSettings(home: string, account: Json, main: Json): Promi
     return null;
   }
   if (!isRecord(before)) return null;
-  const same = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b);
+  // Key order and NFC/NFD spelling are not edits: Claude Code may rewrite the file either way,
+  // and treating that as a change would freeze main-derived values into the account's overrides.
+  const same = (a: unknown, b: unknown) => canonicalJson(a) === canonicalJson(b);
   const next: Json = { ...account };
   let changed = false;
   for (const key of new Set([...Object.keys(before), ...Object.keys(now)])) {

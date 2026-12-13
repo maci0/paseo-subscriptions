@@ -205,6 +205,13 @@ describe("Bedrock account files", () => {
     expect(bedrockSummary({ ...keys, accessKeyId: "AKIA1234567" }, null).keyHint).toBeNull();
     expect(bedrockSummary({ ...keys, accessKeyId: "AKIA12345678" }, null).keyHint).toBe("5678");
     expect(bedrockIdentity(keys)).not.toContain(KEY_ID);
+    // NFD and NFC spellings of a profile name or key ID are the same account.
+    expect(bedrockIdentity({ ...keys, source: "profile", profile: "cafe\u0301", accessKeyId: null })).toBe(
+      bedrockIdentity({ ...keys, source: "profile", profile: "caf\u00e9", accessKeyId: null }),
+    );
+    expect(bedrockIdentity({ ...keys, accessKeyId: "ke\u0301y" })).toBe(
+      bedrockIdentity({ ...keys, accessKeyId: "k\u00e9y" }),
+    );
 
     const adapter = new ClaudeAdapter();
     expect(await adapter.env(home)).toMatchObject({

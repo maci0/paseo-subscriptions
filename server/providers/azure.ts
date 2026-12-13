@@ -55,7 +55,9 @@ export function normalizeAzureEndpoint(input: string): string {
 
 /** A short hash of the key, to tell two accounts with the same key apart from the registry without storing it. */
 export function azureIdentity(endpoint: string, key: string): string {
-  return `azure|${endpoint}|${createHash("sha256").update(key).digest("hex").slice(0, 16)}`;
+  // NFC on both parts: `endpoint` from a hand-edited `azure.json` may be NFD where the saved
+  // identity (from `normalizeAzureEndpoint`) is NFC, and the key is hashed over its bytes.
+  return `azure|${endpoint.normalize("NFC")}|${createHash("sha256").update(key.normalize("NFC")).digest("hex").slice(0, 16)}`;
 }
 
 /**
