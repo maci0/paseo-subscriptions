@@ -215,7 +215,7 @@ export function ApiAccountForm({
       {!ready && !error ? (
         <Text style={text.small}>
           {editing
-            ? "Change a field."
+            ? "Change something."
             : !label.trim()
               ? "Add a name and key to add this account."
               : "Add the key to add this account."}

@@ -103,6 +103,19 @@ export function AddAccountModal({
     void begin(method);
   }, [proxyDone, mode, begin, method]);
 
+  const tryAgain = (
+    <Button
+      theme={theme}
+      tone="primary"
+      icon="RefreshCw"
+      label="Try again"
+      tooltip="Start the sign-in again"
+      tooltipAlign="end"
+      busy={starting}
+      disabled={starting}
+      onPress={() => void begin(method)}
+    />
+  );
   const login = state?.logins.find((entry) => entry.id === loginId) ?? null;
   const targetId = accountId ?? login?.accountId;
   const account = targetId ? state?.accounts.find((entry) => entry.id === targetId) : undefined;
@@ -275,17 +288,7 @@ export function AddAccountModal({
               onPress={changeProxy}
             />
           ) : null}
-          <Button
-            theme={theme}
-            tone="primary"
-            icon="RefreshCw"
-            label="Try again"
-            tooltip="Start the sign-in again"
-            tooltipAlign="end"
-            busy={starting}
-            disabled={starting}
-            onPress={() => void begin(method)}
-          />
+          {tryAgain}
         </Row>
       </>
     );
@@ -368,17 +371,7 @@ export function AddAccountModal({
         </Text>
         <Row>
           <Button theme={theme} label="Close" tooltip="Close sign-in" tooltipAlign="end" onPress={close} />
-          <Button
-            theme={theme}
-            tone="primary"
-            icon="RefreshCw"
-            label="Try again"
-            tooltip="Start the sign-in again"
-            tooltipAlign="end"
-            busy={starting}
-            disabled={starting}
-            onPress={() => void begin(method)}
-          />
+          {tryAgain}
         </Row>
       </>
     );

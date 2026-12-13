@@ -206,7 +206,7 @@ export function AzureAccountForm({
       {!ready && !error ? (
         <Text style={text.small}>
           {editing
-            ? "Change key, endpoint, price."
+            ? "Change something."
             : !label.trim()
               ? "Add a name, endpoint and key to add this account."
               : !endpoint.trim()

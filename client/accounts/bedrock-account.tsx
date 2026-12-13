@@ -426,7 +426,7 @@ export function BedrockAccountForm({
       {!ready && !error ? (
         <Text style={text.small}>
           {editing
-            ? "Change a setting."
+            ? "Change something."
             : !region.trim()
               ? "Add the AWS region to add this account."
               : !editing && !label.trim()

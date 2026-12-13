@@ -137,7 +137,9 @@ it("finds closures that use a loop's let or const, and nothing else", () => {
 });
 
 /**
- * Budget for what every client downloads and parses on load: 410,500 bytes raw / 88,283 gzipped
+ * Budget for what every client downloads and parses on load: 412,500 bytes raw / 88,650 gzipped
+ * (measured 412,343 / 88,573 after no-change-save disabling in account forms plus trims: deduped
+ * Retry buttons, unified price-row parsing, shorter hints; was 410,500 / 88,283);
  * (measured with the 2026 a11y pass: menu `menu`/`menuitem` roles + Escape, per-account card-action
  * names, `pressed` toggle state, Bedrock `radiogroup` arrows, native `accessibilityValue` on bars);
  * was 410,490 / 88,283 before it, 407,285 / 87,663 at 2.22.0, and 395,395 /
@@ -159,8 +161,8 @@ it("finds closures that use a loop's let or const, and nothing else", () => {
  * tokens raised it before; combined with the 2.22.0 increase to 406,615 / 87,396, the union
  * measured 407,285 raw / 87,663 gzipped.
  */
-const CLIENT_BUDGET_BYTES = 410_500;
-const CLIENT_BUDGET_GZIP_BYTES = 88_283;
+const CLIENT_BUDGET_BYTES = 412_500;
+const CLIENT_BUDGET_GZIP_BYTES = 88_650;
 
 it("keeps the client bundle within its load budget", async () => {
   const code = await clientBundle();

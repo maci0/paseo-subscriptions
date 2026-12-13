@@ -116,33 +116,33 @@ export function priceRowsChanged(
   saved: Readonly<Record<string, ApiPrice>>,
   bedrock = false,
 ): boolean {
-  const parsed = bedrock ? fromBedrockPriceRows(rows as readonly BedrockPriceRow[]) : fromPriceRows(rows);
+  const parsed = fromPriceRows(rows, bedrock);
   if (typeof parsed === "string") return true;
   const savedKeys = Object.keys(saved);
   if (savedKeys.length !== Object.keys(parsed).length) return true;
   return savedKeys.some((model) => JSON.stringify(parsed[model]) !== JSON.stringify(saved[model]));
 }
 
+const showPrice = (value: number | null) => (value === null ? "" : String(value));
+
 export function toPriceRows(prices: Readonly<Record<string, ApiPrice>>): PriceRow[] {
-  const show = (value: number | null) => (value === null ? "" : String(value));
   return Object.entries(prices).map(([model, price], id) => ({
     id,
     model,
-    input: show(price.input),
-    cachedInput: show(price.cachedInput),
-    output: show(price.output),
+    input: showPrice(price.input),
+    cachedInput: showPrice(price.cachedInput),
+    output: showPrice(price.output),
   }));
 }
 
 export function toBedrockPriceRows(prices: Readonly<Record<string, ApiPrice>>): BedrockPriceRow[] {
-  const show = (value: number | null) => (value === null ? "" : String(value));
   return Object.entries(prices).map(([model, price], id) => ({
     id,
     model,
-    input: show(price.input),
-    cachedInput: show(price.cachedInput),
-    cacheWrite: show(price.cacheWrite),
-    output: show(price.output),
+    input: showPrice(price.input),
+    cachedInput: showPrice(price.cachedInput),
+    cacheWrite: showPrice(price.cacheWrite),
+    output: showPrice(price.output),
   }));
 }
 
@@ -152,34 +152,25 @@ function parsePrice(value: string): number | null | undefined {
   return Number.isFinite(number) && number >= 0 ? number : undefined;
 }
 
-export function fromPriceRows(rows: readonly PriceRow[]): Record<string, ApiPrice> | string {
+export function fromPriceRows(
+  rows: readonly PriceRow[],
+  bedrock = false,
+): Record<string, ApiPrice> | string {
   const prices: Record<string, ApiPrice> = {};
   for (const row of rows) {
     const model = row.model.trim();
     if (!model) continue;
     const input = parsePrice(row.input);
     const cachedInput = parsePrice(row.cachedInput);
-    const output = parsePrice(row.output);
-    if (input === undefined || cachedInput === undefined || output === undefined)
-      return `Prices for ${model} must be numbers (USD per 1M tokens).`;
-    // Azure OpenAI has no cache writes.
-    prices[model] = { input, cachedInput, cacheWrite: null, output };
-  }
-  return prices;
-}
-
-export function fromBedrockPriceRows(rows: readonly BedrockPriceRow[]): Record<string, ApiPrice> | string {
-  const prices: Record<string, ApiPrice> = {};
-  for (const row of rows) {
-    const model = row.model.trim();
-    if (!model) continue;
-    const input = parsePrice(row.input);
-    const cachedInput = parsePrice(row.cachedInput);
-    const cacheWrite = parsePrice(row.cacheWrite);
+    const cacheWrite = bedrock ? parsePrice((row as BedrockPriceRow).cacheWrite) : null;
     const output = parsePrice(row.output);
     if (input === undefined || cachedInput === undefined || cacheWrite === undefined || output === undefined)
       return `Prices for ${model} must be numbers (USD per 1M tokens).`;
     prices[model] = { input, cachedInput, cacheWrite, output };
   }
   return prices;
+}
+
+export function fromBedrockPriceRows(rows: readonly BedrockPriceRow[]): Record<string, ApiPrice> | string {
+  return fromPriceRows(rows, true);
 }

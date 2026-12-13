@@ -180,12 +180,7 @@ export function AccountPlan({ theme, store, account, expanded }: Props & { accou
       let next: Plan | null = null;
       if (!clear) {
         const parsed = parsedPlan;
-        if (!parsed.success)
-          throw new Error(
-            api
-              ? "Enter a budget above $0, a valid billing cycle and four rates of $0 or more."
-              : "Enter a valid date in YYYY-MM-DD format.",
-          );
+        if (!parsed.success) throw new Error(api ? "Enter budget, cycle, rates." : "Enter YYYY-MM-DD.");
         next = parsed.data;
       }
       await store.rpc(setPlan, { accountId: account.id, plan: next });
@@ -295,11 +290,7 @@ export function AccountPlan({ theme, store, account, expanded }: Props & { accou
               />
             ) : null}
           </View>
-          {!error && !busy && !canSave ? (
-            <Text style={text.small}>
-              {parsedPlan.success ? "No changes yet." : api ? "Enter budget, cycle, rates." : "Enter YYYY-MM-DD."}
-            </Text>
-          ) : null}
+          {!error && !busy && !canSave ? <Text style={text.small}>{parsedPlan.success ? "No changes." : "Fill fields."}</Text> : null}
         </>
       )}
     </View>
