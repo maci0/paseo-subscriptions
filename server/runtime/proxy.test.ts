@@ -148,6 +148,22 @@ describe("openTunnel", () => {
     ]);
   });
 
+  it("sends proxy credentials whose percent escapes are malformed instead of throwing", async () => {
+    const target = await echoServer();
+    const proxy = await connectProxy();
+    const socket = await openTunnel(`http://user:p%zz@127.0.0.1:${proxy.port}`, "127.0.0.1", target);
+    try {
+      const answer = firstReply(socket);
+      socket.write("hi");
+      expect(await answer).toBe("echo:hi");
+    } finally {
+      socket.destroy();
+    }
+    expect(proxy.seen).toEqual([
+      { url: `127.0.0.1:${target}`, auth: `Basic ${Buffer.from("user:p%zz").toString("base64")}` },
+    ]);
+  });
+
   it("fails when the proxy refuses the tunnel", async () => {
     const proxy = await connectProxy({ refuse: 407 });
     await expect(openTunnel(`http://127.0.0.1:${proxy.port}`, "example.com", 443)).rejects.toThrow("HTTP 407");

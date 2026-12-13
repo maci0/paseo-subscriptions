@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { capText, fold, hasControlCharacter, truncate, truncateTail } from "./text";
+import { capText, capitalizeFirst, fold, hasControlCharacter, lowerFirst, truncate, truncateTail } from "./text";
 
 const NFC_ZOE = "zo\u00eb@example.com";
 const NFD_ZOE = "zoe\u0308@example.com";
@@ -65,6 +65,19 @@ describe("hasControlCharacter", () => {
     expect(hasControlCharacter("a\u007fb")).toBe(true);
     expect(hasControlCharacter("plain label \u00e9")).toBe(false);
     expect(hasControlCharacter("")).toBe(false);
+  });
+});
+
+describe("capitalizeFirst / lowerFirst", () => {
+  it("keep combining marks with the first letter, not behind it", () => {
+    expect(capitalizeFirst("e\u0301lite")).toBe("\u00c9lite");
+    expect(lowerFirst("E\u0301lite")).toBe("\u00e9lite");
+  });
+
+  it("keep a ZWJ emoji whole and leave empty text empty", () => {
+    expect(capitalizeFirst(`${WOMAN_TECH} dev`)).toBe(`${WOMAN_TECH} dev`);
+    expect(capitalizeFirst("")).toBe("");
+    expect(lowerFirst("")).toBe("");
   });
 });
 

@@ -811,6 +811,10 @@ describe("changing where accounts are kept", () => {
       "inside the folder of Work",
     );
     await expect(chooseHomesDir(join(root, "a-file"), accounts)).rejects.toThrow("is a file");
+    // An NFD spelling of the folder already holding an account's home is that same folder.
+    const nfdHome = join(kept(), "claude-cafe\u0301");
+    const nfdAccounts = [managed("claude-aaaaaaaaaaaa", "Work", join(kept(), "claude-caf\u00e9"))] as never;
+    await expect(chooseHomesDir(nfdHome, nfdAccounts)).rejects.toThrow("inside the folder of Work");
     expect(await chooseHomesDir(` ${kept()} `, accounts)).toBeNull();
     expect(await chooseHomesDir(join(root, "new", "place"), accounts)).toBe(join(root, "new", "place"));
     expect(await there(join(root, "new", "place"))).toBe(true);

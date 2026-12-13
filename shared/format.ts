@@ -15,7 +15,7 @@ import {
   type UsageWindow,
 } from "./model";
 import type { ReopenSummary } from "./rpc";
-import { fold, truncate } from "./text";
+import { capitalizeFirst, fold, truncate } from "./text";
 
 /** "in 2h 14m", "in 3d 4h", "now". */
 export function formatResetIn(resetsAt: string | null, now: number = Date.now()): string | null {
@@ -182,13 +182,7 @@ const PLAN_LABELS: Record<string, string> = {
   free: "Free",
 };
 
-/** First code point uppercased (surrogate pairs stay together); empty stays empty. */
-function capitalize(text: string): string {
-  if (!text) return text;
-  const first = String.fromCodePoint(text.codePointAt(0) ?? 0);
-  // NFC the result so `e` + combining acute uppercases to one composed `É` code point.
-  return (first.toUpperCase() + text.slice(first.length)).normalize("NFC");
-}
+const capitalize = capitalizeFirst;
 
 export function formatPlan(plan: string | null): string | null {
   if (!plan) return null;

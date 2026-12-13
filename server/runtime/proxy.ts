@@ -189,8 +189,17 @@ export function openTunnel(
   const authority = `${host}:${port}`;
   const lines = [`CONNECT ${authority} HTTP/1.1`, `Host: ${authority}`];
   if (url.username || url.password) {
-    const credentials = `${decodeURIComponent(url.username)}:${decodeURIComponent(url.password)}`;
-    lines.push(`Proxy-Authorization: Basic ${Buffer.from(credentials).toString("base64")}`);
+    // A malformed percent escape in a typed proxy password (`%FF`, `%zz`) made decodeURIComponent throw
+    // URIError here, crashing the tunnel instead of sending the password as typed.
+    const userinfo = (value: string): string => {
+      try {
+        return decodeURIComponent(value);
+      } catch {
+        return value;
+      }
+    };
+    const credentials = `${userinfo(url.username)}:${userinfo(url.password)}`;
+    lines.push(`Proxy-Authorization: Basic ${Buffer.from(credentials, "utf8").toString("base64")}`);
   }
 
   return new Promise((resolve, reject) => {

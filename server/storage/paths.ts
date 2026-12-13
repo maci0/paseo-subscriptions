@@ -120,14 +120,18 @@ export function within(path: string, folder: string): boolean {
   return inside !== ".." && !inside.startsWith(`..${sep}`) && !isAbsolute(inside);
 }
 
+/** Whether two paths name the same folder: `resolve`d, compared in NFC (macOS filesystems may spell a name NFD). */
+export function samePath(left: string, right: string): boolean {
+  return resolve(left).normalize("NFC") === resolve(right).normalize("NFC");
+}
+
 /**
  * Whether `home` is a CLI's own home, or holds what a Cursor account's home mirrors (which could be
  * pointed inside one): never signed out or deleted for an added account.
  */
 function holdsCliHome(home: string): boolean {
   const path = resolve(home);
-  if (path === mainClaudeDir() || path === mainCodexHome() || path === mainPiDir() || path === mainGrokHome())
-    return true;
+  if ([mainClaudeDir(), mainCodexHome(), mainPiDir(), mainGrokHome()].some((main) => samePath(path, main))) return true;
   for (const main of [mainCursorConfigDir(), mainConfigHome()]) {
     if (within(main, path)) return true;
   }
@@ -144,7 +148,7 @@ export async function reachesCliHome(home: string): Promise<boolean> {
   const path = await real(home);
   if (holdsCliHome(home) || holdsCliHome(path)) return true;
   for (const main of [mainClaudeDir(), mainCodexHome(), mainPiDir(), mainGrokHome()]) {
-    if ((await real(main)) === path) return true;
+    if (samePath(await real(main), path)) return true;
   }
   for (const main of [mainCursorConfigDir(), mainConfigHome()]) {
     if (within(await real(main), path)) return true;

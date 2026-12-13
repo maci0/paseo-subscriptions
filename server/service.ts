@@ -45,7 +45,7 @@ import {
   type UsageWindow,
 } from "../shared/model";
 import { capsAccount, limitedModelPick, limitedPick, windowScope } from "../shared/format";
-import { capText, fold, nfc, truncate } from "../shared/text";
+import { capText, fold, lowerFirst, nfc, truncate } from "../shared/text";
 import { DEFAULT_PREFERENCES, type Preferences } from "../shared/preferences";
 import type { RedeemResult, ReopenSummary } from "../shared/rpc";
 import type { BackgroundJob, MoveBeforeLimitReason, MoveBeforeLimitResult } from "./rpc-move";
@@ -8963,11 +8963,6 @@ function bedrockFromInput(input: BedrockInput, current: BedrockAccount | null): 
     account.sessionToken = trim(input.sessionToken) ?? (typed ? null : (current?.sessionToken ?? null));
   }
   return account;
-}
-
-function lowerFirst(text: string): string {
-  const first = String.fromCodePoint(text.codePointAt(0) ?? 0);
-  return `${first.toLowerCase()}${text.slice(first.length)}`;
 }
 
 /** An adapter's API summary as the app shows it, the key kind and switches filled in. */

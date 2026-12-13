@@ -36,6 +36,7 @@ import {
   type Family,
   type StateView,
 } from "../../shared/model";
+import { capitalizeFirst } from "../../shared/text";
 import { PreferencesScreen } from "../settings/settings-screen";
 import {
   clearAccountLimit,
@@ -1676,7 +1677,7 @@ const Avatar = memo(function Avatar({
         <Icon name="CirclePause" size={25} color={theme.colors.foreground} />
       </View>
     );
-  const initial = label.trimStart().match(/^./u)?.[0].toUpperCase() ?? "?";
+  const initial = capitalizeFirst(label.trimStart()) || "?";
   return (
     <View
       accessibilityElementsHidden

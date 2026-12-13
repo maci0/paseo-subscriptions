@@ -24,6 +24,7 @@ import {
   type Family,
   type StateView,
 } from "../../shared/model";
+import { lowerFirst } from "../../shared/text";
 import { setAgentAccount } from "../../shared/rpc";
 import { accountMenu, type MenuEntry } from "./account-menu";
 import { forkPopover, openCodeForkPopover } from "./fork-confirm";
@@ -613,8 +614,7 @@ export function accountName(state: StateView, account: AccountView, now: number)
   // While new agents are spread by pace: how this account stands for the next one.
   if (account.pace) {
     const verdict = paceVerdict(account.pace, (state.nextAccount ?? state.pacedNext)?.[account.family] === account.id);
-    const first = String.fromCodePoint(verdict.codePointAt(0) ?? 0);
-    return `${account.label} (${first.toLowerCase()}${verdict.slice(first.length)})`;
+    return `${account.label} (${lowerFirst(verdict)})`;
   }
   return account.label;
 }

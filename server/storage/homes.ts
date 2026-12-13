@@ -57,6 +57,7 @@ import {
   mainGrokHome,
   mainPiDir,
   reachesCliHome,
+  samePath,
   shownPath,
   within,
 } from "./paths";
@@ -1400,7 +1401,7 @@ export function prepareCodexHome(home: string, force = false, wanted?: () => Pro
  */
 async function codexSessionsRoot(home: string | null): Promise<string | null> {
   const main = mainCodexHome();
-  const homeIsMain = !home || resolve(home) === resolve(main);
+  const homeIsMain = !home || samePath(home, main);
   const sessions = homeIsMain ? join(main, "sessions") : join(home, "sessions");
   const info = await lstat(sessions).catch(() => null);
   if (!info) return null;

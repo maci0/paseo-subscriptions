@@ -16,6 +16,7 @@ import {
   mainGrokHome,
   mainPiDir,
   piLauncherDir,
+  samePath,
   shownPath,
   within,
 } from "./paths";
@@ -106,7 +107,7 @@ export async function chooseImportedHome(input: string, accounts: readonly Store
   const cliHome = resolve(mainClaudeDir());
   const cliFolder = `${shown} is the CLI login's own folder, which Paseo Subscriptions has already as the CLI login.`;
   if (home === cliHome) throw new Error(cliFolder);
-  const added = accounts.find((account) => account.home && resolve(account.home) === home);
+  const added = accounts.find((account) => account.home && samePath(account.home, home));
   if (added) throw new Error(`${shown} is already added, as ${added.label}.`);
   const holder = accounts.find((account) => account.home && within(home, account.home));
   if (holder) throw new Error(`${shown} is inside the folder of ${holder.label}. Enter the account's folder itself.`);
@@ -137,7 +138,7 @@ export async function chooseImportedPiHome(input: string, accounts: readonly Sto
   const shown = shownPath(home);
   if (home === resolve(homedir()) || home === resolve("/") || home === resolve(mainPiDir()))
     throw new Error(`${shown} isn't a Pi account's folder.`);
-  const added = accounts.find((account) => account.home && resolve(account.home) === home);
+  const added = accounts.find((account) => account.home && samePath(account.home, home));
   if (added) throw new Error(`${shown} is already added, as ${added.label}.`);
   const holder = accounts.find((account) => account.home && (within(home, account.home) || within(account.home, home)));
   if (holder)
