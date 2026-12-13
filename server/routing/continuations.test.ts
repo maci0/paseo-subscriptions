@@ -108,7 +108,7 @@ async function setup(family: "codex" | "antigravity" = "codex") {
     created.push(request);
     const binding = required((await store.read()).bindings[required(request.agentId)]);
     // Assert the real routing prerequisite: pre-binding exists before create can open a session.
-    expect(binding.accountId).toBeTruthy();
+    expect(binding.accountId, `pre-binding for ${request.agentId}`).toBeTruthy();
     addAgent(required(request.agentId), {
       labels: request.labels,
       title: request.title,

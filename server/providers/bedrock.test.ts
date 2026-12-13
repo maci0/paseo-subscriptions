@@ -156,7 +156,9 @@ describe("bedrockSettings", () => {
     const generated = accountSettings(main, { env: { HTTPS_PROXY: "http://127.0.0.1:7890" } });
     const env = bedrockSettings(generated, account()).env as Record<string, string>;
     expect(env.HTTPS_PROXY).toBe("http://127.0.0.1:7890");
-    expect(env.NO_PROXY).toBeTruthy();
+    // Pinned list, not any truthy string: a stray "*" would send Bedrock traffic around the proxy.
+    expect(env.NO_PROXY).toBe("localhost,127.0.0.1,::1,downloads.claude.ai");
+    expect(env.no_proxy).toBe(env.NO_PROXY);
     expect(env.CLAUDE_CODE_USE_BEDROCK).toBe("1");
   });
 });
