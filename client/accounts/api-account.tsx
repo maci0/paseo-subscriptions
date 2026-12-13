@@ -1,12 +1,12 @@
 import type { PluginSurfaceProps } from "@getpaseo/plugin/client";
-import { Modal, TextInput, useToast } from "@getpaseo/plugin/client/ui";
+import { Modal, useToast } from "@getpaseo/plugin/client/ui";
 import { SettingsCard, SettingsSelect, SettingsSwitch } from "@getpaseo/plugin/client/ui";
-import { useCallback, useState, type ReactNode } from "react";
+import { useCallback, useState } from "react";
 import { Text, View } from "react-native";
 import { onAnthropicApi, type AccountView, type ApiKeyKind, type TrafficSwitches } from "../../shared/model";
 import { addApiAccount, updateApiAccount } from "../../shared/rpc";
+import { Field, useTextInput } from "./api-price-form";
 import { SessionsSwitch } from "./sessions-switch";
-import { useInputStyle } from "./pi-accounts";
 import { describe, useStore, type ZeroSubStore } from "../store";
 import { Button, useText } from "../ui";
 
@@ -89,31 +89,7 @@ export function ApiAccountForm({
     }
   }, [ready, family, keyKind, baseUrl, switches, account, store, key, label, proxy, shareSessions, onDone]);
 
-  const inputStyle = useInputStyle(theme);
-  const input = (props: {
-    value: string;
-    onChangeText(value: string): void;
-    placeholder: string;
-    label: string;
-    /** Match the RPC length limit to prevent rejected input. */
-    maxLength: number;
-    secure?: boolean;
-    autoFocus?: boolean;
-  }) => (
-    <TextInput
-      value={props.value}
-      onChangeText={props.onChangeText}
-      maxLength={props.maxLength}
-      placeholder={props.placeholder}
-      placeholderTextColor={theme.colors.foregroundMuted}
-      autoCapitalize="none"
-      autoCorrect={false}
-      autoFocus={props.autoFocus}
-      secureTextEntry={props.secure}
-      style={inputStyle}
-      accessibilityLabel={props.label}
-    />
-  );
+  const input = useTextInput(theme);
 
   return (
     <View style={{ gap: 12 }}>
@@ -253,12 +229,3 @@ export function ApiAccountModal({
   );
 }
 
-function Field({ theme, title, children }: { theme: Theme; title: string; children: ReactNode }) {
-  const text = useText(theme);
-  return (
-    <View style={{ gap: 6 }}>
-      <Text style={text.strong}>{title}</Text>
-      {children}
-    </View>
-  );
-}

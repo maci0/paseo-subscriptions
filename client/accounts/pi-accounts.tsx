@@ -1,12 +1,15 @@
 import type { PluginSurfaceProps } from "@getpaseo/plugin/client";
 import { copyText, Icon, Modal, TextInput, useToast } from "@getpaseo/plugin/client/ui";
-import { useCallback, useMemo, useState, type ReactNode } from "react";
+import { useCallback, useState } from "react";
 import { Text, View } from "react-native";
 import { egressText } from "../../shared/format";
 import { HIDDEN, type AccountView, type StateView } from "../../shared/model";
 import { addApiAccount, importPiAccount, migrateClaudeLaunchers, setAccountProxy, setClaudeHomesDir, setPiHomesDir, updateApiAccount } from "../../shared/rpc";
+import { Field, useInputStyle, useTextInput } from "./api-price-form";
 import { describe, type ZeroSubStore } from "../store";
 import { Button, IconButton, useText } from "../ui";
+
+export { useInputStyle } from "./api-price-form";
 
 type Theme = PluginSurfaceProps["theme"];
 
@@ -14,32 +17,6 @@ type Theme = PluginSurfaceProps["theme"];
  * Pi accounts: Pi's own login (`~/.pi/agent`), and added accounts, each an Anthropic API key with an
  * optional base URL and proxy in its own agent directory. Everything here is only shown for Pi.
  */
-
-export function useInputStyle(theme: Theme) {
-  return useMemo(
-    () => ({
-      color: theme.colors.foreground,
-      backgroundColor: theme.colors.surface2,
-      borderColor: theme.colors.border,
-      borderWidth: 1,
-      borderRadius: 8,
-      paddingHorizontal: 12,
-      paddingVertical: 10,
-      fontSize: 14,
-    }),
-    [theme],
-  );
-}
-
-function Field({ theme, title, children }: { theme: Theme; title: string; children: ReactNode }) {
-  const text = useText(theme);
-  return (
-    <View style={{ gap: 6 }}>
-      <Text style={text.strong}>{title}</Text>
-      {children}
-    </View>
-  );
-}
 
 /** The card's line about the account: its key and where it goes, its proxy, the address Anthropic sees, its folder and script. */
 export function piCardDetails(account: AccountView): string | null {
@@ -303,7 +280,6 @@ function KeyForm({
   onCancel(): void;
 }) {
   const text = useText(theme);
-  const inputStyle = useInputStyle(theme);
   const editing = Boolean(account);
   const main = account?.kind === "main";
   const current = account?.api ?? null;
@@ -329,21 +305,7 @@ function KeyForm({
       setSaving(false);
     }
   }, [ready, account, store, key, baseUrl, label, proxy, onDone]);
-  const input = (props: { value: string; onChangeText(value: string): void; placeholder: string; label: string; maxLength: number; secure?: boolean; autoFocus?: boolean }) => (
-    <TextInput
-      value={props.value}
-      onChangeText={props.onChangeText}
-      maxLength={props.maxLength}
-      placeholder={props.placeholder}
-      placeholderTextColor={theme.colors.foregroundMuted}
-      autoCapitalize="none"
-      autoCorrect={false}
-      autoFocus={props.autoFocus}
-      secureTextEntry={props.secure}
-      style={inputStyle}
-      accessibilityLabel={props.label}
-    />
-  );
+  const input = useTextInput(theme);
   return (
     <View style={{ gap: 12 }}>
       {editing ? null : (

@@ -1,11 +1,10 @@
 import type { PluginSurfaceProps } from "@getpaseo/plugin/client";
-import { Modal, TextInput, useToast } from "@getpaseo/plugin/client/ui";
-import { useCallback, useRef, useState, type ReactNode } from "react";
+import { Modal, useToast } from "@getpaseo/plugin/client/ui";
+import { useCallback, useRef, useState } from "react";
 import { Text, View } from "react-native";
-import { apiUsageLines } from "../../shared/format";
-import type { AccountView, ApiPrice } from "../../shared/model";
+import type { AccountView } from "../../shared/model";
 import { addAzureAccount, updateAzureAccount } from "../../shared/rpc";
-import { useInputStyle } from "./pi-accounts";
+import { Field, fromPriceRows, toPriceRows, useTextInput, type PriceRow } from "./api-price-form";
 import { describe, type ZeroSubStore } from "../store";
 import { Button, IconButton, useText } from "../ui";
 
@@ -24,59 +23,6 @@ export function azureCardDetails(account: AccountView): string | null {
   const azure = account.azure;
   if (!azure) return null;
   return `${azure.host} · Key${azure.keyHint ? ` …${azure.keyHint}` : ""}`;
-}
-
-/** Monthly tokens and estimated cost replace subscription usage bars. */
-export function AzureUsage({ theme, account, paidFallback }: { theme: Theme; account: AccountView; paidFallback: boolean }) {
-  const text = useText(theme);
-  if (!account.azure) return null;
-  const { tokens, cost, note } = apiUsageLines(account.azure);
-  return (
-    <View style={{ gap: 4 }}>
-      <Text style={text.small}>{tokens}</Text>
-      <Text style={text.small}>{cost}</Text>
-      {note ? <Text style={text.small}>{note}</Text> : null}
-      <Text style={text.small}>
-        {paidFallback
-          ? "Billed per token · used by itself only when every ChatGPT subscription account is out, or when picked"
-          : "Billed per token · used only as the default or when picked for an agent"}
-      </Text>
-    </View>
-  );
-}
-
-interface PriceRow {
-  id: number;
-  model: string;
-  input: string;
-  cachedInput: string;
-  output: string;
-}
-
-function toRows(prices: Readonly<Record<string, ApiPrice>>): PriceRow[] {
-  const show = (value: number | null) => (value === null ? "" : String(value));
-  return Object.entries(prices).map(([model, price], id) => ({ id, model, input: show(price.input), cachedInput: show(price.cachedInput), output: show(price.output) }));
-}
-
-/** Entered table or its first error. */
-function fromRows(rows: readonly PriceRow[]): Record<string, ApiPrice> | string {
-  const prices: Record<string, ApiPrice> = {};
-  for (const row of rows) {
-    const model = row.model.trim();
-    if (!model) continue;
-    const parse = (value: string): number | null | undefined => {
-      if (!value.trim()) return null;
-      const number = Number(value.trim());
-      return Number.isFinite(number) && number >= 0 ? number : undefined;
-    };
-    const input = parse(row.input);
-    const cachedInput = parse(row.cachedInput);
-    const output = parse(row.output);
-    if (input === undefined || cachedInput === undefined || output === undefined) return `Prices for ${model} must be numbers (USD per 1M tokens).`;
-    // Azure OpenAI has no cache writes.
-    prices[model] = { input, cachedInput, cacheWrite: null, output };
-  }
-  return prices;
 }
 
 /**
@@ -107,7 +53,7 @@ export function AzureAccountForm({
   const [label, setLabel] = useState("");
   const [endpoint, setEndpoint] = useState(current?.endpoint ?? "");
   const [key, setKey] = useState("");
-  const [rows, setRows] = useState<PriceRow[]>(() => toRows(current?.prices ?? {}));
+  const [rows, setRows] = useState<PriceRow[]>(() => toPriceRows(current?.prices ?? {}));
   const nextRowId = useRef(rows.length);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -119,7 +65,7 @@ export function AzureAccountForm({
     setError(null);
     try {
       if (account) {
-        const prices = fromRows(rows);
+        const prices = fromPriceRows(rows);
         if (typeof prices === "string") throw new Error(prices);
         const result = await store.rpc(updateAzureAccount, { accountId: account.id, endpoint: endpoint.trim(), key: key.trim() || undefined, prices });
         await store.refresh();
@@ -136,32 +82,7 @@ export function AzureAccountForm({
     }
   }, [ready, account, rows, store, endpoint, key, label, onDone]);
 
-  const inputStyle = useInputStyle(theme);
-  const input = (props: {
-    value: string;
-    onChangeText(value: string): void;
-    placeholder: string;
-    label: string;
-    /** Match the RPC length limit to prevent rejected input. */
-    maxLength: number;
-    secure?: boolean;
-    autoFocus?: boolean;
-    flex?: number;
-  }) => (
-    <TextInput
-      value={props.value}
-      onChangeText={props.onChangeText}
-      maxLength={props.maxLength}
-      placeholder={props.placeholder}
-      placeholderTextColor={theme.colors.foregroundMuted}
-      autoCapitalize="none"
-      autoCorrect={false}
-      autoFocus={props.autoFocus}
-      secureTextEntry={props.secure}
-      style={props.flex ? [inputStyle, { flex: props.flex, minWidth: 0 }] : inputStyle}
-      accessibilityLabel={props.label}
-    />
-  );
+  const input = useTextInput(theme);
   const cell = (row: PriceRow, field: Exclude<keyof PriceRow, "id">, placeholder: string, flex: number) =>
     input({
       value: row[field],
@@ -292,12 +213,3 @@ export function AzureAccountModal({
   );
 }
 
-function Field({ theme, title, children }: { theme: Theme; title: string; children: ReactNode }) {
-  const text = useText(theme);
-  return (
-    <View style={{ gap: 6 }}>
-      <Text style={text.strong}>{title}</Text>
-      {children}
-    </View>
-  );
-}

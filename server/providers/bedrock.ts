@@ -280,9 +280,7 @@ export async function checkBedrock(account: BedrockAccount, runner: AwsRunner = 
   let arn: string | null = null;
   try {
     arn = text((JSON.parse(who.stdout) as { Arn?: unknown }).Arn);
-  } catch {
-    // Only shown.
-  }
+  } catch {}
   const profiles = await runner(["bedrock", "list-inference-profiles", "--max-results", "1", "--region", account.region, "--output", "json"], env);
   if (profiles.code !== 0) {
     const detail = scrub(profiles.stderr || profiles.stdout, account);

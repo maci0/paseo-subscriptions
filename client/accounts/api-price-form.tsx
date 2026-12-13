@@ -1,0 +1,151 @@
+import type { PluginSurfaceProps } from "@getpaseo/plugin/client";
+import { TextInput } from "@getpaseo/plugin/client/ui";
+import { useMemo, type ReactNode } from "react";
+import { Text, View } from "react-native";
+import { apiUsageLines } from "../../shared/format";
+import type { AccountView, ApiPrice } from "../../shared/model";
+import { useText } from "../ui";
+
+type Theme = PluginSurfaceProps["theme"];
+
+export function useInputStyle(theme: Theme) {
+  return useMemo(
+    () => ({
+      color: theme.colors.foreground,
+      backgroundColor: theme.colors.surface2,
+      borderColor: theme.colors.border,
+      borderWidth: 1,
+      borderRadius: 8,
+      paddingHorizontal: 12,
+      paddingVertical: 10,
+      fontSize: 14,
+    }),
+    [theme],
+  );
+}
+
+export function Field({ theme, title, children }: { theme: Theme; title: string; children: ReactNode }) {
+  const text = useText(theme);
+  return (
+    <View style={{ gap: 6 }}>
+      <Text style={text.strong}>{title}</Text>
+      {children}
+    </View>
+  );
+}
+
+export interface TextInputProps {
+  value: string;
+  onChangeText(value: string): void;
+  placeholder: string;
+  label: string;
+  /** Match the RPC length limit to prevent rejected input. */
+  maxLength: number;
+  secure?: boolean;
+  autoFocus?: boolean;
+  flex?: number;
+}
+
+export function useTextInput(theme: Theme) {
+  const inputStyle = useInputStyle(theme);
+  return useMemo(
+    () => (props: TextInputProps) => (
+      <TextInput
+        value={props.value}
+        onChangeText={props.onChangeText}
+        maxLength={props.maxLength}
+        placeholder={props.placeholder}
+        placeholderTextColor={theme.colors.foregroundMuted}
+        autoCapitalize="none"
+        autoCorrect={false}
+        autoFocus={props.autoFocus}
+        secureTextEntry={props.secure}
+        style={props.flex ? [inputStyle, { flex: props.flex, minWidth: 0 }] : inputStyle}
+        accessibilityLabel={props.label}
+      />
+    ),
+    [inputStyle, theme],
+  );
+}
+
+/** Monthly tokens and estimated cost replace subscription usage bars. */
+export function ApiUsage({ theme, account, paidFallback, familyLabel }: { theme: Theme; account: AccountView; paidFallback: boolean; familyLabel: string }) {
+  const text = useText(theme);
+  const priced = account.azure ?? account.bedrock;
+  if (!priced) return null;
+  const { tokens, cost, note } = apiUsageLines(priced);
+  return (
+    <View style={{ gap: 4 }}>
+      <Text style={text.small}>{tokens}</Text>
+      <Text style={text.small}>{cost}</Text>
+      {note ? <Text style={text.small}>{note}</Text> : null}
+      <Text style={text.small}>
+        {paidFallback
+          ? `Billed per token · used by itself only when every ${familyLabel} subscription account is out, or when picked`
+          : "Billed per token · used only as the default or when picked for an agent"}
+      </Text>
+    </View>
+  );
+}
+
+export interface PriceRow {
+  id: number;
+  model: string;
+  input: string;
+  cachedInput: string;
+  output: string;
+}
+
+export interface BedrockPriceRow extends PriceRow {
+  cacheWrite: string;
+}
+
+export function toPriceRows(prices: Readonly<Record<string, ApiPrice>>): PriceRow[] {
+  const show = (value: number | null) => (value === null ? "" : String(value));
+  return Object.entries(prices).map(([model, price], id) => ({ id, model, input: show(price.input), cachedInput: show(price.cachedInput), output: show(price.output) }));
+}
+
+export function toBedrockPriceRows(prices: Readonly<Record<string, ApiPrice>>): BedrockPriceRow[] {
+  const show = (value: number | null) => (value === null ? "" : String(value));
+  return Object.entries(prices).map(([model, price], id) => ({
+    id,
+    model,
+    input: show(price.input),
+    cachedInput: show(price.cachedInput),
+    cacheWrite: show(price.cacheWrite),
+    output: show(price.output),
+  }));
+}
+
+function parsePrice(value: string): number | null | undefined {
+  if (!value.trim()) return null;
+  const number = Number(value.trim());
+  return Number.isFinite(number) && number >= 0 ? number : undefined;
+}
+
+export function fromPriceRows(rows: readonly PriceRow[]): Record<string, ApiPrice> | string {
+  const prices: Record<string, ApiPrice> = {};
+  for (const row of rows) {
+    const model = row.model.trim();
+    if (!model) continue;
+    const input = parsePrice(row.input);
+    const cachedInput = parsePrice(row.cachedInput);
+    const output = parsePrice(row.output);
+    if (input === undefined || cachedInput === undefined || output === undefined) return `Prices for ${model} must be numbers (USD per 1M tokens).`;
+    // Azure OpenAI has no cache writes.
+    prices[model] = { input, cachedInput, cacheWrite: null, output };
+  }
+  return prices;
+}
+
+export function fromBedrockPriceRows(rows: readonly BedrockPriceRow[]): Record<string, ApiPrice> | string {
+  const prices: Record<string, ApiPrice> = {};
+  for (const row of rows) {
+    const model = row.model.trim();
+    if (!model) continue;
+    const price = { input: parsePrice(row.input), cachedInput: parsePrice(row.cachedInput), cacheWrite: parsePrice(row.cacheWrite), output: parsePrice(row.output) };
+    if (Object.values(price).some((value) => value === undefined)) return `Prices for ${model} must be numbers (USD per 1M tokens).`;
+    prices[model] = price as ApiPrice;
+  }
+  return prices;
+}

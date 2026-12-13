@@ -59,7 +59,6 @@ describe("azureConfigToml", () => {
     expect(top).toContain('model = "gpt-5.1-codex"');
     expect(toml).toContain('[mcp_servers.docs]\ncommand = "docs-mcp"');
     expect(toml).toContain('[projects."/home/me/app"]\ntrust_level = "trusted"');
-    // Place the provider table last to exclude shared keys.
     expect(toml.indexOf("[model_providers.zerosub_azure]")).toBeGreaterThan(toml.indexOf("trust_level"));
     expect(toml.trimEnd().endsWith('wire_api = "responses"')).toBe(true);
   });

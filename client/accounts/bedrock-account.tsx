@@ -1,12 +1,11 @@
 import type { PluginSurfaceProps } from "@getpaseo/plugin/client";
-import { Modal, TextInput, useToast } from "@getpaseo/plugin/client/ui";
-import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
+import { Modal, useToast } from "@getpaseo/plugin/client/ui";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { Pressable, Text, View } from "react-native";
-import { apiUsageLines } from "../../shared/format";
-import type { AccountView, ApiPrice, BedrockModels, BedrockSource } from "../../shared/model";
+import type { AccountView, BedrockModels, BedrockSource } from "../../shared/model";
 import { addBedrockAccount, detectBedrockRegion, updateBedrockAccount } from "../../shared/rpc";
+import { Field, fromBedrockPriceRows, toBedrockPriceRows, useTextInput, type BedrockPriceRow } from "./api-price-form";
 import { SessionsSwitch } from "./sessions-switch";
-import { useInputStyle } from "./pi-accounts";
 import { describe, type ZeroSubStore } from "../store";
 import { Button, IconButton, useText } from "../ui";
 
@@ -50,64 +49,6 @@ export function bedrockCardDetails(account: AccountView): string | null {
   return `${bedrock.region} · ${source}`;
 }
 
-/** Monthly tokens and estimated cost replace subscription usage bars. */
-export function BedrockUsage({ theme, account, paidFallback }: { theme: Theme; account: AccountView; paidFallback: boolean }) {
-  const text = useText(theme);
-  if (!account.bedrock) return null;
-  const { tokens, cost, note } = apiUsageLines(account.bedrock);
-  return (
-    <View style={{ gap: 4 }}>
-      <Text style={text.small}>{tokens}</Text>
-      <Text style={text.small}>{cost}</Text>
-      {note ? <Text style={text.small}>{note}</Text> : null}
-      <Text style={text.small}>
-        {paidFallback
-          ? "Billed per token · used by itself only when every Claude subscription account is out, or when picked"
-          : "Billed per token · used only as the default or when picked for an agent"}
-      </Text>
-    </View>
-  );
-}
-
-interface PriceRow {
-  id: number;
-  model: string;
-  input: string;
-  cachedInput: string;
-  cacheWrite: string;
-  output: string;
-}
-
-function toRows(prices: Readonly<Record<string, ApiPrice>>): PriceRow[] {
-  const show = (value: number | null) => (value === null ? "" : String(value));
-  return Object.entries(prices).map(([model, price], id) => ({
-    id,
-    model,
-    input: show(price.input),
-    cachedInput: show(price.cachedInput),
-    cacheWrite: show(price.cacheWrite),
-    output: show(price.output),
-  }));
-}
-
-/** Entered table or its first error. */
-function fromRows(rows: readonly PriceRow[]): Record<string, ApiPrice> | string {
-  const prices: Record<string, ApiPrice> = {};
-  for (const row of rows) {
-    const model = row.model.trim();
-    if (!model) continue;
-    const parse = (value: string): number | null | undefined => {
-      if (!value.trim()) return null;
-      const number = Number(value.trim());
-      return Number.isFinite(number) && number >= 0 ? number : undefined;
-    };
-    const price = { input: parse(row.input), cachedInput: parse(row.cachedInput), cacheWrite: parse(row.cacheWrite), output: parse(row.output) };
-    if (Object.values(price).some((value) => value === undefined)) return `Prices for ${model} must be numbers (USD per 1M tokens).`;
-    prices[model] = price as ApiPrice;
-  }
-  return prices;
-}
-
 /**
  * Add Bedrock with a name, region (prefilled from host AWS
  * settings if available on open), credential source and optional model
@@ -143,7 +84,7 @@ export function BedrockAccountForm({
   const [secret, setSecret] = useState("");
   const [sessionToken, setSessionToken] = useState("");
   const [models, setModels] = useState<BedrockModels>(current?.models ?? { model: "", opus: "", sonnet: "", haiku: "" });
-  const [rows, setRows] = useState<PriceRow[]>(() => toRows(current?.prices ?? {}));
+  const [rows, setRows] = useState<BedrockPriceRow[]>(() => toBedrockPriceRows(current?.prices ?? {}));
   const nextRowId = useRef(rows.length);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -193,7 +134,7 @@ export function BedrockAccountForm({
         models,
       };
       if (account) {
-        const prices = fromRows(rows);
+        const prices = fromBedrockPriceRows(rows);
         if (typeof prices === "string") throw new Error(prices);
         const result = await store.rpc(updateBedrockAccount, { accountId: account.id, ...fields, prices });
         await store.refresh();
@@ -210,33 +151,8 @@ export function BedrockAccountForm({
     }
   }, [ready, region, source, profile, accessKeyId, secret, sessionToken, models, account, rows, store, label, shareSessions, onDone]);
 
-  const inputStyle = useInputStyle(theme);
-  const input = (props: {
-    value: string;
-    onChangeText(value: string): void;
-    placeholder: string;
-    label: string;
-    /** Match the RPC length limit to prevent rejected input. */
-    maxLength: number;
-    secure?: boolean;
-    autoFocus?: boolean;
-    flex?: number;
-  }) => (
-    <TextInput
-      value={props.value}
-      onChangeText={props.onChangeText}
-      maxLength={props.maxLength}
-      placeholder={props.placeholder}
-      placeholderTextColor={theme.colors.foregroundMuted}
-      autoCapitalize="none"
-      autoCorrect={false}
-      autoFocus={props.autoFocus}
-      secureTextEntry={props.secure}
-      style={props.flex ? [inputStyle, { flex: props.flex, minWidth: 0 }] : inputStyle}
-      accessibilityLabel={props.label}
-    />
-  );
-  const cell = (row: PriceRow, field: Exclude<keyof PriceRow, "id">, placeholder: string, flex: number) =>
+  const input = useTextInput(theme);
+  const cell = (row: BedrockPriceRow, field: Exclude<keyof BedrockPriceRow, "id">, placeholder: string, flex: number) =>
     input({
       value: row[field],
       onChangeText: (value) => setRows((all) => all.map((current) => (current.id === row.id ? { ...current, [field]: value } : current))),
@@ -439,12 +355,3 @@ export function BedrockAccountModal({
   );
 }
 
-function Field({ theme, title, children }: { theme: Theme; title: string; children: ReactNode }) {
-  const text = useText(theme);
-  return (
-    <View style={{ gap: 6 }}>
-      <Text style={text.strong}>{title}</Text>
-      {children}
-    </View>
-  );
-}

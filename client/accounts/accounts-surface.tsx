@@ -21,8 +21,9 @@ import {
 } from "../../shared/rpc";
 import { AddAccountModal } from "./add-account";
 import { ApiAccountModal } from "./api-account";
-import { AzureAccountModal, AzureUsage, azureCardDetails } from "./azure-account";
-import { BedrockAccountModal, BedrockUsage, bedrockCardDetails } from "./bedrock-account";
+import { AzureAccountModal, azureCardDetails } from "./azure-account";
+import { ApiUsage } from "./api-price-form";
+import { BedrockAccountModal, bedrockCardDetails } from "./bedrock-account";
 import { CodexFastModal } from "./codex-fast";
 import { AddPiAccountModal, ApiKeyModal, HomesHint, PiSectionNotes, ProxyModal, ShellHint, piCardDetails } from "./pi-accounts";
 import { PaceSection } from "./pace";
@@ -880,9 +881,9 @@ function AccountCard({
                   : "Sign in again to use this account."}
           </Text>
         ) : azure ? (
-          <AzureUsage theme={theme} account={account} paidFallback={paidFallback} />
+          <ApiUsage theme={theme} account={account} paidFallback={paidFallback} familyLabel="ChatGPT" />
         ) : bedrock ? (
-          <BedrockUsage theme={theme} account={account} paidFallback={paidFallback} />
+          <ApiUsage theme={theme} account={account} paidFallback={paidFallback} familyLabel="Claude" />
         ) : api && !expanded ? (
           <Text style={text.small}>Pay per use{directApi ? paidFallback ? " · Fallback on" : " · Fallback off" : " · Manual only"}</Text>
         ) : api ? (
