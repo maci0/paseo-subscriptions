@@ -116,13 +116,91 @@ export async function migrate(resume = false) {
   return { accounts: state.accounts.length, sessions: Object.keys(state.sessions ?? {}).length, target };
 }
 
+/**
+ * CLI declaration (clispec): exit 0 success, 1 runtime failure (including the paseo
+ * preflight and refusal to merge/migrate), 2 usage error. Success prints one JSON
+ * object to stdout; every diagnostic goes to stderr and nothing else mixes in.
+ * Effects: non_idempotent (moves the registry; `--resume` finishes an interrupted
+ * move). No pagination, field selector, schema subcommand, or terminal requirement:
+ * a single bounded result, never prompts, runs unattended.
+ */
+const MIGRATE_USAGE = `Usage: bun scripts/migrate.ts [--resume] [--json]
+       bun scripts/migrate.ts --help | --version
+       bun run migrate -- [--resume] [--json]
+
+Migrate a ZeroSub installation to Paseo Subscriptions, once per daemon host.
+Moves $PASEO_HOME/zerosub to $PASEO_HOME/paseo-subscriptions/data, copies host
+preferences, saves a recovery snapshot and leaves a compatibility link.
+Prints one JSON object: {"accounts": <count>, "sessions": <count>, "target": <path>}.
+
+Options:
+  --resume     Finish an interrupted migration (see docs/migration.md Recovery)
+  --json       Output JSON (the default; accepted for explicit scripting)
+  --help, -h   Print this help to stdout and exit 0
+  --version    Print the migrate script version to stdout and exit 0
+
+Environment:
+  PASEO_HOME   Daemon home (default ~/.paseo); the paseo CLI gets --home <dir>
+  PASEO_CLI    Paseo CLI to run for the plugin preflight (default: paseo)
+
+Exit codes: 0 success, 1 migration/preflight failure, 2 usage error.
+Effects: non_idempotent. A second run without --resume fails; rerun with
+--resume only to finish an interrupted move. See docs/migration.md.`;
+
 if (process.argv[1] && pathToFileURL(process.argv[1]).href === import.meta.url) {
-  const cli = process.env.PASEO_CLI || "paseo";
-  const plugins = JSON.parse(execFileSync(cli, ["plugin", "ls", "--home", paseoHome(), "--json"], { encoding: "utf8" }));
-  for (const plugin of plugins) {
-    if (plugin.id === "paseo-subscriptions" || (plugin.id === "zerosub" && (plugin.enabled || plugin.status === "running"))) {
-      throw new Error("Disable zerosub and migrate before installing paseo-subscriptions.");
+  const args = process.argv.slice(2);
+  const json = args.includes("--json");
+  // Help/version/usage never touch paseo or the filesystem.
+  if (args.length === 1 && (args[0] === "--help" || args[0] === "-h")) {
+    console.log(MIGRATE_USAGE);
+  } else if (args.length === 1 && args[0] === "--version") {
+    console.log("migrate 2.21.0 (paseo-subscriptions)");
+  } else {
+    const allowed = new Set(["--resume", "--json"]);
+    const unknown = args.filter((arg) => !allowed.has(arg));
+    const dupes = args.filter((arg, i) => args.indexOf(arg) !== i);
+    if (unknown.length || dupes.length) {
+      const bad = (unknown[0] ?? dupes[0])!;
+      const near = ["--resume", "--json", "--help", "--version"].find(
+        (f) => f.startsWith(bad.slice(0, 3)) || bad.startsWith(f.slice(0, 3)),
+      );
+      console.error(`migrate: unknown argument '${bad}'${near ? `. Did you mean '${near}'?` : ""}`);
+      console.error(MIGRATE_USAGE);
+      process.exit(2);
+    }
+    try {
+      const cli = process.env.PASEO_CLI || "paseo";
+      let plugins: unknown;
+      try {
+        plugins = JSON.parse(
+          execFileSync(cli, ["plugin", "ls", "--home", paseoHome(), "--json"], {
+            encoding: "utf8",
+            stdio: ["ignore", "pipe", "pipe"],
+          }),
+        );
+      } catch (error) {
+        const why = error instanceof Error ? error.message.split("\n")[0] : String(error);
+        throw new Error(`Could not list plugins with '${cli} plugin ls': ${why}`, { cause: error });
+      }
+      if (!Array.isArray(plugins)) throw new Error(`'${cli} plugin ls --json' did not return a plugin list.`);
+      for (const plugin of plugins as Array<{ id?: unknown; enabled?: unknown; status?: unknown }>) {
+        if (
+          plugin.id === "paseo-subscriptions" ||
+          (plugin.id === "zerosub" && (plugin.enabled || plugin.status === "running"))
+        ) {
+          throw new Error("Disable zerosub and migrate before installing paseo-subscriptions.");
+        }
+      }
+      const result = await migrate(args.includes("--resume"));
+      // One JSON document on stdout (declared default). Bun's console.log would print
+      // util.inspect ({ accounts: 1, ... } unquoted), which scripts cannot parse.
+      console.log(JSON.stringify(result));
+      void json;
+    } catch (error) {
+      const message = error instanceof Error ? error.message : String(error);
+      if (json) console.error(JSON.stringify({ kind: "error", message }));
+      else console.error(`migrate: ${message}`);
+      process.exit(1);
     }
   }
-  console.log(await migrate(process.argv.includes("--resume")));
 }

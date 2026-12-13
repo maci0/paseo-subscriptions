@@ -4,23 +4,75 @@
 
 import { execFileSync } from "node:child_process";
 
-const git = (args) => execFileSync("git", args, { encoding: "utf8" });
+const git = (args) => execFileSync("git", args, { encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] });
 const paths = (args) => git(args).split("\0").filter(Boolean);
 
 // Match any complete `.context` path component, like `.gitignore`'s `.context/` rule.
 const inContext = (path) => path.split("/").includes(".context");
 
-const mode = process.argv[2];
+/**
+ * CLI declaration (clispec): exit 0 pass, 1 guard failure (found paths, shallow
+ * clone, or git could not be run), 2 usage error. Silent on success; every
+ * diagnostic, including git's own stderr, goes to stderr only.
+ * Effects: read_only. `--history [base]` defaults base to `origin/main`.
+ * No output format flag, pagination, field selector, schema subcommand, or
+ * terminal requirement: a boolean verdict, never prompts, runs unattended.
+ */
+const USAGE = `Usage: bun scripts/guard-context.mjs [--history [<base>]]
+       bun scripts/guard-context.mjs --help | --version
+       bun run guard:context [-- --history [<base>]]
+       bun run guard:history [-- <base>]
+
+Reject tracked or staged .context/ paths at any depth. Silent on success.
+
+Modes:
+  (none)             Check tracked/staged paths in the index (exit 1 if any .context/ path)
+  --history [<base>] Check every commit since <base> (default: origin/main),
+                     including paths since removed
+
+Options:
+  --help, -h   Print this help to stdout and exit 0
+  --version    Print the guard script version to stdout and exit 0
+
+Exit codes: 0 pass, 1 guard failure, 2 usage error.
+Effects: read_only. See docs/development.md.`;
+
+const args = process.argv.slice(2);
+if (args.length === 1 && (args[0] === "--help" || args[0] === "-h")) {
+  console.log(USAGE);
+  process.exit(0);
+}
+if (args.length === 1 && args[0] === "--version") {
+  console.log("guard-context 2.21.0 (paseo-subscriptions)");
+  process.exit(0);
+}
+
+const mode = args[0];
 if (mode === "--history") {
-  const base = process.argv[3] ?? "origin/main";
+  if (args.length > 2) {
+    console.error(`guard-context: unexpected argument '${args[2]}'`);
+    console.error(USAGE);
+    process.exit(2);
+  }
+  const base = args[1] ?? "origin/main";
+  if (base.startsWith("-")) {
+    console.error(`guard-context: --history base must not start with '-': '${base}'`);
+    console.error(USAGE);
+    process.exit(2);
+  }
   let commits;
   try {
     // Shallow clones may resolve `base..HEAD` with incomplete history.
     if (git(["rev-parse", "--is-shallow-repository"]).trim() !== "false") {
-      console.error("guard:context: this clone's history is incomplete (shallow); run `git fetch --unshallow` and retry.");
+      console.error(
+        "guard:context: this clone's history is incomplete (shallow); run `git fetch --unshallow` and retry.",
+      );
       process.exit(1);
     }
-    commits = git(["rev-list", `${base}..HEAD`]).split("\n").map((line) => line.trim()).filter(Boolean);
+    commits = git(["rev-list", `${base}..HEAD`])
+      .split("\n")
+      .map((line) => line.trim())
+      .filter(Boolean);
   } catch {
     console.error(`guard:context: couldn't list commits since ${base}; run from a clone of the repository.`);
     process.exit(1);
@@ -40,14 +92,28 @@ if (mode === "--history") {
 }
 
 if (mode === undefined) {
-  const bad = paths(["ls-files", "-z"]).filter(inContext); // tracked or staged: the index is the truth here
+  let bad;
+  try {
+    bad = paths(["ls-files", "-z"]).filter(inContext); // tracked or staged: the index is the truth here
+  } catch {
+    console.error("guard:context: couldn't list tracked files; run from a clone of the repository.");
+    process.exit(1);
+  }
   if (bad.length > 0) {
-    console.error("guard:context: .context paths are tracked or staged. Remove them from the index; never commit local scratch:");
+    console.error(
+      "guard:context: .context paths are tracked or staged. Remove them from the index; never commit local scratch:",
+    );
     for (const path of bad) console.error(`  ${path}`);
     process.exit(1);
   }
   process.exit(0);
 }
 
-console.error("usage: bun scripts/guard-context.mjs [--history <base>]");
-process.exit(2);
+{
+  const near = ["--history", "--help", "--version"].find(
+    (f) => f.startsWith(mode.slice(0, 3)) || mode.startsWith(f.slice(0, 3)),
+  );
+  console.error(`guard-context: unknown argument '${mode}'${near ? `. Did you mean '${near}'?` : ""}`);
+  console.error(USAGE);
+  process.exit(2);
+}
