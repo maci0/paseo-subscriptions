@@ -11,6 +11,7 @@ const CONFIG_DIRS = [
   "PI_CODING_AGENT_DIR",
   "CODEX_HOME",
   "GROK_HOME",
+  "GROK_AUTH_PATH",
   "CURSOR_CONFIG_DIR",
   "XDG_CONFIG_HOME",
 ];
@@ -30,5 +31,9 @@ export default async function setup(): Promise<() => Promise<void>> {
   for (const name of CONFIG_DIRS) process.env[name] = join(home, name.toLowerCase());
   // Set when run from a Claude Code session; points at that session's real sign-in.
   delete process.env.CLAUDE_SECURESTORAGE_CONFIG_DIR;
+  // A host `config.toml` sqlite_home would still apply (the code reads it); blanking the env
+  // var stops a daemon-level shared thread database leaking test writes. Codex then falls back
+  // to the temp `CODEX_HOME` above. Same for a host-level default Claude storage override.
+  delete process.env.CODEX_SQLITE_HOME;
   return () => rm(home, { recursive: true, force: true, maxRetries: 5 });
 }

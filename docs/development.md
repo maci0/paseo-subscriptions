@@ -89,7 +89,7 @@ Daemon environment variables the plugin reads:
 | `AWS_REGION`, `AWS_DEFAULT_REGION`, `AWS_PROFILE`, `AWS_CONFIG_FILE` | — | Bedrock host login only: prefilled region/profile for added accounts (never startup) |
 | `FUZZ_SEED`, `FUZZ_ITERATIONS` | `0x5eed`, per-harness default | Dev/test only: fuzz replay; must be decimal digits (blank, hex, or negative fails fast) |
 | `SOURCE_DATE_EPOCH` | unset (timestamp omitted) | Dev/test only: reproducible SBOM timestamp (seconds); blank means unset, other non-decimal/negative values fail fast |
-| `ZEROSUB_REAL_PS` | unset | Dev/test only: real-`ps` integration test; any non-empty value enables it |
+| `ZEROSUB_REAL_PS` | unset | Dev/test only: real-`ps` integration test; any non-blank value enables it |
 | `PI_COMMAND`, `PI_ACP_PI_COMMAND` | `pi` | Pi binary when `config.json` sets no command; precedence `PI_COMMAND` > `PI_ACP_PI_COMMAND` (legacy; ignored with a one-time warning when both are set and differ) > `pi`; blank means unset for each |
 | `ZEROSUB_LAUNCHER_DIR` | `~/.claude-config` | Claude launcher/home parent (`launcherDir()`); when set, `paseoBin()` returns null and scripts are written only there, never to `$PASEO_HOME/paseo-subscriptions/bin` |
 | `ZEROSUB_PI_DIR` | `~/.pi-config` | Pi launcher/home parent |
@@ -97,9 +97,10 @@ Daemon environment variables the plugin reads:
 | `ANTHROPIC_API_KEY`, `ANTHROPIC_AUTH_TOKEN`, `CLAUDE_CODE_OAUTH_TOKEN` | — | Claude CLI-login auth override: sessions on the CLI login use it; added accounts blank all three; the Accounts screen warns when any is set |
 | `CODEX_ACCESS_TOKEN` | — | Codex CLI-login auth override: agents on the CLI login use it instead of a ChatGPT sign-in; added accounts blank it; the Accounts screen warns when set |
 | `GROK_AUTH_PROVIDER_COMMAND`, `GROK_OIDC_ISSUER`, `GROK_OIDC_CLIENT_ID`, `GROK_OIDC_AUDIENCE`, `GROK_OIDC_SCOPES` | — | Grok CLI-login sign-in (the command, or the issuer/client pair, with audience/scopes): applies to the CLI login only; added Grok accounts blank the whole set; the Accounts screen warns when a sign-in is set |
+| `AGY_CLI_FORCE_FILE_TOKEN_STORAGE` | unset | Antigravity CLI-login only: `1`/`true` (case-insensitive, trimmed) forces file-backed token storage; any other value means unset. Added accounts already use file-backed sign-in |
 
 Provider sessions also inherit the daemon environment (`HTTPS_PROXY`/`https_proxy`, `HTTP_PROXY`/`http_proxy`, `NO_PROXY`/`no_proxy`, `PATH`, `HOME`, and each provider's own auth variables such as `ANTHROPIC_API_KEY`, `OPENAI_API_KEY`, `XAI_API_KEY`, `CURSOR_API_KEY`). Added accounts blank the overriding auth variables listed per adapter (`server/providers/families.ts`) so the daemon login cannot leak into them. No secret is read only from a plugin-specific variable: API keys for added accounts are entered in the UI and stored owner-only in the account home (`azure.json`, `bedrock.json`, Claude/Pi settings), never in `config.json` or the registry.
 
-Verify configuration: `paseo plugin logs paseo-subscriptions` shows the startup line (`data`, `launcher`, `pi` paths and `autoSwitch`/`paidApiFallback`/`shareMcpSignIns`). Provider commands come from `$PASEO_HOME/config.json` `agents.providers.<id>.command` (array); an invalid command is logged and ignored in favor of the PATH name.
+Verify configuration: `paseo plugin logs paseo-subscriptions` shows the startup line (`data`, `launcher`, `pi` paths and every plugin setting: `autoSwitch`, `paidApiFallback`, `shareMcpSignIns`, `autoContinue`, `moveAgentsOnDefaultChange`, `balanceNewAgents`, `routingStrategy`, `autoRedeem`, `useCredits`, `forkOtherProvider`, `claudeForkDestination`, `codexSameConversation`, `failoverRetries`, `modelFallback`/`forkOpenCodeModel`/`forkOpenCodeThinking` as `set`/`unset`, `showComposerPill`, `keepComposerPill`). `continuePrompt` is not printed (free text). Provider commands come from `$PASEO_HOME/config.json` `agents.providers.<id>.command` (array); an invalid command is logged and ignored in favor of the PATH name.
 
 Report problems at [github.com/maci0/paseo-subscriptions/issues](https://github.com/maci0/paseo-subscriptions/issues).

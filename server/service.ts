@@ -912,9 +912,18 @@ export class Service {
   }
 
   async start(): Promise<void> {
+    const prefs = this.prefs;
     console.log(
       logLine(
-        `[Paseo Subscriptions] data ${shownPath(dataDir())} launcher ${shownPath(launcherDir())} pi ${shownPath(piLauncherDir())} autoSwitch=${this.prefs.autoSwitch} paidApiFallback=${this.prefs.paidApiFallback} shareMcpSignIns=${this.prefs.shareMcpSignIns}`,
+        `[Paseo Subscriptions] data ${shownPath(dataDir())} launcher ${shownPath(launcherDir())} pi ${shownPath(piLauncherDir())} ` +
+          `autoSwitch=${prefs.autoSwitch} paidApiFallback=${prefs.paidApiFallback} shareMcpSignIns=${prefs.shareMcpSignIns} ` +
+          `autoContinue=${prefs.autoContinue} moveAgentsOnDefaultChange=${prefs.moveAgentsOnDefaultChange} ` +
+          `balanceNewAgents=${prefs.balanceNewAgents} routingStrategy=${prefs.routingStrategy} ` +
+          `autoRedeem=${prefs.autoRedeem} useCredits=${prefs.useCredits} forkOtherProvider=${prefs.forkOtherProvider} ` +
+          `claudeForkDestination=${prefs.claudeForkDestination} codexSameConversation=${prefs.codexSameConversation} ` +
+          `failoverRetries=${prefs.failoverRetries} modelFallback=${prefs.modelFallback ? "set" : "unset"} ` +
+          `forkOpenCodeModel=${prefs.forkOpenCodeModel ? "set" : "unset"} forkOpenCodeThinking=${prefs.forkOpenCodeThinking ? "set" : "unset"} ` +
+          `showComposerPill=${prefs.showComposerPill} keepComposerPill=${prefs.keepComposerPill}`,
       ),
     );
     // Upkeep runs even when a startup step fails (the registry can't be read or written for a
