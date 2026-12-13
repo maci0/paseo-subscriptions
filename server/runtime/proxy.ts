@@ -316,7 +316,11 @@ const MAX_RESPONSE_BYTES = 1024 * 1024;
  * whole and parsed as trusted state. A body already read by the caller (a live stream) is untouched.
  */
 async function cappedFetch(target: string, init: ProxiedInit): Promise<Response> {
-  const response = await fetch(target, init);
+  // No redirect following: undici would re-send custom credential headers (`api-key`, and a POST
+  // body on 307/308) to the redirected host, wherever it pointed, while the tunneled path below
+  // returns the 3xx untouched. A usage/profile reply never legitimately redirects, so a 3xx here
+  // is a failure the caller already handles (non-ok status), not a hop to chase with the key.
+  const response = await fetch(target, { ...init, redirect: "error" });
   const type = response.headers.get("content-type") ?? "";
   const declared = Number(response.headers.get("content-length"));
   if (Number.isFinite(declared) && declared > MAX_RESPONSE_BYTES) {

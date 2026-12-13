@@ -3,6 +3,7 @@ import { SettingsAction, SettingsRow, SettingsSelect } from "@getpaseo/plugin/cl
 import { useEffect, useState } from "react";
 import { FAMILY_LABEL, MODEL_FALLBACK_FAMILIES, OPENCODE_LABEL, OPENCODE_PROVIDER } from "../../shared/model";
 import type { Preferences } from "../../shared/preferences";
+import { describe } from "../store";
 
 interface CatalogModel {
   id: string;
@@ -140,11 +141,11 @@ function useCatalog(provider: string) {
       // Missing and empty model lists both offer no choices.
       .then((result) => {
         if (!live) return;
-        if (result.error) setCatalog({ status: "error", message: String(result.error) });
+        if (result.error) setCatalog({ status: "error", message: describe(result.error) });
         else setCatalog(result.models?.length ? { status: "ready", models: result.models } : { status: "empty" });
       })
       .catch((error: unknown) => {
-        if (live) setCatalog({ status: "error", message: error instanceof Error ? error.message : String(error) });
+        if (live) setCatalog({ status: "error", message: describe(error) });
       });
     return () => {
       live = false;

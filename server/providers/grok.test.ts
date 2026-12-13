@@ -422,6 +422,24 @@ describe("Grok sign-in", () => {
     const login = new GrokLogin(command, ["login", "--device-auth"], process.env);
     expect(await login.finished).toEqual({ ok: false, message: cause });
   });
+
+  it("redacts personal data and secrets from a failed sign-in line and a start failure", async () => {
+    const leaky = new GrokLogin(
+      await fakeGrok("echo 'Error: ada@example.com token=sk-abcdefgh12345678 from /Users/ada/bin' >&2; exit 1"),
+      ["login", "--oauth"],
+      process.env,
+    );
+    const failed = await leaky.finished;
+    expect(failed.ok).toBe(false);
+    expect(failed.message).not.toContain("ada@example.com");
+    expect(failed.message).not.toContain("sk-abcdefgh12345678");
+    expect(failed.message).not.toContain("/Users/ada");
+    const missing = new GrokLogin(join(root, "bin", "no-such-grok"), ["login", "--oauth"], process.env);
+    const unstartable = await missing.finished;
+    expect(unstartable.ok).toBe(false);
+    expect(unstartable.message).toMatch(/^Could not start Grok: /);
+    expect(unstartable.message).not.toContain("/Users/ada");
+  });
 });
 
 // --------------------------------------------------------------------------- the service with Grok

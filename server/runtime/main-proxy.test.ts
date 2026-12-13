@@ -135,6 +135,13 @@ describe("the CLI login's proxy", () => {
       ANTHROPIC_AUTH_TOKEN: "",
       ANTHROPIC_API_KEY: "",
     });
+    expect(Object.keys(await adapter.env(join(root, "homes", "claude-a")))).toEqual([
+      "CLAUDE_CONFIG_DIR",
+      "CLAUDE_SECURESTORAGE_CONFIG_DIR",
+      "CLAUDE_CODE_OAUTH_TOKEN",
+      "ANTHROPIC_AUTH_TOKEN",
+      "ANTHROPIC_API_KEY",
+    ]);
   });
 
   it("still reaches the CLI login while main's settings don't parse, which then set no proxy", async () => {

@@ -1,4 +1,5 @@
 import { spawn } from "node:child_process";
+import { homedir } from "node:os";
 import {
   ProgressEmitter,
   spawnEnv,
@@ -20,6 +21,7 @@ import {
   stripAnsi,
   urlFromOutput,
 } from "../runtime/run-command";
+import { describeError } from "../runtime/redact";
 import { fold, nfc, truncateTail } from "../../shared/text";
 
 /**
@@ -239,7 +241,7 @@ export class CursorLogin extends ProgressEmitter implements LoginHandle {
       });
       this.child.on("error", (error) => {
         clearTimeout(this.killTimer);
-        settle({ ok: false, message: `Could not start cursor-agent: ${error.message}` });
+        settle({ ok: false, message: `Could not start cursor-agent: ${describeError(error, homedir())}` });
       });
       this.child.on("close", (code) => {
         this.exited = true;
@@ -252,9 +254,11 @@ export class CursorLogin extends ProgressEmitter implements LoginHandle {
           .filter(Boolean);
         settle({
           ok: false,
-          message:
+          message: describeError(
             lines.reverse().find((line) => /error|fail|denied|expired|timed out/i.test(line)) ??
-            "Sign-in did not finish.",
+              "Sign-in did not finish.",
+            homedir(),
+          ),
         });
       });
     });

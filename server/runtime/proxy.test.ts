@@ -311,6 +311,20 @@ describe("proxiedFetch", () => {
     }
   });
 
+  it("never follows a redirect on a direct request, so credential headers can't be forwarded onward", async () => {
+    const fetchSpy = vi.spyOn(globalThis, "fetch").mockResolvedValue(new Response("ok"));
+    try {
+      await proxiedFetch(null, "https://usage.zerosub.test/api", {
+        headers: { "api-key": "secret" },
+        method: "POST",
+        body: "{}",
+      });
+      expect(fetchSpy.mock.calls[0]?.[1]).toMatchObject({ redirect: "error", method: "POST" });
+    } finally {
+      fetchSpy.mockRestore();
+    }
+  });
+
   it("drops an oversized tunneled response by content-length before reading it", async () => {
     const sockets = new Set<import("node:net").Socket>();
     const port = await listen(

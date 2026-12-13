@@ -483,6 +483,23 @@ describe("Cursor sign-in", () => {
     );
     expect(await failed.finished).toEqual({ ok: false, message: "Error: login timed out" });
   });
+
+  it("redacts personal data and secrets from a failed sign-in line and a start failure", async () => {
+    const leaky = new CursorLogin(
+      await fakeCursor("echo 'Error: ada@example.com token=sk-abcdefgh12345678 timed out' >&2; exit 1"),
+      ["login"],
+      process.env,
+    );
+    const failed = await leaky.finished;
+    expect(failed.ok).toBe(false);
+    expect(failed.message).not.toContain("ada@example.com");
+    expect(failed.message).not.toContain("sk-abcdefgh12345678");
+    const missing = new CursorLogin(join(root, "bin", "no-such-cursor"), ["login"], process.env);
+    const unstartable = await missing.finished;
+    expect(unstartable.ok).toBe(false);
+    expect(unstartable.message).toMatch(/^Could not start cursor-agent: /);
+    expect(unstartable.message).not.toContain("/Users/ada");
+  });
 });
 
 describe("Cursor usage", () => {

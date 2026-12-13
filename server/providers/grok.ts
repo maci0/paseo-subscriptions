@@ -1,5 +1,6 @@
 import { spawn } from "node:child_process";
 import { readFile } from "node:fs/promises";
+import { homedir } from "node:os";
 import { join } from "node:path";
 import type { LoginMethod } from "../../shared/model";
 import { isRecord } from "../../shared/record";
@@ -13,6 +14,7 @@ import {
   stripAnsi,
   urlFromOutput,
 } from "../runtime/run-command";
+import { describeError } from "../runtime/redact";
 import { prepareGrokHome } from "../storage/homes";
 import { parseJson } from "../storage/json-file";
 import { mainGrokAuthPath } from "../storage/paths";
@@ -281,7 +283,7 @@ export class GrokLogin extends ProgressEmitter implements LoginHandle {
       });
       this.child.on("error", (error) => {
         clearTimeout(this.killTimer);
-        settle({ ok: false, message: `Could not start Grok: ${error.message}` });
+        settle({ ok: false, message: `Could not start Grok: ${describeError(error, homedir())}` });
       });
       this.child.on("close", (code) => {
         this.exited = true;
@@ -295,10 +297,12 @@ export class GrokLogin extends ProgressEmitter implements LoginHandle {
         const cause = lines.find((line) => /sandbox profile resolve failed:/i.test(line));
         settle({
           ok: false,
-          message:
+          message: describeError(
             cause ??
-            lines.reverse().find((line) => /error|fail|denied|expired/i.test(line)) ??
-            "Sign-in did not finish.",
+              lines.reverse().find((line) => /error|fail|denied|expired/i.test(line)) ??
+              "Sign-in did not finish.",
+            homedir(),
+          ),
         });
       });
     });
