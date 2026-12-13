@@ -23,7 +23,7 @@ import {
   withClaudeNoProxy,
   withoutClaudeDomains,
 } from "./proxy";
-import { describeError } from "./redact";
+import { describeError } from "../storage/redact";
 
 /**
  * Where the CLI login's proxy set in Paseo Subscriptions is kept while `~/.claude/settings.json` sets

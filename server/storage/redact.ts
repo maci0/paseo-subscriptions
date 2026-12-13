@@ -8,8 +8,8 @@
  * Shared helpers only: displayed account emails are the user's own UI, not logs.
  */
 
+import { HIDDEN } from "../../shared/model";
 import { redactPersonalData } from "../../shared/text";
-import { maskProxyInText } from "./proxy";
 
 /**
  * Credential-shaped values echoed into error text, replaced with `•••`: known key
@@ -34,6 +34,15 @@ const SECRET_PAIR =
 // biome-ignore-start lint/suspicious/noControlCharactersInRegex: Strip terminal controls from log-bound text.
 const CONTROL_CHARS = /[\u0000-\u0008\u000b-\u001f\u007f-\u009f]/g;
 // biome-ignore-end lint/suspicious/noControlCharactersInRegex: End terminal-control strip.
+
+/**
+ * The proxy URLs embedded in free text (an error message, a CLI's stderr), masked at the password. Applied to
+ * error text before it is logged or shown. Kept here, not in runtime/proxy, so the storage layer's
+ * redaction funnel does not import the runtime layer it is imported by.
+ */
+export function maskProxyInText(text: string): string {
+  return text.replace(/([a-z][a-z0-9+.-]*:\/\/[^/\s:@"']+):[^/\s@"']+@/gi, `$1:${HIDDEN}@`);
+}
 
 /** Credential-shaped values in `text`, replaced with `•••`. Callers that hold the exact secret scrub that too (see `scrub` in bedrock.ts). */
 export function redactSecrets(text: string): string {

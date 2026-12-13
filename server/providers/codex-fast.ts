@@ -1,7 +1,7 @@
 import { codexFastLive } from "../../shared/codex-fast-date";
 import { capsAccount } from "../../shared/format";
 import { CODEX_FAST_METADATA_KEY, WEEK_NEARLY_USED_PERCENT, type Usage } from "../../shared/model";
-import { isUsable } from "../routing/eligibility";
+import { isUsable } from "../storage/eligibility";
 import { weeklyWindow } from "../usage/windows";
 import type { StoredAccount } from "../storage/state";
 

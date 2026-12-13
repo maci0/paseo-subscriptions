@@ -1,7 +1,7 @@
 import { spawn, type ChildProcess } from "node:child_process";
 import { StringDecoder } from "node:string_decoder";
 import { redactPersonalData } from "../../shared/text";
-import { describeError } from "./redact";
+import { describeError } from "../storage/redact";
 
 export interface RunResult {
   code: number | null;

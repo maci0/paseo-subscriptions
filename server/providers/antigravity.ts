@@ -19,7 +19,7 @@ import { ANTIGRAVITY_AUTH_ENV } from "./families";
 import { detectAntigravityLimit } from "../usage/limits";
 import { parseProviderTime } from "../usage/readings";
 import { readJson } from "../storage/json-file";
-import { describeError } from "../runtime/redact";
+import { describeError } from "../storage/redact";
 import { armLoginTimeout, cancelChild, run, stripAnsi, urlFromOutput } from "../runtime/run-command";
 import { fold, truncateTail } from "../../shared/text";
 

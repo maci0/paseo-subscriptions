@@ -1,7 +1,7 @@
 import { randomBytes } from "node:crypto";
 import { mkdir, open, readdir, readFile, rename, rm } from "node:fs/promises";
 import { basename, dirname, join } from "node:path";
-import { describeError, logLineText } from "../runtime/redact";
+import { describeError, logLineText } from "./redact";
 
 /** The file's text, or `undefined` when there is no file. */
 export async function readText(path: string): Promise<string | undefined> {

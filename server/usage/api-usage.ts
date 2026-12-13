@@ -13,7 +13,7 @@ import {
   usageMonth,
 } from "../../shared/model";
 import { nfc } from "../../shared/text";
-import { describeError } from "../runtime/redact";
+import { describeError } from "../storage/redact";
 import {
   keepPreviousCopyLogged,
   listDirectoryNames,

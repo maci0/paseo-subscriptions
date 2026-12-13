@@ -3,7 +3,7 @@ import { access, constants, stat } from "node:fs/promises";
 import { homedir } from "node:os";
 import { basename, delimiter, dirname, join } from "node:path";
 import { fold } from "../../shared/text";
-import { describeError } from "../runtime/redact";
+import { describeError } from "../storage/redact";
 import { paseoHome } from "../storage/paths";
 import { withinTtl } from "../usage/readings";
 

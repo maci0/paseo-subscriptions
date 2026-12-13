@@ -5,7 +5,7 @@
  */
 
 import type { AgentTimelineItem } from "../providers/adapter";
-import { isTurnPrompt } from "../providers/turn-prompt";
+import { isTurnPrompt } from "../storage/turn-prompt";
 
 /** `chatgpt|<workspace>|<email>`. An email-only key, or a workspace id with no member, is not one. */
 const WORKSPACE_MEMBER = /^chatgpt\|([^|]+)\|([^|]+)$/;

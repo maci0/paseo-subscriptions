@@ -6,7 +6,7 @@ import { join } from "node:path";
 import { WEEK_MINUTES } from "../../shared/model";
 import type { ApiSummary, Credits, LoginMethod, ResetOffer, Usage, UsageWindow } from "../../shared/model";
 import { clampPercent, fold, keyHint, nfc, truncateTail } from "../../shared/text";
-import { describeError } from "../runtime/redact";
+import { describeError } from "../storage/redact";
 import { allowedUrl, armLoginTimeout, availability, cancelChild } from "../runtime/run-command";
 import { type ApiConfig, codexSqliteHome, prepareCodexHome } from "../storage/homes";
 import { readJson } from "../storage/json-file";

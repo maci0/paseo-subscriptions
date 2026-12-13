@@ -134,7 +134,7 @@ import {
   keepsPastLimit,
   quotaCeilingHit,
   scopeCoversModel,
-} from "./routing/eligibility";
+} from "./storage/eligibility";
 import {
   buildTranscript,
   type Continuation,
@@ -164,8 +164,8 @@ import { SwitchGuard } from "./routing/switch-guard";
 import type { BackgroundJob, MoveBeforeLimitReason, MoveBeforeLimitResult } from "./rpc-move";
 import { canSignInWithBrowser } from "./runtime/machine";
 import { providerEnv } from "./runtime/provider-config";
-import { maskProxy, maskProxyInText, normalizeProxy } from "./runtime/proxy";
-import { describeError } from "./runtime/redact";
+import { maskProxy, normalizeProxy } from "./runtime/proxy";
+import { describeError, maskProxyInText } from "./storage/redact";
 import { isAzureHome, isBedrockHome } from "./storage/account-files";
 import {
   codexSessionsShared,

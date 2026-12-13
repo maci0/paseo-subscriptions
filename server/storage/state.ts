@@ -12,7 +12,7 @@ import {
   SelectionReasonSchema,
 } from "../../shared/model";
 import { isRecord } from "../../shared/record";
-import { describeError } from "../runtime/redact";
+import { describeError } from "./redact";
 import {
   copyFileSecret,
   listDirectoryNames,

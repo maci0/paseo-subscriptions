@@ -2,7 +2,7 @@ import { rm } from "node:fs/promises";
 import { dirname, join } from "node:path";
 import { type Usage, UsageSchema } from "../../shared/model";
 import { isRecord } from "../../shared/record";
-import { describeError } from "../runtime/redact";
+import { describeError } from "../storage/redact";
 import {
   keepPreviousCopyLogged,
   listDirectoryNames,

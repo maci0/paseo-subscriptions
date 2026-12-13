@@ -3,8 +3,8 @@ import type { PluginHookContext } from "@getpaseo/plugin/server";
 import { CODEX_FAST_METADATA_KEY, HANDOFF_ACCOUNT_METADATA_KEY } from "../../shared/model";
 import { truncate, truncateTail } from "../../shared/text";
 import type { AgentTimelineItem } from "../providers/adapter";
-import { agentSpeaker, readAgentMessage, readHeartbeatPrompt } from "../providers/turn-prompt";
-import { describeError, logLineText } from "../runtime/redact";
+import { agentSpeaker, readAgentMessage, readHeartbeatPrompt } from "../storage/turn-prompt";
+import { describeError, logLineText } from "../storage/redact";
 
 type PaseoApi = PluginHookContext["paseo"];
 

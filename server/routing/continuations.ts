@@ -16,8 +16,8 @@ import {
   type Continuation,
 } from "./handoff";
 import { KeyedMutex } from "../storage/json-file";
-import { describeError, logLineText } from "../runtime/redact";
-import { isUsable } from "./eligibility";
+import { describeError, logLineText } from "../storage/redact";
+import { isUsable } from "../storage/eligibility";
 import {
   findAccount,
   MAIN_ACCOUNT_ID,

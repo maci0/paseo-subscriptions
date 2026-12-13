@@ -2,7 +2,7 @@ import { strict as assert } from "node:assert";
 import { createHash, randomBytes } from "node:crypto";
 import { lstat, mkdir, open, readdir, readFile, rename, rm } from "node:fs/promises";
 import { join, resolve } from "node:path";
-import { describeError, logLineText } from "../runtime/redact";
+import { describeError, logLineText } from "./redact";
 import { isOwnHome, launcherDir, paseoHome, shownPath } from "./paths";
 
 /**

@@ -7,7 +7,7 @@ import {
   type UsageWindow,
 } from "../../shared/model";
 import { fold } from "../../shared/text";
-import type { Binding, StoredAccount } from "../storage/state";
+import type { Binding, StoredAccount } from "./state";
 
 /**
  * Account eligibility predicates, shared by routing (selection) and providers

@@ -1,7 +1,7 @@
 import { chmod } from "node:fs/promises";
 import { join } from "node:path";
 import { FAMILIES, type Family } from "../../shared/model";
-import { describeError } from "../runtime/redact";
+import { describeError } from "../storage/redact";
 import { readJson, writeTextAtomic } from "../storage/json-file";
 import { dataDir, paseoHome } from "../storage/paths";
 import { withinTtl } from "../usage/readings";

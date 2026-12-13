@@ -2,7 +2,7 @@ import { access, constants, lstat, mkdir, realpath, stat } from "node:fs/promise
 import { homedir } from "node:os";
 import { basename, dirname, isAbsolute, join, resolve } from "node:path";
 import { nfc } from "../../shared/text";
-import { describeError } from "../runtime/redact";
+import { describeError } from "./redact";
 import { idSuffix, kindName, slug, type LauncherKind } from "./launchers";
 import {
   dataDir,

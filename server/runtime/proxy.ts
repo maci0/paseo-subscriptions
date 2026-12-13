@@ -181,14 +181,6 @@ export function normalizeProxy(input: string): string {
 }
 
 /**
- * The proxy URLs embedded in free text (an error message, a CLI's stderr), masked at the password. Applied to
- * error text before it is logged or shown.
- */
-export function maskProxyInText(text: string): string {
-  return text.replace(/([a-z][a-z0-9+.-]*:\/\/[^/\s:@"']+):[^/\s@"']+@/gi, `$1:${HIDDEN}@`);
-}
-
-/**
  * The proxy for display, hiding the password and a user name without one (often a token). No
  * scheme reads as http://; an unparsable proxy shows only what follows its last `@`.
  */

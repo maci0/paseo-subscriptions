@@ -7,7 +7,6 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import {
   bypassesProxy,
   maskProxy,
-  maskProxyInText,
   noProxyFromEnv,
   normalizeProxy,
   openTunnel,
@@ -109,15 +108,6 @@ describe("maskProxy", () => {
   it("hides only the password", () => {
     expect(maskProxy("http://user:secret@127.0.0.1:7890")).toBe("http://user:•••@127.0.0.1:7890");
     expect(maskProxy("http://127.0.0.1:7890")).toBe("http://127.0.0.1:7890");
-  });
-
-  it("hides passwords embedded in free text, leaving credential-free URLs alone", () => {
-    expect(maskProxyInText("connect failed: http://user:secret@proxy.example:8443 refused")).toBe(
-      "connect failed: http://user:•••@proxy.example:8443 refused",
-    );
-    expect(maskProxyInText("see https://example.com/a:b@2 and http://127.0.0.1:7890")).toBe(
-      "see https://example.com/a:b@2 and http://127.0.0.1:7890",
-    );
   });
 });
 

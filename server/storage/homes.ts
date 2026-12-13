@@ -33,7 +33,7 @@ import {
   withoutDomains,
   withRequiredNoProxy,
 } from "../runtime/proxy";
-import { describeError, logLineText } from "../runtime/redact";
+import { describeError, logLineText } from "./redact";
 import {
   AZURE_FILE,
   BEDROCK_FILE,

@@ -16,7 +16,7 @@ import {
   writeMainProxy,
 } from "../runtime/main-proxy";
 import { bypassesProxy, noProxyFromEnv, proxiedFetch, proxyFromEnv } from "../runtime/proxy";
-import { describeError } from "../runtime/redact";
+import { describeError } from "../storage/redact";
 import {
   allowedUrl,
   armLoginTimeout,

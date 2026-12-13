@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { agentSpeaker, readAgentMessage } from "./turn-prompt";
-import type { AgentTimelineItem } from "./adapter";
+import type { AgentTimelineItem } from "../providers/adapter";
 
 type ToolCallItem = Extract<AgentTimelineItem, { type: "tool_call" }>;
 

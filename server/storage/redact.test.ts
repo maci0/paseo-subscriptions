@@ -1,6 +1,17 @@
 import { describe, expect, it } from "vitest";
 import { redactEmail, redactHomePaths, redactPersonalData } from "../../shared/text";
-import { describeError, logLineText, redactSecrets } from "./redact";
+import { describeError, logLineText, maskProxyInText, redactSecrets } from "./redact";
+
+describe("maskProxyInText", () => {
+  it("hides passwords embedded in free text, leaving credential-free URLs alone", () => {
+    expect(maskProxyInText("connect failed: http://user:secret@proxy.example:8443 refused")).toBe(
+      "connect failed: http://user:•••@proxy.example:8443 refused",
+    );
+    expect(maskProxyInText("see https://example.com/a:b@2 and http://127.0.0.1:7890")).toBe(
+      "see https://example.com/a:b@2 and http://127.0.0.1:7890",
+    );
+  });
+});
 
 describe("redactEmail", () => {
   it("drops a standalone account email, vowels and all", () => {

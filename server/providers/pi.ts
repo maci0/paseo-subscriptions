@@ -41,7 +41,7 @@ import { isRecord } from "../../shared/record";
 import { providerEnv } from "../runtime/provider-config";
 import { anthropicEgress, hostOf } from "../runtime/home-processes";
 import { NO_PROXY_KEYS, PROXY_KEYS, bypassesProxy, proxyFromEnv } from "../runtime/proxy";
-import { describeError, logLineText } from "../runtime/redact";
+import { describeError, logLineText } from "../storage/redact";
 
 /** Anthropic's edge answers this with the address it sees the request come from (see `PiAdapter.egress`). */
 const TRACE = `${ANTHROPIC_API}/cdn-cgi/trace`;

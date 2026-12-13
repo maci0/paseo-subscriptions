@@ -33,7 +33,7 @@ import {
   detectBedrockRefusal,
 } from "../usage/limits";
 import type { RunResult } from "../runtime/run-command";
-import { canStandIn, isLastResort, isPaidStandIn } from "../routing/eligibility";
+import { canStandIn, isLastResort, isPaidStandIn } from "../storage/eligibility";
 import { mostAvailable } from "../routing/selection";
 import { emptyState, StoredAccountSchema, type StoredAccount } from "../storage/state";
 

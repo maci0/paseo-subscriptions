@@ -36,7 +36,7 @@ import {
   matchesScope,
   modelWords,
   quotaCeilingHit,
-} from "./eligibility";
+} from "../storage/eligibility";
 
 /** Weekly resets only steer a new agent when every account it could use was read this recently. */
 const FRESH_READING_MS = 30 * 60_000;

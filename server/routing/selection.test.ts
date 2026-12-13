@@ -11,7 +11,7 @@ import {
   isPaidStandIn,
   quotaCeilingHit,
   scopeCoversModel,
-} from "./eligibility";
+} from "../storage/eligibility";
 import {
   chooseAccount,
   fiveHourGated,
