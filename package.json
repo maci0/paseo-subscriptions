@@ -62,6 +62,7 @@
     "release:check": "bun scripts/release-check.mjs",
     "test": "bun run guard:context && vitest run",
     "test:one": "vitest run",
+    "test:watch": "vitest",
     "verify": "bun run guard:context && bun run lint && bun run format:check && bun run typecheck && bun run audit:mobile && vitest run",
     "audit:mobile": "grep -rnE \"\\\\b(document|window|localStorage|navigator)\\\\.|<(div|span|p|a|button|input|img|ul|ol|li|section|header|footer|main|nav|form|label|h[1-6]|table|tr|td|svg|path|br|hr)[ >/]|className=|onClick=\" client/; test $? = 1"
   },

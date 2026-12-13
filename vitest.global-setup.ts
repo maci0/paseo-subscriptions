@@ -22,6 +22,10 @@ const CONFIG_DIRS = [
  * (~/.claude-config, ~/.pi-config), however vitest is started.
  */
 export default async function setup(): Promise<() => Promise<void>> {
+  // Match CI (.github/workflows/ci.yml) so local runs don't depend on host TZ/locale.
+  // Vitest workers inherit process.env from here; tests needing another zone pass it explicitly.
+  process.env.TZ = "UTC";
+  process.env.LC_ALL = "C.UTF-8";
   const home = await mkdtemp(join(tmpdir(), "zerosub-test-home-"));
   for (const name of CONFIG_DIRS) process.env[name] = join(home, name.toLowerCase());
   // Set when run from a Claude Code session; points at that session's real sign-in.
