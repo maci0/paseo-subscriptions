@@ -7,14 +7,13 @@ import { estimateApiCost, totalTokens, type ApiMonth } from "../../shared/model"
 import type { TurnEvent } from "./adapter";
 import {
   AZURE_KEY_ENV,
-  azureConfigToml,
   checkAzureKey,
   findRollout,
   normalizeAzureEndpoint,
   readRollout,
-  syncAzureConfig,
   writeAzureAccount,
 } from "./azure";
+import { azureConfigToml, syncAzureConfig } from "../storage/account-files";
 import { ApiUsageStore, addApiTokens, currentMonth, tokenDelta } from "../usage/api-usage";
 import { AZURE_QUOTA_MS, AZURE_RATE_LIMIT_MS, detectAzureLimit, detectAzureSignOut } from "../usage/limits";
 

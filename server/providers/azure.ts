@@ -1,12 +1,13 @@
 import { createHash } from "node:crypto";
 import { existsSync } from "node:fs";
-import { access, lstat, open, readdir, readFile } from "node:fs/promises";
+import { access, open, readdir } from "node:fs/promises";
 import { join } from "node:path";
 import type { ApiMonth, ApiPrice, AzureSummary, TokenCount } from "../../shared/model";
 import { cleanPrices, tokenCount } from "../usage/api-usage";
-import { keepPreviousCopyLogged, KeyedMutex, readJson, writeJsonAtomic, writeTextAtomic } from "../storage/json-file";
+import { keepPreviousCopyLogged, readJson, writeJsonAtomic } from "../storage/json-file";
 import { mainCodexHome } from "../storage/paths";
-import { providerEnv } from "./provider-env";
+import { AZURE_FILE } from "../storage/account-files";
+import { providerEnv } from "../runtime/provider-config";
 import { bypassesProxy, proxiedFetch, proxyFromEnv } from "../runtime/proxy";
 import { keyHint } from "../../shared/text";
 
@@ -21,12 +22,8 @@ import { keyHint } from "../../shared/text";
  * - There's no `auth.json`: nothing signs in.
  */
 
-/** The account's own settings file, in its home. */
-export const AZURE_FILE = "azure.json";
 /** The variable the generated provider reads its key from (`env_key`). */
 export const AZURE_KEY_ENV = "ZEROSUB_AZURE_OPENAI_API_KEY";
-/** The provider's id in the generated `config.toml`. */
-const AZURE_PROVIDER_ID = "zerosub_azure";
 
 interface AzureAccount {
   endpoint: string;
@@ -107,135 +104,6 @@ export function azureSummary(account: AzureAccount, usage: ApiMonth | null): Azu
 }
 
 // --------------------------------------------------------------------------- config.toml
-
-const KEY_PART = String.raw`(?:[A-Za-z0-9_-]+|"(?:[^"\\]|\\.)*"|'[^']*')`;
-const TABLE_HEADER = new RegExp(String.raw`^\s*\[\[?\s*(${KEY_PART}(?:\s*\.\s*${KEY_PART})*)\s*\]\]?\s*(?:#.*)?$`);
-const AZURE_PATH = String.raw`(?:model_providers|"model_providers"|'model_providers')\s*\.\s*(?:${AZURE_PROVIDER_ID}|"${AZURE_PROVIDER_ID}"|'${AZURE_PROVIDER_ID}')`;
-const AZURE_TABLE = new RegExp(String.raw`^${AZURE_PATH}\s*(?:\.|$)`);
-const AZURE_VALUE = new RegExp(
-  String.raw`^\s*(?:(?:model_provider|"model_provider"|'model_provider')\s*=|${AZURE_PATH}\s*[.=])`,
-);
-
-/**
- * Walks a TOML line outside strings: how much `[`/`]` nesting it opens or closes, and whether it
- * leaves a multi-line string (`"""` or `'''`) open. Comments end the line.
- */
-function scanLine(line: string, openString: string | null): { depth: number; openString: string | null } {
-  let depth = 0;
-  let index = 0;
-  let quote = openString;
-  while (index < line.length) {
-    if (quote) {
-      if (quote.length === 3) {
-        const end = line.indexOf(quote, index);
-        if (end < 0) return { depth, openString: quote };
-        if (quote[0] === '"') {
-          let start = end;
-          while (start > index && line[start - 1] === "\\") start--;
-          if ((end - start) % 2) {
-            index = end + 1;
-            continue;
-          }
-        }
-        index = end + 3;
-        while (line[index] === quote[0]) index++;
-        quote = null;
-        continue;
-      }
-      const char = line.charAt(index);
-      if (quote === '"' && char === "\\") index += 2;
-      else {
-        if (char === quote) quote = null;
-        index += 1;
-      }
-      continue;
-    }
-    if (line.startsWith('"""', index) || line.startsWith("'''", index)) {
-      quote = line.slice(index, index + 3);
-      index += 3;
-      continue;
-    }
-    const char = line.charAt(index);
-    if (char === "#") break;
-    if (char === '"' || char === "'") quote = char;
-    else if (char === "[") depth += 1;
-    else if (char === "]") depth -= 1;
-    index += 1;
-  }
-  // A single-line string can't stay open past its line.
-  return { depth, openString: quote && quote.length === 3 ? quote : null };
-}
-
-/**
- * The Azure home's `config.toml`: the shared one with Codex's provider set to the plugin's
- * Azure provider. A top-level `model_provider` (and a top-level dotted key or table for the
- * `zerosub_azure` provider) is removed, `model_provider` goes first (before any table header, so it
- * stays top-level), and the provider's table goes last. Everything else (comments, profiles, other
- * providers) is unchanged. A `profile` with its own `model_provider` still wins, as in Codex.
- */
-export function azureConfigToml(shared: string, endpoint: string): string {
-  const out: string[] = [];
-  let sawTable = false;
-  let dropTable = false;
-  let depth = 0;
-  let openString: string | null = null;
-  let dropValue = false;
-  for (const line of shared.replace(/\r\n/g, "\n").split("\n")) {
-    // Inside a value that spans lines (a multi-line string or array): it goes wherever its key went.
-    if (openString || depth > 0) {
-      const scanned = scanLine(line, openString);
-      openString = scanned.openString;
-      depth = Math.max(0, depth + scanned.depth);
-      if (!dropValue && !dropTable) out.push(line);
-      continue;
-    }
-    const header = TABLE_HEADER.exec(line);
-    if (header?.[1]) {
-      sawTable = true;
-      dropTable = AZURE_TABLE.test(header[1]);
-      if (!dropTable) out.push(line);
-      continue;
-    }
-    const scanned = scanLine(line, null);
-    openString = scanned.openString;
-    depth = Math.max(0, scanned.depth);
-    dropValue = !sawTable && AZURE_VALUE.test(line);
-    if (!dropValue && !dropTable) out.push(line);
-  }
-  while (out.at(-1)?.trim() === "") out.pop();
-  return [
-    "# Made by Paseo Subscriptions for an Azure OpenAI account from ~/.codex/config.toml; it's remade when that changes,",
-    `# so edit ~/.codex/config.toml instead. The API key isn't here: Codex reads it from ${AZURE_KEY_ENV}.`,
-    `model_provider = ${JSON.stringify(AZURE_PROVIDER_ID)}`,
-    "",
-    ...(out.length > 0 ? [...out, ""] : []),
-    `[model_providers.${AZURE_PROVIDER_ID}]`,
-    'name = "Azure OpenAI"',
-    `base_url = ${JSON.stringify(endpoint)}`,
-    `env_key = ${JSON.stringify(AZURE_KEY_ENV)}`,
-    'wire_api = "responses"',
-    "",
-  ].join("\n");
-}
-
-const configLocks = new KeyedMutex();
-
-/**
- * Remakes the Azure home's `config.toml` from the shared one when what it would hold has changed (a
- * read of two small files and a compare, so it runs at every session open). A link to the shared file
- * left by an earlier sync is replaced by the file, never written through.
- */
-export function syncAzureConfig(home: string): Promise<void> {
-  return configLocks.run(home, async () => {
-    const { endpoint } = await readAzureAccount(home);
-    const shared = await readFile(join(mainCodexHome(), "config.toml"), "utf8").catch(() => "");
-    const next = azureConfigToml(shared, endpoint);
-    const target = join(home, "config.toml");
-    const current = await lstat(target).catch(() => null);
-    if (current?.isFile() && (await readFile(target, "utf8").catch(() => null)) === next) return;
-    await writeTextAtomic(target, next, { createParent: false, durable: false });
-  });
-}
 
 // --------------------------------------------------------------------------- checking a key
 

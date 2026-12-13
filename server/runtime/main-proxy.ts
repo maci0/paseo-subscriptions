@@ -12,7 +12,7 @@ import {
 } from "../storage/json-file";
 import { dataDir, mainClaudeDir, shownPath } from "../storage/paths";
 import { describeError } from "./redact";
-import { providerEnv } from "../providers/provider-env";
+import { providerEnv } from "../runtime/provider-config";
 import { isRecord } from "../../shared/record";
 import {
   NO_PROXY_KEYS,

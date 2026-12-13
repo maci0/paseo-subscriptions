@@ -18,8 +18,14 @@ import { createReadStream } from "node:fs";
 import { basename, dirname, join, resolve } from "node:path";
 import type { ApiKeyKind, ApiSummary, Family, TrafficSwitches } from "../../shared/model";
 import type { ApiConfig } from "./api-config";
-import { AZURE_FILE, isAzureHome, syncAzureConfig } from "../providers/azure";
-import { BEDROCK_FILE, bedrockSettings, isBedrockHome, readBedrockAccount } from "../providers/bedrock";
+import {
+  AZURE_FILE,
+  BEDROCK_FILE,
+  bedrockSettingsForHome,
+  isAzureHome,
+  isBedrockHome,
+  syncAzureConfig,
+} from "./account-files";
 import {
   keepPreviousCopyLogged,
   KeyedMutex,
@@ -43,7 +49,7 @@ import {
   withoutDomains,
 } from "../runtime/proxy";
 import { describeError } from "../runtime/redact";
-import { providerEnv } from "../providers/provider-env";
+import { providerEnv } from "../runtime/provider-config";
 import {
   dataDir,
   homesDir,
@@ -850,11 +856,11 @@ async function syncClaudeSettings(home: string): Promise<void> {
   // Homes from earlier versions link to main's file; replace the link, never write through it.
   if (current?.isSymbolicLink()) await unlink(target);
   const inherited = { ...process.env, ...providerEnv("claude") };
-  // An AWS Bedrock account's settings are made to agree with its sessions' environment (see bedrock.ts);
+  // An AWS Bedrock account's settings are made to agree with its sessions' environment (see account-files.ts);
   // one whose bedrock.json can't be read keeps its last ones, as for overrides that don't parse.
-  const bedrock = isBedrockHome(home) ? await readBedrockAccount(home) : null;
   const generatedSettings = accountSettings(main, account, inherited);
-  const next = `${JSON.stringify(bedrock ? bedrockSettings(generatedSettings, bedrock) : generatedSettings, null, 2)}\n`;
+  const bedrock = isBedrockHome(home) ? await bedrockSettingsForHome(home, generatedSettings) : null;
+  const next = `${JSON.stringify(bedrock ?? generatedSettings, null, 2)}\n`;
   const generated = join(home, GENERATED_SETTINGS);
   if (current?.isFile() && (await readFile(target, "utf8").catch(() => null)) === next) {
     if ((await readFile(generated, "utf8").catch(() => null)) !== next)

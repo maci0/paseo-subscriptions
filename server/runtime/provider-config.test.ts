@@ -5,11 +5,11 @@ import type { AddressInfo } from "node:net";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { spawnEnv } from "./adapter";
-import { accountProxy, claudeEgress } from "./claude";
-import { FamilyResolver } from "./families";
+import { spawnEnv } from "../providers/adapter";
+import { accountProxy, claudeEgress } from "../providers/claude";
+import { FamilyResolver } from "../providers/families";
 import { writeAccountProxy } from "../storage/homes";
-import { providerEnv, rememberProviderEnvs } from "./provider-env";
+import { providerEnv, rememberProviderEnvs } from "./provider-config";
 
 const USAGE = "https://api.anthropic.com/api/oauth/usage";
 const VARIABLES = [

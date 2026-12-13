@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { AgentTimelineItem } from "./adapter";
-import { clampPercent, parseExtraUsage, parseUsage } from "./claude";
+import { clampPercent } from "../../shared/text";
+import { parseExtraUsage, parseUsage } from "./claude";
 import { parseCredits, parseRateLimits } from "./codex";
 import { buildTranscript, continuationPrompt } from "../routing/handoff";
 

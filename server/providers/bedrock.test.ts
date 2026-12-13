@@ -9,7 +9,6 @@ import { ApiUsageStore } from "../usage/api-usage";
 import {
   bedrockEnv,
   bedrockIdentity,
-  bedrockSettings,
   bedrockSummary,
   checkBedrock,
   checkEnv,
@@ -22,6 +21,7 @@ import {
   writeBedrockAccount,
   type BedrockAccount,
 } from "./bedrock";
+import { bedrockSettings } from "../storage/account-files";
 import { ClaudeAdapter } from "./claude";
 import { accountSettings, prepareClaudeHome, writeAccountProxy } from "../storage/homes";
 import {

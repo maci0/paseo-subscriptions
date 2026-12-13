@@ -1,7 +1,7 @@
 import { basename } from "node:path";
 import type { PluginHandlerContext } from "@getpaseo/plugin/server";
 import { FAMILIES, type Family } from "../../shared/model";
-import { rememberProviderEnvs } from "./provider-env";
+import { rememberProviderEnvs } from "../runtime/provider-config";
 import { describeError } from "../runtime/redact";
 import { withinTtl } from "../usage/readings";
 

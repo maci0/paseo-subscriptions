@@ -18,9 +18,10 @@ import type { EnvPatch } from "./adapter";
 import { cleanPrices, tokenCount } from "../usage/api-usage";
 import { keepPreviousCopyLogged, readJson, writeJsonAtomic } from "../storage/json-file";
 import { mainClaudeDir } from "../storage/paths";
+import { AWS_BEARER_ENV, AWS_KEY_ENV, BEDROCK_FILE, MODEL_ENV, OTHER_PROVIDER_ENV } from "../storage/account-files";
 import { keyHint, truncate } from "../../shared/text";
 import { run, type RunResult } from "../runtime/run-command";
-import { providerEnv } from "./provider-env";
+import { providerEnv } from "../runtime/provider-config";
 
 /**
  * AWS Bedrock accounts: a Claude account that runs Claude Code on Amazon Bedrock instead of a Claude
@@ -34,8 +35,6 @@ import { providerEnv } from "./provider-env";
  *   `bedrockEnv`), and the generated `settings.json` is made to agree (see `bedrockSettings`).
  */
 
-export const BEDROCK_FILE = "bedrock.json";
-
 export interface BedrockAccount {
   region: string;
   source: BedrockSource;
@@ -46,36 +45,6 @@ export interface BedrockAccount {
   models: BedrockModels;
   prices: Record<string, ApiPrice>;
 }
-
-/** Claude Code's model variables, by the override they come from. */
-const MODEL_ENV: Readonly<Record<keyof BedrockModels, string>> = {
-  model: "ANTHROPIC_MODEL",
-  opus: "ANTHROPIC_DEFAULT_OPUS_MODEL",
-  sonnet: "ANTHROPIC_DEFAULT_SONNET_MODEL",
-  haiku: "ANTHROPIC_DEFAULT_HAIKU_MODEL",
-};
-
-/** AWS credentials from the environment, which the default chain reads before a profile. */
-const AWS_KEY_ENV = ["AWS_ACCESS_KEY_ID", "AWS_SECRET_ACCESS_KEY", "AWS_SESSION_TOKEN"] as const;
-/** A Bedrock API key, which Claude Code uses before any AWS credentials. */
-const AWS_BEARER_ENV = "AWS_BEARER_TOKEN_BEDROCK";
-/**
- * What would send a Bedrock account's sessions to another Claude provider, sign them in with a key
- * or token instead, or skip AWS auth: blanked for every session, and in its settings.
- */
-const OTHER_PROVIDER_ENV = [
-  "ANTHROPIC_API_KEY",
-  "ANTHROPIC_AUTH_TOKEN",
-  "CLAUDE_CODE_OAUTH_TOKEN",
-  "ANTHROPIC_BASE_URL",
-  "ANTHROPIC_CUSTOM_HEADERS",
-  "CLAUDE_CODE_USE_VERTEX",
-  "CLAUDE_CODE_USE_FOUNDRY",
-  "CLAUDE_CODE_USE_ANTHROPIC_AWS",
-  "CLAUDE_CODE_USE_ANTHROPIC_GOOGLE_CLOUD",
-  "CLAUDE_CODE_USE_MANTLE",
-  "CLAUDE_CODE_SKIP_BEDROCK_AUTH",
-] as const;
 
 const REGION = /^[a-z]{2}(?:-[a-z]+)+-\d{1,2}$/;
 
@@ -207,52 +176,6 @@ export function bedrockEnv(account: BedrockAccount): EnvPatch {
   for (const [field, name] of Object.entries(MODEL_ENV) as Array<[keyof BedrockModels, string]>)
     patch[name] = account.models[field].trim();
   return patch;
-}
-
-type Json = Record<string, unknown>;
-
-/**
- * The account's generated `settings.json` (main's plus the account's overrides, as for any added
- * account: see `accountSettings` in homes.ts), made to agree with its sessions' environment. Claude
- * Code applies settings `env` over its launch environment, so main's `env` could turn Bedrock off,
- * pick another provider, or swap in other AWS credentials or model IDs: those are blanked or set here,
- * as #65 does for API-key accounts. Also removed: `apiKeyHelper` (would sign in with a key) and, unless
- * the account uses the host's AWS setup, `awsAuthRefresh` and `awsCredentialExport` (fetch their own
- * credentials). The account's own proxy and no-proxy list stay. No secrets here: an access key
- * reaches a session only through its environment.
- */
-export function bedrockSettings(generated: Json, account: BedrockAccount): Json {
-  const settings: Json = { ...generated };
-  delete settings.apiKeyHelper;
-  if (account.source !== "host") {
-    delete settings.awsAuthRefresh;
-    delete settings.awsCredentialExport;
-  }
-  const env: Json =
-    settings.env && typeof settings.env === "object" && !Array.isArray(settings.env)
-      ? { ...(settings.env as Json) }
-      : {};
-  for (const key of OTHER_PROVIDER_ENV) env[key] = "";
-  env.CLAUDE_CODE_USE_BEDROCK = "1";
-  env.AWS_REGION = account.region;
-  delete env.AWS_DEFAULT_REGION;
-  if (account.source === "profile") {
-    env.AWS_PROFILE = account.profile ?? "";
-    for (const key of AWS_KEY_ENV) env[key] = "";
-    env[AWS_BEARER_ENV] = "";
-  } else if (account.source === "keys") {
-    // Left out, never blanked: a blank here would beat the key the session is started with.
-    for (const key of AWS_KEY_ENV) delete env[key];
-    env.AWS_PROFILE = "";
-    env[AWS_BEARER_ENV] = "";
-  }
-  for (const [field, name] of Object.entries(MODEL_ENV) as Array<[keyof BedrockModels, string]>) {
-    const model = account.models[field].trim();
-    if (model) env[name] = model;
-    else delete env[name];
-  }
-  settings.env = env;
-  return settings;
 }
 
 // --------------------------------------------------------------------------- checking credentials

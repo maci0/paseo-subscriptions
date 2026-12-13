@@ -4,7 +4,7 @@ import { lstat, mkdtemp, readFile, rm, stat } from "node:fs/promises";
 import { homedir, tmpdir, userInfo } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import type { ApiSummary, ExtraUsage, LoginMethod, Usage, UsageWindow } from "../../shared/model";
-import { fold, sameText, truncateTail } from "../../shared/text";
+import { clampPercent, fold, sameText, truncateTail } from "../../shared/text";
 import {
   anthropicEgress,
   eachProcessEnvironment,
@@ -53,7 +53,7 @@ import {
 import { bedrockEnv, bedrockIdentity, isBedrockHome, readBedrockAccount } from "./bedrock";
 import { browserCaptureScript, providerCommand } from "./binaries";
 import { CLAUDE_RESET_PROGRAM, describeResetBlock, isoTime, parseClaudeResets, readClaimReply } from "./claude-resets";
-import { providerEnv } from "./provider-env";
+import { providerEnv } from "../runtime/provider-config";
 
 const API = "https://api.anthropic.com";
 /** Usage plus banked resets, and extra-usage spend (Claude Code's own /usage reads spend too). */
@@ -1048,16 +1048,6 @@ export function parseExtraUsage(block: unknown): ExtraUsage | null {
     limit: amount(record.monthly_limit),
     currency: typeof record.currency === "string" && record.currency ? record.currency : null,
   };
-}
-
-/**
- * A provider percent, clamped to the schema's 0–100: a skewed reading must not read as
- * negative usage or a limit exceeded by 150 points downstream.
- */
-export function clampPercent(value: number): number {
-  // `Math.max(0, NaN)` is NaN, which would persist as a window percent and poison every
-  // comparison downstream (all false). An unknown percent is no usage yet.
-  return Number.isFinite(value) ? Math.min(100, Math.max(0, value)) : 0;
 }
 
 export function parseUsage(body: unknown): UsageWindow[] {

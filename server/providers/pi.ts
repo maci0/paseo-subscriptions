@@ -38,7 +38,7 @@ import { dataDir, mainPiDir, shownPath } from "../storage/paths";
 import { availability } from "../runtime/run-command";
 import { keyHint } from "../../shared/text";
 import { isRecord } from "../../shared/record";
-import { providerEnv } from "./provider-env";
+import { providerEnv } from "../runtime/provider-config";
 import { anthropicEgress, hostOf } from "../runtime/home-processes";
 import { NO_PROXY_KEYS, PROXY_KEYS, bypassesProxy, proxyFromEnv } from "../runtime/proxy";
 

@@ -3,7 +3,7 @@ import type { ApiSummary, Family, LoginMethod, LoginStep, Usage } from "../../sh
 import type { RedeemOutcome } from "../../shared/rpc";
 import { nfc } from "../../shared/text";
 import type { ApiConfig } from "../storage/api-config";
-import { providerEnv } from "./provider-env";
+import { providerEnv } from "../runtime/provider-config";
 
 type AgentRef = ReturnType<PluginHookContext["paseo"]["agents"]["ref"]>;
 export type AgentTimelineItem = Awaited<ReturnType<AgentRef["timeline"]["refetch"]>>["entries"][number]["item"];

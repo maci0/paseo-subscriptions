@@ -4,7 +4,7 @@ import { readFileSync } from "node:fs";
 import { mkdir } from "node:fs/promises";
 import { join } from "node:path";
 import type { ApiSummary, Credits, LoginMethod, ResetOffer, Usage, UsageWindow } from "../../shared/model";
-import { fold, keyHint, nfc, truncateTail } from "../../shared/text";
+import { clampPercent, fold, keyHint, nfc, truncateTail } from "../../shared/text";
 import { describeError } from "../runtime/redact";
 import { allowedUrl, availability, cancelChild } from "../runtime/run-command";
 import { type ApiConfig, codexSqliteHome, prepareCodexHome } from "../storage/homes";
@@ -20,10 +20,10 @@ import {
   type RedeemReply,
   spawnEnv,
 } from "./adapter";
-import { AZURE_KEY_ENV, azureIdentity, isAzureHome, readAzureAccount, syncAzureConfig } from "./azure";
+import { AZURE_KEY_ENV, azureIdentity, isAzureHome, readAzureAccount } from "./azure";
+import { syncAzureConfig } from "../storage/account-files";
 import { providerCommand } from "./binaries";
 import { WEEK_MINUTES } from "./codex-windows";
-import { clampPercent } from "./claude";
 
 /** The originator Codex's own CLI logs in with; the sign-in service knows it. */
 const CLIENT_NAME = "codex_cli_rs";

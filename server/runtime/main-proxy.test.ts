@@ -13,7 +13,7 @@ import {
   readMainProxy,
   writeMainProxy,
 } from "./main-proxy";
-import { rememberProviderEnvs } from "../providers/provider-env";
+import { rememberProviderEnvs } from "./provider-config";
 
 const USAGE = "https://api.anthropic.com/api/oauth/usage";
 const VARIABLES = [
