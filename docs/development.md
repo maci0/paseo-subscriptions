@@ -70,6 +70,7 @@ Daemon environment variables the plugin reads:
 | `CLAUDE_CONFIG_DIR` | `~/.claude` | Main Claude login home |
 | `CLAUDE_SECURESTORAGE_CONFIG_DIR` | unset (follows `CLAUDE_CONFIG_DIR`) | Main Claude credential store; set-but-empty means `~/.claude` |
 | `CODEX_HOME` | `~/.codex` | Main Codex home |
+| `CODEX_SQLITE_HOME` | `~/.codex` (unless `config.toml` sets `sqlite_home`) | Main Codex SQLite state folder; managed homes point there |
 | `GROK_HOME` | `~/.grok` | Main Grok home |
 | `GROK_AUTH_PATH` | `$GROK_HOME/auth.json` | Main Grok login file (main login only) |
 | `CURSOR_CONFIG_DIR` | `$XDG_CONFIG_HOME/cursor`, else `~/.cursor` | Main Cursor settings folder |
@@ -77,7 +78,7 @@ Daemon environment variables the plugin reads:
 | `PI_CODING_AGENT_DIR` | `~/.pi/agent` | Main Pi agent directory (`~` expands to home) |
 | `PI_CODING_AGENT_SESSION_DIR` | — | Pi sessions dir from provider `env`/daemon env; a custom one refuses the Pi handover (Pi owns those sessions) |
 | `AWS_REGION`, `AWS_DEFAULT_REGION`, `AWS_PROFILE`, `AWS_CONFIG_FILE` | — | Bedrock host login only: prefilled region/profile for added accounts (never startup) |
-| `FUZZ_SEED`, `FUZZ_ITERATIONS`, `SOURCE_DATE_EPOCH`, `ZEROSUB_REAL_PS` | see `server/providers/parsers.fuzz.test.ts`, `scripts/sbom.mjs`, `server/runtime/home-processes.test.ts` | Dev/test only: fuzz replay, SBOM timestamp, real-`ps` integration test; invalid numbers fail fast |
+| `FUZZ_SEED`, `FUZZ_ITERATIONS`, `SOURCE_DATE_EPOCH`, `ZEROSUB_REAL_PS` | see `server/providers/parsers.fuzz.test.ts`, `scripts/sbom.mjs`, `server/runtime/home-processes.test.ts` | Dev/test only: fuzz replay, SBOM timestamp, real-`ps` integration test; invalid numeric values for `FUZZ_SEED`, `FUZZ_ITERATIONS` and `SOURCE_DATE_EPOCH` fail fast |
 | `PI_COMMAND`, `PI_ACP_PI_COMMAND` | `pi` | Pi binary when `config.json` sets no command |
 | `ZEROSUB_LAUNCHER_DIR` | `~/.claude-config` | Claude launcher/home parent (`launcherDir()`); when set, `paseoBin()` returns null and scripts are written only there, never to `$PASEO_HOME/paseo-subscriptions/bin` |
 | `ZEROSUB_PI_DIR` | `~/.pi-config` | Pi launcher/home parent |
@@ -85,6 +86,6 @@ Daemon environment variables the plugin reads:
 
 Provider sessions also inherit the daemon environment (`HTTPS_PROXY`/`https_proxy`, `HTTP_PROXY`/`http_proxy`, `NO_PROXY`/`no_proxy`, `PATH`, `HOME`, and each provider's own auth variables such as `ANTHROPIC_API_KEY`, `OPENAI_API_KEY`, `XAI_API_KEY`, `CURSOR_API_KEY`). Added accounts blank the overriding auth variables listed per adapter so the daemon login cannot leak into them. No secret is read only from a plugin-specific variable: API keys for added accounts are entered in the UI and stored owner-only in the account home (`azure.json`, `bedrock.json`, Claude/Pi settings), never in `config.json` or the registry.
 
-Verify configuration: `paseo plugin logs paseo-subscriptions` shows the startup line (`data`, `launcher`, `pi` paths and `autoSwitch`/`paidApiFallback`/`shareMcpSignIns`). Provider commands come from `$PASEO_HOME/config.json` `agents.providers.<id>.command` (array); an invalid command is logged and ignored in favour of the PATH name.
+Verify configuration: `paseo plugin logs paseo-subscriptions` shows the startup line (`data`, `launcher`, `pi` paths and `autoSwitch`/`paidApiFallback`/`shareMcpSignIns`). Provider commands come from `$PASEO_HOME/config.json` `agents.providers.<id>.command` (array); an invalid command is logged and ignored in favor of the PATH name.
 
 Report problems at [github.com/maci0/paseo-subscriptions/issues](https://github.com/maci0/paseo-subscriptions/issues).

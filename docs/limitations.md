@@ -15,7 +15,7 @@
 
 ## Grok and Cursor
 
-- **Daemon-level Grok sign-in applies only to the CLI login.** The plugin warns when set and clears `GROK_AUTH_PROVIDER_COMMAND` or `GROK_OIDC_ISSUER` and `GROK_OIDC_CLIENT_ID` for added accounts. Accounts that depend on these settings may fail to sign in or stay signed in.
+- **Daemon-level Grok sign-in applies only to the CLI login.** The plugin warns when set and clears `GROK_AUTH_PROVIDER_COMMAND` or `GROK_OIDC_ISSUER` and `GROK_OIDC_CLIENT_ID` for added accounts, along with the other overriding-auth variables (`GROK_AUTH`, `XAI_API_KEY`, `GROK_CODE_XAI_API_KEY`, `GROK_AUTH_PROVIDER_ACCESS_TOKEN`, `GROK_OIDC_AUDIENCE`, `GROK_OIDC_SCOPES`, `GROK_DEPLOYMENT_KEY`, `GROK_CLI_CHAT_PROXY_BASE_URL`). Accounts that depend on these settings may fail to sign in or stay signed in.
 - **Grok conversations stay on their account.** Encrypted reasoning may be account-bound (`encrypted_content_mismatch`). Switching may become possible after a second-account resume is verified. Live switches would also likely hit Paseo's current 3-second reload timeout. See [getpaseo/paseo#8267](https://github.com/getpaseo/paseo/issues/8267).
 - **Grok limits do not move agents.** Only recognized weekly reports appear. See [Grok accounts](providers.md#grok-accounts).
 - **Cursor conversations stay on their starting account** pending verification of second-account resume.

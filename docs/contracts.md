@@ -109,7 +109,7 @@ Use `subscriptions.agents.move_before_limit` on the `paseo-subscriptions` plugin
 | `not_open` | no | The agent is closed, archived or gone. |
 | `unsupported_provider` | no | This RPC supports only Claude and Pi. It excludes Codex, Grok, Cursor and Antigravity even when `subscriptions.state` reports a new agent as `movable`. For Antigravity, use the Account menu. |
 | `ineligible_target` | no | The account is missing, of another provider, an API key or paid stand-in (with or without paid API fallback), signed out, disabled, at its limit or at a quota maximum. Also returned when the account reached its limit while the agent reloaded, so routing kept the agent where it was. |
-| `user_pinned` | no | The agent is pinned by the user, by `subscriptions.agents.account`, or by `metadata["subscriptions.account"]` at creation (that request pins a portable agent too). Release it with `subscriptions.agents.account` and `accountId: null` first. |
+| `user_pinned` | no | The agent is pinned by the user, by `subscriptions.agents.account`, or by `metadata["subscriptions.account"]` at creation (that request binds a portable agent as `user` too, but only when the named account can take it; otherwise ignored). Release it with `subscriptions.agents.account` and `accountId: null` first. |
 | `landed_elsewhere` | no | Reload succeeded, but routing opened the agent on a different account identified by `accountId`. |
 
 The reply's `accountId` names the live session account at response time (`null` if none). To check later, read `subscriptions.state`: `accountId` names the routed account and `pendingAccountId` names the still-live account during a move (`null` once landed).
@@ -151,9 +151,9 @@ The Paseo daemon authenticates clients and invokes these handlers; the plugin ad
 | Surface | Principal | Objects | Enforcement |
 | --- | --- | --- | --- |
 | Admin RPCs and the account button (`subscriptions.*`) | Authenticated daemon client (operator) | All accounts, homes, keys, proxies | Daemon authentication only; no per-RPC role check. Handlers validate account and agent IDs against the registry and refuse unknown or wrong-family objects. |
-| `subscriptions.state`, `subscriptions.plan`, `subscriptions.vertex`, `subscriptions.route.preview` | Authenticated daemon client (operator) | Account list, usage windows, routing simulation | Read-only or display-only; secrets never returned (masked hints only). |
+| `subscriptions.state`, `subscriptions.plan`, `subscriptions.vertex`, `subscriptions.preview` | Authenticated daemon client (operator) | Account list, usage windows, routing simulation | Read-only or display-only; secrets never returned (masked hints only). |
 | `subscriptions.agents.account`, `subscriptions.agents.move_before_limit` | Another plugin or the operator | One named agent | Refuses unknown/archived agents and wrong-family, signed-out, disabled or at-limit targets. A user pin is respected: `move_before_limit` refuses a pinned agent before stopping any background work. Removing a pinned-to account ends the pin instead (restoring a paused CLI-login peer where applicable) and moves the agent off it; the pin-release RPC above is the way to unpin without removing. |
-| Agent creation `metadata["subscriptions.account"]` | Whoever creates the agent | The new agent only | Pins the new agent only when the named account can take it; otherwise ignored. |
+| Agent creation `metadata["subscriptions.account"]` | Whoever creates the agent | The new agent only | Binds the new agent as `user` (pinned) only when the named account can take it; otherwise ignored. |
 | Usage-source `fetch` | Paseo daemon | One account ID | Returns cached usage windows only; unknown IDs read as unavailable. |
 | Lifecycle hooks (`agent.*`, settings) | Paseo daemon | The event's agent | Internal alignment of the daemon-reported agent; no client-supplied object. |
 
