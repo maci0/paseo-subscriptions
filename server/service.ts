@@ -6014,7 +6014,7 @@ export class Service {
             if (
               !target ||
               !current() ||
-              target.identity !== account.identity ||
+              (target.identity !== account.identity && !sameAccountIdentity(target.family, target, account)) ||
               target.limitedAt !== account.limitedAt ||
               target.limitedUntil !== account.limitedUntil
             )

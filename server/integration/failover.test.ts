@@ -4438,6 +4438,40 @@ describe("usage readings", () => {
     expect((await store.read()).accounts.find((a) => a.id === TWIN)?.limitedUntil).toBeNull();
   });
 
+  it("lifts the twin's limit when a slot's saved identity differs only in spelling", async () => {
+    // Slots of one subscription can carry the same identity in different spellings (an older
+    // registry row, a workspace-only Codex key): `sameSubscription` folds them into one person,
+    // so the reading that finds room must lift the limit there too.
+    const until = inFuture();
+    const longAgo = new Date(Date.now() - 60 * 60_000).toISOString();
+    const { service, store } = await setUp(
+      {
+        accounts: [
+          { ...signedInAs(MAIN), limitedUntil: until, limitKind: "window", limitedAt: longAgo, limitSource: "reading" },
+          {
+            ...signedInAs(TWIN),
+            identity: signedInAs(MAIN).identity?.toUpperCase(),
+            limitedUntil: until,
+            limitKind: "window",
+            limitedAt: longAgo,
+            limitSource: "reading",
+          },
+        ] as never,
+        defaults: { claude: MAIN, codex: null, pi: null },
+      },
+      unused,
+      {
+        usage: () => ({
+          ...full(null)(),
+          windows: [{ id: "primary", label: "Weekly", usedPercent: 40, resetsAt: inFuture() }],
+        }),
+      },
+    );
+    await service.refreshUsage(MAIN, true);
+    expect((await store.read()).accounts.find((a) => a.id === MAIN)?.limitedUntil).toBeNull();
+    expect((await store.read()).accounts.find((a) => a.id === TWIN)?.limitedUntil).toBeNull();
+  });
+
   it("keeps an account going on its credits when told to use them", async () => {
     const { service, store, paseo } = await setUp(state(), unused, { usage: full(CREDITS) });
     service.setPreferences(USE_CREDITS);
