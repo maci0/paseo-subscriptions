@@ -45,6 +45,39 @@ it("loads each counted message and uncounted turn key once, however often a dama
   }
 });
 
+it("counts on top of an external edit made while its cache was warm, not over it", async () => {
+  const root = await mkdtemp(join(tmpdir(), "paseo-usage-external-"));
+  try {
+    const path = join(root, "api-usage.json");
+    const store = new ApiUsageStore(path);
+    const count = { input: 10, cachedInput: 0, cacheWrite: 0, output: 5 };
+    await store.countThread("acct", "thread-1", { model: "m", total: count }, "m");
+    // Another process (or a repair edit) changes the file under this store's warm cache.
+    const live = JSON.parse(await readFile(path, "utf8")) as { accounts: Record<string, unknown> };
+    live.accounts.other = {
+      month: "2026-12",
+      models: { m: { input: 99, cachedInput: 0, cacheWrite: 0, output: 0 } },
+      uncounted: 0,
+      updatedAt: new Date().toISOString(),
+    };
+    await writeFile(path, `${JSON.stringify(live, null, 2)}\n`);
+    await store.countThread(
+      "acct",
+      "thread-2",
+      { model: "m", total: { input: 7, cachedInput: 0, cacheWrite: 0, output: 3 } },
+      "m",
+    );
+    const final = JSON.parse(await readFile(path, "utf8")) as {
+      accounts: Record<string, { models: Record<string, { input: number }> }>;
+    };
+    expect(Object.keys(final.accounts).sort()).toEqual(["acct", "other"]);
+    expect(final.accounts.other?.models.m?.input).toBe(99);
+    expect(final.accounts.acct?.models.m?.input).toBe(17);
+  } finally {
+    await rm(root, { recursive: true, force: true });
+  }
+});
+
 it("rejects a month key that is not YYYY-MM and non-finite token counts", () => {
   expect(ApiMonthSchema.safeParse({ month: "junk" }).success).toBe(false);
   expect(ApiMonthSchema.safeParse({ month: "2026-13" }).success).toBe(false);

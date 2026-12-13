@@ -18,11 +18,11 @@ import {
   keepPreviousCopyLogged,
   listDirectoryNames,
   Mutex,
-  readJson,
   readRecoverableJson,
   readText,
   snapshotsToKeep,
   writeJsonAtomic,
+  writeTextAtomic,
 } from "../storage/json-file";
 import { dataDir } from "../storage/paths";
 import { cycleKey } from "./planning";
@@ -234,6 +234,9 @@ async function newestApiUsageSnapshot(backups: string): Promise<Partial<ApiUsage
 
 export class ApiUsageStore {
   private cached: ApiUsageSnapshot | null = null;
+  /** The exact file text `cached` was loaded from or last written, so an external edit is seen
+   *  before the next write would silently overwrite it (as in `StateStore`). */
+  private cachedText: string | null = null;
   private loading: Promise<ApiUsageFile> | null = null;
   private readonly mutex = new Mutex();
 
@@ -245,9 +248,10 @@ export class ApiUsageStore {
     // load. Without it, an update builds on an empty snapshot while the load is still reading,
     // and saves over the real ledger; a finishing load could likewise overwrite a saved draft.
     this.loading ??= this.load()
-      .then((file) => {
-        this.cached ??= file;
-        return this.cached ?? file;
+      .then((loaded) => {
+        this.cached ??= loaded.file;
+        if (this.cachedText === null && loaded.text !== null) this.cachedText = loaded.text;
+        return this.cached ?? loaded.file;
       })
       .finally(() => {
         this.loading = null;
@@ -255,10 +259,13 @@ export class ApiUsageStore {
     return this.loading;
   }
 
-  private async load(): Promise<ApiUsageSnapshot> {
+  private async load(): Promise<{ file: ApiUsageSnapshot; text: string | null }> {
     let raw: Partial<ApiUsageFile> | undefined;
+    let sourceText: string | null = null;
     try {
-      raw = (await readJson(this.path)) as Partial<ApiUsageFile> | undefined;
+      const text = await readText(this.path);
+      raw = text === undefined ? undefined : (JSON.parse(text) as Partial<ApiUsageFile>);
+      sourceText = text ?? null;
     } catch (error) {
       // A corrupt file (not valid JSON, so no fs error code) restores from the newest snapshot
       // below. A transient read failure must not be cached as an empty ledger: the next write
@@ -279,17 +286,59 @@ export class ApiUsageStore {
       if (snapshot) {
         if ((await readText(this.path).catch(() => undefined))?.trim()) await keepPreviousCopyLogged(this.path);
         raw = snapshot;
+        sourceText = null; // Restored: the file's next write decides what is on disk.
       }
     }
+    const file = this.parseLedger(raw) ?? { accounts: {}, threads: {}, messages: {}, uncountedTurns: {} };
+    return { file, text: sourceText };
+  }
+
+  private async snapshot(draft: ApiUsageSnapshot): Promise<void> {
+    const backups = join(dirname(this.path), "backups");
+    await writeJsonAtomic(join(backups, `api-usage-${new Date().toISOString().replace(/[:.]/g, "-")}.json`), draft);
+    const names = (await listDirectoryNames(backups)).filter((name) => API_USAGE_SNAPSHOT.test(name));
+    const keep = snapshotsToKeep(names, "api-usage-".length);
+    await Promise.all(names.filter((name) => !keep.has(name)).map((name) => rm(join(backups, name), { force: true })));
+  }
+
+  /** Reloads the ledger when the file changed since this instance last read or wrote it, so a
+   *  write builds on the current file rather than a stale cache (as in `StateStore`). */
+  private async refreshIfChangedExternally(): Promise<void> {
+    if (!this.cached || this.cachedText === null) return;
+    const text = await readText(this.path).catch(() => undefined);
+    if (text === undefined || text === this.cachedText || !text?.trim()) return;
+    let raw: unknown;
+    try {
+      raw = JSON.parse(text) as unknown;
+    } catch {
+      return;
+    }
+    const loaded = this.parseLedger(raw);
+    if (!loaded) return;
+    this.cached = loaded;
+    this.cachedText = text;
+  }
+
+  private parseLedger(raw: unknown): ApiUsageSnapshot | null {
+    if (!raw || typeof raw !== "object") return null;
+    const record = raw as Record<string, unknown>;
+    if (
+      !(
+        "accounts" in record ||
+        "threads" in record ||
+        "plans" in record ||
+        "messages" in record ||
+        "uncountedTurns" in record
+      )
+    )
+      return null;
     const file: ApiUsageSnapshot = { accounts: {}, threads: {}, messages: {}, uncountedTurns: {} };
-    // A `__proto__` id is an ordinary key here: plain assignment would replace the record's
-    // prototype with the entry instead of adding it (see `accumulate`), so define it as data.
-    const put = <T>(record: Record<string, T>, id: string, entry: T): void => {
+    const put = <T>(entries: Record<string, T>, id: string, entry: T): void => {
       if (id === "__proto__")
-        Object.defineProperty(record, id, { value: entry, enumerable: true, writable: true, configurable: true });
-      else record[id] = entry;
+        Object.defineProperty(entries, id, { value: entry, enumerable: true, writable: true, configurable: true });
+      else entries[id] = entry;
     };
-    for (const [id, value] of Object.entries(raw?.plans ?? {})) {
+    for (const [id, value] of Object.entries((record.plans ?? {}) as Record<string, unknown>)) {
       const parsed = Ledger.safeParse(value);
       if (!parsed.success) continue;
       if (parsed.data.plan.kind === "budget") {
@@ -302,35 +351,28 @@ export class ApiUsageStore {
       file.plans ??= {};
       put(file.plans, id, parsed.data);
     }
-    for (const [id, value] of Object.entries(raw?.accounts ?? {})) {
+    for (const [id, value] of Object.entries((record.accounts ?? {}) as Record<string, unknown>)) {
       const parsed = ApiMonthSchema.safeParse(value);
       if (parsed.success) put(file.accounts, id, parsed.data);
     }
-    for (const [id, value] of Object.entries(raw?.threads ?? {})) {
+    for (const [id, value] of Object.entries((record.threads ?? {}) as Record<string, unknown>)) {
       const parsed = ThreadMarkSchema.safeParse(value);
       if (parsed.success) put(file.threads, id, parsed.data);
     }
-    for (const [id, value] of Object.entries(raw?.messages ?? {})) {
+    for (const [id, value] of Object.entries((record.messages ?? {}) as Record<string, unknown>)) {
       const parsed = MessageMarkSchema.safeParse(value);
       if (parsed.success) put(file.messages, id, parsed.data);
     }
-    for (const [id, value] of Object.entries(raw?.uncountedTurns ?? {})) {
+    for (const [id, value] of Object.entries((record.uncountedTurns ?? {}) as Record<string, unknown>)) {
       const parsed = UncountedTurnsSchema.safeParse(value);
       if (parsed.success) put(file.uncountedTurns, id, parsed.data);
     }
     return file;
   }
 
-  private async snapshot(draft: ApiUsageSnapshot): Promise<void> {
-    const backups = join(dirname(this.path), "backups");
-    await writeJsonAtomic(join(backups, `api-usage-${new Date().toISOString().replace(/[:.]/g, "-")}.json`), draft);
-    const names = (await listDirectoryNames(backups)).filter((name) => API_USAGE_SNAPSHOT.test(name));
-    const keep = snapshotsToKeep(names, "api-usage-".length);
-    await Promise.all(names.filter((name) => !keep.has(name)).map((name) => rm(join(backups, name), { force: true })));
-  }
-
   private update(change: (draft: ApiUsageSnapshot) => boolean): Promise<ApiUsageFile> {
     return this.mutex.run(async () => {
+      await this.refreshIfChangedExternally();
       const snapshot = await this.read();
       // Copy individual records where they change; old readers keep the last saved snapshot.
       const draft = {
@@ -348,12 +390,14 @@ export class ApiUsageStore {
         if (now - Date.parse(mark.at) > MARK_KEEP_MS) delete draft.messages[id];
       for (const [id, mark] of Object.entries(draft.uncountedTurns))
         if (now - Date.parse(mark.at) > MARK_KEEP_MS) delete draft.uncountedTurns[id];
-      await writeJsonAtomic(this.path, draft);
+      const text = `${JSON.stringify(draft, null, 2)}\n`;
+      await writeTextAtomic(this.path, text);
       // The ledger itself is saved; a snapshot that can't be written only costs a backup.
       await this.snapshot(draft).catch((error: unknown) =>
         console.error("[Paseo Subscriptions] could not back up api-usage.json", describeError(error)),
       );
       this.cached = draft;
+      this.cachedText = text;
       return draft;
     });
   }

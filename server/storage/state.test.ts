@@ -157,6 +157,7 @@ describe("salvageState", () => {
     ])
       expect(StoredStateSchema.safeParse({ ...base, ...orphan }).success).toBe(false);
     expect(StoredStateSchema.safeParse({ ...base, accounts: [{ ...account, id: "" }] }).success).toBe(false);
+    expect(salvageState({ accounts: [{ ...account, id: "" }] }).state.accounts).toEqual([]);
     expect(StoredStateSchema.safeParse({ ...base, accounts: [{ ...account, pausedFor: "ghost" }] }).success).toBe(
       false,
     );
@@ -169,6 +170,9 @@ describe("salvageState", () => {
         accounts: [account, { ...account, id: "claude-other", home: "/x", pausedFor: "claude-main" }],
       }).success,
     ).toBe(true);
+    expect(
+      salvageState({ accounts: [{ ...account, pausedFor: "ghost" }] }).state.accounts[0]?.pausedFor,
+    ).toBeUndefined();
     // A session outlives its removed account until home cleanup ends it, and a binding written
     // while its account was removed reads back through a fallback: both stay valid records.
     expect(
@@ -325,6 +329,23 @@ describe("salvageState", () => {
 });
 
 describe("StateStore", () => {
+  it("applies an update to an external edit made while its cache was warm", async () => {
+    const path = join(dir, "state.json");
+    const store = new StateStore(path);
+    await store.update((draft) => Object.assign(draft, { accounts: [account] }));
+    // Another process (or a hand edit) changes the file under this store's warm cache.
+    const live = JSON.parse(await readFile(path, "utf8")) as { accounts: unknown[] };
+    live.accounts.push({ ...account, id: "external", home: "/home/external" });
+    await writeFile(path, `${JSON.stringify(live, null, 2)}\n`);
+    await store.update((draft) => {
+      const first = draft.accounts[0];
+      if (first) first.label = "edited";
+    });
+    const final = JSON.parse(await readFile(path, "utf8")) as { accounts: { id: string; label: string }[] };
+    expect(final.accounts.map((entry) => entry.id)).toEqual([account.id, "external"]);
+    expect(final.accounts[0]?.label).toBe("edited");
+  });
+
   it("backs up a file it can't parse instead of silently discarding it", async () => {
     const path = join(dir, "state.json");
     await writeFile(path, "{ not json");

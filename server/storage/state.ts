@@ -384,6 +384,8 @@ export const StoredStateSchema = z
     for (const accountId of Object.keys(state.moves))
       if (unknown(accountId))
         ctx.addIssue({ code: "custom", path: ["moves", accountId], message: "move names an unknown account" });
+    // `pausedFor` marks the peer this login is paused for (see `preferSubscriptionLogin`); `remove`
+    // clears it in the same write as the account, so a dangling value is an orphan too.
     state.accounts.forEach((account, index) => {
       if (unknown(account.pausedFor) || account.pausedFor === account.id)
         ctx.addIssue({
@@ -425,7 +427,9 @@ export function salvageState(raw: unknown): { state: StoredState; dropped: boole
   const seenHomes = new Set<string>();
   for (const entry of Array.isArray(source.accounts) ? source.accounts : []) {
     const parsed = keep(StoredAccountSchema, entry);
-    if (!parsed || seenIds.has(parsed.id) || (parsed.home !== null && seenHomes.has(parsed.home))) continue;
+    // An empty id is no id: the whole-file schema rejects it and `findAccount` answers
+    // undefined for it, so such an account is dropped rather than kept unreachable.
+    if (!parsed?.id || seenIds.has(parsed.id) || (parsed.home !== null && seenHomes.has(parsed.home))) continue;
     seenIds.add(parsed.id);
     if (parsed.home !== null) seenHomes.add(parsed.home);
     accounts.push(parsed);
@@ -459,6 +463,8 @@ export function salvageState(raw: unknown): { state: StoredState; dropped: boole
   // account whose home still has to go), and continuations keep theirs (a chain's members stay
   // meaningful after the account they ran on was removed).
   const known = new Set(accounts.map((entry) => entry.id));
+  // A `pausedFor` naming an account that wasn't kept is dropped, not carried as an orphan.
+  for (const account of accounts) if (account.pausedFor && !known.has(account.pausedFor)) delete account.pausedFor;
   const knownOnly = <T>(entries: Record<string, T>, accountIdOf: (entry: T) => string): Record<string, T> => {
     const keptEntries: Record<string, T> = {};
     for (const [key, entry] of Object.entries(entries)) if (known.has(accountIdOf(entry))) keptEntries[key] = entry;
@@ -552,6 +558,13 @@ export function stateSnapshotsToKeep(names: readonly string[]): Set<string> {
  */
 export class StateStore {
   private cached: StoredState | null = null;
+  /**
+   * The exact file text `cached` was loaded from or last written, so an external edit is seen
+   * before the next write would silently overwrite it (each plugin process owns its own store
+   * instance, so another process, a restore script or a hand edit can change the file under a
+   * warm cache). A recovered state has no such text: the file was rewritten during load.
+   */
+  private cachedText: string | null = null;
   private readonly mutex = new Mutex();
   private readonly backups: string;
 
@@ -567,32 +580,63 @@ export class StateStore {
   async read(): Promise<StoredState> {
     if (this.cached) return this.cached;
     return this.mutex.run(async () => {
-      if (!this.cached) this.cached = await this.load();
+      if (!this.cached) {
+        const loaded = await this.load();
+        if (loaded.text !== null) this.cachedText = loaded.text;
+        this.cached = loaded.state;
+      }
       return this.cached;
     });
+  }
+
+  /**
+   * Reloads the registry when the file changed since this instance last read or wrote it, so a
+   * write applies to the current file rather than a stale cache. The comparison is against the
+   * text this instance last saw, not a re-read alone: only a difference means someone else wrote.
+   * A transient read error is not "changed": the cached state is kept and the error surfaces on
+   * the write itself, as before.
+   */
+  private async refreshIfChangedExternally(): Promise<void> {
+    if (!this.cached || this.cachedText === null) return;
+    const text = await readText(this.path).catch(() => undefined);
+    if (text === undefined || text === this.cachedText) return;
+    if (!text?.trim()) return;
+    let raw: unknown;
+    try {
+      raw = parseJson(text, this.path);
+    } catch {
+      return;
+    }
+    const whole = StoredStateSchema.safeParse(raw);
+    if (!whole.success) return;
+    this.cached = whole.data;
+    this.cachedText = text;
   }
 
   /** Applies `change` to a copy and persists it. Returns the new state. */
   update(change: (draft: StoredState) => void): Promise<StoredState> {
     return this.mutex.run(async () => {
-      const current = this.cached ?? (await this.load());
+      await this.refreshIfChangedExternally();
+      const current = this.cached ?? (await this.load()).state;
       const draft = structuredClone(current);
       change(draft);
       if (this.cached && isDeepStrictEqual(draft, current)) return current;
       const next = StoredStateSchema.parse(draft);
-      await this.write(next);
+      const text = await this.write(next);
       this.cached = next;
+      this.cachedText = text;
       return next;
     });
   }
 
-  private async write(state: StoredState): Promise<void> {
+  private async write(state: StoredState): Promise<string> {
     const text = `${JSON.stringify(state, null, 2)}\n`;
     await writeTextAtomic(this.path, text);
     // The registry itself is saved; a snapshot that can't be written only costs a backup.
     await this.snapshot(text).catch((error: unknown) =>
       console.error("[Paseo Subscriptions] could not back up the state file", describeError(error)),
     );
+    return text;
   }
 
   private async snapshot(text: string): Promise<void> {
@@ -642,7 +686,7 @@ export class StateStore {
    * the newest snapshot, and a damaged file kept aside, not carrying on with fewer accounts
    * or none. Throws on a transient read error so nothing overwrites a file that couldn't be read.
    */
-  private async load(): Promise<StoredState> {
+  private async load(): Promise<{ state: StoredState; text: string | null }> {
     const text = await readText(this.path);
     let raw: unknown;
     if (text?.trim()) {
@@ -652,12 +696,12 @@ export class StateStore {
         // Recovered below.
       }
     }
-    if (raw !== undefined) {
+    if (raw !== undefined && text !== undefined) {
       const whole = StoredStateSchema.safeParse(raw);
-      if (whole.success) return whole.data;
+      if (whole.success) return { state: whole.data, text };
     }
     const snapshot = await this.newestSnapshot();
-    if (text === undefined && !snapshot) return { ...emptyState(), claudeLaunchers: "paseo" }; // A new install.
+    if (text === undefined && !snapshot) return { state: { ...emptyState(), claudeLaunchers: "paseo" }, text: null };
     const problem =
       text === undefined ? "missing" : !text.trim() ? "empty" : raw === undefined ? "not valid JSON" : "partly invalid";
     const kept = text === undefined ? null : await this.keepAside();
@@ -687,10 +731,11 @@ export class StateStore {
         `[Paseo Subscriptions] ${shownPath(this.path)} was ${problem}${kept ? `; kept it as ${shownPath(kept)}` : ""}; ${outcome}`,
       ),
     );
-    await this.write(state).catch((error: unknown) =>
-      console.error("[Paseo Subscriptions] could not save the recovered state file", describeError(error)),
-    );
-    return state;
+    const recoveredText = await this.write(state).catch((error: unknown) => {
+      console.error("[Paseo Subscriptions] could not save the recovered state file", describeError(error));
+      return null;
+    });
+    return { state, text: recoveredText };
   }
 
   /** Copies a damaged registry aside before it's replaced, so a hand edit isn't lost. */
