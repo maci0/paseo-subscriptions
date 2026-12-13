@@ -84,7 +84,8 @@ export function formatPercent(value: number): string {
 /** "57,714 ChatGPT credits left", "Unlimited ChatGPT credits", or "ChatGPT credits available" when the balance isn't given. */
 export function formatCredits(credits: Credits): string {
   if (credits.unlimited) return "Unlimited ChatGPT credits";
-  if (credits.balance === null || !(credits.balance >= 0)) return "ChatGPT credits available";
+  if (credits.balance === null || !(Number.isFinite(credits.balance) && credits.balance >= 0))
+    return "ChatGPT credits available";
   // Rounding fractional credits down can falsely show zero.
   if (credits.balance < 1) return "Less than 1 ChatGPT credit left";
   const whole = String(Math.floor(credits.balance)).replace(/\B(?=(\d{3})+(?!\d))/g, ",");
@@ -95,7 +96,9 @@ const CURRENCY_SIGNS: Record<string, string> = { USD: "$", EUR: "€", GBP: "£"
 
 /** An amount in minor units of `currency` (cents for USD): "$12.34", "1,234.50 CAD". */
 function formatMoney(minor: number, currency: string | null): string {
-  const amount = (Math.max(0, minor) / 100).toFixed(2).replace(/\B(?=(?:\d{3})+\.)/g, ",");
+  // A non-finite amount would print "Infinity"; read it as unknown (0).
+  const sane = Number.isFinite(minor) ? minor : 0;
+  const amount = (Math.max(0, sane) / 100).toFixed(2).replace(/\B(?=(?:\d{3})+\.)/g, ",");
   const code = currency?.toUpperCase();
   const sign = code ? CURRENCY_SIGNS[code] : undefined;
   if (sign) return `${sign}${amount}`;
@@ -108,10 +111,11 @@ function formatMoney(minor: number, currency: string | null): string {
  */
 export function formatExtraUsage(extra: ExtraUsage): string | null {
   if (!extra.enabled) return null;
-  if (extra.spend === null) return "Extra usage on";
-  return extra.limit === null
+  if (extra.spend === null || !Number.isFinite(extra.spend) || extra.spend < 0) return "Extra usage on";
+  const limit = extra.limit !== null && Number.isFinite(extra.limit) && extra.limit >= 0 ? extra.limit : null;
+  return limit === null
     ? `Extra usage on · ${formatMoney(extra.spend, extra.currency)} spent this month`
-    : `Extra usage on · ${formatMoney(extra.limit - extra.spend, extra.currency)} left of ${formatMoney(extra.limit, extra.currency)} this month`;
+    : `Extra usage on · ${formatMoney(limit - extra.spend, extra.currency)} left of ${formatMoney(limit, extra.currency)} this month`;
 }
 
 /** Claude's 5-hour and weekly windows, and Codex's two (see `parseUsage`, `parseRateLimits`). */

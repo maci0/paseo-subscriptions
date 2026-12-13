@@ -1029,13 +1029,22 @@ export function parseExtraUsage(block: unknown): ExtraUsage | null {
   if (!block || typeof block !== "object") return null;
   const record = block as Record<string, unknown>;
   if (typeof record.is_enabled !== "boolean") return null;
-  const amount = (value: unknown) => (typeof value === "number" && Number.isFinite(value) ? value : null);
+  const amount = (value: unknown) =>
+    typeof value === "number" && Number.isFinite(value) && value >= 0 ? value : null;
   return {
     enabled: record.is_enabled,
     spend: amount(record.used_credits),
     limit: amount(record.monthly_limit),
     currency: typeof record.currency === "string" && record.currency ? record.currency : null,
   };
+}
+
+/**
+ * A provider percent, clamped to the schema's 0–100: a skewed reading must not read as
+ * negative usage or a limit exceeded by 150 points downstream.
+ */
+export function clampPercent(value: number): number {
+  return Math.min(100, Math.max(0, value));
 }
 
 export function parseUsage(body: unknown): UsageWindow[] {
@@ -1045,7 +1054,7 @@ export function parseUsage(body: unknown): UsageWindow[] {
   for (const [key, label] of WINDOW_LABELS) {
     const entry = record[key] as { utilization?: unknown; resets_at?: unknown } | null | undefined;
     if (typeof entry?.utilization === "number" && Number.isFinite(entry.utilization)) {
-      windows.push({ id: key, label, usedPercent: entry.utilization, resetsAt: isoDate(entry.resets_at) });
+      windows.push({ id: key, label, usedPercent: clampPercent(entry.utilization), resetsAt: isoDate(entry.resets_at) });
     }
   }
   if (Array.isArray(record.limits)) {
@@ -1062,7 +1071,7 @@ export function parseUsage(body: unknown): UsageWindow[] {
       windows.push({
         id: `weekly_${name.toLowerCase().replace(/[^a-z0-9]+/g, "_")}`,
         label,
-        usedPercent: limit.percent,
+        usedPercent: clampPercent(limit.percent),
         resetsAt: isoDate(limit.resets_at),
       });
     }

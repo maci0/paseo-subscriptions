@@ -22,6 +22,7 @@ import {
 import { AZURE_KEY_ENV, azureIdentity, isAzureHome, readAzureAccount, syncAzureConfig } from "./azure";
 import { providerCommand } from "./binaries";
 import { WEEK_MINUTES } from "./codex-windows";
+import { clampPercent } from "./claude";
 
 /** The originator Codex's own CLI logs in with; the sign-in service knows it. */
 const CLIENT_NAME = "codex_cli_rs";
@@ -612,14 +613,16 @@ export function parseRateLimits(snapshot: unknown): UsageWindow[] {
     const window = record[key] as { usedPercent?: unknown; windowDurationMins?: unknown; resetsAt?: unknown } | null;
     if (!window || typeof window.usedPercent !== "number" || !Number.isFinite(window.usedPercent)) continue;
     const minutes =
-      typeof window.windowDurationMins === "number" && Number.isFinite(window.windowDurationMins)
+      typeof window.windowDurationMins === "number" &&
+      Number.isFinite(window.windowDurationMins) &&
+      window.windowDurationMins > 0
         ? window.windowDurationMins
         : null;
     const resetAt = timestampMs(window.resetsAt);
     windows.push({
       id: key,
       label: windowLabel(minutes),
-      usedPercent: window.usedPercent,
+      usedPercent: clampPercent(window.usedPercent),
       resetsAt: resetAt === null ? null : new Date(resetAt).toISOString(),
       minutes,
     });
