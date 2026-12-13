@@ -243,24 +243,6 @@ export function BedrockAccountForm({
         <View
           accessibilityRole="radiogroup"
           accessibilityLabel="Credentials"
-          {...(Platform.OS === "web"
-            ? {
-                onKeyDown: (event: { key: string; preventDefault(): void }) => {
-                  if (
-                    event.key !== "ArrowRight" &&
-                    event.key !== "ArrowDown" &&
-                    event.key !== "ArrowLeft" &&
-                    event.key !== "ArrowUp"
-                  )
-                    return;
-                  event.preventDefault();
-                  const index = SOURCES.findIndex((option) => option.value === source);
-                  const step = event.key === "ArrowRight" || event.key === "ArrowDown" ? 1 : -1;
-                  const next = SOURCES[(index + step + SOURCES.length) % SOURCES.length];
-                  if (next) setSource(next.value);
-                },
-              }
-            : {})}
           style={{ flexDirection: "row", flexWrap: "wrap", gap: 6 }}
         >
           {SOURCES.map((option) => (
@@ -271,6 +253,40 @@ export function BedrockAccountForm({
               aria-checked={source === option.value}
               tabIndex={source === option.value ? 0 : -1}
               accessibilityLabel={option.label}
+              {...(Platform.OS === "web"
+                ? {
+                    onKeyDown: (event: { key: string; preventDefault(): void }) => {
+                      const index = SOURCES.findIndex((entry) => entry.value === option.value);
+                      let next: (typeof SOURCES)[number] | undefined;
+                      switch (event.key) {
+                        case "ArrowRight":
+                        case "ArrowDown":
+                          next = SOURCES[(index + 1) % SOURCES.length];
+                          break;
+                        case "ArrowLeft":
+                        case "ArrowUp":
+                          next = SOURCES[(index - 1 + SOURCES.length) % SOURCES.length];
+                          break;
+                        case "Home":
+                          next = SOURCES[0];
+                          break;
+                        case "End":
+                          next = SOURCES.at(-1);
+                          break;
+                        case " ":
+                        case "Enter":
+                          event.preventDefault();
+                          setSource(option.value);
+                          return;
+                        default:
+                          return;
+                      }
+                      if (!next) return;
+                      event.preventDefault();
+                      setSource(next.value);
+                    },
+                  }
+                : {})}
               onPress={() => setSource(option.value)}
               style={{
                 paddingHorizontal: 10,

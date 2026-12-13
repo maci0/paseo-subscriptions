@@ -12,6 +12,10 @@ export function targetSize(web: number) {
   return Platform.OS === "android" ? 48 : Platform.OS === "ios" ? 44 : web;
 }
 
+/** Visible keyboard focus ring (WCAG 2.4.7); spread when focused. */
+export const focusRing = (focused: boolean, color: string) =>
+  focused ? { outlineColor: color, outlineWidth: 2, outlineStyle: "solid" as const } : {};
+
 type ButtonTone = "primary" | "secondary" | "danger" | "ghost";
 
 /** Tooltip alignment. `end` keeps a right-hand control's tip out of the next card. */
@@ -135,6 +139,7 @@ export function Button({
   tooltipAlign = "center",
   tooltipPlacement = "top",
   expanded,
+  pressed,
 }: {
   theme: Theme;
   label: string;
@@ -147,6 +152,8 @@ export function Button({
   busy?: boolean;
   /** Disclosure toggle: exposes whether the region it opens is showing (WCAG 4.1.2). */
   expanded?: boolean;
+  /** Toggle button: on/off state screen readers need (WCAG 4.1.2). */
+  pressed?: boolean;
   accessibilityLabel?: string;
   accessibilityHint?: string;
   /** A short explanation shown on hover or long-press. */
@@ -176,13 +183,19 @@ export function Button({
         accessibilityRole="button"
         accessibilityLabel={accessibilityLabel ?? label}
         accessibilityHint={accessibilityHint ?? tooltip}
-        accessibilityState={{ disabled: Boolean(inactive), busy: Boolean(busy), expanded }}
+        accessibilityState={{
+          disabled: Boolean(inactive),
+          busy: Boolean(busy),
+          expanded,
+          selected: pressed !== undefined ? pressed : undefined,
+        }}
+        aria-pressed={pressed !== undefined ? pressed : undefined}
         disabled={inactive}
         onPress={onPress}
         onFocus={() => setFocused(true)}
         onBlur={() => setFocused(false)}
         {...tip.handlers}
-        style={({ pressed, hovered }: { pressed: boolean; hovered?: boolean }) => ({
+        style={({ pressed: isPressed, hovered }: { pressed: boolean; hovered?: boolean }) => ({
           flexDirection: "row",
           alignItems: "center",
           justifyContent: menu ? "flex-start" : "center",
@@ -193,9 +206,9 @@ export function Button({
           borderRadius: RADIUS.control,
           borderWidth: menu ? 0 : 1,
           borderColor: palette.border,
-          ...(focused ? { outlineColor: colors.accent, outlineWidth: 2, outlineStyle: "solid" as const } : {}),
-          backgroundColor: menu && !pressed && !hovered ? "transparent" : palette.background,
-          opacity: inactive ? 0.55 : pressed ? 0.8 : 1,
+          ...focusRing(focused, colors.accent),
+          backgroundColor: menu && !isPressed && !hovered ? "transparent" : palette.background,
+          opacity: inactive ? 0.55 : isPressed ? 0.8 : 1,
         })}
       >
         {busy ? (
@@ -291,7 +304,7 @@ const IconControl = memo(function IconControl({
             alignItems: "center",
             justifyContent: "center",
             backgroundColor: active ? colors.surface2 : "transparent",
-            ...(focused ? { outlineColor: colors.accent, outlineWidth: 2, outlineStyle: "solid" as const } : {}),
+            ...focusRing(focused, colors.accent),
             opacity: inactive ? 0.45 : 1,
           };
         }}
@@ -380,6 +393,7 @@ export const UsageBar = memo(function UsageBar({
   const used = formatPercent(percent);
   const fill = quotaColor(quotaPalette(colors.surface1), percent, colors.foreground);
   const [draft, setDraft] = useState<number | null>(null);
+  const [focused, setFocused] = useState(false);
   const trackWidth = useRef(0);
   const drag = useRef<{ offset: number; x: number; released: boolean } | null>(null);
   const max = draft ?? ceiling;
@@ -465,6 +479,8 @@ export const UsageBar = memo(function UsageBar({
           const step = event.nativeEvent.actionName === "increment" ? 1 : -1;
           void save(Math.min(100, Math.max(1, max + step)));
         }}
+        onFocus={() => setFocused(true)}
+        onBlur={() => setFocused(false)}
         {...(Platform.OS === "web"
           ? {
               tabIndex: 0,
@@ -478,6 +494,12 @@ export const UsageBar = memo(function UsageBar({
                   case "ArrowRight":
                   case "ArrowUp":
                     next = Math.min(100, max + 1);
+                    break;
+                  case "PageDown":
+                    next = Math.max(1, max - 10);
+                    break;
+                  case "PageUp":
+                    next = Math.min(100, max + 10);
                     break;
                   case "Home":
                     next = 1;
@@ -517,7 +539,14 @@ export const UsageBar = memo(function UsageBar({
           drag.current = null;
           setDraft(null);
         }}
-        style={{ flex: compact ? undefined : 1, minWidth: 0, minHeight: targetSize(32), justifyContent: "center" }}
+        style={{
+          flex: compact ? undefined : 1,
+          minWidth: 0,
+          minHeight: targetSize(32),
+          justifyContent: "center",
+          borderRadius: RADIUS.control,
+          ...focusRing(focused, colors.accent),
+        }}
       >
         <View
           pointerEvents="none"

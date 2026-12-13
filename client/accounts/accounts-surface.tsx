@@ -74,6 +74,7 @@ import {
   Button,
   Card,
   ErrorText,
+  focusRing,
   Icon,
   IconButton,
   RADIUS,
@@ -309,7 +310,7 @@ export function AccountsSurface(props: PluginSurfaceProps & { store: ZeroSubStor
           <Card theme={theme}>
             <AlertText theme={theme} tone="danger">
               {offline
-                ? `Cannot reach ${host.label}. ${state ? "Showing the last saved accounts." : "Accounts will appear when the host reconnects."}`
+                ? `Cannot reach ${host.label}. ${state ? "Showing last saved accounts." : "Accounts appear when host reconnects."}`
                 : `Could not reach the daemon: ${error}`}
             </AlertText>
             <Button
@@ -410,8 +411,6 @@ function StaleNotice({ theme, message, onRetry }: { theme: Theme; message: strin
   const text = useText(theme);
   return (
     <View
-      accessibilityRole="alert"
-      accessibilityLiveRegion="polite"
       style={{
         flexDirection: "row",
         flexWrap: "wrap",
@@ -426,7 +425,9 @@ function StaleNotice({ theme, message, onRetry }: { theme: Theme; message: strin
       }}
     >
       <Icon name="CircleAlert" size={16} color={theme.colors.statusWarning} />
-      <Text style={[text.small, { flex: 1, minWidth: 160 }]}>{message}</Text>
+      <Text accessibilityRole="alert" style={[text.small, { flex: 1, minWidth: 160 }]}>
+        {message}
+      </Text>
       <Button
         theme={theme}
         size="small"
@@ -467,6 +468,7 @@ function FamilySection({
   const preview = section === "preview";
   const showSetup = section === "setup";
   const [selected, setSelected] = useState("");
+  const [headerFocused, setHeaderFocused] = useState(false);
   const [gridWidth, setGridWidth] = useState(0);
   const columns = compact ? 1 : Math.max(1, Math.floor((gridWidth + 12) / (328 + 12)));
   const cardWidth = columns === 1 ? "100%" : Math.floor((gridWidth + 12) / columns) - 12;
@@ -542,6 +544,8 @@ function FamilySection({
             setCollapsed(!collapsed);
             setSection(null);
           }}
+          onFocus={() => setHeaderFocused(true)}
+          onBlur={() => setHeaderFocused(false)}
           style={{
             flex: 1,
             minWidth: 0,
@@ -549,6 +553,8 @@ function FamilySection({
             flexDirection: "row",
             alignItems: "center",
             gap: 6,
+            borderRadius: RADIUS.control,
+            ...focusRing(headerFocused, theme.colors.accent),
           }}
         >
           <ProviderIcon provider={family} size={19} color={accent} />
@@ -602,11 +608,11 @@ function FamilySection({
           accessibilityLabel={`Add ${FAMILY_LABEL[family]} account`}
           tooltip={
             family === "pi"
-              ? "Add a Pi account with an Anthropic API key and its own proxy"
+              ? "Add a Pi account: Anthropic API key, own proxy"
               : family === "codex"
-                ? "Sign in another ChatGPT account, or add an Azure OpenAI key"
+                ? "Sign in another ChatGPT account, or add an Azure key"
                 : family === "claude"
-                  ? "Sign in another Claude account, or add an API key or AWS Bedrock"
+                  ? "Sign in another Claude account, API key or AWS Bedrock"
                   : `Sign in another ${FAMILY_LABEL[family]} account`
           }
           tooltipAlign="end"
@@ -890,9 +896,7 @@ function AccountCard({
     await run("next", async () => {
       await store.rpc(setNextAgentAccount, { accountId: account.id, enabled });
       toast.show(
-        enabled
-          ? `Next agent will use ${account.label} if available. Expires in 10 minutes.`
-          : "Next-agent pick canceled",
+        enabled ? `Next agent uses ${account.label} if available. Expires in 10 minutes.` : "Next-agent pick canceled",
         { variant: "success" },
       );
       await store.refresh();
@@ -941,8 +945,8 @@ function AccountCard({
         const removed = !account.externalHome
           ? `Removed ${account.label}`
           : signingOut
-            ? `Removed ${account.label} from Paseo Subscriptions; it's signed out once no agent runs on it, and its files are kept`
-            : `Removed ${account.label} from Paseo Subscriptions; its sign-in and files are kept`;
+            ? `Removed ${account.label}; signed out once no agent runs on it, files kept`
+            : `Removed ${account.label}; sign-in and files kept`;
         // Older servers report only agent counts, omitting move outcomes.
         const message = result.moves
           ? describeReopen(removed, result.moves)
@@ -954,13 +958,10 @@ function AccountCard({
       },
       (error) => {
         if (stoppedWaiting(error)) {
-          toast.show(
-            `Still removing ${account.label} and moving its agents off it. Their timelines say when each has switched.`,
-            {
-              variant: "info",
-              durationMs: 5_000,
-            },
-          );
+          toast.show(`Still removing ${account.label}; agents move off it. Timelines say when switched.`, {
+            variant: "info",
+            durationMs: 5_000,
+          });
           void store.refresh();
         } else {
           toast.error(describe(error));
@@ -985,7 +986,7 @@ function AccountCard({
         return act(
           "CircleCheck",
           "Mark as available again",
-          "Use this account before its limit resets if it has room again",
+          "Use before its limit resets if it has room",
           markAvailable,
           { busy: busy === "clear" },
         );
@@ -995,7 +996,7 @@ function AccountCard({
           account.nextAgentUntil ? "Cancel next pick" : "Use for next agent",
           account.nextAgentUntil
             ? "Cancel this one-time account choice"
-            : "Use this account once for the next new agent if available. Expires in 10 minutes.",
+            : "Use once for next new agent if available. Expires in 10 minutes.",
           nextAgent,
           { busy: busy === "next", pressed: Boolean(account.nextAgentUntil) },
         );
@@ -1015,9 +1016,7 @@ function AccountCard({
         return act(
           disabled ? "CirclePlay" : "CirclePause",
           disabled ? "Enable account" : "Disable for now",
-          disabled
-            ? "Enable: agents can use this account again"
-            : "Disable for now: agents stop using it and move to your other accounts",
+          disabled ? "Enable: agents can use this account again" : "Disable: agents stop using it, move to others",
           toggle,
           { busy: busy === "toggle" },
         );
@@ -1035,9 +1034,7 @@ function AccountCard({
         return act(
           "RefreshCw",
           "Refresh usage",
-          account.proxy
-            ? `Refresh usage: read this account's now, through ${account.proxy}`
-            : "Refresh usage: read this account's now",
+          account.proxy ? `Refresh usage now, through ${account.proxy}` : "Refresh usage: read this account's now",
           refreshUsage,
           { busy: busy === "usage" },
         );
@@ -1055,7 +1052,7 @@ function AccountCard({
           setEditingAzure(true),
         );
       case "bedrock":
-        return act("KeyRound", "Bedrock settings", "Bedrock settings: region, credentials, models and prices", () =>
+        return act("KeyRound", "Bedrock settings", "Bedrock: region, credentials, models, prices", () =>
           setEditingBedrock(true),
         );
       case "proxy":
@@ -1065,8 +1062,8 @@ function AccountCard({
           account.sessionsShared ? "Unlink" : "Link",
           account.sessionsShared ? "Use its own sessions folder" : "Use the default sessions folder",
           account.sessionsShared
-            ? "Uses the default sessions folder (~/.claude/sessions). Asks before giving this account a folder of its own again"
-            : "Uses a sessions folder of its own. Asks before switching it to the default one (~/.claude/sessions)",
+            ? "Uses default sessions folder. Asks before giving it its own folder again"
+            : "Uses its own sessions folder. Asks before switching to the default",
           () => setConfirmSessions(true),
           { busy: busy === "sessions" },
         );
@@ -1079,7 +1076,7 @@ function AccountCard({
           "Trash2",
           "Remove",
           account.externalHome
-            ? "Remove from Paseo Subscriptions only: its sign-in, files and launcher stay"
+            ? "Remove only: sign-in, files and launcher stay"
             : api
               ? "Remove: delete its saved key"
               : "Remove: sign it out and delete its saved login",
@@ -1248,8 +1245,8 @@ function AccountCard({
           <Text style={text.small}>
             {[
               paidFallback && directApi
-                ? "Billed per use · used by itself only when every subscription account is out, or as the default or when picked for an agent"
-                : "Billed per use · used only as the default or when picked for an agent",
+                ? "Billed per use · used alone when every subscription account is out, or as default or picked for an agent"
+                : "Billed per use · used only as default or picked for an agent",
               account.api?.disableNonessentialTraffic
                 ? "nonessential traffic off"
                 : [
@@ -1298,7 +1295,7 @@ function AccountCard({
             />
             <SettingsSelect
               label="Weight"
-              hint="Weighted rotation only. 2× gets twice the starts at equal priority."
+              hint="Weighted rotation. 2× gets twice the starts"
               value={String(account.weight ?? 1)}
               options={weights}
               disabled={busy !== null}
@@ -1312,7 +1309,7 @@ function AccountCard({
               key={savedModels}
               label="Skip models"
               placeholder="opus, gpt-5.4"
-              hint="Automatic routing · comma-separated model IDs or single words"
+              hint="Automatic routing · model IDs or single words"
               initialValue={draft}
               onChangeText={(value) => setModelDraft({ saved: savedModels, value })}
               error={models?.success === false ? "Enter up to 32 model IDs without spaces or wildcards." : null}
@@ -1449,7 +1446,7 @@ function AccountCard({
             accessibilityLabel={`Use a banked reset for ${account.label}`}
             tooltip={
               resets.usableNow
-                ? "Spend a banked reset to refill this account's limits now"
+                ? "Spend a banked reset to refill limits now"
                 : (resets.blockedReason ?? "This reset can't be used yet")
             }
             tooltipAlign="end"
@@ -1537,7 +1534,7 @@ function AccountCard({
             <Text style={text.body}>
               {account.sessionsShared
                 ? `${account.label} gets an empty sessions folder of its own, and its sessions and the ones in ~/.claude/sessions stop seeing each other. What it registered in ~/.claude/sessions stays there.`
-                : `${account.label}'s sessions folder becomes Claude Code's default, ~/.claude/sessions, so its running sessions and those of the CLI and every account using that folder see each other. What its own folder holds is copied there first, without overwriting anything, and the folder is kept beside it as sessions.bak-<time>.`}
+                : `${account.label}'s sessions folder becomes Claude Code's default, ~/.claude/sessions, so its sessions, the CLI's and others using that folder share them. What its own folder holds is copied there first, without overwriting anything, and the folder is kept beside it as sessions.bak-<time>.`}
             </Text>
             <View style={{ flexDirection: "row", gap: 8, justifyContent: "flex-end" }}>
               <Button
@@ -1573,7 +1570,7 @@ function AccountCard({
               <SettingsCard>
                 <SettingsSwitch
                   label="Also sign it out"
-                  hint="Off, it stays signed in, so its terminal script still works and it can be added back. On, it's signed out on this machine once no agent runs on it. Its folder stays either way."
+                  hint="Off: stays signed in, terminal script works, can be re-added. On: signed out here once no agent runs on it. Folder stays."
                   value={signOut}
                   disabled={busy === "remove"}
                   onValueChange={setSignOut}
@@ -1736,5 +1733,5 @@ const Avatar = memo(function Avatar({
 
 /** The daemon continues moving agents after Paseo stops waiting. */
 function stillMoving(label: string): string {
-  return `Still moving agents for ${label}. Their timelines say when each has switched.`;
+  return `Moving agents for ${label}. Timelines say when each switched.`;
 }

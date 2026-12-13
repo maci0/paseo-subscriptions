@@ -93,6 +93,8 @@ vi.mock("@getpaseo/plugin/client/ui", () => ({
 vi.mock("./ui", () => ({
   RADIUS: { field: 6, control: 8, card: 12, pill: 999 },
   targetSize: (web: number) => web,
+  focusRing: (focused: boolean, color: string) =>
+    focused ? { outlineColor: color, outlineWidth: 2, outlineStyle: "solid" as const } : {},
   Badge: "Badge",
   Button: "Button",
   ErrorText: "ErrorText",

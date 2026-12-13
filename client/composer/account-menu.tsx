@@ -43,11 +43,13 @@ export function accountMenu(
     }
     const entries = state ? entriesOf(state) : [];
     // Escape closes the menu (WCAG 2.1.1). Arrow keys move between items (2.1.1, ARIA menu pattern):
-    // each pressable owns focus on web, so Tab already walks them; arrows jump to the next/previous.
+    // each pressable owns focus on web, so Tab already walks them; arrows jump to the next/previous
+    // actionable item (separators are not focusable). Home/End jump to first/last.
+    const focusable = entries.flatMap((entry, index) => (entry.kind === "item" && !entry.disabled ? [index] : []));
     const focusEntry = (index: number) => {
-      if (!entries.length) return;
-      const wrapped = ((index % entries.length) + entries.length) % entries.length;
-      itemRefs[wrapped]?.focus();
+      if (!focusable.length) return;
+      const wrapped = ((index % focusable.length) + focusable.length) % focusable.length;
+      itemRefs[focusable[wrapped] ?? 0]?.focus();
     };
     const onEscape = (event: { key: string; preventDefault(): void }) => {
       if (event.key !== "Escape") return;
@@ -55,12 +57,19 @@ export function accountMenu(
       close();
     };
     const onArrow = (index: number) => (event: { key: string; preventDefault(): void }) => {
+      const position = focusable.indexOf(index);
       if (event.key === "ArrowDown") {
         event.preventDefault();
-        focusEntry(index + 1);
+        focusEntry(position + 1);
       } else if (event.key === "ArrowUp") {
         event.preventDefault();
-        focusEntry(index - 1);
+        focusEntry(position - 1);
+      } else if (event.key === "Home") {
+        event.preventDefault();
+        focusEntry(0);
+      } else if (event.key === "End") {
+        event.preventDefault();
+        focusEntry(focusable.length - 1);
       } else if (event.key === "Escape") onEscape(event);
     };
     return (

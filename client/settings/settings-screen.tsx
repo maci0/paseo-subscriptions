@@ -1,4 +1,4 @@
-import { RADIUS, targetSize } from "../ui";
+import { focusRing, RADIUS, targetSize } from "../ui";
 import { useHosts, useSettings, type PluginSurfaceProps } from "@getpaseo/plugin/client";
 import {
   SettingsAction,
@@ -29,6 +29,7 @@ export function PreferencesScreen({
 }: Pick<PluginSurfaceProps, "theme" | "host"> & { onOpenAccounts?(): void }) {
   const settings = useSettings(preferences);
   const [tab, setTab] = useState<(typeof tabs)[number]>("Limits");
+  const [focusedTab, setFocusedTab] = useState<string | null>(null);
   const tabRefs = useRef<(View | null)[]>([]);
   const multiHost = useHosts().length > 1;
   // What's typed into the follow-up box, over which saved message. The box only takes its text when
@@ -129,6 +130,8 @@ export function PreferencesScreen({
                   }
                 : {})}
               onPress={() => setTab(name)}
+              onFocus={() => setFocusedTab(name)}
+              onBlur={() => setFocusedTab(null)}
               style={{
                 flexGrow: 1,
                 paddingHorizontal: 6,
@@ -137,6 +140,7 @@ export function PreferencesScreen({
                 alignItems: "center",
                 borderRadius: RADIUS.control,
                 backgroundColor: tab === name ? theme.colors.foreground : theme.colors.surface2,
+                ...focusRing(focusedTab === name, theme.colors.accent),
               }}
             >
               <Text

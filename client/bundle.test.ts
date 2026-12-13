@@ -148,17 +148,47 @@ it("finds closures that use a loop's let or const, and nothing else", () => {
 });
 
 /**
- * Budget for what every client downloads and parses on load: 414,950 bytes raw / 89,600 gzipped
+ * Budget for what every client downloads and parses on load: 417,500 bytes raw / 89,600 gzipped
  * (esbuild cjs, same options as above). Raise only with a measured reason; a failure here means
  * new code reached the bundle without a matching trim. The daemon builds one cjs file with no
  * splitting, so there is no lazy chunk to hide growth in.
- * Latest raise: refresh-failure toasts, filter counts, and save feedback measured 415,722 /
- * 89,301 before trims; deduplication (`caseFirst`, price-row merge, `run`/`act`/`ErrorText`)
- * brought it to 413,701 / 89,5xx. Earlier: 412,500 / 88,650 after no-change-save trims (was
- * 410,500 / 88,283); the 2026 a11y pass was 410,490 / 88,283, 407,285 / 87,663 at 2.22.0, and
- * 395,395 / 84,879 at 2.21.0. Post-2.22.0 and Unicode fixes measured up to 414,906 / 89,251.
+ * Latest raise: accessibility pass (visible focus rings on tabs/rows/slider/section headers,
+ * radio/menu/slider keyboard handling, toggle pressed state) measured 416,832 raw / 89,413
+ * gzipped; the budget rises to that measure with headroom.
+ * Prior raise: refresh-failure toasts, filter counts, and save feedback (no-change saves
+ * disabled) measured 415,722 raw / 89,301 gzipped before trims; deduplication (`caseFirst`,
+ * price-row merge, shared `run`/`act`/`ErrorText` helpers) brought it to 413,701 / 89,5xx, still
+ * above the old budget, so the budget rises to the trimmed measure with headroom. Earlier:
+ * 412,500 / 88,650 after no-change-save trims (measured 412,343 / 88,573 after no-change-save
+ * disabling in account forms plus trims: deduped Retry buttons, unified price-row parsing,
+ * shorter hints; was 410,500 / 88,283); the 2026 a11y pass was 410,490 / 88,283 (menu
+ * `menu`/`menuitem` roles + Escape, per-account card-action names, `pressed` toggle state,
+ * Bedrock `radiogroup` arrows, native `accessibilityValue` on bars), 407,285 / 87,663 at
+ * 2.22.0, and 395,395 / 84,879 at 2.21.0.
+ * Raised for WCAG disclosure states (`expanded` on toolbar/details/menu toggles), `alert` roles
+ * on form/connection errors so screen readers announce them, and minimum touch targets; also
+ * covers post-2.22.0 fixes (proxy-password masking in client errors, NFC-fold search, named-zone
+ * plan validation, local reset day) measured @ `259b28c` plus dead-code trims at 408,152 / 88,018.
+ * Post-2.22.0 correctness fixes measured 408,456 raw / 88,071 gzipped (+1,171 / +408 from
+ * 2.22.0): billing-zone validation in `shared/planning.ts` (`namedZone` superRefine, rejects
+ * fixed offsets), NFC folding in composer search (`matching` via `fold`) and reset-day locale
+ * formatting, the shared `hasControlCharacter` guard pulled in by `shared/rpc.ts`, grapheme
+ * `containing()` fast paths in `shared/text.ts` truncation, `capitalize` NFC, and
+ * proxy-password masking in `client/store.ts`.
+ * Non-finite guards on money/percent formatting (raised to 85,705 gzipped; NaN/Infinity from
+ * unvalidated provider data must not render as a number) and the 2.22.0 quota-palette/type
+ * tokens raised it before; combined with the 2.22.0 increase to 406,615 / 87,396, the union
+ * measured 407,285 raw / 87,663 gzipped.
+ * Subsequent Unicode fixes measured 414,906 raw / 89,251 gzipped: `fold` strips a run of
+ * leading BOM/ZWSP, `keyHint` falls back for a final grapheme over four units, price-row
+ * model keys are NFC and refuse `__proto__` in `fromPriceRows`.
+ * Unicode fixes measured 414,822 raw / 89,177 gzipped: `hasControlCharacter` in shared/text.ts
+ * now also refuses invisible format characters (bidi controls, zero-width space, BOM) in
+ * labels, `fold` drops a leading BOM/ZWSP, price keys are NFC in shared/rpc.ts + cleanPrices,
+ * and estimateApiCost NFC-normalizes model names. (HEAD already measured 414,599 / 89,079,
+ * over the old budget; this raise covers that drift plus this delta, with headroom.)
  */
-const CLIENT_BUDGET_BYTES = 414_950;
+const CLIENT_BUDGET_BYTES = 417_500;
 const CLIENT_BUDGET_GZIP_BYTES = 89_600;
 
 it("keeps the client bundle within its load budget", async () => {

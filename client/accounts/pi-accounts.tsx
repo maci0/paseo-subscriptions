@@ -584,6 +584,7 @@ export function AddPiAccountModal({ theme, store, onClose }: { theme: Theme; sto
             theme={theme}
             size="small"
             tone={mode === "key" ? "primary" : "secondary"}
+            pressed={mode === "key"}
             label="API key"
             tooltip="Add an Anthropic API key as a new account"
             tooltipAlign="start"
@@ -593,6 +594,7 @@ export function AddPiAccountModal({ theme, store, onClose }: { theme: Theme; sto
             theme={theme}
             size="small"
             tone={mode === "folder" ? "primary" : "secondary"}
+            pressed={mode === "folder"}
             label="A folder set up already"
             tooltip="Add back an account removed earlier, from the folder Paseo Subscriptions kept"
             tooltipAlign="start"

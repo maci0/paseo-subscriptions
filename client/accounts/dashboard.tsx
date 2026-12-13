@@ -6,7 +6,7 @@ import { describeReopen, formatResetIn, isDisabled } from "../../shared/format";
 import type { AccountView, Family, StateView } from "../../shared/model";
 import { previewRoute, setCliLoginsHidden } from "../../shared/rpc";
 import { quotaPalette } from "../colors";
-import { AlertText, Badge, Button, Card, Icon, RADIUS, targetSize, useText } from "../ui";
+import { AlertText, Badge, Button, Card, focusRing, Icon, RADIUS, targetSize, useText } from "../ui";
 import { describe, type ZeroSubStore } from "../store";
 import type { metrics, AccountSort } from "./metrics";
 import { keyedTextRows } from "./text-rows";
@@ -282,6 +282,7 @@ export function AccountRow({
     .filter(Boolean)
     .join(" · ");
   const palette = quotaPalette(theme.colors.surface1);
+  const [focused, setFocused] = useState(false);
   const statusColor =
     account.status === "limited" || account.status === "signed_out"
       ? (palette?.critical ?? theme.colors.foreground)
@@ -296,6 +297,8 @@ export function AccountRow({
       accessibilityState={{ expanded: open }}
       aria-expanded={open}
       onPress={toggle}
+      onFocus={() => setFocused(true)}
+      onBlur={() => setFocused(false)}
       accessibilityLabel={[
         account.label,
         status,
@@ -314,6 +317,7 @@ export function AccountRow({
         borderColor: theme.colors.border,
         backgroundColor: open || disabled ? theme.colors.surface2 : theme.colors.surface1,
         justifyContent: "center",
+        ...focusRing(focused, theme.colors.accent),
       }}
     >
       <View style={{ flexDirection: "row", alignItems: "center", gap: 6 }}>
