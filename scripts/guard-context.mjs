@@ -3,6 +3,7 @@
 // checks every commit since `<base>`, including paths since removed. No local hook required.
 
 import { execFileSync } from "node:child_process";
+import { readFileSync } from "node:fs";
 
 const git = (args) => execFileSync("git", args, { encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] });
 const paths = (args) => git(args).split("\0").filter(Boolean);
@@ -43,7 +44,8 @@ if (args.length === 1 && (args[0] === "--help" || args[0] === "-h")) {
   process.exit(0);
 }
 if (args.length === 1 && args[0] === "--version") {
-  console.log("guard-context 2.21.0 (paseo-subscriptions)");
+  const { version } = JSON.parse(readFileSync(new URL("../package.json", import.meta.url), "utf8"));
+  console.log(`guard-context ${version} (paseo-subscriptions)`);
   process.exit(0);
 }
 

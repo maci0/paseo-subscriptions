@@ -1,5 +1,5 @@
 import { execFileSync } from "node:child_process";
-import { constants } from "node:fs";
+import { constants, readFileSync } from "node:fs";
 import { copyFile, link, lstat, mkdir, readlink, rename, rmdir, symlink, unlink } from "node:fs/promises";
 import { basename, dirname, join, resolve } from "node:path";
 import { isDeepStrictEqual } from "node:util";
@@ -154,7 +154,8 @@ if (process.argv[1] && pathToFileURL(process.argv[1]).href === import.meta.url) 
   if (args.length === 1 && (args[0] === "--help" || args[0] === "-h")) {
     console.log(MIGRATE_USAGE);
   } else if (args.length === 1 && args[0] === "--version") {
-    console.log("migrate 2.21.0 (paseo-subscriptions)");
+    const { version } = JSON.parse(readFileSync(new URL("../package.json", import.meta.url), "utf8")) as { version: string };
+    console.log(`migrate ${version} (paseo-subscriptions)`);
   } else {
     const allowed = new Set(["--resume", "--json"]);
     const unknown = args.filter((arg) => !allowed.has(arg));

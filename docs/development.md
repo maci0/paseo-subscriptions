@@ -13,10 +13,12 @@ paseo plugin install "$(pwd)"   # run the working copy
 bun run typecheck      # client and server bundles, separately
 bun run test           # .context guard first, then routing, failover, limit detection, usage, resets, forks
 bun run audit:mobile   # no DOM/HTML in client code
-bun run sbom -- --out sbom.cdx.json  # CycloneDX inventory from bun.lock (offline, no extra dependency)
+bun run sbom -- --out sbom.cdx.json  # CycloneDX inventory from bun.lock (offline, no extra dependency); reproducible with SOURCE_DATE_EPOCH
 paseo plugin reload paseo-subscriptions
 paseo plugin logs paseo-subscriptions
 ```
+
+Toolchain is pinned in `packageManager`/`engines` (`package.json`) and `.tool-versions`: Bun 1.4.5, Node 22.20.8 (for `@types/node`). Install with `--frozen-lockfile` so `bun.lock` is honoured, not drifted.
 
 `bun run guard:context` runs first in `bun run test` and rejects tracked or staged paths under `.context/`. `bun run guard:history` rejects such paths in any commit since `origin/main`. Keep local scratch out of the repository. The guard works everywhere without local hooks.
 

@@ -2,6 +2,8 @@
 // Emit a CycloneDX 1.5 SBOM from bun.lock and installed package.json files.
 // No network, no extra dependency: the lockfile already pins sha512 integrity.
 // Usage: bun scripts/sbom.mjs [--out <path>]   (default: stdout)
+// Deterministic: honours SOURCE_DATE_EPOCH; serial derives from content, never random/time (when unset, timestamp omitted).
+import { createHash } from "node:crypto";
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
 
 const args = process.argv.slice(2);
@@ -50,7 +52,7 @@ const lock = loadLockfile();
 const manifest = JSON.parse(readFileSync(new URL("../package.json", import.meta.url), "utf8"));
 const packages = lock.packages ?? {};
 const components = [];
-for (const [name, entry] of Object.entries(packages).sort(([a], [b]) => a.localeCompare(b))) {
+for (const [name, entry] of Object.entries(packages).sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0))) {
   const ident = Array.isArray(entry) ? entry[0] : "";
   const at = ident.lastIndexOf("@");
   if (at <= 0) continue;
@@ -71,13 +73,18 @@ for (const [name, entry] of Object.entries(packages).sort(([a], [b]) => a.locale
 }
 
 const rootPurl = purl(manifest.name, manifest.version);
+// SOURCE_DATE_EPOCH (reproducible-builds.org): fixed timestamp; serial is a content hash so rebuilds compare equal.
+const epoch = Number(process.env.SOURCE_DATE_EPOCH);
+const timestamp = Number.isFinite(epoch) && epoch >= 0 ? new Date(epoch * 1000).toISOString() : undefined;
+const serialHex = createHash("sha256").update(JSON.stringify({ rootPurl, timestamp: timestamp ?? null, components })).digest("hex");
+const serialNumber = `urn:uuid:${serialHex.slice(0, 8)}-${serialHex.slice(8, 12)}-5${serialHex.slice(13, 16)}-${serialHex.slice(16, 20)}-${serialHex.slice(20, 32)}`;
 const bom = {
   bomFormat: "CycloneDX",
   specVersion: "1.5",
-  serialNumber: `urn:uuid:${crypto.randomUUID()}`,
+  serialNumber,
   version: 1,
   metadata: {
-    timestamp: new Date().toISOString(),
+    ...(timestamp ? { timestamp } : {}),
     tools: [{ vendor: "paseo-subscriptions", name: "sbom.mjs", version: manifest.version }],
     component: {
       type: "application",
