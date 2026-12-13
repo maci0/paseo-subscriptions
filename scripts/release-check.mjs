@@ -33,9 +33,55 @@ if (args.length === 1 && (args[0] === "--help" || args[0] === "-h")) {
   console.log(USAGE);
   process.exit(0);
 }
+/** @param {string} rel @returns {string} */
+const safeRead = (rel) => {
+  try {
+    return readFileSync(new URL(rel, import.meta.url), "utf8");
+  } catch (error) {
+    const why = error instanceof Error ? error.message.split("\n")[0] : String(error);
+    console.error(`release-check: could not read '${rel}': ${why}`);
+    process.exit(1);
+  }
+};
+/** @param {string} bad @param {string[]} flags @returns {string | undefined} */
+const near = (bad, flags) => {
+  if (!bad.startsWith("--") || bad.length <= 2) return undefined;
+  /** @type {string | undefined} */
+  let best;
+  let bestDist = Infinity;
+  for (const flag of flags) {
+    let prev = Array.from({ length: flag.length + 1 }, (_, i) => i);
+    for (let j = 1; j <= bad.length; j++) {
+      const cur = [j];
+      for (let i = 1; i <= flag.length; i++) {
+        cur[i] = Math.min(
+          (prev[i] ?? Infinity) + 1,
+          (cur[i - 1] ?? Infinity) + 1,
+          (prev[i - 1] ?? Infinity) + (bad[j - 1] === flag[i - 1] ? 0 : 1),
+        );
+      }
+      prev = cur;
+    }
+    const dist = prev[flag.length] ?? Infinity;
+    if (dist < bestDist) {
+      bestDist = dist;
+      best = flag;
+    }
+  }
+  if (bestDist <= 2) return best;
+  return flags.find((f) => f.startsWith(bad) || bad.startsWith(f));
+};
 if (args.length === 1 && args[0] === "--version") {
-  const { version } = JSON.parse(readFileSync(new URL("../package.json", import.meta.url), "utf8"));
-  console.log(`release-check ${version} (paseo-subscriptions)`);
+  try {
+    const { version } = JSON.parse(safeRead("../package.json"));
+    console.log(`release-check ${version} (paseo-subscriptions)`);
+  } catch (error) {
+    if (error instanceof SyntaxError) {
+      console.error(`release-check: could not read '../package.json': ${error.message.split("\n")[0]}`);
+      process.exit(1);
+    }
+    throw error;
+  }
   process.exit(0);
 }
 if (args.length > 0) {
@@ -44,21 +90,23 @@ if (args.length > 0) {
     console.error(`release-check: unexpected argument '${args[1]}'`);
   } else {
     const unknown = args[0] ?? "";
-    const near =
-      unknown.length > 2
-        ? ["--help", "--version"].find(
-            (f) => f !== unknown && (f.startsWith(unknown.slice(0, 3)) || unknown.startsWith(f.slice(0, 3))),
-          )
-        : undefined;
-    console.error(`release-check: unknown argument '${unknown}'${near ? `. Did you mean '${near}'?` : ""}`);
+    const suggestion = near(unknown, ["--help", "--version"]);
+    console.error(`release-check: unknown argument '${unknown}'${suggestion ? `. Did you mean '${suggestion}'?` : ""}`);
   }
   console.error(USAGE);
   process.exit(2);
 }
 
 /** @param {string} rel */
-const read = (rel) => readFileSync(new URL(rel, import.meta.url), "utf8");
-const { version } = JSON.parse(read("../package.json"));
+const read = (rel) => safeRead(rel);
+let version;
+try {
+  ({ version } = JSON.parse(read("../package.json")));
+} catch (error) {
+  const why = error instanceof Error ? error.message.split("\n")[0] : String(error);
+  console.error(`release-check: could not read '../package.json': ${why}`);
+  process.exit(1);
+}
 const problems = [];
 
 const security = read("../SECURITY.md");

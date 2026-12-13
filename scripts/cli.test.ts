@@ -59,6 +59,26 @@ describe("migrate CLI", () => {
     expect(err.hint).toBe("see docs/migration.md");
   });
 
+  it("appends a JSON usage object as the last stderr line for --json usage errors", () => {
+    for (const args of [
+      ["--json", "--bogus"],
+      ["--json", "--resume", "--resume"],
+    ]) {
+      const r = run(MIGRATE, args, { PASEO_CLI: "/nonexistent/paseo-xyz" });
+      expect(r.status, args.join(" ")).toBe(2);
+      expect(r.stdout).toBe("");
+      expect(r.stderr).toContain("Usage:");
+      const last = r.stderr.trimEnd().split("\n").at(-1);
+      const err = JSON.parse(last ?? "") as { kind?: unknown; message?: unknown; hint?: unknown };
+      expect(err.kind).toBe("usage");
+      expect(typeof err.message).toBe("string");
+      expect(err.hint).toBe("see --help");
+    }
+    const plain = run(MIGRATE, ["--bogus"], { PASEO_CLI: "/nonexistent/paseo-xyz" });
+    expect(plain.status).toBe(2);
+    expect(() => JSON.parse(plain.stderr.trim())).toThrow();
+  });
+
   it("reports a missing paseo CLI on stderr with exit 1 and empty stdout", () => {
     const r = run(MIGRATE, [], { PASEO_CLI: "/nonexistent/paseo-xyz", PASEO_HOME: "/nonexistent/home-xyz" });
     expect(r.status).toBe(1);
@@ -128,6 +148,10 @@ describe("guard-context CLI", () => {
     }
     expect(run(GUARD, ["--help", "extra"]).stderr).toContain("unexpected argument 'extra'");
     expect(run(GUARD, ["--version", "extra"]).stderr).toContain("unexpected argument 'extra'");
+    // `--hel` is closest to `--help`, not to the longer `--history` prefix peer.
+    expect(run(GUARD, ["--hel"]).stderr).toContain("Did you mean '--help'?");
+    expect(run(GUARD, ["--hist"]).stderr).toContain("Did you mean '--history'?");
+    expect(run(GUARD, ["--history", ""]).status).toBe(2);
   });
 
   it("accepts --history=<base> and a bare -- separator", () => {
@@ -242,6 +266,13 @@ describe("sbom CLI", () => {
     }
     expect(run(SBOM, ["--help", "extra"]).stderr).toContain("unexpected argument 'extra'");
     expect(run(SBOM, ["--version", "extra"]).stderr).toContain("unexpected argument 'extra'");
+    expect(run(SBOM, ["--hel"]).stderr).toContain("Did you mean '--help'?");
+    for (const args of [["--out", ""], ["-o", ""], [""]]) {
+      const r = run(SBOM, args);
+      expect(r.status, JSON.stringify(args)).toBe(2);
+      expect(r.stdout).toBe("");
+      expect(r.stderr).toContain("requires a path");
+    }
   });
 
   it("treats a bare '-' positional as stdout", () => {
@@ -283,5 +314,27 @@ describe("sbom CLI", () => {
     expect(r.stdout).toBe("");
     expect(r.stderr).toContain("could not write");
     expect(r.stderr).not.toContain("at /");
+  });
+
+  it("reports missing checkout files without a stack dump", async () => {
+    scratch = await mkdtemp(join(tmpdir(), "zerosub-cli-bare-"));
+    const { copyFile } = await import("node:fs/promises");
+    for (const [src, name] of [
+      [SBOM, "sbom.mjs"],
+      [GUARD, "guard-context.mjs"],
+      [RELEASE, "release-check.mjs"],
+    ] as const) {
+      const bare = join(scratch, name);
+      await copyFile(src, bare);
+      for (const args of [["--version"], []] as const) {
+        const r = run(bare, [...args]);
+        if (name === "guard-context.mjs" && args.length === 0) continue; // cwd git, no file read
+        expect(r.status, `${name} ${args.join(" ")}: ${r.stderr}`).toBe(1);
+        expect(r.stdout).toBe("");
+        expect(r.stderr).toContain("could not read");
+        expect(r.stderr).not.toContain("at ");
+        expect(r.stderr).not.toContain("Bun v");
+      }
+    }
   });
 });

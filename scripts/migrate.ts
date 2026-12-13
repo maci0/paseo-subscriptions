@@ -179,39 +179,64 @@ if (process.argv[1] && pathToFileURL(process.argv[1]).href === import.meta.url) 
   const sep = args.indexOf("--");
   if (sep !== -1) args.splice(sep, 1);
   const json = args.includes("--json");
+  const usageError = (message: string): never => {
+    console.error(`migrate: ${message}`);
+    console.error(MIGRATE_USAGE);
+    if (json) console.error(JSON.stringify({ kind: "usage", message, hint: "see --help" }));
+    process.exit(2);
+  };
+  const near = (bad: string) => {
+    if (!bad.startsWith("--") || bad.length <= 2) return undefined;
+    let best: string | undefined;
+    let bestDist = Infinity;
+    for (const flag of ["--resume", "--json", "--help", "--version"]) {
+      let prev = Array.from({ length: flag.length + 1 }, (_, i) => i);
+      for (let j = 1; j <= bad.length; j++) {
+        const cur = [j];
+        for (let i = 1; i <= flag.length; i++) {
+          cur[i] = Math.min(
+            (prev[i] ?? Infinity) + 1,
+            (cur[i - 1] ?? Infinity) + 1,
+            (prev[i - 1] ?? Infinity) + (bad[j - 1] === flag[i - 1] ? 0 : 1),
+          );
+        }
+        prev = cur;
+      }
+      const dist = prev[flag.length] ?? Infinity;
+      if (dist < bestDist) {
+        bestDist = dist;
+        best = flag;
+      }
+    }
+    if (bestDist <= 2) return best;
+    return ["--resume", "--json", "--help", "--version"].find((f) => f.startsWith(bad) || bad.startsWith(f));
+  };
   // Help/version/usage never touch paseo or the filesystem.
   if (args.length === 1 && (args[0] === "--help" || args[0] === "-h")) {
     console.log(MIGRATE_USAGE);
   } else if (args.length === 1 && args[0] === "--version") {
-    const { version } = JSON.parse(readFileSync(new URL("../package.json", import.meta.url), "utf8")) as {
-      version: string;
-    };
-    console.log(`migrate ${version} (paseo-subscriptions)`);
+    try {
+      const { version } = JSON.parse(readFileSync(new URL("../package.json", import.meta.url), "utf8")) as {
+        version: string;
+      };
+      console.log(`migrate ${version} (paseo-subscriptions)`);
+    } catch (error) {
+      const why = error instanceof Error ? error.message.split("\n")[0] : String(error);
+      console.error(`migrate: could not read '../package.json': ${why}`);
+      process.exit(1);
+    }
   } else {
     const allowed = new Set(["--resume", "--json"]);
     const unknown = args.filter((arg) => !allowed.has(arg));
     const dupes = args.filter((arg, i) => args.indexOf(arg) !== i);
-    if (dupes.length) {
-      console.error(`migrate: duplicate argument '${dupes[0]}'`);
-      console.error(MIGRATE_USAGE);
-      process.exit(2);
-    }
+    if (dupes.length) usageError(`duplicate argument '${dupes[0]}'`);
     if ((args[0] === "--help" || args[0] === "-h" || args[0] === "--version") && args.length > 1) {
-      console.error(`migrate: unexpected argument '${args[1]}'`);
-      console.error(MIGRATE_USAGE);
-      process.exit(2);
+      usageError(`unexpected argument '${args[1]}'`);
     }
     if (unknown.length) {
       const bad = unknown[0] ?? "";
-      const near =
-        bad.length > 2
-          ? ["--resume", "--json", "--help", "--version"].find(
-              (f) => f !== bad && (f.startsWith(bad.slice(0, 3)) || bad.startsWith(f.slice(0, 3))),
-            )
-          : undefined;
-      console.error(`migrate: unknown argument '${bad}'${near ? `. Did you mean '${near}'?` : ""}`);
-      console.error(MIGRATE_USAGE);
-      process.exit(2);
+      const suggestion = near(bad);
+      usageError(`unknown argument '${bad}'${suggestion ? `. Did you mean '${suggestion}'?` : ""}`);
     }
     try {
       // Blank is a set-but-empty mistake, not unset: silently using `paseo` would preflight

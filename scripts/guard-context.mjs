@@ -50,9 +50,47 @@ if (args.length === 1 && (args[0] === "--help" || args[0] === "-h")) {
   console.log(USAGE);
   process.exit(0);
 }
+/** @param {string} label @returns {string} */
+const readVersion = (label) => {
+  try {
+    const { version } = JSON.parse(readFileSync(new URL("../package.json", import.meta.url), "utf8"));
+    return version;
+  } catch (error) {
+    const why = error instanceof Error ? error.message.split("\n")[0] : String(error);
+    console.error(`${label}: could not read package.json: ${why}`);
+    process.exit(1);
+  }
+};
+/** @param {string} bad @param {string[]} flags @returns {string | undefined} */
+const near = (bad, flags) => {
+  if (!bad.startsWith("--") || bad.length <= 2) return undefined;
+  /** @type {string | undefined} */
+  let best;
+  let bestDist = Infinity;
+  for (const flag of flags) {
+    let prev = Array.from({ length: flag.length + 1 }, (_, i) => i);
+    for (let j = 1; j <= bad.length; j++) {
+      const cur = [j];
+      for (let i = 1; i <= flag.length; i++) {
+        cur[i] = Math.min(
+          (prev[i] ?? Infinity) + 1,
+          (cur[i - 1] ?? Infinity) + 1,
+          (prev[i - 1] ?? Infinity) + (bad[j - 1] === flag[i - 1] ? 0 : 1),
+        );
+      }
+      prev = cur;
+    }
+    const dist = prev[flag.length] ?? Infinity;
+    if (dist < bestDist) {
+      bestDist = dist;
+      best = flag;
+    }
+  }
+  if (bestDist <= 2) return best;
+  return flags.find((f) => f.startsWith(bad) || bad.startsWith(f));
+};
 if (args.length === 1 && args[0] === "--version") {
-  const { version } = JSON.parse(readFileSync(new URL("../package.json", import.meta.url), "utf8"));
-  console.log(`guard-context ${version} (paseo-subscriptions)`);
+  console.log(`guard-context ${readVersion("guard-context")} (paseo-subscriptions)`);
   process.exit(0);
 }
 
@@ -85,8 +123,8 @@ if (mode === "--history") {
       process.exit(2);
     }
     const base = args[1] ?? "origin/main";
-    if (base.startsWith("-")) {
-      console.error(`guard-context: --history base must not start with '-': '${base}'`);
+    if (!base || base.startsWith("-")) {
+      console.error(`guard-context: --history base must not be empty or start with '-': '${base}'`);
       console.error(USAGE);
       process.exit(2);
     }
@@ -143,18 +181,14 @@ if (mode === undefined) {
 }
 
 {
-  const flags = ["--history", "--help", "--version"];
-  const near =
-    mode && mode.length > 2
-      ? flags.find((f) => f !== mode && (f.startsWith(mode.slice(0, 3)) || mode.startsWith(f.slice(0, 3))))
-      : undefined;
+  const suggestion = mode ? near(mode, ["--help", "--version", "--history"]) : undefined;
   const extra = args.length > 1 ? args[1] : undefined;
   // `--help extra` / `--version extra` share this path: the first arg is only
   // valid alone, so name the extra argument instead of calling it unknown.
   if ((mode === "--help" || mode === "-h" || mode === "--version") && extra !== undefined) {
     console.error(`guard-context: unexpected argument '${extra}'`);
   } else {
-    console.error(`guard-context: unknown argument '${mode}'${near ? `. Did you mean '${near}'?` : ""}`);
+    console.error(`guard-context: unknown argument '${mode}'${suggestion ? `. Did you mean '${suggestion}'?` : ""}`);
   }
   console.error(USAGE);
   process.exit(2);

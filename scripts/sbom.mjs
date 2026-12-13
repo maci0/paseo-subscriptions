@@ -50,8 +50,14 @@ if (optArgs.length === 1 && rest.length === 0 && (optArgs[0] === "--help" || opt
   process.exit(0);
 }
 if (optArgs.length === 1 && rest.length === 0 && optArgs[0] === "--version") {
-  const { version } = JSON.parse(readFileSync(new URL("../package.json", import.meta.url), "utf8"));
-  console.log(`sbom ${version} (paseo-subscriptions)`);
+  try {
+    const { version } = JSON.parse(readFileSync(new URL("../package.json", import.meta.url), "utf8"));
+    console.log(`sbom ${version} (paseo-subscriptions)`);
+  } catch (error) {
+    const why = error instanceof Error ? error.message.split("\n")[0] : String(error);
+    console.error(`sbom: could not read '../package.json': ${why}`);
+    process.exit(1);
+  }
   process.exit(0);
 }
 
@@ -62,13 +68,40 @@ const usageError = (message) => {
   process.exit(2);
 };
 /** @param {string} bad */
-const near = (bad) =>
-  bad.length > 2 ? ["--out", "--help", "--version"].find((f) => f !== bad && f.startsWith(bad.slice(0, 3))) : undefined;
+const near = (bad) => {
+  if (!bad.startsWith("--") || bad.length <= 2) return undefined;
+  const flags = ["--out", "--help", "--version"];
+  /** @type {string | undefined} */
+  let best;
+  let bestDist = Infinity;
+  for (const flag of flags) {
+    let prev = Array.from({ length: flag.length + 1 }, (_, i) => i);
+    for (let j = 1; j <= bad.length; j++) {
+      const cur = [j];
+      for (let i = 1; i <= flag.length; i++) {
+        cur[i] = Math.min(
+          (prev[i] ?? Infinity) + 1,
+          (cur[i - 1] ?? Infinity) + 1,
+          (prev[i - 1] ?? Infinity) + (bad[j - 1] === flag[i - 1] ? 0 : 1),
+        );
+      }
+      prev = cur;
+    }
+    const dist = prev[flag.length] ?? Infinity;
+    if (dist < bestDist) {
+      bestDist = dist;
+      best = flag;
+    }
+  }
+  if (bestDist <= 2) return best;
+  return flags.find((f) => f.startsWith(bad) || bad.startsWith(f));
+};
 
 let out = "-";
 let outSeen = false;
-/** @param {string} value */
-const setOut = (value) => {
+/** @param {string} value @param {string} [what] */
+const setOut = (value, what = "--out") => {
+  if (!value) usageError(`'${what}' requires a path`);
   if (outSeen) usageError(`duplicate --out '${value}'`);
   outSeen = true;
   out = value;
@@ -79,9 +112,10 @@ for (let i = 0; i < optArgs.length; i++) {
     // The value may itself be past `--` only when attached (--out=<path>).
     const value = optArgs[i + 1];
     if (value === undefined) usageError(`'${arg}' requires a path`);
+    if (!value) usageError(`'${arg}' requires a path`);
     if (value.startsWith("-") && value !== "-")
       usageError(`'${arg}' path must not start with '-': '${value}' (use '${arg}=${value}')`);
-    setOut(value);
+    setOut(value, arg);
     i++;
   } else if (arg.startsWith("--out=")) {
     const value = arg.slice("--out=".length);
@@ -91,7 +125,7 @@ for (let i = 0; i < optArgs.length; i++) {
   } else if (arg.startsWith("-o") && arg.length > 2) {
     const value = arg.slice(2);
     if (value.startsWith("-") && value !== "-") usageError(`'-o' path must not start with '-': '${value}'`);
-    setOut(value);
+    setOut(value, "-o");
   } else if (arg === "-") {
     setOut(arg); // bare '-' is the stdout sentinel, not a filename
   } else if (!arg.startsWith("-")) {
@@ -113,10 +147,23 @@ for (const arg of rest) {
 }
 
 function loadLockfile() {
-  const text = readFileSync(new URL("../bun.lock", import.meta.url), "utf8");
+  let text;
+  try {
+    text = readFileSync(new URL("../bun.lock", import.meta.url), "utf8");
+  } catch (error) {
+    const why = error instanceof Error ? error.message.split("\n")[0] : String(error);
+    console.error(`sbom: could not read '../bun.lock': ${why} (run from a full checkout)`);
+    process.exit(1);
+  }
   // bun.lock is JSONC: tolerate trailing commas.
   const json = text.replace(/,\s*([}\]])/g, "$1");
-  return JSON.parse(json);
+  try {
+    return JSON.parse(json);
+  } catch (error) {
+    const why = error instanceof Error ? error.message.split("\n")[0] : String(error);
+    console.error(`sbom: could not parse '../bun.lock': ${why}`);
+    process.exit(1);
+  }
 }
 
 /** @param {string} name @returns {string | null} */
@@ -168,7 +215,14 @@ function purl(name, version) {
 }
 
 const lock = loadLockfile();
-const manifest = JSON.parse(readFileSync(new URL("../package.json", import.meta.url), "utf8"));
+let manifest;
+try {
+  manifest = JSON.parse(readFileSync(new URL("../package.json", import.meta.url), "utf8"));
+} catch (error) {
+  const why = error instanceof Error ? error.message.split("\n")[0] : String(error);
+  console.error(`sbom: could not read '../package.json': ${why} (run from a full checkout)`);
+  process.exit(1);
+}
 // Fail closed: without the installed tree every license silently drops out, so the
 // same lockfile would produce a different SBOM per checkout state (or host OS).
 if (!existsSync(new URL("../node_modules", import.meta.url))) {
@@ -221,7 +275,7 @@ const epochRaw = process.env.SOURCE_DATE_EPOCH;
 // Blank means unset (see header). Anything else must be decimal seconds: Number("0x10")/Number("1e3")
 // would silently change the timestamp, and a negative epoch would be dropped instead of failing.
 if (epochRaw !== undefined && epochRaw.trim() !== "" && !/^\d+$/.test(epochRaw.trim())) {
-  console.error(`SOURCE_DATE_EPOCH must be a non-negative integer (seconds), got ${JSON.stringify(epochRaw)}`);
+  console.error(`sbom: SOURCE_DATE_EPOCH must be a non-negative integer (seconds), got ${JSON.stringify(epochRaw)}`);
   process.exit(1);
 }
 const epoch = epochRaw === undefined || epochRaw.trim() === "" ? Number.NaN : Number(epochRaw.trim());
