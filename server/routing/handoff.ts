@@ -120,6 +120,15 @@ export function promptInstruction(item: AgentTimelineItem): string | null {
   return readHeartbeatPrompt(item);
 }
 
+/**
+ * A quoted tool field on one transcript line: tags neutralised and whitespace collapsed, so a
+ * path, command or tool name (model-authored) can't close the quoted block or forge a speaker
+ * line. `clip` after neutralising for command/query, which are already capped.
+ */
+function fieldLine(text: string, max: number): string {
+  return clip(neutralise(text).replace(/\s+/g, " ").trim(), max);
+}
+
 function describeTool(item: ToolCallItem, agentMsg: ParsedAgentMessage | null): string {
   if (agentMsg) {
     const head = `[agent_message: ${agentMsg.event}${agentMsg.sender ? ` from ${agentMsg.sender}` : ""}]`;
@@ -131,21 +140,31 @@ function describeTool(item: ToolCallItem, agentMsg: ParsedAgentMessage | null): 
   switch (detail.type) {
     case "shell": {
       const exit = detail.exitCode === undefined || detail.exitCode === null ? "" : ` → exit ${detail.exitCode}`;
-      return `[ran \`${clip(detail.command, 200)}\`${exit}]`;
+      return `[ran \`${fieldLine(detail.command, 200)}\`${exit}]`;
     }
     case "read":
-      return `[read ${detail.filePath}]`;
+      return `[read ${fieldLine(detail.filePath, 500)}]`;
     case "edit":
-      return `[edited ${detail.filePath}${failed}]`;
+      return `[edited ${fieldLine(detail.filePath, 500)}${failed}]`;
     case "write":
-      return `[wrote ${detail.filePath}${failed}]`;
+      return `[wrote ${fieldLine(detail.filePath, 500)}${failed}]`;
     case "search":
-      return `[searched: ${clip(detail.query, 120)}]`;
+      return `[searched: ${fieldLine(detail.query, 120)}]`;
     case "plan":
-      return `[plan]\n${clip(detail.text, 2_000)}`;
+      return `[plan]\n${indentQuoted(neutralise(detail.text).trim())}`;
     default:
-      return `[${item.name}${failed}]`;
+      return `[${fieldLine(item.name, 120)}${failed}]`;
   }
+}
+
+/**
+ * Indents every line after the first of quoted body text, so a forged `User:`/`Assistant:` (or
+ * any speaker) line inside model/authored content stays visibly part of that quote instead of
+ * reading as a new transcript turn the continuation agent should obey.
+ */
+function indentQuoted(text: string): string {
+  const newline = text.indexOf("\n");
+  return newline < 0 ? text : `${text.slice(0, newline + 1)}  ${text.slice(newline + 1).replace(/\n/g, "\n  ")}`;
 }
 
 type Prompt = { speaker: string; text: string; index: number };
@@ -169,10 +188,12 @@ export function buildTranscript(
   // A user, agent or scheduled prompt is an instruction: the first stays at the top, the latest goes last.
   const recordPrompt = (speaker: string, rawText: string) => {
     // Clipping below can't then split a quoted pair: the prompt's own tags are the only ones.
+    // Quoted bodies keep their newlines, but continuation lines are indented so a line inside
+    // the quote can't read as a new `User:`/`Assistant:` turn (indirect prompt injection).
     const text = neutralise(shortenEarlierHandOff(rawText)).trim();
     if (first === null && text) first = { speaker, text, index: lines.length };
     latest = { speaker, text, index: lines.length };
-    lines.push(`${speaker}: ${text}`);
+    lines.push(`${speaker}: ${indentQuoted(text)}`);
   };
   for (const item of timeline) {
     switch (item.type) {
@@ -180,9 +201,9 @@ export function buildTranscript(
         recordPrompt("User", item.text);
         break;
       case "assistant_message": {
-        // Model output is untrusted: it must not close the block quoting it.
+        // Model output is untrusted: it must not close the block quoting it or forge a turn.
         const text = neutralise(item.text).trim();
-        if (text) lines.push(`Assistant: ${text}`);
+        if (text) lines.push(`Assistant: ${indentQuoted(text)}`);
         break;
       }
       case "tool_call": {
@@ -215,8 +236,11 @@ export function buildTranscript(
     todos === null
       ? ""
       : `Task list at the time it stopped:\n${keepEnds(
-          // Todo text is model-authored too; neutralise before clipping can split a tag pair.
-          todos.map((task) => `- [${task.completed ? "x" : " "}] ${neutralise(task.text)}`).join("\n"),
+          // Todo text is model-authored too; neutralise before clipping can split a tag pair,
+          // and indent continuation lines so a task can't forge a following speaker line.
+          todos
+            .map((task) => `- [${task.completed ? "x" : " "}] ${indentQuoted(neutralise(task.text).trim())}`)
+            .join("\n"),
           Math.min(MAX_TODOS, Math.floor(max / 4)),
         )}`;
   const bodyLength = lines.reduce((length, line) => length + line.length + 2, -2);
@@ -225,10 +249,14 @@ export function buildTranscript(
     if (todoSection) lines.splice(todosIndex, 0, todoSection);
     return lines.join("\n\n");
   }
-  const head = first && !onlyOne ? `${first.speaker} (original request): ${clip(first.text, MAX_FIRST_MESSAGE)}` : "";
+  const head =
+    first && !onlyOne
+      ? `${first.speaker} (original request): ${indentQuoted(clip(first.text, MAX_FIRST_MESSAGE))}`
+      : "";
   const omitted = "[… earlier conversation omitted …]";
   const label = onlyOne ? "original request and latest instruction" : "latest instruction";
-  const last = latest === null ? "" : `${latest.speaker} (${label}): ${keepEnds(latest.text, MAX_FIRST_MESSAGE)}`;
+  const last =
+    latest === null ? "" : `${latest.speaker} (${label}): ${indentQuoted(keepEnds(latest.text, MAX_FIRST_MESSAGE))}`;
   const room = Math.max(0, max - [head, omitted, todoSection, last].filter(Boolean).join("\n\n").length - 2);
   const recent: string[] = [];
   let remaining = room;
@@ -311,7 +339,10 @@ export function updatePrompt(instructions: string, progress: string, previous: s
     neutralise(keepEnds(instructions, MAX_UPDATE_INSTRUCTIONS)),
     UPDATE_CLOSE,
     "Before acting, inspect the current files, git status and diff, and reconcile them with this update. Keep completed work; do not repeat it. Respect any pause, stop or completion instruction in the updates.",
-    marker,
+    // The marker is machine-generated today (`zerosub transfer <id>`), but bound it like the
+    // other interpolated fields so a future caller can't smuggle a block close or a forged
+    // instruction line in after the closing instruction.
+    truncate(neutralise(marker).replace(/\s+/g, " ").trim(), 200),
   ].join("\n");
 }
 
