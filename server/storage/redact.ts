@@ -23,6 +23,14 @@ const SECRET_VALUE =
 const AUTH_VALUE = /\b(Bearer|Basic)\s+[A-Za-z0-9._~+/=-]{8,}/gi;
 const SECRET_PAIR =
   /\b([A-Za-z0-9_-]*(?:secret|token|password|passwd|api[-_]?key|access[-_]?key|credential)[A-Za-z0-9_-]*\s*[:=]\s*)("[^"]*"|'[^']*'|[^\s,;]+)/gi;
+/**
+ * The same names with no separator (`api-key <value>`, `Authorization <value>`): a CLI or
+ * fetch error that echoes a header or an env assignment without `:`/`=` would otherwise
+ * pass the pair rule above verbatim into every log and timeline row. The value must be
+ * credential-shaped (long, no spaces) so ordinary prose beside these words stays intact.
+ */
+const SECRET_VALUE_AFTER_NAME =
+  /\b([A-Za-z0-9_-]*(?:secret|token|password|passwd|api[-_ ]?key|access[-_ ]?key|credential|authorization)[A-Za-z0-9_-]*\s+)("[^"]*"|'[^']*'|[A-Za-z0-9._~+/=-]{12,})/gi;
 
 /**
  * Terminal control characters (ESC sequences incl. OSC hyperlinks, BEL, DEL and the C1
@@ -55,7 +63,11 @@ export function maskProxyInText(text: string): string {
 
 /** Credential-shaped values in `text`, replaced with `•••`. Callers that hold the exact secret scrub that too (see `scrub` in bedrock.ts). */
 export function redactSecrets(text: string): string {
-  return text.replace(SECRET_VALUE, "•••").replace(AUTH_VALUE, "$1 •••").replace(SECRET_PAIR, "$1•••");
+  return text
+    .replace(SECRET_VALUE, "•••")
+    .replace(AUTH_VALUE, "$1 •••")
+    .replace(SECRET_PAIR, "$1•••")
+    .replace(SECRET_VALUE_AFTER_NAME, "$1•••");
 }
 
 /**

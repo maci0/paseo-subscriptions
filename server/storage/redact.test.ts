@@ -86,9 +86,30 @@ describe("redactSecrets", () => {
     expect(redactSecrets('password="hunter2secret" rejected')).not.toContain("hunter2");
   });
 
+  it("drops a separator-less secret echo a CLI or fetch error can produce", () => {
+    const value = "AZURESECRETKEYVALUE1234567890";
+    for (const echo of [
+      `api-key ${value} refused`,
+      `x-api-key ${value} refused`,
+      `api key ${value} refused`,
+      `api_key ${value} refused`,
+      `apikey ${value} refused`,
+      `secret ${value} refused`,
+      `password ${value} refused`,
+      `token ${value} refused`,
+      `credential ${value} refused`,
+      `Authorization ${value} refused`,
+    ])
+      expect(redactSecrets(echo), echo).not.toContain(value);
+    expect(describeError(`api key ${value} refused`)).not.toContain(value);
+  });
+
   it("leaves ordinary error text alone", () => {
     expect(redactSecrets("HTTP 429 after 3 retries at /tmp/x")).toBe("HTTP 429 after 3 retries at /tmp/x");
     expect(redactSecrets("token count 12345 for model")).toBe("token count 12345 for model");
+    expect(redactSecrets("secret santa claus is coming")).toBe("secret santa claus is coming");
+    expect(redactSecrets("password expired for user bob")).toBe("password expired for user bob");
+    expect(redactSecrets("invalid token provided")).toBe("invalid token provided");
   });
 
   it("masks a proxy password a CLI error echoes, so daemon logs never carry it", () => {
