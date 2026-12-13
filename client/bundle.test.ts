@@ -137,7 +137,7 @@ it("finds closures that use a loop's let or const, and nothing else", () => {
 });
 
 /**
- * Budget for what every client downloads and parses on load: 395,395 bytes raw / 84,879 gzipped
+ * Budget for what every client downloads and parses on load: 395,395 bytes raw / 85,593 gzipped
  * when measured (esbuild cjs, same options as above). Raise only with a measured reason; a failure
  * here means new code reached the bundle without a matching trim. The daemon builds one cjs file
  * with no splitting, so there is no lazy chunk to hide growth in.

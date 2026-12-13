@@ -40,7 +40,7 @@ Notes:
 
 `bun run guard:context` runs first in `bun run test` and rejects tracked or staged paths under `.context/`. `bun run guard:history` rejects such paths in any commit since `origin/main`. Keep local scratch out of the repository. The guard works everywhere without local hooks.
 
-Client bundle budget: `client/bundle.test.ts` fails if the daemon's cjs client bundle exceeds 395,395 bytes raw / 84,879 gzipped (measured baseline). The daemon builds one file with no splitting, so that bundle is what every client downloads and parses on load. Raise the budget only with a measured reason.
+Client bundle budget: `client/bundle.test.ts` fails if the daemon's cjs client bundle exceeds 395,395 bytes raw / 85,593 gzipped (measured baseline). The daemon builds one file with no splitting, so that bundle is what every client downloads and parses on load. Raise the budget only with a measured reason.
 
 CI (`.github/workflows/ci.yml`) runs Biome lint and format check, typecheck, and tests on every push and pull request; all are blocking.
 

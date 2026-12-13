@@ -908,9 +908,16 @@ export class Service {
     await Promise.allSettled([this.starting, this.upkeep, this.cleaning]);
     await this.store.drain();
     // A reading a handover started while settling must land (or drop) before the last save.
+    // An identity commit that landed after the drain above (its `forgetReading` already ran)
+    // must still reach disk, or the previous person's reading survives in `usage.json`.
     await Promise.allSettled(this.usageInFlight.values());
     if (this.usageDirty) this.flushUsage();
     await this.usageWrite;
+    await this.store.drain();
+    if (this.usageDirty) {
+      this.flushUsage();
+      await this.usageWrite;
+    }
   }
 
   // ------------------------------------------------------------------ upkeep
@@ -940,7 +947,13 @@ export class Service {
       }
       if (!main.label) main.label = `${FAMILY_LABEL[family]} (CLI login)`;
     });
-    if (handedOver) this.forgetReading(MAIN_ACCOUNT_ID[family]);
+    if (handedOver) {
+      // A stop that began while this committed must not leave the previous person's cleared reading
+      // only in memory: `stop()` drains this store and flushes the map it seeded from disk, so its
+      // own flush (below) would resurrect the reading `forgetReading` just dropped.
+      if (this.stopped) this.clearReadings(MAIN_ACCOUNT_ID[family]);
+      else this.forgetReading(MAIN_ACCOUNT_ID[family]);
+    }
   }
 
   private tick(): Promise<void> {
