@@ -1,6 +1,8 @@
+import { existsSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { allowedUrl, run, urlFromOutput } from "./run-command";
-
 const NODE = process.execPath;
 const MIB = 1024 * 1024;
 
@@ -35,6 +37,33 @@ describe.concurrent("run", () => {
       expect(result.code).toBeNull();
       // 200 ms timeout + 2 s SIGKILL delay: proves we waited for the escalation instead of hanging.
       expect(Date.now() - started).toBeGreaterThanOrEqual(1_900);
+    },
+    15_000,
+  );
+
+  it.skipIf(process.platform === "win32")(
+    "kills processes the child started too when it times out",
+    async () => {
+      // The grandchild shares the child's process group (it doesn't detach), writes a marker after
+      // the timeout, and must be gone with the child instead of outliving it.
+      const marker = join(tmpdir(), `zerosub-grandchild-${process.pid}-${Date.now()}`);
+      try {
+        const result = await run(
+          NODE,
+          [
+            "-e",
+            `require("node:child_process").spawn(process.execPath, ["-e", ${JSON.stringify(
+              `setTimeout(() => require("node:fs").writeFileSync(${JSON.stringify(marker)}, "alive"), 1200)`,
+            )}], { stdio: "inherit" }); setTimeout(() => {}, 30_000);`,
+          ],
+          { timeoutMs: 300 },
+        );
+        expect(result.timedOut).toBe(true);
+        await new Promise((resolve) => setTimeout(resolve, 1_500));
+        expect(existsSync(marker)).toBe(false);
+      } finally {
+        rmSync(marker, { force: true });
+      }
     },
     15_000,
   );

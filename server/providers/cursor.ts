@@ -11,7 +11,7 @@ import {
 } from "./adapter";
 import { cursorBinary } from "./binaries";
 import { prepareCursorHome } from "../storage/homes";
-import { firstUrl, run, stripAnsi } from "../runtime/run-command";
+import { firstUrl, killGroup, run, stripAnsi } from "../runtime/run-command";
 import { fold, nfc, truncateTail } from "../../shared/text";
 
 /**
@@ -204,7 +204,11 @@ export class CursorLogin extends ProgressEmitter implements LoginHandle {
 
   constructor(command: string, args: string[], env: NodeJS.ProcessEnv) {
     super();
-    this.child = spawn(command, args, { env, stdio: ["ignore", "pipe", "pipe"] });
+    this.child = spawn(command, args, {
+      env,
+      detached: process.platform !== "win32",
+      stdio: ["ignore", "pipe", "pipe"],
+    });
     this.finished = new Promise((settle) => {
       this.child.on("error", (error) =>
         settle({ ok: false, message: `Could not start cursor-agent: ${error.message}` }),
@@ -243,9 +247,9 @@ export class CursorLogin extends ProgressEmitter implements LoginHandle {
   cancel(): void {
     if (this.exited || this.canceled) return;
     this.canceled = true;
-    this.child.kill("SIGTERM");
+    killGroup(this.child, "SIGTERM");
     setTimeout(() => {
-      if (!this.exited) this.child.kill("SIGKILL");
+      if (!this.exited) killGroup(this.child, "SIGKILL");
     }, 3_000).unref();
   }
 }

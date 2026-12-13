@@ -249,6 +249,9 @@ export function openTunnel(
   });
 }
 
+/** Largest tunneled response kept in memory; usage replies are small, anything past this is dropped. */
+const MAX_RESPONSE_BYTES = 1024 * 1024;
+
 interface ProxiedInit {
   method?: string;
   headers?: Record<string, string>;
@@ -285,7 +288,18 @@ export async function proxiedFetch(proxy: string | null, target: string, init: P
       },
       (res) => {
         const chunks: Buffer[] = [];
-        res.on("data", (chunk: Buffer) => chunks.push(chunk));
+        let received = 0;
+        res.on("data", (chunk: Buffer) => {
+          received += chunk.length;
+          // Usage replies are small JSON; past this the peer is not an API we asked, so stop
+          // instead of buffering an unbounded body into memory. Alignment with `run()`'s own cap.
+          if (received > MAX_RESPONSE_BYTES) {
+            res.destroy();
+            reject(new Error(`Response from ${url.hostname} exceeded ${MAX_RESPONSE_BYTES} bytes`));
+            return;
+          }
+          chunks.push(chunk);
+        });
         res.on("error", reject);
         res.on("end", () => {
           try {

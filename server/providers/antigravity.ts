@@ -18,7 +18,7 @@ import { antigravityBinary } from "./binaries";
 import { ANTIGRAVITY_AUTH_ENV } from "./families";
 import { detectAntigravityLimit } from "../usage/limits";
 import { readJson } from "../storage/json-file";
-import { firstUrl, run, stripAnsi } from "../runtime/run-command";
+import { firstUrl, killGroup, run, stripAnsi } from "../runtime/run-command";
 import { fold, truncateTail } from "../../shared/text";
 
 const unsupported = "Isolated Antigravity accounts are supported on Linux.";
@@ -337,7 +337,11 @@ export class AntigravityLogin extends ProgressEmitter implements LoginHandle {
 
   constructor(command: string, env: NodeJS.ProcessEnv) {
     super();
-    this.child = spawn(command, ["acp", "--login", "--disable-telemetry"], { env, stdio: ["pipe", "pipe", "pipe"] });
+    this.child = spawn(command, ["acp", "--login", "--disable-telemetry"], {
+      env,
+      detached: process.platform !== "win32",
+      stdio: ["pipe", "pipe", "pipe"],
+    });
     let output = "";
     const read = (chunk: string) => {
       output = truncateTail(output + chunk, 8192);
@@ -369,9 +373,9 @@ export class AntigravityLogin extends ProgressEmitter implements LoginHandle {
 
   cancel(): void {
     if (this.ended) return;
-    this.child.kill("SIGTERM");
+    killGroup(this.child, "SIGTERM");
     setTimeout(() => {
-      if (!this.ended) this.child.kill("SIGKILL");
+      if (!this.ended) killGroup(this.child, "SIGKILL");
     }, 3_000).unref();
   }
 }

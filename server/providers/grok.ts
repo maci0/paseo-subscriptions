@@ -16,7 +16,7 @@ import { browserCaptureScript, grokBinary } from "./binaries";
 import { parseJson } from "../storage/json-file";
 import { prepareGrokHome } from "../storage/homes";
 import { mainGrokHome } from "../storage/paths";
-import { run, stripAnsi, urlFromOutput } from "../runtime/run-command";
+import { killGroup, run, stripAnsi, urlFromOutput } from "../runtime/run-command";
 import { fold, nfc, truncate, truncateTail } from "../../shared/text";
 
 /**
@@ -245,7 +245,11 @@ export class GrokLogin extends ProgressEmitter implements LoginHandle {
 
   constructor(command: string, args: string[], env: NodeJS.ProcessEnv) {
     super();
-    this.child = spawn(command, args, { env, stdio: ["ignore", "pipe", "pipe"] });
+    this.child = spawn(command, args, {
+      env,
+      detached: process.platform !== "win32",
+      stdio: ["ignore", "pipe", "pipe"],
+    });
     this.finished = new Promise((settle) => {
       this.child.on("error", (error) => settle({ ok: false, message: `Could not start Grok: ${error.message}` }));
       this.child.on("close", (code) => {
@@ -285,9 +289,9 @@ export class GrokLogin extends ProgressEmitter implements LoginHandle {
   cancel(): void {
     if (this.exited || this.canceled) return;
     this.canceled = true;
-    this.child.kill("SIGTERM");
+    killGroup(this.child, "SIGTERM");
     setTimeout(() => {
-      if (!this.exited) this.child.kill("SIGKILL");
+      if (!this.exited) killGroup(this.child, "SIGKILL");
     }, 3_000).unref();
   }
 }

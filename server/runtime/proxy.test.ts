@@ -244,6 +244,33 @@ describe("proxiedFetch", () => {
     expect(hello).toContain("usage.zerosub.test");
   });
 
+  it("rejects a tunneled response larger than the cap instead of buffering it whole", async () => {
+    const sockets = new Set<import("node:net").Socket>();
+    const port = await listen(
+      createServer((socket) => {
+        sockets.add(socket);
+        socket.once("data", () => socket.write("HTTP/1.1 200 Connection Established\r\n\r\n"));
+      }),
+    );
+    vi.mocked(secureRequest).mockImplementationOnce(((_options: unknown, respond: (reply: unknown) => void) => {
+      const request = new EventEmitter();
+      return Object.assign(request, {
+        end: () => {
+          const reply = Object.assign(new EventEmitter(), { statusCode: 200, headers: {}, destroy: vi.fn() });
+          respond(reply);
+          reply.emit("data", Buffer.alloc(1024 * 1024 + 1, "x"));
+        },
+      });
+    }) as typeof secureRequest);
+    try {
+      await expect(proxiedFetch(`http://127.0.0.1:${port}`, "https://example.com/")).rejects.toThrow(
+        "exceeded 1048576 bytes",
+      );
+    } finally {
+      for (const socket of sockets) socket.destroy();
+    }
+  });
+
   it("never sends a plain-http request through the tunnel path", async () => {
     await expect(proxiedFetch("http://127.0.0.1:1", "http://example.com/")).rejects.toThrow("https://");
   });

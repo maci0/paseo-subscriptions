@@ -18,7 +18,7 @@ import { AZURE_KEY_ENV, azureIdentity, isAzureHome, readAzureAccount, syncAzureC
 import { codexSqliteHome, KEY_HINT_MIN_LENGTH, prepareCodexHome, type ApiConfig } from "../storage/homes";
 import { readJson } from "../storage/json-file";
 import { detectCodexLimit, detectCodexSignOut } from "../usage/limits";
-import { allowedUrl, run } from "../runtime/run-command";
+import { allowedUrl, killGroup, run } from "../runtime/run-command";
 import { describeError } from "../runtime/redact";
 import { fold, nfc, truncateTail } from "../../shared/text";
 import { WEEK_MINUTES } from "./codex-windows";
@@ -55,6 +55,9 @@ class AppServer {
   private ending = false;
   private readonly pending = new Map<number, { resolve(value: unknown): void; reject(error: Error): void }>();
   private readonly listeners = new Map<string, Set<(params: Json) => void>>();
+  /** Abort listener armed by `open()` while starting; removed again when the server closes. */
+  private abortSignal?: AbortSignal;
+  private stopOnAbort?: () => void;
   readonly exited: Promise<void>;
 
   private constructor(private readonly child: ChildProcessWithoutNullStreams) {
@@ -73,6 +76,7 @@ class AppServer {
         const reason = error ?? new Error(this.stderr.trim().split("\n").pop() || "Codex exited");
         for (const request of this.pending.values()) request.reject(reason);
         this.pending.clear();
+        this.listeners.clear();
         resolve();
       };
       child.on("error", (error) => finish(error));
@@ -83,10 +87,17 @@ class AppServer {
   static async open(env: NodeJS.ProcessEnv, signal?: AbortSignal): Promise<AppServer> {
     const { command, prefix } = await providerCommand("codex");
     signal?.throwIfAborted();
-    const child = spawn(command, [...prefix, "app-server"], { env, stdio: ["pipe", "pipe", "pipe"] });
+    const child = spawn(command, [...prefix, "app-server"], {
+      env,
+      // Own group, so close() stops everything the server started, not just the server.
+      detached: process.platform !== "win32",
+      stdio: ["pipe", "pipe", "pipe"],
+    });
     const server = new AppServer(child);
     // Stops the session wherever it is, even while it is still starting.
-    signal?.addEventListener("abort", () => server.close(), { once: true });
+    server.abortSignal = signal;
+    server.stopOnAbort = () => server.close();
+    signal?.addEventListener("abort", server.stopOnAbort, { once: true });
     try {
       await server.request(
         "initialize",
@@ -138,12 +149,13 @@ class AppServer {
   close(): void {
     if (this.closed || this.ending) return;
     this.ending = true;
+    if (this.abortSignal && this.stopOnAbort) this.abortSignal.removeEventListener("abort", this.stopOnAbort);
     for (const request of this.pending.values()) request.reject(new Error("Codex was stopped"));
     this.pending.clear();
     this.child.stdin.end();
-    this.child.kill("SIGTERM");
+    killGroup(this.child, "SIGTERM");
     const timer = setTimeout(() => {
-      if (!this.closed) this.child.kill("SIGKILL");
+      if (!this.closed) killGroup(this.child, "SIGKILL");
     }, 3_000).unref();
     void this.exited.then(() => clearTimeout(timer));
   }

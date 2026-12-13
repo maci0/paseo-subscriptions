@@ -1104,6 +1104,7 @@ export class Service {
 
   private clearReadings(accountId: string): void {
     this.setUsage(accountId, null);
+    this.identitySeq.delete(accountId);
     this.usageInFlight.delete(accountId);
     this.usageHistory.delete(accountId);
     this.usageLive.delete(accountId);
@@ -7157,6 +7158,8 @@ export class Service {
     }
     this.clearReadings(accountId);
     this.identityCheckedAt.delete(accountId);
+    this.lastRedeemAt.delete(accountId);
+    this.renewAttemptAt.delete(accountId);
     this.activeAt.delete(accountId);
     this.routedAt.delete(accountId);
     this.moved.delete(accountId);

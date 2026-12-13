@@ -42,7 +42,7 @@ import {
   writeMainProxy,
 } from "../runtime/main-proxy";
 import { mainClaudeGlobalConfig } from "../storage/paths";
-import { allowedUrl, run, stripAnsi, urlFromOutput } from "../runtime/run-command";
+import { allowedUrl, killGroup, run, stripAnsi, urlFromOutput } from "../runtime/run-command";
 import { fold, nfc, sameText, truncateTail } from "../../shared/text";
 import { eachProcessEnvironment, homesInEnvironment as inEnvironment, parseTrace } from "../runtime/home-processes";
 import { providerEnv } from "./provider-env";
@@ -514,13 +514,20 @@ export class ClaudeAdapter implements FamilyAdapter {
     // A private directory (mkdtemp creates it 0700): a guessable path in the shared temp dir could
     // be pre-created as a link to a file the daemon user can write, and the shim's write would follow it.
     const captureDir = shim ? await mkdtemp(join(tmpdir(), "zerosub-login-")) : null;
-    const capture = captureDir ? join(captureDir, "url") : null;
-    const env = spawnEnv(await this.env(home), "claude");
-    if (shim && capture) {
-      env.BROWSER = shim;
-      env.ZEROSUB_BROWSER_OUT = capture;
+    try {
+      const capture = captureDir ? join(captureDir, "url") : null;
+      const env = spawnEnv(await this.env(home), "claude");
+      if (shim && capture) {
+        env.BROWSER = shim;
+        env.ZEROSUB_BROWSER_OUT = capture;
+      }
+      return new ClaudeLogin(command, [...prefix, "auth", "login", "--claudeai"], env, shim ? capture : null);
+    } catch (error) {
+      // The sign-in never started, so its `stop()` cleanup will never run: drop the capture dir here
+      // instead of leaving it in the shared temp dir.
+      if (captureDir) await rm(captureDir, { recursive: true, force: true }).catch(() => undefined);
+      throw error;
     }
-    return new ClaudeLogin(command, [...prefix, "auth", "login", "--claudeai"], env, shim ? capture : null);
   }
 
   async logout(home: string): Promise<void> {
@@ -640,7 +647,12 @@ class ClaudeLogin extends ProgressEmitter implements LoginHandle {
     private readonly capture: string | null,
   ) {
     super();
-    this.child = spawn(command, args, { env, stdio: ["pipe", "pipe", "pipe"] });
+    this.child = spawn(command, args, {
+      env,
+      // Own group, so cancel() stops everything the sign-in started.
+      detached: process.platform !== "win32",
+      stdio: ["pipe", "pipe", "pipe"],
+    });
     this.child.stdin.on("error", () => undefined);
     this.finished = new Promise((resolve) => {
       this.child.on("error", (error) => {
@@ -707,9 +719,9 @@ class ClaudeLogin extends ProgressEmitter implements LoginHandle {
   cancel(): void {
     if (this.exited || this.canceled) return;
     this.canceled = true;
-    this.child.kill("SIGTERM");
+    killGroup(this.child, "SIGTERM");
     this.killTimer = setTimeout(() => {
-      if (!this.exited) this.child.kill("SIGKILL");
+      if (!this.exited) killGroup(this.child, "SIGKILL");
     }, 3_000);
     this.killTimer.unref();
   }

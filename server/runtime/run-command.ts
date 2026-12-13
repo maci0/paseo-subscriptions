@@ -13,6 +13,23 @@ const MAX_OUTPUT_BYTES = 1024 * 1024;
 /** Output grace period after child exit before releasing pipes held by descendants. */
 const EXIT_DRAIN_MS = 1_000;
 
+/**
+ * Kills a spawned child and, where it leads its own process group (`detached: true` at spawn, so
+ * `child.pid` is the group leader), everything it started. A direct kill alone leaves grandchildren
+ * running past their owner. Falls back to the child alone where a group kill is unavailable.
+ */
+export function killGroup(child: ChildProcess, signal: NodeJS.Signals): void {
+  if (process.platform !== "win32" && child.pid) {
+    try {
+      process.kill(-child.pid, signal);
+      return;
+    } catch {
+      // No such group (already gone, or never led one): the child alone is all that is left.
+    }
+  }
+  child.kill(signal);
+}
+
 /** Runs a command to completion with a timeout. Never throws for a non-zero exit. */
 export function run(
   command: string,
@@ -34,6 +51,8 @@ export function run(
       child = spawn(command, [...args], {
         env: options.env ?? process.env,
         cwd: options.cwd,
+        // Own process group, so a timeout kills the whole tree, not the child alone.
+        detached: process.platform !== "win32",
         stdio: ["pipe", "pipe", "pipe"],
       });
     } catch (error) {
@@ -43,8 +62,8 @@ export function run(
     const terminate = () => {
       if (killTimer || child.exitCode !== null || child.signalCode !== null) return;
       clearTimeout(timer);
-      child.kill("SIGTERM");
-      killTimer = setTimeout(() => child.kill("SIGKILL"), 2_000);
+      killGroup(child, "SIGTERM");
+      killTimer = setTimeout(() => killGroup(child, "SIGKILL"), 2_000);
       killTimer.unref();
     };
     const timer = setTimeout(() => {
