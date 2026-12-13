@@ -10,7 +10,7 @@
 
 ## Upgrade to 2.7
 
-Use `subscriptions.*` for RPCs and agent metadata. Replace the old `zerosub.` prefix in callers. There are no RPC aliases. From 2.8, target plugin ID `paseo-subscriptions`. [Migrate existing installations](migration.md). The timeline row kind stays unchanged.
+Use `subscriptions.*` for RPCs and agent metadata. Replace the old `zerosub.` prefix in callers. There are no RPC aliases. From 2.8, target plugin ID `paseo-subscriptions`. [Migrate existing installations](migration.md). The timeline row kind stays unchanged. Every `subscriptions.*` input is strict (`z.strictObject` in `shared/rpc.ts`, `shared/planning.ts` and `server/rpc-move.ts`): a request carrying an undeclared field is refused instead of silently stripped.
 
 ## The `subscriptions.state` RPC (read-only)
 
@@ -56,6 +56,7 @@ The flag doesn't lift everything:
 
 - A signed-out or disabled account is still swapped.
 - A quota maximum set in Accounts is the user's own ceiling and still applies. A pin to an account at its maximum is refused with or without the flag, and an agent pinned with the flag moves off once its account reaches the maximum.
+- A live model limit or a model exclusion for the agent's model still applies. A pin to an account that limits or excludes the model is refused with or without the flag, and an agent pinned with the flag moves off once its account limits or excludes the model. The flag lifts provider limits only (see `keepsPastLimit` in `server/routing/eligibility.ts`).
 - Pinning the agent again without the flag, or with `accountId: null`, ends it.
 
 The call throws, and changes nothing, when:
@@ -63,7 +64,7 @@ The call throws, and changes nothing, when:
 - `allowLimited` is `true` with `accountId: null`.
 - The agent is gone, or its provider uses no Paseo Subscriptions accounts.
 - The account is missing, of another family, signed out or disabled.
-- The account is at its quota maximum, or (without the flag, with automatic switching on) at its limit.
+- The account is at its quota maximum, or at a live model limit or model exclusion for the agent's model, or (without the flag, with automatic switching on) at its limit.
 - `allowLimited` is set for Codex, Grok, Cursor or Antigravity. Only Claude and Pi support this flag.
 
 `ReopenSummary` lists the agent in `reopened` once its session moves. `deferred` means it moves after its busy turn. `pending` means it was still moving when Paseo Subscriptions answered (after about 20 seconds); its timeline says how that went. `failed` carries an `error` for a reload that didn't land, and the agent moves when its session next opens. `continuedIn` is only set when a conversation that can't move in place carried on in a new agent; it's always `null` for a pin with `allowLimited`. An empty summary means the agent had no live session to move. The pin is saved in every case except a throw.
@@ -108,7 +109,7 @@ Use `subscriptions.agents.move_before_limit` on the `paseo-subscriptions` plugin
 | `auto_switch_off` | no | Automatic switching is off in Paseo Subscriptions. |
 | `not_open` | no | The agent is closed, archived or gone. |
 | `unsupported_provider` | no | This RPC supports only Claude and Pi. It excludes Codex, Grok, Cursor and Antigravity even when `subscriptions.state` reports a new agent as `movable`. For Antigravity, use the Account menu. |
-| `ineligible_target` | no | The account is missing, of another provider, an API key or paid stand-in (with or without paid API fallback), signed out, disabled, at its limit or at a quota maximum. Also returned when the account reached its limit while the agent reloaded, so routing kept the agent where it was. |
+| `ineligible_target` | no | The account is missing, of another provider, an API key or paid stand-in (with or without paid API fallback), signed out, disabled, at its limit, at a quota maximum, or at a live model limit or model exclusion for the agent's model. Also returned when the account reached its limit while the agent reloaded, so routing kept the agent where it was. |
 | `user_pinned` | no | The agent is pinned by the user, by `subscriptions.agents.account`, or by `metadata["subscriptions.account"]` at creation (that request binds a portable agent as `user` too, but only when the named account can take it; otherwise ignored). Release it with `subscriptions.agents.account` and `accountId: null` first. |
 | `landed_elsewhere` | no | Reload succeeded, but routing opened the agent on a different account identified by `accountId`. |
 

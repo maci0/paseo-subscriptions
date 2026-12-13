@@ -24,7 +24,7 @@ Quota bars turn amber at 70% used and red at 90% when theme contrast allows. Eac
 
 ## Set a quota maximum
 
-Drag a quota slider on an account card or use the arrow keys to set **Max** for that window. At or above any custom maximum, even a model-specific one, the whole account shows **Limit reached**. With automatic switching on, eligible agents move to another available account. Set **Max** to 100% to remove that cap. Provider limits still apply.
+Drag a quota slider on an account card or use the arrow keys to set **Max** for that window. At or above any custom maximum (including a model-specific window), the whole account shows **Limit reached**. With automatic switching on, eligible agents move to another available account. Set **Max** to 100% to remove that cap. Provider limits still apply, as do model limits and model exclusions set on the account.
 
 ## Renewals and reminders
 

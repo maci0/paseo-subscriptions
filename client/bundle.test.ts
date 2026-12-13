@@ -231,7 +231,8 @@ it("bundles identically regardless of how the entry path is spelled", async () =
   expect(await clientBundle()).not.toContain(REPO_ROOT);
 });
 
-// Copies the whole checkout, then builds twice — well past the default 5 s on a slow host.
+// Copies the whole checkout (node_modules included), then builds twice — well past
+// the default 5 s on a slow host; the timeout bounds a hang, not the work.
 it("bundles byte-identically on a rebuild from a different path and cwd", { timeout: 30_000 }, async () => {
   // Reproducibility proof (the double-build check): the same source built
   // from a copied checkout at a different absolute path, with a different
