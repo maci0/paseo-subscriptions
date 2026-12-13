@@ -41,6 +41,7 @@ import { isRecord } from "../../shared/record";
 import { providerEnv } from "../runtime/provider-config";
 import { anthropicEgress, hostOf } from "../runtime/home-processes";
 import { NO_PROXY_KEYS, PROXY_KEYS, bypassesProxy, proxyFromEnv } from "../runtime/proxy";
+import { describeError, logLineText } from "../runtime/redact";
 
 const ANTHROPIC_API = "https://api.anthropic.com";
 /** Anthropic's edge answers this with the address it sees the request come from (see `PiAdapter.egress`). */
@@ -263,7 +264,14 @@ async function withPiLock<T>(file: string, action: () => Promise<T>): Promise<T>
     }
     return await action();
   } finally {
-    for (const lock of held.reverse()) await rmdir(lock).catch(() => undefined);
+    for (const lock of held.reverse())
+      await rmdir(lock).catch((error: unknown) => {
+        if ((error as NodeJS.ErrnoException).code !== "ENOENT")
+          console.warn(
+            logLineText(`[Paseo Subscriptions] could not release Pi's lock for ${shownPath(file)}`),
+            describeError(error),
+          );
+      });
   }
 }
 

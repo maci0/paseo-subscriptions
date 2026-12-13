@@ -752,7 +752,10 @@ class ClaudeLogin extends ProgressEmitter implements LoginHandle {
     clearTimeout(this.killTimer);
     if (this.poll) clearInterval(this.poll);
     // The capture file sits in its own private directory (see `login`); remove both.
-    if (this.capture) void rm(dirname(this.capture), { recursive: true, force: true }).catch(() => undefined);
+    if (this.capture)
+      void rm(dirname(this.capture), { recursive: true, force: true }).catch((error: unknown) =>
+        console.warn("[Paseo Subscriptions] could not remove the sign-in capture file", describeError(error)),
+      );
   }
 }
 

@@ -53,6 +53,7 @@ class AppServer {
   /** Dropping the rest of a message over the limit, up to its newline. */
   private skipping = false;
   private warnedOversized = false;
+  private warnedMalformed = false;
   private stderr = "";
   private closed = false;
   private ending = false;
@@ -198,7 +199,13 @@ class AppServer {
     let message: unknown;
     try {
       message = JSON.parse(line);
-    } catch {
+    } catch (error) {
+      // A malformed line may be the reply to a pending request: dropping it silently leaves that
+      // request to hang until the read deadline instead of failing now.
+      if (!this.warnedMalformed) {
+        this.warnedMalformed = true;
+        console.warn("[Paseo Subscriptions] skipped a malformed Codex message", describeError(error));
+      }
       return;
     }
     if (message !== null && typeof message === "object" && !Array.isArray(message)) this.dispatch(message as Json);

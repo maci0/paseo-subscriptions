@@ -19,6 +19,7 @@ import { ANTIGRAVITY_AUTH_ENV } from "./families";
 import { detectAntigravityLimit } from "../usage/limits";
 import { parseProviderTime } from "../usage/readings";
 import { readJson } from "../storage/json-file";
+import { describeError } from "../runtime/redact";
 import { cancelChild, run, stripAnsi, urlFromOutput } from "../runtime/run-command";
 import { fold, truncateTail } from "../../shared/text";
 
@@ -284,7 +285,13 @@ export class AntigravityAdapter implements FamilyAdapter {
         throw new Error("Antigravity could not check the sign-in.");
       }
     }
-    const email = result.code === 0 ? await signedInEmail(env).catch(() => null) : null;
+    const email =
+      result.code === 0
+        ? await signedInEmail(env).catch((error: unknown) => {
+            console.warn("[Paseo Subscriptions] could not read the Antigravity sign-in email", describeError(error));
+            return null;
+          })
+        : null;
     return {
       signedIn: result.code === 0,
       email,
@@ -298,7 +305,13 @@ export class AntigravityAdapter implements FamilyAdapter {
     const command = await antigravityBinary();
     const env = spawnEnv(await this.env(home), this.family);
     const read = (name: string) => run(command, ["-p", name, "--output-format", "json"], { env, timeoutMs: 20_000 });
-    const [result, credits] = await Promise.all([read("/usage"), read("/credits").catch(() => null)]);
+    const [result, credits] = await Promise.all([
+      read("/usage"),
+      read("/credits").catch((error: unknown) => {
+        console.warn("[Paseo Subscriptions] could not read Antigravity credits", describeError(error));
+        return null;
+      }),
+    ]);
     const windows = result.code === 0 && !result.timedOut ? parseAntigravityUsage(result.stdout) : [];
     return {
       fetchedAt: new Date().toISOString(),

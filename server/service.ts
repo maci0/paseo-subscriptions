@@ -606,7 +606,10 @@ async function workAReopenEnds(paseo: PaseoApi, agentId: string): Promise<Listed
   try {
     const items = await handle.list({ timeout: 5_000 });
     return Array.isArray(items) ? items.filter((item) => !daemonOwned(item)) : null;
-  } catch {
+  } catch (error) {
+    // Null here means "couldn't tell", and the caller still warns about background work; log why
+    // so the two are distinguishable in the daemon log.
+    log(`could not list background work for ${agentId}`, error);
     return null;
   }
 }
@@ -6374,7 +6377,8 @@ export class Service {
       );
       this.openCodeCache = { at: Date.now(), available };
       return available;
-    } catch {
+    } catch (error) {
+      log("could not check whether OpenCode is available", error);
       return this.openCodeCache?.available ?? false;
     }
   }
@@ -7957,7 +7961,10 @@ export class Service {
     } else {
       void this.checkEgress(account);
       // Added accounts without proxies inherit the CLI login's proxy from main's settings.
-      if (account.kind === "main" && kept?.file) void this.followMainSettings(account.family);
+      if (account.kind === "main" && kept?.file)
+        void this.followMainSettings(account.family).catch((error: unknown) =>
+          log(`could not follow the CLI login's settings for ${account.family}`, error),
+        );
     }
     return proxy ? maskProxy(proxy) : null;
   }

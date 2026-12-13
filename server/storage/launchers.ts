@@ -2,7 +2,8 @@ import { strict as assert } from "node:assert";
 import { createHash, randomBytes } from "node:crypto";
 import { lstat, mkdir, readdir, readFile, rename, rm, writeFile } from "node:fs/promises";
 import { join, resolve } from "node:path";
-import { isOwnHome, launcherDir, paseoHome } from "./paths";
+import { describeError, logLineText } from "../runtime/redact";
+import { isOwnHome, launcherDir, paseoHome, shownPath } from "./paths";
 
 /**
  * Add the script directory shown in Provider setup to PATH once, then run `claude-work.sh`.
@@ -190,6 +191,10 @@ function scriptLabel(content: string, kind: LauncherKind): string | null {
 const namedPatterns = new Map<string, RegExp>();
 const NAMED_PATTERNS_MAX = 512;
 
+/** Launcher scripts that didn't read at last check, logged once each until one reads again. */
+const unreadableScripts = new Set<string>();
+const UNREADABLE_SCRIPTS_MAX = 512;
+
 /** Whether a script is where `launcherNames` puts the account it's for (account IDs are hex). A copy under a name of the user's is the user's. */
 function namedFor(name: string, content: string, kind: LauncherKind): boolean {
   const label = scriptLabel(content, kind);
@@ -247,7 +252,26 @@ async function readEntry(path: string): Promise<string | null | undefined> {
   });
   if (!entry) return undefined;
   if (!entry.isFile()) return null;
-  return readFile(path, "utf8").catch(() => null);
+  unreadableScripts.delete(path);
+  try {
+    return await readFile(path, "utf8");
+  } catch (error) {
+    // Still never replaced, but why must be visible: an unreadable script that used to be ours
+    // is kept forever with no trace (see the `null` arm above).
+    if (!unreadableScripts.has(path)) {
+      console.warn(
+        logLineText(`[Paseo Subscriptions] could not read launcher script ${shownPath(path)}; it won't be replaced`),
+        describeError(error),
+      );
+      unreadableScripts.add(path);
+      while (unreadableScripts.size > UNREADABLE_SCRIPTS_MAX) {
+        const oldest = unreadableScripts.values().next().value;
+        if (oldest === undefined) break;
+        unreadableScripts.delete(oldest);
+      }
+    }
+    return null;
+  }
 }
 
 /** The entries in `directory` that could be scripts, as `readEntry` sees them. */

@@ -235,7 +235,12 @@ export async function checkBedrock(account: BedrockAccount, runner: AwsRunner = 
   let arn: string | null = null;
   try {
     arn = text((JSON.parse(who.stdout) as { Arn?: unknown }).Arn);
-  } catch {}
+  } catch {
+    // The check above already passed on exit code alone; a body that doesn't parse only loses the
+    // ARN, so the profile check below still decides. Log it: otherwise a changed `aws` output shape
+    // would quietly drop the ARN from every result.
+    console.warn("[Paseo Subscriptions] could not read the caller ARN from the AWS credentials check");
+  }
   const profiles = await runner(
     ["bedrock", "list-inference-profiles", "--max-results", "1", "--region", account.region, "--output", "json"],
     env,

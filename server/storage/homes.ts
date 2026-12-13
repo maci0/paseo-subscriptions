@@ -575,22 +575,46 @@ function writeJsonDurably(path: string, value: unknown): Promise<void> {
  */
 async function withClaudeConfigLock(file: string, action: () => Promise<boolean>, staleMs = 10_000): Promise<boolean> {
   const lock = `${file}.lock`;
-  try {
-    await mkdir(lock);
-  } catch {
-    const held = await stat(lock).catch(() => null);
-    if (held && Date.now() - held.mtimeMs < staleMs) return false;
-    await rmdir(lock).catch(() => undefined);
+  const taken = async (): Promise<boolean> => {
     try {
       await mkdir(lock);
+      return true;
     } catch {
       return false;
+    }
+  };
+  if (!(await taken())) {
+    const held = await stat(lock).catch((error: unknown) => {
+      // A lock that vanishes, or one we cannot stat, is not a reason to break in: only a lock read
+      // as stale (below) may be removed. A lock that cannot be stat'ed reads as just taken.
+      if ((error as NodeJS.ErrnoException).code === "ENOENT") return null;
+      return { mtimeMs: Date.now(), dev: -1, ino: -1 };
+    });
+    if (held && Date.now() - held.mtimeMs < staleMs) return false;
+    if (!held) {
+      // Gone between the failed mkdir and the stat: retry once before giving up for this pass.
+      if (!(await taken())) return false;
+    } else {
+      // Remove only the stale lock we read: re-stat first, so a lock another holder took in the
+      // meantime is never deleted out from under them.
+      const again = await stat(lock).catch(() => null);
+      if (!again || again.mtimeMs !== held.mtimeMs || again.dev !== held.dev || again.ino !== held.ino) return false;
+      await rmdir(lock).catch(() => undefined);
+      // Another waiter may have taken it in between; a failed mkdir must not run the action unlocked.
+      if (!(await taken())) return false;
     }
   }
   try {
     return await action();
   } finally {
-    await rmdir(lock).catch(() => undefined);
+    await rmdir(lock).catch((error: unknown) => {
+      // A release that fails must be visible: a stuck lock silently blocks every later sync.
+      if ((error as NodeJS.ErrnoException).code !== "ENOENT")
+        console.warn(
+          logLineText(`[Paseo Subscriptions] could not release the settings lock for ${shownPath(file)}`),
+          describeError(error),
+        );
+    });
   }
 }
 
