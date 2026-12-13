@@ -420,7 +420,7 @@ describe("the accounts screen", () => {
     const { card } = setUp({ accounts: [account("work", { disabled: true, isDefault: true })] });
     const tree = card("work")();
     expect(find(tree, named("Badge")).props).toMatchObject({ label: "Disabled", tone: "inverse" });
-    expect(find(tree, named("Button", "Enable"))).toBeDefined();
+    expect(find(tree, named("Button", "Enable")).props).toMatchObject({ label: "Enable" });
   });
 
   it("says agents wait at a switch when they don't keep going by themselves", () => {
@@ -514,12 +514,21 @@ describe("the accounts screen", () => {
   it("keeps one toolbar panel open at a time", () => {
     const { surface } = setUp();
     const click = (label: string) => (find(surface(), named("IconButton", label)).props.onPress as () => void)();
+    const labels = () =>
+      [...elements(surface())]
+        .filter((element) => element.type === "IconButton")
+        .map((element) => element.props.label as string);
     click("Account settings");
-    expect(find(surface(), named("IconButton", "Close account settings"))).toBeDefined();
+    expect(labels()).toContain("Close account settings");
+    expect(labels()).not.toContain("Account settings");
+    expect(labels()).toContain("Account display");
     click("Account display");
-    expect(find(surface(), named("IconButton", "Account settings"))).toBeDefined();
+    expect(labels()).toContain("Close display options");
+    expect(labels()).not.toContain("Close account settings");
+    expect(labels()).toContain("Account settings");
     click("Close display options");
-    expect(find(surface(), named("IconButton", "Account display"))).toBeDefined();
+    expect(labels()).toContain("Account display");
+    expect(labels()).not.toContain("Close display options");
   });
 
   it("filters table rows and opens only the selected card", () => {
@@ -763,14 +772,14 @@ describe("the accounts screen", () => {
       const chat = card("chat", "codex");
       const work = card("work");
       const key = card("key", "codex");
-      expect(cardButton(chat, "Fast mode")).toBeDefined();
+      expect(cardButton(chat, "Fast mode")?.props.label).toBe("Fast mode");
       expect(cardButton(work, "Fast mode")).toBeUndefined();
       expect(cardButton(key, "Fast mode")).toBeUndefined();
       const badge = (render: () => Element) =>
         [...elements(render())].find(
           (element) => element.type === "Badge" && element.props.label === "Fast until 2099-12-31",
         );
-      expect(badge(chat)).toBeDefined();
+      expect(badge(chat)?.props.label).toBe("Fast until 2099-12-31");
       expect(badge(work)).toBeUndefined();
     });
   });

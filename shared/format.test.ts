@@ -1,6 +1,12 @@
 import { describe, expect, it } from "vitest";
 import {
+  capsAccount,
+  formatPercent,
+  limitedModelPick,
+  limitedPick,
   paceVerdict,
+  selectionNote,
+  windowScope,
   accountPeak,
   accountSubtitle,
   accountTitle,
@@ -447,7 +453,12 @@ describe("Azure usage on the card", () => {
   it("shows no cost rather than Infinity when priced tokens overflow", () => {
     const huge = {
       prices: { "gpt-5": { input: 1e9, cachedInput: null, cacheWrite: null, output: 1e9 } },
-      usage: { month: "2026-11", models: { "gpt-5": { input: 1e308, cachedInput: 0, cacheWrite: 0, output: 1e308 } }, uncounted: 0, updatedAt: null },
+      usage: {
+        month: "2026-11",
+        models: { "gpt-5": { input: 1e308, cachedInput: 0, cacheWrite: 0, output: 1e308 } },
+        uncounted: 0,
+        updatedAt: null,
+      },
     };
     expect(estimateApiCost(huge.usage, huge.prices).complete).toBe(false);
     expect(apiUsageLines(huge, NOW).cost).not.toContain("Infinity");
@@ -494,6 +505,51 @@ describe("reportsUsage", () => {
     // Grok and Cursor never send windows, and Pi's CLI reports none.
     for (const family of ["grok", "cursor", "pi"] as const)
       expect(reportsUsage({ family, auth: "subscription" })).toBe(false);
+  });
+});
+
+describe("window scope and limits", () => {
+  const window = (id: string, label: string) => ({ id, label, usedPercent: 0, resetsAt: null });
+
+  it("caps only the account-wide windows; a model window leaves the rest usable", () => {
+    for (const id of ["five_hour", "seven_day", "primary", "secondary"])
+      expect(capsAccount(window(id, "x")), id).toBe(true);
+    for (const id of ["seven_day_opus", "agy-gemini-models-weekly", ""])
+      expect(capsAccount(window(id, "x")), id).toBe(false);
+  });
+
+  it("names a narrow window's model, from its label or its Antigravity id", () => {
+    expect(windowScope(window("seven_day_opus", "Weekly \u00b7 Opus"))).toBe("opus");
+    expect(windowScope(window("SEVEN_DAY_FABLE", "Weekly \u00b7 Fable"))).toBe("fable");
+    expect(windowScope(window("seven_day_opus", "Weekly"))).toBe("seven_day_opus");
+    expect(windowScope(window("agy-gemini-models-weekly", "Weekly \u00b7 Gemini Models"))).toBe("gemini");
+    expect(windowScope(window("agy-claude-and-gpt-models-5-hour", "5-hour \u00b7 Claude and GPT models"))).toBe(
+      "claude/gpt",
+    );
+    expect(windowScope(window("agy-claude-gpt-weekly", "Weekly"))).toBe("claude/gpt");
+  });
+
+  it("clamps percents, and never prints NaN%", () => {
+    expect(formatPercent(57.4)).toBe("57%");
+    expect(formatPercent(57.6)).toBe("58%");
+    expect(formatPercent(Number.NaN)).toBe("0%");
+    expect(formatPercent(140)).toBe("100%");
+    expect(formatPercent(-5)).toBe("0%");
+  });
+
+  it("explains a limited pick, a model-limited pick, and a selection note", () => {
+    expect(limitedPick("work")).toBe(
+      "work is at its limit, and with automatic switching on the agent would move straight off it again. Pick another account, or mark work as available again on its card in Accounts if it has room.",
+    );
+    expect(limitedPick("work", true)).toBe(
+      "work reached its quota maximum. Raise it in Accounts or pick another account.",
+    );
+    expect(limitedModelPick("work", "fable")).toBe(
+      "work has reached its Fable limit, so this agent's model can't run there now. Pick another account or another model.",
+    );
+    expect(selectionNote("weekly_reset")).toBe("Weekly reset was near");
+    expect(selectionNote("weekly_room")).toBe("Week would reset unused");
+    expect(selectionNote(undefined)).toBeUndefined();
   });
 });
 

@@ -7123,7 +7123,8 @@ describe("pending placements", () => {
       { paseo } as never,
     );
     const placed = (await service.view(paseo as never)).accounts.find((a) => a.pace && a.pace.pending > 0)?.id;
-    expect(placed).toBeDefined();
+    // Exactly one of the two accounts took the balanced agent, and pacedNext names the other.
+    expect([MAIN, HELLO]).toContain(placed);
     expect((await service.view(paseo as never)).pacedNext?.claude).toBe(placed === MAIN ? HELLO : MAIN);
   });
 
@@ -8054,8 +8055,11 @@ describe("one model's limit", () => {
       fableHit,
     );
     await limitTurn();
-    expect((await accountOf(store, TWIN)).modelLimits.fable).toBeDefined();
-    expect((await accountOf(store, TWIN)).limitedUntil).toBeNull();
+    const twin = await accountOf(store, TWIN);
+    const main = await accountOf(store, MAIN);
+    expect(twin.modelLimits.fable).toEqual(main.modelLimits.fable);
+    expect(twin.modelLimits.fable).toMatchObject({ source: "turn" });
+    expect(twin.limitedUntil).toBeNull();
   });
 
   it("moves an idle agent of that model off the account, but not one on another model", async () => {

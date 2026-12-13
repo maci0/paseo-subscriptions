@@ -1922,7 +1922,7 @@ describe("the account scripts", () => {
       });
       process.env.ZEROSUB_LAUNCHER_DIR = join(root, "a-file", "claude-config");
       await tick();
-      expect((await store.read()).moves[accountId]).toBeDefined();
+      expect((await store.read()).moves[accountId]).toEqual({ from, to, at, family: "claude" });
       expect(await readFile(join(root, "pi-config", "pi-work-key.sh"), "utf8")).toContain('exec pi "$@"');
       errors.length = 0;
       await open(service, { agents: { list: async () => ({ entries: [], pageInfo: { hasMore: false } }) } });

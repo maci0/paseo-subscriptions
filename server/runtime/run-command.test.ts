@@ -2,7 +2,7 @@ import { existsSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
-import { allowedUrl, firstUrl, run, urlFromOutput } from "./run-command";
+import { allowedUrl, firstUrl, run, stripAnsi, urlFromOutput } from "./run-command";
 const NODE = process.execPath;
 const MIB = 1024 * 1024;
 
@@ -47,6 +47,7 @@ describe.concurrent("run", () => {
       // The grandchild shares the child's process group (it doesn't detach), writes a marker after
       // the timeout, and must be gone with the child instead of outliving it.
       const marker = join(tmpdir(), `zerosub-grandchild-${process.pid}-${Date.now()}`);
+      const started = Date.now();
       try {
         const result = await run(
           NODE,
@@ -59,7 +60,12 @@ describe.concurrent("run", () => {
           { timeoutMs: 300 },
         );
         expect(result.timedOut).toBe(true);
-        await new Promise((resolve) => setTimeout(resolve, 1_500));
+        // Fail fast if the marker appears; otherwise wait out its 1200 ms timer (plus load
+        // margin, counted from spawn) before concluding the group kill worked. A single fixed
+        // sleep after `run` returns flakes when that return itself was delayed.
+        while (!existsSync(marker) && Date.now() - started < 2_500) {
+          await new Promise((resolve) => setTimeout(resolve, 100));
+        }
         expect(existsSync(marker)).toBe(false);
       } finally {
         rmSync(marker, { force: true });
@@ -140,6 +146,18 @@ describe("sign-in URL allowlist", () => {
     expect(allowedUrl("file:///etc/passwd", ["claude.ai"])).toBeNull();
     expect(allowedUrl(null, ["claude.ai"])).toBeNull();
     expect(allowedUrl(42, ["claude.ai"])).toBeNull();
+  });
+
+  it("stripAnsi removes colors, hyperlinks and cursor moves, and turns CR into LF", () => {
+    const esc = "\u001b";
+    expect(stripAnsi(`${esc}[31mred${esc}[0m plain`)).toBe("red plain");
+    expect(stripAnsi(`${esc}]8;;https://example.com/${esc}\\link${esc}]8;;${esc}\\ done`)).toBe("link done");
+    expect(stripAnsi(`a${esc}[2K${esc}[1Ab`)).toBe("ab");
+    expect(stripAnsi("line1\rline2\r\nline3")).toBe("line1\nline2\n\nline3");
+    expect(stripAnsi("plain text \u20ac")).toBe("plain text \u20ac");
+    // An unterminated OSC has no terminator to match; only its ESC is stripped by the
+    // single-character pass, so the payload is left visible, not swallowed.
+    expect(stripAnsi(`${esc}]8;;https://example.com unfinished`)).toBe("8;;https://example.com unfinished");
   });
 
   it("firstUrl refuses a user-info trick the host pattern alone would match", () => {

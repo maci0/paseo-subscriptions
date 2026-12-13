@@ -525,7 +525,7 @@ describe("agents Paseo doesn't list", () => {
       }),
     });
     await (service as unknown as { prune(paseo: unknown): Promise<void> }).prune(paseo);
-    expect((await store.read()).sessions[AGENT]).toBeDefined();
+    expect((await store.read()).sessions[AGENT]).toEqual({ family: "claude", accountId: HELLO, openedAt: EARLIER });
     await expect(service.remove(paseo, CODEX_WORK)).rejects.toThrow(/incomplete agent list/);
     await expect(service.setDefault(paseo, CODEX_WORK)).rejects.toThrow(/incomplete agent list/);
   });
@@ -554,8 +554,11 @@ describe("agents Paseo doesn't list", () => {
     });
     lookup.release();
     await pruning;
-    expect((await store.read()).sessions[AGENT]).toBeDefined();
-    expect((await store.read()).bindings[AGENT]).toBeDefined();
+    const kept = await store.read();
+    expect(kept.sessions[AGENT]).toMatchObject({ accountId: HELLO, family: "claude" });
+    expect(kept.sessions[AGENT]?.openedAt).not.toBe(EARLIER);
+    expect(kept.bindings[AGENT]).toMatchObject({ accountId: HELLO, source: "user" });
+    expect(kept.bindings[AGENT]?.at).toBe(kept.sessions[AGENT]?.openedAt);
   });
 
   it("drops archived agents immediately from the cached routes", async () => {
