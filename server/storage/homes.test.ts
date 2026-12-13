@@ -20,6 +20,7 @@ import { join, sep } from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
   accountSettings,
+  claudeClearTextProxy,
   claudeSessionsShared,
   codexSessionsShared,
   fresherMcpOAuth,
@@ -31,6 +32,7 @@ import {
   prepareCodexHome,
   readAccountApi,
   readAccountProxy,
+  readClaudeAccountEnv,
   removeHome,
   setShareMcpSignIns,
   shareClaudeSessions,
@@ -1543,6 +1545,18 @@ describe("account API settings", () => {
     );
     await expect(lstat(join(home, "settings.account.json"))).rejects.toThrow();
     expect(await readAccountApi(home)).toBeNull();
+  });
+
+  it("fails closed on unreadable settings instead of reading them as no proxy or no key", async () => {
+    const { home } = await setUpHome("claude-unreadable");
+    await mkdir(home, { recursive: true });
+    await writeFile(join(home, "settings.json"), "{ not json");
+    await writeFile(join(home, "settings.account.json"), "{ not json");
+    await expect(claudeClearTextProxy(home, "http://gw.example.com", "http://proxy:3128")).rejects.toThrow(
+      /settings\.json isn't valid JSON/,
+    );
+    await expect(readClaudeAccountEnv(home)).rejects.toThrow(/settings\.account\.json isn't valid JSON/);
+    await expect(readAccountProxy(home)).rejects.toThrow(/settings\.account\.json isn't valid JSON/);
   });
 
   it("checks base URLs", () => {

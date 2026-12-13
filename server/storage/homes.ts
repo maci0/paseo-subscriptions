@@ -1043,7 +1043,10 @@ export async function readAccountProxy(home: string): Promise<string | null> {
 }
 
 export async function readClaudeAccountEnv(home: string): Promise<Record<string, string>> {
-  return stringEnv(await readSettings(join(home, ACCOUNT_SETTINGS)).catch(() => null));
+  // Unreadable overrides must not read as "no settings": callers decide own-proxy and key custody
+  // from this env, so a corrupt or transiently unreadable file fails closed instead of letting a
+  // plain-http:// key cross an inherited proxy unchecked.
+  return stringEnv(await readSettings(join(home, ACCOUNT_SETTINGS)));
 }
 
 /**
@@ -1164,7 +1167,9 @@ export async function claudeClearTextProxy(
   through?: string,
 ): Promise<string | null> {
   if (!baseUrl || !plainHttp(baseUrl)) return null;
-  const settings = await readSettings(join(home, "settings.json")).catch(() => null);
+  // An unreadable settings file must not read as "no proxy": the no-proxy list it may carry is
+  // what keeps this key direct, so the check fails closed and names the file.
+  const settings = await readSettings(join(home, "settings.json"));
   const env: Record<string, string | undefined> = { ...process.env, ...providerEnv("claude"), ...stringEnv(settings) };
   const proxy = through ?? proxyFromEnv(env);
   return proxy && !bypassesProxy(noProxyFromEnv(env), baseUrl) ? proxy : null;

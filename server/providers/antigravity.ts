@@ -369,7 +369,11 @@ export class AntigravityLogin extends ProgressEmitter implements LoginHandle {
       throw new Error("Start Antigravity sign-in again for a fresh link.");
     if (!code.trim() || /[\r\n]/.test(code)) throw new Error("Paste a single authorization code or redirect URL.");
     this.submitted = true;
-    this.child.stdin.end(`${code.trim()}\n`);
+    try {
+      this.child.stdin.end(`${code.trim()}\n`);
+    } catch {
+      throw new Error("Start Antigravity sign-in again for a fresh link.");
+    }
   }
 
   cancel(): void {

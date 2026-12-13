@@ -729,7 +729,13 @@ class ClaudeLogin extends ProgressEmitter implements LoginHandle {
     if (this.submittedCode === value) return;
     this.submittedCode = value;
     this.update({ message: "Checking the code…" });
-    this.child.stdin.write(`${value}\n`);
+    // The child may have exited between the check above and this write; the stdin error
+    // handler only keeps the daemon alive. Surface it so the caller can restart sign-in.
+    try {
+      this.child.stdin.write(`${value}\n`);
+    } catch {
+      throw new Error("This sign-in has ended. Start again.");
+    }
   }
 
   cancel(): void {

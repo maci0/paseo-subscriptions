@@ -7907,6 +7907,11 @@ export class Service {
           !main && account.auth === "api" && clearTextProxy
             ? await adapter.api?.(account.home).catch(() => null)
             : null;
+        // Fail closed: an unreadable API account can't prove its key wouldn't cross a new proxy.
+        if (!main && account.auth === "api" && clearTextProxy && keyed === null && adapter.api)
+          throw new Error(
+            `${account.label}'s settings couldn't be read, so its proxy couldn't be checked. Try again once they're readable.`,
+          );
         const before = keyed ? ((await adapter.proxyState?.(account.home))?.own ?? null) : null;
         // As with a new base URL, a key is never sent somewhere new: over plain http:// a proxy reads it.
         if (keyed && proxy && proxy !== before && sentInTheClear(keyed.baseUrl)) {
@@ -8009,8 +8014,19 @@ export class Service {
     for (const account of accountsOf(await this.store.read(), family)) {
       const home = this.homeNow(account);
       if (account.kind !== "managed" || account.auth !== "api" || !home) continue;
-      if ((await adapter.proxyState?.(home).catch(() => null))?.own) continue;
+      // Fail closed: an unreadable account can't prove it has its own proxy or no plain-http://
+      // key, so the CLI login's new proxy is refused until its settings can be read.
+      const own = (await adapter.proxyState?.(home).catch(() => null))?.own;
+      if (own === undefined)
+        throw new Error(
+          `${account.label}'s settings couldn't be read, so its proxy couldn't be checked. Try again once they're readable.`,
+        );
+      if (own) continue;
       const api = await adapter.api?.(home).catch(() => null);
+      if (api === null && adapter.api)
+        throw new Error(
+          `${account.label}'s settings couldn't be read, so its proxy couldn't be checked. Try again once they're readable.`,
+        );
       if (api && (await adapter.clearTextProxy(home, api.baseUrl, proxy))) {
         throw new Error(
           `${account.label} has no proxy of its own and sends its key over plain http:// to ${api.baseUrl}, so this proxy could read it. Give ${account.label} an https:// base URL, or a proxy of its own, first.`,
@@ -8192,8 +8208,14 @@ export class Service {
           );
           if (duplicate) throw new Error(`That key is already added as "${duplicate.label}".`);
         }
-        if (!(await adapter.proxyState?.(account.home).catch(() => null))?.own)
-          await this.refuseClearText(adapter, account.home, baseUrl);
+        // Fail closed: without a readable own-proxy the inherited-proxy check below could pass
+        // while plain http:// still carries the key through that proxy.
+        const ownProxy = (await adapter.proxyState?.(account.home).catch(() => null))?.own;
+        if (adapter.proxyState && ownProxy === undefined)
+          throw new Error(
+            `${account.label}'s settings couldn't be read, so its proxy couldn't be checked. Try again once they're readable.`,
+          );
+        if (!ownProxy) await this.refuseClearText(adapter, account.home, baseUrl);
         await adapter.setApi(
           account.home,
           { ...trafficSwitches(input), keyKind: input.keyKind ?? "api_key", key, baseUrl },

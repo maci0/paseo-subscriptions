@@ -109,6 +109,11 @@ export function run(
       clearTimeout(timer);
       clearTimeout(killTimer);
       clearTimeout(drainTimer);
+      // A descendant holding the pipes past the drain window must not keep this promise
+      // pending until it exits: destroying the pipes releases the wait once the child's
+      // own exit (or "close") has settled the result.
+      child.stdout?.destroy();
+      child.stderr?.destroy();
       stdout += decoders.stdout.end();
       stderr += decoders.stderr.end();
       if (outputExceeded) stderr = `Command output exceeded the 1 MiB limit.${stderr ? `\n${stderr}` : ""}`;

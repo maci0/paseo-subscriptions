@@ -143,10 +143,16 @@ export async function keepPreviousCopy(path: string): Promise<void> {
   }
   const directory = dirname(path);
   await syncDirectory(directory).catch(() => undefined);
-  const names = (await listDirectoryNames(directory))
+  // Pruning is housekeeping after the protecting copy exists; a failure here (a copy replaced
+  // concurrently, say) must not be read downstream as "no copy was kept" and stop the write.
+  const names = (await listDirectoryNames(directory).catch(() => [] as string[]))
     .filter((name) => name.startsWith(`${basename(path)}.before-`))
     .sort();
-  await Promise.all(names.slice(0, -PREVIOUS_COPIES_KEPT).map((name) => rm(join(directory, name), { force: true })));
+  await Promise.all(
+    names
+      .slice(0, -PREVIOUS_COPIES_KEPT)
+      .map((name) => rm(join(directory, name), { force: true }).catch(() => undefined)),
+  );
 }
 
 /**
