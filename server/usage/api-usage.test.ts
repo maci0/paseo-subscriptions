@@ -283,7 +283,7 @@ it("keeps a copy holding the removed account before forgetting it", async () => 
     expect((await new ApiUsageStore(path).read()).accounts).toEqual({});
     // The post-write snapshots no longer hold the account; the pre-delete copy must.
     const kept = (await readdir(root)).filter((name) => name.startsWith("usage.json.before-"));
-    expect(kept.length).toBeGreaterThan(0);
+    expect(kept).toHaveLength(1);
     const held = kept.map(
       async (name) => JSON.parse(await readFile(join(root, name), "utf8")) as { accounts?: object },
     );

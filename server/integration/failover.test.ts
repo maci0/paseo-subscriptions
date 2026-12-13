@@ -4924,8 +4924,10 @@ describe("changing the default account", () => {
     it("stops moving agents once the account they go to would reach the gate", async () => {
       const others = ["agent-2", "agent-3", "agent-4", "agent-5", "agent-6"];
       const { service, reopened } = await setUpBusy("fix-build", ago(120), { others, personal: 45 });
-      expect(reopened.length).toBeGreaterThan(0);
-      expect(reopened.length).toBeLessThan(others.length + 1);
+      // At 45% two hours in, personal projects to 67.5%, and the pass charges pending+1 for the
+      // agent it is placing: the first move projects to 77.5% but a second would reach 87.5%,
+      // past the 80% pace gate, so exactly one agent moves.
+      expect(reopened).toEqual(["fix-build"]);
       const usage = (service as unknown as { usage: Map<string, Usage> }).usage.get(HELLO);
       const pending = pendingOn(service, HELLO);
       expect(pending).toBe(reopened.length);
