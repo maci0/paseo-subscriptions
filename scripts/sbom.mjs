@@ -134,13 +134,16 @@ for (let i = 0; i < optArgs.length; i++) {
     if (outSeen) usageError(`unexpected argument '${arg}'`);
     setOut(arg);
   } else {
-    // `--help extra` / `--version extra` are defined alone; name the extra.
-    if ((arg === "--help" || arg === "-h" || arg === "--version") && (rest.length > 0 || optArgs.length > 1)) {
-      const extra = rest[0] ?? optArgs[1];
-      if (extra !== undefined) usageError(`unexpected argument '${extra}'`);
+    // `--help extra` / `--version extra` are defined alone; name the first
+    // other token, never a value already consumed or the flag itself.
+    if (arg === "--help" || arg === "-h" || arg === "--version") {
+      // Name the extra token next to the flag; values consumed by an earlier
+      // `--out <path>` are not extras, but `--out` itself offends the alone rule.
+      const other = optArgs[i === 0 ? 1 : 0] ?? rest[0];
+      if (other !== undefined) usageError(`unexpected argument '${other}'`);
     }
     const suggestion = near(arg);
-    usageError(`unknown argument '${arg}'${suggestion ? `. Did you mean '${suggestion}'?` : ""}`);
+    usageError(`unknown argument '${arg}'${suggestion && suggestion !== arg ? `. Did you mean '${suggestion}'?` : ""}`);
   }
 }
 for (const arg of rest) {

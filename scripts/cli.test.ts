@@ -47,6 +47,18 @@ describe("migrate CLI", () => {
     expect(run(MIGRATE, ["--resume", "--resume"]).stderr).toContain("duplicate argument '--resume'");
     expect(run(MIGRATE, ["--help", "foo"]).stderr).toContain("unexpected argument 'foo'");
     expect(run(MIGRATE, ["--version", "x"]).stderr).toContain("unexpected argument 'x'");
+    // Help/version defined alone: a preceding flag is the unexpected token,
+    // never the help/version flag itself (no `Did you mean '--help'?` self-suggestion).
+    for (const args of [
+      ["--resume", "--help"],
+      ["--json", "--version"],
+    ]) {
+      const r = run(MIGRATE, args);
+      expect(r.status, args.join(" ")).toBe(2);
+      expect(r.stderr).not.toContain("Did you mean '--help'?");
+      expect(r.stderr).not.toContain("Did you mean '--version'?");
+    }
+    expect(run(MIGRATE, ["--resume", "--help"]).stderr).toContain("unexpected argument '--resume'");
   });
 
   it("emits an error object with kind/message/hint on stderr for --json runtime failures", () => {
@@ -232,6 +244,14 @@ describe("release-check CLI", () => {
     const drifted = run(script, []);
     expect(drifted.status).toBe(1);
     expect(drifted.stderr).toContain("Paseo floor 0.99.0 != CHANGELOG.md latest-release pin");
+    // A corrupt manifest is a clean exit 1 on stderr, not a Bun stack dump.
+    await writeFile(manifestPath, "{ not json");
+    const corrupt = run(script, []);
+    expect(corrupt.status).toBe(1);
+    expect(corrupt.stdout).toBe("");
+    expect(corrupt.stderr).toContain("could not parse '../paseo-plugin.json'");
+    expect(corrupt.stderr).not.toContain("at ");
+    expect(corrupt.stderr).not.toContain("Bun v");
   }, 30_000);
 });
 
@@ -275,6 +295,8 @@ describe("sbom CLI", () => {
     }
     expect(run(SBOM, ["--help", "extra"]).stderr).toContain("unexpected argument 'extra'");
     expect(run(SBOM, ["--version", "extra"]).stderr).toContain("unexpected argument 'extra'");
+    // Help after `--out <path>` names `--out` (the alone-rule offender), not its consumed value.
+    expect(run(SBOM, ["--out", "a.json", "--help"]).stderr).toContain("unexpected argument '--out'");
     expect(run(SBOM, ["--hel"]).stderr).toContain("Did you mean '--help'?");
     for (const args of [["--out", ""], ["-o", ""], [""]]) {
       const r = run(SBOM, args);

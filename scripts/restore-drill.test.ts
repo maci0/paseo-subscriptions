@@ -148,6 +148,10 @@ it("rejects unknown, duplicate, empty, and flag-like arguments with exit 2 plus 
   expect(run(["--datadir", "x"]).stderr).toContain("Did you mean '--data-dir'?");
   expect(run(["--help", "extra"]).stderr).toContain("unexpected argument 'extra'");
   expect(run(["--version", "extra"]).stderr).toContain("unexpected argument 'extra'");
+  // Help after another flag names that flag, never itself (no self-suggestion).
+  expect(run(["--keep", "--help"]).stderr).toContain("unexpected argument '--keep'");
+  expect(run(["--keep", "--help"]).stderr).not.toContain("Did you mean '--help'?");
+  expect(run(["--data-dir", "x", "--help"]).stderr).toContain("unexpected argument '--data-dir'");
   expect(run(["--data-dir", "--keep"]).stderr).toContain("must not start with '-'");
   expect(run(["--data-dir", "a", "--data-dir", "b"]).stderr).toContain("duplicate '--data-dir'");
   expect(run(["--keep", "--keep"]).stderr).toContain("duplicate argument '--keep'");
@@ -168,6 +172,15 @@ it("accepts --data-dir=<path> and keeps the drill copy path on stderr with --kee
   } finally {
     await rm(dir, { recursive: true, force: true });
   }
+});
+
+it("reports an uncreatable drill temp dir on stderr with exit 1 and no stack dump", () => {
+  const r = run(["--data-dir", "/tmp"], { TMPDIR: "/nonexistent-dir-xyz-drill" });
+  expect(r.status).toBe(1);
+  expect(r.stdout).toBe("");
+  expect(r.stderr).toContain("could not create drill copy");
+  expect(r.stderr).not.toContain("at ");
+  expect(r.stderr).not.toContain("Bun v");
 });
 
 it("removes the temp drill copy on failure instead of leaking it", () => {

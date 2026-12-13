@@ -130,7 +130,14 @@ if (!/^## \[Unreleased\]/m.test(changelog)) problems.push("CHANGELOG.md: missing
 // release that raises the floor without updating the other surface (or a
 // hand-edited manifest) would otherwise ship with the notes claiming the
 // old minimum still holds.
-const manifest = JSON.parse(read("../paseo-plugin.json"));
+let manifest;
+try {
+  manifest = JSON.parse(read("../paseo-plugin.json"));
+} catch (error) {
+  const why = error instanceof Error ? error.message.split("\n")[0] : String(error);
+  console.error(`release-check: could not parse '../paseo-plugin.json': ${why}`);
+  process.exit(1);
+}
 const floor = manifest?.requirements?.paseo;
 const floorMatch = /^>=(\d+\.\d+\.\d+)$/.exec(typeof floor === "string" ? floor : "");
 if (!floorMatch)

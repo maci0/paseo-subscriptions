@@ -130,9 +130,13 @@ for (let i = 0; i < args.length; i++) {
   } else if (arg === "--keep") {
     if (keep) usageError("duplicate argument '--keep'");
     keep = true;
-  } else if ((arg === "--help" || arg === "-h" || arg === "--version") && args[i + 1] !== undefined) {
-    // `--help extra` / `--version extra` are defined alone; name the extra.
-    usageError(`unexpected argument '${args[i + 1]}'`);
+  } else if (arg === "--help" || arg === "-h" || arg === "--version") {
+    // `--help extra` / `--version extra` are defined alone; name the first
+    // other token, never the help/version flag itself (it self-suggested).
+    const other = args[i === 0 ? 1 : 0];
+    if (other !== undefined) usageError(`unexpected argument '${other}'`);
+    const suggestion = near(arg, ["--data-dir", "--keep", "--help", "--version"]);
+    usageError(`unknown argument '${arg}'${suggestion && suggestion !== arg ? `. Did you mean '${suggestion}'?` : ""}`);
   } else {
     const suggestion = near(arg, ["--data-dir", "--keep", "--help", "--version"]);
     usageError(`unknown argument '${arg}'${suggestion ? `. Did you mean '${suggestion}'?` : ""}`);
@@ -141,7 +145,14 @@ for (let i = 0; i < args.length; i++) {
 
 const paseoHome = process.env.PASEO_HOME?.trim() ? resolve(process.env.PASEO_HOME.trim()) : join(homedir(), ".paseo");
 dataDir = dataDir ? resolve(dataDir) : join(paseoHome, "paseo-subscriptions", "data");
-const drill = mkdtempSync(join(tmpdir(), "zerosub-restore-drill-"));
+let drill;
+try {
+  drill = mkdtempSync(join(tmpdir(), "zerosub-restore-drill-"));
+} catch (error) {
+  const why = error instanceof Error ? error.message.split("\n")[0] : String(error);
+  console.error(`restore-drill: could not create drill copy in '${tmpdir()}': ${why}`);
+  process.exit(1);
+}
 const liveCopy = join(drill, "paseo", "paseo-subscriptions", "data");
 /** @type {boolean[]} */
 const checks = [];
