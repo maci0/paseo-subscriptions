@@ -3,7 +3,7 @@ import type { PluginButtonContentProps, PluginHostProps } from "@getpaseo/plugin
 import { Icon } from "@getpaseo/plugin/client/ui";
 import { useEffect, useRef, useState, type ComponentType } from "react";
 import { Pressable, ScrollView, Text, View, useWindowDimensions } from "react-native";
-import { targetSize } from "../ui";
+import { RADIUS, targetSize } from "../ui";
 
 /**
  * Wide Account control matching Paseo 0.16's `composerPillStyles` and plugin popover: the account
@@ -25,7 +25,7 @@ const POPOVER = {
   minWidth: 280,
   maxWidth: 420,
   maxHeight: 440,
-  radius: 12,
+  radius: RADIUS.card,
   padding: 12,
   gap: 8,
 };
@@ -35,7 +35,7 @@ const TOOLTIP = {
   maxWidth: 280,
   paddingVertical: 4,
   paddingHorizontal: 8,
-  radius: 12,
+  radius: RADIUS.field,
   fontSize: 12,
   delayMs: 300,
 };

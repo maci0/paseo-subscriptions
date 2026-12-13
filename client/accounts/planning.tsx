@@ -200,11 +200,11 @@ export function AccountPlan({ theme, store, account, expanded }: Props & { accou
             Est. ${Math.abs(plan.usd - spent).toFixed(2)} {spent > plan.usd ? "over budget" : "left in budget"}
             {expanded ? ` · $${spent.toFixed(2)} of $${plan.usd} spent` : ""}
           </Text>
-          <View style={{ height: 8, borderRadius: 4, backgroundColor: theme.colors.surface2 }}>
+          <View style={{ height: 8, borderRadius: RADIUS.bar, backgroundColor: theme.colors.surface2 }}>
             <View
               style={{
                 height: 8,
-                borderRadius: 4,
+                borderRadius: RADIUS.bar,
                 width: `${Math.min(100, (spent * 100) / plan.usd)}%`,
                 backgroundColor:
                   spent >= plan.usd

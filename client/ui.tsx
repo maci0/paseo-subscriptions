@@ -17,7 +17,7 @@ type ButtonTone = "primary" | "secondary" | "danger" | "ghost";
 /** Tooltip alignment. `end` keeps a right-hand control's tip out of the next card. */
 type TooltipAlign = "start" | "center" | "end";
 
-export const RADIUS = { field: 6, control: 8, card: 12, pill: 999 } as const;
+export const RADIUS = { field: 4, control: 4, card: 6, bar: 0, pill: 999 } as const;
 
 const TOOLTIP_HOVER_MS = 350;
 const TOOLTIP_TOUCH_MS = 1_800;
@@ -488,9 +488,9 @@ export const UsageBar = memo(function UsageBar({
       >
         <View
           pointerEvents="none"
-          style={{ height: 4, borderRadius: 2, backgroundColor: muted ? colors.surface1 : colors.surface2 }}
+          style={{ height: 4, borderRadius: RADIUS.bar, backgroundColor: muted ? colors.surface1 : colors.surface2 }}
         >
-          <View style={{ width: `${percent}%`, height: 4, borderRadius: 2, backgroundColor: fill }} />
+          <View style={{ width: `${percent}%`, height: 4, borderRadius: RADIUS.bar, backgroundColor: fill }} />
         </View>
         <View
           pointerEvents="none"
@@ -502,7 +502,7 @@ export const UsageBar = memo(function UsageBar({
             marginTop: -9,
             width: 8,
             height: 18,
-            borderRadius: 4,
+            borderRadius: RADIUS.field,
             backgroundColor: colors.foreground,
             borderWidth: 1,
             borderColor: colors.surface1,
@@ -553,7 +553,7 @@ export function useText(theme: Theme) {
     const palette = quotaPalette(theme.colors.surface1);
     return {
       title: { color: theme.colors.foreground, fontSize: 22, lineHeight: 28, fontWeight: "700" as const },
-      heading: { color: theme.colors.foreground, fontSize: 15, lineHeight: 20, fontWeight: "700" as const },
+      heading: { color: theme.colors.foreground, fontSize: 15, lineHeight: 20, fontWeight: "600" as const },
       body: { color: theme.colors.foreground, fontSize: 14, lineHeight: 19 },
       strong: { color: theme.colors.foreground, fontSize: 14, lineHeight: 19, fontWeight: "600" as const },
       muted: { color: theme.colors.foregroundMuted, fontSize: 13, lineHeight: 18 },
@@ -566,7 +566,7 @@ export function useText(theme: Theme) {
         fontSize: 20,
         lineHeight: 26,
         fontWeight: "700" as const,
-        letterSpacing: 2,
+        letterSpacing: 0.5,
       },
     };
   }, [theme]);

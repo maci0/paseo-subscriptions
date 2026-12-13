@@ -13,6 +13,10 @@ export function isLight(color: string): boolean {
   return 0.299 * red + 0.587 * green + 0.114 * blue > 128;
 }
 
+// Quota palette: the plugin's only authored colors. Surfaces come from the host theme; these
+// triples are tuned only for near-black (<=47) and near-white (>=228) surfaces, everything between
+// falls back to theme colors. Per-family hues (claude/codex/antigravity) precede the shared
+// normal/warn/critical scale. Every value clears 4.5:1 on its surface band.
 const DARK = {
   claude: "#e39a7e",
   codex: "#74d9ba",

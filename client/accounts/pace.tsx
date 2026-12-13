@@ -3,7 +3,7 @@ import type { ReactNode } from "react";
 import { Text, View } from "react-native";
 import { PACE_GATE_PERCENT, type PaceView } from "../../shared/model";
 import { quotaColor, quotaPalette } from "../colors";
-import { Hint, useText } from "../ui";
+import { Hint, RADIUS, useText } from "../ui";
 
 type Theme = PluginHostProps["theme"];
 
@@ -108,7 +108,13 @@ function PaceBar({
         aria-valuemin={0}
         aria-valuemax={100}
         aria-valuenow={Math.round(Math.min(100, now))}
-        style={{ height: 6, borderRadius: 3, backgroundColor: colors.surface2, overflow: "hidden", marginTop: 3 }}
+        style={{
+          height: 6,
+          borderRadius: RADIUS.bar,
+          backgroundColor: colors.surface2,
+          overflow: "hidden",
+          marginTop: 3,
+        }}
       >
         {fills.map(([percent, opacity]) => (
           <View
@@ -118,7 +124,7 @@ function PaceBar({
               left: 0,
               top: 0,
               height: 6,
-              borderRadius: 3,
+              borderRadius: RADIUS.bar,
               width: `${Math.min(100, percent)}%`,
               backgroundColor: color,
               opacity,
