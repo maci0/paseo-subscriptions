@@ -286,7 +286,12 @@ const ContinuationChainSchema = z.object({
 export type ContinuationChain = z.infer<typeof ContinuationChainSchema>;
 
 /** A one-time choice: the next new agent of this family starts on this account (until it expires). */
-const NextAgentPickSchema = z.object({ accountId: z.string(), until: z.string() });
+const NextAgentPickSchema = z.object({
+  accountId: z.string(),
+  // Expiry gates the pick (`Date.parse(pick.until) > now`); an unparseable one would read as
+  // already spent everywhere yet stay stored, unlike a model limit, which load drops.
+  until: z.string().refine((until) => Number.isFinite(Date.parse(until)), "unparseable pick expiry"),
+});
 export type NextAgentPick = z.infer<typeof NextAgentPickSchema>;
 
 /** A home to sign out and delete once nothing runs on it any more. */
@@ -401,15 +406,33 @@ export const StoredStateSchema = z
     // fallback. `cleanup` and `continuations` likewise name gone accounts on purpose.
     const unknown = (accountId: string | null | undefined) =>
       accountId !== null && accountId !== undefined && !ids.has(accountId);
+    // A default or pick names an account of its own family: `defaultAccount` already refuses a
+    // default of another family, and routing refuses a pick of another family, so a stored one
+    // is a dead reference routing could still follow in the account view's `isDefault`.
+    const byId = new Map(state.accounts.map((account) => [account.id, account]));
+    const wrongFamily = (family: string, accountId: string | null | undefined) =>
+      !!accountId && byId.get(accountId)?.family !== family;
     for (const [family, chosen] of Object.entries(state.defaults))
       if (unknown(chosen))
         ctx.addIssue({ code: "custom", path: ["defaults", family], message: "default names an unknown account" });
+      else if (wrongFamily(family, chosen))
+        ctx.addIssue({
+          code: "custom",
+          path: ["defaults", family],
+          message: "default names an account of another family",
+        });
     for (const [family, pick] of Object.entries(state.nextAgent))
       if (unknown(pick?.accountId))
         ctx.addIssue({
           code: "custom",
           path: ["nextAgent", family, "accountId"],
           message: "pick names an unknown account",
+        });
+      else if (wrongFamily(family, pick?.accountId))
+        ctx.addIssue({
+          code: "custom",
+          path: ["nextAgent", family, "accountId"],
+          message: "pick names an account of another family",
         });
     for (const id of state.pausedCliLogins ?? [])
       if (unknown(id))
@@ -418,9 +441,14 @@ export const StoredStateSchema = z
       if (unknown(accountId))
         ctx.addIssue({ code: "custom", path: ["moves", accountId], message: "move names an unknown account" });
     // `pausedFor` marks the peer this login is paused for (see `preferSubscriptionLogin`); `remove`
-    // clears it in the same write as the account, so a dangling value is an orphan too.
+    // clears it in the same write as the account, so a dangling value is an orphan too. A peer is
+    // of the same family by construction, so one of another family can never be the pairing.
     state.accounts.forEach((account, index) => {
-      if (unknown(account.pausedFor) || account.pausedFor === account.id)
+      if (
+        unknown(account.pausedFor) ||
+        account.pausedFor === account.id ||
+        (account.pausedFor !== undefined && byId.get(account.pausedFor)?.family !== account.family)
+      )
         ctx.addIssue({
           code: "custom",
           path: ["accounts", index, "pausedFor"],
@@ -498,6 +526,11 @@ export function salvageState(raw: unknown): { state: StoredState; dropped: boole
   const known = new Set(accounts.map((entry) => entry.id));
   // A `pausedFor` naming an account that wasn't kept is dropped, not carried as an orphan.
   for (const account of accounts) if (account.pausedFor && !known.has(account.pausedFor)) delete account.pausedFor;
+  // A default or pick of another family can never be followed (see the schema check on load):
+  // drop it like an unknown one, or `isDefault` would still name it.
+  const familyOf = new Map(accounts.map((entry) => [entry.id, entry.family]));
+  const knownFor = (family: string, accountId: string | null | undefined) =>
+    accountId === null || accountId === undefined || (known.has(accountId) && familyOf.get(accountId) === family);
   const knownOnly = <T>(entries: Record<string, T>, accountIdOf: (entry: T) => string): Record<string, T> => {
     const keptEntries: Record<string, T> = {};
     for (const [key, entry] of Object.entries(entries)) if (known.has(accountIdOf(entry))) keptEntries[key] = entry;
@@ -509,14 +542,15 @@ export function salvageState(raw: unknown): { state: StoredState; dropped: boole
   const moves: Record<string, Move> = {};
   for (const [key, entry] of Object.entries(records(MoveSchema, source.moves))) if (known.has(key)) moves[key] = entry;
   const pausedCliLogins = keep(StoredStateSchema.shape.pausedCliLogins, source.pausedCliLogins);
-  // A pausedFor naming an account that wasn't kept (or this account itself) goes with it:
-  // `remove` clears the same reference when the pairing account is removed.
+  // A pausedFor naming an account that wasn't kept (or this account itself, or one of another
+  // family) goes with it: `remove` clears the same reference when the pairing account is removed.
   for (const entry of accounts)
-    if (entry.pausedFor && (!known.has(entry.pausedFor) || entry.pausedFor === entry.id)) delete entry.pausedFor;
+    if (entry.pausedFor && (entry.pausedFor === entry.id || !knownFor(entry.family, entry.pausedFor)))
+      delete entry.pausedFor;
   const nextDefaults = { ...defaults };
   for (const family of Object.keys(nextDefaults) as Array<keyof typeof nextDefaults>) {
     const chosen = nextDefaults[family];
-    if (chosen !== null && chosen !== undefined && !known.has(chosen)) nextDefaults[family] = null;
+    if (!knownFor(family, chosen)) nextDefaults[family] = null;
   }
   const salvaged: StoredState = {
     version: 1,
@@ -537,7 +571,7 @@ export function salvageState(raw: unknown): { state: StoredState; dropped: boole
         source.nextAgent && typeof source.nextAgent === "object" ? (source.nextAgent as Record<string, unknown>) : {};
       const pick = (family: string) => {
         const parsed = NextAgentPickSchema.nullable().safeParse(picks[family]).data ?? null;
-        return parsed && !known.has(parsed.accountId) ? null : parsed;
+        return parsed && !knownFor(family, parsed.accountId) ? null : parsed;
       };
       return {
         claude: pick("claude"),

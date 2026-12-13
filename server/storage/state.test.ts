@@ -49,6 +49,7 @@ describe("salvageState", () => {
       accounts: [
         { ...account, id: "broken", family: "gemini" },
         { ...account, pausedFor: "ghost" },
+        { ...account, id: "codex-main", family: "codex" },
       ],
       bindings: {
         kept: { accountId: "claude-main", source: "thread", at },
@@ -58,11 +59,11 @@ describe("salvageState", () => {
         kept: { accountId: "claude-main", family: "claude", openedAt: at },
         orphan: { accountId: "ghost", family: "claude", openedAt: at },
       },
-      defaults: { claude: "ghost", codex: "claude-main", pi: null },
+      defaults: { claude: "ghost", codex: "codex-main", pi: null },
       pausedCliLogins: ["ghost", "claude-main", "claude-main"],
       nextAgent: {
         claude: { accountId: "ghost", until: "2999-01-01T00:00:00.000Z" },
-        codex: { accountId: "claude-main", until: "2999-01-01T00:00:00.000Z" },
+        codex: { accountId: "codex-main", until: "2999-01-01T00:00:00.000Z" },
         pi: null,
       },
       moves: {
@@ -73,16 +74,45 @@ describe("salvageState", () => {
     });
     expect(Object.keys(state.bindings)).toEqual(["kept"]);
     expect(Object.keys(state.sessions)).toEqual(["kept"]);
-    expect(state.defaults).toMatchObject({ claude: null, codex: "claude-main" });
+    expect(state.defaults).toMatchObject({ claude: null, codex: "codex-main" });
     expect(state.pausedCliLogins).toEqual(["claude-main"]);
     expect(state.nextAgent.claude).toBeNull();
-    expect(state.nextAgent.codex?.accountId).toBe("claude-main");
+    expect(state.nextAgent.codex?.accountId).toBe("codex-main");
     expect(Object.keys(state.moves)).toEqual(["claude-main"]);
     expect(state.accounts.find((entry) => entry.id === "claude-main")?.pausedFor).toBeUndefined();
     expect(Object.keys(state.cleanup)).toEqual(["/gone"]);
     expect(StoredStateSchema.safeParse(state).success).toBe(true);
     expect(
       StoredStateSchema.safeParse({ accounts: [account], pausedCliLogins: ["claude-main", "claude-main"] }).success,
+    ).toBe(false);
+  });
+
+  it("drops a default or pick naming an account of another family, and a pick whose expiry cannot be read", () => {
+    const codex = { ...account, id: "codex-main", family: "codex" };
+    // Same-family references stay; cross-family ones routing can never follow go, as unknown ones do.
+    const { state, dropped } = salvageState({
+      accounts: [account, codex],
+      defaults: { claude: "claude-main", codex: "claude-main", pi: null },
+      nextAgent: {
+        claude: { accountId: "claude-main", until: "whenever" },
+        codex: { accountId: "claude-main", until: "2999-01-01T00:00:00.000Z" },
+        pi: null,
+      },
+    });
+    expect(dropped).toBe(true);
+    expect(state.defaults).toMatchObject({ claude: "claude-main", codex: null });
+    expect(state.nextAgent.claude).toBeNull();
+    expect(state.nextAgent.codex).toBeNull();
+    expect(StoredStateSchema.safeParse(state).success).toBe(true);
+    // The schema itself refuses both, so a whole file naming them cannot load as valid.
+    expect(
+      StoredStateSchema.safeParse({ accounts: [account, codex], defaults: { codex: "claude-main" } }).success,
+    ).toBe(false);
+    expect(
+      StoredStateSchema.safeParse({
+        accounts: [account],
+        nextAgent: { claude: { accountId: "claude-main", until: "whenever" }, codex: null, pi: null },
+      }).success,
     ).toBe(false);
   });
 
@@ -115,6 +145,18 @@ describe("salvageState", () => {
     expect(
       salvageState({ accounts: [{ ...account, pausedFor: "ghost" }] }).state.accounts[0]?.pausedFor,
     ).toBeUndefined();
+    // A pausedFor naming an account of another family is no pairing either: the schema refuses it
+    // and salvage drops it; a same-family peer stays valid.
+    const codex = { ...account, id: "codex-main", family: "codex" };
+    expect(StoredStateSchema.safeParse({ accounts: [account, codex] }).success).toBe(true);
+    expect(StoredStateSchema.safeParse({ accounts: [account, { ...codex, pausedFor: "claude-main" }] }).success).toBe(
+      false,
+    );
+    expect(
+      salvageState({ accounts: [account, { ...codex, pausedFor: "claude-main" }] }).state.accounts.find(
+        (entry) => entry.id === "codex-main",
+      )?.pausedFor,
+    ).toBeUndefined();
     // A session outlives its removed account until home cleanup ends it, and a binding written
     // while its account was removed reads back through a fallback: both stay valid records.
     expect(
@@ -139,14 +181,16 @@ describe("salvageState", () => {
 
   it("keeps a valid next-agent pick when an unrelated record is malformed", () => {
     const pick = { accountId: "claude-main", until: "2999-01-01T00:00:00.000Z" };
+    const grok = { ...account, id: "grok-main", family: "grok" };
+    const grokPick = { accountId: "grok-main", until: "2999-01-01T00:00:00.000Z" };
     const { state, dropped } = salvageState({
-      accounts: [account, { id: "broken", family: "gemini" }],
+      accounts: [account, grok, { id: "broken", family: "gemini" }],
       defaults: { claude: "claude-main", codex: null, pi: null },
-      nextAgent: { claude: pick, codex: { accountId: 7 }, pi: null, grok: pick },
+      nextAgent: { claude: pick, codex: { accountId: 7 }, pi: null, grok: grokPick },
     });
     expect(dropped).toBe(true);
     expect(state.nextAgent.claude).toEqual(pick);
-    expect(state.nextAgent.grok).toEqual(pick);
+    expect(state.nextAgent.grok).toEqual(grokPick);
     expect(state.nextAgent.codex).toBeNull();
   });
 
