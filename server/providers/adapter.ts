@@ -203,7 +203,9 @@ export function missingAdapter(family: Family): FamilyAdapter {
   };
   return {
     family,
-    portable: true,
+    // Not portable: with no adapter the family's routing is unknown, so never treat a
+    // history-bearing agent as movable or hand it off onto a missing adapter's account.
+    portable: false,
     usageSpacingMs: 60_000,
     available: async () => ({ ok: false, detail: null }),
     prepareHome: none,

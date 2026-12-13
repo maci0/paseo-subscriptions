@@ -56,6 +56,11 @@ export const HAND_OFF: Record<Family, boolean> = {
   antigravity: true,
 };
 
+/** Families whose new agents may fall back to a saved model pair (see `modelFallback` in preferences). */
+export const MODEL_FALLBACK_FAMILIES = ["claude", "codex", "antigravity"] as const;
+export const ModelFallbackFamilySchema = z.enum(MODEL_FALLBACK_FAMILIES);
+export type ModelFallbackFamily = z.infer<typeof ModelFallbackFamilySchema>;
+
 /** Replaces a proxy's password (or a user name with none) wherever the proxy is shown. */
 export const HIDDEN = "•••";
 
@@ -501,7 +506,7 @@ const AccountViewSchema = z.object({
 });
 export type AccountView = z.infer<typeof AccountViewSchema>;
 
-const AgentRouteSchema = z.object({
+export const AgentRouteSchema = z.object({
   agentId: z.string(),
   family: FamilySchema,
   /** Account the agent uses now, or at reopen. */
@@ -516,8 +521,11 @@ const AgentRouteSchema = z.object({
   movable: z.boolean(),
   /** Pinned with `allowLimited`: a provider limit there doesn't move it. */
   allowLimited: z.boolean().optional(),
-  /** Why it started here: weekly reset near, or most weekly room. */
-  selectionReason: z.enum(["weekly_reset", "weekly_room"]).optional(),
+  /**
+   * Why it started here: weekly reset near, most weekly room, or most headroom.
+   * `headroom` is stored on the binding but never narrated, so the service omits it on the wire.
+   */
+  selectionReason: z.enum(["weekly_reset", "weekly_room", "headroom"]).optional(),
   /** Account control can show here; false when the account button stands in. */
   inComposer: z.boolean().optional(),
 });

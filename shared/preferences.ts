@@ -1,5 +1,6 @@
 import { defineSettings } from "@getpaseo/plugin";
 import { z } from "zod";
+import { ModelFallbackFamilySchema } from "./model";
 import { hasLoneSurrogate, nfc } from "./text";
 
 /**
@@ -35,7 +36,7 @@ export const preferences = defineSettings({
     autoSwitch: z.boolean().default(true),
     modelFallback: z
       .object({
-        provider: z.enum(["claude", "codex", "antigravity"]),
+        provider: ModelFallbackFamilySchema,
         from: nfcText(200),
         to: nfcText(200),
       })

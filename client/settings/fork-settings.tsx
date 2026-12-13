@@ -1,7 +1,7 @@
 import { usePaseo } from "@getpaseo/plugin/client";
 import { SettingsAction, SettingsRow, SettingsSelect } from "@getpaseo/plugin/client/ui";
 import { useEffect, useState } from "react";
-import { FAMILY_LABEL, OPENCODE_LABEL, OPENCODE_PROVIDER } from "../../shared/model";
+import { FAMILY_LABEL, MODEL_FALLBACK_FAMILIES, OPENCODE_LABEL, OPENCODE_PROVIDER } from "../../shared/model";
 import type { Preferences } from "../../shared/preferences";
 
 interface CatalogModel {
@@ -187,7 +187,7 @@ export function ModelFallback({
         disabled={saving}
         options={[
           { value: "", label: "Choose a provider" },
-          ...(["claude", "codex", "antigravity"] as const).map((value) => ({ value, label: FAMILY_LABEL[value] })),
+          ...MODEL_FALLBACK_FAMILIES.map((value) => ({ value, label: FAMILY_LABEL[value] })),
         ]}
         onValueChange={setProvider}
       />
