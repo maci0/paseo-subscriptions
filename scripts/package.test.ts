@@ -143,3 +143,29 @@ it("excludes test-only trees from the pack despite the broad server/ include", (
   expect(entries).toContain("!server/testing/");
   expect(entries).toContain("!server/integration/");
 });
+
+it("pins the README install to the released tag and declares host tools the shipped code spawns", () => {
+  const pkg = readJson("package.json") as { version?: string };
+  const readme = readFileSync(join(ROOT, "README.md"), "utf8");
+  const lines = readme.split("\n").filter((l) => l.includes("paseo plugin install git:"));
+  expect(lines.length, "README install line").toBeGreaterThan(0);
+  for (const line of lines) expect(line, line).toContain(`--ref v${pkg.version}`);
+  const installDocs = [readme, readFileSync(join(ROOT, "OVERVIEW.md"), "utf8")].join("\n");
+  const providers = readFileSync(join(ROOT, "docs/providers.md"), "utf8");
+  for (const tool of ["sqlite3", "secret-tool", "gdbus"]) {
+    expect(installDocs, tool).toContain(tool);
+    expect(providers, tool).toContain(tool);
+  }
+  expect(providers).toContain("libglib2.0-bin");
+});
+
+it("keeps plugin manifest metadata in sync with package metadata and ships a 512px icon", () => {
+  const pkg = readJson("package.json") as { description?: string };
+  const manifest = readJson("paseo-plugin.json") as { name?: string; description?: string; icon?: string };
+  expect(manifest.name).toBe("Paseo Subscriptions");
+  expect(manifest.description).toBe(pkg.description);
+  const icon = readFileSync(join(ROOT, manifest.icon ?? ""));
+  expect(icon.subarray(0, 8).equals(Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]))).toBe(true);
+  expect(icon.readUInt32BE(16)).toBe(512);
+  expect(icon.readUInt32BE(20)).toBe(512);
+});

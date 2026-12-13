@@ -2,7 +2,7 @@ Manage Claude, Codex, Antigravity, Grok, Cursor and Pi accounts in the Paseo sid
 
 ## Getting started
 
-Use Paseo 0.21.1+ on daemon and clients. Install the provider CLI on the host, enable the provider in Paseo, then use its login or add accounts in the sidebar. Added Antigravity and Cursor accounts currently require Linux.
+Use Paseo 0.21.1+ on daemon and clients. Install the provider CLI on the host, enable the provider in Paseo, then use its login or add accounts in the sidebar. Added Antigravity and Cursor accounts currently require Linux; Antigravity on Linux also needs `sqlite3`, `secret-tool` and `gdbus` on the daemon host (Debian/Ubuntu: `sqlite3 libsecret-tools libglib2.0-bin`).
 
 ## Usage and billing
 
