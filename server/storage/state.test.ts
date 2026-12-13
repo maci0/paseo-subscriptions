@@ -104,7 +104,10 @@ describe("salvageState", () => {
   it("drops references to a missing account, keeping cleanup for its home", () => {
     const at = "2026-09-01T00:00:00Z";
     const { state } = salvageState({
-      accounts: [{ ...account, id: "broken", family: "gemini" }, account],
+      accounts: [
+        { ...account, id: "broken", family: "gemini" },
+        { ...account, pausedFor: "ghost" },
+      ],
       bindings: {
         kept: { accountId: "claude-main", source: "thread", at },
         orphan: { accountId: "ghost", source: "user", at },
@@ -133,6 +136,7 @@ describe("salvageState", () => {
     expect(state.nextAgent.claude).toBeNull();
     expect(state.nextAgent.codex?.accountId).toBe("claude-main");
     expect(Object.keys(state.moves)).toEqual(["claude-main"]);
+    expect(state.accounts.find((entry) => entry.id === "claude-main")?.pausedFor).toBeUndefined();
     expect(Object.keys(state.cleanup)).toEqual(["/gone"]);
     expect(StoredStateSchema.safeParse(state).success).toBe(true);
     expect(
@@ -153,6 +157,18 @@ describe("salvageState", () => {
     ])
       expect(StoredStateSchema.safeParse({ ...base, ...orphan }).success).toBe(false);
     expect(StoredStateSchema.safeParse({ ...base, accounts: [{ ...account, id: "" }] }).success).toBe(false);
+    expect(StoredStateSchema.safeParse({ ...base, accounts: [{ ...account, pausedFor: "ghost" }] }).success).toBe(
+      false,
+    );
+    expect(StoredStateSchema.safeParse({ ...base, accounts: [{ ...account, pausedFor: account.id }] }).success).toBe(
+      false,
+    );
+    // A pausedFor naming a kept peer stays: it is the pairing `remove` restores from.
+    expect(
+      StoredStateSchema.safeParse({
+        accounts: [account, { ...account, id: "claude-other", home: "/x", pausedFor: "claude-main" }],
+      }).success,
+    ).toBe(true);
     // A session outlives its removed account until home cleanup ends it, and a binding written
     // while its account was removed reads back through a fallback: both stay valid records.
     expect(

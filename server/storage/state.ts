@@ -384,6 +384,14 @@ export const StoredStateSchema = z
     for (const accountId of Object.keys(state.moves))
       if (unknown(accountId))
         ctx.addIssue({ code: "custom", path: ["moves", accountId], message: "move names an unknown account" });
+    state.accounts.forEach((account, index) => {
+      if (unknown(account.pausedFor) || account.pausedFor === account.id)
+        ctx.addIssue({
+          code: "custom",
+          path: ["accounts", index, "pausedFor"],
+          message: "pausedFor names an unknown account",
+        });
+    });
   });
 export type StoredState = z.infer<typeof StoredStateSchema>;
 
@@ -462,6 +470,10 @@ export function salvageState(raw: unknown): { state: StoredState; dropped: boole
   const moves: Record<string, Move> = {};
   for (const [key, entry] of Object.entries(records(MoveSchema, source.moves))) if (known.has(key)) moves[key] = entry;
   const pausedCliLogins = keep(StoredStateSchema.shape.pausedCliLogins, source.pausedCliLogins);
+  // A pausedFor naming an account that wasn't kept (or this account itself) goes with it:
+  // `remove` clears the same reference when the pairing account is removed.
+  for (const entry of accounts)
+    if (entry.pausedFor && (!known.has(entry.pausedFor) || entry.pausedFor === entry.id)) delete entry.pausedFor;
   const nextDefaults = { ...defaults };
   for (const family of Object.keys(nextDefaults) as Array<keyof typeof nextDefaults>) {
     const chosen = nextDefaults[family];
