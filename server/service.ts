@@ -49,7 +49,7 @@ import {
 } from "../shared/model";
 import { DEFAULT_PREFERENCES, type Preferences } from "../shared/preferences";
 import type { RedeemResult, ReopenSummary } from "../shared/rpc";
-import { capText, fold, keyHint, lowerFirst, nfc, truncate } from "../shared/text";
+import { capText, fold, keyHint, lowerFirst, nfc, redactPersonalData, truncate } from "../shared/text";
 import { SWITCH_ROW_KIND, SWITCH_ROW_VERSION, type SwitchRow } from "../shared/timeline";
 import {
   type AgentTimelineItem,
@@ -1475,8 +1475,10 @@ export class Service {
     if (stray.length === 0) return;
     this.unclaimedHomes = stray.map((name) => shownPath(join(homesDir(), name)));
     console.error(
-      `[Paseo Subscriptions] no account uses ${stray.join(", ")} in ${shownPath(homesDir())}, so ${stray.length === 1 ? "it is" : "they are"} left alone. ` +
-        "If accounts are missing, restore state.json; otherwise sign them out and delete them yourself.",
+      logLine(
+        `[Paseo Subscriptions] no account uses ${stray.join(", ")} in ${shownPath(homesDir())}, so ${stray.length === 1 ? "it is" : "they are"} left alone. ` +
+          "If accounts are missing, restore state.json; otherwise sign them out and delete them yourself.",
+      ),
     );
   }
 
@@ -2509,7 +2511,8 @@ export class Service {
         const target = findAccount(draft, accountId);
         if (target) {
           target.signedIn = false;
-          if (typeof refusal === "string" && isLastResort(target)) target.apiError = truncate(refusal, 300);
+          if (typeof refusal === "string" && isLastResort(target))
+            target.apiError = truncate(redactPersonalData(refusal.replace(/[\r\n]+/g, " "), homedir()), 300);
           dropNextPick(draft, target);
         }
       });

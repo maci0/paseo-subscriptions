@@ -131,6 +131,27 @@ describe("cleaning up homes", () => {
     errors.mockRestore();
   });
 
+  it("reports stray homes without logging personal data in their names", async () => {
+    await mkdir(home("zoe@example.com"), { recursive: true });
+    await mkdir(home("claude-aaaaaaaaaaaa"), { recursive: true });
+    const { service } = await setUp({ accounts: [] });
+    const errors = vi.spyOn(console, "error").mockImplementation(() => undefined);
+    const notices = vi.spyOn(console, "log").mockImplementation(() => undefined);
+    try {
+      await service.start();
+      const strayLines = [...errors.mock.calls, ...notices.mock.calls]
+        .flat()
+        .filter((line): line is string => typeof line === "string" && line.includes("no account uses"));
+      expect(strayLines).toHaveLength(1);
+      expect(strayLines[0]).not.toContain("zoe@example.com");
+      expect(strayLines[0]).not.toContain("zoe");
+    } finally {
+      await service.stop();
+      errors.mockRestore();
+      notices.mockRestore();
+    }
+  });
+
   it("lists stray homes in name order, not directory order", async () => {
     await mkdir(home("claude-zzzzzzzzzzzz"), { recursive: true });
     await mkdir(home("claude-aaaaaaaaaaaa"), { recursive: true });

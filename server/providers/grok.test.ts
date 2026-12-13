@@ -339,6 +339,14 @@ describe("Grok usage", () => {
     expect((await new GrokAdapter().usage("/z/homes/grok-a")).error).toBe("Usage limits are managed by your team.");
   });
 
+  it("keeps personal data the CLI prints on stdout out of the error", async () => {
+    await fakeGrok("echo 'zoe@example.com was refused at /Users/zoe/.grok'\n");
+    const { error } = await new GrokAdapter().usage("/z/homes/grok-a");
+    expect(error).toBeDefined();
+    expect(error).not.toContain("zoe@example.com");
+    expect(error).not.toContain("/Users/zoe");
+  });
+
   it("says when `grok usage` times out or fails without a word", () => {
     expect(grokUsageProblem({ code: null, stdout: "", stderr: "", timedOut: true })).toMatch(/in time/);
     expect(grokUsageProblem({ code: 2, stdout: "", stderr: "", timedOut: false })).toBe(

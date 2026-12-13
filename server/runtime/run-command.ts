@@ -1,5 +1,6 @@
 import { spawn, type ChildProcess } from "node:child_process";
 import { StringDecoder } from "node:string_decoder";
+import { redactPersonalData } from "../../shared/text";
 import { describeError } from "./redact";
 
 export interface RunResult {
@@ -116,7 +117,12 @@ export function run(
       child.stderr?.destroy();
       stdout += decoders.stdout.end();
       stderr += decoders.stderr.end();
-      if (outputExceeded) stderr = `Command output exceeded the 1 MiB limit.${stderr ? `\n${stderr}` : ""}`;
+      // CLI stderr can name the account (an email, a home path); every caller may surface it in a log,
+      // a row or an error, so personal data comes out here, at the one funnel they all pass through.
+      // Lines stay lines (callers read the last one); only the personal data goes.
+      const redacted = stderr ? redactPersonalData(stderr) : stderr;
+      if (outputExceeded) stderr = `Command output exceeded the 1 MiB limit.${redacted ? `\n${redacted}` : ""}`;
+      else stderr = redacted;
       resolve({ code: outputExceeded ? null : code, stdout, stderr, timedOut });
     };
     // "close" waits for every process holding the pipes, so a helper the command left running would

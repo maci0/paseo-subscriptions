@@ -23,6 +23,7 @@ import { AWS_BEARER_ENV, AWS_KEY_ENV, BEDROCK_FILE, MODEL_ENV, OTHER_PROVIDER_EN
 import { keyHint, truncate } from "../../shared/text";
 import { run, type RunResult } from "../runtime/run-command";
 import { providerEnv } from "../runtime/provider-config";
+import { describeError } from "../runtime/redact";
 
 /**
  * AWS Bedrock accounts: a Claude account that runs Claude Code on Amazon Bedrock instead of a Claude
@@ -199,7 +200,7 @@ export function checkEnv(
 function scrub(message: string, account: BedrockAccount): string {
   let out = message.trim().split("\n").filter(Boolean).slice(-2).join(" ");
   for (const secret of [account.secretAccessKey, account.sessionToken]) if (secret) out = out.replaceAll(secret, "…");
-  return truncate(out, 400);
+  return truncate(describeError(out, homedir()), 400);
 }
 
 /**
@@ -255,7 +256,7 @@ export async function checkBedrock(account: BedrockAccount, runner: AwsRunner = 
     return {
       ok: false,
       fatal: false,
-      message: `The credentials work${arn ? ` (${arn})` : ""}, but ${why}: ${detail || "no answer"}`,
+      message: `The credentials work, but ${why}: ${detail || "no answer"}`,
     };
   }
   return { ok: true, detail: arn };

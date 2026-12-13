@@ -14,6 +14,20 @@ describe.concurrent("run", () => {
     expect(result).toEqual({ code: 0, stdout: "out\n", stderr: "err\n", timedOut: false });
   });
 
+  it("keeps personal data a CLI names out of stderr, leaving stdout alone", async () => {
+    const result = await run(
+      NODE,
+      [
+        "-e",
+        'process.stdout.write("zoe@example.com\\n"); process.stderr.write("failed for zoe@example.com at /Users/zoe/x\\n");',
+      ],
+      { timeoutMs: 10_000 },
+    );
+    expect(result.stdout).toBe("zoe@example.com\n");
+    expect(result.stderr).not.toContain("zoe@example.com");
+    expect(result.stderr).not.toContain("/Users/zoe");
+  });
+
   it("keeps multi-byte characters intact across chunk boundaries", async () => {
     const result = await run(NODE, ["-e", 'process.stdout.write("€".repeat(100000))'], { timeoutMs: 10_000 });
     expect(result.code).toBe(0);

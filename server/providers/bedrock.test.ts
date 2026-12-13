@@ -353,6 +353,20 @@ describe("checkBedrock", () => {
     ).toMatchObject({ fatal: true });
   });
 
+  it("keeps emails and home paths out of the message, and the caller ARN off it entirely", async () => {
+    const refused = await checkBedrock(keys, async () =>
+      fail("An error occurred (AccessDeniedException): zoe@example.com at /Users/zoe/.aws/credentials was refused"),
+    );
+    expect(JSON.stringify(refused)).not.toContain("zoe@example.com");
+    expect(JSON.stringify(refused)).not.toContain("/Users/zoe");
+    const listing = await checkBedrock(keys, async (args) =>
+      args[0] === "sts"
+        ? ok('{"Arn":"arn:aws:sts::111122223333:assumed-role/example/session"}')
+        : fail("An error occurred (AccessDeniedException) when calling ListInferenceProfiles"),
+    );
+    expect(JSON.stringify(listing)).not.toContain("arn:aws:sts");
+  });
+
   it("only warns without the aws command, offline, or when profiles can't be listed", async () => {
     expect(await checkBedrock(account(), async () => fail("spawn aws ENOENT", null))).toMatchObject({
       ok: false,
