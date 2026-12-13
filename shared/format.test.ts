@@ -365,6 +365,8 @@ describe("Azure usage on the card", () => {
     expect(formatTokens(1234)).toBe("1,234");
     expect(formatTokens(56_700)).toBe("56.7K");
     expect(formatTokens(8_900_000)).toBe("8.90M");
+    expect(formatTokens(999_999)).toBe("1.00M");
+    expect(formatTokens(999_999_999)).toBe("1.00B");
     const unpriced = apiUsageLines(azure, NOW);
     expect(unpriced.tokens).toBe("November: 2.50M input (1.00M cached) · 42.0K output tokens");
     expect(unpriced.cost).toMatch(/^Cost unknown/);

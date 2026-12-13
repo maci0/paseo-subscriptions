@@ -326,7 +326,22 @@ export function salvageState(raw: unknown): { state: StoredState; dropped: boole
       opencodeForks: records(OpenCodeForkSchema, source.opencodeForks),
       opencodeHolds: records(OpenCodeHoldSchema, source.opencodeHolds),
       cleanup: records(CleanupSchema, source.cleanup),
-      nextAgent: { claude: null, codex: null, pi: null },
+      // Each family's valid pick survives; a broken one becomes null, later families stay absent when absent.
+      nextAgent: (() => {
+        const picks =
+          source.nextAgent && typeof source.nextAgent === "object"
+            ? (source.nextAgent as Record<string, unknown>)
+            : {};
+        const pick = (family: string) => NextAgentPickSchema.nullable().safeParse(picks[family]).data ?? null;
+        return {
+          claude: pick("claude"),
+          codex: pick("codex"),
+          pi: pick("pi"),
+          ...(Object.hasOwn(picks, "grok") ? { grok: pick("grok") } : {}),
+          ...(Object.hasOwn(picks, "cursor") ? { cursor: pick("cursor") } : {}),
+          ...(Object.hasOwn(picks, "antigravity") ? { antigravity: pick("antigravity") } : {}),
+        };
+      })(),
       piHomes: keep(HomesSchema, source.piHomes ?? {}) ?? { dir: null, from: [] },
       claudeLaunchers: keep(StoredStateSchema.shape.claudeLaunchers, source.claudeLaunchers) ?? undefined,
       claudeHomes: keep(HomesSchema, source.claudeHomes ?? {}) ?? { dir: null, from: [] },

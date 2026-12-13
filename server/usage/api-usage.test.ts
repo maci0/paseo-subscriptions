@@ -2,7 +2,20 @@ import { mkdir, mkdtemp, rename, rm, rmdir } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { expect, it } from "vitest";
-import { ApiUsageStore } from "./api-usage";
+import { ApiUsageStore, addApiTokens } from "./api-usage";
+
+it("counts tokens for a model named __proto__ without replacing the models prototype", () => {
+  const now = Date.parse("2026-12-12T00:00:00Z");
+  const count = { input: 10, cachedInput: 1, cacheWrite: 0, output: 2 };
+  const first = addApiTokens(undefined, "__proto__", count, now);
+  const month = addApiTokens(first, "__proto__", count, now);
+  expect(Object.getPrototypeOf(month.models)).toBe(Object.prototype);
+  expect(Object.hasOwn(month.models, "__proto__")).toBe(true);
+  expect(month.models["__proto__"]).toEqual({ input: 20, cachedInput: 2, cacheWrite: 0, output: 4 });
+  expect(Object.entries(JSON.parse(JSON.stringify(month)).models)).toEqual([
+    ["__proto__", { input: 20, cachedInput: 2, cacheWrite: 0, output: 4 }],
+  ]);
+});
 
 it("keeps the saved accounting snapshot when a message batch cannot be written", async () => {
   const root = await mkdtemp(join(tmpdir(), "paseo-usage-"));

@@ -96,6 +96,19 @@ describe("salvageState", () => {
     expect(state.defaults.claude).toBe("claude-main");
   });
 
+  it("keeps a valid next-agent pick when an unrelated record is malformed", () => {
+    const pick = { accountId: "claude-main", until: "2999-01-01T00:00:00.000Z" };
+    const { state, dropped } = salvageState({
+      accounts: [account, { id: "broken", family: "gemini" }],
+      defaults: { claude: "claude-main", codex: null, pi: null },
+      nextAgent: { claude: pick, codex: { accountId: 7 }, pi: null, grok: pick },
+    });
+    expect(dropped).toBe(true);
+    expect(state.nextAgent.claude).toEqual(pick);
+    expect(state.nextAgent.grok).toEqual(pick);
+    expect(state.nextAgent.codex).toBeNull();
+  });
+
   it("keeps valid OpenCode fork records when an unrelated record is malformed", () => {
     const record = {
       forkAgentId: "fork-1",

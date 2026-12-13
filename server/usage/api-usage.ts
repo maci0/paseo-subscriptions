@@ -77,12 +77,18 @@ export function addApiTokens(month: ApiMonth | undefined, model: string, delta: 
 function accumulate(models: ApiMonth["models"], model: string, delta: TokenCount): void {
   const previous = Object.hasOwn(models, model) ? models[model] : undefined;
   const entry = previous ?? EMPTY_COUNT;
-  models[model] = {
+  const total: TokenCount = {
     input: entry.input + delta.input,
     cachedInput: entry.cachedInput + delta.cachedInput,
     cacheWrite: entry.cacheWrite + delta.cacheWrite,
     output: entry.output + delta.output,
   };
+  // Assigning `__proto__` would replace the prototype instead of adding an entry.
+  if (model === "__proto__") {
+    Object.defineProperty(models, model, { value: total, enumerable: true, writable: true, configurable: true });
+  } else {
+    models[model] = total;
+  }
 }
 
 /** Notes a turn whose tokens couldn't be read, in the account's month. */

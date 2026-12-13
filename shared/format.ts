@@ -319,11 +319,19 @@ export function staleNotice(updatedAt: number | null, error: string, now: number
   return `Showing data from ${age === "just now" ? "a moment ago" : age} · couldn't refresh: ${error}`;
 }
 
-/** "1,234", "56.7K", "8.90M" tokens. */
+/** "1,234", "56.7K", "8.90M" tokens. A value rounding to 1000 of a unit shows as the next unit. */
 export function formatTokens(count: number): string {
   if (count < 10_000) return Math.round(count).toLocaleString("en-US");
-  if (count < 1_000_000) return `${(count / 1_000).toFixed(count < 100_000 ? 1 : 0)}K`;
-  return `${(count / 1_000_000).toFixed(count < 100_000_000 ? 2 : 0)}M`;
+  const units = ["K", "M", "B", "T"] as const;
+  let unit = count < 1_000_000 ? 0 : count < 1_000_000_000 ? 1 : count < 1_000_000_000_000 ? 2 : 3;
+  for (;;) {
+    const divisor = 10 ** ((unit + 1) * 3);
+    const shown = count / divisor;
+    const decimals = unit === 0 ? (count < 100_000 ? 1 : 0) : count < divisor * 100 ? 2 : 0;
+    const text = shown.toFixed(decimals);
+    if (Number(text) < 1_000 || unit === units.length - 1) return `${text}${units[unit]}`;
+    unit += 1;
+  }
 }
 
 let utcMonthName: Intl.DateTimeFormat | undefined;
