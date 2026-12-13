@@ -25,6 +25,11 @@ export class SwitchGuard {
   }
 
   private recent(agentId: string, now: number): number[] {
-    return this.moves.get(agentId)?.filter((at) => now - at < this.windowMs) ?? [];
+    const recent = this.moves.get(agentId)?.filter((at) => now - at < this.windowMs) ?? [];
+    // An agent whose moves all expired (next move, or archived without forget) must not keep
+    // an entry for the daemon's lifetime: drop it once its window has passed.
+    if (recent.length === 0) this.moves.delete(agentId);
+    else this.moves.set(agentId, recent);
+    return recent;
   }
 }

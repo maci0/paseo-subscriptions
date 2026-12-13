@@ -539,6 +539,26 @@ const lastMcpKeys = new Map<string, Set<string>>();
 /** Homes with unreadable `.claude.json` at last sync, tracked to log once. */
 const unreadableConfigs = new Set<string>();
 
+/**
+ * Bounds the per-home sync records above like `lastSync` (`LAST_SYNC_MAX`): a home that goes away
+ * without `forgetHome` clearing it would otherwise keep an entry for the daemon's lifetime.
+ * A dropped record only re-syncs (or re-logs) sooner.
+ */
+function boundMcpRecords(): void {
+  for (const records of [lastMcpSync, lastMcpKeys] as Map<string, unknown>[]) {
+    while (records.size > LAST_SYNC_MAX) {
+      const oldest = records.keys().next().value;
+      if (oldest === undefined) break;
+      records.delete(oldest);
+    }
+  }
+  while (unreadableConfigs.size > LAST_SYNC_MAX) {
+    const oldest = unreadableConfigs.values().next().value;
+    if (oldest === undefined) break;
+    unreadableConfigs.delete(oldest);
+  }
+}
+
 async function syncClaudeGlobalConfig(home: string): Promise<void> {
   const source = mainClaudeGlobalConfig();
   const target = join(home, ".claude.json");
@@ -552,8 +572,11 @@ async function syncClaudeGlobalConfig(home: string): Promise<void> {
     for (const [key, value] of Object.entries(main ?? {})) if (!isAccountKey(key)) seed[key] = value;
     seed.hasCompletedOnboarding = true;
     await writeJsonAtomically(target, seed);
+    lastMcpSync.delete(home);
     lastMcpSync.set(home, sourceStat?.mtimeMs ?? 0);
+    lastMcpKeys.delete(home);
     lastMcpKeys.set(home, new Set(isRecord(main?.mcpServers) ? Object.keys(main.mcpServers) : []));
+    boundMcpRecords();
     return;
   }
   if (!main || !sourceStat) return;
@@ -566,7 +589,9 @@ async function syncClaudeGlobalConfig(home: string): Promise<void> {
       // unreadable) is never replaced by just what's shared. The next sync tries again.
       if (!unreadableConfigs.has(home))
         console.warn(`[Paseo Subscriptions] left ${shownPath(target)} alone: it doesn't read as a JSON object`);
+      unreadableConfigs.delete(home);
       unreadableConfigs.add(home);
+      boundMcpRecords();
       return false;
     }
     unreadableConfigs.delete(home);
@@ -584,8 +609,11 @@ async function syncClaudeGlobalConfig(home: string): Promise<void> {
     return true;
   });
   if (synced) {
+    lastMcpSync.delete(home);
     lastMcpSync.set(home, sourceStat.mtimeMs);
+    lastMcpKeys.delete(home);
     lastMcpKeys.set(home, new Set(Object.keys(mainServers)));
+    boundMcpRecords();
   }
 }
 

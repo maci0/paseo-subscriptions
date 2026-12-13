@@ -266,6 +266,8 @@ const BUDGET_LIMIT_MS = 3 * 60 * 60_000;
 const LIMIT_TRUST_MS = 15 * 60_000;
 const LOGIN_TTL_MS = 15 * 60_000;
 const LOGIN_GRACE_MS = 3_000;
+/** Turn-end digests kept per agent (`endedTurns`): far more than hooks are redelivered within a turn. */
+const ENDED_TURNS_KEPT = 16;
 const REMOVED_WHILE_SIGNING_IN = "That account was removed while you were signing in, so it wasn't added back.";
 const PRUNE_MS = 10 * 60_000;
 /** Failed home sign-out or sign-in check passes allowed before cleanup gives up. */
@@ -728,6 +730,8 @@ export class Service {
    * Turn-end digests already handled, by agent (see `onTurnEnded`): a redelivered hook for the same
    * turn must not fail over or carry on twice. A new turn's start stamp differs, so its digests
    * never match; the set is cleared when the agent leaves.
+   * Only the latest digests are kept (`ENDED_TURNS_KEPT`): a redelivery arrives with its turn, and
+   * keeping every digest for the daemon's lifetime would grow one set per turn forever.
    */
   private readonly endedTurns = new Map<string, Set<string>>();
   /** Current or last turn start per agent for counting Bedrock messages (see `countBedrockTurn`). */
@@ -1140,6 +1144,22 @@ export class Service {
         for (const entry of Object.entries(draft.sessions)) if (stale(entry)) delete draft.sessions[entry[0]];
       });
     }
+    // Per-agent bookkeeping for agents that ended while off: `onAgentArchived` never fires for
+    // them, so without this sweep `agentModels`/`turnAt`/… would grow one entry per archived agent
+    // for the daemon's lifetime. A closed agent that reopens re-records its model and turn stamps.
+    for (const agentId of ended) {
+      this.agentModels.delete(agentId);
+      this.nonAutoAgents.delete(agentId);
+      this.naming.delete(agentId);
+      this.unnamed.delete(agentId);
+      this.turnAt.delete(agentId);
+      this.continuedTurns.delete(agentId);
+      this.turnStartedAt.delete(agentId);
+      this.endedTurns.delete(agentId);
+      this.switchGuard.forget(agentId);
+      this.guardNoticeAt.delete(agentId);
+      this.guardNoticeAt.delete(`${agentId}:elsewhere`);
+    }
     this.endedForgotten = true;
   }
 
@@ -1182,6 +1202,23 @@ export class Service {
     const stale = (chain: ContinuationChain) =>
       !unsettled(chain.pending) && Object.keys(chain.members).every((id) => !listed.get(id) && !this.switching.has(id));
     const chains = continuationEntries.filter(([, chain]) => stale(chain));
+    // Per-agent bookkeeping for agents Paseo no longer knows: `onAgentArchived` may never have
+    // fired (it archives through the app, not through Paseo deleting the agent), so without this
+    // `agentModels`/`turnAt`/… keep one entry per vanished agent for the daemon's lifetime.
+    for (const id of gone) {
+      this.agentModels.delete(id);
+      this.nonAutoAgents.delete(id);
+      this.naming.delete(id);
+      this.unnamed.delete(id);
+      this.turnAt.delete(id);
+      this.continuedTurns.delete(id);
+      this.turnStartedAt.delete(id);
+      this.endedTurns.delete(id);
+      this.switchGuard.forget(id);
+      this.guardNoticeAt.delete(id);
+      this.guardNoticeAt.delete(`${id}:elsewhere`);
+      this.clearSession(id);
+    }
     if (!gone.size && !chains.length) return;
     await this.store.update((draft) => {
       for (const id of gone) {
@@ -2145,6 +2182,12 @@ export class Service {
       const handled = this.endedTurns.get(agentId) ?? new Set<string>();
       if (handled.has(digest)) return;
       handled.add(digest);
+      // Bounded: a redelivery comes with its turn, so the oldest digests (insertion order) go.
+      while (handled.size > ENDED_TURNS_KEPT) {
+        const oldest = handled.values().next().value;
+        if (oldest === undefined) break;
+        handled.delete(oldest);
+      }
       this.endedTurns.set(agentId, handled);
     }
     if (ranAccount?.auth === "api" && ranAccount.family === "codex" && accountId)
@@ -3047,6 +3090,11 @@ export class Service {
   private noticeDue(key: string, now: number): boolean {
     if (now - (this.guardNoticeAt.get(key) ?? 0) <= this.switchGuard.windowMs) return false;
     this.guardNoticeAt.set(key, now);
+    // Bounded like `placements`: a record past its window decides nothing, and agents that end
+    // without `onAgentArchived` (or notices keyed per agent) would otherwise accumulate forever.
+    for (const [noticedKey, at] of this.guardNoticeAt) {
+      if (now - at > this.switchGuard.windowMs) this.guardNoticeAt.delete(noticedKey);
+    }
     return true;
   }
 
