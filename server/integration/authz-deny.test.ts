@@ -107,6 +107,31 @@ afterEach(async () => {
   await rm(root, { recursive: true, force: true, maxRetries: 5 });
 });
 
+describe("deny side: mass assignment on RPC inputs", () => {
+  it("refuses privileged account fields smuggled into an account input", async () => {
+    const { updateApiAccount, setAccountEnabled } = await import("../../shared/rpc");
+    const smuggled = {
+      accountId: "claude-sub",
+      keyKind: "api_key",
+      kind: "main",
+      home: "/tmp/elsewhere",
+      signedIn: true,
+      disabled: false,
+    };
+    expect(() => updateApiAccount.input.parse(smuggled)).toThrow();
+    expect(() => setAccountEnabled.input.parse({ accountId: "claude-sub", enabled: true, kind: "main" })).toThrow();
+    expect(() => setAccountEnabled.input.parse({ accountId: "claude-sub", enabled: true, signedIn: false })).toThrow();
+    // The fields each RPC actually declares still parse.
+    expect(updateApiAccount.input.parse({ accountId: "claude-sub", keyKind: "api_key" })).toEqual({
+      accountId: "claude-sub",
+      keyKind: "api_key",
+      disableTelemetry: false,
+      disableErrorReporting: false,
+      disableNonessentialTraffic: false,
+    });
+  });
+});
+
 describe("deny side: login sessions", () => {
   it("refuses a code or cancel for a login that never existed", async () => {
     await expect(service.submitCode("claude-000000000000", "")).rejects.toThrow(/no longer available/);
@@ -192,5 +217,125 @@ describe("deny side: unknown objects", () => {
     await expect(service.clearLimit("claude-nope")).rejects.toThrow(/no longer exists/);
     await expect(service.setPlan("claude-nope", null)).rejects.toThrow(/no longer exists/);
     await expect(service.setPriority("claude-nope", 1)).rejects.toThrow(/no longer exists/);
+    await expect(service.setNextAgent("claude-nope", true)).rejects.toThrow(/no longer exists/);
+    await expect(service.setNextAgent("claude-nope", false)).rejects.toThrow(/no longer exists/);
+    await expect(service.remove({} as never, "claude-nope")).rejects.toThrow(/no longer exists/);
+    await expect(service.redeem({} as never, "claude-nope")).rejects.toThrow(/no longer exists/);
+    await expect(service.setProxy("claude-nope", "")).rejects.toThrow(/no longer exists/);
+    await expect(service.setSessionsShared("claude-nope", true)).rejects.toThrow(/no longer exists/);
+  });
+
+  it("refuses to redeem a reset on an API account", async () => {
+    await store.update((draft) => {
+      draft.accounts.push({
+        id: "claude-key",
+        family: "claude",
+        label: "Key",
+        kind: "managed",
+        auth: "api",
+        home: join(root, "claude-key"),
+        createdAt: "2026-10-01T00:00:00.000Z",
+      } as never);
+    });
+    await expect(service.redeem({} as never, "claude-key")).rejects.toThrow(/has no banked resets/);
+  });
+
+  it("refuses to remove the CLI login", async () => {
+    await store.update((draft) => {
+      draft.accounts.push({
+        id: "claude-main",
+        family: "claude",
+        label: "CLI login",
+        kind: "main",
+        auth: "subscription",
+        home: null,
+        createdAt: "2026-10-01T00:00:00.000Z",
+      } as never);
+    });
+    await expect(service.remove({} as never, "claude-main")).rejects.toThrow(/can't be removed/);
+  });
+
+  it("refuses a quota ceiling for a window the account doesn't report", async () => {
+    await expect(service.setQuotaCeiling("claude-sub", "no-such-window", 50)).rejects.toThrow(/no longer available/);
+    await expect(service.setQuotaCeiling("claude-nope", "no-such-window", 50)).rejects.toThrow(/no longer available/);
+  });
+
+  it("refuses a Fast-mode date on a Claude account", async () => {
+    const paseo = {
+      agents: { ref: () => ({ setMetadata: async () => undefined }) },
+      providers: { listControls: async () => [] },
+    } as never;
+    await expect(service.setCodexFastUntil(paseo, "claude-sub", "2026-11-01")).rejects.toThrow(
+      /needs a ChatGPT subscription/,
+    );
+    await expect(service.setCodexFastUntil(paseo, "claude-nope", "2026-11-01")).rejects.toThrow(/no longer exists/);
+  });
+
+  it("refuses a quota ceiling on an unknown account once the window check passes anonymously", async () => {
+    // No usage is cached for the fixture accounts, so every window refuses before the account check.
+    await expect(service.setQuotaCeiling("claude-nope", "5h", 50)).rejects.toThrow(/no longer available/);
+  });
+
+  it("refuses starting a sign-in for an account of another family, or an API account", async () => {
+    await expect(service.startLogin("codex", "browser", "claude-sub")).rejects.toThrow(/no longer exists/);
+    await store.update((draft) => {
+      draft.accounts.push({
+        id: "claude-key",
+        family: "claude",
+        label: "Key",
+        kind: "managed",
+        auth: "api",
+        home: join(root, "claude-key"),
+        createdAt: "2026-10-01T00:00:00.000Z",
+      } as never);
+    });
+    await expect(service.startLogin("claude", "browser", "claude-key")).rejects.toThrow(/uses an API key/);
+  });
+});
+
+function fakeAgentPaseo(agent: Record<string, unknown>) {
+  return {
+    config: { get: async () => ({ config: { providers: {} } }) },
+    providers: { listAvailable: async () => ({ providers: [] }) },
+    agents: {
+      list: async () => ({ entries: [{ agent }], pageInfo: { hasMore: false, nextCursor: null } }),
+      ref: (id: string) => ({
+        refresh: async () => ({ agent: id === agent.id ? agent : null }),
+        send: async () => undefined,
+        timeline: { append: async () => undefined, refetch: async () => ({ entries: [] }) },
+      }),
+    },
+  } as never;
+}
+
+describe("deny side: agent mutations on the wrong agent or account", () => {
+  const claudeAgent = { id: "agent-1", provider: "claude", status: "idle", archivedAt: null, model: "opus" };
+
+  it("refuses to pin an agent to an account of another family", async () => {
+    const paseo = fakeAgentPaseo(claudeAgent);
+    await expect(service.setAgentAccount(paseo, "agent-1", "codex-sub")).rejects.toThrow(
+      /can't be used with this agent/,
+    );
+    await expect(service.setAgentAccount(paseo, "agent-1", "claude-nope")).rejects.toThrow(
+      /can't be used with this agent/,
+    );
+  });
+
+  it("refuses pin, move and fork for an agent that no longer exists", async () => {
+    const paseo = fakeAgentPaseo(claudeAgent);
+    await expect(service.setAgentAccount(paseo, "agent-gone", null)).rejects.toThrow(/no longer available/);
+    await expect(service.forkAgent(paseo, "agent-gone")).rejects.toThrow(/no longer available/);
+  });
+
+  it("refuses to fork a running agent", async () => {
+    const paseo = fakeAgentPaseo({ ...claudeAgent, status: "running" });
+    await expect(service.forkAgent(paseo, "agent-1")).rejects.toThrow(/working right now/);
+  });
+
+  it("refuses move-before-limit for an unknown agent, without moving anything", async () => {
+    const paseo = fakeAgentPaseo(claudeAgent);
+    const reply = await service.moveBeforeLimit(paseo, "agent-gone", "claude-sub");
+    expect(reply.outcome).toBe("refused");
+    expect(reply.reason).toBe("not_open");
   });
 });

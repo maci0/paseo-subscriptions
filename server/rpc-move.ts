@@ -73,7 +73,7 @@ export type MoveBeforeLimitResult = z.infer<typeof MoveBeforeLimitResultSchema>;
  */
 export const moveBeforeLimit = defineRpc({
   name: "subscriptions.agents.move_before_limit",
-  input: z.object({
+  input: z.strictObject({
     agentId: z.string(),
     accountId: z.string(),
     /**

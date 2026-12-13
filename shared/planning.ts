@@ -4,13 +4,13 @@ import { type AccountView, PlanSchema } from "./model";
 
 export const setPlan = defineRpc({
   name: "subscriptions.plan",
-  input: z.object({ accountId: z.string(), plan: PlanSchema.nullable() }),
+  input: z.strictObject({ accountId: z.string(), plan: PlanSchema.nullable() }),
   output: z.object({ ok: z.literal(true) }),
 });
 
 export const discoverVertex = defineRpc({
   name: "subscriptions.vertex",
-  input: z.object({
+  input: z.strictObject({
     project: z
       .string()
       .trim()

@@ -195,9 +195,12 @@ it("finds closures that use a loop's let or const, and nothing else", () => {
  * labels, `fold` drops a leading BOM/ZWSP, price keys are NFC in shared/rpc.ts + cleanPrices,
  * and estimateApiCost NFC-normalizes model names. (HEAD already measured 414,599 / 89,079,
  * over the old budget; this raise covers that drift plus this delta, with headroom.)
+ * Strict RPC inputs measured 417,679 raw: every `subscriptions.*` input in shared/rpc.ts,
+ * shared/planning.ts and server/rpc-move.ts is now `z.strictObject`, so a request carrying
+ * undeclared fields (kind, home, signedIn, …) is refused instead of silently stripped.
  */
-const CLIENT_BUDGET_BYTES = 417_500;
-const CLIENT_BUDGET_GZIP_BYTES = 89_700;
+const CLIENT_BUDGET_BYTES = 417_900;
+const CLIENT_BUDGET_GZIP_BYTES = 89_900;
 
 it("keeps the client bundle within its load budget", async () => {
   const code = await clientBundle();
