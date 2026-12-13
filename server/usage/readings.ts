@@ -93,10 +93,10 @@ export async function loadReadings(path: string = usagePath()): Promise<Map<stri
     // blank the cards.
     if ((error as NodeJS.ErrnoException).code !== undefined) throw error;
   }
-  const readings = parseReadings(saved);
-  // A valid file (even an empty one, after a handover cleared it) is the truth; a missing or
-  // corrupt one falls back to the newest snapshot.
-  if (saved && typeof saved === "object") return readings;
+  // A valid file wins even when empty: an identity change deleting the last reading saves `{}`, and
+  // falling back to snapshots would resurrect it. Only a missing/corrupt/non-object file falls back.
+  if (saved && typeof saved === "object" && !Array.isArray(saved)) return parseReadings(saved);
+  const readings = new Map<string, Usage>();
   // A missing/corrupt file restores from the newest snapshot rather than blanking every card.
   const backups = join(dirname(path), "backups");
   const names = (await readdir(backups).catch(() => [] as string[])).filter((name) => USAGE_SNAPSHOT.test(name)).sort().reverse();
@@ -109,14 +109,24 @@ export async function loadReadings(path: string = usagePath()): Promise<Map<stri
 
 export async function saveReadings(readings: ReadonlyMap<string, Usage>): Promise<void> {
   const path = usagePath();
-  await writeJsonAtomic(path, Object.fromEntries(readings));
+  // Materialize once: the caller may mutate the map while the writes below await, and the file and
+  // its snapshot must hold the same readings.
+  const entries = Object.fromEntries(readings);
+  await writeJsonAtomic(path, entries);
   // The readings themselves are saved; a snapshot that can't be written only costs a backup.
-  await snapshotReadings(path, readings).catch((error: unknown) => console.error("[Paseo Subscriptions] could not back up usage.json", error instanceof Error ? error.message : String(error)));
+  await snapshotReadings(path, entries).catch((error: unknown) => console.error("[Paseo Subscriptions] could not back up usage.json", error instanceof Error ? error.message : String(error)));
 }
 
-async function snapshotReadings(path: string, readings: ReadonlyMap<string, Usage>): Promise<void> {
+async function snapshotReadings(path: string, entries: Record<string, Usage>): Promise<void> {
   const backups = join(dirname(path), "backups");
-  await writeJsonAtomic(join(backups, `usage-${new Date().toISOString().replace(/[:.]/g, "-")}.json`), Object.fromEntries(readings), { durable: false });
+  // An empty save must not leave older snapshots behind to resurrect deleted readings on a later
+  // missing/corrupt restore.
+  if (Object.keys(entries).length === 0) {
+    const names = (await readdir(backups).catch(() => [] as string[])).filter((name) => USAGE_SNAPSHOT.test(name));
+    for (const name of names) await rm(join(backups, name), { force: true });
+    return;
+  }
+  await writeJsonAtomic(join(backups, `usage-${new Date().toISOString().replace(/[:.]/g, "-")}.json`), entries, { durable: false });
   const names = (await readdir(backups)).filter((name) => USAGE_SNAPSHOT.test(name)).sort();
   for (const name of names.slice(0, -USAGE_SNAPSHOTS)) await rm(join(backups, name), { force: true });
 }

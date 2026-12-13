@@ -168,12 +168,20 @@ async function newestApiUsageSnapshot(backups: string): Promise<Partial<ApiUsage
 
 export class ApiUsageStore {
   private cached: ApiUsageSnapshot | null = null;
+  private loading: Promise<ApiUsageFile> | null = null;
   private readonly mutex = new Mutex();
 
   constructor(private readonly path: string = usagePath()) {}
 
   async read(): Promise<ApiUsageFile> {
     if (this.cached) return this.cached;
+    // Single flight: concurrent first readers share one load. Without it, a reader still loading
+    // can assign its stale file over a draft an `update` already saved meanwhile.
+    this.loading ??= this.load().finally(() => { this.loading = null; });
+    return this.loading;
+  }
+
+  private async load(): Promise<ApiUsageFile> {
     let raw: Partial<ApiUsageFile> | undefined = undefined;
     try {
       raw = (await readJson(this.path)) as Partial<ApiUsageFile> | undefined;

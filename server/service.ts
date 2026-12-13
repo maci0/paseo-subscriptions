@@ -581,6 +581,8 @@ export class Service {
   private readonly usageAttemptAt = new Map<string, number>();
   private readonly usageInFlight = new Map<string, Promise<void>>();
   private readonly identityCheckedAt = new Map<string, number>();
+  /** Latest identity check started per account; a slower earlier check must not commit over a newer one. */
+  private readonly identitySeq = new Map<string, number>();
   private readonly availability = new Map<Family, { ok: boolean; detail: string | null; at: number }>();
   private readonly logins = new Map<string, LoginSession>();
   private readonly loginLocks = new KeyedMutex();
@@ -894,6 +896,8 @@ export class Service {
   }
 
   private async refreshIdentity(accountId: string, livePlan = false): Promise<void> {
+    const seq = (this.identitySeq.get(accountId) ?? 0) + 1;
+    this.identitySeq.set(accountId, seq);
     this.identityCheckedAt.set(accountId, Date.now());
     const account = findAccount(await this.store.read(), accountId);
     // A Pi API account's key is only known to work from a turn: a refused one is learned from a failed turn.
@@ -910,7 +914,8 @@ export class Service {
       await delay(this.signOutRecheckMs);
       identity = await read();
     }
-    if (!identity || this.stopped) return;
+    // A newer check started meanwhile: its reading is fresher, so this one commits nothing.
+    if (!identity || this.stopped || this.identitySeq.get(accountId) !== seq) return;
     let handedOver = false;
     await this.store.update((draft) => {
       const target = findAccount(draft, accountId);
@@ -4803,7 +4808,10 @@ export class Service {
   private flushUsage(): void {
     this.usageDirty = false;
     this.usageSave = null;
-    this.usageWrite = this.usageWrite.then(() => saveReadings(this.usage))
+    // Capture now: the queued write runs after earlier writes settle, and readings set meanwhile
+    // belong to the next flush, not this one.
+    const readings = new Map(this.usage);
+    this.usageWrite = this.usageWrite.then(() => saveReadings(readings))
       .catch((error: unknown) => log("could not save usage", error));
   }
 
