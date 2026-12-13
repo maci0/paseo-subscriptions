@@ -54,6 +54,8 @@ const API = "https://api.anthropic.com";
 const USAGE_WITH_SPEND = `${API}/api/oauth/usage?cedar_ember=1`;
 /** The same read without spend: the fallback, and all a reset redeem needs. */
 const USAGE_WITHOUT_SPEND = `${USAGE_WITH_SPEND}&skip_spend=1`;
+/** How long an unanswered reset claim's `request_id` is reused for a retry of the same claim. */
+const RESET_CLAIM_KEEP_MS = 10 * 60_000;
 
 /** Hosts whose sign-in links `claude auth login` may print (parsed, so a look-alike host never matches). */
 export const CLAUDE_LOGIN_HOSTS = ["anthropic.com", "claude.ai", "claude.com"] as const;
@@ -104,6 +106,13 @@ export class ClaudeAdapter implements FamilyAdapter {
   readonly usageSpacingMs = 90_000;
   private readonly renewing = new Map<string, Promise<Credentials | null>>();
   private readonly resetNotes = new Map<string, string>();
+  /**
+   * `request_id`s of reset claims Anthropic hasn't definitively answered, by organization and grant:
+   * a claim whose response was lost may have spent the credit server-side, so a retry reuses the id
+   * for Anthropic to dedup on rather than spending a second credit. Cleared on a definitive answer
+   * (success, or a 4xx refusal except 429) or after `RESET_CLAIM_KEEP_MS`.
+   */
+  private readonly resetClaims = new Map<string, { requestId: string; at: number }>();
 
   constructor() {
     // Off macOS and Linux, processes per home can't be told (see `eachProcessEnvironment`), so
@@ -450,13 +459,23 @@ export class ClaudeAdapter implements FamilyAdapter {
         message: "Couldn't tell which Claude organization this account belongs to.",
         left: null,
       };
+    // One `request_id` per logical claim, reused until Anthropic answers definitively, so a retry
+    // after a lost response dedups server-side instead of spending a second credit.
+    const claimKey = `${organization}|${status.nextGrantId}`;
+    const pending = this.resetClaims.get(claimKey);
+    const requestId = pending && Date.now() - pending.at < RESET_CLAIM_KEEP_MS ? pending.requestId : randomUUID();
+    this.resetClaims.set(claimKey, { requestId, at: Date.now() });
     try {
       const response = await apiFetch(home, `${API}/api/organizations/${organization}/reset_rate_limits`, {
         method: "POST",
         headers: apiHeaders(token),
-        body: JSON.stringify({ program: CLAUDE_RESET_PROGRAM, grant_id: status.nextGrantId, request_id: randomUUID() }),
+        body: JSON.stringify({ program: CLAUDE_RESET_PROGRAM, grant_id: status.nextGrantId, request_id: requestId }),
         signal: AbortSignal.timeout(25_000),
       });
+      // An answer that spent nothing (a 4xx refusal, 429 excluded) ends the claim; a 5xx may have
+      // spent it, so its id stays for the retry.
+      if (response.ok || (response.status >= 400 && response.status < 500 && response.status !== 429))
+        this.resetClaims.delete(claimKey);
       if (!response.ok) return statusFailure(response.status);
       return readClaimReply(await response.json().catch(() => null));
     } catch (error) {
@@ -609,6 +628,8 @@ class ClaudeLogin extends ProgressEmitter implements LoginHandle {
   private poll: ReturnType<typeof setInterval> | null = null;
   private canceled = false;
   private exited = false;
+  /** The normalized code already written to the CLI, so a repeated submit writes it once. */
+  private submittedCode: string | null = null;
   private killTimer: ReturnType<typeof setTimeout> | undefined;
 
   constructor(
@@ -674,6 +695,10 @@ class ClaudeLogin extends ProgressEmitter implements LoginHandle {
     // The CLI only checks that a `#state` suffix is present; the exchange uses the flow's own state.
     if (!value.includes("#")) value = `${value}#zerosub`;
     if (this.exited) throw new Error("This sign-in has ended. Start again.");
+    // A double-click or retried submit must not write the code twice: the second line is read as a
+    // fresh attempt by a CLI that has already consumed the first.
+    if (this.submittedCode === value) return;
+    this.submittedCode = value;
     this.update({ message: "Checking the code…" });
     this.child.stdin.write(`${value}\n`);
   }

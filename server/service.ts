@@ -2104,13 +2104,15 @@ export class Service {
     if (ranAccount) this.activeAt.set(ranAccount.id, Date.now());
     const azure = ranAccount !== undefined && isAzureAccount(ranAccount);
     const bedrock = ranAccount !== undefined && isBedrockAccount(ranAccount);
+    // Keys a redelivered turn-ended hook, so its uncounted note counts once (see `noteUncounted`).
+    const turnKey = `${agentId}:${event.turnId ?? this.turnStartedAt.get(agentId) ?? endedAt}`;
     if (ranAccount?.auth === "api" && ranAccount.family === "codex" && accountId)
-      void this.countAzureTurn(context.paseo, agentId, accountId).catch((error: unknown) =>
+      void this.countAzureTurn(context.paseo, agentId, accountId, turnKey).catch((error: unknown) =>
         log(`could not count the tokens of ${agentId}'s turn`, error),
       );
     if (ranAccount?.auth === "api" && ranAccount.family === "claude" && accountId) {
       const startedAt = this.turnStartedAt.get(agentId) ?? endedAt - 60 * 60_000;
-      void this.countBedrockTurn(context.paseo, agentId, accountId, startedAt).catch((error: unknown) =>
+      void this.countBedrockTurn(context.paseo, agentId, accountId, startedAt, turnKey).catch((error: unknown) =>
         log(`could not count the tokens of ${agentId}'s turn`, error),
       );
     }
@@ -5588,9 +5590,15 @@ export class Service {
 
   private async appendRow(paseo: PaseoApi, agentId: string, row: SwitchRow): Promise<void> {
     try {
+      // The id hashes the agent and the row: a retried append lands on the same id, while two
+      // different notes in the same millisecond no longer share one (and overwrite each other).
+      const id = `switch-${createHash("sha256")
+        .update(`${agentId}\0${JSON.stringify(row)}`)
+        .digest("hex")
+        .slice(0, 16)}`;
       await paseo.agents.ref(agentId).timeline.append({
         type: "plugin",
-        id: `switch-${Date.parse(row.at) || Date.now()}`,
+        id,
         kind: SWITCH_ROW_KIND,
         version: SWITCH_ROW_VERSION,
         data: row,
@@ -7236,7 +7244,7 @@ export class Service {
    * as the turn goes, so this waits a moment after the turn ends. A turn whose file can't be found is
    * noted as uncounted, so the card says its totals are short.
    */
-  private async countAzureTurn(paseo: PaseoApi, agentId: string, accountId: string): Promise<void> {
+  private async countAzureTurn(paseo: PaseoApi, agentId: string, accountId: string, turnKey: string): Promise<void> {
     await delay(1_500);
     const account = await this.accountForUsage(accountId);
     if (!account) return;
@@ -7262,10 +7270,10 @@ export class Service {
       return;
     }
     if (!(await this.accountForUsage(accountId))) return;
-    await this.apiUsage.noteUncounted(accountId);
-    console.log(
-      `[Paseo Subscriptions] couldn't find the Codex session file of ${agentId}, so its last turn's tokens aren't counted`,
-    );
+    if (await this.apiUsage.noteUncounted(accountId, turnKey))
+      console.log(
+        `[Paseo Subscriptions] couldn't find the Codex session file of ${agentId}, so its last turn's tokens aren't counted`,
+      );
   }
 
   // ------------------------------------------------------------------ AWS Bedrock accounts
@@ -7419,6 +7427,7 @@ export class Service {
     agentId: string,
     accountId: string,
     startedAt: number,
+    turnKey: string,
   ): Promise<void> {
     await delay(1_500);
     const account = await this.accountForUsage(accountId);
@@ -7445,10 +7454,10 @@ export class Service {
       return;
     }
     if (!(await this.accountForUsage(accountId))) return;
-    await this.apiUsage.noteUncounted(accountId);
-    console.log(
-      `[Paseo Subscriptions] couldn't find the Claude Code session file of ${agentId}, so its last turn's tokens aren't counted`,
-    );
+    if (await this.apiUsage.noteUncounted(accountId, turnKey))
+      console.log(
+        `[Paseo Subscriptions] couldn't find the Claude Code session file of ${agentId}, so its last turn's tokens aren't counted`,
+      );
   }
 
   private async accountForUsage(accountId: string): Promise<StoredAccount | undefined> {

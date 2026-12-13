@@ -28,6 +28,8 @@ import { dataDir } from "../storage/paths";
 const ThreadMarkSchema = TokenCountSchema.extend({ at: z.string() });
 /** The messages of one Claude Code session already counted (see `countMessages`). */
 const MessageMarkSchema = z.object({ ids: z.array(z.string()).default([]), at: z.string() });
+/** Turn keys already noted uncounted per account (see `noteUncounted`): a redelivered turn-ended hook must not count twice. */
+const UncountedTurnsSchema = z.object({ keys: z.array(z.string()).default([]), at: z.string() });
 
 const Ledger = z.object({
   plan: PlanSchema,
@@ -42,14 +44,18 @@ export interface ApiUsageFile {
   threads: Record<string, TokenCount & { at: string }>;
   /** By Claude Code session id. Missing in files written before Bedrock accounts. */
   messages?: Record<string, { ids: string[]; at: string }>;
+  /** Per account, turn keys already noted uncounted, so a redelivered turn-ended hook counts once. */
+  uncountedTurns?: Record<string, { keys: string[]; at: string }>;
 }
 
-type ApiUsageSnapshot = ApiUsageFile & Required<Pick<ApiUsageFile, "messages">>;
+type ApiUsageSnapshot = ApiUsageFile & Required<Pick<ApiUsageFile, "messages" | "uncountedTurns">>;
 
 /** A thread or session not counted for this long is forgotten (a Codex thread's next turn counts from what it had then). */
 const MARK_KEEP_MS = 62 * 24 * 60 * 60_000;
 /** Message ids kept per Claude Code session: far more than one turn writes. */
 const MESSAGE_IDS_KEPT = 2_000;
+/** Uncounted turn keys kept per account: far more than hooks are redelivered within a month. */
+const UNCOUNTED_KEYS_KEPT = 512;
 
 const EMPTY_COUNT: TokenCount = { input: 0, cachedInput: 0, cacheWrite: 0, output: 0 };
 
@@ -231,7 +237,7 @@ export class ApiUsageStore {
         raw = snapshot;
       }
     }
-    const file: ApiUsageSnapshot = { accounts: {}, threads: {}, messages: {} };
+    const file: ApiUsageSnapshot = { accounts: {}, threads: {}, messages: {}, uncountedTurns: {} };
     for (const [id, value] of Object.entries(raw?.plans ?? {})) {
       const parsed = Ledger.safeParse(value);
       if (!parsed.success) continue;
@@ -257,6 +263,10 @@ export class ApiUsageStore {
       const parsed = MessageMarkSchema.safeParse(value);
       if (parsed.success) file.messages[id] = parsed.data;
     }
+    for (const [id, value] of Object.entries(raw?.uncountedTurns ?? {})) {
+      const parsed = UncountedTurnsSchema.safeParse(value);
+      if (parsed.success) file.uncountedTurns[id] = parsed.data;
+    }
     this.cached ??= file;
     return this.cached;
   }
@@ -278,6 +288,7 @@ export class ApiUsageStore {
         accounts: { ...snapshot.accounts },
         threads: { ...snapshot.threads },
         messages: { ...snapshot.messages },
+        uncountedTurns: { ...snapshot.uncountedTurns },
         ...(snapshot.plans && { plans: { ...snapshot.plans } }),
       };
       if (!change(draft)) return snapshot;
@@ -286,6 +297,8 @@ export class ApiUsageStore {
         if (now - Date.parse(mark.at) > MARK_KEEP_MS) delete draft.threads[id];
       for (const [id, mark] of Object.entries(draft.messages))
         if (now - Date.parse(mark.at) > MARK_KEEP_MS) delete draft.messages[id];
+      for (const [id, mark] of Object.entries(draft.uncountedTurns))
+        if (now - Date.parse(mark.at) > MARK_KEEP_MS) delete draft.uncountedTurns[id];
       await writeJsonAtomic(this.path, draft);
       // The ledger itself is saved; a snapshot that can't be written only costs a backup.
       await this.snapshot(draft).catch((error: unknown) =>
@@ -361,12 +374,28 @@ export class ApiUsageStore {
     return added;
   }
 
-  async noteUncounted(accountId: string, now = Date.now()): Promise<void> {
+  /**
+   * Notes one turn whose tokens couldn't be read. With a `turnKey` (agent + turn id), a redelivered
+   * turn-ended hook for the same turn counts once; without one, every call counts (as before).
+   */
+  async noteUncounted(accountId: string, turnKey?: string, now = Date.now()): Promise<boolean> {
+    let noted = false;
     await this.update((draft) => {
+      if (turnKey) {
+        const previous = draft.uncountedTurns[accountId];
+        if (previous?.keys.includes(turnKey)) return false;
+        const keys = [...(previous?.keys ?? []), turnKey];
+        draft.uncountedTurns[accountId] = {
+          keys: keys.length > UNCOUNTED_KEYS_KEPT ? keys.slice(-UNCOUNTED_KEYS_KEPT) : keys,
+          at: new Date(now).toISOString(),
+        };
+      }
+      noted = true;
       charge(budgetForCharge(draft, accountId, now), null);
       draft.accounts[accountId] = addUncounted(draft.accounts[accountId], now);
       return true;
     });
+    return noted;
   }
 
   async setPlan(accountId: string, plan: Plan | null) {
@@ -384,9 +413,10 @@ export class ApiUsageStore {
 
   async forget(accountId: string): Promise<void> {
     await this.update((draft) => {
-      if (!draft.accounts[accountId] && !draft.plans?.[accountId]) return false;
+      if (!draft.accounts[accountId] && !draft.plans?.[accountId] && !draft.uncountedTurns[accountId]) return false;
       delete draft.accounts[accountId];
       delete draft.plans?.[accountId];
+      delete draft.uncountedTurns[accountId];
       return true;
     });
   }

@@ -76,7 +76,12 @@ export async function migrate(resume = false) {
   const backups = join(base, "backups");
   if ((await stat(backups))?.isSymbolicLink()) throw new Error("Expected a local backups directory.");
   const snapshot = join(target, "backups", snapshotName(new Date()));
-  if (await stat(join(backups, basename(snapshot)))) throw new Error("Snapshot already exists. Retry migration.");
+  const snapshotCopy = join(backups, basename(snapshot));
+  if (
+    (await stat(snapshotCopy)) &&
+    !(resume && isDeepStrictEqual(await readJson(snapshotCopy).catch(() => null), state))
+  )
+    throw new Error("Snapshot already exists. Retry migration.");
 
   const copy = join(next, "preferences.json");
   const copiedPrefs = await stat(copy);
@@ -114,8 +119,14 @@ export async function migrate(resume = false) {
       await symlink(target, old, "junction");
       linked = true;
     }
-    await writeJsonAtomic(snapshot, state);
-    savedSnapshot = true;
+    // A resume in the same millisecond as the interrupted run finds this snapshot already saved:
+    // keep it when it holds the same state instead of failing the retry.
+    if (resume && (await stat(snapshot))?.isFile() && isDeepStrictEqual(await readJson(snapshot), state)) {
+      savedSnapshot = true;
+    } else {
+      await writeJsonAtomic(snapshot, state);
+      savedSnapshot = true;
+    }
     await writeJsonAtomic(join(target, "state.json"), state);
   } catch (error) {
     if (resume) throw error;

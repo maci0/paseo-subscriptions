@@ -323,7 +323,7 @@ describe("Azure token counts", () => {
         "x",
         now,
       );
-      await store.noteUncounted("codex-a", now);
+      await store.noteUncounted("codex-a", undefined, now);
       const reread = await new ApiUsageStore(join(root, "api-usage.json")).read();
       expect(reread.accounts["codex-a"]).toMatchObject({
         month: "2026-11",

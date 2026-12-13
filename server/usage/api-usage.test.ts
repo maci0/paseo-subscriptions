@@ -120,3 +120,21 @@ it("does not cache an empty ledger when the first read fails transiently", async
     await rm(root, { recursive: true, force: true });
   }
 });
+
+it("notes an uncounted turn once, however often its hook is redelivered", async () => {
+  const root = await mkdtemp(join(tmpdir(), "paseo-usage-"));
+  try {
+    const path = join(root, "usage.json");
+    const store = new ApiUsageStore(path);
+    const now = Date.now();
+    expect(await store.noteUncounted("a", "agent-1:turn-1", now)).toBe(true);
+    expect(await store.noteUncounted("a", "agent-1:turn-1", now)).toBe(false);
+    expect(await store.noteUncounted("a", "agent-1:turn-2", now)).toBe(true);
+    // The dedup survives a restart (a fresh store over the same file).
+    expect(await new ApiUsageStore(path).noteUncounted("a", "agent-1:turn-2", now)).toBe(false);
+    expect((await store.read()).accounts.a?.uncounted).toBe(2);
+    expect((await store.read()).uncountedTurns?.a?.keys).toEqual(["agent-1:turn-1", "agent-1:turn-2"]);
+  } finally {
+    await rm(root, { recursive: true, force: true });
+  }
+});

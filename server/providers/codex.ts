@@ -40,6 +40,8 @@ type Json = Record<string, unknown>;
 const MAX_FRAME_BYTES = 1024 * 1024;
 /** Its steps time out one by one, so without this a stuck read could keep its callers waiting ~150 s. */
 const READ_DEADLINE_MS = 60_000;
+/** How long an unanswered reset claim's idempotency key is reused for a retry of the same claim. */
+const RESET_CLAIM_KEEP_MS = 10 * 60_000;
 
 /** Newline-delimited JSON-RPC with `codex app-server` (no `jsonrpc` field on the wire). */
 class AppServer {
@@ -231,6 +233,12 @@ export class CodexAdapter implements FamilyAdapter {
   readonly portable = false;
   readonly usageSpacingMs = 20_000;
   private readonly snapshots = new Map<string, { at: number; pending: boolean; value: Promise<Snapshot> }>();
+  /**
+   * Idempotency keys of reset claims no definitive reply answered, by home: a claim whose reply was
+   * lost may have spent the credit, so a retry reuses the key for Codex to dedup on. Cleared on any
+   * reply, and after `RESET_CLAIM_KEEP_MS`.
+   */
+  private readonly resetClaims = new Map<string, { key: string; at: number }>();
 
   async env(home: string | null): Promise<EnvPatch> {
     if (!home) return { CODEX_HOME: null, CODEX_SQLITE_HOME: null };
@@ -467,12 +475,16 @@ export class CodexAdapter implements FamilyAdapter {
     this.snapshots.delete(home ?? "");
     const server = await AppServer.open(spawnEnv(await this.env(home), "codex"));
     try {
-      // One idempotency key per attempt, so a retried request can never spend a second credit.
-      const reply = (await server.request(
-        "account/rateLimitResetCredit/consume",
-        { idempotencyKey: randomUUID() },
-        60_000,
-      )) as { outcome?: unknown };
+      // One idempotency key per logical claim, reused until Codex answers, so a retry after a lost
+      // reply dedups instead of spending a second credit.
+      const claimKey = home ?? "";
+      const pending = this.resetClaims.get(claimKey);
+      const idempotencyKey = pending && Date.now() - pending.at < RESET_CLAIM_KEEP_MS ? pending.key : randomUUID();
+      this.resetClaims.set(claimKey, { key: idempotencyKey, at: Date.now() });
+      const reply = (await server.request("account/rateLimitResetCredit/consume", { idempotencyKey }, 60_000)) as {
+        outcome?: unknown;
+      };
+      this.resetClaims.delete(claimKey);
       const after = (await server
         .request("account/rateLimits/read", { excludeResetCreditDetails: true })
         .catch(() => null)) as Json | null;

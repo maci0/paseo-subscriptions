@@ -280,3 +280,44 @@ describe("Claude's calls with an account's token", () => {
     expect(calls).toEqual([]);
   });
 });
+
+describe("Claude reset claim retries", () => {
+  it("reuses the request_id until Anthropic answers, then starts a fresh claim", async () => {
+    const organization = "00000000-0000-4000-8000-000000000000";
+    await writeFile(join(home, ".claude.json"), JSON.stringify({ oauthAccount: { organizationUuid: organization } }));
+    const resets = {
+      eligible: true,
+      at_limit: true,
+      next_grant_id: "grant_1",
+      grants: [{ id: "grant_1", resets_left: 1, usable_now: true }],
+    };
+    const claimBodies: Array<Record<string, unknown>> = [];
+    let attempts = 0;
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (url: string, init?: RequestInit) => {
+        if (String(url).endsWith("/reset_rate_limits")) {
+          attempts += 1;
+          claimBodies.push(JSON.parse(String(init?.body)) as Record<string, unknown>);
+          // The first claim's response is lost: it may have spent the credit server-side.
+          if (attempts === 1) throw new Error("socket hang up");
+          return Response.json({ result: "already_used", resets_left: 0 });
+        }
+        return Response.json({ ...body, cedar_ember: resets });
+      }),
+    );
+
+    const adapter = new ClaudeAdapter();
+    expect((await adapter.redeemReset(home)).outcome).toBe("error");
+    // The retry is the same logical claim: same request_id, so Anthropic dedups it.
+    expect((await adapter.redeemReset(home)).outcome).toBe("already_used");
+    expect(claimBodies).toHaveLength(2);
+    expect(typeof claimBodies[0]?.request_id).toBe("string");
+    expect(claimBodies[1]?.request_id).toBe(claimBodies[0]?.request_id);
+    expect(claimBodies[0]?.grant_id).toBe("grant_1");
+
+    // Anthropic answered definitively, so the next claim is a new logical claim with a fresh id.
+    expect((await adapter.redeemReset(home)).outcome).toBe("already_used");
+    expect(claimBodies[2]?.request_id).not.toBe(claimBodies[0]?.request_id);
+  });
+});
