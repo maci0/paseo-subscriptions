@@ -5,7 +5,15 @@ import { homedir, tmpdir } from "node:os";
 import { join } from "node:path";
 import { promisify } from "node:util";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { launcherDir, launcherNames, paseoHomeTag, piLauncherDir, renderLauncher, writeLaunchers } from "./launchers";
+import {
+  launcherDir,
+  launcherNames,
+  paseoHomeTag,
+  piLauncherDir,
+  renderLauncher,
+  slug,
+  writeLaunchers,
+} from "./launchers";
 
 const exec = promisify(execFile);
 let root: string;
@@ -39,6 +47,21 @@ describe("launcherDir", () => {
       if (previous === undefined) delete process.env.ZEROSUB_LAUNCHER_DIR;
       else process.env.ZEROSUB_LAUNCHER_DIR = previous;
     }
+  });
+});
+
+describe("slug", () => {
+  it("keeps the letters whose only spelling is the letter itself", () => {
+    expect(slug("Straße")).toBe("strasse");
+    expect(slug("Æsop")).toBe("aesop");
+    expect(slug("Œuvre")).toBe("oeuvre");
+    expect(slug("Łódź")).toBe("lodz");
+    expect(slug("Đakovo")).toBe("dakovo");
+    expect(slug("\u1e9eTRA\u1e9eE")).toBe("sstrasse");
+  });
+
+  it("gives NFC and NFD spellings of a label the same slug", () => {
+    expect(slug("cafe\u0301 work")).toBe(slug("caf\u00e9 work"));
   });
 });
 

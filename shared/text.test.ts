@@ -19,6 +19,12 @@ describe("fold", () => {
   it("keeps ß distinct from ss", () => {
     expect(fold("stra\u00dfe@example.com")).not.toBe(fold("STRASSE@example.com"));
   });
+
+  it("drops a leading BOM or zero-width space pasted with the identity", () => {
+    expect(fold("\ufeffzoe@example.com")).toBe("zoe@example.com");
+    expect(fold("\u200bzoe@example.com")).toBe("zoe@example.com");
+    expect(fold("zo\u200be@example.com")).not.toBe("zoe@example.com");
+  });
 });
 
 describe("truncate", () => {
@@ -65,6 +71,21 @@ describe("hasControlCharacter", () => {
     expect(hasControlCharacter("a\u007fb")).toBe(true);
     expect(hasControlCharacter("plain label \u00e9")).toBe(false);
     expect(hasControlCharacter("")).toBe(false);
+  });
+
+  it("flags invisible format characters and C1 controls", () => {
+    expect(hasControlCharacter("a\u200bb")).toBe(true); // zero-width space
+    expect(hasControlCharacter("a\ufeffb")).toBe(true); // BOM
+    expect(hasControlCharacter("a\u202eb")).toBe(true); // bidi override
+    expect(hasControlCharacter("a\u2060b")).toBe(true); // word joiner
+    expect(hasControlCharacter("a\u0085b")).toBe(true); // NEL
+    expect(hasControlCharacter("a\u00adb")).toBe(true); // soft hyphen
+  });
+
+  it("lets ZWJ/ZWNJ through, since they join letters and emoji", () => {
+    expect(hasControlCharacter("a\u200db")).toBe(false);
+    expect(hasControlCharacter("a\u200cb")).toBe(false);
+    expect(hasControlCharacter(`plain ${WOMAN_TECH} label`)).toBe(false);
   });
 });
 

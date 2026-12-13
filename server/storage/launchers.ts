@@ -99,7 +99,13 @@ const LEGACY_RELEASED = RELEASED.replaceAll("Paseo Subscriptions", "ZeroSub");
 export function slug(label: string): string {
   return label
     .normalize("NFKD")
-    .replace(/[̀-ͯ]/g, "")
+    .replace(/[\u0300-\u036f]/g, "")
+    .replace(/[ßẞ]/g, "ss")
+    .replace(/[æÆ]/g, "ae")
+    .replace(/[œŒ]/g, "oe")
+    .replace(/[øØ]/g, "o")
+    .replace(/[đĐ]/g, "d")
+    .replace(/[łŁ]/g, "l")
     .toLowerCase()
     .replace(/[^a-z0-9]+/g, "-")
     .replace(/^-+|-+$/g, "")

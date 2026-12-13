@@ -1,4 +1,5 @@
 import { isRecord } from "../../shared/record";
+import { truncate } from "../../shared/text";
 import type { AgentTimelineItem } from "./adapter";
 
 type ToolCallItem = Extract<AgentTimelineItem, { type: "tool_call" }>;
@@ -15,11 +16,11 @@ interface ParsedAgentMessage {
  * quoted-session delimiter tag handoff.ts neutralises, and cap its length.
  */
 function senderText(value: string): string {
-  return value
+  const collapsed = value
     .replace(/<\s*\/?\s*(?:previous-session|user-updates|progress-updates)\s*>/gi, "[quoted tag:]")
     .replace(/\s+/g, " ")
-    .trim()
-    .slice(0, 200);
+    .trim();
+  return truncate(collapsed, 200);
 }
 
 function formatSender(sender: unknown): string | null {

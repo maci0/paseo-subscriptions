@@ -12,6 +12,7 @@ import {
   TokenCountSchema,
   usageMonth,
 } from "../../shared/model";
+import { nfc } from "../../shared/text";
 import { describeError } from "../runtime/redact";
 import {
   keepPreviousCopyLogged,
@@ -79,7 +80,7 @@ export function cleanPrices(value: unknown): Record<string, ApiPrice> {
   const prices: Record<string, ApiPrice> = {};
   if (!value || typeof value !== "object" || Array.isArray(value)) return prices;
   for (const [name, entry] of Object.entries(value)) {
-    const model = name.trim();
+    const model = nfc(name.trim());
     if (!model || model === "__proto__") continue;
     const parsed = ApiPriceSchema.safeParse(entry);
     if (parsed.success) prices[model] = parsed.data;

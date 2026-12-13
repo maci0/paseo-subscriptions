@@ -161,7 +161,7 @@ export const updateAzureAccount = defineRpc({
     accountId: z.string(),
     endpoint: z.string().trim().max(2048).optional(),
     key: z.string().trim().max(4096).optional(),
-    prices: z.record(z.string().trim().max(200), ApiPriceSchema).optional(),
+    prices: z.record(NfcStringSchema.pipe(z.string().trim().max(200)), ApiPriceSchema).optional(),
   }),
   output: z.object({ ok: z.literal(true), warning: z.string().nullable() }),
 });
@@ -212,7 +212,7 @@ export const updateBedrockAccount = defineRpc({
     ...BedrockFields,
     region: BedrockFields.region.optional(),
     source: BedrockFields.source.optional(),
-    prices: z.record(z.string().trim().max(200), ApiPriceSchema).optional(),
+    prices: z.record(NfcStringSchema.pipe(z.string().trim().max(200)), ApiPriceSchema).optional(),
   }),
   output: z.object({ ok: z.literal(true), warning: z.string().nullable() }),
 });

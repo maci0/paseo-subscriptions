@@ -293,7 +293,8 @@ export function estimateApiCost(
     else usd = (usd ?? 0) + (tokens / 1_000_000) * perMillion;
   }
   for (const [model, count] of Object.entries(month.models)) {
-    const price = Object.hasOwn(prices, model) ? prices[model] : undefined;
+    const key = nfc(model);
+    const price = Object.hasOwn(prices, key) ? prices[key] : undefined;
     const input = price?.input;
     add(Math.max(0, count.input - count.cachedInput - count.cacheWrite), input);
     // Unpriced cache reads and writes use the input rate.

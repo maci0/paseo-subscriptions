@@ -15,10 +15,13 @@ export function nfc(text: string): string {
  * casefold(); toLowerCase() is the Unicode default mapping (not locale-sensitive, so
  * `I` folds to `i`, never Turkish `ı`), and `ß` stays `ß` rather than `ss`. The one
  * difference callers must not rely on: `İ` folds to `i̇` (two code points). NFC first
- * so an NFD `i` + combining dot above and a folded `İ` compare the same.
+ * so an NFD `i` + combining dot above and a folded `İ` compare the same. A leading
+ * BOM or zero-width space (pasted from a file or web page) is dropped, since it is
+ * not part of the identity; the same character inside stays, so `a\u200bb` ≠ `ab`.
  */
 export function fold(text: string | null | undefined): string {
-  return (text ?? "").normalize("NFC").toLowerCase();
+  const value = (text ?? "").normalize("NFC").replace(/^\uFEFF|^\u200B/, "");
+  return value.toLowerCase();
 }
 
 /** Whether two strings are the same text ignoring case and NFC/NFD spelling. */
@@ -26,10 +29,19 @@ export function sameText(left: string | null | undefined, right: string | null |
   return left != null && right != null && fold(left) === fold(right);
 }
 
-/** Whether `text` holds a C0 control (U+0000-U+001F) or DEL (U+007F). */
+/**
+ * Whether `text` holds a C0 control (U+0000-U+001F), DEL (U+007F), a C1 control
+ * (U+0080-U+009F), or an invisible format character (Cf: bidi controls, zero-width
+ * spaces/joiners, BOM/word joiner, soft hyphen) that renders as nothing yet changes
+ * how the text compares, displays, or is read aloud. ZWJ/ZWNJ sit in Cf but join
+ * letters and emoji in many scripts (Persian, Devanagari, family emoji), so they
+ * pass: only the ones with no joining role are refused.
+ */
 export function hasControlCharacter(text: string): boolean {
   // biome-ignore lint/suspicious/noControlCharactersInRegex: Testing for control characters requires naming them.
-  return /[\u0000-\u001f\u007f]/.test(text);
+  return /[\u0000-\u001f\u007f-\u009f\u00ad\u061c\u180e\u200b\u200e\u200f\u202a-\u202e\u2060-\u2064\u206a-\u206f\ufeff\ufff9-\ufffb]/.test(
+    text,
+  );
 }
 
 /**

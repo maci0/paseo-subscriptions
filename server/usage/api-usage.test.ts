@@ -3,7 +3,16 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { expect, it } from "vitest";
 import { ApiMonthSchema, TokenCountSchema } from "../../shared/model";
-import { ApiUsageStore, addApiTokens } from "./api-usage";
+import { ApiUsageStore, addApiTokens, cleanPrices } from "./api-usage";
+
+it("folds NFC and NFD price keys for one model into one entry", () => {
+  const prices = cleanPrices({
+    "caf\u00e9-1": { input: 1, cachedInput: null, cacheWrite: null, output: null },
+    "cafe\u0301-1": { input: 2, cachedInput: null, cacheWrite: null, output: null },
+  });
+  expect(Object.keys(prices)).toEqual(["caf\u00e9-1"]);
+  expect(prices["caf\u00e9-1"]?.input).toBe(2);
+});
 
 it("rejects a month key that is not YYYY-MM and non-finite token counts", () => {
   expect(ApiMonthSchema.safeParse({ month: "junk" }).success).toBe(false);
