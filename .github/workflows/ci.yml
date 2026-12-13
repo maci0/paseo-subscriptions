@@ -16,7 +16,7 @@ jobs:
       # Reproducible SBOM: fixed timestamp, not the runner clock (serial is a content hash either way).
       SOURCE_DATE_EPOCH: "0"
     steps:
-      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
         with:
           bun-version-file: .bun-version
