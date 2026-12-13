@@ -665,9 +665,12 @@ export function parseRateLimits(snapshot: unknown): UsageWindow[] {
       window.usedPercent > 100
     )
       continue;
+    // Whole minutes only: a fractional duration (90.5) would label "90.5-minute" and never match the
+    // 300/10080-minute windows pace and routing look up, silently disabling both for that account.
     const minutes =
       typeof window.windowDurationMins === "number" &&
       Number.isFinite(window.windowDurationMins) &&
+      Number.isInteger(window.windowDurationMins) &&
       window.windowDurationMins > 0
         ? window.windowDurationMins
         : null;
@@ -696,8 +699,14 @@ export function parseCredits(snapshot: unknown): Credits | null {
   if (!credits || typeof credits !== "object") return null;
   const unlimited = credits.unlimited === true;
   if (!unlimited && credits.hasCredits !== true) return null;
+  // A credit balance is a plain decimal: `Number` also accepts "0x10" (16), "1e3" and whitespace-padded
+  // strings, so a hex/scientific cell must not read as a balance. A numeric balance must be finite.
   const balance =
-    typeof credits.balance === "string" || typeof credits.balance === "number" ? Number(credits.balance) : Number.NaN;
+    typeof credits.balance === "string" && /^\d+(?:\.\d+)?$/.test(credits.balance)
+      ? Number(credits.balance)
+      : typeof credits.balance === "number"
+        ? credits.balance
+        : Number.NaN;
   // A missing or unparseable balance on a finite plan is no cover at all: callers treat any
   // non-null credits as covering a full window, so only an explicit unlimited plan may lack one.
   if (!unlimited && !(Number.isFinite(balance) && balance > 0)) return null;

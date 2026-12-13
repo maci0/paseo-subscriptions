@@ -2,7 +2,8 @@ import type { PluginScreenProps } from "@getpaseo/plugin/client";
 import { SettingsSwitch, TextInput, useToast } from "@getpaseo/plugin/client/ui";
 import { useState } from "react";
 import { Text, View } from "react-native";
-import { PlanSchema, type AccountView, type Plan } from "../../shared/model";
+import { formatUsd } from "../../shared/format";
+import { type AccountView, type Plan, PlanSchema } from "../../shared/model";
 import { discoverVertex, setPlan } from "../../shared/planning";
 import { MONO, quotaColor, quotaPalette } from "../colors";
 import { describe, type ZeroSubStore } from "../store";
@@ -234,7 +235,7 @@ export function AccountPlan({ theme, store, account, expanded }: Props & { accou
           <Text style={[text.small, { fontFamily: MONO }]}>
             Est. ${(Math.abs(Math.round(plan.usd * 100) - spentCents) / 100).toFixed(2)}{" "}
             {spentCents > Math.round(plan.usd * 100) ? "over budget" : "left in budget"}
-            {expanded ? ` · $${spent.toFixed(2)} of $${plan.usd} spent` : ""}
+            {expanded ? ` · ${formatUsd(spent)} of ${formatUsd(plan.usd)} spent` : ""}
           </Text>
           <View style={{ height: 8, borderRadius: RADIUS.bar, backgroundColor: theme.colors.surface2 }}>
             <View

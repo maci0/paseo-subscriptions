@@ -91,6 +91,18 @@ export function formatCredits(credits: Credits): string {
   return `${whole} ChatGPT credit${whole === "1" ? "" : "s"} left`;
 }
 
+/** USD with two decimals at any magnitude ("$1e+21"/"$Infinity" from `toFixed` never print). */
+export function formatUsd(usd: number): string {
+  if (!Number.isFinite(usd)) return "$0.00";
+  const a = Math.abs(usd);
+  return (
+    (usd < 0 ? "-" : "") +
+    (Number.isSafeInteger(Math.round(a * 100))
+      ? formatMoney(a * 100, "USD")
+      : `$${a.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`)
+  );
+}
+
 const CURRENCY_SIGNS: Record<string, string> = { USD: "$", EUR: "€", GBP: "£" };
 
 /** An amount in minor units of `currency` (cents for USD): "$12.34", "1,234.50 CAD". */
@@ -390,7 +402,7 @@ export function apiUsageLines(
       ? total.input + total.output > 0
         ? "Cost unknown: add prices for its models in the account's settings"
         : "No tokens used yet this month"
-      : `≈ $${usd >= 1e21 ? Math.trunc(usd).toLocaleString("en-US") : usd.toFixed(usd < 10 ? 2 : 0)} this month${complete ? "" : " (some models have no price yet)"}`;
+      : `≈ ${formatUsd(usd)} this month${complete ? "" : " (some models have no price yet)"}`;
   const uncounted = month?.uncounted ?? 0;
   const note =
     uncounted > 0

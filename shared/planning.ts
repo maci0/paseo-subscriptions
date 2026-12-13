@@ -1,5 +1,6 @@
 import { defineRpc } from "@getpaseo/plugin";
 import { z } from "zod";
+import { formatUsd } from "./format";
 import { type AccountView, PlanSchema } from "./model";
 
 export const setPlan = defineRpc({
@@ -60,8 +61,8 @@ export function nextActions(accounts: AccountView[], now: number, countOnly = fa
       if (actions)
         actions.push({
           at: now,
-          // `toFixed` prints exponential from 1e21 on; a corrupt huge spend reads as unknown.
-          text: `${account.label} · Review API spend ($${account.spent >= 1e21 ? Math.trunc(account.spent).toLocaleString("en-US") : account.spent.toFixed(2)} of $${plan.usd})`,
+          // `formatUsd` keeps two decimals at any magnitude; `toFixed` prints exponential from 1e21.
+          text: `${account.label} · Review API spend (${formatUsd(account.spent)} of ${formatUsd(plan.usd)})`,
         });
       else count++;
     }

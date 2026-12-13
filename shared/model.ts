@@ -291,14 +291,16 @@ export function estimateApiCost(
   return usd !== null && Number.isFinite(usd) ? { usd, complete } : { usd: null, complete: false };
 }
 
-/** A month's tokens over every model. */
+/** A month's tokens over every model. Sums saturate at the largest finite double: two models at
+ * 1e308 would otherwise overflow to Infinity, which `formatTokens` reads as 0. */
 export function totalTokens(month: ApiMonth | null): TokenCount {
+  const sat = (a: number, b: number) => Math.min(Number.MAX_VALUE, a + b);
   const total = { input: 0, cachedInput: 0, cacheWrite: 0, output: 0 };
   for (const count of Object.values(month?.models ?? {})) {
-    total.input += count.input;
-    total.cachedInput += count.cachedInput;
-    total.cacheWrite += count.cacheWrite;
-    total.output += count.output;
+    total.input = sat(total.input, count.input);
+    total.cachedInput = sat(total.cachedInput, count.cachedInput);
+    total.cacheWrite = sat(total.cacheWrite, count.cacheWrite);
+    total.output = sat(total.output, count.output);
   }
   return total;
 }
@@ -448,7 +450,8 @@ export const ExcludedModelsSchema = z
 
 const AccountViewSchema = z.object({
   planSettings: PlanSchema.optional(),
-  spent: z.number().nullable().optional(),
+  // Finite: a non-finite spend (overflowed float charges) must not reach the dashboard as "$Infinity".
+  spent: z.number().finite().nullable().optional(),
   uncounted: z.number().optional(),
   ceilingHit: z.boolean().optional(),
   excludedModels: ExcludedModelsSchema.optional(),

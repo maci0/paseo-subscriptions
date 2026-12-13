@@ -2,7 +2,7 @@ import { useState } from "react";
 import type { PluginSurfaceProps } from "@getpaseo/plugin/client";
 import { SettingsCard, SettingsSelect, SettingsSwitch, TextInput, useToast } from "@getpaseo/plugin/client/ui";
 import { Pressable, Text, View } from "react-native";
-import { describeReopen, formatResetIn, isDisabled } from "../../shared/format";
+import { describeReopen, formatResetIn, formatUsd, isDisabled } from "../../shared/format";
 import type { AccountView, Family, StateView } from "../../shared/model";
 import { previewRoute, setCliLoginsHidden } from "../../shared/rpc";
 import { MONO, quotaPalette } from "../colors";
@@ -279,7 +279,7 @@ export function AccountRow({
           : "Signed out";
   const reset = stats.reset ? formatResetIn(new Date(stats.reset).toISOString()) : null;
   const room = stats.room === null ? "–" : `${Math.round(stats.room)}%`;
-  const cost = stats.cost === null ? "–" : `$${stats.cost.toFixed(2)}`;
+  const cost = stats.cost === null ? "–" : formatUsd(stats.cost);
   const alert = stats.forecast ?? stats.waste;
   const detail = [compact && reset && `Resets ${reset}`, compact && stats.cost !== null && `Cost ${cost}`, alert]
     .filter(Boolean)

@@ -128,7 +128,7 @@ it("only reminds about ready accounts with room in windows resetting within a da
     expect(nextActions(accounts, at, true)).toBe(2);
     expect(formatDate).not.toHaveBeenCalled();
     expect(nextActions(accounts, at)).toEqual([
-      `API · Review API spend ($${budget.usd.toFixed(2)} of $${budget.usd})`,
+      `API · Review API spend ($${budget.usd.toFixed(2)} of $${budget.usd.toFixed(2)})`,
       `Work · 5-hour has 70% left until ${new Date(resetsAt).toLocaleString()}`,
     ]);
   } finally {
@@ -143,9 +143,13 @@ it("warns at exactly 80% of a budget whose 0.8 multiple rounds up", () => {
     planSettings: { ...budget, usd: 3 },
     spent: 2.4,
   } as AccountView;
-  expect(nextActions([at80], Date.now())).toEqual(["API · Review API spend ($2.40 of $3)"]);
+  expect(nextActions([at80], Date.now())).toEqual(["API · Review API spend ($2.40 of $3.00)"]);
   expect(nextActions([{ ...at80, spent: 2.39 }], Date.now())).toEqual([]);
   expect(nextActions([{ ...at80, spent: Number.NaN }], Date.now())).toEqual([]);
+  // `toFixed` prints "$1e+21" at this magnitude; the spend must stay a decimal amount.
+  expect(nextActions([{ ...at80, spent: 1e21 }], Date.now())).toEqual([
+    "API · Review API spend ($1,000,000,000,000,000,000,000.00 of $3.00)",
+  ]);
 });
 
 it("discovers deployed Vertex models and traffic shares without inference", async () => {

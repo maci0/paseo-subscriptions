@@ -41,6 +41,18 @@ describe("Claude usage", () => {
     expect(clampPercent(42.5)).toBe(42.5);
   });
 
+  it("ignores a fractional window duration instead of labelling it and missing the pace windows", () => {
+    expect(parseRateLimits({ primary: { usedPercent: 42, windowDurationMins: 90.5, resetsAt: 1790150000 } })).toEqual([
+      {
+        id: "primary",
+        label: "Usage",
+        usedPercent: 42,
+        resetsAt: new Date(1790150000 * 1000).toISOString(),
+        minutes: null,
+      },
+    ]);
+  });
+
   it("drops windows used outside 0–100 percent, keeping the rest", () => {
     expect(
       parseUsage({
@@ -209,6 +221,10 @@ describe("Codex credits", () => {
     expect(parseCredits({ credits: { hasCredits: true, unlimited: false, balance: "-12.5" } })).toBeNull();
     // An unparseable or missing balance on a finite plan must not read as cover for a full window.
     expect(parseCredits({ credits: { hasCredits: true, unlimited: false, balance: "n/a" } })).toBeNull();
+    // Number would read these as 16/1000/12.5; a credit balance is plain decimal only.
+    expect(parseCredits({ credits: { hasCredits: true, unlimited: false, balance: "0x10" } })).toBeNull();
+    expect(parseCredits({ credits: { hasCredits: true, unlimited: false, balance: "1e3" } })).toBeNull();
+    expect(parseCredits({ credits: { hasCredits: true, unlimited: false, balance: " 12.5 " } })).toBeNull();
     expect(parseCredits({ credits: { hasCredits: true, unlimited: false, balance: null } })).toBeNull();
     // An infinite balance is no more a finite cover than a missing one: it must not read as credits left.
     expect(parseCredits({ credits: { hasCredits: true, unlimited: false, balance: "1e999" } })).toBeNull();

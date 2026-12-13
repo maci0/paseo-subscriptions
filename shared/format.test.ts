@@ -23,6 +23,7 @@ import {
   formatPlan,
   formatResetAt,
   formatResetIn,
+  formatUsd,
   isDisabled,
   moveProblem,
   peakUsage,
@@ -33,7 +34,7 @@ import {
   staleNotice,
   usageSummary,
 } from "./format";
-import { FAMILIES, estimateApiCost, onAnthropicApi, type AccountView } from "./model";
+import { FAMILIES, estimateApiCost, onAnthropicApi, totalTokens, type AccountView } from "./model";
 
 const NOW = Date.parse("2026-09-23T12:00:00Z");
 
@@ -117,6 +118,23 @@ describe("egressText", () => {
   it("says it couldn't check when it never could, and nothing before the first check", () => {
     expect(egressText(egress(null, null, "Client network socket disconnected"), now)).toBe("IP: couldn't check");
     expect(egressText(null, now)).toBeNull();
+  });
+});
+
+describe("formatUsd", () => {
+  it("keeps two decimals at any magnitude and never prints exponential or Infinity", () => {
+    expect(formatUsd(12.345)).toBe("$12.35");
+    expect(formatUsd(1e21)).toBe("$1,000,000,000,000,000,000,000.00");
+    expect(formatUsd(Number.POSITIVE_INFINITY)).toBe("$0.00");
+    expect(formatUsd(Number.NaN)).toBe("$0.00");
+    expect(formatUsd(-1.5)).toBe("-$1.50");
+  });
+
+  it("saturates token sums at the largest finite double instead of overflowing to a displayed 0", () => {
+    const huge = { input: 1e308, cachedInput: 0, cacheWrite: 0, output: 0 };
+    const month = { month: "2026-12", models: { a: huge, b: huge }, uncounted: 0, updatedAt: null };
+    expect(totalTokens(month).input).toBe(Number.MAX_VALUE);
+    expect(formatTokens(Number.MAX_VALUE)).not.toBe("0");
   });
 });
 

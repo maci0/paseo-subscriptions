@@ -23,14 +23,20 @@ function windowMinutes(limit: UsageWindow): number | null {
 }
 
 function accountCost(account: AccountView): number | null {
-  if (account.spent != null) return account.spent;
+  // A non-finite spend (overflow through float charges, or unvalidated wire data) is unknown cost,
+  // not a number the dashboard prints as "$Infinity"/"$NaN" or sorts by. Extra-usage spend is
+  // minor units: round to whole cents first, as `formatMoney` does, so 100.5c reads $1.01 in both
+  // places instead of $1.00 here (`100.5 / 100` is 1.0049999… and `toFixed` rounds it down).
+  if (account.spent != null) return Number.isFinite(account.spent) ? account.spent : null;
   const api = account.azure ?? account.bedrock;
   if (api) {
     const cost = estimateApiCost(api.usage, api.prices);
     return cost.complete ? cost.usd : null;
   }
   const extra = account.usage?.extraUsage;
-  return extra?.currency?.toUpperCase() === "USD" && extra.spend !== null ? extra.spend / 100 : null;
+  return extra?.currency?.toUpperCase() === "USD" && extra.spend !== null && Number.isFinite(extra.spend)
+    ? Math.round(Math.max(0, extra.spend)) / 100
+    : null;
 }
 
 export function metrics(account: AccountView, now: number) {

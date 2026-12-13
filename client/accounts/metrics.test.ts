@@ -57,6 +57,16 @@ describe("account metrics", () => {
     expect(metrics(account([{ ...week, id: "secondary", minutes: 10_080 }], { family: "codex" }), now).weekly).toBe(80);
   });
 
+  it("reads a non-finite spend as unknown cost and rounds extra-usage cents like the label does", () => {
+    expect(metrics(account([week], { spent: Number.POSITIVE_INFINITY }), now).cost).toBeNull();
+    expect(metrics(account([week], { spent: Number.NaN }), now).cost).toBeNull();
+    const extra = {
+      ...required(account([week]).usage),
+      extraUsage: { enabled: true, spend: 100.5, limit: null, currency: "USD" },
+    };
+    expect(metrics({ ...account([week]), usage: extra }, now).cost).toBe(1.01);
+  });
+
   it("uses priority as a tie breaker and puts unknown metrics last", () => {
     const accounts = [
       account([short], { id: "later", priority: 2, spent: 3 }),
