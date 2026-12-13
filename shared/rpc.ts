@@ -11,6 +11,7 @@ import {
   LoginMethodSchema,
   LoginViewSchema,
   NfcStringSchema,
+  ReopenSummarySchema,
   StateViewSchema,
   TrafficSwitchesSchema,
 } from "./model";
@@ -282,17 +283,7 @@ export const importPiAccount = defineRpc({
   output: AccountIdSchema,
 });
 
-const ReopenSummarySchema = z.object({
-  reopened: z.array(z.string()),
-  /** Busy agents move after their current turn. */
-  deferred: z.array(z.string()),
-  failed: z.array(z.object({ agentId: z.string(), error: z.string() })),
-  /** Move continues after the response. Each agent's timeline records its outcome. */
-  pending: z.array(z.string()).default([]),
-  /** Conversation can't move in place; continues in this agent. */
-  continuedIn: z.object({ agentId: z.string(), title: z.string() }).nullable().default(null),
-});
-export type ReopenSummary = z.infer<typeof ReopenSummarySchema>;
+export type { ReopenSummary } from "./model";
 
 /** `movedAgents`: agents that ran on the account. `moves`: how moving them went (older servers omit). */
 export const removeAccount = defineRpc({

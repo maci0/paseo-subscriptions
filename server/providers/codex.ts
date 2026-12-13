@@ -24,7 +24,7 @@ import { AZURE_KEY_ENV, azureIdentity, readAzureAccount } from "./azure";
 import { isAzureHome } from "../storage/account-files";
 import { syncAzureConfig } from "../storage/account-files";
 import { providerCommand } from "./binaries";
-import { WEEK_MINUTES } from "./codex-windows";
+import { WEEK_MINUTES } from "../usage/windows";
 
 /** The originator Codex's own CLI logs in with; the sign-in service knows it. */
 const CLIENT_NAME = "codex_cli_rs";

@@ -4,6 +4,19 @@ import { nfc } from "./text";
 /** User text (labels, names) stored and compared in NFC (one value per NFC/NFD spelling). */
 export const NfcStringSchema = z.string().transform((value) => nfc(value));
 
+/** How moving live sessions onto an account went (see `rpc.ts` outputs using it). */
+export const ReopenSummarySchema = z.object({
+  reopened: z.array(z.string()),
+  /** Busy agents move after their current turn. */
+  deferred: z.array(z.string()),
+  failed: z.array(z.object({ agentId: z.string(), error: z.string() })),
+  /** Move continues after the response. Each agent's timeline records its outcome. */
+  pending: z.array(z.string()).default([]),
+  /** Conversation can't move in place; continues in this agent. */
+  continuedIn: z.object({ agentId: z.string(), title: z.string() }).nullable().default(null),
+});
+export type ReopenSummary = z.infer<typeof ReopenSummarySchema>;
+
 /** Provider families: subscription CLIs (Claude, Codex, Grok, Cursor, Antigravity) and Pi (added accounts are Anthropic API keys). Custom profiles map onto one. */
 export const FamilySchema = z.enum(["claude", "codex", "pi", "grok", "cursor", "antigravity"]);
 export type Family = z.infer<typeof FamilySchema>;

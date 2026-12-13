@@ -9,7 +9,7 @@ import {
   type Usage,
   type UsageWindow,
 } from "../../shared/model";
-import { FIVE_HOUR_MINUTES, WEEK_MINUTES, fiveHourWindow, weeklyWindow } from "../providers/codex-windows";
+import { FIVE_HOUR_MINUTES, WEEK_MINUTES, fiveHourWindow, weeklyWindow } from "../usage/windows";
 
 import {
   accountsOf,

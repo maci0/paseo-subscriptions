@@ -99,7 +99,7 @@ import {
   standardSpeed,
   syncCodexSpeed,
 } from "./providers/codex-fast";
-import { fiveHourWindow } from "./providers/codex-windows";
+import { fiveHourWindow } from "./usage/windows";
 import { FamilyResolver } from "./providers/families";
 import { accountEmail, sameAccountIdentity, withoutWorkspace } from "./routing/account-identity";
 import {

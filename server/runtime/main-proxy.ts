@@ -1,6 +1,6 @@
 import { readdir, readFile, realpath, rm, stat } from "node:fs/promises";
 import { join } from "node:path";
-import { forgetSyncs } from "../storage/homes";
+import { forgetSyncs } from "../storage/sync-state";
 import {
   keepPreviousCopyLogged,
   listDirectoryNames,

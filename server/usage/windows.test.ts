@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { Usage, UsageWindow } from "../../shared/model";
-import { FIVE_HOUR_MINUTES, WEEK_MINUTES, fiveHourWindow, weeklyWindow } from "./codex-windows";
+import { FIVE_HOUR_MINUTES, WEEK_MINUTES, fiveHourWindow, weeklyWindow } from "./windows";
 
 /**
  * These windows decide which window is 5-hour vs weekly for pacing, limits and reset timing.
@@ -11,7 +11,7 @@ const window = (partial: Partial<UsageWindow>): UsageWindow =>
   ({ id: "x", label: "x", usedPercent: 0, resetsAt: null, ...partial }) as UsageWindow;
 const usage = (...windows: UsageWindow[]): Usage => ({ windows, updatedAt: "", fetchedAt: 0 }) as unknown as Usage;
 
-describe("codex windows", () => {
+describe("usage windows", () => {
   it("prefers the minutes Codex reports over a legacy id, in either order", () => {
     expect(FIVE_HOUR_MINUTES).toBe(300);
     expect(WEEK_MINUTES).toBe(10_080);

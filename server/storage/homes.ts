@@ -70,8 +70,10 @@ import {
   shownPath,
   within,
 } from "./paths";
+import { forgetSyncs, lastSync, markSynced, recentlySynced, SYNC_STATE_MAX } from "./sync-state";
 
 export type { ApiConfig } from "./api-config";
+export { forgetSyncs };
 
 /**
  * A managed account home is a real directory holding that account's own credentials and account
@@ -84,27 +86,6 @@ interface OverlaySpec {
   /** Directories created in main up front so they are shared, not created per account. */
   shareDirs: readonly string[];
   isPrivate(name: string): boolean;
-}
-
-const SYNC_TTL_MS = 30_000;
-const lastSync = new Map<string, number>();
-/** Sync records for homes that no longer exist would otherwise accumulate for the daemon's lifetime. */
-const LAST_SYNC_MAX = 512;
-
-/** Records a sync, dropping the oldest records past the bound (a dropped record only re-syncs sooner). */
-function markSynced(home: string): void {
-  lastSync.delete(home);
-  lastSync.set(home, Date.now());
-  while (lastSync.size > LAST_SYNC_MAX) {
-    const oldest = lastSync.keys().next().value;
-    if (oldest === undefined) break;
-    lastSync.delete(oldest);
-  }
-}
-
-/** Next sync of every home runs in full: main's files, which theirs are made from, changed. */
-export function forgetSyncs(): void {
-  lastSync.clear();
 }
 
 async function exists(path: string): Promise<boolean> {
@@ -635,19 +616,19 @@ const lastMcpKeys = new Map<string, Set<string>>();
 const unreadableConfigs = new Set<string>();
 
 /**
- * Bounds the per-home sync records above like `lastSync` (`LAST_SYNC_MAX`): a home that goes away
+ * Bounds the per-home sync records above like `lastSync` (`SYNC_STATE_MAX`): a home that goes away
  * without `forgetHome` clearing it would otherwise keep an entry for the daemon's lifetime.
  * A dropped record only re-syncs (or re-logs) sooner.
  */
 function boundMcpRecords(): void {
   for (const records of [lastMcpSync, lastMcpKeys] as Map<string, unknown>[]) {
-    while (records.size > LAST_SYNC_MAX) {
+    while (records.size > SYNC_STATE_MAX) {
       const oldest = records.keys().next().value;
       if (oldest === undefined) break;
       records.delete(oldest);
     }
   }
-  while (unreadableConfigs.size > LAST_SYNC_MAX) {
+  while (unreadableConfigs.size > SYNC_STATE_MAX) {
     const oldest = unreadableConfigs.values().next().value;
     if (oldest === undefined) break;
     unreadableConfigs.delete(oldest);
@@ -1349,8 +1330,7 @@ async function approveApiKey(home: string, key: string, replaced: string | null)
 export function prepareClaudeHome(home: string, force = false, wanted?: () => Promise<boolean>): Promise<void> {
   return withHome(home, async () => {
     if (wanted && !(await wanted())) return;
-    const last = lastSync.get(home);
-    if (!force && last && Date.now() - last < SYNC_TTL_MS) return;
+    if (recentlySynced(home, force)) return;
     await syncOverlay(home, {
       main: mainClaudeDir(),
       shareDirs: ["projects", "file-history", "todos", "plans", "tasks", "session-env", "shell-snapshots"],
@@ -1466,8 +1446,7 @@ export function prepareCodexHome(home: string, force = false, wanted?: () => Pro
   return withHome(home, async () => {
     if (wanted && !(await wanted())) return;
     const azure = isAzureHome(home);
-    const last = lastSync.get(home);
-    if (!force && last && Date.now() - last < SYNC_TTL_MS) {
+    if (recentlySynced(home, force)) {
       if (azure) await syncAzureConfig(home);
       return;
     }
@@ -1589,8 +1568,7 @@ export function grokPrivate(name: string): boolean {
 
 export async function prepareGrokHome(home: string, force = false): Promise<void> {
   await withHome(home, async () => {
-    const last = lastSync.get(home);
-    if (!force && last && Date.now() - last < SYNC_TTL_MS) return;
+    if (recentlySynced(home, force)) return;
     const main = mainGrokHome();
     await syncOverlay(home, { main, shareDirs: ["sessions"], isPrivate: grokPrivate });
     if (process.platform === "linux") {
@@ -1683,8 +1661,7 @@ async function seedCursorSettings(settings: string): Promise<void> {
  */
 export function prepareCursorHome(home: string, force = false): Promise<void> {
   return withHome(home, async () => {
-    const last = lastSync.get(home);
-    if (!force && last && Date.now() - last < SYNC_TTL_MS) return;
+    if (recentlySynced(home, force)) return;
     await syncOverlay(home, {
       main: mainConfigHome(),
       shareDirs: [],
@@ -1960,8 +1937,7 @@ async function syncPiSettings(home: string, proxy: string | null): Promise<void>
 export function preparePiHome(home: string, force = false, wanted?: () => Promise<boolean>): Promise<void> {
   return withHome(home, async () => {
     if (wanted && !(await wanted())) return;
-    const last = lastSync.get(home);
-    if (!force && last && Date.now() - last < SYNC_TTL_MS) return;
+    if (recentlySynced(home, force)) return;
     const account = await readPiAccount(home);
     const { proxy } = account;
     await syncPiSettings(home, proxy);

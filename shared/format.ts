@@ -12,9 +12,9 @@ import {
   type Egress,
   type ExtraUsage,
   type Family,
+  type ReopenSummary,
   type UsageWindow,
 } from "./model";
-import type { ReopenSummary } from "./rpc";
 import { capitalizeFirst, fold, truncate } from "./text";
 
 /** "in 2h 14m", "in 3d 4h", "now". */
