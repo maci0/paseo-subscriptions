@@ -5,7 +5,7 @@
  * them without importing the whole homes module — storage must not depend on
  * runtime in a cycle.
  */
-export const SYNC_TTL_MS = 30_000;
+const SYNC_TTL_MS = 30_000;
 /** Sync records for homes that no longer exist would otherwise accumulate for the daemon's lifetime. */
 export const SYNC_STATE_MAX = 512;
 

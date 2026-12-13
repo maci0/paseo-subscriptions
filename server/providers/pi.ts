@@ -15,7 +15,6 @@ import { providerCommand } from "./binaries";
 import {
   clearTextProviders,
   crossesInheritedProxy,
-  forgetSyncs,
   normalizeBaseUrl,
   piAccountApi,
   piAgentNoProxy,
@@ -30,6 +29,7 @@ import {
   writePiAccountApi,
   writePiAccountProxy,
 } from "../storage/homes";
+import { forgetSyncs } from "../storage/sync-state";
 import { PI_LAUNCH_ENV, shellQuote } from "../storage/launchers";
 import { Mutex, readJson, writeJsonAtomic, writeTextAtomic } from "../storage/json-file";
 import { eachProcessEnvironment, homesInEnvironment } from "../runtime/home-processes";

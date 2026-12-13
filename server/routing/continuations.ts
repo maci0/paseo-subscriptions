@@ -37,7 +37,6 @@ type Update = { item: AgentTimelineItem; timestamp: string; agentId: string; seq
 /** Every handoff prompt of ours carries a caller message ID with this prefix. */
 export const MESSAGE_PREFIX = "zerosub-handoff-";
 const MAX_PAGES = 100;
-const MAX_INSTRUCTIONS = MAX_UPDATE_INSTRUCTIONS;
 const MAX_ORIGIN = 6_000;
 const OMITTED = "[… part of this message omitted to fit this update …]";
 
@@ -801,7 +800,7 @@ function ownHandoff(
  * Otherwise the first one (the original request, for a new tab) and as many of the most recent as
  * fit, saying how many were left out. Pasted logs mustn't stop a task from moving on.
  */
-export function fitInstructions(texts: string[], max = MAX_INSTRUCTIONS): string {
+export function fitInstructions(texts: string[], max = MAX_UPDATE_INSTRUCTIONS): string {
   const length = texts.reduce((total, text) => total + text.length + 2, -2);
   if (length <= max) return texts.join("\n\n");
   const first = texts[0];

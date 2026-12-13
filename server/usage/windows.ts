@@ -1,7 +1,5 @@
 import { FIVE_HOUR_MINUTES, WEEK_MINUTES, type Usage, type UsageWindow } from "../../shared/model";
 
-export { FIVE_HOUR_MINUTES, WEEK_MINUTES };
-
 /** The 5-hour window: Codex says how long its windows are, Claude's is known by id. */
 export function fiveHourWindow(usage: Usage): UsageWindow | undefined {
   return (

@@ -2,14 +2,16 @@ import type { Preferences } from "../../shared/preferences";
 import { capsAccount, windowScope } from "../../shared/format";
 import {
   isBedrockAccount,
+  FIVE_HOUR_MINUTES,
   PACE_GATE_PERCENT,
+  WEEK_MINUTES,
   WEEK_NEARLY_USED_PERCENT,
   type Family,
   type PaceView,
   type Usage,
   type UsageWindow,
 } from "../../shared/model";
-import { FIVE_HOUR_MINUTES, WEEK_MINUTES, fiveHourWindow, weeklyWindow } from "../usage/windows";
+import { fiveHourWindow, weeklyWindow } from "../usage/windows";
 
 import {
   accountsOf,
@@ -42,11 +44,6 @@ const FRESH_READING_MS = 30 * 60_000;
 const NEAR_RESET_MS = 24 * 60 * 60_000;
 /** The most a near-reset account may have used of any window, so it still has room to spare. */
 const NEAR_RESET_MAX_USED_PERCENT = 80;
-/**
- * When spreading new agents, prefer accounts below this 5-hour exhaustion threshold unless a binding
- * window is full (see `mostAvailable`).
- */
-const FIVE_HOUR_GATE_PERCENT = PACE_GATE_PERCENT;
 
 const FIVE_HOUR_MS = FIVE_HOUR_MINUTES * 60_000;
 const WEEK_MS = WEEK_MINUTES * 60_000;
@@ -85,14 +82,14 @@ export function headroomScore(usage: Usage | null | undefined, now = Date.now())
 }
 
 /**
- * Has 5-hour usage reached `FIVE_HOUR_GATE_PERCENT` without resetting? Unknown counts as below
+ * Has 5-hour usage reached `PACE_GATE_PERCENT` without resetting? Unknown counts as below
  * threshold.
  */
 export function fiveHourGated(usage: Usage | null | undefined, now: number): boolean {
   const short = usage ? fiveHourWindow(usage) : undefined;
   if (!short || !Number.isFinite(short.usedPercent)) return false;
   if (short.resetsAt && Date.parse(short.resetsAt) <= now) return false;
-  return short.usedPercent >= FIVE_HOUR_GATE_PERCENT;
+  return short.usedPercent >= PACE_GATE_PERCENT;
 }
 
 interface Routing {
@@ -134,7 +131,7 @@ export function paceScore(usage: Usage | null | undefined, pending: number, now:
   const long = usage ? weeklyWindow(usage) : undefined;
   if (!usage || (!short && !long)) {
     const fiveHour = UNKNOWN_SCORE + fiveCharge;
-    return { fiveHour, weekly: 0, score: fiveHour, gated: fiveHour >= FIVE_HOUR_GATE_PERCENT, weekHeld: false };
+    return { fiveHour, weekly: 0, score: fiveHour, gated: fiveHour >= PACE_GATE_PERCENT, weekHeld: false };
   }
   const parsed = Date.parse(usage.fetchedAt);
   const fetched = Number.isFinite(parsed) ? Math.min(parsed, now) : now;
@@ -164,7 +161,7 @@ export function paceScore(usage: Usage | null | undefined, pending: number, now:
     fiveHour,
     weekly,
     score: Math.max(fiveHour, weekly),
-    gated: (liveShort ?? 0) >= FIVE_HOUR_GATE_PERCENT || fiveHour >= FIVE_HOUR_GATE_PERCENT,
+    gated: (liveShort ?? 0) >= PACE_GATE_PERCENT || fiveHour >= PACE_GATE_PERCENT,
     weekHeld: (liveLong ?? 0) >= WEEK_NEARLY_USED_PERCENT,
   };
 }

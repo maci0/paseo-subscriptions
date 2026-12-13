@@ -4,6 +4,9 @@ import { FAMILIES, type Family } from "../../shared/model";
 import { rememberProviderEnvs } from "../runtime/provider-config";
 import { describeError } from "../runtime/redact";
 import { withinTtl } from "../usage/readings";
+import { isRecord } from "../../shared/record";
+
+const asRecord = (value: unknown): Record<string, unknown> | undefined => (isRecord(value) ? value : undefined);
 
 type PaseoApi = PluginHandlerContext["paseo"];
 
@@ -120,10 +123,6 @@ const isFamily = (id: unknown): id is Family => typeof id === "string" && (FAMIL
 function bringsOwnAuth(family: Family, env: Record<string, unknown> | undefined): boolean {
   if (!env) return false;
   return OWN_AUTH_KEYS[family].some((key) => typeof env[key] === "string" && env[key] !== "");
-}
-
-function asRecord(value: unknown): Record<string, unknown> | undefined {
-  return value && typeof value === "object" && !Array.isArray(value) ? (value as Record<string, unknown>) : undefined;
 }
 
 /** The families matched by command (see `ACP_COMMANDS`), in the order they're tried. */

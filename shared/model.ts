@@ -72,7 +72,6 @@ export const HAND_OFF: Record<Family, boolean> = {
 /** Families whose new agents may fall back to a saved model pair (see `modelFallback` in preferences). */
 export const MODEL_FALLBACK_FAMILIES = ["claude", "codex", "antigravity"] as const;
 export const ModelFallbackFamilySchema = z.enum(MODEL_FALLBACK_FAMILIES);
-export type ModelFallbackFamily = z.infer<typeof ModelFallbackFamilySchema>;
 
 /** Replaces a proxy's password (or a user name with none) wherever the proxy is shown. */
 export const HIDDEN = "•••";

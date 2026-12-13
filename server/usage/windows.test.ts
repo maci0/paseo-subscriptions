@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
+import { FIVE_HOUR_MINUTES, WEEK_MINUTES } from "../../shared/model";
 import type { Usage, UsageWindow } from "../../shared/model";
-import { FIVE_HOUR_MINUTES, WEEK_MINUTES, fiveHourWindow, weeklyWindow } from "./windows";
+import { fiveHourWindow, weeklyWindow } from "./windows";
 
 /**
  * These windows decide which window is 5-hour vs weekly for pacing, limits and reset timing.

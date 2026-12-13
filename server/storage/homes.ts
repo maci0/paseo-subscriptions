@@ -74,7 +74,6 @@ import {
 import { forgetSyncs, lastSync, markSynced, recentlySynced, SYNC_STATE_MAX } from "./sync-state";
 
 export type { ApiConfig } from "./api-config";
-export { forgetSyncs };
 
 /**
  * A managed account home is a real directory holding that account's own credentials and account

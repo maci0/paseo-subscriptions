@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import { azureConfigToml } from "./account-files";
 import { familiesFromConfig } from "../providers/families";
 import { FAMILIES, type Family } from "../../shared/model";
+import { isRecord } from "../../shared/record";
 
 /**
  * Seeded structure-aware fuzz harnesses for the two config-file parsers not covered by
@@ -266,9 +267,7 @@ function hostileProviders(rng: () => number): Record<string, unknown> | undefine
   return providers;
 }
 
-function asRecord(value: unknown): Record<string, unknown> | undefined {
-  return value && typeof value === "object" && !Array.isArray(value) ? (value as Record<string, unknown>) : undefined;
-}
+const asRecord = (value: unknown): Record<string, unknown> | undefined => (isRecord(value) ? value : undefined);
 
 describe("provider families routing fuzz (seeded)", () => {
   it("never throws and only routes known families, sandbox-free customs and own-auth-free entries", () => {
