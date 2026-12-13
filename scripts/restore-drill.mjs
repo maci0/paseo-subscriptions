@@ -16,7 +16,7 @@ import {
   unlinkSync,
   writeFileSync,
 } from "node:fs";
-import { tmpdir } from "node:os";
+import { homedir, tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 
 /**
@@ -139,9 +139,7 @@ for (let i = 0; i < args.length; i++) {
   }
 }
 
-const paseoHome = process.env.PASEO_HOME?.trim()
-  ? resolve(process.env.PASEO_HOME.trim())
-  : join(process.env.HOME ?? "~", ".paseo");
+const paseoHome = process.env.PASEO_HOME?.trim() ? resolve(process.env.PASEO_HOME.trim()) : join(homedir(), ".paseo");
 dataDir = dataDir ? resolve(dataDir) : join(paseoHome, "paseo-subscriptions", "data");
 const drill = mkdtempSync(join(tmpdir(), "zerosub-restore-drill-"));
 const liveCopy = join(drill, "paseo", "paseo-subscriptions", "data");

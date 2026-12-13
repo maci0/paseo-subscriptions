@@ -156,7 +156,8 @@ export class ClaudeAdapter implements FamilyAdapter {
     // Both point at the home so the keychain entry and refresh locks follow it even when the
     // daemon itself runs with CLAUDE_SECURESTORAGE_CONFIG_DIR set.
     const patch: EnvPatch = { CLAUDE_CONFIG_DIR: home, CLAUDE_SECURESTORAGE_CONFIG_DIR: home };
-    for (const key of OVERRIDING_AUTH) if (process.env[key]) patch[key] = "";
+    // Always blanked: the key can come from the provider's `env` in Paseo's config as well as the daemon's.
+    for (const key of OVERRIDING_AUTH) patch[key] = "";
     // An AWS Bedrock account: Claude Code on Bedrock with its AWS credentials (see bedrock.ts). Throws
     // when its settings can't be read, so the session isn't opened without them.
     if (isBedrockHome(home)) Object.assign(patch, bedrockEnv(await readBedrockAccount(home)));

@@ -176,9 +176,22 @@ describe("GrokAdapter.env", () => {
   it("gives an added account its home and auth file, and leaves the CLI login's as the daemon has them", async () => {
     const adapter = new GrokAdapter();
     expect(await adapter.env(null)).toEqual({ GROK_HOME: null, GROK_AUTH_PATH: null });
+    // Overriding auth is blanked unconditionally, so a value from the provider's `env` in
+    // Paseo's config (layered over the daemon's) cannot leak in either.
     expect(await adapter.env("/z/homes/grok-a")).toEqual({
       GROK_HOME: "/z/homes/grok-a",
       GROK_AUTH_PATH: "/z/homes/grok-a/auth.json",
+      GROK_AUTH: "",
+      XAI_API_KEY: "",
+      GROK_CODE_XAI_API_KEY: "",
+      GROK_AUTH_PROVIDER_COMMAND: "",
+      GROK_AUTH_PROVIDER_ACCESS_TOKEN: "",
+      GROK_OIDC_ISSUER: "",
+      GROK_OIDC_CLIENT_ID: "",
+      GROK_OIDC_AUDIENCE: "",
+      GROK_OIDC_SCOPES: "",
+      GROK_DEPLOYMENT_KEY: "",
+      GROK_CLI_CHAT_PROXY_BASE_URL: "",
     });
   });
 
@@ -204,7 +217,7 @@ describe("GrokAdapter.env", () => {
       GROK_DEPLOYMENT_KEY: "",
       GROK_CLI_CHAT_PROXY_BASE_URL: "",
     });
-    expect(patch).not.toHaveProperty("GROK_CODE_XAI_API_KEY");
+    expect(patch).toHaveProperty("GROK_CODE_XAI_API_KEY", "");
   });
 });
 

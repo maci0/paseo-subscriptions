@@ -271,7 +271,8 @@ export class CodexAdapter implements FamilyAdapter {
     // Share thread metadata with the main home so every account sees the same threads.
     const sqlite = await codexSqliteHome();
     patch.CODEX_SQLITE_HOME = sqlite;
-    if (process.env.CODEX_ACCESS_TOKEN) patch.CODEX_ACCESS_TOKEN = "";
+    // Always blanked: the token can come from the provider's `env` in Paseo's config as well as the daemon's.
+    patch.CODEX_ACCESS_TOKEN = "";
     return patch;
   }
 
@@ -284,7 +285,7 @@ export class CodexAdapter implements FamilyAdapter {
     const { key } = await readAzureAccount(home);
     await syncAzureConfig(home);
     const patch: EnvPatch = { CODEX_HOME: home, CODEX_SQLITE_HOME: await codexSqliteHome(), [AZURE_KEY_ENV]: key };
-    if (process.env.CODEX_ACCESS_TOKEN) patch.CODEX_ACCESS_TOKEN = "";
+    patch.CODEX_ACCESS_TOKEN = "";
     return patch;
   }
 

@@ -14,8 +14,11 @@ interface Command {
 }
 
 const CACHE_MS = 60_000;
-let cache: { at: number; value: Record<string, Command> } | null = null;
+let cache: { at: number; home: string; value: Record<string, Command> } | null = null;
 let cacheReading: Promise<Record<string, Command>> | null = null;
+let cacheReadingHome: string | null = null;
+/** Bumped per read flight: a superseded (slow, stale) flight must not overwrite a fresher cache. */
+let cacheGeneration = 0;
 let piShadowWarned: string | null = null;
 
 /**
@@ -53,7 +56,7 @@ function providerEntry(
   return entry && typeof entry === "object" && !Array.isArray(entry) ? (entry as Record<string, unknown>) : undefined;
 }
 
-async function readProviderCommands(): Promise<Record<string, Command>> {
+async function readProviderCommands(home: string, generation: number): Promise<Record<string, Command>> {
   const value: Record<string, Command> = {};
   try {
     const providers = await readProviders();
@@ -72,7 +75,9 @@ async function readProviderCommands(): Promise<Record<string, Command>> {
         );
       }
     }
-    cache = { at: Date.now(), value };
+    // Only the current flight caches: a superseded stale flight must not overwrite a fresher one.
+    if (generation === cacheGeneration) cache = { at: Date.now(), home, value };
+    return value;
   } catch (error) {
     // config.json holds provider env (possibly secrets); never log its parse/read error verbatim.
     console.warn(
@@ -82,21 +87,34 @@ async function readProviderCommands(): Promise<Record<string, Command>> {
       ),
     );
     // A failed read caches nothing (as `readProviders` does), so the next call retries instead of
-    // pinning the PATH fallback for the whole window while a concurrent read succeeded.
-    if (!cache) return value;
+    // pinning the PATH fallback for the whole window while a concurrent read succeeded. An expired
+    // entry for this same home may still be served; another home's is not.
+    return cache?.home === home ? cache.value : value;
   }
-  return cache?.value ?? value;
 }
 
 /** The CLI Paseo launches for a provider: `agents.providers.<id>.command` when set, else the name on PATH. */
 export async function providerCommand(provider: Family): Promise<Command> {
-  if (!cache || !withinTtl(cache.at, Date.now(), CACHE_MS)) {
-    // Single flight: concurrent cold-cache callers share one read, so a slow stale read cannot
-    // overwrite a fresher cache (or a PATH fallback over a configured command).
-    cacheReading ??= readProviderCommands().finally(() => {
-      cacheReading = null;
-    });
-    await cacheReading;
+  const home = paseoHome();
+  let commands: Record<string, Command>;
+  if (cache?.home === home && withinTtl(cache.at, Date.now(), CACHE_MS)) {
+    commands = cache.value;
+  } else {
+    // Single flight per home: concurrent cold-cache callers for the same home share one read, so a
+    // slow stale read cannot overwrite a fresher cache (or a PATH fallback over a configured
+    // command); a flight for a different home supersedes it (see the generation check in
+    // `readProviderCommands`).
+    if (!cacheReading || cacheReadingHome !== home) {
+      const generation = ++cacheGeneration;
+      cacheReadingHome = home;
+      cacheReading = readProviderCommands(home, generation).finally(() => {
+        if (generation === cacheGeneration) {
+          cacheReading = null;
+          cacheReadingHome = null;
+        }
+      });
+    }
+    commands = await cacheReading;
   }
   // Paseo's Pi provider also takes its binary from PI_COMMAND (or the older PI_ACP_PI_COMMAND).
   // Precedence: PI_COMMAND > PI_ACP_PI_COMMAND > "pi". Warn once when both are set and
@@ -118,7 +136,7 @@ export async function providerCommand(provider: Family): Promise<Command> {
   } else {
     fallback = provider === "antigravity" ? "agy" : provider;
   }
-  return cache?.value[provider] ?? { command: fallback, prefix: [] };
+  return commands[provider] ?? { command: fallback, prefix: [] };
 }
 
 /**

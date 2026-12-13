@@ -120,7 +120,8 @@ export class GrokAdapter implements FamilyAdapter {
     if (!home) return { GROK_HOME: null, GROK_AUTH_PATH: null };
     // `GROK_AUTH_PATH` too, so one set in the daemon's environment can't point every account at one file.
     const patch: EnvPatch = { GROK_HOME: home, GROK_AUTH_PATH: join(home, "auth.json") };
-    for (const key of OVERRIDING_AUTH) if (process.env[key]) patch[key] = "";
+    // Always blanked: the key can come from the provider's `env` in Paseo's config as well as the daemon's.
+    for (const key of OVERRIDING_AUTH) patch[key] = "";
     return patch;
   }
 

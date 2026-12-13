@@ -118,7 +118,8 @@ export class CursorAdapter implements FamilyAdapter {
     if (this.platform !== "linux") return {};
     if (!home) return { XDG_CONFIG_HOME: null };
     const patch: EnvPatch = { XDG_CONFIG_HOME: home };
-    for (const key of OVERRIDING_AUTH) if (process.env[key]) patch[key] = "";
+    // Always blanked: the key can come from the provider's `env` in Paseo's config as well as the daemon's.
+    for (const key of OVERRIDING_AUTH) patch[key] = "";
     return patch;
   }
 

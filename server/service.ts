@@ -163,6 +163,7 @@ import {
 import { SwitchGuard } from "./routing/switch-guard";
 import type { BackgroundJob, MoveBeforeLimitReason, MoveBeforeLimitResult } from "./rpc-move";
 import { canSignInWithBrowser } from "./runtime/machine";
+import { providerEnv } from "./runtime/provider-config";
 import { maskProxy, maskProxyInText, normalizeProxy } from "./runtime/proxy";
 import { describeError } from "./runtime/redact";
 import { isAzureHome, isBedrockHome } from "./storage/account-files";
@@ -6542,30 +6543,42 @@ export class Service {
         );
       }
     }
-    if (process.env.CLAUDE_CODE_OAUTH_TOKEN || process.env.ANTHROPIC_AUTH_TOKEN || process.env.ANTHROPIC_API_KEY) {
+    // A provider's `env` in Paseo's config overlays the daemon's environment for its sessions, so
+    // a credential set in either place reaches the CLI login (see `spawnEnv`); blanking the
+    // provider's value to empty unsets it for that provider.
+    const setting = (family: Family, key: string): string | undefined => {
+      const provider = providerEnv(family)[key];
+      return provider !== undefined ? provider || undefined : process.env[key];
+    };
+    if (
+      setting("claude", "CLAUDE_CODE_OAUTH_TOKEN") ||
+      setting("claude", "ANTHROPIC_AUTH_TOKEN") ||
+      setting("claude", "ANTHROPIC_API_KEY")
+    ) {
       warnings.push(
-        "The daemon's environment sets a Claude API key or token. Agents on your CLI login use it; agents on added accounts use their own sign-in.",
+        "Your Claude environment sets an API key or token. Agents on your CLI login use it; agents on added accounts use their own sign-in.",
       );
     }
-    if (process.env.CODEX_ACCESS_TOKEN) {
+    if (setting("codex", "CODEX_ACCESS_TOKEN")) {
       warnings.push(
-        "The daemon's environment sets CODEX_ACCESS_TOKEN. Codex agents on your CLI login use it instead of a ChatGPT sign-in.",
+        "Your Codex environment sets CODEX_ACCESS_TOKEN. Codex agents on your CLI login use it instead of a ChatGPT sign-in.",
       );
     }
     // Only once Grok is on the Accounts screen (CLI login registered or an account added), like `shownFamilies`.
     const grokSignIn =
-      process.env.GROK_AUTH_PROVIDER_COMMAND || (process.env.GROK_OIDC_ISSUER && process.env.GROK_OIDC_CLIENT_ID);
+      setting("grok", "GROK_AUTH_PROVIDER_COMMAND") ||
+      (setting("grok", "GROK_OIDC_ISSUER") && setting("grok", "GROK_OIDC_CLIENT_ID"));
     if (grokSignIn && state.accounts.some((account) => account.family === "grok")) {
       warnings.push(
-        "The daemon's environment sets a Grok sign-in (GROK_AUTH_PROVIDER_COMMAND, or GROK_OIDC_ISSUER and GROK_OIDC_CLIENT_ID). Grok agents on your CLI login use it; added Grok accounts don't, so one that can only sign in that way may fail to sign in or stay signed in.",
+        "Your Grok environment sets a sign-in (GROK_AUTH_PROVIDER_COMMAND, or GROK_OIDC_ISSUER and GROK_OIDC_CLIENT_ID). Grok agents on your CLI login use it; added Grok accounts don't, so one that can only sign in that way may fail to sign in or stay signed in.",
       );
     }
     // Only once Cursor is on the Accounts screen (CLI login registered or an account added), like `shownFamilies`.
-    const cursorLogin = ["CURSOR_API_KEY", "CURSOR_AUTH_TOKEN"].filter((key) => process.env[key]);
+    const cursorLogin = ["CURSOR_API_KEY", "CURSOR_AUTH_TOKEN"].filter((key) => setting("cursor", key));
     if (cursorLogin.length > 0 && state.accounts.some((account) => account.family === "cursor")) {
       const it = cursorLogin.length > 1 ? "them" : "it";
       warnings.push(
-        `The daemon's environment sets ${cursorLogin.join(" and ")}. Cursor agents on your CLI login use ${it}, and cursor-agent saves ${it} as that login; added Cursor accounts don't.`,
+        `Your Cursor environment sets ${cursorLogin.join(" and ")}. Cursor agents on your CLI login use ${it}, and cursor-agent saves ${it} as that login; added Cursor accounts don't.`,
       );
     }
     if (!canReopen) {

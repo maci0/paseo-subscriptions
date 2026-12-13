@@ -6,7 +6,8 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { spawnEnv } from "../providers/adapter";
-import { accountProxy, claudeEgress } from "../providers/claude";
+import { ClaudeAdapter, accountProxy, claudeEgress } from "../providers/claude";
+import { CodexAdapter } from "../providers/codex";
 import { FamilyResolver } from "../providers/families";
 import { writeAccountProxy } from "../storage/homes";
 import { providerEnv, rememberProviderEnvs } from "./provider-config";
@@ -116,6 +117,18 @@ describe("a provider's env from Paseo's config", () => {
     });
     expect(spawnEnv({ CLAUDE_CONFIG_DIR: null }, "claude").CLAUDE_CONFIG_DIR).toBe("/daemon");
     expect(spawnEnv({}, "codex").HTTPS_PROXY).toBe("http://daemon:1");
+  });
+
+  it("is blanked for an added account when only the provider's env sets an overriding credential", async () => {
+    rememberProviderEnvs(
+      { claude: "claude", codex: "codex" },
+      {
+        claude: { env: { ANTHROPIC_API_KEY: "sk-provider" } },
+        codex: { env: { CODEX_ACCESS_TOKEN: "tok-provider" } },
+      },
+    );
+    expect(spawnEnv(await new ClaudeAdapter().env(join(root, "claude-a")), "claude").ANTHROPIC_API_KEY).toBe("");
+    expect(spawnEnv(await new CodexAdapter().env(join(root, "codex-a")), "codex").CODEX_ACCESS_TOKEN).toBe("");
   });
 
   it("decides the proxy for Paseo Subscriptions's own calls under the account's settings, and its no-proxy list too", async () => {

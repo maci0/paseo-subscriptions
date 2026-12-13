@@ -306,7 +306,14 @@ describe("CursorAdapter.env", () => {
   it("makes an added account's home its XDG_CONFIG_HOME, and leaves the CLI login's as the daemon has it", async () => {
     const adapter = new CursorAdapter("linux");
     expect(await adapter.env(null)).toEqual({ XDG_CONFIG_HOME: null });
-    expect(await adapter.env("/z/homes/cursor-a")).toEqual({ XDG_CONFIG_HOME: "/z/homes/cursor-a" });
+    // Overriding auth is blanked unconditionally, so a value from the provider's `env` in
+    // Paseo's config (layered over the daemon's) cannot leak in either.
+    expect(await adapter.env("/z/homes/cursor-a")).toEqual({
+      XDG_CONFIG_HOME: "/z/homes/cursor-a",
+      CURSOR_API_KEY: "",
+      CURSOR_AUTH_TOKEN: "",
+      CURSOR_CONFIG_DIR: "",
+    });
   });
 
   it("blanks a key, token or settings folder the daemon's environment sets, so an added account never uses or saves it", async () => {

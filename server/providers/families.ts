@@ -5,9 +5,6 @@ import { asRecord } from "../../shared/record";
 import { rememberProviderEnvs } from "../runtime/provider-config";
 import { describeError } from "../runtime/redact";
 import { withinTtl } from "../usage/readings";
-import { isRecord } from "../../shared/record";
-
-const asRecord = (value: unknown): Record<string, unknown> | undefined => (isRecord(value) ? value : undefined);
 
 type PaseoApi = PluginHandlerContext["paseo"];
 
