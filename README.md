@@ -10,7 +10,7 @@ Manage Claude, ChatGPT (Codex), Antigravity, Grok, Cursor and Pi accounts in [Pa
 
 Install once per host. **Upgrading from ZeroSub or v2.7 and earlier?** [Migrate before installing](docs/migration.md) to preserve accounts, settings and sessions. Update integrations to [`subscriptions.*`](docs/contracts.md). Old RPC names no longer work.
 
-Use Paseo 0.21.1+ on the daemon and clients. Enable **Settings → Plugins → Enable plugins**. On the daemon host, install the provider CLI. Enable the provider in Paseo. Linux Antigravity accounts also need `sqlite3` on the daemon host, and desktop sign-in lookup needs `secret-tool` and `gdbus` (Debian/Ubuntu: `sqlite3 libsecret-tools libglib2.0-bin`).
+Use Paseo 0.21.1+ on the daemon and clients. Enable **Settings → Plugins → Enable plugins**. On the daemon host, install the provider CLI. Enable the provider in Paseo. Linux Antigravity accounts also need `sqlite3` on the daemon host, and desktop sign-in lookup needs `secret-tool` and `gdbus` (Debian/Ubuntu: `sqlite3 libsecret-tools libglib2.0-bin`). Optional features use the host `aws` CLI for Bedrock credential checks and `gcloud` for Vertex model discovery; without them those checks are skipped or fail with a warning.
 
 ```bash
 paseo plugin install git:maci0/paseo-subscriptions --ref v2.22.0

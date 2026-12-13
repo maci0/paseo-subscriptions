@@ -192,6 +192,15 @@ it("pins the README install to the released tag and declares host tools the ship
     expect(providers, tool).toContain(tool);
   }
   expect(providers).toContain("libglib2.0-bin");
+  // Optional host CLIs spawned for opt-in features only: `aws` for Bedrock
+  // credential checks (absent = save with a warning, server/providers/bedrock.ts)
+  // and `gcloud` for Vertex discovery (server/usage/planning.ts). Declare
+  // them at install so hosts using those features expect that path.
+  const apiAccounts = readFileSync(join(ROOT, "docs/api-accounts.md"), "utf8");
+  const usageDocs = readFileSync(join(ROOT, "docs/usage.md"), "utf8");
+  for (const tool of ["`aws`", "`gcloud`"]) expect(installDocs, tool).toContain(tool);
+  expect(apiAccounts, "aws").toContain("`aws sts");
+  expect(usageDocs, "gcloud").toContain("`gcloud`");
 });
 
 it("keeps the local verify/test path in step with CI", () => {

@@ -36,7 +36,7 @@ For Claude or Codex API accounts, **Budget and billing cycle** accepts a monthly
 
 ## Vertex AI discovery
 
-**Discover Vertex AI models** uses the daemon's active Google Cloud CLI login and endpoint-listing permission to list deployed models and traffic shares by project and region. It is read-only, excludes undeployed publisher models and makes no inference requests.
+**Discover Vertex AI models** uses the `gcloud` CLI on the daemon host, its active Google Cloud login and endpoint-listing permission to list deployed models and traffic shares by project and region. It is read-only, excludes undeployed publisher models and makes no inference requests.
 
 ## Banked resets
 
