@@ -5,7 +5,7 @@ import { Pressable, Text, View } from "react-native";
 import { describeReopen, formatResetIn, isDisabled } from "../../shared/format";
 import type { AccountView, Family, StateView } from "../../shared/model";
 import { previewRoute, setCliLoginsHidden } from "../../shared/rpc";
-import { quotaPalette } from "../colors";
+import { MONO, quotaPalette } from "../colors";
 import { AlertText, Badge, Button, Card, focusRing, Icon, RADIUS, targetSize, useText } from "../ui";
 import { describe, type ZeroSubStore } from "../store";
 import type { metrics, AccountSort } from "./metrics";
@@ -22,12 +22,15 @@ export const filterLabels: Record<Filter, string> = {
   checking: "Checking",
 };
 
+const FILTER_EMPTY: Partial<Record<Filter, string>> = {
+  all: "No accounts to show.",
+  limited: "None have reached their limit right now.",
+  checking: "None are being checked right now.",
+};
+
 /** Empty-filter sentence for a status; the filter labels ("Limit reached") are not state phrases. */
 export function filterEmptyText(filter: Filter): string {
-  if (filter === "all") return "No accounts to show.";
-  if (filter === "limited") return "None have reached their limit right now.";
-  if (filter === "checking") return "None are being checked right now.";
-  return `None are ${filterLabels[filter].toLowerCase()} right now.`;
+  return FILTER_EMPTY[filter] ?? `None are ${filterLabels[filter].toLowerCase()} right now.`;
 }
 const filters = (Object.keys(filterLabels) as Filter[]).map((value) => ({ value, label: filterLabels[value] }));
 
@@ -331,11 +334,11 @@ export function AccountRow({
         ) : (
           <Text style={[text.small, { width: 64, color: statusColor }]}>{status}</Text>
         )}
-        <Text style={[text.small, { fontFamily: "monospace", width: 50, textAlign: "right" }]}>{room}</Text>
+        <Text style={[text.small, { fontFamily: MONO, width: 50, textAlign: "right" }]}>{room}</Text>
         {!compact ? (
           <>
             <Text style={[text.small, { width: 85, textAlign: "right" }]}>{reset ?? "–"}</Text>
-            <Text style={[text.small, { fontFamily: "monospace", width: 83, textAlign: "right" }]}>{cost}</Text>
+            <Text style={[text.small, { fontFamily: MONO, width: 83, textAlign: "right" }]}>{cost}</Text>
             <Text style={[text.small, { width: 105, textAlign: "right" }]}>
               {account.auth === "api" || account.family === "pi"
                 ? "–"

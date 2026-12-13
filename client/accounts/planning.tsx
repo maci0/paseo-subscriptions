@@ -4,7 +4,7 @@ import { useState } from "react";
 import { Text, View } from "react-native";
 import { PlanSchema, type AccountView, type Plan } from "../../shared/model";
 import { discoverVertex, setPlan } from "../../shared/planning";
-import { quotaColor, quotaPalette } from "../colors";
+import { MONO, quotaColor, quotaPalette } from "../colors";
 import { describe, type ZeroSubStore } from "../store";
 import { AlertText, Button, Card, RADIUS, useText } from "../ui";
 import { keyedTextRows } from "./text-rows";
@@ -231,7 +231,7 @@ export function AccountPlan({ theme, store, account, expanded }: Props & { accou
     <View style={{ gap: 8 }}>
       {plan?.kind === "budget" ? (
         <View style={{ gap: 4 }}>
-          <Text style={[text.small, { fontFamily: "monospace" }]}>
+          <Text style={[text.small, { fontFamily: MONO }]}>
             Est. ${(Math.abs(Math.round(plan.usd * 100) - spentCents) / 100).toFixed(2)}{" "}
             {spentCents > Math.round(plan.usd * 100) ? "over budget" : "left in budget"}
             {expanded ? ` · $${spent.toFixed(2)} of $${plan.usd} spent` : ""}

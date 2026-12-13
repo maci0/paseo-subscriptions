@@ -52,3 +52,6 @@ export function quotaColor(palette: ReturnType<typeof quotaPalette>, percent: nu
   const shown = Math.round(percent);
   return shown >= 90 ? palette.critical : shown >= 70 ? palette.warn : palette.normal;
 }
+
+/** Mono numerals, shared so the literal is bundled once. */
+export const MONO = "monospace" as const;

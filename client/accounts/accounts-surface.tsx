@@ -67,7 +67,7 @@ import {
 import { PaceSection } from "./pace";
 import { ResetConfirm, redeemToast, resetBadge } from "../reset-confirm";
 import { describe, stoppedWaiting, useStore, VISIBLE_POLL_MS, type ZeroSubStore } from "../store";
-import { quotaColor, quotaPalette } from "../colors";
+import { MONO, quotaColor, quotaPalette } from "../colors";
 import {
   AlertText,
   Badge,
@@ -570,7 +570,7 @@ function FamilySection({
                 style={[
                   text.small,
                   {
-                    fontFamily: "monospace",
+                    fontFamily: MONO,
                     fontWeight: "600",
                     color: quotaColor(palette, weekly, theme.colors.foreground),
                   },
@@ -1656,14 +1656,14 @@ function RenameModal({
           accessibilityLabel="Account name"
         />
         <ErrorText theme={theme} error={error} />
-        {!error && unchanged ? <Text style={text.small}>Type a new name to save.</Text> : null}
+        {!error && unchanged ? <Text style={text.small}>Type a new name.</Text> : null}
         <View style={{ flexDirection: "row", gap: 8, justifyContent: "flex-end" }}>
           <Button theme={theme} label="Cancel" tooltip="Keep the current name" tooltipAlign="end" onPress={onClose} />
           <Button
             theme={theme}
             tone="primary"
             label="Save"
-            tooltip={unchanged ? "Type a new name first" : "Save the new name"}
+            tooltip={unchanged ? "Type a new name" : "Save the new name"}
             tooltipAlign="end"
             busy={saving}
             disabled={!label.trim() || unchanged}

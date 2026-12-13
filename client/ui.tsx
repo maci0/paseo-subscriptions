@@ -3,7 +3,7 @@ import { Icon as HostIcon } from "@getpaseo/plugin/client/ui";
 import { memo, type ReactNode, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { ActivityIndicator, Platform, Pressable, Text, View } from "react-native";
 import { formatPercent } from "../shared/format";
-import { quotaColor, quotaPalette } from "./colors";
+import { MONO, quotaColor, quotaPalette } from "./colors";
 
 type Theme = PluginHostProps["theme"];
 export const Icon = memo(HostIcon);
@@ -431,7 +431,7 @@ export const UsageBar = memo(function UsageBar({
       accessibilityLabel={`${used} used`}
       style={{
         color: fill,
-        fontFamily: "monospace",
+        fontFamily: MONO,
         fontSize: 12,
         minWidth: 34,
         textAlign: "right",
@@ -446,9 +446,7 @@ export const UsageBar = memo(function UsageBar({
   const resetText = reset ? <Text style={{ color: colors.foregroundMuted, fontSize: 12 }}>Resets {reset}</Text> : null;
   const maximum =
     max < 100 || draft !== null || !reset ? (
-      <Text style={{ color: colors.foreground, fontFamily: "monospace", fontSize: 12, fontWeight: "600" }}>
-        Max {max}%
-      </Text>
+      <Text style={{ color: colors.foreground, fontFamily: MONO, fontSize: 12, fontWeight: "600" }}>Max {max}%</Text>
     ) : null;
   return (
     <View style={compact ? {} : { flexDirection: "row", alignItems: "center", gap: 7 }}>
@@ -660,7 +658,7 @@ export function useText(theme: Theme) {
       warning: { color: palette?.warn ?? theme.colors.statusWarning, fontSize: 13, lineHeight: 18 },
       mono: {
         color: theme.colors.foreground,
-        fontFamily: "monospace",
+        fontFamily: MONO,
         fontSize: 20,
         lineHeight: 26,
         fontWeight: "700" as const,

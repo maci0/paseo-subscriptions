@@ -2,7 +2,7 @@ import type { PluginHostProps } from "@getpaseo/plugin/client";
 import type { ReactNode } from "react";
 import { Text, View } from "react-native";
 import { PACE_GATE_PERCENT, type PaceView } from "../../shared/model";
-import { quotaColor, quotaPalette } from "../colors";
+import { MONO, quotaColor, quotaPalette } from "../colors";
 import { Hint, RADIUS, useText } from "../ui";
 
 type Theme = PluginHostProps["theme"];
@@ -69,7 +69,7 @@ function Segments({ theme, parts }: { theme: Theme; parts: Segment[] }) {
     <Text style={{ color: colors.foregroundMuted, fontSize: 12 }}>
       {parts.map((part) =>
         part.bold ? (
-          <Text key={part.id} style={{ color: colors.foreground, fontFamily: "monospace", fontWeight: "600" }}>
+          <Text key={part.id} style={{ color: colors.foreground, fontFamily: MONO, fontWeight: "600" }}>
             {part.text}
           </Text>
         ) : (
