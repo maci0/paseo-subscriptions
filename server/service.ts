@@ -837,11 +837,16 @@ export class Service {
     private readonly apiUsage = new ApiUsageStore(),
     /** The host's AWS setup, for Bedrock accounts: its region and the credential check. */
     private readonly aws: BedrockHost = HOST_AWS,
+    /**
+     * Mints ids the service persists (hand-off tabs/messages): `randomUUID` in production,
+     * a seeded counter in tests/simulations so a replay is byte-for-byte.
+     */
+    private readonly nextId: () => string = randomUUID,
   ) {
     this.adapters = Object.fromEntries(
       FAMILIES.map((family) => [family, adapters[family] ?? missingAdapter(family)]),
     ) as Record<Family, FamilyAdapter>;
-    this.continuations = new CodexContinuations(store);
+    this.continuations = new CodexContinuations(store, nextId);
   }
 
   /** Tests shorten it; see `SIGN_OUT_RECHECK_MS`. */
@@ -2957,7 +2962,7 @@ export class Service {
         ? ` and every other ChatGPT account is out too, so it moved to Azure OpenAI (${next.label}, a paid API billed per token)`
         : "");
     try {
-      const continuation = await this.continueElsewhere(paseo, agentId, next, why, timeline, "auto", endedAt);
+      const continuation = await this.continueElsewhere(paseo, agentId, next, why, timeline, "auto", endedAt, undefined, now);
       this.switchGuard.note(agentId, now);
       await this.appendRow(paseo, agentId, {
         ...base,
@@ -4870,8 +4875,13 @@ export class Service {
     source: "auto" | "user",
     endedAt?: number,
     tryReload?: () => Promise<boolean>,
+    // The caller's instant (the turn's end / the ask): one clock for the whole handoff, as in
+    // `CodexContinuations.continue`. Production callers omit it and get the wall clock here.
+    now?: number,
   ): Promise<Continuation> {
-    if (target.family === "codex") return this.continuations.continue(paseo, agentId, target, why, source, tryReload);
+    const at = now ?? Date.now();
+    if (target.family === "codex")
+      return this.continuations.continue(paseo, agentId, target, why, source, tryReload, at);
     if (endedAt !== undefined && !(await this.untouchedSince(paseo, agentId, endedAt))) {
       throw new Error("The original chat was used or closed after the quota error.");
     }
@@ -4883,6 +4893,7 @@ export class Service {
     const continuation = await continueInNewAgent({
       paseo,
       sourceAgentId: agentId,
+      nextId: this.nextId,
       deferPrompt: true,
       previous: FAMILY_LABEL[target.family],
       parentId: await this.continuations.parentFor(paseo, agentId),
@@ -4892,7 +4903,7 @@ export class Service {
           draft.bindings[newAgentId] = {
             accountId: target.id,
             source: source === "user" ? "user" : "thread",
-            at: new Date().toISOString(),
+            at: new Date(at).toISOString(),
           };
         });
       },
@@ -6758,6 +6769,7 @@ export class Service {
             accountId && account && this.prefs.codexSameConversation
               ? () => this.keptSameConversation(paseo, agentId, account, target, row, { reason: "manual" })
               : undefined,
+            now,
           );
           if (continuation.agentId === agentId) return { ...emptySummary(), reopened: [agentId] };
           await this.appendRow(paseo, agentId, {

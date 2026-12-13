@@ -456,6 +456,25 @@ describe("Codex account continuations", () => {
     expect(required(t.sent.at(-1)).text).toContain("Latest work after restart");
   });
 
+  it("replays a hand-off byte-for-byte from a pinned instant and seeded ids", async () => {
+    const t = await setup();
+    const at = Date.parse("2026-10-01T12:00:00.000Z");
+    let counter = 0;
+    const manager = new CodexContinuations(t.store, () => `seeded-${counter++}`);
+    const b = await manager.continue(
+      t.paseo,
+      "root",
+      required(t.accounts.find((a) => a.id === "b")),
+      "you switched accounts",
+      "user",
+      undefined,
+      at,
+    );
+    expect(b.agentId).toBe("seeded-0");
+    const state = await t.store.read();
+    expect(state.bindings[b.agentId]?.at).toBe("2026-10-01T12:00:00.000Z");
+  });
+
   it("isolates independent tasks in the same workspace and account", async () => {
     const t = await setup();
     const first = await t.switchTo("root", "b");

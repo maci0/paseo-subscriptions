@@ -348,6 +348,8 @@ export async function continueInNewAgent(options: {
   /** What to call the session that stopped, e.g. `Claude Code`. */
   previous?: string;
   agentId?: string;
+  /** Id for a new agent when `agentId` is not reserved; seeded in tests/simulations for replay. */
+  nextId?: () => string;
   /** Create the pre-bound tab first; the caller delivers its handoff separately. */
   deferPrompt?: boolean;
   /**
@@ -396,7 +398,7 @@ export async function continueInNewAgent(options: {
     : (source.model ?? source.runtimeInfo?.model ?? (await defaultModel(paseo, provider)));
   if (!model) throw new Error(`Couldn't tell which ${provider} model to use for the new agent.`);
 
-  const agentId = options.agentId ?? randomUUID();
+  const agentId = options.agentId ?? options.nextId?.() ?? randomUUID();
   await options.bind(agentId);
   const title =
     reserved?.title ??

@@ -153,7 +153,14 @@ export class CodexContinuations {
   private readonly locks = new KeyedMutex();
   private readonly inFlight = new Map<string, Promise<Continuation>>();
 
-  constructor(private readonly store: StateStore) {}
+  /**
+   * `nextId` mints the ids a handoff persists (its reserved tab and message): production uses
+   * `randomUUID`, tests/simulations pass a seeded counter so a replay is byte-for-byte.
+   */
+  constructor(
+    private readonly store: StateStore,
+    private readonly nextId: () => string = randomUUID,
+  ) {}
 
   /**
    * Automatic follow-ups (including banked resets) must not wake a parked task tab. Returns the tab
@@ -240,7 +247,7 @@ export class CodexContinuations {
     if (!original || original.archivedAt) throw new Error("The original agent is no longer available.");
     const { root, ancestors } = await findTask(paseo, await this.store.read(), original);
     return this.locks.run(root, async () => {
-      const chain = await this.openChain(root, ancestors, sourceAgentId);
+      const chain = await this.openChain(root, ancestors, sourceAgentId, now);
       if (!chain.members[sourceAgentId])
         throw new Error("This older continuation isn't part of the active task. Switch from the task's current tab.");
       const settled = await this.settlePending(paseo, root, chain, target);
@@ -268,21 +275,27 @@ export class CodexContinuations {
       ) {
         return { agentId: sourceAgentId, title: sourceAgent.title ?? "Codex task" };
       }
-      const destination = pickDestination(state, chain, snapshots, sourceAgent, account, reserved);
+      const destination = pickDestination(state, chain, snapshots, sourceAgent, account, reserved, this.nextId);
       const gathered = await gatherUpdates(paseo, state, chain, snapshots, sourceAgent, destination);
       const prompt = composePrompt(chain, destination, gathered, why, Boolean(reserved));
-      const messageId = reserved?.messageId ?? `${MESSAGE_PREFIX}${randomUUID()}`;
+      const messageId = reserved?.messageId ?? `${MESSAGE_PREFIX}${this.nextId()}`;
       // A retried creation has to repeat its first request exactly, parent included.
       if (!destination.agent)
         destination.parent = reserved ? reserved.parent : await this.parentFor(paseo, sourceAgent.id);
       await this.confirmUnchanged(paseo, sourceAgent, destination, account, at);
-      await this.reserve(root, destination, gathered, account, messageId, source);
+      await this.reserve(root, destination, gathered, account, messageId, source, at);
       return this.deliver(paseo, root, sourceAgent, destination, account, prompt, messageId, at);
     });
   }
 
   /** The task's record, created from the discovered tabs on the first switch. */
-  private async openChain(root: string, ancestors: Agent[], sourceAgentId: string): Promise<ContinuationChain> {
+  private async openChain(
+    root: string,
+    ancestors: Agent[],
+    sourceAgentId: string,
+    // The caller's pinned instant, so replaying a handoff stamps bindings identically.
+    now?: number,
+  ): Promise<ContinuationChain> {
     const existing = (await this.store.read()).continuations[root];
     if (existing) return existing;
     const next = await this.store.update((draft) => {
@@ -295,7 +308,11 @@ export class CodexContinuations {
         );
         if (account?.family === "codex") {
           members[agent.id] = member(account);
-          draft.bindings[agent.id] ??= { accountId: account.id, source: "thread", at: new Date().toISOString() };
+          draft.bindings[agent.id] ??= {
+            accountId: account.id,
+            source: "thread",
+            at: new Date(now ?? Date.now()).toISOString(),
+          };
         }
       }
       if (!members[sourceAgentId])
@@ -384,6 +401,7 @@ export class CodexContinuations {
     account: StoredAccount,
     messageId: string,
     source: Source,
+    now: number,
   ): Promise<void> {
     const { targetId } = destination;
     await this.store.update((draft) => {
@@ -402,7 +420,7 @@ export class CodexContinuations {
         draft.bindings[targetId] = {
           accountId: account.id,
           source: source === "user" ? "user" : "thread",
-          at: new Date().toISOString(),
+          at: new Date(now).toISOString(),
         };
     });
   }
@@ -427,6 +445,7 @@ export class CodexContinuations {
         paseo,
         sourceAgentId: sourceAgent.id,
         agentId: targetId,
+        nextId: this.nextId,
         deferPrompt: true,
         parentId: destination.parent,
         accountId: account.id,
@@ -657,6 +676,7 @@ function pickDestination(
   sourceAgent: Agent,
   account: StoredAccount,
   reserved: Pending | undefined,
+  nextId: () => string = randomUUID,
 ): Destination {
   const candidate = Object.entries(chain.members).find(([id, entry]) => {
     const agent = snapshots.get(id);
@@ -678,7 +698,7 @@ function pickDestination(
       `The reserved tab ${reserved.agentId} changed identity or location. Check it and archive it before retrying.`,
     );
   }
-  if (!candidate) return { targetId: reserved?.agentId ?? randomUUID() };
+  if (!candidate) return { targetId: reserved?.agentId ?? nextId() };
   const [targetId, entry] = candidate;
   const agent = snapshots.get(targetId);
   if (entry.unstarted && agent?.lastUserMessageAt) {
