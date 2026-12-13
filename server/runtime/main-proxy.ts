@@ -45,7 +45,9 @@ async function readSavedProxy(): Promise<string | null> {
     const kept = await readPreviousCopyJson(path);
     if (kept === undefined) throw error;
     console.error(
-      `[Paseo Subscriptions] ${shownPath(path)} was not valid JSON; restored its proxy from its newest kept copy`,
+      describeError(
+        `[Paseo Subscriptions] ${shownPath(path)} was not valid JSON; restored its proxy from its newest kept copy`,
+      ),
     );
     return kept;
   });
@@ -179,12 +181,16 @@ async function noProxyBefore(env: Readonly<Record<string, unknown>>): Promise<Re
     const kept = await readPreviousCopyJson(recordPath);
     if (kept === undefined) {
       console.error(
-        `[Paseo Subscriptions] ${shownPath(recordPath)} was not valid JSON and has no kept copy; previous no-proxy values lost`,
+        describeError(
+          `[Paseo Subscriptions] ${shownPath(recordPath)} was not valid JSON and has no kept copy; previous no-proxy values lost`,
+        ),
       );
       return undefined;
     }
     console.error(
-      `[Paseo Subscriptions] ${shownPath(recordPath)} was not valid JSON; restored it from its newest kept copy`,
+      describeError(
+        `[Paseo Subscriptions] ${shownPath(recordPath)} was not valid JSON; restored it from its newest kept copy`,
+      ),
     );
     return kept;
   });

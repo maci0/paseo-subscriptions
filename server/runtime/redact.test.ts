@@ -14,6 +14,8 @@ describe("redactEmail", () => {
     expect(redactEmail("personal|ada@example.com")).toBe("•••");
     expect(redactEmail("org-123|ada@example.com refused")).toBe("••• refused");
     expect(redactEmail("cursor|personal|ada@example.com")).toBe("•••");
+    expect(redactEmail("grok|team-1|user-1 refused")).toBe("••• refused");
+    expect(redactEmail("cursor|456|123 refused")).toBe("••• refused");
   });
 
   it("leaves ordinary error text alone", () => {

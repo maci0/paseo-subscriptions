@@ -369,6 +369,8 @@ describe("describe", () => {
       "no account for ••• at ~/.claude/x",
     );
     expect(describeError(new Error("failed at /Users/ada for ada@example.com"))).toBe("failed at ~ for •••");
+    const issue = { code: "custom", path: ["label"], message: "bad ada@example.com refused" };
+    expect(describeError(Object.assign(new Error("x"), { issues: [issue] }))).toBe("Name: bad ••• refused");
   });
 
   it("leaves other errors as they are", () => {

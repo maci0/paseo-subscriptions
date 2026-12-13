@@ -503,7 +503,9 @@ async function readJsonObject(path: string): Promise<Record<string, unknown> | n
       const kept = await readPreviousCopyJson(path);
       if (kept !== undefined) {
         console.error(
-          `[Paseo Subscriptions] ${shownPath(path)} was not valid JSON; restored it from its newest kept copy`,
+          logLineText(
+            `[Paseo Subscriptions] ${shownPath(path)} was not valid JSON; restored it from its newest kept copy`,
+          ),
         );
         return isRecord(kept) ? kept : null;
       }

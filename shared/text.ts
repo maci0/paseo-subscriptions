@@ -172,7 +172,7 @@ export function lowerFirst(text: string): string {
 
 const EMAIL_ADDRESS = /[^\s@<>()[\]{},;:|]+@[^\s@<>()[\]{},;:|]+\.[^\s@<>()[\]{},;:|]+/g;
 const IDENTITY_EMAIL =
-  /\b(?:chatgpt-email|chatgpt|personal|cursor|antigravity|grok)\|(?:[^|\s]*\|)?[^\s@|]+@[^\s|]+(?:\|[^\s|]+)?|\b[^|\s]+\|[^\s@|]+@[^\s|]+/gi;
+  /\b(?:chatgpt-email|chatgpt|personal|cursor|antigravity|grok)\|(?:[^|\s]*\|)?[^\s@|]+@[^\s|]+(?:\|[^\s|]+)?|\b[^|\s]+\|[^\s@|]+@[^\s|]+|\b(?:grok|cursor)\|[^\s|]+\|[^\s|]+/gi;
 
 /** Emails (and identity keys embedding them) replaced by `•••` for logs/timelines. */
 export function redactEmail(text: string): string {

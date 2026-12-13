@@ -305,7 +305,8 @@ function describeIssue(issue: Issue): string {
     if (issue.code === "too_small" && issue.minimum !== undefined)
       return `${field} needs at least ${issue.minimum} characters.`;
   }
-  return field ? `${field}: ${issue.message}` : issue.message;
+  const message = redactPersonalData(issue.message);
+  return field ? `${field}: ${message}` : message;
 }
 
 /**
