@@ -1,0 +1,58 @@
+# Backup and restore
+
+[All guides](../README.md#guides)
+
+State lives on one host under `$PASEO_HOME/paseo-subscriptions/data/` (default `~/.paseo/paseo-subscriptions/data/`). The plugin keeps local snapshots; it does not replicate off-host. Copy `data/` (0600/0700) to a separate failure domain on your normal host-backup schedule for instance/zone loss. Without that copy, local snapshots only cover corruption and bad writes on the same disk.
+
+## What exists, and what covers it
+
+| State | Path under `data/` | Backup | Rebuildable without backup? |
+| --- | --- | --- | --- |
+| Registry | `state.json` | Snapshot per write in `backups/` (last 5 writes, last of 12 hours, last of 7 days; 24 max); auto-restored on missing/empty/invalid file, damaged file kept as `state.json.bad-<time>` | No: accounts, defaults, bindings, continuation links |
+| API usage ledger | `api-usage.json` | Last 5 snapshots in `backups/` (`api-usage-*.json`); newest parseable restores a missing/corrupt file | No: month totals, budget spent, per-thread/session marks. Losing marks re-counts live sessions |
+| Usage readings | `usage.json` | Last 5 snapshots in `backups/` (`usage-*.json`); newest non-empty restores a missing/corrupt file | Mostly: cards blank until each provider re-reads |
+| Pi login files | `pi-auth-*.json`, `pi-models-*.json`, `pi-settings-*.json` in `backups/` | Last 5 per file, written before each change | No restore path in code: copy back by hand (see below) |
+| Main Claude settings | `~/.claude/settings.json` | Last 5 `claude-settings-*.json` in `backups/`, written before each proxy change; newest valid restores `env` on a corrupt file | Partial: hand-copy the newest backup over `settings.json` for non-env keys |
+| Managed account homes | `homes/<family>-<id>/` (CLI stores, sessions, `azure.json`, `bedrock.json`, Pi files) | Registry snapshots do not cover contents. Removed homes move to `trash/<name>--<time>` for 7 days before deletion | No: sign-in again per account (Azure/Bedrock keys must be re-entered) |
+| CLI login proxy / no-proxy record | `cli-login.json`, `cli-login-no-proxy.json` | None | Re-set proxy in the UI |
+| Host preferences | `$PASEO_HOME/plugin-settings/paseo-subscriptions/` (Paseo-owned) | None from this plugin | Re-set preferences |
+
+Account homes outside `homes/` (external Claude/Pi folders) are yours: back them up with the host schedule. Conversation history stays in Paseo/CLI stores, not here.
+
+## Objectives (local snapshots only)
+
+- **RPO:** 0 writes for the registry and API ledger (every acknowledged write is fsynced before its snapshot); non-durable snapshots may lose the last one on a crash, the registry itself still holds it. Homes: last host-backup copy.
+- **RTO:** registry/ledger/readings auto-restore at startup (seconds). Homes: one host-backup restore plus re-sign-in for anything not copied.
+- **Corruption window:** registry PITR reaches back 7 days (daily) / 12 hours; ledger and readings only the last 5 writes. A mistake noticed later than that needs an off-host copy.
+
+## Restore
+
+Keep both plugins off while restoring (`paseo plugin disable paseo-subscriptions`, stop the daemon if it rewrites state).
+
+**Registry (auto):** delete or fix `state.json`; startup restores the newest valid snapshot and keeps the damaged file as `state.json.bad-<time>`. To roll back by hand to a point in time, copy the chosen `backups/state-*.json` over `state.json`, then start: a later snapshot must not overwrite it (startup only restores when the file is missing/invalid). Note restored fork records are dropped in favour of the file's own (see `recoveredForks` in `server/storage/state.ts`); OpenCode sources held are announced, not sent.
+
+**Ledger/readings (auto):** startup loads the newest parseable snapshot when the file is missing/corrupt or empty. Hand restore: copy the chosen snapshot over the file.
+
+**Pi files / main settings (manual):** copy the newest `backups/pi-<kind>-*.json` back over Pi's file, or `backups/claude-settings-*.json` over `~/.claude/settings.json`. Proxies/keys in them are owner-only; keep the copy that way.
+
+**Removed home (7-day window):** move `trash/<name>--<time>` back to the account's `home` path, then re-add/relink the account. After purge (startup or next removal), re-sign-in.
+
+**Whole-host / off-host copy:** restore `data/` (and `plugin-settings/paseo-subscriptions/`, external homes) from your host backup, then start. Registry paths are absolute; a move to a new `$PASEO_HOME`/user breaks stored `home` paths — fix them or restore to the same paths.
+
+**Migration rollback:** the pre-migration registry is `$PASEO_HOME/paseo-subscriptions-pre-migration-state.json` (beside `data/`). See [Migration](migration.md).
+
+## Verify restore actually works
+
+Automated (runs in `bun run test`): registry snapshot restore on missing/empty/invalid files, tiered rotation, and migration resume are covered in `server/storage/state.test.ts`; API ledger snapshot/restore in `server/usage/api-usage.test.ts`.
+
+Manual drill, quarterly and after any storage change:
+
+```bash
+cp -a "${PASEO_HOME:-$HOME/.paseo}/paseo-subscriptions/data" /tmp/zerosub-drill
+mv /tmp/zerosub-drill/state.json /tmp/zerosub-drill/state.json.held
+PASEO_HOME=/tmp/zerosub-drill-home bun -e 'import("./server/storage/state.ts").then(async ({StateStore}) => { const s = await new StateStore("/tmp/zerosub-drill/state.json.held").read(); console.log(s.accounts.length); })'
+```
+
+Simpler: point a scratch `PASEO_HOME` at a copy of `data/`, remove `state.json` in the copy, start the plugin against it, and confirm accounts/defaults return and `state.json.bad-*` appears only for a damaged (not missing) file. Delete the drill copy after.
+
+Host-loss drill is the off-host copy: restore `data/` on a second machine/user, confirm the registry loads, then re-sign-in accounts whose homes were not copied.

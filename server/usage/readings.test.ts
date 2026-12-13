@@ -2,7 +2,7 @@ import { required } from "../../shared/required.test-support";
 import { describe, expect, it } from "vitest";
 import { UsageSchema, type Usage } from "../../shared/model";
 import { SwitchGuard } from "../routing/switch-guard";
-import { mergeUsage, retryDelayMs, showLimit } from "./readings";
+import { loadReadings, mergeUsage, retryDelayMs, saveReadings, showLimit } from "./readings";
 
 const reading = (patch: Partial<Usage> = {}): Usage => ({
   fetchedAt: "2026-09-23T08:00:00.000Z",
@@ -112,5 +112,26 @@ describe("SwitchGuard", () => {
     expect(guard.allows("a", 10_500)).toBe(true);
     guard.forget("a");
     expect(guard.allows("a", 2_000)).toBe(true);
+  });
+});
+describe("saved readings backup", () => {
+  it("restores a corrupt usage.json from its newest snapshot", async () => {
+    const { mkdtemp, rm, writeFile } = await import("node:fs/promises");
+    const { tmpdir } = await import("node:os");
+    const { join } = await import("node:path");
+    const home = await mkdtemp(join(tmpdir(), "paseo-readings-"));
+    const previous = process.env.PASEO_HOME;
+    process.env.PASEO_HOME = home;
+    try {
+      const value = reading();
+      await saveReadings(new Map([["a", value]]));
+      const data = join(home, "paseo-subscriptions", "data");
+      await writeFile(join(data, "usage.json"), "{ not json");
+      const loaded = await loadReadings();
+      expect(loaded.get("a")?.windows).toEqual(value.windows);
+    } finally {
+      if (previous === undefined) delete process.env.PASEO_HOME; else process.env.PASEO_HOME = previous;
+      await rm(home, { recursive: true, force: true });
+    }
   });
 });

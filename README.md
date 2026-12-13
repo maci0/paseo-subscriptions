@@ -33,6 +33,7 @@ Paid API fallback is off by default. Charges can exceed credits. Switching or co
 | Track spend | [Quota windows, resets, renewals and API budgets](docs/usage.md) |
 | Add providers | [Pi](docs/providers.md#pi-accounts) · [Grok](docs/providers.md#grok-accounts) · [Cursor](docs/providers.md#cursor-accounts) · [Antigravity](docs/providers.md#antigravity-accounts) |
 | Connect paid APIs | [Anthropic](docs/api-accounts.md#anthropic-api-accounts) · [OpenAI](docs/api-accounts.md#openai-api-key-accounts) · [Azure OpenAI](docs/api-accounts.md#azure-openai-accounts) · [AWS Bedrock](docs/api-accounts.md#aws-bedrock-accounts) |
+| Recover data | [Backups, restore and objectives](docs/backup-restore.md) · [Migrate from ZeroSub](docs/migration.md) |
 | Troubleshoot | [Known limitations](docs/limitations.md) · [Account storage and session routing](docs/architecture.md) · [Uninstall](docs/privacy.md#uninstall) |
 | Develop | [Build and test](docs/development.md) · [RPCs and timeline events](docs/contracts.md) |
 

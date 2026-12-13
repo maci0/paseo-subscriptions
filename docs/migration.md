@@ -29,7 +29,7 @@ Verify **running**, account defaults, usage limits and **Account settings**. Kee
 
 - The registry, managed homes, usage, backups, bindings and session records move together from `$PASEO_HOME/zerosub` to `$PASEO_HOME/paseo-subscriptions/data`. External homes and `paseo-subscriptions/bin` stay in place.
 - A directory link preserves old absolute paths for running processes and older backups. New sessions use the new managed paths. Agents need no restart.
-- Host preferences are copied to `plugin-settings/paseo-subscriptions`. Migration saves a recovery snapshot with the new paths and keeps the original registry at `paseo-subscriptions/pre-migration-state.json`.
+- Host preferences are copied to `plugin-settings/paseo-subscriptions`. Migration saves a recovery snapshot with the new paths and keeps the original registry at `$PASEO_HOME/paseo-subscriptions-pre-migration-state.json`, beside (not inside) `data/` so deleting `data/` on uninstall does not destroy it.
 
 ## Recovery
 

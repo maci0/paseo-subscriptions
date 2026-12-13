@@ -95,7 +95,7 @@ import { CodexContinuations, MESSAGE_PREFIX, UnresolvableEpochError, fitInstruct
 import { CODEX_FAST_METADATA_KEY, HANDOFF_ACCOUNT_METADATA_KEY, canUseCodexFast, codexFastChoice, standardSpeed, syncCodexSpeed, type CodexSpeedCatalog, type CodexSpeedHandle, type CodexSpeedState } from "./providers/codex-fast";
 import { continuedFrom, PARENT_LABEL, buildTranscript, continueInNewAgent, continuationPrompt, promptInstruction, updatePrompt, type Continuation } from "./routing/handoff";
 import { launcherDir, launcherNames, piLauncherDir, writeLaunchers, type LauncherAccount, type LauncherKind } from "./storage/launchers";
-import { codexSessionsShared, prepareClaudeHome, crossesInheritedProxy, isAccountHome, moveHome, normalizeBaseUrl, plainHttp, readPiAccount, readPiAccountForAgents, removeHome, sentInTheClear, setShareMcpSignIns } from "./storage/homes";
+import { codexSessionsShared, prepareClaudeHome, crossesInheritedProxy, isAccountHome, moveHome, normalizeBaseUrl, plainHttp, purgeHomeTrashAtStartup, readPiAccount, readPiAccountForAgents, removeHome, sentInTheClear, setShareMcpSignIns } from "./storage/homes";
 import { KeyedMutex, Mutex } from "./storage/json-file";
 import { detectAzureLimit, detectAzureSignOut, detectBedrockAutoModeRefusal, detectBedrockLimit, detectBedrockModelUnavailable, detectBedrockRefusal, turnRows } from "./usage/limits";
 import { canSignInWithBrowser } from "./runtime/machine";
@@ -754,6 +754,7 @@ export class Service {
       for (const [accountId, reading] of await loadReadings()) if (!this.usage.has(accountId)) this.usage.set(accountId, reading);
       await Promise.all(FAMILIES.map((family) => this.ensureFamily(family)));
       this.started = true;
+      await purgeHomeTrashAtStartup().catch(() => undefined);
       await this.reportStrayHomes().catch(() => undefined);
     })().finally(() => {
       this.starting = null;

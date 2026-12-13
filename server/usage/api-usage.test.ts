@@ -51,3 +51,18 @@ it("forgets accounts after any queued usage write", async () => {
     await rm(root, { recursive: true, force: true });
   }
 });
+it("restores a corrupt ledger from its newest snapshot", async () => {
+  const root = await mkdtemp(join(tmpdir(), "paseo-usage-restore-"));
+  try {
+    const path = join(root, "api-usage.json");
+    const store = new ApiUsageStore(path);
+    await store.countThread("a", "t1", { model: "m", total: { input: 10, cachedInput: 0, cacheWrite: 0, output: 5 } }, "m");
+    const { writeFile } = await import("node:fs/promises");
+    await writeFile(path, "{ not json");
+    const restored = await new ApiUsageStore(path).read();
+    expect(restored.threads.t1).toMatchObject({ input: 10, output: 5 });
+    expect(restored.accounts.a?.models.m).toEqual({ input: 10, cachedInput: 0, cacheWrite: 0, output: 5 });
+  } finally {
+    await rm(root, { recursive: true, force: true });
+  }
+});

@@ -684,6 +684,10 @@ describe("removeHome", () => {
 
     expect(await lstat(home).catch(() => null)).toBeNull();
     expect(await readFile(join(main, "projects", "conversation.jsonl"), "utf8")).toBe("keep");
+    const trash = join(root, "paseo-subscriptions", "data", "trash");
+    const trashed = await readdir(trash);
+    expect(trashed).toHaveLength(1);
+    expect(await readFile(join(trash, trashed[0] ?? "", ".claude.json"), "utf8")).toBe("{}");
   });
 
   it("refuses anything outside zerosub's homes directory", async () => {

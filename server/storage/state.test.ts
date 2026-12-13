@@ -55,7 +55,7 @@ it("migrates homes, live sessions and preferences without merging or moving exte
   expect(updated.sessions).toEqual(state.sessions);
   expect(updated.accounts.map(a => a.home)).toEqual([join(root, "data", "homes", "grok-one"), custom]);
   expect(await readFile(join(home, "probe"), "utf8")).toBe("active");
-  expect(await readFile(join(root, "pre-migration-state.json"), "utf8")).toBe(JSON.stringify(state));
+  expect(await readFile(join(dir, "paseo-subscriptions-pre-migration-state.json"), "utf8")).toBe(JSON.stringify(state));
   expect(await readFile(join(dir, "plugin-settings", "paseo-subscriptions", "preferences.json"), "utf8")).toContain('"autoSwitch":false');
   await expect(migrate()).rejects.toThrow("Expected a local");
   await rm(join(root, "data", "state.json"));

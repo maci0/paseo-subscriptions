@@ -1,4 +1,5 @@
-import { join } from "node:path";
+import { readdir, rm } from "node:fs/promises";
+import { dirname, join } from "node:path";
 import { UsageSchema, type Usage } from "../../shared/model";
 import { readJson, writeJsonAtomic } from "../storage/json-file";
 import { dataDir } from "../storage/paths";
@@ -67,10 +68,11 @@ function usagePath(): string {
   return join(dataDir(), "usage.json");
 }
 
-/** Each account's last reading, as `saveReadings` left it, so a reload never blanks the cards. */
-export async function loadReadings(): Promise<Map<string, Usage>> {
+const USAGE_SNAPSHOTS = 5;
+const USAGE_SNAPSHOT = /^usage-\d{4}-\d{2}-\d{2}T[\d-]+Z\.json$/;
+
+function parseReadings(saved: unknown): Map<string, Usage> {
   const readings = new Map<string, Usage>();
-  const saved = await readJson(usagePath()).catch(() => undefined);
   if (!saved || typeof saved !== "object") return readings;
   for (const [accountId, value] of Object.entries(saved)) {
     const parsed = UsageSchema.safeParse(value);
@@ -79,6 +81,31 @@ export async function loadReadings(): Promise<Map<string, Usage>> {
   return readings;
 }
 
-export function saveReadings(readings: ReadonlyMap<string, Usage>): Promise<void> {
-  return writeJsonAtomic(usagePath(), Object.fromEntries(readings));
+/** Each account's last reading, as `saveReadings` left it, so a reload never blanks the cards. */
+export async function loadReadings(): Promise<Map<string, Usage>> {
+  const path = usagePath();
+  const readings = parseReadings(await readJson(path).catch(() => undefined));
+  if (readings.size) return readings;
+  // A missing/corrupt file restores from the newest snapshot rather than blanking every card.
+  const backups = join(dirname(path), "backups");
+  const names = (await readdir(backups).catch(() => [] as string[])).filter((name) => USAGE_SNAPSHOT.test(name)).sort().reverse();
+  for (const name of names) {
+    const fromSnapshot = parseReadings(await readJson(join(backups, name)).catch(() => undefined));
+    if (fromSnapshot.size) return fromSnapshot;
+  }
+  return readings;
+}
+
+export async function saveReadings(readings: ReadonlyMap<string, Usage>): Promise<void> {
+  const path = usagePath();
+  await writeJsonAtomic(path, Object.fromEntries(readings));
+  // The readings themselves are saved; a snapshot that can't be written only costs a backup.
+  await snapshotReadings(path, readings).catch((error: unknown) => console.error("[Paseo Subscriptions] could not back up usage.json", error instanceof Error ? error.message : String(error)));
+}
+
+async function snapshotReadings(path: string, readings: ReadonlyMap<string, Usage>): Promise<void> {
+  const backups = join(dirname(path), "backups");
+  await writeJsonAtomic(join(backups, `usage-${new Date().toISOString().replace(/[:.]/g, "-")}.json`), Object.fromEntries(readings), { durable: false });
+  const names = (await readdir(backups)).filter((name) => USAGE_SNAPSHOT.test(name)).sort();
+  for (const name of names.slice(0, -USAGE_SNAPSHOTS)) await rm(join(backups, name), { force: true });
 }

@@ -8,7 +8,7 @@ import { BEDROCK_FILE, bedrockSettings, isBedrockHome, readBedrockAccount } from
 import { KeyedMutex, parseJson, readJson, readText, writeJsonAtomic, writeTextAtomic } from "./json-file";
 import { NO_PROXY_KEYS, PROXY_KEYS, REQUIRED_NO_PROXY, bypassesProxy, maskProxy, noProxyFromEnv, proxyFromEnv, withClaudeNoProxy, withRequiredNoProxy, withoutClaudeDomains, withoutDomains } from "../runtime/proxy";
 import { providerEnv } from "../providers/provider-env";
-import { homesDir, isOwnHome, mainClaudeDir, mainClaudeGlobalConfig, mainClaudeStorageDir, mainCodexHome, mainConfigHome, mainCursorConfigDir, mainGrokHome, mainPiDir, reachesCliHome, within } from "./paths";
+import { dataDir, homesDir, isOwnHome, mainClaudeDir, mainClaudeGlobalConfig, mainClaudeStorageDir, mainCodexHome, mainConfigHome, mainCursorConfigDir, mainGrokHome, mainPiDir, reachesCliHome, within } from "./paths";
 
 /**
  * A managed account home is a real directory holding that account's own credentials and account
@@ -134,9 +134,11 @@ export function isAccountHome(home: string, family?: Family): boolean {
 }
 
 /**
- * Deletes a managed home under its lock, so a sync can't re-add entries meanwhile. Top-level symlinks
- * into the user's CLI home are unlinked first; nothing outside the plugin's directory is followed or removed. Only a folder made for an account
- * (`isAccountHome`) is removed; a link put in its place stays.
+ * Moves a managed home under its lock to `data/trash/` (kept a week, so a mistaken removal can be
+ * undone by moving it back; see docs/backup-restore.md), so a sync can't re-add entries meanwhile.
+ * Top-level symlinks into the user's CLI home are unlinked first; nothing outside the plugin's
+ * directory is followed or removed. Only a folder made for an account (`isAccountHome`) is removed;
+ * a link put in its place stays.
  */
 export function removeHome(home: string): Promise<void> {
   return withHome(home, async () => {
@@ -144,6 +146,7 @@ export function removeHome(home: string): Promise<void> {
     // Checked again right here: a link put in its place is never followed into the folder it points at.
     const entry = await lstat(home).catch(() => null);
     if (!entry?.isDirectory()) return;
+    await trashHome(home);
     await removeTree(home);
     lastSync.delete(home);
     lastMcpSync.delete(home);
@@ -203,6 +206,45 @@ async function moveFolder(from: string, to: string): Promise<boolean> {
     throw error;
   }
   return true;
+}
+
+/** How long a removed account's home is kept in the trash, so a mistaken removal can be undone. */
+const HOME_TRASH_MS = 7 * 24 * 60 * 60_000;
+const HOME_TRASH = /^.+--\d{4}-\d{2}-\d{2}T[\d-]+Z$/;
+
+/**
+ * Moves a removed home to `data/trash/<name>--<time>` instead of deleting it, then drops
+ * entries past the retention week. Links into main are unlinked first, never followed, so
+ * shared entries survive. Rename stays on the same filesystem; a failure falls back to delete.
+ */
+async function trashHome(home: string): Promise<void> {
+  try {
+    const trash = join(dataDir(), "trash");
+    await mkdir(trash, { recursive: true, mode: 0o700 });
+    for (const name of await readdir(home).catch(() => [] as string[])) {
+      const entry = join(home, name);
+      if ((await lstat(entry).catch(() => null))?.isSymbolicLink()) await unlink(entry).catch(() => undefined);
+    }
+    await rename(home, join(trash, `${basename(home)}--${new Date().toISOString().replace(/[:.]/g, "-")}`));
+    await purgeHomeTrash(trash);
+  } catch {
+    // Trashing is best-effort: the caller still deletes the home tree.
+  }
+}
+
+/** Deletes trashed homes older than the retention week. Run at startup so an idle host still purges. */
+export function purgeHomeTrashAtStartup(): Promise<void> {
+  return purgeHomeTrash(join(dataDir(), "trash"));
+}
+
+async function purgeHomeTrash(trash: string): Promise<void> {
+  for (const name of await readdir(trash).catch(() => [] as string[])) {
+    if (!HOME_TRASH.test(name)) continue;
+    const stamp = name.slice(name.lastIndexOf("--") + 2);
+    const parsed = /^(\d{4})-(\d{2})-(\d{2})T(\d{2})-(\d{2})-(\d{2})-(\d{3})Z$/.exec(stamp);
+    const when = parsed ? Date.parse(`${parsed[1]}-${parsed[2]}-${parsed[3]}T${parsed[4]}:${parsed[5]}:${parsed[6]}.${parsed[7]}Z`) : Number.NaN;
+    if (Number.isFinite(when) && Date.now() - when > HOME_TRASH_MS) await removeTree(join(trash, name));
+  }
 }
 
 /** Deletes a folder whose top level may link into main: the links go first, never followed. */

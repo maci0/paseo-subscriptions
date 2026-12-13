@@ -39,6 +39,20 @@ function isObject(value: unknown): value is Record<string, unknown> {
 /** Main's settings files already reported unreadable, so each is logged once, not per session. */
 const unreadableSettings = new Set<string>();
 
+/** Newest valid claude-settings backup, restored over a missing/corrupt main settings file. */
+const SETTINGS_BACKUPS = 5;
+const SETTINGS_BACKUP = /^claude-settings-\d{4}-\d{2}-\d{2}T\d{2}-\d{2}-\d{2}-\d{3}Z\.json$/;
+
+async function newestSettingsBackup(): Promise<Record<string, unknown> | null> {
+  const backups = join(dataDir(), "backups");
+  const names = (await readdir(backups).catch(() => [] as string[])).filter((name) => SETTINGS_BACKUP.test(name)).sort().reverse();
+  for (const name of names) {
+    const saved = await readJson(join(backups, name)).catch(() => undefined);
+    if (isObject(saved)) return saved;
+  }
+  return null;
+}
+
 /**
  * The `env` of `~/.claude/settings.json`, which Claude Code applies over the environment it starts
  * with. A file that doesn't parse (a trailing comma, say) sets nothing and is logged once, so the
@@ -57,7 +71,9 @@ export async function mainSettingsEnv(): Promise<Record<string, string>> {
   try {
     settings = await readJson(path);
   } catch (error) {
-    return unreadable(error instanceof Error ? error.message : String(error));
+    // A corrupt file restores from the newest settings backup instead of losing the env.
+    settings = await newestSettingsBackup();
+    if (!settings) return unreadable(error instanceof Error ? error.message : String(error));
   }
   if (settings !== undefined && !isObject(settings)) return unreadable(`${path} is not a JSON object`);
   unreadableSettings.delete(path);
@@ -100,8 +116,6 @@ export async function readMainProxy(env = mainSettingsEnv()): Promise<{ proxy: s
 }
 
 /** Backups kept of main's settings from before Paseo Subscriptions changed them. */
-const SETTINGS_BACKUPS = 5;
-const SETTINGS_BACKUP = /^claude-settings-\d{4}-\d{2}-\d{2}T\d{2}-\d{2}-\d{2}-\d{3}Z\.json$/;
 
 /**
  * Records main's settings' no-proxy variables from before Paseo Subscriptions wrote its list with a
@@ -163,7 +177,7 @@ async function writeProxyToMainSettings(proxy: string | null): Promise<void> {
   }
 
   const backups = join(dataDir(), "backups");
-  await writeJsonAtomic(join(backups, `claude-settings-${new Date().toISOString().replace(/[:.]/g, "-")}.json`), settings, { durable: false });
+  await writeJsonAtomic(join(backups, `claude-settings-${new Date().toISOString().replace(/[:.]/g, "-")}.json`), settings);
   const kept = (await readdir(backups)).filter((name) => SETTINGS_BACKUP.test(name)).sort();
   for (const name of kept.slice(0, -SETTINGS_BACKUPS)) await rm(join(backups, name), { force: true });
 

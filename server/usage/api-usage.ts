@@ -1,4 +1,5 @@
-import { join } from "node:path";
+import { readdir, rm } from "node:fs/promises";
+import { dirname, join } from "node:path";
 import { z } from "zod";
 import { ApiMonthSchema, ApiPriceSchema, TokenCountSchema, usageMonth, type ApiMonth, type ApiPrice, type TokenCount } from "../../shared/model";
 import { Mutex, readJson, writeJsonAtomic } from "../storage/json-file";
@@ -9,7 +10,10 @@ import { dataDir } from "../storage/paths";
 /**
  * Monthly token totals of the paid API accounts (Azure OpenAI under ChatGPT, AWS Bedrock under
  * Claude), counted per turn from the CLIs' own session files, in `$PASEO_HOME/paseo-subscriptions/data/api-usage.json`.
- * No keys, no text.
+ * No keys, no text. The totals and per-thread/session marks cannot be rebuilt once lost (the
+ * session files are gone), so each write also leaves a snapshot beside it in `backups/`: the
+ * newest parseable one restores a missing/corrupt file (marks are kept as-is, so restored
+ * tokens are never double-counted).
  */
 
 /** What one Codex thread had used by the last time its tokens were counted (see `countThread`). */
@@ -143,6 +147,19 @@ function usagePath(): string {
   return join(dataDir(), "api-usage.json");
 }
 
+const API_USAGE_SNAPSHOTS = 5;
+const API_USAGE_SNAPSHOT = /^api-usage-\d{4}-\d{2}-\d{2}T[\d-]+Z\.json$/;
+
+/** The newest snapshot that parses as a file, or `undefined`. */
+async function newestApiUsageSnapshot(backups: string): Promise<Partial<ApiUsageFile> | undefined> {
+  const names = (await readdir(backups).catch(() => [] as string[])).filter((name) => API_USAGE_SNAPSHOT.test(name)).sort().reverse();
+  for (const name of names) {
+    const raw = await readJson(join(backups, name)).catch(() => undefined);
+    if (raw && typeof raw === "object" && ("accounts" in raw || "threads" in raw || "plans" in raw || "messages" in raw)) return raw as Partial<ApiUsageFile>;
+  }
+  return undefined;
+}
+
 export class ApiUsageStore {
   private cached: ApiUsageSnapshot | null = null;
   private readonly mutex = new Mutex();
@@ -151,7 +168,14 @@ export class ApiUsageStore {
 
   async read(): Promise<ApiUsageFile> {
     if (this.cached) return this.cached;
-    const raw = (await readJson(this.path).catch(() => undefined)) as Partial<ApiUsageFile> | undefined;
+    let raw = (await readJson(this.path).catch(() => undefined)) as Partial<ApiUsageFile> | undefined;
+    // A missing/corrupt ledger restores from the newest snapshot rather than silently resetting
+    // month totals (and re-counting old sessions from scratch).
+    if (!raw || typeof raw !== "object" || !("accounts" in raw || "threads" in raw || "plans" in raw || "messages" in raw)) {
+      const backups = join(dirname(this.path), "backups");
+      const snapshot = await newestApiUsageSnapshot(backups);
+      if (snapshot) { raw = snapshot; }
+    }
     const file: ApiUsageSnapshot = { accounts: {}, threads: {}, messages: {} };
     for (const [id, value] of Object.entries(raw?.plans ?? {})) {
       const parsed = Ledger.safeParse(value);
@@ -182,6 +206,13 @@ export class ApiUsageStore {
     return this.cached;
   }
 
+  private async snapshot(draft: ApiUsageSnapshot): Promise<void> {
+    const backups = join(dirname(this.path), "backups");
+    await writeJsonAtomic(join(backups, `api-usage-${new Date().toISOString().replace(/[:.]/g, "-")}.json`), draft, { durable: false });
+    const names = (await readdir(backups)).filter((name) => API_USAGE_SNAPSHOT.test(name)).sort();
+    for (const name of names.slice(0, -API_USAGE_SNAPSHOTS)) await rm(join(backups, name), { force: true });
+  }
+
   private update(change: (draft: ApiUsageSnapshot) => boolean): Promise<ApiUsageFile> {
     return this.mutex.run(async () => {
       const snapshot = await this.read();
@@ -196,7 +227,9 @@ export class ApiUsageStore {
       const now = Date.now();
       for (const [id, mark] of Object.entries(draft.threads)) if (now - Date.parse(mark.at) > MARK_KEEP_MS) delete draft.threads[id];
       for (const [id, mark] of Object.entries(draft.messages)) if (now - Date.parse(mark.at) > MARK_KEEP_MS) delete draft.messages[id];
-      await writeJsonAtomic(this.path, draft, { durable: false });
+      await writeJsonAtomic(this.path, draft);
+      // The ledger itself is saved; a snapshot that can't be written only costs a backup.
+      await this.snapshot(draft).catch((error: unknown) => console.error("[Paseo Subscriptions] could not back up api-usage.json", error instanceof Error ? error.message : String(error)));
       this.cached = draft;
       return draft;
     });
