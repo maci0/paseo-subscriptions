@@ -17,11 +17,31 @@ const CACHE_MS = 60_000;
 let cache: { at: number; value: Record<string, Command> } | null = null;
 let piShadowWarned: string | null = null;
 
-async function readProviders(): Promise<Record<string, unknown> | undefined> {
-  const config = (await readJson(join(paseoHome(), "config.json"))) as
-    | { agents?: { providers?: Record<string, unknown> } }
-    | undefined;
-  return config?.agents?.providers;
+/**
+ * `config.json`'s provider table, read at most once per `CACHE_MS` and shared by
+ * `providerCommand`, `antigravityBinary` and `acpBinary`: they are called per usage/identity
+ * check, so an uncached read here would reopen and reparse the daemon's config on every check.
+ * A failed read caches nothing, so the next call retries (and `providerCommand` warns).
+ */
+let providersCache: { at: number; home: string; promise: Promise<Record<string, unknown> | undefined> } | null = null;
+
+function readProviders(): Promise<Record<string, unknown> | undefined> {
+  const home = paseoHome();
+  if (providersCache && providersCache.home === home && withinTtl(providersCache.at, Date.now(), CACHE_MS)) {
+    return providersCache.promise;
+  }
+  const promise = (async () => {
+    const config = (await readJson(join(home, "config.json"))) as
+      | { agents?: { providers?: Record<string, unknown> } }
+      | undefined;
+    return config?.agents?.providers;
+  })();
+  providersCache = { at: Date.now(), home, promise };
+  // A failed read must not pin the fallback for the whole window.
+  promise.catch(() => {
+    if (providersCache?.promise === promise) providersCache = null;
+  });
+  return promise;
 }
 
 function providerEntry(

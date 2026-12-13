@@ -1,9 +1,10 @@
 import { execFileSync, spawn, spawnSync } from "node:child_process";
-import { mkdir, mkdtemp, rm, symlink, utimes, writeFile } from "node:fs/promises";
 import { once } from "node:events";
+import { mkdir, mkdtemp, rm, symlink, utimes, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, expect, it, vi } from "vitest";
+import { detectAntigravityLimit } from "../usage/limits";
 import {
   AntigravityAdapter,
   AntigravityLogin,
@@ -13,9 +14,14 @@ import {
   parseAgyCredits,
   parseAntigravityUsage,
 } from "./antigravity";
-import { detectAntigravityLimit } from "../usage/limits";
-import { antigravityBinary } from "./binaries";
 import { acpCommand, familiesFromConfig } from "./families";
+
+/** `binaries` caches `config.json` for 60 s (see `readProviders` there), so each shape below reimports it. */
+async function freshAntigravityBinary(): Promise<() => Promise<string>> {
+  vi.resetModules();
+  const { antigravityBinary } = await import("./binaries");
+  return antigravityBinary;
+}
 
 describe("Antigravity accounts", () => {
   it("reads the native conversation ID from Paseo's versioned persistence token", () => {
@@ -196,7 +202,7 @@ describe("Antigravity accounts", () => {
     const prev = process.env.PASEO_HOME;
     process.env.PASEO_HOME = dir;
     try {
-      expect(await antigravityBinary()).toBe("agy");
+      expect(await (await freshAntigravityBinary())()).toBe("agy");
 
       await writeFile(
         join(dir, "config.json"),
@@ -208,7 +214,7 @@ describe("Antigravity accounts", () => {
           },
         }),
       );
-      expect(await antigravityBinary()).toBe("/opt/local/bin/agy");
+      expect(await (await freshAntigravityBinary())()).toBe("/opt/local/bin/agy");
 
       await writeFile(
         join(dir, "config.json"),
@@ -221,7 +227,7 @@ describe("Antigravity accounts", () => {
           },
         }),
       );
-      expect(await antigravityBinary()).toBe("/usr/local/bin/agy");
+      expect(await (await freshAntigravityBinary())()).toBe("/usr/local/bin/agy");
 
       await writeFile(
         join(dir, "config.json"),
@@ -234,7 +240,7 @@ describe("Antigravity accounts", () => {
           },
         }),
       );
-      expect(await antigravityBinary()).toBe("/opt/local/bin/agy");
+      expect(await (await freshAntigravityBinary())()).toBe("/opt/local/bin/agy");
     } finally {
       if (prev === undefined) delete process.env.PASEO_HOME;
       else process.env.PASEO_HOME = prev;

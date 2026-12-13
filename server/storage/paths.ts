@@ -166,13 +166,14 @@ export async function reachesCliHome(home: string): Promise<boolean> {
   const real = (path: string) => realpath(path).catch(() => resolve(path));
   const path = await real(home);
   if (holdsCliHome(home) || holdsCliHome(path)) return true;
-  for (const main of [mainClaudeDir(), mainCodexHome(), mainPiDir(), mainGrokHome()]) {
-    if (samePath(await real(main), path)) return true;
-  }
-  for (const main of [mainCursorConfigDir(), mainConfigHome()]) {
-    if (within(await real(main), path)) return true;
-  }
-  return false;
+  const exact = [mainClaudeDir(), mainCodexHome(), mainPiDir(), mainGrokHome()];
+  const held = [mainCursorConfigDir(), mainConfigHome()];
+  // Independent lookups: resolve them together instead of one `realpath` round trip after another.
+  const [reals, heldReals] = await Promise.all([
+    Promise.all(exact.map((main) => real(main))),
+    Promise.all(held.map((main) => real(main))),
+  ]);
+  return reals.some((main) => samePath(main, path)) || heldReals.some((main) => within(main, path));
 }
 
 /**
