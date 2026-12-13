@@ -93,10 +93,15 @@ function isFresh(credentials: Credentials | null): credentials is Credentials {
 }
 
 /** Claude Code writes `expiresAt` in epoch ms; a seconds-scale value would read as eternally
- * expired here (1.79e9 vs a 1.79e12 `Date.now()`), forcing a renewal on every read. */
+ * expired here (1.79e9 vs a 1.79e12 `Date.now()`), forcing a renewal on every read. A value on
+ * the wrong side of the 1e12 boundary still scales ~1000× (999,999,999,999 ms is 2001, read as
+ * seconds it lands in year 33658 and never expires), so implausible dates are unknown, not
+ * scaled — same plausibility window as Codex's `timestampMs`. */
 function credentialExpiryMs(value: unknown): number | null {
-  if (typeof value !== "number" || !Number.isFinite(value)) return null;
-  return Math.abs(value) >= 1e12 ? value : value * 1000;
+  if (typeof value !== "number" || !Number.isFinite(value) || value < 0) return null;
+  const ms = value >= 1e12 ? value : value * 1000;
+  const at = new Date(ms);
+  return Number.isFinite(at.getTime()) && at.getUTCFullYear() >= 2000 && at.getUTCFullYear() <= 2100 ? ms : null;
 }
 
 function statusFailure(status: number): RedeemReply {

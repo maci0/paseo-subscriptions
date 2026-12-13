@@ -467,6 +467,18 @@ describe("Azure usage on the card", () => {
     expect(formatTokens(Infinity)).toBe("0");
     expect(formatCredits({ balance: Number.NaN, unlimited: false })).toBe("ChatGPT credits available");
   });
+
+  it("prints plain digits, never exponential, at magnitudes toFixed gives up on", () => {
+    expect(formatTokens(1e308)).not.toContain("e");
+    expect(formatCredits({ balance: 1e21, unlimited: false })).toBe(
+      "1,000,000,000,000,000,000,000 ChatGPT credits left",
+    );
+    // Half a cent rounds up: dividing to dollars first lost it (100.5c -> "$1.00").
+    expect(formatExtraUsage({ enabled: true, spend: 100.5, limit: null, currency: "USD" })).toBe(
+      "Extra usage on · $1.01 spent this month",
+    );
+    expect(formatExtraUsage({ enabled: true, spend: 1e23, limit: null, currency: "USD" })).not.toContain("e+");
+  });
 });
 
 describe("paceVerdict", () => {

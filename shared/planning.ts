@@ -60,7 +60,8 @@ export function nextActions(accounts: AccountView[], now: number, countOnly = fa
       if (actions)
         actions.push({
           at: now,
-          text: `${account.label} · Review API spend ($${account.spent.toFixed(2)} of $${plan.usd})`,
+          // `toFixed` prints exponential from 1e21 on; a corrupt huge spend reads as unknown.
+          text: `${account.label} · Review API spend ($${account.spent >= 1e21 ? Math.trunc(account.spent).toLocaleString("en-US") : account.spent.toFixed(2)} of $${plan.usd})`,
         });
       else count++;
     }

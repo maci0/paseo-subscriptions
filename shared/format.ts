@@ -86,7 +86,8 @@ export function formatCredits(credits: Credits): string {
     return "ChatGPT credits available";
   // Rounding fractional credits down can falsely show zero.
   if (credits.balance < 1) return "Less than 1 ChatGPT credit left";
-  const whole = String(Math.floor(credits.balance)).replace(/\B(?=(\d{3})+(?!\d))/g, ",");
+  // `String(1e21)` is exponential; locale grouping prints the full digits at any magnitude.
+  const whole = Math.floor(credits.balance).toLocaleString("en-US");
   return `${whole} ChatGPT credit${whole === "1" ? "" : "s"} left`;
 }
 
@@ -96,13 +97,15 @@ const CURRENCY_SIGNS: Record<string, string> = { USD: "$", EUR: "€", GBP: "£"
 function formatMoney(minor: number, currency: string | null): string {
   // A non-finite amount would print "Infinity"; read it as unknown (0).
   const sane = Number.isFinite(minor) ? minor : 0;
-  // `(x / 100).toFixed(2)` prints exponential notation from 1e21 dollars on ("$1e+22").
-  // Below that, round to whole cents first so grouping works at any magnitude.
-  const dollars = Math.max(0, sane) / 100;
-  const amount =
-    dollars < 1e21
-      ? (Math.round(dollars * 100) / 100).toFixed(2).replace(/\B(?=(?:\d{3})+\.)/g, ",")
-      : `${Math.trunc(dollars).toLocaleString("en-US")}.00`;
+  // Round the minor amount itself to whole cents first: dividing by 100 then multiplying
+  // back loses the half-cent crossing (100.5c -> $1.005 -> 100.4999…c -> "$1.00"), and
+  // `toFixed` prints exponential from 1e21 dollars on ("$1e+22"). Integer cents split
+  // exactly for safe integers; above 2^53 the double's own digits group correctly.
+  const cents = Math.round(Math.max(0, sane));
+  const amount = Number.isSafeInteger(cents)
+    ? `${Math.floor(cents / 100).toLocaleString("en-US")}.${String(cents % 100).padStart(2, "0")}`
+    : // Past safe integers the low cents are already lost in the double; whole dollars only.
+      `${Math.trunc(cents / 100).toLocaleString("en-US")}.00`;
   const code = currency?.toUpperCase();
   const sign = code ? CURRENCY_SIGNS[code] : undefined;
   if (sign) return `${sign}${amount}`;
@@ -357,6 +360,9 @@ export function formatTokens(count: number): string {
     const shown = count / divisor;
     const decimals = unit === 0 ? (count < 100_000 ? 1 : 0) : count < divisor * 100 ? 2 : 0;
     const text = shown.toFixed(decimals);
+    // At the top unit `toFixed` switches to exponential from 1e21 shown on ("1e+296T" for
+    // a corrupt 1e308 count); grouping the truncated integer keeps plain digits.
+    if (unit === units.length - 1 && shown >= 1e21) return `${Math.trunc(shown).toLocaleString("en-US")}${units[unit]}`;
     if (Number(text) < 1_000 || unit === units.length - 1) return `${text}${units[unit]}`;
   }
   return "0"; // Unreachable: the last unit always returns above.
@@ -384,7 +390,7 @@ export function apiUsageLines(
       ? total.input + total.output > 0
         ? "Cost unknown: add prices for its models in the account's settings"
         : "No tokens used yet this month"
-      : `≈ $${usd.toFixed(usd < 10 ? 2 : 0)} this month${complete ? "" : " (some models have no price yet)"}`;
+      : `≈ $${usd >= 1e21 ? Math.trunc(usd).toLocaleString("en-US") : usd.toFixed(usd < 10 ? 2 : 0)} this month${complete ? "" : " (some models have no price yet)"}`;
   const uncounted = month?.uncounted ?? 0;
   const note =
     uncounted > 0
