@@ -8785,6 +8785,18 @@ describe("a move asked for before the limit", () => {
     });
     for (const run of [limited, closed, pinned, off]) expect(run.reopened).toEqual([]);
     expect((await pinned.store.read()).bindings[AGENT]).toMatchObject({ accountId: MAIN, source: "user" });
+    // Refused before any background work is stopped: the pin is checked ahead of the stop.
+    const pinnedWork = await withJobs();
+    await pinnedWork.store.update((draft) => {
+      draft.bindings[AGENT] = { accountId: MAIN, source: "user", at: new Date().toISOString() };
+    });
+    expect(
+      await pinnedWork.service.moveBeforeLimit(pinnedWork.paseo as never, AGENT, HELLO, {
+        stopBackgroundWork: true,
+      }),
+    ).toMatchObject({ outcome: "refused", reason: "user_pinned", stopped: [] });
+    expect(pinnedWork.work.stopped).toEqual([]);
+    expect(pinnedWork.reopened).toEqual([]);
   });
 
   it("keeps the switch guard", async () => {

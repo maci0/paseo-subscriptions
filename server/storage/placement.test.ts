@@ -810,6 +810,8 @@ describe("changing where accounts are kept", () => {
     await expect(chooseHomesDir(join(kept(), "claude-work", "x"), accounts)).rejects.toThrow(
       "inside the folder of Work",
     );
+    // The folder itself would have the account's home moved into itself.
+    await expect(chooseHomesDir(join(kept(), "claude-work"), accounts)).rejects.toThrow("inside the folder of Work");
     await expect(chooseHomesDir(join(root, "a-file"), accounts)).rejects.toThrow("is a file");
     // An NFD spelling of the folder already holding an account's home is that same folder.
     const nfdHome = join(kept(), "claude-cafe\u0301");

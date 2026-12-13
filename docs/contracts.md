@@ -141,4 +141,20 @@ The envelope's `data` fields below have been stable since Paseo Subscriptions 1.
 
 Treat `detail` as display text only. A row with `reason: "exhausted"` and `outcome: "stayed"` means no eligible replacement account was available in the source family. A row with `reason: "limit"`, `outcome: "stayed"` and `allowLimited: true` means the agent is pinned to that account past its limit, so Paseo Subscriptions left it there on purpose; `allowLimited` is absent on every other row.
 
-Consumers accept unknown `reason` and `family` values and missing optional fields. The row version increases only when a stable field is renamed, removed, or changes meaning.
+Consumers accept unknown `reason` and `family` values and missing optional fields. The row version increases
+only when a stable field is renamed, removed, or changes meaning.
+
+## Who may call what
+
+The Paseo daemon authenticates clients and invokes these handlers; the plugin adds no caller check of its own ([`SECURITY.md`](../SECURITY.md), [`THREAT_MODEL.md`](THREAT_MODEL.md) T1). The matrix below is the handler-level enforcement that exists today. It assumes a single operator: anyone who can reach the daemon can administer accounts, keys, proxies and imports. Do not expose the daemon to less-trusted clients until the daemon supplies a caller identity the plugin can check.
+
+| Surface | Principal | Objects | Enforcement |
+| --- | --- | --- | --- |
+| Admin RPCs and the account button (`subscriptions.*`) | Authenticated daemon client (operator) | All accounts, homes, keys, proxies | Daemon authentication only; no per-RPC role check. Handlers validate account and agent IDs against the registry and refuse unknown or wrong-family objects. |
+| `subscriptions.state`, `subscriptions.plan`, `subscriptions.vertex`, `subscriptions.route.preview` | Authenticated daemon client (operator) | Account list, usage windows, routing simulation | Read-only or display-only; secrets never returned (masked hints only). |
+| `subscriptions.agents.account`, `subscriptions.agents.move_before_limit` | Another plugin or the operator | One named agent | Refuses unknown/archived agents and wrong-family, signed-out, disabled or at-limit targets. A user pin is respected: `move_before_limit` refuses a pinned agent before stopping any background work. Removing a pinned-to account ends the pin instead (restoring a paused CLI-login peer where applicable) and moves the agent off it; the pin-release RPC above is the way to unpin without removing. |
+| Agent creation `metadata["subscriptions.account"]` | Whoever creates the agent | The new agent only | Pins the new agent only when the named account can take it; otherwise ignored. |
+| Usage-source `fetch` | Paseo daemon | One account ID | Returns cached usage windows only; unknown IDs read as unavailable. |
+| Lifecycle hooks (`agent.*`, settings) | Paseo daemon | The event's agent | Internal alignment of the daemon-reported agent; no client-supplied object. |
+
+Object checks are deny-by-default at the handler: an unknown account, agent, or login ID throws or reads as unavailable rather than falling through. There are no roles, tenants, or per-user objects in this single-operator plugin, so there is no horizontal (user-vs-user) access to deny; the deny side that exists is wrong-object, wrong-family, signed-out, disabled, at-limit, and pinned refusals, each covered by tests beside its handler. Privileged operations are logged to the daemon log (account adds, removals, moves, sign-outs) without secrets; there is no separate audit store.

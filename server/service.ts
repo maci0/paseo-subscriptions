@@ -7007,6 +7007,9 @@ export class Service {
     const state = await this.store.read();
     const current = this.runningOn(state, agentId, family);
     liveOn = current ?? null;
+    // A user-pinned agent stays put, so the move is refused before anything of its is stopped.
+    if (state.bindings[agentId]?.source === "user")
+      return reply("refused", "user_pinned", "It stays on the account picked for it.");
     const target = findAccount(state, accountId);
     const now = Date.now();
     // A limit of one model's window rules an account out only for agents on that model.
@@ -7021,8 +7024,6 @@ export class Service {
       return reply("refused", "ineligible_target", "That account can't take it now.");
     }
     if (current === target.id) return reply("already", null, null);
-    if (state.bindings[agentId]?.source === "user")
-      return reply("refused", "user_pinned", "It stays on the account picked for it.");
     if (busy(info)) return waitTurn();
     let work = await this.workingInBackground(paseo, info);
     if (work && !stopWork) return waitWork(work.jobs);
