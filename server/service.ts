@@ -6500,7 +6500,8 @@ export class Service {
     if (!state.pausedCliLogins) return;
     for (const account of state.accounts) {
       if (!this.canPauseCli(state, account)) continue;
-      state.pausedCliLogins.push(account.id);
+      // Already recorded (a login re-enabled since, say): keep one entry, not a repeat per pass.
+      if (!state.pausedCliLogins.includes(account.id)) state.pausedCliLogins.push(account.id);
       account.disabled = true;
       dropNextPick(state, account);
     }
@@ -7233,6 +7234,12 @@ export class Service {
       for (const entry of draft.accounts) {
         if (entry.pausedFor === accountId) delete entry.pausedFor;
       }
+      // A removed account leaves no paused entry or half-finished home move behind for it.
+      if (draft.pausedCliLogins?.length) {
+        draft.pausedCliLogins = draft.pausedCliLogins.filter((id) => id !== accountId);
+        if (draft.pausedCliLogins.length === 0) delete draft.pausedCliLogins;
+      }
+      delete draft.moves[accountId];
       if (account.home && (!kept || signsOut)) {
         draft.cleanup[account.home] = {
           family: account.family,

@@ -4,7 +4,7 @@ import { chmod, link, mkdir, mkdtemp, readdir, readFile, rm, stat, writeFile } f
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { StateStore, salvageState, snapshotsToKeep } from "./state";
+import { StateStore, StoredStateSchema, salvageState, snapshotsToKeep } from "./state";
 
 let dir: string;
 
@@ -99,6 +99,45 @@ describe("salvageState", () => {
     expect(state.accounts.map((entry) => entry.id)).toEqual(["claude-main"]);
     expect(Object.keys(state.bindings)).toEqual(["a"]);
     expect(state.defaults.claude).toBe("claude-main");
+  });
+
+  it("drops references to a missing account, keeping cleanup for its home", () => {
+    const at = "2026-09-01T00:00:00Z";
+    const { state } = salvageState({
+      accounts: [{ ...account, id: "broken", family: "gemini" }, account],
+      bindings: {
+        kept: { accountId: "claude-main", source: "thread", at },
+        orphan: { accountId: "ghost", source: "user", at },
+      },
+      sessions: {
+        kept: { accountId: "claude-main", family: "claude", openedAt: at },
+        orphan: { accountId: "ghost", family: "claude", openedAt: at },
+      },
+      defaults: { claude: "ghost", codex: "claude-main", pi: null },
+      pausedCliLogins: ["ghost", "claude-main", "claude-main"],
+      nextAgent: {
+        claude: { accountId: "ghost", until: "2999-01-01T00:00:00.000Z" },
+        codex: { accountId: "claude-main", until: "2999-01-01T00:00:00.000Z" },
+        pi: null,
+      },
+      moves: {
+        ghost: { from: "/a", to: "/b", at },
+        "claude-main": { from: "/a", to: "/b", at },
+      },
+      cleanup: { "/gone": { family: "claude", accountId: "ghost", why: "removed", at } },
+    });
+    expect(Object.keys(state.bindings)).toEqual(["kept"]);
+    expect(Object.keys(state.sessions)).toEqual(["kept"]);
+    expect(state.defaults).toMatchObject({ claude: null, codex: "claude-main" });
+    expect(state.pausedCliLogins).toEqual(["claude-main"]);
+    expect(state.nextAgent.claude).toBeNull();
+    expect(state.nextAgent.codex?.accountId).toBe("claude-main");
+    expect(Object.keys(state.moves)).toEqual(["claude-main"]);
+    expect(Object.keys(state.cleanup)).toEqual(["/gone"]);
+    expect(StoredStateSchema.safeParse(state).success).toBe(true);
+    expect(
+      StoredStateSchema.safeParse({ accounts: [account], pausedCliLogins: ["claude-main", "claude-main"] }).success,
+    ).toBe(false);
   });
 
   it("keeps the first account when ids or homes are duplicated", () => {

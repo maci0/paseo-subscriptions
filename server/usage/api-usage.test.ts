@@ -2,7 +2,16 @@ import { mkdir, mkdtemp, readdir, readFile, rename, rm, rmdir, writeFile } from 
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { expect, it } from "vitest";
+import { ApiMonthSchema, TokenCountSchema } from "../../shared/model";
 import { ApiUsageStore, addApiTokens } from "./api-usage";
+
+it("rejects a month key that is not YYYY-MM and non-finite token counts", () => {
+  expect(ApiMonthSchema.safeParse({ month: "junk" }).success).toBe(false);
+  expect(ApiMonthSchema.safeParse({ month: "2026-13" }).success).toBe(false);
+  expect(ApiMonthSchema.safeParse({ month: "2026-01" }).success).toBe(true);
+  expect(TokenCountSchema.safeParse({ input: Infinity }).success).toBe(false);
+  expect(TokenCountSchema.safeParse({ input: -1 }).success).toBe(false);
+});
 
 it("counts tokens for a model named __proto__ without replacing the models prototype", () => {
   const now = Date.parse("2026-12-12T00:00:00Z");

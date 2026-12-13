@@ -325,6 +325,13 @@ export const StoredStateSchema = z
         homes.add(account.home);
       }
     });
+    // `pausedCliLogins` is a set of account ids (see `pauseCliLogins`): no repeats.
+    const paused = new Set<string>();
+    for (const id of state.pausedCliLogins ?? []) {
+      if (paused.has(id))
+        ctx.addIssue({ code: "custom", path: ["pausedCliLogins"], message: "duplicate paused account id" });
+      paused.add(id);
+    }
   });
 export type StoredState = z.infer<typeof StoredStateSchema>;
 
@@ -374,23 +381,50 @@ export function salvageState(raw: unknown): { state: StoredState; dropped: boole
     return result;
   };
   const defaults = keep(StoredStateSchema.shape.defaults, source.defaults) ?? { claude: null, codex: null, pi: null };
+  // References to accounts that weren't kept are dropped, not carried as orphans routing can follow
+  // to nothing: a binding/session/default/pick naming a missing account, a paused entry for one,
+  // a move recorded for one. `cleanup` keeps its accountId on purpose (it names the removed
+  // account whose home still has to go), and continuations keep theirs (a chain's members stay
+  // meaningful after the account they ran on was removed).
+  const known = new Set(accounts.map((entry) => entry.id));
+  const knownOnly = <T>(entries: Record<string, T>, accountIdOf: (entry: T) => string): Record<string, T> => {
+    const keptEntries: Record<string, T> = {};
+    for (const [key, entry] of Object.entries(entries)) if (known.has(accountIdOf(entry))) keptEntries[key] = entry;
+    return keptEntries;
+  };
+  const bindings = knownOnly(records(BindingSchema, source.bindings), (entry) => entry.accountId);
+  const sessions = knownOnly(records(LiveSessionSchema, source.sessions), (entry) => entry.accountId);
+  // Moves are keyed by account id, so the key itself is the reference.
+  const moves: Record<string, Move> = {};
+  for (const [key, entry] of Object.entries(records(MoveSchema, source.moves))) if (known.has(key)) moves[key] = entry;
+  const pausedCliLogins = keep(StoredStateSchema.shape.pausedCliLogins, source.pausedCliLogins);
+  const nextDefaults = { ...defaults };
+  for (const family of Object.keys(nextDefaults) as Array<keyof typeof nextDefaults>) {
+    const chosen = nextDefaults[family];
+    if (chosen !== null && chosen !== undefined && !known.has(chosen)) nextDefaults[family] = null;
+  }
   return {
     state: {
       version: 1,
       accounts,
-      pausedCliLogins: keep(StoredStateSchema.shape.pausedCliLogins, source.pausedCliLogins) ?? undefined,
-      defaults,
-      bindings: records(BindingSchema, source.bindings),
-      sessions: records(LiveSessionSchema, source.sessions),
+      pausedCliLogins:
+        pausedCliLogins === undefined ? undefined : [...new Set(pausedCliLogins.filter((id) => known.has(id)))],
+      defaults: nextDefaults,
+      bindings,
+      sessions,
       continuations: records(ContinuationChainSchema, source.continuations),
       opencodeForks: records(OpenCodeForkSchema, source.opencodeForks),
       opencodeHolds: records(OpenCodeHoldSchema, source.opencodeHolds),
       cleanup: records(CleanupSchema, source.cleanup),
       // Each family's valid pick survives; a broken one becomes null, later families stay absent when absent.
+      // A pick naming an account that wasn't kept becomes null too (see `known` above).
       nextAgent: (() => {
         const picks =
           source.nextAgent && typeof source.nextAgent === "object" ? (source.nextAgent as Record<string, unknown>) : {};
-        const pick = (family: string) => NextAgentPickSchema.nullable().safeParse(picks[family]).data ?? null;
+        const pick = (family: string) => {
+          const parsed = NextAgentPickSchema.nullable().safeParse(picks[family]).data ?? null;
+          return parsed && !known.has(parsed.accountId) ? null : parsed;
+        };
         return {
           claude: pick("claude"),
           codex: pick("codex"),
@@ -403,7 +437,7 @@ export function salvageState(raw: unknown): { state: StoredState; dropped: boole
       piHomes: keep(HomesSchema, source.piHomes ?? {}) ?? { dir: null, from: [] },
       claudeLaunchers: keep(StoredStateSchema.shape.claudeLaunchers, source.claudeLaunchers) ?? undefined,
       claudeHomes: keep(HomesSchema, source.claudeHomes ?? {}) ?? { dir: null, from: [] },
-      moves: records(MoveSchema, source.moves),
+      moves,
     },
     dropped: true,
   };

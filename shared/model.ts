@@ -82,14 +82,14 @@ const UsageWindowSchema = z.object({
   usedPercent: z.number().min(0).max(100),
   resetsAt: z.string().nullable(),
   /** How long the window is, in minutes. Only Codex readings have it; `null` when Codex doesn't say. */
-  minutes: z.number().nullable().optional(),
+  minutes: z.number().finite().positive().nullable().optional(),
 });
 export type UsageWindow = z.infer<typeof UsageWindowSchema>;
 
 /** Banked limit resets the provider has granted this account (Claude "limit reset", Codex reset credits). */
 const ResetOfferSchema = z.object({
   /** Resets left to use. */
-  available: z.number(),
+  available: z.number().int().nonnegative(),
   /** The provider will accept a redeem right now. */
   usableNow: z.boolean(),
   /** Why it can't be used yet, in plain words. */
@@ -106,7 +106,7 @@ export type ResetOffer = z.infer<typeof ResetOfferSchema>;
 /** Prepaid credits that keep an account going once its windows run out (ChatGPT credits for Codex). */
 const CreditsSchema = z.object({
   /** Credits left; `null` when the provider doesn't say how many. */
-  balance: z.number().nullable(),
+  balance: z.number().finite().nonnegative().nullable(),
   unlimited: z.boolean(),
 });
 export type Credits = z.infer<typeof CreditsSchema>;
@@ -119,8 +119,8 @@ export type Credits = z.infer<typeof CreditsSchema>;
  */
 const ExtraUsageSchema = z.object({
   enabled: z.boolean(),
-  spend: z.number().nullable().default(null),
-  limit: z.number().nullable().default(null),
+  spend: z.number().finite().nonnegative().nullable().default(null),
+  limit: z.number().finite().nonnegative().nullable().default(null),
   currency: z.string().nullable().default(null),
 });
 export type ExtraUsage = z.infer<typeof ExtraUsageSchema>;
@@ -249,21 +249,23 @@ export type ApiPrice = z.infer<typeof ApiPriceSchema>;
  * Tokens one model used. `input` is every input token, cached ones included (as OpenAI and Codex
  * count them): `cachedInput` of them were read from the cache, and `cacheWrite` written to it.
  */
+const tokenCountField = z.number().finite().nonnegative().default(0);
+
 export const TokenCountSchema = z.object({
-  input: z.number().nonnegative().default(0),
-  cachedInput: z.number().nonnegative().default(0),
-  cacheWrite: z.number().nonnegative().default(0),
-  output: z.number().nonnegative().default(0),
+  input: tokenCountField,
+  cachedInput: tokenCountField,
+  cacheWrite: tokenCountField,
+  output: tokenCountField,
 });
 export type TokenCount = z.infer<typeof TokenCountSchema>;
 
 /** A paid API account's tokens this calendar month (UTC), as its CLI counted them, by model. */
 export const ApiMonthSchema = z.object({
   /** `YYYY-MM`, UTC. */
-  month: z.string(),
+  month: z.string().regex(/^\d{4}-(0[1-9]|1[0-2])$/),
   models: z.record(z.string(), TokenCountSchema).default({}),
   /** Turns that ended on the account whose tokens couldn't be read (no session file found). */
-  uncounted: z.number().nonnegative().default(0),
+  uncounted: z.number().int().nonnegative().default(0),
   updatedAt: z.string().nullable().default(null),
 });
 export type ApiMonth = z.infer<typeof ApiMonthSchema>;

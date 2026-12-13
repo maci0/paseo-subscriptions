@@ -87,6 +87,32 @@ describe("extra usage in usage.json", () => {
     expect(UsageSchema.safeParse(neg).success).toBe(false);
   });
 
+  it("rejects readings carrying negative or non-finite amounts no producer emits", () => {
+    const base = reading();
+    const window = { ...required(base.windows[0]), minutes: -5 };
+    expect(UsageSchema.safeParse({ ...base, windows: [window] }).success).toBe(false);
+    expect(
+      UsageSchema.safeParse({
+        ...base,
+        resets: { available: -1, usableNow: true, blockedReason: null, expiresAt: null, refills: [], label: null },
+      }).success,
+    ).toBe(false);
+    expect(
+      UsageSchema.safeParse({
+        ...base,
+        resets: { available: 1.5, usableNow: true, blockedReason: null, expiresAt: null, refills: [], label: null },
+      }).success,
+    ).toBe(false);
+    expect(UsageSchema.safeParse({ ...base, credits: { balance: -1, unlimited: true } }).success).toBe(false);
+    expect(
+      UsageSchema.safeParse({ ...base, extraUsage: { enabled: true, spend: -1, limit: null, currency: null } }).success,
+    ).toBe(false);
+    expect(
+      UsageSchema.safeParse({ ...base, extraUsage: { enabled: true, spend: Infinity, limit: null, currency: null } })
+        .success,
+    ).toBe(false);
+  });
+
   it("keeps in-range windows from a saved reading carrying an out-of-range percent", async () => {
     const dir = await mkdtemp(join(tmpdir(), "readings-"));
     const path = join(dir, "usage.json");
