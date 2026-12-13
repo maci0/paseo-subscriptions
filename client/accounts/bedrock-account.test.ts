@@ -203,4 +203,32 @@ describe("the AWS Bedrock form", () => {
     });
     expect(bedrockCardDetails(account)).toBe("eu-central-1 · access key …MPLE");
   });
+
+  it("moves focus with the checked radio on arrow keys, so the group keeps one tab stop (WCAG 2.1.1)", () => {
+    const { draw } = setUp(async () => ({ region: null, source: null }));
+    const focused: string[] = [];
+    const radio = (label: string) =>
+      required(
+        [...elements(draw())].find(
+          (element) => element.type === "Pressable" && element.props.accessibilityLabel === label,
+        ),
+      );
+    // Refs attach as the tree renders; focus() lands on the node ref'd for that index.
+    for (const element of [...elements(draw())].filter(
+      (entry) => entry.type === "Pressable" && typeof entry.props.ref === "function",
+    )) {
+      const label = String(element.props.accessibilityLabel);
+      (element.props.ref as (node: unknown) => void)({ focus: () => focused.push(label) });
+    }
+    const checked = radio("Host's AWS credentials");
+    const onKeyDown = checked.props.onKeyDown as (event: { key: string; preventDefault(): void }) => void;
+    onKeyDown({ key: "ArrowRight", preventDefault: () => undefined });
+    expect(focused).toEqual(["AWS profile"]);
+    const next = [...elements(draw())].find(
+      (element) => element.type === "Pressable" && element.props.accessibilityLabel === "AWS profile",
+    );
+    expect(next?.props.accessibilityState).toEqual({ checked: true });
+    expect(next?.props.tabIndex).toBe(0);
+    expect(radio("Host's AWS credentials").props.tabIndex).toBe(-1);
+  });
 });

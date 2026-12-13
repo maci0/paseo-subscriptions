@@ -614,9 +614,11 @@ export function Card({
 export function ErrorText({ theme, error }: { theme: Theme; error: string | null }) {
   const text = useText(theme);
   return error ? (
-    <Text accessibilityRole="alert" style={text.danger}>
-      {error}
-    </Text>
+    <View accessibilityLiveRegion="assertive">
+      <Text accessibilityRole="alert" style={text.danger}>
+        {error}
+      </Text>
+    </View>
   ) : null;
 }
 

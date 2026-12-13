@@ -107,6 +107,7 @@ export function BedrockAccountForm({
   const [error, setError] = useState<string | null>(null);
   /** The region was typed in, so a lookup answering late leaves it alone. */
   const regionTyped = useRef(editing);
+  const sourceRefs = useRef<(View | null)[]>([]);
 
   // The host's region is only looked up here, as the form opens: it can take a moment (an EC2 host's
   // comes from its metadata service), and the field stays editable meanwhile.
@@ -245,7 +246,7 @@ export function BedrockAccountForm({
           accessibilityLabel="Credentials"
           style={{ flexDirection: "row", flexWrap: "wrap", gap: 6 }}
         >
-          {SOURCES.map((option) => (
+          {SOURCES.map((option, radioIndex) => (
             <Pressable
               key={option.value}
               accessibilityRole="radio"
@@ -255,35 +256,31 @@ export function BedrockAccountForm({
               accessibilityLabel={option.label}
               {...(Platform.OS === "web"
                 ? {
+                    ref: (node: View | null) => {
+                      sourceRefs.current[radioIndex] = node;
+                    },
                     onKeyDown: (event: { key: string; preventDefault(): void }) => {
                       const index = SOURCES.findIndex((entry) => entry.value === option.value);
-                      let next: (typeof SOURCES)[number] | undefined;
-                      switch (event.key) {
-                        case "ArrowRight":
-                        case "ArrowDown":
-                          next = SOURCES[(index + 1) % SOURCES.length];
-                          break;
-                        case "ArrowLeft":
-                        case "ArrowUp":
-                          next = SOURCES[(index - 1 + SOURCES.length) % SOURCES.length];
-                          break;
-                        case "Home":
-                          next = SOURCES[0];
-                          break;
-                        case "End":
-                          next = SOURCES.at(-1);
-                          break;
-                        case " ":
-                        case "Enter":
+                      const move =
+                        event.key === "ArrowRight" || event.key === "ArrowDown"
+                          ? (index + 1) % SOURCES.length
+                          : event.key === "ArrowLeft" || event.key === "ArrowUp"
+                            ? (index - 1 + SOURCES.length) % SOURCES.length
+                            : event.key === "Home"
+                              ? 0
+                              : event.key === "End"
+                                ? SOURCES.length - 1
+                                : -1;
+                      if (move < 0) {
+                        if (event.key === " " || event.key === "Enter") {
                           event.preventDefault();
                           setSource(option.value);
-                          return;
-                        default:
-                          return;
+                        }
+                        return;
                       }
-                      if (!next) return;
                       event.preventDefault();
-                      setSource(next.value);
+                      setSource(SOURCES[move]?.value ?? option.value);
+                      sourceRefs.current[move]?.focus();
                     },
                   }
                 : {})}

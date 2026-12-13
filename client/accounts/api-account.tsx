@@ -97,6 +97,8 @@ export function ApiAccountForm({
   }, [ready, family, keyKind, baseUrl, switches, account, store, key, label, proxy, shareSessions, onDone]);
 
   const input = useTextInput(theme);
+  const insecureUrl =
+    /^http:\/\//i.test(baseUrl.trim()) && !/^http:\/\/(localhost|127\.[\d.]+|\[::1\])(?=[:/]|$)/i.test(baseUrl.trim());
 
   return (
     <View style={{ gap: 12 }}>
@@ -145,18 +147,13 @@ export function ApiAccountForm({
               placeholder: "Empty: Anthropic's API · for example https://gateway.example.com",
               label: "Base URL",
               maxLength: 2048,
-              hint:
-                /^http:\/\//i.test(baseUrl.trim()) &&
-                !/^http:\/\/(localhost|127\.[\d.]+|\[::1\])(?=[:/]|$)/i.test(baseUrl.trim())
-                  ? "Over http:// the key travels unencrypted. Use https:// unless the gateway is on a network you trust."
-                  : undefined,
-              invalid:
-                /^http:\/\//i.test(baseUrl.trim()) &&
-                !/^http:\/\/(localhost|127\.[\d.]+|\[::1\])(?=[:/]|$)/i.test(baseUrl.trim()),
+              hint: insecureUrl
+                ? "Over http:// the key travels unencrypted. Use https:// unless the gateway is on a network you trust."
+                : undefined,
+              invalid: insecureUrl,
             })}
-            {/^http:\/\//i.test(baseUrl.trim()) &&
-            !/^http:\/\/(localhost|127\.[\d.]+|\[::1\])(?=[:/]|$)/i.test(baseUrl.trim()) ? (
-              <Text style={text.small}>
+            {insecureUrl ? (
+              <Text style={text.small} accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
                 Over http:// the key travels unencrypted. Use https:// unless the gateway is on a network you trust.
               </Text>
             ) : null}

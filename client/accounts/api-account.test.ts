@@ -131,4 +131,24 @@ describe("a new Claude API account's form", () => {
     await nextTurn();
     expect(done).toHaveBeenCalledWith("claude-new");
   });
+
+  it("marks an insecure base URL invalid and hides its warning from AT, so it is announced once", () => {
+    const store = { rpc: vi.fn(async () => ({ accountId: "x" })), refresh: vi.fn(async () => undefined) };
+    const fill = mount(ApiAccountForm, { theme, store, onDone: () => undefined, onCancel: () => undefined } as never);
+    const baseUrl = () =>
+      find(fill(), (element) => element.type === "TextInput" && element.props.accessibilityLabel === "Base URL");
+    (baseUrl().props.onChangeText as (text: string) => void)("http://gateway.example.com");
+    const tree = fill();
+    expect(baseUrl().props["aria-invalid"]).toBe(true);
+    expect(String(baseUrl().props.accessibilityHint)).toContain("travels unencrypted");
+    const warning = find(
+      tree,
+      (element) =>
+        element.type === "Text" &&
+        typeof element.props.children === "string" &&
+        element.props.children.includes("travels unencrypted"),
+    );
+    expect(warning.props.accessibilityElementsHidden).toBe(true);
+    expect(warning.props.importantForAccessibility).toBe("no-hide-descendants");
+  });
 });
