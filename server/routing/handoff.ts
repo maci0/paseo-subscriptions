@@ -237,7 +237,10 @@ export function buildTranscript(
     remaining -= line.length + separator.length;
     if (remaining < 0) {
       const skip = -remaining;
-      recent.push(skip < line.length ? line.slice(skip) + separator : separator.slice(skip - line.length));
+      // A raw slice can split a surrogate pair or orphan a combining mark; the tail cut stays grapheme-safe.
+      recent.push(
+        skip < line.length ? truncateTail(line, line.length - skip) + separator : separator.slice(skip - line.length),
+      );
       break;
     }
     recent.push(line + separator);

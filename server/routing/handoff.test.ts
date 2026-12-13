@@ -204,6 +204,26 @@ describe("quoting an earlier hand-off", () => {
 });
 
 describe("clipping a transcript", () => {
+  it("never splits an emoji or combining sequence when a line is cut to fit", () => {
+    const hasLoneSurrogate = (text: string) =>
+      /[\ud800-\udfff]/.test(text.replace(/[\ud800-\udbff][\udc00-\udfff]/g, ""));
+    for (const text of ["\u{1f600}".repeat(2_000), "e\u0301".repeat(2_000)]) {
+      const transcript = buildTranscript(
+        [
+          user("Fix the build"),
+          { type: "assistant_message", text } as AgentTimelineItem,
+          user("STOP, DO NOT MODIFY ANYTHING"),
+        ],
+        300,
+      );
+      expect(transcript.length).toBeLessThanOrEqual(300);
+      expect(hasLoneSurrogate(transcript)).toBe(false);
+      // A combining sequence cut at the boundary keeps no orphan mark.
+      expect(transcript).not.toMatch(/\[\u2026 earlier conversation omitted \u2026\]\n\n\u0301/);
+      expect(transcript).toContain("STOP, DO NOT MODIFY ANYTHING");
+    }
+  });
+
   it("keeps the latest stop instruction last, after the omitted progress", () => {
     const transcript = buildTranscript([
       user("Fix the build"),
