@@ -137,6 +137,10 @@ describe("shownPath and homesDir membership", () => {
     expect(inHomesDir(homes)).toBe(false);
     expect(inHomesDir(join(homes, "claude-a", "sub"))).toBe(false);
     expect(inHomesDir("/srv/paseo/other/claude-a")).toBe(false);
+    // An NFD-spelled homes folder (macOS) still counts: NFC comparison like `within`.
+    process.env.PASEO_HOME = "/srv/caf\u00e9-paseo";
+    expect(inHomesDir(join("/srv/cafe\u0301-paseo/paseo-subscriptions/data/homes", "claude-a"))).toBe(true);
+    expect(inHomesDir(join("/srv/cafe\u0301-paseo/paseo-subscriptions/data", "claude-a"))).toBe(false);
   });
 
   it("isOwnHome is false outside homesDir() (a user's folder is never deleted as an account's)", async () => {

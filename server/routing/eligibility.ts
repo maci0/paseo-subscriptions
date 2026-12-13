@@ -6,6 +6,7 @@ import {
   type Usage,
   type UsageWindow,
 } from "../../shared/model";
+import { fold } from "../../shared/text";
 import type { Binding, StoredAccount } from "../storage/state";
 
 /**
@@ -26,10 +27,13 @@ const tokenCache = new Map<string, string[]>();
 const TOKEN_CACHE_MAX = 512;
 
 function tokens(text: string): string[] {
-  const cached = tokenCache.get(text);
+  // Fold first (NFC + lowercase): an NFD model id or scope must tokenize as the NFC one
+  // (`cafe\u0301` is one token `cafe` raw, `caf` in NFC), or a fallback/exclusion misses.
+  const key = fold(text);
+  const cached = tokenCache.get(key);
   if (cached) return cached;
-  const found = text.toLowerCase().match(TOKEN_PATTERN) ?? [];
-  if (tokenCache.size < TOKEN_CACHE_MAX) tokenCache.set(text, found);
+  const found = key.match(TOKEN_PATTERN) ?? [];
+  if (tokenCache.size < TOKEN_CACHE_MAX) tokenCache.set(key, found);
   return found;
 }
 
@@ -43,7 +47,7 @@ export function scopeCoversModel(scope: string, model: string | null | undefined
 }
 
 export function modelWords(model: string | null | undefined): ReadonlySet<string> | undefined {
-  return model && model.toLowerCase() !== "default" ? new Set(tokens(model)) : undefined;
+  return model && fold(model) !== "default" ? new Set(tokens(model)) : undefined;
 }
 
 export function matchesScope(scope: string, have: ReadonlySet<string>): boolean {
@@ -77,12 +81,12 @@ export function quotaCeilingHit(
 
 export function excludesModel(account: StoredAccount, model?: string | null): boolean {
   if (!account.excludedModels?.length || !model) return false;
-  const id = model.toLowerCase();
+  const id = fold(model);
   if (id === "default") return false;
   const words = tokens(id);
   // Rules are stored lowercased, but a registry written any other way must not silently disable them.
   return account.excludedModels.some((rule) => {
-    const folded = rule.toLowerCase();
+    const folded = fold(rule);
     return folded === id || words.includes(folded);
   });
 }

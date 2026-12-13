@@ -114,7 +114,7 @@ export async function chooseImportedHome(input: string, accounts: readonly Store
   const held = accounts.find((account) => account.home && within(account.home, home));
   if (held)
     throw new Error(`${shown} holds the folder of ${held.label}. Enter the folder of the account to add itself.`);
-  if (within(home, dataDir()) && dirname(home) !== homesDir())
+  if (within(home, dataDir()) && !samePath(dirname(home), homesDir()))
     throw new Error(`${shown} is inside Paseo Subscriptions's own folder (${shownPath(dataDir())}).`);
   const entry = await stat(home).catch(() => null);
   if (!entry) throw new Error(`There's no folder at ${shown}.`);
@@ -143,7 +143,7 @@ export async function chooseImportedPiHome(input: string, accounts: readonly Sto
   const holder = accounts.find((account) => account.home && (within(home, account.home) || within(account.home, home)));
   if (holder)
     throw new Error(`${shown} is inside or holds the folder of ${holder.label}. Enter the account's folder itself.`);
-  if (within(home, dataDir()) && dirname(home) !== homesDir())
+  if (within(home, dataDir()) && !samePath(dirname(home), homesDir()))
     throw new Error(`${shown} is inside Paseo Subscriptions's own folder (${shownPath(dataDir())}).`);
   const entry = await stat(home).catch(() => null);
   if (!entry) throw new Error(`There's no folder at ${shown}.`);

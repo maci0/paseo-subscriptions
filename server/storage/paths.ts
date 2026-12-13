@@ -109,9 +109,10 @@ export function shownPath(path: string): string {
   return path === home ? "~" : path.startsWith(`${home}${sep}`) ? `~${path.slice(home.length)}` : path;
 }
 
-/** Whether `home` is a folder directly in `homesDir()`, where Paseo Subscriptions makes homes. */
+/** Whether `home` is a folder directly in `homesDir()`, where Paseo Subscriptions makes homes.
+ * Compared in NFC like `within`/`samePath`: a homes folder under an NFD-spelled home (macOS) must match. */
 export function inHomesDir(home: string): boolean {
-  return dirname(resolve(home)) === homesDir();
+  return samePath(dirname(resolve(home)), homesDir());
 }
 
 /** Whether `path` is `folder` or a descendant. Compared in NFC: filesystems may spell a name NFD (macOS). */

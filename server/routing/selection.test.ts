@@ -128,6 +128,15 @@ it("matches model exclusions regardless of the case they were stored in", () => 
   expect(excludesModel(account({ id: "a", excludedModels: ["OPUS"] }), "default")).toBe(false);
 });
 
+it("matches model scopes regardless of NFC/NFD spelling", () => {
+  // Raw `[a-z0-9]` tokenization splits `cafe\u0301` (NFD) differently from NFC `caf\u00e9`.
+  expect(scopeCoversModel("caf\u00e9", "cafe\u0301-5")).toBe(scopeCoversModel("caf\u00e9", "caf\u00e9-5"));
+  expect(scopeCoversModel("cafe\u0301", "caf\u00e9-5")).toBe(scopeCoversModel("cafe\u0301", "cafe\u0301-5"));
+  expect(excludesModel(account({ id: "a", excludedModels: ["cafe\u0301"] }), "caf\u00e9-5")).toBe(
+    excludesModel(account({ id: "a", excludedModels: ["caf\u00e9"] }), "cafe\u0301-5"),
+  );
+});
+
 it("moves an agent from a capped stand-in to a third account with room", () => {
   const limited = account({ id: "limited", limitedUntil: new Date(NOW + 60_000).toISOString() });
   const capped = account({ id: "capped", quotaCeilings: { five_hour: 80 } });

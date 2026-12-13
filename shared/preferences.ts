@@ -1,5 +1,24 @@
 import { defineSettings } from "@getpaseo/plugin";
 import { z } from "zod";
+import { hasLoneSurrogate, nfc } from "./text";
+
+/**
+ * Free text saved as-is and compared/echoed later: NFC so the same prompt or model id spelled
+ * NFD (macOS, paste) stores and matches as one value, and no lone surrogates, which JSON/UTF-8
+ * cannot carry. Length is then counted on the normalized text, so NFC and NFD spellings of the
+ * same words are accepted alike (composing pairs shrink; astral characters still count 2 units).
+ */
+const nfcText = (max: number) =>
+  z
+    .string()
+    .transform((value) => nfc(value).trim())
+    .pipe(
+      z
+        .string()
+        .min(1)
+        .max(max)
+        .refine((value) => !hasLoneSurrogate(value), "no lone surrogates"),
+    );
 
 /** The prompt must suit both switches and resets. */
 export const DEFAULT_CONTINUE_PROMPT =
@@ -17,15 +36,15 @@ export const preferences = defineSettings({
     modelFallback: z
       .object({
         provider: z.enum(["claude", "codex", "antigravity"]),
-        from: z.string().trim().min(1).max(200),
-        to: z.string().trim().min(1).max(200),
+        from: nfcText(200),
+        to: nfcText(200),
       })
       .nullable()
       .default(null),
     failoverRetries: z.number().int().min(0).max(MAX_FAILOVER_RETRIES).default(MAX_FAILOVER_RETRIES),
     /** Send a follow-up after automatic switching to resume the interrupted turn. */
     autoContinue: z.boolean().default(true),
-    continuePrompt: z.string().trim().min(1).max(500).default(DEFAULT_CONTINUE_PROMPT),
+    continuePrompt: nfcText(500).default(DEFAULT_CONTINUE_PROMPT),
     /** Move open agents following the default when it changes; off pins them while usable. */
     moveAgentsOnDefaultChange: z.boolean().default(true),
     /** Route new agents by usage, overriding the default. */
@@ -40,9 +59,15 @@ export const preferences = defineSettings({
     /** Destination for a stopped Claude chat when forking is enabled. */
     claudeForkDestination: z.enum(["codex", "opencode"]).default("codex"),
     /** OpenCode fork model (host catalog); empty = host default. */
-    forkOpenCodeModel: z.string().default(""),
+    forkOpenCodeModel: z
+      .string()
+      .transform((value) => nfc(value))
+      .default(""),
     /** Thinking option from the host catalog for that model. Empty uses the model default. */
-    forkOpenCodeThinking: z.string().default(""),
+    forkOpenCodeThinking: z
+      .string()
+      .transform((value) => nfc(value))
+      .default(""),
     /** Reload the same Codex agent on another ChatGPT account in the workspace at a limit. */
     codexSameConversation: z.boolean().default(false),
     /** Per-use API fallback when all subscriptions are out. Off: API accounts need explicit selection/default. */

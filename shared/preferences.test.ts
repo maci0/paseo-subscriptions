@@ -50,3 +50,34 @@ describe("preferences", () => {
     expect(preferences.version).toBe(1);
   });
 });
+
+describe("preferences text boundaries", () => {
+  it("stores model fallback and the follow-up prompt in NFC, so NFD and NFC spellings are one value", () => {
+    const saved = preferences.schema.parse({
+      modelFallback: { provider: "claude", from: "cafe\u0301-5", to: "caf\u00e9-6" },
+      continuePrompt: "cafe\u0301",
+    });
+    expect(saved.modelFallback?.from).toBe("caf\u00e9-5");
+    expect(saved.modelFallback?.to).toBe("caf\u00e9-6");
+    expect(saved.continuePrompt).toBe("caf\u00e9");
+  });
+
+  it("counts the prompt limit on the NFC text: 300 NFD e-acutes fit the 500 limit, 501 NFC do not", () => {
+    expect(preferences.schema.safeParse({ continuePrompt: "e\u0301".repeat(300) }).success).toBe(true);
+    expect(preferences.schema.safeParse({ continuePrompt: "\u00e9".repeat(501) }).success).toBe(false);
+  });
+
+  it("refuses a follow-up prompt carrying a lone surrogate, which JSON/UTF-8 cannot carry", () => {
+    expect(preferences.schema.safeParse({ continuePrompt: "a\ud800b" }).success).toBe(false);
+    expect(
+      preferences.schema.safeParse({
+        modelFallback: { provider: "claude", from: "a\ud800b", to: "sonnet" },
+      }).success,
+    ).toBe(false);
+  });
+
+  it("stores the OpenCode fork model/thinking in NFC for catalog-id equality", () => {
+    const saved = preferences.schema.parse({ forkOpenCodeModel: "opencode/cafe\u0301", forkOpenCodeThinking: "high" });
+    expect(saved.forkOpenCodeModel).toBe("opencode/caf\u00e9");
+  });
+});

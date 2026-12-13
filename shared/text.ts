@@ -19,6 +19,43 @@ export function fold(text: string | null | undefined): string {
   return value.toLowerCase();
 }
 
+/**
+ * Whether `text` holds a lone surrogate: no well-formed string (JSON, UTF-8) can carry one,
+ * so it is always a slice gone wrong or corrupt input. Single pass over code units: pairs are
+ * consumed together, any leftover half is lone (`isWellFormed` is ES2024, past this lib).
+ */
+export function hasLoneSurrogate(text: string): boolean {
+  for (let i = 0; i < text.length; i++) {
+    const code = text.charCodeAt(i);
+    if (code >= 0xd800 && code <= 0xdbff) {
+      const next = text.charCodeAt(i + 1);
+      if (next >= 0xdc00 && next <= 0xdfff) i++;
+      else return true;
+    } else if (code >= 0xdc00 && code <= 0xdfff) return true;
+  }
+  return false;
+}
+
+/**
+ * Drop lone surrogates so a truncation never emits one: not a character, and JSON/UTF-8
+ * encoders replace or reject it. Well-formed text passes through unchanged.
+ */
+export function wellFormed(text: string): string {
+  if (!hasLoneSurrogate(text)) return text;
+  let out = "";
+  for (let i = 0; i < text.length; i++) {
+    const code = text.charCodeAt(i);
+    if (code >= 0xd800 && code <= 0xdbff) {
+      const next = text.charCodeAt(i + 1);
+      if (next >= 0xdc00 && next <= 0xdfff) {
+        out += text.slice(i, i + 2);
+        i++;
+      }
+    } else if (code < 0xdc00 || code > 0xdfff) out += text[i];
+  }
+  return out;
+}
+
 /** Whether two strings are the same text ignoring case and NFC/NFD spelling. */
 export function sameText(left: string | null | undefined, right: string | null | undefined): boolean {
   return left != null && right != null && fold(left) === fold(right);
@@ -76,21 +113,25 @@ export function truncateTail(text: string, max: number): string {
     let start = skipped;
     const code = text.charCodeAt(start);
     if (code >= 0xdc00 && code <= 0xdfff) start += 1;
-    return text.slice(start);
+    return wellFormed(text.slice(start));
   }
   const segmenter = new Segmenter("und", { granularity: "grapheme" });
   const held = segmenter.segment(text).containing?.(skipped);
   // A cut inside the last grapheme (or past every boundary) keeps nothing: never a lone surrogate.
-  if (held) return text.slice(held.index >= skipped ? held.index : held.index + held.segment.length);
+  // A lone surrogate already in the source is its own grapheme, so the tail can still carry
+  // one; drop it here so every tail caller (key hints included) stays well-formed.
+  if (held) return wellFormed(text.slice(held.index >= skipped ? held.index : held.index + held.segment.length));
   for (const part of segmenter.segment(text)) {
-    if (part.index >= skipped) return text.slice(part.index);
+    if (part.index >= skipped) return wellFormed(text.slice(part.index));
   }
   return "";
 }
 
+// Lone surrogates in the source are their own graphemes to `truncate`, so a cap can still
+// emit one; strip them at the cap boundary rather than rewriting every truncate caller.
 /** `text` capped at `max` UTF-16 code units on a grapheme boundary, with no ellipsis. */
 export function capText(text: string, max: number): string {
-  return truncate(text.normalize("NFC"), max);
+  return wellFormed(truncate(text.normalize("NFC"), max));
 }
 
 /** Keys shorter than this get no hint: their last four characters would give away too much of them. */
@@ -98,7 +139,14 @@ const KEY_HINT_MIN_LENGTH = 12;
 
 /** A key reduced to its last four characters for display, or empty for a short key. */
 export function keyHint(key: string): string {
-  return key.length >= KEY_HINT_MIN_LENGTH ? truncateTail(key, 4) || key.slice(-2) : "";
+  if (key.length < KEY_HINT_MIN_LENGTH) return "";
+  const tail = truncateTail(key, 4);
+  if (tail) return tail;
+  // The last grapheme is wider than four units (a ZWJ sequence): show its last code point,
+  // cut on a code-point boundary so the hint never ends in a lone surrogate.
+  let last = "";
+  for (const point of key) last = point;
+  return wellFormed(last);
 }
 
 function caseFirst(text: string, map: (first: string) => string): string {

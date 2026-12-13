@@ -1,7 +1,7 @@
 import { defineRpc } from "@getpaseo/plugin";
 import { z } from "zod";
 import { CodexFastUntilSchema } from "./codex-fast-date";
-import { hasControlCharacter } from "./text";
+import { hasControlCharacter, hasLoneSurrogate } from "./text";
 import {
   ApiKeyKindSchema,
   ApiPriceSchema,
@@ -22,7 +22,8 @@ const LabelSchema = NfcStringSchema.pipe(
     .trim()
     .min(1)
     .max(40)
-    .refine((value) => !hasControlCharacter(value), "no control characters"),
+    .refine((value) => !hasControlCharacter(value), "no control characters")
+    .refine((value) => !hasLoneSurrogate(value), "no lone surrogates"),
 );
 
 const OkSchema = z.object({ ok: z.literal(true) });
@@ -40,7 +41,11 @@ export const getState = defineRpc({
 
 export const previewRoute = defineRpc({
   name: "subscriptions.preview",
-  input: z.object({ family: FamilySchema, model: z.string().trim().max(200), unavailable: z.string().optional() }),
+  input: z.object({
+    family: FamilySchema,
+    model: NfcStringSchema.pipe(z.string().trim().max(200)),
+    unavailable: z.string().optional(),
+  }),
   output: z.object({
     selected: z.string().nullable(),
     reasons: z.array(z.object({ label: z.string(), reason: z.string() })),
@@ -78,7 +83,13 @@ export const setQuotaCeiling = defineRpc({
   name: "subscriptions.accounts.quota-ceiling",
   input: z.object({
     accountId: z.string(),
-    windowId: z.string().min(1).max(128),
+    windowId: NfcStringSchema.pipe(
+      z
+        .string()
+        .min(1)
+        .max(128)
+        .refine((value) => !hasLoneSurrogate(value), "no lone surrogates"),
+    ),
     percent: z.number().int().min(1).max(100),
   }),
   output: OkSchema,

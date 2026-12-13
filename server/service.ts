@@ -172,7 +172,16 @@ import {
 import { canSignInWithBrowser } from "./runtime/machine";
 import { equivalentMode, withinMode } from "./routing/modes";
 import { antigravityConversationId, copyAntigravityConversation } from "./providers/antigravity";
-import { dataDir, homesDir, inHomesDir, isOwnHome, paseoBin, reachesCliHome, shownPath } from "./storage/paths";
+import {
+  dataDir,
+  homesDir,
+  inHomesDir,
+  isOwnHome,
+  paseoBin,
+  reachesCliHome,
+  samePath,
+  shownPath,
+} from "./storage/paths";
 import {
   chooseHomesDir,
   chooseImportedHome,
@@ -6998,7 +7007,7 @@ export class Service {
       if (!account) throw new Error("That account no longer exists.");
       if (priority === null) delete account.priority;
       else if (priority !== undefined) account.priority = priority;
-      if (excludedModels?.length) account.excludedModels = [...new Set(excludedModels.map((id) => id.toLowerCase()))];
+      if (excludedModels?.length) account.excludedModels = [...new Set(excludedModels.map((id) => fold(id)))];
       else if (excludedModels) delete account.excludedModels;
       if (weight === 1) delete account.weight;
       else if (weight !== undefined) account.weight = weight;
@@ -8273,7 +8282,7 @@ export class Service {
       );
     const conflict = await claudeCliCredentialConflict(home);
     const state = await this.store.update((draft) => {
-      if (draft.accounts.some((entry) => entry.home && resolve(entry.home) === home))
+      if (draft.accounts.some((entry) => entry.home && samePath(entry.home, home)))
         throw new Error(`${shown} is already added.`);
       const cli = mainAccount(draft, "claude");
       if (
@@ -8337,7 +8346,7 @@ export class Service {
       }
       const identity = apiIdentity("pi", baseUrl, keyDigest(key));
       const state = await this.store.update((draft) => {
-        if (draft.accounts.some((entry) => entry.home && resolve(entry.home) === home))
+        if (draft.accounts.some((entry) => entry.home && samePath(entry.home, home)))
           throw new Error(`${shown} is already added.`);
         const duplicate = accountsOf(draft, "pi").find((entry) => sameApiIdentity(entry.identity, identity));
         if (duplicate) throw new Error(`That key is already added as "${duplicate.label}".`);

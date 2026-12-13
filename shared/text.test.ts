@@ -4,10 +4,12 @@ import {
   capitalizeFirst,
   fold,
   hasControlCharacter,
+  hasLoneSurrogate,
   keyHint,
   lowerFirst,
   truncate,
   truncateTail,
+  wellFormed,
 } from "./text";
 
 const NFC_ZOE = "zo\u00eb@example.com";
@@ -43,6 +45,9 @@ describe("keyHint", () => {
     expect(keyHint("sk-12345678\u{1f468}\u200d\u{1f469}\u200d\u{1f467}")).toBe("\u{1f467}");
     expect(keyHint("sk-live-1234567890abcd")).toBe("abcd");
     expect(keyHint("sk-short")).toBe("");
+    // A lone surrogate at the tail is dropped, never shown as half of a pair.
+    expect(keyHint("sk-1234567890ab\ud83d")).toBe("0ab");
+    expect(hasLoneSurrogate(keyHint("sk-1234567890ab\ud83d"))).toBe(false);
   });
 });
 
@@ -124,5 +129,21 @@ describe("capitalizeFirst / lowerFirst", () => {
 describe("capText", () => {
   it("normalizes to NFC before capping", () => {
     expect(capText("cafe\u0301".repeat(20), 40)).toBe("caf\u00e9".repeat(10));
+  });
+});
+
+describe("hasLoneSurrogate / wellFormed", () => {
+  it("flags unpaired halves, passes real pairs", () => {
+    expect(hasLoneSurrogate("a\ud800b")).toBe(true);
+    expect(hasLoneSurrogate("a\udc00b")).toBe(true);
+    expect(hasLoneSurrogate("\u{1f600}")).toBe(false);
+    expect(hasLoneSurrogate("plain")).toBe(false);
+    expect(wellFormed("a\ud800b\u{1f600}c")).toBe("ab\u{1f600}c");
+    expect(wellFormed("plain \u{1f600}")).toBe("plain \u{1f600}");
+  });
+
+  it("capText never emits a lone surrogate from lone-surrogate source text", () => {
+    expect(hasLoneSurrogate(capText("a\ud800bcdef", 3))).toBe(false);
+    expect(capText("\ud800abc", 1)).toBe("");
   });
 });
