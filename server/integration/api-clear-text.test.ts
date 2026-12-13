@@ -5,7 +5,8 @@ import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { ClaudeAdapter } from "../providers/claude";
 import type { FamilyResolver } from "../providers/families";
-import { readAccountProxy } from "../storage/homes";
+import { proxyFromEnv } from "../runtime/proxy";
+import { readClaudeAccountEnv } from "../storage/homes";
 import { readMainProxy } from "../runtime/main-proxy";
 import type { Reopener } from "../routing/reopen";
 import { Service } from "../service";
@@ -139,7 +140,7 @@ describe("an API account with a plain http:// base URL", () => {
     await expect(service.setProxy(id, "http://10.0.0.2:8080")).rejects.toThrow(/plain http:\/\//);
     await mainSettings({ HTTPS_PROXY: "http://10.0.0.1:3128" });
     await expect(service.setProxy(id, "")).rejects.toThrow(/plain http:\/\/.*10\.0\.0\.1:3128/);
-    expect(await readAccountProxy(home)).toBe("http://127.0.0.1:7890");
+    expect(await proxyFromEnv(await readClaudeAccountEnv(home))).toBe("http://127.0.0.1:7890");
     expect(JSON.parse(await readFile(join(home, "settings.json"), "utf8")).env.HTTPS_PROXY).toBe(
       "http://127.0.0.1:7890",
     );
@@ -147,7 +148,7 @@ describe("an API account with a plain http:// base URL", () => {
     // With nothing to inherit, it can go direct.
     await mainSettings({});
     await service.setProxy(id, "");
-    expect(await readAccountProxy(home)).toBeNull();
+    expect(await proxyFromEnv(await readClaudeAccountEnv(home))).toBeNull();
   });
 
   it("isn't moved to plain http:// behind the proxy it inherits", async () => {
@@ -253,7 +254,9 @@ describe("an API account with a plain http:// base URL", () => {
     });
     await service.setProxy(id, "http://127.0.0.1:7890");
     expect(
-      await readAccountProxy(required((await store.read()).accounts.find((account) => account.id === id)?.home)),
+      await proxyFromEnv(
+        await readClaudeAccountEnv(required((await store.read()).accounts.find((account) => account.id === id)?.home)),
+      ),
     ).toBe("http://127.0.0.1:7890");
   });
 

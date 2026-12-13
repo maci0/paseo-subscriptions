@@ -1,9 +1,11 @@
+import { spawn } from "node:child_process";
 import type { PluginHookContext, PluginTurnOutcome } from "@getpaseo/plugin/server";
 import type { ApiSummary, Family, LoginMethod, LoginStep, Usage } from "../../shared/model";
 import type { RedeemOutcome } from "../../shared/rpc";
-import { nfc } from "../../shared/text";
+import { nfc, truncateTail } from "../../shared/text";
 import type { ApiConfig } from "../storage/api-config";
 import { providerEnv } from "../runtime/provider-config";
+import { armLoginTimeout, cancelChild, stripAnsi } from "../runtime/run-command";
 
 type AgentRef = ReturnType<PluginHookContext["paseo"]["agents"]["ref"]>;
 export type AgentTimelineItem = Awaited<ReturnType<AgentRef["timeline"]["refetch"]>>["entries"][number]["item"];
@@ -267,3 +269,86 @@ export class ProgressEmitter {
     for (const listener of this.listeners) listener(this.progress);
   }
 }
+
+/**
+ * A CLI sign-in that prints its link (and maybe a code) and exits 0 once signed in (Cursor's, Grok's):
+ * progress from `readLink` over the accumulated output, `failure` words the non-zero exit. No pasted code.
+ */
+export class CliLogin extends ProgressEmitter implements LoginHandle {
+  readonly finished: Promise<{ ok: boolean; message: string | null }>;
+  private readonly child;
+  private output = "";
+  private canceled = false;
+  private exited = false;
+  private killTimer: ReturnType<typeof setTimeout> | undefined;
+
+  constructor(
+    command: string,
+    args: string[],
+    env: NodeJS.ProcessEnv,
+    private readonly opts: {
+      timeoutMessage: string;
+      startMessage(error: Error): string;
+      failure(lines: string[]): string;
+      readLink(output: string, progress: LoginProgress): Partial<LoginProgress> | null;
+      submitMessage: string;
+    },
+  ) {
+    super();
+    this.child = spawn(command, args, {
+      env,
+      detached: process.platform !== "win32",
+      stdio: ["ignore", "pipe", "pipe"],
+    });
+    this.finished = new Promise((resolve) => {
+      let settled = false;
+      const settle = (result: { ok: boolean; message: string | null }) => {
+        if (settled) return;
+        settled = true;
+        clearTimeout(timeoutTimer);
+        resolve(result);
+      };
+      const timeoutTimer = armLoginTimeout(() => {
+        this.canceled = true;
+        cancelChild(this.child, () => !this.exited);
+        settle({ ok: false, message: opts.timeoutMessage });
+      });
+      this.child.on("error", (error) => {
+        clearTimeout(this.killTimer);
+        settle({ ok: false, message: opts.startMessage(error) });
+      });
+      this.child.on("close", (code) => {
+        this.exited = true;
+        clearTimeout(this.killTimer);
+        if (this.canceled) return settle({ ok: false, message: "Sign-in was canceled." });
+        if (code === 0) return settle({ ok: true, message: null });
+        const lines = this.output
+          .split("\n")
+          .map((line) => line.trim())
+          .filter(Boolean);
+        settle({ ok: false, message: opts.failure(lines) });
+      });
+    });
+    const read = (chunk: string) => {
+      this.output = truncateTail(this.output + stripAnsi(chunk), 16_384);
+      const patch = opts.readLink(this.output, this.progress);
+      if (patch) this.update(patch);
+    };
+    this.child.stdout.setEncoding("utf8");
+    this.child.stderr.setEncoding("utf8");
+    this.child.stdout.on("data", read);
+    this.child.stderr.on("data", read);
+  }
+
+  async submitCode(): Promise<void> {
+    throw new Error(this.opts.submitMessage);
+  }
+
+  cancel(): void {
+    if (this.exited || this.canceled) return;
+    this.canceled = true;
+    this.killTimer = cancelChild(this.child, () => !this.exited);
+  }
+}
+
+/** Shared helper for login handles: progress state plus listeners. */

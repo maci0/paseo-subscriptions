@@ -528,10 +528,8 @@ const AccountViewSchema = z.object({
 export type AccountView = z.infer<typeof AccountViewSchema>;
 
 export const SelectionReasonSchema = z.enum(["weekly_reset", "weekly_room", "headroom"]);
-export type SelectionReason = z.infer<typeof SelectionReasonSchema>;
 
 export const RoutingStrategySchema = z.enum(["usage", "soonest", "weighted"]);
-export type RoutingStrategy = z.infer<typeof RoutingStrategySchema>;
 
 export const AgentRouteSchema = z.object({
   agentId: z.string(),

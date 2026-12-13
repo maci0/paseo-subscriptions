@@ -1,29 +1,20 @@
-import { spawn } from "node:child_process";
 import { readFile } from "node:fs/promises";
 import { homedir } from "node:os";
 import { join } from "node:path";
 import type { LoginMethod } from "../../shared/model";
 import { isRecord } from "../../shared/record";
-import { fold, redactPersonalData, truncate, truncateTail } from "../../shared/text";
-import {
-  armLoginTimeout,
-  availability,
-  cancelChild,
-  firstLine,
-  run,
-  stripAnsi,
-  urlFromOutput,
-} from "../runtime/run-command";
+import { fold, redactPersonalData, truncate } from "../../shared/text";
+import { availability, firstLine, run, stripAnsi, urlFromOutput } from "../runtime/run-command";
 import { describeError } from "../storage/redact";
 import { prepareGrokHome } from "../storage/homes";
 import { parseJson } from "../storage/json-file";
 import { mainGrokAuthPath } from "../storage/paths";
 import {
+  CliLogin,
   type EnvPatch,
   type FamilyAdapter,
   type Identity,
   type LoginHandle,
-  ProgressEmitter,
   type RedeemReply,
   spawnEnv,
   str,
@@ -256,78 +247,25 @@ export function readGrokLogin(output: string): { url: string; userCode: string |
 const GROK_LOGIN_HOSTS = ["x.ai"] as const;
 
 /** `grok login`, which exits 0 once signed in. */
-export class GrokLogin extends ProgressEmitter implements LoginHandle {
-  readonly finished: Promise<{ ok: boolean; message: string | null }>;
-  private readonly child;
-  private output = "";
-  private canceled = false;
-  private exited = false;
-  private killTimer: ReturnType<typeof setTimeout> | undefined;
-
+export class GrokLogin extends CliLogin {
   constructor(command: string, args: string[], env: NodeJS.ProcessEnv) {
-    super();
-    this.child = spawn(command, args, {
-      env,
-      detached: process.platform !== "win32",
-      stdio: ["ignore", "pipe", "pipe"],
+    super(command, args, env, {
+      timeoutMessage: "Grok sign-in timed out. Start again.",
+      startMessage: (error) => `Could not start Grok: ${describeError(error, homedir())}`,
+      failure: (lines) =>
+        describeError(
+          lines.find((line) => /sandbox profile resolve failed:/i.test(line)) ??
+            lines.reverse().find((line) => /error|fail|denied|expired/i.test(line)) ??
+            "Sign-in did not finish.",
+          homedir(),
+        ),
+      readLink: (output, progress) => {
+        const link = readGrokLogin(output);
+        return link && (link.url !== progress.url || link.userCode !== progress.userCode)
+          ? { step: "waiting", ...link }
+          : null;
+      },
+      submitMessage: "Grok sign-in doesn't use a pasted code. Finish on the sign-in page.",
     });
-    this.finished = new Promise((resolve) => {
-      let settled = false;
-      const settle = (result: { ok: boolean; message: string | null }) => {
-        if (settled) return;
-        settled = true;
-        clearTimeout(timeoutTimer);
-        resolve(result);
-      };
-      const timeoutTimer = armLoginTimeout(() => {
-        this.canceled = true;
-        cancelChild(this.child, () => !this.exited);
-        settle({ ok: false, message: "Grok sign-in timed out. Start again." });
-      });
-      this.child.on("error", (error) => {
-        clearTimeout(this.killTimer);
-        settle({ ok: false, message: `Could not start Grok: ${describeError(error, homedir())}` });
-      });
-      this.child.on("close", (code) => {
-        this.exited = true;
-        clearTimeout(this.killTimer);
-        if (this.canceled) return settle({ ok: false, message: "Sign-in was canceled." });
-        if (code === 0) return settle({ ok: true, message: null });
-        const lines = this.output
-          .split("\n")
-          .map((line) => line.trim())
-          .filter(Boolean);
-        const cause = lines.find((line) => /sandbox profile resolve failed:/i.test(line));
-        settle({
-          ok: false,
-          message: describeError(
-            cause ??
-              lines.reverse().find((line) => /error|fail|denied|expired/i.test(line)) ??
-              "Sign-in did not finish.",
-            homedir(),
-          ),
-        });
-      });
-    });
-    const read = (chunk: string) => {
-      this.output = truncateTail(this.output + stripAnsi(chunk), 16_384);
-      const link = readGrokLogin(this.output);
-      if (link && (link.url !== this.progress.url || link.userCode !== this.progress.userCode))
-        this.update({ step: "waiting", ...link });
-    };
-    this.child.stdout.setEncoding("utf8");
-    this.child.stderr.setEncoding("utf8");
-    this.child.stdout.on("data", read);
-    this.child.stderr.on("data", read);
-  }
-
-  async submitCode(): Promise<void> {
-    throw new Error("Grok sign-in doesn't use a pasted code. Finish on the sign-in page.");
-  }
-
-  cancel(): void {
-    if (this.exited || this.canceled) return;
-    this.canceled = true;
-    this.killTimer = cancelChild(this.child, () => !this.exited);
   }
 }

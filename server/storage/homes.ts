@@ -1122,11 +1122,6 @@ function stringEnv(settings: Json | null): Record<string, string> {
   return strings;
 }
 
-/** The proxy set in the account's own settings, or null if inherited. */
-export async function readAccountProxy(home: string): Promise<string | null> {
-  return proxyFromEnv(await readClaudeAccountEnv(home));
-}
-
 export async function readClaudeAccountEnv(home: string): Promise<Record<string, string>> {
   // Unreadable overrides must not read as "no settings": callers decide own-proxy and key custody
   // from this env, so a corrupt or transiently unreadable file fails closed instead of letting a

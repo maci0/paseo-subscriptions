@@ -32,7 +32,6 @@ import {
   prepareCodexHome,
   purgeHomeTrashAtStartup,
   readAccountApi,
-  readAccountProxy,
   readClaudeAccountEnv,
   removeHome,
   setShareMcpSignIns,
@@ -41,6 +40,7 @@ import {
   writeAccountProxy,
   writeJsonAtomically,
 } from "./homes";
+import { proxyFromEnv } from "../runtime/proxy";
 import { writeAzureAccount } from "../providers/azure";
 import { isAzureHome } from "./account-files";
 import { preferences } from "../../shared/preferences";
@@ -977,7 +977,7 @@ describe("account proxy", () => {
       env: { DISABLE_TELEMETRY: "1", MY_VAR: "x", ...proxy, ...NO_PROXY_PINNED },
       model: "sonnet",
     });
-    expect(await readAccountProxy(home)).toBe("http://127.0.0.1:7890");
+    expect(await proxyFromEnv(await readClaudeAccountEnv(home))).toBe("http://127.0.0.1:7890");
 
     await writeAccountProxy(home, null);
     expect(JSON.parse(await readFile(join(home, "settings.account.json"), "utf8"))).toEqual({
@@ -989,7 +989,7 @@ describe("account proxy", () => {
       DISABLE_TELEMETRY: "1",
       MY_VAR: "x",
     });
-    expect(await readAccountProxy(home)).toBeNull();
+    expect(await proxyFromEnv(await readClaudeAccountEnv(home))).toBeNull();
   });
 
   it("sets up a brand-new home, before anything else exists in it", async () => {
@@ -1066,13 +1066,13 @@ describe("account proxy", () => {
     await expect(writeAccountProxy(home, "http://127.0.0.1:7890")).rejects.toThrow(
       `${join(main, "settings.json")} isn't valid JSON`,
     );
-    expect(await readAccountProxy(home)).toBeNull();
+    expect(await proxyFromEnv(await readClaudeAccountEnv(home))).toBeNull();
     expect(JSON.parse(await readFile(join(home, "settings.account.json"), "utf8"))).toEqual({});
     expect(await readFile(join(home, "settings.json"), "utf8")).toBe(before);
 
     await writeFile(join(main, "settings.json"), '{"model":"opus"}');
     await writeAccountProxy(home, "http://127.0.0.1:7890");
-    expect(await readAccountProxy(home)).toBe("http://127.0.0.1:7890");
+    expect(await proxyFromEnv(await readClaudeAccountEnv(home))).toBe("http://127.0.0.1:7890");
   });
 
   it("preserves malformed account settings and refuses proxy changes until they are fixed", async () => {
@@ -1540,7 +1540,7 @@ describe("account API settings", () => {
     await writeAccountProxy(home, "http://127.0.0.1:7890");
     await writeAccountApi(home, { keyKind: "auth_token", key: KEY, baseUrl: null, ...OFF });
     expect(await overrides()).toMatchObject({ ANTHROPIC_AUTH_TOKEN: KEY, HTTPS_PROXY: "http://127.0.0.1:7890" });
-    expect(await readAccountProxy(home)).toBe("http://127.0.0.1:7890");
+    expect(await proxyFromEnv(await readClaudeAccountEnv(home))).toBe("http://127.0.0.1:7890");
   });
 
   it("sends a key without a base URL to Anthropic's own API, not to main's gateway", async () => {
@@ -1671,7 +1671,6 @@ describe("account API settings", () => {
       /settings\.json isn't valid JSON/,
     );
     await expect(readClaudeAccountEnv(home)).rejects.toThrow(/settings\.account\.json isn't valid JSON/);
-    await expect(readAccountProxy(home)).rejects.toThrow(/settings\.account\.json isn't valid JSON/);
   });
 
   it("checks base URLs", () => {
