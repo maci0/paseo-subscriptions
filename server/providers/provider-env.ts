@@ -25,7 +25,14 @@ export function rememberProviderEnvs(
       entry && typeof entry === "object" && !Array.isArray(entry) ? (entry as { env?: unknown }).env : undefined;
     const strings: Record<string, string> = {};
     if (routed[family] === family && env && typeof env === "object" && !Array.isArray(env)) {
-      for (const [key, value] of Object.entries(env)) if (typeof value === "string") strings[key] = value;
+      for (const [key, value] of Object.entries(env)) {
+        if (typeof value === "string") strings[key] = value;
+        // Names only: a non-string value is silently unusable as an env var, and its value may be a secret.
+        else
+          console.warn(
+            `[Paseo Subscriptions] ignoring non-string agents.providers.${family}.env.${key} in config.json`,
+          );
+      }
     }
     envs.set(family, strings);
   }

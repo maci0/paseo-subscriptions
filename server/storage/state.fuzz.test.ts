@@ -22,8 +22,16 @@ function mulberry32(seed: number): () => number {
   };
 }
 
-const BASE_SEED = Number(process.env.FUZZ_SEED ?? 0x5eed);
-const ITERATIONS = Number(process.env.FUZZ_ITERATIONS ?? 400);
+function intEnv(name: string, fallback: number): number {
+  const raw = process.env[name];
+  if (raw === undefined) return fallback;
+  const value = Number(raw);
+  if (!Number.isFinite(value) || value < 0)
+    throw new Error(`${name} must be a non-negative number, got ${JSON.stringify(raw)}`);
+  return Math.floor(value);
+}
+const BASE_SEED = intEnv("FUZZ_SEED", 0x5eed);
+const ITERATIONS = intEnv("FUZZ_ITERATIONS", 400);
 
 const VALID_ACCOUNT = {
   id: "claude-main",

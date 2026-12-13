@@ -52,9 +52,14 @@ export async function providerCommand(provider: Family): Promise<Command> {
         }
       }
     } catch (error) {
+      // config.json holds provider env (possibly secrets); never log its parse/read error verbatim.
       console.warn(
         "[Paseo Subscriptions] could not read config.json for provider commands; falling back to PATH",
-        describeError(error),
+        describeError(
+          (error as NodeJS.ErrnoException)?.code
+            ? new Error((error as NodeJS.ErrnoException).code ?? "read error")
+            : "",
+        ),
       );
     }
     cache = { at: Date.now(), value };

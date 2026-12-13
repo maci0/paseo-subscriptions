@@ -72,6 +72,9 @@ Daemon environment variables the plugin reads:
 | `CURSOR_CONFIG_DIR` | `$XDG_CONFIG_HOME/cursor`, else `~/.cursor` | Main Cursor settings folder |
 | `XDG_CONFIG_HOME` | `~/.config` | Cursor login mirror root |
 | `PI_CODING_AGENT_DIR` | `~/.pi/agent` | Main Pi agent directory (`~` expands to home) |
+| `PI_CODING_AGENT_SESSION_DIR` | — | Pi sessions dir from provider `env`/daemon env; a custom one refuses the Pi handover (Pi owns those sessions) |
+| `AWS_REGION`, `AWS_DEFAULT_REGION`, `AWS_PROFILE`, `AWS_CONFIG_FILE` | — | Bedrock host login only: prefilled region/profile for added accounts (never startup) |
+| `FUZZ_SEED`, `FUZZ_ITERATIONS`, `SOURCE_DATE_EPOCH`, `ZEROSUB_REAL_PS` | see scripts/tests | Dev/test only: fuzz replay, SBOM timestamp, real-`ps` integration test; invalid numbers fail fast |
 | `PI_COMMAND`, `PI_ACP_PI_COMMAND` | `pi` | Pi binary when `config.json` sets no command |
 | `ZEROSUB_LAUNCHER_DIR` | `~/.claude-config` | Claude launcher/home parent; when set, scripts stay there instead of `$PASEO_HOME/paseo-subscriptions/bin` |
 | `ZEROSUB_PI_DIR` | `~/.pi-config` | Pi launcher/home parent |

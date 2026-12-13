@@ -74,7 +74,12 @@ for (const [name, entry] of Object.entries(packages).sort(([a], [b]) => (a < b ?
 
 const rootPurl = purl(manifest.name, manifest.version);
 // SOURCE_DATE_EPOCH (reproducible-builds.org): fixed timestamp; serial is a content hash so rebuilds compare equal.
-const epoch = Number(process.env.SOURCE_DATE_EPOCH);
+const epochRaw = process.env.SOURCE_DATE_EPOCH;
+const epoch = epochRaw === undefined || epochRaw.trim() === "" ? Number.NaN : Number(epochRaw);
+if (epochRaw !== undefined && epochRaw.trim() !== "" && !Number.isFinite(epoch)) {
+  console.error(`SOURCE_DATE_EPOCH must be a number (seconds), got ${JSON.stringify(epochRaw)}`);
+  process.exit(1);
+}
 const timestamp = Number.isFinite(epoch) && epoch >= 0 ? new Date(epoch * 1000).toISOString() : undefined;
 const serialHex = createHash("sha256")
   .update(JSON.stringify({ rootPurl, timestamp: timestamp ?? null, components }))

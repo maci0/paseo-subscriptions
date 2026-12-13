@@ -4,7 +4,7 @@ import { createServer, type Server } from "node:http";
 import type { AddressInfo } from "node:net";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { spawnEnv } from "./adapter";
 import { accountProxy, claudeEgress } from "./claude";
 import { FamilyResolver } from "./families";
@@ -68,6 +68,23 @@ describe("a provider's env from Paseo's config", () => {
 
     await new FamilyResolver().resolve(paseoWith(new Error("not now")));
     expect(providerEnv("claude")).toEqual({ HTTPS_PROXY: "http://provider:1", NODE_EXTRA_CA_CERTS: "/ca.pem" });
+  });
+
+  it("warns by key name only when a provider env value is not a string", () => {
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => undefined);
+    try {
+      rememberProviderEnvs(
+        { claude: "claude" },
+        { claude: { env: { GOOD: "1", BAD: 42, SECRETISH: { nested: "x" } } } },
+      );
+      expect(providerEnv("claude")).toEqual({ GOOD: "1" });
+      const text = warn.mock.calls.map((c) => String(c[0] ?? "")).join("\n");
+      expect(text).toContain("agents.providers.claude.env.BAD");
+      expect(text).toContain("agents.providers.claude.env.SECRETISH");
+      expect(text).not.toContain("nested");
+    } finally {
+      warn.mockRestore();
+    }
   });
 
   it("goes under what Paseo Subscriptions sets for the CLI processes it starts, as Paseo layers it for a session", () => {
