@@ -77,13 +77,14 @@ export function shortWindowLabel(label: string): string {
 }
 
 export function formatPercent(value: number): string {
-  return `${Math.round(Math.min(100, Math.max(0, value)))}%`;
+  // NaN would otherwise print as "NaN%"; non-finite inputs reach here only from unvalidated provider data.
+  return `${Math.round(Math.min(100, Math.max(0, value || 0)))}%`;
 }
 
 /** "57,714 ChatGPT credits left", "Unlimited ChatGPT credits", or "ChatGPT credits available" when the balance isn't given. */
 export function formatCredits(credits: Credits): string {
   if (credits.unlimited) return "Unlimited ChatGPT credits";
-  if (credits.balance === null) return "ChatGPT credits available";
+  if (credits.balance === null || !(credits.balance >= 0)) return "ChatGPT credits available";
   // Rounding fractional credits down can falsely show zero.
   if (credits.balance < 1) return "Less than 1 ChatGPT credit left";
   const whole = String(Math.floor(credits.balance)).replace(/\B(?=(\d{3})+(?!\d))/g, ",");
@@ -359,6 +360,7 @@ export function staleNotice(updatedAt: number | null, error: string, now: number
 
 /** "1,234", "56.7K", "8.90M" tokens. A value rounding to 1000 of a unit shows as the next unit. */
 export function formatTokens(count: number): string {
+  if (!Number.isFinite(count) || count <= 0) return "0";
   if (count < 10_000) return Math.round(count).toLocaleString("en-US");
   const units = ["K", "M", "B", "T"] as const;
   let unit = count < 1_000_000 ? 0 : count < 1_000_000_000 ? 1 : count < 1_000_000_000_000 ? 2 : 3;

@@ -232,14 +232,17 @@ export const ApiSummarySchema = TrafficSwitchesSchema.extend({
 /** As an adapter gives it: the kind and switches may be left out, and are filled in for the client. */
 export type ApiSummary = z.input<typeof ApiSummarySchema>;
 
+/** Rates may overflow to Infinity when multiplied by token counts, so cap them far above any real price. */
+const priceRate = z.number().finite().nonnegative().max(1e9);
+
 /** USD per million tokens for one model on a paid API account; null where the user left it empty. */
 export const ApiPriceSchema = z.object({
-  input: z.number().nonnegative().nullable().default(null),
+  input: priceRate.nullable().default(null),
   /** Cached input (OpenAI), or cache reads (Anthropic). */
-  cachedInput: z.number().nonnegative().nullable().default(null),
+  cachedInput: priceRate.nullable().default(null),
   /** Cache writes (Anthropic); Azure OpenAI has none. */
-  cacheWrite: z.number().nonnegative().nullable().default(null),
-  output: z.number().nonnegative().nullable().default(null),
+  cacheWrite: priceRate.nullable().default(null),
+  output: priceRate.nullable().default(null),
 });
 export type ApiPrice = z.infer<typeof ApiPriceSchema>;
 
@@ -297,7 +300,8 @@ export function estimateApiCost(
     add(count.cacheWrite, price?.cacheWrite ?? input);
     add(count.output, price?.output);
   }
-  return { usd, complete };
+  // Overflowed or NaN totals (unvalidated prices/tokens) read as unknown, not a number.
+  return usd !== null && Number.isFinite(usd) ? { usd, complete } : { usd: null, complete: false };
 }
 
 /** A month's tokens over every model. */

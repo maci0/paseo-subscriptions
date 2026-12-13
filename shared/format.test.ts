@@ -27,7 +27,7 @@ import {
   staleNotice,
   usageSummary,
 } from "./format";
-import { FAMILIES, onAnthropicApi, type AccountView } from "./model";
+import { FAMILIES, estimateApiCost, onAnthropicApi, type AccountView } from "./model";
 
 const NOW = Date.parse("2026-09-23T12:00:00Z");
 
@@ -435,6 +435,18 @@ describe("Azure usage on the card", () => {
     expect(apiUsageLines({ ...azure, usage: { ...azure.usage, uncounted: 2 } }, NOW).note).toMatch(
       /^2 turns couldn't be counted/,
     );
+  });
+
+  it("shows no cost rather than Infinity when priced tokens overflow", () => {
+    const huge = {
+      prices: { "gpt-5": { input: 1e9, cachedInput: null, cacheWrite: null, output: 1e9 } },
+      usage: { month: "2026-11", models: { "gpt-5": { input: 1e308, cachedInput: 0, cacheWrite: 0, output: 1e308 } }, uncounted: 0, updatedAt: null },
+    };
+    expect(estimateApiCost(huge.usage, huge.prices).complete).toBe(false);
+    expect(apiUsageLines(huge, NOW).cost).not.toContain("Infinity");
+    expect(formatTokens(Number.NaN)).toBe("0");
+    expect(formatTokens(Infinity)).toBe("0");
+    expect(formatCredits({ balance: Number.NaN, unlimited: false })).toBe("ChatGPT credits available");
   });
 });
 

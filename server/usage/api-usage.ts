@@ -145,12 +145,16 @@ function charge(entry: ReturnType<typeof budgetForCharge>, count: TokenCount | n
   }
   const rates = entry.plan;
   const input = Math.max(0, count.input - count.cachedInput - count.cacheWrite);
-  entry.spent +=
+  const charge =
     (input * rates.input +
       count.cachedInput * rates.cachedInput +
       count.cacheWrite * rates.cacheWrite +
       count.output * rates.output) /
     1_000_000;
+  // A non-finite charge (overflow) must not persist: JSON stores Infinity/NaN as null and reloads it as 0.
+  const next = entry.spent + charge;
+  if (Number.isFinite(next)) entry.spent = next;
+  else entry.uncounted++;
 }
 
 export function planView(file: ApiUsageFile, id: string, now: number) {

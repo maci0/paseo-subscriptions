@@ -141,9 +141,11 @@ it("finds closures that use a loop's let or const, and nothing else", () => {
  * when measured (esbuild cjs, same options as above). Raise only with a measured reason; a failure
  * here means new code reached the bundle without a matching trim. The daemon builds one cjs file
  * with no splitting, so there is no lazy chunk to hide growth in.
+ * Raised to 85,705 gzipped for non-finite guards on money/percent formatting (NaN/Infinity from
+ * unvalidated provider data must not render as a number).
  */
 const CLIENT_BUDGET_BYTES = 395_395;
-const CLIENT_BUDGET_GZIP_BYTES = 84_879;
+const CLIENT_BUDGET_GZIP_BYTES = 85_705;
 
 it("keeps the client bundle within its load budget", async () => {
   const code = await clientBundle();
