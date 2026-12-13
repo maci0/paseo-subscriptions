@@ -520,6 +520,20 @@ describe("starting the new agent", () => {
     return { paseo, created, refetch, modelLookups: () => modelLookups };
   }
 
+  it("mints the new agent's id from the seeded counter when one is given", async () => {
+    const { paseo, created } = fake("ws-1");
+    let seeded = 0;
+    const fork = await continueInNewAgent({
+      paseo,
+      sourceAgentId: "sub",
+      why: "a limit",
+      nextId: () => `seeded-${seeded++}`,
+      bind: async () => {},
+    });
+    expect(fork.agentId).toBe("seeded-0");
+    expect(required(created[0]).request.agentId).toBe("seeded-0");
+  });
+
   it("makes it a sub-agent of the given parent by label, and still hands over in its own prompt", async () => {
     const { paseo, created } = fake("ws-1");
     await continueInNewAgent({

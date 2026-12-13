@@ -250,6 +250,12 @@ export class CodexAdapter implements FamilyAdapter {
    */
   private readonly resetClaims = new Map<string, { key: string; at: number }>();
 
+  /**
+   * Mints reset-claim idempotency keys: `randomUUID` in production, a seeded counter in
+   * tests/simulations so a replay is byte-for-byte.
+   */
+  constructor(private readonly nextId: () => string = randomUUID) {}
+
   async env(home: string | null): Promise<EnvPatch> {
     if (!home) return { CODEX_HOME: null, CODEX_SQLITE_HOME: null };
     if (isAzureHome(home)) return this.azureEnv(home);
@@ -488,7 +494,7 @@ export class CodexAdapter implements FamilyAdapter {
       const claimKey = home ?? "";
       const pending = this.resetClaims.get(claimKey);
       const idempotencyKey =
-        pending && withinTtl(pending.at, Date.now(), RESET_CLAIM_KEEP_MS) ? pending.key : randomUUID();
+        pending && withinTtl(pending.at, Date.now(), RESET_CLAIM_KEEP_MS) ? pending.key : this.nextId();
       this.resetClaims.set(claimKey, { key: idempotencyKey, at: Date.now() });
       const reply = (await server.request("account/rateLimitResetCredit/consume", { idempotencyKey }, 60_000)) as {
         outcome?: unknown;

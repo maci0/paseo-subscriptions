@@ -1557,6 +1557,8 @@ describe("forking to the other provider", () => {
       sourceStatus?: string;
       /** The source agent's provider, for a source outside the Claude family. */
       sourceProvider?: string;
+      /** Seeded id counter, so a replay mints byte-for-byte identical fork and message ids. */
+      nextId?: () => string;
     } = {},
   ) {
     const store = new StateStore(join(root, "state.json"));
@@ -1823,6 +1825,9 @@ describe("forking to the other provider", () => {
         locate: async () => "/usr/local/bin/paseo",
         reopen: async () => ({ ok: true as const }),
       } as unknown as Reopener,
+      undefined,
+      undefined,
+      options.nextId,
     );
     services.push(service);
     service.setPreferences(preferences.schema.parse({ forkOtherProvider: true, ...options.prefs }));
@@ -1880,6 +1885,16 @@ describe("forking to the other provider", () => {
       to: "hello",
       continuedIn: { agentId: fork?.agentId },
     });
+  });
+
+  it("mints an other-provider fork's id from the seeded counter, so a replay is byte-for-byte", async () => {
+    let seeded = 0;
+    const { created, limitTurn } = await setUpFork("bypassPermissions", [], {}, [], {
+      nextId: () => `seeded-${seeded++}`,
+    });
+    await limitTurn();
+    expect(created).toHaveLength(1);
+    expect(created[0]?.agentId).toBe("seeded-0");
   });
 
   it("opens a ChatGPT fork on a limited subscription with a usable banked reset before a paid Azure account", async () => {
@@ -2278,6 +2293,21 @@ describe("forking to the other provider", () => {
         toProvider: "opencode",
         continuedIn: { agentId: fork?.agentId },
       });
+    });
+
+    it("mints an OpenCode fork's target and message ids from the seeded counter", async () => {
+      let seeded = 0;
+      const { created, sends, limitTurn } = await setUpFork("bypassPermissions", [], {}, [], {
+        prefs: PREFS,
+        nextId: () => `seeded-${seeded++}`,
+      });
+      await limitTurn();
+      expect(created).toHaveLength(1);
+      expect(created[0]?.agentId).toBe("seeded-0");
+      expect(created[0]?.idempotencyKey).toBe("seeded-0");
+      expect(sends).toHaveLength(1);
+      expect(sends[0]?.messageId).toBe("zerosub-handoff-seeded-1");
+      expect(sends[0]?.text).toContain("zerosub transfer zerosub-handoff-seeded-1");
     });
 
     it("uses the host's default model, and no thinking override, when none was saved", async () => {

@@ -335,17 +335,18 @@ describe("Claude reset claim retries", () => {
       }),
     );
 
-    const adapter = new ClaudeAdapter();
+    let seeded = 0;
+    const adapter = new ClaudeAdapter(() => `seeded-${seeded++}`);
     expect((await adapter.redeemReset(home)).outcome).toBe("error");
     // The retry is the same logical claim: same request_id, so Anthropic dedups it.
     expect((await adapter.redeemReset(home)).outcome).toBe("already_used");
     expect(claimBodies).toHaveLength(2);
-    expect(typeof claimBodies[0]?.request_id).toBe("string");
+    expect(claimBodies[0]?.request_id).toBe("seeded-0");
     expect(claimBodies[1]?.request_id).toBe(claimBodies[0]?.request_id);
     expect(claimBodies[0]?.grant_id).toBe("grant_1");
 
     // Anthropic answered definitively, so the next claim is a new logical claim with a fresh id.
     expect((await adapter.redeemReset(home)).outcome).toBe("already_used");
-    expect(claimBodies[2]?.request_id).not.toBe(claimBodies[0]?.request_id);
+    expect(claimBodies[2]?.request_id).toBe("seeded-1");
   });
 });

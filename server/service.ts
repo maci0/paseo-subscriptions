@@ -3934,6 +3934,7 @@ export class Service {
     const fork = await continueInNewAgent({
       paseo,
       sourceAgentId: agentId,
+      nextId: this.nextId,
       timeline,
       why:
         source === "auto"
@@ -3952,7 +3953,7 @@ export class Service {
           draft.bindings[newAgentId] = {
             accountId: account.id,
             source: standIn ? "auto" : source === "user" ? "user" : portable ? "auto" : "thread",
-            at: new Date().toISOString(),
+            at: new Date(now).toISOString(),
             ...(standIn ? { standIn: true as const } : {}),
           };
         });
@@ -4319,7 +4320,7 @@ export class Service {
       }),
     );
     const progress = buildTranscript(items.filter((item) => promptInstruction(item) === null));
-    const messageId = `${MESSAGE_PREFIX}${randomUUID()}`;
+    const messageId = `${MESSAGE_PREFIX}${this.nextId()}`;
     const prompt = updatePrompt(instructions, progress, PROVIDER_NAME.claude, transferMarker(messageId));
     const checked = await this.freshOpenCodeTarget(paseo, agentId, fork.id, delta.mark);
     if ("refused" in checked)
@@ -4446,8 +4447,8 @@ export class Service {
     // and any other request needs new IDs. The failed one can't land later, so this can't double.
     // A key Paseo answers with outcome unknown stays failed for good, so it's never reused.
     const reuse = retry !== undefined && !retry.createOutcomeUnknown && sameCreate(retry.config, config);
-    const targetId = reuse ? retry.targetId : randomUUID();
-    const messageId = reuse ? retry.messageId : `${MESSAGE_PREFIX}${randomUUID()}`;
+    const targetId = reuse ? retry.targetId : this.nextId();
+    const messageId = reuse ? retry.messageId : `${MESSAGE_PREFIX}${this.nextId()}`;
     const why =
       (reuse ? retry.config?.why : undefined) ??
       (source === "auto" ? "every Claude account reached its usage limit" : "the work was moved to OpenCode");

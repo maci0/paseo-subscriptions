@@ -120,7 +120,8 @@ export class ClaudeAdapter implements FamilyAdapter {
    */
   private readonly resetClaims = new Map<string, { requestId: string; at: number }>();
 
-  constructor() {
+  /** Mints reset-claim request ids: `randomUUID` in production, a seeded counter in tests/simulations. */
+  constructor(private readonly nextId: () => string = randomUUID) {
     // Off macOS and Linux, processes per home can't be told (see `eachProcessEnvironment`), so
     // `homesInUse` isn't offered and the service keeps accounts in `homes/`, without an error.
     if (process.platform !== "darwin" && process.platform !== "linux")
@@ -481,7 +482,7 @@ export class ClaudeAdapter implements FamilyAdapter {
     const claimKey = `${organization}|${status.nextGrantId}`;
     const pending = this.resetClaims.get(claimKey);
     const requestId =
-      pending && withinTtl(pending.at, Date.now(), RESET_CLAIM_KEEP_MS) ? pending.requestId : randomUUID();
+      pending && withinTtl(pending.at, Date.now(), RESET_CLAIM_KEEP_MS) ? pending.requestId : this.nextId();
     this.resetClaims.set(claimKey, { requestId, at: Date.now() });
     try {
       const response = await apiFetch(home, `${API}/api/organizations/${organization}/reset_rate_limits`, {
