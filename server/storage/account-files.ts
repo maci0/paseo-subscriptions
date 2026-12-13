@@ -255,6 +255,12 @@ export async function bedrockSettingsForHome(home: string, generatedSettings: Js
   const region = typeof value.region === "string" ? value.region.trim() : "";
   const source = BedrockSourceSchema.safeParse(value.source);
   if (!region || !source.success) return null;
+  // A flag-shaped stored profile is unusable, as `readBedrockAccount` reads it: keeping the last generated settings.
+  if (
+    source.data === "profile" &&
+    !(typeof value.profile === "string" && /^[\w.+@=,-]{1,128}$/.test(value.profile.trim()))
+  )
+    return null;
   const input: BedrockSettingsInput = {
     region,
     source: source.data,

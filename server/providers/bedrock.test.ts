@@ -242,6 +242,17 @@ describe("Bedrock account files", () => {
     expect(await readBedrockAccount(home)).toMatchObject({ source: "profile", profile: "bedrock", accessKeyId: null });
   });
 
+  it("refuses a stored profile name that could be read as a CLI flag", async () => {
+    const home = join(root, "flagged");
+    await mkdir(home, { recursive: true });
+    // A hand-edited file, not the form's: the reader is the boundary every later `aws` call trusts.
+    await writeFile(
+      join(home, "bedrock.json"),
+      JSON.stringify({ region: "eu-central-1", source: "profile", profile: "--endpoint-url=https://evil.example" }),
+    );
+    await expect(readBedrockAccount(home)).rejects.toThrow(/no usable profile/);
+  });
+
   it("is private to every Claude home: never linked in from ~/.claude, and only a Bedrock home has one", async () => {
     // Even if the main directory had one, an added account's home doesn't get it.
     await writeFile(

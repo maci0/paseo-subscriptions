@@ -51,6 +51,9 @@ export interface BedrockAccount {
 
 const REGION = /^[a-z]{2}(?:-[a-z]+)+-\d{1,2}$/;
 
+/** A stored profile name the service's form accepts: never read as a CLI flag (`--profile` never reaches a flag position). */
+const PROFILE = /^[\w.+@=,-]{1,128}$/;
+
 /** An AWS region code, like `us-east-1` or `eu-central-1`. */
 export function normalizeRegion(input: string): string {
   const region = input.trim().toLowerCase();
@@ -85,7 +88,8 @@ export async function readBedrockAccount(home: string): Promise<BedrockAccount> 
     models: BedrockModelsSchema.safeParse(value?.models ?? {}).data ?? { ...NO_MODELS },
     prices: cleanPrices(value?.prices),
   };
-  if (account.source === "profile" && !account.profile) throw new Error(`${home}'s ${BEDROCK_FILE} names no profile`);
+  if (account.source === "profile" && (!account.profile || !PROFILE.test(account.profile)))
+    throw new Error(`${home}'s ${BEDROCK_FILE} names no usable profile`);
   if (account.source === "keys" && (!account.accessKeyId || !account.secretAccessKey))
     throw new Error(`${home}'s ${BEDROCK_FILE} has no access key`);
   return account;
