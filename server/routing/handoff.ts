@@ -7,6 +7,18 @@ import { describeError, logLineText } from "../storage/redact";
 
 type PaseoApi = PluginHookContext["paseo"];
 
+/** One timeline page's wait, as in continuations.ts: a hung refetch must not hold the handoff. */
+const TIMELINE_PAGE_MS = 10_000;
+
+/** `task`, or a rejection with `message` once `ms` pass without it settling. */
+function deadline<T>(task: Promise<T>, ms: number, message: string): Promise<T> {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const expired = new Promise<never>((_, reject) => {
+    timer = setTimeout(() => reject(new Error(message)), ms);
+  });
+  return Promise.race([task, expired]).finally(() => clearTimeout(timer));
+}
+
 /** Label on a continuation agent naming the agent it continues from. */
 export const CONTINUED_FROM_LABEL = "subscriptions.continued-from";
 
@@ -466,7 +478,11 @@ export async function continueInNewAgent(options: {
   const why = options.deferPrompt ? undefined : options.why;
   let timeline = options.timeline;
   if (!timeline && why !== undefined) {
-    const page = await paseo.agents.ref(sourceAgentId).timeline.refetch({ direction: "tail", limit: 500 });
+    const page = await deadline(
+      paseo.agents.ref(sourceAgentId).timeline.refetch({ direction: "tail", limit: 500 }),
+      TIMELINE_PAGE_MS,
+      "Paseo didn't send the task's timeline in time",
+    );
     timeline = page.entries.map((entry) => entry.item);
   }
 

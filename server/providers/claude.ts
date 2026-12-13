@@ -773,7 +773,17 @@ class ClaudeLogin extends ProgressEmitter implements LoginHandle {
             const url = allowedUrl(value.trim(), CLAUDE_LOGIN_HOSTS, true);
             if (url && url !== this.progress.url) this.update({ url });
           })
-          .catch(() => undefined);
+          .catch((error: unknown) => {
+            // Not written yet (ENOENT) is the usual case before the browser shim runs. Any other
+            // failure will recur every 250 ms for 20 s, so surface it once and stop polling:
+            // silently waiting out the window just looks like a sign-in that never produces a link.
+            if ((error as NodeJS.ErrnoException).code === "ENOENT") return;
+            console.error(
+              "[Paseo Subscriptions] could not read the sign-in link from the browser capture file",
+              describeError(error),
+            );
+            if (this.poll) clearInterval(this.poll);
+          });
         if (performance.now() - startedAt > 20_000 && this.poll) clearInterval(this.poll);
       }, 250);
     }

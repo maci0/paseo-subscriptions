@@ -674,13 +674,20 @@ export class StateStore {
    * Reloads the registry when the file changed since this instance last read or wrote it, so a
    * write applies to the current file rather than a stale cache. The comparison is against the
    * text this instance last saw, not a re-read alone: only a difference means someone else wrote.
-   * A transient read error is not "changed": the cached state is kept and the error surfaces on
-   * the write itself, as before.
+   * A missing file is not an external edit (the cached version is refreshed and the write
+   * recreates it), but any other read failure fails closed: writing from the stale cache could
+   * overwrite a file this instance could not read, whose external edit it therefore never saw.
    */
   private async refreshIfChangedExternally(): Promise<void> {
     if (!this.cached || this.cachedText === null) return;
     if (this.cachedVersion !== null && (await fileVersion(this.path)) === this.cachedVersion) return;
-    const text = await readText(this.path).catch(() => undefined);
+    let text: string | undefined;
+    try {
+      text = await readText(this.path);
+    } catch (error) {
+      if ((error as NodeJS.ErrnoException).code === "ENOENT") text = undefined;
+      else throw new Error(`${this.path} couldn't be read; refusing to overwrite it from the cache`, { cause: error });
+    }
     if (text === undefined || text === this.cachedText) {
       this.cachedVersion = await fileVersion(this.path);
       return;

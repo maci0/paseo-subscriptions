@@ -1,4 +1,4 @@
-import { mkdir, mkdtemp, readdir, readFile, rename, rm, rmdir, writeFile } from "node:fs/promises";
+import { mkdir, mkdtemp, readdir, readFile, rename, rm, rmdir, stat, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { expect, it } from "vitest";
@@ -383,6 +383,40 @@ it("does not cache an empty ledger when the first read fails transiently", async
     const store = new ApiUsageStore(blocked);
     await expect(store.read()).rejects.toThrow();
     expect(JSON.parse(await readFile(path, "utf8"))).toEqual({ accounts: { a: {} }, threads: {} });
+  } finally {
+    await rm(root, { recursive: true, force: true });
+  }
+});
+
+it("refuses to overwrite the ledger from a warm cache when the file changed and can't be read", async () => {
+  const root = await mkdtemp(join(tmpdir(), "paseo-usage-warm-"));
+  try {
+    const path = join(root, "usage.json");
+    const store = new ApiUsageStore(path);
+    expect(await store.noteUncounted("a", "agent-1:turn-1", Date.now())).toBe(true);
+    // An external change replaces the file with a directory: stat still answers (a new
+    // version), but the re-read fails. Writing from the stale cache must fail closed.
+    await rm(path);
+    await mkdir(path);
+    await expect(store.noteUncounted("a", "agent-1:turn-2", Date.now())).rejects.toThrow("couldn't be read");
+    expect((await stat(path)).isDirectory()).toBe(true);
+  } finally {
+    await rm(root, { recursive: true, force: true });
+  }
+});
+
+it("recreates the ledger from a warm cache when the file is missing", async () => {
+  const root = await mkdtemp(join(tmpdir(), "paseo-usage-missing-"));
+  try {
+    const path = join(root, "usage.json");
+    const store = new ApiUsageStore(path);
+    expect(await store.noteUncounted("a", "agent-1:turn-1", Date.now())).toBe(true);
+    await rm(path);
+    expect(await store.noteUncounted("a", "agent-1:turn-2", Date.now())).toBe(true);
+    expect((await new ApiUsageStore(path).read()).uncountedTurns?.a?.keys).toEqual([
+      "agent-1:turn-1",
+      "agent-1:turn-2",
+    ]);
   } finally {
     await rm(root, { recursive: true, force: true });
   }

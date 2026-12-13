@@ -3641,7 +3641,11 @@ export class Service {
 
   private async lastTurnLimit(paseo: PaseoApi, agentId: string, family: Family): Promise<LimitHit | null | undefined> {
     try {
-      const page = await paseo.agents.ref(agentId).timeline.refetch({ direction: "tail", limit: 40 });
+      const page = await deadline(
+        paseo.agents.ref(agentId).timeline.refetch({ direction: "tail", limit: 40 }),
+        TURN_READ_MS,
+        "Paseo didn't send the agent's timeline in time",
+      );
       const timeline = page.entries.map((entry) => entry.item);
       return this.adapters[family].detectLimit({ outcome: { kind: "completed" }, timeline });
     } catch (error) {
@@ -4572,7 +4576,8 @@ export class Service {
     let delta: Awaited<ReturnType<typeof readUpdates>>;
     try {
       delta = await readUpdates(paseo, agentId);
-    } catch {
+    } catch (error) {
+      log(`could not read ${agentId}'s handoff history for an OpenCode continuation`, error);
       return { skipped: HISTORY_GAP_DETAIL };
     }
 
@@ -5163,9 +5168,13 @@ export class Service {
     }
     const items =
       timeline ??
-      (await paseo.agents.ref(agentId).timeline.refetch({ direction: "tail", limit: 500 })).entries.map(
-        (entry) => entry.item,
-      );
+      (
+        await deadline(
+          paseo.agents.ref(agentId).timeline.refetch({ direction: "tail", limit: 500 }),
+          TURN_READ_MS,
+          "Paseo didn't send the agent's timeline in time",
+        )
+      ).entries.map((entry) => entry.item);
     const continuation = await continueInNewAgent({
       paseo,
       sourceAgentId: agentId,

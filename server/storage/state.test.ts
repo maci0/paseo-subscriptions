@@ -445,6 +445,35 @@ describe("StateStore", () => {
     expect(JSON.parse(await readFile(path, "utf8")).accounts).toHaveLength(1);
   });
 
+  it("refuses to overwrite the registry from a warm cache when the file changed and can't be read", async () => {
+    const path = join(dir, "state.json");
+    const store = new StateStore(path);
+    await store.update((draft) => Object.assign(draft, { accounts: [account] }));
+    // An external change replaces the file with a directory: stat still answers (a new
+    // version), but the re-read fails. Writing from the stale cache must fail closed.
+    await rm(path);
+    await mkdir(path);
+    await expect(
+      store.update((draft) => {
+        const first = draft.accounts[0];
+        if (first) first.label = "edited";
+      }),
+    ).rejects.toThrow("couldn't be read");
+    expect((await stat(path)).isDirectory()).toBe(true);
+  });
+
+  it("recreates the registry from a warm cache when the file is missing", async () => {
+    const path = join(dir, "state.json");
+    const store = new StateStore(path);
+    await store.update((draft) => Object.assign(draft, { accounts: [account] }));
+    await rm(path);
+    await store.update((draft) => {
+      const first = draft.accounts[0];
+      if (first) first.label = "edited";
+    });
+    expect(JSON.parse(await readFile(path, "utf8")).accounts[0].label).toBe("edited");
+  });
+
   it.skipIf(process.getuid?.() === 0)("steps past no snapshot it couldn't read", async () => {
     const backups = join(dir, "backups");
     await mkdir(backups, { recursive: true });

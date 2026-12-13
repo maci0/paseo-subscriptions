@@ -327,7 +327,15 @@ export class ApiUsageStore {
   private async refreshIfChangedExternally(): Promise<void> {
     if (!this.cached || this.cachedText === null) return;
     if (this.cachedVersion !== null && (await fileVersion(this.path)) === this.cachedVersion) return;
-    const text = await readText(this.path).catch(() => undefined);
+    // A missing file is not an external edit; any other read failure fails closed, as in
+    // `StateStore`: writing from the stale cache could overwrite a file never seen.
+    let text: string | undefined;
+    try {
+      text = await readText(this.path);
+    } catch (error) {
+      if ((error as NodeJS.ErrnoException).code === "ENOENT") text = undefined;
+      else throw new Error(`${this.path} couldn't be read; refusing to overwrite it from the cache`, { cause: error });
+    }
     if (text === undefined || text === this.cachedText || !text?.trim()) {
       this.cachedVersion = await fileVersion(this.path);
       return;
