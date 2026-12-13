@@ -36,17 +36,19 @@ if (args.length === 1 && args[0] === "--version") {
   process.exit(0);
 }
 if (args.length > 0) {
+  const unknown = args[0] ?? "";
   const near =
-    args[0].length > 2
+    unknown.length > 2
       ? ["--help", "--version"].find(
-          (f) => f !== args[0] && (f.startsWith(args[0].slice(0, 3)) || args[0].startsWith(f.slice(0, 3))),
+          (f) => f !== unknown && (f.startsWith(unknown.slice(0, 3)) || unknown.startsWith(f.slice(0, 3))),
         )
       : undefined;
-  console.error(`release-check: unknown argument '${args[0]}'${near ? `. Did you mean '${near}'?` : ""}`);
+  console.error(`release-check: unknown argument '${unknown}'${near ? `. Did you mean '${near}'?` : ""}`);
   console.error(USAGE);
   process.exit(2);
 }
 
+/** @param {string} rel */
 const read = (rel) => readFileSync(new URL(rel, import.meta.url), "utf8");
 const { version } = JSON.parse(read("../package.json"));
 const problems = [];

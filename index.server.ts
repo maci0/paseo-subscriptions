@@ -258,7 +258,7 @@ export default function contribute(server: PluginServerContext) {
   server.handle(importPiAccount, async ({ path }) => ({ accountId: await service.importPiAccount(path) }));
 
   return async () => {
-    stopSettings();
+    await stopSettings();
     await service.stop();
   };
 }

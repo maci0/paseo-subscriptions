@@ -5,10 +5,13 @@
 import { execFileSync } from "node:child_process";
 import { readFileSync } from "node:fs";
 
+/** @param {string[]} args */
 const git = (args) => execFileSync("git", args, { encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] });
+/** @param {string[]} args @returns {string[]} */
 const paths = (args) => git(args).split("\0").filter(Boolean);
 
 // Match any complete `.context` path component, like `.gitignore`'s `.context/` rule.
+/** @param {string} path */
 const inContext = (path) => path.split("/").includes(".context");
 
 /**

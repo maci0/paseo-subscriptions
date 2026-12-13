@@ -46,23 +46,26 @@ if (args.length === 1 && args[0] === "--version") {
   process.exit(0);
 }
 
+/** @param {string} message @returns {never} */
 const usageError = (message) => {
   console.error(`sbom: ${message}`);
   console.error(USAGE);
   process.exit(2);
 };
+/** @param {string} bad */
 const near = (bad) =>
   bad.length > 2 ? ["--out", "--help", "--version"].find((f) => f !== bad && f.startsWith(bad.slice(0, 3))) : undefined;
 
 let out = "-";
 let outSeen = false;
+/** @param {string} value */
 const setOut = (value) => {
   if (outSeen) usageError(`duplicate --out '${value}'`);
   outSeen = true;
   out = value;
 };
 for (let i = 0; i < args.length; i++) {
-  const arg = args[i];
+  const arg = args[i] ?? "";
   if (arg === "--out" || arg === "-o") {
     const value = args[i + 1];
     if (value === undefined) usageError(`'${arg}' requires a path`);
@@ -91,6 +94,7 @@ function loadLockfile() {
   return JSON.parse(json);
 }
 
+/** @param {string} name @returns {string | null} */
 function licenseOf(name) {
   const p = new URL(`../node_modules/${name}/package.json`, import.meta.url);
   if (!existsSync(p)) return null;
@@ -107,6 +111,7 @@ function licenseOf(name) {
 }
 
 const licenseCache = new Map();
+/** @param {string} name @returns {string | null} */
 function cachedLicenseOf(name) {
   if (!licenseCache.has(name)) licenseCache.set(name, licenseOf(name));
   return licenseCache.get(name);
@@ -114,6 +119,7 @@ function cachedLicenseOf(name) {
 
 // Platform binaries ship no package.json of their own on this host; the parent
 // package carries the license. Fall back to the parent's license.
+/** @param {string} name @returns {string | null} */
 function parentNameOf(name) {
   if (name.startsWith("@biomejs/cli-")) return "@biomejs/biome";
   if (name.startsWith("@esbuild/")) return "esbuild";
@@ -123,6 +129,7 @@ function parentNameOf(name) {
   return null;
 }
 
+/** @param {string} name @param {string} version */
 function purl(name, version) {
   const enc = name.startsWith("@") ? `%40${name.slice(1).replace("/", "%2F")}` : name;
   return `pkg:npm/${enc}@${version}`;
@@ -152,6 +159,7 @@ for (const { name, version, entry } of [...byIdent.values()].sort((a, b) => {
 })) {
   const integrity = Array.isArray(entry) && typeof entry[3] === "string" ? entry[3] : null;
   const sha = integrity?.startsWith("sha512-") ? integrity.slice(7) : integrity;
+  /** @type {{type: string, "bom-ref": string, name: string, version: string, purl: string, licenses?: {expression: string}[], hashes?: {alg: string, content: string}[]}} */
   const comp = {
     type: "library",
     "bom-ref": purl(name, version),
@@ -159,7 +167,8 @@ for (const { name, version, entry } of [...byIdent.values()].sort((a, b) => {
     version,
     purl: purl(name, version),
   };
-  const lic = cachedLicenseOf(name) ?? (parentNameOf(name) ? cachedLicenseOf(parentNameOf(name)) : null);
+  const parent = parentNameOf(name);
+  const lic = cachedLicenseOf(name) ?? (parent ? cachedLicenseOf(parent) : null);
   if (lic) comp.licenses = [{ expression: lic }];
   if (sha) comp.hashes = [{ alg: "SHA-512", content: sha }];
   components.push(comp);
@@ -208,7 +217,7 @@ const rendered = `${JSON.stringify(bom, null, 2)}\n`;
 // Piped stdout fails asynchronously (stream 'error'), not by throwing here.
 process.stdout.on("error", (error) => {
   // A closed pipe (`| head`) is not a failure: the consumer asked to stop.
-  if (error?.code === "EPIPE") process.exit(0);
+  if (error instanceof Error && "code" in error && error.code === "EPIPE") process.exit(0);
   console.error(
     `sbom: could not write stdout: ${error instanceof Error ? error.message.split("\n")[0] : String(error)}`,
   );
@@ -218,7 +227,7 @@ try {
   if (out === "-") process.stdout.write(rendered);
   else writeFileSync(out, rendered);
 } catch (error) {
-  if (out === "-" && error?.code === "EPIPE") process.exit(0);
+  if (out === "-" && error instanceof Error && "code" in error && error.code === "EPIPE") process.exit(0);
   const why = error instanceof Error ? error.message.split("\n")[0] : String(error);
   console.error(`sbom: could not write ${out === "-" ? "stdout" : `'${out}'`}: ${why}`);
   process.exit(1);
