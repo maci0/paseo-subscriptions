@@ -16,7 +16,7 @@ import {
 } from "./adapter";
 import { antigravityBinary } from "./binaries";
 import { ANTIGRAVITY_AUTH_ENV } from "./families";
-import { detectAntigravityLimit } from "../usage/limits";
+import { detectAntigravityLimit } from "./limits";
 import { parseProviderTime } from "../usage/readings";
 import { readJson } from "../storage/json-file";
 import { describeError } from "../storage/redact";

@@ -9,7 +9,7 @@ import { spawnEnv } from "../providers/adapter";
 import { ClaudeAdapter, accountProxy, claudeEgress } from "../providers/claude";
 import { CodexAdapter } from "../providers/codex";
 import { FamilyResolver } from "../providers/families";
-import { writeAccountProxy } from "../storage/homes";
+import { writeAccountProxy } from "./homes";
 import { providerEnv, rememberProviderEnvs } from "./provider-config";
 
 const USAGE = "https://api.anthropic.com/api/oauth/usage";

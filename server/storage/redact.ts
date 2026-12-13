@@ -45,7 +45,7 @@ const CONTROL_CHARS = /[\u0000-\u0008\u000b-\u001f\u007f-\u009f]/g;
 
 /**
  * The proxy URLs embedded in free text (an error message, a CLI's stderr), masked at the password. Applied to
- * error text before it is logged or shown. Kept here, not in runtime/proxy, so the storage layer's
+ * error text before it is logged or shown. Kept here, not in proxy-env, so the storage layer's
  * redaction funnel does not import the runtime layer it is imported by.
  */
 export function maskProxyInText(text: string): string {

@@ -34,7 +34,7 @@ import {
   writePiAccountApi,
   writePiAccountProxy,
 } from "../storage/homes";
-import { detectPiSignOut } from "../usage/limits";
+import { detectPiSignOut } from "./limits";
 import { PiAdapter, piSessionDir } from "./pi";
 import type { Reopener } from "../routing/reopen";
 import { Service } from "../service";

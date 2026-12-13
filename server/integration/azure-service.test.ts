@@ -17,7 +17,7 @@ import type { FamilyResolver } from "../providers/families";
 import type { Reopener } from "../routing/reopen";
 import { Service } from "../service";
 import { StateStore, StoredAccountSchema, findAccount, type StoredAccount } from "../storage/state";
-import { AZURE_RATE_LIMIT_MS, detectCodexLimit, detectCodexSignOut } from "../usage/limits";
+import { AZURE_RATE_LIMIT_MS, detectCodexLimit, detectCodexSignOut } from "../providers/limits";
 
 const ENDPOINT = "https://example-resource.openai.azure.com/openai/v1";
 const KEY = "azure-secret-key-0123456789abcdef";

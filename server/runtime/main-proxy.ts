@@ -1,7 +1,7 @@
 import { readdir, readFile, realpath, rm, stat } from "node:fs/promises";
 import { join } from "node:path";
 import { isRecord } from "../../shared/record";
-import { providerEnv } from "../runtime/provider-config";
+import { providerEnv } from "../storage/provider-config";
 import {
   keepPreviousCopyLogged,
   listDirectoryNames,
@@ -24,7 +24,7 @@ import {
   proxyFromEnv,
   withClaudeNoProxy,
   withoutClaudeDomains,
-} from "./proxy";
+} from "../storage/proxy-env";
 import { describeError } from "../storage/redact";
 
 /**

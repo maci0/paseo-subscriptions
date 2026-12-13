@@ -4,19 +4,18 @@ import { createServer as createHttpServer, type Server as HttpServer } from "nod
 import { request as secureRequest } from "node:https";
 import { createConnection, createServer, type AddressInfo, type Server } from "node:net";
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { openTunnel, proxiedFetch } from "./proxy";
 import {
   bypassesProxy,
   maskProxy,
   noProxyFromEnv,
   normalizeProxy,
-  openTunnel,
-  proxiedFetch,
   proxyFromEnv,
   withClaudeNoProxy,
   withRequiredNoProxy,
   withoutClaudeDomains,
   withoutDomains,
-} from "./proxy";
+} from "../storage/proxy-env";
 
 const servers: (Server | HttpServer)[] = [];
 

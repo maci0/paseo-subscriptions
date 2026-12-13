@@ -9,7 +9,7 @@ import type { BedrockCheck, BedrockHost } from "../providers/bedrock";
 import { ClaudeAdapter } from "../providers/claude";
 import { absentPi } from "../testing/fakes.test-support";
 import type { FamilyResolver } from "../providers/families";
-import { BEDROCK_THROTTLE_MS } from "../usage/limits";
+import { BEDROCK_THROTTLE_MS } from "../providers/limits";
 import type { Reopener } from "../routing/reopen";
 import { Service } from "../service";
 import { StateStore, findAccount } from "../storage/state";

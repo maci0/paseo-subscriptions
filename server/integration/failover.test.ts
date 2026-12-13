@@ -8,7 +8,7 @@ import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { AgentTimelineItem, FamilyAdapter, Identity, LimitHit, UsageRead } from "../providers/adapter";
 import type { FamilyResolver } from "../providers/families";
-import { detectClaudeLimit } from "../usage/limits";
+import { detectClaudeLimit } from "../providers/limits";
 import type { Reopener } from "../routing/reopen";
 import type { SwitchGuard } from "../routing/switch-guard";
 import { Service } from "../service";

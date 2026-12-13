@@ -7,7 +7,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { AgentTimelineItem, FamilyAdapter } from "../providers/adapter";
 import { CODEX_FAST_METADATA_KEY } from "../../shared/model";
 import type { CodexSpeedState } from "../providers/codex-fast";
-import { detectCodexLimit, detectCodexSignOut } from "../usage/limits";
+import { detectCodexLimit, detectCodexSignOut } from "../providers/limits";
 import type { FamilyResolver } from "../providers/families";
 import type { Reopener } from "../routing/reopen";
 import { Service } from "../service";

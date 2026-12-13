@@ -17,7 +17,7 @@ import {
   detectPiSignOut,
   parseClaudeReset,
   parseCodexReset,
-} from "../usage/limits";
+} from "./limits";
 import { allowedUrl, stripAnsi, urlFromOutput } from "../runtime/run-command";
 import { homesInEnvironment, parseTrace } from "../runtime/home-processes";
 import { retryDelayMs } from "../usage/readings";

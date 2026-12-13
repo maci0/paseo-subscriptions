@@ -15,7 +15,8 @@ import {
   readMainProxy,
   writeMainProxy,
 } from "../runtime/main-proxy";
-import { bypassesProxy, noProxyFromEnv, proxiedFetch, proxyFromEnv } from "../runtime/proxy";
+import { proxiedFetch } from "../runtime/proxy";
+import { bypassesProxy, noProxyFromEnv, proxyFromEnv } from "../storage/proxy-env";
 import { describeError } from "../storage/redact";
 import {
   allowedUrl,
@@ -41,7 +42,7 @@ import {
 } from "../storage/homes";
 import { readJson } from "../storage/json-file";
 import { claudeStorageHome, mainClaudeGlobalConfig } from "../storage/paths";
-import { detectClaudeLimit, detectClaudeSignOut } from "../usage/limits";
+import { detectClaudeLimit, detectClaudeSignOut } from "./limits";
 import { retryDelayMs, withinTtl } from "../usage/readings";
 import {
   type EnvPatch,
@@ -59,7 +60,7 @@ import { bedrockEnv, bedrockIdentity, readBedrockAccount } from "./bedrock";
 import { isBedrockHome } from "../storage/account-files";
 import { browserCaptureScript, providerCommand } from "./binaries";
 import { CLAUDE_RESET_PROGRAM, describeResetBlock, isoTime, parseClaudeResets, readClaimReply } from "./claude-resets";
-import { providerEnv } from "../runtime/provider-config";
+import { providerEnv } from "../storage/provider-config";
 
 const API = "https://api.anthropic.com";
 /** Usage plus banked resets, and extra-usage spend (Claude Code's own /usage reads spend too). */

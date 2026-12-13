@@ -31,7 +31,7 @@ import {
   detectBedrockLimit,
   detectBedrockModelUnavailable,
   detectBedrockRefusal,
-} from "../usage/limits";
+} from "./limits";
 import type { RunResult } from "../runtime/run-command";
 import { canStandIn, isLastResort, isPaidStandIn } from "../storage/eligibility";
 import { mostAvailable } from "../routing/selection";

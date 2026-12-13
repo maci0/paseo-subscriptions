@@ -4,7 +4,7 @@ import type { ApiSummary, Family, LoginMethod, LoginStep, Usage } from "../../sh
 import type { RedeemOutcome } from "../../shared/rpc";
 import { nfc, truncateTail } from "../../shared/text";
 import type { ApiConfig } from "../storage/api-config";
-import { providerEnv } from "../runtime/provider-config";
+import { providerEnv } from "../storage/provider-config";
 import { armLoginTimeout, cancelChild, stripAnsi } from "../runtime/run-command";
 
 type AgentRef = ReturnType<PluginHookContext["paseo"]["agents"]["ref"]>;

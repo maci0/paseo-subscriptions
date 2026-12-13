@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { HIDDEN } from "../../shared/model";
 import { describeError } from "../storage/redact";
 import { intEnv, mulberry32 } from "../testing/fuzz.test-support";
-import { bypassesProxy, maskProxy, normalizeProxy, withoutClaudeDomains } from "./proxy";
+import { bypassesProxy, maskProxy, normalizeProxy, withoutClaudeDomains } from "../storage/proxy-env";
 
 /**
  * Seeded structure-aware fuzz harness for the proxy/no-proxy text parsers: `normalizeProxy`

@@ -6,7 +6,7 @@ import { type ApiMonth, estimateApiCost, totalTokens } from "../../shared/model"
 import { required } from "../../shared/required.test-support";
 import { azureConfigToml, syncAzureConfig } from "../storage/account-files";
 import { ApiUsageStore, addApiTokens, currentMonth, tokenDelta } from "../usage/api-usage";
-import { AZURE_QUOTA_MS, AZURE_RATE_LIMIT_MS, detectAzureLimit, detectAzureSignOut } from "../usage/limits";
+import { AZURE_QUOTA_MS, AZURE_RATE_LIMIT_MS, detectAzureLimit, detectAzureSignOut } from "./limits";
 import type { TurnEvent } from "./adapter";
 import {
   AZURE_KEY_ENV,

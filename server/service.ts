@@ -163,8 +163,8 @@ import {
 import { SwitchGuard } from "./routing/switch-guard";
 import type { BackgroundJob, MoveBeforeLimitReason, MoveBeforeLimitResult } from "./rpc-move";
 import { canSignInWithBrowser } from "./runtime/machine";
-import { providerEnv } from "./runtime/provider-config";
-import { maskProxy, normalizeProxy } from "./runtime/proxy";
+import { providerEnv } from "./storage/provider-config";
+import { maskProxy, normalizeProxy } from "./storage/proxy-env";
 import { describeError, maskProxyInText } from "./storage/redact";
 import { isAzureHome, isBedrockHome } from "./storage/account-files";
 import {
@@ -233,7 +233,7 @@ import {
   detectBedrockModelUnavailable,
   detectBedrockRefusal,
   turnRows,
-} from "./usage/limits";
+} from "./providers/limits";
 import {
   elapsedMs,
   loadReadings,

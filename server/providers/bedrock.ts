@@ -15,7 +15,7 @@ import {
   type TokenCount,
 } from "../../shared/model";
 import { keyHint, truncate } from "../../shared/text";
-import { providerEnv } from "../runtime/provider-config";
+import { providerEnv } from "../storage/provider-config";
 import { describeError } from "../storage/redact";
 import { type RunResult, run } from "../runtime/run-command";
 import { AWS_BEARER_ENV, AWS_KEY_ENV, BEDROCK_FILE, MODEL_ENV, OTHER_PROVIDER_ENV } from "../storage/account-files";

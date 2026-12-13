@@ -4,7 +4,7 @@ import { mkdir, mkdtemp, rm, symlink, utimes, writeFile } from "node:fs/promises
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, expect, it, vi } from "vitest";
-import { detectAntigravityLimit } from "../usage/limits";
+import { detectAntigravityLimit } from "./limits";
 import {
   AntigravityAdapter,
   AntigravityLogin,

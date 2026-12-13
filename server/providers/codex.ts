@@ -10,7 +10,7 @@ import { describeError } from "../storage/redact";
 import { allowedUrl, armLoginTimeout, availability, cancelChild } from "../runtime/run-command";
 import { type ApiConfig, codexSqliteHome, prepareCodexHome } from "../storage/homes";
 import { readJson } from "../storage/json-file";
-import { detectCodexLimit, detectCodexSignOut } from "../usage/limits";
+import { detectCodexLimit, detectCodexSignOut } from "./limits";
 import { withinTtl } from "../usage/readings";
 import {
   type EnvPatch,

@@ -33,14 +33,14 @@ import { forgetSyncs } from "../storage/sync-state";
 import { PI_LAUNCH_ENV, shellQuote } from "../storage/launchers";
 import { Mutex, readJson, timestampStamp, writeJsonAtomic, writeTextAtomic } from "../storage/json-file";
 import { eachProcessEnvironment, homesInEnvironment } from "../runtime/home-processes";
-import { detectPiSignOut } from "../usage/limits";
+import { detectPiSignOut } from "./limits";
 import { dataDir, mainPiDir, shownPath } from "../storage/paths";
 import { availability } from "../runtime/run-command";
 import { keyHint } from "../../shared/text";
 import { isRecord } from "../../shared/record";
-import { providerEnv } from "../runtime/provider-config";
+import { providerEnv } from "../storage/provider-config";
 import { anthropicEgress, hostOf } from "../runtime/home-processes";
-import { NO_PROXY_KEYS, PROXY_KEYS, bypassesProxy, proxyFromEnv } from "../runtime/proxy";
+import { NO_PROXY_KEYS, PROXY_KEYS, bypassesProxy, proxyFromEnv } from "../storage/proxy-env";
 import { describeError, logLineText } from "../storage/redact";
 
 /** Anthropic's edge answers this with the address it sees the request come from (see `PiAdapter.egress`). */

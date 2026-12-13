@@ -1,6 +1,6 @@
 import { isRecord } from "../../shared/record";
 import { truncate } from "../../shared/text";
-import type { AgentTimelineItem } from "../providers/adapter";
+import type { AgentTimelineItem } from "./adapter";
 
 type ToolCallItem = Extract<AgentTimelineItem, { type: "tool_call" }>;
 

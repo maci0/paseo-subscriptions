@@ -5,7 +5,7 @@ import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { ClaudeAdapter } from "../providers/claude";
 import type { FamilyResolver } from "../providers/families";
-import { proxyFromEnv } from "../runtime/proxy";
+import { proxyFromEnv } from "../storage/proxy-env";
 import { readClaudeAccountEnv } from "../storage/homes";
 import { readMainProxy } from "../runtime/main-proxy";
 import type { Reopener } from "../routing/reopen";

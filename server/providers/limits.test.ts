@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import type { AgentTimelineItem } from "../providers/adapter";
+import type { AgentTimelineItem } from "./adapter";
 import {
   detectClaudeLimit,
   detectClaudeSignOut,

@@ -40,7 +40,7 @@ import {
   writeAccountProxy,
   writeJsonAtomically,
 } from "./homes";
-import { proxyFromEnv } from "../runtime/proxy";
+import { proxyFromEnv } from "./proxy-env";
 import { writeAzureAccount } from "../providers/azure";
 import { isAzureHome } from "./account-files";
 import { preferences } from "../../shared/preferences";

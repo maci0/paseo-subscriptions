@@ -1,5 +1,5 @@
 import { FAMILIES, type Family } from "../../shared/model";
-import { describeError } from "../storage/redact";
+import { describeError } from "./redact";
 
 /**
  * Each family's built-in provider `env` from Paseo's config (for example `agents.providers.claude.env`),

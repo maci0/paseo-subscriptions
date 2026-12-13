@@ -19,7 +19,7 @@ import { basename, dirname, join, resolve } from "node:path";
 import { ANTHROPIC_API, type ApiKeyKind, type ApiSummary, type Family, type TrafficSwitches } from "../../shared/model";
 import { isRecord } from "../../shared/record";
 import { keyHint, truncateTail } from "../../shared/text";
-import { providerEnv } from "../runtime/provider-config";
+import { providerEnv } from "./provider-config";
 import {
   bypassesProxy,
   maskProxy,
@@ -32,7 +32,7 @@ import {
   withoutClaudeDomains,
   withoutDomains,
   withRequiredNoProxy,
-} from "../runtime/proxy";
+} from "./proxy-env";
 import { describeError, logLineText } from "./redact";
 import {
   AZURE_FILE,
