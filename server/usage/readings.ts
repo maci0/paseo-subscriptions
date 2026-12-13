@@ -10,9 +10,22 @@ const MATCH_MS = 20 * 60_000;
 /** How long to wait after the provider asks us to slow down (HTTP 429), from its `Retry-After`. */
 export function retryDelayMs(retryAfter: string | null, now: number = Date.now()): number {
   const fallback = 2 * 60_000;
-  if (!retryAfter) return fallback;
-  const seconds = Number(retryAfter);
-  const ms = Number.isFinite(seconds) ? seconds * 1_000 : Date.parse(retryAfter) - now;
+  const text = retryAfter?.trim();
+  if (!text) return fallback;
+  // Delay-seconds is digits only (RFC 9110); anything else is a date, which is GMT by definition,
+  // so a zone-less date must not be read in the daemon's local zone.
+  const seconds = /^\d+(?:\.\d+)?$/.test(text) ? Number(text) : Number.NaN;
+  let ms = seconds * 1_000;
+  if (!Number.isFinite(ms)) {
+    // A zone-less date is GMT (dates are only used for Retry-After, which is GMT by definition);
+    // engines reject "GMT" appended to an ISO time, so append it only to the HTTP-date shape.
+    const zoned = /(?:GMT|UTC|Z|[+-]\d{2}:?\d{2})\s*$/i.test(text)
+      ? text
+      : /^\d{4}-\d{2}-\d{2}T/.test(text)
+        ? `${text}Z`
+        : `${text} GMT`;
+    ms = Date.parse(zoned) - now;
+  }
   if (!Number.isFinite(ms)) return fallback;
   return Math.min(30 * 60_000, Math.max(30_000, ms));
 }

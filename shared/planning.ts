@@ -1,8 +1,27 @@
 import { defineRpc } from "@getpaseo/plugin";
 import { z } from "zod";
-import { PlanSchema, type AccountView } from "./model";
+import { type AccountView, PlanSchema as ModelPlanSchema } from "./model";
 
-export { PlanSchema, type Budget, type Plan } from "./model";
+/**
+ * A billing zone in a named zone, not a fixed offset: `+02:00` would freeze the offset and start
+ * cycles an hour late after the next DST change in the place the user meant.
+ */
+function namedZone(zone: string): boolean {
+  if (/^[+-]\d{2}(?::?\d{2})?$/.test(zone)) return false;
+  try {
+    Intl.DateTimeFormat(undefined, { timeZone: zone });
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+export const PlanSchema = ModelPlanSchema.superRefine((plan, ctx) => {
+  if (plan.kind === "budget" && !namedZone(plan.zone))
+    ctx.addIssue({ code: "custom", path: ["zone"], message: "use a time zone name, not a fixed offset" });
+});
+export type Plan = z.infer<typeof PlanSchema>;
+export type Budget = Extract<Plan, { kind: "budget" }>;
 
 export const setPlan = defineRpc({
   name: "subscriptions.plan",
@@ -44,9 +63,14 @@ export function nextActions(accounts: AccountView[], now: number, countOnly = fa
     if (reset?.available && reset.expiresAt) {
       const at = Date.parse(reset.expiresAt);
       if (at > now && at - now <= 7 * 86400000) {
-        if (actions)
-          actions.push({ at, text: `${account.label} · Banked reset expires ${reset.expiresAt.slice(0, 10)}` });
-        else count++;
+        if (actions) {
+          // An instant's day is its UTC date only at UTC: a 02:00Z expiry is the previous
+          // evening west of UTC. A date-only value is already a day, so it stays verbatim.
+          const day = /^\d{4}-\d{2}-\d{2}$/.test(reset.expiresAt)
+            ? reset.expiresAt
+            : new Date(at).toLocaleDateString("en-CA");
+          actions.push({ at, text: `${account.label} · Banked reset expires ${day}` });
+        } else count++;
       }
     }
     if (plan?.kind === "budget" && account.spent != null && account.spent >= plan.usd * 0.8) {

@@ -3,7 +3,7 @@ import { join } from "node:path";
 import { tmpdir } from "node:os";
 import { expect, it, vi } from "vitest";
 import type { AccountView } from "../../shared/model";
-import { nextActions, type Budget } from "../../shared/planning";
+import { nextActions, PlanSchema, type Budget } from "../../shared/planning";
 import { ApiUsageStore, planView } from "./api-usage";
 import { cycleKey, vertexModels } from "./planning";
 import { run } from "../runtime/run-command";
@@ -68,6 +68,26 @@ it("persists per-key estimates once per message and resets at rollover", async (
   } finally {
     await rm(root, { recursive: true, force: true });
   }
+});
+
+it("rejects a fixed-offset or unknown billing zone", () => {
+  const base = { kind: "budget", usd: 10, day: 1, time: "00:00", input: 1, cachedInput: 1, cacheWrite: 1, output: 1 };
+  expect(PlanSchema.safeParse({ ...base, zone: "Asia/Singapore" }).success).toBe(true);
+  expect(PlanSchema.safeParse({ ...base, zone: "UTC" }).success).toBe(true);
+  expect(PlanSchema.safeParse({ ...base, zone: "+02:00" }).success).toBe(false);
+  expect(PlanSchema.safeParse({ ...base, zone: "Mars/Olympus" }).success).toBe(false);
+});
+
+it("names a banked reset's expiry by its local day, not its UTC date", () => {
+  // 02:00Z is still the previous evening west of UTC; the day named must be the one on the
+  // viewer's calendar, as `formatDay` in client/reset-confirm.tsx names it.
+  const a = {
+    label: "Work",
+    usage: { resets: { available: 1, expiresAt: "2027-02-28T02:00:00.000Z" } },
+  } as AccountView;
+  const when = new Date("2027-02-28T02:00:00.000Z");
+  const day = `${when.getFullYear()}-${String(when.getMonth() + 1).padStart(2, "0")}-${String(when.getDate()).padStart(2, "0")}`;
+  expect(nextActions([a], Date.parse("2027-02-26T12:00:00Z"))).toEqual([`Work · Banked reset expires ${day}`]);
 });
 
 it("warns before a reset expires and labels a manually estimated renewal", () => {

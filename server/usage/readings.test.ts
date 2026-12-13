@@ -109,6 +109,14 @@ describe("retryDelayMs", () => {
     expect(retryDelayMs(null, now)).toBe(2 * 60_000);
     expect(retryDelayMs("soon", now)).toBe(2 * 60_000);
   });
+
+  it("reads a zone-less Retry-After date as GMT, not the daemon's local zone", () => {
+    const now = Date.parse("2026-09-23T08:00:00Z");
+    expect(retryDelayMs("Wed, 23 Sep 2026 08:05:00", now)).toBe(5 * 60_000);
+    expect(retryDelayMs("2026-09-23T08:05:00", now)).toBe(5 * 60_000);
+    expect(retryDelayMs("2026-09-23T08:05:00Z", now)).toBe(5 * 60_000);
+    expect(retryDelayMs("2026-09-23T10:05:00+02:00", now)).toBe(5 * 60_000);
+  });
 });
 
 describe("SwitchGuard", () => {
