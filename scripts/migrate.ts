@@ -70,8 +70,10 @@ if (process.argv[1] && pathToFileURL(process.argv[1]).href === import.meta.url) 
         best = flag;
       }
     }
-    if (bestDist <= 2) return best;
-    return ["--resume", "--json", "--help", "--version"].find((f) => f.startsWith(bad) || bad.startsWith(f));
+    if (bestDist <= 2 && best !== bad) return best;
+    return ["--resume", "--json", "--help", "--version"].find(
+      (f) => f !== bad && (f.startsWith(bad) || bad.startsWith(f)),
+    );
   };
   // Help/version/usage never touch paseo or the filesystem.
   if (args.length === 1 && (args[0] === "--help" || args[0] === "-h")) {
@@ -92,8 +94,11 @@ if (process.argv[1] && pathToFileURL(process.argv[1]).href === import.meta.url) 
     const unknown = args.filter((arg) => !allowed.has(arg));
     const dupes = args.filter((arg, i) => args.indexOf(arg) !== i);
     if (dupes.length) usageError(`duplicate argument '${dupes[0]}'`);
-    if ((args[0] === "--help" || args[0] === "-h" || args[0] === "--version") && args.length > 1) {
-      usageError(`unexpected argument '${args[1]}'`);
+    const helpAt = args.findIndex((a) => a === "--help" || a === "-h" || a === "--version");
+    if (helpAt !== -1 && args.length > 1) {
+      // Help/version are defined alone: name the first other token, never the
+      // help/version flag itself (which also self-suggested as unknown below).
+      usageError(`unexpected argument '${args[helpAt === 0 ? 1 : 0]}'`);
     }
     if (unknown.length) {
       const bad = unknown[0] ?? "";
