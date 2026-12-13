@@ -19,6 +19,9 @@ import { readJson } from "../storage/json-file";
 import { detectCodexLimit, detectCodexSignOut } from "../usage/limits";
 import { allowedUrl, run } from "../runtime/run-command";
 import { fold, nfc, truncateTail } from "../../shared/text";
+import { WEEK_MINUTES } from "./codex-windows";
+
+export { FIVE_HOUR_MINUTES, WEEK_MINUTES } from "./codex-windows";
 
 /** The originator Codex's own CLI logs in with; the sign-in service knows it. */
 const CLIENT_NAME = "codex_cli_rs";
@@ -558,10 +561,6 @@ function friendlyCodexError(message: string | null): string {
   if (/not completed|timed out/i.test(message)) return "Sign-in timed out or was closed. Try again.";
   return message;
 }
-
-/** How long a ChatGPT plan's two windows are, in minutes, as Codex reports them in `windowDurationMins`. */
-export const FIVE_HOUR_MINUTES = 300;
-export const WEEK_MINUTES = 10_080;
 
 function windowLabel(minutes: number | null): string {
   if (!minutes) return "Usage";

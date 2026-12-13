@@ -1,7 +1,7 @@
 import type { PluginHookContext, PluginTurnOutcome } from "@getpaseo/plugin/server";
 import type { ApiSummary, Family, LoginMethod, LoginStep, Usage } from "../../shared/model";
 import type { RedeemOutcome } from "../../shared/rpc";
-import type { ApiConfig } from "../storage/homes";
+import type { ApiConfig } from "../storage/api-config";
 import { providerEnv } from "./provider-env";
 
 type AgentRef = ReturnType<PluginHookContext["paseo"]["agents"]["ref"]>;

@@ -1,0 +1,68 @@
+import type { AgentTimelineItem } from "./adapter";
+
+type ToolCallItem = Extract<AgentTimelineItem, { type: "tool_call" }>;
+
+interface ParsedAgentMessage {
+  event: string;
+  sender: string | null;
+  text: string;
+}
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === "object" && value !== null && !Array.isArray(value);
+}
+
+function formatSender(sender: unknown): string | null {
+  if (!isRecord(sender) || typeof sender.id !== "string") return null;
+  const id = sender.id.trim();
+  if (!id) return null;
+  const title = typeof sender.title === "string" ? sender.title.trim() : "";
+  return title && title !== id ? `${title} (${id})` : id;
+}
+
+/**
+ * Since Paseo 0.11.1, a prompt or finish notification from another agent is projected as an
+ * `agent_message` tool call (`paseo-agent-message:…`), not a `user_message`.
+ */
+export function readAgentMessage(item: ToolCallItem): ParsedAgentMessage | null {
+  if (
+    isRecord(item.agentMessage) &&
+    typeof item.agentMessage.event === "string" &&
+    typeof item.agentMessage.text === "string"
+  ) {
+    return {
+      event: item.agentMessage.event,
+      sender: formatSender(item.agentMessage.sender),
+      text: item.agentMessage.text,
+    };
+  }
+  if (
+    item.name === "agent_message" &&
+    item.callId.startsWith("paseo-agent-message:") &&
+    item.detail.type === "plain_text" &&
+    typeof item.detail.text === "string"
+  ) {
+    return { event: "message", sender: null, text: item.detail.text };
+  }
+  return null;
+}
+
+/** Paseo projects a schedule or heartbeat fire (`<paseo-system>…</paseo-system>`) as a `heartbeat` tool call. */
+export function readHeartbeatPrompt(item: ToolCallItem): string | null {
+  if (
+    item.name === "heartbeat" &&
+    item.callId.startsWith("paseo-system:") &&
+    item.detail.type === "plain_text" &&
+    typeof item.detail.text === "string"
+  ) {
+    return item.detail.text;
+  }
+  return null;
+}
+
+/** Whether `item` is a prompt row that starts or steers a turn (human, another agent, or a schedule). */
+export function isTurnPrompt(item: AgentTimelineItem): boolean {
+  if (item.type === "user_message") return true;
+  if (item.type !== "tool_call") return false;
+  return readAgentMessage(item) !== null || readHeartbeatPrompt(item) !== null;
+}

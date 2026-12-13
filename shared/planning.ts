@@ -1,24 +1,8 @@
 import { defineRpc } from "@getpaseo/plugin";
 import { z } from "zod";
-import type { AccountView } from "./model";
+import { PlanSchema, type AccountView } from "./model";
 
-export const PlanSchema = z.discriminatedUnion("kind", [
-  z.object({ kind: z.literal("renewal"), date: z.iso.date(), estimated: z.boolean() }),
-  z.object({
-    // Finite caps stop `tokens * rate` in the ledger from overflowing to a non-finite `spent` (which JSON stores as null).
-    kind: z.literal("budget"),
-    usd: z.number().finite().positive().max(1e12),
-    day: z.number().int().min(1).max(31),
-    time: z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/),
-    zone: z.string().trim().min(1).max(80),
-    input: z.number().finite().nonnegative().max(1e9),
-    output: z.number().finite().nonnegative().max(1e9),
-    cachedInput: z.number().finite().nonnegative().max(1e9),
-    cacheWrite: z.number().finite().nonnegative().max(1e9),
-  }),
-]);
-export type Plan = z.infer<typeof PlanSchema>;
-export type Budget = Extract<Plan, { kind: "budget" }>;
+export { PlanSchema, type Budget, type Plan } from "./model";
 
 export const setPlan = defineRpc({
   name: "subscriptions.plan",

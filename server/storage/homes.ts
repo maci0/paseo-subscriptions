@@ -17,6 +17,7 @@ import { createHash, randomBytes } from "node:crypto";
 import { createReadStream } from "node:fs";
 import { basename, dirname, join, resolve } from "node:path";
 import type { ApiKeyKind, ApiSummary, Family, TrafficSwitches } from "../../shared/model";
+import type { ApiConfig } from "./api-config";
 import { AZURE_FILE, isAzureHome, syncAzureConfig } from "../providers/azure";
 import { BEDROCK_FILE, bedrockSettings, isBedrockHome, readBedrockAccount } from "../providers/bedrock";
 import { KeyedMutex, parseJson, readJson, readText, writeJsonAtomic, writeTextAtomic } from "./json-file";
@@ -50,6 +51,8 @@ import {
   within,
 } from "./paths";
 import { truncateTail } from "../../shared/text";
+
+export type { ApiConfig } from "./api-config";
 
 /**
  * A managed account home is a real directory holding that account's own credentials and account
@@ -1056,15 +1059,6 @@ const TRAFFIC_VARIABLE: Record<keyof TrafficSwitches, string> = {
   disableErrorReporting: "DISABLE_ERROR_REPORTING",
   disableNonessentialTraffic: "CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC",
 };
-
-/** What an API account is stored with. Pi's take the key and base URL only. */
-export interface ApiConfig extends TrafficSwitches {
-  keyKind: ApiKeyKind;
-  /** `null` keeps the current key. */
-  key: string | null;
-  /** `null` for Anthropic's API. */
-  baseUrl: string | null;
-}
 
 /** Anthropic's API, where an API account without a base URL sends its key. */
 const ANTHROPIC_API = "https://api.anthropic.com";

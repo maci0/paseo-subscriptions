@@ -6,7 +6,8 @@ import {
   WEEK_NEARLY_USED_PERCENT,
   type Usage,
 } from "../../shared/model";
-import { isUsable, weeklyWindow } from "../routing/selection";
+import { isUsable } from "../routing/selection";
+import { weeklyWindow } from "./codex-windows";
 import type { StoredAccount } from "../storage/state";
 
 export { CODEX_FAST_METADATA_KEY, HANDOFF_ACCOUNT_METADATA_KEY };

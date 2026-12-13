@@ -1,5 +1,5 @@
 import type { AgentTimelineItem, LimitHit, LimitKind, TurnEvent } from "../providers/adapter";
-import { isTurnPrompt } from "../routing/handoff";
+import { isTurnPrompt } from "../providers/turn-prompt";
 import { DAY_MS, localClock, localMinute } from "./local-time";
 import { fold } from "../../shared/text";
 

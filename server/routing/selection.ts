@@ -12,7 +12,9 @@ import {
   type Usage,
   type UsageWindow,
 } from "../../shared/model";
-import { FIVE_HOUR_MINUTES, WEEK_MINUTES } from "../providers/codex";
+import { FIVE_HOUR_MINUTES, WEEK_MINUTES, fiveHourWindow, weeklyWindow } from "../providers/codex-windows";
+
+export { fiveHourWindow, weeklyWindow } from "../providers/codex-windows";
 import {
   accountsOf,
   defaultAccount,
@@ -235,14 +237,6 @@ export function headroomScore(usage: Usage | null | undefined, now = Date.now())
   return peak ?? UNKNOWN_SCORE;
 }
 
-/** The 5-hour window: Codex says how long its windows are, Claude's is known by id. */
-export function fiveHourWindow(usage: Usage): UsageWindow | undefined {
-  return (
-    usage.windows.find((window) => window.minutes === FIVE_HOUR_MINUTES) ??
-    usage.windows.find((window) => window.minutes == null && (window.id === "five_hour" || window.id === "primary"))
-  );
-}
-
 /**
  * Has 5-hour usage reached `FIVE_HOUR_GATE_PERCENT` without resetting? Unknown counts as below
  * threshold.
@@ -283,13 +277,6 @@ interface PaceScore {
   gated: boolean;
   /** The week has used WEEK_NEARLY_USED_PERCENT or more and hasn't reset. */
   weekHeld: boolean;
-}
-
-export function weeklyWindow(usage: Usage): UsageWindow | undefined {
-  return (
-    usage.windows.find((window) => window.minutes === WEEK_MINUTES) ??
-    usage.windows.find((window) => window.minutes == null && (window.id === "seven_day" || window.id === "secondary"))
-  );
 }
 
 /** Lower is better. Combines the 5-hour projection and the weekly pace; see `docs/routing.md`. */
