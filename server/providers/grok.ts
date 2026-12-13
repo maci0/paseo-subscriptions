@@ -2,6 +2,7 @@ import { spawn } from "node:child_process";
 import { readFile } from "node:fs/promises";
 import { join } from "node:path";
 import type { LoginMethod } from "../../shared/model";
+import { isRecord } from "../../shared/record";
 import { fold, redactPersonalData, truncate, truncateTail } from "../../shared/text";
 import {
   armLoginTimeout,
@@ -160,7 +161,7 @@ export class GrokAdapter implements FamilyAdapter {
       } catch {
         /* Some versions print an explanation instead. */
       }
-      if (value && typeof value === "object" && !Array.isArray(value)) {
+      if (isRecord(value)) {
         const { status, period, usedPercent, resetsAt } = value as Record<string, unknown>;
         const resetMs = typeof resetsAt === "string" ? parseProviderTime(resetsAt) : Number.NaN;
         if (

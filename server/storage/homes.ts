@@ -493,7 +493,7 @@ async function readJsonObject(path: string): Promise<Record<string, unknown> | n
   try {
     // `parseJson` drops a UTF-8 BOM, as Pi's own reader does for these files.
     const value = parseJson(await readFile(path, "utf8"), path) as unknown;
-    return value && typeof value === "object" && !Array.isArray(value) ? (value as Record<string, unknown>) : null;
+    return isRecord(value) ? value : null;
   } catch (error) {
     // An unparseable file restores its newest kept copy (`keepPreviousCopyLogged` at its writes):
     // a corrupt Pi account file must not read as "no key, no proxy", and a half-written
@@ -505,7 +505,7 @@ async function readJsonObject(path: string): Promise<Record<string, unknown> | n
         console.error(
           `[Paseo Subscriptions] ${shownPath(path)} was not valid JSON; restored it from its newest kept copy`,
         );
-        return kept && typeof kept === "object" && !Array.isArray(kept) ? (kept as Record<string, unknown>) : null;
+        return isRecord(kept) ? kept : null;
       }
     }
     // A missing file, or one that isn't valid JSON, reads as no object: the `.claude.json` sync

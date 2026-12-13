@@ -5,6 +5,7 @@ import { describe, expect, it } from "vitest";
 import { ApiMonthSchema, ApiPriceSchema, PlanSchema } from "../../shared/model";
 import { ApiUsageStore, cleanPrices } from "./api-usage";
 import { z } from "zod";
+import { intEnv, mulberry32 } from "../testing/fuzz.test-support";
 
 // The ledger's per-plan row as `ApiUsageStore.load` validates it (plan + spent/uncounted counters).
 const LedgerSchema = z.object({
@@ -27,22 +28,6 @@ const LedgerSchema = z.object({
  * Set FUZZ_SEED to replay a case.
  */
 
-function mulberry32(seed: number): () => number {
-  let a = seed >>> 0;
-  return () => {
-    a = (a + 0x6d2b79f5) | 0;
-    let t = Math.imul(a ^ (a >>> 15), 1 | a);
-    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
-    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
-  };
-}
-
-function intEnv(name: string, fallback: number): number {
-  const raw = process.env[name];
-  if (raw === undefined) return fallback;
-  if (!/^\d+$/.test(raw)) throw new Error(`${name} must be a non-negative integer, got ${JSON.stringify(raw)}`);
-  return Math.floor(Number(raw));
-}
 const BASE_SEED = intEnv("FUZZ_SEED", 0x5eed);
 const ITERATIONS = intEnv("FUZZ_ITERATIONS", 300);
 

@@ -1,6 +1,7 @@
 import { rm } from "node:fs/promises";
 import { dirname, join } from "node:path";
 import { type Usage, UsageSchema } from "../../shared/model";
+import { isRecord } from "../../shared/record";
 import { describeError } from "../runtime/redact";
 import {
   keepPreviousCopyLogged,
@@ -159,8 +160,8 @@ function parseReadings(saved: unknown): Map<string, Usage> {
     // value outside 0–100 once the schema rejects the whole record. Keep its in-range
     // windows: dropping only the bad window beats blanking the card for a percent the
     // provider never sent.
-    else if (value && typeof value === "object" && !Array.isArray(value)) {
-      const record = value as Record<string, unknown>;
+    else if (isRecord(value)) {
+      const record = value;
       if (!Array.isArray(record.windows)) continue;
       const windows = record.windows.filter(
         (window) =>

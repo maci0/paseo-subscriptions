@@ -96,7 +96,9 @@ export function azureSummary(account: AzureAccount, usage: ApiMonth | null): Azu
   let host = account.endpoint;
   try {
     host = new URL(account.endpoint).host;
-  } catch {}
+  } catch {
+    // Keep the endpoint as written.
+  }
   return { endpoint: account.endpoint, host, keyHint: keyHint(account.key), prices: account.prices, usage };
 }
 

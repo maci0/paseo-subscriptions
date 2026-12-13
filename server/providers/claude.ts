@@ -4,6 +4,7 @@ import { lstat, mkdtemp, readFile, rm, stat } from "node:fs/promises";
 import { homedir, tmpdir, userInfo } from "node:os";
 import { dirname, join } from "node:path";
 import type { ApiSummary, ExtraUsage, LoginMethod, Usage, UsageWindow } from "../../shared/model";
+import { isRecord } from "../../shared/record";
 import { clampPercent, fold, sameText, truncateTail } from "../../shared/text";
 import { anthropicEgress, eachProcessEnvironment, homesInEnvironment } from "../runtime/home-processes";
 import {
@@ -1148,7 +1149,7 @@ function parseJsonObject(text: string): Record<string, unknown> | null {
   if (start < 0) return null;
   try {
     const value = JSON.parse(text.slice(start)) as unknown;
-    return value && typeof value === "object" && !Array.isArray(value) ? (value as Record<string, unknown>) : null;
+    return isRecord(value) ? value : null;
   } catch {
     return null;
   }

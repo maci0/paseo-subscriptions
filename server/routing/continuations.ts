@@ -85,7 +85,7 @@ function stillUsable(state: StoredState, account: StoredAccount, now: number): b
     current !== undefined &&
     isUsable(current, now) &&
     (current.identity === account.identity || sameAccountIdentity(account.family, current, account)) &&
-    !!(current.email === account.email || sameEmail(current.email, account.email))
+    (current.email === account.email || sameEmail(current.email, account.email))
   );
 }
 
@@ -573,7 +573,9 @@ function supersedes(id: string, agent: Agent, current: { id: string; agent?: Age
   if (newer(agent.lastUserMessageAt, current.agent.lastUserMessageAt)) return true;
   const left = agent.lastUserMessageAt;
   const right = current.agent.lastUserMessageAt;
-  return !!left && !!right && Date.parse(left) === Date.parse(right) && id > current.id;
+  return (
+    Boolean(left) && Boolean(right) && Date.parse(left as string) === Date.parse(right as string) && id > current.id
+  );
 }
 
 /**

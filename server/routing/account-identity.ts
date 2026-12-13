@@ -11,9 +11,7 @@ export function withoutWorkspace(identity: string | null | undefined): boolean {
 
 /** Identity keys are `prefix|member-email` (or workspace keys below): both parts are case-folded NFC. */
 function sameKey(left: string, right: string): boolean {
-  const a = fold(left);
-  const b = fold(right);
-  return a === b;
+  return fold(left) === fold(right);
 }
 
 /** Compare old workspace-only Codex keys using their saved email, without rewriting the registry. */
@@ -50,5 +48,6 @@ export function accountEmail(account: AccountIdentity): string | null {
 
 /** Whether two saved emails name the same person (NFC + case folding). */
 export function sameEmail(left: string | null | undefined, right: string | null | undefined): boolean {
-  return fold(left) !== "" && fold(left) === fold(right);
+  const folded = fold(left);
+  return folded !== "" && folded === fold(right);
 }

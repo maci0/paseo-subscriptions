@@ -273,9 +273,9 @@ const IconControl = memo(function IconControl({
           disabled: Boolean(inactive),
           busy: Boolean(busy),
           expanded,
-          selected: pressed !== undefined ? pressed : undefined,
+          selected: pressed,
         }}
-        aria-pressed={pressed !== undefined ? pressed : undefined}
+        aria-pressed={pressed}
         disabled={inactive}
         onPress={onPress}
         hitSlop={4}

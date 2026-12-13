@@ -679,11 +679,15 @@ const CREATED_MODE_METADATA_KEY = "subscriptions.created-mode";
 
 type AgentCreateRequest = PluginBeforeRequests["agent.create"];
 
+function metadataString(request: PluginSessionOpenRequest | AgentCreateRequest, key: string): string | undefined {
+  const { metadata } = request as { metadata?: Readonly<Record<string, unknown>> | null };
+  const value = metadata?.[key];
+  return typeof value === "string" && value ? value : undefined;
+}
+
 /** Mode saved in agent metadata at creation (see `CREATED_MODE_METADATA_KEY`). */
 function createdMode(request: PluginSessionOpenRequest): string | undefined {
-  const { metadata } = request as { metadata?: Readonly<Record<string, unknown>> | null };
-  const value = metadata?.[CREATED_MODE_METADATA_KEY];
-  return typeof value === "string" && value ? value : undefined;
+  return metadataString(request, CREATED_MODE_METADATA_KEY);
 }
 
 /**
@@ -691,9 +695,7 @@ function createdMode(request: PluginSessionOpenRequest): string | undefined {
  * before the agent existed. A Paseo before 0.16 sends no metadata.
  */
 function requestedAccount(request: PluginSessionOpenRequest | AgentCreateRequest): string | undefined {
-  const { metadata } = request as { metadata?: Readonly<Record<string, unknown>> | null };
-  const value = metadata?.[ACCOUNT_METADATA_KEY];
-  return typeof value === "string" && value ? value : undefined;
+  return metadataString(request, ACCOUNT_METADATA_KEY);
 }
 
 export class Service {
