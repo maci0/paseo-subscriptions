@@ -125,11 +125,37 @@ accepted; treat them as breaking for setups relying on those inputs.
   from stdout to stderr, matching the sibling CLI contract: stdout carries
   only the report, diagnostics go to stderr. Scripts reading stdout for the
   kept path should read stderr instead. (`72344f3`)
-- **Package files no longer ships `SECURITY.md`.** The published package
-  file list (`package.json` files) dropped `SECURITY.md`; the policy stays
-  in the repository and is linked from the README. Consumers of the packed
-  artifact who read it from there should read it from the repository instead.
-  (`41065fd`)
+- **Every `subscriptions.*` RPC input now refuses undeclared fields.**
+  All inputs in `shared/rpc.ts`, `shared/planning.ts` and
+  `server/rpc-move.ts` are `z.strictObject`: a request carrying a field the
+  RPC does not declare (for example `kind`, `home` or `signedIn` on an
+  account update) is refused instead of silently stripped. Remove
+  undeclared fields from callers; declared fields are unchanged.
+  (`4da3891`)
+- **Direct provider fetches refuse redirects.** `cappedFetch`
+  (`server/runtime/proxy.ts`) now uses `redirect: "error"` on the direct
+  path, so a 3xx fails instead of following to a new host with credential
+  headers or a POST body; the tunneled path already returned 3xx untouched.
+  Providers whose endpoint redirects will now surface an error instead of
+  a followed response. (`b062be3`)
+- **Flag-shaped stored Bedrock profile names are refused at read.**
+  `readBedrockAccount` (`server/providers/bedrock.ts`) and generated
+  Bedrock settings now reject a `profile` that is not
+  `^[\w.+@=,-]{1,128}$` (for example `--endpoint-url=…`) with `names no
+  usable profile` instead of passing it to a later `aws` call as a flag.
+  Re-enter the profile without flag characters. (`0530fd8`)
+- **A damaged external registry or ledger is no longer overwritten.**
+  When the warm cache finds `state.json` / the API-usage ledger changed
+  externally to unparsable or invalid content, `StateStore.update` /
+  `ApiUsageStore` writes now throw (`changed externally … refusing to
+  overwrite it`) instead of clobbering it from stale cache; a cold load
+  still salvages/restores it as before. (`70dd193`)
+- **Uninstall now deletes the plugin `bin/` folder too.** The documented
+  uninstall (`docs/privacy.md`) removes
+  `$PASEO_HOME/paseo-subscriptions/bin` (mirrored Claude scripts pointing
+  into deleted homes) alongside `data/`; the pre-migration backup beside
+  `data/` must be deleted by hand. Previously only `data/` was removed.
+  (`e691250`)
 
 ### Changed
 
@@ -192,6 +218,24 @@ accepted; treat them as breaking for setups relying on those inputs.
 - Money and counts stay exact at large magnitudes, identity spellings are
   NFC-normalized and punycode-folded at the boundaries, and epoch units and
   deadlines are guarded. (`b1d9c61`, `32e0fa7`, `44a1037`, `fae7d81`)
+- Persisted timestamps (snapshot and keep-aside copy names, recovery
+  holds) are stamped from an injectable clock, so a replay from a pinned
+  instant names them identically; production still uses the wall clock.
+  (`9e13482`)
+- Identity parts (org/workspace/user/team ids) fold like emails before the
+  stored identity is built, and Antigravity usage groups NFC-normalize
+  before the window id is minted, so a respelling cannot register a twin
+  account or dodge a quota ceiling. (`c63c6b8`)
+- Failed home cleanups hold the home like a live agent instead of deleting
+  on it, unreadable API/proxy settings in the main-proxy and per-account
+  proxy gates fail closed, and lost handoff sends are logged with the
+  reservation kept; a failed Pi backup prune is logged, not fatal.
+  (`b8db691`, `f08cafb`)
+- The restore drill (`scripts/restore-drill.mjs`) now ships in the
+  installed pack via `package.json` `files`, so installed users can run
+  `bun run restore:drill` against the live data dir. (`e691250`)
+- Cursor/Grok sign-in failure and start errors are redacted (emails,
+  secrets, home dir) before reaching the UI/log. (`b062be3`)
 
 ### Fixed
 
@@ -228,6 +272,11 @@ accepted; treat them as breaking for setups relying on those inputs.
 - Personal data is kept out of log and CLI error text: account emails and
   home usernames are redacted, and proxy errors from provider CLIs are
   masked. (`1fe0169`)
+- A persisted banked-reset claim id is honoured on retry even though the
+  service stores it under its own `family|accountId` key, which never
+  matched the Claude adapter's `organization|grant` key; a restart retry
+  now reuses the persisted `request_id` instead of minting a new one and
+  spending a second credit. (`973c8bf`)
 
 ### Compatibility notes
 

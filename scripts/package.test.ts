@@ -179,6 +179,7 @@ it("excludes test-only trees from the pack despite the broad server/ include", (
   // cannot silently gain a fixture or integration file.
   const pkg = readJson("package.json");
   const entries = pkg.files as string[];
+  expect(new Set(entries).size, "package.json files must not contain duplicates").toBe(entries.length);
   expect(entries).toContain("!server/testing/");
   expect(entries).toContain("!server/integration/");
 });
