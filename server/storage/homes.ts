@@ -1990,10 +1990,20 @@ async function syncPiSettings(home: string, proxy: string | null): Promise<void>
  * given, is asked once the home's lock is held: a home whose account has gone since the caller
  * looked stays unchanged.
  */
-export function preparePiHome(home: string, force = false, wanted?: () => Promise<boolean>): Promise<void> {
+export function preparePiHome(
+  home: string,
+  force = false,
+  wanted?: () => Promise<boolean>,
+  afterSync?: () => Promise<void>,
+): Promise<void> {
   return withHome(home, async () => {
     if (wanted && !(await wanted())) return;
-    if (recentlySynced(home, force)) return;
+    // A skipped sync still runs `afterSync`: its derivation (Pi's launch env) follows the account
+    // as it stands, which a skipped sync leaves untouched.
+    if (recentlySynced(home, force)) {
+      await afterSync?.();
+      return;
+    }
     const account = await readPiAccount(home);
     const { proxy } = account;
     await syncPiSettings(home, proxy);
@@ -2001,6 +2011,7 @@ export function preparePiHome(home: string, force = false, wanted?: () => Promis
     await syncOverlay(home, { main: mainPiDir(), shareDirs: ["sessions"], isPrivate });
     await syncPiFiles(home, account);
     markSynced(home);
+    await afterSync?.();
   });
 }
 
@@ -2023,6 +2034,7 @@ export function writePiAccountApi(
   home: string,
   config: { key: string | null; baseUrl: string | null },
   wanted?: () => Promise<boolean>,
+  afterEdit?: () => Promise<void>,
 ): Promise<void> {
   return withHome(home, async () => {
     await stillWanted(wanted);
@@ -2035,6 +2047,7 @@ export function writePiAccountApi(
     const account = { ...previous, key, baseUrl };
     await writePiAccount(home, account);
     await syncPiFiles(home, account);
+    await afterEdit?.();
   });
 }
 
@@ -2048,6 +2061,7 @@ export function writePiAccountProxy(
   proxy: string | null,
   wanted?: () => Promise<boolean>,
   inherited?: (baseUrl: string | null) => Promise<{ proxy: string; from: string } | null>,
+  afterEdit?: () => Promise<void>,
 ): Promise<void> {
   return withHome(home, async () => {
     await stillWanted(wanted);
@@ -2079,6 +2093,7 @@ export function writePiAccountProxy(
     }
     await writePiAccount(home, { ...previous, proxy });
     await syncPiSettings(home, proxy);
+    await afterEdit?.();
   });
 }
 

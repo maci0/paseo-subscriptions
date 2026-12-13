@@ -526,9 +526,12 @@ export class PiAdapter implements FamilyAdapter {
   }
 
   async prepareHome(home: string, wanted?: () => Promise<boolean>): Promise<void> {
-    await preparePiHome(home, false, wanted);
-    if (wanted && !(await wanted())) return;
-    await this.writeLaunchEnv(home);
+    // The launch env is derived inside the home lock (`afterSync`), so a proxy edit landing while
+    // this sync runs can't be undone in scripts by a derivation from the proxy before it.
+    await preparePiHome(home, false, wanted, async () => {
+      if (wanted && !(await wanted())) return;
+      await this.writeLaunchEnv(home);
+    });
   }
 
   /**
@@ -596,7 +599,9 @@ export class PiAdapter implements FamilyAdapter {
     wanted?: () => Promise<boolean>,
   ): Promise<void> {
     if (!home) return writeMainPiApi({ key: config.key, baseUrl: config.baseUrl });
-    return writePiAccountApi(home, { key: config.key, baseUrl: config.baseUrl }, wanted);
+    return writePiAccountApi(home, { key: config.key, baseUrl: config.baseUrl }, wanted, async () =>
+      this.writeLaunchEnv(home),
+    );
   }
 
   proxyState(home: string | null): Promise<ProxyState> {
@@ -641,11 +646,18 @@ export class PiAdapter implements FamilyAdapter {
 
   async setProxy(home: string | null, proxy: string | null, wanted?: () => Promise<boolean>): Promise<void> {
     if (!home) return writePiMainProxy(proxy);
-    // What it would go through once its own is cleared: read now, as the account has it.
-    await writePiAccountProxy(home, proxy, wanted, async (baseUrl) =>
-      inheritedPiProxy(baseUrl ?? ANTHROPIC_API, await readPiAccount(home)),
+    // What it would go through once its own is cleared: read now, as the account has it. The launch
+    // env is derived inside the same home lock, so a sync queued behind this edit can't rewrite it
+    // from the proxy before this one.
+    await writePiAccountProxy(
+      home,
+      proxy,
+      wanted,
+      async (baseUrl) => inheritedPiProxy(baseUrl ?? ANTHROPIC_API, await readPiAccount(home)),
+      async () => {
+        await this.writeLaunchEnv(home);
+      },
     );
-    await this.writeLaunchEnv(home);
   }
 
   /**
