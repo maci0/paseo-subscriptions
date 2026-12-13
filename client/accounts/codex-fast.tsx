@@ -5,7 +5,7 @@ import { Text, View } from "react-native";
 import { CodexFastUntilSchema, codexFastExpiresAt } from "../../shared/codex-fast-date";
 import type { AccountView } from "../../shared/model";
 import { setCodexFastUntil } from "../../shared/rpc";
-import { useInputStyle } from "./pi-accounts";
+import { useInputStyle } from "./api-price-form";
 import { describe, type ZeroSubStore } from "../store";
 import { Button, useText } from "../ui";
 

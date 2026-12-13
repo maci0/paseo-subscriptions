@@ -83,7 +83,7 @@ function parseReadings(saved: unknown): Map<string, Usage> {
 
 /** Each account's last reading, as `saveReadings` left it, so a reload never blanks the cards. */
 export async function loadReadings(path: string = usagePath()): Promise<Map<string, Usage>> {
-  let saved: unknown = undefined;
+  let saved: unknown;
   try {
     saved = await readJson(path);
   } catch (error) {
@@ -100,7 +100,10 @@ export async function loadReadings(path: string = usagePath()): Promise<Map<stri
   const readings = new Map<string, Usage>();
   // A missing/corrupt file restores from the newest snapshot rather than blanking every card.
   const backups = join(dirname(path), "backups");
-  const names = (await readdir(backups).catch(() => [] as string[])).filter((name) => USAGE_SNAPSHOT.test(name)).sort().reverse();
+  const names = (await readdir(backups).catch(() => [] as string[]))
+    .filter((name) => USAGE_SNAPSHOT.test(name))
+    .sort()
+    .reverse();
   for (const name of names) {
     const fromSnapshot = parseReadings(await readJson(join(backups, name)).catch(() => undefined));
     if (fromSnapshot.size) return fromSnapshot;
@@ -115,7 +118,12 @@ export async function saveReadings(readings: ReadonlyMap<string, Usage>): Promis
   const entries = Object.fromEntries(readings);
   await writeJsonAtomic(path, entries);
   // The readings themselves are saved; a snapshot that can't be written only costs a backup.
-  await snapshotReadings(path, entries).catch((error: unknown) => console.error("[Paseo Subscriptions] could not back up usage.json", error instanceof Error ? error.message : String(error)));
+  await snapshotReadings(path, entries).catch((error: unknown) =>
+    console.error(
+      "[Paseo Subscriptions] could not back up usage.json",
+      error instanceof Error ? error.message : String(error),
+    ),
+  );
 }
 
 async function snapshotReadings(path: string, entries: Record<string, Usage>): Promise<void> {
@@ -127,7 +135,9 @@ async function snapshotReadings(path: string, entries: Record<string, Usage>): P
     for (const name of names) await rm(join(backups, name), { force: true });
     return;
   }
-  await writeJsonAtomic(join(backups, `usage-${new Date().toISOString().replace(/[:.]/g, "-")}.json`), entries, { durable: false });
+  await writeJsonAtomic(join(backups, `usage-${new Date().toISOString().replace(/[:.]/g, "-")}.json`), entries, {
+    durable: false,
+  });
   const names = (await readdir(backups)).filter((name) => USAGE_SNAPSHOT.test(name)).sort();
   for (const name of names.slice(0, -USAGE_SNAPSHOTS)) await rm(join(backups, name), { force: true });
 }

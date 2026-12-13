@@ -40,9 +40,13 @@ Notes:
 
 `bun run guard:context` runs first in `bun run test` and rejects tracked or staged paths under `.context/`. `bun run guard:history` rejects such paths in any commit since `origin/main`. Keep local scratch out of the repository. The guard works everywhere without local hooks.
 
-Client bundle budget: `client/bundle.test.ts` fails if the daemon's cjs client bundle exceeds 395,395 bytes raw / 85,593 gzipped (measured baseline). The daemon builds one file with no splitting, so that bundle is what every client downloads and parses on load. Raise the budget only with a measured reason.
+Client bundle budget: `client/bundle.test.ts` fails if the daemon's cjs client bundle exceeds 407,285 bytes raw / 87,663 gzipped (measured at 2.22.0; baseline 395,395 raw / 85,593 gzipped, raised to 85,705 gzipped for non-finite guards on money/percent formatting, then combined with the 2.22.0 increase). The daemon builds one file with no splitting, so that bundle is what every client downloads and parses on load. Raise the budget only with a measured reason.
 
 CI (`.github/workflows/ci.yml`) runs Biome lint and format check, typecheck, and tests on every push and pull request; all are blocking.
+
+## Releasing
+
+The plugin version lives only in `package.json` (`version`); scripts read it from there and the Codex app-server handshake derives it the same way. To release: bump `package.json`, move the [CHANGELOG](../CHANGELOG.md) `[Unreleased]` entries under a new `## [X.Y.Z] - YYYY-MM-DD` heading, update the current-release line in [SECURITY.md](../SECURITY.md), then run `bun run release:check`, `bun run check`, and `bun run test`. Tag the result `vX.Y.Z` (for example `git tag v2.22.0`); the tag, `package.json`, SECURITY.md, and CHANGELOG.md must all agree or `release:check` fails. Never republish or mutate an already-published version; a bad release is fixed by a new patch, not by editing the tag. A rollback is reinstalling the previous tag (`paseo plugin install git:maci0/paseo-subscriptions --ref v<prev>`) - persisted `data/` from the newer release is read by the older one unless a changelog entry says otherwise (see Compatibility notes).
 
 ## Code layout
 

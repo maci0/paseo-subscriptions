@@ -8,7 +8,7 @@ import { cancelLogin, importAccount, startLogin, submitLoginCode } from "../../s
 import { ApiAccountForm } from "./api-account";
 import { AzureAccountForm } from "./azure-account";
 import { BedrockAccountForm } from "./bedrock-account";
-import { useInputStyle } from "./pi-accounts";
+import { useInputStyle } from "./api-price-form";
 import { SessionsSwitch } from "./sessions-switch";
 import { describe, useStore, type ZeroSubStore } from "../store";
 import { Button, useText } from "../ui";

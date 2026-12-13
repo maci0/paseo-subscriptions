@@ -17,8 +17,6 @@ import { Field, useInputStyle, useTextInput } from "./api-price-form";
 import { describe, type ZeroSubStore } from "../store";
 import { Button, IconButton, useText } from "../ui";
 
-export { useInputStyle } from "./api-price-form";
-
 type Theme = PluginSurfaceProps["theme"];
 
 /**

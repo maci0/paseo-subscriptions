@@ -143,7 +143,8 @@ describe("saved readings backup", () => {
       await saveReadings(new Map());
       expect((await loadReadings()).has("a")).toBe(false);
     } finally {
-      if (previous === undefined) delete process.env.PASEO_HOME; else process.env.PASEO_HOME = previous;
+      if (previous === undefined) delete process.env.PASEO_HOME;
+      else process.env.PASEO_HOME = previous;
       await rm(home, { recursive: true, force: true });
     }
   });

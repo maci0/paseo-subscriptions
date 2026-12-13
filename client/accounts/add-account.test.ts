@@ -63,7 +63,7 @@ vi.mock("../ui", () => ({ RADIUS: { field: 6, control: 8, card: 12, pill: 999 },
 vi.mock("./api-account", () => ({ ApiAccountForm: "ApiAccountForm" }));
 vi.mock("./azure-account", () => ({ AzureAccountForm: "AzureAccountForm" }));
 vi.mock("./bedrock-account", () => ({ BedrockAccountForm: "BedrockAccountForm" }));
-vi.mock("./pi-accounts", () => ({ useInputStyle: () => ({}) }));
+vi.mock("./api-price-form", () => ({ useInputStyle: () => ({}) }));
 vi.mock("../store", async (importOriginal) => ({
   ...(await importOriginal<typeof import("../store")>()),
   useStore: (store: { state: unknown }) => ({ state: store.state }),

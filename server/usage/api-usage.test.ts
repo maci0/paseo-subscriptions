@@ -11,6 +11,8 @@ it("counts tokens for a model named __proto__ without replacing the models proto
   const month = addApiTokens(first, "__proto__", count, now);
   expect(Object.getPrototypeOf(month.models)).toBe(Object.prototype);
   expect(Object.hasOwn(month.models, "__proto__")).toBe(true);
+  // biome-ignore lint/complexity/useLiteralKeys: intentional own-property read of "__proto__" (regression test)
+  // biome-ignore lint/suspicious/noProto: same intentional read
   expect(month.models["__proto__"]).toEqual({ input: 20, cachedInput: 2, cacheWrite: 0, output: 4 });
   expect(Object.entries(JSON.parse(JSON.stringify(month)).models)).toEqual([
     ["__proto__", { input: 20, cachedInput: 2, cacheWrite: 0, output: 4 }],
@@ -85,7 +87,12 @@ it("restores a corrupt ledger from its newest snapshot", async () => {
   try {
     const path = join(root, "api-usage.json");
     const store = new ApiUsageStore(path);
-    await store.countThread("a", "t1", { model: "m", total: { input: 10, cachedInput: 0, cacheWrite: 0, output: 5 } }, "m");
+    await store.countThread(
+      "a",
+      "t1",
+      { model: "m", total: { input: 10, cachedInput: 0, cacheWrite: 0, output: 5 } },
+      "m",
+    );
     const { writeFile } = await import("node:fs/promises");
     await writeFile(path, "{ not json");
     const restored = await new ApiUsageStore(path).read();

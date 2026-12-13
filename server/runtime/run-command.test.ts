@@ -94,8 +94,9 @@ describe.concurrent("run", () => {
 
 describe("sign-in URL allowlist", () => {
   it("accepts an https URL on an allowed host, or a subdomain when asked", () => {
-    expect(urlFromOutput("open https://accounts.x.ai/oauth2/device?user_code=WXYZ-2345 now", ["x.ai"], true))
-      .toBe("https://accounts.x.ai/oauth2/device?user_code=WXYZ-2345");
+    expect(urlFromOutput("open https://accounts.x.ai/oauth2/device?user_code=WXYZ-2345 now", ["x.ai"], true)).toBe(
+      "https://accounts.x.ai/oauth2/device?user_code=WXYZ-2345",
+    );
     expect(urlFromOutput("https://auth.x.ai/oauth2/authorize?s=1", ["x.ai"])).toBeNull();
     expect(allowedUrl("https://auth.openai.com/login", ["openai.com"], true)).toBe("https://auth.openai.com/login");
   });

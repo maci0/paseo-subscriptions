@@ -85,8 +85,7 @@ export const preferences = defineSettings({
   }),
 });
 
-export type Preferences =
-  z.output<typeof preferences.schema>;
+export type Preferences = z.output<typeof preferences.schema>;
 
 /** Defaults before settings are first read, derived from the schema so they cannot drift from it. */
 export const DEFAULT_PREFERENCES: Preferences = preferences.schema.parse({});

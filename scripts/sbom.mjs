@@ -76,7 +76,9 @@ const rootPurl = purl(manifest.name, manifest.version);
 // SOURCE_DATE_EPOCH (reproducible-builds.org): fixed timestamp; serial is a content hash so rebuilds compare equal.
 const epoch = Number(process.env.SOURCE_DATE_EPOCH);
 const timestamp = Number.isFinite(epoch) && epoch >= 0 ? new Date(epoch * 1000).toISOString() : undefined;
-const serialHex = createHash("sha256").update(JSON.stringify({ rootPurl, timestamp: timestamp ?? null, components })).digest("hex");
+const serialHex = createHash("sha256")
+  .update(JSON.stringify({ rootPurl, timestamp: timestamp ?? null, components }))
+  .digest("hex");
 const serialNumber = `urn:uuid:${serialHex.slice(0, 8)}-${serialHex.slice(8, 12)}-5${serialHex.slice(13, 16)}-${serialHex.slice(16, 20)}-${serialHex.slice(20, 32)}`;
 const bom = {
   bomFormat: "CycloneDX",

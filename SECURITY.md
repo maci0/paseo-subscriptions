@@ -12,7 +12,7 @@ Include: affected version, entry point (see threat-model inventory), impact, and
 
 ## Supported versions
 
-Only the latest release is supported. The current release is 2.21.0 (`package.json`), requiring Paseo 0.21.1 or newer (`paseo-plugin.json`). Older releases, including the ZeroSub line, receive no security fixes.
+Only the latest release is supported. The current release is 2.22.0 (`package.json`), requiring Paseo 0.21.1 or newer (`paseo-plugin.json`). Older releases, including the ZeroSub line, receive no security fixes. `bun run release:check` fails when this line, `package.json`, [CHANGELOG.md](CHANGELOG.md), and the `v<version>` tag disagree.
 
 Only the current release line (`2.x`, latest published) receives security fixes. Older installs (`1.x`/ZeroSub) should migrate first ([Migration](docs/migration.md)).
 

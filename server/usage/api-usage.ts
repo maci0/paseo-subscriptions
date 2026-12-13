@@ -208,7 +208,7 @@ export class ApiUsageStore {
   }
 
   private async load(): Promise<ApiUsageFile> {
-    let raw: Partial<ApiUsageFile> | undefined = undefined;
+    let raw: Partial<ApiUsageFile> | undefined;
     try {
       raw = (await readJson(this.path)) as Partial<ApiUsageFile> | undefined;
     } catch (error) {

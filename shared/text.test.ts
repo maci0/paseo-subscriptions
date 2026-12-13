@@ -41,7 +41,7 @@ describe("truncate", () => {
 
 describe("truncateTail", () => {
   it("starts at a grapheme boundary, never with a lone low surrogate", () => {
-    const text = "a\u{1f600}" + "y".repeat(16383);
+    const text = `a\u{1f600}${"y".repeat(16383)}`;
     const tail = truncateTail(text, 16384);
     expect(tail).toBe("y".repeat(16383));
   });

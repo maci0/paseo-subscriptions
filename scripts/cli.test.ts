@@ -1,11 +1,16 @@
 import { spawnSync } from "node:child_process";
+import { readFileSync } from "node:fs";
 import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
+import { fileURLToPath } from "node:url";
 import { afterEach, describe, expect, it } from "vitest";
 
-const MIGRATE = resolve(__dirname, "migrate.ts");
-const GUARD = resolve(__dirname, "guard-context.mjs");
+const HERE = fileURLToPath(new URL(".", import.meta.url));
+const MIGRATE = resolve(HERE, "migrate.ts");
+const GUARD = resolve(HERE, "guard-context.mjs");
+const RELEASE = resolve(HERE, "release-check.mjs");
+const VERSION = (JSON.parse(readFileSync(resolve(HERE, "..", "package.json"), "utf8")) as { version: string }).version;
 const run = (script: string, args: string[], env: Record<string, string> = {}) =>
   spawnSync("bun", [script, ...args], { encoding: "utf8", env: { ...process.env, ...env } });
 
@@ -27,7 +32,7 @@ describe("migrate CLI", () => {
   it("prints version to stdout, exit 0", () => {
     const r = run(MIGRATE, ["--version"]);
     expect(r.status).toBe(0);
-    expect(r.stdout).toMatch(/^migrate 2\.21\.0 /);
+    expect(r.stdout).toMatch(new RegExp(`^migrate ${VERSION.replaceAll(".", "\\.")} `));
     expect(r.stderr).toBe("");
   });
 
@@ -87,7 +92,7 @@ describe("guard-context CLI", () => {
   it("prints version to stdout, exit 0", () => {
     const r = run(GUARD, ["--version"]);
     expect(r.status).toBe(0);
-    expect(r.stdout).toMatch(/^guard-context 2\.21\.0 /);
+    expect(r.stdout).toMatch(new RegExp(`^guard-context ${VERSION.replaceAll(".", "\\.")} `));
     expect(r.stderr).toBe("");
   });
 
@@ -98,5 +103,32 @@ describe("guard-context CLI", () => {
       expect(r.stdout).toBe("");
       expect(r.stderr).toContain("Usage:");
     }
+  });
+});
+
+describe("release-check CLI", () => {
+  it("prints help and version to stdout, exit 0", () => {
+    const help = run(RELEASE, ["--help"]);
+    expect(help.status).toBe(0);
+    expect(help.stdout).toContain("Usage:");
+    expect(help.stderr).toBe("");
+    const ver = run(RELEASE, ["--version"]);
+    expect(ver.status).toBe(0);
+    expect(ver.stdout).toMatch(new RegExp(`^release-check ${VERSION.replaceAll(".", "\\.")} `));
+    expect(ver.stderr).toBe("");
+  });
+
+  it("rejects unknown arguments with exit 2", () => {
+    const r = run(RELEASE, ["--bogus"]);
+    expect(r.status).toBe(2);
+    expect(r.stdout).toBe("");
+    expect(r.stderr).toContain("Usage:");
+  });
+
+  it("passes when package.json, SECURITY.md and CHANGELOG.md agree", () => {
+    const r = run(RELEASE, []);
+    expect(r.status, r.stderr).toBe(0);
+    expect(r.stdout).toBe("");
+    expect(r.stderr).toBe("");
   });
 });

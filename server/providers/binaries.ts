@@ -45,11 +45,16 @@ export async function providerCommand(provider: Family): Promise<Command> {
         ) {
           value[id] = { command: command[0], prefix: command.slice(1) as string[] };
         } else if (Array.isArray(command) && command.length > 0) {
-          console.warn(`[Paseo Subscriptions] ignoring invalid agents.providers.${id}.command in config.json; falling back to PATH`);
+          console.warn(
+            `[Paseo Subscriptions] ignoring invalid agents.providers.${id}.command in config.json; falling back to PATH`,
+          );
         }
       }
     } catch (error) {
-      console.warn("[Paseo Subscriptions] could not read config.json for provider commands; falling back to PATH", error instanceof Error ? error.message : error);
+      console.warn(
+        "[Paseo Subscriptions] could not read config.json for provider commands; falling back to PATH",
+        error instanceof Error ? error.message : error,
+      );
     }
     cache = { at: Date.now(), value };
   }

@@ -21,6 +21,7 @@
         "noGlobalDirnameFilename": "error"
       },
       "suspicious": {
+        "noControlCharactersInRegex": "off",
         "noExplicitAny": "error",
         "noEvolvingTypes": "error",
         "noForIn": "error"

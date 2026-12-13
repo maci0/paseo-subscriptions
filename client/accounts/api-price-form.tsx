@@ -69,7 +69,17 @@ export function useTextInput(theme: Theme) {
 }
 
 /** Monthly tokens and estimated cost replace subscription usage bars. */
-export function ApiUsage({ theme, account, paidFallback, familyLabel }: { theme: Theme; account: AccountView; paidFallback: boolean; familyLabel: string }) {
+export function ApiUsage({
+  theme,
+  account,
+  paidFallback,
+  familyLabel,
+}: {
+  theme: Theme;
+  account: AccountView;
+  paidFallback: boolean;
+  familyLabel: string;
+}) {
   const text = useText(theme);
   const priced = account.azure ?? account.bedrock;
   if (!priced) return null;
@@ -102,7 +112,13 @@ export interface BedrockPriceRow extends PriceRow {
 
 export function toPriceRows(prices: Readonly<Record<string, ApiPrice>>): PriceRow[] {
   const show = (value: number | null) => (value === null ? "" : String(value));
-  return Object.entries(prices).map(([model, price], id) => ({ id, model, input: show(price.input), cachedInput: show(price.cachedInput), output: show(price.output) }));
+  return Object.entries(prices).map(([model, price], id) => ({
+    id,
+    model,
+    input: show(price.input),
+    cachedInput: show(price.cachedInput),
+    output: show(price.output),
+  }));
 }
 
 export function toBedrockPriceRows(prices: Readonly<Record<string, ApiPrice>>): BedrockPriceRow[] {
@@ -131,7 +147,8 @@ export function fromPriceRows(rows: readonly PriceRow[]): Record<string, ApiPric
     const input = parsePrice(row.input);
     const cachedInput = parsePrice(row.cachedInput);
     const output = parsePrice(row.output);
-    if (input === undefined || cachedInput === undefined || output === undefined) return `Prices for ${model} must be numbers (USD per 1M tokens).`;
+    if (input === undefined || cachedInput === undefined || output === undefined)
+      return `Prices for ${model} must be numbers (USD per 1M tokens).`;
     // Azure OpenAI has no cache writes.
     prices[model] = { input, cachedInput, cacheWrite: null, output };
   }
@@ -143,8 +160,14 @@ export function fromBedrockPriceRows(rows: readonly BedrockPriceRow[]): Record<s
   for (const row of rows) {
     const model = row.model.trim();
     if (!model) continue;
-    const price = { input: parsePrice(row.input), cachedInput: parsePrice(row.cachedInput), cacheWrite: parsePrice(row.cacheWrite), output: parsePrice(row.output) };
-    if (Object.values(price).some((value) => value === undefined)) return `Prices for ${model} must be numbers (USD per 1M tokens).`;
+    const price = {
+      input: parsePrice(row.input),
+      cachedInput: parsePrice(row.cachedInput),
+      cacheWrite: parsePrice(row.cacheWrite),
+      output: parsePrice(row.output),
+    };
+    if (Object.values(price).some((value) => value === undefined))
+      return `Prices for ${model} must be numbers (USD per 1M tokens).`;
     prices[model] = price as ApiPrice;
   }
   return prices;

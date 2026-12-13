@@ -1,5 +1,6 @@
 import { spawn, type ChildProcessWithoutNullStreams } from "node:child_process";
 import { randomUUID } from "node:crypto";
+import { readFileSync } from "node:fs";
 import { mkdir } from "node:fs/promises";
 import { join } from "node:path";
 import type { ApiSummary, Credits, LoginMethod, ResetOffer, Usage, UsageWindow } from "../../shared/model";
@@ -25,6 +26,11 @@ export { FIVE_HOUR_MINUTES, WEEK_MINUTES } from "./codex-windows";
 
 /** The originator Codex's own CLI logs in with; the sign-in service knows it. */
 const CLIENT_NAME = "codex_cli_rs";
+
+/** This plugin's version, from `package.json` (its single source of truth), for the app-server handshake. */
+const VERSION: string = (
+  JSON.parse(readFileSync(new URL("../../package.json", import.meta.url), "utf8")) as { version: string }
+).version;
 
 /** Hosts whose sign-in links the app-server may hand back (parsed, so a look-alike host never matches). */
 export const CODEX_LOGIN_HOSTS = ["openai.com", "chatgpt.com"] as const;
@@ -84,7 +90,7 @@ class AppServer {
       await server.request(
         "initialize",
         {
-          clientInfo: { name: CLIENT_NAME, title: "Paseo Subscriptions", version: "1.35.0" },
+          clientInfo: { name: CLIENT_NAME, title: "Paseo Subscriptions", version: VERSION },
           capabilities: { experimentalApi: false },
         },
         60_000,

@@ -120,7 +120,12 @@ export function firstUrl(text: string, pattern: RegExp): string | null {
  * untrusted input, and a sign-in link can carry a credential-exchange flow, so the host is checked
  * on the parsed URL: a look-alike host or a user-info trick never matches.
  */
-export function urlFromOutput(text: string, hosts: readonly string[], subdomains = false, pathIncludes?: string): string | null {
+export function urlFromOutput(
+  text: string,
+  hosts: readonly string[],
+  subdomains = false,
+  pathIncludes?: string,
+): string | null {
   for (const match of text.matchAll(/https:\/\/[^\s"'<>]+/g)) {
     const url = allowedUrl(match[0], hosts, subdomains);
     if (url && (!pathIncludes || new URL(url).pathname.includes(pathIncludes))) return url;

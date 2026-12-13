@@ -1,6 +1,6 @@
 {
   "name": "paseo-subscriptions",
-  "version": "2.21.0",
+  "version": "2.22.0",
   "description": "Manage subscriptions, track usage and switch accounts in Paseo.",
   "keywords": [
     "paseo",
@@ -46,6 +46,8 @@
     "docs/",
     "scripts/migrate.ts",
     "OVERVIEW.md",
+    "CHANGELOG.md",
+    "SECURITY.md",
     "LICENSE"
   ],
   "scripts": {
@@ -58,6 +60,7 @@
     "typecheck": "tsc --noEmit -p tsconfig.json && tsc --noEmit -p tsconfig.server.json",
     "guard:context": "bun scripts/guard-context.mjs",
     "guard:history": "bun scripts/guard-context.mjs --history origin/main",
+    "release:check": "bun scripts/release-check.mjs",
     "test": "bun run guard:context && vitest run",
     "test:one": "vitest run",
     "verify": "bun run guard:context && bun run lint && bun run typecheck && bun run audit:mobile && vitest run",

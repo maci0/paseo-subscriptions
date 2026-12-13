@@ -347,9 +347,7 @@ export function salvageState(raw: unknown): { state: StoredState; dropped: boole
       // Each family's valid pick survives; a broken one becomes null, later families stay absent when absent.
       nextAgent: (() => {
         const picks =
-          source.nextAgent && typeof source.nextAgent === "object"
-            ? (source.nextAgent as Record<string, unknown>)
-            : {};
+          source.nextAgent && typeof source.nextAgent === "object" ? (source.nextAgent as Record<string, unknown>) : {};
         const pick = (family: string) => NextAgentPickSchema.nullable().safeParse(picks[family]).data ?? null;
         return {
           claude: pick("claude"),
