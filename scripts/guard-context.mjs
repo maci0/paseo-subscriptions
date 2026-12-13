@@ -32,7 +32,7 @@ Reject tracked or staged .context/ paths at any depth. Silent on success.
 Modes:
   (none)             Check tracked/staged paths in the index (exit 1 if any .context/ path)
   --history [<base>] Check every commit since <base> (default: origin/main),
-                     including paths since removed
+                     including paths since removed (--history=<base> also accepted)
 
 Options:
   --help, -h   Print this help to stdout and exit 0
@@ -42,6 +42,10 @@ Exit codes: 0 pass, 1 guard failure, 2 usage error.
 Effects: read_only. See docs/development.md.`;
 
 const args = process.argv.slice(2);
+// End-of-options marker, as passed through `bun run -- <args>` (bun strips a
+// leading `--`; node and a later `--` keep it). Drop only the first one.
+const sep = args.indexOf("--");
+if (sep !== -1) args.splice(sep, 1);
 if (args.length === 1 && (args[0] === "--help" || args[0] === "-h")) {
   console.log(USAGE);
   process.exit(0);
@@ -52,19 +56,43 @@ if (args.length === 1 && args[0] === "--version") {
   process.exit(0);
 }
 
-const mode = args[0];
+let mode = args[0];
+/** @type {string | undefined} */
+let historyBase;
+/** @type {string | undefined} */
+let historyEq;
+if (mode?.startsWith("--history=")) {
+  historyEq = mode.slice("--history=".length);
+  mode = "--history";
+  if (args.length > 1) {
+    console.error(`guard-context: unexpected argument '${args[1]}'`);
+    console.error(USAGE);
+    process.exit(2);
+  }
+}
 if (mode === "--history") {
-  if (args.length > 2) {
-    console.error(`guard-context: unexpected argument '${args[2]}'`);
-    console.error(USAGE);
-    process.exit(2);
+  if (historyEq !== undefined) {
+    if (!historyEq || historyEq.startsWith("-")) {
+      console.error(`guard-context: --history base must not be empty or start with '-': '${historyEq}'`);
+      console.error(USAGE);
+      process.exit(2);
+    }
+    historyBase = historyEq;
+  } else {
+    if (args.length > 2) {
+      console.error(`guard-context: unexpected argument '${args[2]}'`);
+      console.error(USAGE);
+      process.exit(2);
+    }
+    const base = args[1] ?? "origin/main";
+    if (base.startsWith("-")) {
+      console.error(`guard-context: --history base must not start with '-': '${base}'`);
+      console.error(USAGE);
+      process.exit(2);
+    }
+    historyBase = base;
   }
-  const base = args[1] ?? "origin/main";
-  if (base.startsWith("-")) {
-    console.error(`guard-context: --history base must not start with '-': '${base}'`);
-    console.error(USAGE);
-    process.exit(2);
-  }
+  const base = historyBase;
   let commits;
   try {
     // Shallow clones may resolve `base..HEAD` with incomplete history.
@@ -115,13 +143,19 @@ if (mode === undefined) {
 }
 
 {
+  const flags = ["--history", "--help", "--version"];
   const near =
-    mode.length > 2
-      ? ["--history", "--help", "--version"].find(
-          (f) => f !== mode && (f.startsWith(mode.slice(0, 3)) || mode.startsWith(f.slice(0, 3))),
-        )
+    mode && mode.length > 2
+      ? flags.find((f) => f !== mode && (f.startsWith(mode.slice(0, 3)) || mode.startsWith(f.slice(0, 3))))
       : undefined;
-  console.error(`guard-context: unknown argument '${mode}'${near ? `. Did you mean '${near}'?` : ""}`);
+  const extra = args.length > 1 ? args[1] : undefined;
+  // `--help extra` / `--version extra` share this path: the first arg is only
+  // valid alone, so name the extra argument instead of calling it unknown.
+  if ((mode === "--help" || mode === "-h" || mode === "--version") && extra !== undefined) {
+    console.error(`guard-context: unexpected argument '${extra}'`);
+  } else {
+    console.error(`guard-context: unknown argument '${mode}'${near ? `. Did you mean '${near}'?` : ""}`);
+  }
   console.error(USAGE);
   process.exit(2);
 }

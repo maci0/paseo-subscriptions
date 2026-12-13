@@ -44,6 +44,19 @@ describe("migrate CLI", () => {
       expect(r.stdout).toBe("");
       expect(r.stderr).toContain("Usage:");
     }
+    expect(run(MIGRATE, ["--resume", "--resume"]).stderr).toContain("duplicate argument '--resume'");
+    expect(run(MIGRATE, ["--help", "foo"]).stderr).toContain("unexpected argument 'foo'");
+    expect(run(MIGRATE, ["--version", "x"]).stderr).toContain("unexpected argument 'x'");
+  });
+
+  it("emits an error object with kind/message/hint on stderr for --json runtime failures", () => {
+    const r = run(MIGRATE, ["--json"], { PASEO_CLI: "/nonexistent/paseo-xyz" });
+    expect(r.status).toBe(1);
+    expect(r.stdout).toBe("");
+    const err = JSON.parse(r.stderr.trim()) as { kind?: unknown; message?: unknown; hint?: unknown };
+    expect(err.kind).toBe("error");
+    expect(typeof err.message).toBe("string");
+    expect(err.hint).toBe("see docs/migration.md");
   });
 
   it("reports a missing paseo CLI on stderr with exit 1 and empty stdout", () => {
@@ -104,6 +117,19 @@ describe("guard-context CLI", () => {
       expect(r.stdout).toBe("");
       expect(r.stderr).toContain("Usage:");
     }
+    expect(run(GUARD, ["--help", "extra"]).stderr).toContain("unexpected argument 'extra'");
+    expect(run(GUARD, ["--version", "extra"]).stderr).toContain("unexpected argument 'extra'");
+  });
+
+  it("accepts --history=<base> and a bare -- separator", () => {
+    expect(run(GUARD, ["--history=HEAD~1"]).status).toBe(0);
+    expect(run(GUARD, ["--"]).status).toBe(0);
+    for (const args of [["--history="], ["--history=--upload-pack=x"], ["--history=HEAD", "extra"]]) {
+      const r = run(GUARD, args);
+      expect(r.status, args.join(" ")).toBe(2);
+      expect(r.stdout).toBe("");
+      expect(r.stderr).toContain("Usage:");
+    }
   });
 });
 
@@ -124,6 +150,8 @@ describe("release-check CLI", () => {
     expect(r.status).toBe(2);
     expect(r.stdout).toBe("");
     expect(r.stderr).toContain("Usage:");
+    expect(run(RELEASE, ["--help", "extra"]).stderr).toContain("unexpected argument 'extra'");
+    expect(run(RELEASE, ["--version", "extra"]).stderr).toContain("unexpected argument 'extra'");
   });
 
   it("passes when surfaces agree and the v<version> tag exists, fails when it is missing", async () => {
@@ -197,6 +225,21 @@ describe("sbom CLI", () => {
       expect(r.stdout).toBe("");
       expect(r.stderr).toContain("Usage:");
     }
+    // Attached forms must not bypass the leading-dash path check.
+    for (const args of [["-o-foo"], ["--out=-foo"], ["--out", "-foo"]]) {
+      const r = run(SBOM, args);
+      expect(r.status, args.join(" ")).toBe(2);
+      expect(r.stderr).toContain("must not start with '-'");
+    }
+    expect(run(SBOM, ["--help", "extra"]).stderr).toContain("unexpected argument 'extra'");
+    expect(run(SBOM, ["--version", "extra"]).stderr).toContain("unexpected argument 'extra'");
+  });
+
+  it("treats a bare '-' positional as stdout", () => {
+    const r = run(SBOM, ["-"]);
+    expect(r.status, r.stderr).toBe(0);
+    expect((JSON.parse(r.stdout) as { bomFormat: string }).bomFormat).toBe("CycloneDX");
+    expect(r.stderr).toContain("-> stdout");
   });
 
   it("prints one JSON document to stdout with the count on stderr", () => {

@@ -22,7 +22,7 @@ Emit a CycloneDX 1.5 SBOM from bun.lock to stdout (or --out <path>).
 One JSON document on stdout; the component count goes to stderr.
 
 Arguments:
-  <path>         Output path, same as --out <path> (accepted for compatibility)
+  <path>         Output path, same as --out <path> (compat; '-' = stdout)
 
 Options:
   --out <path>   Write the SBOM to <path> instead of stdout (also: -o <path>, --out=<path>)
@@ -36,11 +36,17 @@ Exit codes: 0 success, 1 runtime failure, 2 usage error.
 Effects: read_only (writes only the --out file when given).`;
 
 const args = process.argv.slice(2);
-if (args.length === 1 && (args[0] === "--help" || args[0] === "-h")) {
+// End-of-options: a surviving `--` ends option parsing; the rest are
+// positional paths. Bun strips a leading `--` from `bun run --`, so a
+// flag-shaped name after it still reads as a flag and is refused below.
+const sep = args.indexOf("--");
+const optArgs = sep === -1 ? args : args.slice(0, sep);
+const rest = sep === -1 ? [] : args.slice(sep + 1);
+if (optArgs.length === 1 && rest.length === 0 && (optArgs[0] === "--help" || optArgs[0] === "-h")) {
   console.log(USAGE);
   process.exit(0);
 }
-if (args.length === 1 && args[0] === "--version") {
+if (optArgs.length === 1 && rest.length === 0 && optArgs[0] === "--version") {
   const { version } = JSON.parse(readFileSync(new URL("../package.json", import.meta.url), "utf8"));
   console.log(`sbom ${version} (paseo-subscriptions)`);
   process.exit(0);
@@ -64,27 +70,43 @@ const setOut = (value) => {
   outSeen = true;
   out = value;
 };
-for (let i = 0; i < args.length; i++) {
-  const arg = args[i] ?? "";
+for (let i = 0; i < optArgs.length; i++) {
+  const arg = optArgs[i] ?? "";
   if (arg === "--out" || arg === "-o") {
-    const value = args[i + 1];
+    // The value may itself be past `--` only when attached (--out=<path>).
+    const value = optArgs[i + 1];
     if (value === undefined) usageError(`'${arg}' requires a path`);
-    if (value.startsWith("-") && value !== "-") usageError(`'${arg}' path must not start with '-': '${value}'`);
+    if (value.startsWith("-") && value !== "-")
+      usageError(`'${arg}' path must not start with '-': '${value}' (use '${arg}=${value}')`);
     setOut(value);
     i++;
   } else if (arg.startsWith("--out=")) {
     const value = arg.slice("--out=".length);
     if (!value) usageError("'--out=' requires a path");
+    if (value.startsWith("-") && value !== "-") usageError(`'--out=' path must not start with '-': '${value}'`);
     setOut(value);
   } else if (arg.startsWith("-o") && arg.length > 2) {
-    setOut(arg.slice(2));
+    const value = arg.slice(2);
+    if (value.startsWith("-") && value !== "-") usageError(`'-o' path must not start with '-': '${value}'`);
+    setOut(value);
+  } else if (arg === "-") {
+    setOut(arg); // bare '-' is the stdout sentinel, not a filename
   } else if (!arg.startsWith("-")) {
     if (outSeen) usageError(`unexpected argument '${arg}'`);
     setOut(arg);
   } else {
+    // `--help extra` / `--version extra` are defined alone; name the extra.
+    if ((arg === "--help" || arg === "-h" || arg === "--version") && (rest.length > 0 || optArgs.length > 1)) {
+      const extra = rest[0] ?? optArgs[1];
+      if (extra !== undefined) usageError(`unexpected argument '${extra}'`);
+    }
     const suggestion = near(arg);
     usageError(`unknown argument '${arg}'${suggestion ? `. Did you mean '${suggestion}'?` : ""}`);
   }
+}
+for (const arg of rest) {
+  if (outSeen) usageError(`unexpected argument '${arg}'`);
+  setOut(arg);
 }
 
 function loadLockfile() {

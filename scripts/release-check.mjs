@@ -13,6 +13,9 @@ import { fileURLToPath } from "node:url";
 
 const REPO_ROOT = fileURLToPath(new URL("..", import.meta.url));
 const args = process.argv.slice(2);
+// End-of-options marker (see guard-context.mjs): drop only the first `--`.
+const sep = args.indexOf("--");
+if (sep !== -1) args.splice(sep, 1);
 const USAGE = `Usage: bun scripts/release-check.mjs [--help | --version]
        bun run release:check
 
@@ -36,14 +39,19 @@ if (args.length === 1 && args[0] === "--version") {
   process.exit(0);
 }
 if (args.length > 0) {
-  const unknown = args[0] ?? "";
-  const near =
-    unknown.length > 2
-      ? ["--help", "--version"].find(
-          (f) => f !== unknown && (f.startsWith(unknown.slice(0, 3)) || unknown.startsWith(f.slice(0, 3))),
-        )
-      : undefined;
-  console.error(`release-check: unknown argument '${unknown}'${near ? `. Did you mean '${near}'?` : ""}`);
+  // `--help extra` / `--version extra` land here too: name the extra argument.
+  if ((args[0] === "--help" || args[0] === "-h" || args[0] === "--version") && args.length > 1) {
+    console.error(`release-check: unexpected argument '${args[1]}'`);
+  } else {
+    const unknown = args[0] ?? "";
+    const near =
+      unknown.length > 2
+        ? ["--help", "--version"].find(
+            (f) => f !== unknown && (f.startsWith(unknown.slice(0, 3)) || unknown.startsWith(f.slice(0, 3))),
+          )
+        : undefined;
+    console.error(`release-check: unknown argument '${unknown}'${near ? `. Did you mean '${near}'?` : ""}`);
+  }
   console.error(USAGE);
   process.exit(2);
 }

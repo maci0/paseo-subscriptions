@@ -58,7 +58,7 @@
     "sbom": "bun scripts/sbom.mjs",
     "typecheck": "tsc --noEmit -p tsconfig.json && tsc --noEmit -p tsconfig.server.json && tsc --noEmit -p tsconfig.scripts.json",
     "guard:context": "bun scripts/guard-context.mjs",
-    "guard:history": "bun scripts/guard-context.mjs --history origin/main",
+    "guard:history": "bun scripts/guard-context.mjs --history",
     "release:check": "bun scripts/release-check.mjs",
     "test": "bun run guard:context && vitest run",
     "test:one": "vitest run",

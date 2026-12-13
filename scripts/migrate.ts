@@ -175,6 +175,9 @@ Effects: non_idempotent. A second run without --resume fails; rerun with
 
 if (process.argv[1] && pathToFileURL(process.argv[1]).href === import.meta.url) {
   const args = process.argv.slice(2);
+  // Drop a surviving `--` separator (see sbom.mjs); bun strips a leading one.
+  const sep = args.indexOf("--");
+  if (sep !== -1) args.splice(sep, 1);
   const json = args.includes("--json");
   // Help/version/usage never touch paseo or the filesystem.
   if (args.length === 1 && (args[0] === "--help" || args[0] === "-h")) {
@@ -188,9 +191,18 @@ if (process.argv[1] && pathToFileURL(process.argv[1]).href === import.meta.url) 
     const allowed = new Set(["--resume", "--json"]);
     const unknown = args.filter((arg) => !allowed.has(arg));
     const dupes = args.filter((arg, i) => args.indexOf(arg) !== i);
-    if (unknown.length || dupes.length) {
-      const bad = unknown[0] ?? dupes[0];
-      if (bad === undefined) throw new Error("unreachable: no bad argument");
+    if (dupes.length) {
+      console.error(`migrate: duplicate argument '${dupes[0]}'`);
+      console.error(MIGRATE_USAGE);
+      process.exit(2);
+    }
+    if ((args[0] === "--help" || args[0] === "-h" || args[0] === "--version") && args.length > 1) {
+      console.error(`migrate: unexpected argument '${args[1]}'`);
+      console.error(MIGRATE_USAGE);
+      process.exit(2);
+    }
+    if (unknown.length) {
+      const bad = unknown[0] ?? "";
       const near =
         bad.length > 2
           ? ["--resume", "--json", "--help", "--version"].find(
@@ -231,7 +243,7 @@ if (process.argv[1] && pathToFileURL(process.argv[1]).href === import.meta.url) 
       void json;
     } catch (error) {
       const message = error instanceof Error ? error.message : String(error);
-      if (json) console.error(JSON.stringify({ kind: "error", message }));
+      if (json) console.error(JSON.stringify({ kind: "error", message, hint: "see docs/migration.md" }));
       else console.error(`migrate: ${message}`);
       process.exit(1);
     }
