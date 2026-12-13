@@ -255,53 +255,68 @@ export type Homes = z.infer<typeof HomesSchema>;
 const MoveSchema = z.object({ from: z.string(), to: z.string(), at: z.string(), family: FamilySchema.optional() });
 export type Move = z.infer<typeof MoveSchema>;
 
-export const StoredStateSchema = z.object({
-  version: z.literal(1).default(1),
-  accounts: z.array(StoredAccountSchema).default([]),
-  // Absent when off. Restore only the CLI logins disabled by this switch.
-  pausedCliLogins: z.array(z.string()).optional(),
-  defaults: z
-    .object({
-      claude: z.string().nullable().default(null),
-      codex: z.string().nullable().default(null),
-      pi: z.string().nullable().default(null),
-      // Families added later than Pi may be absent (none chosen), so registries and fixtures written before them load as they are.
-      grok: z.string().nullable().optional(),
-      cursor: z.string().nullable().optional(),
-      antigravity: z.string().nullable().optional(),
-    })
-    .default({ claude: null, codex: null, pi: null }),
-  /** Per-agent overrides of the default account. */
-  bindings: z.record(z.string(), BindingSchema).default({}),
-  /** Which account each agent's live provider session was opened with. */
-  sessions: z.record(z.string(), LiveSessionSchema).default({}),
-  continuations: z.record(z.string(), ContinuationChainSchema).default({}),
-  /** Per-source OpenCode fork records. OpenCode is a harness, not an account provider. */
-  opencodeForks: z.record(z.string(), OpenCodeForkSchema).default({}),
-  opencodeHolds: z.record(z.string(), OpenCodeHoldSchema).default({}),
-  /**
-   * Homes to clean up, by path. Only these are ever signed out or deleted: a home missing from
-   * `accounts` may just be missing from a damaged or hand-edited registry.
-   */
-  cleanup: z.record(z.string(), CleanupSchema).default({}),
-  nextAgent: z
-    .object({
-      claude: NextAgentPickSchema.nullable().default(null),
-      codex: NextAgentPickSchema.nullable().default(null),
-      pi: NextAgentPickSchema.nullable().default(null),
-      grok: NextAgentPickSchema.nullable().optional(),
-      cursor: NextAgentPickSchema.nullable().optional(),
-      antigravity: NextAgentPickSchema.nullable().optional(),
-    })
-    .default({ claude: null, codex: null, pi: null }),
-  /** Where added Pi accounts' homes are kept: `dir` (null: `~/.pi-config`), and folders picked before whose accounts still move to it. */
-  piHomes: HomesSchema.default({ dir: null, from: [] }),
-  claudeLaunchers: z.enum(["paseo", "both"]).optional(),
-  /** Where added Claude accounts' homes are kept, as for Pi's (`dir` null: `~/.claude-config`). */
-  claudeHomes: HomesSchema.default({ dir: null, from: [] }),
-  /** Homes being moved, by account (see `Service.placeHomes`). */
-  moves: z.record(z.string(), MoveSchema).default({}),
-});
+export const StoredStateSchema = z
+  .object({
+    version: z.literal(1).default(1),
+    accounts: z.array(StoredAccountSchema).default([]),
+    // Absent when off. Restore only the CLI logins disabled by this switch.
+    pausedCliLogins: z.array(z.string()).optional(),
+    defaults: z
+      .object({
+        claude: z.string().nullable().default(null),
+        codex: z.string().nullable().default(null),
+        pi: z.string().nullable().default(null),
+        // Families added later than Pi may be absent (none chosen), so registries and fixtures written before them load as they are.
+        grok: z.string().nullable().optional(),
+        cursor: z.string().nullable().optional(),
+        antigravity: z.string().nullable().optional(),
+      })
+      .default({ claude: null, codex: null, pi: null }),
+    /** Per-agent overrides of the default account. */
+    bindings: z.record(z.string(), BindingSchema).default({}),
+    /** Which account each agent's live provider session was opened with. */
+    sessions: z.record(z.string(), LiveSessionSchema).default({}),
+    continuations: z.record(z.string(), ContinuationChainSchema).default({}),
+    /** Per-source OpenCode fork records. OpenCode is a harness, not an account provider. */
+    opencodeForks: z.record(z.string(), OpenCodeForkSchema).default({}),
+    opencodeHolds: z.record(z.string(), OpenCodeHoldSchema).default({}),
+    /**
+     * Homes to clean up, by path. Only these are ever signed out or deleted: a home missing from
+     * `accounts` may just be missing from a damaged or hand-edited registry.
+     */
+    cleanup: z.record(z.string(), CleanupSchema).default({}),
+    nextAgent: z
+      .object({
+        claude: NextAgentPickSchema.nullable().default(null),
+        codex: NextAgentPickSchema.nullable().default(null),
+        pi: NextAgentPickSchema.nullable().default(null),
+        grok: NextAgentPickSchema.nullable().optional(),
+        cursor: NextAgentPickSchema.nullable().optional(),
+        antigravity: NextAgentPickSchema.nullable().optional(),
+      })
+      .default({ claude: null, codex: null, pi: null }),
+    /** Where added Pi accounts' homes are kept: `dir` (null: `~/.pi-config`), and folders picked before whose accounts still move to it. */
+    piHomes: HomesSchema.default({ dir: null, from: [] }),
+    claudeLaunchers: z.enum(["paseo", "both"]).optional(),
+    /** Where added Claude accounts' homes are kept, as for Pi's (`dir` null: `~/.claude-config`). */
+    claudeHomes: HomesSchema.default({ dir: null, from: [] }),
+    /** Homes being moved, by account (see `Service.placeHomes`). */
+    moves: z.record(z.string(), MoveSchema).default({}),
+  })
+  .superRefine((state, ctx) => {
+    const ids = new Set<string>();
+    const homes = new Set<string>();
+    state.accounts.forEach((account, index) => {
+      if (ids.has(account.id))
+        ctx.addIssue({ code: "custom", path: ["accounts", index, "id"], message: "duplicate account id" });
+      ids.add(account.id);
+      if (account.home !== null) {
+        if (homes.has(account.home))
+          ctx.addIssue({ code: "custom", path: ["accounts", index, "home"], message: "duplicate account home" });
+        homes.add(account.home);
+      }
+    });
+  });
 export type StoredState = z.infer<typeof StoredStateSchema>;
 
 export const MAIN_ACCOUNT_ID: Record<Family, string> = {
@@ -329,9 +344,17 @@ export function salvageState(raw: unknown): { state: StoredState; dropped: boole
     const parsed = schema.safeParse(value);
     return parsed.success ? parsed.data : undefined;
   };
-  const accounts = (Array.isArray(source.accounts) ? source.accounts : [])
-    .map((entry) => keep(StoredAccountSchema, entry))
-    .filter((entry): entry is StoredAccount => entry !== undefined);
+  // First account wins a duplicated id or home: later twins would shadow it in every lookup by id or home.
+  const accounts: StoredAccount[] = [];
+  const seenIds = new Set<string>();
+  const seenHomes = new Set<string>();
+  for (const entry of Array.isArray(source.accounts) ? source.accounts : []) {
+    const parsed = keep(StoredAccountSchema, entry);
+    if (!parsed || seenIds.has(parsed.id) || (parsed.home !== null && seenHomes.has(parsed.home))) continue;
+    seenIds.add(parsed.id);
+    if (parsed.home !== null) seenHomes.add(parsed.home);
+    accounts.push(parsed);
+  }
   const records = <T>(schema: z.ZodType<T>, value: unknown): Record<string, T> => {
     const result: Record<string, T> = {};
     if (!value || typeof value !== "object") return result;

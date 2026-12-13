@@ -166,3 +166,34 @@ it("notes an uncounted turn once, however often its hook is redelivered", async 
     await rm(root, { recursive: true, force: true });
   }
 });
+
+it("drops a ledger entry with negative spent or uncounted on load", async () => {
+  const root = await mkdtemp(join(tmpdir(), "paseo-usage-neg-"));
+  try {
+    const path = join(root, "api-usage.json");
+    const plan = {
+      kind: "budget",
+      usd: 10,
+      day: 1,
+      time: "00:00",
+      zone: "UTC",
+      input: 2,
+      cachedInput: 1,
+      cacheWrite: 3,
+      output: 4,
+    };
+    await writeFile(
+      path,
+      JSON.stringify({
+        accounts: {},
+        threads: {},
+        plans: { bad: { plan, spent: -99, uncounted: -3 }, ok: { plan, spent: 5, uncounted: 2 } },
+      }),
+    );
+    const restored = await new ApiUsageStore(path).read();
+    expect(restored.plans?.bad).toBeUndefined();
+    expect(restored.plans?.ok).toMatchObject({ spent: 5, uncounted: 2 });
+  } finally {
+    await rm(root, { recursive: true, force: true });
+  }
+});

@@ -35,8 +35,8 @@ const UncountedTurnsSchema = z.object({ keys: z.array(z.string()).default([]), a
 const Ledger = z.object({
   plan: PlanSchema,
   cycle: z.string().optional(),
-  spent: z.number().default(0),
-  uncounted: z.number().default(0),
+  spent: z.number().finite().nonnegative().default(0),
+  uncounted: z.number().int().nonnegative().default(0),
 });
 
 export interface ApiUsageFile {

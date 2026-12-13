@@ -101,6 +101,16 @@ describe("salvageState", () => {
     expect(state.defaults.claude).toBe("claude-main");
   });
 
+  it("keeps the first account when ids or homes are duplicated", () => {
+    const twin = { ...account, label: "twin" };
+    const sameHome = { ...account, id: "claude-other", kind: "managed", home: "/x", label: "other" };
+    const { state, dropped } = salvageState({ accounts: [account, twin, { ...sameHome, home: "/x" }] });
+    expect(state.accounts.map((entry) => entry.id)).toEqual(["claude-main", "claude-other"]);
+    expect(dropped).toBe(true);
+    const homes = salvageState({ accounts: [sameHome, { ...account, id: "claude-third", home: "/x" }] });
+    expect(homes.state.accounts.map((entry) => entry.id)).toEqual(["claude-other"]);
+  });
+
   it("keeps a valid next-agent pick when an unrelated record is malformed", () => {
     const pick = { accountId: "claude-main", until: "2999-01-01T00:00:00.000Z" };
     const { state, dropped } = salvageState({
@@ -115,7 +125,13 @@ describe("salvageState", () => {
   });
 
   it("clears stale limit fields beside a missing or unparsable limitedUntil, keeping a real limit", () => {
-    const stale = { ...account, limitedUntil: null, limitKind: "budget", limitedAt: "2026-09-01T00:00:00Z", limitSource: "reading" };
+    const stale = {
+      ...account,
+      limitedUntil: null,
+      limitKind: "budget",
+      limitedAt: "2026-09-01T00:00:00Z",
+      limitSource: "reading",
+    };
     const { state } = salvageState({ accounts: [stale] });
     expect(state.accounts[0]).toMatchObject({ limitedUntil: null, limitKind: null, limitedAt: null });
     expect(state.accounts[0]?.limitSource).toBeUndefined();
@@ -125,7 +141,12 @@ describe("salvageState", () => {
       limitKind: null,
       limitedAt: null,
     });
-    const real = { ...account, limitedUntil: "2020-01-01T00:00:00.000Z", limitKind: "window", limitedAt: "2019-12-31T00:00:00Z" };
+    const real = {
+      ...account,
+      limitedUntil: "2020-01-01T00:00:00.000Z",
+      limitKind: "window",
+      limitedAt: "2019-12-31T00:00:00Z",
+    };
     expect(salvageState({ accounts: [real] }).state.accounts[0]).toMatchObject({
       limitedUntil: "2020-01-01T00:00:00.000Z",
       limitKind: "window",
