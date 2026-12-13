@@ -314,6 +314,14 @@ describe("prepareClaudeHome", () => {
       hasTrustDialogAccepted: true,
     });
     expect(await lstat(join(home, ".claude.json.lock")).catch(() => null)).toBeNull();
+    // The write keeps a previous copy beside the file (0600, last 5), so a crash mid-write
+    // or a bad sync can be undone from it.
+    const { readdir } = await import("node:fs/promises");
+    const copies = (await readdir(home)).filter((name) => name.startsWith(".claude.json.before-"));
+    expect(copies).toHaveLength(1);
+    expect(JSON.parse(await readFile(join(home, copies[0] as string), "utf8")).oauthAccount).toEqual({
+      emailAddress: "b@example.com",
+    });
   });
 
   it("never replaces an account's .claude.json that doesn't read, and syncs it once it reads again", async () => {

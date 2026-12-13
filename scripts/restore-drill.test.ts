@@ -69,6 +69,35 @@ it("fails when a snapshot is missing, naming the file it could not restore", asy
   }
 });
 
+it("skips an unreadable newest snapshot and restores the newest readable one, as the stores do", async () => {
+  const dir = await fixture();
+  try {
+    await writeFile(join(dir, "backups", "api-usage-2026-01-02T00-00-00-000Z.json"), "");
+    await writeFile(join(dir, "backups", "usage-2026-01-02T00-00-00-000Z.json"), "{ not json");
+    const { stdout } = await execFileAsync("bun", [DRILL, "--data-dir", dir], { encoding: "utf8" });
+    expect(stdout).toContain("PASS api-usage.json");
+    expect(stdout).toContain("PASS usage.json");
+  } finally {
+    await rm(dir, { recursive: true, force: true });
+  }
+});
+
+it("fails when no snapshot holds the data the live file has", async () => {
+  const dir = await fixture();
+  try {
+    // Every snapshot empty: the stores' skip-empty fallback has nothing left to restore, and
+    // the drill must not pass an empty restore against live counts it never compared to.
+    await writeFile(join(dir, "backups", "api-usage-2026-01-01T00-00-00-000Z.json"), JSON.stringify({ accounts: {} }));
+    await writeFile(join(dir, "backups", "usage-2026-01-01T00-00-00-000Z.json"), JSON.stringify({}));
+    const err = await execFileAsync("bun", [DRILL, "--data-dir", dir], { encoding: "utf8" }).catch((e) => e);
+    expect(err.code).toBe(1);
+    expect(String(err.stdout ?? "")).toContain("FAIL api-usage.json");
+    expect(String(err.stdout ?? "")).toContain("FAIL usage.json");
+  } finally {
+    await rm(dir, { recursive: true, force: true });
+  }
+});
+
 it("rejects unknown arguments with exit 2", async () => {
   await expect(execFileAsync("bun", [DRILL, "--bogus"], { encoding: "utf8" })).rejects.toMatchObject({ code: 2 });
 });

@@ -696,7 +696,11 @@ async function syncClaudeGlobalConfig(home: string): Promise<void> {
       projects[path] = merged;
     }
     next.projects = projects;
-    await writeJsonAtomically(target, next);
+    // Identity-bearing: keep the previous copy before replacing, and fsync, as for the account's
+    // secret files. A crash on this non-durable write can leave an empty `.claude.json`, and
+    // `readJsonObject` then restores the kept copy instead of seeding a fresh identity.
+    await keepPreviousCopyLogged(target);
+    await writeJsonDurably(target, next);
     return true;
   });
   if (synced) {
@@ -1326,7 +1330,10 @@ async function approveApiKey(home: string, key: string, replaced: string | null)
       Array.isArray(entry) ? entry.filter((item): item is string => typeof item === "string") : [];
     const approved = list(responses.approved).filter((item) => item !== retire && item !== approve);
     const rejected = list(responses.rejected).filter((item) => item !== approve);
-    await writeJsonAtomically(file, {
+    // Identity-bearing, same as the sync above: keep the previous copy and fsync, so a crash
+    // here cannot leave an empty `.claude.json` with no copy to restore from.
+    await keepPreviousCopyLogged(file);
+    await writeJsonDurably(file, {
       ...config,
       customApiKeyResponses: { ...responses, approved: [...approved, approve], rejected },
     });

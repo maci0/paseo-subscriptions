@@ -190,7 +190,13 @@ try {
     cpSync(dataDir, liveCopy, { recursive: true });
     const liveState = readJson(join(liveCopy, "state.json"));
     const liveAccounts = Array.isArray(liveState?.accounts) ? liveState.accounts.length : -1;
-
+    // Live ledger/readings counts, taken before the drill deletes anything in the copy: the
+    // restore checks below compare against these, so an empty snapshot can't pass against itself.
+    const liveLedger = readJson(join(liveCopy, "api-usage.json"));
+    const liveLedgerAccounts =
+      liveLedger && typeof liveLedger === "object" ? Object.keys(liveLedger.accounts ?? {}).length : -1;
+    const liveReadings = readJson(join(liveCopy, "usage.json"));
+    const liveReadingCount = liveReadings && typeof liveReadings === "object" ? Object.keys(liveReadings).length : -1;
     const childEnv = { ...process.env, PASEO_HOME: join(drill, "paseo") };
 
     // CLI-login proxy: corrupt the live file, let its reader restore the newest `.before-` copy
@@ -257,13 +263,21 @@ try {
             .filter((name) => name.startsWith(snapshot) && name.endsWith(".json"))
             .sort()
         : [];
-      const snapName = names.at(-1);
-      const snapPath = snapName ? join(backups, snapName) : null;
+      // The stores skip an unreadable newest snapshot and restore the newest readable one, so the
+      // drill must expect that snapshot, not `names.at(-1)`: a zero-byte newest file left by a
+      // crash is exactly what the tiering is for. A snapshot holding no data (empty registry /
+      // ledger / readings) must not shadow live data either — it fails below against live counts.
+      let snapPath = null;
+      for (const name of [...names].reverse()) {
+        if (readJson(join(backups, name)) !== null) {
+          snapPath = join(backups, name);
+          break;
+        }
+      }
       if (!snapPath) {
-        report(file, false, `no backups/${snapshot}*.json snapshot to restore from`);
+        report(file, false, `no readable backups/${snapshot}*.json snapshot to restore from`);
         continue;
       }
-      const expected = readJson(snapPath);
       unlinkSync(path);
       const restore = `
       const { StateStore } = await import(${JSON.stringify(STATE_TS)});
@@ -298,19 +312,22 @@ try {
       }
       const restored = readJson(path);
       const got = JSON.parse(out.trim());
+      const snapName = snapPath.split("/").pop();
       if (file === "state.json") {
         const ok = restored && got.accounts === liveAccounts && liveAccounts >= 0;
+        report(file, ok, `restored ${got.accounts} accounts (live: ${liveAccounts}), snapshot ${snapName}`);
+      } else if (file === "api-usage.json") {
+        // Against the live count, not the snapshot's: an empty newest snapshot restored over a
+        // deleted live file would pass against itself while losing every account's totals.
+        const ok = restored && liveLedgerAccounts >= 0 && got.accounts === liveLedgerAccounts;
         report(
           file,
           ok,
-          `restored ${got.accounts} accounts (live: ${liveAccounts}), snapshot ${snapPath.split("/").pop()}`,
+          `restored ${got.accounts} ledger accounts (live: ${liveLedgerAccounts}), snapshot ${snapName}`,
         );
-      } else if (file === "api-usage.json") {
-        const ok = restored && got.accounts === Object.keys(expected?.accounts ?? {}).length;
-        report(file, ok, `restored ${got.accounts} ledger accounts, snapshot ${snapPath.split("/").pop()}`);
       } else {
-        const ok = restored && got.readings === Object.keys(expected ?? {}).length;
-        report(file, ok, `restored ${got.readings} readings, snapshot ${snapPath.split("/").pop()}`);
+        const ok = restored && liveReadingCount >= 0 && got.readings === liveReadingCount;
+        report(file, ok, `restored ${got.readings} readings (live: ${liveReadingCount}), snapshot ${snapName}`);
       }
     }
     if (!(checks.length > 0 && checks.every(Boolean))) exitCode = 1;
