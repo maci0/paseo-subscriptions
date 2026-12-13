@@ -8,6 +8,8 @@ import {
   keepPreviousCopy,
   keepPreviousCopyLogged,
   parseJson,
+  readPreviousCopyJson,
+  readRecoverableRequiredJson,
   snapshotsToKeep,
   writeJsonAtomic,
 } from "./json-file";
@@ -168,6 +170,22 @@ describe("keepPreviousCopy", () => {
   it("is a no-op for a missing file", async () => {
     await expect(keepPreviousCopy(join(root, "missing.json"))).resolves.toBeUndefined();
     expect(await readdir(root)).toEqual([]);
+  });
+
+  it("restores an unparseable file from its newest kept copy, and reads a valid file itself", async () => {
+    const path = join(root, "azure.json");
+    await writeJsonAtomic(path, { key: "one" });
+    await keepPreviousCopy(path);
+    await writeJsonAtomic(path, { key: "two" });
+    expect(await readRecoverableRequiredJson(path)).toEqual({ key: "two" });
+    await writeFile(path, "{ not json");
+    expect(await readPreviousCopyJson(path)).toEqual({ key: "one" });
+    await expect(readRecoverableRequiredJson(path)).resolves.toEqual({ key: "one" });
+    // No kept copy: the parse failure is thrown, not a silent empty value.
+    const bare = join(root, "bare.json");
+    await writeFile(bare, "{ not json");
+    await expect(readRecoverableRequiredJson(bare)).rejects.toThrow("couldn't be read");
+    await expect(readPreviousCopyJson(bare)).resolves.toBeUndefined();
   });
 
   it("logs (never throws) when the guarded copy cannot be made", async () => {

@@ -1,6 +1,6 @@
 import { strict as assert } from "node:assert";
 import { createHash, randomBytes } from "node:crypto";
-import { lstat, mkdir, readdir, readFile, rename, rm, writeFile } from "node:fs/promises";
+import { lstat, mkdir, open, readdir, readFile, rename, rm } from "node:fs/promises";
 import { join, resolve } from "node:path";
 import { describeError, logLineText } from "../runtime/redact";
 import { isOwnHome, launcherDir, paseoHome, shownPath } from "./paths";
@@ -306,7 +306,15 @@ async function writeScript(
   const path = join(directory, name);
   const temporary = join(directory, `.${name}.${randomBytes(4).toString("hex")}.tmp`);
   try {
-    await writeFile(temporary, content, { mode: 0o755 });
+    // Synced before the rename, as `writeTextAtomic`'s durable writes are: a renamed-over
+    // launcher that reaches disk empty after a crash is the user's only copy of their script.
+    const handle = await open(temporary, "w", 0o755);
+    try {
+      await handle.writeFile(content);
+      await handle.sync();
+    } finally {
+      await handle.close();
+    }
     const current = await readEntry(path);
     if (current === expected) await rename(temporary, path);
     else if (current !== content) throw new Error(`Script changed while writing ${path}`);

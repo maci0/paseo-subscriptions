@@ -597,7 +597,7 @@ export class StateStore {
 
   private async snapshot(text: string): Promise<void> {
     // Not synced: one lost to a crash doesn't parse and is skipped, and the registry itself is.
-    await writeTextAtomic(join(this.backups, snapshotName(new Date())), text, { durable: false });
+    await writeTextAtomic(join(this.backups, snapshotName(new Date())), text);
     const names = await this.snapshotNames();
     const keep = stateSnapshotsToKeep(names);
     // Pruning is independent per file; removing them one at a time made a write sum one wait per stale snapshot.

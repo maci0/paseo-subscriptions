@@ -20,7 +20,7 @@ import { describeError } from "../runtime/redact";
 import { type RunResult, run } from "../runtime/run-command";
 import { AWS_BEARER_ENV, AWS_KEY_ENV, BEDROCK_FILE, MODEL_ENV, OTHER_PROVIDER_ENV } from "../storage/account-files";
 import { withHome } from "../storage/homes";
-import { keepPreviousCopyLogged, readRequiredJson, writeJsonAtomic } from "../storage/json-file";
+import { keepPreviousCopyLogged, readRecoverableRequiredJson, writeJsonAtomic } from "../storage/json-file";
 import { mainClaudeDir } from "../storage/paths";
 import { cleanPrices, tokenCount } from "../usage/api-usage";
 import { parseProviderTime } from "../usage/readings";
@@ -70,7 +70,7 @@ const NO_MODELS: BedrockModels = { model: "", opus: "", sonnet: "", haiku: "" };
  */
 export async function readBedrockAccount(home: string): Promise<BedrockAccount> {
   const path = join(home, BEDROCK_FILE);
-  const raw = await readRequiredJson(path);
+  const raw = await readRecoverableRequiredJson(path);
   const value = raw && typeof raw === "object" ? (raw as Record<string, unknown>) : null;
   const region = text(value?.region);
   const source = BedrockSourceSchema.safeParse(value?.source);

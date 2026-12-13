@@ -88,6 +88,15 @@ describe("the CLI login's proxy", () => {
     await expect(stat(mainProxyPath())).rejects.toThrow();
   });
 
+  it("restores a corrupt cli-login.json from its kept copy instead of throwing", async () => {
+    await mainSettings({ FOO: "1" });
+    await writeMainProxy("http://127.0.0.1:7890");
+    // The kept copy holds the value before the last write; a second write makes one.
+    await writeMainProxy("http://127.0.0.1:7891");
+    await writeFile(mainProxyPath(), "{ not json");
+    expect(await readMainProxy()).toEqual({ proxy: "http://127.0.0.1:7890", file: null });
+  });
+
   it("starts the CLI login with all four proxy variables and a no-proxy list that keeps Claude on it", async () => {
     expect(await mainProxyEnv()).toEqual({});
     process.env.NO_PROXY = "corp.example,.anthropic.com";

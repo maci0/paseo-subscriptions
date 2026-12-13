@@ -3,7 +3,8 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { AZURE_FILE, BEDROCK_FILE, bedrockSettingsForHome, isAzureHome, isBedrockHome } from "./account-files";
-import { writeAzureAccount } from "../providers/azure";
+import { readAzureAccount, writeAzureAccount } from "../providers/azure";
+import { readBedrockAccount } from "../providers/bedrock";
 import { writeBedrockAccount } from "../providers/bedrock";
 
 let root: string;
@@ -76,5 +77,39 @@ describe("account home kinds", () => {
 
     await writeFile(join(home, BEDROCK_FILE), "not json");
     expect(await bedrockSettingsForHome(home, generated)).toBeNull();
+  });
+
+  it("restores corrupt Azure/Bedrock account files from their kept copies", async () => {
+    const home = join(root, "azure");
+    await mkdir(home);
+    await writeAzureAccount(home, {
+      endpoint: "https://old.openai.azure.com/openai/v1",
+      key: "old-key-0123456789",
+      prices: {},
+    });
+    await writeAzureAccount(home, {
+      endpoint: "https://example-resource.openai.azure.com/openai/v1",
+      key: "own-key-0123456789",
+      prices: {},
+    });
+    await writeFile(join(home, AZURE_FILE), "not json");
+    await expect(readAzureAccount(home)).resolves.toMatchObject({ key: "old-key-0123456789" });
+
+    const bedrockHome = join(root, "bedrock2");
+    await mkdir(bedrockHome);
+    const base = {
+      region: "us-east-1",
+      source: "host" as const,
+      profile: null,
+      accessKeyId: null,
+      secretAccessKey: null,
+      sessionToken: null,
+      models: { model: "", opus: "", sonnet: "", haiku: "" },
+      prices: {},
+    };
+    await writeBedrockAccount(bedrockHome, { ...base, region: "eu-central-1" });
+    await writeBedrockAccount(bedrockHome, { ...base, region: "us-west-2" });
+    await writeFile(join(bedrockHome, BEDROCK_FILE), "not json");
+    await expect(readBedrockAccount(bedrockHome)).resolves.toMatchObject({ region: "eu-central-1" });
   });
 });

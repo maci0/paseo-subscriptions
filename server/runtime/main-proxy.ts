@@ -1,28 +1,29 @@
 import { readdir, readFile, realpath, rm, stat } from "node:fs/promises";
 import { join } from "node:path";
-import { forgetSyncs } from "../storage/sync-state";
+import { isRecord } from "../../shared/record";
+import { providerEnv } from "../runtime/provider-config";
 import {
   keepPreviousCopyLogged,
   listDirectoryNames,
   Mutex,
   parseJson,
   readJson,
+  readPreviousCopyJson,
   readRecoverableJson,
   writeJsonAtomic,
 } from "../storage/json-file";
 import { dataDir, mainClaudeDir, shownPath } from "../storage/paths";
-import { describeError } from "./redact";
-import { providerEnv } from "../runtime/provider-config";
-import { isRecord } from "../../shared/record";
+import { forgetSyncs } from "../storage/sync-state";
 import {
-  NO_PROXY_KEYS,
-  PROXY_KEYS,
   bypassesProxy,
+  NO_PROXY_KEYS,
   noProxyFromEnv,
+  PROXY_KEYS,
   proxyFromEnv,
   withClaudeNoProxy,
   withoutClaudeDomains,
 } from "./proxy";
+import { describeError } from "./redact";
 
 /**
  * Where the CLI login's proxy set in Paseo Subscriptions is kept while `~/.claude/settings.json` sets
@@ -36,7 +37,18 @@ export function mainProxyPath(): string {
 }
 
 async function readSavedProxy(): Promise<string | null> {
-  const saved = await readJson(mainProxyPath());
+  const path = mainProxyPath();
+  const saved = await readJson(path).catch(async (error: unknown) => {
+    // An unparseable file restores its newest kept copy (see `keepPreviousCopyLogged` at the
+    // write): losing the proxy silently would send the CLI login direct, not through it.
+    if ((error as NodeJS.ErrnoException).code !== undefined) throw error;
+    const kept = await readPreviousCopyJson(path);
+    if (kept === undefined) throw error;
+    console.error(
+      `[Paseo Subscriptions] ${shownPath(path)} was not valid JSON; restored its proxy from its newest kept copy`,
+    );
+    return kept;
+  });
   const proxy =
     saved && typeof saved === "object" && "proxy" in saved && typeof saved.proxy === "string" ? saved.proxy.trim() : "";
   return proxy || null;
@@ -161,7 +173,21 @@ function noProxyRecordPath(): string {
  * where that list remains, else the current value (edited manually since, say).
  */
 async function noProxyBefore(env: Readonly<Record<string, unknown>>): Promise<Record<string, unknown>> {
-  const record = await readJson(noProxyRecordPath()).catch(() => undefined);
+  const recordPath = noProxyRecordPath();
+  const record = await readJson(recordPath).catch(async (error: unknown) => {
+    if ((error as NodeJS.ErrnoException).code !== undefined) return undefined;
+    const kept = await readPreviousCopyJson(recordPath);
+    if (kept === undefined) {
+      console.error(
+        `[Paseo Subscriptions] ${shownPath(recordPath)} was not valid JSON and has no kept copy; previous no-proxy values lost`,
+      );
+      return undefined;
+    }
+    console.error(
+      `[Paseo Subscriptions] ${shownPath(recordPath)} was not valid JSON; restored it from its newest kept copy`,
+    );
+    return kept;
+  });
   const wrote = isRecord(record) && typeof record.wrote === "string" ? record.wrote : null;
   const recorded = isRecord(record) && isRecord(record.before) ? record.before : {};
   const before: Record<string, unknown> = {};
@@ -215,7 +241,6 @@ async function writeProxyToMainSettings(proxy: string | null): Promise<void> {
   await writeJsonAtomic(
     join(backups, `claude-settings-${new Date().toISOString().replace(/[:.]/g, "-")}.json`),
     settings,
-    { durable: false },
   );
   const kept = (await readdir(backups)).filter((name) => SETTINGS_BACKUP.test(name)).sort();
   await Promise.all(kept.slice(0, -SETTINGS_BACKUPS).map((name) => rm(join(backups, name), { force: true })));

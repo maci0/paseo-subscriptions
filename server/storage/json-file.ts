@@ -35,9 +35,42 @@ export async function readRecoverableJson(path: string): Promise<unknown | undef
 }
 
 /**
- * The file's JSON for a settings file that must exist: a missing file says so, any other read or
- * parse failure names the file and chains the cause (the message never carries file contents).
+ * The newest `<path>.before-*` copy `keepPreviousCopy` kept, parseable, or `undefined` when none
+ * parses. A non-missing/non-parse read failure (permissions, a non-file in its place) throws, as
+ * in `readRecoverableJson`: stepping past a copy that could not be read would silently restore
+ * an older value.
  */
+export async function readPreviousCopyJson(path: string): Promise<unknown | undefined> {
+  const directory = dirname(path);
+  const prefix = `${basename(path)}.before-`;
+  const names = (await listDirectoryNames(directory))
+    .filter((name) => name.startsWith(prefix))
+    .sort()
+    .reverse();
+  for (const name of names) {
+    const value = await readRecoverableJson(join(directory, name));
+    if (value !== undefined) return value;
+  }
+  return undefined;
+}
+
+/**
+ * `readRequiredJson` with recovery: an unparseable file whose newest kept copy parses is
+ * restored from it (and logged, file path only), as for readings and the ledger. Any other
+ * failure is readRequiredJson's.
+ */
+export async function readRecoverableRequiredJson(path: string): Promise<unknown> {
+  try {
+    return await readRequiredJson(path);
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code !== undefined) throw error;
+    const kept = await readPreviousCopyJson(path);
+    if (kept === undefined) throw error;
+    console.error(`[Paseo Subscriptions] ${logLineText(path)} was not valid JSON; restored from its newest kept copy`);
+    return kept;
+  }
+}
+
 export async function readRequiredJson(path: string): Promise<unknown> {
   return readJson(path).catch((error: unknown) => {
     if ((error as NodeJS.ErrnoException).code === "ENOENT") throw new Error(`${path} is missing`, { cause: error });

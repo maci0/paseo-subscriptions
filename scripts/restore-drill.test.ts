@@ -29,6 +29,11 @@ async function fixture(): Promise<string> {
   const readings = { a1: { fetchedAt: "2026-01-01T00:00:00Z", windows: [], error: null } };
   await writeFile(join(dir, "usage.json"), JSON.stringify(readings));
   await writeFile(join(dir, `backups/usage-${stamp}.json`), JSON.stringify(readings));
+  await writeFile(join(dir, "cli-login.json"), JSON.stringify({ proxy: "http://127.0.0.1:7891" }));
+  await writeFile(
+    join(dir, `cli-login.json.before-${stamp}-ab12cd34`),
+    JSON.stringify({ proxy: "http://127.0.0.1:7890" }),
+  );
   return dir;
 }
 
@@ -39,6 +44,7 @@ it("restores registry, ledger and readings from their snapshots alone", async ()
     expect(stdout).toContain("PASS state.json");
     expect(stdout).toContain("PASS api-usage.json");
     expect(stdout).toContain("PASS usage.json");
+    expect(stdout).toContain("PASS cli-login.json");
     // The drill copies; the live files stay untouched.
     expect(JSON.parse(await readFile(join(dir, "state.json"), "utf8")).accounts).toHaveLength(1);
   } finally {

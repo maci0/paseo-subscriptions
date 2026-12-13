@@ -7,7 +7,7 @@ import { providerEnv } from "../runtime/provider-config";
 import { bypassesProxy, proxiedFetch, proxyFromEnv } from "../runtime/proxy";
 import { AZURE_FILE } from "../storage/account-files";
 import { withHome } from "../storage/homes";
-import { keepPreviousCopyLogged, readRequiredJson, writeJsonAtomic } from "../storage/json-file";
+import { keepPreviousCopyLogged, readRecoverableRequiredJson, writeJsonAtomic } from "../storage/json-file";
 import { mainCodexHome } from "../storage/paths";
 import { cleanPrices, tokenCount } from "../usage/api-usage";
 
@@ -65,7 +65,7 @@ export function azureIdentity(endpoint: string, key: string): string {
  */
 export async function readAzureAccount(home: string): Promise<AzureAccount> {
   const path = join(home, AZURE_FILE);
-  const raw = await readRequiredJson(path);
+  const raw = await readRecoverableRequiredJson(path);
   const value = raw && typeof raw === "object" ? (raw as Record<string, unknown>) : null;
   const endpoint = typeof value?.endpoint === "string" ? value.endpoint.trim() : "";
   const key = typeof value?.key === "string" ? value.key.trim() : "";

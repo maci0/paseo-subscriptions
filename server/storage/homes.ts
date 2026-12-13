@@ -48,6 +48,7 @@ import {
   keepPreviousCopyLogged,
   parseJson,
   readJson,
+  readPreviousCopyJson,
   readText,
   writeJsonAtomic,
   writeTextAtomic,
@@ -495,6 +496,19 @@ async function readJsonObject(path: string): Promise<Record<string, unknown> | n
     const value = parseJson(await readFile(path, "utf8"), path) as unknown;
     return value && typeof value === "object" && !Array.isArray(value) ? (value as Record<string, unknown>) : null;
   } catch (error) {
+    // An unparseable file restores its newest kept copy (`keepPreviousCopyLogged` at its writes):
+    // a corrupt Pi account file must not read as "no key, no proxy", and a half-written
+    // `.claude.json` keeps the identity the copy holds instead of a fresh one. Only a parse
+    // failure falls back; a valid non-object file does not (return above), as for readings.
+    if ((error as NodeJS.ErrnoException).code === undefined) {
+      const kept = await readPreviousCopyJson(path);
+      if (kept !== undefined) {
+        console.error(
+          `[Paseo Subscriptions] ${shownPath(path)} was not valid JSON; restored it from its newest kept copy`,
+        );
+        return kept && typeof kept === "object" && !Array.isArray(kept) ? (kept as Record<string, unknown>) : null;
+      }
+    }
     // A missing file, or one that isn't valid JSON, reads as no object: the `.claude.json` sync
     // relies on that to leave a half-written file's identity alone and retry next sync. A
     // filesystem failure (permissions, a non-regular file) is thrown instead: callers fall back to

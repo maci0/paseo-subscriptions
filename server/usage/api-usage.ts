@@ -323,9 +323,7 @@ export class ApiUsageStore {
 
   private async snapshot(draft: ApiUsageSnapshot): Promise<void> {
     const backups = join(dirname(this.path), "backups");
-    await writeJsonAtomic(join(backups, `api-usage-${new Date().toISOString().replace(/[:.]/g, "-")}.json`), draft, {
-      durable: false,
-    });
+    await writeJsonAtomic(join(backups, `api-usage-${new Date().toISOString().replace(/[:.]/g, "-")}.json`), draft);
     const names = (await listDirectoryNames(backups)).filter((name) => API_USAGE_SNAPSHOT.test(name));
     const keep = snapshotsToKeep(names, "api-usage-".length);
     await Promise.all(names.filter((name) => !keep.has(name)).map((name) => rm(join(backups, name), { force: true })));

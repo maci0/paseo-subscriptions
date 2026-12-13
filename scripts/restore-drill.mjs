@@ -1,10 +1,21 @@
 #!/usr/bin/env bun
 // Automated restore drill: copies a data directory to a temp folder, deletes the live
-// registry, ledger and readings there, and proves the newest snapshots restore them
+// registry, ledger and readings there (and corrupts the CLI-login proxy file), and proves
+// the newest snapshots / kept copies restore them
 // (see docs/backup-restore.md). Exit 0 pass, 1 drill failure, 2 usage error.
 
 import { execFileSync } from "node:child_process";
-import { cpSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, unlinkSync } from "node:fs";
+import {
+  cpSync,
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readdirSync,
+  readFileSync,
+  rmSync,
+  unlinkSync,
+  writeFileSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 
@@ -12,8 +23,9 @@ const USAGE = `Usage: bun scripts/restore-drill.mjs [--data-dir <path>] [--keep]
        bun scripts/restore-drill.mjs --help
 
 Copies the data directory (default: $PASEO_HOME/paseo-subscriptions/data) to a temp
-folder, deletes state.json, api-usage.json and usage.json there, and proves the
-newest backups/ snapshots restore each one. Nothing in the live data directory is
+folder, deletes state.json, api-usage.json and usage.json there, corrupts
+cli-login.json when a kept copy exists, and proves the newest backups/ snapshots
+restore each one. Nothing in the live data directory is
 modified. Exit 0 pass, 1 drill failure, 2 usage error.`;
 
 const args = process.argv.slice(2);
@@ -75,6 +87,7 @@ function report(name, ok, detail) {
 }
 
 const STATE_TS = new URL("../server/storage/state.ts", import.meta.url).href;
+const MAIN_PROXY_TS = new URL("../server/runtime/main-proxy.ts", import.meta.url).href;
 const READINGS_TS = new URL("../server/usage/readings.ts", import.meta.url).href;
 const API_USAGE_TS = new URL("../server/usage/api-usage.ts", import.meta.url).href;
 const JSON_FILE_TS = new URL("../server/storage/json-file.ts", import.meta.url).href;
@@ -91,13 +104,54 @@ try {
   const liveState = readJson(join(liveCopy, "state.json"));
   const liveAccounts = Array.isArray(liveState?.accounts) ? liveState.accounts.length : -1;
 
+  const childEnv = { ...process.env, PASEO_HOME: join(drill, "paseo") };
+
+  // CLI-login proxy: corrupt the live file, let its reader restore the newest `.before-` copy
+  // (a deleted file is no outage: saving anew recreates it). The kept copy holds the proxy from
+  // before the last write, so that is the expected value. Reported only when a live file or a
+  // kept copy exists, so a dir with neither doesn't fail on a setting never made.
+  {
+    const path = join(liveCopy, "cli-login.json");
+    const kept = readdirSync(liveCopy)
+      .filter((name) => name.startsWith("cli-login.json.before-"))
+      .sort();
+    if (existsSync(path) || kept.length) {
+      const keptName = kept.at(-1);
+      const expectedProxy = keptName ? readJson(join(liveCopy, keptName))?.proxy : undefined;
+      if (keptName && typeof expectedProxy === "string" && expectedProxy) {
+        writeFileSync(path, "{ not json");
+        const child = `
+          const { readMainProxy } = await import(${JSON.stringify(MAIN_PROXY_TS)});
+          console.log(JSON.stringify(await readMainProxy()));
+        `;
+        try {
+          const out = execFileSync(process.execPath, ["-e", child], {
+            encoding: "utf8",
+            stdio: ["ignore", "pipe", "pipe"],
+            env: childEnv,
+          });
+          const got = JSON.parse(out.trim());
+          report(
+            "cli-login.json",
+            got.proxy === expectedProxy,
+            got.proxy === expectedProxy
+              ? `restored proxy from ${keptName} after corrupting the live file`
+              : `restored proxy ${JSON.stringify(got.proxy)}, expected kept copy's ${JSON.stringify(expectedProxy)}`,
+          );
+        } catch (error) {
+          report("cli-login.json", false, `restore crashed: ${String(error instanceof Error ? error.message : error)}`);
+        }
+      } else if (existsSync(path)) {
+        report("cli-login.json", false, "no cli-login.json.before-* kept copy to restore a corrupt file from");
+      }
+    }
+  }
+
   // Registry + ledger + readings: delete the live file, let the store's own loader restore it.
   // The registry rewrites the file on load; the ledger and readings restore in memory and only
   // rewrite on the next save, so the drill writes once from the restored content (the way the
   // next real save would) to prove the restored bytes reach disk. `saveReadings` has no path
   // parameter, so the child runs with PASEO_HOME pointed at the copy's parent.
-  const childEnv = { ...process.env, PASEO_HOME: join(drill, "paseo") };
-
   /** @type {[string, string][]} */
   const files = [
     ["state.json", "state-"],
