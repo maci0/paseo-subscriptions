@@ -4,7 +4,14 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { Platform, Pressable, Text, View } from "react-native";
 import type { AccountView, BedrockModels, BedrockSource } from "../../shared/model";
 import { addBedrockAccount, detectBedrockRegion, updateBedrockAccount } from "../../shared/rpc";
-import { Field, fromBedrockPriceRows, toBedrockPriceRows, useTextInput, type BedrockPriceRow } from "./api-price-form";
+import {
+  Field,
+  fromBedrockPriceRows,
+  priceRowsChanged,
+  toBedrockPriceRows,
+  useTextInput,
+  type BedrockPriceRow,
+} from "./api-price-form";
 import { SessionsSwitch } from "./sessions-switch";
 import { describe, type ZeroSubStore } from "../store";
 import { Button, IconButton, RADIUS, targetSize, useText } from "../ui";
@@ -131,7 +138,17 @@ export function BedrockAccountForm({
   const credentialsReady =
     source === "host" ||
     (source === "profile" ? Boolean(profile.trim()) : keepsKey || Boolean(accessKeyId.trim() && secret.trim()));
-  const ready = Boolean(region.trim()) && credentialsReady && (editing || Boolean(label.trim()));
+  const ready = editing
+    ? Boolean(
+        region.trim() &&
+          credentialsReady &&
+          (region.trim() !== (current?.region ?? "") ||
+            source !== (current?.source ?? "host") ||
+            (source === "profile" && profile.trim() !== (current?.profile ?? "")) ||
+            (source === "keys" && (accessKeyId.trim() || secret.trim() || sessionToken.trim())) ||
+            priceRowsChanged(rows, current?.prices ?? {}, true)),
+      )
+    : Boolean(region.trim()) && credentialsReady && Boolean(label.trim());
 
   const submit = useCallback(async () => {
     if (!ready) return;
@@ -408,13 +425,15 @@ export function BedrockAccountForm({
       ) : null}
       {!ready && !error ? (
         <Text style={text.small}>
-          {!region.trim()
-            ? "Add the AWS region to add this account."
-            : !editing && !label.trim()
-              ? "Add a name to add this account."
-              : source === "profile"
-                ? "Add the AWS profile name to add this account."
-                : "Add the access key ID and secret to add this account."}
+          {editing
+            ? "Change a setting."
+            : !region.trim()
+              ? "Add the AWS region to add this account."
+              : !editing && !label.trim()
+                ? "Add a name to add this account."
+                : source === "profile"
+                  ? "Add the AWS profile name to add this account."
+                  : "Add the access key ID and secret to add this account."}
         </Text>
       ) : null}
       <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 8, justifyContent: "flex-end" }}>

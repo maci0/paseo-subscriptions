@@ -1,5 +1,5 @@
 import type { PluginScreenProps } from "@getpaseo/plugin/client";
-import { SettingsSwitch, TextInput } from "@getpaseo/plugin/client/ui";
+import { SettingsSwitch, TextInput, useToast } from "@getpaseo/plugin/client/ui";
 import { useState } from "react";
 import { Text, View } from "react-native";
 import { PlanSchema, type AccountView, type Plan } from "../../shared/model";
@@ -130,6 +130,7 @@ const rates = { input: "Input", cachedInput: "Cached input", cacheWrite: "Cache 
 
 export function AccountPlan({ theme, store, account, expanded }: Props & { account: AccountView; expanded: boolean }) {
   const text = useText(theme);
+  const toast = useToast();
   const [editing, setEditing] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
@@ -155,27 +156,30 @@ export function AccountPlan({ theme, store, account, expanded }: Props & { accou
   function number(key: string) {
     return values[key]?.trim() ? Number(values[key]) : NaN;
   }
+  const parsedPlan = PlanSchema.safeParse(
+    api
+      ? {
+          kind: "budget",
+          usd: number("usd"),
+          day: number("day"),
+          time: values.time?.trim(),
+          zone: values.zone,
+          input: number("input"),
+          cachedInput: number("cachedInput"),
+          cacheWrite: number("cacheWrite"),
+          output: number("output"),
+        }
+      : { kind: "renewal", date: values.date?.trim(), estimated: values.estimated === "true" },
+  );
+  const canSave = parsedPlan.success && JSON.stringify(parsedPlan.data) !== JSON.stringify(plan ?? null);
   async function save(clear: boolean) {
+    if (!clear && !canSave) return;
     setBusy(true);
     setError("");
     try {
       let next: Plan | null = null;
       if (!clear) {
-        const parsed = PlanSchema.safeParse(
-          api
-            ? {
-                kind: "budget",
-                usd: number("usd"),
-                day: number("day"),
-                time: values.time?.trim(),
-                zone: values.zone,
-                input: number("input"),
-                cachedInput: number("cachedInput"),
-                cacheWrite: number("cacheWrite"),
-                output: number("output"),
-              }
-            : { kind: "renewal", date: values.date?.trim(), estimated: values.estimated === "true" },
-        );
+        const parsed = parsedPlan;
         if (!parsed.success)
           throw new Error(
             api
@@ -186,6 +190,7 @@ export function AccountPlan({ theme, store, account, expanded }: Props & { accou
       }
       await store.rpc(setPlan, { accountId: account.id, plan: next });
       await store.refresh();
+      toast.show(`${account.label}: ${clear ? "cleared" : "saved"}`, { variant: "success" });
       setEditing(false);
     } catch (cause) {
       setError(describe(cause));
@@ -273,7 +278,7 @@ export function AccountPlan({ theme, store, account, expanded }: Props & { accou
             </Text>
           ) : null}
           <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 6 }}>
-            <Button theme={theme} label="Save" busy={busy} onPress={() => void save(false)} />
+            <Button theme={theme} label="Save" disabled={!canSave} busy={busy} onPress={() => void save(false)} />
             <Button theme={theme} label="Cancel" disabled={busy} onPress={() => setEditing(false)} />
             {plan ? (
               <Button
@@ -284,6 +289,11 @@ export function AccountPlan({ theme, store, account, expanded }: Props & { accou
               />
             ) : null}
           </View>
+          {!error && !busy && !canSave ? (
+            <Text style={text.small}>
+              {parsedPlan.success ? "No changes yet." : api ? "Enter budget, cycle, rates." : "Enter YYYY-MM-DD."}
+            </Text>
+          ) : null}
         </>
       )}
     </View>

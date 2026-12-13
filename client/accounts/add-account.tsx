@@ -66,10 +66,12 @@ export function AddAccountModal({
   /** A sign-in was started for the proxy step as it was last left. */
   const started = useRef(false);
   const closed = useRef(false);
+  const [starting, setStarting] = useState(false);
 
   const begin = useCallback(
     async (next: LoginMethod) => {
       const mine = ++attempt.current;
+      setStarting(true);
       setStartError(null);
       setLoginId(null);
       try {
@@ -88,6 +90,8 @@ export function AddAccountModal({
         setLoginId(login.id);
       } catch (error) {
         if (!closed.current && mine === attempt.current) setStartError(describe(error));
+      } finally {
+        if (!closed.current && mine === attempt.current) setStarting(false);
       }
     },
     [store, family, accountId, askProxy, proxy, shareSessions],
@@ -278,6 +282,8 @@ export function AddAccountModal({
             label="Try again"
             tooltip="Start the sign-in again"
             tooltipAlign="end"
+            busy={starting}
+            disabled={starting}
             onPress={() => void begin(method)}
           />
         </Row>
@@ -369,6 +375,8 @@ export function AddAccountModal({
             label="Try again"
             tooltip="Start the sign-in again"
             tooltipAlign="end"
+            busy={starting}
+            disabled={starting}
             onPress={() => void begin(method)}
           />
         </Row>

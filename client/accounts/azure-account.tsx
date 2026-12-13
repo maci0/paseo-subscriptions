@@ -4,7 +4,7 @@ import { useCallback, useRef, useState } from "react";
 import { Text, View } from "react-native";
 import type { AccountView } from "../../shared/model";
 import { addAzureAccount, updateAzureAccount } from "../../shared/rpc";
-import { Field, fromPriceRows, toPriceRows, useTextInput, type PriceRow } from "./api-price-form";
+import { Field, fromPriceRows, priceRowsChanged, toPriceRows, useTextInput, type PriceRow } from "./api-price-form";
 import { describe, type ZeroSubStore } from "../store";
 import { Button, IconButton, useText } from "../ui";
 
@@ -57,7 +57,11 @@ export function AzureAccountForm({
   const nextRowId = useRef(rows.length);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const ready = editing ? Boolean(endpoint.trim()) : Boolean(label.trim() && endpoint.trim() && key.trim());
+  const ready = editing
+    ? Boolean(key.trim()) ||
+      endpoint.trim() !== (current?.endpoint ?? "") ||
+      priceRowsChanged(rows, current?.prices ?? {})
+    : Boolean(label.trim() && endpoint.trim() && key.trim());
 
   const submit = useCallback(async () => {
     if (!ready) return;
@@ -202,7 +206,7 @@ export function AzureAccountForm({
       {!ready && !error ? (
         <Text style={text.small}>
           {editing
-            ? "Add the endpoint to save."
+            ? "Change key, endpoint, price."
             : !label.trim()
               ? "Add a name, endpoint and key to add this account."
               : !endpoint.trim()

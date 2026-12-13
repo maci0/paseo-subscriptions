@@ -368,7 +368,9 @@ function KeyForm({
   const [proxy, setProxy] = useState("");
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const ready = editing ? true : Boolean(label.trim() && key.trim());
+  const ready = editing
+    ? Boolean(key.trim()) || baseUrl.trim() !== (current?.baseUrl ?? "")
+    : Boolean(label.trim() && key.trim());
   const submit = useCallback(async () => {
     if (!ready) return;
     setSaving(true);
@@ -463,7 +465,11 @@ function KeyForm({
       ) : null}
       {!ready && !error ? (
         <Text style={text.small}>
-          {!label.trim() ? "Add a name and key to add this account." : "Add the key to add this account."}
+          {editing
+            ? "Change key or URL."
+            : !label.trim()
+              ? "Add a name and key to add this account."
+              : "Add the key to add this account."}
         </Text>
       ) : null}
       <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 8, justifyContent: "flex-end" }}>

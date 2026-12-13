@@ -183,9 +183,13 @@ describe("the AWS Bedrock form", () => {
         usage: null,
       },
     } as unknown as AccountView;
-    const { store, draw, button } = setUp(async () => ({ ok: true, warning: null }), account);
+    const { store, draw, button, input } = setUp(async () => ({ ok: true, warning: null }), account);
     draw();
     expect(store.rpc).not.toHaveBeenCalled();
+    // Nothing to save until a field actually changes.
+    expect(button("Save").props.disabled).toBe(true);
+    (input("AWS region").props.onChangeText as (value: string) => void)("us-east-1");
+    draw();
     expect(button("Save").props.disabled).toBe(false);
     await (button("Save").props.onPress as () => Promise<void>)();
     const [contract, sent] = required(store.rpc.mock.calls[0]);

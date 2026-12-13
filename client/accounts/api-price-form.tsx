@@ -110,6 +110,19 @@ export interface BedrockPriceRow extends PriceRow {
   cacheWrite: string;
 }
 
+/** Whether typed price rows differ from the saved prices, for enabling Save only on a real change. */
+export function priceRowsChanged(
+  rows: readonly PriceRow[],
+  saved: Readonly<Record<string, ApiPrice>>,
+  bedrock = false,
+): boolean {
+  const parsed = bedrock ? fromBedrockPriceRows(rows as readonly BedrockPriceRow[]) : fromPriceRows(rows);
+  if (typeof parsed === "string") return true;
+  const savedKeys = Object.keys(saved);
+  if (savedKeys.length !== Object.keys(parsed).length) return true;
+  return savedKeys.some((model) => JSON.stringify(parsed[model]) !== JSON.stringify(saved[model]));
+}
+
 export function toPriceRows(prices: Readonly<Record<string, ApiPrice>>): PriceRow[] {
   const show = (value: number | null) => (value === null ? "" : String(value));
   return Object.entries(prices).map(([model, price], id) => ({

@@ -60,7 +60,14 @@ export function ApiAccountForm({
   const toggle = (field: keyof TrafficSwitches) => (value: boolean) =>
     setSwitches((previous) => ({ ...previous, [field]: value }));
 
-  const ready = editing ? true : Boolean(label.trim() && key.trim());
+  const ready = editing
+    ? Boolean(label.trim() && key.trim()) ||
+      keyKind !== (current?.keyKind ?? "api_key") ||
+      baseUrl.trim() !== (current?.baseUrl ?? "") ||
+      (Object.keys(switches) as Array<keyof TrafficSwitches>).some(
+        (field) => switches[field] !== Boolean(current?.[field]),
+      )
+    : Boolean(label.trim() && key.trim());
   const submit = useCallback(async () => {
     if (!ready) return;
     setSaving(true);
@@ -208,7 +215,7 @@ export function ApiAccountForm({
       {!ready && !error ? (
         <Text style={text.small}>
           {editing
-            ? "Enter a valid change to save."
+            ? "Change a field."
             : !label.trim()
               ? "Add a name and key to add this account."
               : "Add the key to add this account."}
