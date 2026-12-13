@@ -396,7 +396,9 @@ describe("a pin that allows a limited account", () => {
     // refuses a new default or next-agent pick for the account.
     service.setPreferences(preferences.schema.parse({ autoSwitch: false }));
     await expect(service.setAgentAccount(paseo as never, AGENT, MAIN)).rejects.toThrow(/quota maximum/);
-    await expect(service.setAgentAccount(paseo as never, AGENT, MAIN, { allowLimited: true })).rejects.toThrow(/quota maximum/);
+    await expect(service.setAgentAccount(paseo as never, AGENT, MAIN, { allowLimited: true })).rejects.toThrow(
+      /quota maximum/,
+    );
     await expect(service.setDefault(paseo as never, MAIN)).rejects.toThrow(/quota maximum/);
     await expect(service.setNextAgent(MAIN, true)).rejects.toThrow(/quota maximum/);
     expect((await store.read()).bindings[AGENT]).toBeUndefined();
@@ -5710,9 +5712,31 @@ describe("using a reset for a stopped agent", () => {
     paseo.agents.ref = (id) => ({ ...ref(id), send });
     expect(await redeemNow(service, paseo, MAIN, AGENT)).toMatchObject({ outcome: "reset", continued: true });
     expect(sent).toHaveLength(1);
+    // The send carries a messageId derived from the stopped turn, so a retried send is deduped by the host.
     expect(send).toHaveBeenCalledExactlyOnceWith(preferences.schema.parse({}).continuePrompt, {
       activeTurnBehavior: "queue",
+      messageId: expect.stringMatching(/^zerosub-handoff-continue-\d+$/),
     });
+  });
+
+  it("sends the continue prompt only once for a stopped turn, however often it's asked", async () => {
+    const { service, paseo, sent, limitTurn } = await setUp(state(), hit, {
+      claude: reset,
+      recent: inTurn("t", { type: "assistant_message", text: "You've hit your session limit · resets 3pm" }),
+      detectLimit: detectClaudeLimit,
+    });
+    // End a limit turn so the agent has a stopped turn to continue from.
+    await limitTurn();
+    const carryOn = (
+      service as unknown as { carryOn(p: unknown, a: string, t: number | undefined): Promise<boolean> }
+    ).carryOn.bind(service);
+    const currentTurn = () => (service as unknown as { turnAt: Map<string, number> }).turnAt.get(AGENT);
+    // Failover may already have sent the continue for this turn; asking again must not send another.
+    const before = sent.length;
+    expect(await carryOn(paseo, AGENT, currentTurn())).toBe(false);
+    expect(await carryOn(paseo, AGENT, currentTurn())).toBe(false);
+    expect(sent).toHaveLength(before);
+    expect(before).toBeLessThanOrEqual(1);
   });
 
   it("doesn't interrupt a turn that started while a manual reset checked the timeline", async () => {

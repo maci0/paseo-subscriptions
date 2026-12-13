@@ -725,6 +725,8 @@ export class Service {
   private readonly unrouted = new Set<string>();
   /** When each agent's last turn started or ended; see `noteTurn`. */
   private readonly turnAt = new Map<string, number>();
+  /** Continue prompts already claimed per agent, by the turn they resume (see `carryOn`). One entry per agent. */
+  private readonly continuedTurns = new Map<string, number>();
   /** Current or last turn start per agent for counting Bedrock messages (see `countBedrockTurn`). */
   private readonly turnStartedAt = new Map<string, number>();
   /**
@@ -2249,6 +2251,7 @@ export class Service {
     this.unnamed.delete(agentId);
     this.clearSession(agentId);
     this.turnAt.delete(agentId);
+    this.continuedTurns.delete(agentId);
     this.turnStartedAt.delete(agentId);
     this.switchGuard.forget(agentId);
     this.guardNoticeAt.delete(agentId);
@@ -3282,9 +3285,19 @@ export class Service {
       return false;
     }
     if (!this.prefs.autoContinue) return false;
+    // Claim this turn's continue before sending: concurrent callers for it see the claim and stop,
+    // and the turn-derived messageId lets the host dedup a retry whose first send still landed.
+    const claimKey = turn ?? messageBy;
+    if (claimKey !== undefined) {
+      if (this.continuedTurns.get(agentId) === claimKey) return false;
+      this.continuedTurns.set(agentId, claimKey);
+    }
     try {
       // A user turn can still reach the host before this send arrives.
-      await paseo.agents.ref(agentId).send(this.prefs.continuePrompt, { activeTurnBehavior: "queue" });
+      await paseo.agents.ref(agentId).send(this.prefs.continuePrompt, {
+        activeTurnBehavior: "queue",
+        messageId: claimKey === undefined ? undefined : `${MESSAGE_PREFIX}continue-${claimKey}`,
+      });
       return true;
     } catch (error) {
       log(`could not continue ${agentId}`, error);
@@ -4788,9 +4801,11 @@ export class Service {
         throw new Error("The original chat was used or closed during the switch. No conversation context was sent.");
       }
     }
+    // The messageId names this handoff, so a retried send of it is deduped by the host, not repeated.
+    const messageId = `${MESSAGE_PREFIX}${continuation.agentId}`;
     await paseo.agents
       .ref(continuation.agentId)
-      .send(continuationPrompt(buildTranscript(items), why, FAMILY_LABEL[target.family]));
+      .send(continuationPrompt(buildTranscript(items), why, FAMILY_LABEL[target.family]), { messageId });
     return continuation;
   }
 
