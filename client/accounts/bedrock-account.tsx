@@ -7,7 +7,7 @@ import { addBedrockAccount, detectBedrockRegion, updateBedrockAccount } from "..
 import { Field, fromBedrockPriceRows, toBedrockPriceRows, useTextInput, type BedrockPriceRow } from "./api-price-form";
 import { SessionsSwitch } from "./sessions-switch";
 import { describe, type ZeroSubStore } from "../store";
-import { Button, IconButton, RADIUS, useText } from "../ui";
+import { Button, IconButton, RADIUS, targetSize, useText } from "../ui";
 
 type Theme = PluginSurfaceProps["theme"];
 
@@ -237,6 +237,7 @@ export function BedrockAccountForm({
               style={{
                 paddingHorizontal: 10,
                 paddingVertical: 6,
+                minHeight: targetSize(32),
                 borderRadius: RADIUS.control,
                 borderWidth: 1,
                 borderColor: source === option.value ? theme.colors.accent : theme.colors.border,
@@ -339,7 +340,7 @@ export function BedrockAccountForm({
               <IconButton
                 theme={theme}
                 icon="Trash2"
-                label="Remove price"
+                label={row.model ? `Remove prices for ${row.model}` : "Remove price"}
                 tooltip="Remove this model's prices"
                 onPress={() => setRows((all) => all.filter((current) => current.id !== row.id))}
               />
@@ -378,7 +379,11 @@ export function BedrockAccountForm({
           : "Billed per token by AWS, so Paseo Subscriptions never moves agents onto it by itself: it's used only as the default or when you pick it for an agent."}{" "}
         The credentials are checked with the host's aws command when it has one.
       </Text>
-      {error ? <Text style={text.danger}>{error}</Text> : null}
+      {error ? (
+        <Text accessibilityRole="alert" style={text.danger}>
+          {error}
+        </Text>
+      ) : null}
       {!ready && !error ? (
         <Text style={text.small}>
           {!region.trim()

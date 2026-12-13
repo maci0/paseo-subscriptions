@@ -174,7 +174,7 @@ export function RoutePreview({
       {!busy && result ? (
         <View accessibilityLiveRegion="polite" style={{ gap: 6 }}>
           {typeof result === "string" ? (
-            <Text selectable style={text.danger}>
+            <Text selectable accessibilityRole="alert" style={text.danger}>
               {result}
             </Text>
           ) : (

@@ -198,7 +198,11 @@ export function AddAccountModal({
             ? `Paseo Subscriptions moves agents onto it by itself only when every ${azure ? "ChatGPT" : "Claude"} subscription account is out.`
             : "Paseo Subscriptions never moves agents onto it by itself."}
         </Text>
-        {apiWarning ? <Text style={text.warning}>{apiWarning}</Text> : null}
+        {apiWarning ? (
+          <Text accessibilityRole="alert" style={text.warning}>
+            {apiWarning}
+          </Text>
+        ) : null}
         <Row>
           <Button
             theme={theme}
@@ -253,7 +257,9 @@ export function AddAccountModal({
   } else if (startError) {
     body = (
       <>
-        <Text style={text.danger}>{startError}</Text>
+        <Text accessibilityRole="alert" style={text.danger}>
+          {startError}
+        </Text>
         <Row>
           <Button theme={theme} label="Close" tooltip="Close sign-in" tooltipAlign="end" onPress={close} />
           {askProxy ? (
@@ -348,7 +354,10 @@ export function AddAccountModal({
   } else {
     body = (
       <>
-        <Text style={login.step === "failed" ? text.danger : text.muted}>
+        <Text
+          accessibilityRole={login.step === "failed" ? "alert" : undefined}
+          style={login.step === "failed" ? text.danger : text.muted}
+        >
           {login.message ?? (login.step === "canceled" ? "Sign-in was canceled." : "Sign-in failed.")}
         </Text>
         <Row>
@@ -561,7 +570,11 @@ export function SignInSteps({
             style={inputStyle}
             accessibilityLabel="Sign-in code"
           />
-          {codeError ? <Text style={text.danger}>{codeError}</Text> : null}
+          {codeError ? (
+            <Text accessibilityRole="alert" style={text.danger}>
+              {codeError}
+            </Text>
+          ) : null}
           <Row start>
             <Button
               theme={theme}
@@ -584,8 +597,9 @@ export function SignInSteps({
       {canSwitch ? (
         <Pressable
           accessibilityRole="button"
+          accessibilityLabel={method === "code" ? "Use the host browser instead" : "Use a code on another device"}
           onPress={() => onSwitch(method === "code" ? "browser" : "code")}
-          style={{ alignSelf: "flex-start", paddingVertical: 4 }}
+          style={{ alignSelf: "flex-start", paddingVertical: 10, minHeight: 44 }}
         >
           <Text style={{ color: theme.colors.accent, fontSize: 13, fontWeight: "600" }}>
             {method === "code" ? "Use the host browser instead" : "Use a code on another device"}
@@ -765,11 +779,12 @@ function Choice({ theme, title, detail, onPress }: { theme: Theme; title: string
   return (
     <Pressable
       accessibilityRole="button"
-      accessibilityLabel={title}
+      accessibilityLabel={`${title}. ${detail}`}
       onPress={onPress}
       style={{
         gap: 4,
         padding: 12,
+        minHeight: 44,
         borderRadius: 10,
         borderWidth: 1,
         borderColor: theme.colors.border,
@@ -839,7 +854,11 @@ function ImportStep({
         A full path; ~ is your home folder. Its files are kept as they are; Paseo Subscriptions only adds what it shares
         with your other accounts. Removing the account here later only takes it out of Paseo Subscriptions again.
       </Text>
-      {error ? <Text style={text.danger}>{error}</Text> : null}
+      {error ? (
+        <Text accessibilityRole="alert" style={text.danger}>
+          {error}
+        </Text>
+      ) : null}
       <Row>
         <Button
           theme={theme}

@@ -53,7 +53,7 @@ vi.mock("react", async (importOriginal) => ({
   useMemo: (make: () => unknown) => make(),
   useEffect: hooks.useEffect,
 }));
-vi.mock("react-native", () => ({ Text: "Text", View: "View", Pressable: "Pressable" }));
+vi.mock("react-native", () => ({ Platform: { OS: "web" }, Text: "Text", View: "View", Pressable: "Pressable" }));
 vi.mock("@getpaseo/plugin/client/ui", () => ({
   Modal: Object.assign(() => null, { Content: "ModalContent" }),
   TextInput: "TextInput",
@@ -61,6 +61,7 @@ vi.mock("@getpaseo/plugin/client/ui", () => ({
 }));
 vi.mock("../ui", () => ({
   RADIUS: { field: 6, control: 8, card: 12, pill: 999 },
+  targetSize: (web: number) => web,
   Button: "Button",
   IconButton: "IconButton",
   useText: () => new Proxy({}, { get: () => ({}) }),

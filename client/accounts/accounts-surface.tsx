@@ -205,6 +205,7 @@ export function AccountsSurface(props: PluginSurfaceProps & { store: ZeroSubStor
                 theme={theme}
                 icon={planningOpen ? "X" : "CalendarDays"}
                 label={planningOpen ? "Close planning" : "Planning and Vertex AI"}
+                expanded={planningOpen}
                 tooltipPlacement="bottom"
                 onPress={() => togglePanel("plan")}
               />
@@ -214,6 +215,7 @@ export function AccountsSurface(props: PluginSurfaceProps & { store: ZeroSubStor
                 icon={planningOpen ? "X" : "CalendarDays"}
                 label={planningOpen ? "Close" : actionCount ? `Plan (${actionCount})` : "Plan"}
                 accessibilityLabel={planningOpen ? "Close planning" : "Planning and Vertex AI"}
+                expanded={planningOpen}
                 size="small"
                 tooltip={planningOpen ? "Close planning" : "Renewals, next actions and Vertex AI"}
                 tooltipAlign="center"
@@ -226,6 +228,7 @@ export function AccountsSurface(props: PluginSurfaceProps & { store: ZeroSubStor
                 theme={theme}
                 icon={displayOpen ? "X" : "ListFilter"}
                 label={displayOpen ? "Close display options" : "Account display"}
+                expanded={displayOpen}
                 tooltip={displayOpen ? "Close display options" : "Layout, sorting and filters"}
                 tooltipPlacement="bottom"
                 onPress={() => togglePanel("display")}
@@ -235,6 +238,7 @@ export function AccountsSurface(props: PluginSurfaceProps & { store: ZeroSubStor
               theme={theme}
               icon={settingsOpen ? "X" : "SlidersHorizontal"}
               label={settingsOpen ? "Close account settings" : "Account settings"}
+              expanded={settingsOpen}
               tooltip={settingsOpen ? "Close account settings" : "Limits, paid fallback, resume and setup"}
               tooltipAlign="end"
               tooltipPlacement="bottom"
@@ -286,7 +290,7 @@ export function AccountsSurface(props: PluginSurfaceProps & { store: ZeroSubStor
 
         {offline || (error && !state) ? (
           <Card theme={theme}>
-            <Text style={text.danger}>
+            <Text accessibilityRole="alert" style={text.danger}>
               {offline
                 ? `Cannot reach ${host.label}. ${state ? "Showing the last saved accounts." : "Accounts will appear when the host reconnects."}`
                 : `Could not reach the daemon: ${error}`}
@@ -310,7 +314,9 @@ export function AccountsSurface(props: PluginSurfaceProps & { store: ZeroSubStor
         {actions ? <Planning theme={theme} store={store} actions={actions} /> : null}
         {state?.warnings.map((warning) => (
           <Card theme={theme} key={warning}>
-            <Text style={text.warning}>{warning}</Text>
+            <Text accessibilityRole="alert" style={text.warning}>
+              {warning}
+            </Text>
           </Card>
         ))}
 
@@ -519,7 +525,7 @@ function FamilySection({
           <View
             style={{ flex: 1, flexDirection: "row", flexWrap: "wrap", alignItems: "center", columnGap: 8, rowGap: 4 }}
           >
-            <Text style={[text.heading, { color: accent }]} accessibilityRole="header">
+            <Text style={[text.heading, { color: accent }]}>
               {title}
               {accounts.length > 1 ? ` (${count})` : ""}
             </Text>
@@ -541,6 +547,7 @@ function FamilySection({
             theme={theme}
             icon={showSetup ? "X" : "FolderOpen"}
             label={showSetup ? "Close provider setup" : "Provider setup"}
+            expanded={showSetup}
             tooltip={showSetup ? "Close provider setup" : "Folders and terminal settings"}
             tooltipAlign="end"
             onPress={() => {
@@ -664,6 +671,7 @@ interface CardAction {
   tooltip: string;
   tone?: "danger";
   busy?: boolean;
+  expanded?: boolean;
   onPress(): void;
 }
 
@@ -1079,6 +1087,7 @@ function AccountCard({
       tooltipAlign="end"
       tone={action.tone}
       busy={action.busy}
+      expanded={action.expanded}
       onPress={action.onPress}
     />
   );
@@ -1089,6 +1098,7 @@ function AccountCard({
         ? iconButton("more", {
             icon: "Ellipsis",
             label: moreActions ? "Fewer actions" : "More actions",
+            expanded: moreActions,
             tooltip: moreActions ? "Hide the other actions" : "More actions for this account",
             onPress: () => setMoreActions((open) => !open),
           })
@@ -1184,7 +1194,10 @@ function AccountCard({
         </Text>
       ) : null}
       {account.moving ? (
-        <Text style={account.moving.error ? text.danger : text.small}>
+        <Text
+          accessibilityRole={account.moving.error ? "alert" : undefined}
+          style={account.moving.error ? text.danger : text.small}
+        >
           {account.moving.error
             ? `Couldn't move its folder to ${account.moving.to}: ${account.moving.error}`
             : account.moving.stays
@@ -1249,7 +1262,9 @@ function AccountCard({
           <Text style={text.small}>{account.usage?.error ?? usageSummary(account) ?? "Checking usage…"}</Text>
         )}
         {stats.stale && !signedOut && !disabled && windows.length > 0 && !account.usage?.error ? (
-          <Text style={text.warning}>Usage may be out of date. Refresh to check.</Text>
+          <Text accessibilityRole="alert" style={text.warning}>
+            Usage may be out of date. Refresh to check.
+          </Text>
         ) : null}
         {stats.forecast || stats.waste ? <Text style={text.muted}>{stats.forecast ?? stats.waste}</Text> : null}
         {routing && !api && account.family !== "pi" ? (
@@ -1325,7 +1340,9 @@ function AccountCard({
         {!signedOut && credits ? <Text style={text.small}>{formatCredits(credits)}</Text> : null}
         {!signedOut && extraUsage ? <Text style={text.small}>{extraUsage}</Text> : null}
         {!signedOut && !disabled && windows.length > 0 && account.usage?.error ? (
-          <Text style={text.warning}>Last known usage · {account.usage.error}</Text>
+          <Text accessibilityRole="alert" style={text.warning}>
+            Last known usage · {account.usage.error}
+          </Text>
         ) : null}
         {!signedOut && expanded && fableResets && !resets?.blockedReason ? (
           <Text style={text.small}>Use Fable resets in Claude Settings → Usage.</Text>
@@ -1421,6 +1438,7 @@ function AccountCard({
           theme={theme}
           icon={expanded ? "ChevronUp" : "ChevronDown"}
           label={expanded ? "Hide details" : "Show details"}
+          expanded={expanded}
           tooltip="Details and billing"
           tooltipAlign="end"
           onPress={() => {
@@ -1648,13 +1666,19 @@ const Avatar = memo(function Avatar({
 }: { theme: Theme } & Pick<AccountView, "label" | "status">) {
   if (status === "disabled")
     return (
-      <View style={{ width: 32, height: 32, alignItems: "center", justifyContent: "center" }}>
+      <View
+        accessibilityElementsHidden
+        importantForAccessibility="no-hide-descendants"
+        style={{ width: 32, height: 32, alignItems: "center", justifyContent: "center" }}
+      >
         <Icon name="CirclePause" size={25} color={theme.colors.foreground} />
       </View>
     );
   const initial = label.trimStart().match(/^./u)?.[0].toUpperCase() ?? "?";
   return (
     <View
+      accessibilityElementsHidden
+      importantForAccessibility="no-hide-descendants"
       style={{
         width: 32,
         height: 32,

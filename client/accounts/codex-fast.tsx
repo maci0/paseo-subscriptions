@@ -74,12 +74,20 @@ export function CodexFastModal({
           editable={!saving}
           onSubmitEditing={() => (changed && !saving ? void save(typed) : undefined)}
           style={inputStyle}
-          accessibilityLabel="Fast mode until"
+          accessibilityLabel="Fast mode until, YYYY-MM-DD"
+          accessibilityHint={typed !== "" && !valid ? "Enter a real date" : "For example 2026-12-31"}
+          aria-invalid={typed !== "" && !valid ? true : undefined}
         />
         {typed !== "" && !valid ? (
-          <Text style={text.danger}>Use a real date as YYYY-MM-DD, e.g. 2026-12-31.</Text>
+          <Text accessibilityRole="alert" style={text.danger}>
+            Use a real date as YYYY-MM-DD, e.g. 2026-12-31.
+          </Text>
         ) : null}
-        {error ? <Text style={text.danger}>{error}</Text> : null}
+        {error ? (
+          <Text accessibilityRole="alert" style={text.danger}>
+            {error}
+          </Text>
+        ) : null}
         <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 8, justifyContent: "flex-end" }}>
           <Button
             theme={theme}

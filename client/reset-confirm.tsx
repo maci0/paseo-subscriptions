@@ -96,7 +96,11 @@ export function ResetConfirm({
       </Text>
       <Text style={text.muted}>{resetDetail(resets)}</Text>
       {resets.blockedReason ? <Text style={text.warning}>{resets.blockedReason}</Text> : null}
-      {error ? <Text style={text.danger}>{error}</Text> : null}
+      {error ? (
+        <Text accessibilityRole="alert" style={text.danger}>
+          {error}
+        </Text>
+      ) : null}
       <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 8, justifyContent: "flex-end" }}>
         <Button
           theme={theme}

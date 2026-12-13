@@ -70,7 +70,11 @@ export function forkPopover(
               : `No ${FAMILY_LABEL[to]} account has room right now.`}
           </Text>
         )}
-        {error ? <Text style={text.danger}>{error}</Text> : null}
+        {error ? (
+          <Text accessibilityRole="alert" style={text.danger}>
+            {error}
+          </Text>
+        ) : null}
         <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 8, justifyContent: "flex-end" }}>
           <Button
             theme={theme}
@@ -156,7 +160,11 @@ export function openCodeForkPopover(store: ZeroSubStore, agentId: string): Compo
           permission policy. Build edits files and runs shell without asking, so it can allow more than Claude does.
           Claude's Auto classifier and sandbox rules aren't copied. This agent stays as it is.
         </Text>
-        {error ? <Text style={text.danger}>{error}</Text> : null}
+        {error ? (
+          <Text accessibilityRole="alert" style={text.danger}>
+            {error}
+          </Text>
+        ) : null}
         <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 8, justifyContent: "flex-end" }}>
           <Button
             theme={theme}

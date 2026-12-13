@@ -4,6 +4,7 @@ import { useEffect, useState, type ComponentType } from "react";
 import { Pressable, Text, View } from "react-native";
 import type { StateView } from "../../shared/model";
 import { describe, useStore, VISIBLE_POLL_MS, type ZeroSubStore } from "../store";
+import { targetSize } from "../ui";
 
 /** One entry of an agent's account menu, as `contributePills` builds it. */
 export type MenuEntry =
@@ -75,6 +76,7 @@ export function accountMenu(
                 gap: 10,
                 paddingHorizontal: 8,
                 paddingVertical: 6,
+                minHeight: targetSize(32),
                 borderRadius: 6,
                 backgroundColor:
                   !entry.disabled && (pressable.pressed || (pressable as { hovered?: boolean }).hovered)

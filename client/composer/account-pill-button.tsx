@@ -3,6 +3,7 @@ import type { PluginButtonContentProps, PluginHostProps } from "@getpaseo/plugin
 import { Icon } from "@getpaseo/plugin/client/ui";
 import { useEffect, useRef, useState, type ComponentType } from "react";
 import { Pressable, ScrollView, Text, View, useWindowDimensions } from "react-native";
+import { targetSize } from "../ui";
 
 /**
  * Wide Account control matching Paseo 0.16's `composerPillStyles` and plugin popover: the account
@@ -126,7 +127,7 @@ export function AccountPillButton({ host, agentId, title, icon, label, Menu }: A
             flexDirection: "row",
             alignItems: "center",
             gap: PILL.gap,
-            minHeight: PILL.minHeight,
+            minHeight: targetSize(PILL.minHeight),
             paddingHorizontal: PILL.paddingHorizontal,
             paddingVertical: PILL.paddingVertical,
             borderRadius: PILL.radius,
@@ -184,6 +185,7 @@ export function AccountPillButton({ host, agentId, title, icon, label, Menu }: A
       {anchor ? (
         <>
           <Pressable
+            accessibilityRole="button"
             accessibilityLabel="Close"
             onPress={close}
             style={{ position: FIXED, top: 0, right: 0, bottom: 0, left: 0, zIndex: 999 }}

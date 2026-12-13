@@ -317,7 +317,11 @@ function HomesModal({
           style={inputStyle}
           accessibilityLabel={`Folder for ${copy.name} accounts`}
         />
-        {error ? <Text style={text.danger}>{error}</Text> : null}
+        {error ? (
+          <Text accessibilityRole="alert" style={text.danger}>
+            {error}
+          </Text>
+        ) : null}
         <View style={{ flexDirection: "row", gap: 8, justifyContent: "flex-end" }}>
           <Button theme={theme} label="Cancel" tooltip="Keep the current folder" tooltipAlign="end" onPress={onClose} />
           <Button
@@ -452,7 +456,11 @@ function KeyForm({
           ? "This changes Pi's own ~/.pi/agent/auth.json and models.json, which pi in a terminal uses too (a copy of each as it was is kept in Paseo Subscriptions's backups). An Anthropic sign-in made with /login there is replaced by the key. Pi agents started afterwards use it; running ones keep theirs until they reopen."
           : "Billed per use, so Paseo Subscriptions never moves agents onto it by itself: it's used only as the default or when you pick it for an agent. The key stays on this host."}
       </Text>
-      {error ? <Text style={text.danger}>{error}</Text> : null}
+      {error ? (
+        <Text accessibilityRole="alert" style={text.danger}>
+          {error}
+        </Text>
+      ) : null}
       {!ready && !error ? (
         <Text style={text.small}>
           {!label.trim() ? "Add a name and key to add this account." : "Add the key to add this account."}
@@ -532,7 +540,11 @@ function FolderForm({
         style={inputStyle}
         accessibilityLabel="Folder"
       />
-      {error ? <Text style={text.danger}>{error}</Text> : null}
+      {error ? (
+        <Text accessibilityRole="alert" style={text.danger}>
+          {error}
+        </Text>
+      ) : null}
       <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 8, justifyContent: "flex-end" }}>
         <Button
           theme={theme}
@@ -734,7 +746,11 @@ export function ProxyModal({
             </Text>
           </>
         )}
-        {error ? <Text style={text.danger}>{error}</Text> : null}
+        {error ? (
+          <Text accessibilityRole="alert" style={text.danger}>
+            {error}
+          </Text>
+        ) : null}
         <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 8, justifyContent: "flex-end" }}>
           <Button
             theme={theme}

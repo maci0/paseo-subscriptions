@@ -137,17 +137,19 @@ it("finds closures that use a loop's let or const, and nothing else", () => {
 });
 
 /**
- * Budget for what every client downloads and parses on load: 408,152 bytes raw / 88,018 gzipped
- * (measured 2026-12-13 @ `259b28c` plus dead-code trims; was 407,285 / 87,663 at 2.22.0)
+ * Budget for what every client downloads and parses on load: 410,490 bytes raw / 88,283 gzipped
+ * (measured 2026-12-13 with the a11y changes below; was 407,285 / 87,663 at 2.22.0)
  * when measured (esbuild cjs, same options as above). Raise only with a measured reason; a failure
  * here means new code reached the bundle without a matching trim. The daemon builds one cjs file
  * with no splitting, so there is no lazy chunk to hide growth in.
- * Earlier raises: 85,705 gzipped for non-finite guards on money/percent formatting; 2.22.0 for
- * quota-palette/type tokens. Post-2.22.0 fixes (proxy-password masking in client errors, NFC-fold
- * search, named-zone plan validation, local reset day) grew the bundle past the 2.22.0 measure.
+ * Raised for WCAG disclosure states (`expanded` on toolbar/details/menu toggles), `alert` roles on
+ * form/connection errors so screen readers announce them, and minimum touch targets; also covers
+ * post-2.22.0 fixes (proxy-password masking in client errors, NFC-fold search, named-zone plan
+ * validation, local reset day) measured @ `259b28c` plus dead-code trims at 408,152 / 88,018.
+ * Non-finite guards on money/percent formatting and the 2.22.0 quota-palette/type tokens raised it before.
  */
-const CLIENT_BUDGET_BYTES = 408_152;
-const CLIENT_BUDGET_GZIP_BYTES = 88_018;
+const CLIENT_BUDGET_BYTES = 410_490;
+const CLIENT_BUDGET_GZIP_BYTES = 88_283;
 
 it("keeps the client bundle within its load budget", async () => {
   const code = await clientBundle();

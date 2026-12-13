@@ -133,6 +133,7 @@ export function Button({
   tooltip,
   tooltipAlign = "center",
   tooltipPlacement = "top",
+  expanded,
 }: {
   theme: Theme;
   label: string;
@@ -143,6 +144,8 @@ export function Button({
   onPress(): void;
   disabled?: boolean;
   busy?: boolean;
+  /** Disclosure toggle: exposes whether the region it opens is showing (WCAG 4.1.2). */
+  expanded?: boolean;
   accessibilityLabel?: string;
   /** A short explanation shown on hover or long-press. */
   tooltip?: string;
@@ -170,7 +173,7 @@ export function Button({
         accessibilityRole="button"
         accessibilityLabel={accessibilityLabel ?? label}
         accessibilityHint={tooltip}
-        accessibilityState={{ disabled: Boolean(inactive), busy: Boolean(busy) }}
+        accessibilityState={{ disabled: Boolean(inactive), busy: Boolean(busy), expanded }}
         disabled={inactive}
         onPress={onPress}
         {...tip.handlers}
@@ -213,6 +216,8 @@ type IconButtonProps = {
   onPress(): void;
   disabled?: boolean;
   busy?: boolean;
+  /** Disclosure toggle: exposes whether the region it opens is showing (WCAG 4.1.2). */
+  expanded?: boolean;
   /** Shown on hover or long-press; an icon alone never says enough, so it falls back to `label`. */
   tooltip?: string;
   tooltipAlign?: TooltipAlign;
@@ -237,6 +242,7 @@ const IconControl = memo(function IconControl({
   onPress,
   disabled,
   busy,
+  expanded,
   tooltip,
   tooltipAlign = "end",
   tooltipPlacement = "top",
@@ -251,7 +257,7 @@ const IconControl = memo(function IconControl({
         accessibilityRole="button"
         accessibilityLabel={label}
         accessibilityHint={tooltip}
-        accessibilityState={{ disabled: Boolean(inactive), busy: Boolean(busy) }}
+        accessibilityState={{ disabled: Boolean(inactive), busy: Boolean(busy), expanded }}
         disabled={inactive}
         onPress={onPress}
         hitSlop={4}

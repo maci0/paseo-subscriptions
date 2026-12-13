@@ -157,7 +157,7 @@ export function AzureAccountForm({
               <IconButton
                 theme={theme}
                 icon="Trash2"
-                label="Remove price"
+                label={row.model ? `Remove prices for ${row.model}` : "Remove price"}
                 tooltip="Remove this model's prices"
                 onPress={() => setRows((all) => all.filter((current) => current.id !== row.id))}
               />
@@ -194,7 +194,11 @@ export function AzureAccountForm({
           : "Billed per token by Azure, so Paseo Subscriptions never moves agents onto it by itself: it's used only as the default or when you pick it for an agent."}{" "}
         The key is checked against the endpoint and stays on this host, readable only by you.
       </Text>
-      {error ? <Text style={text.danger}>{error}</Text> : null}
+      {error ? (
+        <Text accessibilityRole="alert" style={text.danger}>
+          {error}
+        </Text>
+      ) : null}
       {!ready && !error ? (
         <Text style={text.small}>
           {editing

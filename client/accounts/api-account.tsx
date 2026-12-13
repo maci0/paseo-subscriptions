@@ -200,7 +200,11 @@ export function ApiAccountForm({
               }: it's used only as the default or when you pick it for an agent.`}{" "}
         The key stays on this host.
       </Text>
-      {error ? <Text style={text.danger}>{error}</Text> : null}
+      {error ? (
+        <Text accessibilityRole="alert" style={text.danger}>
+          {error}
+        </Text>
+      ) : null}
       {!ready && !error ? (
         <Text style={text.small}>
           {editing
