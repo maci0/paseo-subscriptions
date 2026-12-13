@@ -3514,7 +3514,9 @@ export class Service {
         toProvider: null,
         outcome: "reset",
         detail,
-        at: new Date().toISOString(),
+        // The row's stamp is the ask's, not the send's: a retried reset carries the same ask, so its
+        // note hashes to the same timeline id (see `appendRow`) instead of landing as a second copy.
+        at: new Date(askedAt).toISOString(),
       });
       return true;
     } finally {
@@ -3605,6 +3607,9 @@ export class Service {
       });
       return true;
     } catch (error) {
+      // Release the claim, or this turn can never be continued: a retry re-sends under the same
+      // message id above, so the host dedups it if the failed send actually landed.
+      if (claimKey !== undefined && this.continuedTurns.get(agentId) === claimKey) this.continuedTurns.delete(agentId);
       log(`could not continue ${agentId}`, error);
       return false;
     }

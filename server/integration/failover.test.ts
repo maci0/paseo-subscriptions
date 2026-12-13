@@ -5882,6 +5882,83 @@ describe("using a reset for a stopped agent", () => {
     });
   });
 
+  it("notes a repeated reset continuation once, under the same timeline id", async () => {
+    const { service, paseo } = await setUp(state(), hit, {
+      claude: reset,
+      recent: inTurn("t", { type: "assistant_message", text: "You've hit your session limit · resets 3pm" }),
+      detectLimit: detectClaudeLimit,
+    });
+    await service.onTurnStarted({ id: AGENT, provider: "claude" }, { paseo } as never);
+    const ids: Array<string | undefined> = [];
+    const realRef = paseo.agents.ref;
+    paseo.agents.ref = (id?: string) => ({
+      ...realRef(id),
+      timeline: {
+        ...realRef(id).timeline,
+        append: async (item: { id?: string; data?: unknown }) => void ids.push(item.id),
+      },
+    });
+    const ask = (
+      service as unknown as {
+        continueAfterReset(
+          p: unknown,
+          a: string,
+          ac: unknown,
+          d: string,
+          t: number | undefined,
+          at: number,
+        ): Promise<boolean>;
+      }
+    ).continueAfterReset.bind(service);
+    const store = (service as unknown as { store: { read(): Promise<StoredState> } }).store;
+    const account = (await store.read()).accounts.find((entry) => entry.id === MAIN) as never;
+    const turn = (service as unknown as { turnAt: Map<string, number> }).turnAt.get(AGENT);
+    const askedAt = Date.now();
+    expect(await ask(paseo, AGENT, account, "Limits reset.", turn, askedAt)).toBe(true);
+    // A restart forgets the in-memory continue claim; the same ask replayed must note the same row.
+    (service as unknown as { continuedTurns: Map<string, number> }).continuedTurns.delete(AGENT);
+    expect(await ask(paseo, AGENT, account, "Limits reset.", turn, askedAt)).toBe(true);
+    expect(ids).toHaveLength(2);
+    expect(ids[1]).toBe(ids[0]);
+  });
+
+  it("retries the continue prompt after a failed send, under the same message id", async () => {
+    const { service, paseo, sent } = await setUp(state(), hit, {
+      claude: reset,
+      recent: inTurn("t", { type: "assistant_message", text: "You've hit your session limit · resets 3pm" }),
+      detectLimit: detectClaudeLimit,
+    });
+    await service.onTurnStarted({ id: AGENT, provider: "claude" }, { paseo } as never);
+    const carryOn = (
+      service as unknown as { carryOn(p: unknown, a: string, t: number | undefined): Promise<boolean> }
+    ).carryOn.bind(service);
+    const turn = (service as unknown as { turnAt: Map<string, number> }).turnAt.get(AGENT);
+    const attempts: Array<string | undefined> = [];
+    let failFirst = true;
+    const realRef = paseo.agents.ref;
+    paseo.agents.ref = (id?: string) => ({
+      ...realRef(id),
+      send: async (_text: string, options?: { messageId?: string }) => {
+        attempts.push(options?.messageId);
+        if (failFirst) {
+          failFirst = false;
+          throw new Error("connection lost");
+        }
+        sent.push(_text);
+      },
+    });
+    // A send that throws may still have landed, but one that plainly didn't must not burn the turn's
+    // only continue: the retry re-sends under the same message id, so the host dedups a landed first.
+    expect(await carryOn(paseo, AGENT, turn)).toBe(false);
+    expect(await carryOn(paseo, AGENT, turn)).toBe(true);
+    expect(attempts).toHaveLength(2);
+    expect(attempts[1]).toBe(attempts[0]);
+    expect(sent).toHaveLength(1);
+    // And a third ask after the retry landed sends nothing more.
+    expect(await carryOn(paseo, AGENT, turn)).toBe(false);
+    expect(attempts).toHaveLength(2);
+  });
+
   it("sends the continue prompt only once for a stopped turn, however often it's asked", async () => {
     const { service, paseo, sent, limitTurn } = await setUp(state(), hit, {
       claude: reset,
