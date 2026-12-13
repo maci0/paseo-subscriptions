@@ -1,12 +1,11 @@
 import { createHash } from "node:crypto";
-import { existsSync } from "node:fs";
 import { access, open, readdir } from "node:fs/promises";
 import { join } from "node:path";
 import type { ApiMonth, ApiPrice, AzureSummary, TokenCount } from "../../shared/model";
 import { cleanPrices, tokenCount } from "../usage/api-usage";
 import { keepPreviousCopyLogged, readJson, writeJsonAtomic } from "../storage/json-file";
 import { mainCodexHome } from "../storage/paths";
-import { AZURE_FILE } from "../storage/account-files";
+import { AZURE_FILE, isAzureHome } from "../storage/account-files";
 import { providerEnv } from "../runtime/provider-config";
 import { bypassesProxy, proxiedFetch, proxyFromEnv } from "../runtime/proxy";
 import { keyHint } from "../../shared/text";
@@ -24,20 +23,12 @@ import { keyHint } from "../../shared/text";
 
 /** The variable the generated provider reads its key from (`env_key`). */
 export const AZURE_KEY_ENV = "ZEROSUB_AZURE_OPENAI_API_KEY";
+export { isAzureHome };
 
 interface AzureAccount {
   endpoint: string;
   key: string;
   prices: Record<string, ApiPrice>;
-}
-
-/**
- * Whether `home` is an Azure OpenAI account's (it has `azure.json`), for the Codex adapter, which only
- * sees homes. The registry marks the account itself (`provider: "azure"`), and that's what routing and
- * the app go by. No other Codex home can have the file: it's never linked in from `~/.codex`.
- */
-export function isAzureHome(home: string | null | undefined): home is string {
-  return !!home && existsSync(join(home, AZURE_FILE));
 }
 
 /**

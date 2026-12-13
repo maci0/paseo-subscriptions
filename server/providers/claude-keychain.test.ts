@@ -26,7 +26,8 @@ vi.mock("../runtime/run-command", async (original) => ({
   }),
 }));
 
-const { ClaudeAdapter, homesInEnvironment, keychainService } = await import("./claude");
+const { ClaudeAdapter, keychainService } = await import("./claude");
+const { homesInEnvironment } = await import("../runtime/home-processes");
 const { run } = await import("../runtime/run-command");
 
 afterEach(() => {
@@ -162,13 +163,14 @@ describe("which homes Claude Code runs on", () => {
   const homes = ["/Users/ada/.claude-config/claude-work", "/Users/ada/.claude-config/claude-work-2"];
 
   it("goes by the exact folder a process was started with", () => {
+    const vars = ["CLAUDE_CONFIG_DIR", "CLAUDE_SECURESTORAGE_CONFIG_DIR"];
     const line = (env: string) => `/opt/homebrew/bin/claude --print TERM=xterm ${env} HOME=/Users/ada`;
-    expect(homesInEnvironment(line(`CLAUDE_CONFIG_DIR=${homes[0]}`), homes)).toEqual([homes[0]]);
-    expect(homesInEnvironment(line(`CLAUDE_SECURESTORAGE_CONFIG_DIR=${homes[1]}`), homes)).toEqual([homes[1]]);
-    expect(homesInEnvironment(`node CLAUDE_CONFIG_DIR=${homes[1]}`, homes)).toEqual([homes[1]]);
-    expect(homesInEnvironment(line("CLAUDE_CONFIG_DIR=/Users/ada/.claude"), homes)).toEqual([]);
-    expect(homesInEnvironment(line(`CLAUDE_CONFIG_DIR=${homes[0]}/sub`), homes)).toEqual([]);
-    expect(homesInEnvironment(line(`XCLAUDE_CONFIG_DIR=${homes[0]}`), homes)).toEqual([]);
+    expect(homesInEnvironment(line(`CLAUDE_CONFIG_DIR=${homes[0]}`), homes, vars)).toEqual([homes[0]]);
+    expect(homesInEnvironment(line(`CLAUDE_SECURESTORAGE_CONFIG_DIR=${homes[1]}`), homes, vars)).toEqual([homes[1]]);
+    expect(homesInEnvironment(`node CLAUDE_CONFIG_DIR=${homes[1]}`, homes, vars)).toEqual([homes[1]]);
+    expect(homesInEnvironment(line("CLAUDE_CONFIG_DIR=/Users/ada/.claude"), homes, vars)).toEqual([]);
+    expect(homesInEnvironment(line(`CLAUDE_CONFIG_DIR=${homes[0]}/sub`), homes, vars)).toEqual([]);
+    expect(homesInEnvironment(line(`XCLAUDE_CONFIG_DIR=${homes[0]}`), homes, vars)).toEqual([]);
   });
 
   it("isn't asked where processes can't be listed, so accounts stay in homes/ there", () => {

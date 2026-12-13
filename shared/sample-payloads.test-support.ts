@@ -201,7 +201,7 @@ type SampleSwitchTimelineItem = Omit<PluginTimelineItem, "data"> & {
 };
 
 /** A Claude agent switched in place from Work (at its limit) to Personal. */
-export const sampleSwitchedTimelineItem: SampleSwitchTimelineItem = {
+const sampleSwitchedTimelineItem: SampleSwitchTimelineItem = {
   type: "plugin",
   id: "switch-1795543200000",
   pluginId: "paseo-subscriptions",
@@ -224,7 +224,7 @@ export const sampleSwitchedTimelineItem: SampleSwitchTimelineItem = {
 };
 
 /** A ChatGPT thread that could not move accounts continues in a new agent on Personal ChatGPT. */
-export const sampleContinuedTimelineItem: SampleSwitchTimelineItem = {
+const sampleContinuedTimelineItem: SampleSwitchTimelineItem = {
   type: "plugin",
   id: "switch-1795543500000",
   pluginId: "paseo-subscriptions",
@@ -247,7 +247,7 @@ export const sampleContinuedTimelineItem: SampleSwitchTimelineItem = {
 };
 
 /** All Claude accounts are limited, so the agent stays put. */
-export const sampleExhaustedTimelineItem: SampleSwitchTimelineItem = {
+const sampleExhaustedTimelineItem: SampleSwitchTimelineItem = {
   type: "plugin",
   id: "switch-1795543800000",
   pluginId: "paseo-subscriptions",

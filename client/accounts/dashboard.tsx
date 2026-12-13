@@ -24,7 +24,7 @@ export const filterLabels: Record<Filter, string> = {
 const filters = (Object.keys(filterLabels) as Filter[]).map((value) => ({ value, label: filterLabels[value] }));
 
 /** Per-status counts for the Show filter, so a status with no accounts can be skipped before picking it. */
-export function filterOptions(accounts: readonly AccountView[]) {
+function filterOptions(accounts: readonly AccountView[]) {
   const counts = new Map<Filter, number>();
   for (const account of accounts) {
     const key: Filter = isDisabled(account) ? "disabled" : account.status;

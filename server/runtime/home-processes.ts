@@ -105,7 +105,7 @@ export function hostOf(url: string | null | undefined): string | null {
 }
 
 /** Anthropic's edge (Cloudflare) answers this with the address it sees the request come from. */
-export const ANTHROPIC_TRACE_URL = "https://api.anthropic.com/cdn-cgi/trace";
+const ANTHROPIC_TRACE_URL = "https://api.anthropic.com/cdn-cgi/trace";
 
 /** Ask Anthropic's host, through `proxy`, what address requests come from. */
 export async function anthropicEgress(proxy: string | null): Promise<{ ip: string; country: string | null }> {

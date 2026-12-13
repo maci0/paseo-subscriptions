@@ -5,11 +5,7 @@ import { homedir, tmpdir, userInfo } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import type { ApiSummary, ExtraUsage, LoginMethod, Usage, UsageWindow } from "../../shared/model";
 import { clampPercent, fold, sameText, truncateTail } from "../../shared/text";
-import {
-  anthropicEgress,
-  eachProcessEnvironment,
-  homesInEnvironment as inEnvironment,
-} from "../runtime/home-processes";
+import { anthropicEgress, eachProcessEnvironment, homesInEnvironment } from "../runtime/home-processes";
 import {
   inheritedClaudeProxy,
   mainProxyBlock,
@@ -583,7 +579,8 @@ export class ClaudeAdapter implements FamilyAdapter {
     const found = new Set<string>();
     if (homes.length === 0) return found;
     await eachProcessEnvironment((line) => {
-      for (const home of homesInEnvironment(line, homes)) found.add(home);
+      for (const home of homesInEnvironment(line, homes, ["CLAUDE_CONFIG_DIR", "CLAUDE_SECURESTORAGE_CONFIG_DIR"]))
+        found.add(home);
     });
     return found;
   }
@@ -929,11 +926,6 @@ async function deleteKeychainEntry(home: string): Promise<void> {
   if (result.code !== 0 && result.code !== KEYCHAIN_ITEM_NOT_FOUND) {
     throw new Error(`couldn't remove the Keychain entry "${service}" (${keychainFailure(result)})`);
   }
-}
-
-/** The homes in `homes` a Claude process was started with (see `home-processes.ts`). */
-export function homesInEnvironment(line: string, homes: readonly string[]): string[] {
-  return inEnvironment(line, homes, ["CLAUDE_CONFIG_DIR", "CLAUDE_SECURESTORAGE_CONFIG_DIR"]);
 }
 
 /**

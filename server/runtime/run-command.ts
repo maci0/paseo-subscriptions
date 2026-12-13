@@ -18,7 +18,7 @@ const EXIT_DRAIN_MS = 1_000;
  * `child.pid` is the group leader), everything it started. A direct kill alone leaves grandchildren
  * running past their owner. Falls back to the child alone where a group kill is unavailable.
  */
-export function killGroup(child: ChildProcess, signal: NodeJS.Signals): void {
+function killGroup(child: ChildProcess, signal: NodeJS.Signals): void {
   if (process.platform !== "win32" && child.pid) {
     try {
       process.kill(-child.pid, signal);
@@ -130,7 +130,7 @@ export function run(
   });
 }
 
-export type Availability = { ok: boolean; detail: string | null };
+type Availability = { ok: boolean; detail: string | null };
 
 /** The first line of the text, trimmed; empty when there is none. */
 export function firstLine(text: string): string {

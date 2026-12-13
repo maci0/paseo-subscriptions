@@ -80,7 +80,7 @@ export function parseCursorStatus(output: string): Identity {
 }
 
 /** Hosts whose sign-in links `cursor-agent login` may print (parsed, so a look-alike host never matches). */
-export const CURSOR_LOGIN_HOSTS = ["cursor.com", "cursor.sh"] as const;
+const CURSOR_LOGIN_HOSTS = ["cursor.com", "cursor.sh"] as const;
 
 /** The sign-in link `cursor-agent login` prints (`https://cursor.com/loginDeepControl?…`), once it has. */
 export function readCursorLogin(output: string): { url: string; userCode: null } | null {

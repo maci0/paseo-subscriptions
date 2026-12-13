@@ -1,5 +1,5 @@
 import { createHash } from "node:crypto";
-import { createReadStream, existsSync } from "node:fs";
+import { createReadStream } from "node:fs";
 import { access, readdir, readFile } from "node:fs/promises";
 import { request } from "node:http";
 import { homedir } from "node:os";
@@ -18,7 +18,14 @@ import type { EnvPatch } from "./adapter";
 import { cleanPrices, tokenCount } from "../usage/api-usage";
 import { keepPreviousCopyLogged, readJson, writeJsonAtomic } from "../storage/json-file";
 import { mainClaudeDir } from "../storage/paths";
-import { AWS_BEARER_ENV, AWS_KEY_ENV, BEDROCK_FILE, MODEL_ENV, OTHER_PROVIDER_ENV } from "../storage/account-files";
+import {
+  AWS_BEARER_ENV,
+  AWS_KEY_ENV,
+  BEDROCK_FILE,
+  MODEL_ENV,
+  OTHER_PROVIDER_ENV,
+  isBedrockHome,
+} from "../storage/account-files";
 import { keyHint, truncate } from "../../shared/text";
 import { run, type RunResult } from "../runtime/run-command";
 import { providerEnv } from "../runtime/provider-config";
@@ -48,14 +55,7 @@ export interface BedrockAccount {
 
 const REGION = /^[a-z]{2}(?:-[a-z]+)+-\d{1,2}$/;
 
-/**
- * Whether `home` is an AWS Bedrock account's (it has `bedrock.json`), for the Claude adapter, which
- * only sees homes. The registry marks the account itself (`provider: "bedrock"`), and that's what
- * routing and the app go by. No other Claude home can have the file: it's never linked in.
- */
-export function isBedrockHome(home: string | null | undefined): home is string {
-  return !!home && existsSync(join(home, BEDROCK_FILE));
-}
+export { isBedrockHome };
 
 /** An AWS region code, like `us-east-1` or `eu-central-1`. */
 export function normalizeRegion(input: string): string {

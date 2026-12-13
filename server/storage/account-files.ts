@@ -219,7 +219,7 @@ export const OTHER_PROVIDER_ENV = [
 ] as const;
 
 /** The bits of a Bedrock account that shape its generated `settings.json`, read without importing the provider's reader. */
-export interface BedrockSettingsInput {
+interface BedrockSettingsInput {
   region: string;
   source: BedrockSource;
   profile: string | null;
