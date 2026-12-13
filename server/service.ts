@@ -8710,7 +8710,14 @@ export class Service {
         this.moveNotes.delete(account.id);
         continue;
       }
-      const to = await placeFor(account, homesDirFor(family, state[HOMES_KEY[family]]), taken);
+      let to: string;
+      try {
+        to = await placeFor(account, homesDirFor(family, state[HOMES_KEY[family]]), taken);
+      } catch (error) {
+        this.moveNotes.set(account.id, { waiting: null, error: describe(error) });
+        log(`could not find where to move the home of ${account.label}`, error);
+        continue;
+      }
       taken.add(resolve(to));
       try {
         if (await this.moveAccountHome(account, to)) moved = true;

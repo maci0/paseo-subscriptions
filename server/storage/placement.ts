@@ -254,6 +254,11 @@ export async function placeFor(
     !taken.has(resolve(dir, name)) && (await lstat(join(dir, name)).catch(() => null)) === null;
   let name = base;
   if (!(await free(name))) name = `${base}-${suffix}`;
-  for (let n = 2; !(await free(name)); n++) name = `${base}-${suffix}-${n}`;
+  // Bounded: accounts in a target folder are finite (`taken` plus on-disk entries), so a free
+  // name appears well before this; past it the folder holds implausibly many name collisions.
+  for (let n = 2; !(await free(name)); n++) {
+    if (n > 10_000) throw new Error(`No free folder name for ${account.label} in ${dir} after 10,000 attempts.`);
+    name = `${base}-${suffix}-${n}`;
+  }
   return join(dir, name);
 }
