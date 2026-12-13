@@ -10,6 +10,7 @@ import {
   mainProxyBlock,
   mainProxyEnv,
   mainProxyPath,
+  mainSettingsEnv,
   readMainProxy,
   writeMainProxy,
 } from "./main-proxy";
@@ -95,6 +96,18 @@ describe("the CLI login's proxy", () => {
     await writeMainProxy("http://127.0.0.1:7891");
     await writeFile(mainProxyPath(), "{ not json");
     expect(await readMainProxy()).toEqual({ proxy: "http://127.0.0.1:7890", file: null });
+  });
+
+  it("restores a corrupt main settings env from its newest claude-settings backup", async () => {
+    await mainSettings({ HTTPS_PROXY: "http://127.0.0.1:1006" });
+    await writeMainProxy("http://127.0.0.1:7890");
+    await writeFile(join(root, "main", "settings.json"), "{ not json");
+    const errors = vi.spyOn(console, "error").mockImplementation(() => undefined);
+    try {
+      expect(await mainSettingsEnv()).toMatchObject({ HTTPS_PROXY: "http://127.0.0.1:1006" });
+    } finally {
+      errors.mockRestore();
+    }
   });
 
   it("starts the CLI login with all four proxy variables and a no-proxy list that keeps Claude on it", async () => {

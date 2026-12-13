@@ -20,7 +20,7 @@ State lives on one host under `$PASEO_HOME/paseo-subscriptions/data/` (default `
 
 Account homes outside `homes/` (external Claude/Pi folders) are yours: back them up with the host schedule. Conversation history stays in Paseo/CLI stores, not here.
 
-Exclude `trash/` and every `*.before-*` file from the off-host copy: `trash/` homes are pending deletion (a restored copy whose name stamp is over 7 days old is purged at startup), and `*.before-*` copies are the local undo for the file beside them, not a second copy of it. The `backups/` snapshots and the live files are the copy that matters.
+Exclude `trash/` and every `*.before-*` file from the off-host copy: `trash/` homes are pending deletion (a restored copy whose name stamp is over 7 days old is purged at startup), and `*.before-*` copies are the local undo for the file beside them, not a second copy of it. The `backups/` snapshots and the live files are the copy that matters. Nothing prunes `backups/` beyond the tier counts above, so exclude it from a manual prune at your peril: the snapshots survive it. The drill covers `claude-settings-*` only when such a backup exists.
 
 Generated files under `data/` (`bin/capture-url`, `launchers/`) are rewritten on demand and need no backup line.
 
@@ -54,7 +54,7 @@ Automated (runs in `bun run test`): registry snapshot restore on missing/empty/i
 bun run restore:drill            # or: bun scripts/restore-drill.mjs [--data-dir <path>] [--keep]
 ```
 
-It deletes `state.json`, `api-usage.json` and `usage.json` in the copy and proves each restores from its newest readable `backups/` snapshot (registry, ledger and readings counts must all match the live counts, so an empty snapshot cannot pass against itself; the ledger and readings are re-saved from the restored content, as the next real save would); when `cli-login.json` has a kept copy it also corrupts that file in the copy and proves the reader restores the proxy from it; likewise, when `cli-login-no-proxy.json` has a kept copy it corrupts that file and proves clearing the proxy restores the pre-proxy no-proxy values from it. Exit 0 = all restored, 1 = a restore failed, a snapshot (or a stated kept copy) is missing, 2 = usage error.
+It deletes `state.json`, `api-usage.json` and `usage.json` in the copy and proves each restores from its newest readable `backups/` snapshot (registry, ledger and readings counts must all match the live counts, so an empty snapshot cannot pass against itself; the ledger and readings are re-saved from the restored content, as the next real save would); when `cli-login.json` has a kept copy it also corrupts that file in the copy and proves the reader restores the proxy from it; likewise, when `cli-login-no-proxy.json` has a kept copy it corrupts that file and proves clearing the proxy restores the pre-proxy no-proxy values from it. When `claude-settings-*.json` backups exist it corrupts a synthetic main settings file and proves `mainSettingsEnv` restores its env from the newest backup. Exit 0 = all restored, 1 = a restore failed, a snapshot (or a stated kept copy) is missing, 2 = usage error.
 
 Manual drill, quarterly and after any storage change (a snapshot with no valid accounts restores as an empty registry that still passes this print, so check the count is the real one, not just non-zero output):
 

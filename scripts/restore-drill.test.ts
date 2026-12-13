@@ -44,6 +44,10 @@ async function fixture(): Promise<string> {
   };
   await writeFile(join(dir, "cli-login-no-proxy.json"), JSON.stringify(noProxy));
   await writeFile(join(dir, `cli-login-no-proxy.json.before-${stamp}-ab12cd34`), JSON.stringify(noProxy));
+  await writeFile(
+    join(dir, `backups/claude-settings-${stamp}.json`),
+    JSON.stringify({ env: { HTTPS_PROXY: "http://127.0.0.1:7893" } }),
+  );
   return dir;
 }
 
@@ -56,6 +60,7 @@ it("restores registry, ledger and readings from their snapshots alone", async ()
     expect(stdout).toContain("PASS usage.json");
     expect(stdout).toContain("PASS cli-login.json");
     expect(stdout).toContain("PASS cli-login-no-proxy.json");
+    expect(stdout).toContain("PASS claude-settings");
     // The drill copies; the live files stay untouched.
     expect(JSON.parse(await readFile(join(dir, "state.json"), "utf8")).accounts).toHaveLength(1);
   } finally {
