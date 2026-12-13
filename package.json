@@ -38,8 +38,11 @@
     "server/",
     "shared/",
     "!**/*.test.ts",
+    "!**/*.test.tsx",
     "!**/*.test-support.ts",
+    "!**/*.test-support.tsx",
     "README.md",
+    "SECURITY.md",
     "docs/",
     "scripts/migrate.ts",
     "OVERVIEW.md",
@@ -78,9 +81,6 @@
     "i18next": "26.3.4",
     "ws": "8.23.0",
     "zod": "4.6.7"
-  },
-  "publishConfig": {
-    "access": "public"
   },
   "private": true
 }
