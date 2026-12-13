@@ -224,7 +224,18 @@ async function backUp(kind: "auth" | "models" | "settings", value: unknown): Pro
   const backups = join(dataDir(), "backups");
   await writeJsonAtomic(join(backups, `pi-${kind}-${new Date().toISOString().replace(/[:.]/g, "-")}.json`), value);
   const kept = (await readdir(backups)).filter((name) => PI_BACKUP_PATTERNS[kind].test(name)).sort();
-  await Promise.all(kept.slice(0, -PI_BACKUPS).map((name) => rm(join(backups, name), { force: true })));
+  // Pruning old backups only costs space if it fails; log it instead of failing the change this backup guards.
+  await Promise.all(
+    kept
+      .slice(0, -PI_BACKUPS)
+      .map((name) =>
+        rm(join(backups, name), { force: true }).catch((error: unknown) =>
+          console.error(
+            logLineText(`[Paseo Subscriptions] could not prune an old Pi ${kind} backup: ${describeError(error)}`),
+          ),
+        ),
+      ),
+  );
 }
 
 /**

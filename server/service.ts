@@ -1371,8 +1371,19 @@ export class Service {
       .filter(([, session]) => session.accountId === entry.accountId)
       .map(([agentId]) => agentId);
     for (const agentId of users) {
-      const info = await agentInfo(paseo, agentId);
-      if (info && !info.archived && info.status !== "closed") return; // Still in use: a later pass.
+      // A failed lookup (null from a real error, or a thrown failure) proves nothing about the
+      // agent, so it holds the home like a live one; only a clean null (agent gone) lets the
+      // deletion below proceed. `agentInfo` folds every failure into null, so read a thrown
+      // failure the same way and log it rather than deleting on it.
+      let info: AgentInfo | null;
+      try {
+        info = await lookUpAgent(paseo, agentId);
+      } catch (error) {
+        log(`could not check whether ${agentId} still uses ${shownPath(home)}; keeping its home`, error);
+        return;
+      }
+      if (info === null) continue; // A clean null: Paseo doesn't know the agent, so it can't be using the home.
+      if (!info.archived && info.status !== "closed") return; // Still in use: a later pass.
     }
     // The registry this pass read may be out of date by now (Paseo took a while to answer, say).
     if (!(await this.stillToCleanUp(home))) return;
@@ -4326,16 +4337,24 @@ export class Service {
     // An incomplete or failed scan proves nothing: the caller keeps the reservation, never resends.
     try {
       const timeline = paseo.agents.ref(forkId).timeline;
-      let page = await timeline.refetch({ direction: "tail", limit: 500, projection: "canonical" });
+      let page = await deadline(
+        timeline.refetch({ direction: "tail", limit: 500, projection: "canonical" }),
+        TURN_READ_MS,
+        "Paseo didn't send the fork's timeline in time",
+      );
       for (let pages = 1; ; pages += 1) {
         if (page.entries.some((entry) => matchesTransfer(entry, messageId, digest))) return true;
         if (!page.hasOlder || page.gap || page.staleCursor || pages >= RECEIPT_PAGES || !page.startCursor) return false;
-        page = await timeline.refetch({
-          direction: "before",
-          cursor: page.startCursor,
-          limit: 500,
-          projection: "canonical",
-        });
+        page = await deadline(
+          timeline.refetch({
+            direction: "before",
+            cursor: page.startCursor,
+            limit: 500,
+            projection: "canonical",
+          }),
+          TURN_READ_MS,
+          "Paseo didn't send the fork's timeline in time",
+        );
         if (page.gap || page.staleCursor) return false;
       }
     } catch (error) {

@@ -169,6 +169,38 @@ describe("cleaning up homes", () => {
     expect((await store.read()).cleanup).toEqual({});
   });
 
+  it("never signs out or deletes a home when the agent check itself fails", async () => {
+    await mkdir(home("claude-aaaaaaaaaaaa"), { recursive: true });
+    const { service, store, loggedOut } = await setUp({
+      cleanup: {
+        [home("claude-aaaaaaaaaaaa")]: { family: "claude", accountId: "claude-aaaaaaaaaaaa", why: "removed", at: "x" },
+      },
+      sessions: { "agent-1": { accountId: "claude-aaaaaaaaaaaa", family: "claude", openedAt: "x" } } as never,
+    });
+    // Paseo cannot say whether the account's last agent still runs: a failed lookup is not "gone".
+    const paseo = {
+      agents: {
+        list: async () => ({ entries: [], pageInfo: { hasMore: false, nextCursor: null } }),
+        ref: () => ({
+          refresh: async (): Promise<never> => {
+            throw new Error("paseo unavailable");
+          },
+        }),
+      },
+    };
+    const errors = vi.spyOn(console, "error").mockImplementation(() => undefined);
+    vi.spyOn(console, "log").mockImplementation(() => undefined);
+    try {
+      await service.cleanUpHomes(paseo as never);
+      expect(loggedOut).toEqual([]);
+      expect(await exists(home("claude-aaaaaaaaaaaa"))).toBe(true);
+      expect((await store.read()).cleanup).toHaveProperty(home("claude-aaaaaaaaaaaa"));
+      expect(errors.mock.calls.flat().join(" ")).toContain("keeping its home");
+    } finally {
+      errors.mockRestore();
+    }
+  });
+
   it.each([
     [
       "an account uses it again",

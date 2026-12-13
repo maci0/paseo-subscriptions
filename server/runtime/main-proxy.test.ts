@@ -124,7 +124,9 @@ describe("the CLI login's proxy", () => {
     // So do the CLI processes started for it and its own calls with the login's token.
     expect(spawnEnv(await adapter.env(null), "claude")).toMatchObject(expected);
     expect(await accountProxy(null, USAGE)).toBe(proxy);
-    // An added account keeps its own settings; daemon/provider overriding auth is always blanked.
+    // An added account keeps its own settings; daemon/provider overriding auth is always
+    // blanked, unconditionally, so a value from the provider's `env` in Paseo's config cannot
+    // leak in either (see `env`).
     expect(Object.keys(await adapter.env(join(root, "homes", "claude-a")))).toEqual([
       "CLAUDE_CONFIG_DIR",
       "CLAUDE_SECURESTORAGE_CONFIG_DIR",

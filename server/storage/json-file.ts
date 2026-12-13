@@ -267,15 +267,20 @@ export class KeyedMutex {
 }
 
 /**
- * `keepPreviousCopy` for call sites that must not stop the write they guard, but must not lose the
- * copy silently either: failures are logged (message only, never file contents, personal data redacted).
+ * `keepPreviousCopy` for call sites whose next write destroys the only copy of a file nothing
+ * rebuilds: failures are logged (message only, never file contents, personal data redacted)
+ * and re-thrown, so the caller stops instead of replacing the file with no undo. Callers where
+ * a lost copy is merely inconvenient keep using `keepPreviousCopy` with their own logging.
  */
 export async function keepPreviousCopyLogged(path: string): Promise<void> {
-  await keepPreviousCopy(path).catch((error: unknown) =>
+  try {
+    await keepPreviousCopy(path);
+  } catch (error) {
     console.error(
       logLineText(
         `[Paseo Subscriptions] could not keep a copy of ${basename(path)} before replacing it: ${describeError(error)}`,
       ),
-    ),
-  );
+    );
+    throw error;
+  }
 }

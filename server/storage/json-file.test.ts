@@ -188,15 +188,16 @@ describe("keepPreviousCopy", () => {
     await expect(readPreviousCopyJson(bare)).resolves.toBeUndefined();
   });
 
-  it("logs (never throws) when the guarded copy cannot be made", async () => {
-    // A directory in the file's place cannot be copied: the write it guards must still proceed.
+  it("logs and rethrows when the guarded copy cannot be made, so the guarded write stops", async () => {
+    // A directory in the file's place cannot be copied: replacing it with no kept copy would
+    // destroy its only contents, so the caller must see the failure.
     const blocked = join(root, "blocked.json");
     await mkdir(blocked);
     const errors: unknown[] = [];
     const restore = console.error;
     console.error = (...args: unknown[]) => void errors.push(args);
     try {
-      await expect(keepPreviousCopyLogged(blocked)).resolves.toBeUndefined();
+      await expect(keepPreviousCopyLogged(blocked)).rejects.toThrow();
     } finally {
       console.error = restore;
     }

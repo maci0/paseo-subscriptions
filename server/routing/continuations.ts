@@ -37,7 +37,18 @@ type Update = { item: AgentTimelineItem; timestamp: string; agentId: string; seq
 /** Every handoff prompt of ours carries a caller message ID with this prefix. */
 export const MESSAGE_PREFIX = "zerosub-handoff-";
 const MAX_PAGES = 100;
+/** One timeline page's wait, as in service.ts's turn reads: a hung refetch must not hold the handoff. */
+const TIMELINE_PAGE_MS = 10_000;
 const MAX_ORIGIN = 6_000;
+
+/** `task`, or a rejection with `message` once `ms` pass without it settling. */
+function deadline<T>(task: Promise<T>, ms: number, message: string): Promise<T> {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const expired = new Promise<never>((_, reject) => {
+    timer = setTimeout(() => reject(new Error(message)), ms);
+  });
+  return Promise.race([task, expired]).finally(() => clearTimeout(timer));
+}
 const OMITTED = "[… part of this message omitted to fit this update …]";
 
 /** The same checkout. Paseo starts a workspace's new agents in its directory, not the source's subfolder. */
@@ -927,7 +938,11 @@ export async function readUpdates(
   options: { onEpochReset?: "replay" | "unresolvable" } = {},
 ) {
   const timeline = paseo.agents.ref(agentId).timeline;
-  let page = await timeline.refetch({ direction: "tail", limit: 500, projection: "canonical" });
+  let page = await deadline(
+    timeline.refetch({ direction: "tail", limit: 500, projection: "canonical" }),
+    TIMELINE_PAGE_MS,
+    "Paseo didn't send the task's timeline in time",
+  );
   if (page.gap || page.staleCursor)
     throw new Error("The task's handoff history has a gap. Check its timeline before continuing.");
   const mark = { epoch: page.epoch, seq: page.window.maxSeq };
@@ -944,12 +959,16 @@ export async function readUpdates(
   ) {
     if (batches.length >= MAX_PAGES || !page.startCursor)
       throw new Error("Couldn't read the complete handoff history. Try again after checking the task's timeline.");
-    page = await timeline.refetch({
-      direction: "before",
-      cursor: page.startCursor,
-      limit: 500,
-      projection: "canonical",
-    });
+    page = await deadline(
+      timeline.refetch({
+        direction: "before",
+        cursor: page.startCursor,
+        limit: 500,
+        projection: "canonical",
+      }),
+      TIMELINE_PAGE_MS,
+      "Paseo didn't send the task's timeline in time",
+    );
     if (page.epoch !== mark.epoch || page.staleCursor || page.gap)
       throw new Error("The task's history changed during the handoff. Try again.");
     batches.push(page.entries);
