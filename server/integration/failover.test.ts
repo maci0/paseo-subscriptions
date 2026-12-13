@@ -6886,6 +6886,29 @@ describe("answering before Paseo gives up", () => {
     ).toBeUndefined();
   });
 
+  it("won't spend under a reset claim past its retention window, whatever the reply was", async () => {
+    let spent = 0;
+    const redeemReset = vi.fn<FamilyAdapter["redeemReset"]>(async () => {
+      spent += 1;
+      return { outcome: "reset", message: "Limits reset.", left: 0 };
+    });
+    const { service, store, paseo } = await setUp(onMarketing(), hit, { claude: { redeemReset } });
+    // A claim whose reply was lost long ago: the provider no longer dedups its id, so spending
+    // under it again could take a second credit if the first attempt landed.
+    await store.update((draft) => {
+      const target = draft.accounts.find((entry) => entry.id === HELLO);
+      if (target)
+        target.pendingReset = {
+          key: `claude|${HELLO}`,
+          claimId: "stale-claim",
+          at: new Date(Date.now() - 60 * 60_000).toISOString(),
+        };
+    });
+    expect((await redeemNow(service, paseo, HELLO)).message).toMatch(/didn't get an answer a while ago/);
+    expect(redeemReset).not.toHaveBeenCalled();
+    expect(spent).toBe(0);
+  });
+
   it.each([
     [
       true,

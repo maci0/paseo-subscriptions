@@ -289,6 +289,12 @@ const PRUNE_MS = 10 * 60_000;
 const CLEANUP_TRIES = 3;
 /** After a reset, limit notices from turns that were already running are stale. */
 const RESET_GRACE_MS = 5 * 60_000;
+/**
+ * How long a persisted reset claim's dedup id is reused after its reply was lost, matching the
+ * adapters' own claim-retention window: past it the provider no longer dedups the old id, so a
+ * retry must tell the user to refresh first instead of spending under a stale id (see `spendReset`).
+ */
+const PENDING_RESET_CLAIM_MS = 10 * 60_000;
 const AGENT_LIST_MS = 3_000;
 /** Cache availability for the state view because each read probes every provider. */
 const OPENCODE_AVAILABLE_MS = 60_000;
@@ -3424,6 +3430,20 @@ export class Service {
     // calling, so a retry after a restart reuses it (the adapter echoes Claude's grant in its
     // key; Codex keys by home). The string travels in `claimId` for adapters that keep no key.
     const stored = findAccount(current, account.id) ?? account;
+    // A claim past its retention window dedups nothing provider-side any more, and its reply may
+    // still have landed: refuse to spend under it, and ask for a refresh (which reads the true
+    // remaining count) first. An automatic spend just carries on as if the reset landed.
+    if (
+      stored.pendingReset?.claimId &&
+      !withinTtl(Date.parse(stored.pendingReset.at), Date.now(), PENDING_RESET_CLAIM_MS)
+    ) {
+      if (automatic) return { outcome: "reset", message: "A reset was just used on this account.", left: null };
+      return {
+        outcome: "already_used",
+        message: `A reset attempt on ${account.label} didn't get an answer a while ago, so another one wasn't spent. Refresh usage to see whether it went through before trying again.`,
+        left: null,
+      };
+    }
     const inherited = stored.pendingReset?.claimId ? stored.pendingReset : undefined;
     if (!inherited) {
       const minted = this.mintedId() + this.mintedId();
