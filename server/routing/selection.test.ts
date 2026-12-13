@@ -5,6 +5,7 @@ import { applyEnv } from "../providers/adapter";
 import { parseRateLimits } from "../providers/codex";
 import {
   canStandIn,
+  excludesModel,
   isLastResort,
   isLimitedFor,
   isPaidStandIn,
@@ -117,6 +118,14 @@ it("routes every model around an account at its Fable ceiling", () => {
   expect(chooseAccount(state, { ...input, model: "claude-fable-5" })?.account.id).toBe(second.id);
   expect(chooseAccount(state, { ...input, model: "claude-sonnet-5" })?.account.id).toBe(second.id);
   expect(chooseAccount(state, input)?.account.id).toBe(second.id);
+});
+
+it("matches model exclusions regardless of the case they were stored in", () => {
+  // The schema admits mixed case, so a rule persisted unfolded must still exclude its model.
+  expect(excludesModel(account({ id: "a", excludedModels: ["OPUS"] }), "claude-opus-4")).toBe(true);
+  expect(excludesModel(account({ id: "a", excludedModels: ["Claude-Fable-5"] }), "claude-fable-5")).toBe(true);
+  expect(excludesModel(account({ id: "a", excludedModels: ["Claude-Fable-5"] }), "claude-opus-4")).toBe(false);
+  expect(excludesModel(account({ id: "a", excludedModels: ["OPUS"] }), "default")).toBe(false);
 });
 
 it("moves an agent from a capped stand-in to a third account with room", () => {

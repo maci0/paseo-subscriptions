@@ -80,7 +80,11 @@ export function excludesModel(account: StoredAccount, model?: string | null): bo
   const id = model.toLowerCase();
   if (id === "default") return false;
   const words = tokens(id);
-  return account.excludedModels.some((rule) => rule === id || words.includes(rule));
+  // Rules are stored lowercased, but a registry written any other way must not silently disable them.
+  return account.excludedModels.some((rule) => {
+    const folded = rule.toLowerCase();
+    return folded === id || words.includes(folded);
+  });
 }
 
 export function isLimitedFor(
