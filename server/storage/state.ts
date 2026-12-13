@@ -7,13 +7,13 @@ import {
   ApiProviderSchema,
   AuthKindSchema,
   ExcludedModelsSchema,
-  FamilySchema,
   type Family,
+  FamilySchema,
 } from "../../shared/model";
-import { Mutex, listDirectoryNames, parseJson, readRecoverableJson, readText, writeTextAtomic } from "./json-file";
-import { shownPath, statePath } from "./paths";
-import { describeError } from "../runtime/redact";
 import { isRecord } from "../../shared/record";
+import { describeError } from "../runtime/redact";
+import { listDirectoryNames, Mutex, parseJson, readRecoverableJson, readText, writeTextAtomic } from "./json-file";
+import { shownPath, statePath } from "./paths";
 
 export const StoredAccountSchema = z
   .object({
@@ -542,16 +542,23 @@ export class StateStore {
     return (await listDirectoryNames(this.backups)).filter((name) => SNAPSHOT_NAME.test(name));
   }
 
-  /** Newest parseable snapshot. Include contents only if the entire snapshot validates. */
+  /**
+   * The newest snapshot that validates whole, and the newest parseable one when none does.
+   * A schema-invalid snapshot (a downgrade wrote it, say) must not shadow an older valid one:
+   * restoring it would salvage a registry written by a version this one can't fully read while
+   * a complete earlier state sits unused.
+   */
   private async newestSnapshot(): Promise<{ path: string; raw: unknown; whole: StoredState | null } | null> {
+    let parseable: { path: string; raw: unknown; whole: null } | null = null;
     for (const name of (await this.snapshotNames()).sort().reverse()) {
       const path = join(this.backups, name);
       const raw = await readRecoverableJson(path);
       if (raw === undefined) continue;
       const whole = StoredStateSchema.safeParse(raw);
-      return { path, raw, whole: whole.success ? whole.data : null };
+      if (whole.success) return { path, raw, whole: whole.data };
+      parseable ??= { path, raw, whole: null };
     }
-    return null;
+    return parseable;
   }
 
   /**

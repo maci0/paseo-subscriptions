@@ -1,9 +1,9 @@
-import { required } from "../../shared/required.test-support";
-import { migrate } from "../../scripts/migrate";
 import { chmod, link, mkdir, mkdtemp, readdir, readFile, rm, stat, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { migrate } from "../../scripts/migrate";
+import { required } from "../../shared/required.test-support";
 import { StateStore, StoredStateSchema, salvageState, snapshotsToKeep } from "./state";
 
 let dir: string;
@@ -476,7 +476,32 @@ describe("StateStore backups", () => {
     await expect(new StateStore(path()).read()).rejects.toThrow();
   });
 
-  it("keeps the file's valid records when the newest snapshot doesn't validate either (another version wrote it)", async () => {
+  it("keeps the file's valid records when no snapshot validates whole (another version wrote them)", async () => {
+    vi.spyOn(console, "error").mockImplementation(() => undefined);
+    await mkdir(backups(), { recursive: true });
+    const other = {
+      id: "claude-other",
+      family: "claude",
+      label: "other",
+      kind: "managed",
+      home: "/x",
+      createdAt: "2026-09-01T00:00:00Z",
+    };
+    await writeFile(
+      join(backups(), "state-2026-10-01T00-00-00-000Z.json"),
+      JSON.stringify({ accounts: [other], defaults: { claude: 7 } }),
+    );
+    await writeFile(
+      join(backups(), "state-2026-10-02T00-00-00-000Z.json"),
+      JSON.stringify({ accounts: [account], defaults: { claude: 7 } }),
+    );
+    await writeFile(path(), JSON.stringify({ accounts: [account, { ...other, kind: "future" }] }));
+
+    const state = await new StateStore(path()).read();
+    expect(state.accounts.map((entry) => entry.id)).toEqual(["claude-main"]);
+  });
+
+  it("restores the newest whole snapshot even when a newer snapshot doesn't validate", async () => {
     vi.spyOn(console, "error").mockImplementation(() => undefined);
     await mkdir(backups(), { recursive: true });
     const other = {
@@ -495,7 +520,7 @@ describe("StateStore backups", () => {
     await writeFile(path(), JSON.stringify({ accounts: [account, { ...other, kind: "future" }] }));
 
     const state = await new StateStore(path()).read();
-    expect(state.accounts.map((entry) => entry.id)).toEqual(["claude-main"]);
+    expect(state.accounts.map((entry) => entry.id)).toEqual(["claude-other"]);
   });
 
   it("keeps a bounded rotation: the latest writes, then the last of each hour and day", async () => {

@@ -2,28 +2,28 @@ import { rm } from "node:fs/promises";
 import { dirname, join } from "node:path";
 import { z } from "zod";
 import {
+  type ApiMonth,
   ApiMonthSchema,
+  type ApiPrice,
   ApiPriceSchema,
+  type Plan,
   PlanSchema,
+  type TokenCount,
   TokenCountSchema,
   usageMonth,
-  type ApiMonth,
-  type ApiPrice,
-  type Plan,
-  type TokenCount,
 } from "../../shared/model";
+import { describeError } from "../runtime/redact";
 import {
-  Mutex,
   keepPreviousCopy,
   listDirectoryNames,
+  Mutex,
   readJson,
   readRecoverableJson,
   readText,
   writeJsonAtomic,
 } from "../storage/json-file";
-import { cycleKey } from "./planning";
 import { dataDir } from "../storage/paths";
-import { describeError } from "../runtime/redact";
+import { cycleKey } from "./planning";
 
 /**
  * Monthly token totals of the paid API accounts (Azure OpenAI under ChatGPT, AWS Bedrock under
@@ -427,6 +427,10 @@ export class ApiUsageStore {
   }
 
   async forget(accountId: string): Promise<void> {
+    // The ledger's snapshots are taken after the write, so a forget would otherwise leave no
+    // copy holding the removed account's totals: keep the file itself aside first, as the
+    // registry and credential files do before they replace a secret.
+    await keepPreviousCopy(this.path).catch(() => undefined);
     await this.update((draft) => {
       if (!draft.accounts[accountId] && !draft.plans?.[accountId] && !draft.uncountedTurns[accountId]) return false;
       delete draft.accounts[accountId];

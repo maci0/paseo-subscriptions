@@ -1,9 +1,15 @@
 import { rm } from "node:fs/promises";
 import { dirname, join } from "node:path";
-import { UsageSchema, type Usage } from "../../shared/model";
-import { listDirectoryNames, readJson, readRecoverableJson, writeJsonAtomic } from "../storage/json-file";
-import { dataDir } from "../storage/paths";
+import { type Usage, UsageSchema } from "../../shared/model";
 import { describeError } from "../runtime/redact";
+import {
+  keepPreviousCopy,
+  listDirectoryNames,
+  readJson,
+  readRecoverableJson,
+  writeJsonAtomic,
+} from "../storage/json-file";
+import { dataDir } from "../storage/paths";
 
 /**
  * Parse a provider timestamp as an instant (epoch ms), reading a zone-less ISO date-time as UTC.
@@ -154,6 +160,8 @@ export async function loadReadings(path: string = usagePath()): Promise<Map<stri
   if (saved && typeof saved === "object" && !Array.isArray(saved)) return parseReadings(saved);
   const readings = new Map<string, Usage>();
   // A missing/corrupt file restores from the newest snapshot rather than blanking every card.
+  // The damaged file is kept aside first (as the registry's and ledger's are), so the next
+  // save over it never destroys its only copy; `keepPreviousCopy` is a no-op when it's missing.
   const backups = join(dirname(path), "backups");
   const names = (await listDirectoryNames(backups))
     .filter((name) => USAGE_SNAPSHOT.test(name))
@@ -161,7 +169,10 @@ export async function loadReadings(path: string = usagePath()): Promise<Map<stri
     .reverse();
   for (const name of names) {
     const fromSnapshot = parseReadings(await readRecoverableJson(join(backups, name)));
-    if (fromSnapshot.size) return fromSnapshot;
+    if (fromSnapshot.size) {
+      await keepPreviousCopy(path).catch(() => undefined);
+      return fromSnapshot;
+    }
   }
   return readings;
 }

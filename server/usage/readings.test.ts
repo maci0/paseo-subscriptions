@@ -1,6 +1,9 @@
-import { required } from "../../shared/required.test-support";
+import { mkdtemp, readdir, readFile, writeFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { describe, expect, it } from "vitest";
-import { UsageSchema, type Usage } from "../../shared/model";
+import { type Usage, UsageSchema } from "../../shared/model";
+import { required } from "../../shared/required.test-support";
 import { SwitchGuard } from "../routing/switch-guard";
 import {
   loadReadings,
@@ -11,9 +14,6 @@ import {
   showLimit,
   withinTtl,
 } from "./readings";
-import { mkdtemp, readFile, writeFile } from "node:fs/promises";
-import { tmpdir } from "node:os";
-import { join } from "node:path";
 
 const reading = (patch: Partial<Usage> = {}): Usage => ({
   fetchedAt: "2026-09-23T08:00:00.000Z",
@@ -254,6 +254,26 @@ describe("saved readings backup", () => {
 });
 
 describe("loadReadings", () => {
+  it("keeps a corrupt readings file aside before restoring from a snapshot", async () => {
+    const { rm } = await import("node:fs/promises");
+    const home = await mkdtemp(join(tmpdir(), "paseo-readings-"));
+    const previous = process.env.PASEO_HOME;
+    process.env.PASEO_HOME = home;
+    try {
+      await saveReadings(new Map([["a", reading()]]));
+      const data = join(home, "paseo-subscriptions", "data");
+      await writeFile(join(data, "usage.json"), "{ not json");
+      expect((await loadReadings()).has("a")).toBe(true);
+      const kept = (await readdir(data)).filter((name) => name.startsWith("usage.json.before-"));
+      expect(kept).toHaveLength(1);
+      expect(await readFile(join(data, kept[0] as string), "utf8")).toBe("{ not json");
+    } finally {
+      if (previous === undefined) delete process.env.PASEO_HOME;
+      else process.env.PASEO_HOME = previous;
+      await rm(home, { recursive: true, force: true });
+    }
+  });
+
   it("treats a valid empty file as cleared readings, not as a missing file to restore", async () => {
     const { mkdtemp, rm, writeFile } = await import("node:fs/promises");
     const { tmpdir } = await import("node:os");
