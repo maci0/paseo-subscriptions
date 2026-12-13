@@ -68,6 +68,7 @@ describe("guard:toolchain", () => {
     const result = run(script);
     expect(result.status).toBe(1);
     expect(result.stderr).toContain(`node v${NODE_VERSION} expected (.nvmrc), found v22.23.4`);
+    expect(result.stderr).toContain("nvm install");
     expect(result.stderr).toContain("nvm use");
   });
 

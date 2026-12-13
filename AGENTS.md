@@ -5,8 +5,8 @@ Paseo plugin managing Claude, Codex, Antigravity, Grok, Cursor and Pi accounts. 
 **Commands** (Bun 1.4.5, Node 22.20.8 — pins in `.bun-version`/`.nvmrc`, mirrored in `.tool-versions`; install with `bun install --frozen-lockfile`):
 
 - `bun run typecheck` — client (`tsconfig.json`), server (`tsconfig.server.json`) and scripts (`tsconfig.scripts.json`) separately
-- `bun run test` — `.context` guard first, then Vitest; single file: `bun run test:one -- <path>` (skips guard). Tests sit beside modules, cross-feature suites in `server/integration/`
-- `bun run verify` — toolchain guard + guard + lint + format:check + typecheck + audit:mobile + tests; run before PR (CI adds SBOM generation and a `bun audit` advisory gate)
+- `bun run test` — `.context` guard + install preflight first, then Vitest; single file: `bun run test:one -- <path>` (skips guards). Tests sit beside modules, cross-feature suites in `server/integration/`
+- `bun run verify` — toolchain guard + guards + preflight + lint + format:check + typecheck + audit:mobile + tests + SBOM generation; run before PR (CI adds only the online `bun audit` advisory gate)
 - `bun run lint` / `bun run format` (writes) / `bun run format:check` (verifies) — Biome
 - `bun run audit:mobile` — no DOM/HTML in `client/` (`bun run test` misses this)
 - `bun run guard:context` / `bun run guard:history` — reject `.context/` paths (tracked/staged, or in history since `origin/main`); keep scratch in `.context/` or `.scratch/` (gitignored), never staged

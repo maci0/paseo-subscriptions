@@ -128,7 +128,7 @@ const nodeFound = probe("node");
 if (nodeFound !== undefined && nodeFound !== `v${nodePin}`) {
   console.error(
     `guard:toolchain: node v${nodePin} expected (.nvmrc), found ${nodeFound}. ` +
-      `Run \`nvm use\` (reads .nvmrc) or install Node ${nodePin}.`,
+      `Run \`nvm install\` then \`nvm use\` (reads .nvmrc), or install Node ${nodePin}.`,
   );
   failed = true;
 } else if (nodeFound === undefined) failed = true;

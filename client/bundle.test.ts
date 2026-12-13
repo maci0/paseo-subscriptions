@@ -1,6 +1,6 @@
 /// <reference types="node" />
 
-import { cpSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
+import { cpSync, mkdtempSync, readFileSync, rmSync, symlinkSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -241,15 +241,25 @@ it("bundles byte-identically on a rebuild from a different path and cwd", { time
   // the caller cwd/checkout and this fails: 50 comment lines differ
   // (~600 B) for longer vs shorter tmp paths, and the daemon unpinned
   // compiler has the same leak (documented in the clientBundle comment).
-  // Copying node_modules too keeps esbuild resolution identical; only the
-  // checkout path and cwd vary.
+  // node_modules is symlinked, not copied: it is 389 MB, and copying it
+  // pushed this test past vitest's 5s default timeout on slower machines
+  // (measured 2.2s for the copy alone here, 5.2s+ end to end). A symlinked
+  // tree resolves identically for esbuild — only the checkout path and cwd
+  // vary, which is what this check proves. Expiry: none; if esbuild starts
+  // embedding resolved symlink targets, the byte-identity assertion fails
+  // loudly and the copy can return with an explicit timeout.
   const copyRoot = mkdtempSync(join(tmpdir(), "repro-bundle-"));
   const prevCwd = process.cwd();
   try {
     cpSync(REPO_ROOT, copyRoot, {
       recursive: true,
-      filter: (src) => !src.startsWith(join(REPO_ROOT, ".git")) && !src.includes("/.scratch"),
+      filter: (src) =>
+        !src.startsWith(join(REPO_ROOT, ".git")) &&
+        !src.includes("/.scratch") &&
+        src !== join(REPO_ROOT, "node_modules") &&
+        !src.startsWith(`${join(REPO_ROOT, "node_modules")}/`),
     });
+    symlinkSync(join(REPO_ROOT, "node_modules"), join(copyRoot, "node_modules"), "dir");
     process.chdir(copyRoot);
     const copied = await clientBundle(join(copyRoot, "index.client.tsx"), copyRoot);
     process.chdir(prevCwd);
