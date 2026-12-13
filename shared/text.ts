@@ -90,3 +90,11 @@ export function truncateTail(text: string, max: number): string {
 export function capText(text: string, max: number): string {
   return truncate(text.normalize("NFC"), max);
 }
+
+/** Keys shorter than this get no hint: their last four characters would give away too much of them. */
+export const KEY_HINT_MIN_LENGTH = 12;
+
+/** A key reduced to its last four characters for display, or empty for a short key. */
+export function keyHint(key: string): string {
+  return key.length >= KEY_HINT_MIN_LENGTH ? truncateTail(key, 4) : "";
+}

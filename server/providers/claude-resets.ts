@@ -52,7 +52,8 @@ function joinLabels(types: readonly string[]): string {
   return `${names.slice(0, -1).join(", ")} and ${names.at(-1)}`;
 }
 
-function isoTime(value: unknown): string | null {
+/** The value as an ISO timestamp, or null when it is not a parseable date string. */
+export function isoTime(value: unknown): string | null {
   if (typeof value !== "string") return null;
   const at = Date.parse(value);
   return Number.isFinite(at) ? new Date(at).toISOString() : null;

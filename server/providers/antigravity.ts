@@ -18,7 +18,7 @@ import { antigravityBinary } from "./binaries";
 import { ANTIGRAVITY_AUTH_ENV } from "./families";
 import { detectAntigravityLimit } from "../usage/limits";
 import { readJson } from "../storage/json-file";
-import { killGroup, run, stripAnsi, urlFromOutput } from "../runtime/run-command";
+import { cancelChild, run, stripAnsi, urlFromOutput } from "../runtime/run-command";
 import { fold, truncateTail } from "../../shared/text";
 
 const unsupported = "Isolated Antigravity accounts are supported on Linux.";
@@ -373,9 +373,6 @@ export class AntigravityLogin extends ProgressEmitter implements LoginHandle {
 
   cancel(): void {
     if (this.ended) return;
-    killGroup(this.child, "SIGTERM");
-    setTimeout(() => {
-      if (!this.ended) killGroup(this.child, "SIGKILL");
-    }, 3_000).unref();
+    cancelChild(this.child, () => !this.ended);
   }
 }

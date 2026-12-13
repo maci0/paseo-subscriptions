@@ -5,7 +5,11 @@ import { homedir, tmpdir, userInfo } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import type { ApiSummary, ExtraUsage, LoginMethod, Usage, UsageWindow } from "../../shared/model";
 import { fold, sameText, truncateTail } from "../../shared/text";
-import { eachProcessEnvironment, homesInEnvironment as inEnvironment, parseTrace } from "../runtime/home-processes";
+import {
+  anthropicEgress,
+  eachProcessEnvironment,
+  homesInEnvironment as inEnvironment,
+} from "../runtime/home-processes";
 import {
   inheritedClaudeProxy,
   mainProxyBlock,
@@ -16,7 +20,7 @@ import {
 } from "../runtime/main-proxy";
 import { bypassesProxy, noProxyFromEnv, proxiedFetch, proxyFromEnv } from "../runtime/proxy";
 import { describeError } from "../runtime/redact";
-import { allowedUrl, availability, killGroup, run, stripAnsi, urlFromOutput } from "../runtime/run-command";
+import { allowedUrl, availability, cancelChild, run, stripAnsi, urlFromOutput } from "../runtime/run-command";
 import {
   type ApiConfig,
   accountApiFromEnv,
@@ -48,7 +52,7 @@ import {
 } from "./adapter";
 import { bedrockEnv, bedrockIdentity, isBedrockHome, readBedrockAccount } from "./bedrock";
 import { browserCaptureScript, providerCommand } from "./binaries";
-import { CLAUDE_RESET_PROGRAM, describeResetBlock, parseClaudeResets, readClaimReply } from "./claude-resets";
+import { CLAUDE_RESET_PROGRAM, describeResetBlock, isoTime, parseClaudeResets, readClaimReply } from "./claude-resets";
 import { providerEnv } from "./provider-env";
 
 const API = "https://api.anthropic.com";
@@ -718,11 +722,7 @@ class ClaudeLogin extends ProgressEmitter implements LoginHandle {
   cancel(): void {
     if (this.exited || this.canceled) return;
     this.canceled = true;
-    killGroup(this.child, "SIGTERM");
-    this.killTimer = setTimeout(() => {
-      if (!this.exited) killGroup(this.child, "SIGKILL");
-    }, 3_000);
-    this.killTimer.unref();
+    this.killTimer = cancelChild(this.child, () => !this.exited);
   }
 
   private stop(): void {
@@ -789,11 +789,7 @@ export async function claudeEgress(home: string | null): Promise<{ ip: string; c
   const env = await accountEnv(home);
   const base = env.ANTHROPIC_BASE_URL?.trim();
   if (base && hostOf(base) !== hostOf(API)) return null;
-  const response = await proxiedFetch(proxyFor(env, TRACE), TRACE, { signal: AbortSignal.timeout(10_000) });
-  if (!response.ok) throw new Error(`HTTP ${response.status}`);
-  const seen = parseTrace(await response.text());
-  if (!seen) throw new Error("The answer didn't say");
-  return seen;
+  return await anthropicEgress(proxyFor(env, TRACE));
 }
 
 function hostOf(url: string): string | null {
@@ -1062,7 +1058,7 @@ export function parseUsage(body: unknown): UsageWindow[] {
         id: key,
         label,
         usedPercent: clampPercent(entry.utilization),
-        resetsAt: isoDate(entry.resets_at),
+        resetsAt: isoTime(entry.resets_at),
       });
     }
   }
@@ -1087,7 +1083,7 @@ export function parseUsage(body: unknown): UsageWindow[] {
         id: `weekly_${name.toLowerCase().replace(/[^a-z0-9]+/g, "_")}`,
         label,
         usedPercent: clampPercent(limit.percent),
-        resetsAt: isoDate(limit.resets_at),
+        resetsAt: isoTime(limit.resets_at),
       });
     }
   }
@@ -1103,11 +1099,4 @@ function parseJsonObject(text: string): Record<string, unknown> | null {
   } catch {
     return null;
   }
-}
-
-function isoDate(value: unknown): string | null {
-  const text = str(value);
-  if (!text) return null;
-  const at = Date.parse(text);
-  return Number.isFinite(at) ? new Date(at).toISOString() : null;
 }

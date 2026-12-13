@@ -60,7 +60,7 @@ import {
   shownPath,
   within,
 } from "./paths";
-import { truncateTail } from "../../shared/text";
+import { keyHint, truncateTail } from "../../shared/text";
 import { isRecord } from "../../shared/record";
 
 export type { ApiConfig } from "./api-config";
@@ -1182,7 +1182,7 @@ export function accountApiFromEnv(env: Record<string, string>): ApiSummary | nul
   const key = (env[KEY_VARIABLE[keyKind]] ?? "").trim();
   return {
     keyKind,
-    keyHint: key.length >= KEY_HINT_MIN_LENGTH ? truncateTail(key, 4) : "",
+    keyHint: keyHint(key),
     baseUrl: env.ANTHROPIC_BASE_URL || null,
     disableTelemetry: on(TRAFFIC_VARIABLE.disableTelemetry),
     disableErrorReporting: on(TRAFFIC_VARIABLE.disableErrorReporting),
@@ -1626,9 +1626,6 @@ export function normalizeBaseUrl(input: string): string {
   return `${url.protocol}//${url.host}${url.pathname.replace(/\/+$/, "")}`;
 }
 
-/** Keys shorter than this get no hint: their last four characters would give away too much of them. */
-export const KEY_HINT_MIN_LENGTH = 12;
-
 /**
  * An added Pi account's own settings, kept by Paseo Subscriptions in its home (mode 600): the Anthropic API key
  * and base URL it uses, and its proxy. Pi never reads it; `auth.json` and `models.json` are made
@@ -1881,7 +1878,7 @@ export async function readPiAccountApi(home: string): Promise<ApiSummary | null>
 
 export function piAccountApi({ key, baseUrl }: PiAccount): ApiSummary | null {
   if (!key) return null;
-  return { keyHint: key.length >= KEY_HINT_MIN_LENGTH ? truncateTail(key, 4) : "", baseUrl };
+  return { keyHint: keyHint(key), baseUrl };
 }
 
 /**

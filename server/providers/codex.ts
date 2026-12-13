@@ -4,10 +4,10 @@ import { readFileSync } from "node:fs";
 import { mkdir } from "node:fs/promises";
 import { join } from "node:path";
 import type { ApiSummary, Credits, LoginMethod, ResetOffer, Usage, UsageWindow } from "../../shared/model";
-import { fold, nfc, truncateTail } from "../../shared/text";
+import { fold, keyHint, nfc, truncateTail } from "../../shared/text";
 import { describeError } from "../runtime/redact";
-import { allowedUrl, availability, killGroup } from "../runtime/run-command";
-import { type ApiConfig, codexSqliteHome, KEY_HINT_MIN_LENGTH, prepareCodexHome } from "../storage/homes";
+import { allowedUrl, availability, cancelChild } from "../runtime/run-command";
+import { type ApiConfig, codexSqliteHome, prepareCodexHome } from "../storage/homes";
 import { readJson } from "../storage/json-file";
 import { detectCodexLimit, detectCodexSignOut } from "../usage/limits";
 import {
@@ -154,10 +154,7 @@ class AppServer {
     for (const request of this.pending.values()) request.reject(new Error("Codex was stopped"));
     this.pending.clear();
     this.child.stdin.end();
-    killGroup(this.child, "SIGTERM");
-    const timer = setTimeout(() => {
-      if (!this.closed) killGroup(this.child, "SIGKILL");
-    }, 3_000).unref();
+    const timer = cancelChild(this.child, () => !this.closed);
     void this.exited.then(() => clearTimeout(timer));
   }
 
@@ -447,7 +444,7 @@ export class CodexAdapter implements FamilyAdapter {
       | undefined;
     const key = typeof auth?.OPENAI_API_KEY === "string" ? auth.OPENAI_API_KEY.trim() : "";
     if (!key) return null;
-    return { keyHint: key.length >= KEY_HINT_MIN_LENGTH ? truncateTail(key, 4) : "", baseUrl: null };
+    return { keyHint: keyHint(key), baseUrl: null };
   }
 
   /**

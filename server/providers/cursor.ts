@@ -11,7 +11,7 @@ import {
 } from "./adapter";
 import { cursorBinary } from "./binaries";
 import { prepareCursorHome } from "../storage/homes";
-import { availability, firstLine, killGroup, run, stripAnsi, urlFromOutput } from "../runtime/run-command";
+import { availability, cancelChild, firstLine, run, stripAnsi, urlFromOutput } from "../runtime/run-command";
 import { fold, nfc, truncateTail } from "../../shared/text";
 
 /**
@@ -252,9 +252,6 @@ export class CursorLogin extends ProgressEmitter implements LoginHandle {
   cancel(): void {
     if (this.exited || this.canceled) return;
     this.canceled = true;
-    killGroup(this.child, "SIGTERM");
-    setTimeout(() => {
-      if (!this.exited) killGroup(this.child, "SIGKILL");
-    }, 3_000).unref();
+    cancelChild(this.child, () => !this.exited);
   }
 }

@@ -1,5 +1,6 @@
 import type { AgentTimelineItem, LimitHit, LimitKind, TurnEvent } from "../providers/adapter";
 import { isTurnPrompt } from "../providers/turn-prompt";
+import { firstLine } from "../runtime/run-command";
 import { DAY_MS, localClock, localMinute } from "./local-time";
 import { fold } from "../../shared/text";
 
@@ -122,11 +123,6 @@ function notices(event: TurnEvent, includeFinalReplies: boolean): string[] {
     }
   }
   return found.map(clean).filter((text) => text.length > 0 && text.length <= MAX_NOTICE);
-}
-
-function firstLine(text: string): string {
-  const end = text.indexOf("\n");
-  return (end < 0 ? text : text.slice(0, end)).trim();
 }
 
 /** The model a Claude limit notice names ("hit your Fable limit", "reached your Fable 5.2 limit"), lowercase. */

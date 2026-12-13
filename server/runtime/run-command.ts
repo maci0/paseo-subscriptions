@@ -30,6 +30,20 @@ export function killGroup(child: ChildProcess, signal: NodeJS.Signals): void {
   child.kill(signal);
 }
 
+/** SIGTERM, then SIGKILL after `graceMs` unless `stillRunning` has gone false by then. */
+export function cancelChild(
+  child: ChildProcess,
+  stillRunning: () => boolean,
+  graceMs = 3_000,
+): ReturnType<typeof setTimeout> {
+  killGroup(child, "SIGTERM");
+  const timer = setTimeout(() => {
+    if (stillRunning()) killGroup(child, "SIGKILL");
+  }, graceMs);
+  timer.unref();
+  return timer;
+}
+
 /** Runs a command to completion with a timeout. Never throws for a non-zero exit. */
 export function run(
   command: string,
@@ -140,23 +154,6 @@ export function stripAnsi(text: string): string {
     .replace(/\u001b[@-Z\\-_]/g, "")
     .replace(/\r/g, "\n");
   // biome-ignore-end lint/suspicious/noControlCharactersInRegex: End terminal escape patterns.
-}
-
-export function firstUrl(text: string, pattern: RegExp): string | null {
-  for (const match of text.matchAll(/https?:\/\/[^\s"'<>]+/g)) {
-    if (!pattern.test(match[0])) continue;
-    // The pattern alone trusts the raw text: `https://accounts.google.com@evil.com/` matches a
-    // prefix pattern but its real host is evil.com. Parse and refuse embedded credentials, as
-    // `allowedUrl` does, so the shown sign-in link is on the host the pattern read.
-    try {
-      const url = new URL(match[0]);
-      if (url.username || url.password) continue;
-      return url.href;
-    } catch {
-      // Unparsable: skip it.
-    }
-  }
-  return null;
 }
 
 /**

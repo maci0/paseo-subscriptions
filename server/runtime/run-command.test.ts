@@ -2,7 +2,7 @@ import { existsSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
-import { allowedUrl, firstUrl, run, stripAnsi, urlFromOutput } from "./run-command";
+import { allowedUrl, run, stripAnsi, urlFromOutput } from "./run-command";
 const NODE = process.execPath;
 const MIB = 1024 * 1024;
 
@@ -158,15 +158,6 @@ describe("sign-in URL allowlist", () => {
     // An unterminated OSC has no terminator to match; only its ESC is stripped by the
     // single-character pass, so the payload is left visible, not swallowed.
     expect(stripAnsi(`${esc}]8;;https://example.com unfinished`)).toBe("8;;https://example.com unfinished");
-  });
-
-  it("firstUrl refuses a user-info trick the host pattern alone would match", () => {
-    const google = /^https:\/\/accounts\.google\.com\//;
-    expect(firstUrl("https://accounts.google.com@evil.example/signin", google)).toBeNull();
-    expect(firstUrl("https://user:pass@accounts.google.com/signin", google)).toBeNull();
-    expect(
-      firstUrl("go https://accounts.google.com@evil.example/ then https://accounts.google.com/signin", google),
-    ).toBe("https://accounts.google.com/signin");
   });
 
   it("filters by path when asked, so a device page is not taken for a browser link", () => {

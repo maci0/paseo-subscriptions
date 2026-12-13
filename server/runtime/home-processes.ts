@@ -3,6 +3,7 @@ import { readdir, readFile } from "node:fs/promises";
 import { join } from "node:path";
 import { createInterface } from "node:readline";
 import { StringDecoder } from "node:string_decoder";
+import { proxiedFetch } from "./proxy";
 import { truncateTail } from "../../shared/text";
 
 /**
@@ -80,4 +81,26 @@ export function parseTrace(text: string): { ip: string; country: string | null }
     else if (line.startsWith("loc=")) country = line.slice(4).trim() || null;
   }
   return ip ? { ip, country } : null;
+}
+
+/** Host of `url` (lowercase, no port), or null when unparseable. */
+export function hostOf(url: string | null | undefined): string | null {
+  if (!url) return null;
+  try {
+    return new URL(url).hostname.toLowerCase();
+  } catch {
+    return null;
+  }
+}
+
+/** Anthropic's edge (Cloudflare) answers this with the address it sees the request come from. */
+export const ANTHROPIC_TRACE_URL = "https://api.anthropic.com/cdn-cgi/trace";
+
+/** Ask Anthropic's host, through `proxy`, what address requests come from. */
+export async function anthropicEgress(proxy: string | null): Promise<{ ip: string; country: string | null }> {
+  const response = await proxiedFetch(proxy, ANTHROPIC_TRACE_URL, { signal: AbortSignal.timeout(10_000) });
+  if (!response.ok) throw new Error(`HTTP ${response.status}`);
+  const seen = parseTrace(await response.text());
+  if (!seen) throw new Error("The answer didn't say");
+  return seen;
 }

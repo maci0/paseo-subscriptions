@@ -3,7 +3,7 @@ import { readFile } from "node:fs/promises";
 import { join, resolve } from "node:path";
 import type { LoginMethod } from "../../shared/model";
 import { fold, truncate, truncateTail } from "../../shared/text";
-import { availability, firstLine, killGroup, run, stripAnsi, urlFromOutput } from "../runtime/run-command";
+import { availability, cancelChild, firstLine, run, stripAnsi, urlFromOutput } from "../runtime/run-command";
 import { prepareGrokHome } from "../storage/homes";
 import { parseJson } from "../storage/json-file";
 import { mainGrokHome } from "../storage/paths";
@@ -284,9 +284,6 @@ export class GrokLogin extends ProgressEmitter implements LoginHandle {
   cancel(): void {
     if (this.exited || this.canceled) return;
     this.canceled = true;
-    killGroup(this.child, "SIGTERM");
-    setTimeout(() => {
-      if (!this.exited) killGroup(this.child, "SIGKILL");
-    }, 3_000).unref();
+    cancelChild(this.child, () => !this.exited);
   }
 }

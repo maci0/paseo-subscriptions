@@ -32,27 +32,19 @@ import {
 } from "../storage/homes";
 import { PI_LAUNCH_ENV, shellQuote } from "../storage/launchers";
 import { Mutex, readJson, writeJsonAtomic, writeTextAtomic } from "../storage/json-file";
-import { eachProcessEnvironment, homesInEnvironment, parseTrace } from "../runtime/home-processes";
+import { eachProcessEnvironment, homesInEnvironment } from "../runtime/home-processes";
 import { detectPiSignOut } from "../usage/limits";
 import { dataDir, mainPiDir, shownPath } from "../storage/paths";
 import { availability } from "../runtime/run-command";
-import { truncateTail } from "../../shared/text";
+import { keyHint } from "../../shared/text";
 import { isRecord } from "../../shared/record";
 import { providerEnv } from "./provider-env";
-import { NO_PROXY_KEYS, PROXY_KEYS, bypassesProxy, proxiedFetch, proxyFromEnv } from "../runtime/proxy";
+import { anthropicEgress, hostOf } from "../runtime/home-processes";
+import { NO_PROXY_KEYS, PROXY_KEYS, bypassesProxy, proxyFromEnv } from "../runtime/proxy";
 
 const ANTHROPIC_API = "https://api.anthropic.com";
 /** Anthropic's edge answers this with the address it sees the request come from (see `PiAdapter.egress`). */
 const TRACE = `${ANTHROPIC_API}/cdn-cgi/trace`;
-
-function hostOf(url: string | null): string | null {
-  if (!url) return null;
-  try {
-    return new URL(url).hostname.toLowerCase();
-  } catch {
-    return null;
-  }
-}
 
 function mainSettingsPath(): string {
   return join(mainPiDir(), "settings.json");
@@ -198,9 +190,6 @@ async function mainAnthropicBaseUrl(): Promise<string | null> {
   return typeof anthropic.baseUrl === "string" && anthropic.baseUrl.trim() ? anthropic.baseUrl.trim() : null;
 }
 
-/** Keys shorter than this get no hint, as for Claude API accounts. */
-const KEY_HINT_MIN_LENGTH = 12;
-
 /** The Anthropic API key Pi's own login keeps in its `auth.json`; null when it has none (or signs in to Anthropic with OAuth). */
 async function mainAnthropicKey(): Promise<string | null> {
   const auth = await readPiOwnJson(mainAuthPath()).catch(() => undefined);
@@ -215,7 +204,7 @@ async function readMainPiApi(): Promise<ApiSummary | null> {
   const key = await mainAnthropicKey();
   if (!key) return null;
   return {
-    keyHint: key.length >= KEY_HINT_MIN_LENGTH ? truncateTail(key, 4) : "",
+    keyHint: keyHint(key),
     baseUrl: await mainAnthropicBaseUrl(),
   };
 }
@@ -637,11 +626,7 @@ export class PiAdapter implements FamilyAdapter {
     if (baseUrl && hostOf(baseUrl) !== hostOf(ANTHROPIC_API)) return null;
     const env: Record<string, string | undefined> = { ...process.env, ...providerEnv("pi") };
     for (const [key, value] of Object.entries(await this.env(home))) if (value !== null) env[key] = value;
-    const response = await proxiedFetch(await piProxyFor(env, TRACE), TRACE, { signal: AbortSignal.timeout(10_000) });
-    if (!response.ok) throw new Error(`HTTP ${response.status}`);
-    const seen = parseTrace(await response.text());
-    if (!seen) throw new Error("The answer didn't say");
-    return seen;
+    return await anthropicEgress(await piProxyFor(env, TRACE));
   }
 
   async login(_home: string | null, _method: LoginMethod): Promise<LoginHandle> {

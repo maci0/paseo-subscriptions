@@ -8,7 +8,7 @@ import { keepPreviousCopy, KeyedMutex, readJson, writeJsonAtomic, writeTextAtomi
 import { mainCodexHome } from "../storage/paths";
 import { providerEnv } from "./provider-env";
 import { bypassesProxy, proxiedFetch, proxyFromEnv } from "../runtime/proxy";
-import { truncateTail } from "../../shared/text";
+import { keyHint } from "../../shared/text";
 
 /**
  * Azure OpenAI accounts: a ChatGPT (Codex) account that runs Codex on an Azure OpenAI resource with an
@@ -27,8 +27,6 @@ export const AZURE_FILE = "azure.json";
 export const AZURE_KEY_ENV = "ZEROSUB_AZURE_OPENAI_API_KEY";
 /** The provider's id in the generated `config.toml`. */
 const AZURE_PROVIDER_ID = "zerosub_azure";
-/** Keys shorter than this get no hint: their last four characters would give away too much. */
-const KEY_HINT_MIN_LENGTH = 12;
 
 interface AzureAccount {
   endpoint: string;
@@ -64,10 +62,6 @@ export function normalizeAzureEndpoint(input: string): string {
   if (path === "") path = "/openai/v1";
   else if (/\/openai$/i.test(path)) path = `${path}/v1`;
   return `https://${url.host}${path}`;
-}
-
-function azureKeyHint(key: string): string {
-  return key.length >= KEY_HINT_MIN_LENGTH ? truncateTail(key, 4) : "";
 }
 
 /** A short hash of the key, to tell two accounts with the same key apart from the registry without storing it. */
@@ -109,7 +103,7 @@ export function azureSummary(account: AzureAccount, usage: ApiMonth | null): Azu
   try {
     host = new URL(account.endpoint).host;
   } catch {}
-  return { endpoint: account.endpoint, host, keyHint: azureKeyHint(account.key), prices: account.prices, usage };
+  return { endpoint: account.endpoint, host, keyHint: keyHint(account.key), prices: account.prices, usage };
 }
 
 // --------------------------------------------------------------------------- config.toml
