@@ -175,4 +175,13 @@ describe.skipIf(process.platform === "win32")("reading how a reload ended", () =
       timedOut: false,
     });
   });
+
+  it("refuses an agent id that would be parsed as a CLI flag", async () => {
+    const reopener = await failingCli("must not run");
+    expect(await reopener.reopen("--home=/tmp/elsewhere")).toEqual({
+      ok: false,
+      error: "Agent --home=/tmp/elsewhere is not loaded",
+      timedOut: false,
+    });
+  });
 });

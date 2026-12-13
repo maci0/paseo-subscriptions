@@ -73,7 +73,9 @@ export class Reopener {
     // `agentId` reaches the CLI as an argument, never a shell word: on Windows a .cmd/.bat CLI still
     // needs cmd.exe, where a quote or `&` in an argument would break out of its quoting and run as a
     // second command. Refuse those characters, with the message the CLI would give for a bad id.
-    if (/["&|<>^%\r\n]/.test(agentId)) return { ok: false, error: `Agent ${agentId} is not loaded`, timedOut: false };
+    // A leading `-` would be parsed as a CLI flag (`--home` pointing the reload elsewhere).
+    if (/["&|<>^%\r\n]/.test(agentId) || agentId.startsWith("-"))
+      return { ok: false, error: `Agent ${agentId} is not loaded`, timedOut: false };
     // The CLI path and Paseo home reach the same cmd.exe line on Windows: refuse there too what agentId
     // is refused for, instead of relying on the quoting below alone (a `%` expands, a newline splits).
     if (process.platform === "win32" && /["%\r\n]/.test(`${cli}\u0000${paseoHome()}`))

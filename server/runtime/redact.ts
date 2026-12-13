@@ -9,6 +9,7 @@
  */
 
 import { redactEmail, redactHomePaths, redactPersonalData } from "../../shared/text";
+import { maskProxyInText } from "./proxy";
 
 export { redactEmail, redactHomePaths, redactPersonalData };
 
@@ -25,6 +26,17 @@ const AUTH_VALUE = /\b(Bearer|Basic)\s+[A-Za-z0-9._~+/=-]{8,}/gi;
 const SECRET_PAIR =
   /\b([A-Za-z0-9_-]*(?:secret|token|password|passwd|api[-_]?key|access[-_]?key|credential)[A-Za-z0-9_-]*\s*[:=]\s*)("[^"]*"|'[^']*'|[^\s,;]+)/gi;
 
+/**
+ * Terminal control characters (ESC sequences incl. OSC hyperlinks, BEL, DEL and the C1
+ * range) collapsed to a space: a log line carrying an agent id, an account label or a
+ * CLI error must not forge extra lines or terminal escapes in a daemon log a terminal
+ * may render. Newlines are collapsed by the caller first; tab stays, as it cannot
+ * forge a line and some CLI output aligns columns with it.
+ */
+// biome-ignore-start lint/suspicious/noControlCharactersInRegex: Strip terminal controls from log-bound text.
+const CONTROL_CHARS = /[\u0000-\u0008\u000b-\u001f\u007f-\u009f]/g;
+// biome-ignore-end lint/suspicious/noControlCharactersInRegex: End terminal-control strip.
+
 /** Credential-shaped values in `text`, replaced with `•••`. Callers that hold the exact secret scrub that too (see `scrub` in bedrock.ts). */
 export function redactSecrets(text: string): string {
   return text.replace(SECRET_VALUE, "•••").replace(AUTH_VALUE, "$1 •••").replace(SECRET_PAIR, "$1•••");
@@ -33,7 +45,12 @@ export function redactSecrets(text: string): string {
 /** One line of error text, personal data and secrets removed: what daemon logs and timeline rows may carry. */
 export function describeError(error: unknown, home: string = ""): string {
   const text = error instanceof Error ? error.message : String(error);
-  return redactSecrets(redactPersonalData(text.replace(/[\r\n]+/g, " "), home));
+  // Proxy passwords (`http://user:secret@host`) a CLI/fetch error echoes are masked here, at
+  // the one funnel every daemon log and timeline row passes through — not only on the
+  // service's own log lines, which re-apply the same mask (idempotent) to text they assemble.
+  return maskProxyInText(
+    redactSecrets(redactPersonalData(text.replace(/[\r\n]+/g, " ").replace(CONTROL_CHARS, " "), home)),
+  );
 }
 
 /** A whole log line with the same redaction: interpolated labels, paths and agent ids are untrusted text, so callers redact the assembled line, not only error text. */

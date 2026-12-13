@@ -16,7 +16,7 @@ import {
   type Continuation,
 } from "./handoff";
 import { KeyedMutex } from "../storage/json-file";
-import { describeError } from "../runtime/redact";
+import { describeError, logLineText } from "../runtime/redact";
 import { isUsable } from "./eligibility";
 import {
   findAccount,
@@ -210,7 +210,7 @@ export class CodexContinuations {
       return parent && !parent.archivedAt ? parent.id : undefined;
     } catch (error) {
       console.error(
-        `[Paseo Subscriptions] couldn't look up the parent of ${agentId}; continuing it without one`,
+        logLineText(`[Paseo Subscriptions] couldn't look up the parent of ${agentId}; continuing it without one`),
         describeError(error),
       );
       return undefined;

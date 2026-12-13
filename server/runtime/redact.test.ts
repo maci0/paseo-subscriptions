@@ -76,6 +76,22 @@ describe("redactSecrets", () => {
     expect(redactSecrets("HTTP 429 after 3 retries at /tmp/x")).toBe("HTTP 429 after 3 retries at /tmp/x");
     expect(redactSecrets("token count 12345 for model")).toBe("token count 12345 for model");
   });
+
+  it("masks a proxy password a CLI error echoes, so daemon logs never carry it", () => {
+    const masked = describeError("connect failed: http://user:secret@proxy.example:8443 refused");
+    expect(masked).not.toContain("secret");
+    expect(masked).toContain("•••");
+    expect(describeError("through http://127.0.0.1:7890 refused")).toBe("through http://127.0.0.1:7890 refused");
+    expect(logLineText("could not reach http://token:s3cr3t@proxy.example")).not.toContain("s3cr3t");
+  });
+
+  it("collapses terminal controls so log text cannot forge lines or escapes", () => {
+    const forged = describeError("ok\u001b]8;;http://evil.example\u0007link\u001b]8;;\u0007 done");
+    expect(forged).not.toContain("\u001b");
+    expect(forged).not.toContain("\u0007");
+    expect(logLineText("first\u0000second\u007fthird")).toBe("first second third");
+    expect(logLineText("kept\ttab")).toBe("kept\ttab");
+  });
 });
 
 describe("log lines (service logLine)", () => {
