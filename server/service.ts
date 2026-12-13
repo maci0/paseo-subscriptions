@@ -3514,10 +3514,19 @@ export class Service {
     const turn = agentId ? this.turnAt.get(agentId) : undefined;
     const replyBy = performance.now() + REPLY_WAIT_MS;
     this.attach(paseo);
-    const account = findAccount(await this.store.read(), accountId);
+    const state = await this.store.read();
+    const account = findAccount(state, accountId);
     if (!account) throw new Error("That account no longer exists.");
     if (account.auth === "api") throw new Error(`${account.label} uses an API key, which has no banked resets.`);
     if (!account.signedIn) throw new Error(`${account.label} is signed out. Sign it in first.`);
+    // The agent named proceeds only on this account: spending its credit for another
+    // family's agent (or one running elsewhere) would refill a subscription nothing resumes.
+    if (agentId) {
+      const info = await agentInfo(paseo, agentId);
+      const family = info ? (await this.families.resolve(paseo))[info.provider] : undefined;
+      if (!info || family !== account.family || this.runningOn(state, agentId, account.family) !== account.id)
+        throw new Error("That agent doesn't run on this account.");
+    }
     const pending = (message: string): RedeemResult => ({ outcome: "pending", message, left: null, continued: false });
     if (this.pendingReset(account)) {
       return pending(
@@ -8170,6 +8179,10 @@ export class Service {
       const adapter = this.adapters[account.family];
       if (!adapter.shareSessions || !adapter.sessionsShared || account.kind !== "managed" || !account.home) {
         throw new Error("Sessions can only be shared for added Claude accounts.");
+      }
+      // A Bedrock account's sessions must never merge with the subscription login's (see `remove`).
+      if (isBedrockAccount(account)) {
+        throw new Error("Sessions can't be shared for AWS Bedrock accounts.");
       }
       await adapter.shareSessions(account.home, shared, this.stillHas(account));
       return adapter.sessionsShared(account.home);

@@ -63,6 +63,8 @@ beforeEach(async () => {
       logout: async () => undefined,
       detectLimit: () => null,
       detectSignOut: () => null,
+      shareSessions: async () => undefined,
+      sessionsShared: async () => false,
     }) as FamilyAdapter;
   service = new Service(
     { claude: adapter("claude"), codex: adapter("codex"), pi: absentPi() },
@@ -195,6 +197,22 @@ describe("deny side: key and credential handlers on the wrong kind of account", 
     await expect(service.updateBedrockAccount("codex-sub", { region: "us-east-1" })).rejects.toThrow(
       /isn't an AWS Bedrock account/,
     );
+  });
+
+  it("refuses to share sessions for a Bedrock account", async () => {
+    await store.update((draft) => {
+      draft.accounts.push({
+        id: "claude-bedrock",
+        family: "claude",
+        label: "Bedrock",
+        kind: "managed",
+        auth: "api",
+        provider: "bedrock",
+        home: join(root, "claude-bedrock-home"),
+        createdAt: "2026-10-01T00:00:00.000Z",
+      } as never);
+    });
+    await expect(service.setSessionsShared("claude-bedrock", true)).rejects.toThrow(/can't be shared for AWS Bedrock/);
   });
 
   it("refuses an API-key update on a subscription account, leaving its home untouched", async () => {
@@ -330,6 +348,11 @@ describe("deny side: agent mutations on the wrong agent or account", () => {
   it("refuses to fork a running agent", async () => {
     const paseo = fakeAgentPaseo({ ...claudeAgent, status: "running" });
     await expect(service.forkAgent(paseo, "agent-1")).rejects.toThrow(/working right now/);
+  });
+
+  it("refuses to spend a Claude reset for a Codex agent, without spending it", async () => {
+    const paseo = fakeAgentPaseo({ id: "agent-1", provider: "codex", status: "idle", archivedAt: null, model: "gpt" });
+    await expect(service.redeem(paseo, "claude-sub", "agent-1")).rejects.toThrow(/doesn't run on this account/);
   });
 
   it("refuses move-before-limit for an unknown agent, without moving anything", async () => {
