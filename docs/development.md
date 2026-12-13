@@ -8,7 +8,7 @@
 - Node 22.20.8 for `tsc`/`vitest` tooling (see `.nvmrc`; `nvm use` reads it — same pin as `.tool-versions` and `@types/node`). No native build tools, services, or system headers — `bun` + `node` only.
 - Paseo 0.21.1+ daemon + clients, only to run the plugin live (`paseo plugin install`). Tests and typecheck need no Paseo install.
 
-Preflight (from repo root, no install needed): `bun --version && node --version` must print `1.4.5` and `v22.x` (`.bun-version` / `.nvmrc`); `bun install --frozen-lockfile` fails with a lockfile-mismatch message if Bun differs — fix the version, do not edit `bun.lock` by hand. Tests pin `TZ=UTC` / `LC_ALL=C.UTF-8` (CI values) in `vitest.config.mts` + `vitest.global-setup.ts`, so host timezone/locale cannot change results; a test needing another zone sets it explicitly.
+Preflight (from repo root, no install needed): `bun --version && node --version` must print `1.4.5` and `v22.20.8` (`.bun-version` / `.nvmrc`; CI asserts both exactly); `bun install --frozen-lockfile` fails with a lockfile-mismatch message if Bun differs — fix the version, do not edit `bun.lock` by hand. Tests pin `TZ=UTC` / `LC_ALL=C.UTF-8` (CI values) in `vitest.config.mts` + `vitest.global-setup.ts`, so host timezone/locale cannot change results; a test needing another zone sets it explicitly.
 
 ## Build and test
 

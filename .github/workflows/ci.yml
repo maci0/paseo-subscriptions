@@ -22,6 +22,12 @@ jobs:
         with:
           node-version-file: .nvmrc
       - run: bun install --frozen-lockfile
+      # Toolchain must match the pins exactly; setup actions read the *files*,
+      # so drift between .bun-version/.nvmrc and package.json goes unnoticed.
+      - name: Verify toolchain pins
+        run: |
+          test "$(bun --version)" = "$(cat .bun-version)"
+          test "$(node --version)" = "v$(cat .nvmrc)"
       - run: bun run check
       - run: bun run audit:mobile
       - run: bun run test

@@ -1,4 +1,7 @@
 import { execFile } from "node:child_process";
+import { cp, mkdtemp, mkdir, rm } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { promisify } from "node:util";
 import { expect, it } from "vitest";
 
@@ -43,11 +46,15 @@ it("pins a sha512 hash for every component and a license for installed ones", as
     // A truncated/empty integrity would pass a length>0 check yet verify nothing.
     expect(c.hashes?.[0]?.content, `${c.name}@${c.version} sha512`).toMatch(/^[A-Za-z0-9+/]+={0,2}$/);
     expect(Buffer.from(c.hashes?.[0]?.content ?? "", "base64").length, `${c.name}@${c.version} sha512 bytes`).toBe(64);
+    // Licenses must not depend on host OS: darwin/win32-only optionals pinned by name.
+    expect(c.licenses?.[0]?.expression, `${c.name}@${c.version} license`).toBeTruthy();
   }
   const nested = bom.components.find((c) => c.name === "semver" && c.version === "6.3.2");
   expect(nested?.licenses?.[0]?.expression).toBe("ISC");
   const plugin = bom.components.find((c) => c.name === "@getpaseo/plugin");
   expect(plugin?.licenses?.[0]?.expression).toBe("Apache-2.0");
+  const fsevents = bom.components.find((c) => c.name === "fsevents");
+  expect(fsevents?.licenses?.[0]?.expression).toBe("MIT");
 });
 
 it("is deterministic, with and without SOURCE_DATE_EPOCH", async () => {
@@ -60,4 +67,21 @@ it("is deterministic, with and without SOURCE_DATE_EPOCH", async () => {
   const d = JSON.parse(await run(gen, "0")) as Sbom;
   expect(c.serialNumber).toBe(d.serialNumber);
   expect(c.serialNumber).not.toBe(a.serialNumber);
+});
+
+it("fails closed before install instead of emitting an unlicensed SBOM", async () => {
+  const bare = await mkdtemp(join(tmpdir(), "sbom-bare-"));
+  try {
+    await mkdir(join(bare, "scripts"));
+    await cp(new URL("./sbom.mjs", import.meta.url).pathname, join(bare, "scripts", "sbom.mjs"));
+    await cp(new URL("../package.json", import.meta.url).pathname, join(bare, "package.json"));
+    await cp(new URL("../bun.lock", import.meta.url).pathname, join(bare, "bun.lock"));
+    await expect(execFileAsync("bun", [join(bare, "scripts", "sbom.mjs")], { encoding: "utf8" })).rejects.toMatchObject(
+      {
+        code: 1,
+      },
+    );
+  } finally {
+    await rm(bare, { recursive: true, force: true });
+  }
 });

@@ -2,6 +2,9 @@
 // Emit a CycloneDX 1.5 SBOM from bun.lock and installed package.json files.
 // No network, no extra dependency: the lockfile already pins sha512 integrity.
 // Deterministic: honours SOURCE_DATE_EPOCH; serial derives from content, never random/time (when unset, timestamp omitted).
+// Hermetic: requires `bun install --frozen-lockfile` first and fails closed without it —
+// licenses come from the installed tree, so an uninstalled checkout would emit a
+// different document for the same lockfile.
 import { createHash } from "node:crypto";
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
 
@@ -141,13 +144,20 @@ function cachedLicenseOf(name) {
 
 // Platform binaries ship no package.json of their own on this host; the parent
 // package carries the license. Fall back to the parent's license.
+// fsevents (darwin-only) and napi-windows-process-start-time (win32-only) are absent
+// on this host, so their license would depend on the generating OS; pin the published
+// MIT license by name instead of reading (or missing) the installed tree.
+/** @type {Record<string, string>} */
+const PINNED_LICENSES = {
+  fsevents: "MIT",
+  "napi-windows-process-start-time": "MIT",
+};
 /** @param {string} name @returns {string | null} */
 function parentNameOf(name) {
   if (name.startsWith("@biomejs/cli-")) return "@biomejs/biome";
   if (name.startsWith("@esbuild/")) return "esbuild";
   if (name.startsWith("@rolldown/binding-")) return "rolldown";
   if (name.startsWith("lightningcss-")) return "lightningcss";
-  if (name === "fsevents") return "fsevents";
   return null;
 }
 
@@ -159,6 +169,14 @@ function purl(name, version) {
 
 const lock = loadLockfile();
 const manifest = JSON.parse(readFileSync(new URL("../package.json", import.meta.url), "utf8"));
+// Fail closed: without the installed tree every license silently drops out, so the
+// same lockfile would produce a different SBOM per checkout state (or host OS).
+if (!existsSync(new URL("../node_modules", import.meta.url))) {
+  console.error(
+    "sbom: node_modules missing; run `bun install --frozen-lockfile` first (licenses come from the installed tree).",
+  );
+  process.exit(1);
+}
 const packages = lock.packages ?? {};
 // bun.lock keys nest a copy under its parent (e.g. "pkg/dep" -> dep@x.y.z); the same
 // version is also top-level. Key components by the lockfile identity (name@version
@@ -174,6 +192,7 @@ for (const entry of Object.values(packages)) {
   if (!byIdent.has(key)) byIdent.set(key, { name, version, entry });
 }
 const components = [];
+// Codepoint order, not localeCompare: sort must not depend on host locale/ICU data.
 for (const { name, version, entry } of [...byIdent.values()].sort((a, b) => {
   const ka = `${a.name}@${a.version}`;
   const kb = `${b.name}@${b.version}`;
@@ -190,7 +209,7 @@ for (const { name, version, entry } of [...byIdent.values()].sort((a, b) => {
     purl: purl(name, version),
   };
   const parent = parentNameOf(name);
-  const lic = cachedLicenseOf(name) ?? (parent ? cachedLicenseOf(parent) : null);
+  const lic = PINNED_LICENSES[name] ?? cachedLicenseOf(name) ?? (parent ? cachedLicenseOf(parent) : null);
   if (lic) comp.licenses = [{ expression: lic }];
   if (sha) comp.hashes = [{ alg: "SHA-512", content: sha }];
   components.push(comp);
