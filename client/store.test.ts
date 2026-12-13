@@ -186,6 +186,25 @@ describe("createZeroSubStore", () => {
     expect(client.rpc).toHaveBeenCalledTimes(4);
   });
 
+  it("does not notify on an identical poll, but still advances updatedAt", async () => {
+    const { client, store } = createStore();
+    vi.setSystemTime(new Date("2026-10-28T10:00:00Z"));
+    client.rpc.mockResolvedValueOnce(view()).mockResolvedValueOnce(view());
+    await store.refresh();
+    const before = store.current;
+    const listener = vi.fn();
+    store.subscribe(listener);
+    vi.setSystemTime(new Date("2026-10-28T10:01:00Z"));
+    await store.refresh();
+    expect(listener).not.toHaveBeenCalled();
+    expect(store.current).toBe(before);
+    expect(store.current.updatedAt).toBe(Date.parse("2026-10-28T10:01:00Z"));
+    client.rpc.mockResolvedValue(view({ warnings: ["new"] }));
+    await store.refresh();
+    expect(listener).toHaveBeenCalledOnce();
+    expect(store.current.state?.warnings).toEqual(["new"]);
+  });
+
   it("works with methods taken off the store", async () => {
     const { client, store } = createStore();
     client.rpc.mockResolvedValue(view());

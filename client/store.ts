@@ -158,6 +158,12 @@ export function createZeroSubStore(client: PluginClientContext): ZeroSubStore {
       .then((state) => {
         if (sequence < published) return false;
         published = sequence;
+        // Idle polls often return identical state: advancing `updatedAt` in place keeps the
+        // stale-age honest without re-rendering every subscriber every poll.
+        if (snapshot.state && snapshot.error === null && sameState(snapshot.state, state)) {
+          snapshot.updatedAt = Date.now();
+          return true;
+        }
         publish({ state, error: null, updatedAt: Date.now() });
         return true;
       })
@@ -217,6 +223,11 @@ export function createZeroSubStore(client: PluginClientContext): ZeroSubStore {
 
 function isOpen(step: string): boolean {
   return step === "starting" || step === "waiting" || step === "verifying";
+}
+
+/** Plain JSON from the RPC parse; a key-order miss only costs a re-render, never correctness. */
+function sameState(a: StateView, b: StateView): boolean {
+  return a === b || JSON.stringify(a) === JSON.stringify(b);
 }
 
 /** User-facing error. Paseo validates RPC input first and Zod returns a JSON error list. */
