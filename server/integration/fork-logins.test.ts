@@ -110,11 +110,15 @@ function fakePaseo(statuses: Record<string, string> = {}, family: Family = "clau
 function start(fake: Fake = newFake(), family: Family = "claude") {
   const store = new StateStore();
   const adapter = fakeAdapter(fake, family);
+  let seeded = 0;
   const service = new Service(
     { claude: adapter, codex: adapter, pi: absentPi(), [family]: adapter },
     store,
     { resolve: async () => ({ [family]: family }) } as unknown as FamilyResolver,
     { locate: async () => null } as unknown as Reopener,
+    undefined,
+    undefined,
+    () => `00000000000${seeded++}`,
   );
   services.push(service);
   const finish = vi.spyOn(service as unknown as { finishLogin(): Promise<void> }, "finishLogin");
@@ -174,6 +178,9 @@ it("adds a new Claude sign-in in its own home even if the CLI already uses that 
   await seed({ accounts: [{ ...main, email: "new@example.com", identity: "personal|new@example.com" }] as never });
   const { service, store, fake, completeLogin } = start({ ...newFake(), mainSignedIn: true });
   const login = await service.startLogin("claude", "code");
+  // The seeded counter mints the sign-in id (and the account id it becomes), so a replay is
+  // byte-for-byte.
+  expect(login.id).toBe("000000000000");
   const home = join(homes(), `claude-${login.id}`);
   fake.signedIn.add(home);
   await completeLogin();

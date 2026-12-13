@@ -84,11 +84,15 @@ async function setUp() {
   const calls: string[] = [];
   const failApi: { now: boolean; before?: (home: string) => Promise<void> } = { now: false };
   const adapter = recordingAdapter(calls, failApi);
+  let seeded = 0;
   const service = new Service(
     { claude: adapter, codex: { ...adapter, family: "codex" } as FamilyAdapter, pi: absentPi() },
     store,
     { resolve: async () => ({ claude: "claude" as const }) } as unknown as FamilyResolver,
     { locate: async () => null } as unknown as Reopener,
+    undefined,
+    undefined,
+    () => `00000000000${seeded++}`,
   );
   return { service, store, calls, failApi };
 }
@@ -103,11 +107,15 @@ describe("adding a ChatGPT API account", () => {
     const adapter = recordingAdapter(calls, { now: false });
     // Codex's adapter sets no proxy per account.
     const codex = { ...adapter, family: "codex", setProxy: undefined } as unknown as FamilyAdapter;
+    let seeded = 0;
     const service = new Service(
       { claude: adapter, codex, pi: absentPi() },
       store,
       { resolve: async () => ({ codex: "codex" as const }) } as unknown as FamilyResolver,
       { locate: async () => null } as unknown as Reopener,
+      undefined,
+      undefined,
+      () => `00000000000${seeded++}`,
     );
     return { service, store, calls };
   }
@@ -115,7 +123,8 @@ describe("adding a ChatGPT API account", () => {
   it("stores the key with Codex and saves an API account on OpenAI's API", async () => {
     const { service, store, calls } = await codexSetUp();
     const id = await service.addApiAccount({ family: "codex", label: "OpenAI", key: ` ${OPENAI_KEY} ` });
-    expect(id).toMatch(/^codex-/);
+    // The seeded counter mints the persisted account id, so a replay is byte-for-byte.
+    expect(id).toBe("codex-000000000000");
     const home = join(root, "paseo-subscriptions", "data", "homes", id);
     expect(calls).toEqual([
       `api ${home} ${JSON.stringify({ ...OFF, keyKind: "api_key", key: OPENAI_KEY, baseUrl: null })}`,
@@ -154,6 +163,8 @@ describe("adding an API account", () => {
       proxy: "http://127.0.0.1:7890",
       disableTelemetry: true,
     });
+    // The seeded counter mints the persisted account id, so a replay is byte-for-byte.
+    expect(id).toBe("claude-000000000000");
     const home = join(root, "paseo-subscriptions", "data", "homes", id);
     expect(calls).toEqual([
       `proxy ${home} http://127.0.0.1:7890`,

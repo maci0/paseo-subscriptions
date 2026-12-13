@@ -1,4 +1,4 @@
-import { createHash, randomBytes, randomUUID } from "node:crypto";
+import { createHash, randomUUID } from "node:crypto";
 import { isDeepStrictEqual } from "node:util";
 import { lstat } from "node:fs/promises";
 import { basename, dirname, isAbsolute, join, resolve } from "node:path";
@@ -872,8 +872,9 @@ export class Service {
     /** The host's AWS setup, for Bedrock accounts: its region and the credential check. */
     private readonly aws: BedrockHost = HOST_AWS,
     /**
-     * Mints ids the service persists (hand-off tabs/messages): `randomUUID` in production,
-     * a seeded counter in tests/simulations so a replay is byte-for-byte.
+     * Mints the ids the service persists (accounts, sign-ins, hand-off tabs/messages):
+     * `randomUUID` in production, a seeded counter in tests/simulations so a replay is
+     * byte-for-byte. Persisted account ids go through `mintedId`, which keeps their shape.
      */
     private readonly nextId: () => string = randomUUID,
   ) {
@@ -881,6 +882,16 @@ export class Service {
       FAMILIES.map((family) => [family, adapters[family] ?? missingAdapter(family)]),
     ) as Record<Family, FamilyAdapter>;
     this.continuations = new CodexContinuations(store, nextId);
+  }
+
+  /**
+   * The suffix of a persisted account or sign-in id, from `nextId`, keeping the `family-<12 hex>`
+   * shape those ids have always had: a seeded counter in a replay, a digest of a fresh UUID
+   * (48 bits, as the hex of six random bytes was) in production.
+   */
+  private mintedId(): string {
+    const minted = this.nextId();
+    return /^[0-9a-f]{12}$/.test(minted) ? minted : createHash("sha256").update(minted).digest("hex").slice(0, 12);
   }
 
   /** Tests shorten it; see `SIGN_OUT_RECHECK_MS`. */
@@ -7431,7 +7442,7 @@ export class Service {
     const check = await checkAzureKey(endpoint, key);
     if (!check.ok && check.fatal) throw new Error(check.message);
 
-    const id = `codex-${randomBytes(6).toString("hex")}`;
+    const id = `codex-${this.mintedId()}`;
     const home = join(homesDir(), id);
     this.creatingHomes.add(home);
     try {
@@ -7604,7 +7615,7 @@ export class Service {
     const check = await this.aws.check(account);
     if (!check.ok && check.fatal) throw new Error(check.message);
 
-    const id = `claude-${randomBytes(6).toString("hex")}`;
+    const id = `claude-${this.mintedId()}`;
     const home = join(homesDir(), id);
     this.creatingHomes.add(home);
     try {
@@ -8140,7 +8151,7 @@ export class Service {
     if (duplicate) throw new Error(`That key is already added as "${duplicate.label}".`);
 
     // A managed account's ID matches its home's folder name, as its cleanup entry does.
-    const id = `${family}-${randomBytes(6).toString("hex")}`;
+    const id = `${family}-${this.mintedId()}`;
     const home = join(homesDir(), id);
     this.creatingHomes.add(home);
     try {
@@ -8300,7 +8311,7 @@ export class Service {
       const id =
         inHomesDir(home) && /^claude-[0-9a-f]{12}$/.test(name) && !findAccount(draft, name)
           ? name
-          : `claude-${randomBytes(6).toString("hex")}`;
+          : `claude-${this.mintedId()}`;
       const account = newAccount({ id, family: "claude", kind: "managed", home });
       draft.accounts.push(account);
       applyIdentity(account, identity, draft);
@@ -8354,7 +8365,7 @@ export class Service {
         const id =
           inHomesDir(home) && /^pi-[0-9a-f]{12}$/.test(name) && !findAccount(draft, name)
             ? name
-            : `pi-${randomBytes(6).toString("hex")}`;
+            : `pi-${this.mintedId()}`;
         const account = newAccount({ id, family: "pi", kind: "managed", home, auth: "api" });
         account.label = capText(name, 40);
         account.autoLabel = false;
@@ -8833,7 +8844,7 @@ export class Service {
     const share = !existing && shareSessions === true;
     this.canShareSessions(family, share);
 
-    const id = randomBytes(6).toString("hex");
+    const id = this.mintedId();
     const home = existing ? existing.home : join(homesDir(), `${family}-${id}`);
     const session: LoginSession = {
       id,

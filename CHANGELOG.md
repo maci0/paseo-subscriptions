@@ -63,6 +63,9 @@ accepted; treat them as breaking for setups relying on those inputs.
 - Hand-offs are replayable from a pinned instant with seeded ids, nested
   hand-off wrappers are bounded, and redelivered turn-ended hooks are
   handled once. (`035edf9`, `20b4a4e`, `949c799`)
+- Persisted account and sign-in ids are minted from the same seeded id
+  source as hand-offs (still 12 hex characters in production), so a whole
+  run replays byte-for-byte from one seed.
 
 ### Fixed
 
