@@ -1,19 +1,19 @@
-import { chmod, lstat, mkdir, mkdtemp, readFile, readdir, readlink, realpath, rm, writeFile } from "node:fs/promises";
+import { chmod, lstat, mkdir, mkdtemp, readdir, readFile, readlink, realpath, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { shownFamilies } from "../../shared/model";
+import type { Reopener } from "../routing/reopen";
+import { run } from "../runtime/run-command";
+import { Service } from "../service";
+import { prepareCursorHome, removeHome } from "../storage/homes";
+import { isOwnHome } from "../storage/paths";
+import { StateStore, type StoredAccount } from "../storage/state";
+import { absentPi } from "../testing/fakes.test-support";
 import type { FamilyAdapter } from "./adapter";
 import { cursorBinary } from "./binaries";
 import { CURSOR_UNSUPPORTED, CursorAdapter, CursorLogin, parseCursorStatus, readCursorLogin } from "./cursor";
-import { absentPi } from "../testing/fakes.test-support";
-import { acpCommand, familiesFromConfig, type FamilyResolver } from "./families";
-import { prepareCursorHome, removeHome } from "../storage/homes";
-import { isOwnHome } from "../storage/paths";
-import { run } from "../runtime/run-command";
-import type { Reopener } from "../routing/reopen";
-import { Service } from "../service";
-import { StateStore, type StoredAccount } from "../storage/state";
+import { acpCommand, type FamilyResolver, familiesFromConfig } from "./families";
 
 let root: string;
 const KEYS = [
@@ -266,6 +266,19 @@ describe("prepareCursorHome", () => {
       model: { modelId: "mine" },
     });
     expect(await linkedTo(join(home, "git"), join(root, "me", ".config", "git"))).toBe(true);
+  });
+
+  it("serializes concurrent syncs of the same home, so neither undoes the other's links", async () => {
+    await mainFolders();
+    const home = join(root, "paseo", "paseo-subscriptions", "data", "homes", "cursor-a");
+    await Promise.all([prepareCursorHome(home, true), prepareCursorHome(home, true)]);
+    expect(await linkedTo(join(home, "git"), join(root, "me", ".config", "git"))).toBe(true);
+    expect(await linkedTo(join(home, "cursor", "chats"), join(root, "me", ".cursor", "chats"))).toBe(true);
+    const settings = await lstat(join(home, "cursor", "cli-config.json"));
+    expect(settings.isFile() && !settings.isSymbolicLink()).toBe(true);
+    await removeHome(home);
+    expect(await missing(home)).toBe(true);
+    expect((await readdir(join(root, "me", ".config"))).sort()).toEqual(["cursor", "gh", "git", "mimeapps.list"]);
   });
 
   it("never lets a folder holding what Cursor accounts mirror be deleted as an account's", async () => {

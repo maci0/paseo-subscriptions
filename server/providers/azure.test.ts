@@ -1,9 +1,12 @@
-import { required } from "../../shared/required.test-support";
 import { mkdir, mkdtemp, readdir, readFile, rm, stat, symlink, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { estimateApiCost, totalTokens, type ApiMonth } from "../../shared/model";
+import { type ApiMonth, estimateApiCost, totalTokens } from "../../shared/model";
+import { required } from "../../shared/required.test-support";
+import { azureConfigToml, syncAzureConfig } from "../storage/account-files";
+import { ApiUsageStore, addApiTokens, currentMonth, tokenDelta } from "../usage/api-usage";
+import { AZURE_QUOTA_MS, AZURE_RATE_LIMIT_MS, detectAzureLimit, detectAzureSignOut } from "../usage/limits";
 import type { TurnEvent } from "./adapter";
 import {
   AZURE_KEY_ENV,
@@ -13,9 +16,6 @@ import {
   readRollout,
   writeAzureAccount,
 } from "./azure";
-import { azureConfigToml, syncAzureConfig } from "../storage/account-files";
-import { ApiUsageStore, addApiTokens, currentMonth, tokenDelta } from "../usage/api-usage";
-import { AZURE_QUOTA_MS, AZURE_RATE_LIMIT_MS, detectAzureLimit, detectAzureSignOut } from "../usage/limits";
 
 const ENDPOINT = "https://example-resource.openai.azure.com/openai/v1";
 const KEY = "azure-test-key-0123456789abcdef";
@@ -170,6 +170,19 @@ describe("syncAzureConfig", () => {
     expect(JSON.parse(await readFile(join(home, kept), "utf8"))).toMatchObject({ key: "old-key-0123456789" });
     expect((await stat(join(home, kept))).mode & 0o777).toBe(0o600);
     expect(JSON.parse(await readFile(join(home, "azure.json"), "utf8"))).toMatchObject({ key: "new-key-0123456789" });
+  });
+
+  it("serializes concurrent writes to the same home, so each keep-copy holds the previous key", async () => {
+    const home = join(root, "home");
+    await writeAzureAccount(home, { endpoint: ENDPOINT, key: KEY, prices: {} });
+    await Promise.all([
+      writeAzureAccount(home, { endpoint: ENDPOINT, key: "other-key-0123456789", prices: {} }),
+      writeAzureAccount(home, { endpoint: ENDPOINT, key: "third-key-0123456789", prices: {} }),
+    ]);
+    const kept = (await readdir(home)).filter((name) => name.startsWith("azure.json.before-"));
+    expect(kept).toHaveLength(2);
+    const keys = await Promise.all(kept.map(async (name) => JSON.parse(await readFile(join(home, name), "utf8")).key));
+    expect(new Set(keys)).toEqual(new Set([KEY, "other-key-0123456789"]));
   });
 });
 

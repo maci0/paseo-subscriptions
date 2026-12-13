@@ -2,13 +2,14 @@ import { createHash } from "node:crypto";
 import { access, open, readdir } from "node:fs/promises";
 import { join } from "node:path";
 import type { ApiMonth, ApiPrice, AzureSummary, TokenCount } from "../../shared/model";
-import { cleanPrices, tokenCount } from "../usage/api-usage";
-import { keepPreviousCopyLogged, readRequiredJson, writeJsonAtomic } from "../storage/json-file";
-import { mainCodexHome } from "../storage/paths";
-import { AZURE_FILE } from "../storage/account-files";
+import { keyHint } from "../../shared/text";
 import { providerEnv } from "../runtime/provider-config";
 import { bypassesProxy, proxiedFetch, proxyFromEnv } from "../runtime/proxy";
-import { keyHint } from "../../shared/text";
+import { AZURE_FILE } from "../storage/account-files";
+import { withHome } from "../storage/homes";
+import { keepPreviousCopyLogged, readRequiredJson, writeJsonAtomic } from "../storage/json-file";
+import { mainCodexHome } from "../storage/paths";
+import { cleanPrices, tokenCount } from "../usage/api-usage";
 
 /**
  * Azure OpenAI accounts: a ChatGPT (Codex) account that runs Codex on an Azure OpenAI resource with an
@@ -72,14 +73,20 @@ export async function readAzureAccount(home: string): Promise<AzureAccount> {
   return { endpoint, key, prices: cleanPrices(value?.prices) };
 }
 
-/** Writes the account's settings, readable only by the user (mode 600, in a folder only they can open). */
-export async function writeAzureAccount(home: string, account: AzureAccount): Promise<void> {
-  await keepPreviousCopyLogged(join(home, AZURE_FILE));
-  await writeJsonAtomic(
-    join(home, AZURE_FILE),
-    { endpoint: account.endpoint, key: account.key, prices: account.prices },
-    { mode: 0o600 },
-  );
+/**
+ * Writes the account's settings, readable only by the user (mode 600, in a folder only they can open).
+ * Under the home's lock, like every other home write: a concurrent sync or edit of this home can't
+ * interleave with the keep-copy and the write.
+ */
+export function writeAzureAccount(home: string, account: AzureAccount): Promise<void> {
+  return withHome(home, async () => {
+    await keepPreviousCopyLogged(join(home, AZURE_FILE));
+    await writeJsonAtomic(
+      join(home, AZURE_FILE),
+      { endpoint: account.endpoint, key: account.key, prices: account.prices },
+      { mode: 0o600 },
+    );
+  });
 }
 
 /** What the app may see of the account: no key, only its hint. */

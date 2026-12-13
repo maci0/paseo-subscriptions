@@ -5,25 +5,26 @@ import { request } from "node:http";
 import { homedir } from "node:os";
 import { join } from "node:path";
 import {
-  BedrockModelsSchema,
-  BedrockSourceSchema,
   type ApiMonth,
   type ApiPrice,
   type BedrockModels,
+  BedrockModelsSchema,
   type BedrockSource,
+  BedrockSourceSchema,
   type BedrockSummary,
   type TokenCount,
 } from "../../shared/model";
-import type { EnvPatch } from "./adapter";
-import { cleanPrices, tokenCount } from "../usage/api-usage";
-import { parseProviderTime } from "../usage/readings";
-import { keepPreviousCopyLogged, readRequiredJson, writeJsonAtomic } from "../storage/json-file";
-import { mainClaudeDir } from "../storage/paths";
-import { AWS_BEARER_ENV, AWS_KEY_ENV, BEDROCK_FILE, MODEL_ENV, OTHER_PROVIDER_ENV } from "../storage/account-files";
 import { keyHint, truncate } from "../../shared/text";
-import { run, type RunResult } from "../runtime/run-command";
 import { providerEnv } from "../runtime/provider-config";
 import { describeError } from "../runtime/redact";
+import { type RunResult, run } from "../runtime/run-command";
+import { AWS_BEARER_ENV, AWS_KEY_ENV, BEDROCK_FILE, MODEL_ENV, OTHER_PROVIDER_ENV } from "../storage/account-files";
+import { withHome } from "../storage/homes";
+import { keepPreviousCopyLogged, readRequiredJson, writeJsonAtomic } from "../storage/json-file";
+import { mainClaudeDir } from "../storage/paths";
+import { cleanPrices, tokenCount } from "../usage/api-usage";
+import { parseProviderTime } from "../usage/readings";
+import type { EnvPatch } from "./adapter";
 
 /**
  * AWS Bedrock accounts: a Claude account that runs Claude Code on Amazon Bedrock instead of a Claude
@@ -90,22 +91,28 @@ export async function readBedrockAccount(home: string): Promise<BedrockAccount> 
   return account;
 }
 
-/** Writes the account's settings, readable only by the user. Only the fields its source uses are kept. */
-export async function writeBedrockAccount(home: string, account: BedrockAccount): Promise<void> {
-  const value: Record<string, unknown> = {
-    region: account.region,
-    source: account.source,
-    models: account.models,
-    prices: account.prices,
-  };
-  if (account.source === "profile") value.profile = account.profile;
-  if (account.source === "keys") {
-    value.accessKeyId = account.accessKeyId;
-    value.secretAccessKey = account.secretAccessKey;
-    if (account.sessionToken) value.sessionToken = account.sessionToken;
-  }
-  await keepPreviousCopyLogged(join(home, BEDROCK_FILE));
-  await writeJsonAtomic(join(home, BEDROCK_FILE), value, { mode: 0o600 });
+/**
+ * Writes the account's settings, readable only by the user. Only the fields its source uses are kept.
+ * Under the home's lock, like every other home write: a concurrent sync or edit of this home can't
+ * interleave with the keep-copy and the write.
+ */
+export function writeBedrockAccount(home: string, account: BedrockAccount): Promise<void> {
+  return withHome(home, async () => {
+    const value: Record<string, unknown> = {
+      region: account.region,
+      source: account.source,
+      models: account.models,
+      prices: account.prices,
+    };
+    if (account.source === "profile") value.profile = account.profile;
+    if (account.source === "keys") {
+      value.accessKeyId = account.accessKeyId;
+      value.secretAccessKey = account.secretAccessKey;
+      if (account.sessionToken) value.sessionToken = account.sessionToken;
+    }
+    await keepPreviousCopyLogged(join(home, BEDROCK_FILE));
+    await writeJsonAtomic(join(home, BEDROCK_FILE), value, { mode: 0o600 });
+  });
 }
 
 /** What the app may see of the account: never the secret or session token, only the access key ID's last four characters. */

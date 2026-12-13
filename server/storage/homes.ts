@@ -1,9 +1,11 @@
+import { createHash, randomBytes } from "node:crypto";
+import { createReadStream } from "node:fs";
 import {
   cp,
   lstat,
   mkdir,
-  readFile,
   readdir,
+  readFile,
   readlink,
   realpath,
   rename,
@@ -13,11 +15,25 @@ import {
   symlink,
   unlink,
 } from "node:fs/promises";
-import { createHash, randomBytes } from "node:crypto";
-import { createReadStream } from "node:fs";
 import { basename, dirname, join, resolve } from "node:path";
 import { ANTHROPIC_API, type ApiKeyKind, type ApiSummary, type Family, type TrafficSwitches } from "../../shared/model";
-import type { ApiConfig } from "./api-config";
+import { isRecord } from "../../shared/record";
+import { keyHint, truncateTail } from "../../shared/text";
+import { providerEnv } from "../runtime/provider-config";
+import {
+  bypassesProxy,
+  maskProxy,
+  NO_PROXY_KEYS,
+  noProxyFromEnv,
+  PROXY_KEYS,
+  proxyFromEnv,
+  REQUIRED_NO_PROXY,
+  withClaudeNoProxy,
+  withoutClaudeDomains,
+  withoutDomains,
+  withRequiredNoProxy,
+} from "../runtime/proxy";
+import { describeError, logLineText } from "../runtime/redact";
 import {
   AZURE_FILE,
   BEDROCK_FILE,
@@ -26,9 +42,10 @@ import {
   isBedrockHome,
   syncAzureConfig,
 } from "./account-files";
+import type { ApiConfig } from "./api-config";
 import {
-  keepPreviousCopyLogged,
   KeyedMutex,
+  keepPreviousCopyLogged,
   parseJson,
   readJson,
   readText,
@@ -36,23 +53,8 @@ import {
   writeTextAtomic,
 } from "./json-file";
 import {
-  NO_PROXY_KEYS,
-  PROXY_KEYS,
-  REQUIRED_NO_PROXY,
-  bypassesProxy,
-  maskProxy,
-  noProxyFromEnv,
-  proxyFromEnv,
-  withClaudeNoProxy,
-  withRequiredNoProxy,
-  withoutClaudeDomains,
-  withoutDomains,
-} from "../runtime/proxy";
-import { describeError, logLineText } from "../runtime/redact";
-import { providerEnv } from "../runtime/provider-config";
-import {
-  dataDir,
   codexSqliteHomeFromEnv,
+  dataDir,
   homesDir,
   isOwnHome,
   mainClaudeDir,
@@ -68,8 +70,6 @@ import {
   shownPath,
   within,
 } from "./paths";
-import { keyHint, truncateTail } from "../../shared/text";
-import { isRecord } from "../../shared/record";
 
 export type { ApiConfig } from "./api-config";
 
@@ -123,7 +123,8 @@ async function exists(path: string): Promise<boolean> {
 /** One sync or edit of a home at a time, so a sync never writes back what an edit just replaced, and a move waits for both. */
 const homeLocks = new KeyedMutex();
 
-function withHome<T>(home: string, section: () => Promise<T>): Promise<T> {
+/** Runs `section` with the home's lock held: the one lock every writer to a home takes, so no caller can write around a sync. */
+export function withHome<T>(home: string, section: () => Promise<T>): Promise<T> {
   return homeLocks.run(resolve(home), section);
 }
 
@@ -1672,22 +1673,24 @@ async function seedCursorSettings(settings: string): Promise<void> {
  * front, as other families' sessions are, and Paseo reopens a session where it was saved; projects are
  * in `~/.cursor` (`CURSOR_DATA_DIR`), which neither variable moves.
  */
-export async function prepareCursorHome(home: string, force = false): Promise<void> {
-  const last = lastSync.get(home);
-  if (!force && last && Date.now() - last < SYNC_TTL_MS) return;
-  await syncOverlay(home, {
-    main: mainConfigHome(),
-    shareDirs: [],
-    isPrivate: (name) => name === "cursor" || isTemporary(name),
+export function prepareCursorHome(home: string, force = false): Promise<void> {
+  return withHome(home, async () => {
+    const last = lastSync.get(home);
+    if (!force && last && Date.now() - last < SYNC_TTL_MS) return;
+    await syncOverlay(home, {
+      main: mainConfigHome(),
+      shareDirs: [],
+      isPrivate: (name) => name === "cursor" || isTemporary(name),
+    });
+    const settings = join(home, "cursor");
+    await syncOverlay(settings, {
+      main: mainCursorConfigDir(),
+      shareDirs: ["acp-sessions", "chats"],
+      isPrivate: (name) => CURSOR_PRIVATE.has(name) || isTemporary(name),
+    });
+    await seedCursorSettings(settings);
+    markSynced(home);
   });
-  const settings = join(home, "cursor");
-  await syncOverlay(settings, {
-    main: mainCursorConfigDir(),
-    shareDirs: ["acp-sessions", "chats"],
-    isPrivate: (name) => CURSOR_PRIVATE.has(name) || isTemporary(name),
-  });
-  await seedCursorSettings(settings);
-  markSynced(home);
 }
 
 // --------------------------------------------------------------------------- Pi
