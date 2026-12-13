@@ -4,6 +4,11 @@ import { FamilySchema } from "./model";
 export const SWITCH_ROW_KIND = "zerosub-switch";
 export const SWITCH_ROW_VERSION = 1;
 
+/** Whether a fork's conversation was delivered: `sent` (confirmed on the fork's timeline),
+ * `up-to-date` (nothing new), `found` (existing fork, no provable checkpoint), or `uncertain`. */
+export const ForkDeliverySchema = z.enum(["sent", "up-to-date", "found", "uncertain"]);
+export type ForkDelivery = z.infer<typeof ForkDeliverySchema>;
+
 export const SwitchRowSchema = z.object({
   family: FamilySchema,
   from: z.string().nullable(),
@@ -45,7 +50,7 @@ export const SwitchRowSchema = z.object({
   /** switched / pending (next session) / continued / stayed / reset outcome. */
   outcome: z.enum(["switched", "pending", "continued", "stayed", "reset"]).default("switched"),
   /** Delivery state for a fork row; undefined keeps the pre-delivery-status rendering. */
-  delivery: z.enum(["sent", "up-to-date", "found", "uncertain"]).optional(),
+  delivery: ForkDeliverySchema.optional(),
   /** Kept this conversation on `to`; absent on older rows and new-tab handoffs. */
   sameConversation: z.boolean().optional(),
   /** On a stayed limit row: agent pinned to `from` with `allowLimited`. */

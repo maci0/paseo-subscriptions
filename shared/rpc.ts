@@ -15,6 +15,7 @@ import {
   StateViewSchema,
   TrafficSwitchesSchema,
 } from "./model";
+import { ForkDeliverySchema } from "./timeline";
 
 /** User label: NFC before the 40-unit limit (NFC/NFD count alike); no control characters. */
 const LabelSchema = NfcStringSchema.pipe(
@@ -374,7 +375,7 @@ export const forkAgent = defineRpc({
     agentId: z.string(),
     title: z.string(),
     /** Delivery: sent / up-to-date / found / uncertain. */
-    delivery: z.enum(["sent", "up-to-date", "found", "uncertain"]).default("sent"),
+    delivery: ForkDeliverySchema.default("sent"),
   }),
 });
 

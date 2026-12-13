@@ -9,6 +9,7 @@ import {
   ExcludedModelsSchema,
   type Family,
   FamilySchema,
+  SelectionReasonSchema,
 } from "../../shared/model";
 import { isRecord } from "../../shared/record";
 import { describeError } from "../runtime/redact";
@@ -141,7 +142,7 @@ const BindingSchema = z.object({
    */
   source: z.enum(["user", "auto", "balance", "thread"]),
   at: z.string(),
-  selectionReason: z.enum(["weekly_reset", "weekly_room", "headroom"]).optional(),
+  selectionReason: SelectionReasonSchema.optional(),
   /**
    * Paseo Subscriptions bound the agent to a paid stand-in by itself (a fork while every subscription was out, or
    * kept there when the default changed), so it isn't the agent's own route: routing lets go of it once

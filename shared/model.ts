@@ -522,6 +522,12 @@ const AccountViewSchema = z.object({
 });
 export type AccountView = z.infer<typeof AccountViewSchema>;
 
+export const SelectionReasonSchema = z.enum(["weekly_reset", "weekly_room", "headroom"]);
+export type SelectionReason = z.infer<typeof SelectionReasonSchema>;
+
+export const RoutingStrategySchema = z.enum(["usage", "soonest", "weighted"]);
+export type RoutingStrategy = z.infer<typeof RoutingStrategySchema>;
+
 export const AgentRouteSchema = z.object({
   agentId: z.string(),
   family: FamilySchema,
@@ -541,7 +547,7 @@ export const AgentRouteSchema = z.object({
    * Why it started here: weekly reset near, most weekly room, or most headroom.
    * `headroom` is stored on the binding but never narrated, so the service omits it on the wire.
    */
-  selectionReason: z.enum(["weekly_reset", "weekly_room", "headroom"]).optional(),
+  selectionReason: SelectionReasonSchema.optional(),
   /** Account control can show here; false when the account button stands in. */
   inComposer: z.boolean().optional(),
 });
@@ -627,7 +633,7 @@ export const StateViewSchema = z.object({
   autoSwitch: z.boolean().default(true),
   /** Unpicked new agents start where weekly room is greatest. */
   balanceNewAgents: z.boolean().optional(),
-  routingStrategy: z.enum(["usage", "weighted", "soonest"]).optional(),
+  routingStrategy: RoutingStrategySchema.optional(),
   nextAccount: z.record(z.string(), z.string()).optional(),
   unclaimedHomes: z.array(z.string()).optional(),
   /** Spreading on: each family's start account for unpicked new agents. */

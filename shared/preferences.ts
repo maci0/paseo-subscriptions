@@ -1,6 +1,6 @@
 import { defineSettings } from "@getpaseo/plugin";
 import { z } from "zod";
-import { ModelFallbackFamilySchema } from "./model";
+import { ModelFallbackFamilySchema, RoutingStrategySchema } from "./model";
 import { hasLoneSurrogate, nfc } from "./text";
 
 /**
@@ -58,7 +58,7 @@ export const preferences = defineSettings({
     moveAgentsOnDefaultChange: z.boolean().default(true),
     /** Route new agents by usage, overriding the default. */
     balanceNewAgents: z.boolean().default(false),
-    routingStrategy: z.enum(["usage", "soonest", "weighted"]).default("usage"),
+    routingStrategy: RoutingStrategySchema.default("usage"),
     /** Spend a banked reset if all accounts for the provider are limited. */
     autoRedeem: z.boolean().default(false),
     /** Keep limited ChatGPT accounts in use while credits remain; mid-turn limits still apply. */

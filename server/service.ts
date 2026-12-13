@@ -50,7 +50,7 @@ import {
 import { DEFAULT_PREFERENCES, type Preferences } from "../shared/preferences";
 import type { RedeemResult, ReopenSummary } from "../shared/rpc";
 import { capText, fold, keyHint, lowerFirst, nfc, redactPersonalData, truncate } from "../shared/text";
-import { SWITCH_ROW_KIND, SWITCH_ROW_VERSION, type SwitchRow } from "../shared/timeline";
+import { SWITCH_ROW_KIND, SWITCH_ROW_VERSION, type ForkDelivery, type SwitchRow } from "../shared/timeline";
 import {
   type AgentTimelineItem,
   applyEnv,
@@ -390,12 +390,6 @@ function backgroundWorkCount(agent: unknown): number {
 /** Most unnamed placeholders `describeWork` fills in for a host reporting an implausible count. */
 const MAX_BACKGROUND_WORK_PLACEHOLDERS = 100;
 
-/**
- * Whether a fork's conversation was delivered: `sent` and confirmed on the fork's timeline,
- * `up-to-date` (nothing new to send), or `found` (an existing fork without a provable checkpoint, so
- * nothing was sent). `detail` says why nothing was sent.
- */
-type ForkDelivery = "sent" | "up-to-date" | "found" | "uncertain";
 type OpenCodeCreateConfig = NonNullable<NonNullable<OpenCodeFork["pending"]>["config"]>;
 
 /** New or existing continuation and destination reported in the row, or `skipped` with the reason nothing started. */
