@@ -4,6 +4,8 @@
 
 Last reviewed: 2026-12-13, against release 2.21.0 (`007ae5e`). Owner and review cadence: none recorded. Disclosure: see [SECURITY.md](../SECURITY.md).
 
+Living model for Paseo Subscriptions (`paseo-subscriptions`, Bun/TypeScript Paseo plugin, [`paseo-plugin.json`](../paseo-plugin.json)). Last reviewed: 2026-12-13, against code at release 2.21.0. Owner and review cadence: not assigned in-repo; do not invent one here. Point vulnerabilities belong to sec-review; this document owns the surface view. Privacy mapping: [`privacy.md`](privacy.md). Supported versions/disclosure: [`../SECURITY.md`](../SECURITY.md).
+
 This plugin runs inside the Paseo daemon on one host, with the daemon's privileges, as one OS user. It opens no network listener of its own. Its surface is the trust the host, Paseo clients, other plugins, provider CLIs and provider APIs place in it, and the credentials it routes between separate account homes. A compromise of this plugin is a compromise of the host user.
 
 ## Risk-ranked summary
@@ -21,6 +23,26 @@ This plugin runs inside the Paseo daemon on one host, with the daemon's privileg
 | T9 | Registry or home tampering redirects homes, proxies or defaults; a damaged registry is auto-restored from snapshots | local user → registry files | Medium | `server/storage/state.ts:374-434`, `server/storage/paths.ts:158` |
 | T10 | Unbounded or repeated RPC/usage/login work exhausts the daemon; login processes pile up | client → plugin → CLI | Medium | `server/service.ts:743` (30 s upkeep), per-family `usageSpacingMs` |
 | T11 | Daemon, plugin and CLI logs record account labels, paths and errors; no dedicated audit trail for security events | plugin → logs | Low | `server/service.ts` (`console.log`/`describe`) |
+| T8 (incoming numbering) | State/backup integrity: hand-edited or torn `state.json` silently salvaged; `.bad-` copies never pruned (`server/storage/state.ts`) | local write → registry files | Low | Schema-validated load with snapshot restore + `keepAside` (0600); snapshots pruned to 24 (`state.ts:356` `snapshotsToKeep`). Gap: `state.json.bad-<time>` (copyFile+chmod 0600, `state.ts` `keepAside`) not matched by `SNAPSHOT_NAME`, never pruned. |
+
+Highest-value catch: none of the security claims in [`privacy.md`](privacy.md)/[`api-accounts.md`](api-accounts.md) was found contradicted by code in this pass (see Mitigations mapping). Named gaps above are unmitigated or partially mitigated, not false claims. Re-verify claims each pass.
+
+## System shape
+
+Single-host Paseo plugin. No network listener, HTTP server, webhook, or queue is opened by this code (only tests bind `127.0.0.1:0`). Paseo daemon owns transport, client authn, agent sessions, and provider process launch; this plugin contributes RPC handlers, hooks, a usage source, settings, and client UI inside that daemon.
+
+```
+Paseo client ──RPC/hooks──▶ Paseo daemon ──▶ plugin server (index.server.ts)
+                                                  │ spawns (account env)
+                                                  ▼
+                              provider CLIs (claude/codex/grok/cursor-agent/pi/aws/gcloud/security/ps)
+                                                  │ https (direct or per-account proxy CONNECT)
+                                                  ▼
+                              Anthropic/OpenAI/Azure/Bedrock/xAI/Cursor/Google endpoints
+Plugin server ──fs──▶ $PASEO_HOME/paseo-subscriptions/{data/state.json,data/backups,data/homes/<id>/,bin/}
+                    └─▶ CLI homes (~/.claude, ~/.codex, ~/.grok, ~/.cursor, ~/.pi/agent, ~/.aws) + OS Keychain (macOS)
+Client UI (index.client.tsx) ──ZeroSub store──▶ daemon; submissions validated by zod schemas in shared/rpc.ts, shared/model.ts
+```
 
 ## Attack surface inventory
 
@@ -87,10 +109,10 @@ Enter: RPC key forms (`shared/rpc.ts` key fields, ≤4096), CLI login flows, imp
 ## Threats per boundary (STRIDE, selected)
 
 - **Client/plugin → RPC (spoofing, elevation, tampering).** No in-plugin caller check: any authenticated Paseo caller or plugin becomes a full account administrator — add/import accounts, set arbitrary proxy/base URL/import path/homes dir, remove accounts, redeem resets (T1). `detectBedrockRegion` runs host `aws` region lookup (env/config/IMDSv2) on form open only, never at startup (`docs/api-accounts.md:89`).
-- **Plugin → CLI (tampering, elevation).** A replaced `PATH` binary, wrapper command in `config.json`, or compromised CLI inherits the daemon user's rights and the account's credentials (T2). CLI stdout is parsed for URLs, usage and limits; a hostile CLI can lie about limits and trigger failover, resets or sign-out marking (mitigated in part: sign-out needs a confirming re-check after 10 s, `docs/architecture.md`).
+- **Plugin → CLI (tampering, elevation).** A replaced `PATH` binary, wrapper command in `config.json`, or compromised CLI inherits the daemon user's rights and the account's credentials (T2). CLI stdout is parsed for URLs, usage and limits; a hostile CLI can lie about limits and trigger failover, resets or sign-out marking (mitigated in part: sign-out needs a confirming re-check after 10 s, `docs/architecture.md`). Whole daemon env (incl. unrelated secrets, `PASEO_HOME`, proxy creds) reaches children via `spawnEnv` (`adapter.ts:224`); provider `env` config values likewise. `ps -E`/`/proc` read of other processes' env (`home-processes.ts`) is itself sensitive — output only matched against home paths, never logged by design. Claude overriding-auth vars blanked per account (`OVERRIDING_AUTH`); no allowlist scrub for other families.
 - **Plugin → network (information disclosure, tampering).** Proxy sees target hostnames always and cleartext for `http://` targets; a MITM proxy position reads keys sent to plain-`http://` endpoints (T3). Custom base URLs/endpoints are user-configured by design; a key is never silently sent to a new endpoint on edit (`docs/providers.md:24`).
 - **Account ↔ account (information disclosure, tampering).** Shared `~/.claude/settings.json` (`apiKeyHelper`, API-key `env`), Grok `[auth]` command/SSO, shared sessions/skills/plugins, and copied MCP sign-ins cross isolation by design (T7, `docs/limitations.md`). History copied on switch reaches the destination account's provider (T4).
-- **Filesystem (tampering, elevation).** Hand-edited or damaged `state.json` is restored from the newest snapshot and the damaged file kept as `state.json.bad-<time>` (`docs/privacy.md:10`, `server/storage/state.ts`). Import (`server/service.ts:6560`) refuses Bedrock homes and folders sharing/closely matching the CLI login (`claudeCliCredentialConflict`); other imported folders' settings/hooks are then trusted as that account's.
+- **Filesystem (tampering, elevation).** Hand-edited or damaged `state.json` is restored from the newest snapshot and the damaged file kept as `state.json.bad-<time>` (`docs/privacy.md:10`, `server/storage/state.ts`). Import (`server/service.ts:6560`) refuses Bedrock homes and folders sharing/closely matching the CLI login (`claudeCliCredentialConflict`); other imported folders' settings/hooks are then trusted as that account's. Residual: reads follow symlinks in homes (Pi mirror, session share); atomic writes use `wx` temp + rename 0600 (`json-file.ts:45`) but open target dirs 0700 only at creation — pre-existing permissive dirs not tightened. No O_NOFOLLOW on most home reads/writes. `state.json.bad-<time>` copies are 0600 but not matched by `SNAPSHOT_NAME`, never pruned (snapshots pruned to 24, `state.ts:356` `snapshotsToKeep`).
 - **Denial of service.** No quotas on RPC call rate beyond Paseo's; usage refreshes are spaced per family (20 s–1 h, `usageSpacingMs`), sign-in renewal at most every 30 min per account, output capped at 1 MiB, hook routing times out at 15 s and falls back to the default login (`index.server.ts:74-94`). Repeated login starts spawn CLI processes; `cancelLogin` bounds them per login (`shared/rpc.ts`). Timeline reads page at 500 (`server/routing/continuations.ts:689`).
 
 ## Mitigations mapping
@@ -109,16 +131,41 @@ Enter: RPC key forms (`shared/rpc.ts` key fields, ≤4096), CLI login flows, imp
 
 No mitigation (ranked): caller authorization for RPCs (T1); binary integrity for provider CLIs from `config.json`/`PATH` (T2); confidentiality of keys in agent process environments (T6, documented); per-account isolation where symlinks share folders (T7, by design); audit trail beyond daemon logs for account/key/proxy changes (T11).
 
+No/thin mitigation (hand to sec-review/authz-review; recorded here only):
+
+1. B1 authorization granularity (T1) — single point of failure: daemon gate carries every high-impact RPC. If daemon is multi-user, plugin needs per-RPC caller checks or documented single-operator assumption in deployment docs.
+2. Daemon-env scrubbing for spawns (T3/B4) — allowlist per family would shrink leak.
+3. Binary provenance for CLIs on `PATH` (T5/B4) — no hash/signature pin.
+4. `.bad-` retention + dir-mode tightening on pre-existing dirs (T8/B3).
+5. RPC rate limits/quotas + audit trail for destructive/sign-out/key RPCs (T6, repudiation).
+
+Single points of failure: Paseo daemon auth (B1); daemon `PATH`+env (B4); `state.json` integrity (B3/B6 — salvaged entries kept on partial damage by design).
+
+Recurring classes from git history (likely to recur): Keychain sign-out/move correctness (`617ef95`, `4853221`, `2209cea`), credential-identity confusion between accounts (`a795ad7`, `87cc3f1`), symlink/home placement (`b1da48a`, migration `aa16c9a`/`9129d70`), env/proxy leakage into sessions (`b23cd1b`, `8e3f601`). No fixed CVE pattern in-repo.
+
+DoS exposure: no RPC rate limit; bounded pieces are spawn output (1 MiB), spawn timeouts (30 s default; login poll), hook race (15 s), snapshot retention (24 files), usage spacing per adapter. Unbounded: login attempts spawning CLIs, import folder walks, `getState` refresh fan-out (one call refreshes due accounts), backup disk via repeated writes (`.bad-` files, T8), `/proc`+`ps` env scans every move check (30 s tick).
+
 ## Abuse cases (code-evidenced, not exercised)
 
 - A caller with RPC access adds an account with its own proxy and an API key it supplies, then routes agents to it: all traffic metadata (and plain-`http://` bodies) pass its proxy (T1+T3, `shared/rpc.ts` `addApiAccount`/`setAccountProxy`).
 - A caller redeems banked resets repeatedly or enables automatic paid-API fallback behaviour within its own settings: spend lands on the account owner's provider billing (`redeemReset`, `shared/rpc.ts`; paid fallback off by default, `README.md`).
 - A hostile authenticated user's agent, once routed to a shared-sessions Claude account, sees the CLI login's sessions too (`docs/architecture.md`); shared settings (`apiKeyHelper`) redirect every account's key use (`docs/limitations.md`).
 - A provider CLI that reports a false limit triggers failover and history handoff to another account/provider without further proof (`server/routing/handoff.ts`, `continuations.ts`).
+- **Quota/" + "reset gaming:** pin agent past limit (`allowLimited`, `docs/contracts.md:71`), redeem banked resets on demand, enable paid fallback/auto-reset preferences — intended features; abuse = burning another operator's quota/resets on shared daemon (B1 consequence).
+- **Resource exhaustion:** loop `startLogin`/usage refresh/imports; each spawns CLIs or walks folders; only per-account spacing and spawn caps apply (T6).
+- **Scraping:** `getState` exposes all accounts'/agents' emails, plans, assignments, usage — persona-level disclosure to any B1 caller.
+- **Workflow gaming:** `setQuotaCeiling`, priorities/excluded models, `setCodexFastUntil`, hidden CLI logins all retarget routing/spend; `shareMcpSignIns` spreads MCP tokens across homes (opt-in, `homes.ts:478`).
+- **Client-side trust:** none found for enforcement — server re-validates via zod + rechecks agent state before moves (`docs/architecture.md:26`); client confirmation dialogs are UX only.
 
 ## Response readiness (notes only)
 
 Security-relevant events (account add/remove/import, key/proxy changes, sign-out marking, registry restore, cleanup refusals) appear in daemon logs via `console.log`/`console.error` and `describe()` (`server/service.ts`, `index.server.ts:57-125`); there is no structured audit log in this plugin. Account switches leave timeline rows (`zerosub-switch`, `docs/contracts.md`). No vulnerability-report → fix path is documented in-repo beyond `SECURITY.md`.
+
+- This file replaces "no threat model". Drift check each pass: re-enumerate attack surface with `rg` (`server.handle`, `spawn`, `fetch`, `setInterval`, env reads in `paths.ts`) and diff rows.
+- `SECURITY.md`: supported versions = current release line unless regulatorily stated; disclosure contact/process intentionally not invented — fill from real maintainer channel before publishing claims. Do not add cadence/owner until assigned.
+- Claims checked this pass: `docs/privacy.md` (0600 backups, CLI-store delegation, Claude token read-via-CLI renewal, Grok/Cursor non-reads, Azure/Bedrock file locality, removal rules) — consistent with code. One nuance kept explicit: `state.json.bad-*` copies are 0600 but outside snapshot retention.
+- Note only (o11y-review owns logging): security-relevant events without dedicated audit — destructive RPCs, key changes, imports, sign-outs have no structured audit record beyond daemon logs/timeline rows; `console.error` lines exist (`[Paseo Subscriptions] …`).
+- Note only: no in-repo path from "vulnerability reported" to "fix shipped" beyond SECURITY.md pointer; create/runbook belongs to maintainers (release flow in `docs/development.md`).
 
 ## Maintenance
 

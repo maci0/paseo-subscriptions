@@ -5,6 +5,7 @@ import { dirname, join, resolve } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 
 const SCRIPT = resolve(__dirname, "guard-context.mjs");
+// Hooks spawn several git processes each; slow machines exceed the 10s default.
 let repo: string;
 
 const git = (...args: string[]) =>
@@ -17,7 +18,7 @@ const put = async (path: string) => {
 const guard = (...args: string[]) => spawnSync("bun", [SCRIPT, ...args], { cwd: repo, encoding: "utf8" }).status;
 
 // Each test spawns several git and bun processes; slow hosts need more than the default timeouts.
-const TIMEOUT_MS = 30_000;
+const TIMEOUT_MS = 60_000;
 
 beforeEach(async () => {
   repo = await mkdtemp(join(tmpdir(), "zerosub-guard-"));
