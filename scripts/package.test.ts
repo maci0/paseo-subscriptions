@@ -1,0 +1,103 @@
+import { existsSync, readFileSync, readdirSync } from "node:fs";
+import { dirname, join, resolve } from "node:path";
+import { expect, it } from "vitest";
+
+/**
+ * Pins the shipped artifact: Paseo installs this repo via `paseo plugin install git:...`, so
+ * `package.json` `files` is the allowlist that decides what reaches user hosts. A shipped
+ * source file importing a file the allowlist excludes would load on the dev machine (full
+ * checkout) and fail at plugin load everywhere else. No test previously rendered the pack,
+ * so the exclusion patterns were trusted blind.
+ */
+const ROOT = resolve(import.meta.dirname, "..");
+const readJson = (rel: string) => JSON.parse(readFileSync(join(ROOT, rel), "utf8")) as Record<string, unknown>;
+
+function globToRegExp(glob: string): RegExp {
+  // Supports the shapes in `files`: literal paths, trailing `/`, `*`, and `**`.
+  if (glob.endsWith("/")) glob += "**";
+  let out = "";
+  for (let i = 0; i < glob.length; i++) {
+    const c = glob[i];
+    if (c === "*") {
+      if (glob[i + 1] === "*") {
+        out += ".*";
+        i++;
+        if (glob[i + 1] === "/") i++;
+      } else out += "[^/]*";
+    } else if ("+|()^$ {}.[]?\\".replace(" ", "").includes(c)) out += `\\${c}`;
+    else out += c;
+  }
+  return new RegExp(`^${out}$`);
+}
+
+function shippedFiles(): string[] {
+  const pkg = readJson("package.json");
+  const entries = pkg.files as string[];
+  const includes = entries.filter((e) => !e.startsWith("!")).map(globToRegExp);
+  const excludes = entries.filter((e) => e.startsWith("!")).map((e) => globToRegExp(e.slice(1)));
+  const always = new Set(["package.json", "README.md", "LICENSE"]);
+  const found = new Set<string>([...always].filter((f) => existsSync(join(ROOT, f))));
+  const walk = (dir: string): void => {
+    for (const name of readdirSync(join(ROOT, dir), { withFileTypes: true })) {
+      const rel = dir ? `${dir}/${name.name}` : name.name;
+      if (name.isDirectory()) walk(rel);
+      else if (includes.some((re) => re.test(rel)) && !excludes.some((re) => re.test(rel))) found.add(rel);
+    }
+  };
+  // `includes` match full paths; walk the repo once, skipping node_modules/.git.
+  for (const name of readdirSync(ROOT, { withFileTypes: true })) {
+    if (name.name === "node_modules" || name.name === ".git") continue;
+    if (name.isDirectory()) walk(name.name);
+    else if (includes.some((re) => re.test(name.name)) && !excludes.some((re) => re.test(name.name)))
+      found.add(name.name);
+  }
+  return [...found].sort();
+}
+
+const SOURCE = /\.(?:ts|tsx)$/;
+const SPECIFIER = /(?:from\s+|import\s+|import\s*\(\s*|require\s*\(\s*)["'](\.[^"']+)["']/g;
+
+it("ships the Paseo manifest and every file it names", () => {
+  const shipped = new Set(shippedFiles());
+  expect(shipped.has("paseo-plugin.json")).toBe(true);
+  const manifest = readJson("paseo-plugin.json") as {
+    icon?: string;
+    media?: string[];
+    requirements?: Record<string, string>;
+  };
+  for (const rel of [manifest.icon, ...(manifest.media ?? [])]) {
+    if (rel) expect(shipped.has(rel), rel).toBe(true);
+  }
+  // The declared Paseo floor is the install gate; keep it honest and present.
+  expect(manifest.requirements?.paseo).toMatch(/^>=\d+\.\d+\.\d+$/);
+});
+
+it("ships no test files and every shipped source import resolves inside the pack", () => {
+  const shipped = shippedFiles();
+  const shippedSet = new Set(shipped);
+  for (const rel of shipped) {
+    expect(rel).not.toMatch(/\.test\.tsx?$|test-support\.tsx?$|^server\/testing\/|^server\/integration\//);
+  }
+  const resolveLocal = (from: string, spec: string): boolean => {
+    const base = join(dirname(from), spec).replaceAll("\\", "/");
+    const clean = base.startsWith("./") ? base.slice(2) : base;
+    const candidates = [clean, `${clean}.ts`, `${clean}.tsx`, `${clean}.js`, `${clean}/index.ts`, `${clean}/index.tsx`];
+    return candidates.some((c) => shippedSet.has(c));
+  };
+  for (const rel of shipped.filter((f) => SOURCE.test(f))) {
+    const text = readFileSync(join(ROOT, rel), "utf8");
+    for (const match of text.matchAll(SPECIFIER)) {
+      expect(resolveLocal(rel, match[1]), `${rel} -> ${match[1]}`).toBe(true);
+    }
+  }
+});
+
+it("declares the runtime dependency the shipped sources import", () => {
+  const pkg = readJson("package.json") as {
+    dependencies?: Record<string, string>;
+    license?: string;
+  };
+  expect(pkg.dependencies?.zod, "zod").toBeTruthy();
+  expect(pkg.license).toBe("MIT");
+  expect(existsSync(join(ROOT, "LICENSE"))).toBe(true);
+});
