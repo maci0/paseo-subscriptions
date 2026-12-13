@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { capText, fold, sameText, truncate, truncateTail } from "./text";
+import { capText, fold, hasControlCharacter, sameText, truncate, truncateTail } from "./text";
 
 const NFC_ZOE = "zo\u00eb@example.com";
 const NFD_ZOE = "zoe\u0308@example.com";
@@ -55,6 +55,17 @@ describe("truncateTail", () => {
   it("never returns a lone surrogate when the cut lands inside the last grapheme", () => {
     expect(truncateTail("\u{1f600}".repeat(10), 1)).toBe("");
     expect(truncateTail("\u{1f600}".repeat(10), 3)).toBe("\u{1f600}");
+  });
+});
+
+describe("hasControlCharacter", () => {
+  it("flags C0 controls and DEL, not ordinary text", () => {
+    expect(hasControlCharacter("a\u0000b")).toBe(true);
+    expect(hasControlCharacter("a\tb")).toBe(true);
+    expect(hasControlCharacter("a\u001fb")).toBe(true);
+    expect(hasControlCharacter("a\u007fb")).toBe(true);
+    expect(hasControlCharacter("plain label \u00e9")).toBe(false);
+    expect(hasControlCharacter("")).toBe(false);
   });
 });
 

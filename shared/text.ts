@@ -26,6 +26,16 @@ export function sameText(left: string | null | undefined, right: string | null |
   return left != null && right != null && fold(left) === fold(right);
 }
 
+/** Whether `text` holds a C0 control (U+0000-U+001F) or DEL (U+007F). */
+export function hasControlCharacter(text: string): boolean {
+  for (let index = 0; index < text.length; index++) {
+    const code = text.charCodeAt(index);
+    // Intentional: the only way to test for control characters is to name them.
+    if (code <= 0x1f || code === 0x7f) return true;
+  }
+  return false;
+}
+
 /**
  * The longest prefix of `text` within `max` UTF-16 code units, never splitting a
  * grapheme cluster (combining marks, ZWJ emoji, flags) or a surrogate pair. Where

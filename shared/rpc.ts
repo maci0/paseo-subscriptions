@@ -1,6 +1,7 @@
 import { defineRpc } from "@getpaseo/plugin";
 import { z } from "zod";
 import { CodexFastUntilSchema } from "./codex-fast-date";
+import { hasControlCharacter } from "./text";
 import {
   ApiKeyKindSchema,
   ApiPriceSchema,
@@ -21,7 +22,7 @@ const LabelSchema = NfcStringSchema.pipe(
     .trim()
     .min(1)
     .max(40)
-    .refine((value) => !/[\u0000-\u001f\u007f]/.test(value), "no control characters"),
+    .refine((value) => !hasControlCharacter(value), "no control characters"),
 );
 
 const OkSchema = z.object({ ok: z.literal(true) });
@@ -172,7 +173,7 @@ const BedrockFields = {
     .trim()
     .min(1)
     .max(40)
-    .refine((value) => !/[\u0000-\u001f\u007f]/.test(value), "no control characters"),
+    .refine((value) => !hasControlCharacter(value), "no control characters"),
   source: BedrockSourceSchema,
   /** For `profile`: store only the profile name from the host's ~/.aws config. */
   profile: z.string().trim().max(128).optional(),

@@ -160,15 +160,13 @@ export function fromBedrockPriceRows(rows: readonly BedrockPriceRow[]): Record<s
   for (const row of rows) {
     const model = row.model.trim();
     if (!model) continue;
-    const price = {
-      input: parsePrice(row.input),
-      cachedInput: parsePrice(row.cachedInput),
-      cacheWrite: parsePrice(row.cacheWrite),
-      output: parsePrice(row.output),
-    };
-    if (Object.values(price).some((value) => value === undefined))
+    const input = parsePrice(row.input);
+    const cachedInput = parsePrice(row.cachedInput);
+    const cacheWrite = parsePrice(row.cacheWrite);
+    const output = parsePrice(row.output);
+    if (input === undefined || cachedInput === undefined || cacheWrite === undefined || output === undefined)
       return `Prices for ${model} must be numbers (USD per 1M tokens).`;
-    prices[model] = price as ApiPrice;
+    prices[model] = { input, cachedInput, cacheWrite, output };
   }
   return prices;
 }

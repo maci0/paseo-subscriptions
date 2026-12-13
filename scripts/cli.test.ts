@@ -3,14 +3,14 @@ import { readFileSync } from "node:fs";
 import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
-import { fileURLToPath } from "node:url";
 import { afterEach, describe, expect, it } from "vitest";
 
-const HERE = fileURLToPath(new URL(".", import.meta.url));
-const MIGRATE = resolve(HERE, "migrate.ts");
-const GUARD = resolve(HERE, "guard-context.mjs");
-const RELEASE = resolve(HERE, "release-check.mjs");
-const VERSION = (JSON.parse(readFileSync(resolve(HERE, "..", "package.json"), "utf8")) as { version: string }).version;
+const MIGRATE = resolve(import.meta.dirname, "migrate.ts");
+const GUARD = resolve(import.meta.dirname, "guard-context.mjs");
+const RELEASE = resolve(import.meta.dirname, "release-check.mjs");
+const VERSION = (
+  JSON.parse(readFileSync(resolve(import.meta.dirname, "..", "package.json"), "utf8")) as { version: string }
+).version;
 const run = (script: string, args: string[], env: Record<string, string> = {}) =>
   spawnSync("bun", [script, ...args], { encoding: "utf8", env: { ...process.env, ...env } });
 

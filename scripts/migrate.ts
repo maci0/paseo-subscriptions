@@ -178,7 +178,8 @@ if (process.argv[1] && pathToFileURL(process.argv[1]).href === import.meta.url) 
     const unknown = args.filter((arg) => !allowed.has(arg));
     const dupes = args.filter((arg, i) => args.indexOf(arg) !== i);
     if (unknown.length || dupes.length) {
-      const bad = (unknown[0] ?? dupes[0])!;
+      const bad = unknown[0] ?? dupes[0];
+      if (bad === undefined) throw new Error("unreachable: no bad argument");
       const near = ["--resume", "--json", "--help", "--version"].find(
         (f) => f.startsWith(bad.slice(0, 3)) || bad.startsWith(f.slice(0, 3)),
       );

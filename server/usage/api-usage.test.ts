@@ -11,9 +11,12 @@ it("counts tokens for a model named __proto__ without replacing the models proto
   const month = addApiTokens(first, "__proto__", count, now);
   expect(Object.getPrototypeOf(month.models)).toBe(Object.prototype);
   expect(Object.hasOwn(month.models, "__proto__")).toBe(true);
-  // biome-ignore lint/complexity/useLiteralKeys: intentional own-property read of "__proto__" (regression test)
-  // biome-ignore lint/suspicious/noProto: same intentional read
-  expect(month.models["__proto__"]).toEqual({ input: 20, cachedInput: 2, cacheWrite: 0, output: 4 });
+  expect(Object.getOwnPropertyDescriptor(month.models, "__proto__")?.value).toEqual({
+    input: 20,
+    cachedInput: 2,
+    cacheWrite: 0,
+    output: 4,
+  });
   expect(Object.entries(JSON.parse(JSON.stringify(month)).models)).toEqual([
     ["__proto__", { input: 20, cachedInput: 2, cacheWrite: 0, output: 4 }],
   ]);
