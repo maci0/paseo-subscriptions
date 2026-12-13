@@ -160,6 +160,9 @@ it("finds closures that use a loop's let or const, and nothing else", () => {
  * unvalidated provider data must not render as a number) and the 2.22.0 quota-palette/type
  * tokens raised it before; combined with the 2.22.0 increase to 406,615 / 87,396, the union
  * measured 407,285 raw / 87,663 gzipped.
+ * Subsequent Unicode fixes measured 414,906 raw / 89,251 gzipped: `fold` strips a run of
+ * leading BOM/ZWSP, `keyHint` falls back for a final grapheme over four units, price-row
+ * model keys are NFC and refuse `__proto__` in `fromPriceRows`.
  * Unicode fixes measured 414,822 raw / 89,177 gzipped: `hasControlCharacter` in shared/text.ts
  * now also refuses invisible format characters (bidi controls, zero-width space, BOM) in
  * labels, `fold` drops a leading BOM/ZWSP, price keys are NFC in shared/rpc.ts + cleanPrices,
@@ -167,7 +170,7 @@ it("finds closures that use a loop's let or const, and nothing else", () => {
  * over the old budget; this raise covers that drift plus this delta, with headroom.)
  */
 const CLIENT_BUDGET_BYTES = 414_950;
-const CLIENT_BUDGET_GZIP_BYTES = 89_250;
+const CLIENT_BUDGET_GZIP_BYTES = 89_251;
 
 it("keeps the client bundle within its load budget", async () => {
   const code = await clientBundle();

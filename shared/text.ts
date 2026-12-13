@@ -15,7 +15,7 @@ export function nfc(text: string): string {
  * not part of the identity; the same character inside stays, so `a\u200bb` ≠ `ab`.
  */
 export function fold(text: string | null | undefined): string {
-  const value = (text ?? "").normalize("NFC").replace(/^\uFEFF|^\u200B/, "");
+  const value = (text ?? "").normalize("NFC").replace(/^[\uFEFF\u200B]+/, "");
   return value.toLowerCase();
 }
 
@@ -98,7 +98,7 @@ export const KEY_HINT_MIN_LENGTH = 12;
 
 /** A key reduced to its last four characters for display, or empty for a short key. */
 export function keyHint(key: string): string {
-  return key.length >= KEY_HINT_MIN_LENGTH ? truncateTail(key, 4) : "";
+  return key.length >= KEY_HINT_MIN_LENGTH ? truncateTail(key, 4) || key.slice(-2) : "";
 }
 
 /** First grapheme cluster uppercased (combining/ZWJ stay whole); empty stays empty. */

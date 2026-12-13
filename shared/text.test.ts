@@ -1,5 +1,14 @@
 import { describe, expect, it } from "vitest";
-import { capText, capitalizeFirst, fold, hasControlCharacter, lowerFirst, truncate, truncateTail } from "./text";
+import {
+  capText,
+  capitalizeFirst,
+  fold,
+  hasControlCharacter,
+  keyHint,
+  lowerFirst,
+  truncate,
+  truncateTail,
+} from "./text";
 
 const NFC_ZOE = "zo\u00eb@example.com";
 const NFD_ZOE = "zoe\u0308@example.com";
@@ -23,7 +32,17 @@ describe("fold", () => {
   it("drops a leading BOM or zero-width space pasted with the identity", () => {
     expect(fold("\ufeffzoe@example.com")).toBe("zoe@example.com");
     expect(fold("\u200bzoe@example.com")).toBe("zoe@example.com");
+    expect(fold("\ufeff\u200bzoe@example.com")).toBe("zoe@example.com");
+    expect(fold("\u200b\u200bzoe@example.com")).toBe("zoe@example.com");
     expect(fold("zo\u200be@example.com")).not.toBe("zoe@example.com");
+  });
+});
+
+describe("keyHint", () => {
+  it("falls back to the last code point when the final grapheme exceeds four code units", () => {
+    expect(keyHint("sk-12345678\u{1f468}\u200d\u{1f469}\u200d\u{1f467}")).toBe("\u{1f467}");
+    expect(keyHint("sk-live-1234567890abcd")).toBe("abcd");
+    expect(keyHint("sk-short")).toBe("");
   });
 });
 

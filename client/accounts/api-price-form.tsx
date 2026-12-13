@@ -4,6 +4,7 @@ import { type ReactNode, useMemo } from "react";
 import { Text, View } from "react-native";
 import { apiUsageLines } from "../../shared/format";
 import type { AccountView, ApiPrice } from "../../shared/model";
+import { nfc } from "../../shared/text";
 import { RADIUS, useText } from "../ui";
 
 type Theme = PluginSurfaceProps["theme"];
@@ -152,14 +153,11 @@ function parsePrice(value: string): number | null | undefined {
   return Number.isFinite(number) && number >= 0 ? number : undefined;
 }
 
-export function fromPriceRows(
-  rows: readonly PriceRow[],
-  bedrock = false,
-): Record<string, ApiPrice> | string {
+export function fromPriceRows(rows: readonly PriceRow[], bedrock = false): Record<string, ApiPrice> | string {
   const prices: Record<string, ApiPrice> = {};
   for (const row of rows) {
-    const model = row.model.trim();
-    if (!model) continue;
+    const model = nfc(row.model.trim());
+    if (!model || model === "__proto__") continue;
     const input = parsePrice(row.input);
     const cachedInput = parsePrice(row.cachedInput);
     const cacheWrite = bedrock ? parsePrice((row as BedrockPriceRow).cacheWrite) : null;
