@@ -65,27 +65,21 @@ export async function readPreviousCopyJson(path: string): Promise<unknown | unde
 }
 
 /**
- * `readRequiredJson` with recovery: an unparseable file whose newest kept copy parses is
- * restored from it (and logged, file path only), as for readings and the ledger. Any other
- * failure is readRequiredJson's.
+ * The file's JSON, required, with recovery: an unparseable file whose newest kept copy parses is
+ * restored from it (and logged, file path only), as for readings and the ledger, and a missing
+ * file reads as `undefined` through `readJson`. Any other failure is named as couldn't be read.
  */
 export async function readRecoverableRequiredJson(path: string): Promise<unknown> {
   try {
-    return await readRequiredJson(path);
+    return await readJson(path);
   } catch (error) {
-    if ((error as NodeJS.ErrnoException).code !== undefined) throw error;
+    if ((error as NodeJS.ErrnoException).code !== undefined)
+      throw new Error(`${path} couldn't be read`, { cause: error });
     const kept = await readPreviousCopyJson(path);
-    if (kept === undefined) throw error;
+    if (kept === undefined) throw new Error(`${path} couldn't be read`, { cause: error });
     console.error(`[Paseo Subscriptions] ${logLineText(path)} was not valid JSON; restored from its newest kept copy`);
     return kept;
   }
-}
-
-export async function readRequiredJson(path: string): Promise<unknown> {
-  return readJson(path).catch((error: unknown) => {
-    if ((error as NodeJS.ErrnoException).code === "ENOENT") throw new Error(`${path} is missing`, { cause: error });
-    throw new Error(`${path} couldn't be read`, { cause: error });
-  });
 }
 
 export function parseJson(raw: string, path: string): unknown {

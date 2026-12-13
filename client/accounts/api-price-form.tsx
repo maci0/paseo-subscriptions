@@ -166,10 +166,6 @@ function parsePrice(value: string): number | null | undefined {
 }
 
 export function fromPriceRows(rows: readonly PriceRow[], bedrock = false): Record<string, ApiPrice> | string {
-  return fromRows(rows, bedrock);
-}
-
-function fromRows(rows: readonly PriceRow[], bedrock: boolean): Record<string, ApiPrice> | string {
   const prices: Record<string, ApiPrice> = {};
   for (const row of rows) {
     const model = nfc(row.model.trim());
