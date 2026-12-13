@@ -1324,9 +1324,12 @@ async function storeAccountApi(home: string, config: ApiConfig): Promise<void> {
   });
 }
 
-/** Claude Code remembers an approved key by its last 20 characters. */
+/**
+ * Claude Code remembers an approved key by its last 20 characters. NFC first, as `keyHint` and
+ * `keyDigest` do: an NFD pasted key would otherwise approve (or fail to retire) a different tail.
+ */
 function keyFingerprint(key: string): string {
-  return truncateTail(key.trim(), 20);
+  return truncateTail(key.trim().normalize("NFC"), 20);
 }
 
 async function approveApiKey(home: string, key: string, replaced: string | null): Promise<void> {
@@ -1589,14 +1592,17 @@ async function grokPolicyFingerprint(path: string): Promise<string> {
 }
 
 export function grokPrivate(name: string): boolean {
+  // NFC the name first: macOS hands out NFD, so a decomposed spelling must not slip a
+  // credential-shaped name past the exact/pattern checks below into a shared home.
+  const plain = name.normalize("NFC");
   return (
-    GROK_PRIVATE.has(name) ||
-    name === GROK_POLICY_COPIES ||
-    (process.platform === "linux" && GROK_POLICY_SOURCES.includes(name)) ||
-    isTemporary(name) ||
-    /auth|credential|token|secret/i.test(name) ||
-    name.startsWith("leader") ||
-    /\.(?:lock|sock|pid)$/.test(name)
+    GROK_PRIVATE.has(plain) ||
+    plain === GROK_POLICY_COPIES ||
+    (process.platform === "linux" && GROK_POLICY_SOURCES.includes(plain)) ||
+    isTemporary(plain) ||
+    /auth|credential|token|secret/i.test(plain) ||
+    plain.startsWith("leader") ||
+    /\.(?:lock|sock|pid)$/.test(plain)
   );
 }
 

@@ -56,6 +56,13 @@ describe("slug", () => {
   it("gives NFC and NFD spellings of a label the same slug", () => {
     expect(slug("cafe\u0301 work")).toBe(slug("caf\u00e9 work"));
   });
+
+  it("cuts at the 32-unit cap without splitting a surrogate pair", () => {
+    // 31 ASCII units, then a 2-unit emoji straddling the cap: a raw slice leaves a lone high surrogate.
+    const cut = slug(`${"x".repeat(31)}\u{1f600}yyyy`);
+    expect(cut).toBe("x".repeat(31));
+    expect(cut.length).toBeLessThanOrEqual(32);
+  });
 });
 
 describe("launcherNames", () => {

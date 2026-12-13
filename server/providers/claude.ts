@@ -281,7 +281,7 @@ export class ClaudeAdapter implements FamilyAdapter {
       const matches =
         email &&
         fold(str(profile?.emailAddress)) === fold(email) &&
-        (!orgId || str(profile?.organizationUuid) === orgId);
+        (!orgId || fold(str(profile?.organizationUuid)) === fold(orgId));
       const name = matches ? str(profile?.planDisplayName) : null;
       const tier = matches ? str(profile?.organizationRateLimitTier) : null;
       const livePlan = options.livePlan && email;
@@ -324,7 +324,8 @@ export class ClaudeAdapter implements FamilyAdapter {
       organization?: { uuid?: unknown; plan_display_name?: unknown; rate_limit_tier?: unknown };
     } | null;
     const organization = profile?.organization;
-    if (!sameText(str(profile?.account?.email), email) || (orgId && str(organization?.uuid) !== orgId)) return null;
+    if (!sameText(str(profile?.account?.email), email) || (orgId && !sameText(str(organization?.uuid), orgId)))
+      return null;
     return str(organization?.plan_display_name) ?? planFromTier(str(organization?.rate_limit_tier));
   }
 

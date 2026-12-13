@@ -2,6 +2,7 @@ import { strict as assert } from "node:assert";
 import { createHash, randomBytes } from "node:crypto";
 import { lstat, mkdir, open, readdir, readFile, rename, rm } from "node:fs/promises";
 import { join, resolve } from "node:path";
+import { truncate } from "../../shared/text";
 import { describeError, logLineText } from "./redact";
 import { isOwnHome, launcherDir, paseoHome, shownPath } from "./paths";
 
@@ -99,7 +100,7 @@ const RELEASED =
 const LEGACY_RELEASED = RELEASED.replaceAll("Paseo Subscriptions", "ZeroSub");
 
 export function slug(label: string): string {
-  return label
+  const dashed = label
     .normalize("NFKD")
     .replace(/[\u0300-\u036f]/g, "")
     .replace(/[ßẞ]/g, "ss")
@@ -110,9 +111,10 @@ export function slug(label: string): string {
     .replace(/[łŁ]/g, "l")
     .toLowerCase()
     .replace(/[^a-z0-9]+/g, "-")
-    .replace(/^-+|-+$/g, "")
-    .slice(0, 32)
-    .replace(/-+$/, "");
+    .replace(/^-+|-+$/g, "");
+  // Cut on a grapheme boundary, not mid-code-unit: a raw `.slice(0, 32)` could leave half a
+  // surrogate pair in a launcher filename when a wide char straddles the limit.
+  return truncate(dashed, 32).replace(/-+$/, "");
 }
 
 /** The name part of a `kind` script or home for `label`: `claude-work`, `pi-work` (a label already starting `pi-` keeps it once). */

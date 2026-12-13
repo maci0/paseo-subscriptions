@@ -165,6 +165,12 @@ describe("prepareGrokHome", () => {
       expect(grokPrivate(name), name).toBe(false);
   });
 
+  it("treats the NFD spelling of a credential name as private too", () => {
+    // macOS returns decomposed names: an NFD `café-auth.json` must not slip past the pattern checks.
+    expect(grokPrivate("auth-caf\u00e9.json".normalize("NFD"))).toBe(true);
+    expect(grokPrivate("auth-caf\u00e9.json")).toBe(true);
+  });
+
   it("never lets the CLI login's own home be deleted as an account's", async () => {
     process.env.GROK_HOME = join(root, "paseo", "paseo-subscriptions", "data", "homes", "grok-main");
     await mkdir(process.env.GROK_HOME, { recursive: true });
