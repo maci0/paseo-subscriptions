@@ -40,4 +40,10 @@ it("pins one Bun and one Node version in every pin file", () => {
   const ci = read(".github/workflows/ci.yml");
   expect(ci).toContain("bun-version-file: .bun-version");
   expect(ci).toContain("node-version-file: .nvmrc");
+
+  // AGENTS.md states the versions to every agent session; pin its copy too,
+  // or the most-read copy is the one that drifts.
+  const agents = read("AGENTS.md");
+  expect(agents).toContain(`Bun ${bunVersion}`);
+  expect(agents).toContain(`Node ${nodeVersion}`);
 });

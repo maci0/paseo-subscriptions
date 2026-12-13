@@ -1,5 +1,6 @@
 /// <reference types="node" />
 
+import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { gzipSync } from "node:zlib";
 import { build } from "esbuild";
@@ -190,6 +191,14 @@ it("keeps the client bundle within its load budget", async () => {
   const code = await clientBundle();
   expect(Buffer.byteLength(code)).toBeLessThanOrEqual(CLIENT_BUDGET_BYTES);
   expect(gzipSync(code).length).toBeLessThanOrEqual(CLIENT_BUDGET_GZIP_BYTES);
+});
+
+// AGENTS.md quotes the budget to every agent session; pin its copy too.
+it("states the same budget in AGENTS.md", () => {
+  const agents = readFileSync(fileURLToPath(new URL("../AGENTS.md", import.meta.url)), "utf8");
+  expect(agents).toContain(
+    `${CLIENT_BUDGET_BYTES.toLocaleString("en-US")} raw / ${CLIENT_BUDGET_GZIP_BYTES.toLocaleString("en-US")} gzipped`,
+  );
 });
 
 it("bundles identically regardless of how the entry path is spelled", async () => {
