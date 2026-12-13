@@ -180,6 +180,18 @@ describe("adding a Claude account", () => {
     expect(store.rpc).not.toHaveBeenCalled();
   });
 
+  it("offers Back to the connection choice from the import step, and Back returns there", () => {
+    const { step } = setUpAccount("claude");
+    (step("ModeStep").props.onImport as () => void)();
+    const imp = step("ImportStep");
+    expect(imp.props.onBack).toBeTypeOf("function");
+    const fill = mount(imp.type as (props: unknown) => ReactNode, imp.props);
+    const back = [...elements(fill())].find((e) => e.type === "Button" && e.props.label === "Back");
+    expect(back).toBeTruthy();
+    (required(back).props.onPress as () => void)();
+    expect(step("ModeStep")).toBeTruthy();
+  });
+
   it("offers Back to the connection choice from the API form, and Back returns there", () => {
     const { draw, step } = setUpAccount("claude");
     (step("ModeStep").props.onApi as () => void)();

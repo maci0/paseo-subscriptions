@@ -104,6 +104,7 @@ export function AzureAccountForm({
       placeholder,
       label: field === "model" ? "Model" : `${placeholder} price of ${row.model}`,
       maxLength: field === "model" ? 200 : 12,
+      numeric: field !== "model",
       flex,
     });
   const used = Object.keys(current?.usage?.models ?? {});

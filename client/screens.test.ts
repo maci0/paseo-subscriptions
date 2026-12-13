@@ -502,7 +502,7 @@ describe("the accounts screen", () => {
     (find(surface(), named("IconButton", "Account display")).props.onPress as () => void)();
     const controls = find(surface(), (e) => typeof e.type === "function" && e.type.name === "DisplayControls");
     (controls.props.change as (value: unknown) => void)({ dense: false, sort: "priority", filter: "limited" });
-    expect(textOf(surface())).toContain("No accounts are limit reached");
+    expect(textOf(surface())).toContain("None have reached their limit right now.");
     expect([...elements(surface())].some((e) => e.type === "Button" && e.props.label === "Show all accounts")).toBe(
       true,
     );

@@ -17,11 +17,13 @@ function Field({
   value,
   change,
   editable,
+  numeric,
 }: Pick<Props, "theme"> & {
   label: string;
   value: string;
   change(value: string): void;
   editable?: boolean;
+  numeric?: boolean;
 }) {
   const text = useText(theme);
   return (
@@ -34,6 +36,7 @@ function Field({
         editable={editable}
         autoCapitalize="none"
         autoCorrect={false}
+        keyboardType={numeric ? "numbers-and-punctuation" : undefined}
         style={{
           color: theme.colors.foreground,
           borderWidth: 1,
@@ -170,13 +173,14 @@ export function AccountPlan({ theme, store, account, expanded }: Props & { accou
   const spentCents = Math.round(spent * 100);
   const api = account.auth === "api";
   if (account.family === "pi" || (api && account.family !== "codex" && account.family !== "claude")) return null;
-  const field = (key: string, label: string) => (
+  const field = (key: string, label: string, numeric = true) => (
     <Field
       key={key}
       theme={theme}
       label={label}
       value={values[key] ?? ""}
       editable={!busy}
+      numeric={numeric}
       change={(value) => {
         setValues((old) => ({ ...old, [key]: value }));
         setError("");
@@ -280,7 +284,7 @@ export function AccountPlan({ theme, store, account, expanded }: Props & { accou
               {field("usd", "Monthly budget (USD)")}
               {field("day", "Rollover day (1–31, capped at month end)")}
               {field("time", "Local time (HH:MM)")}
-              {field("zone", "Time zone (for example Asia/Singapore)")}
+              {field("zone", "Time zone (for example Asia/Singapore)", false)}
               <Text style={text.muted}>
                 Rates in USD per million tokens apply to future usage across models. Only measured turns in the current
                 cycle count, starting at setup. A review reminder appears at 80%.

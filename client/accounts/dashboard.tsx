@@ -21,6 +21,14 @@ export const filterLabels: Record<Filter, string> = {
   signed_out: "Signed out",
   checking: "Checking",
 };
+
+/** Empty-filter sentence for a status; the filter labels ("Limit reached") are not state phrases. */
+export function filterEmptyText(filter: Filter): string {
+  if (filter === "all") return "No accounts to show.";
+  if (filter === "limited") return "None have reached their limit right now.";
+  if (filter === "checking") return "None are being checked right now.";
+  return `None are ${filterLabels[filter].toLowerCase()} right now.`;
+}
 const filters = (Object.keys(filterLabels) as Filter[]).map((value) => ({ value, label: filterLabels[value] }));
 
 /** Per-status counts for the Show filter, so a status with no accounts can be skipped before picking it. */

@@ -139,6 +139,17 @@ export function AddAccountModal({
   );
 
   const backToMode = useCallback(() => setMode("ask"), []);
+  const backRow = (
+    <Row start>
+      <Button
+        theme={theme}
+        label="Back"
+        tooltip="Choose a different way to connect"
+        tooltipAlign="start"
+        onPress={backToMode}
+      />
+    </Row>
+  );
 
   // Back to the proxy step: the sign-in started with the old one stops, and starts again after.
   const changeProxy = useCallback(() => {
@@ -203,7 +214,13 @@ export function AddAccountModal({
         </Row>
       </>
     ) : (
-      <ImportStep theme={theme} store={store} onDone={setImported} onCancel={close} />
+      <ImportStep
+        theme={theme}
+        store={store}
+        onDone={setImported}
+        onCancel={close}
+        onBack={askMode ? backToMode : undefined}
+      />
     );
   } else if (mode === "api" || mode === "openai" || mode === "bedrock") {
     const added = apiAdded ? state?.accounts.find((entry) => entry.id === apiAdded) : undefined;
@@ -235,15 +252,7 @@ export function AddAccountModal({
       </>
     ) : mode === "bedrock" ? (
       <>
-        <Row start>
-          <Button
-            theme={theme}
-            label="Back"
-            tooltip="Choose a different way to connect"
-            tooltipAlign="start"
-            onPress={backToMode}
-          />
-        </Row>
+        {backRow}
         <BedrockAccountForm
           theme={theme}
           store={store}
@@ -257,28 +266,12 @@ export function AddAccountModal({
       </>
     ) : mode === "openai" ? (
       <>
-        <Row start>
-          <Button
-            theme={theme}
-            label="Back"
-            tooltip="Choose a different way to connect"
-            tooltipAlign="start"
-            onPress={backToMode}
-          />
-        </Row>
+        {backRow}
         <ApiAccountForm theme={theme} store={store} family="codex" onDone={setApiAdded} onCancel={close} />
       </>
     ) : azure ? (
       <>
-        <Row start>
-          <Button
-            theme={theme}
-            label="Back"
-            tooltip="Choose a different way to connect"
-            tooltipAlign="start"
-            onPress={backToMode}
-          />
-        </Row>
+        {backRow}
         <AzureAccountForm
           theme={theme}
           store={store}
@@ -292,15 +285,7 @@ export function AddAccountModal({
       </>
     ) : (
       <>
-        <Row start>
-          <Button
-            theme={theme}
-            label="Back"
-            tooltip="Choose a different way to connect"
-            tooltipAlign="start"
-            onPress={backToMode}
-          />
-        </Row>
+        {backRow}
         <ApiAccountForm theme={theme} store={store} onDone={setApiAdded} onCancel={close} />
       </>
     );
@@ -850,11 +835,13 @@ function ImportStep({
   store,
   onDone,
   onCancel,
+  onBack,
 }: {
   theme: Theme;
   store: ZeroSubStore;
   onDone(accountId: string): void;
   onCancel(): void;
+  onBack?: () => void;
 }) {
   const text = useText(theme);
   const inputStyle = useInputStyle(theme);
@@ -903,6 +890,15 @@ function ImportStep({
       </Text>
       <ErrorText theme={theme} error={error} />
       <Row>
+        {onBack ? (
+          <Button
+            theme={theme}
+            label="Back"
+            tooltip="Choose a different way to connect"
+            tooltipAlign="end"
+            onPress={onBack}
+          />
+        ) : null}
         <Button
           theme={theme}
           label="Cancel"

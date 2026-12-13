@@ -12,7 +12,7 @@ import {
   TextInput,
   useToast,
 } from "@getpaseo/plugin/client/ui";
-import { memo, useCallback, useEffect, useMemo, useState } from "react";
+import { memo, useCallback, useEffect, useState } from "react";
 import { Platform, Pressable, ScrollView, Text, View } from "react-native";
 import { codexFastExpiresAt } from "../../shared/codex-fast-date";
 import {
@@ -52,7 +52,7 @@ import {
 import { AddAccountModal } from "./add-account";
 import { ApiAccountModal } from "./api-account";
 import { AzureAccountModal, azureCardDetails } from "./azure-account";
-import { ApiUsage } from "./api-price-form";
+import { ApiUsage, useInputStyle } from "./api-price-form";
 import { BedrockAccountModal, bedrockCardDetails } from "./bedrock-account";
 import { CodexFastModal } from "./codex-fast";
 import {
@@ -68,10 +68,23 @@ import { PaceSection } from "./pace";
 import { ResetConfirm, redeemToast, resetBadge } from "../reset-confirm";
 import { describe, stoppedWaiting, useStore, VISIBLE_POLL_MS, type ZeroSubStore } from "../store";
 import { quotaColor, quotaPalette } from "../colors";
-import { AlertText, Badge, Button, Card, Icon, IconButton, RADIUS, UsageBar, targetSize, useText } from "../ui";
+import {
+  AlertText,
+  Badge,
+  Button,
+  Card,
+  ErrorText,
+  Icon,
+  IconButton,
+  RADIUS,
+  UsageBar,
+  targetSize,
+  useText,
+} from "../ui";
 import {
   AccountRow,
   DisplayControls,
+  filterEmptyText,
   filterLabels,
   initialDisplay,
   RoutePreview,
@@ -271,7 +284,7 @@ export function AccountsSurface(props: PluginSurfaceProps & { store: ZeroSubStor
             theme={theme}
             size="small"
             icon="X"
-            label={`${filterLabels[display.filter]} only · Show all`}
+            label={`Showing ${filterLabels[display.filter].toLowerCase()} only · Show all`}
             onPress={() => setDisplay({ ...display, filter: "all" })}
           />
         ) : null}
@@ -336,7 +349,7 @@ export function AccountsSurface(props: PluginSurfaceProps & { store: ZeroSubStor
         {state && filtered && !groups.length ? (
           <View style={{ gap: 8 }}>
             <Text style={text.muted}>
-              No accounts are {filterLabels[display.filter].toLowerCase()} right now.{" "}
+              {filterEmptyText(display.filter)}{" "}
               {accounts.length
                 ? "Clear the filter to see every account."
                 : "Choose Add beside a provider to connect one."}
@@ -1601,41 +1614,35 @@ function RenameModal({
   const toast = useToast();
   const [label, setLabel] = useState(account.label);
   const [saving, setSaving] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const unchanged = label.trim() === account.label;
   const save = useCallback(async () => {
     const next = label.trim();
-    if (!next) return;
+    if (!next || next === account.label) return;
     setSaving(true);
+    setError(null);
     try {
       await store.rpc(renameAccount, { accountId: account.id, label: next });
       await store.refresh();
       toast.show(`Renamed to “${next}”.`, { variant: "success" });
       onClose();
-    } catch (error) {
-      toast.error(describe(error));
+    } catch (failure) {
+      setError(describe(failure));
     } finally {
       setSaving(false);
     }
-  }, [label, account.id, store, onClose, toast]);
-  const inputStyle = useMemo(
-    () => ({
-      color: theme.colors.foreground,
-      backgroundColor: theme.colors.surface2,
-      borderColor: theme.colors.border,
-      borderWidth: 1,
-      borderRadius: RADIUS.control,
-      paddingHorizontal: 12,
-      paddingVertical: 10,
-      fontSize: 15,
-    }),
-    [theme],
-  );
+  }, [label, account.id, account.label, store, onClose, toast]);
+  const inputStyle = useInputStyle(theme);
   return (
     <Modal title="Rename account" open onOpenChange={(open) => (open ? undefined : onClose())}>
       <Modal.Content>
         <Text style={text.muted}>A short name you'll recognise in the composer, like "Work" or "Personal".</Text>
         <TextInput
           value={label}
-          onChangeText={setLabel}
+          onChangeText={(value) => {
+            setLabel(value);
+            setError(null);
+          }}
           autoFocus
           maxLength={40}
           placeholder="Account name"
@@ -1644,16 +1651,18 @@ function RenameModal({
           style={inputStyle}
           accessibilityLabel="Account name"
         />
+        <ErrorText theme={theme} error={error} />
+        {!error && unchanged ? <Text style={text.small}>Type a new name to save.</Text> : null}
         <View style={{ flexDirection: "row", gap: 8, justifyContent: "flex-end" }}>
           <Button theme={theme} label="Cancel" tooltip="Keep the current name" tooltipAlign="end" onPress={onClose} />
           <Button
             theme={theme}
             tone="primary"
             label="Save"
-            tooltip="Save the new name"
+            tooltip={unchanged ? "Type a new name first" : "Save the new name"}
             tooltipAlign="end"
             busy={saving}
-            disabled={!label.trim()}
+            disabled={!label.trim() || unchanged}
             onPress={() => void save()}
           />
         </View>

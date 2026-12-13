@@ -48,6 +48,8 @@ interface TextInputProps {
   /** Announced with the field (WCAG 3.3.2, 4.1.3); e.g. a format or an error to fix. */
   hint?: string;
   invalid?: boolean;
+  /** Numeric keypad on touch devices; the value is still validated as typed. */
+  numeric?: boolean;
 }
 
 export function useTextInput(theme: Theme) {
@@ -62,6 +64,7 @@ export function useTextInput(theme: Theme) {
         placeholderTextColor={theme.colors.foregroundMuted}
         autoCapitalize="none"
         autoCorrect={false}
+        keyboardType={props.numeric ? "numbers-and-punctuation" : undefined}
         autoFocus={props.autoFocus}
         secureTextEntry={props.secure}
         style={props.flex ? [inputStyle, { flex: props.flex, minWidth: 0 }] : inputStyle}

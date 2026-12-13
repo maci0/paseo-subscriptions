@@ -71,6 +71,7 @@ export function CodexFastModal({
           placeholderTextColor={theme.colors.foregroundMuted}
           autoCapitalize="none"
           autoCorrect={false}
+          keyboardType="numbers-and-punctuation"
           editable={!saving}
           onSubmitEditing={() => (changed && !saving ? void save(typed) : undefined)}
           style={inputStyle}
