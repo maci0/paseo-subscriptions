@@ -82,7 +82,7 @@ const base = {
   portable: true,
 };
 
-it("routes around an account at a configured usage ceiling until that window resets", () => {
+it("routes around an account at a configured usage ceiling until a fresh reading shows room", () => {
   const first = account({ id: "first", quotaCeilings: { five_hour: 60 } });
   const second = account({ id: "second" });
   const state = stateWith([first, second], { defaults: { claude: first.id, codex: null, pi: null } });
@@ -94,7 +94,18 @@ it("routes around an account at a configured usage ceiling until that window res
     usageOf: (id: string) => (id === first.id ? reading : usage(85)),
   };
   expect(chooseAccount(state, input)?.account.id).toBe(second.id);
-  expect(chooseAccount(state, { ...input, now: NOW + 60_000 })?.account.id).toBe(first.id);
+  // Past the reset the stale reading still shows the ceiling (docs/usage.md limits section);
+  // only a fresh reading below it releases the account.
+  expect(chooseAccount(state, { ...input, now: NOW + 60_000 })?.account.id).toBe(second.id);
+  const fresh = usage(0);
+  required(fresh.windows[0]).resetsAt = new Date(NOW + 3_600_000).toISOString();
+  expect(
+    chooseAccount(state, {
+      ...input,
+      now: NOW + 60_000,
+      usageOf: (id: string) => (id === first.id ? fresh : usage(85)),
+    })?.account.id,
+  ).toBe(first.id);
 });
 
 it("reports the last capped window to reset, including unknown reset times", () => {

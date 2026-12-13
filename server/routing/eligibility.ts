@@ -65,15 +65,18 @@ export function quotaCeilingHit(
   const ceilings = account.quotaCeilings;
   if (!ceilings || !usage) return undefined;
   let hit: UsageWindow | undefined;
-  let latest = now;
+  let latest = -Infinity;
   for (const window of usage.windows) {
     const ceiling = ceilings[window.id];
     if (typeof ceiling !== "number" || window.usedPercent < ceiling) continue;
     if (!window.resetsAt) return window;
     const reset = Date.parse(window.resetsAt);
-    if (reset > latest) {
+    // A reset already past still caps until a fresh reading shows room (docs/usage.md); it only
+    // ranks below any future reset. Unparseable resets rank below past ones.
+    const rank = Number.isFinite(reset) ? reset : now - 1;
+    if (rank >= latest) {
       hit = window;
-      latest = reset;
+      latest = rank;
     }
   }
   return hit;
