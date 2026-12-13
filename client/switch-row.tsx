@@ -116,8 +116,11 @@ export function SwitchRowView({ item, theme }: PluginTimelineItemProps<SwitchRow
       : row.outcome === "reset"
         ? "TimerReset"
         : "ArrowRightLeft";
+  const status = forked ? "Handoff" : warning ? "Warning" : row.outcome === "reset" ? "Reset used" : "Switched";
   return (
     <View
+      accessible
+      accessibilityLabel={`${status}: ${describeRow(row)}`}
       style={{
         flexDirection: "row",
         alignItems: "flex-start",

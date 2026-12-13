@@ -43,13 +43,17 @@ export function PreferencesScreen({
   if (settings.status !== "ready") {
     return (
       <SettingsSection title="Preferences">
-        <Text style={{ color: theme.colors.statusDanger }}>{settings.error}</Text>
+        <Text accessibilityRole="alert" style={{ color: theme.colors.statusDanger }}>
+          {settings.error}
+        </Text>
         <SettingsAction label="Try again" actionLabel="Reload" onPress={() => void settings.reload()} />
         {settings.status === "invalid" ? (
           <>
             <SettingsAction label="Restore defaults" actionLabel="Reset" onPress={() => void settings.reset()} />
             {settings.saveError ? (
-              <Text style={{ color: theme.colors.statusDanger, marginBottom: 12 }}>{settings.saveError}</Text>
+              <Text accessibilityRole="alert" style={{ color: theme.colors.statusDanger, marginBottom: 12 }}>
+                {settings.saveError}
+              </Text>
             ) : null}
           </>
         ) : null}
@@ -69,7 +73,9 @@ export function PreferencesScreen({
   return (
     <>
       {settings.saveError && !savedPrompt ? (
-        <Text style={{ color: theme.colors.statusDanger }}>{settings.saveError}</Text>
+        <Text accessibilityRole="alert" style={{ color: theme.colors.statusDanger }}>
+          {settings.saveError}
+        </Text>
       ) : null}
       {multiHost ? (
         <Text style={[muted, { marginBottom: 12 }]}>
@@ -82,6 +88,8 @@ export function PreferencesScreen({
             <Pressable
               key={name}
               accessibilityRole="tab"
+              accessibilityLabel={name}
+              accessibilityState={{ selected: tab === name }}
               aria-selected={tab === name}
               {...(Platform.OS === "web"
                 ? {
@@ -140,7 +148,7 @@ export function PreferencesScreen({
         </View>
       ) : null}
       {onOpenAccounts || tab === "Limits" ? (
-        <>
+        <View aria-label="Limits" {...(Platform.OS === "web" ? { role: "tabpanel" as const } : {})}>
           <SettingsSection title="Automatic switching">
             <SettingsCard>
               <SettingsSwitch
@@ -185,52 +193,54 @@ export function PreferencesScreen({
               />
             </SettingsCard>
           </SettingsSection>
-        </>
+        </View>
       ) : null}
       {onOpenAccounts || tab === "Resume" ? (
-        <SettingsSection title="Resume work">
-          <SettingsCard>
-            <SettingsSwitch
-              label="Resume Codex in the same tab"
-              hint="Switch in place within a ChatGPT workspace. Other workspaces, email-only logins and depleted workspace credits require a new tab. If resume fails, restore the original account and open a new tab."
-              value={settings.values.codexSameConversation}
-              disabled={settings.saving || !settings.values.autoSwitch}
-              onValueChange={(codexSameConversation) => save({ codexSameConversation })}
-            />
-            <SettingsSwitch
-              label="Keep going after a switch"
-              hint="Send the follow-up after a switch or banked reset. When off, a stopped ChatGPT task stays paused instead of continuing in another tab."
-              value={settings.values.autoContinue}
-              disabled={settings.saving}
-              onValueChange={(autoContinue) => save({ autoContinue })}
-            />
-            <SettingsInput
-              key={saved}
-              label="Follow-up message"
-              initialValue={message}
-              onChangeText={(text) => setDraft({ over: saved, text })}
-              disabled={settings.saving || !settings.values.autoContinue}
-              error={savedPrompt ? settings.saveError : null}
-            />
-            <SettingsAction
-              label="Save the follow-up message"
-              actionLabel="Save"
-              disabled={settings.saving || !typed || typed === saved}
-              onPress={() => {
-                if (typed && typed !== saved) save({ continuePrompt: typed });
-              }}
-            />
-            <SettingsAction
-              label="Restore the default follow-up"
-              actionLabel="Restore"
-              disabled={settings.saving || settings.values.continuePrompt === DEFAULT_CONTINUE_PROMPT}
-              onPress={() => save({ continuePrompt: DEFAULT_CONTINUE_PROMPT })}
-            />
-          </SettingsCard>
-        </SettingsSection>
+        <View aria-label="Resume" {...(Platform.OS === "web" ? { role: "tabpanel" as const } : {})}>
+          <SettingsSection title="Resume work">
+            <SettingsCard>
+              <SettingsSwitch
+                label="Resume Codex in the same tab"
+                hint="Switch in place within a ChatGPT workspace. Other workspaces, email-only logins and depleted workspace credits require a new tab. If resume fails, restore the original account and open a new tab."
+                value={settings.values.codexSameConversation}
+                disabled={settings.saving || !settings.values.autoSwitch}
+                onValueChange={(codexSameConversation) => save({ codexSameConversation })}
+              />
+              <SettingsSwitch
+                label="Keep going after a switch"
+                hint="Send the follow-up after a switch or banked reset. When off, a stopped ChatGPT task stays paused instead of continuing in another tab."
+                value={settings.values.autoContinue}
+                disabled={settings.saving}
+                onValueChange={(autoContinue) => save({ autoContinue })}
+              />
+              <SettingsInput
+                key={saved}
+                label="Follow-up message"
+                initialValue={message}
+                onChangeText={(text) => setDraft({ over: saved, text })}
+                disabled={settings.saving || !settings.values.autoContinue}
+                error={savedPrompt ? settings.saveError : null}
+              />
+              <SettingsAction
+                label="Save the follow-up message"
+                actionLabel="Save"
+                disabled={settings.saving || !typed || typed === saved}
+                onPress={() => {
+                  if (typed && typed !== saved) save({ continuePrompt: typed });
+                }}
+              />
+              <SettingsAction
+                label="Restore the default follow-up"
+                actionLabel="Restore"
+                disabled={settings.saving || settings.values.continuePrompt === DEFAULT_CONTINUE_PROMPT}
+                onPress={() => save({ continuePrompt: DEFAULT_CONTINUE_PROMPT })}
+              />
+            </SettingsCard>
+          </SettingsSection>
+        </View>
       ) : null}
       {onOpenAccounts || tab === "Handoffs" ? (
-        <>
+        <View aria-label="Handoffs" {...(Platform.OS === "web" ? { role: "tabpanel" as const } : {})}>
           <SettingsSection title="Continue with another provider">
             <SettingsCard>
               <SettingsSwitch
@@ -248,10 +258,10 @@ export function PreferencesScreen({
               <OpenCodeForkRows values={settings.values} saving={settings.saving} onSave={save} />
             </SettingsCard>
           </SettingsSection>
-        </>
+        </View>
       ) : null}
       {onOpenAccounts || tab === "Setup" ? (
-        <>
+        <View aria-label="Setup" {...(Platform.OS === "web" ? { role: "tabpanel" as const } : {})}>
           <SettingsSection title="New agents">
             <SettingsCard>
               {onOpenAccounts ? (
@@ -318,7 +328,7 @@ export function PreferencesScreen({
               />
             </SettingsCard>
           </SettingsSection>
-        </>
+        </View>
       ) : null}
     </>
   );

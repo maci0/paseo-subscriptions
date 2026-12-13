@@ -497,6 +497,7 @@ function FamilySection({
         theme={theme}
         label={preview ? "Close" : "Preview"}
         accessibilityLabel={(preview ? "Close routing preview for " : "Preview routing for ") + title}
+        expanded={preview}
         onPress={() => setSection(preview ? null : "preview")}
       />
     ) : null;
@@ -505,6 +506,7 @@ function FamilySection({
       <View style={{ flexDirection: "row", alignItems: "center", gap: 6 }}>
         <Pressable
           accessibilityRole={accounts.length ? "button" : "header"}
+          accessibilityState={{ expanded: accounts.length ? !collapsed : undefined }}
           disabled={!accounts.length}
           aria-expanded={accounts.length ? !collapsed : undefined}
           accessibilityLabel={`${title}, ${count} account${accounts.length === 1 ? "" : "s"}${weekly === null ? "" : `, weekly${readings > 1 ? " average" : ""} ${weekly}% used`}${resetSummary ? `, ${resetSummary}` : ""}`}

@@ -268,6 +268,7 @@ export function AccountRow({
   return (
     <Pressable
       accessibilityRole="button"
+      accessibilityState={{ expanded: open }}
       aria-expanded={open}
       onPress={toggle}
       accessibilityLabel={[

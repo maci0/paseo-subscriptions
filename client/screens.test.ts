@@ -251,6 +251,9 @@ describe("the preferences screen", () => {
     expect(settings.values).toMatchObject({ paidApiFallback: true, autoSwitch: true, useCredits: false });
     const limits = find(render(), (e) => e.props.accessibilityRole === "tab" && e.props.tabIndex === 0);
     expect(textOf(limits)).toBe("Limits");
+    // Native selected state for non-web screen readers; the panel names the tab it shows.
+    expect(limits.props.accessibilityState).toEqual({ selected: true });
+    expect(find(render(), (e) => e.props.role === "tabpanel")).toMatchObject({ props: { "aria-label": "Limits" } });
     (limits.props.onKeyDown as (event: unknown) => void)({ key: "ArrowRight", preventDefault: vi.fn() });
     expect(textOf(find(render(), (e) => e.props.accessibilityRole === "tab" && e.props.tabIndex === 0))).toBe("Resume");
     box(render()).type("Unsaved");
@@ -260,6 +263,14 @@ describe("the preferences screen", () => {
     expect(sections()).toEqual(["New agents", "Composer", "Claude sign-ins"]);
     select("Resume");
     expect(box(render()).text).toBe("Unsaved");
+  });
+
+  it("announces a failed save instead of leaving it silent", () => {
+    const { settings, render } = setUp("Continue", true);
+    settings.saveError = "Could not save: boom";
+    expect(
+      find(render(), (e) => e.props.accessibilityRole === "alert" && textOf(e) === "Could not save: boom"),
+    ).toBeDefined();
   });
 
   it("keeps nothing typed before a save once the default is restored", async () => {
