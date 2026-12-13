@@ -14,7 +14,6 @@ import {
 } from "../../shared/model";
 import { FIVE_HOUR_MINUTES, WEEK_MINUTES, fiveHourWindow, weeklyWindow } from "../providers/codex-windows";
 
-export { fiveHourWindow, weeklyWindow } from "../providers/codex-windows";
 import {
   accountsOf,
   defaultAccount,

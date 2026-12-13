@@ -130,6 +130,7 @@ import {
   type CodexSpeedHandle,
   type CodexSpeedState,
 } from "./providers/codex-fast";
+import { fiveHourWindow } from "./providers/codex-windows";
 import {
   continuedFrom,
   PARENT_LABEL,
@@ -195,7 +196,6 @@ import {
   canStandIn,
   chooseAccount,
   excludesModel,
-  fiveHourWindow,
   headroomScore,
   isLastResort,
   isLimited,

@@ -5,8 +5,6 @@ import { readAgentMessage, readHeartbeatPrompt } from "../providers/turn-prompt"
 import { CODEX_FAST_METADATA_KEY, HANDOFF_ACCOUNT_METADATA_KEY } from "../../shared/model";
 import { truncate, truncateTail } from "../../shared/text";
 
-export { isTurnPrompt } from "../providers/turn-prompt";
-
 type PaseoApi = PluginHookContext["paseo"];
 
 /** Label on a continuation agent naming the agent it continues from. */

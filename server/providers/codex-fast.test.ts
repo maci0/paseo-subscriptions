@@ -8,7 +8,7 @@ import { setCodexFastUntil } from "../../shared/rpc";
 import type { Usage } from "../../shared/model";
 import type { FamilyAdapter } from "./adapter";
 import { CODEX_FAST_METADATA_KEY, HANDOFF_ACCOUNT_METADATA_KEY, type CodexSpeedState } from "./codex-fast";
-import { WEEK_MINUTES } from "./codex";
+import { WEEK_MINUTES } from "./codex-windows";
 import { Service } from "../service";
 import { MAIN_ACCOUNT_ID, StateStore, StoredAccountSchema } from "../storage/state";
 

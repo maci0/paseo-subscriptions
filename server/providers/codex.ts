@@ -23,8 +23,6 @@ import { describeError } from "../runtime/redact";
 import { fold, nfc, truncateTail } from "../../shared/text";
 import { WEEK_MINUTES } from "./codex-windows";
 
-export { FIVE_HOUR_MINUTES, WEEK_MINUTES } from "./codex-windows";
-
 /** The originator Codex's own CLI logs in with; the sign-in service knows it. */
 const CLIENT_NAME = "codex_cli_rs";
 
