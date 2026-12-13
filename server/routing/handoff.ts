@@ -130,9 +130,11 @@ function fieldLine(text: string, max: number): string {
 
 function describeTool(item: ToolCallItem, agentMsg: ParsedAgentMessage | null): string {
   if (agentMsg) {
-    const head = `[agent_message: ${agentMsg.event}${agentMsg.sender ? ` from ${agentMsg.sender}` : ""}]`;
+    // `event` is projection data like the sender: collapse and cap it so it can't carry its
+    // own line (a forged speaker turn) or a delimiter tag into the head line.
+    const head = `[agent_message: ${fieldLine(agentMsg.event, 120)}${agentMsg.sender ? ` from ${agentMsg.sender}` : ""}]`;
     const body = clip(neutralise(agentMsg.text), 2_000);
-    return body ? `${head}\n${body}` : head;
+    return body ? `${head}\n${indentBody(body)}` : head;
   }
   const detail = item.detail;
   const failed = item.status === "failed" ? " (failed)" : "";
@@ -150,7 +152,7 @@ function describeTool(item: ToolCallItem, agentMsg: ParsedAgentMessage | null): 
     case "search":
       return `[searched: ${fieldLine(detail.query, 120)}]`;
     case "plan":
-      return `[plan]\n${indentQuoted(neutralise(detail.text).trim())}`;
+      return `[plan]\n${indentBody(neutralise(detail.text).trim())}`;
     default:
       return `[${fieldLine(item.name, 120)}${failed}]`;
   }
@@ -164,6 +166,15 @@ function describeTool(item: ToolCallItem, agentMsg: ParsedAgentMessage | null): 
 function indentQuoted(text: string): string {
   const newline = text.indexOf("\n");
   return newline < 0 ? text : `${text.slice(0, newline + 1)}  ${text.slice(newline + 1).replace(/\n/g, "\n  ")}`;
+}
+
+/**
+ * A quoted body that follows its own head line and has no speaker prefix: every line, first
+ * included, is indented, so nothing inside it — finish-notification bodies and plan text are
+ * model-authored — can read as a new speaker turn in the transcript around it.
+ */
+function indentBody(text: string): string {
+  return text ? `  ${text.replace(/\n/g, "\n  ")}` : text;
 }
 
 type Prompt = { speaker: string; text: string; index: number };
@@ -306,13 +317,16 @@ function boundedName(name: string, fallback: string): string {
 
 export function continuationPrompt(transcript: string, why: string, previous = "Codex"): string {
   // `why` carries a user-set account label; keep it inside the first sentence, never as a tag.
+  // The transcript is capped here too, not only by `buildTranscript`: this builder is the prompt
+  // contract, so an unchanged transcript costs at most this much and no caller can reopen it.
+  // `keepEnds` joins its kept ends with a marker, so a cut tag can't rejoin across the seam.
   const reason = boundedReason(why);
   return [
     `This task is continuing from an earlier ${boundedName(previous, "Codex")} session that stopped because ${reason}.`,
     "The working directory already contains every change that session made. Here is its conversation:",
     "",
     OPEN,
-    neutralise(transcript),
+    neutralise(keepEnds(transcript, MAX_TRANSCRIPT)),
     CLOSE,
     "",
     "Pick up exactly where it left off, unless the latest user instruction says to stop or pause: then do only what it allows. Check the current state of the files before changing anything, and don't redo finished work.",

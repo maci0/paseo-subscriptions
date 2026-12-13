@@ -1662,7 +1662,7 @@ describe("Codex continuations of a sub-agent", () => {
     await t.switchTo("root", "b");
     const handoff = required(t.sent.at(-1)).text;
     expect(handoff).toContain("<user-updates>\nCoordinate the parser and CLI changes.\n</user-updates>");
-    expect(handoff).toContain("[agent_message: finished from Parser (sub-1)]\nAgent sub-1 (Parser) finished.");
+    expect(handoff).toContain("[agent_message: finished from Parser (sub-1)]\n  Agent sub-1 (Parser) finished.");
     expect(handoff).toContain("All 14 parser tests pass.");
   });
 });
