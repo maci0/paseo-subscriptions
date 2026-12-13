@@ -67,12 +67,29 @@ export async function writeTextAtomic(
   if (durable) await syncDirectory(directory);
 }
 
-/** Makes a rename in `directory` durable. Skipped where the directory can't be opened or synced. */
+/** Makes a rename in `directory` durable. A failure is reported, not hidden: a rename that reached disk but cannot be made durable is exactly what a later crash can undo. */
 async function syncDirectory(directory: string): Promise<void> {
-  const handle = await open(directory, "r").catch(() => null);
-  if (!handle) return;
-  await handle.sync().catch(() => undefined);
-  await handle.close();
+  const handle = await open(directory, "r");
+  try {
+    await handle.sync();
+  } finally {
+    await handle.close();
+  }
+}
+
+/**
+ * The names in `directory`, or `[]` when there is no directory yet. Any other failure (permissions,
+ * a non-directory in its place) is thrown to the caller: treating it as "no directory" would let a
+ * registry, ledger or readings load answer as if there were no backup, and the next write would
+ * overwrite the file it was meant to recover.
+ */
+export async function listDirectoryNames(directory: string): Promise<string[]> {
+  try {
+    return await readdir(directory);
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code === "ENOENT") return [];
+    throw error;
+  }
 }
 
 /** How many before-copies of one file `keepPreviousCopy` retains (the newest ones). */
@@ -91,14 +108,22 @@ export async function keepPreviousCopy(path: string): Promise<void> {
     if ((error as NodeJS.ErrnoException).code === "ENOENT") return;
     throw error;
   }
-  await open(copy, "r+")
-    .then(async (handle) => {
-      await handle.chmod(0o600).catch(() => undefined);
+  // The copy above is what protects the write that follows; pruning the copies before it is
+  // housekeeping. A failure there (say the chmod) must not be read downstream as "the copy
+  // failed", and a failed chmod leaves a secret-mode copy behind, so it is the one failure here
+  // that is always retried by the next write.
+  const handle = await open(copy, "r+").catch(() => null);
+  if (handle) {
+    try {
+      await handle.chmod(0o600);
+    } catch {
+      // The next write re-copies and re-chmods; the copy itself is still this file's backup.
+    } finally {
       await handle.close();
-    })
-    .catch(() => undefined);
+    }
+  }
   const directory = dirname(path);
-  const names = (await readdir(directory).catch(() => [] as string[]))
+  const names = (await listDirectoryNames(directory))
     .filter((name) => name.startsWith(`${basename(path)}.before-`))
     .sort();
   for (const name of names.slice(0, -PREVIOUS_COPIES_KEPT)) await rm(join(directory, name), { force: true });

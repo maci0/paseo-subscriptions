@@ -1,7 +1,7 @@
-import { readdir, rm } from "node:fs/promises";
+import { rm } from "node:fs/promises";
 import { dirname, join } from "node:path";
 import { UsageSchema, type Usage } from "../../shared/model";
-import { readJson, writeJsonAtomic } from "../storage/json-file";
+import { listDirectoryNames, readJson, writeJsonAtomic } from "../storage/json-file";
 import { dataDir } from "../storage/paths";
 import { describeError } from "../runtime/redact";
 
@@ -132,7 +132,7 @@ export async function loadReadings(path: string = usagePath()): Promise<Map<stri
   const readings = new Map<string, Usage>();
   // A missing/corrupt file restores from the newest snapshot rather than blanking every card.
   const backups = join(dirname(path), "backups");
-  const names = (await readdir(backups).catch(() => [] as string[]))
+  const names = (await listDirectoryNames(backups))
     .filter((name) => USAGE_SNAPSHOT.test(name))
     .sort()
     .reverse();
@@ -160,13 +160,13 @@ async function snapshotReadings(path: string, entries: Record<string, Usage>): P
   // An empty save must not leave older snapshots behind to resurrect deleted readings on a later
   // missing/corrupt restore.
   if (Object.keys(entries).length === 0) {
-    const names = (await readdir(backups).catch(() => [] as string[])).filter((name) => USAGE_SNAPSHOT.test(name));
+    const names = (await listDirectoryNames(backups)).filter((name) => USAGE_SNAPSHOT.test(name));
     for (const name of names) await rm(join(backups, name), { force: true });
     return;
   }
   await writeJsonAtomic(join(backups, `usage-${new Date().toISOString().replace(/[:.]/g, "-")}.json`), entries, {
     durable: false,
   });
-  const names = (await readdir(backups)).filter((name) => USAGE_SNAPSHOT.test(name)).sort();
+  const names = (await listDirectoryNames(backups)).filter((name) => USAGE_SNAPSHOT.test(name)).sort();
   for (const name of names.slice(0, -USAGE_SNAPSHOTS)) await rm(join(backups, name), { force: true });
 }

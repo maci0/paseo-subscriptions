@@ -211,6 +211,26 @@ describe("loadReadings", () => {
     }
   });
 
+  it("throws instead of restoring nothing when the backups folder can't be listed", async () => {
+    const { loadReadings } = await import("./readings");
+    const { mkdtemp, mkdir, rm, writeFile } = await import("node:fs/promises");
+    const { tmpdir } = await import("node:os");
+    const { join } = await import("node:path");
+    const root = await mkdtemp(join(tmpdir(), "paseo-readings-"));
+    const previous = process.env.PASEO_HOME;
+    process.env.PASEO_HOME = root;
+    try {
+      const data = join(root, "paseo-subscriptions", "data");
+      await mkdir(data, { recursive: true });
+      await writeFile(join(data, "usage.json"), "{ not json");
+      await writeFile(join(data, "backups"), "occupied");
+      await expect(loadReadings()).rejects.toThrow();
+    } finally {
+      if (previous === undefined) delete process.env.PASEO_HOME; else process.env.PASEO_HOME = previous;
+      await rm(root, { recursive: true, force: true });
+    }
+  });
+
   it("throws on a broken readings file instead of returning empty", async () => {
     const { loadReadings } = await import("./readings");
     const { mkdtemp, mkdir, rm } = await import("node:fs/promises");

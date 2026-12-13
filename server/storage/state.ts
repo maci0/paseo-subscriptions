@@ -1,4 +1,4 @@
-import { chmod, copyFile, readdir, rm } from "node:fs/promises";
+import { chmod, copyFile, rm } from "node:fs/promises";
 import { basename, dirname, join } from "node:path";
 import { isDeepStrictEqual } from "node:util";
 import { z } from "zod";
@@ -10,7 +10,7 @@ import {
   FamilySchema,
   type Family,
 } from "../../shared/model";
-import { Mutex, parseJson, readJson, readText, writeTextAtomic } from "./json-file";
+import { Mutex, listDirectoryNames, parseJson, readJson, readText, writeTextAtomic } from "./json-file";
 import { shownPath, statePath } from "./paths";
 import { describeError } from "../runtime/redact";
 import { isRecord } from "../../shared/record";
@@ -493,7 +493,7 @@ export class StateStore {
   }
 
   private async snapshotNames(): Promise<string[]> {
-    return (await readdir(this.backups).catch(() => [] as string[])).filter((name) => SNAPSHOT_NAME.test(name));
+    return (await listDirectoryNames(this.backups)).filter((name) => SNAPSHOT_NAME.test(name));
   }
 
   /** Newest parseable snapshot. Include contents only if the entire snapshot validates. */
@@ -574,7 +574,7 @@ export class StateStore {
   /** Keeps only the newest kept-aside copies, so a repeatedly damaged registry can't fill the disk. */
   private async pruneKeptAsides(): Promise<void> {
     const directory = dirname(this.path);
-    const names = (await readdir(directory).catch(() => [] as string[]))
+    const names = (await listDirectoryNames(directory))
       .filter((name) => name.startsWith(`${basename(this.path)}.bad-`))
       .sort();
     for (const name of names.slice(0, -BAD_COPIES_KEPT)) await rm(join(directory, name), { force: true });

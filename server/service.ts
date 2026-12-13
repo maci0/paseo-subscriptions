@@ -898,7 +898,7 @@ export class Service {
       );
       await Promise.all(FAMILIES.map((family) => this.ensureFamily(family)));
       this.started = true;
-      await purgeHomeTrashAtStartup().catch(() => undefined);
+      await purgeHomeTrashAtStartup().catch((error: unknown) => log("could not purge trashed homes at startup", error));
       await this.reportStrayHomes().catch((error: unknown) => log("could not report unclaimed homes", error));
     })().finally(() => {
       this.starting = null;
@@ -5923,9 +5923,17 @@ export class Service {
     // Capture now: the queued write runs after earlier writes settle, and readings set meanwhile
     // belong to the next flush, not this one.
     const readings = new Map(this.usage);
-    this.usageWrite = this.usageWrite
-      .then(() => saveReadings(readings))
-      .catch((error: unknown) => log("could not save usage", error));
+    this.usageWrite = this.usageWrite.then(() => saveReadings(readings)).catch((error: unknown) => {
+      log("could not save usage", error);
+      // The save failed, so these readings are not on disk. Mark them dirty again (merging any
+      // newer ones, which `setUsage` already flags) so the next flush — the 3 s debounced one, or
+      // `stop()`'s final save — retries instead of dropping them silently.
+      this.usageDirty = true;
+      if (!this.stopped && !this.usageSave) {
+        this.usageSave = setTimeout(() => this.flushUsage(), 3_000);
+        this.usageSave.unref?.();
+      }
+    });
   }
 
   // ------------------------------------------------------------------ RPC: state
@@ -7298,7 +7306,10 @@ export class Service {
           return false;
         },
       );
-      if (removed) await this.store.update((draft) => void delete draft.cleanup[home]).catch(() => undefined);
+      if (removed)
+        await this.store.update((draft) => void delete draft.cleanup[home]).catch((failure: unknown) =>
+          log(`could not clear ${shownPath(home)} from the cleanup list; it stays there for a later pass`, failure),
+        );
       throw error;
     } finally {
       this.creatingHomes.delete(home);
@@ -7461,7 +7472,10 @@ export class Service {
           return false;
         },
       );
-      if (removed) await this.store.update((draft) => void delete draft.cleanup[home]).catch(() => undefined);
+      if (removed)
+        await this.store.update((draft) => void delete draft.cleanup[home]).catch((failure: unknown) =>
+          log(`could not clear ${shownPath(home)} from the cleanup list; it stays there for a later pass`, failure),
+        );
       throw error;
     } finally {
       this.creatingHomes.delete(home);
@@ -7976,7 +7990,10 @@ export class Service {
           return false;
         },
       );
-      if (removed) await this.store.update((draft) => void delete draft.cleanup[home]).catch(() => undefined);
+      if (removed)
+        await this.store.update((draft) => void delete draft.cleanup[home]).catch((failure: unknown) =>
+          log(`could not clear ${shownPath(home)} from the cleanup list; it stays there for a later pass`, failure),
+        );
       throw error;
     } finally {
       this.creatingHomes.delete(home);
@@ -8438,7 +8455,11 @@ export class Service {
               .catch((failure: unknown) =>
                 log(`could not remove the copy of ${account.label}'s sign-in for ${to}`, failure),
               );
-          await this.store.update((draft) => void delete draft.moves[account.id]).catch(() => undefined);
+          await this.store
+            .update((draft) => void delete draft.moves[account.id])
+            .catch((failure: unknown) =>
+              log(`could not clear ${account.label}'s interrupted move record; finishMove sorts it out`, failure),
+            );
         }
         if (!(error instanceof MoveGaveWay)) throw error;
         this.moveNotes.set(account.id, { waiting: error.message, error: null });

@@ -411,6 +411,15 @@ describe("StateStore backups", () => {
     expect(await readdir(dir)).toEqual([]);
   });
 
+  it("throws instead of answering empty when the backups folder can't be listed", async () => {
+    // A regular file where the backups folder belongs: listing fails with ENOTDIR, not ENOENT, and
+    // answering "no backup" here would let the next write replace a registry that only needed its
+    // folder fixed.
+    await writeFile(path(), "{ not json");
+    await writeFile(backups(), "occupied");
+    await expect(new StateStore(path()).read()).rejects.toThrow();
+  });
+
   it("keeps the file's valid records when the newest snapshot doesn't validate either (another version wrote it)", async () => {
     vi.spyOn(console, "error").mockImplementation(() => undefined);
     await mkdir(backups(), { recursive: true });

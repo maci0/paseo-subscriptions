@@ -95,8 +95,12 @@ async function exists(path: string): Promise<boolean> {
   try {
     await stat(path);
     return true;
-  } catch {
-    return false;
+  } catch (error) {
+    // Permission and other transient failures are not "missing": callers act on false (seed a fresh
+    // config over an account's own, retry a sync as if unwritten), so only ENOENT/ENOTDIR mean absent.
+    const code = (error as NodeJS.ErrnoException).code;
+    if (code === "ENOENT" || code === "ENOTDIR") return false;
+    throw error;
   }
 }
 
@@ -283,8 +287,13 @@ async function trashHome(home: string): Promise<void> {
     }
     await rename(home, join(trash, `${basename(home)}--${new Date().toISOString().replace(/[:.]/g, "-")}`));
     await purgeHomeTrash(trash);
-  } catch {
-    // Trashing is best-effort: the caller still deletes the home tree.
+  } catch (error) {
+    // Trashing is best-effort: the caller still deletes the home tree. Logged, because the week of
+    // undo a removal promises is exactly what was lost here.
+    console.warn(
+      `[Paseo Subscriptions] could not move ${shownPath(home)} to the trash before deleting it`,
+      describeError(error),
+    );
   }
 }
 
@@ -466,8 +475,14 @@ async function readJsonObject(path: string): Promise<Record<string, unknown> | n
     // `parseJson` drops a UTF-8 BOM, as Pi's own reader does for these files.
     const value = parseJson(await readFile(path, "utf8"), path) as unknown;
     return value && typeof value === "object" && !Array.isArray(value) ? (value as Record<string, unknown>) : null;
-  } catch {
-    return null;
+  } catch (error) {
+    // A missing file, or one that isn't valid JSON, reads as no object: the `.claude.json` sync
+    // relies on that to leave a half-written file's identity alone and retry next sync. A
+    // filesystem failure (permissions, a non-regular file) is thrown instead: callers fall back to
+    // `{}` or seed a fresh file on null, which would overwrite what the account still holds.
+    const code = (error as NodeJS.ErrnoException).code;
+    if (code === "ENOENT" || code === undefined) return null;
+    throw error;
   }
 }
 

@@ -1,4 +1,4 @@
-import { readdir, rm } from "node:fs/promises";
+import { rm } from "node:fs/promises";
 import { dirname, join } from "node:path";
 import { z } from "zod";
 import {
@@ -10,7 +10,7 @@ import {
   type ApiPrice,
   type TokenCount,
 } from "../../shared/model";
-import { Mutex, keepPreviousCopy, readJson, readText, writeJsonAtomic } from "../storage/json-file";
+import { Mutex, keepPreviousCopy, listDirectoryNames, readJson, readText, writeJsonAtomic } from "../storage/json-file";
 import { PlanSchema, type Plan } from "../../shared/planning";
 import { cycleKey } from "./planning";
 import { dataDir } from "../storage/paths";
@@ -181,7 +181,7 @@ const API_USAGE_SNAPSHOT = /^api-usage-\d{4}-\d{2}-\d{2}T[\d-]+Z\.json$/;
 
 /** The newest snapshot with any ledger section, or `undefined`. Each section sanitizes on load. */
 async function newestApiUsageSnapshot(backups: string): Promise<Partial<ApiUsageFile> | undefined> {
-  const names = (await readdir(backups).catch(() => [] as string[]))
+  const names = (await listDirectoryNames(backups))
     .filter((name) => API_USAGE_SNAPSHOT.test(name))
     .sort()
     .reverse();
@@ -280,7 +280,7 @@ export class ApiUsageStore {
     await writeJsonAtomic(join(backups, `api-usage-${new Date().toISOString().replace(/[:.]/g, "-")}.json`), draft, {
       durable: false,
     });
-    const names = (await readdir(backups)).filter((name) => API_USAGE_SNAPSHOT.test(name)).sort();
+    const names = (await listDirectoryNames(backups)).filter((name) => API_USAGE_SNAPSHOT.test(name)).sort();
     for (const name of names.slice(0, -API_USAGE_SNAPSHOTS)) await rm(join(backups, name), { force: true });
   }
 
