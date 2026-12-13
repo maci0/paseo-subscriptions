@@ -1,4 +1,5 @@
-import { execFile } from "node:child_process";
+import { execFile, spawnSync } from "node:child_process";
+import { readdirSync, readFileSync, statSync } from "node:fs";
 import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -7,6 +8,8 @@ import { expect, it } from "vitest";
 
 const execFileAsync = promisify(execFile);
 const DRILL = new URL("./restore-drill.mjs", import.meta.url).pathname;
+const run = (args: string[], env: Record<string, string> = {}) =>
+  spawnSync("bun", [DRILL, ...args], { encoding: "utf8", env: { ...process.env, ...env } });
 
 const ACCOUNT = {
   id: "a1",
@@ -68,4 +71,74 @@ it("fails when a snapshot is missing, naming the file it could not restore", asy
 
 it("rejects unknown arguments with exit 2", async () => {
   await expect(execFileAsync("bun", [DRILL, "--bogus"], { encoding: "utf8" })).rejects.toMatchObject({ code: 2 });
+});
+
+it("prints help and version to stdout, exit 0, matching the sibling scripts", () => {
+  const { version } = JSON.parse(readFileSync(new URL("../package.json", import.meta.url), "utf8"));
+  for (const args of [["--help"], ["-h"]] as const) {
+    const help = run([...args]);
+    expect(help.status, args.join(" ")).toBe(0);
+    expect(help.stdout).toContain("Usage:");
+    expect(help.stdout).toContain("--data-dir");
+    expect(help.stdout).toContain("Effects:");
+    expect(help.stderr).toBe("");
+  }
+  const ver = run(["--version"]);
+  expect(ver.status).toBe(0);
+  expect(ver.stdout).toMatch(new RegExp(`^restore-drill ${version.replaceAll(".", "\\.")} `));
+  expect(ver.stderr).toBe("");
+});
+
+it("rejects unknown, duplicate, empty, and flag-like arguments with exit 2 plus usage on stderr", () => {
+  for (const args of [
+    ["--bogus"],
+    ["--hel"],
+    ["--datadir", "x"],
+    ["--help", "extra"],
+    ["--version", "extra"],
+    ["--data-dir"],
+    ["--data-dir", "--keep"],
+    ["--data-dir="],
+    ["--data-dir", "a", "--data-dir", "b"],
+    ["--keep", "--keep"],
+  ]) {
+    const r = run(args);
+    expect(r.status, args.join(" ")).toBe(2);
+    expect(r.stdout).toBe("");
+    expect(r.stderr).toContain("Usage:");
+  }
+  expect(run(["--hel"]).stderr).toContain("Did you mean '--help'?");
+  expect(run(["--datadir", "x"]).stderr).toContain("Did you mean '--data-dir'?");
+  expect(run(["--help", "extra"]).stderr).toContain("unexpected argument 'extra'");
+  expect(run(["--version", "extra"]).stderr).toContain("unexpected argument 'extra'");
+  expect(run(["--data-dir", "--keep"]).stderr).toContain("must not start with '-'");
+  expect(run(["--data-dir", "a", "--data-dir", "b"]).stderr).toContain("duplicate '--data-dir'");
+  expect(run(["--keep", "--keep"]).stderr).toContain("duplicate argument '--keep'");
+});
+
+it("accepts --data-dir=<path> and keeps the drill copy path on stderr with --keep", async () => {
+  const dir = await fixture();
+  try {
+    const kept = run([`--data-dir=${dir}`, "--keep"]);
+    expect(kept.status, kept.stderr).toBe(0);
+    expect(kept.stdout).toContain("PASS state.json");
+    expect(kept.stdout).not.toContain("kept drill copy");
+    const keptLine = kept.stderr.trimEnd().split("\n").at(-1) ?? "";
+    expect(keptLine).toContain("kept drill copy at ");
+    const keptCopy = keptLine.replace(/^.*kept drill copy at /, "");
+    expect(statSync(join(keptCopy, "state.json")).isFile()).toBe(true);
+    await rm(join(keptCopy, "..", "..", ".."), { recursive: true, force: true });
+  } finally {
+    await rm(dir, { recursive: true, force: true });
+  }
+});
+
+it("removes the temp drill copy on failure instead of leaking it", () => {
+  const before = new Set(readdirSync(tmpdir()).filter((n) => n.startsWith("zerosub-restore-drill-")));
+  const r = run(["--data-dir", "/nonexistent-xyz-drill"]);
+  expect(r.status).toBe(1);
+  expect(r.stdout).toBe("");
+  expect(r.stderr).toContain("no registry at /nonexistent-xyz-drill/state.json");
+  const leaked = readdirSync(tmpdir()).filter((n) => n.startsWith("zerosub-restore-drill-") && !before.has(n));
+  expect(leaked).toEqual([]);
 });
