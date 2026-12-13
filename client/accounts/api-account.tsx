@@ -145,6 +145,14 @@ export function ApiAccountForm({
               placeholder: "Empty: Anthropic's API · for example https://gateway.example.com",
               label: "Base URL",
               maxLength: 2048,
+              hint:
+                /^http:\/\//i.test(baseUrl.trim()) &&
+                !/^http:\/\/(localhost|127\.[\d.]+|\[::1\])(?=[:/]|$)/i.test(baseUrl.trim())
+                  ? "Over http:// the key travels unencrypted. Use https:// unless the gateway is on a network you trust."
+                  : undefined,
+              invalid:
+                /^http:\/\//i.test(baseUrl.trim()) &&
+                !/^http:\/\/(localhost|127\.[\d.]+|\[::1\])(?=[:/]|$)/i.test(baseUrl.trim()),
             })}
             {/^http:\/\//i.test(baseUrl.trim()) &&
             !/^http:\/\/(localhost|127\.[\d.]+|\[::1\])(?=[:/]|$)/i.test(baseUrl.trim()) ? (

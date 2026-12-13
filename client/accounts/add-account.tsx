@@ -1002,7 +1002,10 @@ function ProxyStep({
 function Waiting({ theme, label }: { theme: Theme; label: string }) {
   const text = useText(theme);
   return (
-    <View style={{ flexDirection: "row", alignItems: "center", gap: 10, paddingVertical: 6 }}>
+    <View
+      accessibilityLiveRegion="polite"
+      style={{ flexDirection: "row", alignItems: "center", gap: 10, paddingVertical: 6 }}
+    >
       <ActivityIndicator size="small" color={theme.colors.foregroundMuted} />
       <Text style={text.muted}>{label}</Text>
     </View>

@@ -169,6 +169,7 @@ export function Button({
             border: colors.border,
           };
   const inactive = disabled || busy;
+  const [focused, setFocused] = useState(false);
   return (
     <View style={{ position: "relative", zIndex: tip.visible ? 1000 : undefined, ...(menu && { width: "50%" }) }}>
       <Pressable
@@ -178,6 +179,8 @@ export function Button({
         accessibilityState={{ disabled: Boolean(inactive), busy: Boolean(busy), expanded }}
         disabled={inactive}
         onPress={onPress}
+        onFocus={() => setFocused(true)}
+        onBlur={() => setFocused(false)}
         {...tip.handlers}
         style={({ pressed, hovered }: { pressed: boolean; hovered?: boolean }) => ({
           flexDirection: "row",
@@ -190,6 +193,7 @@ export function Button({
           borderRadius: RADIUS.control,
           borderWidth: menu ? 0 : 1,
           borderColor: palette.border,
+          ...(focused ? { outlineColor: colors.accent, outlineWidth: 2, outlineStyle: "solid" as const } : {}),
           backgroundColor: menu && !pressed && !hovered ? "transparent" : palette.background,
           opacity: inactive ? 0.55 : pressed ? 0.8 : 1,
         })}
@@ -256,13 +260,22 @@ const IconControl = memo(function IconControl({
   const inactive = disabled || busy;
   const hint = tooltip ?? label;
   const tip = useTooltip(hint);
+  const [focused, setFocused] = useState(false);
   return (
     <View style={{ position: "relative", zIndex: tip.visible ? 1000 : undefined }}>
       <Pressable
         accessibilityRole="button"
         accessibilityLabel={label}
         accessibilityHint={tooltip}
-        accessibilityState={{ disabled: Boolean(inactive), busy: Boolean(busy), expanded, selected: pressed }}
+        onFocus={() => setFocused(true)}
+        onBlur={() => setFocused(false)}
+        accessibilityState={{
+          disabled: Boolean(inactive),
+          busy: Boolean(busy),
+          expanded,
+          selected: pressed !== undefined ? pressed : undefined,
+        }}
+        aria-pressed={pressed !== undefined ? pressed : undefined}
         disabled={inactive}
         onPress={onPress}
         hitSlop={4}
@@ -278,6 +291,7 @@ const IconControl = memo(function IconControl({
             alignItems: "center",
             justifyContent: "center",
             backgroundColor: active ? colors.surface2 : "transparent",
+            ...(focused ? { outlineColor: colors.accent, outlineWidth: 2, outlineStyle: "solid" as const } : {}),
             opacity: inactive ? 0.45 : 1,
           };
         }}

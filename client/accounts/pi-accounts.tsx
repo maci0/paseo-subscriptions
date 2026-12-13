@@ -715,7 +715,11 @@ export function ProxyModal({
                 ? ` Saving writes it as httpProxy in ~/.pi/agent/settings.json, so plain pi uses it too unless its environment names a proxy${followers || ", and so do added accounts without a proxy of their own"}. Pi agents started afterwards use the new setting; running ones keep theirs until they reopen.`
                 : " Its Pi agents started after saving use the new setting, for every request they make; running ones keep theirs until they reopen. It's also httpProxy in the settings of its folder, and its script uses it."}
         </Text>
-        {blocked ? <Text style={text.danger}>{blocked}</Text> : null}
+        {blocked ? (
+          <Text accessibilityRole="alert" style={text.danger}>
+            {blocked}
+          </Text>
+        ) : null}
         {blocked ? null : (
           <>
             <TextInput

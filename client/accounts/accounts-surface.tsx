@@ -324,7 +324,11 @@ export function AccountsSurface(props: PluginSurfaceProps & { store: ZeroSubStor
           </Card>
         ))}
 
-        {!state && !error && !offline ? <Text style={text.muted}>Loading accounts…</Text> : null}
+        {!state && !error && !offline ? (
+          <Text accessibilityLiveRegion="polite" style={text.muted}>
+            Loading accounts…
+          </Text>
+        ) : null}
 
         {state && !offline && !error && !filtered && !accounts.length ? (
           <Text style={text.muted}>Choose Add beside a provider to connect your first account.</Text>
@@ -1183,12 +1187,13 @@ function AccountCard({
       </View>
 
       {details ? (
-        <Text selectable style={text.small} numberOfLines={3}>
+        <Text selectable accessibilityLiveRegion="polite" style={text.small} numberOfLines={3}>
           {details}
         </Text>
       ) : null}
       {account.moving ? (
         <Text
+          accessibilityLiveRegion={account.moving.error ? "assertive" : "polite"}
           accessibilityRole={account.moving.error ? "alert" : undefined}
           style={account.moving.error ? text.danger : text.small}
         >

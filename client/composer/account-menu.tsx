@@ -1,6 +1,6 @@
 import type { PluginButtonContentProps } from "@getpaseo/plugin/client";
 import { Icon, useToast } from "@getpaseo/plugin/client/ui";
-import { useEffect, useState, type ComponentType } from "react";
+import { useEffect, useRef, useState, type ComponentType } from "react";
 import { Platform, Pressable, Text, View } from "react-native";
 import type { StateView } from "../../shared/model";
 import { describe, useStore, VISIBLE_POLL_MS, type ZeroSubStore } from "../store";
@@ -36,20 +36,36 @@ export function accountMenu(
     useEffect(() => store.watch(VISIBLE_POLL_MS), []);
     // The confirmation open in the menu's place: kept as it opened, so it keeps what's typed or under way.
     const [page, setPage] = useState<ComponentType<PluginButtonContentProps> | null>(null);
+    const itemRefs = useRef<(View | null)[]>([]).current;
     if (page) {
       const Page = page;
       return <Page {...props} />;
     }
     const entries = state ? entriesOf(state) : [];
-    // Escape closes the menu and focus returns to its trigger (WCAG 2.1.1, 2.4.3).
+    // Escape closes the menu (WCAG 2.1.1). Arrow keys move between items (2.1.1, ARIA menu pattern):
+    // each pressable owns focus on web, so Tab already walks them; arrows jump to the next/previous.
+    const focusEntry = (index: number) => {
+      if (!entries.length) return;
+      const wrapped = ((index % entries.length) + entries.length) % entries.length;
+      itemRefs[wrapped]?.focus();
+    };
     const onEscape = (event: { key: string; preventDefault(): void }) => {
       if (event.key !== "Escape") return;
       event.preventDefault();
       close();
     };
+    const onArrow = (index: number) => (event: { key: string; preventDefault(): void }) => {
+      if (event.key === "ArrowDown") {
+        event.preventDefault();
+        focusEntry(index + 1);
+      } else if (event.key === "ArrowUp") {
+        event.preventDefault();
+        focusEntry(index - 1);
+      } else if (event.key === "Escape") onEscape(event);
+    };
     return (
       <View accessibilityRole="menu" {...(Platform.OS === "web" ? { onKeyDown: onEscape } : {})} style={{ gap: 2 }}>
-        {entries.map((entry) => {
+        {entries.map((entry, index) => {
           if (entry.kind === "separator") {
             return <View key={entry.id} style={{ height: 1, marginVertical: 4, backgroundColor: colors.border }} />;
           }
@@ -71,7 +87,14 @@ export function accountMenu(
               accessibilityLabel={entry.detail ? `${entry.title}, ${entry.detail}` : entry.title}
               accessibilityState={{ disabled: Boolean(entry.disabled) }}
               disabled={entry.disabled}
-              {...(Platform.OS === "web" ? { onKeyDown: onEscape } : {})}
+              {...(Platform.OS === "web"
+                ? {
+                    ref: (node: View | null) => {
+                      itemRefs[index] = node;
+                    },
+                    onKeyDown: onArrow(index),
+                  }
+                : {})}
               onPress={press}
               style={(pressable) => ({
                 flexDirection: "row",

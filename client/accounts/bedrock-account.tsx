@@ -267,6 +267,8 @@ export function BedrockAccountForm({
               key={option.value}
               accessibilityRole="radio"
               accessibilityState={{ checked: source === option.value }}
+              aria-checked={source === option.value}
+              tabIndex={source === option.value ? 0 : -1}
               accessibilityLabel={option.label}
               onPress={() => setSource(option.value)}
               style={{

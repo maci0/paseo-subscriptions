@@ -39,7 +39,12 @@ export function PreferencesScreen({
   // The box goes while the settings can't be shown (a refresh failed, say), and what's typed with it.
   if (settings.status !== "ready" && draft) setDraft(null);
   const muted = { color: theme.colors.foregroundMuted };
-  if (settings.status === "loading") return <Text style={muted}>Loading…</Text>;
+  if (settings.status === "loading")
+    return (
+      <Text accessibilityLiveRegion="polite" style={muted}>
+        Loading…
+      </Text>
+    );
   if (settings.status !== "ready") {
     return (
       <SettingsSection title="Preferences">
