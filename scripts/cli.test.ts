@@ -8,6 +8,7 @@ import { afterEach, describe, expect, it } from "vitest";
 const MIGRATE = resolve(import.meta.dirname, "migrate.ts");
 const GUARD = resolve(import.meta.dirname, "guard-context.mjs");
 const RELEASE = resolve(import.meta.dirname, "release-check.mjs");
+const SBOM = resolve(import.meta.dirname, "sbom.mjs");
 const VERSION = (
   JSON.parse(readFileSync(resolve(import.meta.dirname, "..", "package.json"), "utf8")) as { version: string }
 ).version;
@@ -130,5 +131,74 @@ describe("release-check CLI", () => {
     expect(r.status, r.stderr).toBe(0);
     expect(r.stdout).toBe("");
     expect(r.stderr).toBe("");
+  });
+});
+
+describe("sbom CLI", () => {
+  it("prints help and version to stdout, exit 0", () => {
+    for (const args of [["--help"], ["-h"]]) {
+      const help = run(SBOM, args);
+      expect(help.status, args.join(" ")).toBe(0);
+      expect(help.stdout).toContain("Usage:");
+      expect(help.stdout).toContain("--out");
+      expect(help.stderr).toBe("");
+    }
+    const ver = run(SBOM, ["--version"]);
+    expect(ver.status).toBe(0);
+    expect(ver.stdout).toMatch(new RegExp(`^sbom ${VERSION.replaceAll(".", "\\.")} `));
+    expect(ver.stderr).toBe("");
+  });
+
+  it("rejects unknown, bare, duplicate, and flag-like arguments with exit 2 on stderr", () => {
+    for (const args of [
+      ["--bogus"],
+      ["--hel"],
+      ["--out"],
+      ["-o"],
+      ["--out="],
+      ["--out", "--help"],
+      ["--out", "a.json", "--out", "b.json"],
+      ["a.json", "b.json"],
+      ["--help", "extra"],
+    ]) {
+      const r = run(SBOM, args);
+      expect(r.status, args.join(" ")).toBe(2);
+      expect(r.stdout).toBe("");
+      expect(r.stderr).toContain("Usage:");
+    }
+  });
+
+  it("prints one JSON document to stdout with the count on stderr", () => {
+    const r = run(SBOM, []);
+    expect(r.status, r.stderr).toBe(0);
+    const bom = JSON.parse(r.stdout) as { bomFormat: string; components: unknown[] };
+    expect(bom.bomFormat).toBe("CycloneDX");
+    expect(bom.components.length).toBeGreaterThan(0);
+    expect(r.stderr).toContain(`${bom.components.length} components`);
+  });
+
+  it("writes --out, --out=<path>, and a positional path instead of stdout", async () => {
+    scratch = await mkdtemp(join(tmpdir(), "zerosub-sbom-cli-"));
+    const a = join(scratch, "a.json");
+    const b = join(scratch, "b.json");
+    const c = join(scratch, "c.json");
+    for (const [args, file] of [
+      [["--out", a], a],
+      [[`--out=${b}`], b],
+      [[c], c],
+    ] as const) {
+      const r = run(SBOM, [...args]);
+      expect(r.status, args.join(" ")).toBe(0);
+      expect(r.stdout).toBe("");
+      expect((JSON.parse(readFileSync(file, "utf8")) as { bomFormat: string }).bomFormat).toBe("CycloneDX");
+    }
+  });
+
+  it("reports an unwritable --out on stderr with exit 1 and no stack dump", () => {
+    const r = run(SBOM, ["--out", "/nonexistent-dir-xyz/sbom.json"]);
+    expect(r.status).toBe(1);
+    expect(r.stdout).toBe("");
+    expect(r.stderr).toContain("could not write");
+    expect(r.stderr).not.toContain("at /");
   });
 });

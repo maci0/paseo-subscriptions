@@ -1,23 +1,86 @@
 #!/usr/bin/env bun
 // Emit a CycloneDX 1.5 SBOM from bun.lock and installed package.json files.
 // No network, no extra dependency: the lockfile already pins sha512 integrity.
-// Usage: bun scripts/sbom.mjs [--out <path>]   (default: stdout)
 // Deterministic: honours SOURCE_DATE_EPOCH; serial derives from content, never random/time (when unset, timestamp omitted).
 import { createHash } from "node:crypto";
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
 
+/**
+ * CLI declaration (clispec): exit 0 success, 1 runtime failure (bad
+ * SOURCE_DATE_EPOCH, unwritable --out), 2 usage error. The SBOM is the only
+ * stdout output; the component count is a stderr diagnostic. Effects:
+ * read_only to stdout; to `--out <path>` it writes that one file (unbounded
+ * collection, bounded by the lockfile). No pagination, field selector,
+ * schema subcommand, or terminal requirement: a single bounded document,
+ * never prompts, runs unattended.
+ */
+const USAGE = `Usage: bun scripts/sbom.mjs [--out <path>]
+       bun scripts/sbom.mjs --help | --version
+       bun run sbom [-- --out <path>]
+
+Emit a CycloneDX 1.5 SBOM from bun.lock to stdout (or --out <path>).
+One JSON document on stdout; the component count goes to stderr.
+
+Arguments:
+  <path>         Output path, same as --out <path> (accepted for compatibility)
+
+Options:
+  --out <path>   Write the SBOM to <path> instead of stdout (also: -o <path>, --out=<path>)
+  --help, -h     Print this help to stdout and exit 0
+  --version      Print the sbom script version to stdout and exit 0
+
+Environment:
+  SOURCE_DATE_EPOCH   Fixed timestamp (seconds) for a reproducible SBOM
+
+Exit codes: 0 success, 1 runtime failure, 2 usage error.
+Effects: read_only (writes only the --out file when given).`;
+
 const args = process.argv.slice(2);
+if (args.length === 1 && (args[0] === "--help" || args[0] === "-h")) {
+  console.log(USAGE);
+  process.exit(0);
+}
+if (args.length === 1 && args[0] === "--version") {
+  const { version } = JSON.parse(readFileSync(new URL("../package.json", import.meta.url), "utf8"));
+  console.log(`sbom ${version} (paseo-subscriptions)`);
+  process.exit(0);
+}
+
+const usageError = (message) => {
+  console.error(`sbom: ${message}`);
+  console.error(USAGE);
+  process.exit(2);
+};
+const near = (bad) =>
+  bad.length > 2 ? ["--out", "--help", "--version"].find((f) => f !== bad && f.startsWith(bad.slice(0, 3))) : undefined;
+
 let out = "-";
+let outSeen = false;
+const setOut = (value) => {
+  if (outSeen) usageError(`duplicate --out '${value}'`);
+  outSeen = true;
+  out = value;
+};
 for (let i = 0; i < args.length; i++) {
-  if (args[i] === "--out" && args[i + 1]) out = args[++i];
-  else if (args[i] === "-o" && args[i + 1]) out = args[++i];
-  else if (args[i] && !args[i].startsWith("-") && out === "-") out = args[i];
-  else if (args[i] === "-h" || args[i] === "--help") {
-    console.error("usage: bun scripts/sbom.mjs [--out <path>]");
-    process.exit(0);
+  const arg = args[i];
+  if (arg === "--out" || arg === "-o") {
+    const value = args[i + 1];
+    if (value === undefined) usageError(`'${arg}' requires a path`);
+    if (value.startsWith("-") && value !== "-") usageError(`'${arg}' path must not start with '-': '${value}'`);
+    setOut(value);
+    i++;
+  } else if (arg.startsWith("--out=")) {
+    const value = arg.slice("--out=".length);
+    if (!value) usageError("'--out=' requires a path");
+    setOut(value);
+  } else if (arg.startsWith("-o") && arg.length > 2) {
+    setOut(arg.slice(2));
+  } else if (!arg.startsWith("-")) {
+    if (outSeen) usageError(`unexpected argument '${arg}'`);
+    setOut(arg);
   } else {
-    console.error(`sbom: unknown argument: ${args[i]}`);
-    process.exit(2);
+    const suggestion = near(arg);
+    usageError(`unknown argument '${arg}'${suggestion ? `. Did you mean '${suggestion}'?` : ""}`);
   }
 }
 
@@ -112,11 +175,22 @@ const bom = {
 };
 
 const rendered = `${JSON.stringify(bom, null, 2)}\n`;
-if (out === "-") {
-  try {
-    process.stdout.write(rendered);
-  } catch (e) {
-    if (e.code !== "EPIPE") throw e;
-  }
-} else writeFileSync(out, rendered);
+// Piped stdout fails asynchronously (stream 'error'), not by throwing here.
+process.stdout.on("error", (error) => {
+  // A closed pipe (`| head`) is not a failure: the consumer asked to stop.
+  if (error?.code === "EPIPE") process.exit(0);
+  console.error(
+    `sbom: could not write stdout: ${error instanceof Error ? error.message.split("\n")[0] : String(error)}`,
+  );
+  process.exit(1);
+});
+try {
+  if (out === "-") process.stdout.write(rendered);
+  else writeFileSync(out, rendered);
+} catch (error) {
+  if (out === "-" && error?.code === "EPIPE") process.exit(0);
+  const why = error instanceof Error ? error.message.split("\n")[0] : String(error);
+  console.error(`sbom: could not write ${out === "-" ? "stdout" : `'${out}'`}: ${why}`);
+  process.exit(1);
+}
 console.error(`sbom: ${components.length} components -> ${out === "-" ? "stdout" : out}`);

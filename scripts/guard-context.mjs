@@ -112,9 +112,12 @@ if (mode === undefined) {
 }
 
 {
-  const near = ["--history", "--help", "--version"].find(
-    (f) => f.startsWith(mode.slice(0, 3)) || mode.startsWith(f.slice(0, 3)),
-  );
+  const near =
+    mode.length > 2
+      ? ["--history", "--help", "--version"].find(
+          (f) => f !== mode && (f.startsWith(mode.slice(0, 3)) || mode.startsWith(f.slice(0, 3))),
+        )
+      : undefined;
   console.error(`guard-context: unknown argument '${mode}'${near ? `. Did you mean '${near}'?` : ""}`);
   console.error(USAGE);
   process.exit(2);

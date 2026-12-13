@@ -191,9 +191,12 @@ if (process.argv[1] && pathToFileURL(process.argv[1]).href === import.meta.url) 
     if (unknown.length || dupes.length) {
       const bad = unknown[0] ?? dupes[0];
       if (bad === undefined) throw new Error("unreachable: no bad argument");
-      const near = ["--resume", "--json", "--help", "--version"].find(
-        (f) => f.startsWith(bad.slice(0, 3)) || bad.startsWith(f.slice(0, 3)),
-      );
+      const near =
+        bad.length > 2
+          ? ["--resume", "--json", "--help", "--version"].find(
+              (f) => f !== bad && (f.startsWith(bad.slice(0, 3)) || bad.startsWith(f.slice(0, 3))),
+            )
+          : undefined;
       console.error(`migrate: unknown argument '${bad}'${near ? `. Did you mean '${near}'?` : ""}`);
       console.error(MIGRATE_USAGE);
       process.exit(2);

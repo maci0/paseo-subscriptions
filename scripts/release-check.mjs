@@ -16,8 +16,8 @@ Fail when package.json, SECURITY.md, CHANGELOG.md and the v<version> tag
 (if present locally) disagree on the current release. Silent on success.
 
 Options:
-  --help     Print this help to stdout and exit 0
-  --version  Print the release-check script version to stdout and exit 0
+  --help, -h   Print this help to stdout and exit 0
+  --version    Print the release-check script version to stdout and exit 0
 
 Exit codes: 0 pass, 1 mismatch, 2 usage error. Effects: read_only.`;
 
@@ -31,9 +31,12 @@ if (args.length === 1 && args[0] === "--version") {
   process.exit(0);
 }
 if (args.length > 0) {
-  const near = ["--help", "--version"].find(
-    (f) => f.startsWith(args[0].slice(0, 3)) || args[0].startsWith(f.slice(0, 3)),
-  );
+  const near =
+    args[0].length > 2
+      ? ["--help", "--version"].find(
+          (f) => f !== args[0] && (f.startsWith(args[0].slice(0, 3)) || args[0].startsWith(f.slice(0, 3))),
+        )
+      : undefined;
   console.error(`release-check: unknown argument '${args[0]}'${near ? `. Did you mean '${near}'?` : ""}`);
   console.error(USAGE);
   process.exit(2);
