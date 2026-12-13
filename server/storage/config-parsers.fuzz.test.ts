@@ -80,7 +80,7 @@ function hostileToml(rng: () => number, mangle: boolean): string {
   return text;
 }
 
-const AZURE_SEGMENT = String.raw`(?:"zerosub_azure"|'zerosub_azure'|zerosub_azure)`;
+const AZURE_SEGMENT = `(?:"zerosub_azure"|'zerosub_azure'|zerosub_azure)`;
 const AZURE_HEADER_RE = new RegExp(String.raw`^\s*\[\[?\s*model_providers\s*\.\s*${AZURE_SEGMENT}(?:\s*\.\s*|\s*)`);
 
 /**
