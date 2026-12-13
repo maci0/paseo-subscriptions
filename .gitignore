@@ -5,3 +5,4 @@ node_modules/
 coverage/
 .context/
 .scratch/
+sbom.cdx.json

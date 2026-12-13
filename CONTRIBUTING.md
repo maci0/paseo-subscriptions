@@ -8,7 +8,7 @@ bun install --frozen-lockfile
 bun run verify        # guard + lint + typecheck + mobile audit + tests
 ```
 
-- Prerequisites: Bun 1.4.5 (`.bun-version`), Node 22+ (`.nvmrc`). No services or native toolchains.
+- Prerequisites: Bun 1.4.5 (`.bun-version`), Node 22.20.8 (`.nvmrc`). No services or native toolchains.
 - Single test: `bun run test:one -- path/to/file.test.ts` (add `-t 'name'` for one case).
 - Before opening a PR: `bun run verify` passes, no `.context/` paths staged
   (`bun run guard:context`), client bundle stays within budget

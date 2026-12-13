@@ -5,7 +5,7 @@
 ## Prerequisites
 
 - [Bun](https://bun.sh) 1.4.5 (see `.bun-version`; `bun install` needs it, `packageManager` pins it for Corepack users)
-- Node 22+ for `tsc`/`vitest` tooling (see `.nvmrc`; `nvm use` reads it). No native build tools, services, or system headers — `bun` + `node` only.
+- Node 22.20.8 for `tsc`/`vitest` tooling (see `.nvmrc`; `nvm use` reads it — same pin as `.tool-versions` and `@types/node`). No native build tools, services, or system headers — `bun` + `node` only.
 - Paseo 0.21.1+ daemon + clients, only to run the plugin live (`paseo plugin install`). Tests and typecheck need no Paseo install.
 
 ## Build and test
@@ -40,7 +40,7 @@ Notes:
 
 `bun run guard:context` runs first in `bun run test` and rejects tracked or staged paths under `.context/`. `bun run guard:history` rejects such paths in any commit since `origin/main`. Keep local scratch out of the repository. The guard works everywhere without local hooks.
 
-Client bundle budget: `client/bundle.test.ts` fails if the daemon's cjs client bundle exceeds 407,285 bytes raw / 87,663 gzipped (measured at 2.22.0; baseline 395,395 raw / 85,593 gzipped, raised to 85,705 gzipped for non-finite guards on money/percent formatting, then combined with the 2.22.0 increase). The daemon builds one file with no splitting, so that bundle is what every client downloads and parses on load. Raise the budget only with a measured reason.
+Client bundle budget: `client/bundle.test.ts` fails if the daemon's cjs client bundle exceeds 408,456 bytes raw / 88,071 gzipped (post-2.22.0 measured; 407,285 / 87,663 at 2.22.0, baseline 395,395 raw / 85,593 gzipped, raised to 85,705 gzipped for non-finite guards on money/percent formatting, then combined with the 2.22.0 increase). The daemon builds one file with no splitting, so that bundle is what every client downloads and parses on load. Raise the budget only with a measured reason.
 
 CI (`.github/workflows/ci.yml`) runs Biome lint and format check, typecheck, and tests on every push and pull request; all are blocking.
 

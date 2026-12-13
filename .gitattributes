@@ -1,0 +1,4 @@
+# Same bytes on every checkout (no CRLF conversion): bundles, lockfile and
+# format checks must not depend on the cloner's autocrlf setting.
+* text=auto eol=lf
+*.png binary

@@ -138,15 +138,24 @@ it("finds closures that use a loop's let or const, and nothing else", () => {
 
 /**
  * Budget for what every client downloads and parses on load: 410,490 bytes raw / 88,283 gzipped
- * (measured 2026-12-13 with the a11y changes below; was 407,285 / 87,663 at 2.22.0)
- * when measured (esbuild cjs, same options as above). Raise only with a measured reason; a failure
- * here means new code reached the bundle without a matching trim. The daemon builds one cjs file
- * with no splitting, so there is no lazy chunk to hide growth in.
- * Raised for WCAG disclosure states (`expanded` on toolbar/details/menu toggles), `alert` roles on
- * form/connection errors so screen readers announce them, and minimum touch targets; also covers
- * post-2.22.0 fixes (proxy-password masking in client errors, NFC-fold search, named-zone plan
- * validation, local reset day) measured @ `259b28c` plus dead-code trims at 408,152 / 88,018.
- * Non-finite guards on money/percent formatting and the 2.22.0 quota-palette/type tokens raised it before.
+ * (measured 2026-12-13 with the a11y changes; was 407,285 / 87,663 at 2.22.0, and 395,395 /
+ * 84,879 at 2.21.0) when measured (esbuild cjs, same options as above). Raise only with a
+ * measured reason; a failure here means new code reached the bundle without a matching trim.
+ * The daemon builds one cjs file with no splitting, so there is no lazy chunk to hide growth in.
+ * Raised for WCAG disclosure states (`expanded` on toolbar/details/menu toggles), `alert` roles
+ * on form/connection errors so screen readers announce them, and minimum touch targets; also
+ * covers post-2.22.0 fixes (proxy-password masking in client errors, NFC-fold search, named-zone
+ * plan validation, local reset day) measured @ `259b28c` plus dead-code trims at 408,152 / 88,018.
+ * Post-2.22.0 correctness fixes measured 408,456 raw / 88,071 gzipped (+1,171 / +408 from
+ * 2.22.0): billing-zone validation in `shared/planning.ts` (`namedZone` superRefine, rejects
+ * fixed offsets), NFC folding in composer search (`matching` via `fold`) and reset-day locale
+ * formatting, the shared `hasControlCharacter` guard pulled in by `shared/rpc.ts`, grapheme
+ * `containing()` fast paths in `shared/text.ts` truncation, `capitalize` NFC, and
+ * proxy-password masking in `client/store.ts`.
+ * Non-finite guards on money/percent formatting (raised to 85,705 gzipped; NaN/Infinity from
+ * unvalidated provider data must not render as a number) and the 2.22.0 quota-palette/type
+ * tokens raised it before; combined with the 2.22.0 increase to 406,615 / 87,396, the union
+ * measured 407,285 raw / 87,663 gzipped.
  */
 const CLIENT_BUDGET_BYTES = 410_490;
 const CLIENT_BUDGET_GZIP_BYTES = 88_283;

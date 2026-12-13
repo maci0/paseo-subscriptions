@@ -42,7 +42,6 @@
     "!**/*.test-support.ts",
     "!**/*.test-support.tsx",
     "README.md",
-    "SECURITY.md",
     "docs/",
     "scripts/migrate.ts",
     "OVERVIEW.md",
