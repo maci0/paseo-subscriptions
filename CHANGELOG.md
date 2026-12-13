@@ -17,6 +17,23 @@ receives security fixes ([SECURITY.md](SECURITY.md)).
 
 ## [Unreleased]
 
+## [2.24.0] - 2026-12-13
+
+### Fixed
+
+- Sync registry snapshots to disk and exercise settings recovery in the restore drill.
+- Keep Pi launcher environment updates atomic with proxy edits.
+- Redact identity IDs and secret echoes in CLI errors. Report failures during egress checks, locking and cleanup.
+- Fetch full Git history in CI so the history guard can check the parent commit.
+
+### Changed
+
+- Trim duplicate client bundle strings and require a seven-day minimum age for new dependencies.
+
+### Compatibility notes
+
+- Minimum Paseo is still 0.21.1.
+
 ## [2.23.0] - 2026-12-13
 
 Changes since the 2.22.0 changelog pin (`4be4334`). No RPC was renamed or
