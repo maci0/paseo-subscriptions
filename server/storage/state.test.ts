@@ -385,6 +385,20 @@ describe("StateStore", () => {
     expect(final.accounts[0]?.label).toBe("edited");
   });
 
+  it("refuses to overwrite an external edit that no longer validates, instead of clobbering it from its warm cache", async () => {
+    const path = join(dir, "state.json");
+    const store = new StateStore(path);
+    await store.update((draft) => Object.assign(draft, { accounts: [account] }));
+    await writeFile(path, "{ not json");
+    await expect(
+      store.update((draft) => {
+        const first = draft.accounts[0];
+        if (first) first.label = "edited";
+      }),
+    ).rejects.toThrow("changed externally");
+    expect(await readFile(path, "utf8")).toBe("{ not json");
+  });
+
   it("backs up a file it can't parse instead of silently discarding it", async () => {
     const path = join(dir, "state.json");
     await writeFile(path, "{ not json");

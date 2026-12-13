@@ -622,10 +622,16 @@ export class StateStore {
     try {
       raw = parseJson(text, this.path);
     } catch {
-      return;
+      // The file changed under us and no longer parses: writing from the stale cache would
+      // destroy the only copy of whatever is there, with none of `load`'s keep-aside. Fail
+      // closed instead; the next cold load salvages or restores it as before.
+      throw new Error(`${this.path} changed externally and isn't valid JSON; refusing to overwrite it`, {
+        cause: new Error(`${this.path} isn't valid JSON`),
+      });
     }
     const whole = StoredStateSchema.safeParse(raw);
-    if (!whole.success) return;
+    if (!whole.success)
+      throw new Error(`${this.path} changed externally and doesn't validate; refusing to overwrite it`);
     this.cached = whole.data;
     this.cachedText = text;
   }
@@ -634,7 +640,12 @@ export class StateStore {
   update(change: (draft: StoredState) => void): Promise<StoredState> {
     return this.mutex.run(async () => {
       await this.refreshIfChangedExternally();
-      const current = this.cached ?? (await this.load()).state;
+      if (!this.cached) {
+        const loaded = await this.load();
+        this.cached = loaded.state;
+        if (loaded.text !== null) this.cachedText = loaded.text;
+      }
+      const current = this.cached;
       const draft = structuredClone(current);
       change(draft);
       if (this.cached && isDeepStrictEqual(draft, current)) return current;

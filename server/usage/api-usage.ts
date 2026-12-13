@@ -311,10 +311,13 @@ export class ApiUsageStore {
     try {
       raw = JSON.parse(text) as unknown;
     } catch {
-      return;
+      // The file changed under us and no longer parses: writing from the stale cache would
+      // destroy the only copy of whatever is there. Fail closed instead; a cold load
+      // restores from the newest snapshot as before.
+      throw new Error(`${this.path} changed externally and isn't valid JSON; refusing to overwrite it`);
     }
     const loaded = this.parseLedger(raw);
-    if (!loaded) return;
+    if (!loaded) throw new Error(`${this.path} changed externally and isn't a valid ledger; refusing to overwrite it`);
     this.cached = loaded;
     this.cachedText = text;
   }

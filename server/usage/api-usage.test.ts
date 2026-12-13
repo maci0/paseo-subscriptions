@@ -78,6 +78,32 @@ it("counts on top of an external edit made while its cache was warm, not over it
   }
 });
 
+it("refuses to overwrite an external edit that no longer parses, instead of clobbering it from its warm cache", async () => {
+  const root = await mkdtemp(join(tmpdir(), "paseo-usage-corrupt-"));
+  try {
+    const path = join(root, "api-usage.json");
+    const store = new ApiUsageStore(path);
+    await store.countThread(
+      "acct",
+      "thread-1",
+      { model: "m", total: { input: 10, cachedInput: 0, cacheWrite: 0, output: 5 } },
+      "m",
+    );
+    await writeFile(path, "not json");
+    await expect(
+      store.countThread(
+        "acct",
+        "thread-2",
+        { model: "m", total: { input: 7, cachedInput: 0, cacheWrite: 0, output: 3 } },
+        "m",
+      ),
+    ).rejects.toThrow("changed externally");
+    expect(await readFile(path, "utf8")).toBe("not json");
+  } finally {
+    await rm(root, { recursive: true, force: true });
+  }
+});
+
 it("rejects a month key that is not YYYY-MM and non-finite token counts", () => {
   expect(ApiMonthSchema.safeParse({ month: "junk" }).success).toBe(false);
   expect(ApiMonthSchema.safeParse({ month: "2026-13" }).success).toBe(false);
