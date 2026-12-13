@@ -101,9 +101,16 @@ function text(value: unknown): string | null {
 
 const NO_MODELS: BedrockModels = { model: "", opus: "", sonnet: "", haiku: "" };
 
-/** The account's settings; throws when the file is missing or unusable. */
+/**
+ * The account's settings; throws when the file is missing or unusable. Like `readAzureAccount`, a
+ * read or parse failure chains its cause and names the file (never its contents: it holds a secret).
+ */
 export async function readBedrockAccount(home: string): Promise<BedrockAccount> {
-  const raw = await readJson(join(home, BEDROCK_FILE)).catch(() => undefined);
+  const path = join(home, BEDROCK_FILE);
+  const raw = await readJson(path).catch((error: unknown) => {
+    if ((error as NodeJS.ErrnoException).code === "ENOENT") throw new Error(`${path} is missing`, { cause: error });
+    throw new Error(`${path} couldn't be read`, { cause: error });
+  });
   const value = raw && typeof raw === "object" ? (raw as Record<string, unknown>) : null;
   const region = text(value?.region);
   const source = BedrockSourceSchema.safeParse(value?.source);

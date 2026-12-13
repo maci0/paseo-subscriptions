@@ -75,9 +75,17 @@ export function azureIdentity(endpoint: string, key: string): string {
   return `azure|${endpoint}|${createHash("sha256").update(key).digest("hex").slice(0, 16)}`;
 }
 
-/** The account's settings; throws when the file is missing or has no endpoint or key. */
+/**
+ * The account's settings; throws when the file is missing or has no endpoint or key. The thrown
+ * error keeps the underlying cause (`path` in the message is the settings file, never their content):
+ * a missing file says so, any other read or parse failure names the file and chains the cause.
+ */
 export async function readAzureAccount(home: string): Promise<AzureAccount> {
-  const raw = await readJson(join(home, AZURE_FILE)).catch(() => undefined);
+  const path = join(home, AZURE_FILE);
+  const raw = await readJson(path).catch((error: unknown) => {
+    if ((error as NodeJS.ErrnoException).code === "ENOENT") throw new Error(`${path} is missing`, { cause: error });
+    throw new Error(`${path} couldn't be read`, { cause: error });
+  });
   const value = raw && typeof raw === "object" ? (raw as Record<string, unknown>) : null;
   const endpoint = typeof value?.endpoint === "string" ? value.endpoint.trim() : "";
   const key = typeof value?.key === "string" ? value.key.trim() : "";

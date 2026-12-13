@@ -182,6 +182,16 @@ describe("openTunnel", () => {
     await expect(openTunnel("socks5://127.0.0.1:1080", "example.com", 443)).rejects.toThrow("socks5:");
     await expect(openTunnel("not a url", "example.com", 443)).rejects.toThrow("valid URL");
   });
+
+  it("gives up when the proxy accepts the connection but never answers the CONNECT", async () => {
+    const accepted: import("node:net").Socket[] = [];
+    const silent = await listen(createServer((socket) => accepted.push(socket)));
+    void silent;
+    await expect(openTunnel(`http://127.0.0.1:${silent}`, "example.com", 443, undefined, 100)).rejects.toThrow(
+      "didn't answer in time",
+    );
+    for (const socket of accepted) socket.destroy();
+  });
 });
 
 describe("proxiedFetch", () => {

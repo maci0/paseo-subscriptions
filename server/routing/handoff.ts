@@ -285,7 +285,11 @@ async function defaultModel(paseo: PaseoApi, provider: string): Promise<string |
   try {
     const { models } = await paseo.providers.listModels(provider);
     return (models?.find((entry) => entry.isDefault) ?? models?.[0])?.id ?? null;
-  } catch {
+  } catch (error) {
+    console.error(
+      `[Paseo Subscriptions] could not list ${provider} models for a default model`,
+      error instanceof Error ? error.message : String(error),
+    );
     return null;
   }
 }

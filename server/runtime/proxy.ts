@@ -163,7 +163,16 @@ export function maskProxy(proxy: string): string {
  * Opens a raw CONNECT tunnel to `host:port` through an HTTP(S) proxy. Other schemes are refused,
  * not skipped, so a misconfigured proxy never becomes a direct connection.
  */
-export function openTunnel(proxy: string, host: string, port: number, signal?: AbortSignal): Promise<Socket> {
+/** How long opening a CONNECT tunnel may take before it is given up for lost. */
+const TUNNEL_TIMEOUT_MS = 10_000;
+
+export function openTunnel(
+  proxy: string,
+  host: string,
+  port: number,
+  signal?: AbortSignal,
+  timeoutMs: number = TUNNEL_TIMEOUT_MS,
+): Promise<Socket> {
   let url: URL;
   try {
     // No scheme (`127.0.0.1:7890`, as in an environment or settings file) means http://.
@@ -190,7 +199,16 @@ export function openTunnel(proxy: string, host: string, port: number, signal?: A
         ? tlsConnect({ host: url.hostname, port: proxyPort, servername: url.hostname })
         : netConnect({ host: url.hostname, port: proxyPort });
     let head = Buffer.alloc(0);
+    // A proxy that accepts the connection but never answers the CONNECT would otherwise hang the
+    // caller forever when no signal was given; bound the handshake. Callers passing a signal get
+    // their own (usually shorter) deadline instead.
+    const timer = setTimeout(
+      () => fail(new Error(`The proxy didn't answer in time while opening a tunnel to ${authority}`)),
+      timeoutMs,
+    );
+    timer.unref();
     const fail = (error: Error) => {
+      clearTimeout(timer);
       cleanup();
       socket.destroy();
       reject(error);
@@ -214,6 +232,7 @@ export function openTunnel(proxy: string, host: string, port: number, signal?: A
       resolve(socket);
     };
     const cleanup = () => {
+      clearTimeout(timer);
       socket.off("data", onData);
       socket.off("error", onError);
       socket.off("close", onClose);

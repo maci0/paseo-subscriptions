@@ -2039,7 +2039,9 @@ export function sentInTheClear(baseUrl: string | null): boolean {
     const host = url.hostname.replace(/^\[|\]$/g, "").toLowerCase();
     return url.protocol === "http:" && !(REQUIRED_NO_PROXY as readonly string[]).includes(host);
   } catch {
-    return false;
+    // An http:// base URL that doesn't parse is still cleartext intent: fail closed, so a proxy
+    // change is refused rather than letting a key cross it. (A non-http unparseable value stays false.)
+    return /^http:/i.test(baseUrl.trim());
   }
 }
 
@@ -2049,7 +2051,7 @@ export function plainHttp(baseUrl: string | null): boolean {
   try {
     return new URL(baseUrl).protocol === "http:";
   } catch {
-    return false;
+    return /^http:/i.test(baseUrl.trim());
   }
 }
 

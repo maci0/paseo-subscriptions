@@ -928,7 +928,10 @@ export class Service {
     const availability = await adapter.available().catch((error: unknown) => ({ ok: false, detail: describe(error) }));
     this.availability.set(family, { ...availability, at: Date.now() });
     if (!availability.ok || this.stopped) return;
-    const identity = await adapter.identity(null, { livePlan: family === "claude" }).catch(() => null);
+    const identity = await adapter.identity(null, { livePlan: family === "claude" }).catch((error: unknown) => {
+      log(`could not read the CLI login's identity for ${family}`, error);
+      return null;
+    });
     if (this.stopped) return;
     this.identityCheckedAt.set(MAIN_ACCOUNT_ID[family], Date.now());
     let handedOver = false;
@@ -1643,7 +1646,13 @@ export class Service {
       (await this.families.resolve(paseo))[provider] !== family
     )
       return withModel(model);
-    const catalog = paseo.providers.listModels(provider, { cwd: config.cwd }).catch(() => null);
+    const catalog: Promise<{
+      models?: { id: string; isSelectable?: boolean; thinkingOptions?: { id: string }[] }[];
+      error?: unknown;
+    } | null> = paseo.providers.listModels(provider, { cwd: config.cwd }).catch((error: unknown) => {
+      log(`could not list models from ${provider} to check a fallback to ${rule.to}`, error);
+      return null;
+    });
     if (!(await settles(catalog, 1500))) return withModel(model);
     const result = await catalog;
     if (!result) return withModel(model);
@@ -2339,7 +2348,12 @@ export class Service {
 
   /** Whether Azure refuses the account's key now (401/403), or its home no longer holds one. */
   private async azureRefusesKey(account: StoredAccount): Promise<boolean> {
-    const settings = account.home ? await readAzureAccount(account.home).catch(() => null) : null;
+    const settings = account.home
+      ? await readAzureAccount(account.home).catch((error: unknown) => {
+          log(`could not read ${account.label}'s Azure settings`, error);
+          return null;
+        })
+      : null;
     if (!settings) return true;
     const check = await checkAzureKey(settings.endpoint, settings.key);
     if (check.ok) return false;
@@ -2356,8 +2370,13 @@ export class Service {
    * network, a role that can't list inference profiles), which leaves the account as it is.
    */
   private async bedrockRefusesCredentials(account: StoredAccount): Promise<string | null> {
-    const settings = account.home ? await readBedrockAccount(account.home).catch(() => null) : null;
-    if (!settings) return "Its AWS settings (bedrock.json) are missing.";
+    const settings = account.home
+      ? await readBedrockAccount(account.home).catch((error: unknown) => {
+          log(`could not read ${account.label}'s AWS settings`, error);
+          return null;
+        })
+      : null;
+    if (!settings) return "Its AWS settings (bedrock.json) are missing or unreadable.";
     const check = await this.aws.check(settings).catch(
       (error: unknown): BedrockCheck => ({
         ok: false,
@@ -3283,7 +3302,8 @@ export class Service {
       const page = await paseo.agents.ref(agentId).timeline.refetch({ direction: "tail", limit: 40 });
       const timeline = page.entries.map((entry) => entry.item);
       return this.adapters[family].detectLimit({ outcome: { kind: "completed" }, timeline });
-    } catch {
+    } catch (error) {
+      log(`could not read the last turn of ${agentId} to check for a ${family} limit`, error);
       return undefined;
     }
   }
@@ -3377,11 +3397,12 @@ export class Service {
 
   /** Reads the agent's mode for later Bedrock eligibility checks. */
   private async modeOf(paseo: PaseoApi, agentId: string): Promise<string | null> {
-    const info = await deadline(
-      agentInfo(paseo, agentId),
-      MODE_READ_MS,
-      "Paseo didn't say the agent's mode in time",
-    ).catch(() => null);
+    const info = await deadline(agentInfo(paseo, agentId), MODE_READ_MS, `reading ${agentId}'s mode timed out`).catch(
+      (error: unknown) => {
+        log(`could not read ${agentId}'s mode to check auto mode`, error);
+        return null;
+      },
+    );
     const modeId = info?.modeId ?? null;
     this.noteMode(agentId, modeId);
     return modeId;
@@ -4022,7 +4043,8 @@ export class Service {
         });
         if (page.gap || page.staleCursor) return false;
       }
-    } catch {
+    } catch (error) {
+      log(`could not scan ${forkId}'s timeline for a transfer receipt`, error);
       return false;
     }
   }
@@ -5930,23 +5952,33 @@ export class Service {
           });
           proxies.set(account.id, await reader.proxyState(account.home).catch(unknown));
         }
+        const unreadable = (what: string) => (error: unknown) => {
+          log(`could not read ${what} for ${account.label} for the account view`, error);
+          return null;
+        };
         if (account.kind === "main" && adapter.mainApi && reader.api)
-          apis.set(account.id, await reader.api(null).catch(() => null));
+          apis.set(account.id, await reader.api(null).catch(unreadable("API usage")));
         if (account.kind !== "managed" || !account.home) return;
         if (adapter.homesInUse && !(await isOwnHome(account.home))) external.add(account.id);
         if (adapter.sessionsShared)
-          sessions.set(account.id, await adapter.sessionsShared(account.home).catch(() => false));
+          sessions.set(
+            account.id,
+            await adapter.sessionsShared(account.home).catch((error: unknown) => {
+              log(`could not tell whether ${account.label}'s sessions are shared`, error);
+              return false;
+            }),
+          );
         if (account.auth === "api" && reader.api)
-          apis.set(account.id, await reader.api(account.home).catch(() => null));
+          apis.set(account.id, await reader.api(account.home).catch(unreadable("API usage")));
         if (isAzureAccount(account)) {
           // Only the key's hint goes to the app (see azureSummary).
-          const settings = await readAzureAccount(account.home).catch(() => null);
+          const settings = await readAzureAccount(account.home).catch(unreadable("Azure settings"));
           if (settings)
             azures.set(account.id, azureSummary(settings, currentMonth(apiMonths.accounts[account.id], now)));
         }
         if (isBedrockAccount(account)) {
           // Never the secret or session token, only the key ID's hint (see bedrockSummary).
-          const settings = await readBedrockAccount(account.home).catch(() => null);
+          const settings = await readBedrockAccount(account.home).catch(unreadable("AWS settings"));
           if (settings)
             bedrocks.set(account.id, bedrockSummary(settings, currentMonth(apiMonths.accounts[account.id], now)));
         }
@@ -8514,9 +8546,13 @@ export class Service {
       sync();
       void handle.finished
         .then((result) => this.finishLogin(session, result))
-        .catch((error: unknown) => this.failLogin(session, describe(error)));
+        .catch((error: unknown) => {
+          log(`sign-in for ${session.family} failed unexpectedly`, error);
+          this.failLogin(session, `Sign-in didn't finish for ${session.family}: ${describe(error)}`);
+        });
     } catch (error) {
-      this.failLogin(session, describe(error));
+      log(`sign-in setup for ${session.family} failed`, error);
+      this.failLogin(session, `Sign-in couldn't start for ${session.family}: ${describe(error)}`);
     }
     return session.view;
   }
@@ -8545,10 +8581,16 @@ export class Service {
     if (!result.ok) return this.failLogin(session, result.message ?? "Sign-in did not finish.");
     session.view = { ...session.view, step: "verifying", message: null };
     const adapter = this.adapters[session.family];
-    const identity = await adapter.identity(session.home).catch(() => null);
+    const identity = await adapter.identity(session.home).catch((error: unknown) => {
+      log(`could not verify the ${session.family} sign-in`, error);
+      return null;
+    });
     if (session.finishedAt) return; // Canceled while verifying.
     if (!identity?.signedIn)
-      return this.failLogin(session, "Sign-in finished, but the account isn't signed in. Try again.");
+      return this.failLogin(
+        session,
+        "Sign-in finished, but Paseo Subscriptions couldn't confirm the account is signed in. Try again.",
+      );
 
     const state = await this.store.read();
     const existing = findAccount(state, session.accountId);
@@ -8560,7 +8602,10 @@ export class Service {
       !sameAccountIdentity(session.family, existing, identity)
     ) {
       // Signing an account back in must not quietly turn it into a different login.
-      if (session.home) await adapter.logout(session.home).catch(() => undefined);
+      if (session.home)
+        await adapter
+          .logout(session.home)
+          .catch((error: unknown) => log("could not sign the rejected login out", error));
       const expected = existing.email ?? existing.label;
       return this.failLogin(
         session,
@@ -8583,7 +8628,10 @@ export class Service {
             session.accountId,
           );
     if (duplicate) {
-      if (!existing && session.home) await adapter.logout(session.home).catch(() => undefined);
+      if (!existing && session.home)
+        await adapter
+          .logout(session.home)
+          .catch((error: unknown) => log("could not sign the duplicate login out", error));
       return this.failLogin(
         session,
         `${identity.email ?? "That account"} is already added as "${duplicate.label}". Sign in with a different account.`,
