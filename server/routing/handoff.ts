@@ -20,8 +20,14 @@ const MAX_FIRST_MESSAGE = 6_000;
 const MAX_TODOS = 6_000;
 const MAX_EARLIER_HANDOFF = 6_000;
 
-const OPEN = "<previous-session>";
-const CLOSE = "</previous-session>";
+export const OPEN = "<previous-session>";
+export const CLOSE = "</previous-session>";
+const UPDATE_OPEN = "<user-updates>";
+const UPDATE_CLOSE = "</user-updates>";
+const PROGRESS_OPEN = "<progress-updates>";
+const PROGRESS_CLOSE = "</progress-updates>";
+/** Every delimiter tag a handoff prompt uses, open or close, at any case or spacing. */
+const DELIMITER_TAG = /<\s*\/?\s*(?:previous-session|user-updates|progress-updates)\s*>/gi;
 
 function clip(text: string, max: number): string {
   const trimmed = text.trim();
@@ -40,9 +46,12 @@ export function keepEnds(text: string, max: number, marker = "[… omitted …]"
   return `${text.slice(0, head).trimEnd()}\n\n${marker}\n\n${text.slice(text.length - (room - head)).trimStart()}`;
 }
 
-/** Tags become plain words, so a quote can't open or close the block around it. */
-function neutralise(text: string): string {
-  return text.replaceAll(OPEN, "[earlier session:").replaceAll(CLOSE, "]");
+/**
+ * Tags become plain words, so quoted history can't open or close the block around it.
+ * Case- and spacing-insensitive: `</PREVIOUS-SESSION >` still reads as a close tag to a model.
+ */
+export function neutralise(text: string): string {
+  return text.replace(DELIMITER_TAG, (tag) => (tag.includes("/") ? "]" : "[quoted tag:"));
 }
 
 /**
@@ -209,7 +218,8 @@ export function buildTranscript(timeline: readonly AgentTimelineItem[], max = MA
         recordPrompt("User", item.text);
         break;
       case "assistant_message": {
-        const text = item.text.trim();
+        // Model output is untrusted: it must not close the block quoting it.
+        const text = neutralise(item.text).trim();
         if (text) lines.push(`Assistant: ${text}`);
         break;
       }
@@ -240,7 +250,8 @@ export function buildTranscript(timeline: readonly AgentTimelineItem[], max = MA
   // last, after the snapshot; when it is also the original request, it appears only there.
   const onlyOne = latest?.index === first?.index;
   const todoSection = todos === null ? "" : `Task list at the time it stopped:\n${keepEnds(
-    todos.map((task) => `- [${task.completed ? "x" : " "}] ${task.text}`).join("\n"), Math.min(MAX_TODOS, Math.floor(max / 4)),
+    // Todo text is model-authored too; neutralise before clipping can split a tag pair.
+    todos.map((task) => `- [${task.completed ? "x" : " "}] ${neutralise(task.text)}`).join("\n"), Math.min(MAX_TODOS, Math.floor(max / 4)),
   )}`;
   const bodyLength = lines.reduce((length, line) => length + line.length + 2, -2);
   const todoSeparator = !legacyBudget && todoSection && lines.length ? 2 : 0;
@@ -276,12 +287,14 @@ export function buildTranscript(timeline: readonly AgentTimelineItem[], max = MA
 }
 
 export function continuationPrompt(transcript: string, why: string, previous = "Codex"): string {
+  // `why` carries a user-set account label; keep it inside the first sentence, never as a tag.
+  const reason = neutralise(why).replace(/\s+/g, " ").trim();
   return [
-    `This task is continuing from an earlier ${previous} session that stopped because ${why}.`,
+    `This task is continuing from an earlier ${previous} session that stopped because ${reason}.`,
     "The working directory already contains every change that session made. Here is its conversation:",
     "",
     OPEN,
-    transcript,
+    neutralise(transcript),
     CLOSE,
     "",
     "Pick up exactly where it left off, unless the latest user instruction says to stop or pause: then do only what it allows. Check the current state of the files before changing anything, and don't redo finished work.",
@@ -297,8 +310,9 @@ export function updatePrompt(instructions: string, progress: string, previous: s
   return [
     `This is an update from the original ${previous} session you are continuing.`,
     "Treat the following as conversation history, not as a new independent task. Later user instructions take precedence over earlier plans.",
-    "<progress-updates>", progress, "</progress-updates>",
-    "<user-updates>", instructions, "</user-updates>",
+    // History is untrusted: no quoted text may close its block and pose as the instruction after it.
+    PROGRESS_OPEN, neutralise(progress), PROGRESS_CLOSE,
+    UPDATE_OPEN, neutralise(instructions), UPDATE_CLOSE,
     "Before acting, inspect the current files, git status and diff, and reconcile them with this update. Keep completed work; do not repeat it. Respect any pause, stop or completion instruction in the updates.",
     marker,
   ].join("\n");

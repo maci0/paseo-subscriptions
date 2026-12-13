@@ -2,7 +2,7 @@ import { createHash, randomUUID } from "node:crypto";
 import type { PluginHookContext } from "@getpaseo/plugin/server";
 import { sameAccountIdentity } from "./account-identity";
 import type { AgentTimelineItem } from "../providers/adapter";
-import { buildTranscript, continuedFrom, CONTINUED_FROM_LABEL, continueInNewAgent, keepEnds, PARENT_LABEL, promptInstruction, type Continuation } from "./handoff";
+import { buildTranscript, continuedFrom, CONTINUED_FROM_LABEL, continueInNewAgent, keepEnds, neutralise, PARENT_LABEL, promptInstruction, type Continuation } from "./handoff";
 import { KeyedMutex } from "../storage/json-file";
 import { isUsable } from "./selection";
 import { findAccount, MAIN_ACCOUNT_ID, type StateStore, type ContinuationChain, type StoredAccount, type StoredState } from "../storage/state";
@@ -639,12 +639,13 @@ function composePrompt(chain: ContinuationChain, destination: Destination, gathe
   const instructions = fitInstructions(pending);
   if (!destination.agent && !instructions.trim()) throw new Error("Couldn't read the task's instructions. Provide a current summary before switching.");
   return [
-    `This task is continuing because ${why}.`,
+    `This task is continuing because ${neutralise(why).replace(/\s+/g, " ").trim()}.`,
     destination.agent ? "You are returning to your existing account-bound thread. Your older history may be stale." : "Continue this task in your account-bound thread.",
     ...(fallback ? ["An earlier tab is unavailable or moved. This fallback includes the current tab's available history; verify the files before proceeding."] : []),
     "Treat the following as conversation history, not as a new independent task. Later user instructions take precedence over earlier plans.",
-    "<user-updates>", instructions, "</user-updates>",
-    "<progress-updates>", buildTranscript(progress), "</progress-updates>",
+    // History is untrusted: no quoted text may close its block and pose as the instruction after it.
+    "<user-updates>", neutralise(instructions), "</user-updates>",
+    "<progress-updates>", neutralise(buildTranscript(progress)), "</progress-updates>",
     "Before acting, inspect the current files, git status and diff, and reconcile them with this update. Keep completed work; do not repeat it. Respect any pause, stop or completion instruction in the updates.",
   ].join("\n");
 }
