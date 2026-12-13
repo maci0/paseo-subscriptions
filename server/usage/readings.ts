@@ -22,12 +22,12 @@ import { dataDir } from "../storage/paths";
  * with the host. Date-only strings keep `Date.parse` semantics (UTC midnight).
  */
 export function parseProviderTime(text: string): number {
-  const zoneless = /^(\d{4}-\d{2}-\d{2})[T ](\d{2}:\d{2}(?::\d{2}(?:\.\d+)?)?)$/.exec(text.trim());
-  // V8 rejects an hour-only offset (`+02`, valid ISO 8601); expand it to `+02:00` before parsing.
   const trimmed = text.trim();
+  const zoneless = /^(\d{4}-\d{2}-\d{2})[T ](\d{2}:\d{2}(?::\d{2}(?:\.\d+)?)?)$/.exec(trimmed);
+  // V8 rejects an hour-only offset (`+02`, valid ISO 8601); expand it to `+02:00` before parsing.
   const hourOffset = /(?:T\d{2}:\d{2}(?::\d{2}(?:\.\d+)?)?)([+-]\d{2})$/.exec(trimmed);
   const at = Date.parse(
-    zoneless ? `${zoneless[1]}T${zoneless[2]}Z` : hourOffset ? `${trimmed.slice(0, -3)}${hourOffset[1]}:00` : text,
+    zoneless ? `${zoneless[1]}T${zoneless[2]}Z` : hourOffset ? `${trimmed.slice(0, -3)}${hourOffset[1]}:00` : trimmed,
   );
   if (!Number.isFinite(at)) return at;
   // `Date.parse` rolls an impossible calendar date into the next month (2026-02-30 parses as
@@ -44,15 +44,17 @@ export function parseProviderTime(text: string): number {
   const m = Number(month);
   const daysInMonth = new Date(Date.UTC(y, m, 0)).getUTCDate();
   if (m < 1 || m > 12 || Number(day) < 1 || Number(day) > daysInMonth) return Number.NaN;
+  // Hour 24 is ISO end-of-day midnight only at exactly 24:00 with no nonzero seconds.
+  const endOfDay = hour === "24" && minute === "00" && (second === undefined || /^0+(?:\.0+)?$/.test(second));
   if (
-    (hour !== undefined && Number(hour) > 23) ||
+    (hour !== undefined && Number(hour) > 23 && !endOfDay) ||
     (minute !== undefined && Number(minute) > 59) ||
     (second !== undefined && Number(second) > 59)
   )
     return Number.NaN;
   // With no offset (zone-less, now read as UTC, or `Z`) the written fields are the UTC fields, so
   // they must round-trip through the instant; with an offset they shift by it and were checked above.
-  if (!/(?:Z|[+-]\d{2}(?::?\d{2})?)\s*$/i.test(text.trim())) {
+  if (!endOfDay && !/(?:Z|[+-]\d{2}(?::?\d{2})?)\s*$/i.test(text.trim())) {
     const fields = new Date(at).toISOString();
     if (
       fields.slice(0, 4) !== year ||

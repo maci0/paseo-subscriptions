@@ -211,6 +211,19 @@ describe("provider time parsing and TTLs", () => {
     expect(Number.isNaN(parseProviderTime("not-a-date"))).toBe(true);
   });
 
+  it("reads a provider date-time padded with whitespace", () => {
+    expect(parseProviderTime(" 2026-11-30T19:58:00Z ")).toBe(Date.parse("2026-11-30T19:58:00Z"));
+    expect(parseProviderTime("\t2026-11-30T19:58:00\n")).toBe(Date.parse("2026-11-30T19:58:00Z"));
+    expect(parseProviderTime(" 2026-11-30T19:58:00 ")).toBe(Date.parse("2026-11-30T19:58:00Z"));
+  });
+
+  it("reads the ISO end-of-day hour 24 as the next midnight", () => {
+    expect(parseProviderTime("2026-09-23T24:00:00Z")).toBe(Date.parse("2026-09-24T00:00:00Z"));
+    expect(parseProviderTime("2026-09-23T24:00:00")).toBe(Date.parse("2026-09-24T00:00:00Z"));
+    expect(parseProviderTime("2026-09-23T24:00:00+02:00")).toBe(Date.parse("2026-09-23T22:00:00Z"));
+    expect(Number.isNaN(parseProviderTime("2026-09-23T24:01:00Z"))).toBe(true);
+  });
+
   it("rejects impossible calendar dates instead of rolling into the next month", () => {
     // `Date.parse` accepts 2026-02-30 as Mar 2 and 2026-04-31 as May 1; a reset/expiry an
     // impossible day late would silently pin the window past its real reset.

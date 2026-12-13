@@ -27,11 +27,20 @@ function asciiHost(entry: string): string {
   let rest = entry.slice(prefix.length);
   let port = "";
   const colon = rest.lastIndexOf(":");
-  if (colon > rest.indexOf("]") && /^\d*$/.test(rest.slice(colon + 1))) {
+  const bracket = rest.indexOf("]");
+  // A `:port` suffix rides on a bracketed IPv6 literal or a colon-free host; a bare IPv6
+  // entry (`::1`) has several colons and no port to strip.
+  if (
+    colon >= 0 &&
+    (bracket >= 0 ? colon > bracket : rest.split(":").length <= 2) &&
+    /^\d*$/.test(rest.slice(colon + 1))
+  ) {
     port = rest.slice(colon);
     rest = rest.slice(0, colon);
   }
   let host = rest.toLowerCase();
+  // `URL.hostname` brackets an IPv6 literal, a bare entry (`::1`) does not: one spelling for both.
+  if (host.includes(":") && !host.startsWith("[")) host = `[${host}]`;
   if (host && !host.includes(":")) {
     try {
       host = new URL(`https://${rest}/`).hostname;
@@ -73,8 +82,9 @@ export function bypassesProxy(noProxy: string | null, target: string): boolean {
     .some((raw) => {
       let entry = asciiHost(raw);
       let ported = false;
+      const close = entry.indexOf("]");
       const colon = entry.lastIndexOf(":");
-      if (colon > entry.indexOf("]")) {
+      if (colon > close && (close >= 0 || !entry.slice(0, colon).includes(":"))) {
         if (entry.slice(colon + 1) !== port) return false;
         entry = entry.slice(0, colon);
         ported = true;

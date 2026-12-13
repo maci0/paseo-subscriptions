@@ -435,6 +435,12 @@ describe("no-proxy lists", () => {
     expect(bypassesProxy("xn--caf-dma.example.com", "https://cafe\u0301.example.com/")).toBe(true);
   });
 
+  it("matches a bare IPv6 no-proxy entry against a bracketed target", () => {
+    expect(bypassesProxy("::1", "http://[::1]:8080/")).toBe(true);
+    expect(bypassesProxy("[::1]", "http://[::1]:8080/")).toBe(true);
+    expect(bypassesProxy("::1:8080", "http://[::1]:8080/")).toBe(false);
+  });
+
   it("lose only the entries that could send Anthropic or Claude traffic past the proxy", () => {
     expect(
       withoutClaudeDomains(
