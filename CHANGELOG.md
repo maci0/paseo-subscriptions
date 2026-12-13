@@ -17,6 +17,8 @@ receives security fixes ([SECURITY.md](SECURITY.md)).
 
 ## [Unreleased]
 
+## [2.23.0] - 2026-12-13
+
 Changes since the 2.22.0 changelog pin (`4be4334`). No RPC was renamed or
 removed and no stable `subscriptions.state` or timeline-row field changed
 meaning, so `StateViewSchema` stays at version 1 and `SWITCH_ROW_VERSION`
@@ -112,7 +114,7 @@ accepted; treat them as breaking for setups relying on those inputs.
   that no longer fits is dropped on registry load instead of being followed.
   Reloading an account re-checks the model's limit and refuses when it is
   exceeded. Before: `allowLimited: true` lifted the model limit; after: it
-  only lifts the quota ceiling in the 2.22.0 entry above. (`2e43068`)
+  only lifts the quota ceiling in the 2.22.0 entry below. (`2e43068`)
 - **`pausedFor` must reference a kept account.** A stored account whose
   `pausedFor` names a missing account (or itself) fails registry validation
   and falls back to salvage, where the reference is cleared; a registry
@@ -239,6 +241,10 @@ accepted; treat them as breaking for setups relying on those inputs.
 
 ### Fixed
 
+- Keep the client within its existing size budget by reusing the UTC deadline.
+- Prevent stale reset claims from spending a second reset.
+- Preserve CLI error details and update the checkout and runtime setup steps in CI.
+
 - Dependency audit gates: `scripts/package.test.ts` now fails if any direct
   or `overrides` pin floats (ranges/tags/off-registry specs) or the
   install-script allowlist widens beyond `esbuild`, and CI runs a
@@ -280,7 +286,7 @@ accepted; treat them as breaking for setups relying on those inputs.
 
 ### Compatibility notes
 
-- Persisted data written by 2.22.0 reads in this unreleased tree and vice
+- Persisted data written by 2.22.0 reads in 2.23.0 and vice
   versa, except the salvage drops above for already-damaged registries.
   Minimum Paseo is still 0.21.1.
 
