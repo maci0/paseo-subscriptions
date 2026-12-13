@@ -50,6 +50,7 @@ import {
   readJson,
   readPreviousCopyJson,
   readText,
+  timestampStamp,
   writeJsonAtomic,
   writeTextAtomic,
 } from "./json-file";
@@ -296,7 +297,7 @@ async function trashHome(home: string): Promise<boolean> {
       const entry = join(home, name);
       if ((await lstat(entry).catch(() => null))?.isSymbolicLink()) await unlink(entry).catch(() => undefined);
     }
-    await rename(home, join(trash, `${basename(home)}--${new Date().toISOString().replace(/[:.]/g, "-")}`));
+    await rename(home, join(trash, `${basename(home)}--${timestampStamp(new Date())}`));
   } catch (error) {
     if ((error as NodeJS.ErrnoException).code === "ENOENT") return true;
     console.warn(
@@ -1442,7 +1443,7 @@ export function shareClaudeSessions(home: string, share: boolean, wanted?: () =>
           force: false,
           errorOnExist: false,
         });
-        await rename(sessions, `${sessions}.bak-${new Date().toISOString().replace(/[:.]/g, "-")}`);
+        await rename(sessions, `${sessions}.bak-${timestampStamp(new Date())}`);
       }
       await symlink(target, sessions, process.platform === "win32" ? "junction" : undefined);
     } else {

@@ -82,8 +82,19 @@ export function codexFastDeadline(until: string | undefined, zone: string | unde
     if (wallOf(zone, guess) === wall) return guess;
     let lo = Math.min(...seen);
     let hi = Math.max(...seen);
-    while (wallOf(zone, hi) < wall) hi += 3_600_000;
-    while (wallOf(zone, lo) >= wall) lo -= 3_600_000;
+    // Bounded: a real zone offset is within ±14h of UTC, so the answer sits within a day of
+    // `wall`; stepping hourly past 48 cannot reach it (no such zone), so fail as UTC instead
+    // of looping forever on a wall time a zone can never produce.
+    let steps = 0;
+    while (wallOf(zone, hi) < wall) {
+      if (++steps > 48) return codexFastExpiresAt(until);
+      hi += 3_600_000;
+    }
+    steps = 0;
+    while (wallOf(zone, lo) >= wall) {
+      if (++steps > 48) return codexFastExpiresAt(until);
+      lo -= 3_600_000;
+    }
     while (hi - lo > 1_000) {
       const mid = lo + Math.floor((hi - lo) / 2_000) * 1_000;
       if (wallOf(zone, mid) >= wall) hi = mid;
