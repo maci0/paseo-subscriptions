@@ -675,7 +675,9 @@ describe("Codex continuations through the Paseo SDK", () => {
       expect(send.messageId).toMatch(/^zerosub-handoff-/);
       const receipts = t.daemon.receipts(send.agentId, required(send.messageId));
       expect(receipts).toHaveLength(1);
-      expect(required(receipts[0]).turnId).toBeTruthy();
+      // Format, not truthiness: `delivered()` in continuations.ts keys on a non-empty turnId
+      // matching the accepted prompt; "0"/garbage would be treated as delivered.
+      expect(required(receipts[0]).turnId).toMatch(/^turn-\d+$/);
     }
     const toRoot = required(t.daemon.receipts(ROOT, required(sends[1]?.messageId))[0]).item;
     expect(toRoot.type === "user_message" && toRoot.text).toContain("Only change the test now");

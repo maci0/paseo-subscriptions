@@ -730,7 +730,8 @@ describe("when the CLI login changes hands", () => {
       );
       if (phase === "startup") await service.start();
       else await checkIdentity(service);
-      expect(stopping).toBeDefined();
+      // The stop must actually be triggered by the identity change mid-write, not just exist.
+      expect(stopping, "identity change during write should trigger stop").toBeDefined();
       await stopping;
       expect((await loadReadings()).has(MAIN)).toBe(false);
     },
@@ -6610,8 +6611,14 @@ describe("answering before Paseo gives up", () => {
       return { outcome: "reset", message: "Limits reset.", left: 0 };
     });
     const { service, store, paseo } = await setUp(onMarketing(), hit, { claude: { redeemReset } });
+    const beforeRedeem = Date.now();
     expect((await redeemNow(service, paseo, HELLO)).outcome).toBe("reset");
-    expect((await store.read()).accounts.find((a) => a.id === HELLO)?.lastResetAt).toBeTruthy();
+    const spentAt = (await store.read()).accounts.find((a) => a.id === HELLO)?.lastResetAt;
+    // The persisted stamp is what a restarted service checks (RESET_GRACE_MS): a stamp an hour
+    // old would be outside the grace and let the restart below spend a second reset.
+    expect(spentAt).toBeDefined();
+    expect(Date.parse(required(spentAt))).toBeGreaterThanOrEqual(beforeRedeem);
+    expect(Date.parse(required(spentAt))).toBeLessThanOrEqual(Date.now());
 
     // A fresh service over the same registry has no in-memory record of the spend.
     const restarted = new Service(

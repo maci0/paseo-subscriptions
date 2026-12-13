@@ -5,7 +5,14 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { AccountView, StateView } from "../shared/model";
 import { discoverVertex } from "../shared/planning";
 import { DEFAULT_CONTINUE_PROMPT, preferences, type Preferences } from "../shared/preferences";
-import { migrateClaudeLaunchers, setCliLoginsHidden, setCodexFastUntil, setQuotaCeiling } from "../shared/rpc";
+import {
+  migrateClaudeLaunchers,
+  setAccountPriority,
+  setClaudeHomesDir,
+  setCliLoginsHidden,
+  setCodexFastUntil,
+  setQuotaCeiling,
+} from "../shared/rpc";
 import { accountMenu, type MenuEntry } from "./composer/account-menu";
 import { AccountsSurface } from "./accounts/accounts-surface";
 import { AccountPlan, Planning } from "./accounts/planning";
@@ -579,8 +586,8 @@ describe("the accounts screen", () => {
     edit("opus, claude-fable-5");
     expect(save().disabled).toBe(false);
     (save().onPress as () => void)();
-    expect(store.rpc).toHaveBeenCalledWith(expect.anything(), {
-      accountId: expect.any(String),
+    expect(store.rpc).toHaveBeenCalledWith(setAccountPriority, {
+      accountId: "home",
       excludedModels: ["opus", "claude-fable-5"],
     });
   });
@@ -591,7 +598,7 @@ describe("the accounts screen", () => {
     (required(cardButton(render, "Priority and weight")).props.onPress as () => void)();
     const weight = find(render(), named("SettingsSelect", "Weight"));
     await (weight.props.onValueChange as (value: string) => Promise<void>)("3");
-    expect(store.rpc).toHaveBeenCalledWith(expect.anything(), { accountId: expect.any(String), weight: 3 });
+    expect(store.rpc).toHaveBeenCalledWith(setAccountPriority, { accountId: "home", weight: 3 });
   });
 
   it("says above Pi's accounts what a proxy on them reaches, and only there", () => {
@@ -877,7 +884,7 @@ describe("the accounts screen", () => {
         find(draw(), (element) => element.type === "Button" && element.props.label === "Save").props
           .onPress as () => Promise<void>
       )();
-      expect(store.rpc).toHaveBeenCalledWith(expect.anything(), { dir: "~/accounts" });
+      expect(store.rpc).toHaveBeenCalledWith(setClaudeHomesDir, { dir: "~/accounts" });
       expect(paseo.toast.show).toHaveBeenCalledWith(
         "Claude accounts are kept in ~/accounts now · 2 accounts move there once nothing runs on them",
         expect.anything(),

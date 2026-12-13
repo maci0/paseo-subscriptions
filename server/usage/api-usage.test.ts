@@ -270,8 +270,13 @@ it("keeps an update saved while the first load is in flight", async () => {
     const after = await store.read();
     expect(after.threads.t1?.input).toBe(7);
     expect(after.accounts.a?.models.m?.input).toBe(12);
-    const saved = JSON.parse(await readFile(path, "utf8")) as { threads?: Record<string, unknown> };
-    expect(saved.threads?.t1).toBeDefined();
+    const saved = JSON.parse(await readFile(path, "utf8")) as {
+      threads?: Record<string, { input?: number }>;
+      accounts?: Record<string, { models?: Record<string, { input?: number }> }>;
+    };
+    // On disk, not just in memory: a save that dropped the concurrent count would pass the reads above.
+    expect(saved.threads?.t1?.input).toBe(7);
+    expect(saved.accounts?.a?.models?.m?.input).toBe(12);
   } finally {
     await rm(root, { recursive: true, force: true });
   }

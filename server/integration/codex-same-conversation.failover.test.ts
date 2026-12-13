@@ -376,7 +376,7 @@ describe("Codex same-conversation failover", () => {
   it("uses Standard before carrying on after a spend-cap switch to an account not opted into Fast", async () => {
     const t = await setup({ sameConversation: true, speed: "managed" });
     try {
-      expect(t.a.codexFastUntil).toBeDefined();
+      expect(t.a.codexFastUntil).toBe("2099-12-31");
       expect(t.b.codexFastUntil).toBeUndefined();
       expect((await t.paseo.agents.ref("root").refresh())?.agent).toMatchObject({
         options: { service_tier: "priority" },

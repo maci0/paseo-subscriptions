@@ -39,11 +39,13 @@ it("emits one component per lockfile identity", async () => {
 it("pins a sha512 hash for every component and a license for installed ones", async () => {
   const bom = JSON.parse(await run(new URL("./sbom.mjs", import.meta.url).pathname)) as Sbom;
   for (const c of bom.components) {
-    expect(c.hashes?.[0]?.alg).toBe("SHA-512");
-    expect(c.hashes?.[0]?.content.length).toBeGreaterThan(0);
+    expect(c.hashes?.[0]?.alg, `${c.name}@${c.version}`).toBe("SHA-512");
+    // A truncated/empty integrity would pass a length>0 check yet verify nothing.
+    expect(c.hashes?.[0]?.content, `${c.name}@${c.version} sha512`).toMatch(/^[A-Za-z0-9+/]+={0,2}$/);
+    expect(Buffer.from(c.hashes?.[0]?.content ?? "", "base64").length, `${c.name}@${c.version} sha512 bytes`).toBe(64);
   }
   const nested = bom.components.find((c) => c.name === "semver" && c.version === "6.3.2");
-  expect(nested?.licenses?.[0]?.expression).toBeTruthy();
+  expect(nested?.licenses?.[0]?.expression).toBe("ISC");
   const plugin = bom.components.find((c) => c.name === "@getpaseo/plugin");
   expect(plugin?.licenses?.[0]?.expression).toBe("Apache-2.0");
 });
