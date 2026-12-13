@@ -351,14 +351,15 @@ export function formatTokens(count: number): string {
   if (count < 10_000) return Math.round(count).toLocaleString("en-US");
   const units = ["K", "M", "B", "T"] as const;
   let unit = count < 1_000_000 ? 0 : count < 1_000_000_000 ? 1 : count < 1_000_000_000_000 ? 2 : 3;
-  for (;;) {
+  // Bounded by `units.length`: the last unit always returns (even past 1000T).
+  for (let index = 0; index < units.length; index++, unit = Math.min(unit + 1, units.length - 1)) {
     const divisor = 10 ** ((unit + 1) * 3);
     const shown = count / divisor;
     const decimals = unit === 0 ? (count < 100_000 ? 1 : 0) : count < divisor * 100 ? 2 : 0;
     const text = shown.toFixed(decimals);
     if (Number(text) < 1_000 || unit === units.length - 1) return `${text}${units[unit]}`;
-    unit += 1;
   }
+  return "0"; // Unreachable: the last unit always returns above.
 }
 
 let utcMonthName: Intl.DateTimeFormat | undefined;

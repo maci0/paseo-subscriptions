@@ -162,6 +162,7 @@ export class GrokAdapter implements FamilyAdapter {
       }
       if (value && typeof value === "object" && !Array.isArray(value)) {
         const { status, period, usedPercent, resetsAt } = value as Record<string, unknown>;
+        const resetMs = typeof resetsAt === "string" ? parseProviderTime(resetsAt) : Number.NaN;
         if (
           status === "ok" &&
           period === "weekly" &&
@@ -169,7 +170,7 @@ export class GrokAdapter implements FamilyAdapter {
           usedPercent >= 0 &&
           usedPercent <= 100 &&
           typeof resetsAt === "string" &&
-          Number.isFinite(parseProviderTime(resetsAt))
+          Number.isFinite(resetMs)
         ) {
           // Store the instant normalized to UTC ISO, never the provider's raw string: a zone-less
           // string re-parsed downstream would shift with each reader's zone.
@@ -177,7 +178,7 @@ export class GrokAdapter implements FamilyAdapter {
             id: "seven_day",
             label: "Weekly",
             usedPercent,
-            resetsAt: new Date(parseProviderTime(resetsAt)).toISOString(),
+            resetsAt: new Date(resetMs).toISOString(),
           });
           return reading;
         }

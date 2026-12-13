@@ -4728,7 +4728,7 @@ export class Service {
     };
   }
 
-  /** Claims an agent for a move once any move it's in has finished. */
+  /** Claims an agent for a move once any move it's in has finished. Bounded by the claim queue: each waiter wakes only when a holder releases, and a failed claim (done already resolved) retries tryClaim at once. */
   private async claim(agentId: string): Promise<() => void> {
     for (;;) {
       const release = this.tryClaim(agentId);

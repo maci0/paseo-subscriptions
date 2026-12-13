@@ -163,7 +163,6 @@ function scanLine(line: string, openString: string | null): { depth: number; ope
     }
     const char = line.charAt(index);
     if (char === "#") break;
-    if (char === "#") break;
     if (char === '"' || char === "'") quote = char;
     else if (char === "[") depth += 1;
     else if (char === "]") depth -= 1;
