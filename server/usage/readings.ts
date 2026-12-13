@@ -93,8 +93,9 @@ export async function loadReadings(path: string = usagePath()): Promise<Map<stri
     // blank the cards.
     if ((error as NodeJS.ErrnoException).code !== undefined) throw error;
   }
-  // A valid file wins even when empty: an identity change deleting the last reading saves `{}`, and
-  // falling back to snapshots would resurrect it. Only a missing/corrupt/non-object file falls back.
+  // A valid object file wins even when empty: an identity change deleting the last reading saves
+  // `{}`, and falling back to snapshots would resurrect it — including when every entry present is
+  // unreadable. Only a missing/corrupt/non-object file falls back.
   if (saved && typeof saved === "object" && !Array.isArray(saved)) return parseReadings(saved);
   const readings = new Map<string, Usage>();
   // A missing/corrupt file restores from the newest snapshot rather than blanking every card.

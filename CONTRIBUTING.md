@@ -1,0 +1,22 @@
+# Contributing
+
+See [docs/development.md](docs/development.md) for setup, layout, and the full
+command list. The short path:
+
+```bash
+bun install --frozen-lockfile
+bun run verify        # guard + lint + typecheck + mobile audit + tests
+```
+
+- Prerequisites: Bun 1.4.5 (`.bun-version`), Node 22+ (`.nvmrc`). No services or native toolchains.
+- Single test: `bun run test:one -- path/to/file.test.ts` (add `-t 'name'` for one case).
+- Before opening a PR: `bun run verify` passes, no `.context/` paths staged
+  (`bun run guard:context`), client bundle stays within budget
+  (`client/bundle.test.ts` — raise only with a measured reason, see
+  [docs/development.md](docs/development.md)).
+- Tests sit beside their modules (`*.test.ts`); cross-feature server suites in
+  `server/integration/`, shared fixtures in `server/testing/`. Copy a sibling
+  test's setup when adding a module — there is no generator.
+- Regenerate nothing by hand: `bun.lock` changes only via `bun install`;
+  SBOM via `bun run sbom -- --out sbom.cdx.json`.
+- Security reports: follow [SECURITY.md](SECURITY.md), do not open a public issue.

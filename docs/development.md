@@ -2,19 +2,27 @@
 
 [All guides](../README.md#guides)
 
+## Prerequisites
+
+- [Bun](https://bun.sh) 1.4.5 (see `.bun-version`; `bun install` needs it, `packageManager` pins it for Corepack users)
+- Node 22+ for `tsc`/`vitest` tooling (see `.nvmrc`; `nvm use` reads it). No native build tools, services, or system headers — `bun` + `node` only.
+- Paseo 0.21.1+ daemon + clients, only to run the plugin live (`paseo plugin install`). Tests and typecheck need no Paseo install.
+
 ## Build and test
 
 ```bash
 git clone https://github.com/maci0/paseo-subscriptions.git
 cd paseo-subscriptions
 bun install --frozen-lockfile
-paseo plugin install "$(pwd)"   # run the working copy
+paseo plugin install "$(pwd)"   # run the working copy (needs a Paseo daemon; skip for tests)
 
 bun run lint           # Biome linter (recommended preset plus explicit-any, secret, and hook-factory gates)
 bun run format         # Biome formatter (write); `bun run format:check` verifies without writing
 bun run check          # lint + format check + typecheck, as CI runs them
+bun run test           # .context guard first, then vitest run (all tests)
+bun run test:one -- server/usage/readings.test.ts   # single file; add -t 'name' for one test
 bun run typecheck      # client and server bundles, separately
-bun run test           # .context guard first, then routing, failover, limit detection, usage, resets, forks
+bun run verify         # guard + lint + typecheck + audit:mobile + full tests, in order
 bun run audit:mobile   # no DOM/HTML in client code
 bun run sbom -- --out sbom.cdx.json  # CycloneDX inventory from bun.lock (offline, no extra dependency); reproducible with SOURCE_DATE_EPOCH
 paseo plugin reload paseo-subscriptions
@@ -22,6 +30,13 @@ paseo plugin logs paseo-subscriptions
 ```
 
 Toolchain is pinned in `packageManager`/`engines` (`package.json`) and `.tool-versions`: Bun 1.4.5, Node 22.20.8 (for `@types/node`). Install with `--frozen-lockfile` so `bun.lock` is honoured, not drifted.
+
+Notes:
+
+- `bun run test` runs `guard:context` first, then the full suite. For a single file use `bun run test:one -- path/to/file.test.ts`, or `bunx vitest run path -t 'test name'`. `test:one` skips the guard on purpose for a fast loop; run `bun run test` before pushing.
+- `bun run verify` mirrors the local CI-style checks (guard, lint, typecheck, mobile audit, tests). Formatting is not in `verify`: the tree is not biome-format-clean yet (16 files at last count), so gating the fast local loop on it would fail every clean clone. Formatting is CI-blocking, though: run `bun run format` to rewrite, and `bun run check` (or CI) will fail until the tree is format-clean. Do not commit a tree-wide reformat as a drive-by.
+- If `bun install --frozen-lockfile` fails with a lockfile mismatch, your Bun version differs from `.bun-version` (1.4.5) — upgrade/downgrade Bun rather than editing `bun.lock` by hand. Regenerate only via `bun install` after a deliberate dependency change.
+- `scripts/cli.test.ts` and `scripts/guard-context.test.ts` spawn real `git`/`bun` subprocesses and are slow under the full parallel suite by design; run them singly with `test:one` when iterating on them.
 
 `bun run guard:context` runs first in `bun run test` and rejects tracked or staged paths under `.context/`. `bun run guard:history` rejects such paths in any commit since `origin/main`. Keep local scratch out of the repository. The guard works everywhere without local hooks.
 
