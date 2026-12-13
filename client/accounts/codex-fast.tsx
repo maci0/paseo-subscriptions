@@ -110,7 +110,7 @@ export function CodexFastModal({
           <Button
             theme={theme}
             tone="primary"
-            label="Save"
+            label="Save Fast mode date"
             tooltip="Run this account's agents in Fast mode through this date"
             tooltipAlign="end"
             busy={saving === "save"}

@@ -99,6 +99,7 @@ function matchesFilter(account: AccountView, filter: Display["filter"]) {
 export function AccountsSurface(props: PluginSurfaceProps & { store: ZeroSubStore }) {
   const { theme, layout, host, store } = props;
   const { state, error, updatedAt } = useStore(store);
+  const toast = useToast();
   const text = useText(theme);
   const [size, setSize] = useState<"wide" | "compact" | "narrow">("wide");
   const compact = layout.compact || size !== "wide";
@@ -109,10 +110,12 @@ export function AccountsSurface(props: PluginSurfaceProps & { store: ZeroSubStor
     setRefreshing(true);
     try {
       await store.refresh({ refreshUsage: true });
+    } catch (refreshError) {
+      toast.error(describe(refreshError));
     } finally {
       setRefreshing(false);
     }
-  }, [store]);
+  }, [store, toast]);
   // Paseo's host picker switches between per-host plugin instances and accounts.
   const hosts = useHosts();
   const multiHost = hosts.length > 1;
@@ -268,7 +271,7 @@ export function AccountsSurface(props: PluginSurfaceProps & { store: ZeroSubStor
             theme={theme}
             size="small"
             icon="X"
-            label={`${filterLabels[display.filter]} only · Clear filter`}
+            label={`${filterLabels[display.filter]} only · Show all`}
             onPress={() => setDisplay({ ...display, filter: "all" })}
           />
         ) : null}
@@ -327,19 +330,26 @@ export function AccountsSurface(props: PluginSurfaceProps & { store: ZeroSubStor
           <Text style={text.muted}>Choose Add beside a provider to connect your first account.</Text>
         ) : null}
         {state && filtered && !groups.length ? (
-          <View>
-            <Text style={text.muted}>No accounts match this filter.</Text>
-            <View style={{ alignSelf: "flex-start" }}>
-              <Button
-                theme={theme}
-                size="small"
-                icon="X"
-                label="Clear filter"
-                tooltip="Show all accounts"
-                tooltipAlign="start"
-                onPress={() => setDisplay({ ...display, filter: "all" })}
-              />
-            </View>
+          <View style={{ gap: 8 }}>
+            <Text style={text.muted}>
+              No accounts are {filterLabels[display.filter].toLowerCase()} right now.{" "}
+              {accounts.length
+                ? "Clear the filter to see every account."
+                : "Choose Add beside a provider to connect one."}
+            </Text>
+            {accounts.length ? (
+              <View style={{ alignSelf: "flex-start" }}>
+                <Button
+                  theme={theme}
+                  size="small"
+                  icon="X"
+                  label="Show all accounts"
+                  tooltip="Clear the filter and show every account"
+                  tooltipAlign="start"
+                  onPress={() => setDisplay({ ...display, filter: "all" })}
+                />
+              </View>
+            ) : null}
           </View>
         ) : null}
         {state
@@ -868,6 +878,8 @@ function AccountCard({
     setBusy("usage");
     try {
       await store.refresh({ refreshUsage: true, accountId: account.id });
+    } catch (refreshError) {
+      toast.error(describe(refreshError));
     } finally {
       setBusy(null);
     }

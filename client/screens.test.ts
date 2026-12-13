@@ -500,7 +500,10 @@ describe("the accounts screen", () => {
     (find(surface(), named("IconButton", "Account display")).props.onPress as () => void)();
     const controls = find(surface(), (e) => typeof e.type === "function" && e.type.name === "DisplayControls");
     (controls.props.change as (value: unknown) => void)({ dense: false, sort: "priority", filter: "limited" });
-    expect(textOf(surface())).toContain("No accounts match");
+    expect(textOf(surface())).toContain("No accounts are limit reached");
+    expect([...elements(surface())].some((e) => e.type === "Button" && e.props.label === "Show all accounts")).toBe(
+      true,
+    );
     expect([...elements(surface())].some((e) => e.props.family)).toBe(false);
   });
 
@@ -738,7 +741,8 @@ describe("the accounts screen", () => {
       const draw = mount(modal.type as (props: unknown) => ReactNode, modal.props);
       const input = (tree: Element) => find(tree, named("TextInput"));
       const saveDisabled = (tree: Element) =>
-        find(tree, (element) => element.type === "Button" && element.props.label === "Save").props.disabled;
+        find(tree, (element) => element.type === "Button" && element.props.label === "Save Fast mode date").props
+          .disabled;
       const type = (text: string) => (input(draw()).props.onChangeText as (text: string) => void)(text);
       return { draw, input, saveDisabled, type, store };
     }
@@ -750,7 +754,7 @@ describe("the accounts screen", () => {
       type("2027-01-15");
       expect(saveDisabled(draw())).toBe(false);
       await (
-        find(draw(), (element) => element.type === "Button" && element.props.label === "Save").props
+        find(draw(), (element) => element.type === "Button" && element.props.label === "Save Fast mode date").props
           .onPress as () => Promise<void>
       )();
       expect(store.rpc).toHaveBeenCalledWith(setCodexFastUntil, { accountId: "home", until: "2027-01-15" });

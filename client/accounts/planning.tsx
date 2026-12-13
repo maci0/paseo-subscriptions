@@ -278,7 +278,13 @@ export function AccountPlan({ theme, store, account, expanded }: Props & { accou
             </Text>
           ) : null}
           <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 6 }}>
-            <Button theme={theme} label="Save" disabled={!canSave} busy={busy} onPress={() => void save(false)} />
+            <Button
+              theme={theme}
+              label={api ? "Save budget and estimate" : "Save renewal date"}
+              disabled={!canSave}
+              busy={busy}
+              onPress={() => void save(false)}
+            />
             <Button theme={theme} label="Cancel" disabled={busy} onPress={() => setEditing(false)} />
             {plan ? (
               <Button

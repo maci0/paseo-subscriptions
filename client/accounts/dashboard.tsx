@@ -22,6 +22,19 @@ export const filterLabels: Record<Filter, string> = {
   checking: "Checking",
 };
 const filters = (Object.keys(filterLabels) as Filter[]).map((value) => ({ value, label: filterLabels[value] }));
+
+/** Per-status counts for the Show filter, so a status with no accounts can be skipped before picking it. */
+export function filterOptions(accounts: readonly AccountView[]) {
+  const counts = new Map<Filter, number>();
+  for (const account of accounts) {
+    const key: Filter = isDisabled(account) ? "disabled" : account.status;
+    counts.set(key, (counts.get(key) ?? 0) + 1);
+  }
+  return filters.map(({ value, label }) => ({
+    value,
+    label: value === "all" ? label : `${label} (${counts.get(value) ?? 0})`,
+  }));
+}
 export type Display = { dense: boolean; sort: AccountSort; filter: Filter };
 export const initialDisplay: Display = { dense: false, sort: "priority", filter: "all" };
 
@@ -76,7 +89,7 @@ export function DisplayControls({
       <SettingsSelect<Filter>
         label="Show"
         value={display.filter}
-        options={filters}
+        options={filterOptions(state?.accounts ?? [])}
         onValueChange={(filter) => change({ ...display, filter })}
       />
       <SettingsSwitch

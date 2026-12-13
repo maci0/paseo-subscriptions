@@ -232,8 +232,8 @@ export function ApiAccountForm({
         <Button
           theme={theme}
           tone="primary"
-          label={editing ? "Save" : "Add account"}
-          tooltip={editing ? "Save these settings" : "Add this API account"}
+          label={editing ? "Save API settings" : "Add account"}
+          tooltip={editing ? "Save these API settings" : "Add this API account"}
           tooltipAlign="end"
           busy={saving}
           disabled={!ready}
