@@ -42,6 +42,11 @@ export function isBedrockHome(home: string | null | undefined): home is string {
 const AZURE_KEY_ENV_VALUE = "ZEROSUB_AZURE_OPENAI_API_KEY";
 /** The provider's id in the generated `config.toml`. */
 const AZURE_PROVIDER_ID = "zerosub_azure";
+/** The generated header, dropped on a re-run so rewriting generated output is a fixed point. */
+const AZURE_HEADER_LINES = [
+  "# Made by Paseo Subscriptions for an Azure OpenAI account from ~/.codex/config.toml; it's remade when that changes,",
+  "# so edit ~/.codex/config.toml instead. The API key isn't here: Codex reads it from ZEROSUB_AZURE_OPENAI_API_KEY.",
+];
 
 /**
  * The Azure home's `config.toml`: the shared one with Codex's provider set to the plugin's
@@ -53,6 +58,7 @@ const AZURE_PROVIDER_ID = "zerosub_azure";
 export function azureConfigToml(shared: string, endpoint: string): string {
   const out: string[] = [];
   let sawTable = false;
+  let currentTable = "";
   let dropTable = false;
   let depth = 0;
   let openString: string | null = null;
@@ -69,20 +75,29 @@ export function azureConfigToml(shared: string, endpoint: string): string {
     const header = TABLE_HEADER.exec(line);
     if (header?.[1]) {
       sawTable = true;
-      dropTable = AZURE_TABLE.test(header[1]);
+      currentTable = header[1];
+      dropTable = AZURE_TABLE.test(currentTable);
       if (!dropTable) out.push(line);
       continue;
     }
     const scanned = scanLine(line, null);
     openString = scanned.openString;
     depth = Math.max(0, scanned.depth);
-    dropValue = !sawTable && AZURE_VALUE.test(line);
+    // Not only at the top level: under `[model_providers]`, `zerosub_azure = …` (inline table or
+    // dotted) defines the same table the generated one appends, so leaving it makes Codex reject
+    // the file as a duplicate. Any other table's values stay.
+    dropValue =
+      (!sawTable && AZURE_VALUE.test(line)) ||
+      (sawTable && MODEL_PROVIDERS_TABLE.test(currentTable) && AZURE_KEY_LINE.test(line));
     if (!dropValue && !dropTable) out.push(line);
   }
   while (out.at(-1)?.trim() === "") out.pop();
+  // A previous generation's own header (and the blank line after its `model_provider`) is not
+  // content: keeping it would accrete a copy on every rewrite of generated output.
+  while (out.length > 0 && AZURE_HEADER_LINES.includes(out[0] as string)) out.shift();
+  while (out.length > 0 && (out[0] as string).trim() === "") out.shift();
   return [
-    "# Made by Paseo Subscriptions for an Azure OpenAI account from ~/.codex/config.toml; it's remade when that changes,",
-    `# so edit ~/.codex/config.toml instead. The API key isn't here: Codex reads it from ${AZURE_KEY_ENV_VALUE}.`,
+    ...AZURE_HEADER_LINES,
     `model_provider = ${JSON.stringify(AZURE_PROVIDER_ID)}`,
     "",
     ...(out.length > 0 ? [...out, ""] : []),
@@ -101,6 +116,10 @@ const AZURE_PATH_TOML = String.raw`(?:model_providers|"model_providers"|'model_p
 const AZURE_TABLE = new RegExp(String.raw`^${AZURE_PATH_TOML}\s*(?:\.|$)`);
 const AZURE_VALUE = new RegExp(
   String.raw`^\s*(?:(?:model_provider|"model_provider"|'model_provider')\s*=|${AZURE_PATH_TOML}\s*[.=])`,
+);
+const MODEL_PROVIDERS_TABLE = /^(?:model_providers|"model_providers"|'model_providers')$/;
+const AZURE_KEY_LINE = new RegExp(
+  String.raw`^\s*(?:${AZURE_PROVIDER_ID}|"${AZURE_PROVIDER_ID}"|'${AZURE_PROVIDER_ID}')\s*(?:[.=]|$)`,
 );
 
 /**
