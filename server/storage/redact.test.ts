@@ -120,6 +120,27 @@ describe("redactSecrets", () => {
     expect(logLineText("could not reach http://token:s3cr3t@proxy.example")).not.toContain("s3cr3t");
   });
 
+  it("drops identity ids a CLI error can echo, without touching ordinary text", () => {
+    expect(describeError("arn:aws:iam::123456789012:user/ada refused")).not.toContain("/ada");
+    expect(describeError("arn:aws:sts::123456789012:assumed-role/Admin/ada refused")).not.toContain("Admin/ada");
+    expect(describeError("arn:aws:iam::123456789012:role/Admin refused")).toContain("role/");
+    for (const [pair, leaked] of [
+      ["organizationId=550e8400-e29b-41d4-a716-446655440000 refused", "550e8400-e29b-41d4-a716-446655440000"],
+      ["orgUuid: 9f8e7d6c-5b4a-4321-9876-abcdef123456 refused", "9f8e7d6c-5b4a-4321-9876-abcdef123456"],
+      ["workspace_id=ws_1234567890abcdef refused", "ws_1234567890abcdef"],
+      ["account_id=acc_1234567890abcdef refused", "acc_1234567890abcdef"],
+      ["user_id: user-1234567890abcdef refused", "user-1234567890abcdef"],
+      ["team_id=team-1234567890abcdef refused", "team-1234567890abcdef"],
+    ] as const)
+      expect(describeError(pair)).not.toContain(leaked);
+    expect(describeError("arn:aws:s3:::my-bucket refused")).toBe("arn:aws:s3:::my-bucket refused");
+    expect(describeError("Could not connect to https://sts.eu-central-1.amazonaws.com/")).toBe(
+      "Could not connect to https://sts.eu-central-1.amazonaws.com/",
+    );
+    expect(describeError("workspace ws-1 refused")).toBe("workspace ws-1 refused");
+    expect(describeError("HTTP 400 after 3 retries")).toBe("HTTP 400 after 3 retries");
+  });
+
   it("collapses terminal controls so log text cannot forge lines or escapes", () => {
     const forged = describeError("ok\u001b]8;;http://evil.example\u0007link\u001b]8;;\u0007 done");
     expect(forged).not.toContain("\u001b");

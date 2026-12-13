@@ -21,6 +21,16 @@ import { redactPersonalData } from "../../shared/text";
 const SECRET_VALUE =
   /\b(?:sk-(?:ant-|proj-|live-)?[A-Za-z0-9_-]{8,}|ghp_[A-Za-z0-9]{20,}|github_pat_[A-Za-z0-9_]{20,}|AKIA[0-9A-Z]{12,}|xox[bpras]-[A-Za-z0-9-]{10,})\b/g;
 const AUTH_VALUE = /\b(Bearer|Basic)\s+[A-Za-z0-9._~+/=-]{8,}/gi;
+// Account identifiers a CLI error can echo: an ARN's principal resource names the IAM
+// user/role/session (`…:user/ada`, `…:assumed-role/Admin/ada`), and a long id value under
+// an identity word names the org/workspace/account/member. Short values and
+// non-principal ARNs (buckets, foundation models) survive, so ordinary error text
+// (`workspace ws-1`, `HTTP 400`) stays intact.
+const ARN_PRINCIPAL =
+  /\b(arn:[A-Za-z0-9-]+:(?:iam|sts):[^/\s,;"]*?(?:user|role|assumed-role|federated-user)\/)[^\s,;"]+/g;
+const IDENTITY_ID_PAIR =
+  /\b([A-Za-z0-9_-]*(?:organization|org(?:ani[sz]ation)?[-_]?id|orguuid|workspace|account|user|member|team|principal|sub)[A-Za-z0-9_-]*\s*[:=]\s*)("[^"]{12,}"|'[^']{12,}'|[^\s,;]{12,})/gi;
+
 const SECRET_PAIR =
   /\b([A-Za-z0-9_-]*(?:secret|token|password|passwd|api[-_]?key|access[-_]?key|credential)[A-Za-z0-9_-]*\s*[:=]\s*)("[^"]*"|'[^']*'|[^\s,;]+)/gi;
 /**
@@ -61,13 +71,20 @@ export function maskProxyInText(text: string): string {
     );
 }
 
+/** Identity ids (ARN principals, long org/account/member ids) in `text`, replaced with `•••`; secret shapes left for `redactSecrets`. */
+export function redactIdentityIds(text: string): string {
+  return text.replace(ARN_PRINCIPAL, "$1•••").replace(IDENTITY_ID_PAIR, "$1•••");
+}
+
 /** Credential-shaped values in `text`, replaced with `•••`. Callers that hold the exact secret scrub that too (see `scrub` in bedrock.ts). */
 export function redactSecrets(text: string): string {
-  return text
-    .replace(SECRET_VALUE, "•••")
-    .replace(AUTH_VALUE, "$1 •••")
-    .replace(SECRET_PAIR, "$1•••")
-    .replace(SECRET_VALUE_AFTER_NAME, "$1•••");
+  return redactIdentityIds(
+    text
+      .replace(SECRET_VALUE, "•••")
+      .replace(AUTH_VALUE, "$1 •••")
+      .replace(SECRET_PAIR, "$1•••")
+      .replace(SECRET_VALUE_AFTER_NAME, "$1•••"),
+  );
 }
 
 /**

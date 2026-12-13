@@ -3,7 +3,7 @@ import { homedir } from "node:os";
 import { join } from "node:path";
 import type { LoginMethod } from "../../shared/model";
 import { isRecord } from "../../shared/record";
-import { fold, redactPersonalData, truncate } from "../../shared/text";
+import { fold, truncate } from "../../shared/text";
 import { availability, firstLine, run, stripAnsi, urlFromOutput } from "../runtime/run-command";
 import { describeError } from "../storage/redact";
 import { prepareGrokHome } from "../storage/homes";
@@ -97,7 +97,7 @@ export function grokUsageProblem(result: {
       .split("\n")
       .map((entry) => entry.replace(/^Error:\s*/i, "").trim())
       .find(Boolean);
-    return line ? truncate(redactPersonalData(line), 200) : `\`grok usage\` failed (exit ${result.code ?? "signal"}).`;
+    return line ? truncate(describeError(line), 200) : `\`grok usage\` failed (exit ${result.code ?? "signal"}).`;
   }
   return "Grok did not report a recognized usage window. Run /usage inside Grok to check your plan.";
 }

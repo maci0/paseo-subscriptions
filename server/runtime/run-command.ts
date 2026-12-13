@@ -1,7 +1,7 @@
 import { spawn, type ChildProcess } from "node:child_process";
 import { StringDecoder } from "node:string_decoder";
 import { redactPersonalData } from "../../shared/text";
-import { describeError } from "../storage/redact";
+import { describeError, redactSecrets } from "../storage/redact";
 
 export interface RunResult {
   code: number | null;
@@ -128,7 +128,7 @@ export function run(
       // CLI stderr can name the account (an email, a home path); every caller may surface it in a log,
       // a row or an error, so personal data comes out here, at the one funnel they all pass through.
       // Lines stay lines (callers read the last one); only the personal data goes.
-      const redacted = stderr ? redactPersonalData(stderr) : stderr;
+      const redacted = stderr ? redactSecrets(redactPersonalData(stderr)) : stderr;
       if (outputExceeded) stderr = `Command output exceeded the 1 MiB limit.${redacted ? `\n${redacted}` : ""}`;
       else stderr = redacted;
       resolve({ code: outputExceeded ? null : code, stdout, stderr, timedOut });

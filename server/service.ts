@@ -165,7 +165,7 @@ import type { BackgroundJob, MoveBeforeLimitReason, MoveBeforeLimitResult } from
 import { canSignInWithBrowser } from "./runtime/machine";
 import { providerEnv } from "./storage/provider-config";
 import { maskProxy, normalizeProxy } from "./storage/proxy-env";
-import { describeError, maskProxyInText } from "./storage/redact";
+import { describeError, maskProxyInText, redactIdentityIds } from "./storage/redact";
 import { isAzureHome, isBedrockHome } from "./storage/account-files";
 import {
   codexSessionsShared,
@@ -2582,7 +2582,10 @@ export class Service {
         if (target) {
           target.signedIn = false;
           if (typeof refusal === "string" && isLastResort(target))
-            target.apiError = truncate(redactPersonalData(refusal.replace(/[\r\n]+/g, " "), homedir()), 300);
+            target.apiError = truncate(
+              redactIdentityIds(redactPersonalData(refusal.replace(/[\r\n]+/g, " "), homedir())),
+              300,
+            );
           dropNextPick(draft, target);
         }
       });
