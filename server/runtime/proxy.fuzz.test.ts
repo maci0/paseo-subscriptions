@@ -273,6 +273,7 @@ describe("proxy text parser fuzz (seeded)", () => {
       const scheme = ["http://", "https://", ""][Math.floor(rng() * 3)] as string;
       const out = describeError(`failed ${scheme}user:${password}@proxy.example:8443 refused`);
       expectNoSecret(out, [password], i);
+      expect(out.endsWith("refused")).toBe(true);
     }
   });
 });

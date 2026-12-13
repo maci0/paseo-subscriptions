@@ -26,7 +26,7 @@
   "packageManager": "bun@1.4.5",
   "engines": {
     "bun": "1.4.5",
-    "node": "22.24.0"
+    "node": "22.20.0"
   },
   "files": [
     "images/icon.png",
@@ -80,7 +80,7 @@
     "@getpaseo/client": "0.21.1",
     "@getpaseo/plugin": "0.21.1",
     "@getpaseo/protocol": "0.21.1",
-    "@types/node": "22.20.8",
+    "@types/node": "22.20.0",
     "@types/react": "19.2.18",
     "esbuild": "0.28.2",
     "react": "19.1.0",

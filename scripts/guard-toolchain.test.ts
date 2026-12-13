@@ -13,7 +13,7 @@ import { afterEach, beforeEach, describe, expect, it } from "vitest";
 
 const SCRIPT = resolve(import.meta.dirname, "guard-toolchain.mjs");
 const BUN_VERSION = "1.4.5";
-const NODE_VERSION = "22.24.0";
+const NODE_VERSION = "22.20.0";
 const realBun = process.execPath;
 
 let dir: string;

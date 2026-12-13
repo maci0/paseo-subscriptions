@@ -183,7 +183,7 @@ accepted; treat them as breaking for setups relying on those inputs.
   argument handling should parse the strict form. (`f70bf8d`, `899537f`,
   `d6da1d2`)
 - Toolchain pin tightened: `.nvmrc` and `engines.node` now pin Node
-  `22.24.0` exactly instead of `22` / `>=22`; hosts on another Node 22.x
+  `22.20.0` exactly instead of `22` / `>=22`; hosts on another Node 22.x
   patch are refused by the engine check instead of silently drifting.
   (`41065fd`, `8538a44`)
 - Impossible provider times are read as unknown instead of rolled forward:

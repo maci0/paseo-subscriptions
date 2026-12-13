@@ -2,7 +2,7 @@
 
 Paseo plugin managing Claude, Codex, Antigravity, Grok, Cursor and Pi accounts. `CLAUDE.md` is a symlink to this file; keep one copy. Detail lives in `docs/` — link, do not duplicate.
 
-**Commands** (Bun 1.4.5, Node 22.24.0, pins in `.bun-version`/`.nvmrc`, mirrored in `.tool-versions`; install with `bun install --frozen-lockfile`):
+**Commands** (Bun 1.4.5, Node 22.20.0, pins in `.bun-version`/`.nvmrc`, mirrored in `.tool-versions`; install with `bun install --frozen-lockfile`):
 
 - `bun run typecheck` — client (`tsconfig.json`), server (`tsconfig.server.json`) and scripts (`tsconfig.scripts.json`) separately
 - `bun run test` — `.context` guard + install preflight first, then Vitest; single file: `bun run test:one -- <path>` (skips guards). Tests sit beside modules, cross-feature suites in `server/integration/`
