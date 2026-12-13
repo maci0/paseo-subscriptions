@@ -106,6 +106,34 @@ it("restores a corrupt ledger from its newest snapshot", async () => {
   }
 });
 
+it("restores a plans-only ledger snapshot when the file is missing", async () => {
+  const root = await mkdtemp(join(tmpdir(), "paseo-usage-restore-"));
+  try {
+    const path = join(root, "api-usage.json");
+    const backups = join(root, "backups");
+    await mkdir(backups, { recursive: true });
+    const plan = {
+      kind: "budget",
+      usd: 10,
+      day: 1,
+      time: "00:00",
+      zone: "UTC",
+      input: 2,
+      cachedInput: 1,
+      cacheWrite: 3,
+      output: 4,
+    };
+    await writeFile(
+      join(backups, "api-usage-2026-10-01T00-00-00-000Z.json"),
+      JSON.stringify({ plans: { a: { plan, spent: 42 } } }),
+    );
+    const restored = await new ApiUsageStore(path).read();
+    expect(restored.plans?.a?.spent).toBe(42);
+  } finally {
+    await rm(root, { recursive: true, force: true });
+  }
+});
+
 it("does not cache an empty ledger when the first read fails transiently", async () => {
   const root = await mkdtemp(join(tmpdir(), "paseo-usage-"));
   try {

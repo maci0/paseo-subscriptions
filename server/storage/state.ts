@@ -1,5 +1,5 @@
 import { chmod, copyFile, readdir, rm } from "node:fs/promises";
-import { dirname, join } from "node:path";
+import { basename, dirname, join } from "node:path";
 import { isDeepStrictEqual } from "node:util";
 import { z } from "zod";
 import {
@@ -14,70 +14,72 @@ import { Mutex, parseJson, readJson, readText, writeTextAtomic } from "./json-fi
 import { statePath } from "./paths";
 import { isRecord } from "../../shared/record";
 
-export const StoredAccountSchema = z.object({
-  id: z.string(),
-  family: FamilySchema,
-  label: z.string(),
-  /** The label was generated from the email and may be replaced when the identity is learned. */
-  autoLabel: z.boolean().default(true),
-  kind: AccountKindSchema,
-  /** How it signs in. `api` accounts (added Pi accounts) are only used when chosen, never by automatic routing. */
-  auth: AuthKindSchema.default("subscription"),
-  /**
-   * The paid API an `api` account stands in for a subscription on (an Azure OpenAI account's
-   * `azure`, an AWS Bedrock account's `bedrock`), set when it's added. Missing for every other
-   * account, API-key ones included.
-   */
-  provider: ApiProviderSchema.optional(),
-  /** Credential home (`CLAUDE_CONFIG_DIR` / `CODEX_HOME`). `null` for the CLI login. */
-  home: z.string().nullable(),
-  email: z.string().nullable().default(null),
-  plan: z.string().nullable().default(null),
-  organization: z.string().nullable().default(null),
-  /** Stable identity for duplicate account detection. */
-  identity: z.string().nullable().default(null),
-  signedIn: z.boolean().default(true),
-  /** User-disabled. Keeps sign-in but receives no routed work. */
-  disabled: z.boolean().default(false),
-  /** The paired login that paused this one. A manual disable has no partner. */
-  pausedFor: z.string().optional(),
-  limitedUntil: z.string().nullable().default(null),
-  /** Limit type for `limitedUntil`. Usage readings clear only `window` limits. */
-  limitKind: z.enum(["window", "budget"]).nullable().default(null),
-  /** When the current limit was recorded. */
-  limitedAt: z.string().nullable().default(null),
-  /**
-   * What reported the current limit: a turn's limit notice, or a usage reading. Missing for limits
-   * saved by earlier versions, which count as a turn's.
-   */
-  limitSource: z.enum(["turn", "reading"]).optional(),
-  /** Provider refusal shown on an Azure or Bedrock account's card while signed out. */
-  apiError: z.string().nullable().optional(),
-  /**
-   * Limits of one model's own window ("Weekly · Fable"), keyed by the lowercase scope name. They keep
-   * agents on that model off the account; the account itself stays usable for every other model.
-   */
-  modelLimits: z
-    .record(z.string(), z.object({ until: z.string(), at: z.string(), source: z.enum(["turn", "reading"]) }))
-    .default({}),
-  excludedModels: ExcludedModelsSchema.optional(),
-  quotaCeilings: z.record(z.string(), z.number().int().min(1).max(99)).optional(),
-  /**
-   * The user's order for this account among its family's: when routing picks an account by itself, one
-   * with room and a lower number goes first, whatever the others have left. Unnumbered accounts come after.
-   */
-  priority: z.number().int().min(1).max(9).optional(),
-  weight: z.number().int().min(1).max(9).optional(),
-  /** Last UTC calendar day on which Paseo Subscriptions may enable Fast on this ChatGPT login. */
-  codexFastUntil: z.iso.date().optional(),
-  createdAt: z.string(),
-}).transform((account) => {
-  // The limit fields move together. A missing or unparsable `limitedUntil` is no limit, so a stale
-  // `limitKind`/`limitedAt`/`limitSource` beside it must not make readings trust or clear a phantom
-  // limit (see `Service` usage handling and `isLimited`).
-  if (account.limitedUntil && Number.isFinite(Date.parse(account.limitedUntil))) return account;
-  return { ...account, limitedUntil: null, limitKind: null, limitedAt: null, limitSource: undefined };
-});
+export const StoredAccountSchema = z
+  .object({
+    id: z.string(),
+    family: FamilySchema,
+    label: z.string(),
+    /** The label was generated from the email and may be replaced when the identity is learned. */
+    autoLabel: z.boolean().default(true),
+    kind: AccountKindSchema,
+    /** How it signs in. `api` accounts (added Pi accounts) are only used when chosen, never by automatic routing. */
+    auth: AuthKindSchema.default("subscription"),
+    /**
+     * The paid API an `api` account stands in for a subscription on (an Azure OpenAI account's
+     * `azure`, an AWS Bedrock account's `bedrock`), set when it's added. Missing for every other
+     * account, API-key ones included.
+     */
+    provider: ApiProviderSchema.optional(),
+    /** Credential home (`CLAUDE_CONFIG_DIR` / `CODEX_HOME`). `null` for the CLI login. */
+    home: z.string().nullable(),
+    email: z.string().nullable().default(null),
+    plan: z.string().nullable().default(null),
+    organization: z.string().nullable().default(null),
+    /** Stable identity for duplicate account detection. */
+    identity: z.string().nullable().default(null),
+    signedIn: z.boolean().default(true),
+    /** User-disabled. Keeps sign-in but receives no routed work. */
+    disabled: z.boolean().default(false),
+    /** The paired login that paused this one. A manual disable has no partner. */
+    pausedFor: z.string().optional(),
+    limitedUntil: z.string().nullable().default(null),
+    /** Limit type for `limitedUntil`. Usage readings clear only `window` limits. */
+    limitKind: z.enum(["window", "budget"]).nullable().default(null),
+    /** When the current limit was recorded. */
+    limitedAt: z.string().nullable().default(null),
+    /**
+     * What reported the current limit: a turn's limit notice, or a usage reading. Missing for limits
+     * saved by earlier versions, which count as a turn's.
+     */
+    limitSource: z.enum(["turn", "reading"]).optional(),
+    /** Provider refusal shown on an Azure or Bedrock account's card while signed out. */
+    apiError: z.string().nullable().optional(),
+    /**
+     * Limits of one model's own window ("Weekly · Fable"), keyed by the lowercase scope name. They keep
+     * agents on that model off the account; the account itself stays usable for every other model.
+     */
+    modelLimits: z
+      .record(z.string(), z.object({ until: z.string(), at: z.string(), source: z.enum(["turn", "reading"]) }))
+      .default({}),
+    excludedModels: ExcludedModelsSchema.optional(),
+    quotaCeilings: z.record(z.string(), z.number().int().min(1).max(99)).optional(),
+    /**
+     * The user's order for this account among its family's: when routing picks an account by itself, one
+     * with room and a lower number goes first, whatever the others have left. Unnumbered accounts come after.
+     */
+    priority: z.number().int().min(1).max(9).optional(),
+    weight: z.number().int().min(1).max(9).optional(),
+    /** Last UTC calendar day on which Paseo Subscriptions may enable Fast on this ChatGPT login. */
+    codexFastUntil: z.iso.date().optional(),
+    createdAt: z.string(),
+  })
+  .transform((account) => {
+    // The limit fields move together. A missing or unparsable `limitedUntil` is no limit, so a stale
+    // `limitKind`/`limitedAt`/`limitSource` beside it must not make readings trust or clear a phantom
+    // limit (see `Service` usage handling and `isLimited`).
+    if (account.limitedUntil && Number.isFinite(Date.parse(account.limitedUntil))) return account;
+    return { ...account, limitedUntil: null, limitKind: null, limitedAt: null, limitSource: undefined };
+  });
 export type StoredAccount = z.infer<typeof StoredAccountSchema>;
 
 const BindingSchema = z.object({
@@ -385,6 +387,8 @@ const SNAPSHOT_TIERS = [
   { count: 7, bucket: (name: string) => name.slice(0, "state-2026-10-28".length) },
 ];
 const SNAPSHOT_NAME = /^state-\d{4}-\d{2}-\d{2}T\d{2}-\d{2}-\d{2}-\d{3}Z\.json$/;
+/** Damaged registries kept aside (`state.json.bad-<time>`): only the newest few are retained. */
+const BAD_COPIES_KEPT = 5;
 
 export function snapshotName(at: Date): string {
   return `state-${at.toISOString().replace(/[:.]/g, "-")}.json`;
@@ -537,7 +541,17 @@ export class StateStore {
     const copy = `${this.path}.bad-${Date.now()}`;
     await copyFile(this.path, copy);
     await chmod(copy, 0o600);
+    await this.pruneKeptAsides();
     return copy;
+  }
+
+  /** Keeps only the newest kept-aside copies, so a repeatedly damaged registry can't fill the disk. */
+  private async pruneKeptAsides(): Promise<void> {
+    const directory = dirname(this.path);
+    const names = (await readdir(directory).catch(() => [] as string[]))
+      .filter((name) => name.startsWith(`${basename(this.path)}.bad-`))
+      .sort();
+    for (const name of names.slice(0, -BAD_COPIES_KEPT)) await rm(join(directory, name), { force: true });
   }
 }
 

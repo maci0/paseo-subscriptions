@@ -49,10 +49,10 @@ Manual drill, quarterly and after any storage change:
 
 ```bash
 cp -a "${PASEO_HOME:-$HOME/.paseo}/paseo-subscriptions/data" /tmp/zerosub-drill
-mv /tmp/zerosub-drill/state.json /tmp/zerosub-drill/state.json.held
-PASEO_HOME=/tmp/zerosub-drill-home bun -e 'import("./server/storage/state.ts").then(async ({StateStore}) => { const s = await new StateStore("/tmp/zerosub-drill/state.json.held").read(); console.log(s.accounts.length); })'
+rm /tmp/zerosub-drill/state.json
+bun -e 'import("./server/storage/state.ts").then(async ({StateStore}) => { const s = await new StateStore("/tmp/zerosub-drill/state.json").read(); console.log(s.accounts.length); })'
 ```
 
-Simpler: point a scratch `PASEO_HOME` at a copy of `data/`, remove `state.json` in the copy, start the plugin against it, and confirm accounts/defaults return and `state.json.bad-*` appears only for a damaged (not missing) file. Delete the drill copy after.
+The count must match the live registry, and the copy's `state.json` must be rewritten from the newest snapshot. Or point a scratch `PASEO_HOME` at a copy of `data/`, remove `state.json` in the copy, start the plugin against it, and confirm accounts/defaults return and `state.json.bad-*` appears only for a damaged (not missing) file. Delete the drill copy after.
 
 Host-loss drill is the off-host copy: restore `data/` on a second machine/user, confirm the registry loads, then re-sign-in accounts whose homes were not copied.

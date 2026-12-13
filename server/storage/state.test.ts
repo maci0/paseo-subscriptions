@@ -375,6 +375,16 @@ describe("StateStore backups", () => {
     expect((await new StateStore(path()).read()).opencodeHolds).toEqual({});
   });
 
+  it("keeps only the newest few damaged copies aside", async () => {
+    vi.spyOn(console, "error").mockImplementation(() => undefined);
+    const path = join(dir, "state.json");
+    await writeFile(path, "{ not json");
+    for (let i = 0; i < 8; i++) await writeFile(join(dir, `state.json.bad-${1000 + i}`), `{ bad ${i}`);
+    await new StateStore(path).read();
+    const kept = (await readdir(dir)).filter((name) => name.startsWith("state.json.bad-")).sort();
+    expect(kept).toHaveLength(5);
+  });
+
   it("starts empty on a new install, without writing anything", async () => {
     expect((await new StateStore(path()).read()).accounts).toEqual([]);
     expect(await readdir(dir)).toEqual([]);

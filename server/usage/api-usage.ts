@@ -178,7 +178,7 @@ function usagePath(): string {
 const API_USAGE_SNAPSHOTS = 5;
 const API_USAGE_SNAPSHOT = /^api-usage-\d{4}-\d{2}-\d{2}T[\d-]+Z\.json$/;
 
-/** The newest snapshot that parses as a file, or `undefined`. */
+/** The newest snapshot with any ledger section, or `undefined`. Each section sanitizes on load. */
 async function newestApiUsageSnapshot(backups: string): Promise<Partial<ApiUsageFile> | undefined> {
   const names = (await readdir(backups).catch(() => [] as string[]))
     .filter((name) => API_USAGE_SNAPSHOT.test(name))
@@ -189,7 +189,7 @@ async function newestApiUsageSnapshot(backups: string): Promise<Partial<ApiUsage
     if (
       raw &&
       typeof raw === "object" &&
-      ("accounts" in raw || "threads" in raw || "plans" in raw || "messages" in raw)
+      ("accounts" in raw || "threads" in raw || "plans" in raw || "messages" in raw || "uncountedTurns" in raw)
     )
       return raw as Partial<ApiUsageFile>;
   }
@@ -229,7 +229,7 @@ export class ApiUsageStore {
     if (
       !raw ||
       typeof raw !== "object" ||
-      !("accounts" in raw || "threads" in raw || "plans" in raw || "messages" in raw)
+      !("accounts" in raw || "threads" in raw || "plans" in raw || "messages" in raw || "uncountedTurns" in raw)
     ) {
       const backups = join(dirname(this.path), "backups");
       const snapshot = await newestApiUsageSnapshot(backups);
