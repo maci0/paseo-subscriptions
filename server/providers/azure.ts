@@ -388,9 +388,10 @@ export async function findRollout(
       for (const day of await sorted(join(sessions, year, month))) {
         if (days++ >= ROLLOUT_DAYS_SEARCHED) return null;
         const dir = join(sessions, year, month, day);
-        const name = (await readdir(dir).catch(() => [] as string[])).find(
-          (entry) => entry.startsWith("rollout-") && entry.endsWith(`-${threadId}.jsonl`),
-        );
+        // Sorted: with several rollouts for one thread in a day folder, the pick must not follow directory order.
+        const name = (await readdir(dir).catch(() => [] as string[]))
+          .sort()
+          .find((entry) => entry.startsWith("rollout-") && entry.endsWith(`-${threadId}.jsonl`));
         if (name) {
           const path = join(dir, name);
           rolloutPaths.delete(threadId);

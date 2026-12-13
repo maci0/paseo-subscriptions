@@ -1345,7 +1345,8 @@ export class Service {
       ...Object.keys(state.cleanup),
     ]);
     const names = await readdir(homesDir()).catch(() => [] as string[]);
-    return names.filter((name) => !name.startsWith(".") && !known.has(join(homesDir(), name)));
+    // Sorted: directory order is the filesystem's, so reports (and their snapshots) must not inherit it.
+    return names.filter((name) => !name.startsWith(".") && !known.has(join(homesDir(), name))).sort();
   }
 
   private unclaimedHomes?: string[];

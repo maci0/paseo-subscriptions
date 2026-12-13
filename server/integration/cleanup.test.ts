@@ -130,6 +130,13 @@ describe("cleaning up homes", () => {
     errors.mockRestore();
   });
 
+  it("lists stray homes in name order, not directory order", async () => {
+    await mkdir(home("claude-zzzzzzzzzzzz"), { recursive: true });
+    await mkdir(home("claude-aaaaaaaaaaaa"), { recursive: true });
+    const { service } = await setUp({ accounts: [] });
+    expect(await service.strayHomes()).toEqual(["claude-aaaaaaaaaaaa", "claude-zzzzzzzzzzzz"]);
+  });
+
   it("signs out and deletes a removed account's home", async () => {
     await mkdir(home("claude-aaaaaaaaaaaa"), { recursive: true });
     const { service, store, loggedOut, paseo } = await setUp({ accounts: [account("claude-aaaaaaaaaaaa")] as never });

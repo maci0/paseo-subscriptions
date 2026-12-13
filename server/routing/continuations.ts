@@ -30,7 +30,7 @@ type Member = ContinuationChain["members"][string];
 type Pending = NonNullable<ContinuationChain["pending"]>;
 type Mark = Member["seen"][string];
 type Source = "auto" | "user";
-type Update = { item: AgentTimelineItem; timestamp: string };
+type Update = { item: AgentTimelineItem; timestamp: string; agentId: string; seq: number };
 /** Every handoff prompt of ours carries a caller message ID with this prefix. */
 export const MESSAGE_PREFIX = "zerosub-handoff-";
 const MAX_PAGES = 100;
@@ -75,13 +75,13 @@ function boundTo(state: StoredState, agentId: string, accountId: string): boolea
   return state.bindings[agentId]?.accountId === accountId && (!session || session.accountId === accountId);
 }
 
-/** The account still exists, can take work and is still signed in as the same person. */
-function stillUsable(state: StoredState, account: StoredAccount): boolean {
+/** The account still exists, can take work at `now` and is still signed in as the same person. */
+function stillUsable(state: StoredState, account: StoredAccount, now: number): boolean {
   const current = findAccount(state, account.id);
   // Upkeep may add the member's email to an old workspace-only Codex key during the handoff; that's the same person.
   return (
     current !== undefined &&
-    isUsable(current, Date.now()) &&
+    isUsable(current, now) &&
     (current.identity === account.identity || sameAccountIdentity(account.family, current, account)) &&
     !!(current.email === account.email || sameEmail(current.email, account.email))
   );
@@ -214,11 +214,12 @@ export class CodexContinuations {
     why: string,
     source: Source,
     tryReload?: () => Promise<boolean>,
+    now?: number,
   ): Promise<Continuation> {
     const key = `${sourceAgentId}:${target.id}`;
     const existing = this.inFlight.get(key);
     if (existing) return existing;
-    const task = this.dispatch(paseo, sourceAgentId, target, why, source, tryReload).finally(() =>
+    const task = this.dispatch(paseo, sourceAgentId, target, why, source, tryReload, now).finally(() =>
       this.inFlight.delete(key),
     );
     this.inFlight.set(key, task);
@@ -232,6 +233,7 @@ export class CodexContinuations {
     why: string,
     source: Source,
     tryReload?: () => Promise<boolean>,
+    now?: number,
   ): Promise<Continuation> {
     const original = await snapshot(paseo, sourceAgentId);
     if (!original || original.archivedAt) throw new Error("The original agent is no longer available.");
@@ -247,7 +249,10 @@ export class CodexContinuations {
       const sourceAgent = await waitForSource(paseo, original, source);
       const state = await this.store.read();
       const account = findAccount(state, target.id);
-      if (account?.family !== "codex" || !isUsable(account, Date.now())) {
+      // One instant for every usability check in this handoff, so a limit resetting mid-handoff
+      // cannot flip the answer between checks; callers may pin it (tests, simulated clocks).
+      const at = now ?? Date.now();
+      if (account?.family !== "codex" || !isUsable(account, at)) {
         throw new Error(
           "That ChatGPT account is no longer available. Enable it, sign in or wait for its limit to reset.",
         );
@@ -257,7 +262,7 @@ export class CodexContinuations {
         tryReload &&
         !reserved &&
         (await currentTab(paseo, chain, sourceAgentId)).id === sourceAgentId &&
-        stillUsable(state, target) &&
+        stillUsable(state, target, at) &&
         (await tryReload())
       ) {
         return { agentId: sourceAgentId, title: sourceAgent.title ?? "Codex task" };
@@ -269,9 +274,9 @@ export class CodexContinuations {
       // A retried creation has to repeat its first request exactly, parent included.
       if (!destination.agent)
         destination.parent = reserved ? reserved.parent : await this.parentFor(paseo, sourceAgent.id);
-      await this.confirmUnchanged(paseo, sourceAgent, destination, account);
+      await this.confirmUnchanged(paseo, sourceAgent, destination, account, at);
       await this.reserve(root, destination, gathered, account, messageId, source);
-      return this.deliver(paseo, root, sourceAgent, destination, account, prompt, messageId);
+      return this.deliver(paseo, root, sourceAgent, destination, account, prompt, messageId, at);
     });
   }
 
@@ -356,6 +361,7 @@ export class CodexContinuations {
     sourceAgent: Agent,
     destination: Destination,
     account: StoredAccount,
+    now: number,
   ): Promise<void> {
     const sourceNow = await snapshot(paseo, sourceAgent.id);
     const targetNow = destination.agent && (await snapshot(paseo, destination.targetId));
@@ -364,7 +370,7 @@ export class CodexContinuations {
     const targetOk =
       !destination.agent ||
       (untouched(destination.agent, targetNow) && boundTo(state, destination.targetId, account.id));
-    if (!sourceOk || !targetOk || !stillUsable(state, account)) {
+    if (!sourceOk || !targetOk || !stillUsable(state, account, now)) {
       throw new Error("The task or account changed during the handoff. Check the active tab and try again.");
     }
   }
@@ -409,6 +415,7 @@ export class CodexContinuations {
     account: StoredAccount,
     prompt: string,
     messageId: string,
+    now: number,
   ): Promise<Continuation> {
     const { targetId } = destination;
     let result: Continuation;
@@ -435,7 +442,7 @@ export class CodexContinuations {
         !created.lastUserMessageAt &&
         created.currentModeId === sourceAgent.currentModeId &&
         boundTo(state, targetId, account.id);
-      if (!untouched(sourceAgent, sourceNow) || !createdOk || !stillUsable(state, account)) {
+      if (!untouched(sourceAgent, sourceNow) || !createdOk || !stillUsable(state, account, now)) {
         throw new Error(
           "The task or account changed while its tab was being created. Check the active tab and retry the switch.",
         );
@@ -537,6 +544,18 @@ function newer(left: string | null | undefined, right: string | null | undefined
 }
 
 /**
+ * Whether `id`'s tab supersedes `current` as the task's tab: a newer last message, or the same
+ * instant with the greater agent id — a total order, so member-map iteration order cannot pick ties.
+ */
+function supersedes(id: string, agent: Agent, current: { id: string; agent?: Agent }): boolean {
+  if (!current.agent) return true;
+  if (newer(agent.lastUserMessageAt, current.agent.lastUserMessageAt)) return true;
+  const left = agent.lastUserMessageAt;
+  const right = current.agent.lastUserMessageAt;
+  return !!left && !!right && Date.parse(left) === Date.parse(right) && id > current.id;
+}
+
+/**
  * The tab the task continues in: the last handoff's destination, unless the user has since typed in
  * another of the task's tabs, which then has taken the task over (its new messages are part of it).
  * An archived, deleted, or moved-to-another-workspace destination doesn't hold the task: the most
@@ -560,8 +579,7 @@ async function currentTab(
   for (const [id, entry] of Object.entries(chain.members)) {
     if (id === current?.id || entry.unstarted) continue;
     const agent = id === askingId ? asking : id === chain.activeAgentId ? active : await snapshot(paseo, id);
-    if (usable(agent) && (!current || newer(agent.lastUserMessageAt, current.agent.lastUserMessageAt)))
-      current = { id, agent };
+    if (usable(agent) && (!current || supersedes(id, agent, current))) current = { id, agent };
   }
   return current ?? { id: askingId };
 }
@@ -700,7 +718,14 @@ async function gatherUpdates(
     // Marks for the deltas this replaces are discarded as well.
     const history = await readUpdates(paseo, sourceAgent.id);
     return {
-      updates: byTime(history.entries),
+      updates: byTime(
+        history.entries.map((entry) => ({
+          item: entry.item,
+          timestamp: entry.timestamp,
+          agentId: sourceAgent.id,
+          seq: entry.seqStart,
+        })),
+      ),
       seen: { ...known, [sourceAgent.id]: history.mark },
       fallback: true,
       obsolete,
@@ -711,13 +736,26 @@ async function gatherUpdates(
   for (const [id] of others) {
     const delta = await readUpdates(paseo, id, seen[id]);
     seen[id] = delta.mark;
-    updates.push(...delta.entries);
+    updates.push(
+      ...delta.entries.map((entry) => ({
+        item: entry.item,
+        timestamp: entry.timestamp,
+        agentId: id,
+        seq: entry.seqStart,
+      })),
+    );
   }
   return { updates: byTime(updates), seen, fallback: false, obsolete };
 }
 
-function byTime(updates: Update[]): Update[] {
-  return updates.sort((a, b) => a.timestamp.localeCompare(b.timestamp));
+/**
+ * Updates in timestamp order; equal timestamps break by agent, then timeline sequence, so the
+ * merged history is a pure function of the timelines, never of member-map or read order.
+ */
+export function byTime(updates: Update[]): Update[] {
+  return updates.sort(
+    (a, b) => a.timestamp.localeCompare(b.timestamp) || a.agentId.localeCompare(b.agentId) || a.seq - b.seq,
+  );
 }
 
 /** The plugin's earlier handoff prompts, which the destination mustn't receive again. */

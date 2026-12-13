@@ -503,7 +503,8 @@ export async function findClaudeSession(
   projects = join(mainClaudeDir(), "projects"),
 ): Promise<string | null> {
   if (!/^[\w-]{8,}$/.test(sessionId)) return null;
-  for (const project of await readdir(projects).catch(() => [] as string[])) {
+  // Sorted: the same session id under two projects must resolve the same way on every host.
+  for (const project of (await readdir(projects).catch(() => [] as string[])).sort()) {
     const path = join(projects, project, `${sessionId}.jsonl`);
     if (existsSync(path)) return path;
   }

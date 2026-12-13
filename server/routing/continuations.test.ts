@@ -7,7 +7,7 @@ import type { PluginHookContext } from "@getpaseo/plugin/server";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { AgentTimelineItem, FamilyAdapter } from "../providers/adapter";
 import { CODEX_FAST_METADATA_KEY, HANDOFF_ACCOUNT_METADATA_KEY } from "../providers/codex-fast";
-import { CodexContinuations, fitInstructions, readUpdates } from "./continuations";
+import { byTime, CodexContinuations, fitInstructions, readUpdates } from "./continuations";
 import { Service } from "../service";
 import { StateStore, StoredAccountSchema, salvageState } from "../storage/state";
 import type { FamilyResolver } from "../providers/families";
@@ -1607,6 +1607,29 @@ describe("Codex continuations of a sub-agent", () => {
     expect(handoff).toContain("<user-updates>\nCoordinate the parser and CLI changes.\n</user-updates>");
     expect(handoff).toContain("[agent_message: finished from Parser (sub-1)]\nAgent sub-1 (Parser) finished.");
     expect(handoff).toContain("All 14 parser tests pass.");
+  });
+});
+
+describe("ordering merged updates", () => {
+  const update = (text: string, timestamp: string, agentId: string, seq: number) => ({
+    item: { type: "user_message" as const, text },
+    timestamp,
+    agentId,
+    seq,
+  });
+
+  it("breaks equal timestamps by agent then sequence, whatever the read order", () => {
+    const same = "2026-01-01T00:00:00.000Z";
+    const updates = [
+      update("b-late-seq", same, "tab-b", 9),
+      update("a", same, "tab-a", 5),
+      update("b-early-seq", same, "tab-b", 3),
+      update("earlier", "2025-12-31T23:59:59.000Z", "tab-c", 1),
+    ];
+    const texts = (list: typeof updates) =>
+      byTime([...list]).map((entry) => (entry.item.type === "user_message" ? entry.item.text : ""));
+    expect(texts(updates)).toEqual(["earlier", "a", "b-early-seq", "b-late-seq"]);
+    expect(texts([...updates].reverse())).toEqual(texts(updates));
   });
 });
 
