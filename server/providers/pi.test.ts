@@ -1157,7 +1157,7 @@ describe("Pi accounts in the service", () => {
         family: "pi",
         key: "caf\u00e9-key-0123456789",
       });
-      expect(nfcId).toBeTruthy();
+      expect(nfcId).toMatch(/^pi-[0-9a-f]{12}$/);
       await expect(service.importPiAccount(respelt)).rejects.toThrow('That key is already added as "Respelt twin".');
     } finally {
       await service.stop();

@@ -9,6 +9,7 @@ import {
   isLastResort,
   isLimitedFor,
   isPaidStandIn,
+  keepsPastLimit,
   quotaCeilingHit,
   scopeCoversModel,
 } from "../storage/eligibility";
@@ -129,6 +130,38 @@ it("routes every model around an account at its Fable ceiling", () => {
   expect(chooseAccount(state, { ...input, model: "claude-fable-5" })?.account.id).toBe(second.id);
   expect(chooseAccount(state, { ...input, model: "claude-sonnet-5" })?.account.id).toBe(second.id);
   expect(chooseAccount(state, input)?.account.id).toBe(second.id);
+});
+
+it("keeps an allowLimited pin only while every guard it must not lift still passes", () => {
+  const pinned = { accountId: "a", source: "user" as const, at: "x", allowLimited: true as const };
+  const live = account({ id: "a", limitedUntil: "2026-09-23T14:00:00Z" });
+  expect(keepsPastLimit(live, pinned, NOW)).toBe(true);
+  expect(keepsPastLimit(live, undefined, NOW)).toBe(false);
+  expect(keepsPastLimit(live, { ...pinned, allowLimited: undefined }, NOW)).toBe(false);
+  expect(keepsPastLimit(live, { ...pinned, accountId: "b" }, NOW)).toBe(false);
+  expect(keepsPastLimit({ ...live, signedIn: false }, pinned, NOW)).toBe(false);
+  expect(keepsPastLimit({ ...live, disabled: true }, pinned, NOW)).toBe(false);
+  const overCeiling = usage(81);
+  const capped = account({ id: "a", quotaCeilings: { five_hour: 80 } });
+  expect(keepsPastLimit(capped, pinned, NOW, overCeiling)).toBe(false);
+  expect(keepsPastLimit(capped, pinned, NOW, usage(79))).toBe(true);
+  expect(keepsPastLimit(capped, pinned, NOW, null)).toBe(true);
+  const excluded = account({ id: "a", excludedModels: ["opus"] });
+  expect(keepsPastLimit(excluded, pinned, NOW, undefined, "claude-opus-4-1")).toBe(false);
+  expect(keepsPastLimit(excluded, pinned, NOW, undefined, "claude-fable-5")).toBe(true);
+  expect(keepsPastLimit(excluded, pinned, NOW, undefined, "default")).toBe(true);
+  const modelLimited = account({
+    id: "a",
+    modelLimits: { fable: { until: "2026-09-23T14:00:00Z", at: "x", source: "turn" } },
+  });
+  expect(keepsPastLimit(modelLimited, pinned, NOW, undefined, "claude-fable-5-2")).toBe(false);
+  expect(keepsPastLimit(modelLimited, pinned, NOW, undefined, "claude-opus-4-1")).toBe(true);
+  expect(keepsPastLimit(modelLimited, pinned, NOW, undefined, null)).toBe(true);
+  const expiredModelLimit = account({
+    id: "a",
+    modelLimits: { fable: { until: "2026-09-23T11:00:00Z", at: "x", source: "turn" } },
+  });
+  expect(keepsPastLimit(expiredModelLimit, pinned, NOW, undefined, "claude-fable-5-2")).toBe(true);
 });
 
 it("matches model exclusions regardless of the case they were stored in", () => {

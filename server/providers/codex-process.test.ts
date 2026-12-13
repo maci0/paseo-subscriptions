@@ -257,7 +257,8 @@ describe("Codex app-server process handling", () => {
       responding(child);
     }
     let seeded = 0;
-    const adapter = new CodexAdapter(() => `seeded-${seeded++}`);
+    const adapter = new CodexAdapter();
+    adapter.withIds(() => `seeded-${seeded++}`);
     vi.useFakeTimers();
     vi.spyOn(Date, "now").mockReturnValue(1_000_000);
     // No reply within the request timeout: an error, and the claim stays for the retry.

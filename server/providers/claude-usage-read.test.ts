@@ -430,7 +430,8 @@ describe("Claude reset claim retries", () => {
       }),
     );
     let seeded = 0;
-    const adapter = new ClaudeAdapter(() => `seeded-${seeded++}`);
+    const adapter = new ClaudeAdapter();
+    adapter.withIds(() => `seeded-${seeded++}`);
     vi.spyOn(Date, "now").mockReturnValue(1_000_000);
     expect((await adapter.redeemReset(home)).outcome).toBe("error");
     // Within the keep window the retry reuses the id (the dedup the map exists for).
