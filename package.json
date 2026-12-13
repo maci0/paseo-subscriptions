@@ -44,25 +44,28 @@
     "lint": "biome lint .",
     "format": "biome format --write .",
     "migrate": "bun scripts/migrate.ts",
+    "sbom": "bun scripts/sbom.mjs",
     "typecheck": "tsc --noEmit -p tsconfig.json && tsc --noEmit -p tsconfig.server.json",
     "guard:context": "bun scripts/guard-context.mjs",
     "guard:history": "bun scripts/guard-context.mjs --history origin/main",
     "test": "bun run guard:context && vitest run",
     "audit:mobile": "! grep -rnE \"\\\\b(document|window|localStorage|navigator)\\\\.|<(div|span|p|a|button|input|img|ul|ol|li|section|header|footer|main|nav|form|label|h[1-6]|table|tr|td|svg|path|br|hr)[ >/]|className=|onClick=\" client/"
   },
+  "dependencies": {
+    "zod": "4.6.7"
+  },
   "devDependencies": {
     "@biomejs/biome": "2.6.11",
     "@getpaseo/client": "0.21.1",
     "@getpaseo/plugin": "0.21.1",
     "@getpaseo/protocol": "0.21.1",
-    "@types/node": "^22.20.8",
-    "@types/react": "~19.2.0",
-    "esbuild": "^0.28.2",
+    "@types/node": "22.20.8",
+    "@types/react": "19.2.18",
+    "esbuild": "0.28.2",
     "react": "19.1.0",
     "react-native": "0.81.5",
-    "typescript": "^5.9.3",
-    "vitest": "^4.1.12",
-    "zod": "^4.6.7"
+    "typescript": "5.9.3",
+    "vitest": "4.1.12"
   },
   "overrides": {
     "i18next": "26.3.4",

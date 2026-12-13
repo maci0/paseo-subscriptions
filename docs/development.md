@@ -13,6 +13,7 @@ paseo plugin install "$(pwd)"   # run the working copy
 bun run typecheck      # client and server bundles, separately
 bun run test           # .context guard first, then routing, failover, limit detection, usage, resets, forks
 bun run audit:mobile   # no DOM/HTML in client code
+bun run sbom -- --out sbom.cdx.json  # CycloneDX inventory from bun.lock (offline, no extra dependency)
 paseo plugin reload paseo-subscriptions
 paseo plugin logs paseo-subscriptions
 ```

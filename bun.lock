@@ -4,19 +4,21 @@
   "workspaces": {
     "": {
       "name": "paseo-subscriptions",
+      "dependencies": {
+        "zod": "4.6.7",
+      },
       "devDependencies": {
         "@biomejs/biome": "2.6.11",
         "@getpaseo/client": "0.21.1",
         "@getpaseo/plugin": "0.21.1",
         "@getpaseo/protocol": "0.21.1",
-        "@types/node": "^22.20.8",
-        "@types/react": "~19.2.0",
-        "esbuild": "^0.28.2",
+        "@types/node": "22.20.8",
+        "@types/react": "19.2.18",
+        "esbuild": "0.28.2",
         "react": "19.1.0",
         "react-native": "0.81.5",
-        "typescript": "^5.9.3",
-        "vitest": "^4.1.12",
-        "zod": "^4.6.7",
+        "typescript": "5.9.3",
+        "vitest": "4.1.12",
       },
     },
   },
