@@ -137,17 +137,17 @@ it("finds closures that use a loop's let or const, and nothing else", () => {
 });
 
 /**
- * Budget for what every client downloads and parses on load: 407,285 bytes raw / 87,663 gzipped
- * (2.22.0 measured; was 395,395 / 84,879 at 2.21.0)
+ * Budget for what every client downloads and parses on load: 408,152 bytes raw / 88,018 gzipped
+ * (measured 2026-12-13 @ `259b28c` plus dead-code trims; was 407,285 / 87,663 at 2.22.0)
  * when measured (esbuild cjs, same options as above). Raise only with a measured reason; a failure
  * here means new code reached the bundle without a matching trim. The daemon builds one cjs file
  * with no splitting, so there is no lazy chunk to hide growth in.
- * Raised to 85,705 gzipped for non-finite guards on money/percent formatting (NaN/Infinity from
- * unvalidated provider data must not render as a number); combined with the 2.22.0 increase to
- * 406,615 / 87,396, the union measures 407,285 raw / 87,663 gzipped.
+ * Earlier raises: 85,705 gzipped for non-finite guards on money/percent formatting; 2.22.0 for
+ * quota-palette/type tokens. Post-2.22.0 fixes (proxy-password masking in client errors, NFC-fold
+ * search, named-zone plan validation, local reset day) grew the bundle past the 2.22.0 measure.
  */
-const CLIENT_BUDGET_BYTES = 407_285;
-const CLIENT_BUDGET_GZIP_BYTES = 87_663;
+const CLIENT_BUDGET_BYTES = 408_152;
+const CLIENT_BUDGET_GZIP_BYTES = 88_018;
 
 it("keeps the client bundle within its load budget", async () => {
   const code = await clientBundle();

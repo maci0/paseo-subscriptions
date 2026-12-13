@@ -2,23 +2,18 @@ import { defineRpc } from "@getpaseo/plugin";
 import { z } from "zod";
 import { type AccountView, PlanSchema as ModelPlanSchema } from "./model";
 
-/**
- * A billing zone in a named zone, not a fixed offset: `+02:00` would freeze the offset and start
- * cycles an hour late after the next DST change in the place the user meant.
- */
-function namedZone(zone: string): boolean {
-  if (/^[+-]\d{2}(?::?\d{2})?$/.test(zone)) return false;
-  try {
-    Intl.DateTimeFormat(undefined, { timeZone: zone });
-    return true;
-  } catch {
-    return false;
-  }
-}
-
 export const PlanSchema = ModelPlanSchema.superRefine((plan, ctx) => {
-  if (plan.kind === "budget" && !namedZone(plan.zone))
-    ctx.addIssue({ code: "custom", path: ["zone"], message: "use a time zone name, not a fixed offset" });
+  // A named zone, not a fixed offset: `+02:00` would start cycles an hour late after DST changes.
+  if (plan.kind !== "budget") return;
+  let named = !/^[+-]\d{2}(?::?\d{2})?$/.test(plan.zone);
+  if (named) {
+    try {
+      Intl.DateTimeFormat(undefined, { timeZone: plan.zone });
+    } catch {
+      named = false;
+    }
+  }
+  if (!named) ctx.addIssue({ code: "custom", path: ["zone"], message: "use a time zone name, not a fixed offset" });
 });
 export type Plan = z.infer<typeof PlanSchema>;
 export type Budget = Extract<Plan, { kind: "budget" }>;

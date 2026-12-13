@@ -543,18 +543,25 @@ export function Card({
 }
 
 export function useText(theme: Theme) {
-  return useMemo(
-    () => ({
+  return useMemo(() => {
+    const palette = quotaPalette(theme.colors.surface1);
+    return {
       title: { color: theme.colors.foreground, fontSize: 22, lineHeight: 28, fontWeight: "700" as const },
       heading: { color: theme.colors.foreground, fontSize: 15, lineHeight: 20, fontWeight: "700" as const },
       body: { color: theme.colors.foreground, fontSize: 14, lineHeight: 19 },
       strong: { color: theme.colors.foreground, fontSize: 14, lineHeight: 19, fontWeight: "600" as const },
       muted: { color: theme.colors.foregroundMuted, fontSize: 13, lineHeight: 18 },
       small: { color: theme.colors.foregroundMuted, fontSize: 12, lineHeight: 16 },
-      danger: { color: quotaPalette(theme.colors.surface1)?.critical ?? theme.colors.statusDanger, fontSize: 13, lineHeight: 18 },
-      warning: { color: quotaPalette(theme.colors.surface1)?.warn ?? theme.colors.statusWarning, fontSize: 13, lineHeight: 18 },
-      mono: { color: theme.colors.foreground, fontFamily: "monospace", fontSize: 20, lineHeight: 26, fontWeight: "700" as const, letterSpacing: 2 },
-    }),
-    [theme],
-  );
+      danger: { color: palette?.critical ?? theme.colors.statusDanger, fontSize: 13, lineHeight: 18 },
+      warning: { color: palette?.warn ?? theme.colors.statusWarning, fontSize: 13, lineHeight: 18 },
+      mono: {
+        color: theme.colors.foreground,
+        fontFamily: "monospace",
+        fontSize: 20,
+        lineHeight: 26,
+        fontWeight: "700" as const,
+        letterSpacing: 2,
+      },
+    };
+  }, [theme]);
 }

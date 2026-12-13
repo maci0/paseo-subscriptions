@@ -28,12 +28,8 @@ export function sameText(left: string | null | undefined, right: string | null |
 
 /** Whether `text` holds a C0 control (U+0000-U+001F) or DEL (U+007F). */
 export function hasControlCharacter(text: string): boolean {
-  for (let index = 0; index < text.length; index++) {
-    const code = text.charCodeAt(index);
-    // Intentional: the only way to test for control characters is to name them.
-    if (code <= 0x1f || code === 0x7f) return true;
-  }
-  return false;
+  // Intentional: the only way to test for control characters is to name them.
+  return /[\u0000-\u001f\u007f]/.test(text);
 }
 
 /**
@@ -49,17 +45,9 @@ export function truncate(text: string, max: number): string {
   if (Segmenter) {
     // The grapheme holding the last kept code unit ends the prefix; `containing` answers
     // without segmenting the whole string (repeated clipping must not be quadratic).
-    const segmenter = new Segmenter("und", { granularity: "grapheme" });
-    const held = segmenter.segment(text).containing?.(max - 1);
+    const held = new Segmenter("und", { granularity: "grapheme" }).segment(text).containing?.(max - 1);
     if (held)
       return text.slice(0, held.index + held.segment.length <= max ? held.index + held.segment.length : held.index);
-    // No such segment (older runtime): scan from the start.
-    let end = 0;
-    for (const part of segmenter.segment(text)) {
-      if (end + part.segment.length > max) break;
-      end += part.segment.length;
-    }
-    return text.slice(0, end);
   }
   let end = 0;
   for (const point of text) {
@@ -81,14 +69,9 @@ export function truncateTail(text: string, max: number): string {
     if (code >= 0xdc00 && code <= 0xdfff) start += 1;
     return text.slice(start);
   }
-  const segmenter = new Segmenter("und", { granularity: "grapheme" });
-  const held = segmenter.segment(text).containing?.(skipped);
+  const held = new Segmenter("und", { granularity: "grapheme" }).segment(text).containing?.(skipped);
   // A cut inside the last grapheme (or past every boundary) keeps nothing: never a lone surrogate.
-  if (held) return text.slice(held.index >= skipped ? held.index : held.index + held.segment.length);
-  for (const part of segmenter.segment(text)) {
-    if (part.index >= skipped) return text.slice(part.index);
-  }
-  return text.slice(skipped);
+  return held ? text.slice(held.index >= skipped ? held.index : held.index + held.segment.length) : text.slice(skipped);
 }
 
 /** `text` capped at `max` UTF-16 code units on a grapheme boundary, with no ellipsis. */

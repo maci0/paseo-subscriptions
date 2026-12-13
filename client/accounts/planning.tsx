@@ -134,6 +134,7 @@ export function AccountPlan({ theme, store, account, expanded }: Props & { accou
   const [error, setError] = useState("");
   const [values, setValues] = useState<Record<string, string>>({});
   const plan = account.planSettings;
+  const palette = quotaPalette(theme.colors.surface1);
   const spent = account.spent ?? 0;
   const api = account.auth === "api";
   if (account.family === "pi" || (api && account.family !== "codex" && account.family !== "claude")) return null;
@@ -207,8 +208,8 @@ export function AccountPlan({ theme, store, account, expanded }: Props & { accou
                 width: `${Math.min(100, (spent * 100) / plan.usd)}%`,
                 backgroundColor:
                   spent >= plan.usd
-                    ? (quotaPalette(theme.colors.surface1)?.critical ?? theme.colors.statusDanger)
-                    : quotaColor(quotaPalette(theme.colors.surface1), (spent * 90) / plan.usd, theme.colors.foreground),
+                    ? (palette?.critical ?? theme.colors.statusDanger)
+                    : quotaColor(palette, (spent * 90) / plan.usd, theme.colors.foreground),
               }}
             />
           </View>
