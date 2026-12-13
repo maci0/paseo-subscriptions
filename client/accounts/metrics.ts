@@ -6,14 +6,15 @@ export type AccountSort = "priority" | "room" | "reset" | "cost";
 
 const MINUTE = 60_000;
 const DAY = 1440 * MINUTE;
+const FIVE_HOUR_MINUTES = 300;
 const WEEK_MINUTES = 7 * 1440;
 const FRESH_READING_MS = 30 * MINUTE;
 
 function windowMinutes(limit: UsageWindow): number | null {
   if (limit.minutes != null) return limit.minutes;
-  const label = limit.label.split(" · ")[0];
-  if (limit.id === "five_hour" || label === "5-hour") return 300;
-  if (limit.id === "seven_day" || label === "Weekly") return WEEK_MINUTES;
+  const [label] = limit.label.split(" · ");
+  if (limit.id === "five_hour" || limit.id === "primary" || label === "5-hour") return FIVE_HOUR_MINUTES;
+  if (limit.id === "seven_day" || limit.id === "secondary" || label === "Weekly") return WEEK_MINUTES;
   return null;
 }
 

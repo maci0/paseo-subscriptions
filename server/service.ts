@@ -378,6 +378,15 @@ interface AgentInfo {
   managedFast: boolean;
 }
 
+/** Background-work count off a Paseo snapshot: finite and floored, else 0. Feeds the placeholder fill in `describeWork`. */
+function backgroundWorkCount(agent: unknown): number {
+  const count = (agent as { backgroundWork?: { count?: unknown } } | null)?.backgroundWork?.count;
+  return typeof count === "number" && Number.isFinite(count) && count > 0 ? Math.floor(count) : 0;
+}
+
+/** Most unnamed placeholders `describeWork` fills in for a host reporting an implausible count. */
+const MAX_BACKGROUND_WORK_PLACEHOLDERS = 100;
+
 /**
  * Whether a fork's conversation was delivered: `sent` and confirmed on the fork's timeline,
  * `up-to-date` (nothing new to send), or `found` (an existing fork without a provable checkpoint, so
@@ -602,7 +611,11 @@ async function workAReopenEnds(paseo: PaseoApi, agentId: string): Promise<Listed
 /** The jobs as the caller reads them; unnamed ones fill up to the count Paseo reported. */
 function describeWork(listed: ListedWork[] | null, count: number): BackgroundJob[] {
   const jobs: BackgroundJob[] = (listed ?? []).map(describeJob);
-  while (listed === null && jobs.length < count) jobs.push({ kind: "other", description: null, command: null });
+  // Bounded: `count` is sanitized at the snapshot boundary (`backgroundWorkCount`), and the cap
+  // keeps a host that reports an implausible count from padding an unbounded placeholder list.
+  const placeholders = Math.min(count, MAX_BACKGROUND_WORK_PLACEHOLDERS) - jobs.length;
+  for (let index = 0; listed === null && index < placeholders; index += 1)
+    jobs.push({ kind: "other", description: null, command: null });
   return jobs;
 }
 
@@ -654,10 +667,7 @@ function takesNextPick(request: PluginSessionOpenRequest): boolean {
 /** Whether Paseo retains agent metadata (0.16+), enabling SDK writes. */
 function takesAgentMetadata(paseo: PaseoApi): boolean {
   try {
-    return (
-      typeof (paseo.agents.ref("paseo-subscriptions") as unknown as { setMetadata?: unknown }).setMetadata ===
-      "function"
-    );
+    return typeof (paseo.agents.ref("paseo-subscriptions") as CodexSpeedHandle).setMetadata === "function";
   } catch {
     return false;
   }
@@ -6303,9 +6313,7 @@ export class Service {
   private nameAgent(paseo: PaseoApi, agentId: string): void {
     if (this.naming.has(agentId)) return;
     this.naming.add(agentId);
-    const agent = paseo.agents.ref(agentId) as unknown as {
-      setMetadata?(patch: Record<string, string>): Promise<unknown>;
-    };
+    const agent = paseo.agents.ref(agentId) as CodexSpeedHandle;
     const failed = (error: unknown) => {
       if (this.naming.has(agentId)) this.unnamed.add(agentId);
       log(`could not write ${agentId}'s ID to its metadata; its account button stays above the message box`, error);
@@ -9283,7 +9291,7 @@ function toAgentInfo(agent: AgentSnapshot): AgentInfo {
     title: agent.title ?? null,
     lastMessageAt: Date.parse(agent.lastUserMessageAt ?? "") || 0,
     updatedAt: Date.parse(agent.updatedAt) || 0,
-    backgroundWork: (agent as { backgroundWork?: { count?: number } }).backgroundWork?.count ?? 0,
+    backgroundWork: backgroundWorkCount(agent),
     modeId: agent.currentModeId ?? null,
     named: metadata ? metadata[AGENT_METADATA_KEY] === agent.id : null,
     model: agent.model ?? agent.runtimeInfo?.model ?? null,

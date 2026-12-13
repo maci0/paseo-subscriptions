@@ -1,4 +1,5 @@
 const clocks = new Map<string, Intl.DateTimeFormat>();
+const MAX_CLOCKS = 32;
 
 export const DAY_MS = 86_400_000;
 
@@ -14,9 +15,10 @@ export function localClock(zone: string): Intl.DateTimeFormat {
     minute: "2-digit",
     hourCycle: "h23",
   });
-  if (clocks.size === 32) {
-    const oldest = clocks.keys().next();
-    if (!oldest.done) clocks.delete(oldest.value);
+  while (clocks.size >= MAX_CLOCKS) {
+    const oldest = clocks.keys().next().value;
+    if (oldest === undefined) break;
+    clocks.delete(oldest);
   }
   clocks.set(zone, clock);
   return clock;

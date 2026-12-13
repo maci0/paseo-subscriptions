@@ -28,7 +28,7 @@ export interface CodexSpeedState {
 
 export interface CodexSpeedHandle {
   setOptions?(patch: { service_tier: "fast" | "default" }): Promise<void>;
-  setMetadata?(patch: Record<string, true | null>): Promise<void>;
+  setMetadata?(patch: Record<string, unknown>): Promise<void>;
 }
 
 export interface CodexSpeedCatalog {
