@@ -79,6 +79,7 @@ export function Planning({ theme, store, actions }: Props & { actions: string[] 
       <Button
         theme={theme}
         label={vertex ? "Hide Vertex AI" : "Discover Vertex AI models"}
+        expanded={vertex}
         onPress={() => setVertex(!vertex)}
       />
       {vertex ? (

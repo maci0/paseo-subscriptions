@@ -1,7 +1,7 @@
 import type { PluginSurfaceProps } from "@getpaseo/plugin/client";
 import { Modal, useToast } from "@getpaseo/plugin/client/ui";
 import { useCallback, useEffect, useRef, useState } from "react";
-import { Pressable, Text, View } from "react-native";
+import { Platform, Pressable, Text, View } from "react-native";
 import type { AccountView, BedrockModels, BedrockSource } from "../../shared/model";
 import { addBedrockAccount, detectBedrockRegion, updateBedrockAccount } from "../../shared/rpc";
 import { Field, fromBedrockPriceRows, toBedrockPriceRows, useTextInput, type BedrockPriceRow } from "./api-price-form";
@@ -226,7 +226,29 @@ export function BedrockAccountForm({
         {regionNote ? <Text style={text.small}>{regionNote}</Text> : null}
       </Field>
       <Field theme={theme} title="Credentials">
-        <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 6 }}>
+        <View
+          accessibilityRole="radiogroup"
+          accessibilityLabel="Credentials"
+          {...(Platform.OS === "web"
+            ? {
+                onKeyDown: (event: { key: string; preventDefault(): void }) => {
+                  if (
+                    event.key !== "ArrowRight" &&
+                    event.key !== "ArrowDown" &&
+                    event.key !== "ArrowLeft" &&
+                    event.key !== "ArrowUp"
+                  )
+                    return;
+                  event.preventDefault();
+                  const index = SOURCES.findIndex((option) => option.value === source);
+                  const step = event.key === "ArrowRight" || event.key === "ArrowDown" ? 1 : -1;
+                  const next = SOURCES[(index + step + SOURCES.length) % SOURCES.length];
+                  if (next) setSource(next.value);
+                },
+              }
+            : {})}
+          style={{ flexDirection: "row", flexWrap: "wrap", gap: 6 }}
+        >
           {SOURCES.map((option) => (
             <Pressable
               key={option.value}

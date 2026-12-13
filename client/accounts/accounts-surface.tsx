@@ -675,6 +675,7 @@ interface CardAction {
   tone?: "danger";
   busy?: boolean;
   expanded?: boolean;
+  pressed?: boolean;
   onPress(): void;
 }
 
@@ -964,6 +965,7 @@ function AccountCard({
             ? "Cancel this one-time account choice"
             : "Use this account once for the next new agent if available. Expires in 10 minutes.",
           busy: busy === "next",
+          pressed: Boolean(account.nextAgentUntil),
           onPress: nextAgent,
         };
       case "default":
@@ -978,6 +980,7 @@ function AccountCard({
         return {
           icon: "ListOrdered",
           label: "Priority and weight",
+          expanded: routing,
           tooltip: "Set priority, weight and model exclusions",
           onPress: () => setRouting(!routing),
         };
@@ -994,7 +997,8 @@ function AccountCard({
       case "fast":
         return {
           icon: "Zap",
-          label: "Fast mode",
+          label: `Fast mode${fastUntil ? `, scheduled through ${fastUntil} UTC` : ""}`,
+          pressed: Boolean(fastUntil),
           tooltip: fastUntil
             ? `Fast mode scheduled through the end of ${fastUntil} UTC`
             : "Set when temporary Fast mode ends for this account",
@@ -1085,12 +1089,13 @@ function AccountCard({
       key={key}
       theme={theme}
       icon={action.icon}
-      label={action.label}
+      label={`${action.label} for ${account.label}`}
       tooltip={action.tooltip}
       tooltipAlign="end"
       tone={action.tone}
       busy={action.busy}
       expanded={action.expanded}
+      pressed={action.pressed}
       onPress={action.onPress}
     />
   );
@@ -1100,7 +1105,7 @@ function AccountCard({
       {split.more.length > 0
         ? iconButton("more", {
             icon: "Ellipsis",
-            label: moreActions ? "Fewer actions" : "More actions",
+            label: moreActions ? `${account.label}: Fewer actions` : `${account.label}: More actions`,
             expanded: moreActions,
             tooltip: moreActions ? "Hide the other actions" : "More actions for this account",
             onPress: () => setMoreActions((open) => !open),
@@ -1128,6 +1133,7 @@ function AccountCard({
               theme={theme}
               size="menu"
               {...action}
+              accessibilityLabel={`${action.label} for ${account.label}`}
               tooltipAlign={index % 2 ? "end" : "start"}
               onPress={() => {
                 setMoreActions(false);
@@ -1430,7 +1436,7 @@ function AccountCard({
             tone={account.status === "limited" ? "primary" : "secondary"}
             icon="TimerReset"
             label="Use reset"
-            accessibilityLabel="Use a banked reset"
+            accessibilityLabel={`Use a banked reset for ${account.label}`}
             tooltip="Spend a banked reset to refill this account's limits now"
             tooltipAlign="end"
             disabled={!resets.usableNow}
@@ -1440,7 +1446,7 @@ function AccountCard({
         <IconButton
           theme={theme}
           icon={expanded ? "ChevronUp" : "ChevronDown"}
-          label={expanded ? "Hide details" : "Show details"}
+          label={expanded ? `Hide details for ${account.label}` : `Show details for ${account.label}`}
           expanded={expanded}
           tooltip="Details and billing"
           tooltipAlign="end"

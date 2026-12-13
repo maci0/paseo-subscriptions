@@ -105,6 +105,7 @@ function PaceBar({
         accessibilityRole="progressbar"
         accessibilityLabel={label}
         accessibilityHint={hint}
+        accessibilityValue={{ min: 0, max: 100, now: Math.round(Math.min(100, now)) }}
         aria-valuemin={0}
         aria-valuemax={100}
         aria-valuenow={Math.round(Math.min(100, now))}

@@ -119,18 +119,19 @@ function find(tree: ReactNode, match: (element: Element) => boolean): Element {
   throw new Error("no such element");
 }
 
-/** A card's button; one a wide card keeps under "…" is found once "…" is opened. */
+/** A card's button; one a wide card keeps under "…" is found once "…" is opened. Names carry the account (`Remove for home`) so menus of cards stay distinct to AT. */
 function cardButton(render: () => ReactNode, label: string): Element | undefined {
+  const namedFor = (value: unknown) => typeof value === "string" && (value === label || value.startsWith(`${label}`));
   const look = () =>
     [...elements(render())].find(
       (element) =>
         (element.type === "IconButton" || (element.type === "Button" && element.props.size === "menu")) &&
-        element.props.label === label,
+        namedFor(element.props.label),
     );
   const shown = look();
   if (shown) return shown;
   const more = [...elements(render())].find(
-    (element) => element.type === "IconButton" && element.props.label === "More actions",
+    (element) => element.type === "IconButton" && String(element.props.label).includes("More actions"),
   );
   if (!more) return undefined;
   (more.props.onPress as () => void)();
@@ -144,7 +145,10 @@ function textOf(node: ReactNode): string {
 }
 
 const named = (type: string, label?: string) => (element: Element) =>
-  element.type === type && (label === undefined || element.props.label === label);
+  element.type === type &&
+  (label === undefined ||
+    element.props.label === label ||
+    (typeof element.props.label === "string" && String(element.props.label).includes(label)));
 
 const theme = { colors: new Proxy({}, { get: () => "#000" }) };
 
@@ -783,7 +787,9 @@ describe("the accounts screen", () => {
       const chat = card("chat", "codex");
       const work = card("work");
       const key = card("key", "codex");
-      expect(cardButton(chat, "Fast mode")?.props.label).toBe("Fast mode");
+      expect(cardButton(chat, "Fast mode")?.props.label).toContain("Fast mode");
+      expect(cardButton(chat, "Fast mode")?.props.label).toContain("2099-12-31");
+      expect(cardButton(chat, "Fast mode")?.props.pressed).toBe(true);
       expect(cardButton(work, "Fast mode")).toBeUndefined();
       expect(cardButton(key, "Fast mode")).toBeUndefined();
       const badge = (render: () => Element) =>
@@ -949,7 +955,7 @@ describe("the accounts screen", () => {
     });
     const button = (render: () => Element) =>
       [...elements(render())].find(
-        (element) => element.type === "IconButton" && element.props.label === "Refresh usage",
+        (element) => element.type === "IconButton" && String(element.props.label).startsWith("Refresh usage"),
       );
     (required(button(card("home"))).props.onPress as () => void)();
     expect(store.refresh).toHaveBeenCalledWith({ refreshUsage: true, accountId: "home" });
@@ -1007,19 +1013,27 @@ describe("the accounts screen", () => {
       accounts: [account("work", { isDefault: true }), home],
     });
     const render = card("home");
-    const labels = (tree: Element) =>
+    const labels = (tree: Element): string[] =>
       [...elements(tree)]
         .filter((element) => element.type === "IconButton" || element.type === "Button")
-        .map((element) => element.props.label);
+        .map((element) => String(element.props.label));
     const closed = labels(render());
-    expect(closed).toContain("More actions");
-    expect(closed).not.toContain("Remove");
-    expect(closed).toContain("Show details");
+    expect(closed.some((label: string) => label.includes("More actions"))).toBe(true);
+    expect(closed.some((label: string) => label.startsWith("Remove"))).toBe(false);
+    expect(closed.some((label: string) => label.startsWith("Show details"))).toBe(true);
     expect([...elements(render())].filter(named("IconButton"))).toHaveLength(5);
     (find(render(), named("IconButton", "More actions")).props.onPress as () => void)();
     const opened = labels(render());
-    expect(opened).toContain("Fewer actions");
-    expect(opened).toEqual(expect.arrayContaining(["Proxy", "Rename", "Remove"]));
+    expect(opened.some((label: string) => label.includes("Fewer actions"))).toBe(true);
+    expect(opened.some((label: string) => label.startsWith("Proxy"))).toBe(true);
+    expect(opened.some((label: string) => label.startsWith("Rename"))).toBe(true);
+    expect(opened.some((label: string) => label.startsWith("Remove"))).toBe(true);
+    // Every card action names its account, so identical icons on different cards stay distinct to AT.
+    expect(
+      [...elements(render())].filter(
+        (element) => element.type === "Button" && element.props.accessibilityLabel === "Remove for home",
+      ),
+    ).toHaveLength(1);
     (find(render(), named("IconButton", "Fewer actions")).props.onPress as () => void)();
     expect(labels(render())).toEqual(closed);
     (find(render(), named("IconButton", "Show details")).props.onPress as () => void)();
@@ -1186,5 +1200,19 @@ describe("an agent's account menu", () => {
     const shown = render();
     expect(shown.type).toBe(Confirm);
     expect(shown.props).toMatchObject({ close });
+  });
+
+  it("marks the list a menu and its entries menu items, with Escape closing it", () => {
+    const preventDefault = vi.fn();
+    const { close, render, entry } = setUp([
+      { kind: "item", id: "a", title: "home", icon: "Circle", behavior: { kind: "action", onPress: () => undefined } },
+    ]);
+    expect(
+      find(render(), (element) => element.type === "View" && element.props.accessibilityRole === "menu"),
+    ).toBeDefined();
+    expect(entry("home").props.accessibilityRole).toBe("menuitem");
+    (entry("home").props.onKeyDown as (e: unknown) => void)({ key: "Escape", preventDefault });
+    expect(preventDefault).toHaveBeenCalled();
+    expect(close).toHaveBeenCalled();
   });
 });

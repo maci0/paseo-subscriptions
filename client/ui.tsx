@@ -130,6 +130,7 @@ export function Button({
   disabled,
   busy,
   accessibilityLabel,
+  accessibilityHint,
   tooltip,
   tooltipAlign = "center",
   tooltipPlacement = "top",
@@ -147,6 +148,7 @@ export function Button({
   /** Disclosure toggle: exposes whether the region it opens is showing (WCAG 4.1.2). */
   expanded?: boolean;
   accessibilityLabel?: string;
+  accessibilityHint?: string;
   /** A short explanation shown on hover or long-press. */
   tooltip?: string;
   tooltipAlign?: TooltipAlign;
@@ -172,7 +174,7 @@ export function Button({
       <Pressable
         accessibilityRole="button"
         accessibilityLabel={accessibilityLabel ?? label}
-        accessibilityHint={tooltip}
+        accessibilityHint={accessibilityHint ?? tooltip}
         accessibilityState={{ disabled: Boolean(inactive), busy: Boolean(busy), expanded }}
         disabled={inactive}
         onPress={onPress}
@@ -218,6 +220,8 @@ type IconButtonProps = {
   busy?: boolean;
   /** Disclosure toggle: exposes whether the region it opens is showing (WCAG 4.1.2). */
   expanded?: boolean;
+  /** Toggle (e.g. Fast): on/off state screen readers need (WCAG 4.1.2). */
+  pressed?: boolean;
   /** Shown on hover or long-press; an icon alone never says enough, so it falls back to `label`. */
   tooltip?: string;
   tooltipAlign?: TooltipAlign;
@@ -243,6 +247,7 @@ const IconControl = memo(function IconControl({
   disabled,
   busy,
   expanded,
+  pressed,
   tooltip,
   tooltipAlign = "end",
   tooltipPlacement = "top",
@@ -257,7 +262,7 @@ const IconControl = memo(function IconControl({
         accessibilityRole="button"
         accessibilityLabel={label}
         accessibilityHint={tooltip}
-        accessibilityState={{ disabled: Boolean(inactive), busy: Boolean(busy), expanded }}
+        accessibilityState={{ disabled: Boolean(inactive), busy: Boolean(busy), expanded, selected: pressed }}
         disabled={inactive}
         onPress={onPress}
         hitSlop={4}
@@ -267,6 +272,8 @@ const IconControl = memo(function IconControl({
           return {
             width: targetSize(30),
             height: targetSize(30),
+            minWidth: Platform.OS === "web" ? undefined : 44,
+            minHeight: Platform.OS === "web" ? undefined : 44,
             borderRadius: RADIUS.control,
             alignItems: "center",
             justifyContent: "center",
@@ -394,9 +401,10 @@ export const UsageBar = memo(function UsageBar({
   const value = (
     <Text
       accessibilityLabel={`${used} used`}
-      style={{ color: fill, fontSize: 12, minWidth: 34, textAlign: "right", fontWeight: "700" }}
+      style={{ color: fill, fontSize: 12, minWidth: 34, textAlign: "right", fontWeight: "700", flexShrink: 0 }}
     >
       {used}
+      {used.endsWith("%") ? null : "%"}
     </Text>
   );
   const resetText = reset ? <Text style={{ color: colors.foregroundMuted, fontSize: 12 }}>Resets {reset}</Text> : null;
@@ -423,6 +431,7 @@ export const UsageBar = memo(function UsageBar({
         accessible
         accessibilityRole="adjustable"
         accessibilityLabel={`${label} quota maximum, ${used} used`}
+        accessibilityValue={{ min: 1, max: 100, now: max, text: `${max}% of ${used} used` }}
         aria-valuemin={1}
         aria-valuemax={100}
         aria-valuenow={max}

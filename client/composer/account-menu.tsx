@@ -1,7 +1,7 @@
 import type { PluginButtonContentProps } from "@getpaseo/plugin/client";
 import { Icon, useToast } from "@getpaseo/plugin/client/ui";
 import { useEffect, useState, type ComponentType } from "react";
-import { Pressable, Text, View } from "react-native";
+import { Platform, Pressable, Text, View } from "react-native";
 import type { StateView } from "../../shared/model";
 import { describe, useStore, VISIBLE_POLL_MS, type ZeroSubStore } from "../store";
 import { targetSize } from "../ui";
@@ -45,8 +45,14 @@ export function accountMenu(
       return <Page {...props} />;
     }
     const entries = state ? entriesOf(state) : [];
+    // Escape closes the menu and focus returns to its trigger (WCAG 2.1.1, 2.4.3).
+    const onEscape = (event: { key: string; preventDefault(): void }) => {
+      if (event.key !== "Escape") return;
+      event.preventDefault();
+      close();
+    };
     return (
-      <View style={{ gap: 2 }}>
+      <View accessibilityRole="menu" {...(Platform.OS === "web" ? { onKeyDown: onEscape } : {})} style={{ gap: 2 }}>
         {entries.map((entry) => {
           if (entry.kind === "separator") {
             return <View key={entry.id} style={{ height: 1, marginVertical: 4, backgroundColor: colors.border }} />;
@@ -65,10 +71,11 @@ export function accountMenu(
           return (
             <Pressable
               key={entry.id}
-              accessibilityRole="button"
+              accessibilityRole="menuitem"
               accessibilityLabel={entry.detail ? `${entry.title}, ${entry.detail}` : entry.title}
               accessibilityState={{ disabled: Boolean(entry.disabled) }}
               disabled={entry.disabled}
+              {...(Platform.OS === "web" ? { onKeyDown: onEscape } : {})}
               onPress={press}
               style={(pressable) => ({
                 flexDirection: "row",
