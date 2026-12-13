@@ -29,7 +29,7 @@ Account homes outside `homes/` (external Claude/Pi folders) are yours: back them
 
 Keep both plugins off while restoring (`paseo plugin disable paseo-subscriptions`, stop the daemon if it rewrites state).
 
-**Registry (auto):** delete or fix `state.json`; startup restores the newest valid snapshot and keeps the damaged file as `state.json.bad-<time>`. To roll back by hand to a point in time, remove `state.json` and rename every `backups/state-*.json` newer than the chosen one (e.g. append `.aside`), then start: renaming guarantees startup restores exactly the chosen snapshot, whereas copying it over would be re-validated and then overwritten by the next save's snapshot. Note restored fork records are dropped in favour of the file's own (see `recoveredForks` in `server/storage/state.ts`); OpenCode sources held are announced, not sent.
+**Registry (auto):** delete or fix `state.json`; startup restores the newest valid snapshot and keeps the damaged file as `state.json.bad-<time>`. To roll back by hand to a point in time, remove `state.json` and rename every `backups/state-*.json` newer than the chosen one (for example append `.aside`), then start: renaming guarantees startup restores exactly the chosen snapshot, whereas copying it over would be re-validated and then overwritten by the next save's snapshot. Note restored fork records are dropped in favour of the file's own (see `recoveredForks` in `server/storage/state.ts`); OpenCode sources held are announced, not sent.
 
 **Ledger/readings (auto):** startup loads the newest parseable snapshot when the file is missing/corrupt or empty. Hand restore: copy the chosen snapshot over the file.
 

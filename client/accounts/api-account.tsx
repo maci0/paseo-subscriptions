@@ -99,7 +99,7 @@ export function ApiAccountForm({
           {input({
             value: label,
             onChangeText: setLabel,
-            placeholder: "e.g. API or Gateway",
+            placeholder: "For example: API or Gateway",
             label: "Account name",
             maxLength: 40,
             autoFocus: true,
@@ -136,7 +136,7 @@ export function ApiAccountForm({
             {input({
               value: baseUrl,
               onChangeText: setBaseUrl,
-              placeholder: "Empty: Anthropic's API · e.g. https://gateway.example.com",
+              placeholder: "Empty: Anthropic's API · for example https://gateway.example.com",
               label: "Base URL",
               maxLength: 2048,
             })}

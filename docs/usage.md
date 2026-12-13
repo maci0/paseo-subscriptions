@@ -61,7 +61,7 @@ Fast usually consumes more included allowance per turn. See [OpenAI's Fast mode 
 
 ## ChatGPT credits
 
-Codex can spend prepaid ChatGPT credits at the account limit. These credits differ from banked reset credits. The card displays them under the usage bars (e.g. "57,714 ChatGPT credits left"), and the account button shows them beside usage.
+Codex can spend prepaid ChatGPT credits at the account limit. These credits differ from banked reset credits. The card displays them under the usage bars (for example "57,714 ChatGPT credits left"), and the account button shows them beside usage.
 
 - By default, limited accounts are skipped until reset, even with credits. New agents use other accounts' free room first. Resets expire unused room, while credits persist. **Mark as available again** lasts only until the next reading confirms the limit.
 - **Use ChatGPT credits at the limit** (off by default, in Accounts or plugin preferences) keeps accounts with credits in use at the limit. New agents can spend credits even when another account has room.
@@ -69,4 +69,4 @@ Codex can spend prepaid ChatGPT credits at the account limit. These credits diff
 
 ## Claude extra usage
 
-For Claude pay-as-you-go extra usage, the card shows the status below the bars, plus monthly spend and cap when Anthropic reports them (e.g. "Extra usage on · $12.34 of $50.00 this month"). This is informational. A full window still triggers normal limit handling and switching.
+For Claude pay-as-you-go extra usage, the card shows the status below the bars, plus monthly spend and cap when Anthropic reports them (for example "Extra usage on · $12.34 of $50.00 this month"). This is informational. A full window still triggers normal limit handling and switching.

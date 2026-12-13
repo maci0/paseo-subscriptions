@@ -27,8 +27,8 @@ To renew a sign-in before it expires, open **More actions → Sign in again** on
 - **Make default** applies to new agents and agents following the default. Open Claude agents switch immediately or after their busy turn.
   - Turn off **Move agents to the new default** (Accounts → **Account settings → Setup** or **Settings → Plugins → Paseo Subscriptions**, below "plugin preferences") to pin open default-following agents to their current accounts across reopens unless signed out, disabled or limited. New and currently closed agents use the new default.
   - Pinned followers still switch at limits. Select **Follow default** from the account button or enter `/account default` to adopt the new default.
-- **The account button in an agent's message box** moves that agent. Its tooltip and phone menu heading distinguish matching names by provider (e.g. `Claude account: work`). During moves the button shows both accounts (e.g. `personal → work`). The first remains active until reopen. The tooltip shows when (idle, turn end, background work ends or next session start). The button shows reload failures and reasons. The timeline also records failures.
-- Automatic switching blocks limited accounts to prevent immediate rerouting. Choose another account or, if room remains, click **Mark as available again**. Model-specific provider limits (e.g. **Weekly · Fable**) block only agents using that model and explain why.
+- **The account button in an agent's message box** moves that agent. Its tooltip and phone menu heading distinguish matching names by provider (for example `Claude account: work`). During moves the button shows both accounts (for example `personal → work`). The first remains active until reopen. The tooltip shows when (idle, turn end, background work ends or next session start). The button shows reload failures and reasons. The timeline also records failures.
+- Automatic switching blocks limited accounts to prevent immediate rerouting. Choose another account or, if room remains, click **Mark as available again**. Model-specific provider limits (for example **Weekly · Fable**) block only agents using that model and explain why.
 - **`/account work`** in the message box, or `/account default` to follow the default again.
 - **⌘K → "Make … the default"**.
 - **Account display → Hide and disable CLI logins** applies to this host. It sets CLI logins aside as eligible replacements become available. Pi and logins without replacements stay visible. Paid fallback can incur charges. Turning it off restores only logins the switch disabled, unless an added login already uses the same subscription. Terminal sign-ins stay intact.
@@ -36,7 +36,7 @@ To renew a sign-in before it expires, open **More actions → Sign in again** on
 
 ## The Account control in the message box
 
-For providers with multiple accounts, new-agent tabs and New workspace show an **Account** control (e.g. **Claude account**, **ChatGPT account**). Hiding the account button also hides this control.
+For providers with multiple accounts, new-agent tabs and New workspace show an **Account** control (for example **Claude account**, **ChatGPT account**). Hiding the account button also hides this control.
 
 - The first entry leaves routing open and shows whether the effective choice is the default, a next-agent pick or **Automatic** (most room when spreading or when the default cannot accept a new agent).
 - Like the account button, an explicit choice starts and pins the agent there, overriding automatic selection and preserving the next-agent pick for an unspecified choice.
@@ -44,7 +44,7 @@ For providers with multiple accounts, new-agent tabs and New workspace show an *
 
 After the first message, the control stays in place and shows the agent's account.
 
-- Outside phone layouts, desktop and browser pills show an icon, usage (e.g. `5h 71 · 7d 66`), chevron and hover tooltip. The account button's menu opens above the pill with names, states, second-line usage and reset times, plus identical actions and confirmations. Paseo's single-line lists lack space for these details.
+- Outside phone layouts, desktop and browser pills show an icon, usage (for example `5h 71 · 7d 66`), chevron and hover tooltip. The account button's menu opens above the pill with names, states, second-line usage and reset times, plus identical actions and confirmations. Paseo's single-line lists lack space for these details.
 - Phone and tablet apps, phone layouts and narrow-window model sheets list usage beside each account. Selecting one moves the agent. The final entries restore the default and open Accounts.
 - Narrow composers move the control under the model and show the usage pill above the message box. Layout checks (including tab visibility changes) and half-second polling update the pill on tab changes and resizing. Native phone and tablet apps cannot detect visibility and always show the pill. Phones lack space for the control. Tablets show both.
 - The pill also stays visible for actions requiring confirmation: a limited account with an alternative, or **Continue on OpenCode** for Claude on a host with OpenCode.
@@ -70,7 +70,7 @@ Fresh installs put Claude scripts in `$PASEO_HOME/paseo-subscriptions/bin` (norm
 
 ## Share MCP sign-ins between Claude accounts (optional)
 
-Claude Code stores MCP OAuth sign-ins (e.g. Linear, Notion) per account, so switching may require signing in again. **Share MCP sign-ins** (off by default) shares each server's sign-in across accounts. Leave it off for separate identities on one server (e.g. work and personal Linear). The newest sign-in wins.
+Claude Code stores MCP OAuth sign-ins (for example Linear, Notion) per account, so switching may require signing in again. **Share MCP sign-ins** (off by default) shares each server's sign-in across accounts. Leave it off for separate identities on one server (for example work and personal Linear). The newest sign-in wins.
 
 - Every 30 seconds, sync each server's `mcpOAuth` entry in `.credentials.json` between the CLI login and each added account. Fill missing tokens regardless of expiry. Replace existing tokens only when both expire and the source expires later. Sign-ins and refreshes propagate within a minute.
 - Reread under Claude Code's `.storage-write.lock` and change only `mcpOAuth`. Never copy or change the Claude sign-in or create `.credentials.json` for signed-out accounts.

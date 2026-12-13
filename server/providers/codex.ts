@@ -215,7 +215,7 @@ class AppServer {
   private dispatch(message: Json): void {
     const id = typeof message.id === "number" ? message.id : null;
     if (id !== null && typeof message.method === "string") {
-      // A request from the server (e.g. external token refresh); Paseo Subscriptions never uses external auth.
+      // A request from the server (for example external token refresh); Paseo Subscriptions never uses external auth.
       this.send({ id, error: { code: -32601, message: "Not supported" } });
       return;
     }

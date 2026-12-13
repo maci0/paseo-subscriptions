@@ -432,7 +432,7 @@ export class ClaudeAdapter implements FamilyAdapter {
       return { outcome: "error", message: `Couldn't check the account's resets: ${describe(error)}`, left: null };
     }
     if (status.offer && options.onlyAtLimit && !status.atLimit) {
-      // Something refilled the account since the limit hit, e.g. another host sharing it spent a reset.
+      // Something refilled the account since the limit hit, for example another host sharing it spent a reset.
       return {
         outcome: "not_limited",
         message: "Claude says this account has room again, so the reset was kept.",

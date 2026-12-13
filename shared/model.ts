@@ -75,7 +75,7 @@ export const HAND_OFF: Record<Family, boolean> = {
 export const HIDDEN = "•••";
 
 const UsageWindowSchema = z.object({
-  /** Stable key, e.g. `five_hour`, `seven_day`, `seven_day_opus`, `primary`, `secondary`. */
+  /** Stable key, for example `five_hour`, `seven_day`, `seven_day_opus`, `primary`, `secondary`. */
   id: z.string(),
   label: z.string(),
   /** 0–100. */
@@ -96,7 +96,7 @@ const ResetOfferSchema = z.object({
   blockedReason: z.string().nullable(),
   /** Use-by date of the next reset, if it expires. */
   expiresAt: z.string().nullable(),
-  /** Which limits a reset refills, e.g. "5-hour", "weekly". Empty when the provider doesn't say. */
+  /** Which limits a reset refills, for example "5-hour", "weekly". Empty when the provider doesn't say. */
   refills: z.array(z.string()),
   /** The provider's own name for the reset, if it gives one. */
   label: z.string().nullable(),
@@ -317,7 +317,7 @@ export function totalTokens(month: ApiMonth | null): TokenCount {
 
 /** An Azure OpenAI account (a ChatGPT/Codex account on an API key) as the app sees it. The key never leaves the host. */
 const AzureSummarySchema = z.object({
-  /** The endpoint's base URL, e.g. `https://<resource>.openai.azure.com/openai/v1`. */
+  /** The endpoint's base URL, for example `https://<resource>.openai.azure.com/openai/v1`. */
   endpoint: z.string(),
   host: z.string(),
   /** Last four key characters, or empty if too short to expose. */

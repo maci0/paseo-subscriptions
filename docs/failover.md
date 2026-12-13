@@ -16,7 +16,7 @@ Open **Accounts → Account settings → Limits**. Keep **Switch at the limit** 
 - **Keep going after a switch** sends the follow-up unless you've written to or archived the agent since the limit. The follow-up would interrupt your new turn.
 - At a limit, an agent's pending user-selected destination takes precedence over the account with the most room.
 - Each agent can switch at most 4 times in 10 minutes. The timeline notes when it hits the cap. Pick an account with the account button to continue.
-- Exhausted accounts are skipped until reset. If room returns sooner (e.g. after upgrading or buying credits), click **Mark as available again** (card check mark). See [ChatGPT credits](usage.md#chatgpt-credits).
+- Exhausted accounts are skipped until reset. If room returns sooner (for example after upgrading or buying credits), click **Mark as available again** (card check mark). See [ChatGPT credits](usage.md#chatgpt-credits).
 
 ## When every account of a provider is out
 

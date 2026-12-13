@@ -359,7 +359,7 @@ interface AgentInfo {
   updatedAt: number;
   /** Shells and monitors left running after the turn (Paseo 0.16+, otherwise 0). Reload cancels them. */
   backgroundWork: number;
-  /** Current Paseo permission mode (e.g. Claude's `auto`), or null if omitted. */
+  /** Current Paseo permission mode (for example Claude's `auto`), or null if omitted. */
   modeId: string | null;
   /** Metadata includes the agent's ID (see `AGENT_METADATA_KEY`). Null without metadata (before Paseo 0.16). */
   named: boolean | null;

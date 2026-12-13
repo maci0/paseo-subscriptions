@@ -248,7 +248,7 @@ export function AccountPlan({ theme, store, account, expanded }: Props & { accou
               {field("usd", "Monthly budget (USD)")}
               {field("day", "Rollover day (1–31, capped at month end)")}
               {field("time", "Local time (HH:MM)")}
-              {field("zone", "Time zone (e.g. Asia/Singapore)")}
+              {field("zone", "Time zone (for example Asia/Singapore)")}
               <Text style={text.muted}>
                 Rates in USD per million tokens apply to future usage across models. Only measured turns in the current
                 cycle count, starting at setup. A review reminder appears at 80%.

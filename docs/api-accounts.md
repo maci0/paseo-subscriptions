@@ -28,14 +28,14 @@ A ChatGPT (Codex) account can use an Azure OpenAI resource and key to run agents
 Under ChatGPT (Codex), choose **Add → Azure OpenAI (API key)** and enter the following.
 
 - **Name**, as for any account.
-- **Endpoint** must use `https://`, e.g. `https://<resource>.openai.azure.com/openai/v1`. The plugin removes trailing slashes and normalizes bare resource URLs or those ending in `/openai` to `/openai/v1`.
+- **Endpoint** must use `https://`, for example `https://<resource>.openai.azure.com/openai/v1`. The plugin removes trailing slashes and normalizes bare resource URLs or those ending in `/openai` to `/openai/v1`.
 - **API key**: Key 1 or Key 2 of the resource.
 
 No sign-in. On add or endpoint/key changes, the daemon checks the key with `GET {endpoint}/models` and an `api-key` header. HTTP 401/403 prevents saving. Unreachable endpoints or other responses allow saving with a warning. Use the card's key button to edit the endpoint, key or price table. Leave the key empty to keep it, except when changing the endpoint. Removal requires continuing existing ChatGPT conversations elsewhere or archiving them and deletes the home, key and token counts.
 
 ### Models
 
-Name Azure deployments after their models (e.g. `gpt-5.1-codex`). Paseo sends the agent's model name unchanged as the deployment name.
+Name Azure deployments after their models (for example `gpt-5.1-codex`). Paseo sends the agent's model name unchanged as the deployment name.
 
 ### Routing
 
@@ -74,7 +74,7 @@ Instead of bars, the card reports UTC calendar-month input, cached input and out
 ### Limitations
 
 
-- As in Codex, a `profile` in `~/.codex/config.toml` can override `model_provider`. Leave inline `model_providers = { … }` unchanged. Codex writes (e.g. project trust) go to the generated copy and are lost on regeneration. Set them in `~/.codex/config.toml`.
+- As in Codex, a `profile` in `~/.codex/config.toml` can override `model_provider`. Leave inline `model_providers = { … }` unchanged. Codex writes (for example project trust) go to the generated copy and are lost on regeneration. Set them in `~/.codex/config.toml`.
 - Paseo passes the key to Codex in the session environment. Anyone with process environment access can read it.
 - Counts require the Codex session file. A missing file (more than 120 days back or stored elsewhere) counts as "couldn't be counted", and the card flags incomplete totals. Terminal turns are excluded.
 - Existing Azure conversations keep their tabs. Only new agents return to subscriptions when room is available.
@@ -86,12 +86,12 @@ A Claude account can run Claude Code on Amazon Bedrock in your AWS account. AWS 
 Under Claude, choose **Add → AWS Bedrock** and enter the following. The same chooser offers a Claude subscription, an API key or token, and a signed-in folder.
 
 - **Name**, as for any account.
-- **AWS region** code, e.g. `us-east-1` or `eu-central-1`. On opening the form, look up the daemon's `AWS_REGION` or `AWS_DEFAULT_REGION`, its profile region in `~/.aws/config` (or `AWS_CONFIG_FILE`), or its EC2 instance region (IMDSv2). Lookup takes at most 1.5 seconds and never runs at startup.
+- **AWS region** code, for example `us-east-1` or `eu-central-1`. On opening the form, look up the daemon's `AWS_REGION` or `AWS_DEFAULT_REGION`, its profile region in `~/.aws/config` (or `AWS_CONFIG_FILE`), or its EC2 instance region (IMDSv2). Lookup takes at most 1.5 seconds and never runs at startup.
 - **Credentials**, from one of:
   - **Host's AWS credentials**: the AWS default chain where the daemon runs (its environment, `~/.aws`, an EC2 instance or ECS task role). Nothing is stored.
   - **AWS profile**: a profile in the host's `~/.aws/config`. Only its name is stored.
   - **Access key**: an access key ID and secret, with a session token for temporary credentials. Stored in the account's home (see below).
-- **Models** (optional). Supply model or inference-profile IDs enabled in your AWS account for `ANTHROPIC_MODEL`, `ANTHROPIC_DEFAULT_OPUS_MODEL`, `ANTHROPIC_DEFAULT_SONNET_MODEL` and `ANTHROPIC_DEFAULT_HAIKU_MODEL`. Empty fields keep Claude Code's Bedrock defaults. Claude Code maps Paseo IDs (`claude-opus-5-5`, `claude-sonnet-5-5`, `claude-haiku-5-5`). Its `opus`, `sonnet` and `haiku` aliases can default to older, unavailable models (e.g. a Sonnet 4.5 profile for `sonnet` in `eu-central-1`). If an alias fails, set Opus, Sonnet and Haiku to enabled inference profiles such as `global.anthropic.claude-sonnet-5-5`.
+- **Models** (optional). Supply model or inference-profile IDs enabled in your AWS account for `ANTHROPIC_MODEL`, `ANTHROPIC_DEFAULT_OPUS_MODEL`, `ANTHROPIC_DEFAULT_SONNET_MODEL` and `ANTHROPIC_DEFAULT_HAIKU_MODEL`. Empty fields keep Claude Code's Bedrock defaults. Claude Code maps Paseo IDs (`claude-opus-5-5`, `claude-sonnet-5-5`, `claude-haiku-5-5`). Its `opus`, `sonnet` and `haiku` aliases can default to older, unavailable models (for example a Sonnet 4.5 profile for `sonnet` in `eu-central-1`). If an alias fails, set Opus, Sonnet and Haiku to enabled inference profiles such as `global.anthropic.claude-sonnet-5-5`.
 
 No sign-in. On add or credential/region changes, the daemon runs `aws sts get-caller-identity`, then `aws bedrock list-inference-profiles` in the region if `aws` is installed. Missing, invalid or expired credentials and nonexistent profiles prevent saving. A missing CLI, offline host or refused profile listing permits saving with a warning. The first turn confirms access. Edit the region, credentials, models or rates with the card's key button. An empty secret keeps it for the same key ID. Removal moves agents to the default, deletes token counts and deletes the home, settings and access key once no open agent uses it.
 
@@ -105,9 +105,9 @@ As for [Azure OpenAI accounts](#azure-openai-accounts): selected by hand or as t
 
 ### Claude's Auto mode
 
-Paseo refuses Auto-mode turns on Bedrock ("Claude Auto mode requires the Anthropic API"). Auto is Paseo's default Claude mode. For Auto and unknown modes, failover, new and resumed agents, the 30-second check and ChatGPT forks skip Bedrock. Eligible direct Anthropic keys remain available with paid fallback enabled. If this leaves an agent limited, its timeline explains why and asks for a different mode, e.g. Accept File Edits. Paseo cannot supply the mode before creation. The plugin records `subscriptions.created-mode` when paid fallback is on and a Bedrock account exists, letting eligible new agents start on Bedrock. Explicit or default Auto-mode placement still receives Paseo's refusal. The timeline asks for another mode and the account stays unchanged.
+Paseo refuses Auto-mode turns on Bedrock ("Claude Auto mode requires the Anthropic API"). Auto is Paseo's default Claude mode. For Auto and unknown modes, failover, new and resumed agents, the 30-second check and ChatGPT forks skip Bedrock. Eligible direct Anthropic keys remain available with paid fallback enabled. If this leaves an agent limited, its timeline explains why and asks for a different mode, for example Accept File Edits. Paseo cannot supply the mode before creation. The plugin records `subscriptions.created-mode` when paid fallback is on and a Bedrock account exists, letting eligible new agents start on Bedrock. Explicit or default Auto-mode placement still receives Paseo's refusal. The timeline asks for another mode and the account stays unchanged.
 
-Bedrock has no 5-hour or weekly limits. Check failed turns, error rows and Claude Code's own "API Error: …" replies among the last two replies, even on completed turns. Ignore replies that merely quote errors, and ignore completed-turn warnings, error rows or tool output, e.g. MCP "HTTP 401 Unauthorized" or a command's `AccessDenied`.
+Bedrock has no 5-hour or weekly limits. Check failed turns, error rows and Claude Code's own "API Error: …" replies among the last two replies, even on completed turns. Ignore replies that merely quote errors, and ignore completed-turn warnings, error rows or tool output, for example MCP "HTTP 401 Unauthorized" or a command's `AccessDenied`.
 
 - Throttling (`ThrottlingException`, HTTP 429, "Too many tokens") sets a one-minute cooldown. `ServiceQuotaExceededException` sets five minutes. While every subscription is exhausted, agents stay on Bedrock during failover, idle moves and the 30-second check. The refused agent reports that every account is limited.
 - For `AccessDeniedException`, HTTP 401/403, invalid or expired security tokens or missing credentials, recheck with `aws sts get-caller-identity`, then `aws bedrock list-inference-profiles`. Mark signed out until settings change only if AWS also refuses, and show its reply on the card. If the check passes or cannot run (missing CLI or unreachable AWS), keep the account usable and log the result.

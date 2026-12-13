@@ -111,7 +111,7 @@ export function AzureAccountForm({
           {input({
             value: label,
             onChangeText: setLabel,
-            placeholder: "e.g. Azure",
+            placeholder: "For example: Azure",
             label: "Account name",
             maxLength: 40,
             autoFocus: true,

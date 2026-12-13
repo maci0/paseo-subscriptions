@@ -6,7 +6,7 @@ import { StringDecoder } from "node:string_decoder";
 import { truncateTail } from "../../shared/text";
 
 /**
- * Match exact paths in `homes` against process startup `variables` (e.g. `PI_CODING_AGENT_DIR`).
+ * Match exact paths in `homes` against process startup `variables` (for example `PI_CODING_AGENT_DIR`).
  * Linux uses NUL separators. macOS `ps -E` uses spaces, so a command can also match and delay a move.
  */
 export function homesInEnvironment(line: string, homes: readonly string[], variables: readonly string[]): string[] {

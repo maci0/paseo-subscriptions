@@ -80,7 +80,7 @@ export function CodexFastModal({
         />
         {typed !== "" && !valid ? (
           <Text accessibilityRole="alert" style={text.danger}>
-            Use a real date as YYYY-MM-DD, e.g. 2026-12-31.
+            Use a real date as YYYY-MM-DD, for example 2026-12-31.
           </Text>
         ) : null}
         {error ? (

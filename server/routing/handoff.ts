@@ -304,9 +304,9 @@ export interface Continuation {
 
 /** Another provider to continue on, instead of the source agent's own. */
 interface ContinuationTarget {
-  /** Paseo provider ID, e.g. `codex`. */
+  /** Paseo provider ID, for example `codex`. */
   provider: string;
-  /** Its name for people, used in the new agent's title, e.g. `ChatGPT`. */
+  /** Its name for people, used in the new agent's title, for example `ChatGPT`. */
   label: string;
   /** The fork's mode. ChatGPT gets one no looser than the source's; OpenCode gets Plan or Build. */
   modeId: string;
@@ -350,7 +350,7 @@ export async function continueInNewAgent(options: {
    */
   accountId?: string;
   target?: ContinuationTarget;
-  /** What to call the session that stopped, e.g. `Claude Code`. */
+  /** What to call the session that stopped, for example `Claude Code`. */
   previous?: string;
   agentId?: string;
   /** Id for a new agent when `agentId` is not reserved; seeded in tests/simulations for replay. */
@@ -412,7 +412,7 @@ export async function continueInNewAgent(options: {
       : `${source.title?.trim() || `${options.previous ?? "Codex"} task`} (continued)`);
   // Modes and thinking options are provider-specific: only carry them over within one provider.
   // `provider/model` is Paseo's config shape: the OpenCode provider id plus the catalog's full model
-  // id (which itself may carry a catalog prefix, e.g. `opencode/bifrost-fireworks/…/glm-5p3-flash`).
+  // id (which itself may carry a catalog prefix, for example `opencode/bifrost-fireworks/…/glm-5p3-flash`).
   const config = target
     ? {
         provider: `${provider}/${model}`,

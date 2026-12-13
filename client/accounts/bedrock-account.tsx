@@ -27,7 +27,7 @@ const MODEL_FIELDS: ReadonlyArray<{ field: keyof BedrockModels; title: string; p
   {
     field: "model",
     title: "Default model (ANTHROPIC_MODEL)",
-    placeholder: "e.g. global.anthropic.claude-sonnet-4-5-20250929-v1:0",
+    placeholder: "For example: global.anthropic.claude-sonnet-4-5-20250929-v1:0",
   },
   { field: "opus", title: "Opus (ANTHROPIC_DEFAULT_OPUS_MODEL)", placeholder: "Opus model or inference-profile ID" },
   {
@@ -205,7 +205,7 @@ export function BedrockAccountForm({
           {input({
             value: label,
             onChangeText: setLabel,
-            placeholder: "e.g. Bedrock",
+            placeholder: "For example: Bedrock",
             label: "Account name",
             maxLength: 40,
             autoFocus: true,
@@ -219,7 +219,7 @@ export function BedrockAccountForm({
             regionTyped.current = true;
             setRegion(value);
           },
-          placeholder: "e.g. us-east-1",
+          placeholder: "For example: us-east-1",
           label: "AWS region",
           maxLength: 40,
         })}

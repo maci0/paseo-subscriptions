@@ -403,7 +403,7 @@ function KeyForm({
           {input({
             value: label,
             onChangeText: setLabel,
-            placeholder: "e.g. Work key",
+            placeholder: "For example: Work key",
             label: "Account name",
             maxLength: 40,
             autoFocus: true,
@@ -426,7 +426,7 @@ function KeyForm({
         {input({
           value: baseUrl,
           onChangeText: setBaseUrl,
-          placeholder: "Empty: Anthropic's API · e.g. https://gateway.example.com",
+          placeholder: "Empty: Anthropic's API · for example https://gateway.example.com",
           label: "Base URL",
           maxLength: 2048,
         })}

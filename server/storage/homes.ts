@@ -1133,7 +1133,7 @@ function keyKindOf(env: Record<string, string>): ApiKeyKind | null {
 /**
  * Proxy that can read an added Claude account's plain http:// requests to `baseUrl`, including
  * the key. Null for https://, no proxy or a bypass. Apply generated settings env over daemon
- * and Paseo env, as Claude Code does. `through` tests another proxy (e.g. a new CLI proxy)
+ * and Paseo env, as Claude Code does. `through` tests another proxy (for example a new CLI proxy)
  * with the same bypass list. Both http_proxy and https_proxy count.
  */
 export async function claudeClearTextProxy(

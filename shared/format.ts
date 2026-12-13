@@ -299,7 +299,7 @@ export function egressText(egress: Egress | null, now: number = Date.now()): str
   return `IP: ${egress.ip}${notes ? ` (${notes})` : ""}`;
 }
 
-/** Account headroom, e.g. "42% of 5-hour used · resets in 2h". */
+/** Account headroom, for example "42% of 5-hour used · resets in 2h". */
 export function usageSummary(account: AccountView, now: number = Date.now()): string | null {
   if (account.status === "disabled") return "Disabled for now";
   if (account.status === "limited") {

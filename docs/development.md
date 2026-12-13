@@ -34,13 +34,13 @@ Toolchain is pinned in `packageManager`/`engines` (`package.json`) and `.tool-ve
 Notes:
 
 - `bun run test` runs `guard:context` first, then the full suite. For a single file use `bun run test:one -- path/to/file.test.ts`, or `bunx vitest run path -t 'test name'`. `test:one` skips the guard on purpose for a fast loop; run `bun run test` before pushing.
-- `bun run verify` mirrors the local CI-style checks (guard, lint, typecheck, mobile audit, tests). Formatting is not in `verify`: the tree is not biome-format-clean yet (16 files at last count), so gating the fast local loop on it would fail every clean clone. Formatting is CI-blocking, though: run `bun run format` to rewrite, and `bun run check` (or CI) will fail until the tree is format-clean. Do not commit a tree-wide reformat as a drive-by.
+- `bun run verify` mirrors the local CI-style checks (guard, lint, typecheck, mobile audit, tests). Formatting is not in `verify`: the tree is not biome-format-clean yet (5 files at last count), so gating the fast local loop on it would fail every clean clone. Formatting is CI-blocking, though: run `bun run format` to rewrite, and `bun run check` (or CI) will fail until the tree is format-clean. Do not commit a tree-wide reformat as a drive-by.
 - If `bun install --frozen-lockfile` fails with a lockfile mismatch, your Bun version differs from `.bun-version` (1.4.5) — upgrade/downgrade Bun rather than editing `bun.lock` by hand. Regenerate only via `bun install` after a deliberate dependency change.
 - `scripts/cli.test.ts` and `scripts/guard-context.test.ts` spawn real `git`/`bun` subprocesses and are slow under the full parallel suite by design; run them singly with `test:one` when iterating on them.
 
 `bun run guard:context` runs first in `bun run test` and rejects tracked or staged paths under `.context/`. `bun run guard:history` rejects such paths in any commit since `origin/main`. Keep local scratch out of the repository. The guard works everywhere without local hooks.
 
-Client bundle budget: `client/bundle.test.ts` fails if the daemon's cjs client bundle exceeds 408,456 bytes raw / 88,071 gzipped (post-2.22.0 measured; 407,285 / 87,663 at 2.22.0, baseline 395,395 raw / 85,593 gzipped, raised to 85,705 gzipped for non-finite guards on money/percent formatting, then combined with the 2.22.0 increase). The daemon builds one file with no splitting, so that bundle is what every client downloads and parses on load. Raise the budget only with a measured reason.
+Client bundle budget: `client/bundle.test.ts` fails if the daemon's cjs client bundle exceeds 410,490 bytes raw / 88,283 gzipped (measured 2026-12-13 with the a11y changes; was 407,285 / 87,663 at 2.22.0, and 395,395 / 84,879 at 2.21.0). The daemon builds one file with no splitting, so that bundle is what every client downloads and parses on load. Raise the budget only with a measured reason.
 
 CI (`.github/workflows/ci.yml`) runs Biome lint and format check, typecheck, and tests on every push and pull request; all are blocking.
 

@@ -890,7 +890,7 @@ function AccountCard({
     }
   }
 
-  // When the user knows better, e.g. after upgrading the plan or buying credits.
+  // When the user knows better, for example after upgrading the plan or buying credits.
   async function markAvailable() {
     setBusy("clear");
     try {
