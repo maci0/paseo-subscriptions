@@ -17,6 +17,73 @@ receives security fixes ([SECURITY.md](SECURITY.md)).
 
 ## [Unreleased]
 
+Changes since the 2.22.0 changelog pin (`4be4334`). No RPC was renamed or
+removed and no stable `subscriptions.state` or timeline-row field changed
+meaning, so `StateViewSchema` stays at version 1 and `SWITCH_ROW_VERSION`
+stays at 1. The tightenings below reject or drop inputs that were previously
+accepted; treat them as breaking for setups relying on those inputs.
+
+### Breaking changes
+
+- **Budget-plan zones must be named zones.** `subscriptions.plan` now rejects
+  a fixed offset (`+02:00`) or an unknown zone for a budget plan; use an IANA
+  name such as `Europe/Berlin` or `UTC`. Previously any non-empty zone string
+  was accepted. (`c18d643`)
+- **Out-of-range usage readings are dropped.** Provider usage windows with
+  `usedPercent` below 0 or above 100 no longer appear in
+  `subscriptions.state`, and `AccountViewSchema.usedPercent` is bounded to
+  0–100 (was unbounded). Before: a 250% window was shown and parsed; after:
+  the window is omitted. (`4ae7576`, `5b053d2`)
+- **Damaged-registry salvage drops duplicate accounts.** When the persisted
+  registry holds two accounts with the same id, or the same non-null home,
+  the first wins and later ones are dropped (previously both were kept and
+  shadowed each other in lookups). Stale limit fields (`limitKind`,
+  `limitedAt`, `limitSource`) beside a missing or unparsable `limitedUntil`
+  are cleared on load. (`4811d8e`, `2ff0e4c`)
+- **Cursor and Antigravity sign-in URLs with embedded credentials are
+  refused**, extending the 2.22.0 allowlist tightening: a URL matching the
+  host pattern but carrying user-info (`https://accounts.google.com@evil…`)
+  no longer surfaces as a sign-in link. (`20b4a4e`, `a5affca`)
+- **`SOURCE_DATE_EPOCH` must be numeric when set.** `bun run sbom` and the
+  fuzz harnesses now exit 1 on a non-numeric value instead of ignoring it.
+  (`e39e446`)
+
+### Changed
+
+- Unreadable storage is surfaced instead of silently treated as empty or
+  absent: non-ENOENT read failures are logged/thrown, failed usage saves are
+  retried, and damaged-registry keep-aside copies are bounded to the newest
+  5. (`017213b`, `969afd0`)
+- Account secret files keep the previous copy before rewrite, proxy
+  passwords are masked in error text, and proxy tunnels are bounded.
+  (`b11079a`, `c968095`, `4720642`)
+- `bun run migrate --resume` reuses an identical pre-existing snapshot
+  instead of failing when the snapshot already holds the same state.
+  (`5e3a8bf`)
+- Hand-offs are replayable from a pinned instant with seeded ids, nested
+  hand-off wrappers are bounded, and redelivered turn-ended hooks are
+  handled once. (`035edf9`, `20b4a4e`, `949c799`)
+
+### Fixed
+
+- Banked-reset spend is persisted (`lastResetAt` on the stored account), so
+  a restart within the reset grace cannot spend a second credit. The field
+  is optional; registries written before it lack it and registries written
+  with it load in older builds (unknown fields are stripped). (`a73a765`)
+- Load and paging races no longer overwrite newer state; spawned process
+  trees are killed on timeout and cancel; reset claims and uncounted notes
+  are retry-safe; infinite Codex credit balances are rejected as cover.
+  (`f9ae434`, `765b9f9`, `5e3a8bf`, `28f5e16`)
+- Reset day, retry-date zone (zone-less `Retry-After` dates read as GMT),
+  billing-zone handling, BOM/NFC/grapheme text boundaries, and per-turn
+  digest/pruning bounds corrected. (`c18d643`, `fb27f7f`, `b975b96`)
+
+### Compatibility notes
+
+- Persisted data written by 2.22.0 reads in this unreleased tree and vice
+  versa, except the salvage drops above for already-damaged registries.
+  Minimum Paseo is still 0.21.1.
+
 ## [2.22.0] - 2026-12-13
 
 ### Breaking changes

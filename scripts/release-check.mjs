@@ -1,19 +1,24 @@
 #!/usr/bin/env bun
 // Fails (exit 1, diagnostics on stderr) when the release surfaces disagree:
 // package.json `version`, SECURITY.md "current release", CHANGELOG.md latest
-// heading, and — when the v<version> tag exists locally — that tag.
-// Version-less / untagged checkouts are fine: tag mismatch only fails when
-// the tag is present. Read-only; prints nothing on success.
+// heading, and the v<version> git tag. Inside a git checkout the tag must
+// exist and match — a released version with no tag would otherwise pass
+// silently. Outside a git checkout (exported tarball) the tag check is
+// skipped because there is no tag to read. Read-only; prints nothing on
+// success.
 
 import { execFileSync } from "node:child_process";
 import { readFileSync } from "node:fs";
+import { fileURLToPath } from "node:url";
 
+const REPO_ROOT = fileURLToPath(new URL("..", import.meta.url));
 const args = process.argv.slice(2);
 const USAGE = `Usage: bun scripts/release-check.mjs [--help | --version]
        bun run release:check
 
 Fail when package.json, SECURITY.md, CHANGELOG.md and the v<version> tag
-(if present locally) disagree on the current release. Silent on success.
+disagree on the current release. Inside a git checkout the tag must exist;
+outside one the tag check is skipped. Silent on success.
 
 Options:
   --help, -h   Print this help to stdout and exit 0
@@ -59,13 +64,23 @@ else if (heading[1] !== version)
   problems.push(`CHANGELOG.md: latest release ${heading[1]} != package.json ${version}.`);
 if (!/^## \[Unreleased\]/m.test(changelog)) problems.push("CHANGELOG.md: missing '## [Unreleased]' section.");
 
+let inRepo = false;
 let tag = null;
 try {
-  tag = execFileSync("git", ["tag", "-l", `v${version}`], { encoding: "utf8" }).trim() || null;
+  // Run git in this checkout, not the caller's cwd, so the tag read is the
+  // tag of the tree whose surfaces are being checked.
+  execFileSync("git", ["rev-parse", "--git-dir"], {
+    cwd: REPO_ROOT,
+    encoding: "utf8",
+    stdio: ["ignore", "pipe", "ignore"],
+  });
+  inRepo = true;
+  tag = execFileSync("git", ["tag", "-l", `v${version}`], { cwd: REPO_ROOT, encoding: "utf8" }).trim() || null;
 } catch {
-  tag = null; // no git / no repo: package.json + docs still checked above
+  inRepo = false; // no git / no repo: package.json + docs still checked above
 }
-if (tag && tag !== `v${version}`) problems.push(`git tag: found ${tag}, expected v${version}.`);
+if (inRepo && !tag) problems.push(`git tag: v${version} is missing; tag the release before publishing.`);
+else if (tag && tag !== `v${version}`) problems.push(`git tag: found ${tag}, expected v${version}.`);
 
 if (problems.length > 0) {
   console.error("release-check: release surfaces disagree:");

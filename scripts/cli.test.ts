@@ -126,12 +126,43 @@ describe("release-check CLI", () => {
     expect(r.stderr).toContain("Usage:");
   });
 
-  it("passes when package.json, SECURITY.md and CHANGELOG.md agree", () => {
-    const r = run(RELEASE, []);
-    expect(r.status, r.stderr).toBe(0);
-    expect(r.stdout).toBe("");
-    expect(r.stderr).toBe("");
-  });
+  it("passes when surfaces agree and the v<version> tag exists, fails when it is missing", async () => {
+    // Fixture repo: release-check resolves package.json/SECURITY.md/CHANGELOG.md
+    // relative to its own location, so copy the script beside copies of them.
+    const root = await mkdtemp(join(tmpdir(), "release-check-"));
+    scratch = root;
+    const scriptsDir = join(root, "scripts");
+    await mkdir(scriptsDir, { recursive: true });
+    const { copyFile } = await import("node:fs/promises");
+    await copyFile(RELEASE, join(scriptsDir, "release-check.mjs"));
+    for (const name of ["package.json", "SECURITY.md", "CHANGELOG.md"]) {
+      await copyFile(resolve(import.meta.dirname, "..", name), join(root, name));
+    }
+    const git = (args: string[]) =>
+      spawnSync("git", args, {
+        cwd: root,
+        encoding: "utf8",
+        env: {
+          ...process.env,
+          GIT_AUTHOR_NAME: "t",
+          GIT_AUTHOR_EMAIL: "t@t",
+          GIT_COMMITTER_NAME: "t",
+          GIT_COMMITTER_EMAIL: "t@t",
+        },
+      });
+    expect(git(["init", "-q"]).status).toBe(0);
+    expect(git(["add", "-A"]).status).toBe(0);
+    expect(git(["commit", "-q", "-m", "fixture"]).status).toBe(0);
+    const script = join(scriptsDir, "release-check.mjs");
+    const missing = run(script, []);
+    expect(missing.status, missing.stderr).toBe(1);
+    expect(missing.stderr).toContain(`v${VERSION} is missing`);
+    expect(git(["tag", `v${VERSION}`]).status).toBe(0);
+    const tagged = run(script, []);
+    expect(tagged.status, tagged.stderr).toBe(0);
+    expect(tagged.stdout).toBe("");
+    expect(tagged.stderr).toBe("");
+  }, 30_000);
 });
 
 describe("sbom CLI", () => {
