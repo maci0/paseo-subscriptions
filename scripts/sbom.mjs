@@ -106,6 +106,23 @@ function licenseOf(name) {
   return null;
 }
 
+const licenseCache = new Map();
+function cachedLicenseOf(name) {
+  if (!licenseCache.has(name)) licenseCache.set(name, licenseOf(name));
+  return licenseCache.get(name);
+}
+
+// Platform binaries ship no package.json of their own on this host; the parent
+// package carries the license. Fall back to the parent's license.
+function parentNameOf(name) {
+  if (name.startsWith("@biomejs/cli-")) return "@biomejs/biome";
+  if (name.startsWith("@esbuild/")) return "esbuild";
+  if (name.startsWith("@rolldown/binding-")) return "rolldown";
+  if (name.startsWith("lightningcss-")) return "lightningcss";
+  if (name === "fsevents") return "fsevents";
+  return null;
+}
+
 function purl(name, version) {
   const enc = name.startsWith("@") ? `%40${name.slice(1).replace("/", "%2F")}` : name;
   return `pkg:npm/${enc}@${version}`;
@@ -114,12 +131,25 @@ function purl(name, version) {
 const lock = loadLockfile();
 const manifest = JSON.parse(readFileSync(new URL("../package.json", import.meta.url), "utf8"));
 const packages = lock.packages ?? {};
-const components = [];
-for (const [name, entry] of Object.entries(packages).sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0))) {
+// bun.lock keys nest a copy under its parent (e.g. "pkg/dep" -> dep@x.y.z); the same
+// version is also top-level. Key components by the lockfile identity (name@version
+// from entry[0]) so each real package appears once, with its own license.
+const byIdent = new Map();
+for (const entry of Object.values(packages)) {
   const ident = Array.isArray(entry) ? entry[0] : "";
   const at = ident.lastIndexOf("@");
   if (at <= 0) continue;
+  const name = ident.slice(0, at);
   const version = ident.slice(at + 1);
+  const key = `${name}@${version}`;
+  if (!byIdent.has(key)) byIdent.set(key, { name, version, entry });
+}
+const components = [];
+for (const { name, version, entry } of [...byIdent.values()].sort((a, b) => {
+  const ka = `${a.name}@${a.version}`;
+  const kb = `${b.name}@${b.version}`;
+  return ka < kb ? -1 : ka > kb ? 1 : 0;
+})) {
   const integrity = Array.isArray(entry) && typeof entry[3] === "string" ? entry[3] : null;
   const sha = integrity?.startsWith("sha512-") ? integrity.slice(7) : integrity;
   const comp = {
@@ -129,7 +159,7 @@ for (const [name, entry] of Object.entries(packages).sort(([a], [b]) => (a < b ?
     version,
     purl: purl(name, version),
   };
-  const lic = licenseOf(name);
+  const lic = cachedLicenseOf(name) ?? (parentNameOf(name) ? cachedLicenseOf(parentNameOf(name)) : null);
   if (lic) comp.licenses = [{ expression: lic }];
   if (sha) comp.hashes = [{ alg: "SHA-512", content: sha }];
   components.push(comp);

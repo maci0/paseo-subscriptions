@@ -86,6 +86,9 @@
     "ws": "8.23.0",
     "zod": "4.6.7"
   },
+  "trustedDependencies": [
+    "esbuild"
+  ],
   "publishConfig": {
     "access": "public"
   },
