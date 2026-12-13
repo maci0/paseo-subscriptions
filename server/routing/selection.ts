@@ -651,7 +651,9 @@ export function chooseAccount(
   const mayMove = fresh || input.portable;
   // Pinned with `allowLimited`: the agent runs on this account past its limit on purpose.
   const keepLimited =
-    why === "limited" && account === bound && keepsPastLimit(account, binding, input.now, input.usageOf(account.id));
+    why === "limited" &&
+    account === bound &&
+    keepsPastLimit(account, binding, input.now, input.usageOf(account.id), input.model);
   if (why && mayMove && !keepLimited && (input.autoSwitch || why !== "limited")) {
     const staying = findAccount(state, input.current);
     const accountId = account.id;

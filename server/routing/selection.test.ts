@@ -221,6 +221,33 @@ describe("chooseAccount", () => {
     }
   });
 
+  it("doesn't let allowLimited lift a model limit or exclusion for the agent's model", () => {
+    const bindings = {
+      "agent-1": { accountId: "claude-work", source: "user" as const, at: "x", allowLimited: true as const },
+    };
+    const fableLimited = account({
+      id: "claude-work",
+      limitedUntil: "2026-09-23T14:00:00Z",
+      modelLimits: { fable: { until: "2026-09-23T14:00:00Z", at: "x", source: "turn" } },
+    });
+    const routed = (acct: StoredAccount, model: string) =>
+      chooseAccount(stateWith([main, acct, personal], { bindings }), {
+        ...base,
+        reason: "resume",
+        model,
+        usageOf: () => usage(10),
+      });
+    expect(routed(fableLimited, "claude-fable-5-2")?.account.id).not.toBe("claude-work");
+    expect(routed(fableLimited, "claude-opus-4-1")?.account.id).toBe("claude-work");
+    const opusExcluded = account({
+      id: "claude-work",
+      limitedUntil: "2026-09-23T14:00:00Z",
+      excludedModels: ["opus"],
+    });
+    expect(routed(opusExcluded, "claude-opus-4-1")?.account.id).not.toBe("claude-work");
+    expect(routed(opusExcluded, "claude-fable-5-2")?.account.id).toBe("claude-work");
+  });
+
   it("doesn't let allowLimited lift a quota maximum", () => {
     // 81% used under an 80% maximum: at the ceiling the user set, with no provider limit.
     const capped = account({ id: "claude-work", quotaCeilings: { five_hour: 80 } });

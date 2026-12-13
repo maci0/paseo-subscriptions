@@ -109,10 +109,25 @@ export const StoredAccountSchema = z
     const pendingReset = account.pendingReset?.key && account.pendingReset.claimId ? account.pendingReset : undefined;
     const withPending = <T extends object>(value: T): T & { pendingReset?: typeof pendingReset } =>
       pendingReset === undefined ? value : { ...value, pendingReset };
-    if (account.limitedUntil && Number.isFinite(Date.parse(account.limitedUntil)))
-      return withPending(withReset(account));
+    // A model limit whose `until`/`at` cannot be read bounds nothing and settles nothing: drop it
+    // (as an unparsable `limitedUntil` above drops the account limit) instead of exposing a
+    // phantom limit that reading code would trust forever.
+    const modelLimits = Object.fromEntries(
+      Object.entries(account.modelLimits).filter(
+        ([, limit]) => Number.isFinite(Date.parse(limit.until)) && Number.isFinite(Date.parse(limit.at)),
+      ),
+    );
+    const timed = account.modelLimits === modelLimits ? account : { ...account, modelLimits };
+    if (timed.limitedUntil && Number.isFinite(Date.parse(timed.limitedUntil))) {
+      // An unparsable `limitedAt` settles nothing (`now - NaN` never passes the trust window), so
+      // drop it with its source beside it: the limit stands, unsettled, as a missing stamp reads.
+      const limitedAt = timed.limitedAt && Number.isFinite(Date.parse(timed.limitedAt)) ? timed.limitedAt : null;
+      return withPending(
+        withReset(limitedAt === timed.limitedAt ? timed : { ...timed, limitedAt, limitSource: undefined }),
+      );
+    }
     return withPending(
-      withReset({ ...account, limitedUntil: null, limitKind: null, limitedAt: null, limitSource: undefined }),
+      withReset({ ...timed, limitedUntil: null, limitKind: null, limitedAt: null, limitSource: undefined }),
     );
   });
 export type StoredAccount = z.infer<typeof StoredAccountSchema>;

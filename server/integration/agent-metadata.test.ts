@@ -143,7 +143,7 @@ it("keeps model limits and explicit bindings separate when sharing routes within
   await store.update((draft) => {
     required(draft.accounts[0]).modelLimits.fable = {
       until: new Date(Date.now() + 60_000).toISOString(),
-      at: "now",
+      at: new Date().toISOString(),
       source: "turn",
     };
     draft.bindings.c = { accountId: HELLO, source: "user", at: "now" };

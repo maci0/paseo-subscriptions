@@ -111,20 +111,26 @@ export function isLimitedFor(
 
 /**
  * A pin to `account` with `allowLimited` (see `Binding`) survives provider limits only while signed
- * in, enabled and below every user quota maximum. `allowLimited` never overrides user ceilings.
+ * in, enabled, below every user quota maximum, and able to run this agent's model: the user's own
+ * quota maximums, model limits and model exclusions are not provider limits `allowLimited` lifts.
  */
 export function keepsPastLimit(
   account: StoredAccount,
   binding: Binding | undefined,
   now: number,
   usage?: Usage | null,
+  model?: string | null,
 ): boolean {
   return (
     binding?.allowLimited === true &&
     binding.accountId === account.id &&
     account.signedIn &&
     !account.disabled &&
-    !quotaCeilingHit(account, usage, now)
+    !quotaCeilingHit(account, usage, now) &&
+    !excludesModel(account, model) &&
+    !Object.entries(account.modelLimits).some(
+      ([scope, limit]) => limit && Date.parse(limit.until) > now && scopeCoversModel(scope, model),
+    )
   );
 }
 

@@ -238,6 +238,45 @@ describe("salvageState", () => {
     });
   });
 
+  it("drops an unparsable limitedAt beside a real limit, leaving the limit unsettled", () => {
+    const { state } = salvageState({
+      accounts: [
+        {
+          ...account,
+          limitedUntil: "2026-09-02T00:00:00Z",
+          limitKind: "window",
+          limitedAt: "not-a-date",
+          limitSource: "reading",
+        },
+      ],
+    });
+    expect(state.accounts[0]).toMatchObject({
+      limitedUntil: "2026-09-02T00:00:00Z",
+      limitKind: "window",
+      limitedAt: null,
+    });
+    expect(state.accounts[0]?.limitSource).toBeUndefined();
+  });
+
+  it("drops model limits it cannot read, keeping the ones it can", () => {
+    const { state } = salvageState({
+      accounts: [
+        {
+          ...account,
+          modelLimits: {
+            fable: { until: "not-a-date", at: "2026-09-01T00:00:00Z", source: "turn" },
+            opus: { until: "2026-09-02T00:00:00Z", at: "also-bad", source: "turn" },
+            sonnet: { until: "2026-09-02T00:00:00Z", at: "2026-09-01T00:00:00Z", source: "reading" },
+          },
+        },
+      ],
+    });
+    expect(state.accounts[0]?.modelLimits).toEqual({
+      sonnet: { until: "2026-09-02T00:00:00Z", at: "2026-09-01T00:00:00Z", source: "reading" },
+    });
+    expect(StoredStateSchema.safeParse(state).success).toBe(true);
+  });
+
   it("keeps valid OpenCode fork records when an unrelated record is malformed", () => {
     const record = {
       forkAgentId: "fork-1",

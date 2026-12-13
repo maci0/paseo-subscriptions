@@ -308,6 +308,42 @@ describe("a pin that allows a limited account", () => {
     expect((await store.read()).bindings[AGENT]).toMatchObject({ accountId: MAIN, source: "user", allowLimited: true });
   });
 
+  it("refuses a pin past a model limit or exclusion even with allowLimited", async () => {
+    const { service, store, paseo, agent } = await setUp(
+      {
+        accounts: [
+          {
+            ...account(MAIN, "main", "main"),
+            limitedUntil: inFuture(),
+            limitKind: "window",
+            modelLimits: { fable: { until: inFuture(), at: inPast(), source: "turn" as const } },
+            excludedModels: ["opus"],
+          },
+          account(HELLO, "hello", "managed"),
+        ] as never,
+        defaults: { claude: HELLO, codex: null, pi: null },
+        sessions: { [AGENT]: { accountId: HELLO, family: "claude", openedAt: new Date().toISOString() } },
+      },
+      budget,
+    );
+    const agentModels = (service as unknown as { agentModels: Map<string, string | null> }).agentModels;
+    (agent as unknown as { model: string }).model = "claude-fable-5-2";
+    await expect(service.setAgentAccount(paseo as never, AGENT, MAIN, { allowLimited: true })).rejects.toThrow(
+      /Fable limit/,
+    );
+    agentModels.delete(AGENT);
+    (agent as unknown as { model: string }).model = "claude-opus-4-1";
+    await expect(service.setAgentAccount(paseo as never, AGENT, MAIN, { allowLimited: true })).rejects.toThrow(
+      /excludes this agent's model/,
+    );
+    await expect(service.setAgentAccount(paseo as never, AGENT, MAIN)).rejects.toThrow(/excludes this agent's model/);
+    expect((await store.read()).bindings[AGENT]).toBeUndefined();
+    agentModels.delete(AGENT);
+    (agent as unknown as { model: string }).model = "claude-sonnet-4-5";
+    await service.setAgentAccount(paseo as never, AGENT, MAIN, { allowLimited: true });
+    expect((await store.read()).bindings[AGENT]).toMatchObject({ accountId: MAIN, source: "user", allowLimited: true });
+  });
+
   it("leaves the agent where it is when its account hits the limit", async () => {
     // Extra usage on the account ran out mid-turn: carrying the work on elsewhere would put it on an
     // account the caller chose not to use.

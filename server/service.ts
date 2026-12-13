@@ -3707,7 +3707,7 @@ export class Service {
       // A pin with `allowLimited` holds at a limit too: pinning the agent elsewhere would undo it.
       if (
         isUsable(routed.account, now, model, usage) ||
-        keepsPastLimit(routed.account, state.bindings[agentId], now, usage)
+        keepsPastLimit(routed.account, state.bindings[agentId], now, usage, model)
       )
         return { account: routed.account, pin: false };
     }
@@ -5297,7 +5297,16 @@ export class Service {
   /** The agent is pinned to `accountId` with `allowLimited`, and the account may keep it past a limit (see `keepsPastLimit`). */
   private keptAtLimit(state: StoredState, agentId: string, accountId: string): boolean {
     const account = findAccount(state, accountId);
-    return !!account && keepsPastLimit(account, state.bindings[agentId], Date.now(), this.usage.get(account.id));
+    return (
+      !!account &&
+      keepsPastLimit(
+        account,
+        state.bindings[agentId],
+        Date.now(),
+        this.usage.get(account.id),
+        this.agentModels.get(agentId),
+      )
+    );
   }
 
   private atQuotaCeiling(state: StoredState, accountId: string | undefined, now: number): boolean {
@@ -6921,13 +6930,17 @@ export class Service {
     // switching, and `allowLimited` doesn't lift it (see `keepsPastLimit`).
     if (accountId && this.atQuotaCeiling(state, target.id, now))
       throw new Error(`${target.label} reached its quota maximum. Raise it in Accounts or pick another account.`);
-    if (accountId && this.prefs.autoSwitch) {
-      if (!allowLimited && isLimited(target, now)) throw new Error(limitedPick(target.label));
+    if (accountId) {
       const model = await this.modelOf(paseo, agentId);
+      // A model limit or exclusion is the user's own rule for this account, not a provider limit
+      // `allowLimited` lifts (see `keepsPastLimit`): it refuses the pin with or without the flag.
+      if (excludesModel(target, model))
+        throw new Error(`${target.label} excludes this agent's model. Pick another account or another model.`);
       const scope = Object.entries(target.modelLimits).find(
         ([name, limit]) => Date.parse(limit.until) > now && scopeCoversModel(name, model),
       )?.[0];
-      if (scope && !allowLimited) throw new Error(limitedModelPick(target.label, scope));
+      if (scope) throw new Error(limitedModelPick(target.label, scope));
+      if (this.prefs.autoSwitch && !allowLimited && isLimited(target, now)) throw new Error(limitedPick(target.label));
     }
 
     if (!adapter.portable) {
