@@ -48,7 +48,7 @@ import {
   withoutClaudeDomains,
   withoutDomains,
 } from "../runtime/proxy";
-import { describeError } from "../runtime/redact";
+import { describeError, logLineText } from "../runtime/redact";
 import { providerEnv } from "../runtime/provider-config";
 import {
   dataDir,
@@ -174,7 +174,10 @@ async function syncOverlay(home: string, spec: OverlaySpec): Promise<void> {
     try {
       await symlink(target, link, process.platform === "win32" && targetStat.isDirectory() ? "junction" : undefined);
     } catch (error) {
-      console.warn(`[Paseo Subscriptions] could not share ${name} with ${shownPath(home)}`, describeError(error));
+      console.warn(
+        logLineText(`[Paseo Subscriptions] could not share ${name} with ${shownPath(home)}`),
+        describeError(error),
+      );
     }
   }
 
@@ -306,7 +309,7 @@ async function trashHome(home: string): Promise<void> {
     // Trashing is best-effort: the caller still deletes the home tree. Logged, because the week of
     // undo a removal promises is exactly what was lost here.
     console.warn(
-      `[Paseo Subscriptions] could not move ${shownPath(home)} to the trash before deleting it`,
+      logLineText(`[Paseo Subscriptions] could not move ${shownPath(home)} to the trash before deleting it`),
       describeError(error),
     );
   }
@@ -618,7 +621,9 @@ async function syncClaudeGlobalConfig(home: string): Promise<void> {
       // The account's identity lives in this file, so one that doesn't read (half written, damaged,
       // unreadable) is never replaced by just what's shared. The next sync tries again.
       if (!unreadableConfigs.has(home))
-        console.warn(`[Paseo Subscriptions] left ${shownPath(target)} alone: it doesn't read as a JSON object`);
+        console.warn(
+          logLineText(`[Paseo Subscriptions] left ${shownPath(target)} alone: it doesn't read as a JSON object`),
+        );
       unreadableConfigs.delete(home);
       unreadableConfigs.add(home);
       boundMcpRecords();
@@ -836,7 +841,9 @@ async function syncClaudeSettings(home: string): Promise<void> {
     account = (await readSettings(target)) ?? {};
     await writeJsonAtomically(overrides, account);
     console.log(
-      `[Paseo Subscriptions] kept ${shownPath(target)}, which had no ${ACCOUNT_SETTINGS}, as that account's own settings; main's settings apply under it again`,
+      logLineText(
+        `[Paseo Subscriptions] kept ${shownPath(target)}, which had no ${ACCOUNT_SETTINGS}, as that account's own settings; main's settings apply under it again`,
+      ),
     );
   }
   if (!account) {
@@ -1281,7 +1288,10 @@ export function prepareClaudeHome(home: string, force = false, wanted?: () => Pr
     await syncClaudeSettings(home);
     // Last, and on its own: a credential store that can't be written now is tried again next sync.
     await syncClaudeMcpOAuth(home).catch((error: unknown) =>
-      console.warn(`[Paseo Subscriptions] could not share MCP sign-ins with ${shownPath(home)}`, describeError(error)),
+      console.warn(
+        logLineText(`[Paseo Subscriptions] could not share MCP sign-ins with ${shownPath(home)}`),
+        describeError(error),
+      ),
     );
     markSynced(home);
   });
@@ -1801,7 +1811,9 @@ async function syncPiFiles(home: string, account: PiAccount): Promise<void> {
     // Still written, so the account's key never goes to a base URL it wasn't set up with.
     if (!unreadablePiModels.has(modelsPath))
       console.warn(
-        `[Paseo Subscriptions] ${shownPath(modelsPath)} doesn't parse; added Pi accounts don't get its models until it's fixed`,
+        logLineText(
+          `[Paseo Subscriptions] ${shownPath(modelsPath)} doesn't parse; added Pi accounts don't get its models until it's fixed`,
+        ),
       );
     unreadablePiModels.add(modelsPath);
   }
@@ -1831,7 +1843,9 @@ async function syncPiSettings(home: string, proxy: string | null): Promise<void>
     } catch {
       if (!unreadablePiSettings.has(mainSettings))
         console.warn(
-          `[Paseo Subscriptions] ${shownPath(mainSettings)} isn't valid JSON; added Pi accounts with a proxy keep the rest of their settings as they were until it's fixed`,
+          logLineText(
+            `[Paseo Subscriptions] ${shownPath(mainSettings)} isn't valid JSON; added Pi accounts with a proxy keep the rest of their settings as they were until it's fixed`,
+          ),
         );
       unreadablePiSettings.add(mainSettings);
       // The rest stays as it was, but never the proxy: the account's may have changed since.

@@ -15,7 +15,7 @@ import {
   writeMainProxy,
 } from "../runtime/main-proxy";
 import { bypassesProxy, noProxyFromEnv, proxiedFetch, proxyFromEnv } from "../runtime/proxy";
-import { describeError } from "../runtime/redact";
+import { describeError, logLineText } from "../runtime/redact";
 import { allowedUrl, availability, cancelChild, run, stripAnsi, urlFromOutput } from "../runtime/run-command";
 import {
   type ApiConfig,
@@ -394,7 +394,7 @@ export class ClaudeAdapter implements FamilyAdapter {
     if (this.resetNotes.get(key) === note) return;
     this.resetNotes.set(key, note);
     this.resetNotedAt.set(key, now);
-    console.log(`[Paseo Subscriptions] Claude limit resets for ${key}: ${note}`);
+    console.log(logLineText(`[Paseo Subscriptions] Claude limit resets for ${key}: ${note}`, homedir()));
   }
 
   /**

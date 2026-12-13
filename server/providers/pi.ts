@@ -411,7 +411,12 @@ async function writeLaunchEnv(home: string, variables: Record<string, string>): 
   const lines = [
     "# Written by Paseo Subscriptions: the proxy and environment this account's Pi agents get in Paseo. Don't edit: it's rewritten when that changes.",
   ];
-  for (const [key, value] of Object.entries(variables)) lines.push(`export ${key}=${shellQuote(value)}`);
+  for (const [key, value] of Object.entries(variables)) {
+    // Only a plain POSIX name may become a shell line: a caller-supplied key like `X=1; rm -rf ~ #`
+    // would otherwise run when the account's launcher sources this file.
+    if (!/^[A-Za-z_][A-Za-z0-9_]*$/.test(key)) continue;
+    lines.push(`export ${key}=${shellQuote(value)}`);
+  }
   const content = `${lines.join("\n")}\n`;
   const path = join(home, PI_LAUNCH_ENV);
   if ((await readFile(path, "utf8").catch(() => null)) === content) return;

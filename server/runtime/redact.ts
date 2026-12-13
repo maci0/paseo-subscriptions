@@ -35,3 +35,8 @@ export function describeError(error: unknown, home: string = ""): string {
   const text = error instanceof Error ? error.message : String(error);
   return redactSecrets(redactPersonalData(text.replace(/[\r\n]+/g, " "), home));
 }
+
+/** A whole log line with the same redaction: interpolated labels, paths and agent ids are untrusted text, so callers redact the assembled line, not only error text. */
+export function logLineText(text: string, home: string = ""): string {
+  return describeError(text, home);
+}

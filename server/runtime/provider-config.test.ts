@@ -70,6 +70,22 @@ describe("a provider's env from Paseo's config", () => {
     expect(providerEnv("claude")).toEqual({ HTTPS_PROXY: "http://provider:1", NODE_EXTRA_CA_CERTS: "/ca.pem" });
   });
 
+  it("drops provider env entries whose name is not a plain shell identifier", () => {
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => undefined);
+    try {
+      rememberProviderEnvs(
+        { claude: "claude" },
+        { claude: { env: { GOOD: "1", "X=1;evil": "2", "9BAD": "3", "A B": "4" } } },
+      );
+      expect(providerEnv("claude")).toEqual({ GOOD: "1" });
+      const text = warn.mock.calls.map((c) => String(c[0] ?? "")).join("\n");
+      expect(text).toContain("invalid name");
+      expect(text).not.toContain("evil");
+    } finally {
+      warn.mockRestore();
+    }
+  });
+
   it("warns by key name only when a provider env value is not a string", () => {
     const warn = vi.spyOn(console, "warn").mockImplementation(() => undefined);
     try {

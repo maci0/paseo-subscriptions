@@ -11,7 +11,7 @@ import {
   FamilySchema,
 } from "../../shared/model";
 import { isRecord } from "../../shared/record";
-import { describeError } from "../runtime/redact";
+import { describeError, logLineText } from "../runtime/redact";
 import {
   listDirectoryNames,
   Mutex,
@@ -598,7 +598,9 @@ export class StateStore {
     // only the file's valid ones stay, and every record that was lost becomes a hold.
     Object.assign(state, recoveredForks(raw, new Date().toISOString()));
     console.error(
-      `[Paseo Subscriptions] ${shownPath(this.path)} was ${problem}${kept ? `; kept it as ${shownPath(kept)}` : ""}; ${outcome}`,
+      logLineText(
+        `[Paseo Subscriptions] ${shownPath(this.path)} was ${problem}${kept ? `; kept it as ${shownPath(kept)}` : ""}; ${outcome}`,
+      ),
     );
     await this.write(state).catch((error: unknown) =>
       console.error("[Paseo Subscriptions] could not save the recovered state file", message(error)),

@@ -11,7 +11,7 @@ import {
   writeJsonAtomic,
 } from "../storage/json-file";
 import { dataDir, mainClaudeDir, shownPath } from "../storage/paths";
-import { describeError } from "./redact";
+import { describeError, logLineText } from "./redact";
 import { providerEnv } from "../runtime/provider-config";
 import { isRecord } from "../../shared/record";
 import {
@@ -83,7 +83,9 @@ export async function mainSettingsEnv(): Promise<Record<string, string>> {
   const unreadable = (why: string): Record<string, string> => {
     if (!unreadableSettings.has(path)) {
       unreadableSettings.add(path);
-      console.error(`[Paseo Subscriptions] ${why}; its env sets no proxy for the CLI login until it's fixed`);
+      console.error(
+        logLineText(`[Paseo Subscriptions] ${why}; its env sets no proxy for the CLI login until it's fixed`),
+      );
     }
     return {};
   };

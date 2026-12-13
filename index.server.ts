@@ -8,7 +8,7 @@ import { CodexAdapter } from "./server/providers/codex";
 import { CursorAdapter } from "./server/providers/cursor";
 import { GrokAdapter } from "./server/providers/grok";
 import { PiAdapter } from "./server/providers/pi";
-import { Service, describe } from "./server/service";
+import { Service, describe, logLine } from "./server/service";
 import { z } from "zod";
 import { discoverVertex, setPlan } from "./shared/planning";
 import { vertexModels } from "./server/usage/planning";
@@ -93,7 +93,9 @@ export default function contribute(server: PluginServerContext) {
     let timer: ReturnType<typeof setTimeout> | undefined;
     const deadline = new Promise<undefined>((resolve) => {
       timer = setTimeout(() => {
-        console.error(`[Paseo Subscriptions] routing ${request.agentId} took too long; using the default login`);
+        console.error(
+          logLine(`[Paseo Subscriptions] routing ${request.agentId} took too long; using the default login`),
+        );
         late.abort();
         resolve(undefined);
       }, 15_000);
@@ -102,7 +104,7 @@ export default function contribute(server: PluginServerContext) {
       return await Promise.race([service.onSessionOpen(request, context, late.signal), deadline]);
     } catch (error) {
       console.error(
-        `[Paseo Subscriptions] could not route ${request.agentId}; using the default login`,
+        logLine(`[Paseo Subscriptions] could not route ${request.agentId}; using the default login`),
         describe(error),
       );
       return undefined;
@@ -124,14 +126,14 @@ export default function contribute(server: PluginServerContext) {
 
   server.addHook("agent.turn.before", async (event, context) => {
     void service.onTurnStarted(event.agent, context).catch((error: unknown) => {
-      console.error(`[Paseo Subscriptions] turn start for ${event.agent.id} failed`, describe(error));
+      console.error(logLine(`[Paseo Subscriptions] turn start for ${event.agent.id} failed`), describe(error));
     });
   });
 
   // Failover can outlast a hook invocation, so it runs in the background.
   server.addHook("agent.turn.after", async (event, context) => {
     void service.onTurnEnded(event, context).catch((error: unknown) => {
-      console.error(`[Paseo Subscriptions] failover for ${event.agent.id} failed`, describe(error));
+      console.error(logLine(`[Paseo Subscriptions] failover for ${event.agent.id} failed`), describe(error));
     });
   });
   // A new agent is in the next state the app reads, so its composer shows its account at once.
@@ -140,12 +142,12 @@ export default function contribute(server: PluginServerContext) {
   });
   server.addHook("agent.archive.after", async (event) => {
     void service.onAgentArchived(event.agent.id).catch((error: unknown) => {
-      console.error(`[Paseo Subscriptions] archiving ${event.agent.id} failed`, describe(error));
+      console.error(logLine(`[Paseo Subscriptions] archiving ${event.agent.id} failed`), describe(error));
     });
   });
   server.addHook("agent.close.after", async (event) => {
     void service.onAgentClosed(event.agent.id).catch((error: unknown) => {
-      console.error(`[Paseo Subscriptions] closing ${event.agent.id} failed`, describe(error));
+      console.error(logLine(`[Paseo Subscriptions] closing ${event.agent.id} failed`), describe(error));
     });
   });
 
