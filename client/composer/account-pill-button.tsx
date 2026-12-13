@@ -11,7 +11,7 @@ const PILL = {
   paddingHorizontal: 12,
   paddingVertical: 4,
   gap: 8,
-  radius: 16,
+  radius: RADIUS.control,
   fontSize: 12,
   maxWidth: 160,
 };

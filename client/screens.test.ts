@@ -489,6 +489,9 @@ describe("the accounts screen", () => {
     const draw = mount(section.type as (props: unknown) => ReactNode, section.props);
     expect(find(draw(), named("ProviderIcon")).props.provider).toBe("claude");
     expect(textOf(draw())).toContain("Weekly average · 77% used");
+    expect(
+      [...elements(draw())].find((e) => e.type === "Text" && textOf(e) === "Weekly average · 77% used")?.props.style,
+    ).toEqual(expect.arrayContaining([expect.objectContaining({ fontFamily: "monospace" })]));
     expect(textOf(draw())).toContain("5 banked resets (1 Fable)");
     (find(draw(), named("Pressable")).props.onPress as () => void)();
     expect([...elements(draw())].some((element) => element.props.account)).toBe(false);
@@ -803,6 +806,7 @@ describe("the accounts screen", () => {
       expect(cardButton(chat, "Fast mode")?.props.label).toContain("Fast mode");
       expect(cardButton(chat, "Fast mode")?.props.label).toContain("2099-12-31");
       expect(cardButton(chat, "Fast mode")?.props.pressed).toBe(true);
+      expect(cardButton(chat, "Fast mode")?.props.icon).toBe("Gauge");
       expect(cardButton(work, "Fast mode")).toBeUndefined();
       expect(cardButton(key, "Fast mode")).toBeUndefined();
       const badge = (render: () => Element) =>

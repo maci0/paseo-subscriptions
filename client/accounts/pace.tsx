@@ -69,7 +69,7 @@ function Segments({ theme, parts }: { theme: Theme; parts: Segment[] }) {
     <Text style={{ color: colors.foregroundMuted, fontSize: 12 }}>
       {parts.map((part) =>
         part.bold ? (
-          <Text key={part.id} style={{ color: colors.foreground, fontWeight: "600" }}>
+          <Text key={part.id} style={{ color: colors.foreground, fontFamily: "monospace", fontWeight: "600" }}>
             {part.text}
           </Text>
         ) : (

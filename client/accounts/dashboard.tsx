@@ -327,11 +327,11 @@ export function AccountRow({
         ) : (
           <Text style={[text.small, { width: 64, color: statusColor }]}>{status}</Text>
         )}
-        <Text style={[text.small, { width: 50, textAlign: "right" }]}>{room}</Text>
+        <Text style={[text.small, { fontFamily: "monospace", width: 50, textAlign: "right" }]}>{room}</Text>
         {!compact ? (
           <>
             <Text style={[text.small, { width: 85, textAlign: "right" }]}>{reset ?? "–"}</Text>
-            <Text style={[text.small, { width: 83, textAlign: "right" }]}>{cost}</Text>
+            <Text style={[text.small, { fontFamily: "monospace", width: 83, textAlign: "right" }]}>{cost}</Text>
             <Text style={[text.small, { width: 105, textAlign: "right" }]}>
               {account.auth === "api" || account.family === "pi"
                 ? "–"

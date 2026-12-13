@@ -231,7 +231,7 @@ export function AccountPlan({ theme, store, account, expanded }: Props & { accou
     <View style={{ gap: 8 }}>
       {plan?.kind === "budget" ? (
         <View style={{ gap: 4 }}>
-          <Text style={text.small}>
+          <Text style={[text.small, { fontFamily: "monospace" }]}>
             Est. ${(Math.abs(Math.round(plan.usd * 100) - spentCents) / 100).toFixed(2)}{" "}
             {spentCents > Math.round(plan.usd * 100) ? "over budget" : "left in budget"}
             {expanded ? ` · $${spent.toFixed(2)} of $${plan.usd} spent` : ""}

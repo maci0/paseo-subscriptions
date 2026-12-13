@@ -370,7 +370,7 @@ export function AddAccountModal({
     const who = account ? describeAccount(account) : "The account";
     body = (
       <>
-        <Text style={text.heading}>You're signed in</Text>
+        <Text style={text.heading}>Account added</Text>
         {accountId ? (
           <Text style={text.body}>{who}</Text>
         ) : (

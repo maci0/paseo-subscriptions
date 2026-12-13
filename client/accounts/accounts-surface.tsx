@@ -561,7 +561,14 @@ function FamilySection({
             </Text>
             {weekly !== null ? (
               <Text
-                style={[text.small, { fontWeight: "600", color: quotaColor(palette, weekly, theme.colors.foreground) }]}
+                style={[
+                  text.small,
+                  {
+                    fontFamily: "monospace",
+                    fontWeight: "600",
+                    color: quotaColor(palette, weekly, theme.colors.foreground),
+                  },
+                ]}
               >
                 Weekly{readings > 1 ? " average" : ""} · {weekly}% used
               </Text>
@@ -1016,7 +1023,7 @@ function AccountCard({
         );
       case "fast":
         return act(
-          "Zap",
+          "Gauge",
           `Fast mode${fastUntil ? `, scheduled through ${fastUntil} UTC` : ""}`,
           fastUntil
             ? `Fast mode scheduled through the end of ${fastUntil} UTC`

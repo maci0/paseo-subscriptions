@@ -415,7 +415,15 @@ export const UsageBar = memo(function UsageBar({
   const value = (
     <Text
       accessibilityLabel={`${used} used`}
-      style={{ color: fill, fontSize: 12, minWidth: 34, textAlign: "right", fontWeight: "700", flexShrink: 0 }}
+      style={{
+        color: fill,
+        fontFamily: "monospace",
+        fontSize: 12,
+        minWidth: 34,
+        textAlign: "right",
+        fontWeight: "700",
+        flexShrink: 0,
+      }}
     >
       {used}
       {used.endsWith("%") ? null : "%"}
@@ -424,7 +432,9 @@ export const UsageBar = memo(function UsageBar({
   const resetText = reset ? <Text style={{ color: colors.foregroundMuted, fontSize: 12 }}>Resets {reset}</Text> : null;
   const maximum =
     max < 100 || draft !== null || !reset ? (
-      <Text style={{ color: colors.foreground, fontSize: 12, fontWeight: "600" }}>Max {max}%</Text>
+      <Text style={{ color: colors.foreground, fontFamily: "monospace", fontSize: 12, fontWeight: "600" }}>
+        Max {max}%
+      </Text>
     ) : null;
   return (
     <View style={compact ? {} : { flexDirection: "row", alignItems: "center", gap: 7 }}>

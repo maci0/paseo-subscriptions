@@ -69,6 +69,10 @@ describe("the account control's menu", () => {
     expect(props.accessibilityState).toEqual({ expanded: false });
     expect(props["aria-expanded"]).toBe(false);
     expect(typeof props.onKeyDown).toBe("function");
+    const style = (trigger as ReactElement<{ style: unknown }>).props.style as (state: { pressed: boolean }) => {
+      borderRadius: number;
+    };
+    expect(style({ pressed: false }).borderRadius).toBe(4);
     // measureInWindow is absent on the mock View ref, so opening is a no-op here; the closed
     // trigger still carries the handler a keyboard user needs once the menu is open.
   });
