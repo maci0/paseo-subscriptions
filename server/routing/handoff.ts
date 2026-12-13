@@ -468,7 +468,11 @@ export async function continueInNewAgent(options: {
   let outcomeUnknown = false;
   const request = {
     agentId,
-    ...(options.agentId ? { idempotencyKey: options.agentId } : {}),
+    // The minted id is this logical create's dedup token: a retry of the same handoff (a lost
+    // reply, a crash before the binding settles) reuses it, so the host replays the first
+    // creation instead of starting a second agent. Reserved calls already pass their frozen
+    // target as both ids, so this is the same key they carry today.
+    idempotencyKey: agentId,
     config,
     title,
     ...(why !== undefined

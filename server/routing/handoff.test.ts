@@ -546,6 +546,20 @@ describe("starting the new agent", () => {
     });
     expect(fork.agentId).toBe("seeded-0");
     expect(required(created[0]).request.agentId).toBe("seeded-0");
+    // The minted id is also the create's dedup token: a retried handoff replays, never duplicates.
+    expect(required(created[0]).request.idempotencyKey).toBe("seeded-0");
+  });
+
+  it("keys every create by its agent id, so a retry of the same handoff can't start a second agent", async () => {
+    const { paseo, created } = fake("ws-1");
+    const fork = await continueInNewAgent({
+      paseo,
+      sourceAgentId: "sub",
+      why: "a limit",
+      nextId: () => "seeded-0",
+      bind: async () => {},
+    });
+    expect(required(created[0]).request.idempotencyKey).toBe(fork.agentId);
   });
 
   it("makes it a sub-agent of the given parent by label, and still hands over in its own prompt", async () => {
