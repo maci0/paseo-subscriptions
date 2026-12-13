@@ -1,4 +1,4 @@
-import { mkdir, mkdtemp, readFile, readdir, rm, stat } from "node:fs/promises";
+import { mkdir, mkdtemp, readFile, readdir, rm, stat, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
@@ -154,6 +154,15 @@ describe("keepPreviousCopy", () => {
     // The original is the oldest and was pruned; the newest copy holds the latest content.
     const newest = JSON.parse(await readFile(join(root, names.at(-1) as string), "utf8"));
     expect(newest).toEqual({ key: "v8" });
+  });
+
+  it("keeps the copy owner-only even when the source was left world-readable", async () => {
+    const path = join(root, "azure.json");
+    await writeFile(path, JSON.stringify({ key: "one" }), { mode: 0o644 });
+    await keepPreviousCopy(path);
+    const names = (await readdir(root)).filter((name) => name.startsWith("azure.json.before-"));
+    expect(names).toHaveLength(1);
+    expect((await stat(join(root, names[0] as string))).mode & 0o777).toBe(0o600);
   });
 
   it("is a no-op for a missing file", async () => {

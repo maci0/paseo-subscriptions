@@ -1,5 +1,5 @@
 import { randomBytes } from "node:crypto";
-import { copyFile, mkdir, open, readdir, readFile, rename, rm } from "node:fs/promises";
+import { mkdir, open, readdir, readFile, rename, rm } from "node:fs/promises";
 import { basename, dirname, join } from "node:path";
 import { describeError } from "../runtime/redact";
 
@@ -112,35 +112,52 @@ export async function listDirectoryNames(directory: string): Promise<string[]> {
 const PREVIOUS_COPIES_KEPT = 5;
 
 /**
+ * Copies `from` to `to` at mode 0600 from creation, so a secret copy is never readable by others,
+ * not even briefly (`copyFile` would take the source's mode, which a hand-edited 0644 file widens).
+ * The copy is created exclusively, so a name someone else planted is never written through.
+ */
+export async function copyFileSecret(from: string, to: string): Promise<void> {
+  const source = await open(from, "r");
+  try {
+    if (!(await source.stat()).isFile()) throw new Error(`${from} isn't a file`);
+    const dest = await open(to, "wx", 0o600);
+    try {
+      let position = 0;
+      for (;;) {
+        const chunk = Buffer.allocUnsafe(64 * 1024);
+        const { bytesRead } = await source.read(chunk, 0, chunk.length, position);
+        if (!bytesRead) break;
+        await dest.write(chunk.subarray(0, bytesRead));
+        position += bytesRead;
+      }
+      await dest.sync();
+    } catch (error) {
+      await dest.close();
+      await rm(to, { force: true }).catch(() => undefined);
+      throw error;
+    }
+    await dest.close();
+  } finally {
+    await source.close();
+  }
+}
+
+/**
  * Copies the file at `path` to `<path>.before-<time>` (0600) before its owner replaces it, so a bad
  * write never destroys the only copy of a secret. Best-effort at the call site: a failed copy must
  * not stop the write it guards.
  */
 export async function keepPreviousCopy(path: string): Promise<void> {
-  const copy = `${path}.before-${new Date().toISOString().replace(/[:.]/g, "-")}`;
+  // The random tail: two copies in the same millisecond must not collide on the exclusive create.
+  const copy = `${path}.before-${new Date().toISOString().replace(/[:.]/g, "-")}-${randomBytes(4).toString("hex")}`;
   try {
-    await copyFile(path, copy);
+    await copyFileSecret(path, copy);
   } catch (error) {
     if ((error as NodeJS.ErrnoException).code === "ENOENT") return;
     throw error;
   }
   // The copy above is what protects the write that follows; pruning the copies before it is
-  // housekeeping. A failure there (say the chmod) must not be read downstream as "the copy
-  // failed", and a failed chmod leaves a secret-mode copy behind, so it is the one failure here
-  // that is always retried by the next write.
-  const handle = await open(copy, "r+").catch(() => null);
-  if (handle) {
-    try {
-      await handle.chmod(0o600);
-      // The copy guards the write that follows, so it must survive the crash that write
-      // fears: flush its contents before returning (the directory sync below covers its name).
-      await handle.sync();
-    } catch {
-      // The next write re-copies and re-chmods; the copy itself is still this file's backup.
-    } finally {
-      await handle.close();
-    }
-  }
+  // housekeeping. A failure there must not be read downstream as "the copy failed".
   const directory = dirname(path);
   await syncDirectory(directory).catch(() => undefined);
   // Pruning is housekeeping after the protecting copy exists; a failure here (a copy replaced

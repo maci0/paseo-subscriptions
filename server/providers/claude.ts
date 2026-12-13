@@ -394,6 +394,8 @@ export class ClaudeAdapter implements FamilyAdapter {
     if (this.resetNotes.get(key) === note) return;
     this.resetNotes.set(key, note);
     this.resetNotedAt.set(key, now);
+    // The note quotes server-supplied reason/surface/tier text: one line, secrets out, like every
+    // other log line (see `logLine` in service.ts), so it can't forge extra log lines.
     console.log(logLineText(`[Paseo Subscriptions] Claude limit resets for ${key}: ${note}`, homedir()));
   }
 

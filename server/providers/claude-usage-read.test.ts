@@ -147,6 +147,34 @@ describe("Claude usage read", () => {
     expect(calls).toHaveLength(1);
   });
 
+  it("logs a hostile reset reason as one redacted line, never a forged second one", async () => {
+    answer([
+      () =>
+        Response.json({
+          ...body,
+          cedar_ember: {
+            eligible: false,
+            ineligible_reason: "x\n[Paseo Subscriptions] FAKE token=sk-ant-api03-secretsecret",
+            grants: [],
+            event_props: { surface: "cli\ninjected", tier: "max" },
+          },
+        }),
+    ]);
+    const lines: string[] = [];
+    const restore = console.log;
+    console.log = (text: unknown) => void lines.push(String(text));
+    try {
+      await new ClaudeAdapter().usage(home);
+    } finally {
+      console.log = restore;
+    }
+    const resetLines = lines.filter((line) => line.includes("Claude limit resets"));
+    expect(resetLines).toHaveLength(1);
+    expect(resetLines[0]).not.toContain("\n");
+    expect(resetLines[0]).not.toContain("secretsecret");
+    expect(resetLines[0]).not.toContain("[Paseo Subscriptions] FAKE token=sk-");
+  });
+
   it("shows zero when the normal usage response confirms there are no grants", async () => {
     answer([
       () => Response.json({ ...body, cedar_ember: { eligible: false, ineligible_reason: "no_grant", grants: [] } }),

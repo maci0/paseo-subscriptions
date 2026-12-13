@@ -1,4 +1,4 @@
-import { chmod, copyFile, rm } from "node:fs/promises";
+import { rm } from "node:fs/promises";
 import { basename, dirname, join } from "node:path";
 import { isDeepStrictEqual } from "node:util";
 import { z } from "zod";
@@ -13,6 +13,7 @@ import {
 import { isRecord } from "../../shared/record";
 import { describeError, logLineText } from "../runtime/redact";
 import {
+  copyFileSecret,
   listDirectoryNames,
   Mutex,
   parseJson,
@@ -611,8 +612,7 @@ export class StateStore {
   /** Copies a damaged registry aside before it's replaced, so a hand edit isn't lost. */
   private async keepAside(): Promise<string> {
     const copy = `${this.path}.bad-${Date.now()}`;
-    await copyFile(this.path, copy);
-    await chmod(copy, 0o600);
+    await copyFileSecret(this.path, copy);
     await this.pruneKeptAsides();
     return copy;
   }
