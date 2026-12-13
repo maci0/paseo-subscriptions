@@ -70,6 +70,12 @@ export const StoredAccountSchema = z.object({
   /** Last UTC calendar day on which Paseo Subscriptions may enable Fast on this ChatGPT login. */
   codexFastUntil: z.iso.date().optional(),
   createdAt: z.string(),
+}).transform((account) => {
+  // The limit fields move together. A missing or unparsable `limitedUntil` is no limit, so a stale
+  // `limitKind`/`limitedAt`/`limitSource` beside it must not make readings trust or clear a phantom
+  // limit (see `Service` usage handling and `isLimited`).
+  if (account.limitedUntil && Number.isFinite(Date.parse(account.limitedUntil))) return account;
+  return { ...account, limitedUntil: null, limitKind: null, limitedAt: null, limitSource: undefined };
 });
 export type StoredAccount = z.infer<typeof StoredAccountSchema>;
 

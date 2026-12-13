@@ -114,6 +114,25 @@ describe("salvageState", () => {
     expect(state.nextAgent.codex).toBeNull();
   });
 
+  it("clears stale limit fields beside a missing or unparsable limitedUntil, keeping a real limit", () => {
+    const stale = { ...account, limitedUntil: null, limitKind: "budget", limitedAt: "2026-09-01T00:00:00Z", limitSource: "reading" };
+    const { state } = salvageState({ accounts: [stale] });
+    expect(state.accounts[0]).toMatchObject({ limitedUntil: null, limitKind: null, limitedAt: null });
+    expect(state.accounts[0]?.limitSource).toBeUndefined();
+    const bad = { ...account, limitedUntil: "not-a-date", limitKind: "window", limitedAt: "2026-09-01T00:00:00Z" };
+    expect(salvageState({ accounts: [bad] }).state.accounts[0]).toMatchObject({
+      limitedUntil: null,
+      limitKind: null,
+      limitedAt: null,
+    });
+    const real = { ...account, limitedUntil: "2020-01-01T00:00:00.000Z", limitKind: "window", limitedAt: "2019-12-31T00:00:00Z" };
+    expect(salvageState({ accounts: [real] }).state.accounts[0]).toMatchObject({
+      limitedUntil: "2020-01-01T00:00:00.000Z",
+      limitKind: "window",
+      limitedAt: "2019-12-31T00:00:00Z",
+    });
+  });
+
   it("keeps valid OpenCode fork records when an unrelated record is malformed", () => {
     const record = {
       forkAgentId: "fork-1",
