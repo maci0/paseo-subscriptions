@@ -64,6 +64,11 @@ export function neutralise(text: string): string {
  * request) and its end (where it left off), and say what was cut. Based on liloli's version in #14.
  */
 export function shortenEarlierHandOff(text: string): string {
+  // Collapse runs of nested opens and closes first: each would otherwise become a layer rebuilt
+  // over the whole inner text below, so 50k wrappers cost quadratic time on untrusted transcripts.
+  // A run carries no text between tags, so collapsing it changes nothing the layers would keep.
+  text = text.replace(/^(?:<previous-session>){2,}/, OPEN).replace(/(?:<\/previous-session>){2,}$/, CLOSE);
+  text = `${text.slice(0, text.indexOf(OPEN))}${text.slice(text.indexOf(OPEN)).replaceAll(`${OPEN}${OPEN}`, OPEN).replaceAll(`${CLOSE}${CLOSE}`, CLOSE)}`;
   let open = text.indexOf(OPEN);
   if (open < 0) return text;
   let start = 0;

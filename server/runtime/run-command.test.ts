@@ -2,7 +2,7 @@ import { existsSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
-import { allowedUrl, run, urlFromOutput } from "./run-command";
+import { allowedUrl, firstUrl, run, urlFromOutput } from "./run-command";
 const NODE = process.execPath;
 const MIB = 1024 * 1024;
 
@@ -140,6 +140,15 @@ describe("sign-in URL allowlist", () => {
     expect(allowedUrl("file:///etc/passwd", ["claude.ai"])).toBeNull();
     expect(allowedUrl(null, ["claude.ai"])).toBeNull();
     expect(allowedUrl(42, ["claude.ai"])).toBeNull();
+  });
+
+  it("firstUrl refuses a user-info trick the host pattern alone would match", () => {
+    const google = /^https:\/\/accounts\.google\.com\//;
+    expect(firstUrl("https://accounts.google.com@evil.example/signin", google)).toBeNull();
+    expect(firstUrl("https://user:pass@accounts.google.com/signin", google)).toBeNull();
+    expect(
+      firstUrl("go https://accounts.google.com@evil.example/ then https://accounts.google.com/signin", google),
+    ).toBe("https://accounts.google.com/signin");
   });
 
   it("filters by path when asked, so a device page is not taken for a browser link", () => {
