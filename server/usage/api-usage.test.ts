@@ -238,6 +238,33 @@ it("restores a corrupt ledger from its newest snapshot", async () => {
   }
 });
 
+it("does not let a newer empty snapshot shadow an older one with ledger data", async () => {
+  const root = await mkdtemp(join(tmpdir(), "paseo-usage-restore-"));
+  try {
+    const path = join(root, "api-usage.json");
+    const backups = join(root, "backups");
+    await mkdir(backups, { recursive: true });
+    await writeFile(
+      join(backups, "api-usage-2026-01-01T00-00-00-000Z.json"),
+      JSON.stringify({
+        accounts: { a: { month: "2026-01", models: {} } },
+        threads: {},
+        messages: {},
+        uncountedTurns: {},
+      }),
+    );
+    await writeFile(
+      join(backups, "api-usage-2026-01-02T00-00-00-000Z.json"),
+      JSON.stringify({ accounts: {}, threads: {}, messages: {}, uncountedTurns: {} }),
+    );
+    await writeFile(path, "{ not json");
+    const restored = await new ApiUsageStore(path).read();
+    expect(restored.accounts.a?.month).toBe("2026-01");
+  } finally {
+    await rm(root, { recursive: true, force: true });
+  }
+});
+
 it("restores a plans-only ledger snapshot when the file is missing", async () => {
   const root = await mkdtemp(join(tmpdir(), "paseo-usage-restore-"));
   try {

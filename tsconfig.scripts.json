@@ -30,6 +30,8 @@
     "scripts/guard-context.test.ts",
     "scripts/sbom.test.ts",
     "scripts/package.test.ts",
-    "scripts/toolchain-pins.test.ts"
+    "scripts/toolchain-pins.test.ts",
+    "scripts/restore-drill.mjs",
+    "scripts/restore-drill.test.ts"
   ]
 }

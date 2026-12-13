@@ -203,22 +203,33 @@ function usagePath(): string {
 
 const API_USAGE_SNAPSHOT = /^api-usage-\d{4}-\d{2}-\d{2}T[\d-]+Z\.json$/;
 
-/** The newest snapshot with any ledger section, or `undefined`. Each section sanitizes on load. */
+/**
+ * The newest snapshot with any ledger section, or `undefined`. Each section sanitizes on load.
+ * A newer snapshot whose sections are all empty must not shadow an older one holding data
+ * (an empty snapshot written by the same bad write that emptied the file, say): the newest
+ * snapshot with any non-empty section wins, and the newest parseable one is the fallback.
+ */
 async function newestApiUsageSnapshot(backups: string): Promise<Partial<ApiUsageFile> | undefined> {
   const names = (await listDirectoryNames(backups))
     .filter((name) => API_USAGE_SNAPSHOT.test(name))
     .sort()
     .reverse();
+  let fallback: Partial<ApiUsageFile> | undefined;
   for (const name of names) {
     const raw = await readRecoverableJson(join(backups, name));
     if (
       raw &&
       typeof raw === "object" &&
       ("accounts" in raw || "threads" in raw || "plans" in raw || "messages" in raw || "uncountedTurns" in raw)
-    )
-      return raw as Partial<ApiUsageFile>;
+    ) {
+      fallback ??= raw as Partial<ApiUsageFile>;
+      const record = raw as Record<string, unknown>;
+      const sections = ["accounts", "threads", "plans", "messages", "uncountedTurns"] as const;
+      if (sections.some((key) => record[key] && typeof record[key] === "object" && Object.keys(record[key]).length > 0))
+        return raw as Partial<ApiUsageFile>;
+    }
   }
-  return undefined;
+  return fallback;
 }
 
 export class ApiUsageStore {

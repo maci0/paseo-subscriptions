@@ -606,6 +606,7 @@ export class StateStore {
    */
   private async newestSnapshot(): Promise<{ path: string; raw: unknown; whole: StoredState | null } | null> {
     let parseable: { path: string; raw: unknown; whole: null } | null = null;
+    let best: { path: string; raw: unknown; salvaged: StoredState } | null = null;
     for (const name of (await this.snapshotNames()).sort().reverse()) {
       const path = join(this.backups, name);
       const raw = await readRecoverableJson(path);
@@ -613,7 +614,14 @@ export class StateStore {
       const whole = StoredStateSchema.safeParse(raw);
       if (whole.success) return { path, raw, whole: whole.data };
       parseable ??= { path, raw, whole: null };
+      // A newer parseable-but-invalid snapshot must not shadow an older one that salvages to
+      // more accounts: an empty newer snapshot (a downgrade wrote it, say) would otherwise
+      // restore as an empty registry while a complete earlier state sits unused. `salvageState`
+      // is defined below `StateStore`; call it through the module namespace at runtime.
+      const salvaged = salvageState(raw).state;
+      if (!best || salvaged.accounts.length > best.salvaged.accounts.length) best = { path, raw, salvaged };
     }
+    if (best && best.salvaged.accounts.length > 0) return { path: best.path, raw: best.raw, whole: null };
     return parseable;
   }
 

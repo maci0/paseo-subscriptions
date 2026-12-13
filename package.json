@@ -62,6 +62,7 @@
     "guard:context": "bun scripts/guard-context.mjs",
     "guard:history": "bun scripts/guard-context.mjs --history",
     "release:check": "bun scripts/release-check.mjs",
+    "restore:drill": "bun scripts/restore-drill.mjs",
     "test": "bun run guard:context && vitest run",
     "test:one": "vitest run",
     "test:watch": "vitest",

@@ -43,7 +43,13 @@ Keep both plugins off while restoring (`paseo plugin disable paseo-subscriptions
 
 ## Verify restore actually works
 
-Automated (runs in `bun run test`): registry snapshot restore on missing/empty/invalid files, tiered rotation, and migration resume are covered in `server/storage/state.test.ts`; API ledger snapshot/restore in `server/usage/api-usage.test.ts`.
+Automated (runs in `bun run test`): registry snapshot restore on missing/empty/invalid files, tiered rotation, and migration resume are covered in `server/storage/state.test.ts`; API ledger snapshot/restore in `server/usage/api-usage.test.ts`; the end-to-end drill in `scripts/restore-drill.test.ts`. Run the drill by hand against the live data directory (it copies to a temp folder and changes nothing live):
+
+```bash
+bun run restore:drill            # or: bun scripts/restore-drill.mjs [--data-dir <path>] [--keep]
+```
+
+It deletes `state.json`, `api-usage.json` and `usage.json` in the copy and proves each restores from its newest `backups/` snapshot (registry accounts must match the live count; the ledger and readings are re-saved from the restored content, as the next real save would). Exit 0 = all three restored, 1 = a restore failed or a snapshot is missing, 2 = usage error.
 
 Manual drill, quarterly and after any storage change (a snapshot with no valid accounts restores as an empty registry that still passes this print, so check the count is the real one, not just non-zero output):
 

@@ -778,8 +778,12 @@ async function carryMcpOAuth(dir: string, from: Json): Promise<Json[]> {
         }
       }
       if (carried.length === 0) return true;
-      // Write through a dotfiles symlink, not replacing it.
-      await writeJsonDurably(await realpath(file).catch(() => file), { ...current, mcpOAuth: next });
+      // Write through a dotfiles symlink, not replacing it. The store holds Muse tokens too:
+      // keep its previous copy (0600, beside it, last 5) before replacing it, as the account's
+      // own secret files do, so a bad carried entry can be undone without re-signing in.
+      const real = await realpath(file).catch(() => file);
+      await keepPreviousCopyLogged(real);
+      await writeJsonDurably(real, { ...current, mcpOAuth: next });
       return true;
     },
     CLAUDE_STORAGE_STALE_MS,
@@ -901,7 +905,8 @@ async function syncClaudeSettings(home: string): Promise<void> {
   if (!account && current && !current.isSymbolicLink()) {
     if (!current.isFile() || !(await isOwnHome(home))) return;
     account = (await readSettings(target)) ?? {};
-    await writeJsonAtomically(overrides, account);
+    await keepPreviousCopyLogged(overrides);
+    await writeJsonDurably(overrides, account);
     console.log(
       describeError(
         `[Paseo Subscriptions] kept ${shownPath(target)}, which had no ${ACCOUNT_SETTINGS}, as that account's own settings; main's settings apply under it again`,
@@ -918,7 +923,10 @@ async function syncClaudeSettings(home: string): Promise<void> {
     const folded = await foldSavedSettings(home, account, main);
     if (folded) {
       account = folded;
-      await writeJsonAtomically(overrides, account);
+      // The account's own overrides, like every other edit here: fsync them and keep the
+      // previous copy, so a crash or a bad fold never destroys the only copy of them.
+      await keepPreviousCopyLogged(overrides);
+      await writeJsonDurably(overrides, account);
     }
   }
 

@@ -594,6 +594,22 @@ describe("StateStore backups", () => {
     expect(state.accounts.map((entry) => entry.id)).toEqual(["claude-main"]);
   });
 
+  it("does not let a newer empty invalid snapshot shadow an older one with accounts", async () => {
+    vi.spyOn(console, "error").mockImplementation(() => undefined);
+    await mkdir(backups(), { recursive: true });
+    await writeFile(
+      join(backups(), "state-2026-10-01T00-00-00-000Z.json"),
+      JSON.stringify({ accounts: [account], defaults: { claude: 7 } }),
+    );
+    await writeFile(
+      join(backups(), "state-2026-10-02T00-00-00-000Z.json"),
+      JSON.stringify({ accounts: [], defaults: { claude: 7 } }),
+    );
+    await writeFile(path(), "{ not json");
+    const state = await new StateStore(path()).read();
+    expect(state.accounts.map((entry) => entry.id)).toEqual(["claude-main"]);
+  });
+
   it("restores the newest whole snapshot even when a newer snapshot doesn't validate", async () => {
     vi.spyOn(console, "error").mockImplementation(() => undefined);
     await mkdir(backups(), { recursive: true });
