@@ -1,5 +1,6 @@
 import type { ResetOffer } from "../../shared/model";
 import type { RedeemReply } from "./adapter";
+import { isRecord } from "../../shared/record";
 
 /**
  * Claude's banked "limit reset" (Claude Code's hidden `/limit-reset`, program `cedar_ember`).
@@ -30,12 +31,6 @@ const INELIGIBLE: Record<string, string> = {
   other_experiment: "This account is in a different limit experiment.",
   unavailable: UNAVAILABLE,
 };
-
-type Json = Record<string, unknown>;
-
-function isObject(value: unknown): value is Json {
-  return Boolean(value) && typeof value === "object" && !Array.isArray(value);
-}
 
 function limitTypes(value: unknown): string[] {
   return Array.isArray(value) ? value.filter((entry): entry is string => typeof entry === "string") : [];
@@ -76,7 +71,7 @@ interface Grant {
 }
 
 function parseGrant(value: unknown): Grant | null {
-  if (!isObject(value) || typeof value.id !== "string" || !GRANT_ID.test(value.id)) return null;
+  if (!isRecord(value) || typeof value.id !== "string" || !GRANT_ID.test(value.id)) return null;
   const left = value.resets_left;
   if (typeof left !== "number" || !Number.isInteger(left) || left < 0) return null;
   return {
@@ -108,7 +103,7 @@ function isFableOnly(grant: Grant): boolean {
 
 /** Reads the `cedar_ember` block. `offer` is null when nothing is banked. */
 export function parseClaudeResets(block: unknown, now: number = Date.now()): ClaudeResetStatus {
-  if (!isObject(block)) return { offer: null, nextGrantId: null, atLimit: false };
+  if (!isRecord(block)) return { offer: null, nextGrantId: null, atLimit: false };
   const atLimit = block.at_limit === true;
   const grants = (Array.isArray(block.grants) ? block.grants : [])
     .map(parseGrant)
@@ -172,12 +167,12 @@ export function parseClaudeResets(block: unknown, now: number = Date.now()): Cla
 /** A one-line, secret-free summary of the `cedar_ember` block, for the plugin log. */
 export function describeResetBlock(block: unknown): string {
   if (block === undefined || block === null) return "not offered to this account (no reset program in the usage reply)";
-  if (!isObject(block)) return "unreadable reset status";
+  if (!isRecord(block)) return "unreadable reset status";
   const grants: unknown[] = Array.isArray(block.grants) ? block.grants : [];
   const left = grants.reduce<number>((sum, grant) => sum + (parseGrant(grant)?.resetsLeft ?? 0), 0);
   const eligibility =
     block.eligible === true ? "eligible" : `not eligible (${String(block.ineligible_reason ?? "unknown")})`;
-  const props = isObject(block.event_props) ? block.event_props : {};
+  const props = isRecord(block.event_props) ? block.event_props : {};
   const seenAs = [props.surface, props.tier].filter((value) => typeof value === "string").join("/");
   return `${eligibility}, ${grants.length} grant(s), ${left} reset(s) left${block.at_limit === true ? ", at a limit" : ""}${
     seenAs ? ` [seen as ${seenAs}]` : ""
@@ -186,7 +181,7 @@ export function describeResetBlock(block: unknown): string {
 
 /** Turns the claim endpoint's reply into an outcome and a sentence for the user. */
 export function readClaimReply(body: unknown): RedeemReply {
-  if (!isObject(body) || typeof body.result !== "string") {
+  if (!isRecord(body) || typeof body.result !== "string") {
     return {
       outcome: "error",
       message: "Claude sent an unreadable reply. Check the account's usage before trying again.",

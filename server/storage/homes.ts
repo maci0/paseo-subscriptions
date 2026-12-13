@@ -51,6 +51,7 @@ import {
   within,
 } from "./paths";
 import { truncateTail } from "../../shared/text";
+import { isRecord } from "../../shared/record";
 
 export type { ApiConfig } from "./api-config";
 
@@ -435,18 +436,14 @@ const SHARED_PROJECT_KEYS = [
 
 type Json = Record<string, unknown>;
 
-function isObject(value: unknown): value is Json {
-  return Boolean(value) && typeof value === "object" && !Array.isArray(value);
-}
-
 /**
  * Brings main's value into an account's copy without discarding what the account added itself:
  * objects merge (main wins; entries main removed since the last sync are dropped), lists union,
  * and a `true` from main is adopted.
  */
 export function mergeShared(current: unknown, main: unknown, removedKeys: ReadonlySet<string> = new Set()): unknown {
-  if (isObject(main)) {
-    const merged: Json = isObject(current) ? { ...current } : {};
+  if (isRecord(main)) {
+    const merged: Json = isRecord(current) ? { ...current } : {};
     for (const key of removedKeys) if (!(key in main)) delete merged[key];
     return Object.assign(merged, main);
   }
@@ -503,7 +500,7 @@ export async function readPiOwnJson(path: string, comments = false): Promise<unk
 /** `readPiOwnJson` for a file that should hold an object: null without one, or when it doesn't parse. */
 async function readPiOwnObject(path: string, comments = false): Promise<Record<string, unknown> | null> {
   const value = await readPiOwnJson(path, comments).catch(() => undefined);
-  return isObject(value) ? value : null;
+  return isRecord(value) ? value : null;
 }
 
 const HOME_WRITE_OPTIONS = { durable: false, createParent: false };
@@ -557,12 +554,12 @@ async function syncClaudeGlobalConfig(home: string): Promise<void> {
     seed.hasCompletedOnboarding = true;
     await writeJsonAtomically(target, seed);
     lastMcpSync.set(home, sourceStat?.mtimeMs ?? 0);
-    lastMcpKeys.set(home, new Set(isObject(main?.mcpServers) ? Object.keys(main.mcpServers) : []));
+    lastMcpKeys.set(home, new Set(isRecord(main?.mcpServers) ? Object.keys(main.mcpServers) : []));
     return;
   }
   if (!main || !sourceStat) return;
 
-  const mainServers = isObject(main.mcpServers) ? main.mcpServers : {};
+  const mainServers = isRecord(main.mcpServers) ? main.mcpServers : {};
   const synced = await withClaudeConfigLock(target, async () => {
     const current = await readJsonObject(target);
     if (!current) {
@@ -576,10 +573,10 @@ async function syncClaudeGlobalConfig(home: string): Promise<void> {
     unreadableConfigs.delete(home);
     const next: Json = { ...current };
     next.mcpServers = mergeShared(current.mcpServers, mainServers, lastMcpKeys.get(home));
-    const projects: Json = isObject(current.projects) ? { ...current.projects } : {};
-    for (const [path, settings] of Object.entries(isObject(main.projects) ? main.projects : {})) {
-      if (!isObject(settings)) continue;
-      const merged: Json = isObject(projects[path]) ? { ...(projects[path] as Json) } : {};
+    const projects: Json = isRecord(current.projects) ? { ...current.projects } : {};
+    for (const [path, settings] of Object.entries(isRecord(main.projects) ? main.projects : {})) {
+      if (!isRecord(settings)) continue;
+      const merged: Json = isRecord(projects[path]) ? { ...(projects[path] as Json) } : {};
       for (const key of SHARED_PROJECT_KEYS) if (key in settings) merged[key] = mergeShared(merged[key], settings[key]);
       projects[path] = merged;
     }
@@ -612,7 +609,7 @@ const CLAUDE_STORAGE_STALE_MS = 15_000;
 
 function holdsMcpToken(entry: unknown): boolean {
   return (
-    isObject(entry) &&
+    isRecord(entry) &&
     ((typeof entry.accessToken === "string" && entry.accessToken !== "") ||
       (typeof entry.refreshToken === "string" && entry.refreshToken !== ""))
   );
@@ -629,7 +626,7 @@ export function fresherMcpOAuth(candidate: unknown, current: unknown): boolean {
   if (!holdsMcpToken(candidate)) return false;
   if (!holdsMcpToken(current)) return true;
   const expiry = (entry: unknown) =>
-    isObject(entry) && typeof entry.expiresAt === "number" && Number.isFinite(entry.expiresAt) ? entry.expiresAt : null;
+    isRecord(entry) && typeof entry.expiresAt === "number" && Number.isFinite(entry.expiresAt) ? entry.expiresAt : null;
   const later = expiry(candidate);
   const earlier = expiry(current);
   return later !== null && earlier !== null && later > earlier;
@@ -648,10 +645,10 @@ async function carryMcpOAuth(dir: string, from: Json): Promise<Json[]> {
     async () => {
       const current = await readJsonObject(file);
       if (!current) return false;
-      const entries: Json = isObject(current.mcpOAuth) ? current.mcpOAuth : {};
+      const entries: Json = isRecord(current.mcpOAuth) ? current.mcpOAuth : {};
       const next: Json = { ...entries };
       for (const [key, entry] of Object.entries(from)) {
-        if (isObject(entry) && fresherMcpOAuth(entry, entries[key])) {
+        if (isRecord(entry) && fresherMcpOAuth(entry, entries[key])) {
           next[key] = entry;
           carried.push(entry);
         }
@@ -694,8 +691,8 @@ async function syncClaudeMcpOAuth(home: string): Promise<void> {
     readJsonObject(join(home, CLAUDE_CREDENTIALS)),
   ]);
   if (!main || !own) return;
-  const toHome = await carryMcpOAuth(home, isObject(main.mcpOAuth) ? main.mcpOAuth : {});
-  await carryMcpOAuth(mainDir, isObject(own.mcpOAuth) ? own.mcpOAuth : {});
+  const toHome = await carryMcpOAuth(home, isRecord(main.mcpOAuth) ? main.mcpOAuth : {});
+  await carryMcpOAuth(mainDir, isRecord(own.mcpOAuth) ? own.mcpOAuth : {});
   const servers = new Set(
     toHome.map((entry) => entry.serverName).filter((name): name is string => typeof name === "string"),
   );
@@ -714,7 +711,7 @@ export function mergeSettings(main: Json, account: Json): Json {
   const merged: Json = { ...main };
   for (const [key, value] of Object.entries(account)) {
     const base = main[key];
-    if (!isObject(value) || !isObject(base)) {
+    if (!isRecord(value) || !isRecord(base)) {
       merged[key] = value;
       continue;
     }
@@ -743,7 +740,7 @@ function joinLists(first: readonly unknown[], second: readonly unknown[]): unkno
 
 function canonicalJson(value: unknown): string {
   if (Array.isArray(value)) return `[${value.map(canonicalJson).join(",")}]`;
-  if (isObject(value))
+  if (isRecord(value))
     return `{${Object.keys(value)
       .sort()
       .map((key) => `${JSON.stringify(key)}:${canonicalJson(value[key])}`)
@@ -754,7 +751,7 @@ function canonicalJson(value: unknown): string {
 async function readSettings(path: string): Promise<Json | null> {
   const value = await readJson(path);
   if (value === undefined) return null;
-  if (!isObject(value)) throw new Error(`${path} is not a JSON object`);
+  if (!isRecord(value)) throw new Error(`${path} is not a JSON object`);
   return value;
 }
 
@@ -832,7 +829,7 @@ async function foldSavedSettings(home: string, account: Json, main: Json): Promi
   ]);
   if (current === undefined) return null;
   const now = parseJson(current, target);
-  if (!isObject(now)) throw new Error(`${target} is not a JSON object`);
+  if (!isRecord(now)) throw new Error(`${target} is not a JSON object`);
   if (previous === undefined || previous === current) return null;
   let before: unknown;
   try {
@@ -840,7 +837,7 @@ async function foldSavedSettings(home: string, account: Json, main: Json): Promi
   } catch {
     return null;
   }
-  if (!isObject(before)) return null;
+  if (!isRecord(before)) return null;
   const same = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b);
   const next: Json = { ...account };
   let changed = false;
@@ -851,9 +848,9 @@ async function foldSavedSettings(home: string, account: Json, main: Json): Promi
     changed = true;
     if (is === undefined) {
       delete next[key];
-    } else if (isObject(is) && isObject(was)) {
-      const own: Json = isObject(next[key]) ? { ...next[key] } : {};
-      const inherited = isObject(main[key]) ? main[key] : {};
+    } else if (isRecord(is) && isRecord(was)) {
+      const own: Json = isRecord(next[key]) ? { ...next[key] } : {};
+      const inherited = isRecord(main[key]) ? main[key] : {};
       for (const name of new Set([...Object.keys(was), ...Object.keys(is)])) {
         if (same(was[name], is[name])) continue;
         const saved = is[name];
@@ -910,7 +907,7 @@ interface HookGroup {
 }
 
 function isHookGroup(value: unknown): value is HookGroup {
-  return isObject(value) && Array.isArray(value.hooks);
+  return isRecord(value) && Array.isArray(value.hooks);
 }
 
 function settingsListKeys(entries: readonly unknown[]): Map<string | null, Set<string>> {
@@ -951,9 +948,9 @@ export function accountSettings(
   const merged = mergeSettings(main, account);
   if (keyKindOf(accountEnv)) {
     const env: Json = {
-      ...(isObject(main.env) ? main.env : {}),
+      ...(isRecord(main.env) ? main.env : {}),
       ...API_ACCOUNT_ENV,
-      ...(isObject(account.env) ? account.env : {}),
+      ...(isRecord(account.env) ? account.env : {}),
     };
     if (typeof env.ANTHROPIC_BASE_URL !== "string" || !env.ANTHROPIC_BASE_URL.trim())
       env.ANTHROPIC_BASE_URL = ANTHROPIC_API;
@@ -961,7 +958,7 @@ export function accountSettings(
     if (!("apiKeyHelper" in account)) delete merged.apiKeyHelper;
   }
   if (proxyFromEnv(accountEnv)) {
-    const env: Json = isObject(merged.env) ? { ...merged.env } : {};
+    const env: Json = isRecord(merged.env) ? { ...merged.env } : {};
     const noProxy = withClaudeNoProxy(withoutClaudeDomains(noProxyFromEnv({ ...inherited, ...stringEnv({ env }) })));
     for (const key of NO_PROXY_KEYS) env[key] = noProxy;
     merged.env = env;
@@ -970,7 +967,7 @@ export function accountSettings(
 }
 
 function stringEnv(settings: Json | null): Record<string, string> {
-  const env = isObject(settings?.env) ? settings.env : {};
+  const env = isRecord(settings?.env) ? settings.env : {};
   const strings: Record<string, string> = {};
   for (const [key, value] of Object.entries(env)) if (typeof value === "string") strings[key] = value;
   return strings;
@@ -1023,7 +1020,7 @@ async function readOverrides(home: string): Promise<Json> {
  */
 async function editOverridesEnv(home: string, edit: (env: Json) => void): Promise<void> {
   const account = await readOverrides(home);
-  const env: Json = isObject(account.env) ? { ...account.env } : {};
+  const env: Json = isRecord(account.env) ? { ...account.env } : {};
   edit(env);
   const next: Json = { ...account, env };
   if (Object.keys(env).length === 0) delete next.env;
@@ -1114,7 +1111,7 @@ export async function claudeClearTextProxy(
  */
 export async function claudeHomeHoldsAccount(home: string): Promise<boolean> {
   const config = await readJson(join(home, ".claude.json")).catch(() => undefined);
-  if (isObject(config) && isObject(config.oauthAccount)) return true;
+  if (isRecord(config) && isRecord(config.oauthAccount)) return true;
   if ((await lstat(join(home, ".credentials.json")).catch(() => null))?.isFile()) return true;
   return (await readAccountApi(home).catch(() => null)) !== null;
 }
@@ -1192,8 +1189,8 @@ async function approveApiKey(home: string, key: string, replaced: string | null)
   const retire = replaced ? keyFingerprint(replaced) : null;
   const done = await withClaudeConfigLock(file, async () => {
     const value = await readJson(file);
-    const config: Json = isObject(value) ? value : {};
-    const responses: Json = isObject(config.customApiKeyResponses) ? config.customApiKeyResponses : {};
+    const config: Json = isRecord(value) ? value : {};
+    const responses: Json = isRecord(config.customApiKeyResponses) ? config.customApiKeyResponses : {};
     const list = (entry: unknown) =>
       Array.isArray(entry) ? entry.filter((item): item is string => typeof item === "string") : [];
     const approved = list(responses.approved).filter((item) => item !== retire && item !== approve);
@@ -1664,9 +1661,9 @@ async function writePiAccount(home: string, account: PiAccount): Promise<void> {
  */
 export function piAuth(main: unknown, key: string | null): Json {
   const auth: Json = {};
-  if (isObject(main)) {
+  if (isRecord(main)) {
     for (const [provider, entry] of Object.entries(main)) {
-      if (provider !== "anthropic" && isObject(entry) && entry.type === "api_key") auth[provider] = entry;
+      if (provider !== "anthropic" && isRecord(entry) && entry.type === "api_key") auth[provider] = entry;
     }
   }
   if (key) auth.anthropic = { type: "api_key", key: piLiteral(key) };
@@ -1692,7 +1689,7 @@ const PI_OVERRIDING_AUTH = ["apiKey", "headers", "authHeader", "oauth"];
 
 /** A model entry (`models[]`) or override (`modelOverrides`) with `keys` taken out. */
 function without(entry: unknown, keys: readonly string[]): unknown {
-  if (!isObject(entry)) return entry;
+  if (!isRecord(entry)) return entry;
   const copy: Json = { ...entry };
   for (const key of keys) delete copy[key];
   return copy;
@@ -1708,13 +1705,13 @@ function without(entry: unknown, keys: readonly string[]): unknown {
  * it. Everything else (other providers, the rest of each model) stays unchanged.
  */
 export function piModels(main: unknown, baseUrl: string | null): Json {
-  const models: Json = isObject(main) ? { ...main } : {};
-  const providers: Json = isObject(models.providers) ? { ...models.providers } : {};
-  const anthropic: Json = isObject(providers.anthropic) ? { ...providers.anthropic } : {};
+  const models: Json = isRecord(main) ? { ...main } : {};
+  const providers: Json = isRecord(models.providers) ? { ...models.providers } : {};
+  const anthropic: Json = isRecord(providers.anthropic) ? { ...providers.anthropic } : {};
   for (const key of [...PI_OVERRIDING_AUTH, "baseUrl"]) delete anthropic[key];
   if (Array.isArray(anthropic.models))
     anthropic.models = anthropic.models.map((model) => without(model, ["baseUrl", "headers"]));
-  if (isObject(anthropic.modelOverrides)) {
+  if (isRecord(anthropic.modelOverrides)) {
     anthropic.modelOverrides = Object.fromEntries(
       Object.entries(anthropic.modelOverrides).map(([id, entry]) => [id, without(entry, ["headers"])]),
     );
@@ -1788,7 +1785,7 @@ async function syncPiSettings(home: string, proxy: string | null): Promise<void>
       if (current?.isFile()) main = await readJsonObject(target);
     }
     // Written over the link, never through it: the CLI login's settings stay as they are.
-    await writeIfChanged(target, { ...(isObject(main) ? main : {}), httpProxy: proxy });
+    await writeIfChanged(target, { ...(isRecord(main) ? main : {}), httpProxy: proxy });
     return;
   }
   if (!current?.isFile()) return;
@@ -1994,7 +1991,7 @@ export async function clearTextProviders(login: boolean): Promise<string[]> {
         `${modelsPath} doesn't parse, so Paseo Subscriptions can't tell whether a key there would cross the proxy over plain http://. Fix it before setting a proxy.`,
       );
   }
-  const providers = isObject(models) && isObject(models.providers) ? models.providers : {};
+  const providers = isRecord(models) && isRecord(models.providers) ? models.providers : {};
   const env: Record<string, string | undefined> = { ...process.env, ...providerEnv("pi") };
   const inEnv = (name: string) =>
     (name === "anthropic" ? PI_ANTHROPIC_CREDENTIAL_ENV : [PI_KEY_ENV[name] ?? []].flat()).some((key) =>
@@ -2007,18 +2004,18 @@ export async function clearTextProviders(login: boolean): Promise<string[]> {
     typeof value === "string" && (login ? crossesInheritedProxy(value, env) : sentInTheClear(value));
   // Set to something: an empty key or header list, or `authHeader: false`, sends nothing.
   const set = (value: unknown) =>
-    isObject(value)
+    isRecord(value)
       ? Object.keys(value).length > 0
       : value !== undefined && value !== null && value !== false && value !== "";
   const carries = (entry: unknown) =>
-    isObject(entry) && ["apiKey", "headers", "authHeader"].some((key) => set(entry[key]));
+    isRecord(entry) && ["apiKey", "headers", "authHeader"].some((key) => set(entry[key]));
   return Object.entries(providers)
     .filter(([name, config]) => {
-      if ((name === "anthropic" && !login) || !isObject(config)) return false;
-      const list = Array.isArray(config.models) ? config.models.filter(isObject) : [];
-      const overrides = isObject(config.modelOverrides) ? Object.values(config.modelOverrides) : [];
+      if ((name === "anthropic" && !login) || !isRecord(config)) return false;
+      const list = Array.isArray(config.models) ? config.models.filter(isRecord) : [];
+      const overrides = isRecord(config.modelOverrides) ? Object.values(config.modelOverrides) : [];
       const entry = auth[name];
-      const stored = isObject(entry) && (login || entry.type === "api_key");
+      const stored = isRecord(entry) && (login || entry.type === "api_key");
       const shared = stored || inEnv(name) || carries(config) || overrides.some(carries);
       // A model sends what the provider carries, plus its own headers, to its own base URL or the provider's.
       return (

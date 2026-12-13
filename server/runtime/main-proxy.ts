@@ -4,6 +4,7 @@ import { forgetSyncs } from "../storage/homes";
 import { Mutex, parseJson, readJson, writeJsonAtomic } from "../storage/json-file";
 import { dataDir, mainClaudeDir, shownPath } from "../storage/paths";
 import { providerEnv } from "../providers/provider-env";
+import { isRecord } from "../../shared/record";
 import {
   NO_PROXY_KEYS,
   PROXY_KEYS,
@@ -41,10 +42,6 @@ function mainSettingsName(): string {
   return shownPath(mainSettingsPath());
 }
 
-function isObject(value: unknown): value is Record<string, unknown> {
-  return Boolean(value) && typeof value === "object" && !Array.isArray(value);
-}
-
 /** Main's settings files already reported unreadable, so each is logged once, not per session. */
 const unreadableSettings = new Set<string>();
 
@@ -60,7 +57,7 @@ async function newestSettingsBackup(): Promise<Record<string, unknown> | null> {
     .reverse();
   for (const name of names) {
     const saved = await readJson(join(backups, name)).catch(() => undefined);
-    if (isObject(saved)) return saved;
+    if (isRecord(saved)) return saved;
   }
   return null;
 }
@@ -87,11 +84,11 @@ export async function mainSettingsEnv(): Promise<Record<string, string>> {
     settings = await newestSettingsBackup();
     if (!settings) return unreadable(error instanceof Error ? error.message : String(error));
   }
-  if (settings !== undefined && !isObject(settings)) return unreadable(`${path} is not a JSON object`);
+  if (settings !== undefined && !isRecord(settings)) return unreadable(`${path} is not a JSON object`);
   unreadableSettings.delete(path);
   if (settings === undefined) return {};
   const strings: Record<string, string> = {};
-  if (isObject(settings.env))
+  if (isRecord(settings.env))
     for (const [key, value] of Object.entries(settings.env)) if (typeof value === "string") strings[key] = value;
   return strings;
 }
@@ -144,8 +141,8 @@ function noProxyRecordPath(): string {
  */
 async function noProxyBefore(env: Readonly<Record<string, unknown>>): Promise<Record<string, unknown>> {
   const record = await readJson(noProxyRecordPath()).catch(() => undefined);
-  const wrote = isObject(record) && typeof record.wrote === "string" ? record.wrote : null;
-  const recorded = isObject(record) && isObject(record.before) ? record.before : {};
+  const wrote = isRecord(record) && typeof record.wrote === "string" ? record.wrote : null;
+  const recorded = isRecord(record) && isRecord(record.before) ? record.before : {};
   const before: Record<string, unknown> = {};
   for (const key of NO_PROXY_KEYS) {
     const had = wrote !== null && env[key] === wrote ? recorded[key] : env[key];
@@ -169,8 +166,8 @@ async function writeProxyToMainSettings(proxy: string | null): Promise<void> {
   } catch {
     throw new Error(`${mainSettingsName()} isn't valid JSON`);
   }
-  if (!isObject(settings)) throw new Error(`${mainSettingsName()} is not a JSON object`);
-  const env: Record<string, unknown> = isObject(settings.env) ? { ...settings.env } : {};
+  if (!isRecord(settings)) throw new Error(`${mainSettingsName()} is not a JSON object`);
+  const env: Record<string, unknown> = isRecord(settings.env) ? { ...settings.env } : {};
   const before = await noProxyBefore(env);
   for (const key of PROXY_KEYS) {
     if (proxy) env[key] = proxy;

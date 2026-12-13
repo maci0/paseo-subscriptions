@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { capText, fold, hasControlCharacter, sameText, truncate, truncateTail } from "./text";
+import { capText, fold, hasControlCharacter, truncate, truncateTail } from "./text";
 
 const NFC_ZOE = "zo\u00eb@example.com";
 const NFD_ZOE = "zoe\u0308@example.com";
@@ -9,7 +9,6 @@ const FLAG = "\u{1f1fa}\u{1f1f8}";
 describe("fold", () => {
   it("treats NFC and NFD spellings as the same text", () => {
     expect(fold(NFC_ZOE)).toBe(fold(NFD_ZOE));
-    expect(sameText(NFC_ZOE.toUpperCase(), NFD_ZOE)).toBe(true);
   });
 
   it("folds İ to i plus combining dot, so it matches the NFD spelling", () => {

@@ -12,6 +12,7 @@ import {
 } from "../../shared/model";
 import { Mutex, parseJson, readJson, readText, writeTextAtomic } from "./json-file";
 import { statePath } from "./paths";
+import { isRecord } from "../../shared/record";
 
 export const StoredAccountSchema = z.object({
   id: z.string(),
@@ -558,10 +559,6 @@ function recoveredForks(raw: unknown, at: string): Pick<StoredState, "opencodeFo
   for (const source of Object.keys(forks)) if (!opencodeForks[source]) opencodeHolds[source] = { at };
   for (const source of Object.keys(holds)) if (!opencodeHolds[source]) opencodeHolds[source] = { at };
   return { opencodeForks, opencodeHolds };
-}
-
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return Boolean(value) && typeof value === "object" && !Array.isArray(value);
 }
 
 function message(error: unknown): string {
