@@ -41,7 +41,8 @@ import {
   writeAccountProxy,
   writeJsonAtomically,
 } from "./homes";
-import { isAzureHome, writeAzureAccount } from "../providers/azure";
+import { writeAzureAccount } from "../providers/azure";
+import { isAzureHome } from "./account-files";
 import { preferences } from "../../shared/preferences";
 
 let root: string;

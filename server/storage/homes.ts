@@ -48,7 +48,7 @@ import {
   withoutClaudeDomains,
   withoutDomains,
 } from "../runtime/proxy";
-import { describeError, logLineText } from "../runtime/redact";
+import { describeError } from "../runtime/redact";
 import { providerEnv } from "../runtime/provider-config";
 import {
   dataDir,
@@ -175,7 +175,7 @@ async function syncOverlay(home: string, spec: OverlaySpec): Promise<void> {
       await symlink(target, link, process.platform === "win32" && targetStat.isDirectory() ? "junction" : undefined);
     } catch (error) {
       console.warn(
-        logLineText(`[Paseo Subscriptions] could not share ${name} with ${shownPath(home)}`),
+        describeError(`[Paseo Subscriptions] could not share ${name} with ${shownPath(home)}`),
         describeError(error),
       );
     }
@@ -317,7 +317,7 @@ async function trashHome(home: string): Promise<boolean> {
   } catch (error) {
     if ((error as NodeJS.ErrnoException).code === "ENOENT") return true;
     console.warn(
-      logLineText(`[Paseo Subscriptions] could not move ${shownPath(home)} to the trash, so it wasn't deleted`),
+      describeError(`[Paseo Subscriptions] could not move ${shownPath(home)} to the trash, so it wasn't deleted`),
       describeError(error),
     );
     return false;
@@ -650,7 +650,7 @@ async function syncClaudeGlobalConfig(home: string): Promise<void> {
       // unreadable) is never replaced by just what's shared. The next sync tries again.
       if (!unreadableConfigs.has(home))
         console.warn(
-          logLineText(`[Paseo Subscriptions] left ${shownPath(target)} alone: it doesn't read as a JSON object`),
+          describeError(`[Paseo Subscriptions] left ${shownPath(target)} alone: it doesn't read as a JSON object`),
         );
       unreadableConfigs.delete(home);
       unreadableConfigs.add(home);
@@ -869,7 +869,7 @@ async function syncClaudeSettings(home: string): Promise<void> {
     account = (await readSettings(target)) ?? {};
     await writeJsonAtomically(overrides, account);
     console.log(
-      logLineText(
+      describeError(
         `[Paseo Subscriptions] kept ${shownPath(target)}, which had no ${ACCOUNT_SETTINGS}, as that account's own settings; main's settings apply under it again`,
       ),
     );
@@ -1322,7 +1322,7 @@ export function prepareClaudeHome(home: string, force = false, wanted?: () => Pr
     // Last, and on its own: a credential store that can't be written now is tried again next sync.
     await syncClaudeMcpOAuth(home).catch((error: unknown) =>
       console.warn(
-        logLineText(`[Paseo Subscriptions] could not share MCP sign-ins with ${shownPath(home)}`),
+        describeError(`[Paseo Subscriptions] could not share MCP sign-ins with ${shownPath(home)}`),
         describeError(error),
       ),
     );
@@ -1844,7 +1844,7 @@ async function syncPiFiles(home: string, account: PiAccount): Promise<void> {
     // Still written, so the account's key never goes to a base URL it wasn't set up with.
     if (!unreadablePiModels.has(modelsPath))
       console.warn(
-        logLineText(
+        describeError(
           `[Paseo Subscriptions] ${shownPath(modelsPath)} doesn't parse; added Pi accounts don't get its models until it's fixed`,
         ),
       );
@@ -1876,7 +1876,7 @@ async function syncPiSettings(home: string, proxy: string | null): Promise<void>
     } catch {
       if (!unreadablePiSettings.has(mainSettings))
         console.warn(
-          logLineText(
+          describeError(
             `[Paseo Subscriptions] ${shownPath(mainSettings)} isn't valid JSON; added Pi accounts with a proxy keep the rest of their settings as they were until it's fixed`,
           ),
         );

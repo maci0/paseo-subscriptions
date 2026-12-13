@@ -42,7 +42,11 @@ export function redactSecrets(text: string): string {
   return text.replace(SECRET_VALUE, "•••").replace(AUTH_VALUE, "$1 •••").replace(SECRET_PAIR, "$1•••");
 }
 
-/** One line of error text, personal data and secrets removed: what daemon logs and timeline rows may carry. */
+/**
+ * One line of error text, personal data and secrets removed: what daemon logs and timeline
+ * rows may carry. Callers redact the assembled line, not only error text, when interpolated
+ * labels, paths and agent ids are untrusted.
+ */
 export function describeError(error: unknown, home: string = ""): string {
   const text = error instanceof Error ? error.message : String(error);
   // Proxy passwords (`http://user:secret@host`) a CLI/fetch error echoes are masked here, at
@@ -53,7 +57,6 @@ export function describeError(error: unknown, home: string = ""): string {
   );
 }
 
-/** A whole log line with the same redaction: interpolated labels, paths and agent ids are untrusted text, so callers redact the assembled line, not only error text. */
-export function logLineText(text: string, home: string = ""): string {
-  return describeError(text, home);
+export function logLineText(text: string): string {
+  return describeError(text);
 }

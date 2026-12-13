@@ -143,16 +143,20 @@ export function windowScope(window: UsageWindow): string {
   return fold(named || window.id);
 }
 
-/** The fullest account-wide window, which limits headroom for all models. */
+/** The fullest of `windows` that limits headroom for all models (account-wide, not one model's). */
 export function accountPeak(windows: readonly UsageWindow[]): UsageWindow | null {
-  return peakUsage(windows, true);
+  let peak: UsageWindow | null = null;
+  for (const limit of windows) {
+    if (capsAccount(limit) && (!peak || limit.usedPercent > peak.usedPercent)) peak = limit;
+  }
+  return peak;
 }
 
 /** The fullest of `windows`, regardless of scope. */
-export function peakUsage(windows: readonly UsageWindow[], accountWide = false): UsageWindow | null {
+export function peakUsage(windows: readonly UsageWindow[]): UsageWindow | null {
   let peak: UsageWindow | null = null;
   for (const limit of windows) {
-    if ((!peak || limit.usedPercent > peak.usedPercent) && (!accountWide || capsAccount(limit))) peak = limit;
+    if (!peak || limit.usedPercent > peak.usedPercent) peak = limit;
   }
   return peak;
 }
@@ -177,12 +181,10 @@ const PLAN_LABELS: Record<string, string> = {
   free: "Free",
 };
 
-const capitalize = capitalizeFirst;
-
 export function formatPlan(plan: string | null): string | null {
   if (!plan) return null;
   const known = PLAN_LABELS[fold(plan)];
-  return typeof known === "string" ? known : capitalize(plan);
+  return typeof known === "string" ? known : capitalizeFirst(plan);
 }
 
 /** Trim the nickname to fit the composer pill. */
@@ -247,7 +249,7 @@ export function limitedPick(label: string, ceilingHit?: boolean): string {
 
 /** Why an agent can't move onto an account at its limit for its model (others can run there). */
 export function limitedModelPick(label: string, scope: string): string {
-  const name = capitalize(scope);
+  const name = capitalizeFirst(scope);
   return `${label} has reached its ${name} limit, so this agent's model can't run there now. Pick another account or another model.`;
 }
 

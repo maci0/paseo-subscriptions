@@ -2,7 +2,7 @@ import { strict as assert } from "node:assert";
 import { createHash, randomBytes } from "node:crypto";
 import { lstat, mkdir, readdir, readFile, rename, rm, writeFile } from "node:fs/promises";
 import { join, resolve } from "node:path";
-import { isOwnHome, launcherDir, paseoHome, piLauncherDir } from "./paths";
+import { isOwnHome, launcherDir, paseoHome } from "./paths";
 
 /**
  * Add the script directory shown in Provider setup to PATH once, then run `claude-work.sh`.
@@ -18,7 +18,6 @@ import { isOwnHome, launcherDir, paseoHome, piLauncherDir } from "./paths";
  * `zerosub.env` (kept up to date there, see `PiAdapter.prepareHome`) and runs `pi`. Each kind only
  * ever touches its own scripts, so both can share a directory.
  */
-export { launcherDir, piLauncherDir };
 
 /** Which CLI a script starts. */
 export type LauncherKind = "claude" | "pi";

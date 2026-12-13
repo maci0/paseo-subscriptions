@@ -15,7 +15,7 @@ import {
   writeMainProxy,
 } from "../runtime/main-proxy";
 import { bypassesProxy, noProxyFromEnv, proxiedFetch, proxyFromEnv } from "../runtime/proxy";
-import { describeError, logLineText } from "../runtime/redact";
+import { describeError } from "../runtime/redact";
 import { allowedUrl, availability, cancelChild, run, stripAnsi, urlFromOutput } from "../runtime/run-command";
 import {
   type ApiConfig,
@@ -46,7 +46,8 @@ import {
   str,
   type UsageRead,
 } from "./adapter";
-import { bedrockEnv, bedrockIdentity, isBedrockHome, readBedrockAccount } from "./bedrock";
+import { bedrockEnv, bedrockIdentity, readBedrockAccount } from "./bedrock";
+import { isBedrockHome } from "../storage/account-files";
 import { browserCaptureScript, providerCommand } from "./binaries";
 import { CLAUDE_RESET_PROGRAM, describeResetBlock, isoTime, parseClaudeResets, readClaimReply } from "./claude-resets";
 import { providerEnv } from "../runtime/provider-config";
@@ -397,7 +398,7 @@ export class ClaudeAdapter implements FamilyAdapter {
     this.resetNotedAt.set(key, now);
     // The note quotes server-supplied reason/surface/tier text: one line, secrets out, like every
     // other log line (see `logLine` in service.ts), so it can't forge extra log lines.
-    console.log(logLineText(`[Paseo Subscriptions] Claude limit resets for ${key}: ${note}`, homedir()));
+    console.log(describeError(`[Paseo Subscriptions] Claude limit resets for ${key}: ${note}`, homedir()));
   }
 
   /**

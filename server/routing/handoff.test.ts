@@ -3,7 +3,7 @@ import { required } from "../../shared/required.test-support";
 import type { PluginHookContext } from "@getpaseo/plugin/server";
 import { describe, expect, it, vi } from "vitest";
 import type { AgentTimelineItem } from "../providers/adapter";
-import { CODEX_FAST_METADATA_KEY, HANDOFF_ACCOUNT_METADATA_KEY } from "../providers/codex-fast";
+import { CODEX_FAST_METADATA_KEY, HANDOFF_ACCOUNT_METADATA_KEY } from "../../shared/model";
 import {
   buildTranscript,
   continuationPrompt,

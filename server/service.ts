@@ -1,8 +1,8 @@
 import { createHash, randomUUID } from "node:crypto";
-import { isDeepStrictEqual } from "node:util";
 import { lstat } from "node:fs/promises";
-import { basename, dirname, isAbsolute, join, resolve } from "node:path";
 import { homedir } from "node:os";
+import { basename, dirname, isAbsolute, join, resolve } from "node:path";
+import { isDeepStrictEqual } from "node:util";
 import type {
   PluginBeforeRequests,
   PluginHookContext,
@@ -10,17 +10,14 @@ import type {
   PluginSessionOpenRequest,
 } from "@getpaseo/plugin/server";
 import { codexFastExpiresAt } from "../shared/codex-fast-date";
+import { capsAccount, limitedModelPick, limitedPick, windowScope } from "../shared/format";
 import {
   ACCOUNT_METADATA_KEY,
-  AGENT_METADATA_KEY,
-  FAMILIES,
-  FAMILY_LABEL,
-  HAND_OFF,
-  OPENCODE_LABEL,
-  OPENCODE_PROVIDER,
-  OPTIONAL,
-  OTHER_FAMILY,
   type AccountView,
+  AGENT_METADATA_KEY,
+  type AgentRoute,
+  ANTHROPIC_API,
+  type ApiKeyKind,
   type ApiPrice,
   type ApiSummary,
   ApiSummarySchema,
@@ -28,71 +25,83 @@ import {
   type BedrockModels,
   type BedrockSource,
   type BedrockSummary,
-  ANTHROPIC_API,
-  OPENAI_API_IDENTITY,
+  CODEX_FAST_METADATA_KEY,
+  type Egress,
+  FAMILIES,
+  FAMILY_LABEL,
+  type Family,
+  HAND_OFF,
+  HANDOFF_ACCOUNT_METADATA_KEY,
   isAzureAccount,
   isBedrockAccount,
-  type AgentRoute,
-  type ApiKeyKind,
-  type Egress,
-  type Family,
   type LoginMethod,
   type LoginView,
+  OPENAI_API_IDENTITY,
+  OPENCODE_LABEL,
+  OPENCODE_PROVIDER,
+  OPTIONAL,
+  OTHER_FAMILY,
   type Plan,
   type StateView,
   type TrafficSwitches,
   type Usage,
   type UsageWindow,
 } from "../shared/model";
-import { capsAccount, limitedModelPick, limitedPick, windowScope } from "../shared/format";
-import { capText, fold, lowerFirst, nfc, truncate } from "../shared/text";
 import { DEFAULT_PREFERENCES, type Preferences } from "../shared/preferences";
 import type { RedeemResult, ReopenSummary } from "../shared/rpc";
-import type { BackgroundJob, MoveBeforeLimitReason, MoveBeforeLimitResult } from "./rpc-move";
+import { capText, fold, lowerFirst, nfc, truncate } from "../shared/text";
 import { SWITCH_ROW_KIND, SWITCH_ROW_VERSION, type SwitchRow } from "../shared/timeline";
 import {
-  applyEnv,
-  missingAdapter,
   type AgentTimelineItem,
+  applyEnv,
   type FamilyAdapter,
   type Identity,
   type LimitHit,
   type LimitKind,
   type LoginHandle,
+  missingAdapter,
   type ProxyState,
   type RedeemReply,
   type UsageRead,
 } from "./providers/adapter";
-import { FamilyResolver } from "./providers/families";
-import { accountEmail, sameAccountIdentity, withoutWorkspace } from "./routing/account-identity";
-import { ApiUsageStore, planView, currentMonth, type ApiUsageFile } from "./usage/api-usage";
+import { antigravityConversationId, copyAntigravityConversation } from "./providers/antigravity";
 import {
   azureIdentity,
   azureSummary,
   checkAzureKey,
   findRollout,
-  isAzureHome,
   normalizeAzureEndpoint,
-  readRollout,
   readAzureAccount,
+  readRollout,
   writeAzureAccount,
 } from "./providers/azure";
 import {
-  HOST_AWS,
-  bedrockIdentity,
-  bedrockSummary,
-  findClaudeSession,
-  isBedrockHome,
-  normalizeRegion,
-  readClaudeSession,
-  readBedrockAccount,
-  writeBedrockAccount,
   type BedrockAccount,
   type BedrockCheck,
   type BedrockHost,
+  bedrockIdentity,
+  bedrockSummary,
+  findClaudeSession,
+  HOST_AWS,
+  normalizeRegion,
   type RegionSource,
+  readBedrockAccount,
+  readClaudeSession,
+  writeBedrockAccount,
 } from "./providers/bedrock";
 import { claudeCliCredentialConflict } from "./providers/claude";
+import {
+  type CodexSpeedCatalog,
+  type CodexSpeedHandle,
+  type CodexSpeedState,
+  canUseCodexFast,
+  codexFastChoice,
+  standardSpeed,
+  syncCodexSpeed,
+} from "./providers/codex-fast";
+import { fiveHourWindow } from "./providers/codex-windows";
+import { FamilyResolver } from "./providers/families";
+import { accountEmail, sameAccountIdentity, withoutWorkspace } from "./routing/account-identity";
 import {
   codexHandoffMode,
   encryptedResumeFailure,
@@ -100,110 +109,20 @@ import {
   turnFailedText,
 } from "./routing/codex-same-conversation";
 import {
+  type Agent,
   CodexContinuations,
-  MESSAGE_PREFIX,
-  UnresolvableEpochError,
   fitInstructions,
+  MESSAGE_PREFIX,
   matchesTransfer,
   readUpdates,
   ready,
   sentDigestOf,
   snapshot,
   transferMarker,
+  UnresolvableEpochError,
   waitForCreated,
   waitForSource,
-  type Agent,
 } from "./routing/continuations";
-import {
-  CODEX_FAST_METADATA_KEY,
-  HANDOFF_ACCOUNT_METADATA_KEY,
-  canUseCodexFast,
-  codexFastChoice,
-  standardSpeed,
-  syncCodexSpeed,
-  type CodexSpeedCatalog,
-  type CodexSpeedHandle,
-  type CodexSpeedState,
-} from "./providers/codex-fast";
-import { fiveHourWindow } from "./providers/codex-windows";
-import {
-  continuedFrom,
-  PARENT_LABEL,
-  buildTranscript,
-  continueInNewAgent,
-  continuationPrompt,
-  promptInstruction,
-  updatePrompt,
-  type Continuation,
-} from "./routing/handoff";
-import {
-  launcherDir,
-  launcherNames,
-  piLauncherDir,
-  writeLaunchers,
-  type LauncherAccount,
-  type LauncherKind,
-} from "./storage/launchers";
-import {
-  codexSessionsShared,
-  prepareClaudeHome,
-  crossesInheritedProxy,
-  isAccountHome,
-  moveHome,
-  normalizeBaseUrl,
-  plainHttp,
-  purgeHomeTrashAtStartup,
-  readPiAccount,
-  readPiAccountForAgents,
-  removeHome,
-  sentInTheClear,
-  setShareMcpSignIns,
-} from "./storage/homes";
-import { KeyedMutex, Mutex, listDirectoryNames } from "./storage/json-file";
-import {
-  detectAzureLimit,
-  detectAzureSignOut,
-  detectBedrockAutoModeRefusal,
-  detectBedrockLimit,
-  detectBedrockModelUnavailable,
-  detectBedrockRefusal,
-  turnRows,
-} from "./usage/limits";
-import { canSignInWithBrowser } from "./runtime/machine";
-import { equivalentMode, withinMode } from "./routing/modes";
-import { antigravityConversationId, copyAntigravityConversation } from "./providers/antigravity";
-import {
-  dataDir,
-  homesDir,
-  inHomesDir,
-  isOwnHome,
-  paseoBin,
-  reachesCliHome,
-  samePath,
-  shownPath,
-} from "./storage/paths";
-import {
-  chooseHomesDir,
-  chooseImportedHome,
-  chooseImportedPiHome,
-  homesDirFor,
-  PLACED,
-  placeFor,
-  type PlacedFamily,
-} from "./storage/placement";
-import { maskProxy, maskProxyInText, normalizeProxy } from "./runtime/proxy";
-import { describeError } from "./runtime/redact";
-import { Reopener, hostCanReload } from "./routing/reopen";
-import { SwitchGuard } from "./routing/switch-guard";
-import {
-  loadReadings,
-  mergeUsage,
-  pastReset,
-  retryDelayMs,
-  saveReadings,
-  showLimit,
-  withinTtl,
-} from "./usage/readings";
 import {
   canStandIn,
   excludesModel,
@@ -217,37 +136,112 @@ import {
   scopeCoversModel,
 } from "./routing/eligibility";
 import {
+  buildTranscript,
+  type Continuation,
+  continuationPrompt,
+  continuedFrom,
+  continueInNewAgent,
+  PARENT_LABEL,
+  promptInstruction,
+  updatePrompt,
+} from "./routing/handoff";
+import { equivalentMode, withinMode } from "./routing/modes";
+import { hostCanReload, Reopener } from "./routing/reopen";
+import {
   chooseAccount,
   headroomScore,
   mostAvailable,
+  type Pacing,
+  PENDING_MS,
   paceScore,
   paceView,
-  PENDING_MS,
-  weeklyRoomScore,
-  withBankedReset,
-  type Pacing,
   type RouteDecision,
   type RouteInput,
+  weeklyRoomScore,
+  withBankedReset,
 } from "./routing/selection";
+import { SwitchGuard } from "./routing/switch-guard";
+import type { BackgroundJob, MoveBeforeLimitReason, MoveBeforeLimitResult } from "./rpc-move";
+import { canSignInWithBrowser } from "./runtime/machine";
+import { maskProxy, maskProxyInText, normalizeProxy } from "./runtime/proxy";
+import { describeError } from "./runtime/redact";
+import { isAzureHome, isBedrockHome } from "./storage/account-files";
+import {
+  codexSessionsShared,
+  crossesInheritedProxy,
+  isAccountHome,
+  moveHome,
+  normalizeBaseUrl,
+  plainHttp,
+  prepareClaudeHome,
+  purgeHomeTrashAtStartup,
+  readPiAccount,
+  readPiAccountForAgents,
+  removeHome,
+  sentInTheClear,
+  setShareMcpSignIns,
+} from "./storage/homes";
+import { KeyedMutex, listDirectoryNames, Mutex } from "./storage/json-file";
+import { type LauncherAccount, type LauncherKind, launcherNames, writeLaunchers } from "./storage/launchers";
+import {
+  dataDir,
+  homesDir,
+  inHomesDir,
+  isOwnHome,
+  launcherDir,
+  paseoBin,
+  piLauncherDir,
+  reachesCliHome,
+  samePath,
+  shownPath,
+} from "./storage/paths";
+import {
+  chooseHomesDir,
+  chooseImportedHome,
+  chooseImportedPiHome,
+  homesDirFor,
+  PLACED,
+  type PlacedFamily,
+  placeFor,
+} from "./storage/placement";
 import {
   ALL_SOURCES,
-  MAIN_ACCOUNT_ID,
-  StateStore,
   accountsOf,
-  defaultAccount,
-  findAccount,
-  mainAccount,
   type Binding,
   type Cleanup,
-  type Move,
   type ContinuationChain,
-  type OpenCodeFork,
+  defaultAccount,
+  findAccount,
   type LiveSession,
+  MAIN_ACCOUNT_ID,
+  type Move,
+  mainAccount,
   type NextAgentPick,
+  type OpenCodeFork,
+  StateStore,
   type StoredAccount,
   type StoredState,
   type TimelineMark,
 } from "./storage/state";
+import { type ApiUsageFile, ApiUsageStore, currentMonth, planView } from "./usage/api-usage";
+import {
+  detectAzureLimit,
+  detectAzureSignOut,
+  detectBedrockAutoModeRefusal,
+  detectBedrockLimit,
+  detectBedrockModelUnavailable,
+  detectBedrockRefusal,
+  turnRows,
+} from "./usage/limits";
+import {
+  loadReadings,
+  mergeUsage,
+  pastReset,
+  retryDelayMs,
+  saveReadings,
+  showLimit,
+  withinTtl,
+} from "./usage/readings";
 
 type PaseoApi = PluginHookContext["paseo"];
 type TurnEnded = PluginHookEvents["agent.turn.after"] & { timeline?: readonly AgentTimelineItem[] };

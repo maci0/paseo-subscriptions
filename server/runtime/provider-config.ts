@@ -1,5 +1,5 @@
 import { FAMILIES, type Family } from "../../shared/model";
-import { logLineText } from "./redact";
+import { describeError } from "./redact";
 
 /**
  * Each family's built-in provider `env` from Paseo's config (for example `agents.providers.claude.env`),
@@ -30,14 +30,14 @@ export function rememberProviderEnvs(
         if (typeof value === "string" && /^[A-Za-z_][A-Za-z0-9_]*$/.test(key)) strings[key] = value;
         else if (typeof value === "string")
           console.warn(
-            logLineText(
+            describeError(
               `[Paseo Subscriptions] ignoring agents.providers.${family}.env entry with an invalid name in config.json`,
             ),
           );
         // Names only: a non-string value is silently unusable as an env var, and its value may be a secret.
         else
           console.warn(
-            logLineText(
+            describeError(
               `[Paseo Subscriptions] ignoring non-string agents.providers.${family}.env.${key} in config.json`,
             ),
           );

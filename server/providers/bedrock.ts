@@ -18,14 +18,7 @@ import type { EnvPatch } from "./adapter";
 import { cleanPrices, tokenCount } from "../usage/api-usage";
 import { keepPreviousCopyLogged, readRequiredJson, writeJsonAtomic } from "../storage/json-file";
 import { mainClaudeDir } from "../storage/paths";
-import {
-  AWS_BEARER_ENV,
-  AWS_KEY_ENV,
-  BEDROCK_FILE,
-  MODEL_ENV,
-  OTHER_PROVIDER_ENV,
-  isBedrockHome,
-} from "../storage/account-files";
+import { AWS_BEARER_ENV, AWS_KEY_ENV, BEDROCK_FILE, MODEL_ENV, OTHER_PROVIDER_ENV } from "../storage/account-files";
 import { keyHint, truncate } from "../../shared/text";
 import { run, type RunResult } from "../runtime/run-command";
 import { providerEnv } from "../runtime/provider-config";
@@ -54,8 +47,6 @@ export interface BedrockAccount {
 }
 
 const REGION = /^[a-z]{2}(?:-[a-z]+)+-\d{1,2}$/;
-
-export { isBedrockHome };
 
 /** An AWS region code, like `us-east-1` or `eu-central-1`. */
 export function normalizeRegion(input: string): string {

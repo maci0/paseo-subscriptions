@@ -20,7 +20,8 @@ import {
   type RedeemReply,
   spawnEnv,
 } from "./adapter";
-import { AZURE_KEY_ENV, azureIdentity, isAzureHome, readAzureAccount } from "./azure";
+import { AZURE_KEY_ENV, azureIdentity, readAzureAccount } from "./azure";
+import { isAzureHome } from "../storage/account-files";
 import { syncAzureConfig } from "../storage/account-files";
 import { providerCommand } from "./binaries";
 import { WEEK_MINUTES } from "./codex-windows";

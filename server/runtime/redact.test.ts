@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { describeError, logLineText, redactEmail, redactHomePaths, redactPersonalData, redactSecrets } from "./redact";
+import { redactEmail, redactHomePaths, redactPersonalData } from "../../shared/text";
+import { describeError, logLineText, redactSecrets } from "./redact";
 
 describe("redactEmail", () => {
   it("drops a standalone account email, vowels and all", () => {
@@ -104,12 +105,12 @@ describe("log lines (service logLine)", () => {
   });
 });
 
-describe("logLineText", () => {
+describe("describeError as whole-line redaction", () => {
   it("redacts labels and paths interpolated into a whole log line and collapses newlines", () => {
-    expect(logLineText("[Paseo Subscriptions] placed a1 on ada@example.com (x)")).not.toContain("ada@example.com");
-    expect(logLineText("signed in as ada@example.com at /Users/ada/x")).not.toContain("ada");
-    expect(logLineText("first\nsecond token=ghp_1234567890abcdefghij")).not.toContain("ghp_");
-    expect(logLineText("first\nsecond")).toBe("first second");
-    expect(logLineText("plain line")).toBe("plain line");
+    expect(describeError("[Paseo Subscriptions] placed a1 on ada@example.com (x)")).not.toContain("ada@example.com");
+    expect(describeError("signed in as ada@example.com at /Users/ada/x")).not.toContain("ada");
+    expect(describeError("first\nsecond token=ghp_1234567890abcdefghij")).not.toContain("ghp_");
+    expect(describeError("first\nsecond")).toBe("first second");
+    expect(describeError("plain line")).toBe("plain line");
   });
 });

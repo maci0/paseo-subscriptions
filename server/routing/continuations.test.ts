@@ -6,7 +6,7 @@ import { join } from "node:path";
 import type { PluginHookContext } from "@getpaseo/plugin/server";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { AgentTimelineItem, FamilyAdapter } from "../providers/adapter";
-import { CODEX_FAST_METADATA_KEY, HANDOFF_ACCOUNT_METADATA_KEY } from "../providers/codex-fast";
+import { CODEX_FAST_METADATA_KEY, HANDOFF_ACCOUNT_METADATA_KEY } from "../../shared/model";
 import { byTime, CodexContinuations, fitInstructions, readUpdates } from "./continuations";
 import { Service } from "../service";
 import { StateStore, StoredAccountSchema, salvageState } from "../storage/state";

@@ -5,7 +5,7 @@ import type { ApiMonth, ApiPrice, AzureSummary, TokenCount } from "../../shared/
 import { cleanPrices, tokenCount } from "../usage/api-usage";
 import { keepPreviousCopyLogged, readRequiredJson, writeJsonAtomic } from "../storage/json-file";
 import { mainCodexHome } from "../storage/paths";
-import { AZURE_FILE, isAzureHome } from "../storage/account-files";
+import { AZURE_FILE } from "../storage/account-files";
 import { providerEnv } from "../runtime/provider-config";
 import { bypassesProxy, proxiedFetch, proxyFromEnv } from "../runtime/proxy";
 import { keyHint } from "../../shared/text";
@@ -23,7 +23,6 @@ import { keyHint } from "../../shared/text";
 
 /** The variable the generated provider reads its key from (`env_key`). */
 export const AZURE_KEY_ENV = "ZEROSUB_AZURE_OPENAI_API_KEY";
-export { isAzureHome };
 
 interface AzureAccount {
   endpoint: string;

@@ -11,7 +11,7 @@ import {
   FamilySchema,
 } from "../../shared/model";
 import { isRecord } from "../../shared/record";
-import { describeError, logLineText } from "../runtime/redact";
+import { describeError } from "../runtime/redact";
 import {
   copyFileSecret,
   listDirectoryNames,
@@ -599,7 +599,7 @@ export class StateStore {
     // only the file's valid ones stay, and every record that was lost becomes a hold.
     Object.assign(state, recoveredForks(raw, new Date().toISOString()));
     console.error(
-      logLineText(
+      describeError(
         `[Paseo Subscriptions] ${shownPath(this.path)} was ${problem}${kept ? `; kept it as ${shownPath(kept)}` : ""}; ${outcome}`,
       ),
     );

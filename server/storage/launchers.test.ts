@@ -5,15 +5,8 @@ import { homedir, tmpdir } from "node:os";
 import { join } from "node:path";
 import { promisify } from "node:util";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import {
-  launcherDir,
-  launcherNames,
-  paseoHomeTag,
-  piLauncherDir,
-  renderLauncher,
-  slug,
-  writeLaunchers,
-} from "./launchers";
+import { launcherNames, paseoHomeTag, renderLauncher, slug, writeLaunchers } from "./launchers";
+import { launcherDir, piLauncherDir } from "./paths";
 
 const exec = promisify(execFile);
 let root: string;

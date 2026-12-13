@@ -14,13 +14,13 @@ import {
   checkEnv,
   detectHostRegion,
   findClaudeSession,
-  isBedrockHome,
   normalizeRegion,
   readClaudeSession,
   readBedrockAccount,
   writeBedrockAccount,
   type BedrockAccount,
 } from "./bedrock";
+import { isBedrockHome } from "../storage/account-files";
 import { bedrockSettings } from "../storage/account-files";
 import { ClaudeAdapter } from "./claude";
 import { accountSettings, prepareClaudeHome, writeAccountProxy } from "../storage/homes";
