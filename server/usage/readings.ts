@@ -91,6 +91,24 @@ function parseReadings(saved: unknown): Map<string, Usage> {
   for (const [accountId, value] of Object.entries(saved)) {
     const parsed = UsageSchema.safeParse(value);
     if (parsed.success) readings.set(accountId, parsed.data);
+    // A reading saved before a window's percent was bounded (or hand-edited) can carry a
+    // value outside 0–100 once the schema rejects the whole record. Keep its in-range
+    // windows: dropping only the bad window beats blanking the card for a percent the
+    // provider never sent.
+    else if (value && typeof value === "object" && !Array.isArray(value)) {
+      const record = value as Record<string, unknown>;
+      if (!Array.isArray(record.windows)) continue;
+      const windows = record.windows.filter(
+        (window) =>
+          window &&
+          typeof window === "object" &&
+          typeof (window as { usedPercent?: unknown }).usedPercent === "number" &&
+          (window as { usedPercent: number }).usedPercent >= 0 &&
+          (window as { usedPercent: number }).usedPercent <= 100,
+      );
+      const salvaged = UsageSchema.safeParse({ ...record, windows });
+      if (salvaged.success) readings.set(accountId, salvaged.data);
+    }
   }
   return readings;
 }

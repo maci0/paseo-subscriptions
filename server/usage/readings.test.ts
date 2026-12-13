@@ -3,6 +3,9 @@ import { describe, expect, it } from "vitest";
 import { UsageSchema, type Usage } from "../../shared/model";
 import { SwitchGuard } from "../routing/switch-guard";
 import { loadReadings, mergeUsage, retryDelayMs, saveReadings, showLimit } from "./readings";
+import { mkdtemp, readFile, writeFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 
 const reading = (patch: Partial<Usage> = {}): Usage => ({
   fetchedAt: "2026-09-23T08:00:00.000Z",
@@ -65,6 +68,36 @@ describe("extra usage in usage.json", () => {
       limit: null,
       currency: null,
     });
+  });
+
+  it("rejects a window used outside 0–100 percent", () => {
+    const bad = reading();
+    bad.windows[0] = { ...required(bad.windows[0]), usedPercent: 250 };
+    expect(UsageSchema.safeParse(bad).success).toBe(false);
+    const neg = reading();
+    neg.windows[0] = { ...required(neg.windows[0]), usedPercent: -5 };
+    expect(UsageSchema.safeParse(neg).success).toBe(false);
+  });
+
+  it("keeps in-range windows from a saved reading carrying an out-of-range percent", async () => {
+    const dir = await mkdtemp(join(tmpdir(), "readings-"));
+    const path = join(dir, "usage.json");
+    const base = reading();
+    const saved = {
+      good: base,
+      overflow: {
+        ...base,
+        windows: [{ ...base.windows[0], usedPercent: 250 }, base.windows[1]],
+      },
+      broken: { fetchedAt: "2026-09-23T08:00:00.000Z", windows: "nope", error: null },
+    };
+    await writeFile(path, JSON.stringify(saved));
+    const loaded = await loadReadings(path);
+    expect(loaded.get("good")?.windows).toHaveLength(3);
+    expect(loaded.get("overflow")?.windows).toEqual([base.windows[1]]);
+    expect(loaded.has("broken")).toBe(false);
+    // And a percent the provider sent after salvage can never re-enter via the schema.
+    expect(JSON.parse(await readFile(path, "utf8"))).toEqual(saved);
   });
 });
 
@@ -172,7 +205,8 @@ describe("loadReadings", () => {
       await writeFile(join(data, "usage.json"), "{}\n");
       expect((await loadReadings()).size).toBe(0);
     } finally {
-      if (previous === undefined) delete process.env.PASEO_HOME; else process.env.PASEO_HOME = previous;
+      if (previous === undefined) delete process.env.PASEO_HOME;
+      else process.env.PASEO_HOME = previous;
       await rm(home, { recursive: true, force: true });
     }
   });

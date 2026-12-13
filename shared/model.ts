@@ -79,7 +79,7 @@ const UsageWindowSchema = z.object({
   id: z.string(),
   label: z.string(),
   /** 0–100. */
-  usedPercent: z.number(),
+  usedPercent: z.number().min(0).max(100),
   resetsAt: z.string().nullable(),
   /** How long the window is, in minutes. Only Codex readings have it; `null` when Codex doesn't say. */
   minutes: z.number().nullable().optional(),

@@ -611,7 +611,14 @@ export function parseRateLimits(snapshot: unknown): UsageWindow[] {
   const windows: UsageWindow[] = [];
   for (const key of ["primary", "secondary"] as const) {
     const window = record[key] as { usedPercent?: unknown; windowDurationMins?: unknown; resetsAt?: unknown } | null;
-    if (!window || typeof window.usedPercent !== "number" || !Number.isFinite(window.usedPercent)) continue;
+    if (
+      !window ||
+      typeof window.usedPercent !== "number" ||
+      !Number.isFinite(window.usedPercent) ||
+      window.usedPercent < 0 ||
+      window.usedPercent > 100
+    )
+      continue;
     const minutes =
       typeof window.windowDurationMins === "number" &&
       Number.isFinite(window.windowDurationMins) &&

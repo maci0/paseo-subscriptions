@@ -1053,13 +1053,29 @@ export function parseUsage(body: unknown): UsageWindow[] {
   const windows: UsageWindow[] = [];
   for (const [key, label] of WINDOW_LABELS) {
     const entry = record[key] as { utilization?: unknown; resets_at?: unknown } | null | undefined;
-    if (typeof entry?.utilization === "number" && Number.isFinite(entry.utilization)) {
-      windows.push({ id: key, label, usedPercent: clampPercent(entry.utilization), resetsAt: isoDate(entry.resets_at) });
+    if (
+      typeof entry?.utilization === "number" &&
+      Number.isFinite(entry.utilization) &&
+      entry.utilization >= 0 &&
+      entry.utilization <= 100
+    ) {
+      windows.push({
+        id: key,
+        label,
+        usedPercent: clampPercent(entry.utilization),
+        resetsAt: isoDate(entry.resets_at),
+      });
     }
   }
   if (Array.isArray(record.limits)) {
     for (const limit of record.limits as Array<Record<string, unknown>>) {
-      if (limit?.kind !== "weekly_scoped" || typeof limit.percent !== "number" || !Number.isFinite(limit.percent))
+      if (
+        limit?.kind !== "weekly_scoped" ||
+        typeof limit.percent !== "number" ||
+        !Number.isFinite(limit.percent) ||
+        limit.percent < 0 ||
+        limit.percent > 100
+      )
         continue;
       const scope = limit.scope as
         | { model?: { display_name?: unknown }; surface?: { display_name?: unknown } }

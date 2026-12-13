@@ -30,6 +30,35 @@ describe("Claude usage", () => {
     expect(parseUsage(null)).toEqual([]);
     expect(parseUsage({ five_hour: { utilization: null } })).toEqual([]);
   });
+
+  it("drops windows used outside 0–100 percent, keeping the rest", () => {
+    expect(
+      parseUsage({
+        five_hour: { utilization: -5, resets_at: "2026-09-23T08:00:00.599646+00:00" },
+        seven_day: { utilization: 250, resets_at: "2026-09-25T10:00:00.599667+00:00" },
+        limits: [
+          {
+            kind: "weekly_scoped",
+            percent: 120,
+            resets_at: "2026-09-25T10:00:00Z",
+            scope: { model: { display_name: "Fable" } },
+          },
+          {
+            kind: "weekly_scoped",
+            percent: -1,
+            resets_at: "2026-09-25T10:00:00Z",
+            scope: { model: { display_name: "Opus" } },
+          },
+        ],
+      }),
+    ).toEqual([]);
+    expect(
+      parseUsage({
+        five_hour: { utilization: 250, resets_at: "2026-09-23T08:00:00.599646+00:00" },
+        seven_day: { utilization: 74, resets_at: "2026-09-25T10:00:00.599667+00:00" },
+      }),
+    ).toEqual([{ id: "seven_day", label: "Weekly", usedPercent: 74, resetsAt: "2026-09-25T10:00:00.599Z" }]);
+  });
 });
 
 describe("Claude extra usage", () => {
@@ -94,6 +123,29 @@ describe("Codex rate limits", () => {
     expect(
       parseRateLimits({ primary: null, secondary: { usedPercent: 5, windowDurationMins: null, resetsAt: null } }),
     ).toEqual([{ id: "secondary", label: "Usage", usedPercent: 5, resetsAt: null, minutes: null }]);
+  });
+
+  it("drops windows used outside 0–100 percent", () => {
+    expect(
+      parseRateLimits({
+        primary: { usedPercent: -5, windowDurationMins: 300, resetsAt: 1790150000 },
+        secondary: { usedPercent: 250, windowDurationMins: 10080, resetsAt: 1790500000 },
+      }),
+    ).toEqual([]);
+    expect(
+      parseRateLimits({
+        primary: { usedPercent: 12, windowDurationMins: 300, resetsAt: 1790150000 },
+        secondary: { usedPercent: 250, windowDurationMins: 10080, resetsAt: 1790500000 },
+      }),
+    ).toEqual([
+      {
+        id: "primary",
+        label: "5-hour",
+        usedPercent: 12,
+        resetsAt: new Date(1790150000 * 1000).toISOString(),
+        minutes: 300,
+      },
+    ]);
   });
 });
 
