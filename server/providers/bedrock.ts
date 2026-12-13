@@ -293,8 +293,8 @@ async function configRegion(env: NodeJS.ProcessEnv): Promise<string | null> {
   for (const line of config.split("\n")) {
     if (/^\s*\[/.test(line)) inSection = header.test(line);
     else if (inSection) {
-      const match = /^\s*region\s*=\s*([a-z0-9-]+)/.exec(line);
-      if (match?.[1] && REGION.test(match[1])) return match[1];
+      const found = /^\s*region\s*=\s*([a-z0-9-]+)/i.exec(line)?.[1]?.toLowerCase();
+      if (found && REGION.test(found)) return found;
     }
   }
   return null;

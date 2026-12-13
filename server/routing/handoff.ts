@@ -37,7 +37,8 @@ const DELIMITER_TAG = /<\s*\/?\s*(?:previous-session|user-updates|progress-updat
 function clip(text: string, max: number): string {
   const trimmed = text.trim();
   // `truncate` keeps the cut on a grapheme boundary: emoji and combining marks never split.
-  return trimmed.length <= max ? trimmed : `${truncate(trimmed, max)}…`;
+  // The ellipsis spends one unit of `max`, so the text itself gets `max - 1`.
+  return trimmed.length <= max ? trimmed : `${truncate(trimmed, max - 1)}…`;
 }
 
 /**

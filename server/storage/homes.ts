@@ -48,7 +48,7 @@ import {
   withoutClaudeDomains,
   withoutDomains,
 } from "../runtime/proxy";
-import { describeError } from "../runtime/redact";
+import { describeError, logLineText } from "../runtime/redact";
 import { providerEnv } from "../runtime/provider-config";
 import {
   dataDir,

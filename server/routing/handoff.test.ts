@@ -72,6 +72,20 @@ describe("keeping both ends of a long text", () => {
     expect(kept.split("b").length).toBeGreaterThan(kept.split("a").length);
   });
 
+  it("clips a long command within its stated budget, ellipsis included", () => {
+    const item = {
+      type: "tool_call",
+      callId: "c1",
+      name: "shell",
+      status: "completed",
+      detail: { type: "shell", command: "x".repeat(500) },
+    } as AgentTimelineItem;
+    const transcript = buildTranscript([item]);
+    const line = transcript.split("\n").find((entry) => entry.includes("[ran")) ?? "";
+    expect(line.length).toBeLessThanOrEqual("[ran ``]".length + 200);
+    expect(line).toContain("\u2026`]");
+  });
+
   it("keeps the end when the omission marker cannot fit", () => {
     expect(keepEnds("anything except STOP", 4)).toBe("STOP");
     expect(keepEnds("STOP", 0)).toBe("");

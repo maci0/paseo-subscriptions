@@ -72,7 +72,11 @@ async function signInStoreIsEmpty(env: NodeJS.ProcessEnv, isolated: boolean): Pr
 /** Only consumer OAuth establishes a match; an enterprise identity can cover several organizations. */
 export function antigravityEmail(raw: string): string | null {
   try {
-    const auth = JSON.parse(raw) as { auth_method?: unknown; id_token_email?: unknown } | null;
+    // A UTF-8 BOM (token file edited on Windows) is not part of the JSON text, as in `parseJson`.
+    const auth = JSON.parse(raw.startsWith("\uFEFF") ? raw.slice(1) : raw) as {
+      auth_method?: unknown;
+      id_token_email?: unknown;
+    } | null;
     const email = typeof auth?.id_token_email === "string" ? fold(auth.id_token_email.trim()) : "";
     return auth?.auth_method === "consumer" && /^[^\s@]+@[^\s@]+$/.test(email) ? email : null;
   } catch {

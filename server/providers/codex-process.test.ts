@@ -223,6 +223,21 @@ describe("Codex app-server process handling", () => {
     expect(spawn).toHaveBeenCalledTimes(2);
   });
 
+  it("trims the account email so the folded identity matches the same member unspaced", async () => {
+    const child = childProcess();
+    spawn.mockReturnValue(child);
+    serve(child, (request) => {
+      if (request.method === "initialize") reply(child, request.id, {});
+      else if (request.method === "account/read") {
+        const account = { account: { type: "chatgpt", email: "  Ada@Example.com ", planType: "plus" } };
+        reply(child, request.id, account);
+      } else if (request.method === "account/rateLimits/read") reply(child, request.id, LIMITS);
+    });
+    const identity = await new CodexAdapter().identity(null);
+    expect(identity.email).toBe("Ada@Example.com");
+    expect(identity.identity).toBe("chatgpt|acc-1|ada@example.com");
+  });
+
   it("keeps a character split across two writes whole", async () => {
     const child = childProcess();
     spawn.mockReturnValue(child);

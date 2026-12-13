@@ -284,6 +284,7 @@ describe("Antigravity accounts", () => {
     expect(antigravityEmail('{"auth_method":"enterprise","id_token_email":"example@google.com"}')).toBeNull();
     expect(antigravityEmail('{"auth_method":"consumer","id_token_email":"invalid"}')).toBeNull();
     expect(antigravityEmail("malformed JSON")).toBeNull();
+    expect(antigravityEmail('\uFEFF{"auth_method":"consumer","id_token_email":"a@b.c"}')).toBe("a@b.c");
   });
 
   it("distinguishes an empty AI credit balance from an unavailable one", () => {

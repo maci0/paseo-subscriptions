@@ -100,7 +100,10 @@ export function addApiTokens(month: ApiMonth | undefined, model: string, delta: 
   return current;
 }
 
-function accumulate(models: ApiMonth["models"], model: string, delta: TokenCount): void {
+function accumulate(models: ApiMonth["models"], rawModel: string, delta: TokenCount): void {
+  // Model names arrive from CLI payloads and session files in either NFC or NFD (macOS); keying the
+  // ledger in NFC keeps one bucket per model, matching `cleanPrices` keys and `estimateApiCost` lookup.
+  const model = nfc(rawModel);
   const previous = Object.hasOwn(models, model) ? models[model] : undefined;
   const entry = previous ?? EMPTY_COUNT;
   const total: TokenCount = {

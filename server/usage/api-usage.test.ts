@@ -14,6 +14,15 @@ it("folds NFC and NFD price keys for one model into one entry", () => {
   expect(prices["caf\u00e9-1"]?.input).toBe(2);
 });
 
+it("folds NFC and NFD model names into one ledger bucket", () => {
+  const now = Date.parse("2026-12-12T00:00:00Z");
+  const count = { input: 10, cachedInput: 0, cacheWrite: 0, output: 1 };
+  const first = addApiTokens(undefined, "caf\u00e9-1", count, now);
+  const month = addApiTokens(first, "cafe\u0301-1", count, now);
+  expect(Object.keys(month.models)).toEqual(["caf\u00e9-1"]);
+  expect(month.models["caf\u00e9-1"]).toEqual({ input: 20, cachedInput: 0, cacheWrite: 0, output: 2 });
+});
+
 it("rejects a month key that is not YYYY-MM and non-finite token counts", () => {
   expect(ApiMonthSchema.safeParse({ month: "junk" }).success).toBe(false);
   expect(ApiMonthSchema.safeParse({ month: "2026-13" }).success).toBe(false);

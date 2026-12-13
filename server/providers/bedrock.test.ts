@@ -425,6 +425,11 @@ describe("detectHostRegion", () => {
       await detectHostRegion({ env: { AWS_CONFIG_FILE: config, AWS_PROFILE: "work" }, instance: noInstance }),
     ).toEqual({ region: "eu-north-1", source: "config" });
     expect(noInstance).not.toHaveBeenCalled();
+    await writeFile(config, "[default]\nregion = EU-CENTRAL-1\n");
+    expect(await detectHostRegion({ env: { AWS_CONFIG_FILE: config }, instance: noInstance })).toEqual({
+      region: "eu-central-1",
+      source: "config",
+    });
   });
 
   it("asks the EC2 metadata service last, and gives up quickly when it doesn't answer", async () => {

@@ -382,7 +382,9 @@ export class CodexAdapter implements FamilyAdapter {
           },
         };
       }
-      const email = typeof details.email === "string" ? nfc(details.email) : null;
+      // Trim like every other adapter's `str()`: the identity folds this email, and `fold` does not trim,
+      // so surrounding spaces would mint a different account identity for the same member.
+      const email = typeof details.email === "string" ? nfc(details.email.trim()) || null : null;
       const plan = typeof details.planType === "string" ? details.planType : null;
       let usage: Usage;
       let accountId: string | null = null;
