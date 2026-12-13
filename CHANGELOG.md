@@ -37,9 +37,40 @@ accepted; treat them as breaking for setups relying on those inputs.
 - **Damaged-registry salvage drops duplicate accounts.** When the persisted
   registry holds two accounts with the same id, or the same non-null home,
   the first wins and later ones are dropped (previously both were kept and
-  shadowed each other in lookups). Stale limit fields (`limitKind`,
-  `limitedAt`, `limitSource`) beside a missing or unparsable `limitedUntil`
-  are cleared on load. (`4811d8e`, `2ff0e4c`)
+  shadowed each other in lookups). References to accounts that were not
+  kept are dropped too: agent bindings, live sessions, home moves, paused
+  CLI-login entries, family defaults (reset to none) and next-agent picks
+  naming a missing account no longer survive a damaged-registry load
+  (`cc18b5a`). Stale limit fields (`limitKind`, `limitedAt`, `limitSource`)
+  beside a missing or unparsable `limitedUntil` are cleared on load.
+  (`4811d8e`, `2ff0e4c`, `cc18b5a`)
+- **Invalid numeric usage data is rejected or dropped.** Beyond the
+  `usedPercent` bound above, provider values that were previously unbounded
+  now parse strictly or are omitted: window `minutes` must be finite and
+  positive, reset `available` a non-negative integer, credit `balance` and
+  extra-usage `spend`/`limit` finite and non-negative, token counts finite
+  and non-negative, API month `month` must match `YYYY-MM` and `uncounted`
+  a non-negative integer (`cc18b5a`). A reading carrying a negative balance
+  or a fractional reset count that older builds displayed will now fail to
+  parse as that field.
+- **Account labels and Bedrock regions now refuse invisible format
+  characters**, extending the 2.22.0 control-character tightening:
+  `hasControlCharacter` (used by the rename, `…api.add`, `…azure.add` and
+  `…bedrock.add` label checks and the Bedrock region check) also rejects
+  C1 controls, bidi controls, zero-width spaces, BOM/word-joiner and soft
+  hyphen (zero-width joiners/non-joiners that join letters still pass). A
+  label pasted with such a character inside it is now refused instead of
+  stored. (`52587dc`)
+- **Pinned agents are refused before any background work is stopped.**
+  `subscriptions.agents.move_before_limit` with `stopBackgroundWork: true`
+  on a user-pinned agent returns `refused`/`user_pinned` with nothing
+  stopped; previously the pin was checked only after eligible background
+  jobs had already been stopped. (`718a034`)
+- **Unreadable account settings fail closed.** Setting a proxy or an API
+  base URL/key now throws (`… settings couldn't be read, so its proxy
+  couldn't be checked`) when that account's settings file cannot be read,
+  instead of proceeding on an unchecked proxy reading; the same check
+  gates handing the CLI login a new proxy. (`13e015c`)
 - **Cursor and Antigravity sign-in URLs with embedded credentials are
   refused**, extending the 2.22.0 allowlist tightening: a URL matching the
   host pattern but carrying user-info (`https://accounts.google.com@evil…`)
@@ -66,6 +97,16 @@ accepted; treat them as breaking for setups relying on those inputs.
 - Persisted account and sign-in ids are minted from the same seeded id
   source as hand-offs (still 12 hex characters in production), so a whole
   run replays byte-for-byte from one seed.
+- `bun run sbom` now has strict CLI parsing (`--help`/`--version`,
+  `--out=`/`-o` forms, duplicate and dash-path refusals, exit 2 on usage
+  errors) and counts each lockfile package once; `bun run
+  guard:context --history` also accepts `--history=<base>` and drops a
+  surviving `--` separator. Scripts relying on the old free-form `sbom`
+  argument handling should parse the strict form. (`f70bf8d`, `899537f`,
+  `d6da1d2`)
+- Toolchain pin tightened: `.nvmrc` now pins Node `22.20.8` instead of
+  `22` (same minimum as `engines.node: >=22`; CI and local tooling resolve
+  the exact patch). (`41065fd`)
 
 ### Fixed
 
