@@ -1,5 +1,5 @@
 import { required } from "../../shared/required.test-support";
-import { mkdir, mkdtemp, readFile, rm, symlink, writeFile } from "node:fs/promises";
+import { mkdir, mkdtemp, readdir, readFile, rm, stat, symlink, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
@@ -159,6 +159,18 @@ describe("syncAzureConfig", () => {
     await writeFile(shared, 'model = "gpt-5.1"\n');
     await syncAzureConfig(home);
     expect(await readFile(join(home, "config.toml"), "utf8")).toContain('model = "gpt-5.1"');
+  });
+
+  it("keeps the previous azure.json beside it before replacing it", async () => {
+    const home = join(root, "home");
+    await writeAzureAccount(home, { endpoint: ENDPOINT, key: "old-key-0123456789", prices: {} });
+    await writeAzureAccount(home, { endpoint: ENDPOINT, key: "new-key-0123456789", prices: {} });
+    const names = (await readdir(home)).filter((name) => name.startsWith("azure.json.before-"));
+    expect(names).toHaveLength(1);
+    const kept = names[0] as string;
+    expect(JSON.parse(await readFile(join(home, kept), "utf8"))).toMatchObject({ key: "old-key-0123456789" });
+    expect((await stat(join(home, kept))).mode & 0o777).toBe(0o600);
+    expect(JSON.parse(await readFile(join(home, "azure.json"), "utf8"))).toMatchObject({ key: "new-key-0123456789" });
   });
 });
 

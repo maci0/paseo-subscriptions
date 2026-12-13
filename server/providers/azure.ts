@@ -4,7 +4,7 @@ import { lstat, open, readdir, readFile } from "node:fs/promises";
 import { join } from "node:path";
 import type { ApiMonth, ApiPrice, AzureSummary, TokenCount } from "../../shared/model";
 import { cleanPrices, tokenCount } from "../usage/api-usage";
-import { KeyedMutex, readJson, writeJsonAtomic, writeTextAtomic } from "../storage/json-file";
+import { keepPreviousCopy, KeyedMutex, readJson, writeJsonAtomic, writeTextAtomic } from "../storage/json-file";
 import { mainCodexHome } from "../storage/paths";
 import { providerEnv } from "./provider-env";
 import { bypassesProxy, proxiedFetch, proxyFromEnv } from "../runtime/proxy";
@@ -95,6 +95,7 @@ export async function readAzureAccount(home: string): Promise<AzureAccount> {
 
 /** Writes the account's settings, readable only by the user (mode 600, in a folder only they can open). */
 export async function writeAzureAccount(home: string, account: AzureAccount): Promise<void> {
+  await keepPreviousCopy(join(home, AZURE_FILE)).catch(() => undefined);
   await writeJsonAtomic(
     join(home, AZURE_FILE),
     { endpoint: account.endpoint, key: account.key, prices: account.prices },

@@ -1,4 +1,4 @@
-import { mkdir, mkdtemp, readFile, rename, rm, rmdir, writeFile } from "node:fs/promises";
+import { mkdir, mkdtemp, readdir, readFile, rename, rm, rmdir, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { expect, it } from "vitest";
@@ -101,6 +101,10 @@ it("restores a corrupt ledger from its newest snapshot", async () => {
     const restored = await new ApiUsageStore(path).read();
     expect(restored.threads.t1).toMatchObject({ input: 10, output: 5 });
     expect(restored.accounts.a?.models.m).toEqual({ input: 10, cachedInput: 0, cacheWrite: 0, output: 5 });
+    // The corrupt file is kept aside before the next write replaces it.
+    const kept = (await readdir(root)).filter((name) => name.startsWith("api-usage.json.before-"));
+    expect(kept).toHaveLength(1);
+    expect(await readFile(join(root, kept[0] as string), "utf8")).toBe("{ not json");
   } finally {
     await rm(root, { recursive: true, force: true });
   }

@@ -20,7 +20,7 @@ import type { ApiKeyKind, ApiSummary, Family, TrafficSwitches } from "../../shar
 import type { ApiConfig } from "./api-config";
 import { AZURE_FILE, isAzureHome, syncAzureConfig } from "../providers/azure";
 import { BEDROCK_FILE, bedrockSettings, isBedrockHome, readBedrockAccount } from "../providers/bedrock";
-import { KeyedMutex, parseJson, readJson, readText, writeJsonAtomic, writeTextAtomic } from "./json-file";
+import { keepPreviousCopy, KeyedMutex, parseJson, readJson, readText, writeJsonAtomic, writeTextAtomic } from "./json-file";
 import {
   NO_PROXY_KEYS,
   PROXY_KEYS,
@@ -1026,6 +1026,7 @@ async function editOverridesEnv(home: string, edit: (env: Json) => void): Promis
   await readSettings(join(mainClaudeDir(), "settings.json"));
   const target = join(home, "settings.json");
   if ((await lstat(target).catch(() => null))?.isFile()) await readSettings(target);
+  await keepPreviousCopy(join(home, ACCOUNT_SETTINGS)).catch(() => undefined);
   await writeJsonAtomically(join(home, ACCOUNT_SETTINGS), next);
   await syncClaudeSettings(home);
 }
@@ -1639,6 +1640,7 @@ function piAccountFrom(value: Record<string, unknown> | null): PiAccount {
 }
 
 async function writePiAccount(home: string, account: PiAccount): Promise<void> {
+  await keepPreviousCopy(join(home, PI_ACCOUNT_FILE)).catch(() => undefined);
   await mkdir(home, { recursive: true, mode: 0o700 });
   const value: Json = {};
   if (account.key) value.key = account.key;

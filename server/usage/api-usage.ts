@@ -10,7 +10,7 @@ import {
   type ApiPrice,
   type TokenCount,
 } from "../../shared/model";
-import { Mutex, readJson, writeJsonAtomic } from "../storage/json-file";
+import { Mutex, keepPreviousCopy, readJson, readText, writeJsonAtomic } from "../storage/json-file";
 import { PlanSchema, type Plan } from "../../shared/planning";
 import { cycleKey } from "./planning";
 import { dataDir } from "../storage/paths";
@@ -226,7 +226,8 @@ export class ApiUsageStore {
       if ((error as NodeJS.ErrnoException).code !== undefined) throw error;
     }
     // A missing/corrupt ledger restores from the newest snapshot rather than silently resetting
-    // month totals (and re-counting old sessions from scratch).
+    // month totals (and re-counting old sessions from scratch). A damaged file is kept aside
+    // first (as the registry's is), so the next write over it never destroys its only copy.
     if (
       !raw ||
       typeof raw !== "object" ||
@@ -235,6 +236,8 @@ export class ApiUsageStore {
       const backups = join(dirname(this.path), "backups");
       const snapshot = await newestApiUsageSnapshot(backups);
       if (snapshot) {
+        if ((await readText(this.path).catch(() => undefined))?.trim())
+          await keepPreviousCopy(this.path).catch(() => undefined);
         raw = snapshot;
       }
     }

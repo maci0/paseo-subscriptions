@@ -1,7 +1,7 @@
 import { readdir, readFile, realpath, rm, stat } from "node:fs/promises";
 import { join } from "node:path";
 import { forgetSyncs } from "../storage/homes";
-import { Mutex, parseJson, readJson, writeJsonAtomic } from "../storage/json-file";
+import { keepPreviousCopy, Mutex, parseJson, readJson, writeJsonAtomic } from "../storage/json-file";
 import { dataDir, mainClaudeDir, shownPath } from "../storage/paths";
 import { describeError } from "./redact";
 import { providerEnv } from "../providers/provider-env";
@@ -201,7 +201,10 @@ async function writeProxyToMainSettings(proxy: string | null): Promise<void> {
   for (const name of kept.slice(0, -SETTINGS_BACKUPS)) await rm(join(backups, name), { force: true });
 
   // Recorded first, so the file never holds the plugin's list without a record of what it replaced.
-  if (noProxy) await writeJsonAtomic(noProxyRecordPath(), { before, wrote: noProxy });
+  if (noProxy) {
+    await keepPreviousCopy(noProxyRecordPath()).catch(() => undefined);
+    await writeJsonAtomic(noProxyRecordPath(), { before, wrote: noProxy });
+  }
   await writeJsonAtomic(path, { ...settings, env }, { mode: (await stat(path)).mode & 0o777 });
   if (!noProxy) await rm(noProxyRecordPath(), { force: true });
   // Every added home's settings are made from main's: have the next sync remake them.
@@ -226,8 +229,10 @@ export function writeMainProxy(proxy: string | null): Promise<void> {
       await rm(mainProxyPath(), { force: true });
       return;
     }
-    if (proxy) await writeJsonAtomic(mainProxyPath(), { proxy });
-    else await rm(mainProxyPath(), { force: true });
+    if (proxy) {
+      await keepPreviousCopy(mainProxyPath()).catch(() => undefined);
+      await writeJsonAtomic(mainProxyPath(), { proxy });
+    } else await rm(mainProxyPath(), { force: true });
   });
 }
 

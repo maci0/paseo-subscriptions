@@ -16,7 +16,7 @@ import {
 } from "../../shared/model";
 import type { EnvPatch } from "./adapter";
 import { cleanPrices, tokenCount } from "../usage/api-usage";
-import { readJson, writeJsonAtomic } from "../storage/json-file";
+import { keepPreviousCopy, readJson, writeJsonAtomic } from "../storage/json-file";
 import { mainClaudeDir } from "../storage/paths";
 import { truncate, truncateTail } from "../../shared/text";
 import { run, type RunResult } from "../runtime/run-command";
@@ -145,6 +145,7 @@ export async function writeBedrockAccount(home: string, account: BedrockAccount)
     value.secretAccessKey = account.secretAccessKey;
     if (account.sessionToken) value.sessionToken = account.sessionToken;
   }
+  await keepPreviousCopy(join(home, BEDROCK_FILE)).catch(() => undefined);
   await writeJsonAtomic(join(home, BEDROCK_FILE), value, { mode: 0o600 });
 }
 

@@ -1,6 +1,6 @@
 import { randomBytes } from "node:crypto";
-import { mkdir, open, readFile, rename, rm } from "node:fs/promises";
-import { dirname, join } from "node:path";
+import { copyFile, mkdir, open, readdir, readFile, rename, rm } from "node:fs/promises";
+import { basename, dirname, join } from "node:path";
 
 /** The file's text, or `undefined` when there is no file. */
 export async function readText(path: string): Promise<string | undefined> {
@@ -73,6 +73,35 @@ async function syncDirectory(directory: string): Promise<void> {
   if (!handle) return;
   await handle.sync().catch(() => undefined);
   await handle.close();
+}
+
+/** How many before-copies of one file `keepPreviousCopy` retains (the newest ones). */
+const PREVIOUS_COPIES_KEPT = 5;
+
+/**
+ * Copies the file at `path` to `<path>.before-<time>` (0600) before its owner replaces it, so a bad
+ * write never destroys the only copy of a secret. Best-effort at the call site: a failed copy must
+ * not stop the write it guards.
+ */
+export async function keepPreviousCopy(path: string): Promise<void> {
+  const copy = `${path}.before-${new Date().toISOString().replace(/[:.]/g, "-")}`;
+  try {
+    await copyFile(path, copy);
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code === "ENOENT") return;
+    throw error;
+  }
+  await open(copy, "r+")
+    .then(async (handle) => {
+      await handle.chmod(0o600).catch(() => undefined);
+      await handle.close();
+    })
+    .catch(() => undefined);
+  const directory = dirname(path);
+  const names = (await readdir(directory).catch(() => [] as string[]))
+    .filter((name) => name.startsWith(`${basename(path)}.before-`))
+    .sort();
+  for (const name of names.slice(0, -PREVIOUS_COPIES_KEPT)) await rm(join(directory, name), { force: true });
 }
 
 /** Runs async sections one at a time, in call order. */
