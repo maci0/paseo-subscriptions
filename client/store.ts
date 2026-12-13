@@ -1,7 +1,7 @@
 import type { PluginClientContext } from "@getpaseo/plugin/client";
 import { useSyncExternalStore } from "react";
 import { moveProblem } from "../shared/format";
-import type { StateView } from "../shared/model";
+import { HIDDEN, type StateView } from "../shared/model";
 import { discoverVertex } from "../shared/planning";
 import { detectBedrockRegion, getState, previewRoute, type ReopenSummary } from "../shared/rpc";
 
@@ -226,11 +226,11 @@ export function describe(error: unknown): string {
   return messageOf(error);
 }
 
-/** Strip Paseo's plugin error prefix `Request failed: ` and suffix ` requestType=… code=…`. */
+/** Strip Paseo's plugin error prefix `Request failed: ` and suffix ` requestType=… code=…`, masking proxy passwords. */
 function messageOf(error: unknown): string {
   const message = error instanceof Error ? error.message : String(error);
   const unwrapped = message.replace(/\s+requestType=\S+(?:\s+code=\S+)?\s*$/, "").replace(/^Request failed: /, "");
-  return unwrapped.trim() ? unwrapped : message;
+  return (unwrapped.trim() ? unwrapped : message).replace(/(:\/\/[^/\s:@"']+):[^/\s@"']+@/g, `$1:${HIDDEN}@`);
 }
 
 /** Field names as the forms show them. */

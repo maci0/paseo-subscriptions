@@ -185,7 +185,7 @@ import {
   placeFor,
   type PlacedFamily,
 } from "./storage/placement";
-import { maskProxy, normalizeProxy } from "./runtime/proxy";
+import { maskProxy, maskProxyInText, normalizeProxy } from "./runtime/proxy";
 import { Reopener, hostCanReload } from "./routing/reopen";
 import { SwitchGuard } from "./routing/switch-guard";
 import { loadReadings, mergeUsage, pastReset, retryDelayMs, saveReadings, showLimit } from "./usage/readings";
@@ -9145,5 +9145,6 @@ function log(message: string, error: unknown): void {
 
 export function describe(error: unknown): string {
   // One line: error text is logged and shown, and a newline in it would forge log lines.
-  return (error instanceof Error ? error.message : String(error)).replace(/[\r\n]+/g, " ");
+  // Proxy credentials embedded in a CLI's or fetch error are masked, as everywhere else they're shown.
+  return maskProxyInText((error instanceof Error ? error.message : String(error)).replace(/[\r\n]+/g, " "));
 }

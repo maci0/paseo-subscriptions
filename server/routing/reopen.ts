@@ -71,12 +71,21 @@ export class Reopener {
     // needs cmd.exe, where a quote or `&` in an argument would break out of its quoting and run as a
     // second command. Refuse those characters, with the message the CLI would give for a bad id.
     if (/["&|<>^%\r\n]/.test(agentId)) return { ok: false, error: `Agent ${agentId} is not loaded`, timedOut: false };
+    // The CLI path and Paseo home reach the same cmd.exe line on Windows: refuse there too what agentId
+    // is refused for, instead of relying on the quoting below alone (a `%` expands, a newline splits).
+    if (process.platform === "win32" && /["%\r\n]/.test(`${cli}\u0000${paseoHome()}`))
+      return { ok: false, error: "The paseo command-line tool was not found on the daemon machine.", timedOut: false };
     const args = ["agent", "reload", agentId, "--json", "--home", paseoHome()];
     // Node refuses to execFile a .cmd/.bat without a shell (spawn EINVAL), so run it through cmd.exe.
     const viaCmd = process.platform === "win32" && /\.(cmd|bat)$/i.test(cli);
     const file = viaCmd ? (process.env.ComSpec ?? "cmd.exe") : cli;
     const argv = viaCmd
-      ? ["/d", "/s", "/c", `"${[cli, ...args].map((part) => `"${part.replaceAll('"', "")}"`).join(" ")}"`]
+      ? [
+          "/d",
+          "/s",
+          "/c",
+          `"${[cli, ...args].map((part) => `"${part.replaceAll('"', "").replace(/(\\+)$/, "$1$1")}"`).join(" ")}"`,
+        ]
       : args;
     return new Promise((resolve) => {
       execFile(
