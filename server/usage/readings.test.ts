@@ -129,6 +129,9 @@ describe("saved readings backup", () => {
       await writeFile(join(data, "usage.json"), "{ not json");
       const loaded = await loadReadings();
       expect(loaded.get("a")?.windows).toEqual(value.windows);
+      // A valid empty file is a deliberate clear (a handover), not corruption: no snapshot resurrects it.
+      await saveReadings(new Map());
+      expect((await loadReadings()).has("a")).toBe(false);
     } finally {
       if (previous === undefined) delete process.env.PASEO_HOME; else process.env.PASEO_HOME = previous;
       await rm(home, { recursive: true, force: true });

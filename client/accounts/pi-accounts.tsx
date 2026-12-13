@@ -341,6 +341,7 @@ function KeyForm({
           : "Billed per use, so Paseo Subscriptions never moves agents onto it by itself: it's used only as the default or when you pick it for an agent. The key stays on this host."}
       </Text>
       {error ? <Text style={text.danger}>{error}</Text> : null}
+      {!ready && !error ? <Text style={text.small}>{!label.trim() ? "Add a name and key to add this account." : "Add the key to add this account."}</Text> : null}
       <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 8, justifyContent: "flex-end" }}>
         <Button theme={theme} label="Cancel" tooltip={editing ? "Keep the current settings" : "Close without adding an account"} tooltipAlign="end" onPress={onCancel} />
         <Button

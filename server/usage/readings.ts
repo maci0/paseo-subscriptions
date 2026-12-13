@@ -94,7 +94,9 @@ export async function loadReadings(path: string = usagePath()): Promise<Map<stri
     if ((error as NodeJS.ErrnoException).code !== undefined) throw error;
   }
   const readings = parseReadings(saved);
-  if (readings.size) return readings;
+  // A valid file (even an empty one, after a handover cleared it) is the truth; a missing or
+  // corrupt one falls back to the newest snapshot.
+  if (saved && typeof saved === "object") return readings;
   // A missing/corrupt file restores from the newest snapshot rather than blanking every card.
   const backups = join(dirname(path), "backups");
   const names = (await readdir(backups).catch(() => [] as string[])).filter((name) => USAGE_SNAPSHOT.test(name)).sort().reverse();

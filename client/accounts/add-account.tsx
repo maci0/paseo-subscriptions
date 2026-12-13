@@ -228,6 +228,7 @@ export function AddAccountModal({
         shareSessions={shareSessions}
         onShareSessions={setShareSessions}
         onCancel={close}
+        onBack={askMode ? () => setMode("ask") : undefined}
         onContinue={() => setProxyDone(true)}
       />
     );
@@ -253,7 +254,14 @@ export function AddAccountModal({
       </>
     );
   } else if (!login || login.step === "starting") {
-    body = <Waiting theme={theme} label="Preparing sign-in…" />;
+    body = (
+      <>
+        <Waiting theme={theme} label="Preparing sign-in…" />
+        <Row>
+          <Button theme={theme} label="Cancel sign-in" tooltip="Close and cancel this sign-in" tooltipAlign="end" onPress={close} />
+        </Row>
+      </>
+    );
   } else if (login.step === "waiting") {
     body = (
       <SignInSteps
@@ -264,10 +272,18 @@ export function AddAccountModal({
         method={method}
         browserUsable={hostBrowser}
         onSwitch={switchMethod}
+        onCancel={close}
       />
     );
   } else if (login.step === "verifying") {
-    body = <Waiting theme={theme} label="Checking your account…" />;
+    body = (
+      <>
+        <Waiting theme={theme} label="Checking your account…" />
+        <Row>
+          <Button theme={theme} label="Cancel sign-in" tooltip="Close and cancel this sign-in" tooltipAlign="end" onPress={close} />
+        </Row>
+      </>
+    );
   } else if (login.step === "done") {
     const who = account ? describeAccount(account) : "The account";
     body = (
@@ -327,6 +343,7 @@ export function SignInSteps({
   method,
   browserUsable,
   onSwitch,
+  onCancel,
 }: {
   theme: Theme;
   store: ZeroSubStore;
@@ -336,6 +353,7 @@ export function SignInSteps({
   /** Offer browser sign-in when the host browser can finish it. */
   browserUsable: boolean;
   onSwitch(method: LoginMethod): void;
+  onCancel?: () => void;
 }) {
   const text = useText(theme);
   const toast = useToast();
@@ -518,6 +536,11 @@ export function SignInSteps({
             {method === "code" ? "Use the host browser instead" : "Use a code on another device"}
           </Text>
         </Pressable>
+      ) : null}
+      {onCancel ? (
+        <Row>
+          <Button theme={theme} label="Cancel sign-in" tooltip="Close and cancel this sign-in" tooltipAlign="end" onPress={onCancel} />
+        </Row>
       ) : null}
     </View>
   );
@@ -741,6 +764,7 @@ function ProxyStep({
   shareSessions,
   onShareSessions,
   onCancel,
+  onBack,
   onContinue,
 }: {
   theme: Theme;
@@ -749,6 +773,7 @@ function ProxyStep({
   shareSessions: boolean;
   onShareSessions(share: boolean): void;
   onCancel(): void;
+  onBack?: () => void;
   onContinue(): void;
 }) {
   const text = useText(theme);
@@ -775,6 +800,7 @@ function ProxyStep({
       </Text>
       <SessionsSwitch value={shareSessions} onValueChange={onShareSessions} />
       <Row>
+        {onBack ? <Button theme={theme} label="Back" tooltip="Choose a different way to connect" tooltipAlign="end" onPress={onBack} /> : null}
         <Button theme={theme} label="Cancel" tooltip="Close without adding an account" tooltipAlign="end" onPress={onCancel} />
         <Button
           theme={theme}

@@ -181,6 +181,7 @@ export function ApiAccountForm({
         The key stays on this host.
       </Text>
       {error ? <Text style={text.danger}>{error}</Text> : null}
+      {!ready && !error ? <Text style={text.small}>{editing ? "Enter a valid change to save." : !label.trim() ? "Add a name and key to add this account." : "Add the key to add this account."}</Text> : null}
       <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 8, justifyContent: "flex-end" }}>
         <Button theme={theme} label="Cancel" tooltip={editing ? "Keep the current settings" : "Close without adding an account"} tooltipAlign="end" onPress={onCancel} />
         <Button

@@ -161,6 +161,7 @@ export function AzureAccountForm({
         The key is checked against the endpoint and stays on this host, readable only by you.
       </Text>
       {error ? <Text style={text.danger}>{error}</Text> : null}
+      {!ready && !error ? <Text style={text.small}>{editing ? "Add the endpoint to save." : !label.trim() ? "Add a name, endpoint and key to add this account." : !endpoint.trim() ? "Add the endpoint to add this account." : "Add the key to add this account."}</Text> : null}
       <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 8, justifyContent: "flex-end" }}>
         <Button theme={theme} label="Cancel" tooltip={editing ? "Keep the current settings" : "Close without adding an account"} tooltipAlign="end" onPress={onCancel} />
         <Button

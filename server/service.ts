@@ -780,6 +780,8 @@ export class Service {
     // A CLI identity change committing during shutdown can still invalidate a saved reading.
     await Promise.allSettled([this.starting, this.upkeep, this.cleaning]);
     await this.store.drain();
+    // A reading a handover started while settling must land (or drop) before the last save.
+    await Promise.allSettled(this.usageInFlight.values());
     if (this.usageDirty) this.flushUsage();
     await this.usageWrite;
   }

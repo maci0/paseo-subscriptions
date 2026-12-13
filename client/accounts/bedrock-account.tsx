@@ -303,6 +303,7 @@ export function BedrockAccountForm({
         The credentials are checked with the host's aws command when it has one.
       </Text>
       {error ? <Text style={text.danger}>{error}</Text> : null}
+      {!ready && !error ? <Text style={text.small}>{!region.trim() ? "Add the AWS region to add this account." : !editing && !label.trim() ? "Add a name to add this account." : source === "profile" ? "Add the AWS profile name to add this account." : "Add the access key ID and secret to add this account."}</Text> : null}
       <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 8, justifyContent: "flex-end" }}>
         <Button theme={theme} label="Cancel" tooltip={editing ? "Keep the current settings" : "Close without adding an account"} tooltipAlign="end" onPress={onCancel} />
         <Button

@@ -191,7 +191,11 @@ export function AccountsSurface(props: PluginSurfaceProps & { store: ZeroSubStor
         {state && !offline && !error && !filtered && !accounts.length ? (
           <Text style={text.muted}>Choose Add beside a provider to connect your first account.</Text>
         ) : null}
-        {state && filtered && !groups.length ? <Text style={text.muted}>No accounts match this filter.</Text> : null}
+        {state && filtered && !groups.length ? (
+          <View><Text style={text.muted}>No accounts match this filter.</Text>
+            <View style={{ alignSelf: "flex-start" }}><Button theme={theme} size="small" icon="X" label="Clear filter" tooltip="Show all accounts" tooltipAlign="start" onPress={() => setDisplay({ ...display, filter: "all" })} /></View>
+          </View>
+        ) : null}
         {state
           ? groups.map(({ family, accounts }) => (
               <FamilySection
@@ -560,6 +564,16 @@ function AccountCard({
     try {
       await store.rpc(setAccountPriority, { accountId: account.id, ...patch });
       await store.refresh();
+      toast.show(
+        "priority" in patch
+          ? patch.priority === null
+            ? `${account.label} is now unranked`
+            : `${account.label} is now priority ${patch.priority}`
+          : "weight" in patch
+            ? `${account.label} weight is now ${patch.weight}×`
+            : `${account.label} model exclusions saved`,
+        { variant: "success" },
+      );
     } catch (error) {
       toast.error(describe(error));
     } finally {
@@ -1156,6 +1170,7 @@ function RenameModal({
     try {
       await store.rpc(renameAccount, { accountId: account.id, label: next });
       await store.refresh();
+      toast.show(`Renamed to “${next}”.`, { variant: "success" });
       onClose();
     } catch (error) {
       toast.error(describe(error));
