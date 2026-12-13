@@ -77,3 +77,13 @@ describe("redactSecrets", () => {
     expect(redactSecrets("token count 12345 for model")).toBe("token count 12345 for model");
   });
 });
+
+describe("log lines (service logLine)", () => {
+  it("redacts a full-email account label interpolated into a log message", async () => {
+    const { logLine } = await import("../service");
+    expect(logLine("[Paseo Subscriptions] usage refresh for ada@example.com failed")).not.toContain("ada@example.com");
+    expect(logLine("[Paseo Subscriptions] placed a1 on ada@example.com (x)")).toContain("•••");
+    expect(logLine("signed in as ada@example.com at /Users/ada/x")).not.toContain("ada");
+    expect(logLine("plain line")).toBe("plain line");
+  });
+});

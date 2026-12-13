@@ -894,7 +894,9 @@ export class Service {
 
   async start(): Promise<void> {
     console.log(
-      `[Paseo Subscriptions] data ${shownPath(dataDir())} launcher ${shownPath(launcherDir())} pi ${shownPath(piLauncherDir())} autoSwitch=${this.prefs.autoSwitch} paidApiFallback=${this.prefs.paidApiFallback} shareMcpSignIns=${this.prefs.shareMcpSignIns}`,
+      logLine(
+        `[Paseo Subscriptions] data ${shownPath(dataDir())} launcher ${shownPath(launcherDir())} pi ${shownPath(piLauncherDir())} autoSwitch=${this.prefs.autoSwitch} paidApiFallback=${this.prefs.paidApiFallback} shareMcpSignIns=${this.prefs.shareMcpSignIns}`,
+      ),
     );
     // Upkeep runs even when a startup step fails (the registry can't be read or written for a
     // moment, say): it tries the step again until it works.
@@ -1122,7 +1124,9 @@ export class Service {
 
   /** The CLI login now belongs to someone else, so the last reading, its refresh timing and a reset just spent were the previous person's. */
   private forgetReading(accountId: string): void {
-    console.log(`[Paseo Subscriptions] the CLI login for ${accountId} changed hands; dropping its old usage and limit`);
+    console.log(
+      logLine(`[Paseo Subscriptions] the CLI login for ${accountId} changed hands; dropping its old usage and limit`),
+    );
     this.clearReadings(accountId);
     void this.refreshUsage(accountId, true).catch((error: unknown) =>
       log(`usage refresh for ${accountId} failed`, error),
@@ -1299,7 +1303,7 @@ export class Service {
         await this.store.update((draft) => {
           delete draft.cleanup[home];
         });
-        console.error(`[Paseo Subscriptions] left ${shownPath(home)} alone: unsafe cleanup entry`);
+        console.error(logLine(`[Paseo Subscriptions] left ${shownPath(home)} alone: unsafe cleanup entry`));
         continue;
       }
       if (owned.has(home)) {
@@ -1384,7 +1388,7 @@ export class Service {
       for (const agentId of users)
         if (draft.sessions[agentId]?.accountId === entry.accountId) delete draft.sessions[agentId];
     });
-    console.log(`[Paseo Subscriptions] ${outcome}`);
+    console.log(logLine(`[Paseo Subscriptions] ${outcome}`));
   }
 
   /**
@@ -1931,7 +1935,7 @@ export class Service {
         const room = family === "claude" ? weeklyRoomScore(usage, pending, now) : null;
         return `${account.label} 5h ${pace.fiveHour.toFixed(1)} wk ${pace.weekly.toFixed(1)} score ${pace.score.toFixed(1)} gated ${pace.gated ? "yes" : "no"} pending ${pending} seen 5h ${seen}${family === "claude" ? ` week room ${room === null ? "?" : room.toFixed(2)}` : ""}`;
       });
-    console.log(`[Paseo Subscriptions] placed ${agentId} on ${chosen.label} (${why}): ${parts.join("; ")}`);
+    console.log(logLine(`[Paseo Subscriptions] placed ${agentId} on ${chosen.label} (${why}): ${parts.join("; ")}`));
   }
 
   /**
@@ -1967,7 +1971,9 @@ export class Service {
     if (this.availability.get(family)?.ok === false) {
       if (opening) opening.unavailable = true;
       console.log(
-        `[Paseo Subscriptions] ${request.provider} agent ${request.agentId} not routed: ${PROVIDER_NAME[family]} isn't available here (${request.reason})`,
+        logLine(
+          `[Paseo Subscriptions] ${request.provider} agent ${request.agentId} not routed: ${PROVIDER_NAME[family]} isn't available here (${request.reason})`,
+        ),
       );
       return undefined;
     }
@@ -2017,7 +2023,9 @@ export class Service {
         input.excludeBedrock = runsAutoMode(await this.modeAtOpen(context.paseo, request));
         if (input.excludeBedrock) {
           console.log(
-            `[Paseo Subscriptions] ${request.agentId} not routed to ${first.account.label}: it's in Claude's Auto mode, which Bedrock can't run`,
+            logLine(
+              `[Paseo Subscriptions] ${request.agentId} not routed to ${first.account.label}: it's in Claude's Auto mode, which Bedrock can't run`,
+            ),
           );
           first = compatible;
         }
@@ -2111,7 +2119,9 @@ export class Service {
     assertRegistered(await this.store.read());
     if (decision.nextPick && Date.parse(decision.nextPick.until) > now) {
       console.log(
-        `[Paseo Subscriptions] next-agent pick ${decision.bind?.source === "user" ? "used" : "dropped, as its account can't take agents now"}: ${request.agentId}`,
+        logLine(
+          `[Paseo Subscriptions] next-agent pick ${decision.bind?.source === "user" ? "used" : "dropped, as its account can't take agents now"}: ${request.agentId}`,
+        ),
       );
     }
     // An agent is named as its session opens rather than all of them at once: the write counts as
@@ -2129,14 +2139,18 @@ export class Service {
       !(decision.bind?.source === "user" && account.id === input.requested)
     ) {
       console.log(
-        `[Paseo Subscriptions] the account chosen for ${request.agentId} before it started can't take it now, so it starts as any new agent would`,
+        logLine(
+          `[Paseo Subscriptions] the account chosen for ${request.agentId} before it started can't take it now, so it starts as any new agent would`,
+        ),
       );
     }
     this.activeAt.set(account.id, now);
     console.log(
-      `[Paseo Subscriptions] ${request.provider} agent ${request.agentId} → ${account.label} (${request.reason}${
-        decision.skipped ? `; skipped ${decision.skipped.account.label}: ${decision.skipped.why}` : ""
-      })`,
+      logLine(
+        `[Paseo Subscriptions] ${request.provider} agent ${request.agentId} → ${account.label} (${request.reason}${
+          decision.skipped ? `; skipped ${decision.skipped.account.label}: ${decision.skipped.why}` : ""
+        })`,
+      ),
     );
     return { ...request, env: applyEnv(env, request.env) };
   }
@@ -2249,7 +2263,9 @@ export class Service {
       // Paseo refuses Claude's Auto mode on Bedrock. The account is fine: the agent's mode isn't.
       const autoRefused = bedrock ? detectBedrockAutoModeRefusal(turn) : null;
       if (autoRefused && ranAccount) {
-        console.log(`[Paseo Subscriptions] ${agentId} can't run in Auto mode on ${ranAccount.label}: ${autoRefused}`);
+        console.log(
+          logLine(`[Paseo Subscriptions] ${agentId} can't run in Auto mode on ${ranAccount.label}: ${autoRefused}`),
+        );
         this.nonAutoAgents.delete(agentId);
         await this.noteBedrockTurn(context.paseo, agentId, ranAccount, autoModeRefusedNote(ranAccount.label));
         if (this.deferred.has(agentId)) await this.finishDeferred(context.paseo, agentId, family);
@@ -2258,7 +2274,9 @@ export class Service {
       const unavailable = bedrock ? detectBedrockModelUnavailable(turn) : null;
       if (unavailable && ranAccount) {
         console.log(
-          `[Paseo Subscriptions] ${agentId}'s model isn't available on ${ranAccount.label}: ${unavailable.message}`,
+          logLine(
+            `[Paseo Subscriptions] ${agentId}'s model isn't available on ${ranAccount.label}: ${unavailable.message}`,
+          ),
         );
         await this.noteBedrockTurn(
           context.paseo,
@@ -2464,7 +2482,9 @@ export class Service {
     if (check.ok) return false;
     if (!check.fatal)
       console.log(
-        `[Paseo Subscriptions] ${account.label}'s turn failed on what looked like a refused key, but it couldn't be checked: ${check.message} It stays signed in.`,
+        logLine(
+          `[Paseo Subscriptions] ${account.label}'s turn failed on what looked like a refused key, but it couldn't be checked: ${check.message} It stays signed in.`,
+        ),
       );
     return check.fatal;
   }
@@ -2492,7 +2512,9 @@ export class Service {
     if (check.ok) return null;
     if (!check.fatal) {
       console.log(
-        `[Paseo Subscriptions] ${account.label}'s turn failed on what looked like refused AWS credentials, but they couldn't be checked: ${check.message} It stays usable.`,
+        logLine(
+          `[Paseo Subscriptions] ${account.label}'s turn failed on what looked like refused AWS credentials, but they couldn't be checked: ${check.message} It stays usable.`,
+        ),
       );
       return null;
     }
@@ -2662,7 +2684,7 @@ export class Service {
         await this.noteElsewhere(paseo, agentId, account, "limit", null, elsewhere, "resume");
         return;
       }
-      console.log(`[Paseo Subscriptions] ${account.label} was just reset; ${agentId} carries on where it is`);
+      console.log(logLine(`[Paseo Subscriptions] ${account.label} was just reset; ${agentId} carries on where it is`));
       if (this.prefs.autoContinue && this.switchGuard.allows(agentId, now)) {
         this.switchGuard.note(agentId, now);
         await this.carryOn(paseo, agentId, endedAt);
@@ -2686,7 +2708,9 @@ export class Service {
           await this.markModelLimited(account.id, hit.scope, exact, "turn");
         }
         console.log(
-          `[Paseo Subscriptions] ${account.label} hit its ${hit.scope} limit (agent ${agentId}): ${hit.message}`,
+          logLine(
+            `[Paseo Subscriptions] ${account.label} hit its ${hit.scope} limit (agent ${agentId}): ${hit.message}`,
+          ),
         );
       } else {
         await this.markLimited(account.id, resetsAt, hit.kind, "turn");
@@ -2703,18 +2727,20 @@ export class Service {
           }
         }
         console.log(
-          `[Paseo Subscriptions] ${account.label} hit a ${hit.kind} limit (agent ${agentId}): ${hit.message}`,
+          logLine(`[Paseo Subscriptions] ${account.label} hit a ${hit.kind} limit (agent ${agentId}): ${hit.message}`),
         );
       }
     } else {
-      console.log(`[Paseo Subscriptions] ${account.label} is signed out (agent ${agentId})`);
+      console.log(logLine(`[Paseo Subscriptions] ${account.label} is signed out (agent ${agentId})`));
     }
 
     if (!this.prefs.autoSwitch) return;
     if (problem.kind === "limit" && this.keptAtLimit(await this.store.read(), agentId, account.id)) {
       // Pinned there with `allowLimited`: its work belongs on this account, so it stops where it is.
       // The row says so, so a caller sees the stop was intended (`allowLimited`), not a lack of room.
-      console.log(`[Paseo Subscriptions] ${agentId} is kept on ${account.label} past its limit; not moving it`);
+      console.log(
+        logLine(`[Paseo Subscriptions] ${agentId} is kept on ${account.label} past its limit; not moving it`),
+      );
       await this.appendRow(paseo, agentId, {
         family,
         from: account.label,
@@ -2752,7 +2778,9 @@ export class Service {
     const reason = problem.kind;
     if (!this.switchGuard.allows(agentId, now)) {
       console.warn(
-        `[Paseo Subscriptions] not switching ${agentId} again: it changed accounts ${this.switchGuard.limit} times in 10 minutes`,
+        logLine(
+          `[Paseo Subscriptions] not switching ${agentId} again: it changed accounts ${this.switchGuard.limit} times in 10 minutes`,
+        ),
       );
       // Say so once, so the user knows to pick an account rather than wait.
       if (this.noticeDue(agentId, now)) {
@@ -2809,13 +2837,15 @@ export class Service {
         if (reply.outcome === "not_limited") {
           // Refilled since this turn stopped (another host sharing the account, or the user, spent
           // a reset), so carry on here without spending a second one.
-          console.log(`[Paseo Subscriptions] ${account.label} has room again; ${agentId} carries on where it is`);
+          console.log(
+            logLine(`[Paseo Subscriptions] ${account.label} has room again; ${agentId} carries on where it is`),
+          );
           this.switchGuard.note(agentId, now);
           await this.afterReset(account.id, reply.left);
           if (this.prefs.autoContinue) await this.carryOn(paseo, agentId, endedAt);
           return;
         }
-        console.log(`[Paseo Subscriptions] no automatic reset for ${account.label}: ${reply.message}`);
+        console.log(logLine(`[Paseo Subscriptions] no automatic reset for ${account.label}: ${reply.message}`));
       }
       if (adapter.portable && this.prefs.paidApiFallback) {
         const afterReset = await this.store.read();
@@ -2824,7 +2854,9 @@ export class Service {
         // Bedrock can't run Claude's Auto mode: an agent in it would fail every turn there.
         if (next && isBedrockAccount(next) && runsAutoMode(await this.modeOf(paseo, agentId))) {
           console.log(
-            `[Paseo Subscriptions] not moving ${agentId} onto ${next.label}: it's in Claude's Auto mode, which Bedrock can't run`,
+            logLine(
+              `[Paseo Subscriptions] not moving ${agentId} onto ${next.label}: it's in Claude's Auto mode, which Bedrock can't run`,
+            ),
           );
           autoModeSkip = autoModeSkipNote(next.label);
           move = this.nextAccount(afterReset, agentId, family, account.id, true, true);
@@ -2874,7 +2906,7 @@ export class Service {
           });
           return;
         }
-        console.log(`[Paseo Subscriptions] not continuing ${agentId}: ${result.skipped}`);
+        console.log(logLine(`[Paseo Subscriptions] not continuing ${agentId}: ${result.skipped}`));
         detail = result.skipped;
       } else if (
         otherFamily &&
@@ -3158,7 +3190,9 @@ export class Service {
     skipped: "switch" | "resume",
   ): Promise<void> {
     console.log(
-      `[Paseo Subscriptions] not ${skipped === "switch" ? "switching" : "resuming"} ${agentId} automatically: its task continues in ${elsewhere.agentId}`,
+      logLine(
+        `[Paseo Subscriptions] not ${skipped === "switch" ? "switching" : "resuming"} ${agentId} automatically: its task continues in ${elsewhere.agentId}`,
+      ),
     );
     const now = Date.now();
     if (!this.noticeDue(`${agentId}:elsewhere`, now)) return;
@@ -3272,7 +3306,7 @@ export class Service {
     const reply = await this.adapters[account.family]
       .redeemReset(account.home, { onlyAtLimit: automatic })
       .catch((error: unknown): RedeemReply => ({ outcome: "error", message: describe(error), left: null }));
-    console.log(`[Paseo Subscriptions] banked reset on ${account.label}: ${reply.outcome}`);
+    console.log(logLine(`[Paseo Subscriptions] banked reset on ${account.label}: ${reply.outcome}`));
     if (reply.outcome === "reset") {
       const at = Date.now();
       this.lastRedeemAt.set(account.id, at);
@@ -3460,7 +3494,7 @@ export class Service {
     if (!this.prefs.autoContinue) return false;
     const agent = await this.untouchedSince(paseo, agentId, turn, messageBy);
     if (!agent || !ready(agent) || this.stopped || this.turnAt.get(agentId) !== turn) {
-      console.log(`[Paseo Subscriptions] not continuing ${agentId}: it was used or put away since its limit`);
+      console.log(logLine(`[Paseo Subscriptions] not continuing ${agentId}: it was used or put away since its limit`));
       return false;
     }
     if (!this.prefs.autoContinue) return false;
@@ -3891,7 +3925,7 @@ export class Service {
         });
       },
     });
-    console.log(`[Paseo Subscriptions] ${agentId} continues on ${name} (${account.label}) in ${fork.agentId}`);
+    console.log(logLine(`[Paseo Subscriptions] ${agentId} continues on ${name} (${account.label}) in ${fork.agentId}`));
     return {
       fork,
       to: account.label,
@@ -5325,7 +5359,7 @@ export class Service {
         };
       }
       if (!result.ok) {
-        console.warn(`[Paseo Subscriptions] could not reopen ${agentId}: ${result.error}`);
+        console.warn(logLine(`[Paseo Subscriptions] could not reopen ${agentId}: ${result.error}`));
         // Paseo asks for the new session's environment before it closes the old one, so a failed reload
         // has still recorded a session that never opened. One that ran out of time may yet open, unless
         // it's tried again: the next reload records where the session opens. Only this reload's own
@@ -5608,7 +5642,9 @@ export class Service {
       for (const agentId of summary.reopened) this.switchGuard.note(agentId, Date.now());
       if (summary.reopened.length + summary.deferred.length + summary.failed.length > 0) {
         console.log(
-          `[Paseo Subscriptions] aligned agents with their accounts: ${summary.reopened.length} moved, ${summary.deferred.length} after their turn, ${summary.failed.length} failed`,
+          logLine(
+            `[Paseo Subscriptions] aligned agents with their accounts: ${summary.reopened.length} moved, ${summary.deferred.length} after their turn, ${summary.failed.length} failed`,
+          ),
         );
       }
       return summary;
@@ -6445,7 +6481,9 @@ export class Service {
     });
     const account = findAccount(state, accountId);
     if (!account) throw new Error("That account no longer exists.");
-    console.log(`[Paseo Subscriptions] next new ${account.family} agent: ${enabled ? account.label : "pick canceled"}`);
+    console.log(
+      logLine(`[Paseo Subscriptions] next new ${account.family} agent: ${enabled ? account.label : "pick canceled"}`),
+    );
     return { until };
   }
 
@@ -6492,7 +6530,9 @@ export class Service {
           },
         );
         console.log(
-          `[Paseo Subscriptions] ${account.label} is the default now; ${kept} open agent(s) stay on their account`,
+          logLine(
+            `[Paseo Subscriptions] ${account.label} is the default now; ${kept} open agent(s) stay on their account`,
+          ),
         );
         // Agents that can't stay where they are move as they would with the switch on; nothing else does.
         agentIds = moving;
@@ -6610,7 +6650,7 @@ export class Service {
       changed = true;
     });
     if (!changed) return { ...emptySummary(), stayed: 0 };
-    console.log(`[Paseo Subscriptions] ${account.label} is ${enabled ? "enabled" : "disabled"}`);
+    console.log(logLine(`[Paseo Subscriptions] ${account.label} is ${enabled ? "enabled" : "disabled"}`));
     let stayed = 0;
     if (!enabled && !this.adapters[account.family].portable) {
       // Threads with history can't move, so they stay whatever reconciling does.
@@ -7305,7 +7345,9 @@ export class Service {
         ? "it's signed out once nothing runs on it, and its files and script stay"
         : "its files and script stay";
       console.log(
-        `[Paseo Subscriptions] removed ${account.label} from Paseo Subscriptions only: ${shownPath(account.home)} isn't a folder Paseo Subscriptions made in ${shownPath(homesDir())}; ${what}`,
+        logLine(
+          `[Paseo Subscriptions] removed ${account.label} from Paseo Subscriptions only: ${shownPath(account.home)} isn't a folder Paseo Subscriptions made in ${shownPath(homesDir())}; ${what}`,
+        ),
       );
     }
     // Its script is released rather than deleted when its home stays (see writeLaunchers).
@@ -7385,7 +7427,9 @@ export class Service {
       this.creatingHomes.delete(home);
     }
     console.log(
-      `[Paseo Subscriptions] added Azure OpenAI account ${input.label.trim()} (${new URL(endpoint).host})${check.ok ? "" : "; its key couldn't be checked"}`,
+      logLine(
+        `[Paseo Subscriptions] added Azure OpenAI account ${input.label.trim()} (${new URL(endpoint).host})${check.ok ? "" : "; its key couldn't be checked"}`,
+      ),
     );
     return { accountId: id, warning: check.ok ? null : `Saved, but the key couldn't be checked: ${check.message}` };
   }
@@ -7485,7 +7529,9 @@ export class Service {
     if (!(await this.accountForUsage(accountId))) return;
     if (await this.apiUsage.noteUncounted(accountId, turnKey))
       console.log(
-        `[Paseo Subscriptions] couldn't find the Codex session file of ${agentId}, so its last turn's tokens aren't counted`,
+        logLine(
+          `[Paseo Subscriptions] couldn't find the Codex session file of ${agentId}, so its last turn's tokens aren't counted`,
+        ),
       );
   }
 
@@ -7558,7 +7604,9 @@ export class Service {
       this.creatingHomes.delete(home);
     }
     console.log(
-      `[Paseo Subscriptions] added AWS Bedrock account ${input.label.trim()} (${account.region}, ${account.source} credentials)${check.ok ? "" : "; its credentials couldn't be checked"}`,
+      logLine(
+        `[Paseo Subscriptions] added AWS Bedrock account ${input.label.trim()} (${account.region}, ${account.source} credentials)${check.ok ? "" : "; its credentials couldn't be checked"}`,
+      ),
     );
     return { accountId: id, warning: check.ok ? null : `Saved, but ${lowerFirst(check.message)}` };
   }
@@ -7679,7 +7727,9 @@ export class Service {
     if (!(await this.accountForUsage(accountId))) return;
     if (await this.apiUsage.noteUncounted(accountId, turnKey))
       console.log(
-        `[Paseo Subscriptions] couldn't find the Claude Code session file of ${agentId}, so its last turn's tokens aren't counted`,
+        logLine(
+          `[Paseo Subscriptions] couldn't find the Claude Code session file of ${agentId}, so its last turn's tokens aren't counted`,
+        ),
       );
   }
 
@@ -8205,7 +8255,7 @@ export class Service {
     const added = state.accounts.find((account) => account.home === home);
     if (!added) throw new Error(`Could not find the imported account in ${shown}.`);
     this.identityCheckedAt.set(added.id, Date.now());
-    console.log(`[Paseo Subscriptions] added ${shownPath(home)}, signed in already, as ${added.label}`);
+    console.log(logLine(`[Paseo Subscriptions] added ${shownPath(home)}, signed in already, as ${added.label}`));
     await this.placeHomes().catch((error: unknown) => log("moving accounts' homes failed", error));
     await this.refreshLaunchers().catch((error: unknown) => log("could not write the shell launchers", error));
     void this.refreshUsage(added.id, true).catch((error: unknown) =>
@@ -8264,7 +8314,7 @@ export class Service {
     await this.adapters.pi
       .prepareHome(home, this.stillHas(added))
       .catch((error: unknown) => log(`could not refresh the home of ${added.label}`, error));
-    console.log(`[Paseo Subscriptions] added the Pi account in ${shownPath(home)} back as ${added.label}`);
+    console.log(logLine(`[Paseo Subscriptions] added the Pi account in ${shownPath(home)} back as ${added.label}`));
     await this.placeHomes().catch((error: unknown) => log("moving accounts' homes failed", error));
     await this.refreshLaunchers().catch((error: unknown) => log("could not write the shell launchers", error));
     void this.checkEgress(added);
@@ -8291,7 +8341,7 @@ export class Service {
     this.moveNotes.clear();
     const dir = homesDirFor(family, updated[key]);
     console.log(
-      `[Paseo Subscriptions] added ${FAMILY_LABEL[family]} accounts' homes are kept in ${shownPath(dir)} now`,
+      logLine(`[Paseo Subscriptions] added ${FAMILY_LABEL[family]} accounts' homes are kept in ${shownPath(dir)} now`),
     );
     void this.placeHomes().catch((error: unknown) => log("moving accounts' homes failed", error));
     const moving = (await this.dueMoves(updated)).filter(
@@ -8488,7 +8538,9 @@ export class Service {
       return null;
     }
     if (known?.home !== account.home || known.why !== why)
-      console.log(`[Paseo Subscriptions] the home of ${account.label} stays in ${shownPath(account.home)}: ${why}`);
+      console.log(
+        logLine(`[Paseo Subscriptions] the home of ${account.label} stays in ${shownPath(account.home)}: ${why}`),
+      );
     this.staying.set(account.id, { home: account.home, why, at: Date.now() });
     return why;
   }
@@ -8609,7 +8661,9 @@ export class Service {
       const [holdsFrom, holdsTo] = atFrom && atTo ? [await holds(move.from), await holds(move.to)] : [false, false];
       if (atFrom && atTo && holdsTo && !holdsFrom) {
         console.log(
-          `[Paseo Subscriptions] ${shownPath(move.from)} was made again while ${account.label} moved to ${shownPath(move.to)}, which holds its sign-in or key; finishing the move and leaving ${shownPath(move.from)} alone (delete it yourself)`,
+          logLine(
+            `[Paseo Subscriptions] ${shownPath(move.from)} was made again while ${account.label} moved to ${shownPath(move.to)}, which holds its sign-in or key; finishing the move and leaving ${shownPath(move.from)} alone (delete it yourself)`,
+          ),
         );
       } else if (atFrom || !atTo) {
         throw new Error(
@@ -8632,7 +8686,9 @@ export class Service {
       if (account.family === "claude" || account.family === "pi") await this.refreshLaunchers([], account.family);
       if (adapter?.dropOldCredentials && !(await adapter.dropOldCredentials(move.from, move.to))) {
         console.log(
-          `[Paseo Subscriptions] kept the sign-in saved for ${shownPath(move.from)}: ${shownPath(move.to)} has none of its own`,
+          logLine(
+            `[Paseo Subscriptions] kept the sign-in saved for ${shownPath(move.from)}: ${shownPath(move.to)} has none of its own`,
+          ),
         );
       }
     }
@@ -8640,12 +8696,16 @@ export class Service {
     this.moveNotes.delete(accountId);
     if (account?.home === move.to && atFrom) {
       console.log(
-        `[Paseo Subscriptions] ${shownPath(move.from)} is still there after ${account.label} moved to ${shownPath(move.to)}; it's an old copy, left alone (delete it yourself)`,
+        logLine(
+          `[Paseo Subscriptions] ${shownPath(move.from)} is still there after ${account.label} moved to ${shownPath(move.to)}; it's an old copy, left alone (delete it yourself)`,
+        ),
       );
     }
     if (account?.home === move.to)
       console.log(
-        `[Paseo Subscriptions] moved the home of ${account.label} from ${shownPath(move.from)} to ${shownPath(move.to)}`,
+        logLine(
+          `[Paseo Subscriptions] moved the home of ${account.label} from ${shownPath(move.from)} to ${shownPath(move.to)}`,
+        ),
       );
   }
 
@@ -9411,15 +9471,15 @@ function deadline<T>(task: Promise<T>, ms: number, message: string): Promise<T> 
   return Promise.race([task, expired]).finally(() => clearTimeout(timer));
 }
 
-function log(message: string, error: unknown): void {
-  console.error(`[Paseo Subscriptions] ${message}`, describe(error));
+export function describe(error: unknown): string {
+  return logLine(error instanceof Error ? error.message : String(error));
 }
 
-export function describe(error: unknown): string {
-  // One line, personal data out: error text is logged and shown, and a newline in it
-  // would forge log lines. Account emails and the identity keys embedding them, and
-  // the username in a home path, stay out of daemon logs and timeline rows. Proxy
-  // credentials embedded in a CLI's or fetch error are masked, as everywhere else
-  // they're shown.
-  return maskProxyInText(describeError(error, homedir()));
+/** One log line, personal data out: emails/identity keys, home usernames, proxy credentials and secret-shaped values removed, newlines collapsed. Labels can be a full email, so callers redact the whole line, not only error text. */
+export function logLine(text: string): string {
+  return maskProxyInText(describeError(text.replace(/[\r\n]+/g, " "), homedir()));
+}
+
+function log(message: string, error: unknown): void {
+  console.error(logLine(`[Paseo Subscriptions] ${message}`), describe(error));
 }

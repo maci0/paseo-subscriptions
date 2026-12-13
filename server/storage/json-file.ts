@@ -1,6 +1,7 @@
 import { randomBytes } from "node:crypto";
 import { copyFile, mkdir, open, readdir, readFile, rename, rm } from "node:fs/promises";
 import { basename, dirname, join } from "node:path";
+import { describeError } from "../runtime/redact";
 
 /** The file's text, or `undefined` when there is no file. */
 export async function readText(path: string): Promise<string | undefined> {
@@ -200,12 +201,12 @@ export class KeyedMutex {
 
 /**
  * `keepPreviousCopy` for call sites that must not stop the write they guard, but must not lose the
- * copy silently either: failures are logged (message only, never file contents).
+ * copy silently either: failures are logged (message only, never file contents, personal data redacted).
  */
 export async function keepPreviousCopyLogged(path: string): Promise<void> {
   await keepPreviousCopy(path).catch((error: unknown) =>
     console.error(
-      `[Paseo Subscriptions] could not keep a copy of ${basename(path)} before replacing it: ${error instanceof Error ? error.message : String(error)}`,
+      `[Paseo Subscriptions] could not keep a copy of ${basename(path)} before replacing it: ${describeError(error)}`,
     ),
   );
 }
