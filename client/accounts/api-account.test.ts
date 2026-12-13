@@ -66,6 +66,12 @@ vi.mock("../ui", () => ({
   CANCEL_TIP: "Close without adding an account",
   KEEP_TIP: "Keep the current settings",
   RADIUS: { field: 6, control: 8, card: 12, pill: 999 },
+  INSECURE_HTTP_HINT:
+    "Over http:// the key travels unencrypted. Use https:// unless the gateway is on a network you trust.",
+  insecureHttpUrl: (baseUrl: string) => {
+    const url = baseUrl.trim();
+    return /^http:\/\//i.test(url) && !/^http:\/\/(localhost|127\.[\d.]+|\[::1\])(?=[:/]|$)/i.test(url);
+  },
   Button: "Button",
   ErrorText: "ErrorText",
   useText: () => new Proxy({}, { get: () => ({}) }),

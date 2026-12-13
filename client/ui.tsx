@@ -30,6 +30,16 @@ export const ACTIONS = { flexDirection: "row", flexWrap: "wrap", gap: 8, justify
 export const CANCEL_TIP = "Close without adding an account";
 export const KEEP_TIP = "Keep the current settings";
 
+/** Plain-http base-URL warning, shown beside the field in the API and Pi forms. */
+export const INSECURE_HTTP_HINT =
+  "Over http:// the key travels unencrypted. Use https:// unless the gateway is on a network you trust.";
+
+/** True for a plain-http base URL off this machine (localhost/link-local forms exempt). */
+export function insecureHttpUrl(baseUrl: string): boolean {
+  const url = baseUrl.trim();
+  return /^http:\/\//i.test(url) && !/^http:\/\/(localhost|127\.[\d.]+|\[::1\])(?=[:/]|$)/i.test(url);
+}
+
 const TOOLTIP_HOVER_MS = 350;
 const TOOLTIP_TOUCH_MS = 1_800;
 const TOOLTIP_WIDTH = 240;

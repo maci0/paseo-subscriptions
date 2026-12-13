@@ -1,3 +1,7 @@
 [install]
 registry = "https://registry.npmjs.org/"
 frozenLockfile = true
+# Refuse packages published <7 days ago on any (re)install: a hijacked or
+# typosquat release is usually caught within days, so the lockfile refresh
+# that would pull it in waits out the window. 604800s = 7d.
+minimumReleaseAge = 604800

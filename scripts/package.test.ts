@@ -158,6 +158,11 @@ it("pins the registry, keeps lockfile specs on-registry, and generates the SBOM 
   // "lockfile is frozen" and leaves bun.lock untouched). CI passes
   // --frozen-lockfile explicitly; this pins the local default too.
   expect(bunfig).toContain("frozenLockfile = true");
+  // Fresh-release quarantine: any (re)install refuses versions published
+  // <7 days ago (604800s), so a hijacked/typosquat publish cannot enter via
+  // a lockfile refresh before the ecosystem has reacted. Exact pins and the
+  // frozen lockfile already bound what can move; this bounds how fast.
+  expect(bunfig).toContain("minimumReleaseAge = 604800");
   const lock = readFileSync(join(ROOT, "bun.lock"), "utf8");
   for (const bad of ["github:", "git+", "file:", "link:"]) {
     expect(lock.includes(bad), `bun.lock must not reference ${bad}`).toBe(false);

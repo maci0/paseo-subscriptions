@@ -272,6 +272,9 @@ describe("proxy text parser fuzz (seeded)", () => {
       const password = [PASSWORD, "p%40ssZZZ9"][Math.floor(rng() * 2)] as string;
       const scheme = ["http://", "https://", ""][Math.floor(rng() * 3)] as string;
       const out = describeError(`failed ${scheme}user:${password}@proxy.example:8443 refused`);
+      // Direct expect too: the helper's assertions live one call deep, which the
+      // useExpect lint (correctly) cannot see into; this pins the whole-password case here.
+      expect(out.includes(password), `iteration ${i}: password survived describeError`).toBe(false);
       expectNoSecret(out, [password], i);
       expect(out.endsWith("refused")).toBe(true);
     }

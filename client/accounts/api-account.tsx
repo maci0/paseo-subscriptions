@@ -8,7 +8,7 @@ import { addApiAccount, updateApiAccount } from "../../shared/rpc";
 import { Field, useTextInput } from "./api-price-form";
 import { SessionsSwitch } from "./sessions-switch";
 import { describe, useStore, type ZeroSubStore } from "../store";
-import { ACTIONS, Button, useText, ErrorText, CANCEL_TIP, KEEP_TIP } from "../ui";
+import { ACTIONS, Button, useText, ErrorText, CANCEL_TIP, KEEP_TIP, INSECURE_HTTP_HINT, insecureHttpUrl } from "../ui";
 
 type Theme = PluginSurfaceProps["theme"];
 
@@ -97,8 +97,7 @@ export function ApiAccountForm({
   }, [ready, family, keyKind, baseUrl, switches, account, store, key, label, proxy, shareSessions, onDone]);
 
   const input = useTextInput(theme);
-  const insecureUrl =
-    /^http:\/\//i.test(baseUrl.trim()) && !/^http:\/\/(localhost|127\.[\d.]+|\[::1\])(?=[:/]|$)/i.test(baseUrl.trim());
+  const insecureUrl = insecureHttpUrl(baseUrl);
 
   return (
     <View style={{ gap: 12 }}>
@@ -147,14 +146,12 @@ export function ApiAccountForm({
               placeholder: "Empty: Anthropic's API · for example https://gateway.example.com",
               label: "Base URL",
               maxLength: 2048,
-              hint: insecureUrl
-                ? "Over http:// the key travels unencrypted. Use https:// unless the gateway is on a network you trust."
-                : undefined,
+              hint: insecureUrl ? INSECURE_HTTP_HINT : undefined,
               invalid: insecureUrl,
             })}
             {insecureUrl ? (
               <Text style={text.small} accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
-                Over http:// the key travels unencrypted. Use https:// unless the gateway is on a network you trust.
+                {INSECURE_HTTP_HINT}
               </Text>
             ) : null}
           </Field>

@@ -15,7 +15,17 @@ import {
 } from "../../shared/rpc";
 import { Field, useInputStyle, useTextInput } from "./api-price-form";
 import { describe, type ZeroSubStore } from "../store";
-import { ACTIONS, Button, IconButton, useText, ErrorText, CANCEL_TIP, KEEP_TIP } from "../ui";
+import {
+  ACTIONS,
+  Button,
+  IconButton,
+  useText,
+  ErrorText,
+  CANCEL_TIP,
+  KEEP_TIP,
+  INSECURE_HTTP_HINT,
+  insecureHttpUrl,
+} from "../ui";
 
 type Theme = PluginSurfaceProps["theme"];
 
@@ -428,12 +438,7 @@ function KeyForm({
           label: "Base URL",
           maxLength: 2048,
         })}
-        {/^http:\/\//i.test(baseUrl.trim()) &&
-        !/^http:\/\/(localhost|127\.[\d.]+|\[::1\])(?=[:/]|$)/i.test(baseUrl.trim()) ? (
-          <Text style={text.small}>
-            Over http:// the key travels unencrypted. Use https:// unless the gateway is on a network you trust.
-          </Text>
-        ) : null}
+        {insecureHttpUrl(baseUrl) ? <Text style={text.small}>{INSECURE_HTTP_HINT}</Text> : null}
       </Field>
       {editing ? null : (
         <Field theme={theme} title="Proxy (optional)">
