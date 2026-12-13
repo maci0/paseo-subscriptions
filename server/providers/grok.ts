@@ -19,6 +19,7 @@ import {
   type UsageRead,
 } from "./adapter";
 import { browserCaptureScript, grokBinary } from "./binaries";
+import { parseProviderTime } from "../usage/readings";
 
 /**
  * Logins Grok would use instead of the home's `auth.json`, or fall back to once its sign-in lapses.
@@ -161,9 +162,16 @@ export class GrokAdapter implements FamilyAdapter {
           usedPercent >= 0 &&
           usedPercent <= 100 &&
           typeof resetsAt === "string" &&
-          Number.isFinite(Date.parse(resetsAt))
+          Number.isFinite(parseProviderTime(resetsAt))
         ) {
-          reading.windows.push({ id: "seven_day", label: "Weekly", usedPercent, resetsAt });
+          // Store the instant normalized to UTC ISO, never the provider's raw string: a zone-less
+          // string re-parsed downstream would shift with each reader's zone.
+          reading.windows.push({
+            id: "seven_day",
+            label: "Weekly",
+            usedPercent,
+            resetsAt: new Date(parseProviderTime(resetsAt)).toISOString(),
+          });
           return reading;
         }
       }

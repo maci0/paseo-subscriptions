@@ -5,6 +5,7 @@ import { acpCommand, familiesFromConfig } from "./families";
 import { readJson, writeTextAtomic } from "../storage/json-file";
 import { dataDir, paseoHome } from "../storage/paths";
 import { describeError } from "../runtime/redact";
+import { withinTtl } from "../usage/readings";
 
 interface Command {
   command: string;
@@ -32,7 +33,7 @@ function providerEntry(
 
 /** The CLI Paseo launches for a provider: `agents.providers.<id>.command` when set, else the name on PATH. */
 export async function providerCommand(provider: Family): Promise<Command> {
-  if (!cache || Date.now() - cache.at > CACHE_MS) {
+  if (!cache || !withinTtl(cache.at, Date.now(), CACHE_MS)) {
     const value: Record<string, Command> = {};
     try {
       const providers = await readProviders();

@@ -310,7 +310,17 @@ describe("Grok usage", () => {
     const resetsAt = "2026-12-05T16:47:10Z";
     await fakeGrok(`echo '${JSON.stringify({ status: "ok", period: "weekly", usedPercent: 100, resetsAt })}'`);
     expect(await new GrokAdapter().usage("/z/homes/grok-a")).toMatchObject({
-      windows: [{ id: "seven_day", label: "Weekly", usedPercent: 100, resetsAt }],
+      windows: [{ id: "seven_day", label: "Weekly", usedPercent: 100, resetsAt: "2026-12-05T16:47:10.000Z" }],
+      error: null,
+    });
+  });
+
+  it("reads a zone-less reset as UTC and stores it normalized, not as the daemon-local raw string", async () => {
+    await fakeGrok(
+      `echo '${JSON.stringify({ status: "ok", period: "weekly", usedPercent: 100, resetsAt: "2026-12-05T16:47:10" })}'`,
+    );
+    expect(await new GrokAdapter().usage("/z/homes/grok-a")).toMatchObject({
+      windows: [{ id: "seven_day", label: "Weekly", usedPercent: 100, resetsAt: "2026-12-05T16:47:10.000Z" }],
       error: null,
     });
   });

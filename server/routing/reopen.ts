@@ -5,6 +5,7 @@ import { basename, delimiter, dirname, join } from "node:path";
 import { paseoHome } from "../storage/paths";
 import { describeError } from "../runtime/redact";
 import { fold } from "../../shared/text";
+import { withinTtl } from "../usage/readings";
 
 /** The part of the plugin's Paseo connection a reopen needs. */
 interface ReopenHost {
@@ -45,7 +46,8 @@ export class Reopener {
 
   /** Path to the CLI, or null if none can be found (looked for again every few minutes). */
   async locate(): Promise<string | null> {
-    if (this.cli && (Date.now() - this.cli.at < 5 * 60_000 || (await this.cli.path) !== null)) return this.cli.path;
+    if (this.cli && (withinTtl(this.cli.at, Date.now(), 5 * 60_000) || (await this.cli.path) !== null))
+      return this.cli.path;
     this.cli = { at: Date.now(), path: findCli() };
     return this.cli.path;
   }

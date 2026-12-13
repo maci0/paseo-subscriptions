@@ -134,6 +134,34 @@ describe("Codex rate limits", () => {
     ).toEqual([{ id: "secondary", label: "Usage", usedPercent: 5, resetsAt: null, minutes: null }]);
   });
 
+  it("reads millisecond epochs without scaling them to a far-future year, and drops implausible dates", () => {
+    expect(
+      parseRateLimits({
+        primary: { usedPercent: 42, windowDurationMins: 300, resetsAt: 1790150000000 },
+        secondary: { usedPercent: 84, windowDurationMins: 10080, resetsAt: 1790500000 },
+      }),
+    ).toEqual([
+      {
+        id: "primary",
+        label: "5-hour",
+        usedPercent: 42,
+        resetsAt: new Date(1790150000 * 1000).toISOString(),
+        minutes: 300,
+      },
+      {
+        id: "secondary",
+        label: "Weekly",
+        usedPercent: 84,
+        resetsAt: new Date(1790500000 * 1000).toISOString(),
+        minutes: 10080,
+      },
+    ]);
+    // Seconds-scaled input that lands before 2000 is not a plausible reset either.
+    expect(parseRateLimits({ primary: { usedPercent: 1, windowDurationMins: 300, resetsAt: 1000 } })).toEqual([
+      { id: "primary", label: "5-hour", usedPercent: 1, resetsAt: null, minutes: 300 },
+    ]);
+  });
+
   it("drops windows used outside 0–100 percent", () => {
     expect(
       parseRateLimits({

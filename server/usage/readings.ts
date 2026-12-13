@@ -5,6 +5,29 @@ import { listDirectoryNames, readJson, writeJsonAtomic } from "../storage/json-f
 import { dataDir } from "../storage/paths";
 import { describeError } from "../runtime/redact";
 
+/**
+ * Parse a provider timestamp as an instant (epoch ms), reading a zone-less ISO date-time as UTC.
+ * `Date.parse` reads a zone-less date-time in the daemon's local zone, so the same provider string
+ * would reset hours early or late (and a day off across a date line) wherever the daemon runs.
+ * Provider reset/expiry strings are instants (the CLI's own wire format carries `Z` when zoned);
+ * only a date-time with no offset is ambiguous, and UTC is the one reading that does not move
+ * with the host. Date-only strings keep `Date.parse` semantics (UTC midnight).
+ */
+export function parseProviderTime(text: string): number {
+  const zoneless = /^(\d{4}-\d{2}-\d{2})[T ](\d{2}:\d{2}(?::\d{2}(?:\.\d+)?)?)$/.exec(text.trim());
+  return Date.parse(zoneless ? `${zoneless[1]}T${zoneless[2]}Z` : text);
+}
+
+/**
+ * Whether a wall-clock-stamped in-memory entry is still within its TTL. A backward clock step
+ * (NTP correction, manual change) makes the elapsed time negative, which reads as fresh forever
+ * for a short cache; freshness therefore requires a non-negative elapsed time below the TTL.
+ */
+export function withinTtl(at: number, now: number, ttlMs: number): boolean {
+  const elapsed = now - at;
+  return elapsed >= 0 && elapsed < ttlMs;
+}
+
 /** How close a limit notice's reset time must be to a window's for that window to be the full one. */
 const MATCH_MS = 20 * 60_000;
 

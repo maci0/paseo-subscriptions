@@ -186,7 +186,15 @@ import { maskProxy, maskProxyInText, normalizeProxy } from "./runtime/proxy";
 import { describeError } from "./runtime/redact";
 import { Reopener, hostCanReload } from "./routing/reopen";
 import { SwitchGuard } from "./routing/switch-guard";
-import { loadReadings, mergeUsage, pastReset, retryDelayMs, saveReadings, showLimit } from "./usage/readings";
+import {
+  loadReadings,
+  mergeUsage,
+  pastReset,
+  retryDelayMs,
+  saveReadings,
+  showLimit,
+  withinTtl,
+} from "./usage/readings";
 import {
   canStandIn,
   chooseAccount,
@@ -1259,7 +1267,7 @@ export class Service {
     const owned = new Set(state.accounts.map((account) => account.home));
     const busy = new Set<string>();
     for (const login of this.logins.values()) {
-      const active = !login.finishedAt || login.saving || Date.now() - login.finishedAt < LOGIN_GRACE_MS;
+      const active = !login.finishedAt || login.saving || withinTtl(login.finishedAt, Date.now(), LOGIN_GRACE_MS);
       if (active && login.home) busy.add(login.home);
     }
     for (const home of this.creatingHomes) busy.add(home);
@@ -3193,7 +3201,7 @@ export class Service {
   }
 
   private recentlyRedeemed(accountId: string, persistedAt?: string): boolean {
-    return Date.now() - this.lastResetMs(accountId, persistedAt) < RESET_GRACE_MS;
+    return withinTtl(this.lastResetMs(accountId, persistedAt), Date.now(), RESET_GRACE_MS);
   }
 
   private pendingReset(account: StoredAccount): Promise<RedeemReply> | undefined {
@@ -6239,7 +6247,7 @@ export class Service {
    * answer and must not break the state view. Only the menu entry uses this; the fork checks itself.
    */
   private async openCodeAvailable(paseo: PaseoApi): Promise<boolean> {
-    if (this.openCodeCache && Date.now() - this.openCodeCache.at < OPENCODE_AVAILABLE_MS)
+    if (this.openCodeCache && withinTtl(this.openCodeCache.at, Date.now(), OPENCODE_AVAILABLE_MS))
       return this.openCodeCache.available;
     this.checkingOpenCode ??= this.checkOpenCode(paseo).finally(() => {
       this.checkingOpenCode = null;
@@ -6320,7 +6328,7 @@ export class Service {
   }
 
   private cachedAgents(paseo: PaseoApi): Promise<AgentInfo[]> {
-    if (this.agentCache && Date.now() - this.agentCache.at < AGENT_LIST_MS) return this.agentCache.agents;
+    if (this.agentCache && withinTtl(this.agentCache.at, Date.now(), AGENT_LIST_MS)) return this.agentCache.agents;
     const result: AgentInfo[] = [];
     const agents: Promise<AgentInfo[]> = scanAgents(paseo, undefined, (agent) => result.push(toAgentInfo(agent))).then(
       () => {
@@ -8393,7 +8401,8 @@ export class Service {
     if (inUse.has(home))
       return `${PROVIDER_NAME[account.family]} runs on it (an agent or a terminal); it moves once that stops`;
     if ((this.homeCalls.get(home) ?? 0) > 0) return "Paseo Subscriptions is working on it";
-    if (Date.now() - (this.routedAt.get(account.id) ?? 0) < ROUTED_SETTLE_MS) return "an agent has just started on it";
+    if (withinTtl(this.routedAt.get(account.id) ?? 0, Date.now(), ROUTED_SETTLE_MS))
+      return "an agent has just started on it";
     return null;
   }
 
@@ -8404,7 +8413,7 @@ export class Service {
    */
   private async whyStays(account: StoredAccount & { home: string }): Promise<string | null> {
     const known = this.staying.get(account.id);
-    if (known?.home === account.home && Date.now() - known.at < HOME_STAYS_MS) return known.why;
+    if (known?.home === account.home && withinTtl(known.at, Date.now(), HOME_STAYS_MS)) return known.why;
     const why = (await this.adapters[account.family].homeStays?.(account.home).catch(() => null)) ?? null;
     if (!why) {
       this.staying.delete(account.id);

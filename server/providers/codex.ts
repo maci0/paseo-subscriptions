@@ -10,6 +10,7 @@ import { allowedUrl, availability, cancelChild } from "../runtime/run-command";
 import { type ApiConfig, codexSqliteHome, prepareCodexHome } from "../storage/homes";
 import { readJson } from "../storage/json-file";
 import { detectCodexLimit, detectCodexSignOut } from "../usage/limits";
+import { withinTtl } from "../usage/readings";
 import {
   type EnvPatch,
   type FamilyAdapter,
@@ -316,7 +317,7 @@ export class CodexAdapter implements FamilyAdapter {
   private snapshot(home: string | null, fresh = false): Promise<Snapshot> {
     const key = home ?? "";
     const cached = this.snapshots.get(key);
-    if (cached && (cached.pending || Date.now() - cached.at < (fresh ? 5_000 : 15_000))) return cached.value;
+    if (cached && (cached.pending || withinTtl(cached.at, Date.now(), fresh ? 5_000 : 15_000))) return cached.value;
     const value = this.readWithDeadline(home).finally(() => {
       const current = this.snapshots.get(key);
       if (current?.value === value) {
@@ -486,7 +487,8 @@ export class CodexAdapter implements FamilyAdapter {
       // reply dedups instead of spending a second credit.
       const claimKey = home ?? "";
       const pending = this.resetClaims.get(claimKey);
-      const idempotencyKey = pending && Date.now() - pending.at < RESET_CLAIM_KEEP_MS ? pending.key : randomUUID();
+      const idempotencyKey =
+        pending && withinTtl(pending.at, Date.now(), RESET_CLAIM_KEEP_MS) ? pending.key : randomUUID();
       this.resetClaims.set(claimKey, { key: idempotencyKey, at: Date.now() });
       const reply = (await server.request("account/rateLimitResetCredit/consume", { idempotencyKey }, 60_000)) as {
         outcome?: unknown;
@@ -597,9 +599,17 @@ function windowLabel(minutes: number | null): string {
   return `${minutes}-minute`;
 }
 
+/**
+ * Codex epoch timestamps to epoch ms. The wire unit is seconds, but a value already in
+ * milliseconds (or any implausible date) must not scale into a far-future year: the
+ * `Date` range alone would accept it, pinning the window/credit "reset" millennia ahead.
+ */
 function timestampMs(seconds: unknown): number | null {
-  const ms = typeof seconds === "number" ? seconds * 1000 : NaN;
-  return Math.abs(ms) <= 8.64e15 ? ms : null;
+  if (typeof seconds !== "number" || !Number.isFinite(seconds)) return null;
+  // Milliseconds since epoch for any plausible date (2000–2100) exceed 1e12; seconds stay below it.
+  const ms = Math.abs(seconds) >= 1e12 ? seconds : seconds * 1000;
+  const at = new Date(ms);
+  return Number.isFinite(at.getTime()) && at.getUTCFullYear() >= 2000 && at.getUTCFullYear() <= 2100 ? ms : null;
 }
 
 export function parseRateLimits(snapshot: unknown): UsageWindow[] {

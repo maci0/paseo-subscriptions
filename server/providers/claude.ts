@@ -37,7 +37,7 @@ import {
 import { readJson } from "../storage/json-file";
 import { mainClaudeGlobalConfig } from "../storage/paths";
 import { detectClaudeLimit, detectClaudeSignOut } from "../usage/limits";
-import { retryDelayMs } from "../usage/readings";
+import { retryDelayMs, withinTtl } from "../usage/readings";
 import {
   type EnvPatch,
   type FamilyAdapter,
@@ -467,7 +467,8 @@ export class ClaudeAdapter implements FamilyAdapter {
     // after a lost response dedups server-side instead of spending a second credit.
     const claimKey = `${organization}|${status.nextGrantId}`;
     const pending = this.resetClaims.get(claimKey);
-    const requestId = pending && Date.now() - pending.at < RESET_CLAIM_KEEP_MS ? pending.requestId : randomUUID();
+    const requestId =
+      pending && withinTtl(pending.at, Date.now(), RESET_CLAIM_KEEP_MS) ? pending.requestId : randomUUID();
     this.resetClaims.set(claimKey, { requestId, at: Date.now() });
     try {
       const response = await apiFetch(home, `${API}/api/organizations/${organization}/reset_rate_limits`, {

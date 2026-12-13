@@ -17,6 +17,7 @@ import {
 import { antigravityBinary } from "./binaries";
 import { ANTIGRAVITY_AUTH_ENV } from "./families";
 import { detectAntigravityLimit } from "../usage/limits";
+import { parseProviderTime } from "../usage/readings";
 import { readJson } from "../storage/json-file";
 import { cancelChild, run, stripAnsi, urlFromOutput } from "../runtime/run-command";
 import { fold, truncateTail } from "../../shared/text";
@@ -138,7 +139,7 @@ export function parseAntigravityUsage(output: string): UsageWindow[] {
       .replace(/^-|-$/g, "");
     if (!key) continue;
     const id = `agy-${key}-${span.toLowerCase()}`;
-    const resets = Date.parse(reset ?? "");
+    const resets = parseProviderTime(reset ?? "");
     windows.set(id, {
       id,
       label: `${span} · ${group}`,

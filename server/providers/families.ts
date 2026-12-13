@@ -3,6 +3,7 @@ import type { PluginHandlerContext } from "@getpaseo/plugin/server";
 import { FAMILIES, type Family } from "../../shared/model";
 import { rememberProviderEnvs } from "./provider-env";
 import { describeError } from "../runtime/redact";
+import { withinTtl } from "../usage/readings";
 
 type PaseoApi = PluginHandlerContext["paseo"];
 
@@ -191,7 +192,7 @@ export class FamilyResolver {
   private reading: Promise<Record<string, Family>> | null = null;
 
   async resolve(paseo: PaseoApi): Promise<Record<string, Family>> {
-    if (this.cache && Date.now() - this.cache.at < CACHE_MS) return this.cache.value;
+    if (this.cache && withinTtl(this.cache.at, Date.now(), CACHE_MS)) return this.cache.value;
     this.reading ??= this.read(paseo).finally(() => {
       this.reading = null;
     });

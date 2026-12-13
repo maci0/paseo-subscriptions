@@ -2,7 +2,15 @@ import { required } from "../../shared/required.test-support";
 import { describe, expect, it } from "vitest";
 import { UsageSchema, type Usage } from "../../shared/model";
 import { SwitchGuard } from "../routing/switch-guard";
-import { loadReadings, mergeUsage, retryDelayMs, saveReadings, showLimit } from "./readings";
+import {
+  loadReadings,
+  mergeUsage,
+  parseProviderTime,
+  retryDelayMs,
+  saveReadings,
+  showLimit,
+  withinTtl,
+} from "./readings";
 import { mkdtemp, readFile, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -152,6 +160,26 @@ describe("retryDelayMs", () => {
   });
 });
 
+describe("provider time parsing and TTLs", () => {
+  it("reads a zone-less provider date-time as UTC in every local zone", () => {
+    // Date.parse reads zone-less date-times in the local zone; the instant must not move with the host.
+    expect(parseProviderTime("2026-11-30T19:58:00")).toBe(Date.parse("2026-11-30T19:58:00Z"));
+    expect(parseProviderTime("2026-11-30 19:58:00")).toBe(Date.parse("2026-11-30T19:58:00Z"));
+    expect(parseProviderTime("2026-11-30T19:58:00.250")).toBe(Date.parse("2026-11-30T19:58:00.250Z"));
+    expect(parseProviderTime("2026-11-30T19:58:00Z")).toBe(Date.parse("2026-11-30T19:58:00Z"));
+    expect(parseProviderTime("2026-11-30T21:58:00+02:00")).toBe(Date.parse("2026-11-30T19:58:00Z"));
+    expect(parseProviderTime("2026-11-30")).toBe(Date.parse("2026-11-30T00:00:00Z"));
+    expect(Number.isNaN(parseProviderTime("not-a-date"))).toBe(true);
+  });
+
+  it("treats a backward clock step as expired, never fresh forever", () => {
+    expect(withinTtl(10_000, 10_001, 5_000)).toBe(true);
+    expect(withinTtl(10_000, 16_000, 5_000)).toBe(false);
+    // Clock stepped back an hour after the entry was stamped: elapsed is negative.
+    expect(withinTtl(10_000, 10_000 - 3_600_000, 5_000)).toBe(false);
+  });
+});
+
 describe("SwitchGuard", () => {
   it("counts only moves that happened, within the window", () => {
     const guard = new SwitchGuard(2, 10_000);
@@ -163,6 +191,14 @@ describe("SwitchGuard", () => {
     expect(guard.allows("a", 10_500)).toBe(true);
     guard.forget("a");
     expect(guard.allows("a", 2_000)).toBe(true);
+  });
+
+  it("does not count a move stamped after a backward clock step as recent", () => {
+    const guard = new SwitchGuard(1, 10_000);
+    guard.note("a", 60_000);
+    // Clock stepped back to 0: the move at 60_000 is in this reading's future, not its window.
+    expect(guard.allows("a", 0)).toBe(true);
+    expect(guard.allows("a", 61_000)).toBe(false);
   });
 });
 describe("saved readings backup", () => {
@@ -226,7 +262,8 @@ describe("loadReadings", () => {
       await writeFile(join(data, "backups"), "occupied");
       await expect(loadReadings()).rejects.toThrow();
     } finally {
-      if (previous === undefined) delete process.env.PASEO_HOME; else process.env.PASEO_HOME = previous;
+      if (previous === undefined) delete process.env.PASEO_HOME;
+      else process.env.PASEO_HOME = previous;
       await rm(root, { recursive: true, force: true });
     }
   });
