@@ -575,7 +575,14 @@ class CodexLogin extends ProgressEmitter implements LoginHandle {
   cancel(): void {
     if (this.done) return;
     const loginId = this.loginId;
-    if (loginId) void this.server.request("account/login/cancel", { loginId }, 5_000).catch(() => undefined);
+    // The settle below closes the app-server after 300 ms; if the cancel request outlives that
+    // it is rejected by close() and reads as "Codex was stopped" — expected, not a failure to log.
+    // A rejection before the settle is the server refusing the cancel, and until the settle fires
+    // nothing else reports it, so it is logged here once.
+    if (loginId)
+      void this.server.request("account/login/cancel", { loginId }, 5_000).catch((error: unknown) => {
+        if (!this.done) console.error("[Paseo Subscriptions] Codex sign-in cancel was refused", describeError(error));
+      });
     setTimeout(() => this.settle({ ok: false, message: "Sign-in was canceled." }), 300);
   }
 }

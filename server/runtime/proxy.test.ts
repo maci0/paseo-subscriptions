@@ -359,6 +359,22 @@ describe("proxiedFetch", () => {
     }
   }, 35_000);
 
+  it("bounds a tunneled request the caller gave no signal, after the tunnel opens", async () => {
+    // The proxy answers CONNECT, then never speaks TLS: without a default deadline on the
+    // tunneled branch the request hangs forever. (Fake timers don't drive AbortSignal.timeout.)
+    const sockets = new Set<import("node:net").Socket>();
+    const proxyServer = createServer((socket) => {
+      sockets.add(socket);
+      socket.once("data", () => socket.write("HTTP/1.1 200 Connection Established\r\n\r\n"));
+    });
+    const port = await listen(proxyServer);
+    try {
+      await expect(proxiedFetch(`http://127.0.0.1:${port}`, "https://example.com/")).rejects.toThrow();
+    } finally {
+      for (const socket of sockets) socket.destroy();
+    }
+  }, 35_000);
+
   it("keeps the caller's own signal on a direct request", async () => {
     const fetchSpy = vi.spyOn(globalThis, "fetch").mockResolvedValue(new Response("ok"));
     try {

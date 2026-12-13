@@ -302,22 +302,25 @@ interface ProxiedInit {
   signal?: AbortSignal;
 }
 
-/** How long a direct request may take when the caller gave it no deadline of its own. */
+/** How long a request may take when the caller gave it no deadline of its own. */
 const FETCH_TIMEOUT_MS = 30_000;
 
 /**
  * `fetch` through `proxy` when set, as the account's CLI would reach the host. Only https://
- * targets, the only kind Paseo Subscriptions calls. Without a proxy and without a caller signal,
+ * targets, the only kind Paseo Subscriptions calls. Without a caller signal,
  * the request gets a deadline of its own: a peer that accepts the connection and never answers
  * would otherwise hang the caller forever (the tunnel path bounds its handshake the same way,
- * and every caller that passes a signal keeps its own, usually shorter, one).
+ * and every caller that passes a signal keeps its own, usually shorter, one). The deadline
+ * covers the whole request — tunnel, TLS handshake, response — on both paths, so the
+ * tunneled branch shares one signal with the handshake and the request it carries.
  */
 export async function proxiedFetch(proxy: string | null, target: string, init: ProxiedInit = {}): Promise<Response> {
-  if (!proxy) return cappedFetch(target, { ...init, signal: init.signal ?? AbortSignal.timeout(FETCH_TIMEOUT_MS) });
+  const signal = init.signal ?? AbortSignal.timeout(FETCH_TIMEOUT_MS);
+  if (!proxy) return cappedFetch(target, { ...init, signal });
   const url = new URL(target);
   if (url.protocol !== "https:") throw new Error("Only https:// requests go through the account's proxy");
   const port = Number(url.port) || 443;
-  const tunnel = await openTunnel(proxy, url.hostname, port, init.signal);
+  const tunnel = await openTunnel(proxy, url.hostname, port, signal);
 
   return new Promise<Response>((resolve, reject) => {
     const headers: Record<string, string> = { ...init.headers };
@@ -333,7 +336,7 @@ export async function proxiedFetch(proxy: string | null, target: string, init: P
         // agent that connects straight to the host, bypassing the tunnel.
         servername: url.hostname,
         createConnection: () => tlsConnect({ socket: tunnel, servername: url.hostname }),
-        signal: init.signal,
+        signal,
       },
       (res) => {
         const declared = Number(res.headers["content-length"]);

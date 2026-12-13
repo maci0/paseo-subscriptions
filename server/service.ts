@@ -2522,7 +2522,12 @@ export class Service {
       if (entry.unattended) {
         // Left by alignment for a turn, during which the account may have come back (a limit lifted):
         // nobody asked for this move, so it only goes ahead off an account the agent can't work on.
-        const info = await lookUpAgent(paseo, agentId).catch(() => null);
+        const info = await lookUpAgent(paseo, agentId).catch((error: unknown) => {
+          // Unreadable here, the unattended move goes ahead below: say so, or a host outage reads
+          // as a deliberate move off an account that may have come back meanwhile.
+          log(`could not re-read ${agentId} before moving it unattended`, error);
+          return null;
+        });
         if (info && !this.movesUnattended(state, info, family, current, target, Date.now())) return;
       }
       const result = await this.reopenRoutedAgent(paseo, agentId, family, state, current, target, {
@@ -7455,7 +7460,12 @@ export class Service {
       await paseo.agents
         .ref(agentId)
         .refresh()
-        .catch(() => null)
+        .catch((error: unknown) => {
+          // A failed refresh leaves no thread ID to count, so the turn is noted uncounted below:
+          // say why, or a host outage reads as a missing session file.
+          log(`could not read ${agentId} to count its Azure turn's tokens`, error);
+          return null;
+        })
     )?.agent as
       | { persistence?: { sessionId?: string; nativeHandle?: string } | null; model?: string | null }
       | undefined;
@@ -7644,7 +7654,12 @@ export class Service {
       await paseo.agents
         .ref(agentId)
         .refresh()
-        .catch(() => null)
+        .catch((error: unknown) => {
+          // A failed refresh leaves no session ID to count, so the turn is noted uncounted below:
+          // say why, or a host outage reads as a missing session file.
+          log(`could not read ${agentId} to count its Bedrock turn's tokens`, error);
+          return null;
+        })
     )?.agent as { persistence?: { sessionId?: string; nativeHandle?: string } | null } | undefined;
     const ids = [agent?.persistence?.sessionId, agent?.persistence?.nativeHandle].filter(
       (id): id is string => typeof id === "string" && id !== "",
