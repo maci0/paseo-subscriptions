@@ -169,6 +169,9 @@ it("pins the registry, keeps lockfile specs on-registry, and generates the SBOM 
   expect(ci).toContain("bun scripts/sbom.mjs --out sbom.cdx.json");
   expect(ci).toContain("bun install --frozen-lockfile");
   expect(ci).not.toContain("grep -v '^glob@'");
+  // sqlite3-gated copy tests skip silently without the binary; CI must fail
+  // loudly if the runner image drops it instead of greening by skipping.
+  expect(ci).toContain("sqlite3 --version");
 });
 
 it("excludes test-only trees from the pack despite the broad server/ include", () => {
@@ -224,6 +227,13 @@ it("keeps the local verify/test path in step with CI", () => {
   expect(scripts.test).toContain("bun run guard:context");
   expect(scripts.test).toContain("bun run preflight");
   expect(scripts.test).toContain("vitest run");
+  // Local/CI parity for reproducibility: CI sets TZ/LC_ALL/SOURCE_DATE_EPOCH=0
+  // in the job env; local verify must default the same values (explicit
+  // SOURCE_DATE_EPOCH still wins) or the same source yields different SBOM bytes.
+  expect(scripts.verify).toContain("TZ=UTC LC_ALL=C.UTF-8 bun run audit:mobile");
+  expect(scripts.verify).toContain("TZ=UTC LC_ALL=C.UTF-8 vitest run");
+  expect(scripts.verify).toContain("SOURCE_DATE_EPOCH=$" + "{SOURCE_DATE_EPOCH:-0} bun scripts/sbom.mjs");
+  expect(scripts.test).toContain("TZ=UTC LC_ALL=C.UTF-8 vitest run");
   expect(scripts.preflight).toBe("bun scripts/preflight.mjs");
   const tsconfig = JSON.parse(readFileSync(join(ROOT, "tsconfig.scripts.json"), "utf8")) as { include?: string[] };
   for (const f of [

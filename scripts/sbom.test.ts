@@ -2,6 +2,7 @@ import { execFile } from "node:child_process";
 import { cp, mkdir, mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { fileURLToPath } from "node:url";
 import { promisify } from "node:util";
 import { expect, it } from "vitest";
 
@@ -29,7 +30,7 @@ interface Sbom {
 }
 
 it("emits one component per lockfile identity", async () => {
-  const bom = JSON.parse(await run(new URL("./sbom.mjs", import.meta.url).pathname)) as Sbom;
+  const bom = JSON.parse(await run(fileURLToPath(new URL("./sbom.mjs", import.meta.url)))) as Sbom;
   expect(bom.bomFormat).toBe("CycloneDX");
   expect(bom.specVersion).toBe("1.5");
   const purls = bom.components.map((c) => `${c.name}@${c.version}`);
@@ -40,7 +41,7 @@ it("emits one component per lockfile identity", async () => {
 });
 
 it("pins a sha512 hash for every component and a license for installed ones", async () => {
-  const bom = JSON.parse(await run(new URL("./sbom.mjs", import.meta.url).pathname)) as Sbom;
+  const bom = JSON.parse(await run(fileURLToPath(new URL("./sbom.mjs", import.meta.url)))) as Sbom;
   for (const c of bom.components) {
     expect(c.hashes?.[0]?.alg, `${c.name}@${c.version}`).toBe("SHA-512");
     // A truncated/empty integrity would pass a length>0 check yet verify nothing.
@@ -67,7 +68,7 @@ it("pins a sha512 hash for every component and a license for installed ones", as
 });
 
 it("is deterministic, with and without SOURCE_DATE_EPOCH", async () => {
-  const gen = new URL("./sbom.mjs", import.meta.url).pathname;
+  const gen = fileURLToPath(new URL("./sbom.mjs", import.meta.url));
   const a = JSON.parse(await run(gen)) as Sbom;
   const b = JSON.parse(await run(gen)) as Sbom;
   expect(a.serialNumber).toBe(b.serialNumber);
@@ -82,9 +83,9 @@ it("fails closed before install instead of emitting an unlicensed SBOM", async (
   const bare = await mkdtemp(join(tmpdir(), "sbom-bare-"));
   try {
     await mkdir(join(bare, "scripts"));
-    await cp(new URL("./sbom.mjs", import.meta.url).pathname, join(bare, "scripts", "sbom.mjs"));
-    await cp(new URL("../package.json", import.meta.url).pathname, join(bare, "package.json"));
-    await cp(new URL("../bun.lock", import.meta.url).pathname, join(bare, "bun.lock"));
+    await cp(fileURLToPath(new URL("./sbom.mjs", import.meta.url)), join(bare, "scripts", "sbom.mjs"));
+    await cp(fileURLToPath(new URL("../package.json", import.meta.url)), join(bare, "package.json"));
+    await cp(fileURLToPath(new URL("../bun.lock", import.meta.url)), join(bare, "bun.lock"));
     await expect(execFileAsync("bun", [join(bare, "scripts", "sbom.mjs")], { encoding: "utf8" })).rejects.toMatchObject(
       {
         code: 1,
@@ -96,7 +97,7 @@ it("fails closed before install instead of emitting an unlicensed SBOM", async (
 });
 
 it("fails fast on a non-decimal or negative SOURCE_DATE_EPOCH instead of silently dropping it", async () => {
-  const gen = new URL("./sbom.mjs", import.meta.url).pathname;
+  const gen = fileURLToPath(new URL("./sbom.mjs", import.meta.url));
   await expect(run(gen, "-5")).rejects.toThrow();
   await expect(run(gen, "0x10")).rejects.toThrow();
   await expect(run(gen, "12x")).rejects.toThrow();

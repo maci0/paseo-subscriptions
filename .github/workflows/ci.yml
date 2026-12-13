@@ -23,6 +23,10 @@ jobs:
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
         with:
           node-version-file: .nvmrc
+      # Antigravity copy tests skip silently without sqlite3 (docs/development.md);
+      # require it so a runner-image change cannot green CI by skipping them.
+      - name: Require sqlite3
+        run: sqlite3 --version
       - run: bun install --frozen-lockfile
       # One canonical command, same as local: toolchain guard + guard +
       # lint + format + typecheck + mobile audit + tests. CI adds only the

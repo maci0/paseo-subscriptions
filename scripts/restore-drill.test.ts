@@ -3,11 +3,12 @@ import { readdirSync, readFileSync, statSync } from "node:fs";
 import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { fileURLToPath } from "node:url";
 import { promisify } from "node:util";
 import { expect, it } from "vitest";
 
 const execFileAsync = promisify(execFile);
-const DRILL = new URL("./restore-drill.mjs", import.meta.url).pathname;
+const DRILL = fileURLToPath(new URL("./restore-drill.mjs", import.meta.url));
 const run = (args: string[], env: Record<string, string> = {}) =>
   spawnSync("bun", [DRILL, ...args], { encoding: "utf8", env: { ...process.env, ...env } });
 

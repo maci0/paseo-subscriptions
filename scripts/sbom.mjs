@@ -8,6 +8,7 @@
 import { createHash } from "node:crypto";
 import { existsSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
+import { fileURLToPath } from "node:url";
 
 /**
  * CLI declaration (clispec): exit 0 success, 1 runtime failure (bad
@@ -192,7 +193,10 @@ function licenseOfPkg(pkgPath) {
  * @returns {{ byIdent: Map<string, Set<string>>, byName: Map<string, Set<string>> }}
  */
 function installedLicenses() {
-  const root = new URL("../node_modules", import.meta.url).pathname;
+  // fileURLToPath, not .pathname: a checkout under a path with spaces/`#`/`%`
+  // percent-encodes in .pathname, so the walk silently found no node_modules
+  // and every license dropped out (same bytes only from a plain path).
+  const root = fileURLToPath(new URL("../node_modules", import.meta.url));
   const byIdent = new Map();
   const byName = new Map();
   /** @param {string} dir */

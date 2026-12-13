@@ -153,7 +153,7 @@ it("finds closures that use a loop's let or const, and nothing else", () => {
 });
 
 /**
- * Budget for what every client downloads and parses on load: 418,500 bytes raw / 89,900 gzipped
+ * Budget for what every client downloads and parses on load: 420,500 bytes raw / 90,900 gzipped
  * (esbuild cjs, same options as above). Raise only with a measured reason; a failure here means
  * new code reached the bundle without a matching trim. The daemon builds one cjs file with no
  * splitting, so there is no lazy chunk to hide growth in.
@@ -214,6 +214,16 @@ it("keeps the client bundle within its load budget", async () => {
   const code = await clientBundle();
   expect(Buffer.byteLength(code)).toBeLessThanOrEqual(CLIENT_BUDGET_BYTES);
   expect(gzipSync(code).length).toBeLessThanOrEqual(CLIENT_BUDGET_GZIP_BYTES);
+});
+
+// AGENTS.md and docs/development.md quote the budget; pin both copies too
+// (development.md drifted to the previous 418,500 / 89,900 while the
+// enforced constants rose, with no test noticing).
+it("states the same budget in docs/development.md", () => {
+  const dev = readFileSync(fileURLToPath(new URL("../docs/development.md", import.meta.url)), "utf8");
+  expect(dev).toContain(
+    `${CLIENT_BUDGET_BYTES.toLocaleString("en-US")} bytes raw / ${CLIENT_BUDGET_GZIP_BYTES.toLocaleString("en-US")} gzipped`,
+  );
 });
 
 // AGENTS.md quotes the budget to every agent session; pin its copy too.
