@@ -46,7 +46,13 @@ function str(value: unknown): string | null {
  */
 export function parseCursorStatus(output: string): Identity {
   const start = output.indexOf("{");
-  const value = JSON.parse(start >= 0 ? output.slice(start) : output) as unknown;
+  let value: unknown;
+  try {
+    value = JSON.parse(start >= 0 ? output.slice(start) : output) as unknown;
+  } catch {
+    // The JSON parser's message quotes the output (which may hold credentials); say only that it was unreadable.
+    throw new Error("cursor-agent status gave no sign-in status.");
+  }
   if (
     !value ||
     typeof value !== "object" ||

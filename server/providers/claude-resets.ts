@@ -188,7 +188,10 @@ export function readClaimReply(body: unknown): RedeemReply {
       left: null,
     };
   }
-  const left = typeof body.resets_left === "number" ? body.resets_left : null;
+  const left =
+    typeof body.resets_left === "number" && Number.isSafeInteger(body.resets_left) && body.resets_left >= 0
+      ? body.resets_left
+      : null;
   const leftText = left === null ? "" : ` · ${left} left`;
   switch (body.result) {
     case "reset": {

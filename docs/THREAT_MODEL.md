@@ -130,7 +130,7 @@ Enter: RPC key forms (`shared/rpc.ts` key fields, ≤4096), CLI login flows, imp
 | Keychain exposure | Copy via `/usr/bin/security -i` stdin, never argv; oversized entries delay the move instead | `server/providers/claude.ts`; `docs/limitations.md` |
 | T12 | Managed-home removal trashes to `data/trash/` 7 days (symlinks unlinked first), purge at startup; registry tiers last-5/12h/7d ≤24 | `server/storage/homes.ts` (`trashHome`, `removeHome`); `server/storage/state.ts` (`snapshotsToKeep` tiers) |
 | Secrets in errors | Proxy passwords masked in free text before log/UI; JSON parse errors name file only, never quote content (settings hold keys) | `proxy.ts:138`, `service.ts:9149`, `client/store.ts:230`; `json-file.ts` (`parseJson`) |
-| Untrusted parsers (T8/T9) | Seeded fuzz: registry salvage + provider parsers must not throw/leak on mutated/hostile input | `state.fuzz.test.ts`, `parsers.fuzz.test.ts` |
+| Untrusted parsers (T8/T9) | Seeded fuzz: registry salvage + provider parsers must not throw/leak on mutated/hostile input | `state.fuzz.test.ts`, `parsers.fuzz.test.ts`, `cli-parsers.fuzz.test.ts` (banked resets, Cursor/Antigravity/Grok CLI text, turn-notice detectors) |
 
 No mitigation (ranked): caller authorization for RPCs (T1); binary integrity for provider CLIs from `config.json`/`PATH` (T2); confidentiality of keys in agent process environments (T6, documented); per-account isolation where symlinks share folders (T7, by design); audit trail beyond daemon logs for account/key/proxy changes (T11).
 

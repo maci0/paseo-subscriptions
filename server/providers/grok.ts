@@ -212,9 +212,10 @@ export function readGrokLogin(output: string): { url: string; userCode: string |
   if (device) {
     try {
       const url = new URL(device);
-      const code =
-        output.slice(output.indexOf(device) + device.length).match(DEVICE_CODE)?.[1] ??
-        url.searchParams.get("user_code");
+      const printed = output.slice(output.indexOf(device) + device.length).match(DEVICE_CODE)?.[1];
+      const fromUrl = url.searchParams.get("user_code");
+      // The whole parameter must be the code: a longer value (concatenated terminal text) is not one.
+      const code = printed ?? (fromUrl && new RegExp(`^${DEVICE_CODE.source}$`).test(fromUrl) ? fromUrl : null);
       return { url: device, userCode: code };
     } catch {
       /* Malformed terminal output cannot supply a sign-in link. */
