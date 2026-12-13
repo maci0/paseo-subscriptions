@@ -16,6 +16,7 @@ import { CodexFastZoneSchema } from "../../shared/codex-fast-date";
 import { describeError } from "./redact";
 import {
   copyFileSecret,
+  fileVersion,
   listDirectoryNames,
   Mutex,
   parseJson,
@@ -597,6 +598,8 @@ export class StateStore {
    * warm cache). A recovered state has no such text: the file was rewritten during load.
    */
   private cachedText: string | null = null;
+  /** `fileVersion` of the text in `cachedText`; unchanged version skips the full re-read below. */
+  private cachedVersion: string | null = null;
   private readonly mutex = new Mutex();
   private readonly backups: string;
 
@@ -623,7 +626,10 @@ export class StateStore {
     return this.mutex.run(async () => {
       if (!this.cached) {
         const loaded = await this.load();
-        if (loaded.text !== null) this.cachedText = loaded.text;
+        if (loaded.text !== null) {
+          this.cachedText = loaded.text;
+          this.cachedVersion = await fileVersion(this.path);
+        }
         this.cached = loaded.state;
       }
       return this.cached;
@@ -639,8 +645,12 @@ export class StateStore {
    */
   private async refreshIfChangedExternally(): Promise<void> {
     if (!this.cached || this.cachedText === null) return;
+    if (this.cachedVersion !== null && (await fileVersion(this.path)) === this.cachedVersion) return;
     const text = await readText(this.path).catch(() => undefined);
-    if (text === undefined || text === this.cachedText) return;
+    if (text === undefined || text === this.cachedText) {
+      this.cachedVersion = await fileVersion(this.path);
+      return;
+    }
     if (!text?.trim()) return;
     let raw: unknown;
     try {
@@ -658,6 +668,7 @@ export class StateStore {
       throw new Error(`${this.path} changed externally and doesn't validate; refusing to overwrite it`);
     this.cached = whole.data;
     this.cachedText = text;
+    this.cachedVersion = await fileVersion(this.path);
   }
 
   /** Applies `change` to a copy and persists it. Returns the new state. */
@@ -667,7 +678,10 @@ export class StateStore {
       if (!this.cached) {
         const loaded = await this.load();
         this.cached = loaded.state;
-        if (loaded.text !== null) this.cachedText = loaded.text;
+        if (loaded.text !== null) {
+          this.cachedText = loaded.text;
+          this.cachedVersion = await fileVersion(this.path);
+        }
       }
       const current = this.cached;
       const draft = structuredClone(current);
@@ -677,6 +691,7 @@ export class StateStore {
       const text = await this.write(next);
       this.cached = next;
       this.cachedText = text;
+      this.cachedVersion = await fileVersion(this.path);
       return next;
     });
   }
@@ -693,7 +708,7 @@ export class StateStore {
 
   private async snapshot(text: string): Promise<void> {
     // Not synced: one lost to a crash doesn't parse and is skipped, and the registry itself is.
-    await writeTextAtomic(join(this.backups, snapshotName(new Date(this.now()))), text);
+    await writeTextAtomic(join(this.backups, snapshotName(new Date(this.now()))), text, { durable: false });
     const names = await this.snapshotNames();
     const keep = stateSnapshotsToKeep(names);
     // Pruning is independent per file; removing them one at a time made a write sum one wait per stale snapshot.

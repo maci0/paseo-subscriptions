@@ -15,6 +15,7 @@ import {
 import { nfc } from "../../shared/text";
 import { describeError } from "../storage/redact";
 import {
+  fileVersion,
   keepPreviousCopyLogged,
   listDirectoryNames,
   Mutex,
@@ -237,6 +238,8 @@ export class ApiUsageStore {
   /** The exact file text `cached` was loaded from or last written, so an external edit is seen
    *  before the next write would silently overwrite it (as in `StateStore`). */
   private cachedText: string | null = null;
+  /** `fileVersion` of the text in `cachedText`; unchanged version skips the full re-read below. */
+  private cachedVersion: string | null = null;
   private loading: Promise<ApiUsageFile> | null = null;
   private readonly mutex = new Mutex();
 
@@ -257,9 +260,12 @@ export class ApiUsageStore {
     // load. Without it, an update builds on an empty snapshot while the load is still reading,
     // and saves over the real ledger; a finishing load could likewise overwrite a saved draft.
     this.loading ??= this.load()
-      .then((loaded) => {
+      .then(async (loaded) => {
         this.cached ??= loaded.file;
-        if (this.cachedText === null && loaded.text !== null) this.cachedText = loaded.text;
+        if (this.cachedText === null && loaded.text !== null) {
+          this.cachedText = loaded.text;
+          this.cachedVersion = await fileVersion(this.path);
+        }
         return this.cached ?? loaded.file;
       })
       .finally(() => {
@@ -305,9 +311,11 @@ export class ApiUsageStore {
 
   private async snapshot(draft: ApiUsageSnapshot): Promise<void> {
     const backups = join(dirname(this.path), "backups");
+    // Not synced: a snapshot lost to a crash doesn't parse and is skipped, and the ledger itself is.
     await writeJsonAtomic(
       join(backups, `api-usage-${new Date(this.now()).toISOString().replace(/[:.]/g, "-")}.json`),
       draft,
+      { durable: false },
     );
     const names = (await listDirectoryNames(backups)).filter((name) => API_USAGE_SNAPSHOT.test(name));
     const keep = snapshotsToKeep(names, "api-usage-".length);
@@ -318,8 +326,12 @@ export class ApiUsageStore {
    *  write builds on the current file rather than a stale cache (as in `StateStore`). */
   private async refreshIfChangedExternally(): Promise<void> {
     if (!this.cached || this.cachedText === null) return;
+    if (this.cachedVersion !== null && (await fileVersion(this.path)) === this.cachedVersion) return;
     const text = await readText(this.path).catch(() => undefined);
-    if (text === undefined || text === this.cachedText || !text?.trim()) return;
+    if (text === undefined || text === this.cachedText || !text?.trim()) {
+      this.cachedVersion = await fileVersion(this.path);
+      return;
+    }
     let raw: unknown;
     try {
       raw = JSON.parse(text) as unknown;
@@ -333,6 +345,7 @@ export class ApiUsageStore {
     if (!loaded) throw new Error(`${this.path} changed externally and isn't a valid ledger; refusing to overwrite it`);
     this.cached = loaded;
     this.cachedText = text;
+    this.cachedVersion = await fileVersion(this.path);
   }
 
   private parseLedger(raw: unknown): ApiUsageSnapshot | null {
@@ -414,6 +427,7 @@ export class ApiUsageStore {
       );
       this.cached = draft;
       this.cachedText = text;
+      this.cachedVersion = await fileVersion(this.path);
       return draft;
     });
   }

@@ -309,7 +309,10 @@ async function snapshotReadings(path: string, entries: Record<string, Usage>): P
     await Promise.all(names.map((name) => rm(join(backups, name), { force: true })));
     return;
   }
-  await writeJsonAtomic(join(backups, `usage-${new Date().toISOString().replace(/[:.]/g, "-")}.json`), entries);
+  // Not synced: a snapshot lost to a crash doesn't parse and is skipped, and usage.json itself is.
+  await writeJsonAtomic(join(backups, `usage-${new Date().toISOString().replace(/[:.]/g, "-")}.json`), entries, {
+    durable: false,
+  });
   const names = (await listDirectoryNames(backups)).filter((name) => USAGE_SNAPSHOT.test(name));
   const keep = snapshotsToKeep(names, "usage-".length);
   await Promise.all(names.filter((name) => !keep.has(name)).map((name) => rm(join(backups, name), { force: true })));

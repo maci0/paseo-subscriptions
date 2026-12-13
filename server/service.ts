@@ -1267,16 +1267,21 @@ export class Service {
     });
     if (!complete) return;
     const gone = new Set<string>();
-    for (const id of unlisted) {
-      const agent = await paseo.agents
-        .ref(id)
-        .refresh()
-        .then((result) => result?.agent ?? null)
-        // Paseo 0.9 and 0.10 answer an ID they don't know (their own helpers' included) with an error
-        // rather than no agent. Any other error means no answer yet.
-        .catch((error: unknown) => (/Agent not found/.test(describe(error)) ? null : undefined));
+    // Independent lookups: sequential refreshes paid one round trip per stale id.
+    const lookups = await Promise.all(
+      [...unlisted].map(async (id) => ({
+        id,
+        agent: await paseo.agents
+          .ref(id)
+          .refresh()
+          .then((result) => result?.agent ?? null)
+          // Paseo 0.9 and 0.10 answer an ID they don't know (their own helpers' included) with an error
+          // rather than no agent. Any other error means no answer yet.
+          .catch((error: unknown) => (/Agent not found/.test(describe(error)) ? null : undefined)),
+      })),
+    );
+    for (const { id, agent } of lookups)
       if (agent === null || (agent && (agent as { internal?: boolean }).internal)) gone.add(id);
-    }
     // A hand-off that may have sent its prompt stays on record while its tab could come back. A
     // failed creation sent nothing, so it doesn't keep the task's record alive.
     const unsettled = (pending: ContinuationChain["pending"]) =>

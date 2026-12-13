@@ -623,9 +623,20 @@ async function currentTab(
     : usable(asking)
       ? { id: askingId, agent: asking }
       : undefined;
+  const ids = Object.entries(chain.members)
+    .filter(([id, entry]) => !entry.unstarted && id !== askingId && id !== chain.activeAgentId)
+    .map(([id]) => id);
+  // Independent lookups: sequential refreshes made this pay one round trip per tab. Settled first
+  // so a failed lookup throws in member order, as the sequential walk did.
+  const results = await Promise.allSettled(ids.map((id) => snapshot(paseo, id)));
+  const fetched = new Map<string, Agent | undefined>();
+  results.forEach((result, index) => {
+    if (result.status === "rejected") throw result.reason;
+    fetched.set(ids[index] as string, result.value);
+  });
   for (const [id, entry] of Object.entries(chain.members)) {
     if (id === current?.id || entry.unstarted) continue;
-    const agent = id === askingId ? asking : id === chain.activeAgentId ? active : await snapshot(paseo, id);
+    const agent = id === askingId ? asking : id === chain.activeAgentId ? active : fetched.get(id);
     if (usable(agent) && (!current || supersedes(id, agent, current))) current = { id, agent };
   }
   return current ?? { id: askingId };
@@ -682,10 +693,15 @@ async function memberSnapshots(
   sourceAgent: Agent,
 ): Promise<Map<string, Agent>> {
   const snapshots = new Map<string, Agent>();
-  for (const id of Object.keys(chain.members)) {
-    const agent = await snapshot(paseo, id);
+  // Independent lookups: sequential refreshes made a switch pay one round trip per tab. Walking
+  // the settled results in member order keeps failures and the busy check in the original order.
+  const ids = Object.keys(chain.members);
+  const results = await Promise.allSettled(ids.map((id) => snapshot(paseo, id)));
+  for (const [index, result] of results.entries()) {
+    if (result.status === "rejected") throw result.reason;
+    const agent = result.value;
     if (!agent) continue;
-    snapshots.set(id, agent);
+    snapshots.set(ids[index] as string, agent);
     if (samePlace(sourceAgent, agent) && !agent.archivedAt && (busy(agent) || agent.pendingPermissions?.length)) {
       throw new Error(
         "Another tab in this task is working or waiting for permission. Finish or stop it before switching.",

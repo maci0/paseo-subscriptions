@@ -1,5 +1,5 @@
 import { randomBytes } from "node:crypto";
-import { mkdir, open, readdir, readFile, rename, rm } from "node:fs/promises";
+import { mkdir, open, readdir, readFile, rename, rm, stat } from "node:fs/promises";
 import { basename, dirname, join } from "node:path";
 import { describeError, logLineText } from "./redact";
 
@@ -10,6 +10,16 @@ export async function readText(path: string): Promise<string | undefined> {
   } catch (error) {
     if ((error as NodeJS.ErrnoException).code === "ENOENT") return undefined;
     throw error;
+  }
+}
+
+/** Cheap identity of a file's last-seen version (mtime ns + size), or `null` when it cannot be stat'ed. */
+export async function fileVersion(path: string): Promise<string | null> {
+  try {
+    const info = await stat(path, { bigint: true });
+    return `${info.mtimeNs}:${info.size}`;
+  } catch {
+    return null;
   }
 }
 
