@@ -63,12 +63,8 @@ function wallOf(zone: string, at: number): number {
  * there, across DST. UTC (the pre-zone meaning) when zone-less or UTC. Server scheduling.
  */
 export function codexFastDeadline(until: string | undefined, zone: string | undefined): number {
-  const day = calendarDay(until);
-  if (!day) return Number.NaN;
-  if (!zone || zone === "UTC") return codexFastExpiresAt(until);
-  const [y, mo, d] = day;
-  const end = new Date(Date.UTC(y, mo - 1, d) + 24 * 60 * 60_000);
-  const wall = Date.UTC(end.getUTCFullYear(), end.getUTCMonth(), end.getUTCDate());
+  const wall = codexFastExpiresAt(until);
+  if (!Number.isFinite(wall) || !zone || zone === "UTC") return wall;
   let guess = wall;
   const seen = new Set<number>();
   try {
@@ -87,12 +83,12 @@ export function codexFastDeadline(until: string | undefined, zone: string | unde
     // of looping forever on a wall time a zone can never produce.
     let steps = 0;
     while (wallOf(zone, hi) < wall) {
-      if (++steps > 48) return codexFastExpiresAt(until);
+      if (++steps > 48) return wall;
       hi += 3_600_000;
     }
     steps = 0;
     while (wallOf(zone, lo) >= wall) {
-      if (++steps > 48) return codexFastExpiresAt(until);
+      if (++steps > 48) return wall;
       lo -= 3_600_000;
     }
     while (hi - lo > 1_000) {
@@ -103,7 +99,7 @@ export function codexFastDeadline(until: string | undefined, zone: string | unde
     return hi;
   } catch {
     // Unknown stored zone must not throw out of every Fast check: read as UTC until re-picked.
-    return codexFastExpiresAt(until);
+    return wall;
   }
 }
 
