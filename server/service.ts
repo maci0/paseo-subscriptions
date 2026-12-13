@@ -2227,6 +2227,9 @@ export class Service {
     if (agent.turnId && this.turnStartedId.get(agent.id) === agent.turnId) return;
     if (agent.turnId) this.turnStartedId.set(agent.id, agent.turnId);
     this.turnStartedAt.set(agent.id, this.noteTurn(agent.id));
+    // A noted start is a new turn, so its end is handled again even when it carries the id (and
+    // filler) of a turn already handled: the ended hook dedups on that id only until here.
+    this.endedTurns.delete(agent.id);
     this.attach(context.paseo);
     const family = (await this.families.resolve(context.paseo))[agent.provider];
     if (!family) return;
@@ -2265,11 +2268,13 @@ export class Service {
     // A redelivered hook for a turn already handled changes nothing the second time: no second
     // failover, carry-on or deferred move, and no second prompt re-sent under failover's claim.
     // The digest joins the turn's start stamp with the delivery as sent, so a redelivery of the
-    // same turn matches while the next turn (new stamp, however alike) does not. A turn no start
-    // was noted for has no stamp to match on and is handled as before.
+    // same turn matches while the next turn (new stamp, however alike) does not. A turn whose
+    // start was never noted (the plugin restarted mid-turn, so no stamp survives) keys on its
+    // turn id alone instead: a redelivery carries the same id, the next turn a new one. With
+    // neither stamp nor id there is nothing stable to match on, so it is handled as before.
     const stamp = this.turnStartedAt.get(agentId);
     const digest =
-      stamp === undefined
+      stamp === undefined && !event.turnId
         ? null
         : createHash("sha256")
             .update(

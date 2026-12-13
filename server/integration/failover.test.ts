@@ -247,8 +247,10 @@ async function setUp(state: Partial<StoredState>, hit: () => LimitHit, options: 
   services.push(service);
   // A reload failover tries again goes at once (see "a reload that doesn't land", which times it).
   service.failoverReloadWaitMs = 0;
-  const limitTurn = () =>
-    service.onTurnEnded(
+  // Each helper call is one turn, as the host delivers it: a start, then its end.
+  const limitTurn = async () => {
+    await service.onTurnStarted({ id: AGENT, provider: "claude" }, context);
+    return service.onTurnEnded(
       {
         agent: { id: AGENT, provider: "claude" },
         turnId: "t",
@@ -257,6 +259,7 @@ async function setUp(state: Partial<StoredState>, hit: () => LimitHit, options: 
       } as never,
       context,
     );
+  };
   return { service, store, reopened, limitTurn, ...fake };
 }
 
@@ -1000,9 +1003,8 @@ describe("failover", () => {
       outcome: { kind: "failed", error: { message: "limit" } },
       timeline: [],
     } as never;
-    await service.onTurnStarted({ id: AGENT, provider: "claude" }, context);
+    // No start noted (plugin restarted mid-turn): a redelivered ended hook must still count once.
     await service.onTurnEnded(ended, context);
-    // The same hook delivered again: no second move, note or continue prompt.
     await service.onTurnEnded(ended, context);
     expect(reopened).toEqual([AGENT]);
     expect(sent).toHaveLength(1);
@@ -1870,8 +1872,10 @@ describe("forking to the other provider", () => {
     services.push(service);
     service.setPreferences(preferences.schema.parse({ forkOtherProvider: true, ...options.prefs }));
     const context = { paseo } as never;
-    const limitTurn = () =>
-      service.onTurnEnded(
+    // Each helper call is one turn, as the host delivers it: a start, then its end.
+    const limitTurn = async () => {
+      await service.onTurnStarted({ id: AGENT, provider: "claude" }, context);
+      return service.onTurnEnded(
         {
           agent: { id: AGENT, provider: "claude" },
           turnId: "t",
@@ -1880,6 +1884,7 @@ describe("forking to the other provider", () => {
         } as never,
         context,
       );
+    };
     return {
       service,
       store,
