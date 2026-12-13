@@ -406,7 +406,6 @@ export function emptyState(): StoredState {
  */
 export function salvageState(raw: unknown): { state: StoredState; dropped: boolean } {
   const whole = StoredStateSchema.safeParse(raw);
-  if (whole.success) return { state: whole.data, dropped: false };
   const source = raw && typeof raw === "object" ? (raw as Record<string, unknown>) : {};
   const keep = <T>(schema: z.ZodType<T>, value: unknown): T | undefined => {
     const parsed = schema.safeParse(value);
@@ -432,7 +431,20 @@ export function salvageState(raw: unknown): { state: StoredState; dropped: boole
     }
     return result;
   };
-  const defaults = keep(StoredStateSchema.shape.defaults, source.defaults) ?? { claude: null, codex: null, pi: null };
+  // Per-family salvage: one bad field (say `grok: 7`) must not wipe the valid defaults beside it.
+  const defaultsShape = StoredStateSchema.shape.defaults.unwrap().shape;
+  const rawDefaults =
+    source.defaults && typeof source.defaults === "object" ? (source.defaults as Record<string, unknown>) : {};
+  const defaults = {
+    claude: keep(defaultsShape.claude, rawDefaults.claude) ?? null,
+    codex: keep(defaultsShape.codex, rawDefaults.codex) ?? null,
+    pi: keep(defaultsShape.pi, rawDefaults.pi) ?? null,
+    ...(Object.hasOwn(rawDefaults, "grok") ? { grok: keep(defaultsShape.grok, rawDefaults.grok) ?? null } : {}),
+    ...(Object.hasOwn(rawDefaults, "cursor") ? { cursor: keep(defaultsShape.cursor, rawDefaults.cursor) ?? null } : {}),
+    ...(Object.hasOwn(rawDefaults, "antigravity")
+      ? { antigravity: keep(defaultsShape.antigravity, rawDefaults.antigravity) ?? null }
+      : {}),
+  };
   // References to accounts that weren't kept are dropped, not carried as orphans routing can follow
   // to nothing: a binding/session/default/pick naming a missing account, a paused entry for one,
   // a move recorded for one. `cleanup` keeps its accountId on purpose (it names the removed
@@ -455,44 +467,53 @@ export function salvageState(raw: unknown): { state: StoredState; dropped: boole
     const chosen = nextDefaults[family];
     if (chosen !== null && chosen !== undefined && !known.has(chosen)) nextDefaults[family] = null;
   }
-  return {
-    state: {
-      version: 1,
-      accounts,
-      pausedCliLogins:
-        pausedCliLogins === undefined ? undefined : [...new Set(pausedCliLogins.filter((id) => known.has(id)))],
-      defaults: nextDefaults,
-      bindings,
-      sessions,
-      continuations: records(ContinuationChainSchema, source.continuations),
-      opencodeForks: records(OpenCodeForkSchema, source.opencodeForks),
-      opencodeHolds: records(OpenCodeHoldSchema, source.opencodeHolds),
-      cleanup: records(CleanupSchema, source.cleanup),
-      // Each family's valid pick survives; a broken one becomes null, later families stay absent when absent.
-      // A pick naming an account that wasn't kept becomes null too (see `known` above).
-      nextAgent: (() => {
-        const picks =
-          source.nextAgent && typeof source.nextAgent === "object" ? (source.nextAgent as Record<string, unknown>) : {};
-        const pick = (family: string) => {
-          const parsed = NextAgentPickSchema.nullable().safeParse(picks[family]).data ?? null;
-          return parsed && !known.has(parsed.accountId) ? null : parsed;
-        };
-        return {
-          claude: pick("claude"),
-          codex: pick("codex"),
-          pi: pick("pi"),
-          ...(Object.hasOwn(picks, "grok") ? { grok: pick("grok") } : {}),
-          ...(Object.hasOwn(picks, "cursor") ? { cursor: pick("cursor") } : {}),
-          ...(Object.hasOwn(picks, "antigravity") ? { antigravity: pick("antigravity") } : {}),
-        };
-      })(),
-      piHomes: keep(HomesSchema, source.piHomes ?? {}) ?? { dir: null, from: [] },
-      claudeLaunchers: keep(StoredStateSchema.shape.claudeLaunchers, source.claudeLaunchers) ?? undefined,
-      claudeHomes: keep(HomesSchema, source.claudeHomes ?? {}) ?? { dir: null, from: [] },
-      moves,
-    },
-    dropped: true,
+  const salvaged: StoredState = {
+    version: 1,
+    accounts,
+    pausedCliLogins:
+      pausedCliLogins === undefined ? undefined : [...new Set(pausedCliLogins.filter((id) => known.has(id)))],
+    defaults: nextDefaults,
+    bindings,
+    sessions,
+    continuations: records(ContinuationChainSchema, source.continuations),
+    opencodeForks: records(OpenCodeForkSchema, source.opencodeForks),
+    opencodeHolds: records(OpenCodeHoldSchema, source.opencodeHolds),
+    cleanup: records(CleanupSchema, source.cleanup),
+    // Each family's valid pick survives; a broken one becomes null, later families stay absent when absent.
+    // A pick naming an account that wasn't kept becomes null too (see `known` above).
+    nextAgent: (() => {
+      const picks =
+        source.nextAgent && typeof source.nextAgent === "object" ? (source.nextAgent as Record<string, unknown>) : {};
+      const pick = (family: string) => {
+        const parsed = NextAgentPickSchema.nullable().safeParse(picks[family]).data ?? null;
+        return parsed && !known.has(parsed.accountId) ? null : parsed;
+      };
+      return {
+        claude: pick("claude"),
+        codex: pick("codex"),
+        pi: pick("pi"),
+        ...(Object.hasOwn(picks, "grok") ? { grok: pick("grok") } : {}),
+        ...(Object.hasOwn(picks, "cursor") ? { cursor: pick("cursor") } : {}),
+        ...(Object.hasOwn(picks, "antigravity") ? { antigravity: pick("antigravity") } : {}),
+      };
+    })(),
+    piHomes: keep(HomesSchema, source.piHomes ?? {}) ?? { dir: null, from: [] },
+    claudeLaunchers: keep(StoredStateSchema.shape.claudeLaunchers, source.claudeLaunchers) ?? undefined,
+    claudeHomes: keep(HomesSchema, source.claudeHomes ?? {}) ?? { dir: null, from: [] },
+    moves,
   };
+  if (!whole.success) return { state: salvaged, dropped: true };
+  // Whole file parsed, so every part is valid; only references to unkept accounts can still be orphans.
+  const kept = whole.data;
+  const same = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b);
+  const dropped =
+    !same(kept.pausedCliLogins, salvaged.pausedCliLogins) ||
+    !same(kept.defaults, salvaged.defaults) ||
+    !same(kept.bindings, salvaged.bindings) ||
+    !same(kept.sessions, salvaged.sessions) ||
+    !same(kept.nextAgent, salvaged.nextAgent) ||
+    !same(kept.moves, salvaged.moves);
+  return { state: dropped ? salvaged : kept, dropped };
 }
 
 /**

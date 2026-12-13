@@ -238,6 +238,74 @@ describe("salvageState", () => {
     expect(state.opencodeForks).toEqual({ good: record });
     expect(dropped).toBe(true);
   });
+
+  it("drops orphan defaults, picks, bindings, sessions, moves and paused ids in a file that otherwise parses", () => {
+    const at = "2026-09-01T00:00:00Z";
+    const families = ["claude", "codex", "pi", "grok", "cursor", "antigravity"] as const;
+    const mains = families.map((family) => ({
+      id: `${family}-main`,
+      family,
+      label: family,
+      kind: "main",
+      home: null,
+      createdAt: at,
+    }));
+    const pick = (accountId: string) => ({ accountId, until: "2999-01-01T00:00:00.000Z" });
+    for (const family of families) {
+      const ghostDefaults = { claude: null, codex: null, pi: null } as Record<string, string | null>;
+      const ghostPicks = { claude: null, codex: null, pi: null } as Record<string, unknown>;
+      ghostDefaults[family] = "ghost";
+      ghostPicks[family] = pick("ghost");
+      const { state, dropped } = salvageState({
+        accounts: mains,
+        defaults: ghostDefaults,
+        nextAgent: ghostPicks,
+        bindings: { a1: { accountId: "ghost", source: "user", at } },
+        sessions: { s1: { accountId: "ghost", family: "claude", openedAt: at } },
+        moves: { ghost: { from: "/a", to: "/b", at } },
+        pausedCliLogins: ["ghost", "claude-main", "claude-main"],
+      });
+      expect(dropped, family).toBe(true);
+      expect(state.defaults[family], family).toBeNull();
+      expect(state.nextAgent[family], family).toBeNull();
+      expect(state.bindings, family).toEqual({});
+      expect(state.sessions, family).toEqual({});
+      expect(state.moves, family).toEqual({});
+      expect(state.pausedCliLogins, family).toEqual(["claude-main"]);
+      // Salvaging the cleaned state again is a no-op.
+      expect(salvageState(state).dropped, family).toBe(false);
+    }
+    // One broken sibling field does not wipe the valid defaults beside it.
+    const salvaged = salvageState({
+      accounts: [...mains, { id: "broken" }],
+      defaults: { claude: "claude-main", codex: null, pi: null, grok: 7, cursor: "cursor-main" },
+      nextAgent: {
+        claude: null,
+        codex: null,
+        pi: null,
+        grok: pick("ghost"),
+        cursor: pick("cursor-main"),
+      },
+    });
+    expect(salvaged.dropped).toBe(true);
+    expect(salvaged.state.defaults).toEqual({
+      claude: "claude-main",
+      codex: null,
+      pi: null,
+      grok: null,
+      cursor: "cursor-main",
+    });
+    expect(salvaged.state.nextAgent.grok).toBeNull();
+    expect(salvaged.state.nextAgent.cursor).toEqual(pick("cursor-main"));
+    // Later families stay absent when the file has no entry for them.
+    const absent = salvageState({
+      accounts: [...mains, { id: "broken" }],
+      defaults: { claude: null, codex: null, pi: null },
+      nextAgent: { claude: null, codex: null, pi: null },
+    });
+    expect(Object.hasOwn(absent.state.defaults, "grok")).toBe(false);
+    expect(Object.hasOwn(absent.state.nextAgent, "antigravity")).toBe(false);
+  });
 });
 
 describe("StateStore", () => {
