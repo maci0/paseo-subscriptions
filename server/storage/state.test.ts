@@ -200,6 +200,22 @@ describe("salvageState", () => {
     expect(state.accounts[0]?.limitSource).toBeUndefined();
   });
 
+  it("drops a stored Fast zone it cannot use, keeping the date as UTC, and keeps a named zone", () => {
+    // A fixed offset freezes across DST and an unknown zone cannot bound the picked day; either
+    // beside a real date must not fail the load or resurrect as a fixed-offset deadline.
+    for (const zone of ["+02:00", "Not/AZone"]) {
+      const { state } = salvageState({
+        accounts: [{ ...account, family: "codex", codexFastUntil: "2026-11-24", codexFastZone: zone }],
+      });
+      expect(state.accounts[0]?.codexFastUntil).toBe("2026-11-24");
+      expect(state.accounts[0]?.codexFastZone).toBeUndefined();
+    }
+    const { state } = salvageState({
+      accounts: [{ ...account, family: "codex", codexFastUntil: "2026-11-24", codexFastZone: "Europe/Warsaw" }],
+    });
+    expect(state.accounts[0]?.codexFastZone).toBe("Europe/Warsaw");
+  });
+
   it("drops model limits it cannot read, keeping the ones it can", () => {
     const { state } = salvageState({
       accounts: [

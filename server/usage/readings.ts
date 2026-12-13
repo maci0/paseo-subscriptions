@@ -79,6 +79,21 @@ export function withinTtl(at: number, now: number, ttlMs: number): boolean {
   return elapsed >= 0 && elapsed < ttlMs;
 }
 
+/**
+ * Elapsed wall-clock ms since `at`, never negative. A backward step (NTP correction, manual
+ * change) would otherwise read as "not yet due" for spacing checks (`elapsed >= spacing` stays
+ * false for the step) or as fresh-forever for recency checks (`elapsed < window` stays true).
+ * Clamping to zero keeps both reading as "just happened": spacing waits out its interval from
+ * the step, and recency expires at the step instead of living through it. Persisted stamps (a
+ * reading's `fetchedAt`, a limit's `limitedAt`) keep the plain comparison: there both sides are
+ * wall-clock instants, and a negative age means the step already passed the event — settled, not
+ * fresh — which the direct comparison already gives.
+ */
+export function elapsedMs(at: number, now: number): number {
+  const elapsed = now - at;
+  return Number.isFinite(elapsed) && elapsed > 0 ? elapsed : 0;
+}
+
 /** How close a limit notice's reset time must be to a window's for that window to be the full one. */
 const MATCH_MS = 20 * 60_000;
 

@@ -235,6 +235,7 @@ import {
   turnRows,
 } from "./usage/limits";
 import {
+  elapsedMs,
   loadReadings,
   mergeUsage,
   pastReset,
@@ -1047,13 +1048,13 @@ export class Service {
     const now = Date.now();
     for (const [id, times] of this.placements) {
       let kept = 0;
-      for (const at of times) if (at > now - PENDING_MS) times[kept++] = at;
+      for (const at of times) if (elapsedMs(at, now) < PENDING_MS) times[kept++] = at;
       if (kept) times.length = kept;
       else this.placements.delete(id);
     }
     for (const family of FAMILIES) {
       const availability = this.availability.get(family);
-      if (availability && !availability.ok && now - availability.at > AVAILABILITY_MS) {
+      if (availability && !availability.ok && elapsedMs(availability.at, now) > AVAILABILITY_MS) {
         void this.ensureFamily(family).catch((error: unknown) => log(`could not check ${family} availability`, error));
       }
     }
@@ -1068,9 +1069,9 @@ export class Service {
     for (const account of state.accounts) {
       // One still on record (both folders there, say) waits: its folder isn't settled.
       if (state.moves[account.id]) continue;
-      const busy = now - (this.activeAt.get(account.id) ?? 0) < ACTIVE_WINDOW_MS;
+      const busy = elapsedMs(this.activeAt.get(account.id) ?? 0, now) < ACTIVE_WINDOW_MS;
       const poll = account.signedIn && (!account.disabled || busy);
-      const elapsed = now - (this.usageAttemptAt.get(account.id) ?? 0);
+      const elapsed = elapsedMs(this.usageAttemptAt.get(account.id) ?? 0, now);
       if (poll && account.auth !== "api" && elapsed >= this.adapters[account.family].usageSpacingMs) {
         const due = busy
           ? elapsed > (account.family === "claude" ? 180_000 : USAGE_BUSY_MS)
@@ -1081,19 +1082,19 @@ export class Service {
             log(`usage refresh for ${account.label} failed`, error),
           );
       }
-      if (account.auth !== "api" && now - (this.identityCheckedAt.get(account.id) ?? 0) > IDENTITY_MS) {
+      if (account.auth !== "api" && elapsedMs(this.identityCheckedAt.get(account.id) ?? 0, now) > IDENTITY_MS) {
         void this.refreshIdentity(account.id, true).catch((error: unknown) =>
           log(`identity refresh for ${account.label} failed`, error),
         );
       }
-      if (poll && now - (this.egressCheckedAt.get(account.id) ?? 0) >= EGRESS_MS)
+      if (poll && elapsedMs(this.egressCheckedAt.get(account.id) ?? 0, now) >= EGRESS_MS)
         void this.checkEgress(account).catch((error: unknown) =>
           log(`egress check for ${account.label} failed`, error),
         );
     }
     for (const [id, login] of this.logins) {
-      if (login.finishedAt && now - login.finishedAt > LOGIN_TTL_MS) this.logins.delete(id);
-      else if (!login.finishedAt && now - Date.parse(login.view.startedAt) > LOGIN_TTL_MS)
+      if (login.finishedAt && elapsedMs(login.finishedAt, now) > LOGIN_TTL_MS) this.logins.delete(id);
+      else if (!login.finishedAt && elapsedMs(Date.parse(login.view.startedAt), now) > LOGIN_TTL_MS)
         void this.cancelLogin(id).catch((error: unknown) =>
           log(`could not cancel the expired ${login.family} sign-in`, error),
         );
@@ -1247,7 +1248,7 @@ export class Service {
   /** Forget bindings and sessions of agents that no longer exist (including Paseo's internal helpers). */
   private async prune(paseo: PaseoApi): Promise<void> {
     const now = Date.now();
-    if (now - this.lastPrune < 6 * 60 * 60_000) return;
+    if (elapsedMs(this.lastPrune, now) < 6 * 60 * 60_000) return;
     this.lastPrune = now;
     const state = await this.store.read();
     const unlisted = new Set<string>();
@@ -2000,7 +2001,7 @@ export class Service {
   private pendingOn(accountId: string, now: number): number {
     let count = 0;
     const times = this.placements.get(accountId);
-    if (times) for (const at of times) if (at > now - PENDING_MS) count++;
+    if (times) for (const at of times) if (elapsedMs(at, now) < PENDING_MS) count++;
     return count;
   }
 
@@ -3280,12 +3281,12 @@ export class Service {
 
   /** True once per guard window for each agent and notice, so repeated skips don't flood its timeline. */
   private noticeDue(key: string, now: number): boolean {
-    if (now - (this.guardNoticeAt.get(key) ?? 0) <= this.switchGuard.windowMs) return false;
+    if (elapsedMs(this.guardNoticeAt.get(key) ?? 0, now) <= this.switchGuard.windowMs) return false;
     this.guardNoticeAt.set(key, now);
     // Bounded like `placements`: a record past its window decides nothing, and agents that end
     // without `onAgentArchived` (or notices keyed per agent) would otherwise accumulate forever.
     for (const [noticedKey, at] of this.guardNoticeAt) {
-      if (now - at > this.switchGuard.windowMs) this.guardNoticeAt.delete(noticedKey);
+      if (elapsedMs(at, now) > this.switchGuard.windowMs) this.guardNoticeAt.delete(noticedKey);
     }
     return true;
   }
@@ -5873,7 +5874,7 @@ export class Service {
   ): boolean {
     if (!this.movesUnattended(state, agent, family, current, target, now)) return false;
     const tried = this.alignedAt.get(agent.id);
-    if (tried?.accountId === target && now - tried.at < ALIGN_RETRY_MS) return false;
+    if (tried?.accountId === target && elapsedMs(tried.at, now) < ALIGN_RETRY_MS) return false;
     return this.switchGuard.allows(agent.id, now);
   }
 
@@ -6007,7 +6008,7 @@ export class Service {
     const now = Date.now();
     const retry = this.usageRetryAt.get(accountId);
     if (retry && now < retry.at && (retry.provider || !renewLogin)) return Promise.resolve();
-    const since = now - (this.usageAttemptAt.get(accountId) ?? 0);
+    const since = elapsedMs(this.usageAttemptAt.get(accountId) ?? 0, now);
     const current = (): boolean => !this.stopped && this.usageInFlight.get(accountId) === task;
     const task: Promise<void> = (async () => {
       const account = findAccount(await this.store.read(), accountId);
@@ -6174,7 +6175,7 @@ export class Service {
    * every RENEW_LOGIN_MS, and not for a disabled account.
    */
   private renewsInBackground(account: StoredAccount, now: number): boolean {
-    if (account.disabled || now - (this.renewAttemptAt.get(account.id) ?? 0) < RENEW_LOGIN_MS) return false;
+    if (account.disabled || elapsedMs(this.renewAttemptAt.get(account.id) ?? 0, now) < RENEW_LOGIN_MS) return false;
     const windowLimited = account.limitKind === "window" && isLimited(account, now);
     return pastReset(this.usage.get(account.id), now) || (windowLimited && !this.usageLive.has(account.id));
   }

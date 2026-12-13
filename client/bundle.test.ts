@@ -203,9 +203,12 @@ it("finds closures that use a loop's let or const, and nothing else", () => {
  * with the strict-RPC raise above, the union measured 418,202 raw / 89,931 gzipped, so the
  * raw budget rises to that measure with headroom (gzip stays at the HEAD raise's 89,900 —
  * the union's gzip sits just under it).
+ * Zoned Fast deadlines measured 420,220 raw / 90,590 gzipped: the client now reads a Fast
+ * date's deadline in its picked zone (`codexFastLive`) instead of UTC midnight, so a client
+ * east of UTC no longer shows Fast live past its picked day; the midnight-gap fix rides along.
  */
-const CLIENT_BUDGET_BYTES = 418_500;
-const CLIENT_BUDGET_GZIP_BYTES = 89_900;
+const CLIENT_BUDGET_BYTES = 420_500;
+const CLIENT_BUDGET_GZIP_BYTES = 90_900;
 
 it("keeps the client bundle within its load budget", async () => {
   const code = await clientBundle();

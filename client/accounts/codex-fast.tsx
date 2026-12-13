@@ -2,7 +2,7 @@ import type { PluginSurfaceProps } from "@getpaseo/plugin/client";
 import { Modal, TextInput, useToast } from "@getpaseo/plugin/client/ui";
 import { useCallback, useState } from "react";
 import { Text, View } from "react-native";
-import { CodexFastUntilSchema, codexFastExpiresAt } from "../../shared/codex-fast-date";
+import { CodexFastUntilSchema, codexFastLive } from "../../shared/codex-fast-date";
 import type { AccountView } from "../../shared/model";
 import { setCodexFastUntil } from "../../shared/rpc";
 import { useInputStyle } from "./api-price-form";
@@ -63,7 +63,7 @@ export function CodexFastModal({
           Eligible agents on this account use Fast through the end of that day in your time zone when usage allows. Fast
           typically uses more of the account’s included usage.
         </Text>
-        {current && Date.now() >= codexFastExpiresAt(current) ? (
+        {current && !codexFastLive(current, account.codexFastZone, Date.now()) ? (
           <Text style={text.muted}>The saved date has passed.</Text>
         ) : null}
         <TextInput

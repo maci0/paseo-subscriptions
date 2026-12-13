@@ -12,6 +12,7 @@ import {
   SelectionReasonSchema,
 } from "../../shared/model";
 import { isRecord } from "../../shared/record";
+import { CodexFastZoneSchema } from "../../shared/codex-fast-date";
 import { describeError } from "./redact";
 import {
   copyFileSecret,
@@ -97,6 +98,12 @@ export const StoredAccountSchema = z
     weight: z.number().int().min(1).max(9).optional(),
     /** Last calendar day (in `codexFastZone`, else UTC) on which Fast may be enabled on this login. */
     codexFastUntil: z.iso.date().optional(),
+    /**
+     * Named zone the date was picked in; a fixed offset freezes across DST, so it is not stored.
+     * The transform below drops an unusable stored value (an older client's offset, a zone this
+     * runtime no longer knows) rather than failing the whole registry load: the date then reads
+     * as UTC, the pre-zone meaning.
+     */
     codexFastZone: z.string().trim().min(1).max(80).optional(),
     createdAt: z.string(),
   })
@@ -120,16 +127,24 @@ export const StoredAccountSchema = z
       ),
     );
     const timed = account.modelLimits === modelLimits ? account : { ...account, modelLimits };
-    if (timed.limitedUntil && Number.isFinite(Date.parse(timed.limitedUntil))) {
+    // A stored Fast zone this runtime cannot use (a fixed offset from an older client, a renamed
+    // zone) bounds the picked day wrongly, so drop it beside its date's UTC reading instead of
+    // failing the load. Validated with the same schema the pick path uses.
+    const fastZone =
+      timed.codexFastZone && CodexFastZoneSchema.safeParse(timed.codexFastZone).success
+        ? timed.codexFastZone
+        : undefined;
+    const zoned = timed.codexFastZone === fastZone ? timed : { ...timed, codexFastZone: fastZone };
+    if (zoned.limitedUntil && Number.isFinite(Date.parse(zoned.limitedUntil))) {
       // An unparsable `limitedAt` settles nothing (`now - NaN` never passes the trust window), so
       // drop it with its source beside it: the limit stands, unsettled, as a missing stamp reads.
-      const limitedAt = timed.limitedAt && Number.isFinite(Date.parse(timed.limitedAt)) ? timed.limitedAt : null;
+      const limitedAt = zoned.limitedAt && Number.isFinite(Date.parse(zoned.limitedAt)) ? zoned.limitedAt : null;
       return withPending(
-        withReset(limitedAt === timed.limitedAt ? timed : { ...timed, limitedAt, limitSource: undefined }),
+        withReset(limitedAt === zoned.limitedAt ? zoned : { ...zoned, limitedAt, limitSource: undefined }),
       );
     }
     return withPending(
-      withReset({ ...timed, limitedUntil: null, limitKind: null, limitedAt: null, limitSource: undefined }),
+      withReset({ ...zoned, limitedUntil: null, limitKind: null, limitedAt: null, limitSource: undefined }),
     );
   });
 export type StoredAccount = z.infer<typeof StoredAccountSchema>;

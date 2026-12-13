@@ -6,6 +6,7 @@ import { type Usage, UsageSchema } from "../../shared/model";
 import { required } from "../../shared/required.test-support";
 import { SwitchGuard } from "../routing/switch-guard";
 import {
+  elapsedMs,
   loadReadings,
   mergeUsage,
   parseProviderTime,
@@ -239,6 +240,17 @@ describe("provider time parsing and TTLs", () => {
     expect(withinTtl(10_000, 16_000, 5_000)).toBe(false);
     // Clock stepped back an hour after the entry was stamped: elapsed is negative.
     expect(withinTtl(10_000, 10_000 - 3_600_000, 5_000)).toBe(false);
+  });
+
+  it("clamps elapsed spacing so a backward step reads as just-happened, not not-yet-due", () => {
+    const stamp = 1_800_000_000_000;
+    const steppedBack = stamp - 3_600_000;
+    expect(elapsedMs(stamp, stamp + 5_000)).toBe(5_000);
+    expect(elapsedMs(0, stamp)).toBe(stamp);
+    // Unclamped, this is -3.6M: a `>= spacing` check would wait out the step plus the spacing,
+    // and a `< window` recency check would stay true for the step. Clamped, both read as 0.
+    expect(elapsedMs(stamp, steppedBack)).toBe(0);
+    expect(elapsedMs(Number.NaN, stamp)).toBe(0);
   });
 });
 

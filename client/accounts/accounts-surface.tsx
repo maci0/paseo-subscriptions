@@ -14,7 +14,7 @@ import {
 } from "@getpaseo/plugin/client/ui";
 import { memo, useCallback, useEffect, useState } from "react";
 import { Platform, Pressable, ScrollView, Text, View } from "react-native";
-import { codexFastExpiresAt } from "../../shared/codex-fast-date";
+import { codexFastLive } from "../../shared/codex-fast-date";
 import {
   accountSubtitle,
   describeReopen,
@@ -753,7 +753,8 @@ function AccountCard({
   const [editingProxy, setEditingProxy] = useState(false);
   const [editingFast, setEditingFast] = useState(false);
   const scheduledFast = account.codexFastUntil;
-  const fastUntil = scheduledFast && Date.now() < codexFastExpiresAt(scheduledFast) ? scheduledFast : undefined;
+  const fastUntil =
+    scheduledFast && codexFastLive(scheduledFast, account.codexFastZone, Date.now()) ? scheduledFast : undefined;
   const api = account.auth === "api";
   // Azure OpenAI (endpoint, key, prices) and AWS Bedrock (region, credentials, models, prices) have their own forms.
   const azure = account.azure !== null;
