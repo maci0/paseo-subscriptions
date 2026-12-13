@@ -419,6 +419,14 @@ describe("no-proxy lists", () => {
     expect(bypassesProxy("anthropic.com", usage)).toBe(false);
     expect(bypassesProxy("localhost,*", usage)).toBe(false);
     expect(bypassesProxy(null, usage)).toBe(false);
+    // Forms every no-proxy reader accepts (`withoutDomains` strips the same ones): `*.suffix`
+    // matches subdomains like `.suffix`, `*` with the target's port matches all, and a trailing
+    // dot names the same host. A `*` among other entries stays literal — only a lone `*` is all.
+    expect(bypassesProxy("*.anthropic.com", usage)).toBe(true);
+    expect(bypassesProxy("*:443", usage)).toBe(true);
+    expect(bypassesProxy("*:8443", usage)).toBe(false);
+    expect(bypassesProxy(".anthropic.com:443", usage)).toBe(true);
+    expect(bypassesProxy("api.anthropic.com.", usage)).toBe(true);
   });
 
   it("lose only the entries that could send Anthropic or Claude traffic past the proxy", () => {

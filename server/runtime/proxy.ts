@@ -32,22 +32,36 @@ export function noProxyFromEnv(env: Record<string, string | undefined>): string 
 }
 
 /**
- * Whether `noProxy` sends `target` direct: `*` matches all, `host:port`, `.suffix` (the domain or
- * any subdomain), else the exact host.
+ * Whether `noProxy` sends `target` direct: a lone `*` matches all, `host:port`, `.suffix` or
+ * `*.suffix` (the domain or any subdomain) with an optional port, a trailing dot ignored, else
+ * the exact host. A `*` among other entries is literal, as Claude Code reads it.
  */
 export function bypassesProxy(noProxy: string | null, target: string): boolean {
   if (!noProxy) return false;
   if (noProxy === "*") return true;
   const url = new URL(target);
-  const host = url.hostname.toLowerCase();
+  const host = url.hostname.toLowerCase().replace(/\.$/, "");
   const port = url.port || (url.protocol === "https:" || url.protocol === "wss:" ? "443" : "80");
   return noProxy
     .split(/[,\s]+/)
     .filter(Boolean)
     .some((raw) => {
-      const entry = raw.toLowerCase();
-      if (entry.includes(":")) return `${host}:${port}` === entry;
-      if (entry.startsWith(".")) return host === entry.slice(1) || host.endsWith(entry);
+      let entry = raw.toLowerCase();
+      let ported = false;
+      const colon = entry.lastIndexOf(":");
+      if (colon > entry.indexOf("]")) {
+        if (entry.slice(colon + 1) !== port) return false;
+        entry = entry.slice(0, colon);
+        ported = true;
+      }
+      entry = entry.replace(/\.$/, "");
+      // `*` with the target's port matches all (as undici reads it); a bare `*` entry among
+      // others is literal — only a lone `*` list matches everything above.
+      if (entry === "*") return ported;
+      if (entry.startsWith(".") || entry.startsWith("*.")) {
+        const suffix = entry.replace(/^\*?\./, ".");
+        return host === suffix.slice(1) || host.endsWith(suffix);
+      }
       return host === entry;
     });
 }
