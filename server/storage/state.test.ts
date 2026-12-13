@@ -140,6 +140,31 @@ describe("salvageState", () => {
     ).toBe(false);
   });
 
+  it("rejects references to an unknown account, but not a session or binding left by a removed one", () => {
+    const at = "2026-09-01T00:00:00Z";
+    const base = { accounts: [account] };
+    // The references `Service.remove` clears with the account: persisting one would let routing
+    // follow it to nothing, so the schema refuses it and load falls back to salvage/snapshot.
+    for (const orphan of [
+      { defaults: { claude: "ghost", codex: null, pi: null } },
+      { nextAgent: { claude: { accountId: "ghost", until: at }, codex: null, pi: null } },
+      { pausedCliLogins: ["ghost"] },
+      { moves: { ghost: { from: "/a", to: "/b", at } } },
+    ])
+      expect(StoredStateSchema.safeParse({ ...base, ...orphan }).success).toBe(false);
+    expect(StoredStateSchema.safeParse({ ...base, accounts: [{ ...account, id: "" }] }).success).toBe(false);
+    // A session outlives its removed account until home cleanup ends it, and a binding written
+    // while its account was removed reads back through a fallback: both stay valid records.
+    expect(
+      StoredStateSchema.safeParse({
+        ...base,
+        sessions: { "agent-1": { accountId: "ghost", family: "claude", openedAt: at } },
+        bindings: { "agent-1": { accountId: "ghost", source: "thread", at } },
+        cleanup: { "/gone": { family: "claude", accountId: "ghost", why: "removed", at } },
+      }).success,
+    ).toBe(true);
+  });
+
   it("keeps the first account when ids or homes are duplicated", () => {
     const twin = { ...account, label: "twin" };
     const sameHome = { ...account, id: "claude-other", kind: "managed", home: "/x", label: "other" };

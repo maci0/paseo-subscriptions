@@ -38,10 +38,20 @@ import { cycleKey } from "./planning";
 
 /** What one Codex thread had used by the last time its tokens were counted (see `countThread`). */
 const ThreadMarkSchema = TokenCountSchema.extend({ at: z.string() });
+
+/** A set persisted as a list (`countMessages`/`noteUncounted` membership): each entry once, in first-seen order. */
+function uniqueStrings(entries: string[]): string[] {
+  return [...new Set(entries)];
+}
+
 /** The messages of one Claude Code session already counted (see `countMessages`). */
-const MessageMarkSchema = z.object({ ids: z.array(z.string()).default([]), at: z.string() });
+const MessageMarkSchema = z
+  .object({ ids: z.array(z.string()).default([]), at: z.string() })
+  .transform((mark) => ({ ...mark, ids: uniqueStrings(mark.ids) }));
 /** Turn keys already noted uncounted per account (see `noteUncounted`): a redelivered turn-ended hook must not count twice. */
-const UncountedTurnsSchema = z.object({ keys: z.array(z.string()).default([]), at: z.string() });
+const UncountedTurnsSchema = z
+  .object({ keys: z.array(z.string()).default([]), at: z.string() })
+  .transform((mark) => ({ ...mark, keys: uniqueStrings(mark.keys) }));
 
 const Ledger = z.object({
   plan: PlanSchema,

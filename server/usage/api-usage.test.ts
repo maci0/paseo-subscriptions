@@ -23,6 +23,28 @@ it("folds NFC and NFD model names into one ledger bucket", () => {
   expect(month.models["caf\u00e9-1"]).toEqual({ input: 20, cachedInput: 0, cacheWrite: 0, output: 2 });
 });
 
+it("loads each counted message and uncounted turn key once, however often a damaged file repeats it", async () => {
+  const root = await mkdtemp(join(tmpdir(), "paseo-usage-dupes-"));
+  try {
+    const path = join(root, "usage.json");
+    const at = "2026-12-12T00:00:00.000Z";
+    await writeFile(
+      path,
+      JSON.stringify({
+        accounts: {},
+        threads: {},
+        messages: { s: { ids: ["m1", "m2", "m1"], at } },
+        uncountedTurns: { a: { keys: ["t1", "t1", "t2"], at } },
+      }),
+    );
+    const loaded = await new ApiUsageStore(path).read();
+    expect(loaded.messages?.s?.ids).toEqual(["m1", "m2"]);
+    expect(loaded.uncountedTurns?.a?.keys).toEqual(["t1", "t2"]);
+  } finally {
+    await rm(root, { recursive: true, force: true });
+  }
+});
+
 it("rejects a month key that is not YYYY-MM and non-finite token counts", () => {
   expect(ApiMonthSchema.safeParse({ month: "junk" }).success).toBe(false);
   expect(ApiMonthSchema.safeParse({ month: "2026-13" }).success).toBe(false);

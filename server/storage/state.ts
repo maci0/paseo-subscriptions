@@ -341,6 +341,9 @@ export const StoredStateSchema = z
     const ids = new Set<string>();
     const homes = new Set<string>();
     state.accounts.forEach((account, index) => {
+      // An empty id is no id: `findAccount` answers undefined for it, so the account would be
+      // registered yet unreachable by every lookup that names it.
+      if (!account.id) ctx.addIssue({ code: "custom", path: ["accounts", index, "id"], message: "empty account id" });
       if (ids.has(account.id))
         ctx.addIssue({ code: "custom", path: ["accounts", index, "id"], message: "duplicate account id" });
       ids.add(account.id);
@@ -357,6 +360,30 @@ export const StoredStateSchema = z
         ctx.addIssue({ code: "custom", path: ["pausedCliLogins"], message: "duplicate paused account id" });
       paused.add(id);
     }
+    // Referential integrity for the references `remove` clears in the same write as the account
+    // (see `Service.remove`): a stored default, pick, paused entry or move naming a gone account
+    // is an orphan routing would follow to nothing. Sessions and bindings carry no such check:
+    // a session outlives its removed account until home cleanup ends it (see `cleanUpHome`), and
+    // a binding written while its account was removed is read back through `findAccount`'s
+    // fallback. `cleanup` and `continuations` likewise name gone accounts on purpose.
+    const unknown = (accountId: string | null | undefined) =>
+      accountId !== null && accountId !== undefined && !ids.has(accountId);
+    for (const [family, chosen] of Object.entries(state.defaults))
+      if (unknown(chosen))
+        ctx.addIssue({ code: "custom", path: ["defaults", family], message: "default names an unknown account" });
+    for (const [family, pick] of Object.entries(state.nextAgent))
+      if (unknown(pick?.accountId))
+        ctx.addIssue({
+          code: "custom",
+          path: ["nextAgent", family, "accountId"],
+          message: "pick names an unknown account",
+        });
+    for (const id of state.pausedCliLogins ?? [])
+      if (unknown(id))
+        ctx.addIssue({ code: "custom", path: ["pausedCliLogins"], message: "paused entry names an unknown account" });
+    for (const accountId of Object.keys(state.moves))
+      if (unknown(accountId))
+        ctx.addIssue({ code: "custom", path: ["moves", accountId], message: "move names an unknown account" });
   });
 export type StoredState = z.infer<typeof StoredStateSchema>;
 
