@@ -12,7 +12,15 @@ import {
 } from "../../shared/model";
 import { isRecord } from "../../shared/record";
 import { describeError } from "../runtime/redact";
-import { listDirectoryNames, Mutex, parseJson, readRecoverableJson, readText, writeTextAtomic } from "./json-file";
+import {
+  listDirectoryNames,
+  Mutex,
+  parseJson,
+  readRecoverableJson,
+  readText,
+  snapshotsToKeep,
+  writeTextAtomic,
+} from "./json-file";
 import { shownPath, statePath } from "./paths";
 
 export const StoredAccountSchema = z
@@ -448,11 +456,6 @@ export function salvageState(raw: unknown): { state: StoredState; dropped: boole
  * restored from, then the last one of each recent hour and day, to undo a mistake noticed later.
  * Buckets are prefixes of the snapshot's name (`state-2026-10-28T09-15-02-123Z.json`).
  */
-const SNAPSHOT_TIERS = [
-  { count: 5, bucket: (name: string) => name },
-  { count: 12, bucket: (name: string) => name.slice(0, "state-2026-10-28T09".length) },
-  { count: 7, bucket: (name: string) => name.slice(0, "state-2026-10-28".length) },
-];
 const SNAPSHOT_NAME = /^state-\d{4}-\d{2}-\d{2}T\d{2}-\d{2}-\d{2}-\d{3}Z\.json$/;
 /** Damaged registries kept aside (`state.json.bad-<time>`): only the newest few are retained. */
 const BAD_COPIES_KEPT = 5;
@@ -462,20 +465,8 @@ export function snapshotName(at: Date): string {
 }
 
 /** The snapshots rotation keeps, out of `names`; at most the sum of the tiers' counts. */
-export function snapshotsToKeep(names: readonly string[]): Set<string> {
-  const newestFirst = [...names].sort().reverse();
-  const keep = new Set<string>();
-  for (const { count, bucket } of SNAPSHOT_TIERS) {
-    const buckets = new Set<string>();
-    for (const name of newestFirst) {
-      const key = bucket(name);
-      if (buckets.has(key)) continue;
-      if (buckets.size === count) break;
-      buckets.add(key);
-      keep.add(name);
-    }
-  }
-  return keep;
+export function stateSnapshotsToKeep(names: readonly string[]): Set<string> {
+  return snapshotsToKeep(names, "state-".length);
 }
 
 /**
@@ -531,7 +522,7 @@ export class StateStore {
     // Not synced: one lost to a crash doesn't parse and is skipped, and the registry itself is.
     await writeTextAtomic(join(this.backups, snapshotName(new Date())), text, { durable: false });
     const names = await this.snapshotNames();
-    const keep = snapshotsToKeep(names);
+    const keep = stateSnapshotsToKeep(names);
     // Pruning is independent per file; removing them one at a time made a write sum one wait per stale snapshot.
     await Promise.all(
       names.filter((name) => !keep.has(name)).map((name) => rm(join(this.backups, name), { force: true })),

@@ -4,7 +4,7 @@ import { dirname, join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { migrate } from "../../scripts/migrate";
 import { required } from "../../shared/required.test-support";
-import { StateStore, StoredStateSchema, salvageState, snapshotsToKeep } from "./state";
+import { StateStore, StoredStateSchema, salvageState, stateSnapshotsToKeep } from "./state";
 
 let dir: string;
 
@@ -538,14 +538,14 @@ describe("StateStore backups", () => {
     vi.setSystemTime(at(written.length - 1));
     await labelled("newest")(new StateStore(path()));
     const kept = await snapshots();
-    expect(kept).toEqual([...snapshotsToKeep(written)].sort());
+    expect(kept).toEqual([...stateSnapshotsToKeep(written)].sort());
     expect(kept.length).toBeLessThanOrEqual(5 + 12 + 7);
     expect(kept.at(-1)).toBe(written.at(-1));
     expect(kept[0]?.slice(0, 16)).toBe("state-2026-10-01"); // the oldest day is still there
   });
 });
 
-describe("snapshotsToKeep", () => {
+describe("stateSnapshotsToKeep", () => {
   it("keeps the last five writes, then the last of each hour and day", () => {
     const names = [
       "2026-10-03T10-50",
@@ -560,7 +560,7 @@ describe("snapshotsToKeep", () => {
       "2026-10-02T05-00",
       "2026-10-01T12-00",
     ].map((at) => `state-${at}-00-000Z.json`);
-    const keep = snapshotsToKeep(names);
+    const keep = stateSnapshotsToKeep(names);
     // Only the sixth write of the 10:00 hour goes: it's neither recent nor the last of its hour or day.
     expect(names.filter((name) => !keep.has(name))).toEqual(["state-2026-10-03T10-00-00-000Z.json"]);
   });
@@ -571,6 +571,6 @@ describe("snapshotsToKeep", () => {
       { length: 2_000 },
       (_, index) => `state-${new Date(start + index * 10 * 60_000).toISOString().replace(/[:.]/g, "-")}.json`,
     );
-    expect(snapshotsToKeep(names).size).toBeLessThanOrEqual(5 + 12 + 7);
+    expect(stateSnapshotsToKeep(names).size).toBeLessThanOrEqual(5 + 12 + 7);
   });
 });

@@ -2,7 +2,7 @@ import { readdir, readFile, realpath, rm, stat } from "node:fs/promises";
 import { join } from "node:path";
 import { forgetSyncs } from "../storage/homes";
 import {
-  keepPreviousCopy,
+  keepPreviousCopyLogged,
   listDirectoryNames,
   Mutex,
   parseJson,
@@ -220,7 +220,7 @@ async function writeProxyToMainSettings(proxy: string | null): Promise<void> {
 
   // Recorded first, so the file never holds the plugin's list without a record of what it replaced.
   if (noProxy) {
-    await keepPreviousCopy(noProxyRecordPath()).catch(() => undefined);
+    await keepPreviousCopyLogged(noProxyRecordPath());
     await writeJsonAtomic(noProxyRecordPath(), { before, wrote: noProxy });
   }
   await writeJsonAtomic(path, { ...settings, env }, { mode: (await stat(path)).mode & 0o777 });
@@ -248,7 +248,7 @@ export function writeMainProxy(proxy: string | null): Promise<void> {
       return;
     }
     if (proxy) {
-      await keepPreviousCopy(mainProxyPath()).catch(() => undefined);
+      await keepPreviousCopyLogged(mainProxyPath());
       await writeJsonAtomic(mainProxyPath(), { proxy });
     } else await rm(mainProxyPath(), { force: true });
   });

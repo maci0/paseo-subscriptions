@@ -9,8 +9,8 @@ State lives on one host under `$PASEO_HOME/paseo-subscriptions/data/` (default `
 | State | Path under `data/` | Backup | Rebuildable without backup? |
 | --- | --- | --- | --- |
 | Registry | `state.json` | Snapshot per write in `backups/` (last 5 writes, last of 12 hours, last of 7 days; 24 max); auto-restored on missing/empty/invalid file, damaged file kept as `state.json.bad-<time>` | No: accounts, defaults, bindings, continuation links |
-| API usage ledger | `api-usage.json` | Last 5 snapshots in `backups/` (`api-usage-*.json`); newest parseable restores a missing/corrupt file, damaged file kept as `api-usage.json.before-<time>` | No: month totals, budget spent, per-thread/session marks. Losing marks re-counts live sessions |
-| Usage readings | `usage.json` | Last 5 snapshots in `backups/` (`usage-*.json`); newest non-empty restores a missing/corrupt file | Mostly: cards blank until each provider re-reads |
+| API usage ledger | `api-usage.json` | Snapshot per write in `backups/` (`api-usage-*.json`, same tiers as the registry: last 5 writes, last of 12 hours, last of 7 days; 24 max); newest parseable restores a missing/corrupt file, damaged file kept as `api-usage.json.before-<time>` | No: month totals, budget spent, per-thread/session marks. Losing marks re-counts live sessions |
+| Usage readings | `usage.json` | Snapshot per save in `backups/` (`usage-*.json`, same tiers as the registry); newest non-empty restores a missing/corrupt file | Mostly: cards blank until each provider re-reads |
 | Pi login files | `pi-auth-*.json`, `pi-models-*.json`, `pi-settings-*.json` in `backups/` | Last 5 per file, written before each change | No restore path in code: copy back by hand (see below) |
 | Main Claude settings | `~/.claude/settings.json` | Last 5 `claude-settings-*.json` in `backups/`, written before each proxy change; newest valid restores `env` on a corrupt file | Partial: hand-copy the newest backup over `settings.json` for non-env keys |
 | Managed account homes | `homes/<family>-<id>/` (CLI stores, sessions, `azure.json`, `bedrock.json`, `settings.account.json`, Pi files); added Claude/Pi homes move out of `homes/` to `~/.claude-config/` or `~/.pi-config/` (or a chosen folder; see `claudeHomes`/`piHomes` in the registry) | Registry snapshots do not cover contents. Removed homes still in `homes/` move to `trash/<name>--<time>` for 7 days before deletion; homes moved out are kept (removing the account only unregisters it), so no trash window applies there. Each of `azure.json`, `bedrock.json`, `settings.account.json` and Pi's account file keeps its previous copy beside it (`<name>.before-<time>`, last 5) on every edit | No: sign-in again per account (Azure/Bedrock keys must be re-entered only if the home itself is lost). Homes outside `data/` need their own host-backup line: a `data/`-only copy restores the registry naming folders that aren't there |
@@ -23,7 +23,7 @@ Account homes outside `homes/` (external Claude/Pi folders) are yours: back them
 
 - **RPO:** 0 writes for the registry and API ledger (every acknowledged write is fsynced before its snapshot); non-durable snapshots may lose the last one on a crash, the registry itself still holds it. Homes: last host-backup copy.
 - **RTO:** registry/ledger/readings auto-restore at startup (seconds). Homes: one host-backup restore plus re-sign-in for anything not copied.
-- **Corruption window:** registry PITR reaches back 7 days (daily) / 12 hours; ledger and readings only the last 5 writes. A mistake noticed later than that needs an off-host copy.
+- **Corruption window:** registry, ledger and readings PITR reach back 7 days (daily) / 12 hours (last 5 writes, then hourly/daily tiers). A mistake noticed later than that needs an off-host copy.
 
 ## Restore
 

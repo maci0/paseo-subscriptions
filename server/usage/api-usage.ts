@@ -14,12 +14,13 @@ import {
 } from "../../shared/model";
 import { describeError } from "../runtime/redact";
 import {
-  keepPreviousCopy,
+  keepPreviousCopyLogged,
   listDirectoryNames,
   Mutex,
   readJson,
   readRecoverableJson,
   readText,
+  snapshotsToKeep,
   writeJsonAtomic,
 } from "../storage/json-file";
 import { dataDir } from "../storage/paths";
@@ -185,7 +186,6 @@ function usagePath(): string {
   return join(dataDir(), "api-usage.json");
 }
 
-const API_USAGE_SNAPSHOTS = 5;
 const API_USAGE_SNAPSHOT = /^api-usage-\d{4}-\d{2}-\d{2}T[\d-]+Z\.json$/;
 
 /** The newest snapshot with any ledger section, or `undefined`. Each section sanitizes on load. */
@@ -251,8 +251,7 @@ export class ApiUsageStore {
       const backups = join(dirname(this.path), "backups");
       const snapshot = await newestApiUsageSnapshot(backups);
       if (snapshot) {
-        if ((await readText(this.path).catch(() => undefined))?.trim())
-          await keepPreviousCopy(this.path).catch(() => undefined);
+        if ((await readText(this.path).catch(() => undefined))?.trim()) await keepPreviousCopyLogged(this.path);
         raw = snapshot;
       }
     }
@@ -294,8 +293,9 @@ export class ApiUsageStore {
     await writeJsonAtomic(join(backups, `api-usage-${new Date().toISOString().replace(/[:.]/g, "-")}.json`), draft, {
       durable: false,
     });
-    const names = (await listDirectoryNames(backups)).filter((name) => API_USAGE_SNAPSHOT.test(name)).sort();
-    await Promise.all(names.slice(0, -API_USAGE_SNAPSHOTS).map((name) => rm(join(backups, name), { force: true })));
+    const names = (await listDirectoryNames(backups)).filter((name) => API_USAGE_SNAPSHOT.test(name));
+    const keep = snapshotsToKeep(names, "api-usage-".length);
+    await Promise.all(names.filter((name) => !keep.has(name)).map((name) => rm(join(backups, name), { force: true })));
   }
 
   private update(change: (draft: ApiUsageSnapshot) => boolean): Promise<ApiUsageFile> {
@@ -430,7 +430,7 @@ export class ApiUsageStore {
     // The ledger's snapshots are taken after the write, so a forget would otherwise leave no
     // copy holding the removed account's totals: keep the file itself aside first, as the
     // registry and credential files do before they replace a secret.
-    await keepPreviousCopy(this.path).catch(() => undefined);
+    await keepPreviousCopyLogged(this.path);
     await this.update((draft) => {
       if (!draft.accounts[accountId] && !draft.plans?.[accountId] && !draft.uncountedTurns[accountId]) return false;
       delete draft.accounts[accountId];

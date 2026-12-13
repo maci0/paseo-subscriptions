@@ -1,8 +1,16 @@
-import { mkdtemp, readFile, readdir, rm, stat } from "node:fs/promises";
+import { mkdir, mkdtemp, readFile, readdir, rm, stat } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { KeyedMutex, Mutex, keepPreviousCopy, parseJson, writeJsonAtomic } from "./json-file";
+import {
+  KeyedMutex,
+  Mutex,
+  keepPreviousCopy,
+  keepPreviousCopyLogged,
+  parseJson,
+  snapshotsToKeep,
+  writeJsonAtomic,
+} from "./json-file";
 
 /*
  * Concurrency primitives every registry/ledger write serializes on, plus the secret-file
@@ -151,6 +159,50 @@ describe("keepPreviousCopy", () => {
   it("is a no-op for a missing file", async () => {
     await expect(keepPreviousCopy(join(root, "missing.json"))).resolves.toBeUndefined();
     expect(await readdir(root)).toEqual([]);
+  });
+
+  it("logs (never throws) when the guarded copy cannot be made", async () => {
+    // A directory in the file's place cannot be copied: the write it guards must still proceed.
+    const blocked = join(root, "blocked.json");
+    await mkdir(blocked);
+    const errors: unknown[] = [];
+    const restore = console.error;
+    console.error = (...args: unknown[]) => void errors.push(args);
+    try {
+      await expect(keepPreviousCopyLogged(blocked)).resolves.toBeUndefined();
+    } finally {
+      console.error = restore;
+    }
+    expect(String((errors[0] as unknown[])?.[0])).toContain("could not keep a copy of blocked.json");
+  });
+});
+
+describe("snapshotsToKeep", () => {
+  it("keeps the last five writes, then the last of each hour and day", () => {
+    const names = [
+      "2026-10-03T10-50",
+      "2026-10-03T10-40",
+      "2026-10-03T10-30",
+      "2026-10-03T10-20",
+      "2026-10-03T10-10",
+      "2026-10-03T10-00",
+      "2026-10-03T09-50",
+      "2026-10-03T08-00",
+      "2026-10-02T23-00",
+      "2026-10-02T05-00",
+      "2026-10-01T12-00",
+    ].map((at) => `api-usage-${at}-00-000Z.json`);
+    const keep = snapshotsToKeep(names, "api-usage-".length);
+    expect(names.filter((name) => !keep.has(name))).toEqual(["api-usage-2026-10-03T10-00-00-000Z.json"]);
+  });
+
+  it("never keeps more than the tiers add up to", () => {
+    const start = Date.parse("2026-01-01T00:00:00.000Z");
+    const names = Array.from(
+      { length: 2_000 },
+      (_, index) => `usage-${new Date(start + index * 10 * 60_000).toISOString().replace(/[:.]/g, "-")}.json`,
+    );
+    expect(snapshotsToKeep(names, "usage-".length).size).toBeLessThanOrEqual(5 + 12 + 7);
   });
 });
 

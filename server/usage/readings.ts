@@ -3,10 +3,11 @@ import { dirname, join } from "node:path";
 import { type Usage, UsageSchema } from "../../shared/model";
 import { describeError } from "../runtime/redact";
 import {
-  keepPreviousCopy,
+  keepPreviousCopyLogged,
   listDirectoryNames,
   readJson,
   readRecoverableJson,
+  snapshotsToKeep,
   writeJsonAtomic,
 } from "../storage/json-file";
 import { dataDir } from "../storage/paths";
@@ -111,7 +112,6 @@ function usagePath(): string {
   return join(dataDir(), "usage.json");
 }
 
-const USAGE_SNAPSHOTS = 5;
 const USAGE_SNAPSHOT = /^usage-\d{4}-\d{2}-\d{2}T[\d-]+Z\.json$/;
 
 function parseReadings(saved: unknown): Map<string, Usage> {
@@ -170,7 +170,7 @@ export async function loadReadings(path: string = usagePath()): Promise<Map<stri
   for (const name of names) {
     const fromSnapshot = parseReadings(await readRecoverableJson(join(backups, name)));
     if (fromSnapshot.size) {
-      await keepPreviousCopy(path).catch(() => undefined);
+      await keepPreviousCopyLogged(path);
       return fromSnapshot;
     }
   }
@@ -201,6 +201,7 @@ async function snapshotReadings(path: string, entries: Record<string, Usage>): P
   await writeJsonAtomic(join(backups, `usage-${new Date().toISOString().replace(/[:.]/g, "-")}.json`), entries, {
     durable: false,
   });
-  const names = (await listDirectoryNames(backups)).filter((name) => USAGE_SNAPSHOT.test(name)).sort();
-  await Promise.all(names.slice(0, -USAGE_SNAPSHOTS).map((name) => rm(join(backups, name), { force: true })));
+  const names = (await listDirectoryNames(backups)).filter((name) => USAGE_SNAPSHOT.test(name));
+  const keep = snapshotsToKeep(names, "usage-".length);
+  await Promise.all(names.filter((name) => !keep.has(name)).map((name) => rm(join(backups, name), { force: true })));
 }

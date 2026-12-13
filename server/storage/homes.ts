@@ -21,7 +21,7 @@ import type { ApiConfig } from "./api-config";
 import { AZURE_FILE, isAzureHome, syncAzureConfig } from "../providers/azure";
 import { BEDROCK_FILE, bedrockSettings, isBedrockHome, readBedrockAccount } from "../providers/bedrock";
 import {
-  keepPreviousCopy,
+  keepPreviousCopyLogged,
   KeyedMutex,
   parseJson,
   readJson,
@@ -1078,7 +1078,7 @@ async function editOverridesEnv(home: string, edit: (env: Json) => void): Promis
   await readSettings(join(mainClaudeDir(), "settings.json"));
   const target = join(home, "settings.json");
   if ((await lstat(target).catch(() => null))?.isFile()) await readSettings(target);
-  await keepPreviousCopy(join(home, ACCOUNT_SETTINGS)).catch(() => undefined);
+  await keepPreviousCopyLogged(join(home, ACCOUNT_SETTINGS));
   await writeJsonAtomically(join(home, ACCOUNT_SETTINGS), next);
   await syncClaudeSettings(home);
 }
@@ -1689,7 +1689,7 @@ function piAccountFrom(value: Record<string, unknown> | null): PiAccount {
 }
 
 async function writePiAccount(home: string, account: PiAccount): Promise<void> {
-  await keepPreviousCopy(join(home, PI_ACCOUNT_FILE)).catch(() => undefined);
+  await keepPreviousCopyLogged(join(home, PI_ACCOUNT_FILE));
   await mkdir(home, { recursive: true, mode: 0o700 });
   const value: Json = {};
   if (account.key) value.key = account.key;

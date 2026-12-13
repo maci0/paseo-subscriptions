@@ -131,6 +131,9 @@ export async function keepPreviousCopy(path: string): Promise<void> {
   if (handle) {
     try {
       await handle.chmod(0o600);
+      // The copy guards the write that follows, so it must survive the crash that write
+      // fears: flush its contents before returning (the directory sync below covers its name).
+      await handle.sync();
     } catch {
       // The next write re-copies and re-chmods; the copy itself is still this file's backup.
     } finally {
@@ -138,10 +141,36 @@ export async function keepPreviousCopy(path: string): Promise<void> {
     }
   }
   const directory = dirname(path);
+  await syncDirectory(directory).catch(() => undefined);
   const names = (await listDirectoryNames(directory))
     .filter((name) => name.startsWith(`${basename(path)}.before-`))
     .sort();
   await Promise.all(names.slice(0, -PREVIOUS_COPIES_KEPT).map((name) => rm(join(directory, name), { force: true })));
+}
+
+/**
+ * Which timestamped snapshots to keep: last few writes, then last of each recent hour and day, to
+ * undo a mistake noticed later. `stampAt` is where the timestamp starts in the name (prefix length).
+ */
+export function snapshotsToKeep(names: readonly string[], stampAt: number): Set<string> {
+  const tiers = [
+    { count: 5, bucket: (name: string) => name },
+    { count: 12, bucket: (name: string) => name.slice(0, stampAt + 13) },
+    { count: 7, bucket: (name: string) => name.slice(0, stampAt + 10) },
+  ];
+  const newestFirst = [...names].sort().reverse();
+  const keep = new Set<string>();
+  for (const { count, bucket } of tiers) {
+    const buckets = new Set<string>();
+    for (const name of newestFirst) {
+      const key = bucket(name);
+      if (buckets.has(key)) continue;
+      if (buckets.size === count) break;
+      buckets.add(key);
+      keep.add(name);
+    }
+  }
+  return keep;
 }
 
 /** Runs async sections one at a time, in call order. */
@@ -167,4 +196,16 @@ export class KeyedMutex {
     this.tails.set(key, run);
     return run;
   }
+}
+
+/**
+ * `keepPreviousCopy` for call sites that must not stop the write they guard, but must not lose the
+ * copy silently either: failures are logged (message only, never file contents).
+ */
+export async function keepPreviousCopyLogged(path: string): Promise<void> {
+  await keepPreviousCopy(path).catch((error: unknown) =>
+    console.error(
+      `[Paseo Subscriptions] could not keep a copy of ${basename(path)} before replacing it: ${error instanceof Error ? error.message : String(error)}`,
+    ),
+  );
 }
