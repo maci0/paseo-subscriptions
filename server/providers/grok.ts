@@ -3,7 +3,7 @@ import { readFile } from "node:fs/promises";
 import { join, resolve } from "node:path";
 import type { LoginMethod } from "../../shared/model";
 import { fold, truncate, truncateTail } from "../../shared/text";
-import { killGroup, run, stripAnsi, urlFromOutput } from "../runtime/run-command";
+import { availability, firstLine, killGroup, run, stripAnsi, urlFromOutput } from "../runtime/run-command";
 import { prepareGrokHome } from "../storage/homes";
 import { parseJson } from "../storage/json-file";
 import { mainGrokHome } from "../storage/paths";
@@ -118,9 +118,7 @@ export class GrokAdapter implements FamilyAdapter {
   async available(): Promise<{ ok: boolean; detail: string | null }> {
     const command = await grokBinary();
     if (!command) return { ok: false, detail: "no Paseo provider runs `grok agent stdio`" };
-    const result = await run(command, ["--version"], { timeoutMs: 30_000 });
-    if (result.code === 0) return { ok: true, detail: null };
-    return { ok: false, detail: (result.stderr || result.stdout).trim().split("\n")[0] || `${command} not found` };
+    return availability(command, ["--version"], `${command} not found`);
   }
 
   prepareHome(home: string): Promise<void> {
@@ -189,8 +187,7 @@ export class GrokAdapter implements FamilyAdapter {
   async logout(home: string): Promise<void> {
     const command = (await grokBinary()) ?? "grok";
     const result = await run(command, ["logout"], { env: spawnEnv(await this.env(home), "grok"), timeoutMs: 30_000 });
-    if (result.code !== 0)
-      throw new Error((result.stderr || result.stdout).trim().split("\n")[0] || "grok logout failed");
+    if (result.code !== 0) throw new Error(firstLine(result.stderr || result.stdout) || "grok logout failed");
   }
 
   /** Failover is for a follow-up: how Grok's limit and sign-out notices reach Paseo isn't known yet. */

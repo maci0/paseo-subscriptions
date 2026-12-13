@@ -116,6 +116,21 @@ export function run(
   });
 }
 
+export type Availability = { ok: boolean; detail: string | null };
+
+/** The first line of the text, trimmed; empty when there is none. */
+export function firstLine(text: string): string {
+  return text.trim().split("\n")[0] ?? "";
+}
+
+export function availability(command: string, args: readonly string[], fallback: string): Promise<Availability> {
+  return run(command, args, { timeoutMs: 30_000 }).then((result) =>
+    result.code === 0
+      ? { ok: true, detail: null }
+      : { ok: false, detail: firstLine(result.stderr || result.stdout) || fallback },
+  );
+}
+
 /** Strips ANSI escape sequences (colors, cursor movement, OSC hyperlinks) from terminal output. */
 export function stripAnsi(text: string): string {
   // biome-ignore-start lint/suspicious/noControlCharactersInRegex: Match terminal escape and bell characters.

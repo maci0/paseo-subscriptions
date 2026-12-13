@@ -6,7 +6,7 @@ import { join } from "node:path";
 import type { ApiSummary, Credits, LoginMethod, ResetOffer, Usage, UsageWindow } from "../../shared/model";
 import { fold, nfc, truncateTail } from "../../shared/text";
 import { describeError } from "../runtime/redact";
-import { allowedUrl, killGroup, run } from "../runtime/run-command";
+import { allowedUrl, availability, killGroup } from "../runtime/run-command";
 import { type ApiConfig, codexSqliteHome, KEY_HINT_MIN_LENGTH, prepareCodexHome } from "../storage/homes";
 import { readJson } from "../storage/json-file";
 import { detectCodexLimit, detectCodexSignOut } from "../usage/limits";
@@ -277,9 +277,7 @@ export class CodexAdapter implements FamilyAdapter {
 
   async available(): Promise<{ ok: boolean; detail: string | null }> {
     const { command, prefix } = await providerCommand("codex");
-    const result = await run(command, [...prefix, "--version"], { timeoutMs: 30_000 });
-    if (result.code === 0) return { ok: true, detail: null };
-    return { ok: false, detail: (result.stderr || result.stdout).trim().split("\n")[0] || `${command} not found` };
+    return availability(command, [...prefix, "--version"], `${command} not found`);
   }
 
   prepareHome(home: string, wanted?: () => Promise<boolean>): Promise<void> {

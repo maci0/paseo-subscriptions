@@ -35,7 +35,7 @@ import { Mutex, readJson, writeJsonAtomic, writeTextAtomic } from "../storage/js
 import { eachProcessEnvironment, homesInEnvironment, parseTrace } from "../runtime/home-processes";
 import { detectPiSignOut } from "../usage/limits";
 import { dataDir, mainPiDir, shownPath } from "../storage/paths";
-import { run } from "../runtime/run-command";
+import { availability } from "../runtime/run-command";
 import { truncateTail } from "../../shared/text";
 import { isRecord } from "../../shared/record";
 import { providerEnv } from "./provider-env";
@@ -498,9 +498,7 @@ export class PiAdapter implements FamilyAdapter {
 
   async available(): Promise<{ ok: boolean; detail: string | null }> {
     const { command, prefix } = await providerCommand("pi");
-    const result = await run(command, [...prefix, "--version"], { timeoutMs: 30_000 });
-    if (result.code === 0) return { ok: true, detail: null };
-    return { ok: false, detail: (result.stderr || result.stdout).trim().split("\n")[0] || `${command} not found` };
+    return availability(command, [...prefix, "--version"], `${command} not found`);
   }
 
   async prepareHome(home: string, wanted?: () => Promise<boolean>): Promise<void> {

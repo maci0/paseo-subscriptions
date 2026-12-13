@@ -11,7 +11,7 @@ import {
 } from "./adapter";
 import { cursorBinary } from "./binaries";
 import { prepareCursorHome } from "../storage/homes";
-import { firstUrl, killGroup, run, stripAnsi } from "../runtime/run-command";
+import { availability, firstLine, firstUrl, killGroup, run, stripAnsi } from "../runtime/run-command";
 import { fold, nfc, truncateTail } from "../../shared/text";
 
 /**
@@ -110,9 +110,7 @@ export class CursorAdapter implements FamilyAdapter {
     if (this.platform !== "linux") return { ok: false, detail: CURSOR_UNSUPPORTED[this.platform] ?? OTHER_PLATFORM };
     const command = await cursorBinary();
     if (!command) return { ok: false, detail: "no Paseo provider runs `cursor-agent acp`" };
-    const result = await run(command, ["--version"], { timeoutMs: 30_000 });
-    if (result.code === 0) return { ok: true, detail: null };
-    return { ok: false, detail: (result.stderr || result.stdout).trim().split("\n")[0] || `${command} not found` };
+    return availability(command, ["--version"], `${command} not found`);
   }
 
   prepareHome(home: string): Promise<void> {
@@ -135,9 +133,8 @@ export class CursorAdapter implements FamilyAdapter {
     if (result.timedOut) throw new Error("`cursor-agent status` didn't answer in time.");
     if (result.code !== 0) {
       throw new Error(
-        stripAnsi(result.stderr || result.stdout)
-          .trim()
-          .split("\n")[0] || `cursor-agent status failed (exit ${result.code ?? "signal"})`,
+        firstLine(stripAnsi(result.stderr || result.stdout)) ||
+          `cursor-agent status failed (exit ${result.code ?? "signal"})`,
       );
     }
     return parseCursorStatus(stripAnsi(result.stdout));
@@ -177,8 +174,7 @@ export class CursorAdapter implements FamilyAdapter {
     if (this.platform !== "linux") throw new Error(CURSOR_UNSUPPORTED[this.platform] ?? OTHER_PLATFORM);
     const command = (await cursorBinary()) ?? "cursor-agent";
     const result = await run(command, ["logout"], { env: spawnEnv(await this.env(home), "cursor"), timeoutMs: 30_000 });
-    if (result.code !== 0)
-      throw new Error((result.stderr || result.stdout).trim().split("\n")[0] || "cursor-agent logout failed");
+    if (result.code !== 0) throw new Error(firstLine(result.stderr || result.stdout) || "cursor-agent logout failed");
   }
 
   /** Failover is for a follow-up: how Cursor's limit and sign-out notices reach Paseo isn't known yet. */

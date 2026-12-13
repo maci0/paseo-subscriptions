@@ -16,7 +16,7 @@ import {
 } from "../runtime/main-proxy";
 import { bypassesProxy, noProxyFromEnv, proxiedFetch, proxyFromEnv } from "../runtime/proxy";
 import { describeError } from "../runtime/redact";
-import { allowedUrl, killGroup, run, stripAnsi, urlFromOutput } from "../runtime/run-command";
+import { allowedUrl, availability, killGroup, run, stripAnsi, urlFromOutput } from "../runtime/run-command";
 import {
   type ApiConfig,
   accountApiFromEnv,
@@ -138,9 +138,7 @@ export class ClaudeAdapter implements FamilyAdapter {
 
   async available(): Promise<{ ok: boolean; detail: string | null }> {
     const { command, prefix } = await providerCommand("claude");
-    const result = await run(command, [...prefix, "--version"], { timeoutMs: 30_000 });
-    if (result.code === 0) return { ok: true, detail: null };
-    return { ok: false, detail: (result.stderr || result.stdout).trim().split("\n")[0] || `${command} not found` };
+    return availability(command, [...prefix, "--version"], `${command} not found`);
   }
 
   prepareHome(home: string, wanted?: () => Promise<boolean>): Promise<void> {
