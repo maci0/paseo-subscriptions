@@ -1191,6 +1191,9 @@ export class Service {
       this.switchGuard.forget(agentId);
       this.guardNoticeAt.delete(agentId);
       this.guardNoticeAt.delete(`${agentId}:elsewhere`);
+      // Like `onAgentArchived`: session bookkeeping for an agent that ended while off has no
+      // later hook to drop it, so it would otherwise accumulate one entry per ended agent.
+      this.clearSession(agentId);
     }
     this.endedForgotten = true;
   }
@@ -1250,6 +1253,11 @@ export class Service {
       this.guardNoticeAt.delete(id);
       this.guardNoticeAt.delete(`${id}:elsewhere`);
       this.clearSession(id);
+      // A reload under way when its agent vanished can't finish its speed check: drop its
+      // records, or `codexReloadRescans` keeps the id (and re-checks a dead agent) forever.
+      // `reloads` itself is deleted by the reload's own `finally`, so only these sets need it.
+      this.codexReloads.delete(id);
+      this.codexReloadRescans.delete(id);
     }
     if (!gone.size && !chains.length) return;
     await this.store.update((draft) => {

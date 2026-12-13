@@ -270,9 +270,16 @@ async function cappedFetch(target: string, init: ProxiedInit): Promise<Response>
   const response = await fetch(target, init);
   const type = response.headers.get("content-type") ?? "";
   const declared = Number(response.headers.get("content-length"));
-  if (Number.isFinite(declared) && declared > MAX_RESPONSE_BYTES)
+  if (Number.isFinite(declared) && declared > MAX_RESPONSE_BYTES) {
+    await response.body?.cancel().catch(() => undefined);
     throw new Error(`Response from ${new URL(target).hostname} exceeded ${MAX_RESPONSE_BYTES} bytes`);
-  if (!response.body || !/\b(?:json|text\/plain)\b/i.test(type)) return response;
+  }
+  if (!response.body || !/\b(?:json|text\/plain)\b/i.test(type)) {
+    // Nobody reads a non-JSON/text body here (every caller reads JSON): cancel it so the
+    // connection is released now, not when undici's idle timeout reaps it.
+    await response.body?.cancel().catch(() => undefined);
+    return response;
+  }
   const reader = response.body.getReader();
   const chunks: Uint8Array[] = [];
   let received = 0;
