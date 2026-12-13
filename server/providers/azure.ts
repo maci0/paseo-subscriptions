@@ -3,7 +3,7 @@ import { access, open, readdir } from "node:fs/promises";
 import { join } from "node:path";
 import type { ApiMonth, ApiPrice, AzureSummary, TokenCount } from "../../shared/model";
 import { cleanPrices, tokenCount } from "../usage/api-usage";
-import { keepPreviousCopyLogged, readJson, writeJsonAtomic } from "../storage/json-file";
+import { keepPreviousCopyLogged, readRequiredJson, writeJsonAtomic } from "../storage/json-file";
 import { mainCodexHome } from "../storage/paths";
 import { AZURE_FILE, isAzureHome } from "../storage/account-files";
 import { providerEnv } from "../runtime/provider-config";
@@ -64,10 +64,7 @@ export function azureIdentity(endpoint: string, key: string): string {
  */
 export async function readAzureAccount(home: string): Promise<AzureAccount> {
   const path = join(home, AZURE_FILE);
-  const raw = await readJson(path).catch((error: unknown) => {
-    if ((error as NodeJS.ErrnoException).code === "ENOENT") throw new Error(`${path} is missing`, { cause: error });
-    throw new Error(`${path} couldn't be read`, { cause: error });
-  });
+  const raw = await readRequiredJson(path);
   const value = raw && typeof raw === "object" ? (raw as Record<string, unknown>) : null;
   const endpoint = typeof value?.endpoint === "string" ? value.endpoint.trim() : "";
   const key = typeof value?.key === "string" ? value.key.trim() : "";

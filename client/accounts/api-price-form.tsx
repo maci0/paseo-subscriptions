@@ -150,10 +150,6 @@ export function fromPriceRows(rows: readonly PriceRow[], bedrock = false): Recor
   return fromRows(rows, bedrock);
 }
 
-export function fromBedrockPriceRows(rows: readonly BedrockPriceRow[]): Record<string, ApiPrice> | string {
-  return fromRows(rows, true);
-}
-
 function fromRows(rows: readonly PriceRow[], bedrock: boolean): Record<string, ApiPrice> | string {
   const prices: Record<string, ApiPrice> = {};
   for (const row of rows) {

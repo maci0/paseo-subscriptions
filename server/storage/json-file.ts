@@ -34,6 +34,17 @@ export async function readRecoverableJson(path: string): Promise<unknown | undef
   }
 }
 
+/**
+ * The file's JSON for a settings file that must exist: a missing file says so, any other read or
+ * parse failure names the file and chains the cause (the message never carries file contents).
+ */
+export async function readRequiredJson(path: string): Promise<unknown> {
+  return readJson(path).catch((error: unknown) => {
+    if ((error as NodeJS.ErrnoException).code === "ENOENT") throw new Error(`${path} is missing`, { cause: error });
+    throw new Error(`${path} couldn't be read`, { cause: error });
+  });
+}
+
 export function parseJson(raw: string, path: string): unknown {
   try {
     // A UTF-8 BOM from Windows editors or other tools is not part of the JSON text.

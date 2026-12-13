@@ -2,7 +2,7 @@ import { existsSync } from "node:fs";
 import { lstat, readFile } from "node:fs/promises";
 import { join } from "node:path";
 import { BedrockModelsSchema, BedrockSourceSchema, type BedrockModels, type BedrockSource } from "../../shared/model";
-import { readJson, writeTextAtomic, KeyedMutex } from "./json-file";
+import { readJson, readRequiredJson, writeTextAtomic, KeyedMutex } from "./json-file";
 import { mainCodexHome } from "./paths";
 
 /**
@@ -159,10 +159,7 @@ const configLocks = new KeyedMutex();
 /** Reads just the endpoint from an Azure home's settings file, without importing the provider's reader. */
 async function readAzureEndpoint(home: string): Promise<string> {
   const path = join(home, AZURE_FILE);
-  const raw = await readJson(path).catch((error: unknown) => {
-    if ((error as NodeJS.ErrnoException).code === "ENOENT") throw new Error(`${path} is missing`, { cause: error });
-    throw new Error(`${path} couldn't be read`, { cause: error });
-  });
+  const raw = await readRequiredJson(path);
   const value = raw && typeof raw === "object" ? (raw as Record<string, unknown>) : null;
   const endpoint = typeof value?.endpoint === "string" ? value.endpoint.trim() : "";
   if (!endpoint) throw new Error(`${home} has no readable ${AZURE_FILE}`);

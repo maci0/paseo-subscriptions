@@ -515,7 +515,7 @@ export class StateStore {
     await writeTextAtomic(this.path, text);
     // The registry itself is saved; a snapshot that can't be written only costs a backup.
     await this.snapshot(text).catch((error: unknown) =>
-      console.error("[Paseo Subscriptions] could not back up the state file", message(error)),
+      console.error("[Paseo Subscriptions] could not back up the state file", describeError(error)),
     );
   }
 
@@ -604,7 +604,7 @@ export class StateStore {
       ),
     );
     await this.write(state).catch((error: unknown) =>
-      console.error("[Paseo Subscriptions] could not save the recovered state file", message(error)),
+      console.error("[Paseo Subscriptions] could not save the recovered state file", describeError(error)),
     );
     return state;
   }
@@ -645,10 +645,6 @@ function recoveredForks(raw: unknown, at: string): Pick<StoredState, "opencodeFo
   for (const source of Object.keys(forks)) if (!opencodeForks[source]) opencodeHolds[source] = { at };
   for (const source of Object.keys(holds)) if (!opencodeHolds[source]) opencodeHolds[source] = { at };
   return { opencodeForks, opencodeHolds };
-}
-
-function message(error: unknown): string {
-  return describeError(error);
 }
 
 export function findAccount(state: StoredState, accountId: string | null | undefined): StoredAccount | undefined {

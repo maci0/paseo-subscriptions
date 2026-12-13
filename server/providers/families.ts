@@ -208,14 +208,10 @@ export class FamilyResolver {
       rememberProviderEnvs(value, providers);
     } catch (error) {
       const fallback = this.cache ? "using the previous routing map" : "using built-in providers only";
-      console.warn(`[Paseo Subscriptions] could not read provider config, ${fallback}`, describe(error));
+      console.warn(`[Paseo Subscriptions] could not read provider config, ${fallback}`, describeError(error));
       value = this.cache?.value ?? Object.fromEntries(BUILT_IN.map((family) => [family, family]));
     }
     this.cache = { at: Date.now(), value };
     return value;
   }
-}
-
-function describe(error: unknown): string {
-  return describeError(error);
 }

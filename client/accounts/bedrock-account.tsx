@@ -6,7 +6,7 @@ import type { AccountView, BedrockModels, BedrockSource } from "../../shared/mod
 import { addBedrockAccount, detectBedrockRegion, updateBedrockAccount } from "../../shared/rpc";
 import {
   Field,
-  fromBedrockPriceRows,
+  fromPriceRows,
   priceRowsChanged,
   toBedrockPriceRows,
   useTextInput,
@@ -162,7 +162,7 @@ export function BedrockAccountForm({
         models,
       };
       if (account) {
-        const prices = fromBedrockPriceRows(rows);
+        const prices = fromPriceRows(rows, true);
         if (typeof prices === "string") throw new Error(prices);
         const result = await store.rpc(updateBedrockAccount, { accountId: account.id, ...fields, prices });
         await store.refresh();

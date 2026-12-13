@@ -16,7 +16,7 @@ import {
 } from "../../shared/model";
 import type { EnvPatch } from "./adapter";
 import { cleanPrices, tokenCount } from "../usage/api-usage";
-import { keepPreviousCopyLogged, readJson, writeJsonAtomic } from "../storage/json-file";
+import { keepPreviousCopyLogged, readRequiredJson, writeJsonAtomic } from "../storage/json-file";
 import { mainClaudeDir } from "../storage/paths";
 import {
   AWS_BEARER_ENV,
@@ -76,10 +76,7 @@ const NO_MODELS: BedrockModels = { model: "", opus: "", sonnet: "", haiku: "" };
  */
 export async function readBedrockAccount(home: string): Promise<BedrockAccount> {
   const path = join(home, BEDROCK_FILE);
-  const raw = await readJson(path).catch((error: unknown) => {
-    if ((error as NodeJS.ErrnoException).code === "ENOENT") throw new Error(`${path} is missing`, { cause: error });
-    throw new Error(`${path} couldn't be read`, { cause: error });
-  });
+  const raw = await readRequiredJson(path);
   const value = raw && typeof raw === "object" ? (raw as Record<string, unknown>) : null;
   const region = text(value?.region);
   const source = BedrockSourceSchema.safeParse(value?.source);
