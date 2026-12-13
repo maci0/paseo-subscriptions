@@ -24,7 +24,9 @@
 
 Remove added accounts from **Accounts** before uninstalling. For external Claude homes, select **Also sign it out** when offered if you want to remove the sign-in. Removal preserves external folders and scripts. Before deleting data, wait for managed-account cleanup and all sessions to finish. On migrated hosts, remove the old compatibility link only after verifying its target. The migration backup and terminal scripts stay outside `data/`. See [Privacy and security](#privacy-and-security).
 
+`paseo plugin remove` keeps the plugin folder, so also delete the mirrored Claude scripts in `bin/` beside `data/` (generated scripts pointing into the deleted homes) and, on migrated hosts, the `paseo-subscriptions-pre-migration-state.json` backup beside it. Host preferences in `plugin-settings/paseo-subscriptions/` are Paseo-owned; check whether Paseo removed them and delete that folder if it remains. Terminal scripts in `~/.claude-config/` and `~/.pi-config/` stay, as above.
+
 ```bash
 paseo plugin remove paseo-subscriptions
-rm -rf "${PASEO_HOME:-$HOME/.paseo}/paseo-subscriptions/data"
+rm -rf "${PASEO_HOME:-$HOME/.paseo}/paseo-subscriptions/data" "${PASEO_HOME:-$HOME/.paseo}/paseo-subscriptions/bin"
 ```

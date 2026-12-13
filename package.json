@@ -46,6 +46,7 @@
     "README.md",
     "docs/",
     "scripts/migrate.ts",
+    "scripts/restore-drill.mjs",
     "OVERVIEW.md",
     "CHANGELOG.md",
     "SECURITY.md",

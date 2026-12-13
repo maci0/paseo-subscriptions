@@ -70,6 +70,10 @@ it("ships the Paseo manifest and every file it names", () => {
   }
   // The declared Paseo floor is the install gate; keep it honest and present.
   expect(manifest.requirements?.paseo).toMatch(/^>=\d+\.\d+\.\d+$/);
+  // User-facing guides tell installed users to run these against the live data dir, so both
+  // scripts must ship in the installed copy, not only exist in a contributor clone.
+  expect(shipped.has("scripts/migrate.ts")).toBe(true);
+  expect(shipped.has("scripts/restore-drill.mjs")).toBe(true);
 });
 
 it("ships no test files and every shipped source import resolves inside the pack", () => {
