@@ -16,6 +16,9 @@ const put = async (path: string) => {
 /** The guard's exit status in the synthetic repository. */
 const guard = (...args: string[]) => spawnSync("bun", [SCRIPT, ...args], { cwd: repo, encoding: "utf8" }).status;
 
+// Each test spawns several git and bun processes; slow hosts need more than the default timeouts.
+const TIMEOUT_MS = 30_000;
+
 beforeEach(async () => {
   repo = await mkdtemp(join(tmpdir(), "zerosub-guard-"));
   git("init", "-q", "-b", "main");
@@ -23,11 +26,11 @@ beforeEach(async () => {
   git("add", "README.md");
   git("commit", "-q", "-m", "base");
   git("branch", "base");
-});
+}, TIMEOUT_MS);
 
 afterEach(async () => {
   await rm(repo, { recursive: true, force: true });
-});
+}, TIMEOUT_MS);
 
 describe("guard:context", () => {
   // Windows forbids newlines in filenames.
@@ -36,13 +39,13 @@ describe("guard:context", () => {
     await put(path);
     git("add", "-f", "--", path);
     expect(guard()).toBe(1);
-  });
+  }, TIMEOUT_MS);
 
   it.each(["client/x.context/y", "client/context/y", "notes.context"])("passes an ordinary staged %j", async (path) => {
     await put(path);
     git("add", "--", path);
     expect(guard()).toBe(0);
-  });
+  }, TIMEOUT_MS);
 
   it("rejects a nested .context path committed and removed again, while the index is clean", async () => {
     await put("client/.context/probe.mjs");
@@ -52,14 +55,14 @@ describe("guard:context", () => {
     git("commit", "-q", "-m", "remove scratch");
     expect(guard()).toBe(0);
     expect(guard("--history", "base")).toBe(1);
-  });
+  }, TIMEOUT_MS);
 
   it("passes a history with no .context path", async () => {
     await put("client/x.ts");
     git("add", "--", "client/x.ts");
     git("commit", "-q", "-m", "work");
     expect(guard("--history", "base")).toBe(0);
-  });
+  }, TIMEOUT_MS);
 });
 
 describe("guard:history on a shallow clone", () => {
@@ -86,5 +89,5 @@ describe("guard:history on a shallow clone", () => {
       repo = source;
       await rm(clone, { recursive: true, force: true });
     }
-  }, 30_000); // a dozen git processes; slow under the parallel full suite
+  }, TIMEOUT_MS); // a dozen git processes; slow under the parallel full suite
 });

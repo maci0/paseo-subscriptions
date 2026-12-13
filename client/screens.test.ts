@@ -377,12 +377,13 @@ describe("the accounts screen", () => {
     const resets = { available: 3, usableNow: false, blockedReason: null, expiresAt: null, refills: [], label: null };
     const accounts = [account("one", { usage: { ...usage([99, 40, 60]), resets, fableResets: 1 } }), account("two", { usage: usage([30, 80]) }), account("unknown"),
       account("stale", { usage: { ...usage([20, 10]), cached: true } }),
-      account("failed", { usage: { ...usage([20, 5]), error: "Offline" } })];
+      account("failed", { usage: { ...usage([20, 5]), error: "Offline" } }),
+      account("off", { disabled: true, usage: { ...usage([100, 90]), resets: { ...resets, available: 2 } } })];
     const section = find(setUp({ accounts }).surface(), (element) => typeof element.type === "function" && element.type.name === "FamilySection");
     const draw = mount(section.type as (props: unknown) => ReactNode, section.props);
     expect(find(draw(), named("ProviderIcon")).props.provider).toBe("claude");
-    expect(textOf(draw())).toContain("Weekly average · 70% used");
-    expect(textOf(draw())).toContain("3 banked resets (1 Fable)");
+    expect(textOf(draw())).toContain("Weekly average · 77% used");
+    expect(textOf(draw())).toContain("5 banked resets (1 Fable)");
     (find(draw(), named("Pressable")).props.onPress as () => void)();
     expect([...elements(draw())].some((element) => element.props.account)).toBe(false);
   });

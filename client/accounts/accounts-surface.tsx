@@ -310,7 +310,7 @@ function FamilySection({
   for (const account of accounts) {
     if (family === "pi" || account.auth === "api") continue;
     const reading = read(account);
-    if (!account.usage || reading.stale || account.status === "signed_out" || account.status === "checking" || isDisabled(account)) continue;
+    if (!account.usage || reading.stale || account.status === "signed_out" || account.status === "checking") continue;
     if (reading.weekly !== null) { weeklyLeft += reading.weekly; measured++; }
     banked += account.usage.resets?.available ?? 0;
     fable += account.usage.fableResets ?? 0;
