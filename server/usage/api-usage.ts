@@ -8,7 +8,7 @@ import { dataDir } from "../storage/paths";
 
 /**
  * Monthly token totals of the paid API accounts (Azure OpenAI under ChatGPT, AWS Bedrock under
- * Claude), counted per turn from the CLIs' own session files, in `$PASEO_HOME/zerosub/api-usage.json`.
+ * Claude), counted per turn from the CLIs' own session files, in `$PASEO_HOME/paseo-subscriptions/data/api-usage.json`.
  * No keys, no text.
  */
 

@@ -353,7 +353,8 @@ const EgressSchema = z.object({
 });
 export type Egress = z.infer<typeof EgressSchema>;
 
-/** `disabled`: the user set it aside for a while; it stays signed in but nothing is routed to it. */
+/** `disabled`: the user set it aside for a while; it stays signed in but nothing is routed to it.
+ * `checking` is never sent by the server (it emits only the other four); it stays for wire compatibility. */
 const AccountStatusSchema = z.enum(["ready", "signed_out", "limited", "checking", "disabled"]);
 
 /** An account projected to this share of its 5-hour window, or already there, is held back when spreading. */
