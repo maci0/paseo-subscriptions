@@ -556,6 +556,18 @@ export function writeJsonAtomically(path: string, value: unknown): Promise<void>
 }
 
 /**
+ * Writes a Claude home's `.claude.json`, the file `readJsonObject` restores from a
+ * `.claude.json.before-…` copy when it stops parsing: keep that copy first (the copy
+ * `readJsonObject`'s restore needs, inside the lock Claude Code also takes, so neither
+ * writer's copy can be a half-written file) and fsync, as for every other account secret.
+ * Without the copy the restore below never fires and a torn write destroys the identity.
+ */
+async function writeClaudeJsonInLock(file: string, value: unknown): Promise<void> {
+  await keepPreviousCopyLogged(file);
+  await writeJsonAtomic(file, value, { durable: true, createParent: false });
+}
+
+/**
  * Writes a home file that holds an account's own secret or identity, fsynced before it resolves:
  * the server's own files are durable, and these are the parts of a home nothing rebuilds (see
  * `keepPreviousCopyLogged` for the local undo). Generated, shared and cache writes stay on
@@ -699,8 +711,7 @@ async function syncClaudeGlobalConfig(home: string): Promise<void> {
     // Identity-bearing: keep the previous copy before replacing, and fsync, as for the account's
     // secret files. A crash on this non-durable write can leave an empty `.claude.json`, and
     // `readJsonObject` then restores the kept copy instead of seeding a fresh identity.
-    await keepPreviousCopyLogged(target);
-    await writeJsonDurably(target, next);
+    await writeClaudeJsonInLock(target, next);
     return true;
   });
   if (synced) {
@@ -1336,8 +1347,7 @@ async function approveApiKey(home: string, key: string, replaced: string | null)
     const rejected = list(responses.rejected).filter((item) => item !== approve);
     // Identity-bearing, same as the sync above: keep the previous copy and fsync, so a crash
     // here cannot leave an empty `.claude.json` with no copy to restore from.
-    await keepPreviousCopyLogged(file);
-    await writeJsonDurably(file, {
+    await writeClaudeJsonInLock(file, {
       ...config,
       customApiKeyResponses: { ...responses, approved: [...approved, approve], rejected },
     });

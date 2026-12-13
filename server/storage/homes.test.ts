@@ -349,6 +349,37 @@ describe("prepareClaudeHome", () => {
     expect(synced.mcpServers).toEqual({ linear: { url: "https://mcp.linear.app" } });
   });
 
+  it("keeps a copy of .claude.json before rewriting it, and restores a damaged one from it", async () => {
+    const main = join(root, "main");
+    const home = join(root, "homes", "claude-r");
+    process.env.CLAUDE_CONFIG_DIR = main;
+    await mkdir(main, { recursive: true });
+    await sync(home, main, { mcpServers: { docs: { command: "docs-mcp" } } });
+
+    const signedIn = JSON.parse(await readFile(join(home, ".claude.json"), "utf8"));
+    signedIn.oauthAccount = { emailAddress: "r@example.com" };
+    await writeFile(join(home, ".claude.json"), JSON.stringify(signedIn));
+    await sync(home, main, { mcpServers: { docs: { command: "docs-mcp" } } }, 5_000);
+    const copies = (await readdir(home)).filter((name) => name.startsWith(".claude.json.before-"));
+    expect(copies).toHaveLength(1);
+    expect((await stat(join(home, copies[0] as string))).mode & 0o777).toBe(0o600);
+
+    // A torn write leaves the identity file unreadable: the next sync restores the kept copy
+    // (identity intact) instead of leaving the damage in place forever.
+    await writeFile(join(home, ".claude.json"), '{"oauthAccount":');
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => undefined);
+    await sync(
+      home,
+      main,
+      { mcpServers: { docs: { command: "docs-mcp" }, linear: { url: "https://mcp.linear.app" } } },
+      10_000,
+    );
+    warn.mockRestore();
+    const restored = JSON.parse(await readFile(join(home, ".claude.json"), "utf8"));
+    expect(restored.oauthAccount).toEqual({ emailAddress: "r@example.com" });
+    expect(restored.mcpServers).toEqual({ docs: { command: "docs-mcp" }, linear: { url: "https://mcp.linear.app" } });
+  });
+
   it("leaves the user's own links alone in a home that isn't Paseo Subscriptions's own", async () => {
     const main = join(root, "main");
     const dotfiles = join(root, "dotfiles");
