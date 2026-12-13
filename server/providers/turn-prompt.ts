@@ -31,6 +31,12 @@ function formatSender(sender: unknown): string | null {
   return title && title !== id ? `${title} (${id})` : id;
 }
 
+export function agentSpeaker(sender: string | null): string {
+  if (!sender) return "Agent";
+  const bounded = senderText(sender);
+  return bounded ? `From ${bounded}` : "Agent";
+}
+
 /**
  * Since Paseo 0.11.1, a prompt or finish notification from another agent is projected as an
  * `agent_message` tool call (`paseo-agent-message:…`), not a `user_message`.

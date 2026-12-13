@@ -3,7 +3,7 @@ import type { PluginHookContext } from "@getpaseo/plugin/server";
 import { CODEX_FAST_METADATA_KEY, HANDOFF_ACCOUNT_METADATA_KEY } from "../../shared/model";
 import { truncate, truncateTail } from "../../shared/text";
 import type { AgentTimelineItem } from "../providers/adapter";
-import { readAgentMessage, readHeartbeatPrompt } from "../providers/turn-prompt";
+import { agentSpeaker, readAgentMessage, readHeartbeatPrompt } from "../providers/turn-prompt";
 import { describeError, logLineText } from "../runtime/redact";
 
 type PaseoApi = PluginHookContext["paseo"];
@@ -115,7 +115,7 @@ export function promptInstruction(item: AgentTimelineItem): string | null {
   if (agentMsg) {
     if (agentMsg.event !== "message") return null;
     if (!agentMsg.text.trim()) return "";
-    return agentMsg.sender ? `From ${agentMsg.sender}:\n${agentMsg.text}` : agentMsg.text;
+    return agentMsg.sender ? `${agentSpeaker(agentMsg.sender)}:\n${agentMsg.text}` : agentMsg.text;
   }
   return readHeartbeatPrompt(item);
 }
@@ -209,7 +209,7 @@ export function buildTranscript(
       case "tool_call": {
         const agentMsg = readAgentMessage(item);
         if (agentMsg?.event === "message") {
-          if (agentMsg.text.trim()) recordPrompt(agentMsg.sender ? `From ${agentMsg.sender}` : "Agent", agentMsg.text);
+          if (agentMsg.text.trim()) recordPrompt(agentSpeaker(agentMsg.sender), agentMsg.text);
           break;
         }
         const heartbeat = readHeartbeatPrompt(item);
