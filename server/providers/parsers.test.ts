@@ -120,6 +120,9 @@ describe("Codex credits", () => {
     // An unparseable or missing balance on a finite plan must not read as cover for a full window.
     expect(parseCredits({ credits: { hasCredits: true, unlimited: false, balance: "n/a" } })).toBeNull();
     expect(parseCredits({ credits: { hasCredits: true, unlimited: false, balance: null } })).toBeNull();
+    // An infinite balance is no more a finite cover than a missing one: it must not read as credits left.
+    expect(parseCredits({ credits: { hasCredits: true, unlimited: false, balance: "1e999" } })).toBeNull();
+    expect(parseCredits({ credits: { hasCredits: true, unlimited: false, balance: Infinity } })).toBeNull();
     expect(parseCredits({ credits: { hasCredits: true, unlimited: false } })).toBeNull();
     expect(parseCredits({ credits: null })).toBeNull();
     expect(
