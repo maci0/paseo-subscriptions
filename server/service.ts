@@ -1397,7 +1397,16 @@ export class Service {
     this.cleanupFailures.delete(home);
     // Checked again just before the folder goes: signing out can take a while too.
     if (deleteFolder && !(await this.stillToCleanUp(home))) return;
-    if (deleteFolder) await removeHome(home);
+    // A home that couldn't be moved to the trash is still on disk: keep its cleanup entry so a
+    // later pass retries (and its sign-out isn't lost), and say so instead of reporting it gone.
+    if (deleteFolder && !(await removeHome(home))) {
+      console.log(
+        logLine(
+          `[Paseo Subscriptions] left ${shownPath(home)} alone: it could not be moved to the trash, so it stays on the cleanup list`,
+        ),
+      );
+      return;
+    }
     await this.store.update((draft) => {
       delete draft.cleanup[home];
       for (const agentId of users)
@@ -7433,13 +7442,10 @@ export class Service {
         delete draft.cleanup[home];
       });
     } catch (error) {
-      const removed = await removeHome(home).then(
-        () => true,
-        (failure: unknown) => {
-          log(`could not delete the half-made home ${shownPath(home)}; the cleanup pass tries again`, failure);
-          return false;
-        },
-      );
+      const removed = await removeHome(home).catch((failure: unknown) => {
+        log(`could not delete the half-made home ${shownPath(home)}; the cleanup pass tries again`, failure);
+        return false;
+      });
       if (removed)
         await this.store
           .update((draft) => void delete draft.cleanup[home])
@@ -7610,13 +7616,10 @@ export class Service {
         delete draft.cleanup[home];
       });
     } catch (error) {
-      const removed = await removeHome(home).then(
-        () => true,
-        (failure: unknown) => {
-          log(`could not delete the half-made home ${shownPath(home)}; the cleanup pass tries again`, failure);
-          return false;
-        },
-      );
+      const removed = await removeHome(home).catch((failure: unknown) => {
+        log(`could not delete the half-made home ${shownPath(home)}; the cleanup pass tries again`, failure);
+        return false;
+      });
       if (removed)
         await this.store
           .update((draft) => void delete draft.cleanup[home])
@@ -8157,13 +8160,10 @@ export class Service {
       });
     } catch (error) {
       // Gone now, or left on the cleanup list for a later pass.
-      const removed = await removeHome(home).then(
-        () => true,
-        (failure: unknown) => {
-          log(`could not delete the half-made home ${shownPath(home)}; the cleanup pass tries again`, failure);
-          return false;
-        },
-      );
+      const removed = await removeHome(home).catch((failure: unknown) => {
+        log(`could not delete the half-made home ${shownPath(home)}; the cleanup pass tries again`, failure);
+        return false;
+      });
       if (removed)
         await this.store
           .update((draft) => void delete draft.cleanup[home])

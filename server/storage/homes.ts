@@ -211,19 +211,26 @@ export function isAccountHome(home: string, family?: Family): boolean {
  * Top-level symlinks into the user's CLI home are unlinked first; nothing outside the plugin's
  * directory is followed or removed. Only a folder made for an account (`isAccountHome`) is removed;
  * a link put in its place stays.
+ *
+ * Resolves `true` only when the home is gone from its place (trashed, or never there): when moving
+ * it to the trash fails, nothing is deleted and it resolves `false`, so the caller keeps the home
+ * on its cleanup list for a later pass instead of clearing the entry for a folder still on disk.
  */
-export function removeHome(home: string): Promise<void> {
+export function removeHome(home: string): Promise<boolean> {
   return withHome(home, async () => {
-    if (!isAccountHome(home) || !(await isOwnHome(home)) || (await reachesCliHome(home))) return;
+    if (!isAccountHome(home) || !(await isOwnHome(home)) || (await reachesCliHome(home))) return true;
     // Checked again right here: a link put in its place is never followed into the folder it points at.
     const entry = await lstat(home).catch(() => null);
-    if (!entry?.isDirectory()) return;
-    await trashHome(home);
-    await removeTree(home);
+    if (!entry?.isDirectory()) return true;
+    // Only a home that reached the trash (or is already gone) counts as removed: the trash is
+    // the undo window a removal promises, so when moving it there fails the deletion stops too,
+    // and the home stays for the next cleanup pass to retry.
+    if (!(await trashHome(home))) return false;
     lastSync.delete(home);
     lastMcpSync.delete(home);
     lastMcpKeys.delete(home);
     unreadableConfigs.delete(home);
+    return true;
   });
 }
 
@@ -293,29 +300,39 @@ const HOME_TRASH = /^.+--\d{4}-\d{2}-\d{2}T[\d-]+Z$/;
 /**
  * Moves a removed home to `data/trash/<name>--<time>` instead of deleting it, then drops
  * entries past the retention week. Links into main are unlinked first, never followed, so
- * shared entries survive. Rename stays on the same filesystem; a failure falls back to delete.
+ * shared entries survive. Rename stays on the same filesystem. Says whether the home is in
+ * the trash (or already gone): when it isn't, the caller must not delete the home either, so
+ * `false` leaves it for a later cleanup pass. A failed purge of old entries doesn't undo a
+ * move that already landed.
  */
-async function trashHome(home: string): Promise<void> {
+async function trashHome(home: string): Promise<boolean> {
+  const trash = join(dataDir(), "trash");
   try {
-    const trash = join(dataDir(), "trash");
     await mkdir(trash, { recursive: true, mode: 0o700 });
     for (const name of await readdir(home).catch(() => [] as string[])) {
       const entry = join(home, name);
       if ((await lstat(entry).catch(() => null))?.isSymbolicLink()) await unlink(entry).catch(() => undefined);
     }
     await rename(home, join(trash, `${basename(home)}--${new Date().toISOString().replace(/[:.]/g, "-")}`));
-    await purgeHomeTrash(trash);
   } catch (error) {
-    // Trashing is best-effort: the caller still deletes the home tree. Logged, because the week of
-    // undo a removal promises is exactly what was lost here.
+    if ((error as NodeJS.ErrnoException).code === "ENOENT") return true;
     console.warn(
-      logLineText(`[Paseo Subscriptions] could not move ${shownPath(home)} to the trash before deleting it`),
+      logLineText(`[Paseo Subscriptions] could not move ${shownPath(home)} to the trash, so it wasn't deleted`),
       describeError(error),
     );
+    return false;
   }
+  await purgeHomeTrash(trash).catch((error: unknown) =>
+    console.warn(`[Paseo Subscriptions] could not purge old trashed homes`, describeError(error)),
+  );
+  return true;
 }
 
-/** Deletes trashed homes older than the retention week. Run at startup so an idle host still purges. */
+/**
+ * Deletes trashed homes older than the retention week, taken from the stamp in each entry's
+ * name, so it runs at startup and after a home is trashed and the week is a floor, not a
+ * deadline. An entry that can't be removed stays for the next purge without stopping the rest.
+ */
 export function purgeHomeTrashAtStartup(): Promise<void> {
   return purgeHomeTrash(join(dataDir(), "trash"));
 }
@@ -328,7 +345,8 @@ async function purgeHomeTrash(trash: string): Promise<void> {
     const when = parsed
       ? Date.parse(`${parsed[1]}-${parsed[2]}-${parsed[3]}T${parsed[4]}:${parsed[5]}:${parsed[6]}.${parsed[7]}Z`)
       : Number.NaN;
-    if (Number.isFinite(when) && Date.now() - when > HOME_TRASH_MS) await removeTree(join(trash, name));
+    if (Number.isFinite(when) && Date.now() - when > HOME_TRASH_MS)
+      await removeTree(join(trash, name)).catch(() => undefined);
   }
 }
 
@@ -542,6 +560,16 @@ export function writeJsonAtomically(path: string, value: unknown): Promise<void>
 }
 
 /**
+ * Writes a home file that holds an account's own secret or identity, fsynced before it resolves:
+ * the server's own files are durable, and these are the parts of a home nothing rebuilds (see
+ * `keepPreviousCopyLogged` for the local undo). Generated, shared and cache writes stay on
+ * `HOME_WRITE_OPTIONS`: a crash there only makes the next sync rewrite them.
+ */
+function writeJsonDurably(path: string, value: unknown): Promise<void> {
+  return writeJsonAtomic(path, value, { durable: true, createParent: false });
+}
+
+/**
  * Claude Code guards `.claude.json` writes with a `<file>.lock` directory; take it too. False while
  * someone else holds it, else what `action` returns.
  */
@@ -717,7 +745,7 @@ async function carryMcpOAuth(dir: string, from: Json): Promise<Json[]> {
       }
       if (carried.length === 0) return true;
       // Write through a dotfiles symlink, not replacing it.
-      await writeJsonAtomically(await realpath(file).catch(() => file), { ...current, mcpOAuth: next });
+      await writeJsonDurably(await realpath(file).catch(() => file), { ...current, mcpOAuth: next });
       return true;
     },
     CLAUDE_STORAGE_STALE_MS,
@@ -1095,7 +1123,7 @@ async function editOverridesEnv(home: string, edit: (env: Json) => void): Promis
   const target = join(home, "settings.json");
   if ((await lstat(target).catch(() => null))?.isFile()) await readSettings(target);
   await keepPreviousCopyLogged(join(home, ACCOUNT_SETTINGS));
-  await writeJsonAtomically(join(home, ACCOUNT_SETTINGS), next);
+  await writeJsonDurably(join(home, ACCOUNT_SETTINGS), next);
   await syncClaudeSettings(home);
 }
 
@@ -1716,7 +1744,7 @@ async function writePiAccount(home: string, account: PiAccount): Promise<void> {
   if (account.key) value.key = account.key;
   if (account.baseUrl) value.baseUrl = account.baseUrl;
   if (account.proxy) value.proxy = account.proxy;
-  await writeJsonAtomically(join(home, PI_ACCOUNT_FILE), value);
+  await writeJsonDurably(join(home, PI_ACCOUNT_FILE), value);
 }
 
 /**

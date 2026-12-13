@@ -30,6 +30,7 @@ import {
   normalizeBaseUrl,
   prepareClaudeHome,
   prepareCodexHome,
+  purgeHomeTrashAtStartup,
   readAccountApi,
   readAccountProxy,
   readClaudeAccountEnv,
@@ -778,6 +779,42 @@ describe("removeHome", () => {
     const trashed = await readdir(trash);
     expect(trashed).toHaveLength(1);
     expect(await readFile(join(trash, trashed[0] ?? "", ".claude.json"), "utf8")).toBe("{}");
+  });
+
+  it("leaves the home in place when it can't be moved to the trash", async () => {
+    process.env.PASEO_HOME = root;
+    const data = join(root, "paseo-subscriptions", "data");
+    const home = join(data, "homes", "claude-x");
+    await mkdir(home, { recursive: true });
+    await writeFile(join(home, ".claude.json"), "{}");
+    // A file where the trash directory must be created: the move fails, and the deletion that
+    // would have followed it must stop too, so the home survives for a later cleanup pass.
+    await writeFile(join(data, "trash"), "occupied");
+
+    await removeHome(home);
+
+    expect(await readFile(join(home, ".claude.json"), "utf8")).toBe("{}");
+  });
+
+  it("purges only trashed homes older than the retention week", async () => {
+    process.env.PASEO_HOME = root;
+    const trash = join(root, "paseo-subscriptions", "data", "trash");
+    const stamp = (daysAgo: number) => new Date(Date.now() - daysAgo * 86_400_000).toISOString().replace(/[:.]/g, "-");
+    const old = join(trash, `claude-old--${stamp(8)}`);
+    const recent = join(trash, `claude-new--${stamp(1)}`);
+    for (const folder of [old, recent]) {
+      await mkdir(folder, { recursive: true });
+      await writeFile(join(folder, ".claude.json"), "{}");
+    }
+    // Entries that don't match the trash naming are left alone, however old their name claims.
+    const other = join(trash, "keep-me");
+    await mkdir(other, { recursive: true });
+
+    await purgeHomeTrashAtStartup();
+
+    expect(await lstat(old).catch(() => null)).toBeNull();
+    expect((await lstat(recent)).isDirectory()).toBe(true);
+    expect((await lstat(other)).isDirectory()).toBe(true);
   });
 
   it("refuses anything outside zerosub's homes directory", async () => {

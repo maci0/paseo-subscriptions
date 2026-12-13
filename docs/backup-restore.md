@@ -21,9 +21,9 @@ Account homes outside `homes/` (external Claude/Pi folders) are yours: back them
 
 ## Objectives (local snapshots only)
 
-- **RPO:** 0 writes for the registry and API ledger (every acknowledged write is fsynced before its snapshot); non-durable snapshots may lose the last one on a crash, the registry itself still holds it. Homes: last host-backup copy.
+- **RPO:** 0 writes for the registry and API ledger (every acknowledged write is fsynced before its snapshot); non-durable snapshots may lose the last one on a crash, the registry itself still holds it. An account's own secret files (`settings.account.json`, Pi's account file, the `mcpOAuth` entries in `.credentials.json`) are likewise fsynced on write, with the previous copy kept beside them; generated and shared home files are not, and are rewritten by the next sync. Homes as a whole: last host-backup copy.
 - **RTO:** registry/ledger/readings auto-restore at startup (seconds). Homes: one host-backup restore plus re-sign-in for anything not copied.
-- **Corruption window:** registry, ledger and readings PITR reach back 7 days (daily) / 12 hours (last 5 writes, then hourly/daily tiers). A mistake noticed later than that needs an off-host copy.
+- **Corruption window:** registry, ledger and readings PITR reach back 7 days (daily) / 12 hours (last 5 writes, then hourly/daily tiers). A mistake noticed later than that needs an off-host copy. A removed managed home is recoverable for 7 days from `trash/` (see below); before that, its secret files' previous copies are the only local undo.
 
 ## Restore
 
@@ -35,7 +35,7 @@ Keep both plugins off while restoring (`paseo plugin disable paseo-subscriptions
 
 **Pi files / main settings (manual):** copy the newest `backups/pi-<kind>-*.json` back over Pi's file, or `backups/claude-settings-*.json` over `~/.claude/settings.json`. Proxies/keys in them are owner-only; keep the copy that way.
 
-**Removed home (7-day window):** move `trash/<name>--<time>` back to the account's `home` path, then re-add/relink the account. After purge (startup or next removal), re-sign-in.
+**Removed home (7-day window):** move `trash/<name>--<time>` back to the account's `home` path, then re-add/relink the account. If the home could not be moved to the trash, removal stops instead of deleting it, so it stays in place for the next cleanup pass; check the log line (`could not move … to the trash, so it wasn't deleted`) and fix `data/trash/` (it must be a directory) rather than deleting the home by hand. After purge (startup or next removal, for entries whose name stamp is over 7 days old), re-sign-in.
 
 **Whole-host / off-host copy:** restore `data/` (and `plugin-settings/paseo-subscriptions/`, external homes) from your host backup, then start. Registry paths are absolute; a move to a new `$PASEO_HOME`/user breaks stored `home` paths — fix them or restore to the same paths.
 
