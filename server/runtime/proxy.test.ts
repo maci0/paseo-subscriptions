@@ -95,7 +95,8 @@ describe("normalizeProxy", () => {
     expect(() => normalizeProxy("socks5://127.0.0.1:1080")).toThrow("socks5 proxies aren't supported");
     expect(() => normalizeProxy("127.0.0.1:7890")).toThrow();
     expect(() => normalizeProxy("http://127.0.0.1:7890/path")).toThrow("scheme, host and port");
-    expect(() => normalizeProxy("not a proxy")).toThrow("as a URL");
+    expect(() => normalizeProxy("not a proxy")).toThrow(/spaces or control/);
+    expect(() => normalizeProxy("http://127.0.0.1:7890\nhttp://evil.example:9")).toThrow(/spaces or control/);
   });
 
   it("refuses a proxy whose password is still the one shown hidden", () => {

@@ -1605,6 +1605,8 @@ describe("account API settings", () => {
     expect(() => normalizeBaseUrl("gw.example.com")).toThrow();
     expect(() => normalizeBaseUrl("https://user:pass@gw.example.com")).toThrow(/credentials/);
     expect(() => normalizeBaseUrl("https://gw.example.com/?key=1")).toThrow(/query/);
+    expect(normalizeBaseUrl("https://gw.example.com/anthropic/../v1")).toBe("https://gw.example.com/v1");
+    expect(normalizeBaseUrl("https://gw.example.com/%2e%2e/v1")).toBe("https://gw.example.com/v1");
   });
 });
 

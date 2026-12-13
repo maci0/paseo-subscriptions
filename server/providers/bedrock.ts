@@ -428,7 +428,7 @@ export async function findClaudeSession(
   sessionId: string,
   projects = join(mainClaudeDir(), "projects"),
 ): Promise<string | null> {
-  if (!/^[\w-]{8,}$/.test(sessionId)) return null;
+  if (!/^[\w-]{8,}$/.test(sessionId) || sessionId.includes("..")) return null;
   // Sorted: the same session id under two projects must resolve the same way on every host.
   // Probe every candidate at once (async, so the event loop is not blocked per project), then
   // take the first hit in sorted order: the same pick a sequential scan finds.

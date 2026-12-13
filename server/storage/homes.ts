@@ -1705,6 +1705,10 @@ export function normalizeBaseUrl(input: string): string {
     throw new Error("The base URL must start with http:// or https://");
   if (url.username || url.password) throw new Error("Put credentials in the key field, not in the base URL");
   if (url.search || url.hash) throw new Error("The base URL can't have a query or fragment");
+  // A `..` segment or a bare `?`/`#` in the trimmed input (the WHATWG parser drops the latter)
+  // would let the stored base URL escape its path when Pi resolves request paths against it.
+  if (url.pathname.split("/").includes("..") || /%2e/i.test(url.pathname) || /[?#]/.test(input.trim()))
+    throw new Error("The base URL can't contain `..`, a query or a fragment");
   return `${url.protocol}//${url.host}${url.pathname.replace(/\/+$/, "")}`;
 }
 

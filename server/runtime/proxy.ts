@@ -150,6 +150,8 @@ export function withClaudeNoProxy(noProxy: string | null): string {
  */
 export function normalizeProxy(input: string): string {
   const value = input.trim();
+  // biome-ignore lint/suspicious/noControlCharactersInRegex: Reject header injection via control characters.
+  if (/[\s\u0000-\u001f\u007f]/.test(value)) throw new Error("The proxy can't contain spaces or control characters");
   if (value.includes(HIDDEN)) throw new Error(`${HIDDEN} hides the proxy's password: type it in full`);
   let url: URL;
   try {
