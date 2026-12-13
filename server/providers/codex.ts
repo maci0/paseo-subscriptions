@@ -389,6 +389,7 @@ export class CodexAdapter implements FamilyAdapter {
       const plan = typeof details.planType === "string" ? details.planType : null;
       let usage: Usage;
       let accountId: string | null = null;
+      let workspace: string | null = null;
       try {
         // Background reads skip the reset-credit detail lookup; the count still comes back.
         let limits = (await server.request("account/rateLimits/read", { excludeResetCreditDetails: true })) as Json;
@@ -396,6 +397,9 @@ export class CodexAdapter implements FamilyAdapter {
           limits = (await server.request("account/rateLimits/read", {}).catch(() => limits)) as Json;
         }
         accountId = typeof limits.accountId === "string" ? limits.accountId : null;
+        // Fold the workspace id like the member email below: stored spelling must not
+        // depend on the case the server printed.
+        workspace = accountId ? fold(accountId) : null;
         usage = {
           fetchedAt,
           windows: parseRateLimits(limits.rateLimits),
@@ -422,8 +426,8 @@ export class CodexAdapter implements FamilyAdapter {
           organization: null,
           // A workspace can have several members. Include the email returned by account/read so
           // each member is distinct while one email's personal and Team workspaces stay separate.
-          identity: accountId
-            ? `chatgpt|${accountId}${email?.trim() ? `|${fold(email)}` : ""}`
+          identity: workspace
+            ? `chatgpt|${workspace}${email?.trim() ? `|${fold(email)}` : ""}`
             : email
               ? `chatgpt-email|${fold(email)}|${plan ?? "unknown"}`
               : null,

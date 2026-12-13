@@ -49,6 +49,14 @@ describe("keyHint", () => {
     expect(keyHint("sk-1234567890ab\ud83d")).toBe("0ab");
     expect(hasLoneSurrogate(keyHint("sk-1234567890ab\ud83d"))).toBe(false);
   });
+
+  it("hints the NFC and NFD spellings of one key alike", () => {
+    expect(keyHint("sk-caf\u00e9-caf\u00e9-caf\u00e9")).toBe(keyHint("sk-cafe\u0301-cafe\u0301-cafe\u0301"));
+    expect(keyHint("sk-caf\u00e9-caf\u00e9-caf\u00e9")).toBe("caf\u00e9");
+    // 11 code units only as NFD; its NFC twin is 10, under the floor, so neither hints.
+    expect(keyHint("cafe\u0301cafe\u0301c")).toBe("");
+    expect(keyHint("caf\u00e9caf\u00e9c")).toBe("");
+  });
 });
 
 describe("truncate", () => {

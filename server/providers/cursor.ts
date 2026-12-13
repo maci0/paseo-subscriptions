@@ -80,12 +80,14 @@ export function parseCursorStatus(output: string): Identity {
   const email = str(info.email);
   const who = str(info.userId) ?? (email ? fold(email) : null);
   const team = str(info.teamId);
+  // Fold the id parts like the email fallback: stored spelling must not depend on printed case.
+  const member = who ? fold(who) : null;
   return {
     signedIn: true,
     email,
     plan: null,
     organization: str(info.teamName),
-    identity: who ? `cursor|${team && team !== "0" ? team : "personal"}|${who}` : null,
+    identity: member ? `cursor|${fold(team && team !== "0" ? team : "personal")}|${member}` : null,
   };
 }
 

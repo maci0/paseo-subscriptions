@@ -138,7 +138,10 @@ export function parseAntigravityUsage(output: string): UsageWindow[] {
     const left = Number(remaining.slice(0, -1));
     if (left > 100) continue;
     const span = period === "Weekly Limit Remaining" ? "Weekly" : "5-hour";
-    const key = group
+    // NFC the group first, as Claude's `str()` does for its scoped windows: an NFD spelling
+    // would mint a different window id, and the id is the quota-ceiling key.
+    const groupName = group.normalize("NFC");
+    const key = groupName
       .toLowerCase()
       .replace(/[^a-z0-9]+/g, "-")
       .replace(/^-|-$/g, "");
@@ -147,7 +150,7 @@ export function parseAntigravityUsage(output: string): UsageWindow[] {
     const resets = parseProviderTime(reset ?? "");
     windows.set(id, {
       id,
-      label: `${span} · ${group}`,
+      label: `${span} · ${groupName}`,
       usedPercent: 100 - left,
       resetsAt: Number.isFinite(resets) ? new Date(resets).toISOString() : null,
     });

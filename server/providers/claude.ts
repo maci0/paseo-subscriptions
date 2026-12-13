@@ -295,7 +295,8 @@ export class ClaudeAdapter implements FamilyAdapter {
       email,
       plan,
       organization: str(status.orgName),
-      identity: email ? `${orgId ?? "personal"}|${fold(email)}` : null,
+      // Fold the org id like the email: stored spelling must not depend on printed case.
+      identity: email ? `${fold(orgId ?? "personal")}|${fold(email)}` : null,
     };
   }
 

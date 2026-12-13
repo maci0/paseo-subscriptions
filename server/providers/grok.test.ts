@@ -279,6 +279,11 @@ describe("Grok identity", () => {
       }),
     ).toBeNull();
     expect(parseGrokAuth({})).toBeNull();
+    // Printed case must not mint a second identity for the same user and team.
+    const upper = authFile({ user_id: "User-ABC", team_id: "Team-1" });
+    const lower = authFile({ user_id: "user-abc", team_id: "team-1" });
+    expect(parseGrokAuth(upper)?.identity).toBe("grok|team-1|user-abc");
+    expect(parseGrokAuth(lower)?.identity).toBe(parseGrokAuth(upper)?.identity);
   });
 
   it("reads an auth.json with a UTF-8 BOM from a Windows editor", async () => {

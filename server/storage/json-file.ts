@@ -114,7 +114,8 @@ export async function writeTextAtomic(
   const file = await open(temporary, "wx", mode);
   try {
     try {
-      await file.writeFile(text);
+      // Explicit UTF-8: every text file this plugin writes is UTF-8, named at the boundary.
+      await file.writeFile(text, "utf8");
       if (durable) await file.sync();
     } finally {
       await file.close();

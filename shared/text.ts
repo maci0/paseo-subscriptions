@@ -139,13 +139,16 @@ const KEY_HINT_MIN_LENGTH = 12;
 
 /** A key reduced to its last four characters for display, or empty for a short key. */
 export function keyHint(key: string): string {
-  if (key.length < KEY_HINT_MIN_LENGTH) return "";
-  const tail = truncateTail(key, 4);
+  // NFC first, as `keyDigest` hashes: an NFD key is longer in code units, so its twin could
+  // clear the length floor and show a hint its NFC spelling never would.
+  const value = key.normalize("NFC");
+  if (value.length < KEY_HINT_MIN_LENGTH) return "";
+  const tail = truncateTail(value, 4);
   if (tail) return tail;
   // The last grapheme is wider than four units (a ZWJ sequence): show its last code point,
   // cut on a code-point boundary so the hint never ends in a lone surrogate.
   let last = "";
-  for (const point of key) last = point;
+  for (const point of value) last = point;
   return wellFormed(last);
 }
 

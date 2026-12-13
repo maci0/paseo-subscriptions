@@ -406,6 +406,10 @@ describe("Cursor identity", () => {
     });
     expect(parseCursorStatus(statusJson({ email: "Me@Example.com" })).identity).toBe("cursor|personal|me@example.com");
     expect(parseCursorStatus(statusJson({ userId: 7, teamId: 0 })).identity).toBe("cursor|personal|7");
+    // Printed case must not mint a second identity for the same user and team.
+    expect(
+      parseCursorStatus(statusJson({ email: "Me@Example.com", userId: "ABC-123", teamId: "Team-1" })).identity,
+    ).toBe("cursor|team-1|abc-123");
   });
 
   it("is signed in without knowing as whom when Cursor couldn't say, and signed out when it says so", () => {

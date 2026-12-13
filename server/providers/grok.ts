@@ -77,12 +77,15 @@ export function parseGrokAuth(value: unknown): Identity | null {
   if (!login) return null;
   const email = str(login.email);
   const who = str(login.user_id) ?? (email ? fold(email) : null);
+  // Fold the id parts like the email: the stored spelling must not depend on printed case.
+  const team = fold(str(login.team_id) ?? "personal");
+  const member = who ? fold(who) : null;
   return {
     signedIn: true,
     email,
     plan: null,
     organization: null,
-    identity: who ? `grok|${str(login.team_id) ?? "personal"}|${who}` : null,
+    identity: member ? `grok|${team}|${member}` : null,
   };
 }
 

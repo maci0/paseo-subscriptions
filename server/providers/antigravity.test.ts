@@ -333,4 +333,13 @@ describe("Antigravity accounts", () => {
     ]);
     expect(parseAntigravityUsage("<error>")).toEqual([]);
   });
+
+  it("gives the NFC and NFD spellings of one group the same window id and label", () => {
+    const usage = (group: string) =>
+      parseAntigravityUsage(JSON.stringify({ response: `${group}\tWeekly Limit Remaining\t50%\t2026-01-01` }))[0];
+    const nfcWindow = usage("Caf\u00e9");
+    const nfdWindow = usage("Cafe\u0301");
+    expect(nfdWindow?.id).toBe(nfcWindow?.id);
+    expect(nfdWindow?.label).toBe(nfcWindow?.label);
+  });
 });
