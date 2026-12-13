@@ -117,6 +117,10 @@ describe("Codex credits", () => {
     expect(parseCredits({ credits: { hasCredits: false, unlimited: false, balance: "0" } })).toBeNull();
     expect(parseCredits({ credits: { hasCredits: true, unlimited: false, balance: "0.0000000000" } })).toBeNull();
     expect(parseCredits({ credits: { hasCredits: true, unlimited: false, balance: "-12.5" } })).toBeNull();
+    // An unparseable or missing balance on a finite plan must not read as cover for a full window.
+    expect(parseCredits({ credits: { hasCredits: true, unlimited: false, balance: "n/a" } })).toBeNull();
+    expect(parseCredits({ credits: { hasCredits: true, unlimited: false, balance: null } })).toBeNull();
+    expect(parseCredits({ credits: { hasCredits: true, unlimited: false } })).toBeNull();
     expect(parseCredits({ credits: null })).toBeNull();
     expect(
       parseCredits({ spendControlReached: true, credits: { hasCredits: true, unlimited: false, balance: "10" } }),

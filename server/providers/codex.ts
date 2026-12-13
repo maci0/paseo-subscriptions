@@ -631,7 +631,9 @@ export function parseCredits(snapshot: unknown): Credits | null {
   if (!unlimited && credits.hasCredits !== true) return null;
   const balance =
     typeof credits.balance === "string" || typeof credits.balance === "number" ? Number(credits.balance) : Number.NaN;
-  if (!unlimited && balance <= 0) return null;
+  // A missing or unparseable balance on a finite plan is no cover at all: callers treat any
+  // non-null credits as covering a full window, so only an explicit unlimited plan may lack one.
+  if (!unlimited && !(balance > 0)) return null;
   return { balance: Number.isFinite(balance) ? balance : null, unlimited };
 }
 
