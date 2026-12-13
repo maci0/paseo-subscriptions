@@ -293,12 +293,18 @@ interface ProxiedInit {
   signal?: AbortSignal;
 }
 
+/** How long a direct request may take when the caller gave it no deadline of its own. */
+const FETCH_TIMEOUT_MS = 30_000;
+
 /**
  * `fetch` through `proxy` when set, as the account's CLI would reach the host. Only https://
- * targets, the only kind Paseo Subscriptions calls.
+ * targets, the only kind Paseo Subscriptions calls. Without a proxy and without a caller signal,
+ * the request gets a deadline of its own: a peer that accepts the connection and never answers
+ * would otherwise hang the caller forever (the tunnel path bounds its handshake the same way,
+ * and every caller that passes a signal keeps its own, usually shorter, one).
  */
 export async function proxiedFetch(proxy: string | null, target: string, init: ProxiedInit = {}): Promise<Response> {
-  if (!proxy) return cappedFetch(target, init);
+  if (!proxy) return cappedFetch(target, { ...init, signal: init.signal ?? AbortSignal.timeout(FETCH_TIMEOUT_MS) });
   const url = new URL(target);
   if (url.protocol !== "https:") throw new Error("Only https:// requests go through the account's proxy");
   const port = Number(url.port) || 443;

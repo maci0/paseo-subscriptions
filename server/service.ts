@@ -1,6 +1,6 @@
 import { createHash, randomBytes, randomUUID } from "node:crypto";
 import { isDeepStrictEqual } from "node:util";
-import { lstat, readdir } from "node:fs/promises";
+import { lstat } from "node:fs/promises";
 import { basename, dirname, isAbsolute, join, resolve } from "node:path";
 import { homedir } from "node:os";
 import type {
@@ -159,7 +159,7 @@ import {
   sentInTheClear,
   setShareMcpSignIns,
 } from "./storage/homes";
-import { KeyedMutex, Mutex } from "./storage/json-file";
+import { KeyedMutex, Mutex, listDirectoryNames } from "./storage/json-file";
 import {
   detectAzureLimit,
   detectAzureSignOut,
@@ -1401,7 +1401,9 @@ export class Service {
       ...state.accounts.map((account) => account.home),
       ...Object.keys(state.cleanup),
     ]);
-    const names = await readdir(homesDir()).catch(() => [] as string[]);
+    // A directory that can't be listed isn't an empty one: reporting no strays would hide homes
+    // a damaged registry lost, so the failure reaches the caller instead (see `listDirectoryNames`).
+    const names = await listDirectoryNames(homesDir());
     // Sorted: directory order is the filesystem's, so reports (and their snapshots) must not inherit it.
     return names.filter((name) => !name.startsWith(".") && !known.has(join(homesDir(), name))).sort();
   }
@@ -7954,6 +7956,8 @@ export class Service {
       if (seen) this.egress.set(id, { ...seen, checkedAt, error: null });
       else this.egress.delete(id);
     } catch (error) {
+      // The account card keeps the last address it saw and says why, so the caller (often a
+      // fire-and-forget call) need not handle this failure itself.
       if (this.stopped || this.egressProbes.get(id) !== probe) return;
       const last = this.egress.get(id);
       this.egress.set(id, {

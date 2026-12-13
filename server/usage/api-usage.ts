@@ -12,7 +12,15 @@ import {
   type Plan,
   type TokenCount,
 } from "../../shared/model";
-import { Mutex, keepPreviousCopy, listDirectoryNames, readJson, readText, writeJsonAtomic } from "../storage/json-file";
+import {
+  Mutex,
+  keepPreviousCopy,
+  listDirectoryNames,
+  readJson,
+  readRecoverableJson,
+  readText,
+  writeJsonAtomic,
+} from "../storage/json-file";
 import { cycleKey } from "./planning";
 import { dataDir } from "../storage/paths";
 import { describeError } from "../runtime/redact";
@@ -187,7 +195,7 @@ async function newestApiUsageSnapshot(backups: string): Promise<Partial<ApiUsage
     .sort()
     .reverse();
   for (const name of names) {
-    const raw = await readJson(join(backups, name)).catch(() => undefined);
+    const raw = await readRecoverableJson(join(backups, name));
     if (
       raw &&
       typeof raw === "object" &&

@@ -285,7 +285,10 @@ describe("proxiedFetch", () => {
     vi.stubGlobal("fetch", direct);
     try {
       await expect(proxiedFetch(null, "https://usage.zerosub.test/api")).rejects.toThrow("exceeded 1048576 bytes");
-      expect(direct).toHaveBeenCalledExactlyOnceWith("https://usage.zerosub.test/api", {});
+      expect(direct).toHaveBeenCalledExactlyOnceWith(
+        "https://usage.zerosub.test/api",
+        expect.objectContaining({ signal: expect.any(AbortSignal) }),
+      );
     } finally {
       vi.unstubAllGlobals();
     }
@@ -321,6 +324,35 @@ describe("proxiedFetch", () => {
       for (const socket of sockets) {
         socket.destroy();
       }
+    }
+  });
+
+  it("bounds a direct request the caller gave no signal, instead of waiting on it forever", async () => {
+    // The stub obeys the signal it is given, as a real fetch does: only a default deadline
+    // from `proxiedFetch` lets this settle. (Fake timers don't drive `AbortSignal.timeout`.)
+    const fetchSpy = vi.spyOn(globalThis, "fetch").mockImplementation(
+      (_input, init) =>
+        new Promise((_resolve, reject) => {
+          init?.signal?.addEventListener("abort", () => reject(new Error("aborted")), { once: true });
+        }),
+    );
+    try {
+      await expect(proxiedFetch(null, "https://example.com/")).rejects.toThrow("aborted");
+    } finally {
+      fetchSpy.mockRestore();
+    }
+  }, 35_000);
+
+  it("keeps the caller's own signal on a direct request", async () => {
+    const fetchSpy = vi.spyOn(globalThis, "fetch").mockResolvedValue(new Response("ok"));
+    try {
+      const signal = AbortSignal.timeout(5_000);
+      await proxiedFetch(null, "https://example.com/", { signal });
+      // Bun's fetch clones the signal it is handed, so identity won't hold; only that a
+      // signal reached fetch at all is what this pins.
+      expect(fetchSpy.mock.calls[0]?.[1]?.signal).toBeInstanceOf(AbortSignal);
+    } finally {
+      fetchSpy.mockRestore();
     }
   });
 });

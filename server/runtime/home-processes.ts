@@ -31,6 +31,10 @@ export function homesInEnvironment(line: string, homes: readonly string[], varia
  * Linux reads `/proc`. macOS `ps -E` lists commands and shows environments only for our processes,
  * which are all this check needs.
  */
+
+/** How long listing process environments may take before the scan is given up for lost. */
+const PS_TIMEOUT_MS = 15_000;
+
 export async function eachProcessEnvironment(visit: (line: string) => void): Promise<void> {
   if (process.platform === "linux") {
     const pids = (await readdir("/proc")).filter((pid) => /^\d+$/.test(pid));
@@ -49,7 +53,14 @@ export async function eachProcessEnvironment(visit: (line: string) => void): Pro
     throw new Error(`Paseo Subscriptions can't tell which processes use a home on ${process.platform}`);
   await new Promise<void>((resolve, reject) => {
     const child = spawn("/bin/ps", ["-xEww", "-o", "command="], { stdio: ["ignore", "pipe", "pipe"] });
-    const timer = setTimeout(() => child.kill("SIGKILL"), 15_000);
+    const timer = setTimeout(() => {
+      // A wedged `ps` that ignores SIGKILL would keep this scan (and the upkeep tick waiting on
+      // it) alive forever, so the readline is dropped too: the promise settles from this timer
+      // alone, not only from the child's close.
+      child.stdout?.destroy();
+      child.kill("SIGKILL");
+      reject(new Error("couldn't list running processes (timed out)"));
+    }, PS_TIMEOUT_MS);
     let stderr = "";
     const stderrDecoder = new StringDecoder("utf8");
     child.stderr.on("data", (chunk: Buffer) => {

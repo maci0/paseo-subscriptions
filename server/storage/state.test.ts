@@ -235,6 +235,23 @@ describe("StateStore", () => {
     await chmod(path, 0o600);
     expect(JSON.parse(await readFile(path, "utf8")).accounts).toHaveLength(1);
   });
+
+  it.skipIf(process.getuid?.() === 0)("steps past no snapshot it couldn't read", async () => {
+    const backups = join(dir, "backups");
+    await mkdir(backups, { recursive: true });
+    await writeFile(join(dir, "state.json"), "{ not json");
+    const newest = join(backups, "state-2026-10-01T00-00-02-000Z.json");
+    await writeFile(newest, JSON.stringify({ accounts: [account] }));
+    await writeFile(join(backups, "state-2026-10-01T00-00-01-000Z.json"), JSON.stringify({ accounts: [] }));
+    await chmod(newest, 0o000);
+    try {
+      // A snapshot that couldn't be read is not a corrupt one: the read fails instead of
+      // quietly restoring the older snapshot and losing what the newest held.
+      await expect(new StateStore(join(dir, "state.json")).read()).rejects.toThrow();
+    } finally {
+      await chmod(newest, 0o600);
+    }
+  });
 });
 
 describe("StateStore backups", () => {

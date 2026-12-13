@@ -18,6 +18,21 @@ export async function readJson(path: string): Promise<unknown | undefined> {
   return raw === undefined ? undefined : parseJson(raw, path);
 }
 
+/**
+ * The file's JSON for snapshot recovery: `undefined` for a missing or unparseable file (the next
+ * snapshot is tried). Any other read failure (permissions, a non-file in its place) is thrown:
+ * a snapshot that could not be read is not a snapshot that was corrupt, and treating it as one
+ * would silently step past the newest backup to an older one.
+ */
+export async function readRecoverableJson(path: string): Promise<unknown | undefined> {
+  try {
+    return await readJson(path);
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code === undefined) return undefined;
+    throw error;
+  }
+}
+
 export function parseJson(raw: string, path: string): unknown {
   try {
     // A UTF-8 BOM from Windows editors or other tools is not part of the JSON text.

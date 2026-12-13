@@ -10,7 +10,7 @@ import {
   FamilySchema,
   type Family,
 } from "../../shared/model";
-import { Mutex, listDirectoryNames, parseJson, readJson, readText, writeTextAtomic } from "./json-file";
+import { Mutex, listDirectoryNames, parseJson, readRecoverableJson, readText, writeTextAtomic } from "./json-file";
 import { shownPath, statePath } from "./paths";
 import { describeError } from "../runtime/redact";
 import { isRecord } from "../../shared/record";
@@ -546,7 +546,7 @@ export class StateStore {
   private async newestSnapshot(): Promise<{ path: string; raw: unknown; whole: StoredState | null } | null> {
     for (const name of (await this.snapshotNames()).sort().reverse()) {
       const path = join(this.backups, name);
-      const raw = await readJson(path).catch(() => undefined);
+      const raw = await readRecoverableJson(path);
       if (raw === undefined) continue;
       const whole = StoredStateSchema.safeParse(raw);
       return { path, raw, whole: whole.success ? whole.data : null };

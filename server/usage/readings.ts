@@ -1,7 +1,7 @@
 import { rm } from "node:fs/promises";
 import { dirname, join } from "node:path";
 import { UsageSchema, type Usage } from "../../shared/model";
-import { listDirectoryNames, readJson, writeJsonAtomic } from "../storage/json-file";
+import { listDirectoryNames, readJson, readRecoverableJson, writeJsonAtomic } from "../storage/json-file";
 import { dataDir } from "../storage/paths";
 import { describeError } from "../runtime/redact";
 
@@ -160,7 +160,7 @@ export async function loadReadings(path: string = usagePath()): Promise<Map<stri
     .sort()
     .reverse();
   for (const name of names) {
-    const fromSnapshot = parseReadings(await readJson(join(backups, name)).catch(() => undefined));
+    const fromSnapshot = parseReadings(await readRecoverableJson(join(backups, name)));
     if (fromSnapshot.size) return fromSnapshot;
   }
   return readings;

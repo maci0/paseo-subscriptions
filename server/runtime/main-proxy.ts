@@ -1,7 +1,15 @@
 import { readdir, readFile, realpath, rm, stat } from "node:fs/promises";
 import { join } from "node:path";
 import { forgetSyncs } from "../storage/homes";
-import { keepPreviousCopy, Mutex, parseJson, readJson, writeJsonAtomic } from "../storage/json-file";
+import {
+  keepPreviousCopy,
+  listDirectoryNames,
+  Mutex,
+  parseJson,
+  readJson,
+  readRecoverableJson,
+  writeJsonAtomic,
+} from "../storage/json-file";
 import { dataDir, mainClaudeDir, shownPath } from "../storage/paths";
 import { describeError } from "./redact";
 import { providerEnv } from "../providers/provider-env";
@@ -52,12 +60,14 @@ const SETTINGS_BACKUP = /^claude-settings-\d{4}-\d{2}-\d{2}T\d{2}-\d{2}-\d{2}-\d
 
 async function newestSettingsBackup(): Promise<Record<string, unknown> | null> {
   const backups = join(dataDir(), "backups");
-  const names = (await readdir(backups).catch(() => [] as string[]))
+  // `listDirectoryNames` throws on anything but a missing folder: an unreadable backups folder
+  // is not an empty one, and the caller logs the loss instead of going without the env quietly.
+  const names = (await listDirectoryNames(backups))
     .filter((name) => SETTINGS_BACKUP.test(name))
     .sort()
     .reverse();
   for (const name of names) {
-    const saved = await readJson(join(backups, name)).catch(() => undefined);
+    const saved = await readRecoverableJson(join(backups, name));
     if (isRecord(saved)) return saved;
   }
   return null;
@@ -81,8 +91,16 @@ export async function mainSettingsEnv(): Promise<Record<string, string>> {
   try {
     settings = await readJson(path);
   } catch (error) {
-    // A corrupt file restores from the newest settings backup instead of losing the env.
-    settings = await newestSettingsBackup();
+    // A corrupt file restores from the newest settings backup instead of losing the env. A
+    // backup that can't be listed is reported the same way, not thrown past this function's
+    // callers, which read the env on every session.
+    try {
+      settings = await newestSettingsBackup();
+    } catch (backupError) {
+      return unreadable(
+        `${describeError(error)}; its newest settings backup couldn't be read (${describeError(backupError)})`,
+      );
+    }
     if (!settings) return unreadable(describeError(error));
   }
   if (settings !== undefined && !isRecord(settings)) return unreadable(`${shownPath(path)} is not a JSON object`);
