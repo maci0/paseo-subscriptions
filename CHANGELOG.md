@@ -147,6 +147,14 @@ accepted; treat them as breaking for setups relying on those inputs.
 
 ### Fixed
 
+- Dependency audit gates: `scripts/package.test.ts` now fails if any direct
+  or `overrides` pin floats (ranges/tags/off-registry specs) or the
+  install-script allowlist widens beyond `esbuild`, and CI runs a
+  `bun audit` advisory gate that allowlists only the known moderate,
+  dev-only transitive `glob` advisory (GHSA-c6wh-w8c3-cv3g, via
+  react-native codegen; fix requires the upstream glob >=14 migration)
+  while failing on any other vulnerable package or critical/high severity.
+
 - Banked-reset spend is persisted (`lastResetAt` on the stored account), so
   a restart within the reset grace cannot spend a second credit. The field
   is optional; registries written before it lack it and registries written

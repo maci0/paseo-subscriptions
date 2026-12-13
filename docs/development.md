@@ -28,6 +28,7 @@ bun run typecheck      # client and server bundles, separately
 bun run verify         # guard + lint + format check + typecheck + audit:mobile + full tests, in order
 bun run audit:mobile   # no DOM/HTML in client code
 bun run sbom -- --out sbom.cdx.json  # CycloneDX inventory from bun.lock (offline, no extra dependency); reproducible with SOURCE_DATE_EPOCH
+bun audit                  # advisory check (online); see CI allowlist note below
 paseo plugin reload paseo-subscriptions
 paseo plugin logs paseo-subscriptions
 ```
@@ -36,6 +37,16 @@ Toolchain is pinned in `packageManager`/`engines` (`package.json`) and `.tool-ve
 
 Notes:
 
+- Dependencies are exact-pinned in `package.json` (direct and `overrides`) with
+  sha512 integrity in `bun.lock`; install scripts are allowlisted to `esbuild`
+  only (`trustedDependencies`). `scripts/package.test.ts` fails if a pin floats
+  or the allowlist widens. Known advisory: `bun audit` reports one moderate,
+  GHSA-c6wh-w8c3-cv3g (`glob <=14.0.5`), transitive and dev-only via
+  `react-native`/`@react-native/codegen` (`^7.1.1`); the fix exists only in
+  glob >=14 (breaking API), so CI allowlists `glob` alone and fails on any
+  other package or any critical/high advisory. Revisit when react-native
+  moves to glob >=14. Direct upgrades pending upstream: `@getpaseo/*` 0.21.2
+  (tied to the plugin floor), typescript/vitest/react majors (migration work).
 - `bun run test` runs `guard:context` first, then the full suite. For a single file use `bun run test:one -- path/to/file.test.ts`, or `bunx vitest run path -t 'test name'`. `test:one` skips the guard on purpose for a fast loop; run `bun run test` before pushing.
 - `bun run verify` mirrors the CI checks (guard, lint, format check, typecheck, mobile audit, tests), so a green local run is a green CI run. Run `bun run format` to fix format failures; `bun run check` covers lint + format + typecheck for a faster subset.
 - If `bun install --frozen-lockfile` fails with a lockfile mismatch, your Bun version differs from `.bun-version` (1.4.5) — upgrade/downgrade Bun rather than editing `bun.lock` by hand. Regenerate only via `bun install` after a deliberate dependency change.

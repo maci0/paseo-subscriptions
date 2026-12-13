@@ -101,3 +101,33 @@ it("declares the runtime dependency the shipped sources import", () => {
   expect(pkg.license).toBe("MIT");
   expect(existsSync(join(ROOT, "LICENSE"))).toBe(true);
 });
+
+/**
+ * Dependency hygiene (the lockfile is the integrity pin; this stops manifest
+ * drift re-opening supply-chain surface silently): every direct and
+ * `overrides` entry is an exact version pin (no ranges, tags, or off-registry
+ * specs), and install scripts stay allowlisted to esbuild.
+ */
+it("pins every direct and override dependency exactly and allowlists install scripts", () => {
+  const pkg = readJson("package.json") as {
+    dependencies?: Record<string, string>;
+    devDependencies?: Record<string, string>;
+    overrides?: Record<string, string>;
+    trustedDependencies?: string[];
+    bundledDependencies?: unknown;
+    optionalDependencies?: Record<string, string>;
+  };
+  const EXACT = /^\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?(?:\+[0-9A-Za-z.-]+)?$/;
+  for (const [label, group] of [
+    ["dependencies", pkg.dependencies ?? {}],
+    ["devDependencies", pkg.devDependencies ?? {}],
+    ["overrides", pkg.overrides ?? {}],
+    ["optionalDependencies", pkg.optionalDependencies ?? {}],
+  ] as const) {
+    for (const [name, value] of Object.entries(group)) {
+      expect(EXACT.test(value), `${label} ${name}@${value} must be an exact version pin`).toBe(true);
+    }
+  }
+  expect(new Set(pkg.trustedDependencies ?? [])).toEqual(new Set(["esbuild"]));
+  expect(pkg.bundledDependencies).toBeUndefined();
+});
