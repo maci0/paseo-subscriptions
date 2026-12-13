@@ -629,7 +629,17 @@ async function setup() {
       await client.close();
     };
     cleanups.push(close);
-    return { client, paseo, problems, close, manager: new CodexContinuations(new StateStore(path)) };
+    let seeded = 0;
+    return {
+      client,
+      paseo,
+      problems,
+      close,
+      manager: new CodexContinuations(
+        new StateStore(path),
+        () => `00000000-0000-4000-8000-${String(seeded++).padStart(12, "0")}`,
+      ),
+    };
   }
 
   /** Every frame matched the real schemas and nothing unmodelled was asked for. */

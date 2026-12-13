@@ -194,6 +194,11 @@ export interface FamilyAdapter {
   detectLimit(event: TurnEvent): LimitHit | null;
   /** Looks for a turn that failed because the account's login is no longer valid. */
   detectSignOut(event: TurnEvent): string | null;
+  /**
+   * Mints its reset-claim ids from the run's single generator (the service's `nextId`), so one
+   * seed governs a whole run. The service calls this at construction; standalone use keeps its own.
+   */
+  withIds?(nextId: () => string): void;
 }
 
 /**

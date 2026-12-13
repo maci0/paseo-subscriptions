@@ -111,6 +111,7 @@ async function setup(family: "codex" | "antigravity" = "codex") {
   add("root", { type: "user_message", text: "Repair the build; preserve the public API." });
   add("root", { type: "assistant_message", text: "The parser has been repaired; tests still need work." });
   const created: Create[] = [];
+  let seededCounter = 0;
   const sent: Array<{ id: string; text: string }> = [];
   const notes: Array<{ agentId: string; row: SwitchRow }> = [];
   const create = vi.fn(async (request: Create) => {
@@ -177,7 +178,7 @@ async function setup(family: "codex" | "antigravity" = "codex") {
       }),
     },
   } as unknown as PaseoApi;
-  const manager = new CodexContinuations(store);
+  const manager = new CodexContinuations(store, () => `seeded-${seededCounter++}`);
   const switchTo = (id: string, account: string, runner = manager) =>
     runner.continue(paseo, id, required(accounts.find((a) => a.id === account)), "you switched accounts", "user");
   const adapter = {
@@ -199,7 +200,7 @@ async function setup(family: "codex" | "antigravity" = "codex") {
   };
   const restart = () => {
     store = new StateStore(path);
-    return new CodexContinuations(store);
+    return new CodexContinuations(store, () => `seeded-${seededCounter++}`);
   };
   return {
     path,
@@ -482,6 +483,34 @@ describe("Codex account continuations", () => {
     expect(b.agentId).toBe("seeded-0");
     const state = await t.store.read();
     expect(state.bindings[b.agentId]?.at).toBe("2026-10-01T12:00:00.000Z");
+  });
+
+  it("replays the same handoff twice from one seed with an empty diff", async () => {
+    const run = async () => {
+      const t = await setup();
+      const at = Date.parse("2026-10-01T12:00:00.000Z");
+      let counter = 0;
+      const manager = new CodexContinuations(t.store, () => `seeded-${counter++}`);
+      const b = await manager.continue(
+        t.paseo,
+        "root",
+        required(t.accounts.find((a) => a.id === "b")),
+        "you switched accounts",
+        "user",
+        undefined,
+        at,
+      );
+      const state = await t.store.read();
+      return JSON.stringify({
+        agentId: b.agentId,
+        created: t.created,
+        sent: t.sent,
+        bindings: state.bindings[b.agentId],
+        continuations: state.continuations,
+      });
+    };
+    // The DST evidence pair: same seed, same pinned instant, byte-identical outputs.
+    expect(await run()).toBe(await run());
   });
 
   it("isolates independent tasks in the same workspace and account", async () => {

@@ -258,11 +258,12 @@ export class CodexAdapter implements FamilyAdapter {
    */
   private readonly resetClaims = new Map<string, { key: string; at: number }>();
 
-  /**
-   * Mints reset-claim idempotency keys: `randomUUID` in production, a seeded counter in
-   * tests/simulations so a replay is byte-for-byte.
-   */
-  constructor(private readonly nextId: () => string = randomUUID) {}
+  /** Mints reset-claim idempotency keys from the run's single generator (see `FamilyAdapter.withIds`). */
+  private nextId: () => string = randomUUID;
+
+  withIds(nextId: () => string): void {
+    this.nextId = nextId;
+  }
 
   async env(home: string | null): Promise<EnvPatch> {
     if (!home) return { CODEX_HOME: null, CODEX_SQLITE_HOME: null };

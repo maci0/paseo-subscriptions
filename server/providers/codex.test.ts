@@ -92,6 +92,32 @@ describe("Codex account identity", () => {
     responses.workspace = "personal-workspace";
     expect((await new CodexAdapter().identity(null)).identity).not.toBe(team.identity);
   });
+
+  it("hands the service's single id generator to its adapters, so one seed governs a run", async () => {
+    const root = await mkdtemp(join(tmpdir(), "zerosub-codex-seeded-"));
+    const seen: string[] = [];
+    const adapter = new CodexAdapter();
+    const claude = new Proxy(adapter, {
+      get: (target, prop) =>
+        prop === "withIds" ? (nextId: () => string) => seen.push(nextId()) : Reflect.get(target, prop),
+    });
+    let n = 0;
+    const service = new Service(
+      { claude: claude as never, codex: adapter },
+      new StateStore(join(root, "state.json")),
+      { resolve: async () => ({ codex: "codex" as const }) } as unknown as FamilyResolver,
+      { locate: async () => null } as unknown as Reopener,
+      undefined,
+      undefined,
+      () => `seeded-${n++}`,
+    );
+    try {
+      expect(seen).toEqual(["seeded-0"]);
+    } finally {
+      await service.stop();
+      await rm(root, { recursive: true, force: true, maxRetries: 5 });
+    }
+  });
 });
 
 describe("an OpenAI API-key account", () => {

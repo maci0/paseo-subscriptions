@@ -875,6 +875,9 @@ export class Service {
     this.adapters = Object.fromEntries(
       FAMILIES.map((family) => [family, adapters[family] ?? missingAdapter(family)]),
     ) as Record<Family, FamilyAdapter>;
+    // One generator for the whole run: adapters mint reset-claim ids from it too, so a single
+    // seed replays service, handoffs and claims byte-for-byte.
+    for (const adapter of Object.values(this.adapters)) adapter.withIds?.(nextId);
     this.continuations = new CodexContinuations(store, nextId);
   }
 
@@ -4602,6 +4605,7 @@ export class Service {
         paseo,
         sourceAgentId: agentId,
         previous: PROVIDER_NAME.claude,
+        nextId: this.nextId,
         agentId: targetId, // also the create's idempotency key, so a retried create can't double it
         deferPrompt: true,
         target: {

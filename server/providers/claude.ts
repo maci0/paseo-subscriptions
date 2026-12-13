@@ -142,8 +142,14 @@ export class ClaudeAdapter implements FamilyAdapter {
    */
   private readonly resetClaims = new Map<string, { requestId: string; at: number }>();
 
-  /** Mints reset-claim request ids: `randomUUID` in production, a seeded counter in tests/simulations. */
-  constructor(private readonly nextId: () => string = randomUUID) {
+  /** Mints reset-claim request ids: the run's single generator, set via `withIds` (see `FamilyAdapter`). */
+  private nextId: () => string = randomUUID;
+
+  withIds(nextId: () => string): void {
+    this.nextId = nextId;
+  }
+
+  constructor() {
     // Off macOS and Linux, processes per home can't be told (see `eachProcessEnvironment`), so
     // `homesInUse` isn't offered and the service keeps accounts in `homes/`, without an error.
     if (process.platform !== "darwin" && process.platform !== "linux")

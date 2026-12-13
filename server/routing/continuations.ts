@@ -1,4 +1,4 @@
-import { createHash, randomUUID } from "node:crypto";
+import { createHash } from "node:crypto";
 import type { PluginHookContext } from "@getpaseo/plugin/server";
 import { sameAccountIdentity, sameEmail } from "./account-identity";
 import type { AgentTimelineItem } from "../providers/adapter";
@@ -166,12 +166,12 @@ export class CodexContinuations {
   private readonly inFlight = new Map<string, Promise<Continuation>>();
 
   /**
-   * `nextId` mints the ids a handoff persists (its reserved tab and message): production uses
-   * `randomUUID`, tests/simulations pass a seeded counter so a replay is byte-for-byte.
+   * `nextId` mints the ids a handoff persists (its reserved tab and message): the run's single
+   * generator (the service's, `randomUUID` in production), so one seed governs a whole run.
    */
   constructor(
     private readonly store: StateStore,
-    private readonly nextId: () => string = randomUUID,
+    private readonly nextId: () => string,
   ) {}
 
   /**
@@ -690,7 +690,7 @@ function pickDestination(
   sourceAgent: Agent,
   account: StoredAccount,
   reserved: Pending | undefined,
-  nextId: () => string = randomUUID,
+  nextId: () => string,
 ): Destination {
   const candidate = Object.entries(chain.members).find(([id, entry]) => {
     const agent = snapshots.get(id);

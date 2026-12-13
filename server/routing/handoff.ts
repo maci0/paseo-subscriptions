@@ -1,4 +1,3 @@
-import { randomUUID } from "node:crypto";
 import type { PluginHookContext } from "@getpaseo/plugin/server";
 import { CODEX_FAST_METADATA_KEY, HANDOFF_ACCOUNT_METADATA_KEY } from "../../shared/model";
 import { truncate, truncateTail } from "../../shared/text";
@@ -416,8 +415,8 @@ export async function continueInNewAgent(options: {
   /** What to call the session that stopped, for example `Claude Code`. */
   previous?: string;
   agentId?: string;
-  /** Id for a new agent when `agentId` is not reserved; seeded in tests/simulations for replay. */
-  nextId?: () => string;
+  /** Id for a new agent when `agentId` is not reserved: the run's single seeded generator, so a replay is byte-for-byte. */
+  nextId: () => string;
   /** Create the pre-bound tab first; the caller delivers its handoff separately. */
   deferPrompt?: boolean;
   /**
@@ -466,7 +465,7 @@ export async function continueInNewAgent(options: {
     : (source.model ?? source.runtimeInfo?.model ?? (await defaultModel(paseo, provider)));
   if (!model) throw new Error(`Couldn't tell which ${provider} model to use for the new agent.`);
 
-  const agentId = options.agentId ?? options.nextId?.() ?? randomUUID();
+  const agentId = options.agentId ?? options.nextId();
   await options.bind(agentId);
   const title =
     reserved?.title ??

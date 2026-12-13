@@ -355,7 +355,8 @@ describe("Claude reset claim retries", () => {
     );
 
     let seeded = 0;
-    const adapter = new ClaudeAdapter(() => `seeded-${seeded++}`);
+    const adapter = new ClaudeAdapter();
+    adapter.withIds(() => `seeded-${seeded++}`);
     expect((await adapter.redeemReset(home)).outcome).toBe("error");
     // The retry is the same logical claim: same request_id, so Anthropic dedups it.
     expect((await adapter.redeemReset(home)).outcome).toBe("already_used");
@@ -393,7 +394,8 @@ describe("Claude reset claim retries", () => {
       }),
     );
 
-    const adapter = new ClaudeAdapter(() => "fresh-id");
+    const adapter = new ClaudeAdapter();
+    adapter.withIds(() => "fresh-id");
     // A fresh adapter (a restart) given only the persisted claim the service stored.
     expect(
       (

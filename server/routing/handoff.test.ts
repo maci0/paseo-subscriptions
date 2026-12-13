@@ -676,6 +676,7 @@ describe("starting the new agent", () => {
       sourceAgentId: "sub",
       why: "its account reached its limit",
       parentId: "lead",
+      nextId: () => "seeded-agent",
       bind: async () => {},
     });
     expect(created).toHaveLength(1);
@@ -697,6 +698,7 @@ describe("starting the new agent", () => {
       why: "a limit",
       deferPrompt: true,
       parentId: "lead",
+      nextId: () => "seeded-agent",
       bind: async () => {},
     });
     expect(created).toHaveLength(1);
@@ -712,13 +714,20 @@ describe("starting the new agent", () => {
 
   it("labels it only as a continuation when there's no parent to give it", async () => {
     const { paseo, created } = fake("ws-1");
-    await continueInNewAgent({ paseo, sourceAgentId: "sub", why: "a limit", deferPrompt: true, bind: async () => {} });
+    await continueInNewAgent({
+      paseo,
+      sourceAgentId: "sub",
+      why: "a limit",
+      deferPrompt: true,
+      nextId: () => "seeded-agent",
+      bind: async () => {},
+    });
     expect(required(created[0]).request.labels).toEqual({ "subscriptions.continued-from": "sub" });
   });
 
   it("skips loading history for a promptless create", async () => {
     const { paseo, created, refetch } = fake();
-    await continueInNewAgent({ paseo, sourceAgentId: "sub", bind: async () => {} });
+    await continueInNewAgent({ paseo, sourceAgentId: "sub", nextId: () => "seeded-agent", bind: async () => {} });
     expect(required(created[0]).request).not.toHaveProperty("prompt");
     expect(refetch).not.toHaveBeenCalled();
   });
@@ -729,6 +738,7 @@ describe("starting the new agent", () => {
       paseo,
       sourceAgentId: "sub",
       why: "a limit",
+      nextId: () => "seeded-agent",
       bind: async () => {},
       target: {
         provider: "opencode",
@@ -753,6 +763,7 @@ describe("starting the new agent", () => {
       paseo,
       sourceAgentId: "sub",
       why: "a limit",
+      nextId: () => "seeded-agent",
       bind: async () => {},
       target: { provider: "codex", label: "ChatGPT", modeId: "auto" },
     });
@@ -785,6 +796,7 @@ describe("starting the new agent", () => {
       sourceAgentId: "sub",
       why: "its account reached its limit",
       parentId: "lead",
+      nextId: () => "seeded-agent",
       bind: async () => {},
     });
     expect(required(created[0]).request.prompt).toContain("From Lead (lead): Write the parser for the new format.");
@@ -818,6 +830,7 @@ describe("starting the new agent", () => {
       sourceAgentId: "sub",
       deferPrompt: true,
       accountId: "codex-other",
+      nextId: () => "seeded-agent",
       bind: async () => {},
     });
     expect(required(created[0]).request.config).toMatchObject({ featureValues: { plan_mode: true } });
@@ -826,7 +839,13 @@ describe("starting the new agent", () => {
 
     // Fast the user chose themselves goes with the work.
     paseo.agents.ref = fastSource({});
-    await continueInNewAgent({ paseo, sourceAgentId: "sub", deferPrompt: true, bind: async () => {} });
+    await continueInNewAgent({
+      paseo,
+      sourceAgentId: "sub",
+      deferPrompt: true,
+      nextId: () => "seeded-agent",
+      bind: async () => {},
+    });
     expect(required(created[1]).request.config).toMatchObject({
       featureValues: { service_tier: "priority", plan_mode: true },
     });
