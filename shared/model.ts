@@ -414,21 +414,40 @@ const PaceViewSchema = z.object({
 });
 export type PaceView = z.infer<typeof PaceViewSchema>;
 
-export const PlanSchema = z.discriminatedUnion("kind", [
-  z.object({ kind: z.literal("renewal"), date: z.iso.date(), estimated: z.boolean() }),
-  z.object({
-    // Finite caps stop `tokens * rate` in the ledger from overflowing to a non-finite `spent` (which JSON stores as null).
-    kind: z.literal("budget"),
-    usd: z.number().finite().positive().max(1e12),
-    day: z.number().int().min(1).max(31),
-    time: z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/),
-    zone: z.string().trim().min(1).max(80),
-    input: z.number().finite().nonnegative().max(1e9),
-    output: z.number().finite().nonnegative().max(1e9),
-    cachedInput: z.number().finite().nonnegative().max(1e9),
-    cacheWrite: z.number().finite().nonnegative().max(1e9),
-  }),
-]);
+/**
+ * A billing zone in a named zone, not a fixed offset: `+02:00` would freeze the offset and start
+ * cycles an hour late after the next DST change in the place the user meant.
+ */
+function namedZone(zone: string): boolean {
+  if (/^[+-]\d{2}(?::?\d{2})?$/.test(zone)) return false;
+  try {
+    Intl.DateTimeFormat(undefined, { timeZone: zone });
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+export const PlanSchema = z
+  .discriminatedUnion("kind", [
+    z.object({ kind: z.literal("renewal"), date: z.iso.date(), estimated: z.boolean() }),
+    z.object({
+      // Finite caps stop `tokens * rate` in the ledger from overflowing to a non-finite `spent` (which JSON stores as null).
+      kind: z.literal("budget"),
+      usd: z.number().finite().positive().max(1e12),
+      day: z.number().int().min(1).max(31),
+      time: z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/),
+      zone: z.string().trim().min(1).max(80),
+      input: z.number().finite().nonnegative().max(1e9),
+      output: z.number().finite().nonnegative().max(1e9),
+      cachedInput: z.number().finite().nonnegative().max(1e9),
+      cacheWrite: z.number().finite().nonnegative().max(1e9),
+    }),
+  ])
+  .superRefine((plan, ctx) => {
+    if (plan.kind === "budget" && !namedZone(plan.zone))
+      ctx.addIssue({ code: "custom", path: ["zone"], message: "use a time zone name, not a fixed offset" });
+  });
 export type Plan = z.infer<typeof PlanSchema>;
 export type Budget = Extract<Plan, { kind: "budget" }>;
 

@@ -59,7 +59,11 @@ vi.mock("@getpaseo/plugin/client/ui", () => ({
   TextInput: "TextInput",
   useToast: () => ({ show: () => undefined, error: () => undefined }),
 }));
-vi.mock("../ui", () => ({ RADIUS: { field: 6, control: 8, card: 12, pill: 999 }, Button: "Button", useText: () => new Proxy({}, { get: () => ({}) }) }));
+vi.mock("../ui", () => ({
+  RADIUS: { field: 6, control: 8, card: 12, pill: 999 },
+  Button: "Button",
+  useText: () => new Proxy({}, { get: () => ({}) }),
+}));
 vi.mock("./api-account", () => ({ ApiAccountForm: "ApiAccountForm" }));
 vi.mock("./azure-account", () => ({ AzureAccountForm: "AzureAccountForm" }));
 vi.mock("./bedrock-account", () => ({ BedrockAccountForm: "BedrockAccountForm" }));

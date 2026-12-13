@@ -45,9 +45,16 @@ export function truncate(text: string, max: number): string {
   if (Segmenter) {
     // The grapheme holding the last kept code unit ends the prefix; `containing` answers
     // without segmenting the whole string (repeated clipping must not be quadratic).
-    const held = new Segmenter("und", { granularity: "grapheme" }).segment(text).containing?.(max - 1);
+    const segmenter = new Segmenter("und", { granularity: "grapheme" });
+    const held = segmenter.segment(text).containing?.(max - 1);
     if (held)
       return text.slice(0, held.index + held.segment.length <= max ? held.index + held.segment.length : held.index);
+    let end = 0;
+    for (const part of segmenter.segment(text)) {
+      if (end + part.segment.length > max) break;
+      end += part.segment.length;
+    }
+    return text.slice(0, end);
   }
   let end = 0;
   for (const point of text) {
@@ -69,9 +76,14 @@ export function truncateTail(text: string, max: number): string {
     if (code >= 0xdc00 && code <= 0xdfff) start += 1;
     return text.slice(start);
   }
-  const held = new Segmenter("und", { granularity: "grapheme" }).segment(text).containing?.(skipped);
+  const segmenter = new Segmenter("und", { granularity: "grapheme" });
+  const held = segmenter.segment(text).containing?.(skipped);
   // A cut inside the last grapheme (or past every boundary) keeps nothing: never a lone surrogate.
-  return held ? text.slice(held.index >= skipped ? held.index : held.index + held.segment.length) : text.slice(skipped);
+  if (held) return text.slice(held.index >= skipped ? held.index : held.index + held.segment.length);
+  for (const part of segmenter.segment(text)) {
+    if (part.index >= skipped) return text.slice(part.index);
+  }
+  return "";
 }
 
 /** `text` capped at `max` UTF-16 code units on a grapheme boundary, with no ellipsis. */

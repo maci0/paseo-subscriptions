@@ -15,7 +15,7 @@ import {
   type UsageWindow,
 } from "./model";
 import type { ReopenSummary } from "./rpc";
-import { fold, nfc, sameText, truncate } from "./text";
+import { fold, truncate } from "./text";
 
 /** "in 2h 14m", "in 3d 4h", "now". */
 export function formatResetIn(resetsAt: string | null, now: number = Date.now()): string | null {
@@ -181,7 +181,7 @@ function capitalize(text: string): string {
   if (!text) return text;
   const first = String.fromCodePoint(text.codePointAt(0) ?? 0);
   // NFC the result so `e` + combining acute uppercases to one composed `É` code point.
-  return nfc(first.toUpperCase() + text.slice(first.length));
+  return (first.toUpperCase() + text.slice(first.length)).normalize("NFC");
 }
 
 export function formatPlan(plan: string | null): string | null {
@@ -269,7 +269,9 @@ export function accountSubtitle(account: Pick<AccountView, "email" | "organizati
   const email = account.email;
   const organization = account.organization?.trim() || null;
   const telling =
-    organization && !sameText(organization, email) && !/['’]s organi[sz]ation$/i.test(organization)
+    organization &&
+    fold(organization) !== (email == null ? null : fold(email)) &&
+    !/['’]s organi[sz]ation$/i.test(organization)
       ? organization
       : null;
   return email && telling ? `${email} · ${telling}` : email || telling;

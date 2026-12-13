@@ -38,6 +38,7 @@ import {
   type Family,
   type LoginMethod,
   type LoginView,
+  type Plan,
   type StateView,
   type TrafficSwitches,
   type Usage,
@@ -64,7 +65,6 @@ import {
 } from "./providers/adapter";
 import { FamilyResolver } from "./providers/families";
 import { accountEmail, sameAccountIdentity, withoutWorkspace } from "./routing/account-identity";
-import type { Plan } from "../shared/planning";
 import { ApiUsageStore, planView, currentMonth, type ApiUsageFile } from "./usage/api-usage";
 import {
   azureIdentity,

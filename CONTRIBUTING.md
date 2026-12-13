@@ -5,7 +5,7 @@ command list. The short path:
 
 ```bash
 bun install --frozen-lockfile
-bun run verify        # guard + lint + typecheck + mobile audit + tests
+bun run verify        # guard + lint + format check + typecheck + mobile audit + tests
 ```
 
 - Prerequisites: Bun 1.4.5 (`.bun-version`), Node 22.20.8 (`.nvmrc`). No services or native toolchains.

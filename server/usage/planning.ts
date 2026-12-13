@@ -1,5 +1,5 @@
 import { z } from "zod";
-import type { Budget } from "../../shared/planning";
+import type { Budget } from "../../shared/model";
 import { DAY_MS, localClock, localMinute } from "./local-time";
 import { run } from "../runtime/run-command";
 
