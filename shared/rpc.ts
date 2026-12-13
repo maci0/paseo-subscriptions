@@ -1,6 +1,6 @@
 import { defineRpc } from "@getpaseo/plugin";
 import { z } from "zod";
-import { CodexFastUntilSchema } from "./codex-fast-date";
+import { CodexFastUntilSchema, CodexFastZoneSchema } from "./codex-fast-date";
 import { hasControlCharacter, hasLoneSurrogate } from "./text";
 import {
   ApiKeyKindSchema,
@@ -110,7 +110,7 @@ export const setAccountPriority = defineRpc({
 
 export const setCodexFastUntil = defineRpc({
   name: "subscriptions.accounts.codex-fast-until",
-  input: z.object({ accountId: z.string(), until: CodexFastUntilSchema }),
+  input: z.object({ accountId: z.string(), until: CodexFastUntilSchema, zone: CodexFastZoneSchema }),
   output: OkSchema,
 });
 

@@ -23,12 +23,18 @@ import { dataDir } from "../storage/paths";
  */
 export function parseProviderTime(text: string): number {
   const zoneless = /^(\d{4}-\d{2}-\d{2})[T ](\d{2}:\d{2}(?::\d{2}(?:\.\d+)?)?)$/.exec(text.trim());
-  const at = Date.parse(zoneless ? `${zoneless[1]}T${zoneless[2]}Z` : text);
+  // V8 rejects an hour-only offset (`+02`, valid ISO 8601); expand it to `+02:00` before parsing.
+  const trimmed = text.trim();
+  const hourOffset = /(?:T\d{2}:\d{2}(?::\d{2}(?:\.\d+)?)?)([+-]\d{2})$/.exec(trimmed);
+  const at = Date.parse(
+    zoneless ? `${zoneless[1]}T${zoneless[2]}Z` : hourOffset ? `${trimmed.slice(0, -3)}${hourOffset[1]}:00` : text,
+  );
   if (!Number.isFinite(at)) return at;
   // `Date.parse` rolls an impossible calendar date into the next month (2026-02-30 parses as
   // Mar 2, 2026-04-31 as May 1) instead of failing, so a mistyped or corrupt provider date would
   // pin a reset/expiry days late rather than reading as unknown. Reject a date-time whose fields
   // do not round-trip; instants with an offset keep their written fields only after conversion.
+  // An hour-only offset (`+02`) is valid ISO 8601 but V8 rejects it, so normalize it first.
   const iso = /^(\d{4})-(\d{2})-(\d{2})(?:[T ](\d{2}):(\d{2})(?::(\d{2})(?:\.\d+)?)?)?/.exec(text.trim());
   if (!iso) return at;
   const [, year, month, day, hour, minute, second] = iso;
@@ -46,7 +52,7 @@ export function parseProviderTime(text: string): number {
     return Number.NaN;
   // With no offset (zone-less, now read as UTC, or `Z`) the written fields are the UTC fields, so
   // they must round-trip through the instant; with an offset they shift by it and were checked above.
-  if (!/(?:Z|[+-]\d{2}:?\d{2})\s*$/i.test(text.trim())) {
+  if (!/(?:Z|[+-]\d{2}(?::?\d{2})?)\s*$/i.test(text.trim())) {
     const fields = new Date(at).toISOString();
     if (
       fields.slice(0, 4) !== year ||
@@ -86,12 +92,64 @@ export function retryDelayMs(retryAfter: string | null, now: number = Date.now()
   if (!Number.isFinite(ms)) {
     // A zone-less date is GMT (dates are only used for Retry-After, which is GMT by definition);
     // engines reject "GMT" appended to an ISO time, so append it only to the HTTP-date shape.
-    const zoned = /(?:GMT|UTC|Z|[+-]\d{2}:?\d{2})\s*$/i.test(text)
-      ? text
+    const hourOffset = /(?:T\d{2}:\d{2}(?::\d{2}(?:\.\d+)?)?)([+-]\d{2})$/.exec(text);
+    const hasOffset = /(?:GMT|UTC|Z|[+-]\d{2}(?::?\d{2})?)\s*$/i.test(text);
+    const zoned = hasOffset
+      ? hourOffset
+        ? `${text.slice(0, -3)}${hourOffset[1]}:00`
+        : text
       : /^\d{4}-\d{2}-\d{2}T/.test(text)
         ? `${text}Z`
         : `${text} GMT`;
-    ms = Date.parse(zoned) - now;
+    // V8 rolls an impossible calendar day into the next month (Feb 30 -> Mar 2) instead of
+    // failing, which would clamp to a 30-minute wait; an impossible date reads as unknown.
+    const httpDate = /^(?:[A-Za-z]{3},\s*)?(\d{1,2})\s+([A-Za-z]{3})\s+(\d{4})\s+(\d{2}):(\d{2})(?::(\d{2}))?/.exec(
+      text,
+    );
+    const isoDate = /^(\d{4})-(\d{2})-(\d{2})(?:[T ](\d{2}):(\d{2})(?::(\d{2}))?)?/.exec(text);
+    const months: Record<string, number> = {
+      jan: 1,
+      feb: 2,
+      mar: 3,
+      apr: 4,
+      may: 5,
+      jun: 6,
+      jul: 7,
+      aug: 8,
+      sep: 9,
+      oct: 10,
+      nov: 11,
+      dec: 12,
+    };
+    const fields = httpDate
+      ? {
+          year: Number(httpDate[3] ?? 0),
+          month: months[(httpDate[2] ?? "").toLowerCase()] ?? 0,
+          day: Number(httpDate[1] ?? 0),
+          hour: Number(httpDate[4] ?? 0),
+          minute: Number(httpDate[5] ?? 0),
+          second: httpDate[6] === undefined ? 0 : Number(httpDate[6]),
+        }
+      : isoDate
+        ? {
+            year: Number(isoDate[1]),
+            month: Number(isoDate[2]),
+            day: Number(isoDate[3]),
+            hour: isoDate[4] === undefined ? 0 : Number(isoDate[4]),
+            minute: isoDate[5] === undefined ? 0 : Number(isoDate[5]),
+            second: isoDate[6] === undefined ? 0 : Number(isoDate[6]),
+          }
+        : null;
+    const impossible =
+      fields !== null &&
+      (fields.month < 1 ||
+        fields.month > 12 ||
+        fields.day < 1 ||
+        fields.day > new Date(Date.UTC(fields.year, fields.month, 0)).getUTCDate() ||
+        fields.hour > 23 ||
+        fields.minute > 59 ||
+        fields.second > 59);
+    ms = impossible ? Number.NaN : Date.parse(zoned) - now;
   }
   if (!Number.isFinite(ms)) return fallback;
   return Math.min(30 * 60_000, Math.max(30_000, ms));

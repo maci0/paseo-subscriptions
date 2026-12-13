@@ -457,6 +457,8 @@ const AccountViewSchema = z.object({
   priority: z.number().int().min(1).max(9).optional(),
   weight: z.number().int().min(1).max(9).optional(),
   codexFastUntil: z.iso.date().optional(),
+  /** Zone `codexFastUntil` was picked in; absent on older servers (read as UTC). */
+  codexFastZone: z.string().trim().min(1).max(80).optional(),
   id: z.string(),
   family: FamilySchema,
   label: z.string(),

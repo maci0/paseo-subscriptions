@@ -192,8 +192,8 @@ export default function contribute(server: PluginServerContext) {
     await service.setPriority(accountId, priority, weight, excludedModels);
     return { ok: true as const };
   });
-  server.handle(setCodexFastUntil, async ({ accountId, until }, { paseo }) => {
-    await service.setCodexFastUntil(paseo, accountId, until);
+  server.handle(setCodexFastUntil, async ({ accountId, until, zone }, { paseo }) => {
+    await service.setCodexFastUntil(paseo, accountId, until, zone);
     return { ok: true as const };
   });
   server.handle(renameAccount, async ({ accountId, label }) => {

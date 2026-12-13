@@ -38,7 +38,11 @@ export function CodexFastModal({
       setSaving(value ? "save" : "clear");
       setError(null);
       try {
-        await store.rpc(setCodexFastUntil, { accountId: account.id, until: value });
+        await store.rpc(setCodexFastUntil, {
+          accountId: account.id,
+          until: value,
+          zone: Intl.DateTimeFormat().resolvedOptions().timeZone,
+        });
         toast.show(
           value ? `Fast mode date saved for ${account.label}` : `Fast mode date cleared for ${account.label}`,
           { variant: "success" },
@@ -56,8 +60,8 @@ export function CodexFastModal({
     <Modal title={`Fast mode for ${account.label}`} open onOpenChange={(open) => (open ? undefined : onClose())}>
       <Modal.Content>
         <Text style={text.muted}>
-          Eligible agents on this account use Fast through the end of that day in UTC when usage allows. Fast typically
-          uses more of the account’s included usage.
+          Eligible agents on this account use Fast through the end of that day in your time zone when usage allows. Fast
+          typically uses more of the account’s included usage.
         </Text>
         {current && Date.now() >= codexFastExpiresAt(current) ? (
           <Text style={text.muted}>The saved date has passed.</Text>

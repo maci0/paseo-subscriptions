@@ -9,7 +9,7 @@ import type {
   PluginHookEvents,
   PluginSessionOpenRequest,
 } from "@getpaseo/plugin/server";
-import { codexFastExpiresAt } from "../shared/codex-fast-date";
+import { codexFastDeadline } from "../shared/codex-fast-date";
 import { capsAccount, limitedModelPick, limitedPick, windowScope } from "../shared/format";
 import {
   ACCOUNT_METADATA_KEY,
@@ -1620,7 +1620,9 @@ export class Service {
     const now = Date.now();
     clearTimeout(this.codexSpeedExpiry);
     const nextExpiry = Math.min(
-      ...state.accounts.map((account) => codexFastExpiresAt(account.codexFastUntil)).filter((expiry) => expiry > now),
+      ...state.accounts
+        .map((account) => codexFastDeadline(account.codexFastUntil, account.codexFastZone))
+        .filter((expiry) => expiry > now),
     );
     if (Number.isFinite(nextExpiry)) {
       this.codexSpeedExpiry = setTimeout(() => this.checkCodexSpeed(true), Math.min(nextExpiry - now, 2_147_483_647));
@@ -6349,6 +6351,7 @@ export class Service {
         ...(account.priority ? { priority: account.priority } : {}),
         ...(account.weight ? { weight: account.weight } : {}),
         codexFastUntil: account.codexFastUntil,
+        ...(account.codexFastZone ? { codexFastZone: account.codexFastZone } : {}),
         ceilingHit: !!ceiling,
         usage: this.usage.get(account.id) ?? null,
         agentCount: counts.get(account.id) ?? 0,
@@ -7086,7 +7089,7 @@ export class Service {
     });
   }
 
-  async setCodexFastUntil(paseo: PaseoApi, accountId: string, until: string): Promise<void> {
+  async setCodexFastUntil(paseo: PaseoApi, accountId: string, until: string, zone?: string): Promise<void> {
     if (until && (!takesAgentMetadata(paseo) || !(paseo.providers as CodexSpeedCatalog | undefined)?.listControls)) {
       throw new Error("Temporary Fast mode needs Paseo 0.16 or later.");
     }
@@ -7096,8 +7099,14 @@ export class Service {
       if (account.family !== "codex" || account.auth !== "subscription" || account.plan === "API key") {
         throw new Error("Fast mode needs a ChatGPT subscription.");
       }
-      if (until) account.codexFastUntil = until;
-      else delete account.codexFastUntil;
+      if (until) {
+        account.codexFastUntil = until;
+        if (zone) account.codexFastZone = zone;
+        else delete account.codexFastZone;
+      } else {
+        delete account.codexFastUntil;
+        delete account.codexFastZone;
+      }
     });
     this.attach(paseo);
     this.checkCodexSpeed(true);
@@ -9439,6 +9448,7 @@ function applyIdentity(account: StoredAccount, identity: Identity, state: Stored
   applyIdentityFields(account, identity, state);
   if (!handedOver) return false;
   delete account.codexFastUntil;
+  delete account.codexFastZone;
   // A reset the previous login spent says nothing about the new one's credits.
   account.lastResetAt = undefined;
   account.limitedUntil = null;

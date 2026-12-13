@@ -183,6 +183,16 @@ describe("retryDelayMs", () => {
     expect(retryDelayMs("2026-09-23T08:05:00", now)).toBe(5 * 60_000);
     expect(retryDelayMs("2026-09-23T08:05:00Z", now)).toBe(5 * 60_000);
     expect(retryDelayMs("2026-09-23T10:05:00+02:00", now)).toBe(5 * 60_000);
+    // An hour-only offset is valid ISO 8601; V8 rejects it, so it must not fall back to 2 minutes.
+    expect(retryDelayMs("2026-09-23T10:05:00+02", now)).toBe(5 * 60_000);
+  });
+
+  it("treats an impossible Retry-After date as unknown, not rolled into next month", () => {
+    const now = Date.parse("2026-02-27T08:00:00Z");
+    // Feb 30 rolls to Mar 2 in Date.parse; the wait would clamp to the 30-minute ceiling.
+    expect(retryDelayMs("2026-02-30T08:05:00Z", now)).toBe(2 * 60_000);
+    expect(retryDelayMs("Mon, 30 Feb 2026 08:05:00 GMT", now)).toBe(2 * 60_000);
+    expect(retryDelayMs("2026-04-31T08:05:00Z", Date.parse("2026-04-29T08:00:00Z"))).toBe(2 * 60_000);
   });
 });
 
@@ -194,6 +204,9 @@ describe("provider time parsing and TTLs", () => {
     expect(parseProviderTime("2026-11-30T19:58:00.250")).toBe(Date.parse("2026-11-30T19:58:00.250Z"));
     expect(parseProviderTime("2026-11-30T19:58:00Z")).toBe(Date.parse("2026-11-30T19:58:00Z"));
     expect(parseProviderTime("2026-11-30T21:58:00+02:00")).toBe(Date.parse("2026-11-30T19:58:00Z"));
+    // Hour-only offsets are valid ISO 8601; V8 rejects them, so expand before parsing.
+    expect(parseProviderTime("2026-11-30T21:58:00+02")).toBe(Date.parse("2026-11-30T19:58:00Z"));
+    expect(parseProviderTime("2026-11-30T14:58:00-05")).toBe(Date.parse("2026-11-30T19:58:00Z"));
     expect(parseProviderTime("2026-11-30")).toBe(Date.parse("2026-11-30T00:00:00Z"));
     expect(Number.isNaN(parseProviderTime("not-a-date"))).toBe(true);
   });

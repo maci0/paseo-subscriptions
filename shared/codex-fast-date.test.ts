@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { CodexFastUntilSchema, codexFastExpiresAt } from "./codex-fast-date";
+import { CodexFastUntilSchema, CodexFastZoneSchema, codexFastDeadline, codexFastExpiresAt } from "./codex-fast-date";
 
 describe("CodexFastUntilSchema", () => {
   it("takes a real calendar date or empty (clear), and rejects the rest", () => {
@@ -24,5 +24,36 @@ describe("CodexFastUntilSchema", () => {
     expect(Number.isNaN(codexFastExpiresAt(undefined))).toBe(true);
     expect(Number.isNaN(codexFastExpiresAt(""))).toBe(true);
     expect(Number.isNaN(codexFastExpiresAt("not-a-date"))).toBe(true);
+  });
+
+  it("ends the picked date at midnight in its zone, across DST", () => {
+    // America/New_York springs forward 2026-03-08 and falls back 2026-11-01; the deadline is
+    // local midnight at the end of the picked day, not UTC midnight shifted by a fixed offset.
+    expect(new Date(codexFastDeadline("2026-03-07", "America/New_York")).toISOString()).toBe(
+      "2026-03-08T05:00:00.000Z",
+    );
+    expect(new Date(codexFastDeadline("2026-03-08", "America/New_York")).toISOString()).toBe(
+      "2026-03-09T04:00:00.000Z",
+    );
+    expect(new Date(codexFastDeadline("2026-10-31", "America/New_York")).toISOString()).toBe(
+      "2026-11-01T04:00:00.000Z",
+    );
+    expect(new Date(codexFastDeadline("2026-11-01", "America/New_York")).toISOString()).toBe(
+      "2026-11-02T05:00:00.000Z",
+    );
+    // East of UTC the UTC deadline would end the day early; ahead zones end it late.
+    expect(new Date(codexFastDeadline("2026-11-24", "Asia/Kolkata")).toISOString()).toBe("2026-11-24T18:30:00.000Z");
+    expect(new Date(codexFastDeadline("2028-02-29", "America/New_York")).toISOString()).toBe(
+      "2028-03-01T05:00:00.000Z",
+    );
+    expect(Number.isNaN(codexFastDeadline("2026-02-30", "America/New_York"))).toBe(true);
+  });
+
+  it("takes a named zone, not a fixed offset", () => {
+    expect(CodexFastZoneSchema.safeParse("Europe/Warsaw").success).toBe(true);
+    expect(CodexFastZoneSchema.safeParse(undefined).success).toBe(true);
+    expect(CodexFastZoneSchema.safeParse("+02:00").success).toBe(false);
+    expect(CodexFastZoneSchema.safeParse("").success).toBe(false);
+    expect(CodexFastZoneSchema.safeParse("Not/AZone").success).toBe(false);
   });
 });

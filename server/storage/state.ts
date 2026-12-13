@@ -95,8 +95,9 @@ export const StoredAccountSchema = z
      */
     priority: z.number().int().min(1).max(9).optional(),
     weight: z.number().int().min(1).max(9).optional(),
-    /** Last UTC calendar day on which Paseo Subscriptions may enable Fast on this ChatGPT login. */
+    /** Last calendar day (in `codexFastZone`, else UTC) on which Fast may be enabled on this login. */
     codexFastUntil: z.iso.date().optional(),
+    codexFastZone: z.string().trim().min(1).max(80).optional(),
     createdAt: z.string(),
   })
   .transform((account) => {

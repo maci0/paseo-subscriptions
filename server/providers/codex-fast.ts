@@ -1,4 +1,4 @@
-import { codexFastExpiresAt } from "../../shared/codex-fast-date";
+import { codexFastLive } from "../../shared/codex-fast-date";
 import { capsAccount } from "../../shared/format";
 import { CODEX_FAST_METADATA_KEY, WEEK_NEARLY_USED_PERCENT, type Usage } from "../../shared/model";
 import { isUsable } from "../routing/eligibility";
@@ -44,7 +44,7 @@ export function canUseCodexFast(account: StoredAccount | undefined, usage: Usage
     !isUsable(account, now, null, usage)
   )
     return false;
-  if (!(now < codexFastExpiresAt(account.codexFastUntil))) return false;
+  if (!codexFastLive(account.codexFastUntil, account.codexFastZone, now)) return false;
   if (!(Date.parse(usage.fetchedAt) > now - MAX_READING_AGE_MS)) return false;
   const weekly = weeklyWindow(usage);
   const windows = usage.windows.filter(capsAccount);

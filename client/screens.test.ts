@@ -764,13 +764,17 @@ describe("the accounts screen", () => {
         find(draw(), (element) => element.type === "Button" && element.props.label === "Save Fast mode date").props
           .onPress as () => Promise<void>
       )();
-      expect(store.rpc).toHaveBeenCalledWith(setCodexFastUntil, { accountId: "home", until: "2027-01-15" });
+      expect(store.rpc).toHaveBeenCalledWith(setCodexFastUntil, {
+        accountId: "home",
+        until: "2027-01-15",
+        zone: Intl.DateTimeFormat().resolvedOptions().timeZone,
+      });
       expect(paseo.toast.show).toHaveBeenCalledWith("Fast mode date saved for home", expect.anything());
     });
 
     it("saves only a real date, saying what one looks like", () => {
       const { draw, saveDisabled, type } = open();
-      expect(textOf(draw())).toContain("through the end of that day in UTC when usage allows");
+      expect(textOf(draw())).toContain("through the end of that day in your time zone when usage allows");
       expect(textOf(draw())).toContain("uses more of the account’s included usage");
       type("2026-02-30");
       expect(saveDisabled(draw())).toBe(true);
@@ -789,7 +793,11 @@ describe("the accounts screen", () => {
         find(draw(), (element) => element.type === "Button" && element.props.label === "Clear").props
           .onPress as () => Promise<void>
       )();
-      expect(store.rpc).toHaveBeenCalledWith(setCodexFastUntil, { accountId: "home", until: "" });
+      expect(store.rpc).toHaveBeenCalledWith(setCodexFastUntil, {
+        accountId: "home",
+        until: "",
+        zone: Intl.DateTimeFormat().resolvedOptions().timeZone,
+      });
       expect(paseo.toast.show).toHaveBeenCalledWith("Fast mode date cleared for home", expect.anything());
     });
 
