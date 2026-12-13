@@ -29,7 +29,7 @@ it("emits one component per lockfile identity", async () => {
   const bom = JSON.parse(await run(new URL("./sbom.mjs", import.meta.url).pathname)) as Sbom;
   expect(bom.bomFormat).toBe("CycloneDX");
   expect(bom.specVersion).toBe("1.5");
-  const purls = bom.components.map((c) => c.name + "@" + c.version);
+  const purls = bom.components.map((c) => `${c.name}@${c.version}`);
   expect(new Set(purls).size).toBe(purls.length);
   const deps = bom.dependencies[0]?.dependsOn ?? [];
   expect(deps.length).toBe(bom.components.length);

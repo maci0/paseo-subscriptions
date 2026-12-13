@@ -5959,17 +5959,19 @@ export class Service {
     // Capture now: the queued write runs after earlier writes settle, and readings set meanwhile
     // belong to the next flush, not this one.
     const readings = new Map(this.usage);
-    this.usageWrite = this.usageWrite.then(() => saveReadings(readings)).catch((error: unknown) => {
-      log("could not save usage", error);
-      // The save failed, so these readings are not on disk. Mark them dirty again (merging any
-      // newer ones, which `setUsage` already flags) so the next flush — the 3 s debounced one, or
-      // `stop()`'s final save — retries instead of dropping them silently.
-      this.usageDirty = true;
-      if (!this.stopped && !this.usageSave) {
-        this.usageSave = setTimeout(() => this.flushUsage(), 3_000);
-        this.usageSave.unref?.();
-      }
-    });
+    this.usageWrite = this.usageWrite
+      .then(() => saveReadings(readings))
+      .catch((error: unknown) => {
+        log("could not save usage", error);
+        // The save failed, so these readings are not on disk. Mark them dirty again (merging any
+        // newer ones, which `setUsage` already flags) so the next flush — the 3 s debounced one, or
+        // `stop()`'s final save — retries instead of dropping them silently.
+        this.usageDirty = true;
+        if (!this.stopped && !this.usageSave) {
+          this.usageSave = setTimeout(() => this.flushUsage(), 3_000);
+          this.usageSave.unref?.();
+        }
+      });
   }
 
   // ------------------------------------------------------------------ RPC: state
@@ -7350,9 +7352,11 @@ export class Service {
         },
       );
       if (removed)
-        await this.store.update((draft) => void delete draft.cleanup[home]).catch((failure: unknown) =>
-          log(`could not clear ${shownPath(home)} from the cleanup list; it stays there for a later pass`, failure),
-        );
+        await this.store
+          .update((draft) => void delete draft.cleanup[home])
+          .catch((failure: unknown) =>
+            log(`could not clear ${shownPath(home)} from the cleanup list; it stays there for a later pass`, failure),
+          );
       throw error;
     } finally {
       this.creatingHomes.delete(home);
@@ -7516,9 +7520,11 @@ export class Service {
         },
       );
       if (removed)
-        await this.store.update((draft) => void delete draft.cleanup[home]).catch((failure: unknown) =>
-          log(`could not clear ${shownPath(home)} from the cleanup list; it stays there for a later pass`, failure),
-        );
+        await this.store
+          .update((draft) => void delete draft.cleanup[home])
+          .catch((failure: unknown) =>
+            log(`could not clear ${shownPath(home)} from the cleanup list; it stays there for a later pass`, failure),
+          );
       throw error;
     } finally {
       this.creatingHomes.delete(home);
@@ -8034,9 +8040,11 @@ export class Service {
         },
       );
       if (removed)
-        await this.store.update((draft) => void delete draft.cleanup[home]).catch((failure: unknown) =>
-          log(`could not clear ${shownPath(home)} from the cleanup list; it stays there for a later pass`, failure),
-        );
+        await this.store
+          .update((draft) => void delete draft.cleanup[home])
+          .catch((failure: unknown) =>
+            log(`could not clear ${shownPath(home)} from the cleanup list; it stays there for a later pass`, failure),
+          );
       throw error;
     } finally {
       this.creatingHomes.delete(home);

@@ -22,7 +22,7 @@ import { allowedUrl, stripAnsi, urlFromOutput } from "../runtime/run-command";
 import { homesInEnvironment, parseTrace } from "../runtime/home-processes";
 import { retryDelayMs } from "../usage/readings";
 import type { TurnEvent } from "./adapter";
-import { nfc } from "../../shared/text";
+import { hasControlCharacter, nfc } from "../../shared/text";
 
 /**
  * Seeded structure-aware fuzz harness for the remaining untrusted-input parsers not covered by
@@ -63,8 +63,6 @@ const BASE_SEED = intEnv("FUZZ_SEED", 0x5eed);
 const ITERATIONS = intEnv("FUZZ_ITERATIONS", 500);
 const NOW_MS = Date.parse("2026-09-23T12:00:00Z");
 const NOW = new Date(NOW_MS);
-
-const CONTROL = /[\u0000-\u001f\u007f]/;
 
 const SCALARS: unknown[] = [
   undefined,
@@ -349,7 +347,7 @@ function expectIdentity(
   for (const field of [identity.email, identity.organization, identity.identity]) {
     if (field === null) continue;
     expect(typeof field, `iteration ${i}`).toBe("string");
-    expect(CONTROL.test(field), `iteration ${i}: control character in identity`).toBe(false);
+    expect(hasControlCharacter(field), `iteration ${i}: control character in identity`).toBe(false);
     expect(field, `iteration ${i}: identity not NFC`).toBe(nfc(field));
   }
   if (identity.identity !== null) {
@@ -395,7 +393,7 @@ describe("CLI stdout parser fuzz (seeded)", () => {
         expect(ids.has(window.id), `iteration ${i}: duplicate window id`).toBe(false);
         ids.add(window.id);
         if (window.resetsAt !== null) expect(Number.isFinite(Date.parse(window.resetsAt)), `iteration ${i}`).toBe(true);
-        expect(CONTROL.test(window.label), `iteration ${i}`).toBe(false);
+        expect(hasControlCharacter(window.label), `iteration ${i}`).toBe(false);
       }
 
       const credits = parseAgyCredits(text);
@@ -409,7 +407,7 @@ describe("CLI stdout parser fuzz (seeded)", () => {
       if (email !== null) {
         expect(email, `iteration ${i}`).toBe(email.trim().toLowerCase());
         expect(/^[^\s@]+@[^\s@]+$/.test(email), `iteration ${i}`).toBe(true);
-        expect(CONTROL.test(email), `iteration ${i}`).toBe(false);
+        expect(hasControlCharacter(email), `iteration ${i}`).toBe(false);
       }
 
       const conversation = antigravityConversationId(`plugin:${text}`);
@@ -562,7 +560,7 @@ describe("turn-notice detector fuzz (seeded)", () => {
         if (unavailable) {
           expect(unavailable.model.length, `iteration ${i}`).toBeGreaterThan(0);
           expect(unavailable.model.length, `iteration ${i}`).toBeLessThanOrEqual(200);
-          expect(CONTROL.test(unavailable.model), `iteration ${i}`).toBe(false);
+          expect(hasControlCharacter(unavailable.model), `iteration ${i}`).toBe(false);
         }
         for (const signOut of [
           detectClaudeSignOut(event),
