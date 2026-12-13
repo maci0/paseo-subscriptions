@@ -541,6 +541,7 @@ class CodexLogin extends ProgressEmitter implements LoginHandle {
   private loginId: string | null = null;
   private settle!: (result: { ok: boolean; message: string | null }) => void;
   private done = false;
+  private cancelTimer: ReturnType<typeof setTimeout> | undefined;
 
   constructor(
     private readonly server: AppServer,
@@ -552,6 +553,7 @@ class CodexLogin extends ProgressEmitter implements LoginHandle {
       this.settle = (result) => {
         if (this.done) return;
         this.done = true;
+        clearTimeout(this.cancelTimer);
         this.server.close();
         onFinished();
         resolve(result);
@@ -604,7 +606,9 @@ class CodexLogin extends ProgressEmitter implements LoginHandle {
       void this.server.request("account/login/cancel", { loginId }, 5_000).catch((error: unknown) => {
         if (!this.done) console.error("[Paseo Subscriptions] Codex sign-in cancel was refused", describeError(error));
       });
-    setTimeout(() => this.settle({ ok: false, message: "Sign-in was canceled." }), 300);
+    clearTimeout(this.cancelTimer);
+    this.cancelTimer = setTimeout(() => this.settle({ ok: false, message: "Sign-in was canceled." }), 300);
+    this.cancelTimer.unref?.();
   }
 }
 

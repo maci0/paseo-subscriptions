@@ -351,7 +351,9 @@ export class AntigravityLogin extends ProgressEmitter implements LoginHandle {
   readonly finished: Promise<{ ok: boolean; message: string | null }>;
   private readonly child;
   private ended = false;
+  private canceled = false;
   private submitted = false;
+  private killTimer: ReturnType<typeof setTimeout> | undefined;
 
   constructor(command: string, env: NodeJS.ProcessEnv) {
     super();
@@ -370,9 +372,13 @@ export class AntigravityLogin extends ProgressEmitter implements LoginHandle {
     this.child.stderr.setEncoding("utf8").on("data", read);
     this.child.stdin.on("error", () => undefined);
     this.finished = new Promise((resolve) => {
-      this.child.once("error", () => resolve({ ok: false, message: "Could not start Antigravity sign-in." }));
+      this.child.once("error", () => {
+        clearTimeout(this.killTimer);
+        resolve({ ok: false, message: "Could not start Antigravity sign-in." });
+      });
       this.child.once("close", (code) => {
         this.ended = true;
+        clearTimeout(this.killTimer);
         resolve({
           ok: code === 0,
           message: code === 0 ? null : "Antigravity sign-in did not finish. Start again for a fresh link.",
@@ -394,7 +400,8 @@ export class AntigravityLogin extends ProgressEmitter implements LoginHandle {
   }
 
   cancel(): void {
-    if (this.ended) return;
-    cancelChild(this.child, () => !this.ended);
+    if (this.ended || this.canceled) return;
+    this.canceled = true;
+    this.killTimer = cancelChild(this.child, () => !this.ended);
   }
 }

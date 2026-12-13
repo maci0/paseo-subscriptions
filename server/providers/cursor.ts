@@ -206,6 +206,7 @@ export class CursorLogin extends ProgressEmitter implements LoginHandle {
   private output = "";
   private canceled = false;
   private exited = false;
+  private killTimer: ReturnType<typeof setTimeout> | undefined;
 
   constructor(command: string, args: string[], env: NodeJS.ProcessEnv) {
     super();
@@ -215,11 +216,13 @@ export class CursorLogin extends ProgressEmitter implements LoginHandle {
       stdio: ["ignore", "pipe", "pipe"],
     });
     this.finished = new Promise((settle) => {
-      this.child.on("error", (error) =>
-        settle({ ok: false, message: `Could not start cursor-agent: ${error.message}` }),
-      );
+      this.child.on("error", (error) => {
+        clearTimeout(this.killTimer);
+        settle({ ok: false, message: `Could not start cursor-agent: ${error.message}` });
+      });
       this.child.on("close", (code) => {
         this.exited = true;
+        clearTimeout(this.killTimer);
         if (this.canceled) return settle({ ok: false, message: "Sign-in was canceled." });
         if (code === 0) return settle({ ok: true, message: null });
         const lines = this.output
@@ -252,6 +255,6 @@ export class CursorLogin extends ProgressEmitter implements LoginHandle {
   cancel(): void {
     if (this.exited || this.canceled) return;
     this.canceled = true;
-    cancelChild(this.child, () => !this.exited);
+    this.killTimer = cancelChild(this.child, () => !this.exited);
   }
 }

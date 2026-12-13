@@ -5955,7 +5955,7 @@ export class Service {
       }
       this.usageLive.add(accountId);
       const history = this.usageHistory.get(accountId) ?? [];
-      if (history.length === 4) history.shift();
+      while (history.length >= 4) history.shift();
       history.push(fiveHourWindow(usage)?.usedPercent ?? "?");
       this.usageHistory.set(accountId, history);
       const now = Date.now();
