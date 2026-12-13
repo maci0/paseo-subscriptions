@@ -196,7 +196,7 @@ describe("release-check CLI", () => {
     await mkdir(scriptsDir, { recursive: true });
     const { copyFile } = await import("node:fs/promises");
     await copyFile(RELEASE, join(scriptsDir, "release-check.mjs"));
-    for (const name of ["package.json", "SECURITY.md", "CHANGELOG.md"]) {
+    for (const name of ["package.json", "SECURITY.md", "CHANGELOG.md", "paseo-plugin.json"]) {
       await copyFile(resolve(import.meta.dirname, "..", name), join(root, name));
     }
     const git = (args: string[]) =>
@@ -223,6 +223,15 @@ describe("release-check CLI", () => {
     expect(tagged.status, tagged.stderr).toBe(0);
     expect(tagged.stdout).toBe("");
     expect(tagged.stderr).toBe("");
+    // Drift the Paseo floor in the manifest only: the guard must refuse until the
+    // CHANGELOG pin matches, so a floor raise cannot ship claiming the old minimum.
+    const manifestPath = join(root, "paseo-plugin.json");
+    const manifest = JSON.parse(readFileSync(manifestPath, "utf8")) as { requirements: { paseo: string } };
+    manifest.requirements.paseo = ">=0.99.0";
+    await writeFile(manifestPath, JSON.stringify(manifest));
+    const drifted = run(script, []);
+    expect(drifted.status).toBe(1);
+    expect(drifted.stderr).toContain("Paseo floor 0.99.0 != CHANGELOG.md latest-release pin");
   }, 30_000);
 });
 

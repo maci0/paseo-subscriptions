@@ -1,7 +1,8 @@
 #!/usr/bin/env bun
 // Fails (exit 1, diagnostics on stderr) when the release surfaces disagree:
 // package.json `version`, SECURITY.md "current release", CHANGELOG.md latest
-// heading, and the v<version> git tag. Inside a git checkout the tag must
+// heading, the v<version> git tag, and paseo-plugin.json's Paseo floor
+// against the version CHANGELOG's latest release pins. Inside a git checkout the tag must
 // exist and match — a released version with no tag would otherwise pass
 // silently. Outside a git checkout (exported tarball) the tag check is
 // skipped because there is no tag to read. Read-only; prints nothing on
@@ -19,8 +20,9 @@ if (sep !== -1) args.splice(sep, 1);
 const USAGE = `Usage: bun scripts/release-check.mjs [--help | --version]
        bun run release:check
 
-Fail when package.json, SECURITY.md, CHANGELOG.md and the v<version> tag
-disagree on the current release. Inside a git checkout the tag must exist;
+Fail when package.json, SECURITY.md, CHANGELOG.md, paseo-plugin.json and
+the v<version> tag disagree on the current release (including the Paseo
+floor the CHANGELOG pins). Inside a git checkout the tag must exist;
 outside one the tag check is skipped. Silent on success.
 
 Options:
@@ -121,6 +123,25 @@ if (!heading) problems.push("CHANGELOG.md: no '## [X.Y.Z]' release heading (only
 else if (heading[1] !== version)
   problems.push(`CHANGELOG.md: latest release ${heading[1]} != package.json ${version}.`);
 if (!/^## \[Unreleased\]/m.test(changelog)) problems.push("CHANGELOG.md: missing '## [Unreleased]' section.");
+
+// The Paseo floor the latest release was cut against: the CHANGELOG pins it
+// in its Compatibility notes ("Minimum Paseo is still X.Y.Z"), and
+// paseo-plugin.json is what the daemon actually enforces at install. A
+// release that raises the floor without updating the other surface (or a
+// hand-edited manifest) would otherwise ship with the notes claiming the
+// old minimum still holds.
+const manifest = JSON.parse(read("../paseo-plugin.json"));
+const floor = manifest?.requirements?.paseo;
+const floorMatch = /^>=(\d+\.\d+\.\d+)$/.exec(typeof floor === "string" ? floor : "");
+if (!floorMatch)
+  problems.push(`paseo-plugin.json: requirements.paseo ${JSON.stringify(floor)} is not a '>=X.Y.Z' floor.`);
+else if (heading) {
+  const pinned = /Minimum Paseo is still\s+(\d+\.\d+\.\d+)/.exec(changelog.slice(heading.index));
+  if (!pinned)
+    problems.push("CHANGELOG.md: latest release does not pin its Paseo floor ('Minimum Paseo is still X.Y.Z').");
+  else if (pinned[1] !== floorMatch[1])
+    problems.push(`paseo-plugin.json: Paseo floor ${floorMatch[1]} != CHANGELOG.md latest-release pin ${pinned[1]}.`);
+}
 
 let inRepo = false;
 let tag = null;

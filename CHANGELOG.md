@@ -78,6 +78,21 @@ accepted; treat them as breaking for setups relying on those inputs.
 - **`SOURCE_DATE_EPOCH` must be numeric when set.** `bun run sbom` and the
   fuzz harnesses now exit 1 on a non-numeric value instead of ignoring it.
   (`e39e446`)
+- **Saved preferences with an unknown key are refused.** The preferences
+  schema is now strict (`z.strictObject`): a settings file naming a key the
+  plugin no longer defines fails validation instead of being silently
+  ignored and falling back to defaults. (`6d7ab53`)
+- **Finished or unknown sign-ins can no longer be cancelled or given a
+  code.** `subscriptions.login.code` and `subscriptions.login.cancel` now
+  throw `That sign-in is no longer available.` for a finished or missing
+  `loginId`; previously cancelling a finished or missing login returned its
+  canceled view or `null`. (`7c749a4`)
+- **Registry validation now refuses orphan references.** A stored default,
+  next-agent pick, paused CLI-login entry, or home move naming an account
+  that is not in the registry — or an account with an empty id — fails
+  `StoredStateSchema` and falls back to salvage/snapshot instead of loading
+  and being followed by routing (previously such a registry loaded as-is).
+  (`03d65a7`)
 
 ### Changed
 
@@ -104,9 +119,31 @@ accepted; treat them as breaking for setups relying on those inputs.
   surviving `--` separator. Scripts relying on the old free-form `sbom`
   argument handling should parse the strict form. (`f70bf8d`, `899537f`,
   `d6da1d2`)
-- Toolchain pin tightened: `.nvmrc` now pins Node `22.20.8` instead of
-  `22` (same minimum as `engines.node: >=22`; CI and local tooling resolve
-  the exact patch). (`41065fd`)
+- Toolchain pin tightened: `.nvmrc` and `engines.node` now pin Node
+  `22.20.8` exactly instead of `22` / `>=22`; hosts on another Node 22.x
+  patch are refused by the engine check instead of silently drifting.
+  (`41065fd`, `8538a44`)
+- Impossible provider times are read as unknown instead of rolled forward:
+  `parseProviderTime` rejects dates that do not exist on the calendar
+  (February 30, April 31) and out-of-range time fields, where `Date.parse`
+  previously rolled them into the next month/day. Cooldown messages now
+  name the instant in UTC. (`d5a9c0b`)
+- Sign-in and credential changes are audited to the daemon log (proxy,
+  Azure/Bedrock/API settings, with key hints only), and finished sign-ins
+  refuse further codes or cancellation. (`7c749a4`, `c58a6f4`)
+- Text is normalized at identity and ledger boundaries: Bedrock regions
+  read case-insensitively, Codex account emails are trimmed before
+  identity folding, API-usage model keys are NFC-folded, and handoff
+  clipping spends its ellipsis within the length budget. (`c82b9e8`)
+- Registry and usage-ledger loads are hardened: duplicate counted-message
+  ids and uncounted turn keys in a damaged ledger file are loaded once,
+  and swallowed errors (stale-lock removal, background-work listing,
+  provider reads) are now logged instead of silenced. (`03d65a7`, `f7f7595`)
+- Provider home and auth paths are centralized: `GROK_AUTH_PATH` and
+  `CODEX_SQLITE_HOME` (blank means unset) resolve through
+  `server/storage/paths.ts`, and Claude's credential store follows
+  `CLAUDE_CONFIG_DIR` when `CLAUDE_SECURESTORAGE_CONFIG_DIR` is unset.
+  (`6d7ab53`)
 
 ### Fixed
 
@@ -121,6 +158,17 @@ accepted; treat them as breaking for setups relying on those inputs.
 - Reset day, retry-date zone (zone-less `Retry-After` dates read as GMT),
   billing-zone handling, BOM/NFC/grapheme text boundaries, and per-turn
   digest/pruning bounds corrected. (`c18d643`, `fb27f7f`, `b975b96`)
+- A banked-reset claim (`pendingReset` on the stored account) is persisted
+  before the provider call, so a retry after a restart reuses the same
+  dedup id instead of spending a second credit; cleared on a definitive
+  reply. The field is optional and stripped by older builds. (`d92254d`)
+- A missing provider adapter no longer reports a history-bearing agent as
+  movable, and the model-fallback family list is shared between the
+  preferences schema and the settings UI (`MODEL_FALLBACK_FAMILIES`).
+  (`be755d2`)
+- Personal data is kept out of log and CLI error text: account emails and
+  home usernames are redacted, and proxy errors from provider CLIs are
+  masked. (`1fe0169`)
 
 ### Compatibility notes
 
