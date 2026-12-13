@@ -332,6 +332,22 @@ describe("what isn't a plain script of Paseo Subscriptions's", () => {
   });
 });
 
+describe("paseoHomeTag", () => {
+  it("tags the same home alike in NFC and NFD spellings", () => {
+    const tag = (home: string) => {
+      const previous = process.env.PASEO_HOME;
+      try {
+        process.env.PASEO_HOME = home;
+        return paseoHomeTag();
+      } finally {
+        if (previous === undefined) delete process.env.PASEO_HOME;
+        else process.env.PASEO_HOME = previous;
+      }
+    };
+    expect(tag(join(root, "cafe\u0301 paseo"))).toBe(tag(join(root, "caf\u00e9 paseo")));
+  });
+});
+
 describe("daemons sharing the directory", () => {
   /** Runs `action` as the daemon whose Paseo home is `paseo`. */
   async function as<T>(paseo: string, action: () => Promise<T>): Promise<T> {

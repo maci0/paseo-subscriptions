@@ -180,6 +180,11 @@ describe("normalizeAzureEndpoint", () => {
     expect(normalizeAzureEndpoint("https://example-resource.openai.azure.com/openai")).toBe(ENDPOINT);
     expect(normalizeAzureEndpoint("https://gateway.example.com/azure/v1")).toBe("https://gateway.example.com/azure/v1");
   });
+  it("stores an NFD path as the NFC spelling", () => {
+    expect(normalizeAzureEndpoint("https://gateway.example.com/cafe\u0301/v1")).toBe(
+      "https://gateway.example.com/caf%C3%A9/v1",
+    );
+  });
   it("refuses http, credentials and queries", () => {
     expect(() => normalizeAzureEndpoint("http://example-resource.openai.azure.com/openai/v1")).toThrow(/https/);
     expect(() => normalizeAzureEndpoint("https://user:pw@example.com/openai/v1")).toThrow(/key field/);

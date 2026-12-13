@@ -427,6 +427,11 @@ describe("no-proxy lists", () => {
     expect(bypassesProxy("*:8443", usage)).toBe(false);
     expect(bypassesProxy(".anthropic.com:443", usage)).toBe(true);
     expect(bypassesProxy("api.anthropic.com.", usage)).toBe(true);
+    // A Unicode host spelled as typed, in NFD, or as punycode is the same entry to `URL`.
+    expect(bypassesProxy("xn--mnchen-3ya.example.com", "https://m\u00fcnchen.example.com/")).toBe(true);
+    expect(bypassesProxy("m\u00fcnchen.example.com:443", "https://xn--mnchen-3ya.example.com/")).toBe(true);
+    expect(bypassesProxy("cafe\u0301.example.com", "https://caf\u00e9.example.com/")).toBe(true);
+    expect(bypassesProxy("xn--caf-dma.example.com", "https://cafe\u0301.example.com/")).toBe(true);
   });
 
   it("lose only the entries that could send Anthropic or Claude traffic past the proxy", () => {
@@ -447,6 +452,13 @@ describe("no-proxy lists", () => {
     for (const entry of [".*", "*.*", ".*.", "*.*:443"])
       expect(withoutClaudeDomains(`corp.example,${entry}`), entry).toBe("corp.example");
     expect(withoutDomains("gw.example.com.,other.example", ["gw.example.com"])).toBe("other.example");
+    // The wanted domain in Unicode or punycode still drops its other spelling.
+    expect(withoutDomains("xn--mnchen-3ya.example.com,corp.example", ["m\u00fcnchen.example.com"])).toBe(
+      "corp.example",
+    );
+    expect(withoutDomains("m\u00fcnchen.example.com,corp.example", ["xn--mnchen-3ya.example.com"])).toBe(
+      "corp.example",
+    );
   });
 
   it("keeps local callbacks and Claude downloads direct when a proxy is installed", () => {

@@ -1600,6 +1600,8 @@ describe("account API settings", () => {
   it("checks base URLs", () => {
     expect(normalizeBaseUrl(" https://GW.example.com:8443/anthropic// ")).toBe("https://gw.example.com:8443/anthropic");
     expect(normalizeBaseUrl("http://127.0.0.1:3000")).toBe("http://127.0.0.1:3000");
+    // An NFD path stores as the NFC spelling, not percent-encoded combining marks.
+    expect(normalizeBaseUrl("https://gw.example.com/cafe\u0301")).toBe("https://gw.example.com/caf%C3%A9");
     expect(() => normalizeBaseUrl("gw.example.com")).toThrow();
     expect(() => normalizeBaseUrl("https://user:pass@gw.example.com")).toThrow(/credentials/);
     expect(() => normalizeBaseUrl("https://gw.example.com/?key=1")).toThrow(/query/);

@@ -1696,7 +1696,8 @@ export async function prepareCursorHome(home: string, force = false): Promise<vo
 export function normalizeBaseUrl(input: string): string {
   let url: URL;
   try {
-    url = new URL(input.trim());
+    // NFC first: `URL` percent-encodes the spelling as typed, so an NFD path would store `/cafe%CC%81`.
+    url = new URL(input.trim().normalize("NFC"));
   } catch {
     throw new Error("Enter the base URL as a URL, like https://api.example.com");
   }

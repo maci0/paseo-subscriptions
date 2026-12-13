@@ -37,7 +37,8 @@ interface AzureAccount {
 export function normalizeAzureEndpoint(input: string): string {
   let url: URL;
   try {
-    url = new URL(input.trim());
+    // NFC first: `URL` percent-encodes the spelling as typed, so an NFD path would store `/cafe%CC%81`.
+    url = new URL(input.trim().normalize("NFC"));
   } catch {
     throw new Error("Enter the endpoint as a URL, like https://<resource>.openai.azure.com/openai/v1");
   }

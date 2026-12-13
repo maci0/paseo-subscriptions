@@ -890,9 +890,11 @@ export function transferMarker(messageId: string): string {
   return `zerosub transfer ${messageId}`;
 }
 
-/** Digest of the exact sent text, stored with the reservation so a receipt can be matched later. */
+/** Digest of the sent text, stored with the reservation so a receipt can be matched later. */
 export function sentDigestOf(prompt: string): string {
-  return createHash("sha256").update(prompt).digest("hex");
+  // NFC first: the provider may store the received text recomposed (NFD pasted text as NFC),
+  // and that is still the exact text that was sent — only the spelling form differs.
+  return createHash("sha256").update(prompt.normalize("NFC")).digest("hex");
 }
 
 /**

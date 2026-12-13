@@ -17,6 +17,31 @@ export function proxyFromEnv(env: Record<string, string | undefined>): string | 
 
 export const NO_PROXY_KEYS = ["no_proxy", "NO_PROXY"] as const;
 
+/**
+ * An entry in the form `URL` stores its host: ASCII (punycode), lowercased, so a Unicode
+ * spelling, its NFD form and its `xn--` form compare equal. A `*.`/`.` prefix, `:port`
+ * suffix and trailing dot ride along; an IPv6 literal keeps its colons (already ASCII).
+ */
+function asciiHost(entry: string): string {
+  const prefix = entry.startsWith("*.") ? "*." : entry.startsWith(".") ? "." : "";
+  let rest = entry.slice(prefix.length);
+  let port = "";
+  const colon = rest.lastIndexOf(":");
+  if (colon > rest.indexOf("]") && /^\d*$/.test(rest.slice(colon + 1))) {
+    port = rest.slice(colon);
+    rest = rest.slice(0, colon);
+  }
+  let host = rest.toLowerCase();
+  if (host && !host.includes(":")) {
+    try {
+      host = new URL(`https://${rest}/`).hostname;
+    } catch {
+      // Not a host `URL` can parse (a pattern, an address range): keep the lowercased entry.
+    }
+  }
+  return `${prefix}${host.replace(/\.$/, "")}${port}`;
+}
+
 /** Hosts kept direct when Paseo Subscriptions gives a process a proxy: this machine, which may run a local gateway. */
 export const REQUIRED_NO_PROXY = ["localhost", "127.0.0.1", "::1"] as const;
 
@@ -40,13 +65,13 @@ export function bypassesProxy(noProxy: string | null, target: string): boolean {
   if (!noProxy) return false;
   if (noProxy === "*") return true;
   const url = new URL(target);
-  const host = url.hostname.toLowerCase().replace(/\.$/, "");
+  const host = asciiHost(url.hostname);
   const port = url.port || (url.protocol === "https:" || url.protocol === "wss:" ? "443" : "80");
   return noProxy
     .split(/[,\s]+/)
     .filter(Boolean)
     .some((raw) => {
-      let entry = raw.toLowerCase();
+      let entry = asciiHost(raw);
       let ported = false;
       const colon = entry.lastIndexOf(":");
       if (colon > entry.indexOf("]")) {
@@ -81,7 +106,7 @@ export function withoutClaudeDomains(noProxy: string | null): string {
  * intranet domain, address ranges) are kept.
  */
 export function withoutDomains(noProxy: string | null, domains: readonly string[]): string {
-  const wanted = domains.map((domain) => domain.toLowerCase()).filter(Boolean);
+  const wanted = domains.map((domain) => asciiHost(domain)).filter(Boolean);
   return (noProxy ?? "")
     .split(/[,\s]+/)
     .filter((entry) => {
@@ -89,11 +114,9 @@ export function withoutDomains(noProxy: string | null, domains: readonly string[
       // Parsed as the loosest client does. undici (Pi's) drops a port, a leading `*.` or `.` and a
       // trailing dot, and from 8.12 (Pi 1.5.0+) treats `*`, alone or with a port (`*:443`), anywhere
       // in the list, as every host.
-      const host = entry
-        .toLowerCase()
+      const host = asciiHost(entry)
         .replace(/:\d*$/, "")
-        .replace(/^\*?\.?/, "")
-        .replace(/\.$/, "");
+        .replace(/^\*?\.?/, "");
       if (!host || host === "*") return false;
       return !wanted.some((domain) => host === domain || domain.endsWith(`.${host}`) || host.endsWith(`.${domain}`));
     })
@@ -106,7 +129,7 @@ export function withRequiredNoProxy(noProxy: string | null, required: readonly s
   const seen = new Set<string>();
   const result: string[] = [];
   for (const entry of [...required, ...entries]) {
-    const key = entry.toLowerCase();
+    const key = asciiHost(entry);
     if (!seen.has(key)) {
       seen.add(key);
       result.push(entry);

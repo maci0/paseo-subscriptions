@@ -7,7 +7,15 @@ import type { PluginHookContext } from "@getpaseo/plugin/server";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { AgentTimelineItem, FamilyAdapter } from "../providers/adapter";
 import { CODEX_FAST_METADATA_KEY, HANDOFF_ACCOUNT_METADATA_KEY } from "../../shared/model";
-import { byTime, CodexContinuations, fitInstructions, readUpdates } from "./continuations";
+import {
+  byTime,
+  CodexContinuations,
+  fitInstructions,
+  matchesTransfer,
+  readUpdates,
+  sentDigestOf,
+  transferMarker,
+} from "./continuations";
 import { Service } from "../service";
 import { StateStore, StoredAccountSchema, salvageState } from "../storage/state";
 import type { FamilyResolver } from "../providers/families";
@@ -1627,6 +1635,18 @@ describe("Codex continuations of a sub-agent", () => {
     expect(handoff).toContain("<user-updates>\nCoordinate the parser and CLI changes.\n</user-updates>");
     expect(handoff).toContain("[agent_message: finished from Parser (sub-1)]\nAgent sub-1 (Parser) finished.");
     expect(handoff).toContain("All 14 parser tests pass.");
+  });
+});
+
+describe("transfer receipts", () => {
+  it("matches a receipt whose stored text was recomposed to NFC", () => {
+    const messageId = "zerosub-handoff-test";
+    const sent = `cafe\u0301 resume\n${transferMarker(messageId)}`;
+    const stored = sent.normalize("NFC");
+    expect(stored).not.toBe(sent);
+    const entry = { item: { type: "user_message" as const, text: stored } };
+    expect(matchesTransfer(entry, messageId, sentDigestOf(sent))).toBe(true);
+    expect(matchesTransfer(entry, messageId, sentDigestOf("a different prompt"))).toBe(false);
   });
 });
 
