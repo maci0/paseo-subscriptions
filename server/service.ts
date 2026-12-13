@@ -44,7 +44,7 @@ import {
 } from "../shared/model";
 import { capsAccount, limitedModelPick, limitedPick, windowScope } from "../shared/format";
 import { capText, fold, nfc, truncate } from "../shared/text";
-import { DEFAULT_CONTINUE_PROMPT, MAX_FAILOVER_RETRIES, type Preferences } from "../shared/preferences";
+import { DEFAULT_PREFERENCES, type Preferences } from "../shared/preferences";
 import type {
   BackgroundJob,
   MoveBeforeLimitReason,
@@ -175,7 +175,7 @@ import {
 import { canSignInWithBrowser } from "./runtime/machine";
 import { equivalentMode, withinMode } from "./routing/modes";
 import { antigravityConversationId, copyAntigravityConversation } from "./providers/antigravity";
-import { homesDir, inHomesDir, isOwnHome, paseoBin, reachesCliHome, shownPath } from "./storage/paths";
+import { dataDir, homesDir, inHomesDir, isOwnHome, paseoBin, reachesCliHome, shownPath } from "./storage/paths";
 import {
   chooseHomesDir,
   chooseImportedHome,
@@ -318,28 +318,6 @@ const EGRESS_MS = 30 * 60_000;
 const ROUTED_SETTLE_MS = 30_000;
 /** Recheck immovable homes after this delay (see `FamilyAdapter.homeStays`). */
 const HOME_STAYS_MS = 30 * 60_000;
-
-const DEFAULT_PREFERENCES: Preferences = {
-  autoSwitch: true,
-  modelFallback: null,
-  failoverRetries: MAX_FAILOVER_RETRIES,
-  autoContinue: true,
-  continuePrompt: DEFAULT_CONTINUE_PROMPT,
-  moveAgentsOnDefaultChange: true,
-  balanceNewAgents: false,
-  routingStrategy: "usage",
-  shareMcpSignIns: false,
-  showComposerPill: true,
-  keepComposerPill: true,
-  autoRedeem: false,
-  useCredits: false,
-  forkOtherProvider: false,
-  claudeForkDestination: "codex",
-  forkOpenCodeModel: "",
-  forkOpenCodeThinking: "",
-  codexSameConversation: false,
-  paidApiFallback: false,
-};
 
 interface LoginSession {
   id: string;
@@ -881,6 +859,9 @@ export class Service {
   }
 
   async start(): Promise<void> {
+    console.log(
+      `[Paseo Subscriptions] data ${dataDir()} launcher ${launcherDir()} pi ${piLauncherDir()} autoSwitch=${this.prefs.autoSwitch} paidApiFallback=${this.prefs.paidApiFallback} shareMcpSignIns=${this.prefs.shareMcpSignIns}`,
+    );
     // Upkeep runs even when a startup step fails (the registry can't be read or written for a
     // moment, say): it tries the step again until it works.
     this.timer = setInterval(() => void this.tick().catch((error: unknown) => log("upkeep failed", error)), UPKEEP_MS);

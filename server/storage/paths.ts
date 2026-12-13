@@ -35,7 +35,7 @@ export function mainClaudeDir(): string {
  * `CLAUDE_SECURESTORAGE_CONFIG_DIR` first (empty for `~/.claude`), else the config directory.
  */
 export function mainClaudeStorageDir(): string {
-  const secure = process.env.CLAUDE_SECURESTORAGE_CONFIG_DIR;
+  const secure = process.env.CLAUDE_SECURESTORAGE_CONFIG_DIR?.trim();
   if (secure !== undefined) return secure ? resolve(secure) : join(homedir(), ".claude");
   return mainClaudeDir();
 }

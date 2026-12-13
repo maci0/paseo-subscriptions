@@ -40,13 +40,16 @@ export async function providerCommand(provider: Family): Promise<Command> {
         if (
           Array.isArray(command) &&
           typeof command[0] === "string" &&
+          command[0].trim() &&
           command.every((part) => typeof part === "string")
         ) {
           value[id] = { command: command[0], prefix: command.slice(1) as string[] };
+        } else if (Array.isArray(command) && command.length > 0) {
+          console.warn(`[Paseo Subscriptions] ignoring invalid agents.providers.${id}.command in config.json; falling back to PATH`);
         }
       }
-    } catch {
-      // Unreadable config: fall back to PATH lookups.
+    } catch (error) {
+      console.warn("[Paseo Subscriptions] could not read config.json for provider commands; falling back to PATH", error instanceof Error ? error.message : error);
     }
     cache = { at: Date.now(), value };
   }

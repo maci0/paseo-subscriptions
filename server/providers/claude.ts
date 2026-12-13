@@ -2,7 +2,7 @@ import { spawn } from "node:child_process";
 import { createHash, randomUUID } from "node:crypto";
 import { lstat, mkdtemp, readFile, rm, stat } from "node:fs/promises";
 import { homedir, tmpdir, userInfo } from "node:os";
-import { dirname, join } from "node:path";
+import { dirname, join, resolve } from "node:path";
 import type { ApiSummary, ExtraUsage, LoginMethod, Usage, UsageWindow } from "../../shared/model";
 import {
   ProgressEmitter,
@@ -802,11 +802,11 @@ function keychainAccount(): string {
 /** Directory that decides where Claude Code keeps credentials for a home. */
 function storageDir(home: string | null): { path: string; hashed: boolean } {
   if (home) return { path: home, hashed: true };
-  const secure = process.env.CLAUDE_SECURESTORAGE_CONFIG_DIR;
+  const secure = process.env.CLAUDE_SECURESTORAGE_CONFIG_DIR?.trim();
   if (secure !== undefined)
-    return secure ? { path: secure, hashed: true } : { path: join(homedir(), ".claude"), hashed: false };
-  const config = process.env.CLAUDE_CONFIG_DIR;
-  return config ? { path: config, hashed: true } : { path: join(homedir(), ".claude"), hashed: false };
+    return secure ? { path: resolve(secure), hashed: true } : { path: join(homedir(), ".claude"), hashed: false };
+  const config = process.env.CLAUDE_CONFIG_DIR?.trim();
+  return config ? { path: resolve(config), hashed: true } : { path: join(homedir(), ".claude"), hashed: false };
 }
 
 /** Matches Claude Code: "Claude Code-credentials" plus the first 8 hex of sha256(NFC path) for custom dirs. */

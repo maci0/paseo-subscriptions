@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { z } from "zod";
-import { DEFAULT_CONTINUE_PROMPT, preferences } from "./preferences";
+import { DEFAULT_CONTINUE_PROMPT, DEFAULT_PREFERENCES, preferences } from "./preferences";
 
 // The preferences 1.2.1 and 1.2.2 shipped, before "Move open agents when the default changes".
 const shipped = z.object({
@@ -39,6 +39,7 @@ describe("preferences", () => {
     expect(preferences.schema.parse(shipped.parse({ autoSwitch: true })).paidApiFallback).toBe(false);
   });
 
+  it("derives the pre-settings defaults from the schema", () => { expect(DEFAULT_PREFERENCES).toEqual(preferences.schema.parse({})); });
   it("can still be read by 1.2.2 after a downgrade", () => {
     const saved = preferences.schema.parse({ autoSwitch: false, moveAgentsOnDefaultChange: false });
     expect(saved.codexSameConversation).toBe(false);
