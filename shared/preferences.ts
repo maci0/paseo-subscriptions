@@ -31,7 +31,7 @@ export const preferences = defineSettings({
   id: "preferences",
   scope: "host",
   version: 1,
-  schema: z.object({
+  schema: z.strictObject({
     /** Move agents that hit usage limits to another account of the same provider. */
     autoSwitch: z.boolean().default(true),
     modelFallback: z

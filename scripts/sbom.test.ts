@@ -1,5 +1,5 @@
 import { execFile } from "node:child_process";
-import { cp, mkdtemp, mkdir, rm } from "node:fs/promises";
+import { cp, mkdir, mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { promisify } from "node:util";
@@ -84,4 +84,15 @@ it("fails closed before install instead of emitting an unlicensed SBOM", async (
   } finally {
     await rm(bare, { recursive: true, force: true });
   }
+});
+
+it("fails fast on a non-decimal or negative SOURCE_DATE_EPOCH instead of silently dropping it", async () => {
+  const gen = new URL("./sbom.mjs", import.meta.url).pathname;
+  await expect(run(gen, "-5")).rejects.toThrow();
+  await expect(run(gen, "0x10")).rejects.toThrow();
+  await expect(run(gen, "12x")).rejects.toThrow();
+  // Blank still means unset (documented), not an error.
+  const blank = JSON.parse(await run(gen, "  ")) as Sbom;
+  const unset = JSON.parse(await run(gen)) as Sbom;
+  expect(blank.serialNumber).toBe(unset.serialNumber);
 });

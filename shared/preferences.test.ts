@@ -42,6 +42,12 @@ describe("preferences", () => {
   it("derives the pre-settings defaults from the schema", () => {
     expect(DEFAULT_PREFERENCES).toEqual(preferences.schema.parse({}));
   });
+
+  it("rejects a misspelled saved key instead of silently ignoring it", () => {
+    // A typo (autoSwtich) must fail validation so the host surfaces it, not fall back to defaults silently.
+    expect(preferences.schema.safeParse({ autoSwtich: false }).success).toBe(false);
+    expect(preferences.schema.safeParse({ autoSwitch: false }).success).toBe(true);
+  });
   it("can still be read by 1.2.2 after a downgrade", () => {
     const saved = preferences.schema.parse({ autoSwitch: false, moveAgentsOnDefaultChange: false });
     expect(saved.codexSameConversation).toBe(false);

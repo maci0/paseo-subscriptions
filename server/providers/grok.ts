@@ -1,12 +1,12 @@
 import { spawn } from "node:child_process";
 import { readFile } from "node:fs/promises";
-import { join, resolve } from "node:path";
+import { join } from "node:path";
 import type { LoginMethod } from "../../shared/model";
 import { fold, truncate, truncateTail } from "../../shared/text";
 import { availability, cancelChild, firstLine, run, stripAnsi, urlFromOutput } from "../runtime/run-command";
 import { prepareGrokHome } from "../storage/homes";
 import { parseJson } from "../storage/json-file";
-import { mainGrokHome } from "../storage/paths";
+import { mainGrokAuthPath } from "../storage/paths";
 import {
   type EnvPatch,
   type FamilyAdapter,
@@ -43,8 +43,7 @@ const OVERRIDING_AUTH = [
 /** The login file of a home (`home === null`: the CLI login, which may name another with `GROK_AUTH_PATH`). */
 function grokAuthPath(home: string | null): string {
   if (home) return join(home, "auth.json");
-  const configured = process.env.GROK_AUTH_PATH?.trim();
-  return configured ? resolve(configured) : join(mainGrokHome(), "auth.json");
+  return mainGrokAuthPath();
 }
 
 /**

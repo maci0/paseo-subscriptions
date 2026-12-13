@@ -34,10 +34,16 @@ export function mainClaudeDir(): string {
  * Where the main login's credentials (`.credentials.json` off macOS) live: Claude Code reads
  * `CLAUDE_SECURESTORAGE_CONFIG_DIR` first (empty for `~/.claude`), else the config directory.
  */
-export function mainClaudeStorageDir(): string {
+export function claudeStorageHome(): { path: string; hashed: boolean } {
   const secure = process.env.CLAUDE_SECURESTORAGE_CONFIG_DIR?.trim();
-  if (secure !== undefined) return secure ? resolve(secure) : join(homedir(), ".claude");
-  return mainClaudeDir();
+  if (secure !== undefined)
+    return secure ? { path: resolve(secure), hashed: true } : { path: join(homedir(), ".claude"), hashed: false };
+  const config = process.env.CLAUDE_CONFIG_DIR?.trim();
+  return config ? { path: resolve(config), hashed: true } : { path: join(homedir(), ".claude"), hashed: false };
+}
+
+export function mainClaudeStorageDir(): string {
+  return claudeStorageHome().path;
 }
 
 /** Claude keeps its global config beside the config directory unless `CLAUDE_CONFIG_DIR` is set. */
@@ -51,10 +57,22 @@ export function mainCodexHome(): string {
   return configured ? resolve(configured) : join(homedir(), ".codex");
 }
 
-/** Grok Build's home: `GROK_HOME` in the daemon's environment, else `~/.grok`. */
+/** Grok's home: `GROK_HOME` in the daemon's environment, else `~/.grok`. */
 export function mainGrokHome(): string {
   const configured = process.env.GROK_HOME?.trim();
   return configured ? resolve(configured) : join(homedir(), ".grok");
+}
+
+/** Grok's main login file: `GROK_AUTH_PATH` (trimmed, resolved), else `$GROK_HOME/auth.json`. */
+export function mainGrokAuthPath(): string {
+  const configured = process.env.GROK_AUTH_PATH?.trim();
+  return configured ? resolve(configured) : join(mainGrokHome(), "auth.json");
+}
+
+/** Codex's SQLite home from the daemon env: trimmed and resolved, or null when unset or blank. */
+export function codexSqliteHomeFromEnv(): string | null {
+  const configured = process.env.CODEX_SQLITE_HOME?.trim();
+  return configured ? resolve(configured) : null;
 }
 
 /**

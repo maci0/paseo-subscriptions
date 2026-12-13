@@ -54,10 +54,10 @@ function mulberry32(seed: number): () => number {
 function intEnv(name: string, fallback: number): number {
   const raw = process.env[name];
   if (raw === undefined) return fallback;
-  const value = Number(raw);
-  if (!Number.isFinite(value) || value < 0)
-    throw new Error(`${name} must be a non-negative number, got ${JSON.stringify(raw)}`);
-  return Math.floor(value);
+  // Decimal digits only: Number("") is 0, Number("0x10") is 16, Number("1e3") is 1000 — a pasted
+  // value must not change meaning, and blank must fail fast instead of silently using fallback/0.
+  if (!/^\d+$/.test(raw)) throw new Error(`${name} must be a non-negative integer, got ${JSON.stringify(raw)}`);
+  return Math.floor(Number(raw));
 }
 const BASE_SEED = intEnv("FUZZ_SEED", 0x5eed);
 const ITERATIONS = intEnv("FUZZ_ITERATIONS", 500);

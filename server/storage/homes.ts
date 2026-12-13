@@ -52,6 +52,7 @@ import { describeError } from "../runtime/redact";
 import { providerEnv } from "../runtime/provider-config";
 import {
   dataDir,
+  codexSqliteHomeFromEnv,
   homesDir,
   isOwnHome,
   mainClaudeDir,
@@ -1492,7 +1493,8 @@ export async function codexSessionsShared(destinationHome: string | null, source
 
 /** Where the main Codex home keeps its SQLite state; managed homes point there so thread metadata is shared. */
 export async function codexSqliteHome(): Promise<string | null> {
-  if (process.env.CODEX_SQLITE_HOME) return process.env.CODEX_SQLITE_HOME;
+  const fromEnv = codexSqliteHomeFromEnv();
+  if (fromEnv) return fromEnv;
   const config = await readFile(join(mainCodexHome(), "config.toml"), "utf8").catch(() => "");
   // A `sqlite_home` in the (shared) config.toml already applies to every account.
   if (/^\s*sqlite_home\s*=/m.test(config)) return null;

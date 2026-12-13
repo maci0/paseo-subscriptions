@@ -70,7 +70,7 @@ Daemon environment variables the plugin reads:
 | `CLAUDE_CONFIG_DIR` | `~/.claude` | Main Claude login home |
 | `CLAUDE_SECURESTORAGE_CONFIG_DIR` | unset (follows `CLAUDE_CONFIG_DIR`) | Main Claude credential store; set-but-empty means `~/.claude` |
 | `CODEX_HOME` | `~/.codex` | Main Codex home |
-| `CODEX_SQLITE_HOME` | `~/.codex` (unless `config.toml` sets `sqlite_home`) | Main Codex SQLite state folder; managed homes point there |
+| `CODEX_SQLITE_HOME` | `~/.codex` (unless `config.toml` sets `sqlite_home`) | Codex thread-database folder shared with added accounts; managed homes point there; blank means unset |
 | `GROK_HOME` | `~/.grok` | Main Grok home |
 | `GROK_AUTH_PATH` | `$GROK_HOME/auth.json` | Main Grok login file (main login only) |
 | `CURSOR_CONFIG_DIR` | `$XDG_CONFIG_HOME/cursor`, else `~/.cursor` | Main Cursor settings folder |
@@ -78,7 +78,9 @@ Daemon environment variables the plugin reads:
 | `PI_CODING_AGENT_DIR` | `~/.pi/agent` | Main Pi agent directory (`~` expands to home) |
 | `PI_CODING_AGENT_SESSION_DIR` | — | Pi sessions dir from provider `env`/daemon env; a custom one refuses the Pi handover (Pi owns those sessions) |
 | `AWS_REGION`, `AWS_DEFAULT_REGION`, `AWS_PROFILE`, `AWS_CONFIG_FILE` | — | Bedrock host login only: prefilled region/profile for added accounts (never startup) |
-| `FUZZ_SEED`, `FUZZ_ITERATIONS`, `SOURCE_DATE_EPOCH`, `ZEROSUB_REAL_PS` | see `server/providers/parsers.fuzz.test.ts`, `scripts/sbom.mjs`, `server/runtime/home-processes.test.ts` | Dev/test only: fuzz replay, SBOM timestamp, real-`ps` integration test; invalid numeric values for `FUZZ_SEED`, `FUZZ_ITERATIONS` and `SOURCE_DATE_EPOCH` fail fast |
+| `FUZZ_SEED`, `FUZZ_ITERATIONS` | `0x5eed`, per-harness default | Dev/test only: fuzz replay; must be decimal digits (blank, hex, or negative fails fast) |
+| `SOURCE_DATE_EPOCH` | unset (timestamp omitted) | Dev/test only: reproducible SBOM timestamp (seconds); blank means unset, other non-decimal/negative values fail fast |
+| `ZEROSUB_REAL_PS` | unset | Dev/test only: real-`ps` integration test; any non-empty value enables it |
 | `PI_COMMAND`, `PI_ACP_PI_COMMAND` | `pi` | Pi binary when `config.json` sets no command |
 | `ZEROSUB_LAUNCHER_DIR` | `~/.claude-config` | Claude launcher/home parent (`launcherDir()`); when set, `paseoBin()` returns null and scripts are written only there, never to `$PASEO_HOME/paseo-subscriptions/bin` |
 | `ZEROSUB_PI_DIR` | `~/.pi-config` | Pi launcher/home parent |

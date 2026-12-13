@@ -2,12 +2,14 @@ import { homedir } from "node:os";
 import { join, sep } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import {
+  codexSqliteHomeFromEnv,
   dataDir,
   homesDir,
   inHomesDir,
   isOwnHome,
   mainClaudeStorageDir,
   mainCursorConfigDir,
+  mainGrokAuthPath,
   mainPiDir,
   paseoBin,
   paseoHome,
@@ -34,6 +36,8 @@ const KEYS = [
   "CURSOR_CONFIG_DIR",
   "XDG_CONFIG_HOME",
   "PI_CODING_AGENT_DIR",
+  "GROK_AUTH_PATH",
+  "CODEX_SQLITE_HOME",
 ] as const;
 
 beforeEach(() => {
@@ -110,6 +114,22 @@ describe("env-driven directories", () => {
     expect(mainCursorConfigDir()).toBe("/srv/cursor");
   });
 
+  it("mainGrokAuthPath follows GROK_AUTH_PATH (trimmed, resolved), else $GROK_HOME/auth.json", () => {
+    process.env.GROK_HOME = "/srv/grok";
+    expect(mainGrokAuthPath()).toBe(join("/srv/grok", "auth.json"));
+    process.env.GROK_AUTH_PATH = "  /srv/auth.json  ";
+    expect(mainGrokAuthPath()).toBe("/srv/auth.json");
+    process.env.GROK_AUTH_PATH = "   ";
+    expect(mainGrokAuthPath()).toBe(join("/srv/grok", "auth.json"));
+  });
+
+  it("codexSqliteHomeFromEnv is null when unset or blank, trimmed and resolved when set", () => {
+    expect(codexSqliteHomeFromEnv()).toBeNull();
+    process.env.CODEX_SQLITE_HOME = "   ";
+    expect(codexSqliteHomeFromEnv()).toBeNull();
+    process.env.CODEX_SQLITE_HOME = "  /srv/sqlite  ";
+    expect(codexSqliteHomeFromEnv()).toBe("/srv/sqlite");
+  });
   it("mainClaudeStorageDir: empty secure-storage dir means ~/.claude, unset means the config dir", () => {
     process.env.CLAUDE_CONFIG_DIR = "/srv/claude-config";
     expect(mainClaudeStorageDir()).toBe("/srv/claude-config");
