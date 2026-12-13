@@ -55,6 +55,15 @@ it("pins a sha512 hash for every component and a license for installed ones", as
   expect(plugin?.licenses?.[0]?.expression).toBe("Apache-2.0");
   const fsevents = bom.components.find((c) => c.name === "fsevents");
   expect(fsevents?.licenses?.[0]?.expression).toBe("MIT");
+  // Duplicate names at different versions keep their own license: keying by
+  // name alone mislabeled the nested minimatch 3 copy with the top-level
+  // minimatch 11 license (BlueOak-1.0.0 instead of ISC).
+  expect(bom.components.find((c) => c.name === "minimatch" && c.version === "11.0.13")?.licenses?.[0]?.expression).toBe(
+    "BlueOak-1.0.0",
+  );
+  expect(bom.components.find((c) => c.name === "minimatch" && c.version === "3.1.5")?.licenses?.[0]?.expression).toBe(
+    "ISC",
+  );
 });
 
 it("is deterministic, with and without SOURCE_DATE_EPOCH", async () => {

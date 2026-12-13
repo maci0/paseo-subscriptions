@@ -6,7 +6,8 @@
 // licenses come from the installed tree, so an uninstalled checkout would emit a
 // different document for the same lockfile.
 import { createHash } from "node:crypto";
-import { existsSync, readFileSync, writeFileSync } from "node:fs";
+import { existsSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
+import { join } from "node:path";
 
 /**
  * CLI declaration (clispec): exit 0 success, 1 runtime failure (bad
@@ -166,12 +167,11 @@ function loadLockfile() {
   }
 }
 
-/** @param {string} name @returns {string | null} */
-function licenseOf(name) {
-  const p = new URL(`../node_modules/${name}/package.json`, import.meta.url);
-  if (!existsSync(p)) return null;
+/** @param {string} pkgPath @returns {string | null} */
+function licenseOfPkg(pkgPath) {
+  if (!existsSync(pkgPath)) return null;
   try {
-    const pkg = JSON.parse(readFileSync(p, "utf8"));
+    const pkg = JSON.parse(readFileSync(pkgPath, "utf8"));
     const lic = pkg.license;
     if (typeof lic === "string" && lic.trim()) return lic.trim();
     if (lic && typeof lic === "object" && lic.type) return lic.type;
@@ -182,11 +182,56 @@ function licenseOf(name) {
   return null;
 }
 
-const licenseCache = new Map();
-/** @param {string} name @returns {string | null} */
-function cachedLicenseOf(name) {
-  if (!licenseCache.has(name)) licenseCache.set(name, licenseOf(name));
-  return licenseCache.get(name);
+/**
+ * Map of `name@version` -> license(s) from every installed copy in the tree.
+ * Duplicate names at different versions carry different licenses (minimatch
+ * 11 is BlueOak-1.0.0, its nested 3.1.5 copy is ISC), so keying by name
+ * alone would mislabel every copy but the top-level one. Nested copies
+ * under a parent's `node_modules` are walked too: bun hoists the common
+ * copy but nests conflicting versions there.
+ * @returns {{ byIdent: Map<string, Set<string>>, byName: Map<string, Set<string>> }}
+ */
+function installedLicenses() {
+  const root = new URL("../node_modules", import.meta.url).pathname;
+  const byIdent = new Map();
+  const byName = new Map();
+  /** @param {string} dir */
+  const walk = (dir) => {
+    /** @type {import("node:fs").Dirent[]} */
+    let names;
+    try {
+      names = readdirSync(dir, { withFileTypes: true });
+    } catch {
+      return;
+    }
+    for (const ent of names) {
+      if (ent.name === ".bin") continue;
+      if (ent.name.startsWith("@")) {
+        walk(join(dir, ent.name));
+        continue;
+      }
+      if (!ent.isDirectory()) continue;
+      const pkgPath = join(dir, ent.name, "package.json");
+      try {
+        const pkg = JSON.parse(readFileSync(pkgPath, "utf8"));
+        if (typeof pkg.name === "string" && typeof pkg.version === "string") {
+          const lic = licenseOfPkg(pkgPath);
+          const key = `${pkg.name}@${pkg.version}`;
+          if (!byIdent.has(key)) byIdent.set(key, new Set());
+          if (!byName.has(pkg.name)) byName.set(pkg.name, new Set());
+          if (lic) {
+            byIdent.get(key).add(lic);
+            byName.get(pkg.name).add(lic);
+          }
+        }
+      } catch {
+        // Not a package dir (or unreadable metadata); still descend for nested copies.
+      }
+      walk(join(dir, ent.name, "node_modules"));
+    }
+  };
+  walk(root);
+  return { byIdent, byName };
 }
 
 // Platform binaries ship no package.json of their own on this host; the parent
@@ -231,6 +276,7 @@ if (!existsSync(new URL("../node_modules", import.meta.url))) {
   );
   process.exit(1);
 }
+const installed = installedLicenses();
 const packages = lock.packages ?? {};
 // bun.lock keys nest a copy under its parent (e.g. "pkg/dep" -> dep@x.y.z); the same
 // version is also top-level. Key components by the lockfile identity (name@version
@@ -246,6 +292,7 @@ for (const entry of Object.values(packages)) {
   if (!byIdent.has(key)) byIdent.set(key, { name, version, entry });
 }
 const components = [];
+const unlicensed = [];
 // Codepoint order, not localeCompare: sort must not depend on host locale/ICU data.
 for (const { name, version, entry } of [...byIdent.values()].sort((a, b) => {
   const ka = `${a.name}@${a.version}`;
@@ -263,10 +310,26 @@ for (const { name, version, entry } of [...byIdent.values()].sort((a, b) => {
     purl: purl(name, version),
   };
   const parent = parentNameOf(name);
-  const lic = PINNED_LICENSES[name] ?? cachedLicenseOf(name) ?? (parent ? cachedLicenseOf(parent) : null);
+  const parentLic = parent ? [...(installed.byName.get(parent) ?? [])].sort()[0] : undefined;
+  const licSet = installed.byIdent.get(`${name}@${version}`);
+  const lic = PINNED_LICENSES[name] ?? (licSet && licSet.size === 1 ? [...licSet][0] : undefined) ?? parentLic;
   if (lic) comp.licenses = [{ expression: lic }];
+  else if (!PINNED_LICENSES[name] && !parent) unlicensed.push(`${name}@${version}`);
   if (sha) comp.hashes = [{ alg: "SHA-512", content: sha }];
   components.push(comp);
+}
+// Fail closed on a stale or partial install: a missing license usually means
+// `bun install` has not (fully) run against this lockfile, not that the
+// package is genuinely unlicensed. Naming the packages (capped) beats
+// emitting a silently wrong inventory or failing later in a test.
+if (unlicensed.length > 0) {
+  const shown = unlicensed.slice(0, 10).join(", ");
+  const more = unlicensed.length > 10 ? `, … (+${unlicensed.length - 10} more)` : "";
+  console.error(
+    `sbom: no license found for ${unlicensed.length} component(s): ${shown}${more}. ` +
+      "Run `bun install --frozen-lockfile` first (licenses come from the installed tree).",
+  );
+  process.exit(1);
 }
 
 const rootPurl = purl(manifest.name, manifest.version);

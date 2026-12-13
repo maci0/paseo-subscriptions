@@ -61,12 +61,13 @@
     "typecheck": "tsc --noEmit -p tsconfig.json && tsc --noEmit -p tsconfig.server.json && tsc --noEmit -p tsconfig.scripts.json",
     "guard:context": "bun scripts/guard-context.mjs",
     "guard:history": "bun scripts/guard-context.mjs --history",
+    "guard:toolchain": "bun scripts/guard-toolchain.mjs",
     "release:check": "bun scripts/release-check.mjs",
     "restore:drill": "bun scripts/restore-drill.mjs",
     "test": "bun run guard:context && vitest run",
     "test:one": "vitest run",
     "test:watch": "vitest",
-    "verify": "bun run guard:context && bun run lint && bun run format:check && bun run typecheck && bun run audit:mobile && vitest run",
+    "verify": "bun run guard:toolchain && bun run guard:context && bun run lint && bun run format:check && bun run typecheck && bun run audit:mobile && vitest run",
     "audit:mobile": "grep -rnE \"\\\\b(document|window|localStorage|navigator)\\\\.|<(div|span|p|a|button|input|img|ul|ol|li|section|header|footer|main|nav|form|label|h[1-6]|table|tr|td|svg|path|br|hr)[ >/]|className=|onClick=\" client/; test $? = 1"
   },
   "dependencies": {

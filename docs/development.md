@@ -8,7 +8,7 @@
 - Node 22.20.8 for `tsc`/`vitest` tooling (see `.nvmrc`; `nvm use` reads it — same pin as `.tool-versions` and `@types/node`). No native build tools, services, or system headers — `bun` + `node` only.
 - Paseo 0.21.1+ daemon + clients, only to run the plugin live (`paseo plugin install`). Tests and typecheck need no Paseo install.
 
-Preflight (from repo root, no install needed): `bun --version && node --version` must print `1.4.5` and `v22.20.8` (`.bun-version` / `.nvmrc`; CI asserts both exactly); `bun install --frozen-lockfile` fails with a lockfile-mismatch message if Bun differs — fix the version, do not edit `bun.lock` by hand. Tests pin `TZ=UTC` / `LC_ALL=C.UTF-8` (CI values) in `vitest.config.mts` + `vitest.global-setup.ts`, so host timezone/locale cannot change results; a test needing another zone sets it explicitly.
+Preflight (from repo root, no install needed): `bun run guard:toolchain` (asserts `bun`/`node` on PATH match `.bun-version`/`.nvmrc` exactly, as CI does) or `bun --version && node --version` must print `1.4.5` / `v22.20.8`; `bun install --frozen-lockfile` fails with a lockfile-mismatch message if Bun differs — fix the version, do not edit `bun.lock` by hand. Tests pin `TZ=UTC` / `LC_ALL=C.UTF-8` (CI values) in `vitest.config.mts` + `vitest.global-setup.ts`, so host timezone/locale cannot change results; a test needing another zone sets it explicitly.
 
 ## Build and test
 
@@ -25,7 +25,7 @@ bun run test           # .context guard first, then vitest run (all tests)
 bun run test:one -- server/usage/readings.test.ts   # single file; add -t 'name' for one test
 bun run test:watch -- server/usage/readings.test.ts  # watch mode (vitest; Ctrl-C to exit)
 bun run typecheck      # client and server bundles, separately
-bun run verify         # guard + lint + format check + typecheck + audit:mobile + full tests, in order
+bun run verify         # toolchain guard + guard + lint + format check + typecheck + audit:mobile + full tests, in order
 bun run audit:mobile   # no DOM/HTML in client code
 bun run sbom -- --out sbom.cdx.json  # CycloneDX inventory from bun.lock (offline, no extra dependency); reproducible with SOURCE_DATE_EPOCH
 bun audit                  # advisory check (online); see CI allowlist note below
@@ -46,7 +46,7 @@ Notes:
   allowlist. Direct upgrades pending upstream: `@getpaseo/*` 0.21.2
   (tied to the plugin floor), typescript/vitest/react majors (migration work).
 - `bun run test` runs `guard:context` first, then the full suite. For a single file use `bun run test:one -- path/to/file.test.ts` (add `-t 'test name'` for one case). `test:one` skips the guard on purpose for a fast loop; run `bun run test` before pushing.
-- `bun run verify` mirrors the CI checks (guard, lint, format check, typecheck, mobile audit, tests), so a green local run is a green CI run. Run `bun run format` to fix format failures; `bun run check` covers lint + format + typecheck for a faster subset.
+- `bun run verify` mirrors the CI checks (toolchain guard, guard, lint, format check, typecheck, mobile audit, tests), so a green local run matches CI except the advisory `bun audit` gate and SBOM generation (see below); `bun run guard:toolchain` alone re-checks the pins without the suite. Run `bun run format` to fix format failures; `bun run check` covers lint + format + typecheck for a faster subset.
 - If `bun install --frozen-lockfile` fails with a lockfile mismatch, your Bun version differs from `.bun-version` (1.4.5) — upgrade/downgrade Bun rather than editing `bun.lock` by hand. Regenerate only via `bun install` after a deliberate dependency change. Never use `bunx`/`npx` for build/test tools — they fetch unpinned code from the network; use the locked local binaries via `bun run`.
 - `scripts/cli.test.ts` and `scripts/guard-context.test.ts` spawn real `git`/`bun` subprocesses and are slow under the full parallel suite by design; run them singly with `test:one` when iterating on them.
 
@@ -54,7 +54,7 @@ Notes:
 
 Client bundle budget: `client/bundle.test.ts` fails if the daemon's cjs client bundle exceeds 414,950 bytes raw / 89,600 gzipped (measured 2026-12-13 after refresh-error/save-feedback features minus dedup trims; was 410,490 / 88,283 with the a11y changes, was 407,285 / 87,663 at 2.22.0, and 395,395 / 84,879 at 2.21.0). The daemon builds one file with no splitting, so that bundle is what every client downloads and parses on load. Raise the budget only with a measured reason.
 
-CI (`.github/workflows/ci.yml`) runs `bun run check` (lint, format check, typecheck), the mobile audit, and tests on every push and pull request; all are blocking.
+CI (`.github/workflows/ci.yml`) runs the toolchain guard, `bun run check` (lint, format check, typecheck), the mobile audit, tests, SBOM generation, and the `bun audit` advisory gate on every push and pull request; all are blocking. Of these, `bun run verify` covers all but SBOM generation and `bun audit` (online; run `bun audit` manually).
 
 ## Releasing
 
