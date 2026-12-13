@@ -17,7 +17,7 @@ type ButtonTone = "primary" | "secondary" | "danger" | "ghost";
 /** Tooltip alignment. `end` keeps a right-hand control's tip out of the next card. */
 type TooltipAlign = "start" | "center" | "end";
 
-export const RADIUS = { field: 4, control: 4, card: 6, bar: 0, pill: 999 } as const;
+export const RADIUS = { field: 4, control: 4, card: 6, bar: 0, pill: 4 } as const;
 
 const TOOLTIP_HOVER_MS = 350;
 const TOOLTIP_TOUCH_MS = 1_800;
@@ -611,7 +611,7 @@ export function useText(theme: Theme) {
         fontSize: 20,
         lineHeight: 26,
         fontWeight: "700" as const,
-        letterSpacing: 0.5,
+        letterSpacing: 0,
       },
     };
   }, [theme]);

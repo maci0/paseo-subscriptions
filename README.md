@@ -16,7 +16,7 @@ Use Paseo 0.21.1+ on the daemon and clients. Enable **Settings → Plugins → E
 paseo plugin install git:maci0/paseo-subscriptions
 ```
 
-## Get started
+## First account
 
 1. Open **Paseo Subscriptions** in the sidebar. Existing CLI logins appear automatically. Select **Add** under Claude or ChatGPT to sign in from any device.
 2. Pick an account in the composer or set a default. Expand a card to set priority and weight. Choose a routing strategy in **Account settings → Setup → New agents**.

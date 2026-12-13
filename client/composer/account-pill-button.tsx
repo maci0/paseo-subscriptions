@@ -173,10 +173,6 @@ export function AccountPillButton({ host, agentId, title, icon, label, Menu }: A
               borderWidth: 1,
               borderColor: colors.border,
               backgroundColor: popoverColor(colors),
-              shadowColor: "#000000",
-              shadowOpacity: 0.12,
-              shadowRadius: 12,
-              shadowOffset: { width: 0, height: 4 },
             }}
           >
             <Text style={{ fontSize: TOOLTIP.fontSize, color: colors.foreground }}>{title}</Text>
@@ -213,10 +209,6 @@ export function AccountPillButton({ host, agentId, title, icon, label, Menu }: A
               borderColor: colors.border,
               backgroundColor: popoverColor(colors),
               overflow: "hidden",
-              shadowColor: "#000000",
-              shadowOpacity: 0.12,
-              shadowRadius: 12,
-              shadowOffset: { width: 0, height: 4 },
             }}
           >
             <ScrollView style={{ maxHeight }} contentContainerStyle={{ padding: POPOVER.padding, gap: POPOVER.gap }}>
