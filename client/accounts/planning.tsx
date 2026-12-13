@@ -290,7 +290,9 @@ export function AccountPlan({ theme, store, account, expanded }: Props & { accou
               />
             ) : null}
           </View>
-          {!error && !busy && !canSave ? <Text style={text.small}>{parsedPlan.success ? "No changes." : "Fill fields."}</Text> : null}
+          {!error && !busy && !canSave ? (
+            <Text style={text.small}>{parsedPlan.success ? "No changes." : "Fill fields."}</Text>
+          ) : null}
         </>
       )}
     </View>
