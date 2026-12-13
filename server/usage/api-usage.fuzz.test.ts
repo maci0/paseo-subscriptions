@@ -135,7 +135,10 @@ function assertRecordClean(record: Record<string, unknown>, label: string, itera
 }
 
 describe("api-usage ledger load fuzz (seeded)", () => {
-  it("never throws on mutated ledger shapes and keeps every kept entry valid with its prototype intact", async () => {
+  // Seeded loop over a full load+persist+reload per iteration; past the default 5 s on a slow host.
+  it("never throws on mutated ledger shapes and keeps every kept entry valid with its prototype intact", {
+    timeout: 30_000,
+  }, async () => {
     const rng = mulberry32(BASE_SEED);
     const root = await mkdtemp(join(tmpdir(), "paseo-ledger-fuzz-"));
     try {

@@ -127,13 +127,13 @@ describe("the CLI login's proxy", () => {
     // An added account keeps its own settings; daemon/provider overriding auth is always
     // blanked, unconditionally, so a value from the provider's `env` in Paseo's config cannot
     // leak in either (see `env`).
-    expect(Object.keys(await adapter.env(join(root, "homes", "claude-a")))).toEqual([
-      "CLAUDE_CONFIG_DIR",
-      "CLAUDE_SECURESTORAGE_CONFIG_DIR",
-      "CLAUDE_CODE_OAUTH_TOKEN",
-      "ANTHROPIC_AUTH_TOKEN",
-      "ANTHROPIC_API_KEY",
-    ]);
+    expect(await adapter.env(join(root, "homes", "claude-a"))).toEqual({
+      CLAUDE_CONFIG_DIR: join(root, "homes", "claude-a"),
+      CLAUDE_SECURESTORAGE_CONFIG_DIR: join(root, "homes", "claude-a"),
+      CLAUDE_CODE_OAUTH_TOKEN: "",
+      ANTHROPIC_AUTH_TOKEN: "",
+      ANTHROPIC_API_KEY: "",
+    });
   });
 
   it("still reaches the CLI login while main's settings don't parse, which then set no proxy", async () => {
