@@ -5,7 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { FamilyAdapter, Identity, LoginHandle } from "../providers/adapter";
 import type { FamilyResolver } from "../providers/families";
 import { claudeHomeHoldsAccount } from "./homes";
-import { chooseHomesDir } from "./placement";
+import { chooseHomesDir, chooseImportedHome, chooseImportedPiHome } from "./placement";
 import type { Reopener } from "../routing/reopen";
 import { Service } from "../service";
 import { MAIN_ACCOUNT_ID, StateStore, findAccount, type StoredState } from "./state";
@@ -1004,6 +1004,44 @@ describe("adding a folder that's already signed in", () => {
     await symlink(cli, alias, "junction");
     await expect(service.importAccount(alias)).rejects.toThrow("the CLI login's own folder");
     expect(fake.calls).not.toContain(`identity ${alias}`);
+  });
+
+  it("refuses a symlink alias of an added account's folder, of a CLI folder, and of Pi's own folder", async () => {
+    const work = join(kept(), "claude-work");
+    await makeHome(work);
+    const accounts = [managed("claude-aaaaaaaaaaaa", "Work", work)] as never;
+    const workAlias = join(root, "work-alias");
+    await symlink(work, workAlias, "junction");
+    await expect(chooseImportedHome(workAlias, accounts)).rejects.toThrow("already added, as Work");
+    // A link to the folder holding Work's home would import a folder that holds an account.
+    const keptAlias = join(root, "kept-alias");
+    await symlink(kept(), keptAlias, "junction");
+    await expect(chooseImportedHome(keptAlias, accounts)).rejects.toThrow("holds the folder of Work");
+    const cliAlias = join(root, "main-alias");
+    await makeHome(join(root, "main"));
+    await symlink(join(root, "main"), cliAlias, "junction");
+    await expect(chooseHomesDir(cliAlias, accounts)).rejects.toThrow("a CLI's own folder");
+    await expect(chooseHomesDir(join(cliAlias, "accounts"), accounts)).rejects.toThrow("a CLI's own folder");
+    await expect(chooseHomesDir(workAlias, accounts)).rejects.toThrow("inside the folder of Work");
+    // Pi's own folder through a link, with a zerosub.json planted in it.
+    const savedPiDir = process.env.PI_CODING_AGENT_DIR;
+    process.env.PI_CODING_AGENT_DIR = join(root, "pi-main");
+    try {
+      await mkdir(join(root, "pi-main"), { recursive: true });
+      await writeFile(join(root, "pi-main", "zerosub.json"), "{}");
+      const piAlias = join(root, "pi-alias");
+      await symlink(join(root, "pi-main"), piAlias, "junction");
+      await expect(chooseImportedPiHome(piAlias, [])).rejects.toThrow("isn't a Pi account's folder");
+    } finally {
+      if (savedPiDir === undefined) delete process.env.PI_CODING_AGENT_DIR;
+      else process.env.PI_CODING_AGENT_DIR = savedPiDir;
+    }
+    // A link to a folder nothing owns still imports.
+    const free = join(root, "elsewhere", "claude-free");
+    await makeHome(free);
+    const freeAlias = join(root, "free-alias");
+    await symlink(free, freeAlias, "junction");
+    expect(await chooseImportedHome(freeAlias, accounts)).toBe(freeAlias);
   });
 
   it.skipIf(process.platform === "darwin").each([
