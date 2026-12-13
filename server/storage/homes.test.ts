@@ -1416,6 +1416,7 @@ describe("account API settings", () => {
     CLAUDE_CODE_USE_ANTHROPIC_AWS: "",
     CLAUDE_CODE_USE_ANTHROPIC_GOOGLE_CLOUD: "",
     CLAUDE_CODE_USE_MANTLE: "",
+    CLAUDE_CODE_SKIP_BEDROCK_AUTH: "",
   };
 
   async function setUpHome(

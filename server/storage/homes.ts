@@ -1228,6 +1228,7 @@ const API_ACCOUNT_ENV: Readonly<Record<string, string>> = {
   CLAUDE_CODE_USE_ANTHROPIC_AWS: "",
   CLAUDE_CODE_USE_ANTHROPIC_GOOGLE_CLOUD: "",
   CLAUDE_CODE_USE_MANTLE: "",
+  CLAUDE_CODE_SKIP_BEDROCK_AUTH: "",
 };
 
 /** Which key the account's own `env` holds, if any: what makes it an API account. */
