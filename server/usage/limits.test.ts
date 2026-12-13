@@ -354,6 +354,9 @@ describe("reset parsing", () => {
 
   it("rejects malformed dates and times", () => {
     expect(parseClaudeReset("Claude AI usage limit reached|999999999999999999", NOW)).toBeNull();
+    // Epoch milliseconds read as seconds would reset in year 58697, pinning the limit forever.
+    expect(parseClaudeReset("Claude AI usage limit reached|1790150000000", NOW)).toBeNull();
+    expect(parseClaudeReset("Claude AI usage limit reached|999999999999", NOW)).toBeNull();
     expect(parseClaudeReset("resets 13:00pm (UTC)", NOW)).toBeNull();
     expect(parseCodexReset("try again at Feb 30, 2026 3:45 PM.", NOW)).toBeNull();
   });

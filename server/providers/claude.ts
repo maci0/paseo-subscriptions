@@ -92,6 +92,13 @@ function isFresh(credentials: Credentials | null): credentials is Credentials {
   return Boolean(credentials?.accessToken) && (!credentials?.expiresAt || credentials.expiresAt > Date.now() + 60_000);
 }
 
+/** Claude Code writes `expiresAt` in epoch ms; a seconds-scale value would read as eternally
+ * expired here (1.79e9 vs a 1.79e12 `Date.now()`), forcing a renewal on every read. */
+function credentialExpiryMs(value: unknown): number | null {
+  if (typeof value !== "number" || !Number.isFinite(value)) return null;
+  return Math.abs(value) >= 1e12 ? value : value * 1000;
+}
+
 function statusFailure(status: number): RedeemReply {
   if (status === 429)
     return { outcome: "error", message: "Too many attempts. Wait a minute and try again.", left: null };
@@ -735,7 +742,9 @@ class ClaudeLogin extends ProgressEmitter implements LoginHandle {
       }
     });
     if (capture) {
-      const startedAt = Date.now();
+      // Elapsed-time cutoff on the monotonic clock: a wall-clock step back would otherwise
+      // poll the capture file forever, and a step forward would stop it after one tick.
+      const startedAt = performance.now();
       this.poll = setInterval(() => {
         void readFile(capture, "utf8")
           .then((value) => {
@@ -743,7 +752,7 @@ class ClaudeLogin extends ProgressEmitter implements LoginHandle {
             if (url && url !== this.progress.url) this.update({ url });
           })
           .catch(() => undefined);
-        if (Date.now() - startedAt > 20_000 && this.poll) clearInterval(this.poll);
+        if (performance.now() - startedAt > 20_000 && this.poll) clearInterval(this.poll);
       }, 250);
     }
   }
@@ -992,7 +1001,7 @@ function parseCredentials(raw: string): Credentials | null {
     accessToken: str(oauth.accessToken),
     refreshToken: str(oauth.refreshToken),
     rateLimitTier: str(oauth.rateLimitTier),
-    expiresAt: typeof oauth.expiresAt === "number" ? oauth.expiresAt : null,
+    expiresAt: credentialExpiryMs(oauth.expiresAt),
     scopes: Array.isArray(oauth.scopes)
       ? oauth.scopes.filter((scope): scope is string => typeof scope === "string")
       : null,

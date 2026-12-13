@@ -391,7 +391,14 @@ const MONTHS = ["jan", "feb", "mar", "apr", "may", "jun", "jul", "aug", "sep", "
  */
 export function parseClaudeReset(text: string, now: Date): string | null {
   const epoch = text.match(/usage limit reached\|(\d{9,})/i);
-  if (epoch?.[1]) return new Date(Number(epoch[1]) * 1000).toJSON();
+  if (epoch?.[1]) {
+    // The legacy wire unit is epoch seconds. A millisecond-scale (or otherwise implausible)
+    // value scaled by 1000 lands in year 33658+, pinning the account limited effectively
+    // forever; reject it rather than guess the unit, as Codex's `timestampMs` does.
+    const at = new Date(Number(epoch[1]) * 1000);
+    const year = Number.isFinite(at.getTime()) ? at.getUTCFullYear() : Number.NaN;
+    return year >= 2000 && year <= 2100 ? at.toJSON() : null;
+  }
   const match = text.match(
     /resets\s+(?:([A-Za-z]{3})[a-z]*\.?\s+(\d{1,2})(?:,?\s+(\d{4}))?,?\s+(?:at\s+)?)?(\d{1,2})(?::(\d{2}))?\s*([ap])\.?m\.?(?:\s*\(([^)]+)\))?/i,
   );

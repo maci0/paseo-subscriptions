@@ -3454,7 +3454,7 @@ export class Service {
   async redeem(paseo: PaseoApi, accountId: string, agentId?: string): Promise<RedeemResult> {
     const askedAt = Date.now();
     const turn = agentId ? this.turnAt.get(agentId) : undefined;
-    const replyBy = askedAt + REPLY_WAIT_MS;
+    const replyBy = performance.now() + REPLY_WAIT_MS;
     this.attach(paseo);
     const account = findAccount(await this.store.read(), accountId);
     if (!account) throw new Error("That account no longer exists.");
@@ -3477,7 +3477,7 @@ export class Service {
       return { ...reply, continued };
     })();
     task.catch((error: unknown) => log(`using a reset on ${account.label} failed`, error));
-    if (await settles(task, replyBy - Date.now())) return task;
+    if (await settles(task, replyBy - performance.now())) return task;
     return pending(
       `Still using the reset on ${account.label}. Its limits show here once it's done${agentId && this.prefs.autoContinue ? ", and the agent carries on" : ""}; don't use another.`,
     );
@@ -5676,7 +5676,7 @@ export class Service {
       log("moving agents failed", error);
       return structuredClone(summary);
     });
-    if (await settles(answer, replyBy - Date.now())) return answer;
+    if (await settles(answer, replyBy - performance.now())) return answer;
     return structuredClone(summary);
   }
 
@@ -6587,7 +6587,7 @@ export class Service {
 
   /** Makes an account the default. Moving agents can outlast the RPC: see `answerBy`. */
   async setDefault(paseo: PaseoApi, accountId: string): Promise<ReopenSummary> {
-    const replyBy = Date.now() + REPLY_WAIT_MS;
+    const replyBy = performance.now() + REPLY_WAIT_MS;
     this.attach(paseo);
     const eligible = (state: StoredState) => {
       const account = findAccount(state, accountId);
@@ -6671,7 +6671,7 @@ export class Service {
 
   async setCliLoginsHidden(paseo: PaseoApi, hidden: boolean): Promise<ReopenSummary> {
     this.attach(paseo);
-    const replyBy = Date.now() + REPLY_WAIT_MS;
+    const replyBy = performance.now() + REPLY_WAIT_MS;
     await this.store.update((draft) => {
       if (hidden) {
         draft.pausedCliLogins ??= [];
@@ -6705,7 +6705,7 @@ export class Service {
     accountId: string,
     enabled: boolean,
   ): Promise<ReopenSummary & { stayed: number }> {
-    const replyBy = Date.now() + REPLY_WAIT_MS;
+    const replyBy = performance.now() + REPLY_WAIT_MS;
     this.attach(paseo);
     const state = await this.store.read();
     const account = findAccount(state, accountId);
@@ -6897,7 +6897,7 @@ export class Service {
     accountId: string | null,
     options: { allowLimited?: boolean } = {},
   ): Promise<ReopenSummary> {
-    const replyBy = Date.now() + REPLY_WAIT_MS;
+    const replyBy = performance.now() + REPLY_WAIT_MS;
     const allowLimited = options.allowLimited === true;
     if (allowLimited && !accountId) throw new Error("Name the account to keep the agent on.");
     this.attach(paseo);
@@ -6987,7 +6987,7 @@ export class Service {
           });
           return { ...emptySummary(), continuedIn: continuation };
         });
-        if (await settles(handoff, replyBy - Date.now())) return handoff;
+        if (await settles(handoff, replyBy - performance.now())) return handoff;
         // Creating the other tab outlasts the RPC: it finishes in the background, and says if it can't.
         handoff.catch(async (error: unknown) => {
           log(`could not continue ${agentId} on ${target.label}`, error);
@@ -7118,7 +7118,7 @@ export class Service {
     accountId: string,
     options: { stopBackgroundWork?: boolean } = {},
   ): Promise<MoveBeforeLimitReply> {
-    const replyBy = Date.now() + REPLY_WAIT_MS;
+    const replyBy = performance.now() + REPLY_WAIT_MS;
     this.attach(paseo);
     const stopWork = options.stopBackgroundWork === true;
     let liveOn: string | null = null;
@@ -7189,7 +7189,7 @@ export class Service {
       const handle = work ? backgroundWorkOf(paseo, agentId) : null;
       for (const item of work?.listed ?? []) {
         if (!item.canStop || !handle) continue;
-        const left = replyBy - Date.now() - RELOAD_RESERVE_MS;
+        const left = replyBy - performance.now() - RELOAD_RESERVE_MS;
         if (left <= 0) break;
         const done = await handle.stop(item, { timeout: Math.min(STOP_WORK_MS, left) }).then(
           () => true,
@@ -7312,7 +7312,7 @@ export class Service {
         }
       })();
       handedOff = true;
-      if (await settles(move, replyBy - Date.now())) return move;
+      if (await settles(move, replyBy - performance.now())) return move;
       move.catch((error: unknown) => log(`moving ${agentId} before the limit failed`, error));
       return reply(
         "pending",
@@ -7343,7 +7343,7 @@ export class Service {
     accountId: string,
     signOut = false,
   ): Promise<{ affected: number; moves: ReopenSummary }> {
-    const replyBy = Date.now() + REPLY_WAIT_MS;
+    const replyBy = performance.now() + REPLY_WAIT_MS;
     this.attach(paseo);
     const state = await this.store.read();
     const account = findAccount(state, accountId);

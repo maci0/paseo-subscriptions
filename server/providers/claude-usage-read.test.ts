@@ -80,6 +80,25 @@ afterEach(async () => {
 });
 
 describe("Claude usage read", () => {
+  it("treats a seconds-scale credential expiry as seconds, not eternal expiry", async () => {
+    // A seconds value (~1.79e9) compared against Date.now() in ms would never look fresh,
+    // so the read would renew the login on every upkeep instead of using the token.
+    await writeFile(
+      join(home, ".credentials.json"),
+      JSON.stringify({
+        claudeAiOauth: {
+          accessToken: "synthetic",
+          expiresAt: Math.floor((Date.now() + 3_600_000) / 1000),
+          scopes: ["user:profile"],
+        },
+      }),
+    );
+    answer([() => Response.json(body)]);
+    const usage = await new ClaudeAdapter().usage(home, { renewLogin: false });
+    expect(usage.windows[0]?.usedPercent).toBe(12);
+    expect(calls).toHaveLength(1);
+  });
+
   it("ignores a cached reading with an invalid timestamp", async () => {
     await writeFile(join(home, ".credentials.json"), "{}");
     await writeFile(
