@@ -15,7 +15,7 @@ import {
   TrafficSwitchesSchema,
 } from "./model";
 
-/** A user label: NFC-normalized before the 40-code-unit limit, so NFD and NFC spellings count alike; no control characters. */
+/** User label: NFC before the 40-unit limit (NFC/NFD count alike); no control characters. */
 const LabelSchema = NfcStringSchema.pipe(
   z
     .string()
@@ -56,7 +56,7 @@ export const startLogin = defineRpc({
     method: LoginMethodSchema.default("browser"),
     /** Set the new account's proxy before CLI sign-in to route sign-in through it. */
     proxy: z.string().trim().max(2048).optional(),
-    /** New Claude accounts use the default sessions folder, `~/.claude/sessions` (see `setAccountSessionsShared`). */
+    /** New Claude accounts: default sessions folder `~/.claude/sessions`. */
     shareSessions: z.boolean().optional(),
   }),
   output: LoginViewSchema,
@@ -117,9 +117,8 @@ const ApiFieldsSchema = TrafficSwitchesSchema.extend({
 });
 
 /**
- * Adds an API key or token account instead of a subscription: Claude, or Pi (an Anthropic API key its
- * agents use), with optional base URL and proxy; or ChatGPT (an OpenAI API key, `family: "codex"`,
- * no base URL or proxy).
+ * Adds an API key/token account, not a subscription: Claude or Pi (Anthropic key, optional base URL
+ * and proxy), or ChatGPT (OpenAI key, `family: "codex"`, no base URL/proxy).
  */
 export const addApiAccount = defineRpc({
   name: "subscriptions.accounts.api.add",
@@ -129,32 +128,32 @@ export const addApiAccount = defineRpc({
     label: LabelSchema,
     key: z.string().trim().min(1).max(4096),
     proxy: z.string().trim().max(2048).optional(),
-    /** New Claude accounts use the default sessions folder, `~/.claude/sessions` (see `setAccountSessionsShared`). */
+    /** New Claude accounts: default sessions folder `~/.claude/sessions`. */
     shareSessions: z.boolean().optional(),
   }),
   output: AccountIdSchema,
 });
 
-/** Changes an API account's key (empty or omitted keeps it), base URL or traffic switches; Pi's own login's too. */
+/** Changes an API account's key (empty/omitted keeps it), base URL or traffic switches; Pi's own login's too. */
 export const updateApiAccount = defineRpc({
   name: "subscriptions.accounts.api.update",
   input: ApiFieldsSchema.extend({ accountId: z.string() }),
   output: OkSchema,
 });
 
-/** Adds an Azure OpenAI account (endpoint, API key) under ChatGPT (Codex). A key the endpoint refuses isn't saved; `warning` says when it couldn't be checked. */
+/** Adds an Azure account (endpoint, API key) under ChatGPT (Codex). A refused key isn't saved; `warning` when unchecked. */
 export const addAzureAccount = defineRpc({
   name: "subscriptions.accounts.azure.add",
   input: z.object({
     label: LabelSchema,
-    /** `https://<resource>.openai.azure.com/openai/v1`; a bare resource URL gets `/openai/v1`. */
+    /** `https://<resource>.openai.azure.com/openai/v1`; a bare resource URL gains `/openai/v1`. */
     endpoint: z.string().trim().min(1).max(2048),
     key: z.string().trim().min(1).max(4096),
   }),
   output: z.object({ accountId: z.string(), warning: z.string().nullable() }),
 });
 
-/** Changes an Azure OpenAI account's endpoint, key (empty or omitted keeps it) or price table (USD per million tokens, by model). */
+/** Changes an Azure account's endpoint, key (empty/omitted keeps it) or price table (USD per million tokens, by model). */
 export const updateAzureAccount = defineRpc({
   name: "subscriptions.accounts.azure.update",
   input: z.object({
@@ -177,7 +176,7 @@ const BedrockFields = {
   source: BedrockSourceSchema,
   /** For `profile`: store only the profile name from the host's ~/.aws config. */
   profile: z.string().trim().max(128).optional(),
-  /** For `keys`: store the secret and session token in the account home and never return them. */
+  /** For `keys`: secret/token stored in home, never returned. */
   accessKeyId: z.string().trim().max(128).optional(),
   secretAccessKey: z.string().trim().max(1024).optional(),
   sessionToken: z.string().trim().max(4096).optional(),
@@ -192,19 +191,19 @@ const BedrockFields = {
     .optional(),
 };
 
-/** Adds an AWS Bedrock account under Claude. Credentials are checked with the host's `aws` CLI if present; refused ones aren't saved; `warning` says when unchecked. */
+/** Adds a Bedrock account under Claude. Credentials checked via the host `aws` CLI if present; refused ones aren't saved; `warning` when unchecked. */
 export const addBedrockAccount = defineRpc({
   name: "subscriptions.accounts.bedrock.add",
   input: z.object({
     label: LabelSchema,
     ...BedrockFields,
-    /** New Claude accounts use the default sessions folder, `~/.claude/sessions` (see `setAccountSessionsShared`). */
+    /** New Claude accounts: default sessions folder `~/.claude/sessions`. */
     shareSessions: z.boolean().optional(),
   }),
   output: z.object({ accountId: z.string(), warning: z.string().nullable() }),
 });
 
-/** Changes an AWS Bedrock account's region, credentials (an empty secret keeps it), models or price table. */
+/** Changes a Bedrock account's region, credentials (empty secret keeps it), models or prices. */
 export const updateBedrockAccount = defineRpc({
   name: "subscriptions.accounts.bedrock.update",
   input: z.object({
@@ -217,17 +216,14 @@ export const updateBedrockAccount = defineRpc({
   output: z.object({ ok: z.literal(true), warning: z.string().nullable() }),
 });
 
-/**
- * The host's AWS region (environment, ~/.aws/config, or its EC2 instance) to prefill the Bedrock form.
- * Requested only when the form opens; answers within a couple of seconds, null when none.
- */
+/** Host AWS region (env, ~/.aws/config, EC2 instance) to prefill the Bedrock form; asked only on open, answers in seconds, null when none. */
 export const detectBedrockRegion = defineRpc({
   name: "subscriptions.accounts.bedrock.region",
   input: z.object({}),
   output: z.object({ region: z.string().nullable(), source: z.enum(["environment", "config", "instance"]).nullable() }),
 });
 
-/** Sets a Claude or Pi account's proxy (their CLI logins' included); an empty value clears it. */
+/** Sets a Claude/Pi account's proxy (CLI logins' included); empty clears it. */
 export const setAccountProxy = defineRpc({
   name: "subscriptions.accounts.proxy",
   input: z.object({ accountId: z.string(), proxy: z.string().trim().max(2048) }),
@@ -247,7 +243,7 @@ export const migrateClaudeLaunchers = defineRpc({
   output: OkSchema,
 });
 
-/** Changes the folder for added Claude account homes (empty: default `~/.claude-config`); existing ones move there. `moving`: how many are due. */
+/** Changes the added-Claude-homes folder (empty: default `~/.claude-config`); existing homes move there. `moving`: how many are due. */
 export const setClaudeHomesDir = defineRpc({
   name: "subscriptions.accounts.homes",
   input: z.object({ dir: z.string().trim().max(1024) }),
@@ -261,7 +257,7 @@ export const importAccount = defineRpc({
   output: AccountIdSchema,
 });
 
-/** Changes the folder for added Pi account homes (empty: default `~/.pi-config`); existing ones move there. `moving`: how many are due. */
+/** Changes the added-Pi-homes folder (empty: default `~/.pi-config`); existing homes move there. `moving`: how many are due. */
 export const setPiHomesDir = defineRpc({
   name: "subscriptions.accounts.pi.homes",
   input: z.object({ dir: z.string().trim().max(1024) }),
@@ -282,12 +278,12 @@ const ReopenSummarySchema = z.object({
   failed: z.array(z.object({ agentId: z.string(), error: z.string() })),
   /** Move continues after the response. Each agent's timeline records its outcome. */
   pending: z.array(z.string()).default([]),
-  /** A conversation that could not move in place and continues in this account's agent instead. */
+  /** Conversation can't move in place; continues in this agent. */
   continuedIn: z.object({ agentId: z.string(), title: z.string() }).nullable().default(null),
 });
 export type ReopenSummary = z.infer<typeof ReopenSummarySchema>;
 
-/** `movedAgents`: how many agents ran on the account. `moves`: how moving them went (older servers don't say). */
+/** `movedAgents`: agents that ran on the account. `moves`: how moving them went (older servers omit). */
 export const removeAccount = defineRpc({
   name: "subscriptions.accounts.remove",
   /** Also sign out an account whose folder stays. */
@@ -363,12 +359,12 @@ export const setAccountEnabled = defineRpc({
   name: "subscriptions.accounts.enabled",
   input: z.object({ accountId: z.string(), enabled: z.boolean() }),
   output: ReopenSummarySchema.extend({
-    /** ChatGPT conversations that stay on the disabled account because they can't change accounts. */
+    /** ChatGPT conversations staying on the disabled account (they can't change accounts). */
     stayed: z.number(),
   }),
 });
 
-/** Carries an agent's work on in a new agent on the other provider (Claude ↔ ChatGPT), or on this host's OpenCode. */
+/** Carries an agent's work on in a new agent on the other provider (Claude ↔ ChatGPT) or this host's OpenCode. */
 export const forkAgent = defineRpc({
   name: "subscriptions.agents.fork",
   input: z.object({ agentId: z.string(), destination: z.enum(["other", "opencode"]).default("other") }),

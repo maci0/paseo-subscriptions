@@ -65,9 +65,9 @@ export function bedrockCardDetails(account: AccountView): string | null {
 }
 
 /**
- * Add Bedrock with a name, region (prefilled from host AWS
- * settings if available on open), credential source and optional model
- * overrides. Edits retain stored secrets unless replaced and add prices for card estimates.
+ * Add Bedrock with a name, region (prefilled from host AWS settings on open, if available),
+ * credential source and optional model overrides. Edits keep stored secrets unless replaced and
+ * add prices for card estimates.
  */
 export function BedrockAccountForm({
   theme,

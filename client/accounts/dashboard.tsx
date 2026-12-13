@@ -6,7 +6,7 @@ import { describeReopen, formatResetIn, isDisabled } from "../../shared/format";
 import type { AccountView, Family, StateView } from "../../shared/model";
 import { previewRoute, setCliLoginsHidden } from "../../shared/rpc";
 import { quotaPalette } from "../colors";
-import { Badge, Button, Card, Icon, RADIUS, targetSize, useText } from "../ui";
+import { AlertText, Badge, Button, Card, Icon, RADIUS, targetSize, useText } from "../ui";
 import { describe, type ZeroSubStore } from "../store";
 import type { metrics, AccountSort } from "./metrics";
 import { keyedTextRows } from "./text-rows";
@@ -191,9 +191,9 @@ export function RoutePreview({
       {!busy && result ? (
         <View accessibilityLiveRegion="polite" style={{ gap: 6 }}>
           {typeof result === "string" ? (
-            <Text selectable accessibilityRole="alert" style={text.danger}>
+            <AlertText theme={theme} selectable tone="danger">
               {result}
-            </Text>
+            </AlertText>
           ) : (
             <>
               <Text style={text.strong}>

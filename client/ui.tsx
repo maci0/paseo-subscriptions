@@ -567,6 +567,32 @@ export function ErrorText({ theme, error }: { theme: Theme; error: string | null
   ) : null;
 }
 
+/** Inline error or warning text announced to assistive tech (the `alert` role). */
+export function AlertText({
+  theme,
+  tone = "danger",
+  selectable,
+  style,
+  children,
+}: {
+  theme: Theme;
+  tone?: "danger" | "warning";
+  selectable?: boolean;
+  style?: object;
+  children: ReactNode;
+}) {
+  const text = useText(theme);
+  return (
+    <Text
+      selectable={selectable}
+      accessibilityRole="alert"
+      style={[tone === "danger" ? text.danger : text.warning, style]}
+    >
+      {children}
+    </Text>
+  );
+}
+
 export function useText(theme: Theme) {
   return useMemo(() => {
     const palette = quotaPalette(theme.colors.surface1);

@@ -7,7 +7,7 @@ import type { AccountView } from "../../shared/model";
 import { setCodexFastUntil } from "../../shared/rpc";
 import { useInputStyle } from "./api-price-form";
 import { describe, type ZeroSubStore } from "../store";
-import { Button, useText, ErrorText } from "../ui";
+import { AlertText, Button, ErrorText, useText } from "../ui";
 
 type Theme = PluginSurfaceProps["theme"];
 
@@ -79,9 +79,9 @@ export function CodexFastModal({
           aria-invalid={typed !== "" && !valid ? true : undefined}
         />
         {typed !== "" && !valid ? (
-          <Text accessibilityRole="alert" style={text.danger}>
+          <AlertText theme={theme} tone="danger">
             Use a real date as YYYY-MM-DD, for example 2026-12-31.
-          </Text>
+          </AlertText>
         ) : null}
         <ErrorText theme={theme} error={error} />
         <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 8, justifyContent: "flex-end" }}>

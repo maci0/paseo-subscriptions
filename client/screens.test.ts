@@ -100,6 +100,7 @@ vi.mock("./ui", () => ({
   Icon: "Icon",
   IconButton: "IconButton",
   UsageBar: "UsageBar",
+  AlertText: "Text",
   useText: () => new Proxy({}, { get: () => ({}) }),
 }));
 vi.mock("./accounts/add-account", () => ({ AddAccountModal: "AddAccountModal" }));

@@ -39,7 +39,7 @@ export const preferences = defineSettings({
     forkOtherProvider: z.boolean().default(false),
     /** Destination for a stopped Claude chat when forking is enabled. */
     claudeForkDestination: z.enum(["codex", "opencode"]).default("codex"),
-    /** OpenCode model for that fork, from this host's catalog. Empty uses the host's default. */
+    /** OpenCode fork model (host catalog); empty = host default. */
     forkOpenCodeModel: z.string().default(""),
     /** Thinking option from the host catalog for that model. Empty uses the model default. */
     forkOpenCodeThinking: z.string().default(""),
@@ -58,5 +58,5 @@ export const preferences = defineSettings({
 
 export type Preferences = z.output<typeof preferences.schema>;
 
-/** Defaults before settings are first read, derived from the schema so they cannot drift from it. */
+/** Defaults before first read, derived from the schema so they cannot drift from it. */
 export const DEFAULT_PREFERENCES: Preferences = preferences.schema.parse({});

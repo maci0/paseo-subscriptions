@@ -68,7 +68,7 @@ import { PaceSection } from "./pace";
 import { ResetConfirm, redeemToast, resetBadge } from "../reset-confirm";
 import { describe, stoppedWaiting, useStore, VISIBLE_POLL_MS, type ZeroSubStore } from "../store";
 import { quotaColor, quotaPalette } from "../colors";
-import { Badge, Button, Card, Icon, IconButton, RADIUS, UsageBar, targetSize, useText } from "../ui";
+import { AlertText, Badge, Button, Card, Icon, IconButton, RADIUS, UsageBar, targetSize, useText } from "../ui";
 import {
   AccountRow,
   DisplayControls,
@@ -294,11 +294,11 @@ export function AccountsSurface(props: PluginSurfaceProps & { store: ZeroSubStor
 
         {offline || (error && !state) ? (
           <Card theme={theme}>
-            <Text accessibilityRole="alert" style={text.danger}>
+            <AlertText theme={theme} tone="danger">
               {offline
                 ? `Cannot reach ${host.label}. ${state ? "Showing the last saved accounts." : "Accounts will appear when the host reconnects."}`
                 : `Could not reach the daemon: ${error}`}
-            </Text>
+            </AlertText>
             <Button
               theme={theme}
               label="Try again"
@@ -318,9 +318,9 @@ export function AccountsSurface(props: PluginSurfaceProps & { store: ZeroSubStor
         {actions ? <Planning theme={theme} store={store} actions={actions} /> : null}
         {state?.warnings.map((warning) => (
           <Card theme={theme} key={warning}>
-            <Text accessibilityRole="alert" style={text.warning}>
+            <AlertText theme={theme} tone="warning">
               {warning}
-            </Text>
+            </AlertText>
           </Card>
         ))}
 
@@ -1256,9 +1256,9 @@ function AccountCard({
           <Text style={text.small}>{account.usage?.error ?? usageSummary(account) ?? "Checking usage…"}</Text>
         )}
         {stats.stale && !signedOut && !disabled && windows.length > 0 && !account.usage?.error ? (
-          <Text accessibilityRole="alert" style={text.warning}>
+          <AlertText theme={theme} tone="warning">
             Usage may be out of date. Refresh to check.
-          </Text>
+          </AlertText>
         ) : null}
         {stats.forecast || stats.waste ? <Text style={text.muted}>{stats.forecast ?? stats.waste}</Text> : null}
         {routing && !api && account.family !== "pi" ? (
@@ -1334,9 +1334,9 @@ function AccountCard({
         {!signedOut && credits ? <Text style={text.small}>{formatCredits(credits)}</Text> : null}
         {!signedOut && extraUsage ? <Text style={text.small}>{extraUsage}</Text> : null}
         {!signedOut && !disabled && windows.length > 0 && account.usage?.error ? (
-          <Text accessibilityRole="alert" style={text.warning}>
+          <AlertText theme={theme} tone="warning">
             Last known usage · {account.usage.error}
-          </Text>
+          </AlertText>
         ) : null}
         {!signedOut && expanded && fableResets && !resets?.blockedReason ? (
           <Text style={text.small}>Use Fable resets in Claude Settings → Usage.</Text>

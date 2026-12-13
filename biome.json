@@ -31,6 +31,7 @@
         "noInvalidUseBeforeDeclaration": "error",
         "noMissingVarFunction": "error",
         "noPrivateImports": "error",
+        "noReactNativeRawText": { "level": "error", "options": { "skip": ["AlertText"] } },
         "noSelfAssign": "error",
         "noSetterReturn": "error",
         "noStringCaseMismatch": "error",

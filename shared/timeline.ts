@@ -27,9 +27,9 @@ export const SwitchRowSchema = z.object({
     "exhausted",
     /** Moved automatically onto a paid API account; a subscription has room again. */
     "room",
-    /** `from` still works but is projected past the 5-hour pacing gate; a cold idle agent moved off it. */
+    /** `from` works but projected past the pacing gate; cold idle agent moved off it. */
     "pacing",
-    /** `from` is nearly at its limit, and another plugin asked to move the agent before it gets there. */
+    /** `from` near limit; another plugin asked for pre-limit move. */
     "near_limit",
   ]),
   /** When the exhausted account frees up again, if known. */
@@ -38,7 +38,7 @@ export const SwitchRowSchema = z.object({
   continued: z.boolean(),
   /** The conversation could not move in place and continues in this new agent. */
   continuedIn: z.object({ agentId: z.string(), title: z.string() }).nullable().default(null),
-  /** Set when `continuedIn` runs on the other provider (a fork from Claude to ChatGPT, or back). */
+  /** Set when `continuedIn` is cross-provider (Claude→ChatGPT or back). */
   toFamily: FamilySchema.nullable().default(null),
   /** Set for a non-family fork destination (e.g. OpenCode); it has no account. */
   toProvider: z.string().nullable().default(null),

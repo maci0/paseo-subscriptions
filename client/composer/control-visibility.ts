@@ -109,9 +109,9 @@ export function onScreen(node: unknown): boolean {
 }
 
 /**
- * Detect Paseo dialogs. On desktop, the model name opens the composer sheet holding overflow
- * controls. Use Paseo's list there because the dialog retains keyboard focus under custom menus.
- * Elsewhere (phone apps) assume no dialog when detection is unavailable.
+ * Detect Paseo dialogs. Desktop: the model name opens the composer sheet holding overflow controls;
+ * use Paseo's list there (the dialog keeps keyboard focus under custom menus). Elsewhere (phone),
+ * assume no dialog when detection is unavailable.
  */
 export function inDialog(node: unknown): boolean {
   const closest = (node as { closest?: (selector: string) => unknown } | null)?.closest;

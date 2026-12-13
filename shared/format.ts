@@ -38,7 +38,7 @@ export function formatResetIn(resetsAt: string | null, now: number = Date.now())
 const WEEKDAYS = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
 const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
 
-/** Reset time in local time: "18:00" today, "Fri 09:00" within the week, else "Nov 4 09:00". Null once passed. */
+/** Reset time local: "18:00" today, "Fri 09:00" this week, else "Nov 4 09:00". Null once passed. */
 export function formatResetAt(resetsAt: string | null, now: number = Date.now()): string | null {
   if (!resetsAt) return null;
   const at = Date.parse(resetsAt);
@@ -55,10 +55,8 @@ export function formatResetAt(resetsAt: string | null, now: number = Date.now())
   return `${MONTHS[when.getMonth()]} ${when.getDate()} ${time}`;
 }
 
-/**
- * Time to reset as Claude Code's status line counts it: "3h26m", "17h26m", "1d17h" from a day on,
- * "26m" in the last hour. Null once passed.
- */
+/** Time to reset, Claude Code status-line style: "3h26m", "17h26m", "1d17h" from a day, "26m"
+ * in the last hour. Null once passed. */
 export function formatCountdown(resetsAt: string | null, now: number = Date.now()): string | null {
   if (!resetsAt) return null;
   const at = Date.parse(resetsAt);
@@ -69,7 +67,7 @@ export function formatCountdown(resetsAt: string | null, now: number = Date.now(
   return hours > 0 ? `${hours}h${minutes % 60}m` : `${minutes}m`;
 }
 
-/** "5h", "7d": a window's name the way a status line writes it (see `windowLabel` in server/providers/codex.ts). */
+/** "5h", "7d": status-line window name (see `windowLabel`, server/providers/codex.ts). */
 export function shortWindowLabel(label: string): string {
   if (label === "Weekly") return "7d";
   const [, count, unit] = /^(\d+)-(hour|day|minute)$/.exec(label) ?? [];
@@ -81,7 +79,7 @@ export function formatPercent(value: number): string {
   return `${Math.round(Math.min(100, Math.max(0, value || 0)))}%`;
 }
 
-/** "57,714 ChatGPT credits left", "Unlimited ChatGPT credits", or "ChatGPT credits available" when the balance isn't given. */
+/** "57,714 ChatGPT credits left", "Unlimited…", or "…credits available" when balance unknown. */
 export function formatCredits(credits: Credits): string {
   if (credits.unlimited) return "Unlimited ChatGPT credits";
   if (credits.balance === null || !(Number.isFinite(credits.balance) && credits.balance >= 0))
@@ -111,10 +109,8 @@ function formatMoney(minor: number, currency: string | null): string {
   return code ? `${amount} ${code}` : amount;
 }
 
-/**
- * "Extra usage on · $37.66 left of $50.00 this month", "Extra usage on · $12.34 spent this month", or
- * "Extra usage on" when spend is unknown. `null` when off.
- */
+/** "Extra usage on · $37.66 left of $50.00 this month" (or "…$12.34 spent…"), bare "Extra usage on"
+ * when spend unknown. `null` when off. */
 export function formatExtraUsage(extra: ExtraUsage): string | null {
   if (!extra.enabled) return null;
   if (extra.spend === null || !Number.isFinite(extra.spend) || extra.spend < 0) return "Extra usage on";
@@ -126,11 +122,15 @@ export function formatExtraUsage(extra: ExtraUsage): string | null {
 
 /** Account-wide window ids (Claude's pair, Codex's two). Unknown windows count as narrow. */
 const ACCOUNT_WINDOWS = new Set(["five_hour", "seven_day", "primary", "secondary"]);
+
+/** Full window stops the whole account. Others cap one model/surface ("Weekly · Opus"); the rest
+ * works, and a turn hitting one says so. Unknown windows count as narrow. */
 export function capsAccount(window: UsageWindow): boolean {
   return ACCOUNT_WINDOWS.has(window.id);
 }
 
-/** A narrow window's model or surface, lowercase ("fable" for "Weekly · Fable", else the window id): the account's `modelLimits` key. */
+/** Narrow window's model/surface, lowercase ("fable" for "Weekly · Fable", else window id):
+ * the account's `modelLimits` key. */
 export function windowScope(window: UsageWindow): string {
   if (window.id.startsWith("agy-")) {
     return window.id
@@ -219,7 +219,7 @@ export function pillText(
   };
 }
 
-/** What moving agents came to, after `prefix`: "work is now the default · 2 agent(s) switched · …". */
+/** Move outcome after `prefix`: "work is now the default · 2 agent(s) switched · …". */
 export function describeReopen(prefix: string, summary: ReopenSummary): string {
   const parts = [prefix];
   if (summary.continuedIn) parts.push(`continuing in “${summary.continuedIn.title}”`);
@@ -232,20 +232,20 @@ export function describeReopen(prefix: string, summary: ReopenSummary): string {
   return parts.join(" · ");
 }
 
-/** Why moving one agent to `to` didn't happen now, for its account button and `/account`; null when it did or will by itself. */
+/** Why moving one agent to `to` didn't happen now (button and `/account`); null when it did/will alone. */
 export function moveProblem(summary: ReopenSummary, to: string): string | null {
   const failed = summary.failed[0];
   if (!failed) return null;
   return `Couldn't reload this agent onto ${to} (${failed.error.replace(/\.$/, "")}), so it moves when its session next starts.`;
 }
 
-/** Why an agent can't be moved onto an account at its limit while automatic switching is on. */
+/** Why an agent can't move onto a limited account while automatic switching is on. */
 export function limitedPick(label: string, ceilingHit?: boolean): string {
   if (ceilingHit) return `${label} reached its quota maximum. Raise it in Accounts or pick another account.`;
   return `${label} is at its limit, and with automatic switching on the agent would move straight off it again. Pick another account, or mark ${label} as available again on its card in Accounts if it has room.`;
 }
 
-/** Why an agent can't be moved onto an account whose limit for its model is reached, while others can run there. */
+/** Why an agent can't move onto an account at its limit for its model (others can run there). */
 export function limitedModelPick(label: string, scope: string): string {
   const name = capitalize(scope);
   return `${label} has reached its ${name} limit, so this agent's model can't run there now. Pick another account or another model.`;
@@ -308,10 +308,8 @@ export function isDisabled(account: Pick<AccountView, "status" | "disabled">): b
   return account.disabled || account.status === "disabled";
 }
 
-/**
- * The provider reports usage windows (5-hour, weekly): Claude or ChatGPT subscription accounts only.
- * Not API accounts (billed per use), Grok or Cursor (never send windows), or Pi (CLI reports none).
- */
+/** Provider reports windows (5-hour, weekly): Claude/ChatGPT subscriptions only. Not API accounts
+ * (billed per use), Grok/Cursor (never send windows), or Pi (CLI reports none). */
 export function reportsUsage(account: Pick<AccountView, "auth" | "family">): boolean {
   return account.auth !== "api" && (account.family === "claude" || account.family === "codex");
 }
@@ -338,14 +336,14 @@ export function paidStandIn(
   return account.family === "codex" || (account.family === "claude" && onAnthropicApi(account.api.baseUrl));
 }
 
-/** The note over state the daemon stopped answering for: "Showing data from 3m ago · couldn't refresh: …". */
+/** Note over unanswered state: "Showing data from 3m ago · couldn't refresh: …". */
 export function staleNotice(updatedAt: number | null, error: string, now: number = Date.now()): string {
   if (updatedAt === null) return `Couldn't refresh: ${error}`;
   const age = formatAge(new Date(updatedAt).toISOString(), now);
   return `Showing data from ${age === "just now" ? "a moment ago" : age} · couldn't refresh: ${error}`;
 }
 
-/** "1,234", "56.7K", "8.90M" tokens. A value rounding to 1000 of a unit shows as the next unit. */
+/** "1,234", "56.7K", "8.90M" tokens. Rounding to 1000 of a unit shows the next unit. */
 export function formatTokens(count: number): string {
   if (!Number.isFinite(count) || count <= 0) return "0";
   if (count < 10_000) return Math.round(count).toLocaleString("en-US");
@@ -363,7 +361,7 @@ export function formatTokens(count: number): string {
 
 let utcMonthName: Intl.DateTimeFormat | undefined;
 
-/** A paid API account's month on its card: tokens and price-table cost ("cost unknown" until a model with tokens has a price). */
+/** Paid API month on its card: tokens and price-table cost ("cost unknown" while a used model lacks a price). */
 export function apiUsageLines(
   account: Pick<AzureSummary, "prices" | "usage">,
   now: number = Date.now(),
@@ -392,7 +390,7 @@ export function apiUsageLines(
   return { tokens, cost, note };
 }
 
-/** What pacing makes of an account, in a few words for a menu row. `next`: pacing picks it for the next new agent. */
+/** Pacing view in a few words (menu row). `next`: pacing picks it for the next new agent. */
 export function paceVerdict(pace: PaceView, next: boolean): string {
   if (next) return "Picks next";
   if (pace.gated) return "Held back: busy hour";
@@ -408,7 +406,7 @@ export function paceVerdict(pace: PaceView, next: boolean): string {
   return "Room to spare";
 }
 
-/** Why the agent started on its account, in the few words its list and its account button's menu say. */
+/** Why the agent started here, in the words its list and account menu say. */
 export function selectionNote(reason: AgentRoute["selectionReason"]): string | undefined {
   return reason === "weekly_reset"
     ? "Weekly reset was near"

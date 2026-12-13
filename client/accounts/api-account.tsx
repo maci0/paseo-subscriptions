@@ -18,9 +18,8 @@ const KEY_KINDS: readonly { label: string; value: ApiKeyKind }[] = [
 ];
 
 /**
- * Add with a name, key and optional proxy. Edits keep
- * the key unless replaced. A separate card button edits the proxy. Pi
- * takes an Anthropic API key and base URL only: Claude Code's traffic switches don't apply to Pi.
+ * Add with name, key and optional proxy; edits keep the key unless replaced. A card button edits
+ * the proxy. Pi: Anthropic key and base URL only (Claude Code traffic switches don't apply).
  */
 export function ApiAccountForm({
   theme,

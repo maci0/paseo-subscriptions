@@ -331,9 +331,8 @@ export function contributeComposerItem(
 const VISIBILITY_CHECK_MS = 500;
 
 /**
- * Report visibility and sheet placement for this mount of `agentId`'s control (see
- * control-visibility.ts). Narrow composers hide the toolbar control and move it to the sheet. Show
- * the account button only where the control is hidden.
+ * Report visibility and sheet placement for this mount (control-visibility.ts). Narrow composers
+ * hide the toolbar control into the sheet; show the account button only where it is hidden.
  */
 function useControlShown(agentId: string, web: boolean) {
   const ref = useRef<View>(null);

@@ -5,7 +5,7 @@ import { Text, View } from "react-native";
 import type { AccountView, ResetOffer } from "../shared/model";
 import { redeemReset, type RedeemResult } from "../shared/rpc";
 import { describe, stoppedWaiting, useStore, type ZeroSubStore } from "./store";
-import { Button, useText } from "./ui";
+import { AlertText, Button, useText } from "./ui";
 
 type Theme = PluginHostProps["theme"];
 
@@ -97,9 +97,9 @@ export function ResetConfirm({
       <Text style={text.muted}>{resetDetail(resets)}</Text>
       {resets.blockedReason ? <Text style={text.warning}>{resets.blockedReason}</Text> : null}
       {error ? (
-        <Text accessibilityRole="alert" style={text.danger}>
+        <AlertText theme={theme} tone="danger">
           {error}
-        </Text>
+        </AlertText>
       ) : null}
       <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 8, justifyContent: "flex-end" }}>
         <Button

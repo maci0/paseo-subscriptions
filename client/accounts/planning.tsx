@@ -6,7 +6,7 @@ import { PlanSchema, type AccountView, type Plan } from "../../shared/model";
 import { discoverVertex, setPlan } from "../../shared/planning";
 import { quotaColor, quotaPalette } from "../colors";
 import { describe, type ZeroSubStore } from "../store";
-import { Button, Card, RADIUS, useText } from "../ui";
+import { AlertText, Button, Card, RADIUS, useText } from "../ui";
 import { keyedTextRows } from "./text-rows";
 
 type Props = { theme: PluginScreenProps["theme"]; store: ZeroSubStore };
@@ -268,9 +268,9 @@ export function AccountPlan({ theme, store, account, expanded }: Props & { accou
             </>
           )}
           {error ? (
-            <Text accessibilityRole="alert" accessibilityLiveRegion="polite" style={text.danger}>
+            <AlertText theme={theme} tone="danger">
               {error}
-            </Text>
+            </AlertText>
           ) : null}
           <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 6 }}>
             <Button

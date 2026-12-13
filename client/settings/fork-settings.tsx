@@ -53,8 +53,8 @@ export function ForkDestinationRows({
 }
 
 /**
- * The OpenCode model and thinking option, read from this host's catalog. Always visible and editable:
- * a hand "Continue on OpenCode" uses them in every state, and the automatic fork uses them when its
+ * OpenCode model and thinking option from this host's catalog. Always visible/editable: a hand
+ * "Continue on OpenCode" uses them in every state; the automatic fork uses them when its
  * destination is OpenCode.
  */
 export function OpenCodeForkRows({

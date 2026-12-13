@@ -45,7 +45,7 @@ Notes:
 
 Client bundle budget: `client/bundle.test.ts` fails if the daemon's cjs client bundle exceeds 413,800 bytes raw / 89,600 gzipped (measured 2026-12-13 after refresh-error/save-feedback features minus dedup trims; was 410,490 / 88,283 with the a11y changes, was 407,285 / 87,663 at 2.22.0, and 395,395 / 84,879 at 2.21.0). The daemon builds one file with no splitting, so that bundle is what every client downloads and parses on load. Raise the budget only with a measured reason.
 
-CI (`.github/workflows/ci.yml`) runs Biome lint and format check, typecheck, and tests on every push and pull request; all are blocking.
+CI (`.github/workflows/ci.yml`) runs `bun run check` (lint, format check, typecheck), the mobile audit, and tests on every push and pull request; all are blocking.
 
 ## Releasing
 
@@ -77,9 +77,9 @@ Daemon environment variables the plugin reads:
 | `PI_CODING_AGENT_DIR` | `~/.pi/agent` | Main Pi agent directory (`~` expands to home) |
 | `PI_CODING_AGENT_SESSION_DIR` | — | Pi sessions dir from provider `env`/daemon env; a custom one refuses the Pi handover (Pi owns those sessions) |
 | `AWS_REGION`, `AWS_DEFAULT_REGION`, `AWS_PROFILE`, `AWS_CONFIG_FILE` | — | Bedrock host login only: prefilled region/profile for added accounts (never startup) |
-| `FUZZ_SEED`, `FUZZ_ITERATIONS`, `SOURCE_DATE_EPOCH`, `ZEROSUB_REAL_PS` | see scripts/tests | Dev/test only: fuzz replay, SBOM timestamp, real-`ps` integration test; invalid numbers fail fast |
+| `FUZZ_SEED`, `FUZZ_ITERATIONS`, `SOURCE_DATE_EPOCH`, `ZEROSUB_REAL_PS` | see `server/providers/parsers.fuzz.test.ts`, `scripts/sbom.mjs`, `server/runtime/home-processes.test.ts` | Dev/test only: fuzz replay, SBOM timestamp, real-`ps` integration test; invalid numbers fail fast |
 | `PI_COMMAND`, `PI_ACP_PI_COMMAND` | `pi` | Pi binary when `config.json` sets no command |
-| `ZEROSUB_LAUNCHER_DIR` | `~/.claude-config` | Claude launcher/home parent; when set, scripts stay there instead of `$PASEO_HOME/paseo-subscriptions/bin` |
+| `ZEROSUB_LAUNCHER_DIR` | `~/.claude-config` | Claude launcher/home parent (`launcherDir()`); when set, `paseoBin()` returns null and scripts are written only there, never to `$PASEO_HOME/paseo-subscriptions/bin` |
 | `ZEROSUB_PI_DIR` | `~/.pi-config` | Pi launcher/home parent |
 | `PASEO_CLI` | `paseo` | Migration script only: CLI for the plugin preflight |
 
