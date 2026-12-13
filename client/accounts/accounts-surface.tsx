@@ -1422,7 +1422,11 @@ function AccountCard({
             icon="TimerReset"
             label="Use reset"
             accessibilityLabel={`Use a banked reset for ${account.label}`}
-            tooltip="Spend a banked reset to refill this account's limits now"
+            tooltip={
+              resets.usableNow
+                ? "Spend a banked reset to refill this account's limits now"
+                : (resets.blockedReason ?? "This reset can't be used yet")
+            }
             tooltipAlign="end"
             disabled={!resets.usableNow}
             onPress={() => setConfirmReset(true)}

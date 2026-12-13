@@ -128,6 +128,33 @@ export function Planning({ theme, store, actions }: Props & { actions: string[] 
 
 const rates = { input: "Input", cachedInput: "Cached input", cacheWrite: "Cache writes", output: "Output" } as const;
 
+/** Which fields to fix, in the form's own wording, instead of a bare "Fill fields." */
+function planHint(error: { issues: Array<{ path: readonly PropertyKey[] }> }, api: boolean): string {
+  const names: Record<string, string> = {
+    usd: "monthly budget",
+    day: "rollover day (1–31)",
+    time: "time (HH:MM)",
+    zone: "time zone name",
+    input: "input rate",
+    cachedInput: "cached input rate",
+    cacheWrite: "cache writes rate",
+    output: "output rate",
+    date: "renewal date (YYYY-MM-DD)",
+  };
+  const shown = new Set<string>();
+  const missing: string[] = [];
+  for (const issue of error.issues) {
+    const key = String(issue.path[0] ?? "");
+    const name = names[key];
+    if (name && !shown.has(name)) {
+      shown.add(name);
+      missing.push(name);
+    }
+  }
+  if (!missing.length) return api ? "Check every field." : "Enter a renewal date as YYYY-MM-DD.";
+  return `Enter: ${missing.join("; ")}.`;
+}
+
 export function AccountPlan({ theme, store, account, expanded }: Props & { account: AccountView; expanded: boolean }) {
   const text = useText(theme);
   const toast = useToast();
@@ -295,7 +322,7 @@ export function AccountPlan({ theme, store, account, expanded }: Props & { accou
             ) : null}
           </View>
           {!error && !busy && !canSave ? (
-            <Text style={text.small}>{parsedPlan.success ? "No changes." : "Fill fields."}</Text>
+            <Text style={text.small}>{parsedPlan.success ? "No changes." : planHint(parsedPlan.error, api)}</Text>
           ) : null}
         </>
       )}

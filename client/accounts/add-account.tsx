@@ -138,6 +138,8 @@ export function AddAccountModal({
     [family, begin],
   );
 
+  const backToMode = useCallback(() => setMode("ask"), []);
+
   // Back to the proxy step: the sign-in started with the old one stops, and starts again after.
   const changeProxy = useCallback(() => {
     // Cancel a pending older attempt when it responds.
@@ -232,31 +234,75 @@ export function AddAccountModal({
         </Row>
       </>
     ) : mode === "bedrock" ? (
-      <BedrockAccountForm
-        theme={theme}
-        store={store}
-        paidFallback={state?.paidApiFallback ?? false}
-        onDone={(id, warning) => {
-          setApiWarning(warning);
-          setApiAdded(id);
-        }}
-        onCancel={close}
-      />
+      <>
+        <Row start>
+          <Button
+            theme={theme}
+            label="Back"
+            tooltip="Choose a different way to connect"
+            tooltipAlign="start"
+            onPress={backToMode}
+          />
+        </Row>
+        <BedrockAccountForm
+          theme={theme}
+          store={store}
+          paidFallback={state?.paidApiFallback ?? false}
+          onDone={(id, warning) => {
+            setApiWarning(warning);
+            setApiAdded(id);
+          }}
+          onCancel={close}
+        />
+      </>
     ) : mode === "openai" ? (
-      <ApiAccountForm theme={theme} store={store} family="codex" onDone={setApiAdded} onCancel={close} />
+      <>
+        <Row start>
+          <Button
+            theme={theme}
+            label="Back"
+            tooltip="Choose a different way to connect"
+            tooltipAlign="start"
+            onPress={backToMode}
+          />
+        </Row>
+        <ApiAccountForm theme={theme} store={store} family="codex" onDone={setApiAdded} onCancel={close} />
+      </>
     ) : azure ? (
-      <AzureAccountForm
-        theme={theme}
-        store={store}
-        paidFallback={state?.paidApiFallback ?? false}
-        onDone={(id, warning) => {
-          setApiWarning(warning);
-          setApiAdded(id);
-        }}
-        onCancel={close}
-      />
+      <>
+        <Row start>
+          <Button
+            theme={theme}
+            label="Back"
+            tooltip="Choose a different way to connect"
+            tooltipAlign="start"
+            onPress={backToMode}
+          />
+        </Row>
+        <AzureAccountForm
+          theme={theme}
+          store={store}
+          paidFallback={state?.paidApiFallback ?? false}
+          onDone={(id, warning) => {
+            setApiWarning(warning);
+            setApiAdded(id);
+          }}
+          onCancel={close}
+        />
+      </>
     ) : (
-      <ApiAccountForm theme={theme} store={store} onDone={setApiAdded} onCancel={close} />
+      <>
+        <Row start>
+          <Button
+            theme={theme}
+            label="Back"
+            tooltip="Choose a different way to connect"
+            tooltipAlign="start"
+            onPress={backToMode}
+          />
+        </Row>
+        <ApiAccountForm theme={theme} store={store} onDone={setApiAdded} onCancel={close} />
+      </>
     );
   } else if (!proxyDone) {
     body = (

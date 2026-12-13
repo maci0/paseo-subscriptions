@@ -1006,6 +1006,38 @@ describe("the accounts screen", () => {
     expect(textOf(render())).toContain("Est. $0.00 left in budget");
   });
 
+  it("names the budget fields still to enter instead of a bare Fill fields", () => {
+    const metered = account("metered", { auth: "api", spent: 0 });
+    const render = mount(AccountPlan, {
+      theme,
+      store: setUp().store,
+      account: metered,
+      expanded: true,
+    } as unknown as Parameters<typeof AccountPlan>[0]);
+    (find(render(), named("Button", "Budget and billing cycle")).props.onPress as () => void)();
+    const text = textOf(render());
+    expect(text).not.toContain("Fill fields");
+    expect(text).toContain("monthly budget");
+    expect(text).toContain("input rate");
+  });
+
+  it("explains a blocked banked reset on its disabled Use reset button", () => {
+    const blocked = "Can be used once this account hits a limit.";
+    const usage = {
+      fetchedAt: new Date().toISOString(),
+      cached: false,
+      error: null,
+      credits: null,
+      windows: [],
+      resets: { available: 2, usableNow: false, blockedReason: blocked, expiresAt: null, refills: [], label: null },
+    };
+    const { card } = setUp({ accounts: [account("home", { usage })] });
+    const button = [...elements(card("home")())].find((e) => e.type === "Button" && e.props.label === "Use reset");
+    expect(button).toBeDefined();
+    expect(required(button).props.disabled).toBe(true);
+    expect(required(button).props.tooltip).toBe(blocked);
+  });
+
   it("opens the OpenAI key editor for a Codex API account", () => {
     const { card } = setUp({ accounts: [account("metered", { family: "codex", auth: "api" })] });
     const render = card("metered", "codex");

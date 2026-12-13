@@ -180,6 +180,20 @@ describe("adding a Claude account", () => {
     expect(store.rpc).not.toHaveBeenCalled();
   });
 
+  it("offers Back to the connection choice from the API form, and Back returns there", () => {
+    const { draw, step } = setUpAccount("claude");
+    (step("ModeStep").props.onApi as () => void)();
+    const tree = draw();
+    const back = [...elements(tree)].find((e) => e.type === "Button" && e.props.label === "Back");
+    expect(back).toBeTruthy();
+    (required(back).props.onPress as () => void)();
+    expect(step("ModeStep")).toBeTruthy();
+    // The API form's own Cancel still just closes (its onCancel is the modal close, not Back).
+    (step("ModeStep").props.onApi as () => void)();
+    const form = find(draw(), (e) => e.type === "ApiAccountForm");
+    expect(form.props.onCancel).toBeTypeOf("function");
+  });
+
   it("takes an API key in its own form, without starting a sign-in", () => {
     const { store, draw, step } = setUpAccount("claude");
     (step("ModeStep").props.onApi as () => void)();
