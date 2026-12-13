@@ -315,7 +315,7 @@ export function AccountsSurface(props: PluginSurfaceProps & { store: ZeroSubStor
             </AlertText>
             <Button
               theme={theme}
-              label="Try again"
+              label="Ask host for accounts"
               icon="RefreshCw"
               tooltip="Ask this host for its accounts again"
               tooltipAlign="start"
@@ -424,7 +424,7 @@ function StaleNotice({ theme, message, onRetry }: { theme: Theme; message: strin
         backgroundColor: theme.colors.surface1,
       }}
     >
-      <Icon name="CircleAlert" size={16} color={theme.colors.statusWarning} />
+      <Icon name="CircleAlert" size={15} color={theme.colors.statusWarning} />
       <Text accessibilityRole="alert" style={[text.small, { flex: 1, minWidth: 160 }]}>
         {message}
       </Text>
@@ -432,7 +432,7 @@ function StaleNotice({ theme, message, onRetry }: { theme: Theme; message: strin
         theme={theme}
         size="small"
         icon="RefreshCw"
-        label="Try again"
+        label="Ask host for accounts"
         tooltip="Ask this host for its accounts again"
         tooltipAlign="end"
         onPress={onRetry}

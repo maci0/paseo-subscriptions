@@ -43,7 +43,7 @@ export function PreferencesScreen({
   if (settings.status === "loading")
     return (
       <Text accessibilityLiveRegion="polite" style={muted}>
-        Loading…
+        Loading preferences…
       </Text>
     );
   if (settings.status !== "ready") {
@@ -52,7 +52,7 @@ export function PreferencesScreen({
         <Text accessibilityRole="alert" style={{ color: theme.colors.statusDanger }}>
           {settings.error}
         </Text>
-        <SettingsAction label="Try again" actionLabel="Reload" onPress={() => void settings.reload()} />
+        <SettingsAction label="Reload preferences" actionLabel="Reload" onPress={() => void settings.reload()} />
         {settings.status === "invalid" ? (
           <>
             <SettingsAction label="Restore defaults" actionLabel="Reset" onPress={() => void settings.reset()} />
@@ -146,6 +146,7 @@ export function PreferencesScreen({
               <Text
                 style={{
                   fontSize: 13,
+                  lineHeight: 18,
                   fontWeight: "600",
                   color: tab === name ? theme.colors.surface0 : theme.colors.foreground,
                 }}

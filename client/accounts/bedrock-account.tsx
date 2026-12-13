@@ -302,6 +302,7 @@ export function BedrockAccountForm({
                 style={{
                   color: theme.colors.foreground,
                   fontSize: 13,
+                  lineHeight: 18,
                   fontWeight: source === option.value ? "600" : "400",
                 }}
               >

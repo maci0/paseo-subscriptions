@@ -136,7 +136,9 @@ export function SwitchRowView({ item, theme }: PluginTimelineItemProps<SwitchRow
       }}
     >
       <Icon name={icon} size={14} color={warning ? theme.colors.statusWarning : theme.colors.foregroundMuted} />
-      <Text style={{ color: theme.colors.foregroundMuted, fontSize: 13, flexShrink: 1 }}>{describeRow(row)}</Text>
+      <Text style={{ color: theme.colors.foregroundMuted, fontSize: 13, lineHeight: 18, flexShrink: 1 }}>
+        {describeRow(row)}
+      </Text>
     </View>
   );
 }

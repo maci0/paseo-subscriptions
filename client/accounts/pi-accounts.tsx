@@ -88,7 +88,7 @@ function PiProxyNote({ theme }: { theme: Theme }) {
   ];
   return (
     <View style={{ flexDirection: "row", alignItems: "flex-start", gap: 10, paddingHorizontal: 2 }}>
-      <Icon name="Globe" size={16} color={theme.colors.foregroundMuted} />
+      <Icon name="Globe" size={15} color={theme.colors.foregroundMuted} />
       <View style={{ flex: 1, gap: 4 }}>
         <Text style={text.strong}>About proxies on Pi accounts</Text>
         {points.map((point) => (
@@ -150,7 +150,7 @@ export function ShellHint({
   }, [line, toast]);
   return (
     <View style={{ flexDirection: "row", alignItems: "flex-start", gap: 10, paddingHorizontal: 2 }}>
-      <Icon name="SquareTerminal" size={16} color={theme.colors.foregroundMuted} />
+      <Icon name="SquareTerminal" size={15} color={theme.colors.foregroundMuted} />
       <View style={{ flex: 1, gap: 4 }}>
         <Text style={text.small}>
           Add this line to your shell profile once. Run {commands.length > 0 ? commands.join(", ") : example}. {note}
@@ -226,7 +226,7 @@ export function HomesHint({
   const [editing, setEditing] = useState(false);
   return (
     <View style={{ flexDirection: "row", alignItems: "flex-start", gap: 10, paddingHorizontal: 2 }}>
-      <Icon name="FolderOpen" size={16} color={theme.colors.foregroundMuted} />
+      <Icon name="FolderOpen" size={15} color={theme.colors.foregroundMuted} />
       <View style={{ flex: 1, gap: 4 }}>
         <Text style={text.small}>
           Each added account keeps its {HOMES_COPY[family].holds} in a folder of its own in

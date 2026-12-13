@@ -5,6 +5,7 @@ import { ActivityIndicator, Pressable, Text, View } from "react-native";
 import { formatPlan, paidStandIn } from "../../shared/format";
 import { type AccountView, FAMILY_LABEL, type Family, type LoginMethod, type LoginView } from "../../shared/model";
 import { cancelLogin, importAccount, startLogin, submitLoginCode } from "../../shared/rpc";
+import { MONO } from "../colors";
 import { describe, useStore, type ZeroSubStore } from "../store";
 import { Button, ErrorText, RADIUS, useText } from "../ui";
 import { ApiAccountForm } from "./api-account";
@@ -108,7 +109,7 @@ export function AddAccountModal({
       theme={theme}
       tone="primary"
       icon="RefreshCw"
-      label="Try again"
+      label="Restart sign-in"
       tooltip="Start the sign-in again"
       tooltipAlign="end"
       busy={starting}
@@ -633,7 +634,7 @@ export function SignInSteps({
           onPress={() => onSwitch(method === "code" ? "browser" : "code")}
           style={{ alignSelf: "flex-start", paddingVertical: 10, minHeight: 44 }}
         >
-          <Text style={{ color: theme.colors.accent, fontSize: 13, fontWeight: "600" }}>
+          <Text style={{ color: theme.colors.accent, fontSize: 13, lineHeight: 18, fontWeight: "600" }}>
             {method === "code" ? "Use the host browser instead" : "Use a code on another device"}
           </Text>
         </Pressable>
@@ -677,7 +678,9 @@ function Step({
           backgroundColor: theme.colors.surface2,
         }}
       >
-        <Text style={{ color: theme.colors.foreground, fontSize: 12, fontWeight: "700" }}>{number}</Text>
+        <Text style={{ color: theme.colors.foreground, fontFamily: MONO, fontSize: 12, fontWeight: "700" }}>
+          {number}
+        </Text>
       </View>
       <View style={{ flex: 1, gap: 8 }}>
         <Text style={text.strong}>{title}</Text>

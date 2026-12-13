@@ -359,7 +359,9 @@ export const Badge = memo(function Badge({
         backgroundColor: tone === "inverse" ? color : undefined,
       }}
     >
-      <Text style={{ color: tone === "inverse" ? colors.surface0 : color, fontSize: 11, fontWeight: "600" }}>
+      <Text
+        style={{ color: tone === "inverse" ? colors.surface0 : color, fontSize: 12, lineHeight: 16, fontWeight: "600" }}
+      >
         {label}
       </Text>
     </View>
