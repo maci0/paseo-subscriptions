@@ -323,6 +323,10 @@ describe("chooseAccount", () => {
       })?.account.id;
     const cycle = [a.id, b.id, a.id, b.id, a.id];
     expect(Array.from({ length: 10 }, (_, turn) => pick(turn))).toEqual([...cycle, ...cycle]);
+    // A negative turn (a placement undone concurrently) folds into the cycle, not no pick at all.
+    expect(pick(-1)).toBe(a.id);
+    expect(pick(-4)).toBe(b.id);
+    expect(pick(Number.NaN)).toBe(a.id);
   });
 
   it("prefers a near weekly reset for new Codex agents with sufficient headroom", () => {

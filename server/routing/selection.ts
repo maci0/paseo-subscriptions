@@ -430,7 +430,10 @@ function weightedPick(accounts: StoredAccount[], weightTurn: number): StoredAcco
   const total = rotation.reduce((sum, entry) => sum + entry.weight, 0);
   let winner = first;
   // Smooth weighted round robin repeats after each full cycle, so previews only replay its remainder.
-  const target = weightTurn % total;
+  // A negative or non-finite turn (an undone placement previews ahead of the counter) would loop
+  // never or `NaN` times and always return the first account; fold it into the cycle instead.
+  const turn = Number.isFinite(weightTurn) ? weightTurn : 0;
+  const target = ((turn % total) + total) % total;
   for (let turn = 0; turn <= target; turn++) {
     winner = first;
     for (const entry of rotation) {

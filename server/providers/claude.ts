@@ -1039,7 +1039,9 @@ export function parseExtraUsage(block: unknown): ExtraUsage | null {
  * negative usage or a limit exceeded by 150 points downstream.
  */
 export function clampPercent(value: number): number {
-  return Math.min(100, Math.max(0, value));
+  // `Math.max(0, NaN)` is NaN, which would persist as a window percent and poison every
+  // comparison downstream (all false). An unknown percent is no usage yet.
+  return Number.isFinite(value) ? Math.min(100, Math.max(0, value)) : 0;
 }
 
 export function parseUsage(body: unknown): UsageWindow[] {

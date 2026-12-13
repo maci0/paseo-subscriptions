@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { AgentTimelineItem } from "./adapter";
-import { parseExtraUsage, parseUsage } from "./claude";
+import { clampPercent, parseExtraUsage, parseUsage } from "./claude";
 import { parseCredits, parseRateLimits } from "./codex";
 import { buildTranscript, continuationPrompt } from "../routing/handoff";
 
@@ -29,6 +29,15 @@ describe("Claude usage", () => {
   it("tolerates missing or malformed data", () => {
     expect(parseUsage(null)).toEqual([]);
     expect(parseUsage({ five_hour: { utilization: null } })).toEqual([]);
+  });
+
+  it("clamps a non-finite percent to 0, not NaN", () => {
+    // `Math.max(0, NaN)` is NaN: a persisted NaN percent makes every gate comparison false.
+    expect(clampPercent(Number.NaN)).toBe(0);
+    expect(clampPercent(Number.POSITIVE_INFINITY)).toBe(0);
+    expect(clampPercent(-5)).toBe(0);
+    expect(clampPercent(150)).toBe(100);
+    expect(clampPercent(42.5)).toBe(42.5);
   });
 
   it("drops windows used outside 0–100 percent, keeping the rest", () => {

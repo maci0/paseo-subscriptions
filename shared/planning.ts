@@ -50,7 +50,13 @@ export function nextActions(accounts: AccountView[], now: number, countOnly = fa
         } else count++;
       }
     }
-    if (plan?.kind === "budget" && account.spent != null && account.spent >= plan.usd * 0.8) {
+    // Compare as spent*5 >= usd*4: `usd * 0.8` is 2.4000000000000004 for a $3 budget, so $2.40 spent would not warn.
+    if (
+      plan?.kind === "budget" &&
+      account.spent != null &&
+      Number.isFinite(account.spent) &&
+      account.spent * 5 >= plan.usd * 4
+    ) {
       if (actions)
         actions.push({
           at: now,

@@ -402,8 +402,9 @@ describe("formatExtraUsage", () => {
     expect(formatExtraUsage({ enabled: true, spend: 50, limit: 1000, currency: "cad" })).toBe(
       "Extra usage on · 9.50 CAD left of 10.00 CAD this month",
     );
+    // 1e24 cents is 1e22 dollars: `toFixed` would print exponential notation there.
     expect(formatExtraUsage({ enabled: true, spend: 1e24, limit: null, currency: "usd" })).toBe(
-      "Extra usage on · $1e+22 spent this month",
+      "Extra usage on · $10,000,000,000,000,000,000,000.00 spent this month",
     );
   });
 

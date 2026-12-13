@@ -98,7 +98,13 @@ const CURRENCY_SIGNS: Record<string, string> = { USD: "$", EUR: "€", GBP: "£"
 function formatMoney(minor: number, currency: string | null): string {
   // A non-finite amount would print "Infinity"; read it as unknown (0).
   const sane = Number.isFinite(minor) ? minor : 0;
-  const amount = (Math.max(0, sane) / 100).toFixed(2).replace(/\B(?=(?:\d{3})+\.)/g, ",");
+  // `(x / 100).toFixed(2)` prints exponential notation from 1e21 dollars on ("$1e+22").
+  // Below that, round to whole cents first so grouping works at any magnitude.
+  const dollars = Math.max(0, sane) / 100;
+  const amount =
+    dollars < 1e21
+      ? (Math.round(dollars * 100) / 100).toFixed(2).replace(/\B(?=(?:\d{3})+\.)/g, ",")
+      : `${Math.trunc(dollars).toLocaleString("en-US")}.00`;
   const code = currency?.toUpperCase();
   const sign = code ? CURRENCY_SIGNS[code] : undefined;
   if (sign) return `${sign}${amount}`;

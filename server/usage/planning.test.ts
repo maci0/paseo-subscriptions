@@ -136,6 +136,18 @@ it("only reminds about ready accounts with room in windows resetting within a da
   }
 });
 
+it("warns at exactly 80% of a budget whose 0.8 multiple rounds up", () => {
+  // 3 * 0.8 is 2.4000000000000004, so a naive `spent >= usd * 0.8` misses $2.40 of $3.
+  const at80 = {
+    label: "API",
+    planSettings: { ...budget, usd: 3 },
+    spent: 2.4,
+  } as AccountView;
+  expect(nextActions([at80], Date.now())).toEqual(["API · Review API spend ($2.40 of $3)"]);
+  expect(nextActions([{ ...at80, spent: 2.39 }], Date.now())).toEqual([]);
+  expect(nextActions([{ ...at80, spent: Number.NaN }], Date.now())).toEqual([]);
+});
+
 it("discovers deployed Vertex models and traffic shares without inference", async () => {
   vi.mocked(run).mockResolvedValue({
     code: 0,
