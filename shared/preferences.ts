@@ -41,7 +41,15 @@ export const preferences = defineSettings({
         to: nfcText(200),
       })
       .nullable()
-      .default(null),
+      .default(null)
+      .superRefine((rule, ctx) => {
+        // The service treats these as never-applies (modelOnCreate: to===model/to==="default"):
+        // accept-and-ignore would save a dead rule the user believes is active.
+        if (rule && rule.from === rule.to)
+          ctx.addIssue({ code: "custom", message: "modelFallback from and to must differ", path: ["to"] });
+        if (rule && rule.to === "default")
+          ctx.addIssue({ code: "custom", message: 'modelFallback to must not be "default"', path: ["to"] });
+      }),
     failoverRetries: z.number().int().min(0).max(MAX_FAILOVER_RETRIES).default(MAX_FAILOVER_RETRIES),
     /** Send a follow-up after automatic switching to resume the interrupted turn. */
     autoContinue: z.boolean().default(true),
@@ -59,15 +67,17 @@ export const preferences = defineSettings({
     forkOtherProvider: z.boolean().default(false),
     /** Destination for a stopped Claude chat when forking is enabled. */
     claudeForkDestination: z.enum(["codex", "opencode"]).default("codex"),
-    /** OpenCode fork model (host catalog); empty = host default. */
+    /** OpenCode fork model (host catalog); empty = host default. Bounded like other catalog ids. */
     forkOpenCodeModel: z
       .string()
       .transform((value) => nfc(value))
+      .pipe(z.string().max(200))
       .default(""),
     /** Thinking option from the host catalog for that model. Empty uses the model default. */
     forkOpenCodeThinking: z
       .string()
       .transform((value) => nfc(value))
+      .pipe(z.string().max(200))
       .default(""),
     /** Reload the same Codex agent on another ChatGPT account in the workspace at a limit. */
     codexSameConversation: z.boolean().default(false),

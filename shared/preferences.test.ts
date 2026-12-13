@@ -86,4 +86,23 @@ describe("preferences text boundaries", () => {
     const saved = preferences.schema.parse({ forkOpenCodeModel: "opencode/cafe\u0301", forkOpenCodeThinking: "high" });
     expect(saved.forkOpenCodeModel).toBe("opencode/caf\u00e9");
   });
+
+  it("rejects a model fallback that can never apply instead of saving a dead rule", () => {
+    // modelOnCreate treats from===to and to==="default" as never-applies; the schema must not accept them.
+    expect(
+      preferences.schema.safeParse({ modelFallback: { provider: "claude", from: "opus", to: "opus" } }).success,
+    ).toBe(false);
+    expect(
+      preferences.schema.safeParse({ modelFallback: { provider: "claude", from: "opus", to: "default" } }).success,
+    ).toBe(false);
+    expect(
+      preferences.schema.safeParse({ modelFallback: { provider: "claude", from: "opus", to: "sonnet" } }).success,
+    ).toBe(true);
+  });
+
+  it("bounds the OpenCode fork model/thinking like other catalog ids", () => {
+    expect(preferences.schema.safeParse({ forkOpenCodeModel: "x".repeat(201) }).success).toBe(false);
+    expect(preferences.schema.safeParse({ forkOpenCodeThinking: "x".repeat(201) }).success).toBe(false);
+    expect(preferences.schema.safeParse({ forkOpenCodeModel: "x".repeat(200) }).success).toBe(true);
+  });
 });

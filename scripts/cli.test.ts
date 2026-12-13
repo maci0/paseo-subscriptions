@@ -66,6 +66,15 @@ describe("migrate CLI", () => {
     expect(r.stderr).toContain("Could not list plugins");
   });
 
+  it("fails fast on a set-but-blank PASEO_CLI instead of silently using the default", () => {
+    for (const blank of ["", "   "]) {
+      const r = run(MIGRATE, [], { PASEO_CLI: blank, PASEO_HOME: "/nonexistent/home-xyz" });
+      expect(r.status).toBe(1);
+      expect(r.stdout).toBe("");
+      expect(r.stderr).toContain("PASEO_CLI is set but blank");
+    }
+  });
+
   it("prints one parseable JSON document on stdout on success", async () => {
     scratch = await mkdtemp(join(tmpdir(), "zerosub-migrate-cli-"));
     const home = join(scratch, "home");

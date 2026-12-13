@@ -1,11 +1,11 @@
 import { chmod } from "node:fs/promises";
 import { join } from "node:path";
 import { FAMILIES, type Family } from "../../shared/model";
-import { acpCommand, familiesFromConfig } from "./families";
+import { describeError } from "../runtime/redact";
 import { readJson, writeTextAtomic } from "../storage/json-file";
 import { dataDir, paseoHome } from "../storage/paths";
-import { describeError } from "../runtime/redact";
 import { withinTtl } from "../usage/readings";
+import { acpCommand, familiesFromConfig } from "./families";
 
 interface Command {
   command: string;
@@ -15,6 +15,7 @@ interface Command {
 
 const CACHE_MS = 60_000;
 let cache: { at: number; value: Record<string, Command> } | null = null;
+let piShadowWarned: string | null = null;
 
 async function readProviders(): Promise<Record<string, unknown> | undefined> {
   const config = (await readJson(join(paseoHome(), "config.json"))) as
@@ -66,12 +67,25 @@ export async function providerCommand(provider: Family): Promise<Command> {
     cache = { at: Date.now(), value };
   }
   // Paseo's Pi provider also takes its binary from PI_COMMAND (or the older PI_ACP_PI_COMMAND).
-  const fallback =
-    provider === "pi"
-      ? process.env.PI_COMMAND?.trim() || process.env.PI_ACP_PI_COMMAND?.trim() || "pi"
-      : provider === "antigravity"
-        ? "agy"
-        : provider;
+  // Precedence: PI_COMMAND > PI_ACP_PI_COMMAND > "pi". Warn once when both are set and
+  // differ, so the shadowed legacy value is visible instead of silently ignored.
+  let fallback: string;
+  if (provider === "pi") {
+    const primary = process.env.PI_COMMAND?.trim() || "";
+    const legacy = process.env.PI_ACP_PI_COMMAND?.trim() || "";
+    if (primary && legacy && primary !== legacy) {
+      const key = `${primary}\0${legacy}`;
+      if (piShadowWarned !== key) {
+        piShadowWarned = key;
+        console.warn(
+          "[Paseo Subscriptions] both PI_COMMAND and PI_ACP_PI_COMMAND are set; PI_COMMAND wins and PI_ACP_PI_COMMAND is ignored",
+        );
+      }
+    }
+    fallback = primary || legacy || "pi";
+  } else {
+    fallback = provider === "antigravity" ? "agy" : provider;
+  }
   return cache.value[provider] ?? { command: fallback, prefix: [] };
 }
 

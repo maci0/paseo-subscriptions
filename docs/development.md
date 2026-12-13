@@ -70,7 +70,7 @@ Daemon environment variables the plugin reads:
 | `CLAUDE_CONFIG_DIR` | `~/.claude` | Main Claude login home |
 | `CLAUDE_SECURESTORAGE_CONFIG_DIR` | unset (follows `CLAUDE_CONFIG_DIR`) | Main Claude credential store; set-but-empty means `~/.claude` |
 | `CODEX_HOME` | `~/.codex` | Main Codex home |
-| `CODEX_SQLITE_HOME` | `~/.codex` (unless `config.toml` sets `sqlite_home`) | Codex thread-database folder shared with added accounts; managed homes point there; blank means unset |
+| `CODEX_SQLITE_HOME` | `~/.codex` (unless `config.toml` sets `sqlite_home`, then that value applies and this is ignored) | Codex thread-database folder shared with added accounts; managed homes point there; blank means unset, precedence: env > `config.toml` `sqlite_home` > `~/.codex` |
 | `GROK_HOME` | `~/.grok` | Main Grok home |
 | `GROK_AUTH_PATH` | `$GROK_HOME/auth.json` | Main Grok login file (main login only) |
 | `CURSOR_CONFIG_DIR` | `$XDG_CONFIG_HOME/cursor`, else `~/.cursor` | Main Cursor settings folder |
@@ -81,10 +81,10 @@ Daemon environment variables the plugin reads:
 | `FUZZ_SEED`, `FUZZ_ITERATIONS` | `0x5eed`, per-harness default | Dev/test only: fuzz replay; must be decimal digits (blank, hex, or negative fails fast) |
 | `SOURCE_DATE_EPOCH` | unset (timestamp omitted) | Dev/test only: reproducible SBOM timestamp (seconds); blank means unset, other non-decimal/negative values fail fast |
 | `ZEROSUB_REAL_PS` | unset | Dev/test only: real-`ps` integration test; any non-empty value enables it |
-| `PI_COMMAND`, `PI_ACP_PI_COMMAND` | `pi` | Pi binary when `config.json` sets no command |
+| `PI_COMMAND`, `PI_ACP_PI_COMMAND` | `pi` | Pi binary when `config.json` sets no command; precedence `PI_COMMAND` > `PI_ACP_PI_COMMAND` (legacy; ignored with a one-time warning when both are set and differ) > `pi`; blank means unset for each |
 | `ZEROSUB_LAUNCHER_DIR` | `~/.claude-config` | Claude launcher/home parent (`launcherDir()`); when set, `paseoBin()` returns null and scripts are written only there, never to `$PASEO_HOME/paseo-subscriptions/bin` |
 | `ZEROSUB_PI_DIR` | `~/.pi-config` | Pi launcher/home parent |
-| `PASEO_CLI` | `paseo` | Migration script only: CLI for the plugin preflight |
+| `PASEO_CLI` | `paseo` | Migration script only: CLI for the plugin preflight; set-but-blank fails fast instead of silently using `paseo` |
 
 Provider sessions also inherit the daemon environment (`HTTPS_PROXY`/`https_proxy`, `HTTP_PROXY`/`http_proxy`, `NO_PROXY`/`no_proxy`, `PATH`, `HOME`, and each provider's own auth variables such as `ANTHROPIC_API_KEY`, `OPENAI_API_KEY`, `XAI_API_KEY`, `CURSOR_API_KEY`). Added accounts blank the overriding auth variables listed per adapter so the daemon login cannot leak into them. No secret is read only from a plugin-specific variable: API keys for added accounts are entered in the UI and stored owner-only in the account home (`azure.json`, `bedrock.json`, Claude/Pi settings), never in `config.json` or the registry.
 

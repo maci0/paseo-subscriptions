@@ -2,11 +2,11 @@ import { execFileSync } from "node:child_process";
 import { constants, readFileSync } from "node:fs";
 import { copyFile, link, lstat, mkdir, readlink, rename, rmdir, symlink, unlink } from "node:fs/promises";
 import { basename, dirname, join, resolve } from "node:path";
-import { isDeepStrictEqual } from "node:util";
 import { pathToFileURL } from "node:url";
-import { dataDir, paseoHome } from "../server/storage/paths";
+import { isDeepStrictEqual } from "node:util";
 import { readJson, writeJsonAtomic } from "../server/storage/json-file";
-import { snapshotName, StoredStateSchema, type StoredState } from "../server/storage/state";
+import { dataDir, paseoHome } from "../server/storage/paths";
+import { type StoredState, StoredStateSchema, snapshotName } from "../server/storage/state";
 
 async function stat(path: string) {
   return lstat(path).catch((error: NodeJS.ErrnoException) => {
@@ -214,7 +214,11 @@ if (process.argv[1] && pathToFileURL(process.argv[1]).href === import.meta.url) 
       process.exit(2);
     }
     try {
-      const cli = process.env.PASEO_CLI || "paseo";
+      // Blank is a set-but-empty mistake, not unset: silently using `paseo` would preflight
+      // against the wrong CLI. Unset alone defaults (see docs/development.md env table).
+      if (process.env.PASEO_CLI !== undefined && !process.env.PASEO_CLI.trim())
+        throw new Error("PASEO_CLI is set but blank; unset it or set it to the paseo CLI path.");
+      const cli = process.env.PASEO_CLI?.trim() || "paseo";
       let plugins: unknown;
       try {
         plugins = JSON.parse(
