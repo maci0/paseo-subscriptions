@@ -1,5 +1,5 @@
 import { type PluginClientContext, type PluginHostProps, useComposer } from "@getpaseo/plugin/client";
-import { Combobox, type ComboboxItem, Select, type SelectProps } from "@getpaseo/plugin/client/ui";
+import { Action, Combobox, type ComboboxItem, Select, type SelectProps } from "@getpaseo/plugin/client/ui";
 import { type ReactElement, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { View } from "react-native";
 import {
@@ -17,6 +17,7 @@ import {
   type AccountView,
   AGENT_METADATA_KEY,
   HAND_OFF,
+  OPENCODE_PROVIDER,
   type StateView,
 } from "../../shared/model";
 import { setAgentAccount } from "../../shared/rpc";
@@ -42,13 +43,14 @@ export const FOLLOW = "follow";
 /** The option that opens the Accounts screen. */
 export const MANAGE = "manage";
 
-/** Pre-creation account choices; null below two accounts or without metadata support. */
+/** A lone Pi account can also supply a model missing from the host catalog. */
 export function accountChoices(state: StateView, provider: string | null, chosen: unknown): AccountChoices | null {
   if (!state.showComposerPill || state.agentMetadata !== true || !provider) return null;
   const family = state.providers[provider];
   if (!family) return null;
   const accounts = state.accounts.filter((account) => account.family === family);
-  if (accounts.length < 2) return null;
+  if (accounts.length < 2 && !(family === "pi" && accounts[0]?.vertex?.model && takesAgents(state, accounts[0])))
+    return null;
   const offered = accounts.filter((account) => takesAgents(state, account));
 
   const predicted = state.nextAccount
@@ -77,7 +79,9 @@ export function accountChoices(state: StateView, provider: string | null, chosen
     options.push({
       value: account.id,
       label: account.label,
-      description: detail(account, Boolean(state.balanceNewAgents && !picked && predicted === account)),
+      description:
+        (family === "pi" && account.vertex?.model) ||
+        detail(account, Boolean(state.balanceNewAgents && !picked && predicted === account)),
     });
   }
   // A choice no longer offered (the provider changed, or its account can't take agents now) reads as none.
@@ -180,9 +184,14 @@ function entriesForAgent(state: StateView, context: AgentContext, now: number, i
   return entries;
 }
 
-/** As routing takes them: an account at its limit only with automatic switching off. */
+/** A provider limit allows picks with automatic switching off. A quota maximum still blocks them. */
 function takesAgents(state: StateView, account: AccountView): boolean {
-  return account.status !== "signed_out" && !isDisabled(account) && !(state.autoSwitch && account.status === "limited");
+  return (
+    account.status !== "signed_out" &&
+    !isDisabled(account) &&
+    !account.ceilingHit &&
+    !(state.autoSwitch && account.status === "limited")
+  );
 }
 
 function detail(account: AccountView, next: boolean, lead?: string): string | undefined {
@@ -306,7 +315,24 @@ export function contributeComposerItem(
       if (!context) return null;
       return <AgentControl state={state} context={context} provider={composer.agent.provider} host={host} />;
     }
-    const choices = accountChoices(state, composer.agent.provider, composer.agent.metadata[ACCOUNT_METADATA_KEY]);
+    const { provider, model, metadata } = composer.agent;
+    if (provider === OPENCODE_PROVIDER && state.showComposerPill) {
+      const profile = state.accounts.find(
+        (a) => a.vertex?.openCode && a.vertex.model && a.status !== "limited" && takesAgents(state, a),
+      );
+      const shortcut = profile?.vertex?.model;
+      if (!profile || !shortcut) return null;
+      const id = `google-vertex/${shortcut}`;
+      return (
+        <Action
+          icon="Cloud"
+          title={`${profile.label} · ${shortcut}`}
+          disabled={model === id}
+          onPress={() => composer.setModel(id)}
+        />
+      );
+    }
+    const choices = accountChoices(state, provider, metadata[ACCOUNT_METADATA_KEY]);
     if (!choices) return null;
     return (
       <Select
@@ -314,7 +340,12 @@ export function contributeComposerItem(
         icon={choices.icon}
         value={choices.value}
         options={choices.options}
-        onValueChange={({ value }) => composer.setMetadata({ [ACCOUNT_METADATA_KEY]: value === FOLLOW ? null : value })}
+        onValueChange={async ({ value }) => {
+          const shortcut =
+            provider && state.providers[provider] === "pi" && state.accounts.find((a) => a.id === value)?.vertex?.model;
+          if (shortcut) await composer.setModel(`google-vertex/${shortcut}`);
+          await composer.setMetadata({ [ACCOUNT_METADATA_KEY]: value === FOLLOW ? null : value });
+        }}
       />
     );
   };

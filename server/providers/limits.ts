@@ -149,6 +149,15 @@ export function detectCodexLimit(event: TurnEvent, now: Date = new Date()): Limi
   return null;
 }
 
+export function detectAntigravitySignOut(event: TurnEvent): string | null {
+  // A possible ACP refusal only triggers an identity check. The CLI must confirm sign-out.
+  return (
+    notices(event, false).find((text) =>
+      /(?:^|:\s*)Authentication required\.?$|oauth2:\s*["']invalid_grant["']/i.test(firstLine(text)),
+    ) ?? null
+  );
+}
+
 export function detectAntigravityLimit(event: TurnEvent, now = new Date()): LimitHit | null {
   // ACP can surface this exact provider notice as the final reply.
   const individual =

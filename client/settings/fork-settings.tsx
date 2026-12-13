@@ -133,26 +133,26 @@ export function OpenCodeForkRows({
 
 function useCatalog(provider: string) {
   const paseo = usePaseo();
-  const [catalog, setCatalog] = useState<Catalog>({ status: "loading" });
+  const [loaded, setLoaded] = useState<{ paseo: typeof paseo; provider: string; catalog: Catalog } | null>(null);
   useEffect(() => {
     let live = true;
+    const publish = (catalog: Catalog) => {
+      if (live) setLoaded({ paseo, provider, catalog });
+    };
     paseo.providers
       .listModels(provider)
       // Missing and empty model lists both offer no choices.
       .then((result) => {
-        if (!live) return;
-        if (result.error) setCatalog({ status: "error", message: describe(result.error) });
-        else setCatalog(result.models?.length ? { status: "ready", models: result.models } : { status: "empty" });
+        if (result.error) publish({ status: "error", message: describe(result.error) });
+        else publish(result.models?.length ? { status: "ready", models: result.models } : { status: "empty" });
       })
-      .catch((error: unknown) => {
-        if (live) setCatalog({ status: "error", message: describe(error) });
-      });
+      .catch((error: unknown) => publish({ status: "error", message: describe(error) }));
     return () => {
       live = false;
     };
   }, [paseo, provider]);
 
-  return catalog;
+  return loaded?.paseo === paseo && loaded.provider === provider ? loaded.catalog : { status: "loading" as const };
 }
 
 type Rule = NonNullable<Preferences["modelFallback"]>;

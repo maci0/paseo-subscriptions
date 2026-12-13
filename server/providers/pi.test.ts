@@ -38,6 +38,7 @@ import { detectPiSignOut } from "./limits";
 import { PiAdapter, piSessionDir } from "./pi";
 import type { Reopener } from "../routing/reopen";
 import { Service } from "../service";
+import { rememberProviderEnvs } from "../storage/provider-config";
 import { MAIN_ACCOUNT_ID, StateStore, findAccount } from "../storage/state";
 
 const KEY = "sk-ant-api03-pppppppppppppppppppppppp-4242";
@@ -381,6 +382,28 @@ describe("PiAdapter", () => {
       file: null,
       inherited: { proxy: "http://10.0.0.1:3128", from: expect.stringContaining("httpProxy in") },
     });
+  });
+
+  it("uses the shared sessions path when the provider clears the daemon's sessions override", async () => {
+    process.env.PI_CODING_AGENT_SESSION_DIR = join(root, "daemon-sessions");
+    rememberProviderEnvs({ pi: "pi" }, { pi: { env: { PI_CODING_AGENT_SESSION_DIR: "" } } });
+    try {
+      const home = join(root, "home");
+      await writePiAccountApi(home, { key: KEY, baseUrl: null });
+      const env = await new PiAdapter().env(home, { cwd: "/work" });
+      expect(env.PI_CODING_AGENT_SESSION_DIR).toBe(join(main, "sessions", "--work--"));
+    } finally {
+      rememberProviderEnvs({}, undefined);
+    }
+  });
+
+  it("preserves the project's configured session directory", async () => {
+    const cwd = join(root, "work");
+    await mkdir(join(cwd, ".pi"), { recursive: true });
+    await writeFile(join(cwd, ".pi", "settings.json"), JSON.stringify({ sessionDir: "/project-sessions" }));
+    const home = join(root, "home");
+    await writePiAccountApi(home, { key: KEY, baseUrl: null });
+    expect((await new PiAdapter().env(home, { cwd })).PI_CODING_AGENT_SESSION_DIR).toBeUndefined();
   });
 
   it("clears the agent directory for the CLI login, and gives its agents its own proxy with this machine kept direct", async () => {
@@ -799,6 +822,55 @@ describe("Pi's own login's key", () => {
     ).rejects.toThrow(/by hand/);
     expect(await readFile(join(main, "auth.json"), "utf8")).toBe(before);
     expect(await readFile(join(main, "models.json"), "utf8")).toBe(commented);
+  });
+
+  it.each([false, true])(
+    "keeps the key paired with its destination when writing models.json fails (renamed: %s)",
+    async (renamed) => {
+      const modelsPath = join(main, "models.json");
+      const authPath = join(main, "auth.json");
+      await writeFile(
+        modelsPath,
+        JSON.stringify({ providers: { anthropic: { baseUrl: "https://old.example.test" } } }),
+      );
+      const before = JSON.parse(await readFile(authPath, "utf8"));
+      const jsonFile = await import("../storage/json-file");
+      const original = jsonFile.writeJsonAtomic;
+      const write = vi.spyOn(jsonFile, "writeJsonAtomic").mockImplementation(async (path, value, options) => {
+        if (path === modelsPath) {
+          expect(JSON.parse(await readFile(authPath, "utf8"))).not.toHaveProperty("anthropic");
+          if (renamed) await original(path, value, options);
+          throw new Error("Could not write models.json");
+        }
+        await original(path, value, options);
+      });
+      const adapter = new PiAdapter();
+      try {
+        await expect(adapter.setApi(null, { key: KEY, baseUrl: "https://new.example.test" })).rejects.toThrow(
+          "Could not write models.json",
+        );
+      } finally {
+        write.mockRestore();
+      }
+      if (renamed) {
+        expect(await adapter.api(null)).toBeNull();
+      } else {
+        expect(JSON.parse(await readFile(authPath, "utf8"))).toEqual(before);
+        expect(await adapter.api(null)).toMatchObject({ baseUrl: "https://old.example.test" });
+      }
+      await adapter.setApi(null, { key: KEY, baseUrl: "https://new.example.test" });
+      expect(await adapter.api(null)).toMatchObject({ keyHint: "4242", baseUrl: "https://new.example.test" });
+    },
+  );
+
+  it("requires a readable models.json before saving a key for the default destination", async () => {
+    await writeFile(join(main, "models.json"), "{");
+    const authPath = join(main, "auth.json");
+    const before = await readFile(authPath, "utf8");
+    await expect(new PiAdapter().setApi(null, { key: KEY, baseUrl: null })).rejects.toThrow(
+      "models.json can't be read",
+    );
+    expect(await readFile(authPath, "utf8")).toBe(before);
   });
 
   it("waits for Pi's own lock on its sign-ins", async () => {

@@ -199,7 +199,7 @@ function start(fake: Fake = newFake()) {
     { locate: async () => null } as unknown as Reopener,
   );
   started.push(service);
-  return { service, store, fake };
+  return { service, store, fake, adapter };
 }
 
 const main = {
@@ -430,7 +430,7 @@ describe("moving an account's home", () => {
     }
   });
 
-  it("won't sign an account in again while its folder is moving, or while a move of it is on record", async () => {
+  it("keeps an account registered and prevents sign-in while its folder move is active or on record", async () => {
     const { service, store, fake } = start();
     const home = join(homes(), "claude-aaaaaaaaaaaa");
     await makeHome(home);
@@ -442,10 +442,13 @@ describe("moving an account's home", () => {
 
     const placing = service.placeHomes();
     await copying;
-    // A new sign-in would land in the folder the account is leaving, and be lost with it.
-    await expect(service.startLogin("claude", "code", "claude-aaaaaaaaaaaa")).rejects.toThrow(/being moved/);
-    release();
-    await placing;
+    try {
+      await expect(service.startLogin("claude", "code", "claude-aaaaaaaaaaaa")).rejects.toThrow(/being moved/);
+      await expect(service.remove(paseo, "claude-aaaaaaaaaaaa")).rejects.toThrow(/folder is being moved/);
+    } finally {
+      release();
+      await placing;
+    }
     expect(await homeOf(store, "claude-aaaaaaaaaaaa")).toBe(join(kept(), "claude-work"));
 
     // A move a stop left on record that can't be finished yet: nothing makes its old folder again.
@@ -460,7 +463,32 @@ describe("moving an account's home", () => {
     });
     vi.spyOn(console, "error").mockImplementation(() => undefined);
     await expect(service.startLogin("claude", "code", "claude-aaaaaaaaaaaa")).rejects.toThrow(/being moved/);
+    await expect(service.remove(paseo, "claude-aaaaaaaaaaaa")).rejects.toThrow(/folder is being moved/);
+    expect((await store.read()).moves["claude-aaaaaaaaaaaa"]).toMatchObject({ from, to });
     expect(await there(from)).toBe(false);
+  });
+
+  it("stops moving a home when its account is removed during the process scan", async () => {
+    const { service, store, fake, adapter } = start();
+    const id = "claude-aaaaaaaaaaaa";
+    const home = join(homes(), id);
+    await makeHome(home);
+    await seed({ accounts: [main, managed(id, "Work", home)] });
+    let release!: (inUse: Set<string>) => void;
+    const waiting = new Promise<Set<string>>((resolve) => (release = resolve));
+    const scan = vi.spyOn(adapter, "homesInUse").mockResolvedValueOnce(new Set()).mockReturnValueOnce(waiting);
+    const errors = vi.spyOn(console, "error").mockImplementation(() => undefined);
+    const placing = service.placeHomes();
+    try {
+      await vi.waitFor(() => expect(scan).toHaveBeenCalledTimes(2));
+      await service.remove(paseo, id);
+    } finally {
+      release(new Set());
+      await placing;
+    }
+    expect(errors).not.toHaveBeenCalled();
+    expect(fake.calls.some((call) => call.startsWith("copy "))).toBe(false);
+    expect((await store.read()).moves).toEqual({});
   });
 
   it("leaves the account where it was when its sign-in can't be copied, and says why", async () => {
@@ -1004,6 +1032,32 @@ describe("adding a folder that's already signed in", () => {
     await symlink(cli, alias, "junction");
     await expect(service.importAccount(alias)).rejects.toThrow("the CLI login's own folder");
     expect(fake.calls).not.toContain(`identity ${alias}`);
+  });
+
+  it("preserves the filesystem spelling of a picked or imported folder", async () => {
+    const folder = join(root, "cafe\u0301");
+    await makeHome(folder);
+    await writeFile(join(folder, "zerosub.json"), "{}");
+
+    await expect(chooseHomesDir(folder, [])).resolves.toBe(folder);
+    await expect(chooseImportedHome(folder, [])).resolves.toBe(folder);
+    await expect(chooseImportedPiHome(folder, [])).resolves.toBe(folder);
+  });
+
+  it("refuses imports within a CLI folder that the account would mirror", async () => {
+    const claude = join(root, "main", "custom", "account");
+    const pi = join(root, "pi-main", "extensions", "account");
+    vi.stubEnv("PI_CODING_AGENT_DIR", join(root, "pi-main"));
+    try {
+      await makeHome(claude);
+      await mkdir(pi, { recursive: true });
+      await writeFile(join(pi, "zerosub.json"), "{}");
+
+      await expect(chooseImportedHome(claude, [])).rejects.toThrow("the CLI login's own folder");
+      await expect(chooseImportedPiHome(pi, [])).rejects.toThrow("isn't a Pi account's folder");
+    } finally {
+      vi.unstubAllEnvs();
+    }
   });
 
   it("refuses a symlink alias of an added account's folder, of a CLI folder, and of Pi's own folder", async () => {

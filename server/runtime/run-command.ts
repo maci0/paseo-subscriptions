@@ -123,20 +123,24 @@ export function run(
       // own exit (or "close") has settled the result.
       child.stdout?.destroy();
       child.stderr?.destroy();
-      stdout += decoders.stdout.end();
-      stderr += decoders.stderr.end();
+      if (!outputExceeded) {
+        stdout += decoders.stdout.end();
+        stderr += decoders.stderr.end();
+      }
       // CLI stderr can name the account (an email, a home path); every caller may surface it in a log,
       // a row or an error, so personal data comes out here, at the one funnel they all pass through.
       // Lines stay lines (callers read the last one); only the personal data goes.
       const redacted = stderr ? redactSecrets(redactPersonalData(stderr)) : stderr;
       if (outputExceeded) stderr = `Command output exceeded the 1 MiB limit.${redacted ? `\n${redacted}` : ""}`;
       else stderr = redacted;
-      resolve({ code: outputExceeded ? null : code, stdout, stderr, timedOut });
+      resolve({ code: outputExceeded || timedOut ? null : code, stdout, stderr, timedOut });
     };
     // "close" waits for every process holding the pipes, so a helper the command left running would
     // keep the caller waiting until it ends too.
     child.on("exit", (code) => {
       clearTimeout(timer);
+      // The parent can exit on SIGTERM while a descendant in its group ignores it.
+      if (killTimer) killGroup(child, "SIGKILL");
       clearTimeout(killTimer);
       drainTimer = setTimeout(() => {
         child.stdout?.destroy();
@@ -156,8 +160,13 @@ export function firstLine(text: string): string {
   return text.trim().split("\n")[0] ?? "";
 }
 
-export function availability(command: string, args: readonly string[], fallback: string): Promise<Availability> {
-  return run(command, args, { timeoutMs: 30_000 }).then((result) =>
+export function availability(
+  command: string,
+  args: readonly string[],
+  fallback: string,
+  env: NodeJS.ProcessEnv,
+): Promise<Availability> {
+  return run(command, args, { env, timeoutMs: 30_000 }).then((result) =>
     result.code === 0
       ? { ok: true, detail: null }
       : { ok: false, detail: firstLine(result.stderr || result.stdout) || fallback },

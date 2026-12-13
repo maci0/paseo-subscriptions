@@ -24,7 +24,12 @@ afterEach(async () => {
   await rm(dir, { recursive: true, force: true });
 });
 
-async function fakeRepo(opts: { installedGlob?: string; lockGlob?: string; withModules?: boolean }): Promise<string> {
+async function fakeRepo(opts: {
+  installedGlob?: string;
+  lockGlob?: string;
+  workspaceGlob?: string;
+  withModules?: boolean;
+}): Promise<string> {
   const repo = join(dir, "repo");
   await mkdir(join(repo, "scripts"), { recursive: true });
   await cp(SCRIPT, join(repo, "scripts", "preflight.mjs"));
@@ -40,7 +45,12 @@ async function fakeRepo(opts: { installedGlob?: string; lockGlob?: string; withM
   const lockGlob = opts.lockGlob ?? "14.0.9";
   await writeFile(
     join(repo, "bun.lock"),
-    JSON.stringify({ lockfileVersion: 1, packages: { glob: [`glob@${lockGlob}`, "", {}, "sha512-x"] } }),
+    JSON.stringify({
+      lockfileVersion: 2,
+      workspaces: { "": { dependencies: { glob: opts.workspaceGlob ?? lockGlob } } },
+      overrides: { glob: "14.0.9" },
+      packages: { glob: [`glob@${lockGlob}`, "", {}, "sha512-x"] },
+    }),
   );
   if (opts.withModules !== false) {
     await mkdir(join(repo, "node_modules", "glob"), { recursive: true });
@@ -80,11 +90,27 @@ describe("preflight", () => {
     expect(result.stderr).toContain("stale node_modules");
   });
 
+  it("fails when a direct dependency is missing from an existing node_modules", async () => {
+    const script = await fakeRepo({});
+    await rm(join(dir, "repo", "node_modules", "glob"), { recursive: true });
+    const result = run(script);
+    expect(result.status).toBe(1);
+    expect(result.stderr).toContain("glob missing from node_modules");
+    expect(result.stderr).toContain("bun install --frozen-lockfile");
+  });
+
   it("names the fix when the lockfile is stale against package.json", async () => {
     const script = await fakeRepo({ lockGlob: "7.2.3" });
     const result = run(script);
     expect(result.status).toBe(1);
     expect(result.stderr).toContain("glob@14.0.9 pinned in package.json but missing from bun.lock");
+  });
+
+  it("fails on stale workspace dependencies even when the lockfile contains the pinned version", async () => {
+    const script = await fakeRepo({ workspaceGlob: "7.2.3" });
+    const result = run(script);
+    expect(result.status).toBe(1);
+    expect(result.stderr).toContain("dependencies differ between package.json and bun.lock");
   });
 
   it("prints usage for --help and rejects unknown flags with exit 2", async () => {

@@ -1,9 +1,25 @@
-import { link, mkdir, mkdtemp, readFile, rm, stat, writeFile } from "node:fs/promises";
+import { chmod, link, mkdir, mkdtemp, readFile, rm, stat, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { migrate } from "./migrate";
 import { StateStore } from "./state";
+
+const failedDirectorySync = vi.hoisted(() => ({ directory: "" }));
+
+vi.mock("node:fs/promises", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("node:fs/promises")>();
+  const open: typeof actual.open = async (path, flags, mode) => {
+    const handle = await actual.open(path, flags, mode);
+    if (path === failedDirectorySync.directory && flags === "r") {
+      handle.sync = async () => {
+        throw new Error("Directory sync failed");
+      };
+    }
+    return handle;
+  };
+  return { ...actual, open, default: { ...actual, open } };
+});
 
 let dir: string;
 
@@ -12,6 +28,7 @@ beforeEach(async () => {
 });
 
 afterEach(async () => {
+  failedDirectorySync.directory = "";
   vi.useRealTimers();
   vi.restoreAllMocks();
   vi.unstubAllEnvs();
@@ -48,6 +65,7 @@ describe("migrate", () => {
     await writeFile(join(home, "probe"), "active");
     await writeFile(join(settings, "preferences.json"), '{"version":1,"values":{"autoSwitch":false}}');
     await writeFile(join(old, "state.json"), JSON.stringify(state));
+    await chmod(join(old, "state.json"), 0o644);
     await writeFile(join(root, "data"), "occupied");
     await expect(migrate()).rejects.toThrow("Refusing to merge");
     await rm(join(root, "data"));
@@ -56,9 +74,9 @@ describe("migrate", () => {
     expect(updated.sessions).toEqual(state.sessions);
     expect(updated.accounts.map((a) => a.home)).toEqual([join(root, "data", "homes", "grok-one"), custom]);
     expect(await readFile(join(home, "probe"), "utf8")).toBe("active");
-    expect(await readFile(join(dir, "paseo-subscriptions-pre-migration-state.json"), "utf8")).toBe(
-      JSON.stringify(state),
-    );
+    const backup = join(dir, "paseo-subscriptions-pre-migration-state.json");
+    expect(await readFile(backup, "utf8")).toBe(JSON.stringify(state));
+    if (process.platform !== "win32") expect((await stat(backup)).mode & 0o777).toBe(0o600);
     expect(await readFile(join(dir, "plugin-settings", "paseo-subscriptions", "preferences.json"), "utf8")).toContain(
       '"autoSwitch":false',
     );
@@ -85,5 +103,42 @@ describe("migrate", () => {
     await expect(migrate(true)).resolves.toMatchObject({ accounts: 1 });
     expect(await readFile(join(dir, "zerosub", "state.json"), "utf8")).toBe(await readFile(registry, "utf8"));
     await expect(stat(marker)).rejects.toMatchObject({ code: "ENOENT" });
+  });
+
+  it("resumes if the new registry was installed before its directory sync failed", async () => {
+    vi.stubEnv("PASEO_HOME", dir);
+    const old = join(dir, "zerosub");
+    const target = join(dir, "paseo-subscriptions", "data");
+    const home = join(old, "homes", "grok-one");
+    await mkdir(home, { recursive: true });
+    const original = JSON.stringify({ accounts: [{ ...account, id: "one", family: "grok", kind: "managed", home }] });
+    await writeFile(join(old, "state.json"), original);
+    failedDirectorySync.directory = target;
+
+    await expect(migrate()).rejects.toThrow("Directory sync failed");
+    failedDirectorySync.directory = "";
+
+    await expect(migrate(true)).resolves.toMatchObject({ accounts: 1 });
+    expect((await new StateStore().read()).accounts[0]?.home).toBe(join(target, "homes", "grok-one"));
+    expect(await readFile(join(dir, "paseo-subscriptions-pre-migration-state.json"), "utf8")).toBe(original);
+  });
+
+  it("refuses to move two registered accounts onto one home path", async () => {
+    vi.stubEnv("PASEO_HOME", dir);
+    const old = join(dir, "zerosub");
+    const target = join(dir, "paseo-subscriptions", "data");
+    const home = join(old, "homes", "grok-one");
+    await mkdir(home, { recursive: true });
+    const original = JSON.stringify({
+      accounts: [
+        { ...account, id: "one", family: "grok", kind: "managed", home },
+        { ...account, id: "two", family: "grok", kind: "managed", home: join(target, "homes", "grok-one") },
+      ],
+    });
+    await writeFile(join(old, "state.json"), original);
+
+    await expect(migrate()).rejects.toThrow("conflicting account homes");
+    expect(await readFile(join(old, "state.json"), "utf8")).toBe(original);
+    await expect(stat(target)).rejects.toMatchObject({ code: "ENOENT" });
   });
 });

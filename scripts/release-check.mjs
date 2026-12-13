@@ -143,7 +143,8 @@ const floorMatch = /^>=(\d+\.\d+\.\d+)$/.exec(typeof floor === "string" ? floor 
 if (!floorMatch)
   problems.push(`paseo-plugin.json: requirements.paseo ${JSON.stringify(floor)} is not a '>=X.Y.Z' floor.`);
 else if (heading) {
-  const pinned = /Minimum Paseo is still\s+(\d+\.\d+\.\d+)/.exec(changelog.slice(heading.index));
+  const latest = changelog.slice(heading.index + heading[0].length).split(/^## \[/m, 1)[0] ?? "";
+  const pinned = /Minimum Paseo is still\s+(\d+\.\d+\.\d+)/.exec(latest);
   if (!pinned)
     problems.push("CHANGELOG.md: latest release does not pin its Paseo floor ('Minimum Paseo is still X.Y.Z').");
   else if (pinned[1] !== floorMatch[1])

@@ -9,8 +9,7 @@ import type { Usage } from "../../shared/model";
 import type { SwitchRow } from "../../shared/timeline";
 import type { AgentTimelineItem, FamilyAdapter } from "../providers/adapter";
 import { ApiUsageStore } from "../usage/api-usage";
-import { AZURE_KEY_ENV } from "../providers/azure";
-import { AZURE_FILE } from "../storage/account-files";
+import { AZURE_FILE, azureKeyEnv } from "../storage/account-files";
 import { CodexAdapter } from "../providers/codex";
 import { absentPi } from "../testing/fakes.test-support";
 import type { FamilyResolver } from "../providers/families";
@@ -150,7 +149,7 @@ describe("Azure OpenAI accounts in the service", () => {
       { paseo } as never,
     );
     expect(opened?.env.CODEX_HOME).toBe(account.home);
-    expect(opened?.env[AZURE_KEY_ENV]).toBe(KEY);
+    expect(opened?.env[azureKeyEnv(ENDPOINT)]).toBe(KEY);
     const config = await readFile(join(required(account.home), "config.toml"), "utf8");
     expect(config).toContain(`base_url = "${ENDPOINT}"`);
     expect(config).not.toContain(KEY);
@@ -213,7 +212,7 @@ describe("Azure OpenAI accounts in the service", () => {
         { paseo } as never,
       );
     const account = async () => required(findAccount(await store.read(), accountId));
-    return { endTurn, account };
+    return { endTurn, account, service, accountId };
   }
 
   const MCP_WARNINGS = [
@@ -266,6 +265,23 @@ describe("Azure OpenAI accounts in the service", () => {
       error: { message: "unexpected status 401 Unauthorized: Access denied due to invalid subscription key." },
     });
     expect(await t.account()).toMatchObject({ signedIn: false });
+  });
+
+  it("keeps a replacement key usable when Azure's refusal of the old one arrives late", async () => {
+    const t = await onAzure();
+    let respond!: (response: Response) => void;
+    const refusal = new Promise<Response>((resolve) => (respond = resolve));
+    const fetch = vi.fn(async () => new Response("{}", { status: 200 })).mockReturnValueOnce(refusal);
+    vi.stubGlobal("fetch", fetch);
+    const ended = t.endTurn({ kind: "failed", error: { message: "unexpected status 401 Unauthorized" } });
+    try {
+      await vi.waitFor(() => expect(fetch).toHaveBeenCalledOnce());
+      await t.service.updateAzureAccount(t.accountId, { key: `${KEY}-replacement` });
+    } finally {
+      respond(new Response("{}", { status: 401 }));
+      await ended;
+    }
+    expect(await t.account()).toMatchObject({ signedIn: true, apiError: null });
   });
 
   it("sets an Azure account aside for a minute after a 429, rather than taking it for signed out", async () => {

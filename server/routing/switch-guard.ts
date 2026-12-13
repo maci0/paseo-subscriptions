@@ -11,29 +11,25 @@ export class SwitchGuard {
   ) {}
 
   allows(agentId: string, now: number): boolean {
-    return this.recent(agentId, now).length < this.limit;
+    return this.retained(agentId, now).filter((at) => at <= now).length < this.limit;
   }
 
   note(agentId: string, now: number): void {
-    const recent = this.recent(agentId, now);
-    recent.push(now);
-    this.moves.set(agentId, recent);
+    this.moves.set(agentId, [...this.retained(agentId, now), now]);
   }
 
   forget(agentId: string): void {
     this.moves.delete(agentId);
   }
 
-  private recent(agentId: string, now: number): number[] {
+  private retained(agentId: string, now: number): number[] {
     // A move stamped after `now` (clock stepped back) is not recent in this reading, but keep it
     // stored until the clock passes its window: dropping it would forget a completed switch.
-    const stored = this.moves.get(agentId);
-    const recent = stored?.filter((at) => at <= now && now - at < this.windowMs) ?? [];
-    const kept = stored?.filter((at) => at > now) ?? [];
+    const kept = this.moves.get(agentId)?.filter((at) => now - at < this.windowMs) ?? [];
     // An agent whose moves all expired (next move, or archived without forget) must not keep
     // an entry for the daemon's lifetime: drop it once its window has passed.
-    if (recent.length === 0 && kept.length === 0) this.moves.delete(agentId);
-    else this.moves.set(agentId, [...recent, ...kept]);
-    return recent;
+    if (kept.length === 0) this.moves.delete(agentId);
+    else this.moves.set(agentId, kept);
+    return kept;
   }
 }

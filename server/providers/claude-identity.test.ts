@@ -7,7 +7,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 // `claude auth status` reports "not logged in" when it can't read the Keychain (locked, or `security`
 // over Claude's 2 s limit). Both commands are mocked to simulate macOS anywhere, real Keychain untouched.
 
-let status: { loggedIn: boolean; subscriptionType?: string; email?: string; orgId?: string } = { loggedIn: false };
+let status: { loggedIn?: boolean; subscriptionType?: string; email?: string; orgId?: string } = { loggedIn: false };
 let keychain: { code: number; stdout: string } = { code: 44, stdout: "" };
 
 vi.mock("../runtime/run-command", async (original) => ({
@@ -119,5 +119,11 @@ describe("Claude identity", () => {
     Object.defineProperty(process, "platform", { value: "linux" });
     keychain = { code: 36, stdout: "" };
     expect((await new ClaudeAdapter().identity(HOME)).signedIn).toBe(false);
+  });
+
+  it("refuses to infer sign-out from an incomplete status reply", async () => {
+    Object.defineProperty(process, "platform", { value: "linux" });
+    status = {};
+    await expect(new ClaudeAdapter().identity(HOME)).rejects.toThrow("Could not read Claude sign-in status");
   });
 });

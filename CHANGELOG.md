@@ -17,6 +17,25 @@ receives security fixes ([SECURITY.md](SECURITY.md)).
 
 ## [Unreleased]
 
+## [2.25.0] - 2026-12-13
+
+### Added
+
+- Drag account tiles to reorder them without changing routing priority.
+- Connect a Vertex AI service account for Claude, Antigravity or Pi. Optionally use it for Vertex models in OpenCode.
+
+### Fixed
+
+- Fix `Invalid URL` when Paseo loads the server bundle during installation.
+- Protect active and queued turns during account changes. Ignore late limits after a login or project changes.
+- Check model limits before spending a banked reset. Preserve credit and reset details across failed refreshes.
+- Keep provider credentials, proxies and custom account homes separate during switches and edits.
+- Preserve usage totals and migration progress after interrupted writes.
+
+### Compatibility notes
+
+- Minimum Paseo is still 0.21.1. Desktop and mobile clients from 0.20.2 can see the plugin again.
+
 ## [2.24.0] - 2026-12-13
 
 ### Fixed

@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import {
   capText,
   capitalizeFirst,
+  firstGrapheme,
   fold,
   hasControlCharacter,
   hasLoneSurrogate,
@@ -128,6 +129,7 @@ describe("capitalizeFirst / lowerFirst", () => {
   });
 
   it("keep a ZWJ emoji whole and leave empty text empty", () => {
+    expect(firstGrapheme(`${WOMAN_TECH} dev`)).toBe(WOMAN_TECH);
     expect(capitalizeFirst(`${WOMAN_TECH} dev`)).toBe(`${WOMAN_TECH} dev`);
     expect(capitalizeFirst("")).toBe("");
     expect(lowerFirst("")).toBe("");

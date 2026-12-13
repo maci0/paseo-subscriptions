@@ -1,13 +1,13 @@
-import { required } from "../../shared/required.test-support";
 import type { PluginButton, PluginClientContext } from "@getpaseo/plugin/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { AccountView, StateView } from "../../shared/model";
+import { required } from "../../shared/required.test-support";
 import { setAgentAccount } from "../../shared/rpc";
+import { resetPopover } from "../reset-confirm";
+import type { StoreSnapshot, ZeroSubStore } from "../store";
 import type { MenuEntry } from "./account-menu";
 import { forgetControlsShown, setControlShown } from "./control-visibility";
 import { agentMenu, contributePills } from "./pills";
-import { resetPopover } from "../reset-confirm";
-import type { StoreSnapshot, ZeroSubStore } from "../store";
 
 // The menu and the confirmations are React Native views; the pill logic only hands them what they
 // need. The mocked menu keeps what it reads its entries with, so they can be read as it would.
@@ -575,6 +575,11 @@ describe("account pills", () => {
     pill.publish(view([work, { ...home, status: "limited" }], { autoSwitch: true }));
     const limited = pill.items().find((item) => item.kind === "item" && item.title === "home (limit reached)");
     expect(limited).toMatchObject({ detail: "5h – · 7d –", disabled: true });
+    pill.publish(view([work, { ...home, status: "limited", ceilingHit: true }], { autoSwitch: false }));
+    expect(pill.items().find((item) => item.id === "account-1")).toMatchObject({
+      title: "home (quota maximum reached)",
+      disabled: true,
+    });
   });
 
   it("offers a banked reset as a confirmation that reads the account itself", async () => {
@@ -669,9 +674,10 @@ describe("the account button, where the composer has the Account control", () =>
     forgetControlsShown();
   });
 
-  it("steps back for a running agent, also one the daemon hasn't listed yet", async () => {
+  it("steps back for a running agent once its route is available to the control", async () => {
     expect((await buttons({ inComposer: true, agentMetadata: true, route: { inComposer: true } })).count).toBe(0);
-    expect((await buttons({ inComposer: true, agentMetadata: true, route: null })).count).toBe(0);
+    expect((await buttons({ inComposer: true, agentMetadata: true, route: null })).count).toBe(1);
+    expect((await buttons({ inComposer: true, agentMetadata: true, route: { accountId: "missing" } })).count).toBe(1);
   });
 
   it("stays without the control: an older app, or a Paseo that keeps no agent metadata", async () => {

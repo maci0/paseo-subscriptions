@@ -11,6 +11,7 @@ describe("finding the paseo CLI", () => {
 
   afterEach(() => {
     vi.unstubAllEnvs();
+    vi.useRealTimers();
     if (root) rmSync(root, { recursive: true, force: true, maxRetries: 5 });
     root = null;
   });
@@ -37,6 +38,25 @@ describe("finding the paseo CLI", () => {
     writeFileSync(cli, "", { mode: 0o755 });
     vi.stubEnv("PATH", [join(root, "first"), join(root, "second")].join(delimiter));
     expect(await findCli(join(root, "Paseo.exe"))).toBe(cli);
+  });
+
+  it("finds a replacement after a previously discovered CLI moves", async () => {
+    root = mkdtempSync(join(tmpdir(), "zerosub-reopen-"));
+    const first = join(root, "first");
+    const second = join(root, "second");
+    mkdirSync(first);
+    mkdirSync(second);
+    const original = join(first, executable);
+    const replacement = join(second, executable);
+    writeFileSync(original, "", { mode: 0o755 });
+    writeFileSync(replacement, "", { mode: 0o755 });
+    vi.stubEnv("PATH", [first, second].join(delimiter));
+    vi.useFakeTimers({ toFake: ["Date"] });
+    const reopener = new Reopener();
+    expect(await reopener.locate()).toBe(original);
+    rmSync(original);
+    vi.setSystemTime(Date.now() + 5 * 60_000);
+    expect(await reopener.locate()).toBe(replacement);
   });
 });
 

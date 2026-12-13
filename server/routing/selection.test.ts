@@ -10,6 +10,7 @@ import {
   isLimitedFor,
   isPaidStandIn,
   keepsPastLimit,
+  modelQuotaLimit,
   quotaCeilingHit,
   scopeCoversModel,
 } from "../storage/eligibility";
@@ -1181,6 +1182,21 @@ describe("Azure OpenAI accounts", () => {
         ).toBe(azure.id);
       });
 
+      it("keeps Azure when a banked reset cannot lift the requested model's own limit", () => {
+        const limited = {
+          ...out(cli),
+          modelLimits: {
+            "gpt-5": { until: "2026-09-23T16:00:00Z", at: "2026-09-23T11:00:00Z", source: "turn" as const },
+          },
+        };
+        const state = stateWith([limited, azure]);
+        for (const balanceNewAgents of [false, true]) {
+          const input = { ...redeem, balanceNewAgents, usageOf: banked(1, true) };
+          expect(chooseAccount(state, { ...input, model: "gpt-5" })?.account.id).toBe(azure.id);
+          expect(chooseAccount(state, { ...input, model: "gpt-4" })?.account.id).toBe(cli.id);
+        }
+      });
+
       it("only count for an account at a window limit, never a signed-out, disabled or budget-limited one", () => {
         for (const other of [
           { ...out(sub), signedIn: false },
@@ -1880,27 +1896,88 @@ describe("ChatGPT API-key accounts with paid API fallback", () => {
   });
 });
 
+it("routes Antigravity models around exhausted groups even without a reset", () => {
+  const family = "antigravity" as const;
+  const limit = {
+    source: "reading" as const,
+    at: new Date(NOW).toISOString(),
+    until: new Date(NOW + 30000).toISOString(),
+  };
+  const a = account({ id: "a", family, modelLimits: { "claude/gpt": limit } });
+  const b = account({ id: "b", family });
+  const state = stateWith([a, b], { defaults: { claude: null, codex: null, pi: null, antigravity: a.id } });
+  let geminiUsed = 100;
+  const usageOf = (id: string) => ({
+    ...usage(0),
+    windows: [
+      { id: "agy-gemini-models-5-hour", label: "Gemini", usedPercent: id === a.id ? geminiUsed : 0, resetsAt: null },
+      { id: "agy-gemini-models-weekly", label: "Gemini", usedPercent: 0, resetsAt: limit.until },
+      { id: "agy-claude-and-gpt-models-weekly", label: "Claude and GPT", usedPercent: 0, resetsAt: limit.until },
+    ],
+  });
+  const input = { ...base, family, usageOf, reason: "create" as const, portable: false };
+  for (const model of [undefined, "default", "unlisted-model", "gemini-pro", "gpt-5"]) {
+    expect(chooseAccount(state, { ...input, model })?.account.id).toBe(b.id);
+  }
+  expect(modelQuotaLimit(a, NOW, "gemini-pro", usageOf(a.id))).toEqual({ scope: "gemini", until: null });
+  expect(modelQuotaLimit(a, NOW, "unlisted-model", usageOf(a.id))).toEqual({ until: limit.until });
+  expect(chooseAccount(state, { ...input, now: NOW + 30000, model: "gemini-pro" })?.account.id).toBe(b.id);
+  expect(
+    chooseAccount(stateWith([a, b], { defaults: { claude: null, codex: null, pi: null, antigravity: b.id } }), {
+      ...input,
+      model: "gemini-pro",
+      requested: a.id,
+      autoSwitch: false,
+    })?.account.id,
+  ).toBe(b.id);
+
+  geminiUsed = 80;
+  expect(chooseAccount(state, { ...input, model: "gemini-pro" })?.account.id).toBe(a.id);
+  expect(chooseAccount(state, { ...input, model: "unlisted-model" })?.account.id).toBe(a.id);
+  expect(chooseAccount(state, { ...input, model: "claude-opus" })?.account.id).toBe(b.id);
+});
+
+it("applies saved Antigravity turn limits to sibling models in the same group", () => {
+  const limit = { source: "turn" as const, at: "x", until: new Date(NOW + 30_000).toISOString() };
+  const limited = account({
+    id: "agy-a",
+    family: "antigravity",
+    modelLimits: { "claude-opus": limit, "unlisted-model": limit },
+  });
+  expect(isLimitedFor(limited, NOW, "claude-sonnet")).toBe(true);
+  expect(isLimitedFor(limited, NOW, "gpt-5")).toBe(true);
+  expect(isLimitedFor(limited, NOW, "gemini-pro")).toBe(false);
+  expect(isLimitedFor(limited, NOW, "unlisted-model")).toBe(true);
+  expect(isLimitedFor(limited, NOW, "unlisted-other")).toBe(false);
+});
+
 it("balances Antigravity by the requested model group, accounting for pending agents", () => {
   const family = "antigravity";
   const state = stateWith([account({ id: "a", family }), account({ id: "b", family })]);
   const usageOf = (id: string) => ({
     ...usage(0),
     windows: [
-      { id: "agy-gemini-models-weekly", label: "Gemini", usedPercent: id === "a" ? 40 : 45, resetsAt: null },
+      {
+        id: "agy-gemini-models-weekly",
+        label: "Gemini",
+        usedPercent: id === "a" ? 40 : 45,
+        resetsAt: new Date(NOW + (id === "a" ? 20000 : 10000)).toISOString(),
+      },
       {
         id: "agy-claude-and-gpt-models-5-hour",
         label: "Claude and GPT",
         usedPercent: id === "a" ? 95 : 20,
-        resetsAt: null,
+        resetsAt: new Date(NOW + (id === "a" ? 1000 : 2000)).toISOString(),
       },
     ],
   });
-  const pick = (model: string, pending = 0) =>
+  const pick = (model: string, pending = 0, routingStrategy: "usage" | "soonest" = "usage") =>
     chooseAccount(state, {
       ...base,
       family,
       usageOf,
       model,
+      routingStrategy,
       reason: "create",
       portable: false,
       balanceNewAgents: true,
@@ -1910,4 +1987,6 @@ it("balances Antigravity by the requested model group, accounting for pending ag
   expect(pick("gemini-4-neon", 1)).toBe("b");
   expect(pick("claude-opus")).toBe("b");
   expect(pick("gpt-5")).toBe("b");
+  expect(pick("gemini-4-neon", 0, "soonest")).toBe("b");
+  expect(pick("gpt-5", 0, "soonest")).toBe("a");
 });

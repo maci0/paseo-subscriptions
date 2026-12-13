@@ -1,6 +1,7 @@
+import { VertexAccountForm } from "./vertex-account";
 import { nextActions } from "../../shared/planning";
 import { AccountPlan, Planning } from "./planning";
-import { openExternalUrl, useHosts, type PluginSurfaceProps } from "@getpaseo/plugin/client";
+import { openExternalUrl, useHosts, useSettings, type PluginSurfaceProps } from "@getpaseo/plugin/client";
 import {
   Modal,
   ProviderIcon,
@@ -12,8 +13,8 @@ import {
   TextInput,
   useToast,
 } from "@getpaseo/plugin/client/ui";
-import { memo, useCallback, useEffect, useState } from "react";
-import { Platform, Pressable, ScrollView, Text, View, type ViewStyle } from "react-native";
+import { memo, type ReactNode, useCallback, useEffect, useState } from "react";
+import { Animated, Platform, Pressable, ScrollView, Text, View, type ViewStyle } from "react-native";
 import { codexFastLive } from "../../shared/codex-fast-date";
 import {
   accountSubtitle,
@@ -36,7 +37,7 @@ import {
   type Family,
   type StateView,
 } from "../../shared/model";
-import { capitalizeFirst } from "../../shared/text";
+import { firstGrapheme } from "../../shared/text";
 import { PreferencesScreen } from "../settings/settings-screen";
 import {
   clearAccountLimit,
@@ -93,6 +94,8 @@ import {
   TableHeader,
   type Display,
 } from "./dashboard";
+import { tileOrder } from "../../shared/preferences";
+import { useTileDrag } from "./tile-drag";
 import { metrics, sortedAccounts } from "./metrics";
 import {
   cardActions,
@@ -138,7 +141,26 @@ export function AccountsSurface(props: PluginSurfaceProps & { store: ZeroSubStor
   // Refresh usage while the screen is open.
   useEffect(() => store.watch(VISIBLE_POLL_MS), [store]);
 
-  const [display, setDisplay] = useState(initialDisplay);
+  const tiles = useSettings(tileOrder);
+  const [draft, setDraft] = useState<Partial<Record<Family, string[]>>>();
+  const order = draft ?? (tiles.status === "ready" ? tiles.values : {});
+  const [options, setDisplay] = useState<Display>();
+  const display: Display =
+    options ?? (Object.keys(order).length ? { ...initialDisplay, sort: "custom" } : initialDisplay);
+  const reorder = async (family: Family, ids: string[]) => {
+    if (tiles.status !== "ready" || tiles.saving || draft) return;
+    const next = { ...order, [family]: ids };
+    const nextDisplay: Display = { ...display, sort: "custom" };
+    setDraft(next);
+    setDisplay(nextDisplay);
+    const saved = await tiles.save(next, tiles.revision);
+    setDraft(undefined);
+    if (!saved) {
+      setDisplay((current) => (current === nextDisplay ? options : current));
+      toast.error("Could not save the account order. Try again.");
+      await tiles.reload();
+    }
+  };
   const [panel, setPanel] = useState<"display" | "settings" | "plan" | null>(null);
   // Keep settings drafts when another toolbar panel takes focus.
   const [visitedSettings, setVisitedSettings] = useState(false);
@@ -331,7 +353,7 @@ export function AccountsSurface(props: PluginSurfaceProps & { store: ZeroSubStor
           <StaleNotice theme={theme} message={staleNotice(updatedAt, error)} onRetry={() => void store.refresh()} />
         ) : null}
 
-        {actions ? <Planning theme={theme} store={store} actions={actions} /> : null}
+        {actions ? <Planning theme={theme} store={store} actions={actions} accounts={accounts} /> : null}
         {state?.warnings.map((warning) => (
           <Card theme={theme} key={warning}>
             <AlertText theme={theme} tone="warning">
@@ -377,6 +399,8 @@ export function AccountsSurface(props: PluginSurfaceProps & { store: ZeroSubStor
               <FamilySection
                 key={family}
                 family={family}
+                order={order[family]}
+                reorder={tiles.status === "ready" && !offline ? reorder : undefined}
                 display={display}
                 accounts={accounts}
                 state={state}
@@ -445,6 +469,8 @@ function StaleNotice({ theme, message, onRetry }: { theme: Theme; message: strin
 
 function FamilySection({
   display = initialDisplay,
+  order,
+  reorder,
   family,
   accounts,
   state,
@@ -455,6 +481,8 @@ function FamilySection({
   onSignIn,
 }: {
   display: Display;
+  order?: string[];
+  reorder?: (family: Family, ids: string[]) => void;
   family: Family;
   accounts: AccountView[];
   state: StateView;
@@ -482,7 +510,18 @@ function FamilySection({
   const stats = new Map(accounts.map((a) => [a, metrics(a, now)]));
   const read = (account: AccountView) => stats.get(account) ?? metrics(account, now);
   const matching = display.filter === "all" ? accounts : accounts.filter((a) => matchesFilter(a, display.filter));
-  const visible = collapsed ? [] : sortedAccounts(matching, display.sort, read);
+  const visible = collapsed ? [] : sortedAccounts(matching, display.sort, read, order);
+  const drag = useTileDrag(visible, theme.colors, (ids) => {
+    // Replace only visible slots, including when CLI logins are hidden.
+    const all = state.accounts.filter((a) => a.family === family);
+    const moved = new Set(ids);
+    let i = 0;
+    reorder?.(
+      family,
+      sortedAccounts(all, display.sort, read, order).map(({ id }) => (moved.has(id) ? (ids[i++] ?? id) : id)),
+    );
+  });
+  const draggable = !display.dense && reorder && visible.length > 1;
   const count =
     matching.length === accounts.length ? String(accounts.length) : `${matching.length} of ${accounts.length}`;
   let weeklyLeft = 0,
@@ -610,11 +649,11 @@ function FamilySection({
           accessibilityLabel={`Add ${FAMILY_LABEL[family]} account`}
           tooltip={
             family === "pi"
-              ? "Add a Pi account: Anthropic API key, own proxy"
+              ? "Add an API key, Vertex AI or a Pi folder"
               : family === "codex"
                 ? "Sign in another ChatGPT account, or add an Azure key"
                 : family === "claude"
-                  ? "Sign in another Claude account, API key or AWS Bedrock"
+                  ? "Add a subscription, API key, Bedrock or Vertex AI"
                   : `Sign in another ${FAMILY_LABEL[family]} account`
           }
           tooltipAlign="end"
@@ -667,15 +706,17 @@ function FamilySection({
           style={display.dense ? undefined : { flexDirection: "row", flexWrap: "wrap", gap: 12 }}
         >
           {display.dense ? <TableHeader compact={compact} theme={theme} /> : null}
-          {visible.map((account) => (
-            <View
+          {visible.map((account, index) => (
+            <Animated.View
               key={account.id}
+              ref={draggable ? drag.ref(account.id) : undefined}
+              collapsable={!draggable}
               style={
                 display.dense
                   ? selected === account.id
                     ? { gap: 8, marginBottom: 8 }
                     : undefined
-                  : { width: cardWidth, minHeight: compact ? 256 : 224 }
+                  : { width: cardWidth, minHeight: compact ? 256 : 224, ...drag.style(account.id) }
               }
             >
               {display.dense ? (
@@ -691,6 +732,7 @@ function FamilySection({
               ) : null}
               {!display.dense || selected === account.id ? (
                 <AccountCard
+                  grip={draggable ? drag.grip(account, index) : null}
                   stats={read(account)}
                   dense={display.dense}
                   compact={compact}
@@ -701,7 +743,7 @@ function FamilySection({
                   onSignIn={() => onSignIn(account)}
                 />
               ) : null}
-            </View>
+            </Animated.View>
           ))}
         </View>
       ) : null}
@@ -726,6 +768,7 @@ const priorities = [{ label: "Unranked", value: "none" }, ...levels];
 const weights = levels.map(({ value }) => ({ label: `${value}×`, value }));
 
 function AccountCard({
+  grip,
   stats,
   dense,
   compact,
@@ -738,6 +781,7 @@ function AccountCard({
   account: AccountView;
   theme: Theme;
   store: ZeroSubStore;
+  grip?: ReactNode;
   /** Azure and Bedrock can automatically take over when all subscriptions are exhausted. */
   stats: ReturnType<typeof metrics>;
   dense: boolean;
@@ -786,8 +830,9 @@ function AccountCard({
   const fableResets = account.usage?.fableResets;
   const credits = account.usage?.credits ?? null;
   const extraUsage = account.usage?.extraUsage ? formatExtraUsage(account.usage.extraUsage) : null;
-  const plan = azure || bedrock ? null : formatPlan(account.plan);
-  const subtitle = accountSubtitle(account);
+  const vertex = account.vertex;
+  const plan = azure || bedrock || vertex ? null : formatPlan(account.plan);
+  const subtitle = vertex ? `${vertex.project} · ${vertex.region}` : accountSubtitle(account);
   const signedOut = account.status === "signed_out";
   // Signed-out status can mask a disabled account.
   const disabled = isDisabled(account);
@@ -1042,6 +1087,10 @@ function AccountCard({
           { busy: busy === "usage" },
         );
       case "api":
+        if (vertex)
+          return act("KeyRound", "Vertex AI settings", "Change the service account, project or location", () =>
+            setEditingApi(true),
+          );
         return act(
           "KeyRound",
           "API settings",
@@ -1158,6 +1207,7 @@ function AccountCard({
   return (
     <Card theme={theme} fill muted={disabled}>
       <View style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
+        {grip}
         <Avatar theme={theme} label={account.label} status={disabled ? "disabled" : account.status} />
         <View style={{ flex: 1, minWidth: 0, gap: 3 }}>
           <Text style={text.strong} numberOfLines={expanded ? undefined : 1}>
@@ -1190,7 +1240,7 @@ function AccountCard({
         ) : bedrock ? (
           <Badge theme={theme} label="Bedrock · API" />
         ) : api ? (
-          <Badge theme={theme} label="API" />
+          <Badge theme={theme} label={vertex ? "Vertex AI" : "API"} />
         ) : null}
         {expanded && account.kind === "main" ? <Text style={text.small}>CLI login</Text> : null}
         {account.status === "checking" ? <Badge theme={theme} label="Checking" /> : null}
@@ -1228,18 +1278,25 @@ function AccountCard({
       <View style={{ gap: 6 }}>
         {signedOut ? (
           <Text style={text.small}>
-            {bedrock
-              ? `AWS refused it${account.apiError ? `: ${account.apiError}` : "."} Fix its credentials, region or models to use this account.`
-              : azure && account.apiError
-                ? `Azure refused the key: ${account.apiError} Enter a working one to use this account.`
-                : api
-                  ? "The key was refused. Enter a working one to use this account."
-                  : "Sign in again to use this account."}
+            {vertex
+              ? "Check the service account and project in Vertex AI settings."
+              : bedrock
+                ? `AWS refused it${account.apiError ? `: ${account.apiError}` : "."} Fix its credentials, region or models to use this account.`
+                : azure && account.apiError
+                  ? `Azure refused the key: ${account.apiError} Enter a working one to use this account.`
+                  : api
+                    ? "The key was refused. Enter a working one to use this account."
+                    : "Sign in again to use this account."}
           </Text>
         ) : azure ? (
           <ApiUsage theme={theme} account={account} paidFallback={paidFallback} familyLabel="ChatGPT" />
         ) : bedrock ? (
           <ApiUsage theme={theme} account={account} paidFallback={paidFallback} familyLabel="Claude" />
+        ) : vertex ? (
+          <Text style={text.small}>
+            Pay per use · Manual only{vertex.openCode ? " · OpenCode" : ""}
+            {vertex.model ? ` · ${vertex.model}` : account.family === "pi" ? " · Select google-vertex in Pi" : ""}
+          </Text>
         ) : api && !expanded ? (
           <Text style={text.small}>
             Pay per use{directApi ? (paidFallback ? " · Fallback on" : " · Fallback off") : " · Manual only"}
@@ -1407,13 +1464,15 @@ function AccountCard({
               size="small"
               tone="primary"
               icon={api ? "KeyRound" : "LogIn"}
-              label={bedrock ? "Fix settings" : api ? "Fix key" : "Sign in"}
+              label={bedrock || vertex ? "Fix settings" : api ? "Fix key" : "Sign in"}
               tooltip={
-                bedrock
-                  ? "Fix this account's AWS credentials, region or models"
-                  : api
-                    ? "Enter a working key for this account"
-                    : "Sign this account in again"
+                vertex
+                  ? "Check Vertex AI settings"
+                  : bedrock
+                    ? "Fix this account's AWS credentials, region or models"
+                    : api
+                      ? "Enter a working key for this account"
+                      : "Sign this account in again"
               }
               tooltipAlign="end"
               onPress={
@@ -1493,7 +1552,26 @@ function AccountCard({
         <RenameModal theme={theme} account={account} store={store} onClose={() => setRenaming(false)} />
       ) : null}
       {editingApi ? (
-        account.family === "pi" ? (
+        vertex && (account.family === "claude" || account.family === "antigravity" || account.family === "pi") ? (
+          <Modal
+            open
+            title="Vertex AI settings"
+            onOpenChange={(open) => {
+              if (!open) setEditingApi(false);
+            }}
+          >
+            <Modal.Content>
+              <VertexAccountForm
+                theme={theme}
+                account={account}
+                family={account.family}
+                store={store}
+                onDone={() => setEditingApi(false)}
+                onCancel={() => setEditingApi(false)}
+              />
+            </Modal.Content>
+          </Modal>
+        ) : account.family === "pi" ? (
           <ApiKeyModal theme={theme} store={store} account={account} onClose={() => setEditingApi(false)} />
         ) : (
           <ApiAccountModal theme={theme} store={store} account={account} onClose={() => setEditingApi(false)} />
@@ -1693,7 +1771,7 @@ const Avatar = memo(function Avatar({
         <Icon name="CirclePause" size={25} color={theme.colors.foreground} />
       </View>
     );
-  const initial = capitalizeFirst(label.trimStart()) || "?";
+  const initial = firstGrapheme(label.trimStart()).toUpperCase() || "?";
   return (
     <View
       accessibilityElementsHidden

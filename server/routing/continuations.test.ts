@@ -603,12 +603,21 @@ describe("Codex account continuations", () => {
     },
   );
 
-  it.each(["running", "initializing", "permission"])(
+  it("leaves a source with a queued turn in its current tab", async () => {
+    const t = await setup();
+    required(t.agents.get("root")).nextTurnPending = true;
+    await expect(t.switchTo("root", "b")).rejects.toThrow(/wait for the current agent to stop/i);
+    expect(t.create).not.toHaveBeenCalled();
+    expect(t.send).not.toHaveBeenCalled();
+  });
+
+  it.each(["running", "initializing", "permission", "queued"])(
     "does not start another copy while the destination is %s",
     async (status) => {
       const t = await setup();
       const b = await t.switchTo("root", "b");
       if (status === "permission") required(t.agents.get("root")).pendingPermissions = [{}] as never;
+      else if (status === "queued") required(t.agents.get("root")).nextTurnPending = true;
       else required(t.agents.get("root")).status = status as Snapshot["status"];
       await expect(t.switchTo(b.agentId, "a")).rejects.toThrow(/working|permission/);
       expect(t.created).toHaveLength(1);
@@ -964,6 +973,32 @@ describe("Codex account continuations", () => {
     expect((await t.switchTo("root", "b", restarted)).agentId).toBe(reserved);
     expect(required(t.created[0]).prompt).toBeUndefined();
     expect(required(t.created[0]).idempotencyKey).toBe(reserved);
+    expect(t.send).toHaveBeenCalledTimes(1);
+  });
+
+  it("uses a new reservation when Paseo permanently rejects the create key", async () => {
+    const t = await setup();
+    let rejected: string | undefined;
+    const create = required(t.create.getMockImplementation());
+    t.create.mockImplementation(async (request) => {
+      rejected ??= required(request.idempotencyKey);
+      if (request.idempotencyKey !== rejected) return create(request);
+      const error = "agent_request_outcome_unknown";
+      request.onEvent?.({
+        kind: "agent",
+        idempotencyKey: rejected,
+        revision: 2,
+        phase: "failed",
+        workspaceId: "workspace-1",
+        agentId: request.agentId ?? null,
+        error,
+        outcomeUnknown: true,
+      });
+      throw new Error(error);
+    });
+    await expect(t.switchTo("root", "b")).rejects.toThrow("agent_request_outcome_unknown");
+    expect(t.send).not.toHaveBeenCalled();
+    expect((await t.switchTo("root", "b", t.restart())).agentId).not.toBe(rejected);
     expect(t.send).toHaveBeenCalledTimes(1);
   });
 
@@ -1467,6 +1502,18 @@ describe("Codex continuations of a sub-agent", () => {
     expect(required(t.created[0]).labels).toEqual({ [FROM]: "root", [PARENT]: "lead-on-claude" });
   });
 
+  it("keeps the original parent if its OpenCode fork moved to another workspace", async () => {
+    const t = await setup();
+    await withLead(t);
+    t.addAgent("lead-on-opencode", {
+      provider: "opencode",
+      labels: { [FROM]: "lead" },
+      workspaceId: "another-workspace",
+    });
+    await t.switchTo("root", "b");
+    expect(required(t.created[0]).labels).toEqual({ [FROM]: "root", [PARENT]: "lead" });
+  });
+
   it("stops at a loop in the continuation records", async () => {
     const t = await setup();
     await withLead(t);
@@ -1767,5 +1814,38 @@ describe("reading a source's updates", () => {
     };
     const paseo = { agents: { ref: () => ({ timeline: { refetch: async () => page } }) } } as unknown as PaseoApi;
     await expect(readUpdates(paseo, "source", { epoch: "e1", seq: 5 })).rejects.toThrow(/complete handoff history/);
+  });
+
+  it("refuses an older page that overlaps the current page", async () => {
+    const page = {
+      epoch: "e1",
+      window: { maxSeq: 8 },
+      hasOlder: true,
+      startCursor: { epoch: "e1", seq: 8 },
+      gap: false,
+      staleCursor: false,
+      entries: [{ item: { type: "user_message", text: "STOP" }, seqStart: 8, seqEnd: 8 }],
+    };
+    const refetch = vi
+      .fn()
+      .mockResolvedValueOnce(page)
+      .mockResolvedValueOnce({ ...page, hasOlder: false });
+    const paseo = { agents: { ref: () => ({ timeline: { refetch } }) } } as unknown as PaseoApi;
+    await expect(readUpdates(paseo, "source")).rejects.toThrow(/history changed/);
+    expect(refetch).toHaveBeenCalledTimes(2);
+  });
+
+  it("refuses to roll back a saved watermark in the same timeline epoch", async () => {
+    const page = {
+      epoch: "e1",
+      window: { maxSeq: 8 },
+      hasOlder: false,
+      startCursor: null,
+      gap: false,
+      staleCursor: false,
+      entries: [],
+    };
+    const paseo = { agents: { ref: () => ({ timeline: { refetch: async () => page } }) } } as unknown as PaseoApi;
+    await expect(readUpdates(paseo, "source", { epoch: "e1", seq: 10 })).rejects.toThrow(/history changed/);
   });
 });

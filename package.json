@@ -1,6 +1,6 @@
 {
   "name": "paseo-subscriptions",
-  "version": "2.24.0",
+  "version": "2.25.0",
   "description": "Manage subscriptions, track usage and switch accounts in Paseo.",
   "keywords": [
     "paseo",
@@ -70,7 +70,7 @@
     "test:one": "vitest run",
     "test:watch": "vitest",
     "verify": "bun run guard:toolchain && bun run guard:context && bun run preflight && bun run lint && bun run format:check && bun run typecheck && TZ=UTC LC_ALL=C.UTF-8 bun run audit:mobile && TZ=UTC LC_ALL=C.UTF-8 vitest run && TZ=UTC LC_ALL=C.UTF-8 SOURCE_DATE_EPOCH=${SOURCE_DATE_EPOCH:-0} bun scripts/sbom.mjs --out sbom.cdx.json && rm -f sbom.cdx.json",
-    "audit:mobile": "grep -rnE \"\\\\b(document|window|localStorage|navigator)\\\\.|<(div|span|p|a|button|input|img|ul|ol|li|section|header|footer|main|nav|form|label|h[1-6]|table|tr|td|svg|path|br|hr)[ >/]|className=|onClick=\" client/; test $? = 1"
+    "audit:mobile": "grep -rnE '(^|[^[:alnum:]_$])(document|window|localStorage|navigator)[.]|<(div|span|p|a|button|input|img|ul|ol|li|section|header|footer|main|nav|form|label|h[1-6]|table|tr|td|svg|path|br|hr)[ >/]|className=|onClick=' client/; test $? = 1"
   },
   "dependencies": {
     "zod": "4.6.7"

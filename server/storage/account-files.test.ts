@@ -1,8 +1,15 @@
-import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
+import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { AZURE_FILE, BEDROCK_FILE, bedrockSettingsForHome, isAzureHome, isBedrockHome } from "./account-files";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import {
+  AZURE_FILE,
+  BEDROCK_FILE,
+  bedrockSettingsForHome,
+  isAzureHome,
+  isBedrockHome,
+  syncAzureConfig,
+} from "./account-files";
 import { readAzureAccount, writeAzureAccount } from "../providers/azure";
 import { readBedrockAccount } from "../providers/bedrock";
 import { writeBedrockAccount } from "../providers/bedrock";
@@ -14,6 +21,7 @@ beforeEach(async () => {
 });
 
 afterEach(async () => {
+  vi.unstubAllEnvs();
   await rm(root, { recursive: true, force: true });
 });
 
@@ -111,5 +119,30 @@ describe("account home kinds", () => {
     await writeBedrockAccount(bedrockHome, { ...base, region: "us-west-2" });
     await writeFile(join(bedrockHome, BEDROCK_FILE), "not json");
     await expect(readBedrockAccount(bedrockHome)).resolves.toMatchObject({ region: "eu-central-1" });
+    await expect(bedrockSettingsForHome(bedrockHome, {})).resolves.toMatchObject({
+      env: { AWS_REGION: "eu-central-1" },
+    });
+  });
+
+  it("preserves the Azure configuration when shared Codex configuration is unreadable", async () => {
+    const main = join(root, "codex");
+    const home = join(root, "azure");
+    const shared = join(main, "config.toml");
+    const config = join(home, "config.toml");
+    vi.stubEnv("CODEX_HOME", main);
+    await mkdir(main);
+    await writeFile(shared, 'model = "gpt-5"\n');
+    await writeAzureAccount(home, {
+      endpoint: "https://example-resource.openai.azure.com/openai/v1",
+      key: "own-key-0123456789",
+      prices: {},
+    });
+    await syncAzureConfig(home);
+    const before = await readFile(config, "utf8");
+    await rm(shared);
+    await mkdir(shared);
+
+    await expect(syncAzureConfig(home)).rejects.toThrow();
+    expect(await readFile(config, "utf8")).toBe(before);
   });
 });

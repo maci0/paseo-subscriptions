@@ -46,9 +46,8 @@ export class Reopener {
 
   /** Path to the CLI, or null if none can be found (looked for again every few minutes). */
   async locate(): Promise<string | null> {
-    if (this.cli && (withinTtl(this.cli.at, Date.now(), 5 * 60_000) || (await this.cli.path) !== null))
-      return this.cli.path;
-    this.cli = { at: Date.now(), path: findCli() };
+    const now = Date.now();
+    if (!this.cli || !withinTtl(this.cli.at, now, 5 * 60_000)) this.cli = { at: now, path: findCli() };
     return this.cli.path;
   }
 

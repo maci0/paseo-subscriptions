@@ -55,6 +55,7 @@ class FakeLogin extends ProgressEmitter implements LoginHandle {
 async function setUp(
   state: Partial<StoredState>,
   options: {
+    portable?: boolean;
     signedIn?: (home: string | null) => boolean;
     apiKey?: (home: string) => boolean;
     signingOut?: (store: StateStore) => Promise<void>;
@@ -66,7 +67,7 @@ async function setUp(
   const logins: FakeLogin[] = [];
   const adapter: FamilyAdapter = {
     family: "claude",
-    portable: true,
+    portable: options.portable ?? true,
     usageSpacingMs: 0,
     available: async () => ({ ok: true, detail: null }),
     prepareHome: async (path: string) => void (await mkdir(path, { recursive: true })),
@@ -167,6 +168,52 @@ describe("cleaning up homes", () => {
     expect(loggedOut).toEqual([home("claude-aaaaaaaaaaaa")]);
     expect(await exists(home("claude-aaaaaaaaaaaa"))).toBe(false);
     expect((await store.read()).cleanup).toEqual({});
+  });
+
+  it.each(["binding", "session"])(
+    "keeps a nonportable account when a %s arrives during the agent scan",
+    async (kind) => {
+      const accountId = "claude-aaaaaaaaaaaa";
+      const { service, store, loggedOut } = await setUp(
+        { accounts: [account(accountId)] as never },
+        { portable: false },
+      );
+      const agent = { id: "agent-1", provider: "claude", status: "idle", lastUserMessageAt: "2026-10-01T00:00:00Z" };
+      const paseo = {
+        agents: {
+          list: async () => {
+            await store.update((draft) => {
+              if (kind === "binding") {
+                draft.bindings[agent.id] = { accountId, source: "thread", at: agent.lastUserMessageAt };
+              } else {
+                draft.sessions[agent.id] = { accountId, family: "claude", openedAt: agent.lastUserMessageAt };
+              }
+            });
+            return { entries: [{ agent }], pageInfo: { hasMore: false, nextCursor: null } };
+          },
+          ref: () => ({ refresh: async () => ({ agent }) }),
+        },
+      };
+      await expect(service.remove(paseo as never, accountId)).rejects.toThrow(/just opened or switched/);
+      const state = await store.read();
+      expect(state.accounts[0]?.id).toBe(accountId);
+      expect(state.cleanup).toEqual({});
+      expect(loggedOut).toEqual([]);
+    },
+  );
+
+  it("counts a portable session recorded just before removal commits", async () => {
+    const accountId = "claude-aaaaaaaaaaaa";
+    const { service, store, paseo } = await setUp({ accounts: [account(accountId)] as never });
+    const update = store.update.bind(store);
+    vi.spyOn(store, "update").mockImplementationOnce(async (remove) => {
+      await update((draft) => {
+        draft.sessions["agent-1"] = { accountId, family: "claude", openedAt: "2026-10-01T00:00:00Z" };
+      });
+      return update(remove);
+    });
+    await expect(service.remove(paseo, accountId)).resolves.toMatchObject({ affected: 1 });
+    await service.cleanUpHomes(paseo);
   });
 
   it("never signs out or deletes a home when the agent check itself fails", async () => {

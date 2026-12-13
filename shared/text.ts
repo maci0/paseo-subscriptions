@@ -152,14 +152,18 @@ export function keyHint(key: string): string {
   return wellFormed(last);
 }
 
-function caseFirst(text: string, map: (first: string) => string): string {
+export function firstGrapheme(text: string): string {
   if (!text) return text;
   const Segmenter = (Intl as { Segmenter?: typeof Intl.Segmenter }).Segmenter;
   if (Segmenter) {
     const first = new Segmenter("und", { granularity: "grapheme" }).segment(text)[Symbol.iterator]().next().value;
-    if (first) return (map(first.segment) + text.slice(first.segment.length)).normalize("NFC");
+    if (first) return first.segment;
   }
-  const first = String.fromCodePoint(text.codePointAt(0) ?? 0);
+  return String.fromCodePoint(text.codePointAt(0) ?? 0);
+}
+
+function caseFirst(text: string, map: (first: string) => string): string {
+  const first = firstGrapheme(text);
   return (map(first) + text.slice(first.length)).normalize("NFC");
 }
 

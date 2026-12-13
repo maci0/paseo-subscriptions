@@ -76,13 +76,14 @@ export function AccountPillButton({ host, agentId, title, icon, label, Menu }: A
     stopHover();
     measure(setAnchor);
   };
-  const close = () => setAnchor(null);
-  // Escape closes the menu and focus returns to its trigger (WCAG 2.1.1, 2.4.3).
-  const onEscape = (event: { key: string; preventDefault(): void }) => {
-    if (event.key !== "Escape") return;
-    event.preventDefault();
+  const close = () => {
     setAnchor(null);
     trigger.current?.focus();
+  };
+  const onEscape = (event: { key: string; defaultPrevented: boolean; preventDefault(): void }) => {
+    if (event.key !== "Escape" || event.defaultPrevented || !anchor) return;
+    event.preventDefault();
+    close();
   };
   const hoverIn = () => {
     if (hovering.current) clearTimeout(hovering.current);
@@ -113,13 +114,13 @@ export function AccountPillButton({ host, agentId, title, icon, label, Menu }: A
     : 0;
 
   return (
-    <View ref={trigger} collapsable={false}>
+    <View {...(Platform.OS === "web" ? { onKeyDown: onEscape } : {})}>
       <Pressable
+        ref={trigger}
         accessibilityRole="button"
         accessibilityLabel={title}
         accessibilityState={{ expanded: anchor !== null }}
         aria-expanded={anchor !== null}
-        {...(Platform.OS === "web" ? { onKeyDown: onEscape } : {})}
         onPress={open}
         onHoverIn={hoverIn}
         onHoverOut={stopHover}
@@ -189,7 +190,6 @@ export function AccountPillButton({ host, agentId, title, icon, label, Menu }: A
             importantForAccessibility="no-hide-descendants"
             aria-hidden
             tabIndex={-1}
-            {...(Platform.OS === "web" ? { onKeyDown: onEscape } : {})}
             onPress={close}
             style={{ position: FIXED, top: 0, right: 0, bottom: 0, left: 0, zIndex: 999 }}
           />

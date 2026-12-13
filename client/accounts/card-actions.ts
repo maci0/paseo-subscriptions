@@ -39,11 +39,12 @@ export function cardActions(
 ): CardActionKey[] {
   const disabled = isDisabled(account);
   const signedOut = account.status === "signed_out";
+  const canPick = !signedOut && !disabled && !account.ceilingHit;
   const keys: CardActionKey[] = [];
   if (account.status === "limited" && !account.ceilingHit) keys.push("clear");
   // A pick waiting here can always be canceled, whatever has become of the account since.
-  if (account.nextAgentUntil || (!signedOut && !disabled)) keys.push("next");
-  if (!account.isDefault && !signedOut && !disabled) keys.push("default");
+  if (account.nextAgentUntil || canPick) keys.push("next");
+  if (!account.isDefault && canPick) keys.push("default");
   // Only accounts routing picks by itself have a place in the order: no Pi or API-key account.
   if (account.family !== "pi" && account.auth !== "api") keys.push("priority");
   // No Pi account stands in for another, so a disabled one would still be used (see the server's
@@ -96,7 +97,7 @@ export function offersSignOut(account: Pick<AccountView, "family" | "auth" | "ex
 
 /** Remove dialog copy and button tooltip. `signOut` selects text for removal with sign-out. */
 export function removeText(
-  account: Pick<AccountView, "family" | "auth" | "home" | "externalHome" | "launcher" | "azure" | "bedrock">,
+  account: Pick<AccountView, "family" | "auth" | "home" | "externalHome" | "launcher" | "azure" | "bedrock" | "vertex">,
   signOut = false,
 ): { body: string; tooltip: string } {
   // Removing moves this family's agents' conversations to the default account (see the server's `remove`).
@@ -104,33 +105,37 @@ export function removeText(
   const keyed = account.family === "pi" || account.auth === "api";
   const folder = `Its folder${account.home ? ` (${account.home})` : ""} is outside Paseo Subscriptions's own`;
   const signingOut = signOut && offersSignOut(account);
-  const what = signingOut
-    ? `This removes the account from Paseo Subscriptions and signs it out on this machine once no agent runs on it. ${folder}, so its files${
-        account.launcher ? ` and its terminal script ${account.launcher}` : ""
-      } stay.`
-    : account.externalHome
-      ? `This only removes the account from Paseo Subscriptions. ${folder}, so its sign-in${
-          account.launcher ? `, its files and its terminal script ${account.launcher}` : " and its files"
-        } stay as they are, and you can add it back by hand.`
-      : account.bedrock
-        ? "This deletes the account's folder on this machine, with its AWS settings (and access key, if it has one) and its token counts."
-        : account.azure
-          ? "This deletes the account's saved key and endpoint on this machine, and its token counts."
-          : keyed
-            ? "This deletes the account's folder and saved key on this machine."
-            : "This signs the account out on this machine and deletes its saved login.";
+  const what = account.vertex
+    ? "This removes the Vertex AI profile and its local folder. Your service account file stays in place."
+    : signingOut
+      ? `This removes the account from Paseo Subscriptions and signs it out on this machine once no agent runs on it. ${folder}, so its files${
+          account.launcher ? ` and its terminal script ${account.launcher}` : ""
+        } stay.`
+      : account.externalHome
+        ? `This only removes the account from Paseo Subscriptions. ${folder}, so its sign-in${
+            account.launcher ? `, its files and its terminal script ${account.launcher}` : " and its files"
+          } stay as they are, and you can add it back by hand.`
+        : account.bedrock
+          ? "This deletes the account's folder on this machine, with its AWS settings (and access key, if it has one) and its token counts."
+          : account.azure
+            ? "This deletes the account's saved key and endpoint on this machine, and its token counts."
+            : keyed
+              ? "This deletes the account's folder and saved key on this machine."
+              : "This signs the account out on this machine and deletes its saved login.";
   const agents = moves
     ? "Agents using it move to the default account; their conversations are kept."
     : `New agents use the default account. Existing ${FAMILY_LABEL[account.family]} conversations on it can't move, so start new agents for them.`;
-  const action = signingOut
-    ? "Remove it from Paseo Subscriptions and sign it out"
-    : account.externalHome
-      ? "Remove it from Paseo Subscriptions only"
-      : account.bedrock
-        ? "Delete its AWS settings"
-        : keyed
-          ? "Delete its saved key"
-          : "Sign it out and delete its saved login";
+  const action = account.vertex
+    ? "Remove this Vertex AI profile"
+    : signingOut
+      ? "Remove it from Paseo Subscriptions and sign it out"
+      : account.externalHome
+        ? "Remove it from Paseo Subscriptions only"
+        : account.bedrock
+          ? "Delete its AWS settings"
+          : keyed
+            ? "Delete its saved key"
+            : "Sign it out and delete its saved login";
   return {
     body: `${what} ${agents}`,
     tooltip: `${action}; ${moves ? "its agents move to the default" : "new agents use the default"}`,

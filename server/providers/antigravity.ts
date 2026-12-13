@@ -1,27 +1,28 @@
 import { spawn } from "node:child_process";
 import { chmod, link, lstat, mkdir, mkdtemp, readFile, rename, rm, utimes } from "node:fs/promises";
 import { homedir } from "node:os";
-import { join } from "node:path";
-import type { UsageWindow } from "../../shared/model";
+import { dirname, join } from "node:path";
+import { pathToFileURL } from "node:url";
+import type { LoginMethod, UsageWindow } from "../../shared/model";
+import { fold, truncateTail } from "../../shared/text";
+import { armLoginTimeout, cancelChild, run, stripAnsi, urlFromOutput } from "../runtime/run-command";
+import { readJson } from "../storage/json-file";
+import { describeError } from "../storage/redact";
+import { parseProviderTime } from "../usage/readings";
 import {
-  ProgressEmitter,
-  spawnEnv,
   type EnvPatch,
   type FamilyAdapter,
   type Identity,
   type LoginHandle,
-  type TurnEvent,
+  ProgressEmitter,
   type RedeemReply,
+  spawnEnv,
+  type TurnEvent,
   type UsageRead,
 } from "./adapter";
 import { antigravityBinary } from "./binaries";
 import { ANTIGRAVITY_AUTH_ENV } from "./families";
-import { detectAntigravityLimit } from "./limits";
-import { parseProviderTime } from "../usage/readings";
-import { readJson } from "../storage/json-file";
-import { describeError } from "../storage/redact";
-import { armLoginTimeout, cancelChild, run, stripAnsi, urlFromOutput } from "../runtime/run-command";
-import { fold, truncateTail } from "../../shared/text";
+import { detectAntigravityLimit, detectAntigravitySignOut } from "./limits";
 
 const unsupported = "Isolated Antigravity accounts are supported on Linux.";
 const signInPrompt = /please sign in|authentication required|not signed in/i;
@@ -71,6 +72,10 @@ async function signInStoreIsEmpty(env: NodeJS.ProcessEnv, isolated: boolean): Pr
 
 /** Only consumer OAuth establishes a match; an enterprise identity can cover several organizations. */
 export function antigravityEmail(raw: string): string | null {
+  return readEmail(raw) ?? null;
+}
+
+function readEmail(raw: string): string | null | undefined {
   try {
     // A UTF-8 BOM (token file edited on Windows) is not part of the JSON text, as in `parseJson`.
     const auth = JSON.parse(raw.startsWith("\uFEFF") ? raw.slice(1) : raw) as {
@@ -78,13 +83,14 @@ export function antigravityEmail(raw: string): string | null {
       id_token_email?: unknown;
     } | null;
     const email = typeof auth?.id_token_email === "string" ? fold(auth.id_token_email.trim()) : "";
-    return auth?.auth_method === "consumer" && /^[^\s@]+@[^\s@]+$/.test(email) ? email : null;
+    if (auth?.auth_method === "enterprise") return null;
+    return auth?.auth_method === "consumer" && /^[^\s@]+@[^\s@]+$/.test(email) ? email : undefined;
   } catch {
-    return null;
+    return undefined;
   }
 }
 
-async function signedInEmail(env: NodeJS.ProcessEnv): Promise<string | null> {
+async function signedInEmail(env: NodeJS.ProcessEnv): Promise<string | null | undefined> {
   if (ANTIGRAVITY_AUTH_ENV.some((key) => env[key])) return null;
   const configDir = join(env.HOME || homedir(), ".gemini", "antigravity-cli");
   const settings = (await readJson(join(configDir, "settings.json"))) as
@@ -94,13 +100,13 @@ async function signedInEmail(env: NodeJS.ProcessEnv): Promise<string | null> {
   if (settings?.modelProvider || (settings?.auth?.type && settings.auth.type !== "oauth-personal")) return null;
   // Use agy's current store. An SSH login and the desktop login can belong to different accounts.
   if (usesTokenFile(env)) {
-    return antigravityEmail(await readFile(tokenFile(env), "utf8"));
+    return readEmail(await readFile(tokenFile(env), "utf8"));
   }
   const secret = await run("secret-tool", ["lookup", "service", "gemini", "username", "antigravity"], {
     env,
     timeoutMs: 3_000,
   });
-  return secret.code === 0 ? antigravityEmail(secret.stdout) : null;
+  return secret.code === 0 && !secret.timedOut ? readEmail(secret.stdout) : undefined;
 }
 
 export function parseAgyCredits(output: string): number | undefined {
@@ -191,7 +197,9 @@ export async function copyAntigravityConversation(
   const freshness = Math.max(source.mtimeMs, wal?.mtimeMs ?? 0);
   if (
     existing &&
-    (!existing.isFile() || existing.mtimeMs > freshness || (existing.dev === source.dev && existing.ino === source.ino))
+    (!existing.isFile() ||
+      (existing.size > 0 && existing.mtimeMs > freshness) ||
+      (existing.dev === source.dev && existing.ino === source.ino))
   )
     return false;
   if (await conversationInUse(dest)) return false;
@@ -199,21 +207,25 @@ export async function copyAntigravityConversation(
   const temporary = await mkdtemp(join(directory, ".zerosub-"));
   try {
     const backup = join(temporary, "conversation.db");
+    const backupSql = backup.replaceAll("'", "''");
     const result = await run(
       "sqlite3",
       [
         "-batch",
+        "-bail",
         "-init",
         "/dev/null",
-        "-readonly",
         "-cmd",
         ".timeout 5000",
-        src,
-        `VACUUM INTO '${backup.replaceAll("'", "''")}'`,
+        // Read-only SQLite leaves empty WAL sidecars behind, blocking a switch back. Never create a missing source.
+        `${pathToFileURL(src).href}?mode=rw`,
+        `VACUUM INTO '${backupSql}'; ATTACH '${backupSql}' AS snapshot;
+         SELECT 1 FROM snapshot.sqlite_master WHERE type = 'table' AND name NOT GLOB 'sqlite_*' LIMIT 1;`,
       ],
       { timeoutMs: 8_000 },
     );
-    if (result.code !== 0 || result.timedOut) return false;
+    // SQLite accepts zero-byte and schema-less files. Keep the existing conversation in that case.
+    if (result.code !== 0 || result.timedOut || result.stdout.trim() !== "1") return false;
     await chmod(backup, 0o600);
     await utimes(backup, source.atime, new Date(Math.floor(freshness)));
     if (await conversationInUse(dest)) return false;
@@ -255,7 +267,7 @@ async function conversationInUse(path: string): Promise<boolean> {
 export class AntigravityAdapter implements FamilyAdapter {
   readonly family = "antigravity" as const;
   readonly portable = false;
-  readonly usageSpacingMs = 5 * 60_000;
+  readonly usageSpacingMs = 20_000;
 
   async env(home: string | null): Promise<EnvPatch> {
     if (!home) return {};
@@ -269,7 +281,7 @@ export class AntigravityAdapter implements FamilyAdapter {
     const command = await antigravityBinary();
     const result = await run(command, ["acp", "--help"], { timeoutMs: 10_000 }).catch(() => null);
     const ok = result?.code === 0 && /--login\b/.test(`${result.stdout}\n${result.stderr}`);
-    return { ok, detail: ok ? null : "Install an agy version with ACP terminal sign-in (1.5 or later)." };
+    return { ok, detail: ok ? null : "Install an agy version with ACP terminal sign-in (1.5.1 or later)." };
   }
 
   async prepareHome(home: string): Promise<void> {
@@ -296,15 +308,16 @@ export class AntigravityAdapter implements FamilyAdapter {
       result.code === 0
         ? await signedInEmail(env).catch((error: unknown) => {
             console.warn("[Paseo Subscriptions] could not read the Antigravity sign-in email", describeError(error));
-            return null;
+            return undefined;
           })
         : null;
     return {
       signedIn: result.code === 0,
-      email,
+      ...(email === undefined && { identityUnavailable: true }),
+      email: email ?? null,
       plan: null,
       organization: null,
-      identity: email && `antigravity|${email}`,
+      identity: email ? `antigravity|${email}` : null,
     };
   }
 
@@ -330,9 +343,50 @@ export class AntigravityAdapter implements FamilyAdapter {
     };
   }
 
-  async login(home: string | null): Promise<LoginHandle> {
+  async login(home: string | null, _method?: LoginMethod, expectedIdentity?: string | null): Promise<LoginHandle> {
     const command = await antigravityBinary();
-    return new AntigravityLogin(command, spawnEnv(await this.env(home), this.family));
+    const env = spawnEnv(await this.env(home), this.family);
+    if (!home || !expectedIdentity) return new AntigravityLogin(command, env);
+
+    // agy writes its login before the service can reject a different Google account.
+    const staged = await mkdtemp(join(home, ".renew-"));
+    const pending = { ...env, HOME: staged };
+    const cleanup = () => rm(staged, { recursive: true, force: true });
+    try {
+      const login = new AntigravityLogin(command, pending);
+      let canceled = false;
+      return {
+        get progress() {
+          return login.progress;
+        },
+        onProgress: (listener) => login.onProgress(listener),
+        submitCode: (code) => login.submitCode(code),
+        cancel: () => {
+          canceled = true;
+          login.cancel();
+        },
+        finished: login.finished
+          .then(async (result) => {
+            if (!result.ok || canceled) return result;
+            const identity = await this.identity(staged);
+            if (!identity.signedIn || !identity.identity || fold(expectedIdentity) !== identity.identity)
+              return {
+                ok: false,
+                message: "Sign in with the original Google account, or use Add account for a different one.",
+              };
+            const destination = tokenFile(env);
+            await mkdir(dirname(destination), { recursive: true, mode: 0o700 });
+            await chmod(tokenFile(pending), 0o600);
+            if (canceled) return { ok: false, message: "Sign-in was canceled." };
+            await rename(tokenFile(pending), destination);
+            return result;
+          })
+          .finally(cleanup),
+      };
+    } catch (error) {
+      await cleanup();
+      throw error;
+    }
   }
 
   // Removing a managed home deletes its file-backed login with it.
@@ -345,8 +399,8 @@ export class AntigravityAdapter implements FamilyAdapter {
   detectLimit(event: TurnEvent) {
     return detectAntigravityLimit(event);
   }
-  detectSignOut(): null {
-    return null;
+  detectSignOut(event: TurnEvent) {
+    return detectAntigravitySignOut(event);
   }
 }
 

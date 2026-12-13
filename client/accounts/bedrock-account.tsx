@@ -143,6 +143,7 @@ export function BedrockAccountForm({
             source !== (current?.source ?? "host") ||
             (source === "profile" && profile.trim() !== (current?.profile ?? "")) ||
             (source === "keys" && (accessKeyId.trim() || secret.trim() || sessionToken.trim())) ||
+            MODEL_FIELDS.some(({ field }) => models[field].trim() !== (current?.models[field] ?? "")) ||
             priceRowsChanged(rows, current?.prices ?? {}, true)),
       )
     : Boolean(region.trim()) && credentialsReady && Boolean(label.trim());

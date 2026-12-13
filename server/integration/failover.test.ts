@@ -8,6 +8,7 @@ import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { AgentTimelineItem, FamilyAdapter, Identity, LimitHit, UsageRead } from "../providers/adapter";
 import type { FamilyResolver } from "../providers/families";
+import { AntigravityAdapter, parseAntigravityUsage } from "../providers/antigravity";
 import { detectClaudeLimit } from "../providers/limits";
 import type { Reopener } from "../routing/reopen";
 import type { SwitchGuard } from "../routing/switch-guard";
@@ -329,19 +330,16 @@ describe("a pin that allows a limited account", () => {
       },
       budget,
     );
-    const agentModels = (service as unknown as { agentModels: Map<string, string | null> }).agentModels;
     (agent as unknown as { model: string }).model = "claude-fable-5-2";
     await expect(service.setAgentAccount(paseo as never, AGENT, MAIN, { allowLimited: true })).rejects.toThrow(
       /Fable limit/,
     );
-    agentModels.delete(AGENT);
     (agent as unknown as { model: string }).model = "claude-opus-4-1";
     await expect(service.setAgentAccount(paseo as never, AGENT, MAIN, { allowLimited: true })).rejects.toThrow(
       /excludes this agent's model/,
     );
     await expect(service.setAgentAccount(paseo as never, AGENT, MAIN)).rejects.toThrow(/excludes this agent's model/);
     expect((await store.read()).bindings[AGENT]).toBeUndefined();
-    agentModels.delete(AGENT);
     (agent as unknown as { model: string }).model = "claude-sonnet-4-5";
     await service.setAgentAccount(paseo as never, AGENT, MAIN, { allowLimited: true });
     expect((await store.read()).bindings[AGENT]).toMatchObject({ accountId: MAIN, source: "user", allowLimited: true });
@@ -704,6 +702,33 @@ describe("when the CLI login changes hands", () => {
       limitedAt: inPast(),
       limitSource: "reading",
     }) as never;
+
+  it.each(["queued", "committed"])("keeps the newer check while the earlier identity write is %s", async (phase) => {
+    let returnLatest!: (identity: Identity) => void;
+    const latest = new Promise<Identity>((resolve) => (returnLatest = resolve));
+    const identity = vi.fn().mockResolvedValueOnce(as("earlier")).mockReturnValueOnce(latest);
+    const { service, store } = await setUp({ accounts: [stale as never] }, hit, { claude: { identity } });
+    let release!: () => void;
+    const waiting = new Promise<void>((resolve) => (release = resolve));
+    const update = store.update.bind(store);
+    const queued = vi.spyOn(store, "update").mockImplementationOnce(async (change) => {
+      if (phase === "queued") await waiting;
+      const state = await update(change);
+      if (phase === "committed") await waiting;
+      return state;
+    });
+    const earlier = checkIdentity(service);
+    await vi.waitFor(() => expect(queued).toHaveBeenCalledOnce());
+    if (phase === "committed")
+      await vi.waitFor(async () => expect((await store.read()).accounts[0]?.identity).toBe("earlier"));
+    const newer = checkIdentity(service);
+    await vi.waitFor(() => expect(identity).toHaveBeenCalledTimes(2));
+    release();
+    await earlier;
+    returnLatest(as("new"));
+    await newer;
+    expect((await store.read()).accounts[0]?.identity).toBe("new");
+  });
 
   it("rejects a late usage response from the previous CLI login", async () => {
     const old = slowReading(100);
@@ -6108,9 +6133,173 @@ describe("aligning agents with their accounts", () => {
     });
   });
 
-  it.skipIf(process.platform !== "linux" || spawnSync("sqlite3", ["-version"]).status !== 0)(
-    "switches the native Antigravity conversation after its turn when a custom ceiling is reached",
-    async () => {
+  it("retains an Antigravity match only until a definitive login refresh", async () => {
+    const id = "agy-refresh";
+    const email = "first@example.test";
+    const from = {
+      ...account(id, "first", "managed"),
+      home: join(root, id),
+      family: "antigravity",
+      email,
+      identity: `antigravity|${email}`,
+    };
+    let identityUnavailable = true;
+    const { service, store, paseo } = await setUp({ accounts: [from] as never }, hit, {
+      antigravity: {
+        identity: async () => ({
+          signedIn: true,
+          identityUnavailable,
+          email: null,
+          identity: null,
+          plan: null,
+          organization: null,
+        }),
+      },
+    });
+    const saved = async () => (await store.read()).accounts.find((a) => a.id === id);
+    await service.view(paseo as never, true, id);
+    expect(await saved()).toMatchObject({ email, identity: from.identity });
+    identityUnavailable = false;
+    await service.view(paseo as never, true, id);
+    expect(await saved()).toMatchObject({ email: null, identity: null });
+  });
+
+  it("records the first Antigravity quota reading when startup discovers the identity", async () => {
+    const accountId = "agy-first";
+    const from = {
+      ...account(accountId, "first", "managed"),
+      home: join(root, accountId),
+      family: "antigravity" as const,
+    };
+    const until = inFuture();
+    const { service, store } = await setUp({ accounts: [from] as never }, hit, {
+      antigravity: {
+        identity: async (home) => ({
+          signedIn: !!home,
+          email: null,
+          identity: home ? "antigravity|first@example.test" : null,
+          plan: null,
+          organization: null,
+        }),
+        usage: async () => ({
+          windows: [{ id: "agy-gemini-models-weekly", label: "Gemini", usedPercent: 100, resetsAt: until }],
+          fetchedAt: new Date().toISOString(),
+          cached: false,
+          error: null,
+          resets: null,
+        }),
+      },
+    });
+    await service.start();
+    await vi.waitFor(
+      async () => {
+        const saved = (await store.read()).accounts.find((a) => a.id === accountId);
+        expect(saved?.identity).toBe("antigravity|first@example.test");
+        expect(saved?.modelLimits.gemini?.until).toBe(until);
+      },
+      { interval: 5 },
+    );
+  });
+
+  it("carries the catalog default into Antigravity routing without changing the requested model", async () => {
+    const { service, paseo } = await setUp({}, hit, { antigravity: {} });
+    const models = [{ id: "other" }, { id: "gemini-4-neon", isDefault: true }];
+    const listModels = vi.fn(async () => ({ models }));
+    Object.assign(paseo, { providers: { listModels } });
+    const create = (model?: string) =>
+      service.onAgentCreate(
+        { config: { cwd: root, provider: "antigravity", model }, metadata: {} } as never,
+        { paseo } as never,
+      );
+    expect((await create("claude-opus"))?.metadata?.["subscriptions.created-model"]).toBe("claude-opus");
+    expect(listModels).not.toHaveBeenCalled();
+    expect(await create("default")).toMatchObject({
+      config: { model: "default" },
+      metadata: { "subscriptions.created-model": "gemini-4-neon" },
+    });
+    models.pop();
+    expect(await create()).toBeUndefined();
+  });
+
+  it("keeps the Antigravity group blocked until its last full window resets", async () => {
+    const from = { ...account("agy-from", "first", "managed"), family: "antigravity" as const };
+    const weekly = inFuture();
+    const short = new Date(Date.now() + 60000).toISOString();
+    const rows = [
+      `Gemini Models\tWeekly Limit Remaining\t0%\t${weekly}`,
+      `Gemini Models\tFive Hour Limit Remaining\t90%\t${short}`,
+    ];
+    const { service, store } = await setUp({ accounts: [from] as never }, hit, {
+      antigravity: {},
+      usage: () => ({
+        fetchedAt: new Date().toISOString(),
+        windows: parseAntigravityUsage(JSON.stringify({ response: rows.join("\n") })),
+        cached: false,
+        error: null,
+        resets: null,
+      }),
+    });
+    const refresh = async () => {
+      await service.refreshUsage(from.id, true);
+      return (await store.read()).accounts.find((a) => a.id === from.id)?.modelLimits.gemini?.until;
+    };
+    expect(await refresh()).toBe(weekly);
+    rows[1] = `Gemini Models\tFive Hour Limit Remaining\t0%\t${short}`;
+    rows.reverse();
+    expect(await refresh()).toBe(weekly);
+    rows[1] = `Gemini Models\tWeekly Limit Remaining\t50%\t${weekly}`;
+    expect(await refresh()).toBe(short);
+    rows[0] = `Gemini Models\tFive Hour Limit Remaining\t60%\t${short}`;
+    expect(await refresh()).toBeUndefined();
+  });
+
+  it("records an Antigravity quota event for sibling models when usage refresh fails", async () => {
+    const from = {
+      ...account("agy-from", "first", "managed"),
+      home: join(root, "from"),
+      family: "antigravity" as const,
+    };
+    const to = { ...from, id: "agy-to", label: "second", home: join(root, "to") };
+    const usage = vi.fn(async () => {
+      throw new Error("offline");
+    });
+    const { service, store, agent, paseo } = await setUp(
+      {
+        accounts: [from, to] as never,
+        defaults: { claude: null, codex: null, pi: null, antigravity: from.id },
+        sessions: { [AGENT]: { accountId: from.id, family: "antigravity", openedAt } },
+      },
+      hit,
+      { antigravity: { usage } },
+    );
+    service.setPreferences(preferences.schema.parse({ autoContinue: false }));
+    Object.assign(agent, { model: "claude-opus" });
+    const eventAgent = { id: AGENT, provider: "antigravity" };
+    const context = { paseo } as never;
+    await service.onTurnStarted(eventAgent, context);
+    await service.onTurnEnded(
+      {
+        agent: eventAgent,
+        turnId: "t",
+        outcome: { kind: "failed", error: { message: "quota" } },
+        timeline: [],
+      } as never,
+      context,
+    );
+    expect(usage).toHaveBeenCalled();
+    expect((await store.read()).accounts.find((entry) => entry.id === from.id)?.modelLimits).toMatchObject({
+      "claude/gpt": { source: "turn" },
+    });
+    expect((await service.previewRoute("antigravity", "gpt-5")).selected).toBe(to.label);
+    expect((await service.previewRoute("antigravity", "claude-sonnet")).selected).toBe(to.label);
+    expect((await service.previewRoute("antigravity", "gemini-pro")).selected).toBe(from.label);
+  });
+
+  it
+    .skipIf(process.platform !== "linux" || spawnSync("sqlite3", ["-version"]).status !== 0)
+    .each(["ceiling", "manual", "signed_out", "offline", "limit"] as const)(
+    "switches the native Antigravity conversation safely (%s)",
+    async (scenario) => {
       const accountFor = (id: string) => ({
         ...account(id, id, "managed"),
         family: "antigravity" as const,
@@ -6118,6 +6307,8 @@ describe("aligning agents with their accounts", () => {
       });
       const from = accountFor("agy-from");
       const to = accountFor("agy-to");
+      const blocked = { ...accountFor("agy-blocked"), priority: 1 };
+      const quotaWindow = "agy-gemini-models-5-hour";
       const sessionId = "81318fea-3900-4805-8684-2febb454bdcd";
       const fromDir = join(from.home, ".gemini", "antigravity-cli", "conversations");
       const toDb = join(to.home, ".gemini", "antigravity-cli", "conversations", `${sessionId}.db`);
@@ -6126,51 +6317,113 @@ describe("aligning agents with their accounts", () => {
         join(fromDir, `${sessionId}.db`),
         "CREATE TABLE history (message); INSERT INTO history VALUES ('first');",
       ]);
-      const { service, store, reopened, paseo, notes, agent } = await setUp(
+      const adapter = new AntigravityAdapter();
+      const { service, store, reopened, paseo, notes, agent, sent } = await setUp(
         {
-          accounts: [from, to] as never,
+          accounts: (scenario === "ceiling" ? [from, blocked, to] : [from, to]) as never,
           defaults: { claude: null, codex: null, pi: null, antigravity: from.id },
           bindings: { [AGENT]: { accountId: from.id, source: "thread", at: openedAt } },
           sessions: { [AGENT]: { accountId: from.id, family: "antigravity", openedAt } },
         },
         hit,
         {
-          antigravity: {},
-          usage: () => ({
-            fetchedAt: new Date().toISOString(),
-            windows: [{ id: "agy-gemini-5h", label: "5h · Gemini", usedPercent: 81, resetsAt: inFuture() }],
-            error: null,
-            cached: false,
-            resets: null,
-          }),
+          antigravity: {
+            env: (home) => adapter.env(home),
+            detectLimit: (event) => adapter.detectLimit(event),
+            detectSignOut: (event) => adapter.detectSignOut(event),
+            usage: async (home) => ({
+              fetchedAt: new Date().toISOString(),
+              windows: [
+                {
+                  id: quotaWindow,
+                  label: "5-hour · Gemini",
+                  usedPercent: home === blocked.home ? 100 : 81,
+                  resetsAt: home === blocked.home ? null : inFuture(),
+                },
+              ],
+              error: null,
+              cached: false,
+              resets: null,
+            }),
+            identity: async () => {
+              if (scenario === "offline") throw new Error("offline");
+              return { signedIn: false, email: null, plan: null, organization: null, identity: null };
+            },
+          },
         },
       );
-      Object.assign(agent, { runtimeInfo: { sessionId } });
+      Object.assign(agent, {
+        model: "gemini-pro",
+        runtimeInfo: { sessionId: `plugin:${JSON.stringify({ version: 1, data: { conversationId: sessionId } })}` },
+      });
       const context = { paseo } as never;
-      service.setPreferences(preferences.schema.parse({ autoSwitch: false }));
-      await service.refreshUsage(from.id, true);
-      await service.setQuotaCeiling(from.id, "agy-gemini-5h", 80);
-      expect((await service.alignSessions(paseo as never)).reopened).toEqual([]);
-      expect(reopened).toEqual([]);
-
-      agent.status = "running";
       const eventAgent = { id: AGENT, provider: "antigravity" };
-      await service.onTurnStarted(eventAgent, context);
-      const align = vi.spyOn(service, "alignSessions");
-      service.setPreferences(preferences.schema.parse({ autoSwitch: true }));
-      expect((await align.mock.results[0]?.value)?.deferred).toEqual([AGENT]);
-      expect(reopened).toEqual([]);
+      if (scenario === "manual") {
+        await service.setAgentAccount(paseo as never, AGENT, to.id);
+      } else if (scenario !== "ceiling") {
+        service.signOutRecheckMs = 0;
+        await service.onTurnStarted(eventAgent, context);
+        const message =
+          scenario === "limit"
+            ? "Individual quota reached. Please upgrade your subscription to increase your limits. Resets in 1h."
+            : "Authentication required";
+        const event = {
+          agent: eventAgent,
+          turnId: "t",
+          outcome: { kind: "failed", error: { message } },
+          timeline: [],
+        } as never;
+        await service.onTurnEnded(event, context);
+        await service.onTurnEnded(event, context);
+        const original = (await store.read()).accounts.find((a) => a.id === from.id);
+        if (scenario === "offline") {
+          expect(original?.signedIn).toBe(true);
+          expect(reopened).toEqual([]);
+          expect(sent).toEqual([]);
+          return;
+        }
+        if (scenario === "signed_out") expect(original?.signedIn).toBe(false);
+        else expect(original?.modelLimits.gemini?.source).toBe("turn");
+        expect(sent).toHaveLength(1);
+      } else {
+        service.setPreferences(preferences.schema.parse({ autoSwitch: false }));
+        await service.refreshUsage(from.id, true);
+        await service.refreshUsage(blocked.id, true);
+        await service.setQuotaCeiling(from.id, quotaWindow, 80);
+        await expect(service.setAgentAccount(paseo as never, AGENT, blocked.id)).rejects.toThrow(/Gemini/i);
+        expect((await service.view(paseo as never)).accounts.find((entry) => entry.id === blocked.id)).toMatchObject({
+          status: "limited",
+          limitedUntil: null,
+          ceilingHit: false,
+        });
+        expect((await service.alignSessions(paseo as never)).reopened).toEqual([]);
+        expect(reopened).toEqual([]);
 
-      agent.status = "idle";
-      await service.onTurnEnded(
-        { agent: eventAgent, turnId: "t", outcome: { kind: "completed" }, timeline: [] } as never,
-        context,
-      );
+        agent.status = "running";
+        await service.onTurnStarted(eventAgent, context);
+        const align = vi.spyOn(service, "alignSessions");
+        service.setPreferences(preferences.schema.parse({ autoSwitch: true }));
+        expect((await align.mock.results[0]?.value)?.deferred).toEqual([AGENT]);
+        expect(reopened).toEqual([]);
 
+        agent.status = "idle";
+        await service.onTurnEnded(
+          { agent: eventAgent, turnId: "t", outcome: { kind: "completed" }, timeline: [] } as never,
+          context,
+        );
+      }
       expect(reopened).toEqual([AGENT]);
       expect((await store.read()).sessions[AGENT]?.accountId).toBe(to.id);
-      expect(notes.at(-1)).toMatchObject({ reason: "limit", outcome: "switched", sameConversation: true });
+      expect(notes.at(-1)).toMatchObject({
+        reason: scenario === "ceiling" ? "limit" : scenario,
+        outcome: "switched",
+        sameConversation: true,
+      });
       expect(execFileSync("sqlite3", [toDb, "SELECT message FROM history;"], { encoding: "utf8" })).toBe("first\n");
+      if (scenario === "ceiling") {
+        await expect(service.setAgentAccount(paseo as never, AGENT, null)).rejects.toThrow(/quota maximum/);
+        expect((await store.read()).sessions[AGENT]?.accountId).toBe(to.id);
+      }
     },
   );
 
@@ -6884,6 +7137,18 @@ describe("answering before Paseo gives up", () => {
     expect(
       (await new StateStore(join(root, "state.json")).read()).accounts.find((a) => a.id === HELLO)?.pendingReset,
     ).toBeUndefined();
+  });
+
+  it("keeps a banked reset when its retry identifier cannot be saved", async () => {
+    const redeemReset = vi.fn<FamilyAdapter["redeemReset"]>(async () => ({
+      outcome: "reset",
+      message: "spent",
+      left: 0,
+    }));
+    const { service, store, paseo } = await setUp(onMarketing(), hit, { claude: { redeemReset } });
+    vi.spyOn(store, "update").mockRejectedValueOnce(new Error("disk full"));
+    await expect(redeemNow(service, paseo, HELLO)).resolves.toMatchObject({ outcome: "error" });
+    expect(redeemReset).not.toHaveBeenCalled();
   });
 
   it("won't spend under a reset claim past its retention window, whatever the reply was", async () => {
@@ -7829,6 +8094,22 @@ describe("AWS Bedrock as the last resort", () => {
       await limitTurn();
       expect(calls).toEqual([]);
       expect(notes.at(-1)).toMatchObject({ outcome: "stayed" });
+    });
+
+    it("keeps a reset when the requested model would remain blocked", async () => {
+      const calls: Array<string | null> = [];
+      const { service, store, agent, limitTurn } = await setUp(onlyMain, window, redeeming("reset", calls));
+      Object.assign(agent, { model: "claude-opus" });
+      await store.update((draft) => {
+        required(draft.accounts.find((a) => a.id === MAIN)).modelLimits.opus = {
+          until: inFuture(),
+          at: new Date().toISOString(),
+          source: "turn",
+        };
+      });
+      service.setPreferences(preferences.schema.parse({ autoRedeem: true }));
+      await limitTurn();
+      expect(calls).toEqual([]);
     });
 
     it("respects the Opus ceiling when the provider five-hour limit also hits", async () => {

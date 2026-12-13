@@ -1,7 +1,6 @@
 import { access, constants, lstat, mkdir, realpath, stat } from "node:fs/promises";
 import { homedir } from "node:os";
 import { basename, dirname, isAbsolute, join, resolve } from "node:path";
-import { nfc } from "../../shared/text";
 import { describeError } from "./redact";
 import { idSuffix, kindName, slug, type LauncherKind } from "./launchers";
 import {
@@ -59,7 +58,7 @@ async function canonical(path: string): Promise<string> {
 function typedPath(typed: string, example: string): string {
   const expanded = typed === "~" ? homedir() : typed.startsWith("~/") ? join(homedir(), typed.slice(2)) : typed;
   if (!isAbsolute(expanded)) throw new Error(`Enter a full path, like ${example}.`);
-  return nfc(resolve(expanded));
+  return resolve(expanded);
 }
 
 /**
@@ -137,7 +136,7 @@ export async function chooseHomesDir(
 
 /**
  * The folder typed in the app to add as-is as a Claude account (see `Service.importAccount`), as a
- * full path. Refused, saying why: not a full path or not a folder; the CLI login's own; already
+ * full path. Refused, saying why: not a full path or not a folder; within the CLI login's folder; already
  * added, inside an added account's folder or holding one; in the plugin's folder other
  * than directly in `homes/` (where a removed account's folder is kept); or lacking the `.claude.json`
  * Claude Code keeps in a folder it's started with, so a mistyped folder (a project, say) never gets
@@ -150,8 +149,8 @@ export async function chooseImportedHome(input: string, accounts: readonly Store
   const example = "Enter the folder Claude Code was started with as CLAUDE_CONFIG_DIR.";
   if (home === resolve(homedir()) || home === resolve("/")) throw new Error(`${notClaudeCode}. ${example}`);
   const cliHome = resolve(mainClaudeDir());
-  const cliFolder = `${shown} is the CLI login's own folder, which Paseo Subscriptions has already as the CLI login.`;
-  if (home === cliHome) throw new Error(cliFolder);
+  const cliFolder = `${shown} is the CLI login's own folder or a folder inside it.`;
+  if (within(home, cliHome)) throw new Error(cliFolder);
   const added = accounts.find((account) => account.home && samePath(account.home, home));
   if (added) throw new Error(`${shown} is already added, as ${added.label}.`);
   const holder = accounts.find((account) => account.home && within(home, account.home));
@@ -166,7 +165,7 @@ export async function chooseImportedHome(input: string, accounts: readonly Store
   // between two accounts.
   const canon = await canonical(home);
   if (canon === (await canonical(homedir())) || canon === resolve("/")) throw new Error(`${notClaudeCode}. ${example}`);
-  if (canon === (await canonical(cliHome))) throw new Error(cliFolder);
+  if (within(canon, await canonical(cliHome))) throw new Error(cliFolder);
   const canonData = await canonical(dataDir());
   if (within(canon, canonData) && (await canonical(dirname(canon))) !== (await canonical(homesDir())))
     throw new Error(`${shown} is inside Paseo Subscriptions's own folder (${shownPath(dataDir())}).`);
@@ -199,7 +198,7 @@ export async function chooseImportedHome(input: string, accounts: readonly Store
 export async function chooseImportedPiHome(input: string, accounts: readonly StoredAccount[]): Promise<string> {
   const home = typedPath(input.trim(), "~/.pi-config/pi-work");
   const shown = shownPath(home);
-  if (home === resolve(homedir()) || home === resolve("/") || home === resolve(mainPiDir()))
+  if (home === resolve(homedir()) || home === resolve("/") || within(home, mainPiDir()))
     throw new Error(`${shown} isn't a Pi account's folder.`);
   const added = accounts.find((account) => account.home && samePath(account.home, home));
   if (added) throw new Error(`${shown} is already added, as ${added.label}.`);
@@ -210,7 +209,7 @@ export async function chooseImportedPiHome(input: string, accounts: readonly Sto
     throw new Error(`${shown} is inside Paseo Subscriptions's own folder (${shownPath(dataDir())}).`);
   // The same refusals through a symlink (see `chooseImportedHome`).
   const canon = await canonical(home);
-  if (canon === (await canonical(homedir())) || canon === resolve("/") || canon === (await canonical(mainPiDir())))
+  if (canon === (await canonical(homedir())) || canon === resolve("/") || within(canon, await canonical(mainPiDir())))
     throw new Error(`${shown} isn't a Pi account's folder.`);
   if (within(canon, await canonical(dataDir())) && (await canonical(dirname(canon))) !== (await canonical(homesDir())))
     throw new Error(`${shown} is inside Paseo Subscriptions's own folder (${shownPath(dataDir())}).`);

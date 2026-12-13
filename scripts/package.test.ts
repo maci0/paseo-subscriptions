@@ -1,4 +1,7 @@
-import { existsSync, readFileSync, readdirSync, statSync } from "node:fs";
+import { spawnSync } from "node:child_process";
+import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
+import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { expect, it } from "vitest";
 
@@ -70,6 +73,7 @@ it("ships the Paseo manifest and every file it names", () => {
   }
   // The declared Paseo floor is the install gate; keep it honest and present.
   expect(manifest.requirements?.paseo).toMatch(/^>=\d+\.\d+\.\d+$/);
+  expect(manifest.requirements?.app).toBe(">=0.20.2");
   // User-facing guides tell installed users to run these against the live data dir, so both
   // scripts must ship in the installed copy, not only exist in a contributor clone.
   expect(shipped.has("scripts/migrate.ts")).toBe(true);
@@ -268,4 +272,25 @@ it("keeps plugin manifest metadata in sync with package metadata and ships a 512
   expect(icon.subarray(0, 8).equals(Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]))).toBe(true);
   expect(icon.readUInt32BE(16)).toBe(512);
   expect(icon.readUInt32BE(20)).toBe(512);
+});
+
+it("runs the mobile audit against DOM globals, HTML tags and React Native code", async () => {
+  const dir = await mkdtemp(join(tmpdir(), "zerosub-mobile-audit-"));
+  try {
+    const pkg = readJson("package.json");
+    await writeFile(join(dir, "package.json"), JSON.stringify({ scripts: pkg.scripts }));
+    await mkdir(join(dir, "client"));
+    for (const [source, status] of [
+      ["const title = document.title;", 1],
+      ["const route = window.location.pathname;", 1],
+      ["const node = <div />;", 1],
+      ["const title = $document.title; const node = <View />;", 0],
+    ] as const) {
+      await writeFile(join(dir, "client", "screen.tsx"), source);
+      const audit = spawnSync("bun", ["run", "audit:mobile"], { cwd: dir, encoding: "utf8" });
+      expect(audit.status, `${source}\n${audit.stderr}`).toBe(status);
+    }
+  } finally {
+    await rm(dir, { recursive: true, force: true });
+  }
 });

@@ -6,6 +6,9 @@
 - [Grok accounts](#grok-accounts)
 - [Cursor accounts](#cursor-accounts)
 - [Antigravity accounts](#antigravity-accounts)
+- [Other harnesses and host usage](#other-harnesses-and-host-usage)
+
+Provider profiles use their configured logins when their `env` sets `HOME` or `USERPROFILE`, including settings inherited from the base provider.
 
 ## Pi accounts
 
@@ -33,7 +36,7 @@ How it works:
   - Pi prefers stored keys to environment keys. Also blank `ANTHROPIC_API_KEY`, `ANTHROPIC_AUTH_TOKEN` and `ANTHROPIC_OAUTH_TOKEN` to keep daemon credentials from the account endpoint. Blank `ANTHROPIC_CUSTOM_HEADERS` because the SDK sends them on every request and an `x-api-key` header can replace the key. Blank `ANTHROPIC_FEDERATION_RULE_ID`, `ANTHROPIC_ORGANIZATION_ID`, `ANTHROPIC_IDENTITY_TOKEN_FILE`, `ANTHROPIC_SERVICE_ACCOUNT_ID` and `ANTHROPIC_WORKSPACE_ID` so Pi cannot obtain a federation token when no key resolves.
   - Generate `models.json` from the CLI login's file using the account's Anthropic base URL. Remove other Anthropic keys and headers and per-model `baseUrl` and `headers` overrides so no model sends the account key to the CLI login's endpoint.
   - Regenerate both files every 30 seconds and before session open. Do not edit them or run `/login` in the managed directory.
-- Share the CLI login's project sessions (`~/.pi/agent/sessions/--<project path>--`) via `PI_CODING_AGENT_SESSION_DIR` unless the daemon, provider `env` or Pi settings already specify a sessions folder. This lets `pi --resume` find the sessions and Paseo resume them after account removal.
+- Share the CLI login's project sessions (`~/.pi/agent/sessions/--<project path>--`) via `PI_CODING_AGENT_SESSION_DIR` unless the daemon, provider `env` or Pi settings already specify a sessions folder. The provider’s environment takes precedence over the daemon’s. Pi settings include its global file and the project’s `.pi/settings.json`. Sharing lets `pi --resume` find the sessions and Paseo resume them after account removal.
 - For managed accounts, `https_proxy`, `HTTPS_PROXY`, `http_proxy` and `HTTP_PROXY` override Pi's `httpProxy`. Set `no_proxy`/`NO_PROXY` to the inherited list minus bypasses for Anthropic or the account base URL, plus `localhost`, `127.0.0.1` and `::1`.
   - Accounts without a proxy inherit the CLI login's proxy if set and their key would not cross it over plain `http://`. Keep the base URL host in the bypass list if already present. Otherwise pass no proxy variables and use the daemon network or Pi's `httpProxy` as usual.
   - A managed proxy overlays `httpProxy` onto a local `settings.json` derived from Pi's. Clearing it restores the symlink. Terminal `pi` launched with that folder uses the proxy unless the environment overrides it.
@@ -46,7 +49,7 @@ How it works:
 
 ## Grok accounts
 
-Grok supports SuperGrok and X Premium+. The section appears when a Paseo provider runs `grok agent stdio` (as the built-in Grok entry does) and the daemon host can run `grok`, or when you add a Grok account. Without the CLI, there is no section or warning. The first card uses Grok's CLI login (`~/.grok` or the daemon's `GROK_HOME`) and Paseo's normal launch behavior.
+Grok supports SuperGrok and X Premium+. The section appears when a Paseo provider runs `grok agent stdio` (as the Grok catalog entry does) and the daemon host can run `grok`, or when you add a Grok account. Without the CLI, there is no section or warning. The first card uses Grok's CLI login (`~/.grok` or the daemon's `GROK_HOME`) and Paseo's normal launch behavior.
 
 - **Add** under Grok runs `grok login`. A browser on the host completes sign-in automatically. Elsewhere, select **Use a code instead**, open the page on any device and confirm the code shown.
 - **Conversations stay on their starting account.** Use the account button, `/account`, next-agent pick or default for new Grok agents. Existing conversations stay put when the default changes and have no hand-off. Start a new agent to use another account.
@@ -65,27 +68,41 @@ Live plan reporting, quota exhaustion and removal after archival remain unverifi
 
 ## Cursor accounts
 
-Cursor is optional and currently Linux-only. Its section appears when a Paseo provider runs `cursor-agent acp` (as the built-in entry does) and `cursor-agent` runs on the daemon host, or when you add a Cursor account. The first card uses Cursor's CLI login and Paseo's normal launch behavior.
+Cursor account management requires Linux. Its section appears when a Paseo provider runs `cursor-agent acp` (as the Cursor catalog entry does) and `cursor-agent` runs on the daemon host, or when you add a Cursor account. The first card uses Cursor's CLI login and Paseo's normal launch behavior.
 
 - **Add** under Cursor runs `cursor-agent login`. Follow the link from any device, including a phone, and sign in without a code.
 - **Linux only.** On macOS, Cursor uses the Keychain or `~/.cursor/auth.json`. On Windows, it uses `%APPDATA%`. Isolation would move `HOME` or `APPDATA` for the agent and all its tools, so the plugin reports Cursor unavailable there and Paseo starts agents normally. A Cursor variable that isolates only the login would unblock both.
 - **Conversations stay on their starting account**, as with [Grok](#grok-accounts).
-- **Usage unavailable.** `cursor-agent` exposes no plan usage command. Paseo Subscriptions never queries Cursor's dashboard with the account login. Check it in Cursor's dashboard.
+- **Usage unavailable in Paseo Subscriptions.** The plugin uses `cursor-agent`, which exposes no plan usage command. Check Paseo’s **Host → Usage** or Cursor’s dashboard.
 - **No automatic switching or cross-provider forks.** The plugin does not monitor Cursor turns for limits or sign-outs.
 - Archive all Cursor conversations on an account before you can remove it.
 
 How it works:
 
-- Cursor providers extend `acp` and run `cursor-agent`, by name or path, with `acp`. The `agent` alias is excluded. Leave providers as configured if disabled, passing `--api-key` or `--endpoint`, or setting `CURSOR_API_KEY`, `CURSOR_AUTH_TOKEN`, `CURSOR_API_ENDPOINT`, `XDG_CONFIG_HOME` or `CURSOR_CONFIG_DIR` in `env`.
+- Cursor providers extend `acp` and run `cursor-agent`, by name or path, with `acp`. The `agent` alias is excluded. Leave providers as configured if disabled, passing `--api-key` or `--endpoint`, or setting `CURSOR_API_KEY`, `CURSOR_AUTH_TOKEN`, `CURSOR_API_ENDPOINT`, `XDG_CONFIG_HOME`, `CURSOR_CONFIG_DIR` or `AGENT_CLI_CREDENTIAL_STORE=memory` in `env`.
 - Cursor stores its login in `cursor/auth.json` under `XDG_CONFIG_HOME` (`~/.config`). Added agents, their tools (git, gh, etc.) and Paseo terminals get `$PASEO_HOME/paseo-subscriptions/data/homes/cursor-<id>` as `XDG_CONFIG_HOME`. The home mirrors entries from the original `$XDG_CONFIG_HOME` or `~/.config` via links so tools use their usual settings. Only `cursor/` is private to the account.
 - With `XDG_CONFIG_HOME` set, Cursor keeps settings, chats and ACP sessions in the account's `cursor/` rather than `~/.cursor`. It links everything from `~/.cursor` or the daemon's `CURSOR_CONFIG_DIR` except the login, `cli-config.json` (identity, request team and team privacy mode) and `statsig-cache.json` (user-ID-scoped feature flags). Chats, ACP sessions and projects stay shared. New accounts copy `cli-config.json` without identity-related entries, retaining model, permissions and sandbox settings.
-- Blank daemon `CURSOR_API_KEY` and `CURSOR_AUTH_TOKEN` for added accounts because either would override and replace the stored login. The CLI login still uses them and the plugin warns. Blank `CURSOR_CONFIG_DIR` for added accounts to preserve their own `cli-config.json`.
+- Added accounts set `AGENT_CLI_CREDENTIAL_STORE=file` so the isolated login persists. Blank daemon `CURSOR_API_KEY` and `CURSOR_AUTH_TOKEN` for added accounts because either would override and replace the stored login. The CLI login still uses them and the plugin warns. Blank `CURSOR_CONFIG_DIR` for added accounts to preserve their own `cli-config.json`.
 - Read identity (email, user and team) from `cursor-agent status --format json` in the account home without reading the login file.
 
 Second-account resume and plan limits remain unverified.
 
 ## Antigravity accounts
 
-On Linux, use Paseo's built-in Antigravity provider with `agy` 1.5+, or a custom profile (`extends: "acp"`) that runs `agy` by name or path, or `agy-<version>`, with `acp`. Leave profiles as configured if disabled, passing directory or endpoint flags (`--gemini-dir`, `--gemini_dir`, `--app-data-dir`, `--app_data_dir`, `--cli_dir_name`, `--cloud_code_endpoint`, `--use_stubby_auth`) or setting `HOME`, `USERPROFILE` or Antigravity auth variables in `env`. The CLI login uses Paseo's environment. For a separate sign-in, select **Antigravity → Add**, open Google's sign-in page and paste the returned code.
+On Linux, use Paseo's built-in Antigravity provider with `agy` 1.5.1+, or a custom profile (`extends: "acp"`) that runs `agy` by name or path, or `agy-<version>`, with `acp`. Leave profiles as configured if disabled, passing directory or endpoint flags (`--gemini-dir`, `--gemini_dir`, `--app-data-dir`, `--app_data_dir`, `--cli_dir_name`, `--cloud_code_endpoint`, `--use_stubby_auth`) or setting `HOME`, `USERPROFILE` or Antigravity auth variables in `env`. The CLI login uses Paseo's environment. For a separate sign-in, select **Antigravity → Add**, open Google's sign-in page and paste the returned code.
 
-Added accounts run `agy` with a private home and file-backed sign-in. Agent tools inherit that home. Select an account for a new agent or set the default. For an idle conversation, select another account from the Account menu. The plugin copies the conversation with `sqlite3` on the daemon host and reopens the tab on that login. If either step is unsafe, it can continue in a new tab. **Switch at the limit** can switch to an eligible account on a quota error. **Keep going after a switch** resumes work. As with Claude, matching personal Google sign-ins pause one entry for new agents. For an existing pair, set the preferred entry as default. Desktop identity uses Linux Secret Service via `secret-tool` (`libsecret-tools` on Debian and Ubuntu); the sign-in-empty check also calls `gdbus` (`libglib2.0-bin`). Set limits on quota buckets from `agy /usage`. AI credits from `agy /credits` are for reference.
+For a billed Google Cloud service account, see [Vertex AI setup](usage.md#vertex-ai-discovery).
+
+Added subscription accounts run `agy` with a private home and file-backed sign-in. Agent tools inherit that home. When renewing a known personal account, the plugin verifies the new sign-in in a temporary home before replacing the old one.
+
+Select an account for a new agent or set the default. For an idle conversation, select another account from the Account menu. The plugin copies the conversation with `sqlite3` on the daemon host and reopens the tab on that login. If either step is unsafe, it can continue in a new tab. **Switch at the limit** can switch to an eligible account on a quota error or confirmed sign-out. **Keep going after a switch** resumes work.
+
+Matching personal Google sign-ins pause one entry for new agents. Enterprise sign-ins stay separate because one email can represent several organizations. For an existing pair, set the preferred entry as default. Desktop identity uses Linux Secret Service via `secret-tool` (`libsecret-tools` on Debian and Ubuntu); the sign-in-empty check also calls `gdbus` (`libglib2.0-bin`).
+
+**Soonest reset** uses the requested model group’s weekly reset, then its five-hour reset. If no model is specified, routing checks the catalog default. If the model is unknown or unrecognized, automatic switching skips accounts with every reported group exhausted. A full group without a reset time stays blocked until a new reading shows room. A quota error also blocks sibling models in the same group. A full window blocks the group until the last full window resets. Set limits on quota buckets from `agy /usage`. AI credits from `agy /credits` are for reference.
+
+## Other harnesses and host usage
+
+GitHub Copilot, Oh My Pi (OMP), Muse Code and other agents use their configured logins. OpenCode supports [Claude handoffs](failover.md) and [an optional Vertex profile](usage.md#vertex-ai-discovery). Paseo Subscriptions manages accounts for Claude, ChatGPT (Codex), Pi, Grok, Cursor and Antigravity.
+
+Paseo’s **Host → Usage** shows quota reports from its own sources, including Copilot, Cursor, Grok, Oh My Pi, Muse Code and OpenCode Go. Reports appear when the source can read usage for a login. They are separate from this plugin’s routing limits. [Paseo usage sources](https://paseo.sh/docs/plugins/reference#usage-sources)

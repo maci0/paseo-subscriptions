@@ -1,9 +1,11 @@
-import { chmod } from "node:fs/promises";
-import { join } from "node:path";
+import { constants } from "node:fs";
+import { access, chmod } from "node:fs/promises";
+import { basename, join } from "node:path";
 import { FAMILIES, type Family } from "../../shared/model";
 import { describeError } from "../storage/redact";
 import { readJson, writeTextAtomic } from "../storage/json-file";
 import { dataDir, paseoHome } from "../storage/paths";
+import { rememberProviderEnvs } from "../storage/provider-config";
 import { withinTtl } from "../usage/readings";
 import { acpCommand, familiesFromConfig } from "./families";
 
@@ -38,7 +40,9 @@ function readProviders(): Promise<Record<string, unknown> | undefined> {
     const config = (await readJson(join(home, "config.json"))) as
       | { agents?: { providers?: Record<string, unknown> } }
       | undefined;
-    return config?.agents?.providers;
+    const providers = config?.agents?.providers;
+    rememberProviderEnvs(familiesFromConfig(providers), providers, true);
+    return providers;
   })();
   providersCache = { at: Date.now(), home, promise };
   // A failed read must not pin the fallback for the whole window.
@@ -171,7 +175,7 @@ export async function antigravityBinary(): Promise<string> {
         return command[0];
       }
     }
-    const binary = acpBinaryFrom(providers, routed, "antigravity");
+    const [binary] = acpBinariesFrom(providers, routed, "antigravity");
     if (binary) return binary;
   } catch {
     // Unreadable config: fall back to PATH lookup.
@@ -179,28 +183,37 @@ export async function antigravityBinary(): Promise<string> {
   return "agy";
 }
 
-function acpBinaryFrom(
+function acpBinariesFrom(
   providers: Record<string, unknown> | undefined,
   routed: Readonly<Record<string, Family>>,
   family: Family,
-): string | null {
-  if (routed[family] === family) {
-    const binary = acpCommand(family, providerEntry(providers, family));
-    if (binary) return binary;
-  }
-  for (const id of Object.keys(routed)) {
-    if (id === family || routed[id] !== family) continue;
+): string[] {
+  const binaries: string[] = [];
+  for (const id of [family, ...Object.keys(routed).filter((id) => id !== family)]) {
+    if (routed[id] !== family) continue;
     const binary = acpCommand(family, providerEntry(providers, id));
-    if (binary) return binary;
+    if (binary) binaries.push(binary);
   }
-  return null;
+  return binaries;
 }
 
 /** The binary of a custom ACP provider of `family`, preferring the one whose id is the family's. */
 async function acpBinary(family: Family): Promise<string | null> {
   try {
     const providers = await readProviders();
-    return acpBinaryFrom(providers, familiesFromConfig(providers), family);
+    const binaries = acpBinariesFrom(providers, familiesFromConfig(providers), family);
+    if (binaries.length < 2) return binaries[0] ?? null;
+    for (const binary of binaries) {
+      if (
+        basename(binary) === binary ||
+        (await access(binary, constants.X_OK).then(
+          () => true,
+          () => false,
+        ))
+      )
+        return binary;
+    }
+    return binaries[0] ?? null;
   } catch {
     // Unreadable config: no provider to go by.
   }

@@ -60,7 +60,7 @@ async function setUp(
   state: Partial<StoredState>,
   options: {
     spacing?: number;
-    windows?: () => UsageWindow[];
+    windows?: () => UsageWindow[] | Promise<UsageWindow[]>;
     hit?: () => LimitHit;
     egress?: (home: string | null) => Promise<Seen>;
   } = {},
@@ -78,7 +78,7 @@ async function setUp(
       identity: async () => null,
       usage: async () => ({
         fetchedAt: new Date().toISOString(),
-        windows: options.windows?.() ?? [],
+        windows: (await options.windows?.()) ?? [],
         error: null,
         cached: false,
         resets: null,
@@ -226,6 +226,38 @@ describe("usage readings", () => {
     );
     await service.refreshUsage(HELLO, true);
     expect(await limitedUntil(store)).toBe(resetsAt);
+  });
+
+  it("keeps the budget limit a turn hit while a full usage reading was pending", async () => {
+    let read!: (windows: UsageWindow[]) => void;
+    const pending = new Promise<UsageWindow[]>((resolve) => (read = resolve));
+    const windows = vi.fn(() => pending);
+    const resetsAt = inHours(24);
+    const { service, store, context } = await setUp(
+      {
+        accounts: accounts(),
+        sessions: { [AGENT]: { accountId: HELLO, family: "claude", openedAt: "2026-09-23T07:00:00.000Z" } },
+      },
+      { windows, hit: () => ({ kind: "budget", resetsAt, message: "You're out of extra usage" }) },
+    );
+    try {
+      const refresh = service.refreshUsage(HELLO, true);
+      await vi.waitFor(() => expect(windows).toHaveBeenCalledOnce());
+      await service.onTurnEnded(
+        { agent: { id: AGENT, provider: "claude" }, turnId: "t", outcome: { kind: "failed" } } as never,
+        context,
+      );
+      read([window("five_hour", "5-hour", 100, inHours(2))]);
+      await refresh;
+      expect((await store.read()).accounts.find((entry) => entry.id === HELLO)).toMatchObject({
+        limitedUntil: resetsAt,
+        limitKind: "budget",
+        limitSource: "turn",
+      });
+    } finally {
+      read([]);
+      await service.stop();
+    }
   });
 
   it("time a limit a turn hit by the account's own window, not by a full model window that resets later", async () => {

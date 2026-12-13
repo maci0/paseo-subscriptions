@@ -28,9 +28,15 @@ afterEach(async () => {
   await Promise.all(servers.splice(0).map((server) => new Promise((resolve) => server.close(resolve))));
 });
 
-function listen<T extends Server | HttpServer>(server: T): Promise<number> {
+function listen<T extends Server | HttpServer>(server: T, host = "127.0.0.1"): Promise<number> {
   servers.push(server);
-  return new Promise((resolve) => server.listen(0, "127.0.0.1", () => resolve((server.address() as AddressInfo).port)));
+  return new Promise((resolve, reject) => {
+    server.once("error", reject);
+    server.listen(0, host, () => {
+      server.off("error", reject);
+      resolve((server.address() as AddressInfo).port);
+    });
+  });
 }
 
 /** A TCP server that answers every line with "echo:" + line. */
@@ -111,6 +117,60 @@ describe("maskProxy", () => {
 });
 
 describe("openTunnel", () => {
+  it("keeps tunnel data that arrives before the client starts reading", async () => {
+    const port = await listen(
+      createServer((socket) => {
+        socket.once("data", () => socket.end("HTTP/1.1 200 Connection Established\r\n\r\nhello"));
+      }),
+    );
+    const socket = await openTunnel(`http://127.0.0.1:${port}`, "example.com", 443);
+    try {
+      await new Promise<void>((resolve) => setImmediate(resolve));
+      let received = "";
+      for await (const chunk of socket) received += String(chunk);
+      expect(received).toBe("hello");
+    } finally {
+      socket.destroy();
+    }
+  });
+
+  it("accepts a successful CONNECT response other than 200", async () => {
+    const proxy = await listen(
+      createServer((socket) => socket.once("data", () => socket.end("HTTP/1.1 204 No Content\r\n\r\n"))),
+    );
+    const socket = await openTunnel(`http://127.0.0.1:${proxy}`, "example.com", 443);
+    try {
+      expect(socket.remotePort).toBe(proxy);
+    } finally {
+      socket.destroy();
+    }
+  });
+
+  it("rejects a malformed CONNECT status with extra digits", async () => {
+    const proxy = await listen(
+      createServer((socket) => socket.once("data", () => socket.end("HTTP/1.1 2000 Invalid\r\n\r\n"))),
+    );
+    await expect(openTunnel(`http://127.0.0.1:${proxy}`, "example.com", 443)).rejects.toThrow("unreadable reply");
+  });
+
+  it("reaches a proxy on an IPv6 address and brackets an IPv6 CONNECT destination", async ({ skip }) => {
+    let request = "";
+    const port = await listen(
+      createServer((socket) => {
+        socket.once("data", (chunk) => {
+          request = String(chunk);
+          socket.end("HTTP/1.1 200 Connection Established\r\n\r\n");
+        });
+      }),
+      "::1",
+    ).catch((error: NodeJS.ErrnoException) => {
+      if (error.code === "EAFNOSUPPORT" || error.code === "EADDRNOTAVAIL") skip("IPv6 loopback is unavailable");
+      throw error;
+    });
+    (await openTunnel(`http://[::1]:${port}`, "::1", 443)).destroy();
+    expect(request).toContain("CONNECT [::1]:443 HTTP/1.1\r\nHost: [::1]:443\r\n");
+  });
+
   it("rejects oversized CONNECT headers even if the delimiter arrives in the same chunk", async () => {
     const port = await listen(
       createServer((socket) =>
@@ -348,36 +408,47 @@ describe("proxiedFetch", () => {
   });
 
   it("bounds a direct request the caller gave no signal, instead of waiting on it forever", async () => {
-    // The stub obeys the signal it is given, as a real fetch does: only a default deadline
-    // from `proxiedFetch` lets this settle. (Fake timers don't drive `AbortSignal.timeout`.)
+    const controller = new AbortController();
+    const deadline = vi.spyOn(AbortSignal, "timeout").mockReturnValueOnce(controller.signal);
     const fetchSpy = vi.spyOn(globalThis, "fetch").mockImplementation(
       (_input, init) =>
         new Promise((_resolve, reject) => {
           init?.signal?.addEventListener("abort", () => reject(new Error("aborted")), { once: true });
+          controller.abort();
         }),
     );
     try {
       await expect(proxiedFetch(null, "https://example.com/")).rejects.toThrow("aborted");
+      expect(deadline).toHaveBeenCalledWith(30_000);
     } finally {
+      deadline.mockRestore();
       fetchSpy.mockRestore();
     }
-  }, 35_000);
+  });
 
   it("bounds a tunneled request the caller gave no signal, after the tunnel opens", async () => {
-    // The proxy answers CONNECT, then never speaks TLS: without a default deadline on the
-    // tunneled branch the request hangs forever. (Fake timers don't drive AbortSignal.timeout.)
+    const controller = new AbortController();
     const sockets = new Set<import("node:net").Socket>();
     const proxyServer = createServer((socket) => {
       sockets.add(socket);
-      socket.once("data", () => socket.write("HTTP/1.1 200 Connection Established\r\n\r\n"));
+      socket.once("data", () => {
+        // Expire the deadline only after the client starts TLS through the tunnel.
+        socket.once("data", () => controller.abort());
+        socket.write("HTTP/1.1 200 Connection Established\r\n\r\n");
+      });
     });
     const port = await listen(proxyServer);
+    const deadline = vi.spyOn(AbortSignal, "timeout").mockReturnValueOnce(controller.signal);
     try {
-      await expect(proxiedFetch(`http://127.0.0.1:${port}`, "https://example.com/")).rejects.toThrow();
+      await expect(proxiedFetch(`http://127.0.0.1:${port}`, "https://example.com/")).rejects.toMatchObject({
+        code: "ABORT_ERR",
+      });
+      expect(deadline).toHaveBeenCalledWith(30_000);
     } finally {
+      deadline.mockRestore();
       for (const socket of sockets) socket.destroy();
     }
-  }, 35_000);
+  });
 
   it("keeps the caller's own signal on a direct request", async () => {
     const fetchSpy = vi.spyOn(globalThis, "fetch").mockResolvedValue(new Response("ok"));

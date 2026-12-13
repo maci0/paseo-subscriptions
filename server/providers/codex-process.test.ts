@@ -123,6 +123,21 @@ describe("Codex app-server process handling", () => {
     expect(vi.getTimerCount()).toBe(0);
   });
 
+  it("keeps malformed app-server output out of the warning", async () => {
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => undefined);
+    const child = childProcess();
+    spawn.mockReturnValue(child);
+    serve(child, (request) => {
+      if (request.method === "initialize") reply(child, request.id, {});
+      else if (request.method === "account/read") {
+        child.stdout.write("fixture-opaque-value\n");
+        reply(child, request.id, ACCOUNT);
+      } else if (request.method === "account/rateLimits/read") reply(child, request.id, LIMITS);
+    });
+    await expect(new CodexAdapter().identity(null)).resolves.toMatchObject({ signedIn: true });
+    expect(warn).toHaveBeenCalledExactlyOnceWith("[Paseo Subscriptions] skipped a malformed Codex message");
+  });
+
   it("a flood with no newline stays bounded", async () => {
     const warn = vi.spyOn(console, "warn").mockImplementation(() => undefined);
     const child = childProcess();
@@ -221,6 +236,16 @@ describe("Codex app-server process handling", () => {
       identity: "chatgpt|acc-1|ada@example.com",
     });
     expect(spawn).toHaveBeenCalledTimes(2);
+  });
+
+  it.each([{}, { account: {} }])("rejects an incomplete account reply %j", async (result) => {
+    const child = childProcess();
+    spawn.mockReturnValue(child);
+    serve(child, (request) => {
+      if (request.method === "initialize") reply(child, request.id, {});
+      else if (request.method === "account/read") reply(child, request.id, result);
+    });
+    await expect(new CodexAdapter().identity(null)).rejects.toThrow("Could not read Codex sign-in status");
   });
 
   it("trims the account email so the folded identity matches the same member unspaced", async () => {

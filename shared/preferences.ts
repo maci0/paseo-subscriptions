@@ -1,6 +1,6 @@
 import { defineSettings } from "@getpaseo/plugin";
 import { z } from "zod";
-import { ModelFallbackFamilySchema, RoutingStrategySchema } from "./model";
+import { FamilySchema, ModelFallbackFamilySchema, RoutingStrategySchema } from "./model";
 import { hasLoneSurrogate, nfc } from "./text";
 
 /**
@@ -22,10 +22,16 @@ const nfcText = (max: number) =>
     );
 
 /** The prompt must suit both switches and resets. */
-export const DEFAULT_CONTINUE_PROMPT =
-  "You were interrupted by a usage limit; that has been sorted out. Continue exactly where you left off.";
+export const DEFAULT_CONTINUE_PROMPT = "Continue exactly where you left off.";
 
 export const MAX_FAILOVER_RETRIES = 3;
+
+export const tileOrder = defineSettings({
+  id: "tile-order",
+  scope: "host",
+  version: 1,
+  schema: z.partialRecord(FamilySchema, z.array(z.string())),
+});
 
 export const preferences = defineSettings({
   id: "preferences",

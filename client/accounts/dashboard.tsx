@@ -90,6 +90,7 @@ export function DisplayControls({
         label="Sort by"
         value={display.sort}
         options={[
+          { label: "Custom order", value: "custom" },
           { label: "Priority", value: "priority" },
           { label: "Most remaining", value: "room" },
           { label: "Earliest reset", value: "reset" },

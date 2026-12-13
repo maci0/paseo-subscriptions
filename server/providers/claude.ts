@@ -179,7 +179,7 @@ export class ClaudeAdapter implements FamilyAdapter {
 
   async available(): Promise<{ ok: boolean; detail: string | null }> {
     const { command, prefix } = await providerCommand("claude");
-    return availability(command, [...prefix, "--version"], `${command} not found`);
+    return availability(command, [...prefix, "--version"], `${command} not found`, spawnEnv({}, this.family));
   }
 
   prepareHome(home: string, wanted?: () => Promise<boolean>): Promise<void> {
@@ -270,8 +270,9 @@ export class ClaudeAdapter implements FamilyAdapter {
       timeoutMs: 30_000,
     });
     const status = parseJsonObject(result.stdout);
-    if (!status) throw new Error(result.stderr.trim() || "Could not read Claude sign-in status");
-    const signedIn = status.loggedIn === true;
+    if (result.timedOut || typeof status?.loggedIn !== "boolean")
+      throw new Error(describe(result.stderr.trim()) || "Could not read Claude sign-in status");
+    const signedIn = status.loggedIn;
     // Claude Code takes a Keychain entry it couldn't read (keychain locked, `security` slower than its
     // 2 s limit) for no sign-in, so "signed out" only stands once the entry says so too.
     if (!signedIn && (await keychainSignIn(home)) !== false) {
@@ -836,7 +837,9 @@ class ClaudeLogin extends ProgressEmitter implements LoginHandle {
     // The child may have exited between the check above and this write; the stdin error
     // handler only keeps the daemon alive. Surface it so the caller can restart sign-in.
     try {
-      this.child.stdin.write(`${value}\n`);
+      await new Promise<void>((resolve, reject) => {
+        this.child.stdin.write(`${value}\n`, (error) => (error ? reject(error) : resolve()));
+      });
     } catch {
       throw new Error("This sign-in has ended. Start again.");
     }

@@ -60,7 +60,7 @@ export function ApiAccountForm({
     setSwitches((previous) => ({ ...previous, [field]: value }));
 
   const ready = editing
-    ? Boolean(label.trim() && key.trim()) ||
+    ? Boolean(key.trim()) ||
       keyKind !== (current?.keyKind ?? "api_key") ||
       baseUrl.trim() !== (current?.baseUrl ?? "") ||
       (Object.keys(switches) as Array<keyof TrafficSwitches>).some(

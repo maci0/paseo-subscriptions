@@ -10,6 +10,8 @@ import {
   type Family,
   FamilySchema,
   SelectionReasonSchema,
+  VertexSchema,
+  VertexPathSchema,
 } from "../../shared/model";
 import { isRecord } from "../../shared/record";
 import { CodexFastZoneSchema } from "../../shared/codex-fast-date";
@@ -45,6 +47,7 @@ export const StoredAccountSchema = z
      * account, API-key ones included.
      */
     provider: ApiProviderSchema.optional(),
+    vertex: VertexSchema.extend({ credentialsPath: VertexPathSchema }).optional(),
     /** Credential home (`CLAUDE_CONFIG_DIR` / `CODEX_HOME`). `null` for the CLI login. */
     home: z.string().nullable(),
     email: z.string().nullable().default(null),
@@ -182,6 +185,8 @@ const LiveSessionSchema = z.object({
   accountId: z.string(),
   family: FamilySchema,
   openedAt: z.string(),
+  /** Ignore late quota reports after the same profile switches Vertex projects. */
+  vertexIdentity: z.string().optional(),
   /**
    * Opened on a paid stand-in only because every subscription account was out (`paidApiFallback`),
    * not because the agent routes there. Kept with the session, so the agent still leaves it once a
@@ -627,13 +632,8 @@ export function stateSnapshotsToKeep(names: readonly string[]): Set<string> {
  */
 export class StateStore {
   private cached: StoredState | null = null;
-  /**
-   * The exact file text `cached` was loaded from or last written, so an external edit is seen
-   * before the next write would silently overwrite it (each plugin process owns its own store
-   * instance, so another process, a restore script or a hand edit can change the file under a
-   * warm cache). A recovered state has no such text: the file was rewritten during load.
-   */
-  private cachedText: string | null = null;
+  /** The last observed file text, including `undefined` when the file was missing. */
+  private cachedText: string | undefined;
   /** `fileVersion` of the text in `cachedText`; unchanged version skips the full re-read below. */
   private cachedVersion: string | null = null;
   private readonly mutex = new Mutex();
@@ -660,14 +660,7 @@ export class StateStore {
   async read(): Promise<StoredState> {
     if (this.cached) return this.cached;
     return this.mutex.run(async () => {
-      if (!this.cached) {
-        const loaded = await this.load();
-        if (loaded.text !== null) {
-          this.cachedText = loaded.text;
-          this.cachedVersion = await fileVersion(this.path);
-        }
-        this.cached = loaded.state;
-      }
+      this.cached ??= await this.load();
       return this.cached;
     });
   }
@@ -681,17 +674,13 @@ export class StateStore {
    * overwrite a file this instance could not read, whose external edit it therefore never saw.
    */
   private async refreshIfChangedExternally(): Promise<void> {
-    if (!this.cached || this.cachedText === null) return;
-    if (this.cachedVersion !== null && (await fileVersion(this.path)) === this.cachedVersion) return;
-    let text: string | undefined;
-    try {
-      text = await readText(this.path);
-    } catch (error) {
-      if ((error as NodeJS.ErrnoException).code === "ENOENT") text = undefined;
-      else throw new Error(`${this.path} couldn't be read; refusing to overwrite it from the cache`, { cause: error });
-    }
+    const version = await fileVersion(this.path);
+    if (version !== null && version === this.cachedVersion) return;
+    const text = await readText(this.path).catch((error: unknown) => {
+      throw new Error(`${this.path} couldn't be read; refusing to overwrite it from the cache`, { cause: error });
+    });
     if (text === undefined || text === this.cachedText) {
-      this.cachedVersion = await fileVersion(this.path);
+      this.cachedVersion = version;
       return;
     }
     if (!text?.trim()) return;
@@ -711,30 +700,24 @@ export class StateStore {
       throw new Error(`${this.path} changed externally and doesn't validate; refusing to overwrite it`);
     this.cached = whole.data;
     this.cachedText = text;
-    this.cachedVersion = await fileVersion(this.path);
+    this.cachedVersion = version;
   }
 
   /** Applies `change` to a copy and persists it. Returns the new state. */
   update(change: (draft: StoredState) => void): Promise<StoredState> {
     return this.mutex.run(async () => {
-      await this.refreshIfChangedExternally();
-      if (!this.cached) {
-        const loaded = await this.load();
-        this.cached = loaded.state;
-        if (loaded.text !== null) {
-          this.cachedText = loaded.text;
-          this.cachedVersion = await fileVersion(this.path);
-        }
-      }
+      if (this.cached) await this.refreshIfChangedExternally();
+      else this.cached = await this.load();
       const current = this.cached;
       const draft = structuredClone(current);
       change(draft);
-      if (this.cached && isDeepStrictEqual(draft, current)) return current;
+      if (isDeepStrictEqual(draft, current)) return current;
       const next = StoredStateSchema.parse(draft);
       const text = await this.write(next);
       this.cached = next;
       this.cachedText = text;
-      this.cachedVersion = await fileVersion(this.path);
+      // An external replacement can land while the snapshot is being written.
+      this.cachedVersion = null;
       return next;
     });
   }
@@ -796,8 +779,10 @@ export class StateStore {
    * the newest snapshot, and a damaged file kept aside, not carrying on with fewer accounts
    * or none. Throws on a transient read error so nothing overwrites a file that couldn't be read.
    */
-  private async load(): Promise<{ state: StoredState; text: string | null }> {
+  private async load(): Promise<StoredState> {
+    this.cachedVersion = await fileVersion(this.path);
     const text = await readText(this.path);
+    this.cachedText = text;
     let raw: unknown;
     if (text?.trim()) {
       try {
@@ -808,10 +793,10 @@ export class StateStore {
     }
     if (raw !== undefined && text !== undefined) {
       const whole = StoredStateSchema.safeParse(raw);
-      if (whole.success) return { state: whole.data, text };
+      if (whole.success) return whole.data;
     }
     const snapshot = await this.newestSnapshot();
-    if (text === undefined && !snapshot) return { state: { ...emptyState(), claudeLaunchers: "paseo" }, text: null };
+    if (text === undefined && !snapshot) return { ...emptyState(), claudeLaunchers: "paseo" };
     const problem =
       text === undefined ? "missing" : !text.trim() ? "empty" : raw === undefined ? "not valid JSON" : "partly invalid";
     const kept = text === undefined ? null : await this.keepAside();
@@ -845,7 +830,11 @@ export class StateStore {
       console.error("[Paseo Subscriptions] could not save the recovered state file", describeError(error));
       return null;
     });
-    return { state, text: recoveredText };
+    if (recoveredText !== null) {
+      this.cachedText = recoveredText;
+      this.cachedVersion = null;
+    }
+    return state;
   }
 
   /** Copies a damaged registry aside before it's replaced, so a hand edit isn't lost. */

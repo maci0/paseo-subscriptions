@@ -4,7 +4,7 @@ import { join } from "node:path";
 import type { LoginMethod } from "../../shared/model";
 import { isRecord } from "../../shared/record";
 import { fold, truncate } from "../../shared/text";
-import { availability, firstLine, run, stripAnsi, urlFromOutput } from "../runtime/run-command";
+import { allowedUrl, availability, firstLine, run, stripAnsi, urlFromOutput } from "../runtime/run-command";
 import { describeError } from "../storage/redact";
 import { prepareGrokHome } from "../storage/homes";
 import { parseJson } from "../storage/json-file";
@@ -124,7 +124,7 @@ export class GrokAdapter implements FamilyAdapter {
   async available(): Promise<{ ok: boolean; detail: string | null }> {
     const command = await grokBinary();
     if (!command) return { ok: false, detail: "no Paseo provider runs `grok agent stdio`" };
-    return availability(command, ["--version"], `${command} not found`);
+    return availability(command, ["--version"], `${command} not found`, spawnEnv({}, this.family));
   }
 
   prepareHome(home: string): Promise<void> {
@@ -224,18 +224,16 @@ const DEVICE_CODE_ANCHORED = new RegExp(`^${DEVICE_CODE.source}$`);
  * confirm there (any device), `--oauth` the sign-in link (its callback is on the daemon's machine).
  */
 export function readGrokLogin(output: string): { url: string; userCode: string | null } | null {
-  const device = urlFromOutput(output, GROK_LOGIN_HOSTS, true, "/oauth2/device");
-  if (device) {
-    try {
-      const url = new URL(device);
-      const printed = output.slice(output.indexOf(device) + device.length).match(DEVICE_CODE)?.[1];
-      const fromUrl = url.searchParams.get("user_code");
-      // The whole parameter must be the code: a longer value (concatenated terminal text) is not one.
-      const code = printed ?? (fromUrl && DEVICE_CODE_ANCHORED.test(fromUrl) ? fromUrl : null);
-      return { url: device, userCode: code };
-    } catch {
-      /* Malformed terminal output cannot supply a sign-in link. */
-    }
+  for (const match of output.matchAll(/https:\/\/[^\s"'<>]+/g)) {
+    const device = allowedUrl(match[0], GROK_LOGIN_HOSTS, true);
+    if (!device) continue;
+    const url = new URL(device);
+    if (!url.pathname.includes("/oauth2/device")) continue;
+    const printed = output.slice(match.index + match[0].length).match(DEVICE_CODE)?.[1];
+    const fromUrl = url.searchParams.get("user_code");
+    // The whole parameter must be the code: a longer value (concatenated terminal text) is not one.
+    const code = printed ?? (fromUrl && DEVICE_CODE_ANCHORED.test(fromUrl) ? fromUrl : null);
+    return { url: device, userCode: code };
   }
   const browser =
     urlFromOutput(output, GROK_LOGIN_HOSTS, true, "/oauth2/authorize") ??

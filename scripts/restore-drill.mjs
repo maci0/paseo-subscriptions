@@ -8,12 +8,13 @@ import { execFileSync } from "node:child_process";
 import {
   cpSync,
   existsSync,
+  lstatSync,
   mkdirSync,
   mkdtempSync,
   readdirSync,
   readFileSync,
+  realpathSync,
   rmSync,
-  unlinkSync,
   writeFileSync,
 } from "node:fs";
 import { homedir, tmpdir } from "node:os";
@@ -32,9 +33,9 @@ const USAGE = `Usage: bun scripts/restore-drill.mjs [--data-dir <path>] [--keep]
        bun run restore:drill [-- --data-dir <path>] [--keep]
 
 Copies the data directory (default: $PASEO_HOME/paseo-subscriptions/data) to a temp
-folder, deletes state.json, api-usage.json and usage.json there, corrupts
-cli-login.json when a kept copy exists, and proves the newest backups/ snapshots
-and kept copies restore each one. When claude-settings-*.json backups exist, it also
+folder, skipping symbolic links in the data directory. Deletes state.json, api-usage.json
+and usage.json there and corrupts cli-login.json when a kept copy exists. Proves the newest
+backups/ snapshots and kept copies restore each one. When claude-settings-*.json backups exist, it also
 corrupts a synthetic main settings file and proves its env restores from the newest
 backup. Nothing in the live data directory is modified. PASS/FAIL check lines go to
 stdout; every diagnostic goes to stderr.
@@ -198,7 +199,10 @@ try {
     exitCode = 1;
   } else {
     mkdirSync(join(drill, "paseo", "paseo-subscriptions"), { recursive: true });
-    cpSync(dataDir, liveCopy, { recursive: true });
+    cpSync(realpathSync(dataDir), liveCopy, {
+      recursive: true,
+      filter: (source) => !lstatSync(source).isSymbolicLink(),
+    });
     const liveState = readJson(join(liveCopy, "state.json"));
     const liveAccounts = Array.isArray(liveState?.accounts) ? liveState.accounts.length : -1;
     // Live ledger/readings counts, taken before the drill deletes anything in the copy: the
@@ -226,7 +230,7 @@ try {
           writeFileSync(path, "{ not json");
           const child = `
             const { readMainProxy } = await import(${JSON.stringify(MAIN_PROXY_TS)});
-            console.log(JSON.stringify(await readMainProxy()));
+            console.log(JSON.stringify(await readMainProxy(Promise.resolve({}))));
           `;
           try {
             const out = execFileSync(process.execPath, ["-e", child], {
@@ -240,17 +244,65 @@ try {
               got.proxy === expectedProxy,
               got.proxy === expectedProxy
                 ? `restored proxy from ${keptName} after corrupting the live file`
-                : `restored proxy ${JSON.stringify(got.proxy)}, expected kept copy's ${JSON.stringify(expectedProxy)}`,
+                : `restored proxy differs from ${keptName}`,
             );
-          } catch (error) {
-            report(
-              "cli-login.json",
-              false,
-              `restore crashed: ${String(error instanceof Error ? error.message : error)}`,
-            );
+          } catch {
+            report("cli-login.json", false, `restore could not read the proxy from ${keptName}`);
           }
         } else if (existsSync(path)) {
           report("cli-login.json", false, "no cli-login.json.before-* kept copy to restore a corrupt file from");
+        }
+      }
+    }
+
+    // Main Claude settings: corrupt a synthetic settings file and prove `mainSettingsEnv`
+    // restores its env from the newest claude-settings backup in the copy. Reported only
+    // when such a backup exists, so a host that never set a proxy there is not failed.
+    {
+      const backupsDir = join(liveCopy, "backups");
+      const names = existsSync(backupsDir)
+        ? readdirSync(backupsDir)
+            .filter((name) => name.startsWith("claude-settings-") && name.endsWith(".json"))
+            .sort()
+            .reverse()
+        : [];
+      let snapName = null;
+      let expectedEnv = null;
+      for (const name of names) {
+        const saved = readJson(join(backupsDir, name));
+        if (saved && typeof saved === "object" && !Array.isArray(saved)) {
+          snapName = name;
+          expectedEnv = saved.env && typeof saved.env === "object" ? saved.env : {};
+          break;
+        }
+      }
+      if (snapName) {
+        const mainDir = join(drill, "main-settings");
+        mkdirSync(mainDir, { recursive: true });
+        writeFileSync(join(mainDir, "settings.json"), "{ not json");
+        const child = `
+          const { mainSettingsEnv } = await import(${JSON.stringify(MAIN_PROXY_TS)});
+          console.log(JSON.stringify(await mainSettingsEnv()));
+        `;
+        try {
+          const out = execFileSync(process.execPath, ["-e", child], {
+            encoding: "utf8",
+            stdio: ["ignore", "pipe", "pipe"],
+            env: { ...childEnv, CLAUDE_CONFIG_DIR: mainDir },
+          });
+          const got = JSON.parse(out.trim());
+          const ok = Object.entries(expectedEnv).every(
+            ([key, value]) => typeof value === "string" && got[key] === value,
+          );
+          report(
+            "claude-settings",
+            ok,
+            ok
+              ? `restored env from ${snapName} after corrupting the main settings file`
+              : `restored env differs from ${snapName}`,
+          );
+        } catch {
+          report("claude-settings", false, `restore could not read the env from ${snapName}`);
         }
       }
     }
@@ -302,76 +354,16 @@ try {
               ok,
               ok
                 ? `restored pre-proxy no-proxy values from ${keptName} after corrupting the live file`
-                : `expected no-proxy ${JSON.stringify(expectedBefore)} after clearing, got ${JSON.stringify(gotEnv)}`,
+                : `restored no-proxy values differ from ${keptName}`,
             );
-          } catch (error) {
-            report(
-              "cli-login-no-proxy.json",
-              false,
-              `restore crashed: ${String(error instanceof Error ? error.message : error).split("\n")[0]}`,
-            );
+          } catch {
+            report("cli-login-no-proxy.json", false, `restore could not read the no-proxy values from ${keptName}`);
           }
         } else if (existsSync(recordPath)) {
           report(
             "cli-login-no-proxy.json",
             false,
             "no cli-login-no-proxy.json.before-* kept copy to restore a corrupt file from",
-          );
-        }
-      }
-    }
-
-    // Main Claude settings: corrupt a synthetic settings file and prove `mainSettingsEnv`
-    // restores its env from the newest claude-settings backup in the copy. Reported only
-    // when such a backup exists, so a host that never set a proxy there is not failed.
-    {
-      const backupsDir = join(liveCopy, "backups");
-      const names = existsSync(backupsDir)
-        ? readdirSync(backupsDir)
-            .filter((name) => name.startsWith("claude-settings-") && name.endsWith(".json"))
-            .sort()
-            .reverse()
-        : [];
-      let snapName = null;
-      let expectedEnv = null;
-      for (const name of names) {
-        const saved = readJson(join(backupsDir, name));
-        if (saved && typeof saved === "object" && !Array.isArray(saved)) {
-          snapName = name;
-          expectedEnv = saved.env && typeof saved.env === "object" ? saved.env : {};
-          break;
-        }
-      }
-      if (snapName) {
-        const mainDir = join(drill, "main-settings");
-        mkdirSync(mainDir, { recursive: true });
-        writeFileSync(join(mainDir, "settings.json"), "{ not json");
-        const child = `
-          const { mainSettingsEnv } = await import(${JSON.stringify(MAIN_PROXY_TS)});
-          console.log(JSON.stringify(await mainSettingsEnv()));
-        `;
-        try {
-          const out = execFileSync(process.execPath, ["-e", child], {
-            encoding: "utf8",
-            stdio: ["ignore", "pipe", "pipe"],
-            env: { ...childEnv, CLAUDE_CONFIG_DIR: mainDir },
-          });
-          const got = JSON.parse(out.trim());
-          const ok = Object.entries(expectedEnv).every(
-            ([key, value]) => typeof value === "string" && got[key] === value,
-          );
-          report(
-            "claude-settings",
-            ok,
-            ok
-              ? `restored env from ${snapName} after corrupting the main settings file`
-              : `restored env ${JSON.stringify(got)}, expected newest backup ${snapName} env ${JSON.stringify(expectedEnv)}`,
-          );
-        } catch (error) {
-          report(
-            "claude-settings",
-            false,
-            `restore crashed: ${String(error instanceof Error ? error.message : error).split("\n")[0]}`,
           );
         }
       }
@@ -411,7 +403,7 @@ try {
         report(file, false, `no readable backups/${snapshot}*.json snapshot to restore from`);
         continue;
       }
-      unlinkSync(path);
+      rmSync(path, { force: true });
       const restore = `
       const { StateStore } = await import(${JSON.stringify(STATE_TS)});
       const { loadReadings, saveReadings } = await import(${JSON.stringify(READINGS_TS)});

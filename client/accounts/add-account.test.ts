@@ -112,7 +112,7 @@ function textOf(node: ReactNode): string {
 
 const theme = { colors: new Proxy({}, { get: () => "#000" }) };
 
-function setUpAccount(family: "claude" | "codex") {
+function setUpAccount(family: "claude" | "codex" | "antigravity") {
   const store = {
     state: {
       accounts: [] as Partial<AccountView>[],
@@ -140,7 +140,7 @@ function setUpAccount(family: "claude" | "codex") {
 }
 
 describe("adding a Claude account", () => {
-  it("asks first, in one chooser, whether it's a subscription, an API key, a folder signed in already or AWS Bedrock", () => {
+  it("offers every Claude connection method before sign-in", () => {
     const { store, step } = setUpAccount("claude");
     const modes = step("ModeStep");
     const shown = [...elements(mount(modes.type as (props: unknown) => ReactNode, modes.props)())];
@@ -150,6 +150,7 @@ describe("adding a Claude account", () => {
       "API key or token",
       "A folder that's signed in already",
       "AWS Bedrock",
+      "Vertex AI",
     ]);
     // Off by default, Bedrock is only used when chosen, and the chooser says so.
     const bedrock = required(shown.find((element) => element.props.title === "AWS Bedrock"));
@@ -167,6 +168,13 @@ describe("adding a Claude account", () => {
       ),
     );
     expect(bedrock.props.detail).toMatch(/only when every Claude subscription account is out/);
+  });
+
+  it.each(["claude", "antigravity"] as const)("offers Vertex AI for %s before starting sign-in", (family) => {
+    const { step, store } = setUpAccount(family);
+    (step("ModeStep").props.onVertex as () => void)();
+    expect(step("VertexAccountForm").props.family).toBe(family);
+    expect(store.rpc).not.toHaveBeenCalled();
   });
 
   it("takes AWS Bedrock in its own form, without starting a sign-in or asking for a proxy", () => {

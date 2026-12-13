@@ -154,10 +154,10 @@ export function launcherNames(
     const base = prefixed === stem ? stem + suffix : prefixed;
     let name = base;
     if (!free(name)) name = `${name}-${suffix}`;
-    // Bounded: `taken` and `kept` hold at most the accounts passed in, so a free name appears
-    // within that many tries; past this bound the inputs cannot yield one.
+    // The two sets of reserved names bound how many candidates can be occupied.
     for (let n = 2; !free(name); n++) {
-      if (n > accounts.length + 2) throw new Error(`No free launcher name for ${account.label} after ${n} attempts.`);
+      if (n > accounts.length + kept.size + 2)
+        throw new Error(`No free launcher name for ${account.label} after ${n} attempts.`);
       name = `${base}-${suffix}-${n}`;
     }
     taken.add(name);

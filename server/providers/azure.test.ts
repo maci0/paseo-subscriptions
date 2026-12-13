@@ -4,12 +4,12 @@ import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { type ApiMonth, estimateApiCost, totalTokens } from "../../shared/model";
 import { required } from "../../shared/required.test-support";
-import { azureConfigToml, syncAzureConfig } from "../storage/account-files";
+import { azureConfigToml, azureKeyEnv, syncAzureConfig } from "../storage/account-files";
+import { CodexAdapter } from "./codex";
 import { ApiUsageStore, addApiTokens, currentMonth, tokenDelta } from "../usage/api-usage";
 import { AZURE_QUOTA_MS, AZURE_RATE_LIMIT_MS, detectAzureLimit, detectAzureSignOut } from "./limits";
 import type { TurnEvent } from "./adapter";
 import {
-  AZURE_KEY_ENV,
   azureIdentity,
   checkAzureKey,
   findRollout,
@@ -44,7 +44,7 @@ describe("azureConfigToml", () => {
     expect(topLevel(toml)).toMatch(/^model_provider = "zerosub_azure"$/m);
     expect(toml).toContain('[model_providers.zerosub_azure]\nname = "Azure OpenAI"\n');
     expect(toml).toContain(`base_url = "${ENDPOINT}"`);
-    expect(toml).toContain(`env_key = "${AZURE_KEY_ENV}"`);
+    expect(toml).toContain(`env_key = "${azureKeyEnv(ENDPOINT)}"`);
     expect(toml).toContain('wire_api = "responses"');
     expect(toml).not.toContain(KEY);
   });
@@ -168,6 +168,22 @@ describe("syncAzureConfig", () => {
     expect(await readFile(join(home, "config.toml"), "utf8")).toContain('model = "gpt-5.1"');
   });
 
+  it("a changed endpoint cannot consume the previous session's key", async () => {
+    const home = join(root, "home");
+    await writeAzureAccount(home, { endpoint: ENDPOINT, key: KEY, prices: {} });
+    const adapter = new CodexAdapter();
+    const previous = await adapter.env(home);
+    const endpoint = "https://another.example/api/v1";
+    await writeAzureAccount(home, { endpoint, key: "new-key-for-endpoint", prices: {} });
+    const next = await adapter.env(home);
+    expect(previous[azureKeyEnv(ENDPOINT)]).toBe(KEY);
+    expect(previous).not.toHaveProperty(azureKeyEnv(endpoint));
+    expect(next[azureKeyEnv(endpoint)]).toBe("new-key-for-endpoint");
+    const config = await readFile(join(home, "config.toml"), "utf8");
+    expect(config).toContain(`env_key = "${azureKeyEnv(endpoint)}"`);
+    expect(config).not.toContain(azureKeyEnv(ENDPOINT));
+  });
+
   it("keeps the previous azure.json beside it before replacing it", async () => {
     const home = join(root, "home");
     await writeAzureAccount(home, { endpoint: ENDPOINT, key: "old-key-0123456789", prices: {} });
@@ -215,6 +231,14 @@ describe("normalizeAzureEndpoint", () => {
 });
 
 describe("checkAzureKey", () => {
+  it("refuses an invalid API key header before trying the endpoint", async () => {
+    await expect(checkAzureKey(ENDPOINT, "fake\nkey", async () => ({ status: 200 }))).resolves.toEqual({
+      ok: false,
+      fatal: true,
+      message: "The API key contains invalid characters.",
+    });
+  });
+
   it("lists the models with the key in the api-key header", async () => {
     const seen: Array<{ url: string; headers: Record<string, string> }> = [];
     const result = await checkAzureKey(ENDPOINT, KEY, async (url, init) => {

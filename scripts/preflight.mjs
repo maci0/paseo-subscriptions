@@ -11,6 +11,7 @@
 // `bun run verify`; run alone via `bun run preflight` or `bun scripts/preflight.mjs`.
 
 import { existsSync, readFileSync } from "node:fs";
+import { isDeepStrictEqual } from "node:util";
 
 /**
  * CLI declaration (clispec): exit 0 pass, 1 preflight failure (missing or
@@ -126,7 +127,9 @@ if (!existsSync(new URL("../node_modules", import.meta.url))) {
 
 // bun.lock is JSONC: tolerate trailing commas (same as sbom.mjs).
 const lockText = readText("bun.lock").replace(/,\s*([}\]])/g, "$1");
-/** @type {{ packages?: Record<string, unknown> }} */
+/** @typedef {Partial<Record<"dependencies" | "devDependencies" | "optionalDependencies", Record<string, string>>>} DependencyGroups */
+/** @typedef {{ overrides?: Record<string, string> }} Overrides */
+/** @type {Overrides & { packages?: Record<string, unknown>, workspaces?: Record<string, DependencyGroups> }} */
 let lock;
 try {
   lock = JSON.parse(lockText);
@@ -135,21 +138,10 @@ try {
   console.error(`preflight: could not parse 'bun.lock': ${why}`);
   process.exit(1);
 }
-const pkg =
-  /** @type {{ dependencies?: Record<string,string>, devDependencies?: Record<string,string>, overrides?: Record<string,string> }} */ (
-    readJson("package.json")
-  );
+const pkg = /** @type {DependencyGroups & Overrides} */ (readJson("package.json"));
 
-// Every exact-pinned direct/override dep must appear in the lockfile at that
-// version (catches a package.json bump without a reinstall refresh), and the
-// installed tree must carry that version where node_modules hoists it.
-// Nested/duplicate copies (minimatch 11 top-level, 3.1.5 nested) must not
-// false-fail: only the lockfile identity set is checked, against every
-// installed copy's name@version, not the top-level path.
-const pinned = new Map();
-for (const group of [pkg.dependencies ?? {}, pkg.devDependencies ?? {}, pkg.overrides ?? {}]) {
-  for (const [name, version] of Object.entries(group)) pinned.set(name, version);
-}
+const direct = { ...pkg.dependencies, ...pkg.devDependencies };
+const pinned = Object.entries({ ...direct, ...pkg.optionalDependencies, ...pkg.overrides });
 const lockIdents = new Set();
 for (const entry of Object.values(lock.packages ?? {})) {
   if (Array.isArray(entry) && typeof entry[0] === "string") lockIdents.add(entry[0]);
@@ -163,14 +155,26 @@ for (const [name, version] of pinned) {
   }
 }
 
-// Installed-tree spot-check: the top-level copy of each pinned dep, when
-// present, must match the pin. Absence is fine (bun may nest it; the SBOM
-// tests own the exhaustive walk) — a wrong version is the stale-install
-// signature that broke the SBOM suite.
+// A matching nested entry doesn't prove the root workspace was updated.
+const lockedRoot = lock.workspaces?.[""];
+for (const group of /** @type {const} */ (["dependencies", "devDependencies", "optionalDependencies", "overrides"])) {
+  const locked = group === "overrides" ? lock.overrides : lockedRoot?.[group];
+  if (!isDeepStrictEqual(pkg[group] ?? {}, locked ?? {})) {
+    console.error(`preflight: ${group} differ between package.json and bun.lock (stale lockfile). ${FIX}`);
+    process.exit(1);
+  }
+}
+
+// Direct dependencies are required at the root. An optional or transitive
+// override may be absent there, but any installed root copy must match its pin.
 for (const [name, version] of pinned) {
-  const rel = name.startsWith("@") ? `node_modules/${name}/package.json` : `node_modules/${name}/package.json`;
+  const rel = `node_modules/${name}/package.json`;
   const path = new URL(`../${rel}`, import.meta.url);
-  if (!existsSync(path)) continue;
+  if (!existsSync(path)) {
+    if (!Object.hasOwn(direct, name)) continue;
+    console.error(`preflight: ${name} missing from node_modules (incomplete install). ${FIX}`);
+    process.exit(1);
+  }
   try {
     const installed = JSON.parse(readText(rel));
     if (installed.version !== version) {

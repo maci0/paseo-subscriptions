@@ -192,7 +192,7 @@ describe("the CLI login's proxy", () => {
 
   it("is changed in main's settings when they set one, which Claude Code would go by, leaving the rest as it was", async () => {
     await writeMainProxy("http://127.0.0.1:2020");
-    // Main's settings symlinked, readable by others, with a proxy set manually.
+    // The fixture inherits the host umask. Rewriting it must preserve its actual permissions.
     const real = join(root, "dotfiles", "claude-settings.json");
     await mkdir(join(root, "dotfiles"));
     const old = "http://127.0.0.1:1133";
@@ -201,6 +201,8 @@ describe("the CLI login's proxy", () => {
       env: { https_proxy: old, HTTPS_PROXY: old, http_proxy: old, HTTP_PROXY: old, NO_PROXY: "localhost", FOO: "1" },
     };
     await writeFile(real, JSON.stringify(before), { mode: 0o644 });
+    const permissions = (await stat(real)).mode & 0o777;
+    expect(permissions).toBe(0o644 & ~process.umask());
     await symlink(real, join(root, "main", "settings.json"));
     const file = join(root, "main", "settings.json");
     expect(await readMainProxy()).toEqual({ proxy: old, file });
@@ -222,7 +224,7 @@ describe("the CLI login's proxy", () => {
       },
     });
     expect((await lstat(file)).isSymbolicLink()).toBe(true);
-    expect((await stat(real)).mode & 0o777).toBe(0o644);
+    expect((await stat(real)).mode & 0o777).toBe(permissions);
     // It's the only proxy the CLI login has now.
     await expect(stat(mainProxyPath())).rejects.toThrow();
     expect(await readMainProxy()).toEqual({ proxy: now, file });

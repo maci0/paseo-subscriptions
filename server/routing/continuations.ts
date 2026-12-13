@@ -51,24 +51,29 @@ function deadline<T>(task: Promise<T>, ms: number, message: string): Promise<T> 
 }
 const OMITTED = "[… part of this message omitted to fit this update …]";
 
-/** The same checkout. Paseo starts a workspace's new agents in its directory, not the source's subfolder. */
+/** Paseo starts a workspace's new agents in its directory, not the source's subfolder. */
+function sameLocation(left: Agent, right: Agent): boolean {
+  return left.workspaceId === right.workspaceId && (Boolean(left.workspaceId) || left.cwd === right.cwd);
+}
+
 function samePlace(left: Agent, right: Agent): boolean {
-  if (left.provider !== right.provider || left.workspaceId !== right.workspaceId) return false;
-  return Boolean(left.workspaceId) || left.cwd === right.cwd;
+  return left.provider === right.provider && sameLocation(left, right);
 }
 
 export function ready(agent: Agent): boolean {
   return (
     !agent.archivedAt &&
     !agent.providerUnavailable &&
-    !agent.activeTurn &&
+    !busy(agent) &&
     !agent.pendingPermissions?.length &&
     (agent.status === "idle" || agent.status === "closed" || agent.status === "error")
   );
 }
 
 function busy(agent: Agent): boolean {
-  return agent.status === "running" || agent.status === "initializing" || Boolean(agent.activeTurn);
+  return (
+    agent.status === "running" || agent.status === "initializing" || Boolean(agent.activeTurn || agent.nextTurnPending)
+  );
 }
 
 /** Still ready, in the same place and mode, and nobody has sent it another message. */
@@ -462,6 +467,14 @@ export class CodexContinuations {
         parentId: destination.parent,
         accountId: account.id,
         bind: async () => {},
+        onCreateRejected: async (outcomeUnknown) => {
+          // Paseo will keep rejecting this key. No prompt was sent, so a new reservation is safe.
+          if (!outcomeUnknown) return;
+          await this.store.update((draft) => {
+            const chain = draft.continuations[root];
+            if (chain?.pending?.messageId === messageId && chain.pending.stage === "creating") delete chain.pending;
+          });
+        },
       });
       // Creation can take time. A user may have started another turn or disabled the account.
       const created = await waitForCreated(paseo, targetId);
@@ -575,8 +588,14 @@ async function findFork(paseo: PaseoApi, source: Agent, label: string): Promise<
   for (let page = 0; page < MAX_PAGES; page += 1) {
     const result = await paseo.agents.list({ filter, page: { limit: 200, ...(cursor ? { cursor } : {}) } });
     for (const { agent } of result.entries) {
-      if (continuedFrom(agent.labels) === source.id && agent.provider !== source.provider && !agent.archivedAt)
+      if (
+        continuedFrom(agent.labels) === source.id &&
+        agent.provider !== source.provider &&
+        !agent.archivedAt &&
+        sameLocation(source, agent)
+      ) {
         return agent.id;
+      }
     }
     if (!result.pageInfo.hasMore || !result.pageInfo.nextCursor || result.pageInfo.nextCursor === cursor) break;
     cursor = result.pageInfo.nextCursor;
@@ -979,6 +998,8 @@ export async function readUpdates(
     throw new UnresolvableEpochError("The source timeline epoch changed, so its unread history can't be determined.");
   }
   const after = since?.epoch === page.epoch ? since.seq : -1;
+  const changed = "The task's history changed during the handoff. Try again.";
+  if (after > mark.seq) throw new Error(changed);
   const batches = [page.entries];
   // Older rows with no cursor to reach them can't be proven read, whatever the watermark says.
   while (
@@ -986,20 +1007,28 @@ export async function readUpdates(
     (page.startCursor?.seq ?? Infinity) > after &&
     (receiptId === undefined || !page.entries.some((entry) => delivered(entry, receiptId)))
   ) {
-    if (batches.length >= MAX_PAGES || !page.startCursor)
+    const cursor = page.startCursor;
+    if (batches.length >= MAX_PAGES || !cursor)
       throw new Error("Couldn't read the complete handoff history. Try again after checking the task's timeline.");
     page = await deadline(
       timeline.refetch({
         direction: "before",
-        cursor: page.startCursor,
+        cursor,
         limit: 500,
         projection: "canonical",
       }),
       TIMELINE_PAGE_MS,
       "Paseo didn't send the task's timeline in time",
     );
-    if (page.epoch !== mark.epoch || page.staleCursor || page.gap)
-      throw new Error("The task's history changed during the handoff. Try again.");
+    if (
+      page.epoch !== mark.epoch ||
+      page.staleCursor ||
+      page.gap ||
+      (page.startCursor?.seq ?? -1) >= cursor.seq ||
+      page.entries.some((entry) => entry.seqEnd >= cursor.seq)
+    ) {
+      throw new Error(changed);
+    }
     batches.push(page.entries);
   }
   const entries: (typeof batches)[number][number][] = [];

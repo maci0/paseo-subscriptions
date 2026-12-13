@@ -37,6 +37,12 @@ describe("fromPriceRows", () => {
     expect(fromPriceRows(toPriceRows({ m: tiny }))).toEqual({ m: tiny });
   });
 
+  it("preserves saved rates that need more than twenty decimal places", () => {
+    const saved = { m: { ...price, input: 1.23456789e-20, output: 1e-30 } };
+    expect(priceRowsChanged(toPriceRows(saved), saved)).toBe(false);
+    expect(fromPriceRows(toPriceRows(saved))).toEqual(saved);
+  });
+
   it("refuses a __proto__ model name instead of replacing the prototype", () => {
     const parsed = fromPriceRows([row("__proto__")]);
     if (typeof parsed === "string") throw new Error(parsed);

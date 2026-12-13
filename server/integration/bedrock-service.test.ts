@@ -429,6 +429,19 @@ describe("AWS Bedrock accounts in the service", () => {
     expect(await t.account()).toMatchObject({ signedIn: false, apiError: "AWS refused the credentials: ExpiredToken" });
   });
 
+  it("ignores a late refusal after rotating the secret under the same key ID", async () => {
+    const t = await onBedrock();
+    const { id } = await t.account();
+    await t.service.updateBedrockAccount(id, { source: "keys", accessKeyId: KEY_ID, secretAccessKey: SECRET });
+    t.aws.check.mockImplementationOnce(async () => {
+      await t.service.updateBedrockAccount(id, { secretAccessKey: SECRET.split("").reverse().join("") });
+      return { ok: false, fatal: true, message: "ExpiredToken" };
+    });
+    await endTurn(t.service, t.paseo, "API Error: 403 The security token included in the request is expired");
+    expect(t.aws.check).toHaveBeenCalledTimes(3);
+    expect(await t.account()).toMatchObject({ signedIn: true, apiError: null });
+  });
+
   it("signs it out without a check when Bedrock names the model as one it won't run", async () => {
     const t = await onBedrock();
     await endTurn(

@@ -153,11 +153,15 @@ it("finds closures that use a loop's let or const, and nothing else", () => {
 });
 
 /**
- * Budget for what every client downloads and parses on load: 420,500 bytes raw / 90,900 gzipped
+ * Budget for what every client downloads and parses on load: 439,300 bytes raw / 95,500 gzipped
  * (esbuild cjs, same options as above). Raise only with a measured reason; a failure here means
  * new code reached the bundle without a matching trim. The daemon builds one cjs file with no
  * splitting, so there is no lazy chunk to hide growth in.
- * Latest raise: merging the focus-ring accessibility pass with the shared `MONO` token measured
+ * Pi and OpenCode model shortcuts for empty host catalogs measured 439,049 raw / 95,322 gzipped.
+ * Vertex AI setup, account-scoped discovery and client fixes measured 436,855 raw / 94,693 gzipped.
+ * Drag handles, keyboard reordering and host storage measured 425,220 raw / 92,554 gzipped
+ * against 418,979 / 90,703 before tile reordering.
+ * Prior raise: merging the focus-ring accessibility pass with the shared `MONO` token measured
  * 417,384 raw / 89,610 gzipped (Node zlib, the vitest runtime); the budget rises to that measure
  * with headroom.
  * Prior raise: accessibility pass (visible focus rings on tabs/rows/slider/section headers,
@@ -211,8 +215,8 @@ it("finds closures that use a loop's let or const, and nothing else", () => {
  * day; the midnight-gap fix rides along) measured 420,379 raw / 90,786 gzipped; the budget
  * rises to that measure with headroom.
  */
-const CLIENT_BUDGET_BYTES = 420_500;
-const CLIENT_BUDGET_GZIP_BYTES = 90_900;
+const CLIENT_BUDGET_BYTES = 439_300;
+const CLIENT_BUDGET_GZIP_BYTES = 95_500;
 
 it("keeps the client bundle within its load budget", async () => {
   const code = await clientBundle();

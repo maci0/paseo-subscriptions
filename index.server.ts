@@ -11,10 +11,10 @@ import { PiAdapter } from "./server/providers/pi";
 import { Service, describe, logLine } from "./server/service";
 import { z } from "zod";
 import { discoverVertex, setPlan } from "./shared/planning";
-import { vertexModels } from "./server/usage/planning";
-import { preferences } from "./shared/preferences";
+import { preferences, tileOrder } from "./shared/preferences";
 import {
   addApiAccount,
+  saveVertex,
   addAzureAccount,
   addBedrockAccount,
   cancelLogin,
@@ -69,6 +69,7 @@ export default function contribute(server: PluginServerContext) {
     antigravity: new AntigravityAdapter(),
   });
 
+  server.registerSettings(tileOrder);
   const settings = server.registerSettings(preferences);
   const applySettings = (state: PluginSettingsState<typeof preferences.schema>) => {
     if (state.status === "ready") service.setPreferences(state.values);
@@ -151,7 +152,8 @@ export default function contribute(server: PluginServerContext) {
     });
   });
 
-  server.handle(discoverVertex, vertexModels);
+  server.handle(saveVertex, (input) => service.saveVertex(input));
+  server.handle(discoverVertex, (input) => service.discoverVertex(input));
   server.handle(setPlan, async ({ accountId, plan }) => {
     await service.setPlan(accountId, plan);
     return { ok: true as const };

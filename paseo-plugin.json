@@ -3,7 +3,8 @@
   "icon": "images/icon.png",
   "media": ["images/dashboard.png", "images/dashboard-dark.png", "images/dashboard-compact.png"],
   "requirements": {
-    "paseo": ">=0.21.1"
+    "paseo": ">=0.21.1",
+    "app": ">=0.20.2"
   },
   "name": "Paseo Subscriptions",
   "description": "Manage subscriptions, track usage and switch accounts in Paseo."

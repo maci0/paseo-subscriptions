@@ -1,6 +1,6 @@
 import { chmod, lstat, mkdir, mkdtemp, readdir, readFile, readlink, realpath, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { shownFamilies } from "../../shared/model";
 import type { Reopener } from "../routing/reopen";
@@ -23,6 +23,7 @@ const KEYS = [
   "CURSOR_API_KEY",
   "CURSOR_AUTH_TOKEN",
   "CURSOR_API_ENDPOINT",
+  "AGENT_CLI_CREDENTIAL_STORE",
   "PASEO_HOME",
 ] as const;
 const saved = Object.fromEntries(KEYS.map((key) => [key, process.env[key]]));
@@ -127,6 +128,39 @@ describe("recognising Cursor providers", () => {
     );
     expect(await cursorBinary()).toBe("/opt/cursor-agent");
   });
+
+  it.skipIf(process.platform === "win32")("uses a provider's PATH on the first availability check", async () => {
+    const path = await fakeCursor("exit 0");
+    vi.stubEnv("PATH", join(root, "empty"));
+    await writeFile(
+      join(root, "paseo", "config.json"),
+      JSON.stringify({ agents: { providers: { cursor: { ...CATALOG, env: { PATH: dirname(path) } } } } }),
+    );
+    try {
+      expect(await new CursorAdapter("linux").available()).toEqual({ ok: true, detail: null });
+    } finally {
+      vi.unstubAllEnvs();
+    }
+  });
+
+  it.skipIf(process.platform === "win32")(
+    "uses another Cursor profile when the preferred path is missing",
+    async () => {
+      const path = await fakeCursor("exit 0");
+      await writeFile(
+        join(root, "paseo", "config.json"),
+        JSON.stringify({
+          agents: {
+            providers: {
+              cursor: { ...CATALOG, command: [join(root, "missing", "cursor-agent"), "acp"] },
+              other: { ...CATALOG, command: [path, "acp"] },
+            },
+          },
+        }),
+      );
+      expect(await cursorBinary()).toBe(path);
+    },
+  );
 });
 
 // --------------------------------------------------------------------------- homes
@@ -313,6 +347,7 @@ describe("CursorAdapter.env", () => {
       CURSOR_API_KEY: "",
       CURSOR_AUTH_TOKEN: "",
       CURSOR_CONFIG_DIR: "",
+      AGENT_CLI_CREDENTIAL_STORE: "file",
     });
   });
 
@@ -321,12 +356,14 @@ describe("CursorAdapter.env", () => {
     process.env.CURSOR_AUTH_TOKEN = "token_daemon";
     process.env.CURSOR_CONFIG_DIR = "/srv/cursor";
     process.env.CURSOR_API_ENDPOINT = "https://api.example";
+    process.env.AGENT_CLI_CREDENTIAL_STORE = "memory";
     const patch = await new CursorAdapter("linux").env("/z/homes/cursor-a");
     expect(patch).toEqual({
       XDG_CONFIG_HOME: "/z/homes/cursor-a",
       CURSOR_API_KEY: "",
       CURSOR_AUTH_TOKEN: "",
       CURSOR_CONFIG_DIR: "",
+      AGENT_CLI_CREDENTIAL_STORE: "file",
     });
     // Another endpoint is where every account signs in, not a login.
     expect(await new CursorAdapter("linux").env(null)).toEqual({ XDG_CONFIG_HOME: null });

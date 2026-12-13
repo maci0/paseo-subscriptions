@@ -67,6 +67,14 @@ function text(value: unknown): string | null {
 
 const NO_MODELS: BedrockModels = { model: "", opus: "", sonnet: "", haiku: "" };
 
+function validStaticKeys({ accessKeyId, secretAccessKey, sessionToken }: BedrockAccount): boolean {
+  return (
+    !!accessKeyId &&
+    !!secretAccessKey &&
+    ![accessKeyId, secretAccessKey, sessionToken].some((value) => value?.includes("\0") || /[\r\n]/.test(value ?? ""))
+  );
+}
+
 /**
  * The account's settings; throws when the file is missing or unusable. Like `readAzureAccount`, a
  * read or parse failure chains its cause and names the file (never its contents: it holds a secret).
@@ -90,8 +98,8 @@ export async function readBedrockAccount(home: string): Promise<BedrockAccount> 
   };
   if (account.source === "profile" && (!account.profile || !PROFILE.test(account.profile)))
     throw new Error(`${home}'s ${BEDROCK_FILE} names no usable profile`);
-  if (account.source === "keys" && (!account.accessKeyId || !account.secretAccessKey))
-    throw new Error(`${home}'s ${BEDROCK_FILE} has no access key`);
+  if (account.source === "keys" && !validStaticKeys(account))
+    throw new Error(`${home}'s ${BEDROCK_FILE} has no usable access key`);
   return account;
 }
 
@@ -165,14 +173,14 @@ export function bedrockEnv(account: BedrockAccount): EnvPatch {
   };
   for (const key of OTHER_PROVIDER_ENV) patch[key] = "";
   if (account.source === "profile") {
-    patch.AWS_PROFILE = account.profile ?? "";
+    patch.AWS_PROFILE = patch.AWS_DEFAULT_PROFILE = account.profile ?? "";
     for (const key of AWS_KEY_ENV) patch[key] = "";
     patch[AWS_BEARER_ENV] = "";
   } else if (account.source === "keys") {
     patch.AWS_ACCESS_KEY_ID = account.accessKeyId ?? "";
     patch.AWS_SECRET_ACCESS_KEY = account.secretAccessKey ?? "";
     patch.AWS_SESSION_TOKEN = account.sessionToken ?? "";
-    patch.AWS_PROFILE = "";
+    patch.AWS_PROFILE = patch.AWS_DEFAULT_PROFILE = "";
     patch[AWS_BEARER_ENV] = "";
   }
   for (const [field, name] of Object.entries(MODEL_ENV) as Array<[keyof BedrockModels, string]>)
@@ -205,13 +213,18 @@ export function checkEnv(
     if (value === null || value === "") delete env[key];
     else env[key] = value;
   }
+  if (account.source === "keys") {
+    delete env.AWS_SECURITY_TOKEN;
+    delete env.AWS_CREDENTIAL_EXPIRATION;
+  }
   return env;
 }
 
 /** The last lines of the CLI's answer, without the secret or session token. */
 function scrub(message: string, account: BedrockAccount): string {
   let out = message.trim().split("\n").filter(Boolean).slice(-2).join(" ");
-  for (const secret of [account.secretAccessKey, account.sessionToken]) if (secret) out = out.replaceAll(secret, "…");
+  for (const secret of [account.accessKeyId, account.secretAccessKey, account.sessionToken])
+    if (secret) out = out.replaceAll(secret, "…");
   return truncate(describeError(out, homedir()), 400);
 }
 
@@ -222,8 +235,18 @@ function scrub(message: string, account: BedrockAccount): string {
  * may call Claude models but not list profiles) is only a warning: the first turn tells for sure.
  */
 export async function checkBedrock(account: BedrockAccount, runner: AwsRunner = awsCli): Promise<BedrockCheck> {
+  if (account.source === "keys" && !validStaticKeys(account))
+    return {
+      ok: false,
+      fatal: true,
+      message: "Enter a valid access key and optional session token without line breaks.",
+    };
   const env = checkEnv(account);
-  const who = await runner(["sts", "get-caller-identity", "--output", "json", "--region", account.region], env);
+  const profile = account.source === "profile" && account.profile ? [`--profile=${account.profile}`] : [];
+  const who = await runner(
+    ["sts", "get-caller-identity", "--output", "json", "--region", account.region, ...profile],
+    env,
+  );
   if (who.code === null && /ENOENT|not found/i.test(who.stderr)) {
     return {
       ok: false,
@@ -256,7 +279,17 @@ export async function checkBedrock(account: BedrockAccount, runner: AwsRunner = 
     console.warn("[Paseo Subscriptions] could not read the caller ARN from the AWS credentials check");
   }
   const profiles = await runner(
-    ["bedrock", "list-inference-profiles", "--max-results", "1", "--region", account.region, "--output", "json"],
+    [
+      "bedrock",
+      "list-inference-profiles",
+      "--max-results",
+      "1",
+      "--region",
+      account.region,
+      "--output",
+      "json",
+      ...profile,
+    ],
     env,
   );
   if (profiles.code !== 0) {
@@ -295,7 +328,7 @@ const REGION_LOOKUP_MS = 1_500;
 async function configRegion(env: NodeJS.ProcessEnv): Promise<string | null> {
   const path = env.AWS_CONFIG_FILE?.trim() || join(homedir(), ".aws", "config");
   const config = await readFile(path, "utf8").catch(() => "");
-  const profile = env.AWS_PROFILE?.trim() || "default";
+  const profile = env.AWS_PROFILE?.trim() || env.AWS_DEFAULT_PROFILE?.trim() || "default";
   const escaped = profile.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
   const header =
     profile === "default"

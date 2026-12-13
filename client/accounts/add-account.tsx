@@ -1,3 +1,4 @@
+import { VertexAccountForm } from "./vertex-account";
 import { openExternalUrl, type PluginSurfaceProps } from "@getpaseo/plugin/client";
 import { copyText, Modal, TextInput, useToast } from "@getpaseo/plugin/client/ui";
 import { type ReactNode, useCallback, useEffect, useRef, useState } from "react";
@@ -55,8 +56,8 @@ export function AddAccountModal({
   const [shareSessions, setShareSessions] = useState(false);
   const [proxyDone, setProxyDone] = useState(!askProxy);
   // How the account connects is asked first (see `ModeStep`).
-  const askMode = askProxy || (family === "codex" && !accountId);
-  const [mode, setMode] = useState<"ask" | "subscription" | "api" | "openai" | "import" | "bedrock">(
+  const askMode = askProxy || ((family === "codex" || family === "antigravity") && !accountId);
+  const [mode, setMode] = useState<"ask" | "subscription" | "api" | "openai" | "import" | "bedrock" | "vertex">(
     askMode ? "ask" : "subscription",
   );
   const [apiAdded, setApiAdded] = useState<string | null>(null);
@@ -166,32 +167,48 @@ export function AddAccountModal({
   const azure = family === "codex";
   const title = accountId
     ? "Sign in again"
-    : mode === "bedrock"
-      ? "Add AWS Bedrock account"
-      : mode === "openai"
-        ? "Add OpenAI API account"
-        : mode === "api"
-          ? azure
-            ? "Add Azure OpenAI account"
-            : "Add Claude API account"
-          : mode === "import"
-            ? "Add a signed-in folder"
-            : `Add ${FAMILY_LABEL[family]} account`;
+    : mode === "vertex"
+      ? "Add Vertex AI account"
+      : mode === "bedrock"
+        ? "Add AWS Bedrock account"
+        : mode === "openai"
+          ? "Add OpenAI API account"
+          : mode === "api"
+            ? azure
+              ? "Add Azure OpenAI account"
+              : "Add Claude API account"
+            : mode === "import"
+              ? "Add a signed-in folder"
+              : `Add ${FAMILY_LABEL[family]} account`;
   let body: ReactNode;
   if (mode === "ask") {
     body = (
       <ModeStep
         theme={theme}
-        family={azure ? "codex" : "claude"}
+        family={family === "antigravity" ? family : azure ? "codex" : "claude"}
         autoSwitch={state?.autoSwitch ?? true}
         paidFallback={state?.paidApiFallback ?? false}
         onSubscription={() => setMode("subscription")}
         onApi={() => setMode("api")}
         onImport={() => setMode("import")}
+        onVertex={() => setMode("vertex")}
         onBedrock={() => setMode("bedrock")}
         onOpenAi={() => setMode("openai")}
         onCancel={close}
       />
+    );
+  } else if (mode === "vertex") {
+    body = (
+      <>
+        {backRow}
+        <VertexAccountForm
+          family={family === "antigravity" ? family : "claude"}
+          theme={theme}
+          store={store}
+          onDone={onClose}
+          onCancel={close}
+        />
+      </>
     );
   } else if (mode === "import") {
     const added = imported ? state?.accounts.find((entry) => entry.id === imported) : undefined;
@@ -710,11 +727,13 @@ function ModeStep({
   onApi,
   onImport,
   onBedrock,
+  onVertex,
   onOpenAi,
   onCancel,
 }: {
   theme: Theme;
-  family: "claude" | "codex";
+  family: "claude" | "codex" | "antigravity";
+  onVertex(): void;
   /** Agents move off an account at its limit by themselves only with automatic switching on. */
   autoSwitch: boolean;
   /** Paid API accounts may take over automatically once all subscriptions are exhausted. */
@@ -733,69 +752,88 @@ function ModeStep({
   return (
     <View style={{ gap: 12 }}>
       <Text style={text.strong}>How does this account connect?</Text>
-      <Choice
-        theme={theme}
-        title={claude ? "Claude subscription" : "ChatGPT subscription"}
-        detail={`Sign in with a ${claude ? "Claude Pro or Max" : "ChatGPT Plus, Pro, Team or Business"} account. Usage limits are tracked${
-          autoSwitch
-            ? " and agents move between accounts automatically."
-            : "; turn on automatic switching to have agents move between accounts by themselves."
-        }`}
-        onPress={onSubscription}
-      />
-      {claude ? (
-        <>
-          <Choice
-            theme={theme}
-            title="API key or token"
-            detail={`An Anthropic API key, or a key for another endpoint via its base URL. Billed per use; ${
-              paidFallback
-                ? "one on Anthropic's own API is used by itself only when every Claude subscription account is out, or when you choose it; one for another endpoint only when you choose it."
-                : "used only when you choose it."
-            }`}
-            onPress={onApi}
-          />
-          <Choice
-            theme={theme}
-            title="A folder that's signed in already"
-            detail="A Claude Code folder (its CLAUDE_CONFIG_DIR) signed in with a subscription: one you set up yourself, or one kept when you removed its account here. No sign-in; it stays where it is."
-            onPress={onImport}
-          />
-          <Choice
-            theme={theme}
-            title="AWS Bedrock"
-            detail={`Claude Code on Amazon Bedrock in your AWS account, with the host's own AWS credentials, a profile or an access key. Billed per token; ${
-              paidFallback
-                ? "used by itself only when every Claude subscription account is out, or when you choose it."
-                : "used only when you choose it."
-            }`}
-            onPress={onBedrock}
-          />
-        </>
+      {family === "antigravity" ? (
+        <Choice
+          theme={theme}
+          title="Google sign-in"
+          detail="Use your Antigravity subscription and track quota."
+          onPress={onSubscription}
+        />
       ) : (
         <>
           <Choice
             theme={theme}
-            title="OpenAI API key"
-            detail={`Codex on OpenAI's API with your API key. Billed per use; ${
-              paidFallback
-                ? "used by itself only when every ChatGPT subscription account is out, or when you choose it."
-                : "used only when you choose it."
+            title={claude ? "Claude subscription" : "ChatGPT subscription"}
+            detail={`Sign in with a ${claude ? "Claude Pro or Max" : "ChatGPT Plus, Pro, Team or Business"} account. Usage limits are tracked${
+              autoSwitch
+                ? " and agents move between accounts automatically."
+                : "; turn on automatic switching to have agents move between accounts by themselves."
             }`}
-            onPress={onOpenAi}
+            onPress={onSubscription}
           />
-          <Choice
-            theme={theme}
-            title="Azure OpenAI (API key)"
-            detail={`Codex on your Azure OpenAI resource, with its endpoint and key. Billed per token; ${
-              paidFallback
-                ? "used by itself only when every ChatGPT subscription account is out, or when you choose it."
-                : "used only when you choose it."
-            }`}
-            onPress={onApi}
-          />
+          {claude ? (
+            <>
+              <Choice
+                theme={theme}
+                title="API key or token"
+                detail={`An Anthropic API key, or a key for another endpoint via its base URL. Billed per use; ${
+                  paidFallback
+                    ? "one on Anthropic's own API is used by itself only when every Claude subscription account is out, or when you choose it; one for another endpoint only when you choose it."
+                    : "used only when you choose it."
+                }`}
+                onPress={onApi}
+              />
+              <Choice
+                theme={theme}
+                title="A folder that's signed in already"
+                detail="A Claude Code folder (its CLAUDE_CONFIG_DIR) signed in with a subscription: one you set up yourself, or one kept when you removed its account here. No sign-in; it stays where it is."
+                onPress={onImport}
+              />
+              <Choice
+                theme={theme}
+                title="AWS Bedrock"
+                detail={`Claude Code on Amazon Bedrock in your AWS account, with the host's own AWS credentials, a profile or an access key. Billed per token; ${
+                  paidFallback
+                    ? "used by itself only when every Claude subscription account is out, or when you choose it."
+                    : "used only when you choose it."
+                }`}
+                onPress={onBedrock}
+              />
+            </>
+          ) : (
+            <>
+              <Choice
+                theme={theme}
+                title="OpenAI API key"
+                detail={`Codex on OpenAI's API with your API key. Billed per use; ${
+                  paidFallback
+                    ? "used by itself only when every ChatGPT subscription account is out, or when you choose it."
+                    : "used only when you choose it."
+                }`}
+                onPress={onOpenAi}
+              />
+              <Choice
+                theme={theme}
+                title="Azure OpenAI (API key)"
+                detail={`Codex on your Azure OpenAI resource, with its endpoint and key. Billed per token; ${
+                  paidFallback
+                    ? "used by itself only when every ChatGPT subscription account is out, or when you choose it."
+                    : "used only when you choose it."
+                }`}
+                onPress={onApi}
+              />
+            </>
+          )}
         </>
       )}
+      {family !== "codex" ? (
+        <Choice
+          theme={theme}
+          title="Vertex AI"
+          detail="Use a Google Cloud service account. Billed per use when selected."
+          onPress={onVertex}
+        />
+      ) : null}
       <Row>
         <Button theme={theme} label="Cancel" tooltip={CANCEL_TIP} tooltipAlign="end" onPress={onCancel} />
       </Row>

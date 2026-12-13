@@ -1,8 +1,9 @@
+import { createHash } from "node:crypto";
 import { existsSync } from "node:fs";
 import { lstat, readFile } from "node:fs/promises";
 import { join } from "node:path";
 import { BedrockModelsSchema, BedrockSourceSchema, type BedrockModels, type BedrockSource } from "../../shared/model";
-import { readJson, readRecoverableRequiredJson, writeTextAtomic, KeyedMutex } from "./json-file";
+import { readRecoverableRequiredJson, readText, writeTextAtomic, KeyedMutex } from "./json-file";
 import { mainCodexHome } from "./paths";
 
 /**
@@ -38,15 +39,19 @@ export function isBedrockHome(home: string | null | undefined): home is string {
 
 // --------------------------------------------------------------------------- Azure config.toml
 
-/** The variable the generated provider reads its key from (`env_key`). */
-const AZURE_KEY_ENV_VALUE = "ZEROSUB_AZURE_OPENAI_API_KEY";
+/** A concurrent endpoint edit must not let Codex use the previous endpoint's key. */
+export function azureKeyEnv(endpoint: string): string {
+  return `ZEROSUB_AZURE_OPENAI_API_KEY_${createHash("sha256").update(endpoint).digest("hex")}`;
+}
 /** The provider's id in the generated `config.toml`. */
 const AZURE_PROVIDER_ID = "zerosub_azure";
 /** The generated header, dropped on a re-run so rewriting generated output is a fixed point. */
 const AZURE_HEADER_LINES = [
   "# Made by Paseo Subscriptions for an Azure OpenAI account from ~/.codex/config.toml; it's remade when that changes,",
-  "# so edit ~/.codex/config.toml instead. The API key isn't here: Codex reads it from ZEROSUB_AZURE_OPENAI_API_KEY.",
+  "# so edit ~/.codex/config.toml instead. Codex reads the API key from the env_key below.",
 ];
+const LEGACY_AZURE_HEADER =
+  "# so edit ~/.codex/config.toml instead. The API key isn't here: Codex reads it from ZEROSUB_AZURE_OPENAI_API_KEY.";
 
 /**
  * The Azure home's `config.toml`: the shared one with Codex's provider set to the plugin's
@@ -94,7 +99,8 @@ export function azureConfigToml(shared: string, endpoint: string): string {
   while (out.at(-1)?.trim() === "") out.pop();
   // A previous generation's own header (and the blank line after its `model_provider`) is not
   // content: keeping it would accrete a copy on every rewrite of generated output.
-  while (out.length > 0 && AZURE_HEADER_LINES.includes(out[0] as string)) out.shift();
+  while (out.length > 0 && (AZURE_HEADER_LINES.includes(out[0] as string) || out[0] === LEGACY_AZURE_HEADER))
+    out.shift();
   while (out.length > 0 && (out[0] as string).trim() === "") out.shift();
   return [
     ...AZURE_HEADER_LINES,
@@ -104,7 +110,7 @@ export function azureConfigToml(shared: string, endpoint: string): string {
     `[model_providers.${AZURE_PROVIDER_ID}]`,
     'name = "Azure OpenAI"',
     `base_url = ${JSON.stringify(endpoint)}`,
-    `env_key = ${JSON.stringify(AZURE_KEY_ENV_VALUE)}`,
+    `env_key = ${JSON.stringify(azureKeyEnv(endpoint))}`,
     'wire_api = "responses"',
     "",
   ].join("\n");
@@ -192,7 +198,7 @@ async function readAzureEndpoint(home: string): Promise<string> {
 export function syncAzureConfig(home: string): Promise<void> {
   return configLocks.run(home, async () => {
     const endpoint = await readAzureEndpoint(home);
-    const shared = await readFile(join(mainCodexHome(), "config.toml"), "utf8").catch(() => "");
+    const shared = (await readText(join(mainCodexHome(), "config.toml"))) ?? "";
     const next = azureConfigToml(shared, endpoint);
     const target = join(home, "config.toml");
     const current = await lstat(target).catch(() => null);
@@ -249,7 +255,7 @@ type Json = Record<string, unknown>;
  */
 export async function bedrockSettingsForHome(home: string, generatedSettings: Json): Promise<Json | null> {
   const path = join(home, BEDROCK_FILE);
-  const raw = await readJson(path).catch(() => null);
+  const raw = await readRecoverableRequiredJson(path).catch(() => null);
   const value = raw && typeof raw === "object" && !Array.isArray(raw) ? (raw as Record<string, unknown>) : null;
   if (!value) return null;
   const region = typeof value.region === "string" ? value.region.trim() : "";
@@ -296,13 +302,13 @@ export function bedrockSettings(generated: Json, account: BedrockSettingsInput):
   env.AWS_REGION = account.region;
   delete env.AWS_DEFAULT_REGION;
   if (account.source === "profile") {
-    env.AWS_PROFILE = account.profile ?? "";
+    env.AWS_PROFILE = env.AWS_DEFAULT_PROFILE = account.profile ?? "";
     for (const key of AWS_KEY_ENV) env[key] = "";
     env[AWS_BEARER_ENV] = "";
   } else if (account.source === "keys") {
     // Left out, never blanked: a blank here would beat the key the session is started with.
     for (const key of AWS_KEY_ENV) delete env[key];
-    env.AWS_PROFILE = "";
+    env.AWS_PROFILE = env.AWS_DEFAULT_PROFILE = "";
     env[AWS_BEARER_ENV] = "";
   }
   for (const [field, name] of Object.entries(MODEL_ENV) as Array<[keyof BedrockModels, string]>) {

@@ -199,7 +199,7 @@ describe("release-check CLI", () => {
     expect(run(RELEASE, ["--version", "extra"]).stderr).toContain("unexpected argument 'extra'");
   });
 
-  it("passes when surfaces agree and the v<version> tag exists, fails when it is missing", async () => {
+  it("requires the version tag and a matching Paseo floor in the latest release", async () => {
     // Fixture repo: release-check resolves package.json/SECURITY.md/CHANGELOG.md
     // relative to its own location, so copy the script beside copies of them.
     const root = await mkdtemp(join(tmpdir(), "release-check-"));
@@ -235,10 +235,19 @@ describe("release-check CLI", () => {
     expect(tagged.status, tagged.stderr).toBe(0);
     expect(tagged.stdout).toBe("");
     expect(tagged.stderr).toBe("");
-    // Drift the Paseo floor in the manifest only: the guard must refuse until the
-    // CHANGELOG pin matches, so a floor raise cannot ship claiming the old minimum.
     const manifestPath = join(root, "paseo-plugin.json");
     const manifest = JSON.parse(readFileSync(manifestPath, "utf8")) as { requirements: { paseo: string } };
+    const changelogPath = join(root, "CHANGELOG.md");
+    const changelog = readFileSync(changelogPath, "utf8");
+    await writeFile(
+      changelogPath,
+      `## [Unreleased]\n\n## [${VERSION}]\n\n## [0.0.0]\n\n- Minimum Paseo is still ${manifest.requirements.paseo.slice(2)}.\n`,
+    );
+    const missingFloor = run(script, []);
+    expect(missingFloor.status).toBe(1);
+    expect(missingFloor.stderr).toContain("latest release does not pin its Paseo floor");
+    await writeFile(changelogPath, changelog);
+
     manifest.requirements.paseo = ">=0.99.0";
     await writeFile(manifestPath, JSON.stringify(manifest));
     const drifted = run(script, []);

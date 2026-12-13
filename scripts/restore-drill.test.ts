@@ -1,6 +1,6 @@
 import { execFile, spawnSync } from "node:child_process";
 import { readdirSync, readFileSync, statSync } from "node:fs";
-import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
+import { mkdir, mkdtemp, readFile, rm, symlink, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -60,9 +60,50 @@ it("restores registry, ledger and readings from their snapshots alone", async ()
     expect(stdout).toContain("PASS usage.json");
     expect(stdout).toContain("PASS cli-login.json");
     expect(stdout).toContain("PASS cli-login-no-proxy.json");
-    expect(stdout).toContain("PASS claude-settings");
+    expect(stdout).toContain("PASS claude-settings: restored env from claude-settings-2026-01-01T00-00-00-000Z.json");
     // The drill copies; the live files stay untouched.
     expect(JSON.parse(await readFile(join(dir, "state.json"), "utf8")).accounts).toHaveLength(1);
+  } finally {
+    await rm(dir, { recursive: true, force: true });
+  }
+});
+
+it("keeps linked files and the ambient Claude settings outside the drill", async () => {
+  const dir = await fixture();
+  try {
+    const proxyFile = join(dir, "cli-login.json");
+    const saved = await readFile(proxyFile, "utf8");
+    const target = join(dir, "linked-proxy.json");
+    await writeFile(target, saved);
+    await rm(proxyFile);
+    await symlink(target, proxyFile);
+    const host = join(dir, "host");
+    await mkdir(host);
+    await writeFile(join(host, "settings.json"), JSON.stringify({ env: { HTTPS_PROXY: "http://127.0.0.1:7999" } }));
+
+    const result = run(["--data-dir", dir], { CLAUDE_CONFIG_DIR: host });
+    expect(result.status, result.stderr).toBe(0);
+    expect(result.stdout).toContain("PASS cli-login.json");
+    expect(await readFile(target, "utf8")).toBe(saved);
+  } finally {
+    await rm(dir, { recursive: true, force: true });
+  }
+});
+
+it("reports a settings mismatch without printing the environment", async () => {
+  const dir = await fixture();
+  try {
+    const sentinel = "synthetic-drill-setting-value";
+    await writeFile(
+      join(dir, "backups/claude-settings-2026-01-01T00-00-00-000Z.json"),
+      JSON.stringify({ env: { TEST_SETTING: sentinel, INVALID_SETTING: 1 } }),
+    );
+
+    const result = run(["--data-dir", dir]);
+    expect(result.status).toBe(1);
+    expect(result.stdout).toContain("FAIL claude-settings");
+    expect(result.stdout).not.toContain(sentinel);
+    expect(result.stderr).not.toContain(sentinel);
   } finally {
     await rm(dir, { recursive: true, force: true });
   }

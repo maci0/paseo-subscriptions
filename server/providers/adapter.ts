@@ -19,6 +19,8 @@ export interface RedeemReply {
 
 export interface Identity {
   signedIn: boolean;
+  /** The CLI confirmed access but its identity store could not be read. */
+  identityUnavailable?: boolean;
   email: string | null;
   plan: string | null;
   organization: string | null;
@@ -128,7 +130,7 @@ export interface FamilyAdapter {
     home: string | null,
     options?: { onlyAtLimit?: boolean; claimKey?: string; claimId?: string },
   ): Promise<RedeemReply>;
-  login(home: string | null, method: LoginMethod): Promise<LoginHandle>;
+  login(home: string | null, method: LoginMethod, expectedIdentity?: string | null): Promise<LoginHandle>;
   logout(home: string): Promise<void>;
   /**
    * An API account's key (reduced to a hint), base URL and, for Claude, its key kind and traffic

@@ -1,3 +1,4 @@
+import { VertexAccountForm } from "./vertex-account";
 import type { PluginSurfaceProps } from "@getpaseo/plugin/client";
 import { copyText, Icon, Modal, TextInput, useToast } from "@getpaseo/plugin/client/ui";
 import { useCallback, useState } from "react";
@@ -564,7 +565,7 @@ function FolderForm({
 /** Adds a Pi account: an Anthropic API key, or the folder of one removed before. */
 export function AddPiAccountModal({ theme, store, onClose }: { theme: Theme; store: ZeroSubStore; onClose(): void }) {
   const toast = useToast();
-  const [mode, setMode] = useState<"key" | "folder">("key");
+  const [mode, setMode] = useState<"key" | "folder" | "vertex">("key");
   const done = () => {
     toast.show("Pi account added. Pick it from a Pi agent's account button, or make it the default.", {
       variant: "success",
@@ -573,7 +574,13 @@ export function AddPiAccountModal({ theme, store, onClose }: { theme: Theme; sto
   };
   return (
     <Modal
-      title={mode === "key" ? "Add Pi API account" : "Add a Pi account's folder back"}
+      title={
+        mode === "vertex"
+          ? "Add Vertex AI account"
+          : mode === "key"
+            ? "Add Pi API account"
+            : "Add a Pi account's folder back"
+      }
       open
       onOpenChange={(open) => (open ? undefined : onClose())}
     >
@@ -599,8 +606,18 @@ export function AddPiAccountModal({ theme, store, onClose }: { theme: Theme; sto
             tooltipAlign="start"
             onPress={() => setMode("folder")}
           />
+          <Button
+            theme={theme}
+            size="small"
+            label="Vertex AI"
+            pressed={mode === "vertex"}
+            tone={mode === "vertex" ? "primary" : "secondary"}
+            onPress={() => setMode("vertex")}
+          />
         </View>
-        {mode === "key" ? (
+        {mode === "vertex" ? (
+          <VertexAccountForm theme={theme} family="pi" store={store} onDone={onClose} onCancel={onClose} />
+        ) : mode === "key" ? (
           <KeyForm theme={theme} store={store} onCancel={onClose} onDone={done} />
         ) : (
           <FolderForm theme={theme} store={store} onCancel={onClose} onDone={done} />

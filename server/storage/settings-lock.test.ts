@@ -9,6 +9,7 @@ const gate = vi.hoisted((): { path: string | null; reached: () => void; release:
   reached: () => {},
   release: () => {},
 }));
+const moveTarget = vi.hoisted(() => ({ path: "" }));
 
 vi.mock("node:fs/promises", async (importOriginal) => {
   const actual = await importOriginal<typeof import("node:fs/promises")>();
@@ -20,10 +21,16 @@ vi.mock("node:fs/promises", async (importOriginal) => {
     }
     return actual.readFile(...args);
   }) as typeof actual.readFile;
-  return { ...actual, readFile, default: { ...actual, readFile } };
+  const rename: typeof actual.rename = async (from, to) => {
+    if (to !== moveTarget.path) return actual.rename(from, to);
+    await actual.mkdir(moveTarget.path);
+    await actual.writeFile(join(moveTarget.path, "existing"), "destination user's file");
+    throw Object.assign(new Error("Cross-device move"), { code: "EXDEV" });
+  };
+  return { ...actual, readFile, rename, default: { ...actual, readFile, rename } };
 });
 
-const { prepareClaudeHome, writeAccountProxy } = await import("./homes");
+const { moveHome, prepareClaudeHome, writeAccountProxy } = await import("./homes");
 const { PiAdapter } = await import("../providers/pi");
 
 let root: string;
@@ -35,12 +42,27 @@ beforeEach(async () => {
 });
 
 afterEach(async () => {
+  moveTarget.path = "";
   if (previous === undefined) delete process.env.CLAUDE_CONFIG_DIR;
   else process.env.CLAUDE_CONFIG_DIR = previous;
   if (previousPi === undefined) delete process.env.PI_CODING_AGENT_DIR;
   else process.env.PI_CODING_AGENT_DIR = previousPi;
   // Retry because a background test write may still be pending.
   await rm(root, { recursive: true, force: true, maxRetries: 5 });
+});
+
+it("preserves a destination that appeared during a move between disks", async () => {
+  const from = join(root, "from");
+  const to = join(root, "to");
+  await mkdir(from);
+  await writeFile(join(from, "existing"), "source account file");
+  moveTarget.path = to;
+  const commit = vi.fn(async () => undefined);
+
+  await expect(moveHome(from, to, commit)).rejects.toThrow();
+  expect(await readFile(join(to, "existing"), "utf8")).toBe("destination user's file");
+  expect(await readFile(join(from, "existing"), "utf8")).toBe("source account file");
+  expect(commit).not.toHaveBeenCalled();
 });
 
 describe("a proxy set while the home is being synced", () => {

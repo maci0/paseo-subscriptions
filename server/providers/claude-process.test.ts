@@ -73,6 +73,16 @@ describe("Claude sign-in process cleanup", () => {
     await expect(login.finished).resolves.toEqual({ ok: false, message: "Sign-in failed: rejected by provider" });
   });
 
+  it("reports a closed code input even before Claude's process emits close", async () => {
+    const child = childProcess();
+    spawn.mockReturnValue(child);
+    const login = await new ClaudeAdapter().login(null, "code");
+    child.stdin.destroy();
+    await expect(login.submitCode("fixture-code")).rejects.toThrow("This sign-in has ended");
+    child.emit("close", 1);
+    await login.finished;
+  });
+
   it("keeps a character split across two writes whole", async () => {
     const child = childProcess();
     spawn.mockReturnValue(child);

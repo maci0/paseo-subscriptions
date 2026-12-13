@@ -1,8 +1,13 @@
 import { createHash, randomUUID } from "node:crypto";
-import { lstat } from "node:fs/promises";
+import type { saveVertex } from "../shared/rpc";
+import { checkVertexFile, readVertexFile, vertexEnv } from "./providers/vertex";
+import { vertexClientEnv } from "./providers/vertex-clients";
+import { vertexModels } from "./usage/planning";
+import { lstat, mkdir } from "node:fs/promises";
 import { homedir } from "node:os";
 import { basename, dirname, isAbsolute, join, resolve } from "node:path";
 import { isDeepStrictEqual } from "node:util";
+import { asRecord } from "../shared/record";
 import type {
   PluginBeforeRequests,
   PluginHookContext,
@@ -124,6 +129,7 @@ import {
   waitForSource,
 } from "./routing/continuations";
 import {
+  antigravityModelScope,
   canStandIn,
   excludesModel,
   isLastResort,
@@ -132,6 +138,7 @@ import {
   isPaidStandIn,
   isUsable,
   keepsPastLimit,
+  modelQuotaLimit,
   quotaCeilingHit,
   scopeCoversModel,
 } from "./storage/eligibility";
@@ -175,6 +182,7 @@ import {
   normalizeBaseUrl,
   plainHttp,
   prepareClaudeHome,
+  prepareVertexClaudeHome,
   purgeHomeTrashAtStartup,
   readPiAccount,
   readPiAccountForAgents,
@@ -370,6 +378,7 @@ interface AgentInfo {
   id: string;
   provider: string;
   status: string;
+  hasPendingTurn: boolean;
   archived: boolean;
   /** Conversation started, so Codex reasoning is already account-bound. */
   hasHistory: boolean;
@@ -501,6 +510,14 @@ interface Opening {
   /** Routing left the session alone: its family isn't available here (see `route`). */
   unavailable?: boolean;
 }
+/** Ignore a late turn or reading after a login or API profile changed in the same slot. */
+function matchingAccount(state: StoredState, seen: StoredAccount): StoredAccount | undefined {
+  const account = findAccount(state, seen.id);
+  return account && (account.identity === seen.identity || sameAccountIdentity(account.family, account, seen))
+    ? account
+    : undefined;
+}
+
 type Problem = { kind: "limit"; hit: LimitHit } | { kind: "signed_out" };
 
 /** Why providers without handoff (Grok, Cursor) cannot move conversations between accounts. */
@@ -546,7 +563,7 @@ function emptySummary(): ReopenSummary {
 
 /** In a turn (or starting one), which a reload would cancel. Every move waits for it. */
 function busy(agent: AgentInfo): boolean {
-  return agent.status === "running" || agent.status === "initializing";
+  return agent.hasPendingTurn || agent.status === "running" || agent.status === "initializing";
 }
 
 /**
@@ -1077,21 +1094,26 @@ export class Service {
       if (state.moves[account.id]) continue;
       const busy = elapsedMs(this.activeAt.get(account.id) ?? 0, now) < ACTIVE_WINDOW_MS;
       const poll = account.signedIn && (!account.disabled || busy);
+      let checking: Promise<void> | undefined;
+      if (account.auth !== "api" && elapsedMs(this.identityCheckedAt.get(account.id) ?? 0, now) > IDENTITY_MS) {
+        checking = this.refreshIdentity(account.id, true).catch((error: unknown) =>
+          log(`identity refresh for ${account.label} failed`, error),
+        );
+      }
       const elapsed = elapsedMs(this.usageAttemptAt.get(account.id) ?? 0, now);
       if (poll && account.auth !== "api" && elapsed >= this.adapters[account.family].usageSpacingMs) {
         const due = busy
           ? elapsed > (account.family === "claude" ? 180_000 : USAGE_BUSY_MS)
           : elapsed > USAGE_IDLE_MS ||
             (elapsed > USAGE_DEFAULT_MS && defaultAccount(state, account.family)?.id === account.id);
-        if (due)
-          void this.refreshUsage(account.id).catch((error: unknown) =>
-            log(`usage refresh for ${account.label} failed`, error),
-          );
-      }
-      if (account.auth !== "api" && elapsedMs(this.identityCheckedAt.get(account.id) ?? 0, now) > IDENTITY_MS) {
-        void this.refreshIdentity(account.id, true).catch((error: unknown) =>
-          log(`identity refresh for ${account.label} failed`, error),
-        );
+        if (due) {
+          // A first identity arriving mid-read would discard the managed account's model limits.
+          const refresh =
+            checking && account.family === "antigravity" && !account.identity
+              ? checking.then(() => this.refreshUsage(account.id))
+              : this.refreshUsage(account.id);
+          void refresh.catch((error: unknown) => log(`usage refresh for ${account.label} failed`, error));
+        }
       }
       if (poll && elapsedMs(this.egressCheckedAt.get(account.id) ?? 0, now) >= EGRESS_MS)
         void this.checkEgress(account).catch((error: unknown) =>
@@ -1113,6 +1135,7 @@ export class Service {
       (account) =>
         (account.family === "claude" || account.family === "pi") &&
         account.kind === "managed" &&
+        !account.vertex &&
         account.home &&
         !this.moving.has(account.id),
     );
@@ -1158,24 +1181,27 @@ export class Service {
       await delay(this.signOutRecheckMs);
       identity = await read();
     }
-    // A newer check started meanwhile: its reading is fresher, so this one commits nothing.
-    if (!identity || this.stopped || this.identitySeq.get(accountId) !== seq) return;
+    const current = () => !this.stopped && this.identitySeq.get(accountId) === seq;
+    if (!identity || !current()) return;
     let handedOver = false;
     await this.store.update((draft) => {
       const target = findAccount(draft, accountId);
-      if (target) {
+      // Another check or home move can start while this write waits for the registry.
+      if (target?.home === account.home && current()) {
         handedOver = applyIdentity(target, identity, draft);
         if (target.family === "codex") enforceSubscriptionLoginPair(draft, target, false);
       }
     });
-    if (handedOver) this.forgetReading(accountId);
+    if (handedOver) this.forgetReading(accountId, true);
   }
 
   /** The CLI login now belongs to someone else, so the last reading, its refresh timing and a reset just spent were the previous person's. */
-  private forgetReading(accountId: string): void {
+  private forgetReading(accountId: string, sequenced = false): void {
     console.log(
       logLine(`[Paseo Subscriptions] the CLI login for ${accountId} changed hands; dropping its old usage and limit`),
     );
+    // A handover outside refreshIdentity invalidates pending checks. Within it, newer checks stand.
+    if (!sequenced) this.identitySeq.set(accountId, (this.identitySeq.get(accountId) ?? 0) + 1);
     this.clearReadings(accountId);
     void this.refreshUsage(accountId, true).catch((error: unknown) =>
       log(`usage refresh for ${accountId} failed`, error),
@@ -1184,10 +1210,6 @@ export class Service {
 
   private clearReadings(accountId: string): void {
     this.setUsage(accountId, null);
-    // Bump rather than delete the seq: deleting it would restart the next check at 1, which an
-    // older check still in flight (also 1) would match and commit the previous person's reading
-    // over the fresh login's. A bumped seq matches no check started before the clear.
-    this.identitySeq.set(accountId, (this.identitySeq.get(accountId) ?? 0) + 1);
     this.usageInFlight.delete(accountId);
     this.usageHistory.delete(accountId);
     this.usageLive.delete(accountId);
@@ -1787,7 +1809,40 @@ export class Service {
   private async modelOnCreate(request: AgentCreateRequest, paseo: PaseoApi): Promise<AgentCreateRequest> {
     const { config, metadata } = request;
     const { model, provider, thinkingOptionId } = config;
-    if (!metadata || !model || model === "default") return request;
+    if (provider === OPENCODE_PROVIDER && model && isVertexModel(model))
+      return { ...request, metadata: { ...metadata, [CREATED_MODEL_METADATA_KEY]: model } };
+    const needsModel = !model || model === "default";
+    const resolved =
+      (needsModel && provider === "pi") || !FAMILIES.some((family) => family === provider)
+        ? (await this.families.resolve(paseo))[provider]
+        : provider;
+    // Pi's host catalog can be empty until the account's environment reaches the new session.
+    if (resolved === "pi" && needsModel) {
+      const state = await this.store.read();
+      const requested = requestedAccount(request);
+      const pick = state.nextAgent.pi;
+      if (!requested && pick && Date.parse(pick.until) > Date.now()) return request;
+      const account = findAccount(state, requested ?? state.defaults.pi);
+      if (account?.family !== "pi" || !account.vertex?.model) return request;
+      const id = `google-vertex/${account.vertex.model}`;
+      if (!isUsable(account, Date.now(), id, this.usage.get(account.id))) return request;
+      return {
+        ...request,
+        config: { ...config, model: id },
+        metadata: { ...metadata, [CREATED_MODEL_METADATA_KEY]: id },
+      };
+    }
+    if (!metadata) return request;
+    const agy = resolved === "antigravity";
+    if (needsModel) {
+      if (!agy) return request;
+      const catalog = paseo.providers.listModels(provider, { cwd: config.cwd }).catch(() => null);
+      if (!(await settles(catalog, 1500))) return request;
+      const result = await catalog;
+      const id = result?.models?.find((entry) => entry.isDefault && entry.isSelectable !== false)?.id;
+      if (!id || id === "default" || result?.error) return request;
+      return { ...request, metadata: { ...metadata, [CREATED_MODEL_METADATA_KEY]: id } };
+    }
     const rule = this.prefs.modelFallback;
     const state = await this.store.read();
     const applies =
@@ -1798,7 +1853,7 @@ export class Service {
       rule.to !== "default" &&
       this.prefs.autoSwitch &&
       !requestedAccount(request);
-    if (!applies && !state.accounts.some((a) => a.excludedModels?.length || Object.keys(a.modelLimits).length))
+    if (!applies && !agy && !state.accounts.some((a) => a.excludedModels?.length || Object.keys(a.modelLimits).length))
       return request;
     // The new agent may not be queryable when its first session opens.
     const withModel = (id: string) => ({
@@ -1868,7 +1923,7 @@ export class Service {
       const { [HANDOFF_ACCOUNT_METADATA_KEY]: _removed, ...rest } = sent;
       request = { ...original, metadata: rest } as AgentCreateRequest;
     }
-    if (!handoffAccount) {
+    if (!handoffAccount || request.config.provider === OPENCODE_PROVIDER) {
       try {
         request = await this.modelOnCreate(request, context.paseo);
       } catch (error) {
@@ -2071,6 +2126,46 @@ export class Service {
   ): Promise<PluginSessionOpenRequest | undefined> {
     if (abandoned?.aborted) return undefined;
     this.attach(context.paseo);
+    if (request.provider === OPENCODE_PROVIDER && request.purpose === "interactive") {
+      const account = (await this.store.read()).accounts.find((a) => a.vertex?.openCode);
+      if (
+        !account?.vertex ||
+        process.env.PASEO_OPENCODE_SERVER_URL ||
+        request.env.PASEO_OPENCODE_SERVER_URL ||
+        process.platform === "win32"
+      )
+        return undefined;
+      const model =
+        request.reason === "create"
+          ? request.metadata?.[CREATED_MODEL_METADATA_KEY]
+          : (await agentInfo(context.paseo, request.agentId))?.model;
+      if (
+        typeof model !== "string" ||
+        !isVertexModel(model) ||
+        !isUsable(account, Date.now(), model, this.usage.get(account.id))
+      )
+        return undefined;
+      // A dedicated wrapper cannot be applied to a configured external server.
+      const config = await context.paseo.config.get().catch(() => null);
+      if (!config) return undefined;
+      const provider = asRecord(asRecord(config.config.providers)?.[request.provider]);
+      if (asRecord(provider?.env)?.PASEO_OPENCODE_SERVER_URL) return undefined;
+      await assertVertexIdentity(account);
+      const current = findAccount(await this.store.read(), account.id);
+      if (
+        !current ||
+        !isDeepStrictEqual(current.vertex, account.vertex) ||
+        current.identity !== account.identity ||
+        !isUsable(current, Date.now(), model, this.usage.get(current.id))
+      )
+        return undefined;
+      // OpenCode runs inference in a shared server unless the launch has a wrapper.
+      return {
+        ...request,
+        wrap: request.wrap ?? ["/usr/bin/env"],
+        env: applyEnv(vertexClientEnv("opencode", account.vertex), request.env),
+      };
+    }
     const family = (await this.families.resolve(context.paseo))[request.provider];
     if (!family) return undefined;
     // A family known not to work here (Cursor off Linux, with a registry made on Linux, say) gives an
@@ -2160,15 +2255,29 @@ export class Service {
     if (opening) opening.placement = placement;
     let decision = first;
     const assertRegistered = (latest: StoredState) => {
-      if (!findAccount(latest, decision.account.id))
-        throw new Error(`${decision.account.label} was removed while its session was opening.`);
+      const current = findAccount(latest, decision.account.id);
+      if (!current) throw new Error(`${decision.account.label} was removed while its session was opening.`);
+      if (
+        decision.account.vertex &&
+        (!isDeepStrictEqual(current.vertex, decision.account.vertex) ||
+          current.identity !== decision.account.identity ||
+          current.disabled !== decision.account.disabled ||
+          !current.signedIn)
+      )
+        throw new Error("Vertex AI settings changed while the session was opening. Try again.");
     };
     const prepare = async (account: StoredAccount) => {
       // Taken before anything else waits, so a move of this home that hasn't finished gives way (see
       // `moveAccountHome`); one that has is followed. Routing itself never waits for a move.
       const home = this.homeNow(account);
       this.routedAt.set(account.id, Date.now());
-      if (account.kind === "managed" && home && home === account.home && !this.moving.has(account.id)) {
+      if (account.vertex && home) {
+        if (!isAccountHome(home, account.family) || !(await isOwnHome(home)))
+          throw new Error("Invalid Vertex AI account folder.");
+        await assertVertexIdentity(account);
+        if (account.family === "claude") await prepareVertexClaudeHome(home);
+        else await mkdir(home, { recursive: true, mode: 0o700 });
+      } else if (account.kind === "managed" && home && home === account.home && !this.moving.has(account.id)) {
         await adapter
           .prepareHome(home, this.stillHas(account))
           .catch((error: unknown) => log(`could not refresh the home of ${account.label}`, error));
@@ -2206,6 +2315,7 @@ export class Service {
         }
         if (!interactive) return;
         const session: LiveSession = { accountId: decision.account.id, family, openedAt: new Date(now).toISOString() };
+        if (decision.account.vertex && decision.account.identity) session.vertexIdentity = decision.account.identity;
         if (this.fellBackTo(draft, request.agentId, family, decision.account)) session.standIn = true;
         if (reload && ownReload) reload.opened = { replaced: draft.sessions[request.agentId], wrote: session };
         draft.sessions[request.agentId] = session;
@@ -2222,7 +2332,10 @@ export class Service {
       await prepare(account);
     }
     const session = typeof request.cwd === "string" && request.cwd ? { cwd: request.cwd } : undefined;
-    const env = await adapter.env(this.homeNow(account), session);
+    const env =
+      account.vertex && account.home
+        ? await vertexEnv(account, account.home, session?.cwd)
+        : await adapter.env(this.homeNow(account), session);
     if (abandoned?.aborted) return undefined;
     assertRegistered(await this.store.read());
     if (decision.nextPick && Date.parse(decision.nextPick.until) > now) {
@@ -2315,6 +2428,11 @@ export class Service {
     // An Azure OpenAI or AWS Bedrock account fails on the API's errors, not the subscription's
     // notices, and only a failed turn's (see `detectAzureLimit` and `detectBedrockLimit`).
     const ranAccount = findAccount(ranOn, accountId);
+    const session = opened ? opened.replaced : ranOn.sessions[agentId];
+    if (session?.vertexIdentity && session.vertexIdentity !== ranAccount?.identity) {
+      if (this.deferred.has(agentId)) await this.finishDeferred(context.paseo, agentId, family);
+      return;
+    }
     if (ranAccount) this.activeAt.set(ranAccount.id, Date.now());
     const azure = ranAccount !== undefined && isAzureAccount(ranAccount);
     const bedrock = ranAccount !== undefined && isBedrockAccount(ranAccount);
@@ -2411,7 +2529,9 @@ export class Service {
       const hit = azure ? detectAzureLimit(turn) : bedrock ? detectBedrockLimit(turn) : adapter.detectLimit(turn);
       if (hit && family === "antigravity") {
         const model = await this.modelOf(context.paseo, agentId);
-        if (model && model.toLowerCase() !== "default") hit.scope = model;
+        if (model && fold(model) !== "default") {
+          hit.scope = antigravityModelScope(model, accountId ? this.usage.get(accountId) : undefined) ?? model;
+        }
       }
       const bedrockRefusal = bedrock ? detectBedrockRefusal(turn) : null;
       const refusal = azure
@@ -2421,11 +2541,11 @@ export class Service {
           : adapter.detectSignOut(turn);
       const problem: Problem | null = hit
         ? { kind: "limit", hit }
-        : refusal && (await this.confirmSignedOut(accountId, refusal, bedrockRefusal?.model === true))
+        : ranAccount && refusal && (await this.confirmSignedOut(ranAccount, refusal, bedrockRefusal?.model === true))
           ? { kind: "signed_out" }
           : null;
       if (problem) {
-        await this.handleUnavailable(context.paseo, agentId, family, conversation, problem, endedAt, accountId);
+        await this.handleUnavailable(context.paseo, agentId, family, conversation, problem, endedAt, ranAccount);
         // A move asked for during the turn still happens when failover didn't move the agent
         // itself (automatic switching off, say), and goes where it was asked to.
         if (this.deferred.has(agentId)) await this.finishDeferred(context.paseo, agentId, family);
@@ -2557,14 +2677,12 @@ export class Service {
 
   /** Re-checks the account an agent was using; true when it really is signed out now. */
   private async confirmSignedOut(
-    accountId: string | null,
-    refusal?: string | boolean,
-    checked = false,
+    account: StoredAccount,
+    refusal: string | boolean,
+    checked: boolean,
   ): Promise<boolean> {
-    if (!accountId) return false;
-    const state = await this.store.read();
-    const account = findAccount(state, accountId);
-    if (account?.auth === "api") {
+    const accountId = account.id;
+    if (account.auth === "api") {
       // An Azure key or AWS credentials are asked about first: the 401 or 403 (or AccessDenied) in the
       // turn may be another service's (an MCP server's, say). Only Azure or AWS refusing them now signs
       // the account out; a check that can't get an answer (the network, no aws command, another
@@ -2577,19 +2695,21 @@ export class Service {
         if (refused === null) return false;
         refusal = refused;
       }
+      let signedOut = false;
       await this.store.update((draft) => {
         const target = findAccount(draft, accountId);
-        if (target) {
-          target.signedIn = false;
-          if (typeof refusal === "string" && isLastResort(target))
-            target.apiError = truncate(
-              redactIdentityIds(redactPersonalData(refusal.replace(/[\r\n]+/g, " "), homedir())),
-              300,
-            );
-          dropNextPick(draft, target);
-        }
+        // The account may have a replacement key by the time the earlier refusal arrives.
+        if (target?.auth !== "api" || target.identity !== account.identity || target.home !== account.home) return;
+        target.signedIn = false;
+        if (typeof refusal === "string" && isLastResort(target))
+          target.apiError = truncate(
+            redactIdentityIds(redactPersonalData(refusal.replace(/[\r\n]+/g, " "), homedir())),
+            300,
+          );
+        dropNextPick(draft, target);
+        signedOut = true;
       });
-      return true;
+      return signedOut;
     }
     await this.refreshIdentity(accountId);
     return findAccount(await this.store.read(), accountId)?.signedIn === false;
@@ -2644,7 +2764,9 @@ export class Service {
       );
       return null;
     }
-    return check.message;
+    // A secret or session token can rotate under the same access key ID while AWS replies.
+    const current = account.home ? await readBedrockAccount(account.home).catch(() => null) : null;
+    return isDeepStrictEqual(settings, current) ? check.message : null;
   }
 
   /**
@@ -2705,7 +2827,7 @@ export class Service {
     timeline: readonly AgentTimelineItem[] | undefined,
     problem: Problem,
     endedAt: number,
-    ranOn: string | null,
+    ranOn: StoredAccount | undefined,
   ): Promise<void> {
     if (!ranOn) return;
     // A limit of one model's window matters to this agent by its model: learn it before deciding.
@@ -2724,11 +2846,11 @@ export class Service {
     let retry: (() => Promise<void>) | undefined;
     try {
       const state = await this.store.read();
-      const account = findAccount(state, ranOn);
+      const account = matchingAccount(state, ranOn);
       if (!account) return;
       if (this.runningOn(state, agentId, family) !== account.id) {
         // Moved while the turn was being read (the user picked another account, say).
-        await this.noteLimit(account.id, problem, agentId);
+        await this.noteLimit(account, problem, agentId);
         return;
       }
       exhausted = account.id;
@@ -2751,14 +2873,14 @@ export class Service {
     if (retry) await retry().finally(release);
   }
 
-  /** Records the limit a turn hit on `accountId`, unless a reset refilled the account just now. */
-  private async noteLimit(accountId: string, problem: Problem, agentId: string): Promise<void> {
+  /** Records the limit a turn hit on `account`, unless a reset refilled the account just now. */
+  private async noteLimit(account: StoredAccount, problem: Problem, agentId: string): Promise<void> {
     if (problem.kind !== "limit") return;
     const { hit } = problem;
     if (hit.kind === "window" && hit.scope) {
       this.rememberScope(agentId, hit.scope);
       await this.markModelLimited(
-        accountId,
+        account,
         hit.scope,
         hit.resetsAt ?? new Date(Date.now() + WINDOW_LIMIT_MS).toISOString(),
         "turn",
@@ -2767,11 +2889,11 @@ export class Service {
     }
     if (
       hit.kind === "window" &&
-      this.recentlyRedeemed(accountId, (await this.store.read()).accounts.find((a) => a.id === accountId)?.lastResetAt)
+      this.recentlyRedeemed(account.id, matchingAccount(await this.store.read(), account)?.lastResetAt)
     )
       return;
     await this.markLimited(
-      accountId,
+      account,
       hit.resetsAt ?? new Date(Date.now() + (hit.kind === "budget" ? BUDGET_LIMIT_MS : WINDOW_LIMIT_MS)).toISOString(),
       hit.kind,
       "turn",
@@ -2826,12 +2948,12 @@ export class Service {
         // One model's own window: only agents on that model are kept off the account, and the
         // account keeps its place for every other model.
         this.rememberScope(agentId, hit.scope);
-        await this.markModelLimited(account.id, hit.scope, resetsAt, "turn");
+        await this.markModelLimited(account, hit.scope, resetsAt, "turn");
         await settles(this.refreshUsage(account.id, true), 12_000);
         const exact = this.resetFromUsage(account.id, hit.scope);
         if (exact && Date.parse(exact) > now) {
           resetsAt = exact;
-          await this.markModelLimited(account.id, hit.scope, exact, "turn");
+          await this.markModelLimited(account, hit.scope, exact, "turn");
         }
         console.log(
           logLine(
@@ -2839,7 +2961,7 @@ export class Service {
           ),
         );
       } else {
-        await this.markLimited(account.id, resetsAt, hit.kind, "turn");
+        await this.markLimited(account, resetsAt, hit.kind, "turn");
         if (hit.kind === "window") {
           // The notice is the freshest word on usage: show that window full until a new reading lands.
           const shown = this.usage.get(account.id);
@@ -2849,7 +2971,7 @@ export class Service {
           const exact = this.resetFromUsage(account.id);
           if (exact && Date.parse(exact) > now) {
             resetsAt = exact;
-            await this.markLimited(account.id, exact, "window", "turn");
+            await this.markLimited(account, exact, "window", "turn");
           }
         }
         console.log(
@@ -2861,7 +2983,9 @@ export class Service {
     }
 
     if (!this.prefs.autoSwitch) return;
-    if (problem.kind === "limit" && this.keptAtLimit(await this.store.read(), agentId, account.id)) {
+    const afterLimit = await this.store.read();
+    if (!matchingAccount(afterLimit, account)) return;
+    if (problem.kind === "limit" && this.keptAtLimit(afterLimit, agentId, account.id)) {
       // Pinned there with `allowLimited`: its work belongs on this account, so it stops where it is.
       // The row says so, so a caller sees the stop was intended (`allowLimited`), not a lack of room.
       console.log(
@@ -2946,7 +3070,7 @@ export class Service {
         account.auth !== "api"
       ) {
         // Opt-in: every subscription account is out, so spend a banked reset rather than stop (or pay).
-        const reply = await this.redeemOn(account, true);
+        const reply = await this.redeemOn(account, true, await this.modelOf(paseo, agentId));
         if (reply.outcome === "reset") {
           this.switchGuard.note(agentId, now);
           const continued = await this.carryOn(paseo, agentId, endedAt);
@@ -3339,34 +3463,39 @@ export class Service {
   }
 
   private async markLimited(
-    accountId: string,
+    seen: StoredAccount,
     until: string,
     kind: LimitKind,
     source: "turn" | "reading",
+    validReading?: () => boolean,
   ): Promise<void> {
     await this.store.update((draft) => {
-      const account = findAccount(draft, accountId);
-      if (!account) return;
+      const account = matchingAccount(draft, seen);
+      if (!account || (validReading && !validReading())) return;
+      const now = Date.now();
+      if (source === "reading" && isLimited(account, now)) return;
       const limit: Limit = {
         limitedUntil: until,
         limitKind: kind,
-        limitedAt: new Date().toISOString(),
+        limitedAt: new Date(now).toISOString(),
         limitSource: source,
       };
       // A quota belongs to the subscription, so every slot signed into it is out of room.
-      for (const slot of [account, ...sameSubscription(draft, account)]) Object.assign(slot, limit);
+      for (const slot of [account, ...sameSubscription(draft, account)]) {
+        if (source === "turn" || !isLimited(slot, now)) Object.assign(slot, limit);
+      }
     });
   }
 
   /** Records the limit of one model's own window; every slot signed into the subscription shares it. */
   private async markModelLimited(
-    accountId: string,
+    seen: StoredAccount,
     scope: string,
     until: string,
     source: "turn" | "reading",
   ): Promise<void> {
     await this.store.update((draft) => {
-      const account = findAccount(draft, accountId);
+      const account = matchingAccount(draft, seen);
       if (!account) return;
       const limit = { until, at: new Date().toISOString(), source };
       for (const slot of [account, ...sameSubscription(draft, account)]) slot.modelLimits[scope] = limit;
@@ -3403,20 +3532,38 @@ export class Service {
    * Paseo stopped waiting, say) doesn't spend a second one. `automatic` use spends one only while
    * the provider still sees the limit, so hosts sharing the account can't spend two on the same limit.
    */
-  private async redeemOn(account: StoredAccount, automatic: boolean): Promise<RedeemReply> {
+  private async redeemOn(account: StoredAccount, automatic: boolean, model?: string | null): Promise<RedeemReply> {
     for (let pending = this.pendingReset(account); pending; pending = this.pendingReset(account)) {
       await pending.catch(() => undefined);
     }
-    const task = this.spendReset(account, automatic).finally(() => this.redeeming.delete(account.id));
+    const task = this.spendReset(account, automatic, model).finally(() => this.redeeming.delete(account.id));
     this.redeeming.set(account.id, { account, task });
     return task;
   }
 
-  private async spendReset(account: StoredAccount, automatic: boolean): Promise<RedeemReply> {
+  private async spendReset(account: StoredAccount, automatic: boolean, model?: string | null): Promise<RedeemReply> {
     // A cap can be set while a failover waits to redeem.
     const current = await this.store.read();
     // The account snapshot this call was handed may predate stamps written since (a twin's spend).
-    const persistedAt = findAccount(current, account.id)?.lastResetAt ?? account.lastResetAt;
+    const stored = findAccount(current, account.id);
+    const changed: RedeemReply = {
+      outcome: "unavailable",
+      message: "The account changed. Check Accounts before using a reset.",
+      left: null,
+    };
+    if (
+      !stored?.signedIn ||
+      stored.identity !== account.identity ||
+      stored.home !== account.home ||
+      (automatic && stored.disabled)
+    )
+      return changed;
+    const persistedAt = stored.lastResetAt;
+    if (
+      automatic &&
+      (excludesModel(stored, model) || modelQuotaLimit(stored, Date.now(), model, this.usage.get(stored.id)))
+    )
+      return { outcome: "unavailable", message: "This model is unavailable on the account.", left: null };
     if (automatic && this.atQuotaCeiling(current, account.id, Date.now())) {
       return { outcome: "unavailable", message: "The account has reached its configured quota maximum.", left: null };
     }
@@ -3432,7 +3579,6 @@ export class Service {
     // A lost reply may have spent the credit: persist one dedup id per logical claim before
     // calling, so a retry after a restart reuses it (the adapter echoes Claude's grant in its
     // key; Codex keys by home). The string travels in `claimId` for adapters that keep no key.
-    const stored = findAccount(current, account.id) ?? account;
     // A claim past its retention window dedups nothing provider-side any more, and its reply may
     // still have landed: refuse to spend under it, and ask for a refresh (which reads the true
     // remaining count) first. An automatic spend just carries on as if the reset landed.
@@ -3453,7 +3599,12 @@ export class Service {
       await this.store
         .update((draft) => {
           const target = findAccount(draft, account.id);
-          if (target && !target.pendingReset?.claimId)
+          if (
+            target?.signedIn &&
+            target.identity === account.identity &&
+            target.home === account.home &&
+            !target.pendingReset?.claimId
+          )
             target.pendingReset = {
               key: `${account.family}|${account.id}`,
               claimId: minted,
@@ -3462,16 +3613,26 @@ export class Service {
         })
         .catch((error: unknown) => log(`could not persist the pending reset claim for ${account.label}`, error));
     }
-    const pending =
-      (findAccount(await this.store.read(), account.id)?.pendingReset?.claimId ?? inherited?.claimId) || undefined;
+    const latest = findAccount(await this.store.read(), account.id);
+    if (
+      !latest?.signedIn ||
+      latest.identity !== account.identity ||
+      latest.home !== account.home ||
+      (automatic && latest.disabled)
+    )
+      return changed;
+    const pending = latest.pendingReset?.claimId;
+    if (!pending)
+      return { outcome: "error", message: "Could not save the reset request. No reset was used.", left: null };
     const reply = await this.adapters[account.family]
       .redeemReset(account.home, {
         onlyAtLimit: automatic,
-        claimKey: pending ? (inherited?.key ?? `${account.family}|${account.id}`) : undefined,
+        claimKey: latest.pendingReset?.key,
         claimId: pending,
       })
       .catch((error: unknown): RedeemReply => ({ outcome: "error", message: describe(error), left: null }));
     console.log(logLine(`[Paseo Subscriptions] banked reset on ${account.label}: ${reply.outcome}`));
+    if (findAccount(await this.store.read(), account.id)?.pendingReset?.claimId !== pending) return changed;
     if (reply.outcome === "reset") {
       const at = Date.now();
       this.lastRedeemAt.set(account.id, at);
@@ -3639,11 +3800,11 @@ export class Service {
   /** The reset time of the window that's full, from the freshest live usage reading. */
   private resetFromUsage(accountId: string, scope?: string): string | null {
     const usage = this.usage.get(accountId);
-    if (!usage || usage.cached) return null;
+    if (!usage || usage.cached || usage.error) return null;
     const full = usage.windows.filter((window) => window.usedPercent >= 99 && window.resetsAt);
     // A limit of one model's own window is lifted by that window alone.
     if (scope) {
-      const own = full.filter((window) => !capsAccount(window) && scopeCoversModel(scope, windowScope(window)));
+      const own = full.filter((window) => !capsAccount(window) && scopeCoversModel(windowScope(window), scope));
       return own.sort((a, b) => Date.parse(b.resetsAt ?? "") - Date.parse(a.resetsAt ?? ""))[0]?.resetsAt ?? null;
     }
     // A full window of one model's only is what the turn hit when none of the account's own is full,
@@ -4861,8 +5022,7 @@ export class Service {
     const info = await lookUpAgent(paseo, agentId);
     if (!info || info.archived) throw new Error("That agent is no longer available.");
     const family = (await this.families.resolve(paseo))[info.provider];
-    if (!family)
-      throw new Error(`${info.provider} agents don't use Claude, ChatGPT, Grok or Cursor subscription accounts.`);
+    if (!family) throw new Error(`${info.provider} agents don't use accounts managed by this plugin.`);
     if (info.status === "running" || info.status === "initializing") {
       throw new Error("This agent is working right now. Wait for its turn to finish, then continue it elsewhere.");
     }
@@ -5120,14 +5280,20 @@ export class Service {
         target.disabled ||
         target.identity !== to.identity ||
         this.homeNow(target) !== toHome ||
-        (ceiling &&
+        (source === "auto" &&
           (!this.prefs.autoSwitch ||
-            !this.atQuotaCeiling(draft, from.id, now) ||
+            (ceiling && !this.atQuotaCeiling(draft, from.id, now)) ||
             !isUsable(target, now, this.agentModels.get(agentId), this.usage.get(target.id)))) ||
         this.runningOn(draft, agentId, "antigravity") !== from.id
       ) {
         throw new Error("The Antigravity account changed during the switch. Check Accounts and try again.");
       }
+      if (source === "user")
+        this.assertManualPick(
+          target,
+          current.model ?? current.runtimeInfo?.model ?? this.agentModels.get(agentId),
+          false,
+        );
       previous = draft.bindings[agentId];
       draft.bindings[agentId] = switched;
     });
@@ -5347,6 +5513,62 @@ export class Service {
       if (!this.prefs.paidApiFallback) return "paid fallback off";
     }
     return null;
+  }
+
+  async discoverVertex(input: { project: string; region: string; accountId?: string }) {
+    if (!input.accountId) return vertexModels(input);
+    const account = findAccount(await this.store.read(), input.accountId);
+    if (!account?.vertex || account.disabled || !account.signedIn || account.vertex.project !== input.project)
+      throw new Error("Choose an enabled Vertex AI account for this project.");
+    await assertVertexIdentity(account);
+    return vertexModels(input, account.vertex.credentialsPath);
+  }
+
+  async saveVertex(input: typeof saveVertex.input._output) {
+    const { family, accountId, region, openCode, label, model } = input;
+    if (model && (family === "pi" ? !model.startsWith("gemini-") : !openCode))
+      throw new Error("Use a Gemini model for Pi or enable OpenCode for this shortcut.");
+    if (family === "antigravity" && process.platform !== "linux")
+      throw new Error("Antigravity accounts require Linux.");
+    if (family === "antigravity" && !["global", "us", "eu"].includes(region))
+      throw new Error("Choose global, us or eu for Antigravity.");
+    if (openCode && (process.platform === "win32" || process.env.PASEO_OPENCODE_SERVER_URL))
+      throw new Error("OpenCode needs a local server on Linux or macOS.");
+    const previous = accountId ? findAccount(await this.store.read(), accountId) : undefined;
+    if (accountId && (!previous?.vertex || previous.family !== family))
+      throw new Error("That Vertex AI account no longer exists.");
+    const file = await checkVertexFile(input.credentialsPath ?? previous?.vertex?.credentialsPath);
+    const project = input.project ?? file.project;
+    const id = accountId ?? `${family}-${this.mintedId()}`;
+    const identity = `vertex|${keyDigest(file.email)}|${project}|${region}`;
+    await this.store.update((draft) => {
+      const existing = findAccount(draft, id);
+      if (
+        accountId &&
+        (!existing?.vertex || existing.family !== family || !isDeepStrictEqual(existing.vertex, previous?.vertex))
+      )
+        throw new Error("The account changed. Reopen its settings and try again.");
+      if (draft.accounts.some((a) => a.id !== id && a.family === family && a.identity === identity))
+        throw new Error("This service account is already connected to that project and location.");
+      if (openCode && draft.accounts.some((a) => a.id !== id && a.vertex?.openCode))
+        throw new Error("Turn off OpenCode on the other Vertex AI account first.");
+      const account = existing ?? newAccount({ id, family, kind: "managed", home: join(homesDir(), id), auth: "api" });
+      if (!existing) draft.accounts.push(account);
+      if (existing && existing.identity !== identity) {
+        account.limitedUntil = null;
+        account.limitKind = null;
+        account.limitedAt = null;
+        delete account.limitSource;
+        account.modelLimits = {};
+      }
+      account.vertex = { project, region, openCode, model, credentialsPath: file.credentialsPath };
+      account.identity = identity;
+      account.label = label;
+      account.autoLabel = false;
+      account.plan = "Vertex AI";
+      account.signedIn = true;
+    });
+    return { accountId: id };
   }
 
   async previewRoute(family: Family, model: string, unavailable?: string) {
@@ -6080,7 +6302,7 @@ export class Service {
       else if (read.error) this.usageRetryAt.set(accountId, { at: Date.now() + retryDelayMs(null), provider: false });
       else this.usageRetryAt.delete(accountId);
       const usage: Usage = { ...read, credits: read.credits ?? null };
-      this.setUsage(accountId, mergeUsage(this.usage.get(accountId), usage));
+      this.setUsage(accountId, mergeUsage(this.usage.get(accountId), usage, Boolean(retryAt)));
       if (account.codexFastUntil) this.checkCodexSpeed(true);
       // Only a live reading may change an account's limit state.
       if (retryAt || usage.windows.length === 0 || usage.error || usage.cached) {
@@ -6112,10 +6334,11 @@ export class Service {
       if (!current()) return;
       if (cutOff && !isLimited(account, now)) {
         await this.markLimited(
-          accountId,
+          account,
           cutOff.resetsAt ?? new Date(now + WINDOW_LIMIT_MS).toISOString(),
           "window",
           "reading",
+          current,
         );
         return;
       }
@@ -6171,6 +6394,14 @@ export class Service {
       !windows.some((window) => window.usedPercent >= 100 && window.resetsAt && !capsAccount(window))
     )
       return;
+    // A group can have both weekly and short windows. Room in one cannot lift the other.
+    const full = new Map<string, string>();
+    for (const window of windows) {
+      if (capsAccount(window) || window.usedPercent < 100 || !window.resetsAt) continue;
+      const scope = windowScope(window);
+      const until = full.get(scope);
+      if (Date.parse(window.resetsAt) > (until ? Date.parse(until) : now)) full.set(scope, window.resetsAt);
+    }
     const apply = (limits: StoredAccount["modelLimits"]): boolean => {
       let changed = false;
       for (const [scope, limit] of Object.entries(limits)) {
@@ -6182,9 +6413,10 @@ export class Service {
         if (capsAccount(window)) continue;
         const scope = windowScope(window);
         const held = limits[scope];
-        if (window.usedPercent >= 100 && window.resetsAt && Date.parse(window.resetsAt) > now) {
-          if (held) continue;
-          limits[scope] = { until: window.resetsAt, at: new Date(now).toISOString(), source: "reading" };
+        const until = full.get(scope);
+        if (until) {
+          if (held?.source === "turn" || held?.until === until) continue;
+          limits[scope] = { until, at: new Date(now).toISOString(), source: "reading" };
           changed = true;
         } else if (
           held &&
@@ -6359,6 +6591,7 @@ export class Service {
     await Promise.all(
       state.accounts.map(async (account) => {
         const adapter = this.adapters[account.family];
+        if (account.vertex) return;
         let reader = readers.get(account.family);
         if (!reader) {
           reader = adapter.accountViewReader?.() ?? adapter;
@@ -6436,8 +6669,10 @@ export class Service {
       }
     }
     const accounts: AccountView[] = state.accounts.map((account) => {
-      const ceiling = quotaCeilingHit(account, this.usage.get(account.id), now);
+      const usage = this.usage.get(account.id);
+      const ceiling = quotaCeilingHit(account, usage, now);
       const limited = isLimited(account, now);
+      const modelLimit = modelQuotaLimit(account, now, undefined, usage);
       const proxy = proxies.get(account.id);
       return {
         id: account.id,
@@ -6451,13 +6686,13 @@ export class Service {
           ? "signed_out"
           : account.disabled
             ? "disabled"
-            : limited || ceiling
+            : limited || ceiling || modelLimit
               ? "limited"
               : "ready",
         disabled: account.disabled,
         isDefault: defaultAccount(state, account.family)?.id === account.id,
         nextAgentUntil: nextPickUntil(state, account.id, account.family, now),
-        limitedUntil: accountLimitEnd(limited ? account.limitedUntil : null, ceiling),
+        limitedUntil: accountLimitEnd(limited ? account.limitedUntil : null, ceiling, modelLimit?.until),
         ...planView(apiMonths, account.id, now),
         excludedModels: account.excludedModels,
         quotaCeilings: account.quotaCeilings,
@@ -6470,11 +6705,19 @@ export class Service {
         agentCount: counts.get(account.id) ?? 0,
         home: account.home,
         auth: account.auth,
+        ...(account.vertex && {
+          vertex: {
+            project: account.vertex.project,
+            region: account.vertex.region,
+            openCode: account.vertex.openCode,
+            model: account.vertex.model,
+          },
+        }),
         api: apiView(apis.get(account.id)),
         fallbackEligible: account.auth === "api" ? isPaidStandIn(account, true) : undefined,
         // Azure and Bedrock accounts have forms of their own (see `azure`, `bedrock`).
         apiEditable:
-          (account.auth === "api" && !isLastResort(account)) ||
+          (account.auth === "api" && !account.vertex && !isLastResort(account)) ||
           (account.kind === "main" && this.adapters[account.family].mainApi === true),
         proxy: proxy?.own ? maskProxy(proxy.own) : null,
         proxyEditable: proxy !== undefined,
@@ -7025,6 +7268,22 @@ export class Service {
     );
   }
 
+  private assertManualPick(target: StoredAccount, model: string | null | undefined, allowLimited: boolean): void {
+    if (!target.signedIn) throw new Error(`${target.label} is signed out. Sign it in first.`);
+    if (target.disabled) throw new Error(`${target.label} is disabled. Enable it in Accounts first.`);
+    const now = Date.now();
+    const usage = this.usage.get(target.id);
+    if (quotaCeilingHit(target, usage, now))
+      throw new Error(`${target.label} reached its quota maximum. Raise it in Accounts or pick another account.`);
+    if (excludesModel(target, model))
+      throw new Error(`${target.label} excludes this agent's model. Pick another account or another model.`);
+    const limit = modelQuotaLimit(target, now, model, usage);
+    if (limit?.scope) throw new Error(limitedModelPick(target.label, limit.scope));
+    if (limit)
+      throw new Error(`All reported model groups on ${target.label} reached their limits. Pick another account.`);
+    if (this.prefs.autoSwitch && !allowLimited && isLimited(target, now)) throw new Error(limitedPick(target.label));
+  }
+
   /**
    * Moves one agent to an account, or back to following the default. With automatic switching on,
    * an account at its limit is refused, since the agent would be moved straight off it. A failover
@@ -7045,38 +7304,23 @@ export class Service {
     const info = await lookUpAgent(paseo, agentId);
     if (!info) throw new Error("That agent is no longer available.");
     const family = (await this.families.resolve(paseo))[info.provider];
-    if (!family)
-      throw new Error(`${info.provider} agents don't use Claude, ChatGPT, Grok or Cursor subscription accounts.`);
+    if (!family) throw new Error(`${info.provider} agents don't use accounts managed by this plugin.`);
     const adapter = this.adapters[family];
     const state = await this.store.read();
     const target = accountId ? findAccount(state, accountId) : defaultAccount(state, family);
+    const directMove = accountId !== null || (!adapter.portable && info.hasHistory);
     if (!target || target.family !== family) throw new Error("That account can't be used with this agent.");
-    if (!target.signedIn) throw new Error(`${target.label} is signed out. Sign it in first.`);
-    if (accountId && target.disabled) throw new Error(`${target.label} is disabled. Enable it in Accounts first.`);
+    this.noteModel(info);
+    const model = this.agentModels.get(agentId);
+    if (directMove) this.assertManualPick(target, model, allowLimited);
+    else if (!target.signedIn) throw new Error(`${target.label} is signed out. Sign it in first.`);
     // A thread that can't move in place is handed off to a new agent instead, which a pin past the
     // limit couldn't follow: refused rather than ignored.
     if (allowLimited && !adapter.portable)
       throw new Error(`${FAMILY_LABEL[family]} agents can't be kept on an account past its limit.`);
     const now = Date.now();
-    // A quota maximum is the user's own ceiling: it refuses the pin with or without automatic
-    // switching, and `allowLimited` doesn't lift it (see `keepsPastLimit`).
-    if (accountId && this.atQuotaCeiling(state, target.id, now))
-      throw new Error(`${target.label} reached its quota maximum. Raise it in Accounts or pick another account.`);
-    if (accountId) {
-      const model = await this.modelOf(paseo, agentId);
-      // A model limit or exclusion is the user's own rule for this account, not a provider limit
-      // `allowLimited` lifts (see `keepsPastLimit`): it refuses the pin with or without the flag.
-      if (excludesModel(target, model))
-        throw new Error(`${target.label} excludes this agent's model. Pick another account or another model.`);
-      const scope = Object.entries(target.modelLimits).find(
-        ([name, limit]) => Date.parse(limit.until) > now && scopeCoversModel(name, model),
-      )?.[0];
-      if (scope) throw new Error(limitedModelPick(target.label, scope));
-      if (this.prefs.autoSwitch && !allowLimited && isLimited(target, now)) throw new Error(limitedPick(target.label));
-    }
-
     if (!adapter.portable) {
-      if (info.status === "running" || info.status === "initializing") {
+      if (busy(info)) {
         throw new Error("This agent is working right now. Wait for its turn to finish, then switch.");
       }
       if (info.hasHistory) {
@@ -7148,6 +7392,10 @@ export class Service {
 
     await this.store.update((draft) => {
       if (accountId) {
+        const current = findAccount(draft, accountId);
+        if (!current || current.family !== family || current.identity !== target.identity)
+          throw new Error("The account changed during the switch. Check Accounts and try again.");
+        this.assertManualPick(current, model, allowLimited);
         draft.bindings[agentId] = {
           accountId,
           source: adapter.portable ? "user" : "thread",
@@ -7504,7 +7752,8 @@ export class Service {
         "Your CLI login can't be removed here. Sign out with `claude auth logout`, `codex logout`, `grok logout`, `cursor-agent logout`, Antigravity's /logout, or Pi's /logout instead.",
       );
     }
-    if (!this.adapters[account.family].portable) {
+    const portable = this.adapters[account.family].portable;
+    if (!portable) {
       // These conversations can't move to another ChatGPT account, so removing theirs would strand them.
       const families = await this.families.resolve(paseo);
       const stranded = await matchingAgents(
@@ -7526,9 +7775,6 @@ export class Service {
         );
       }
     }
-    const affected = Object.entries(state.sessions)
-      .filter(([, session]) => session.accountId === accountId)
-      .map(([agentId]) => agentId);
     // A home kept outside the plugin's `homes/` (where added Claude and Pi accounts are kept) is the
     // user's: removing its account only takes it out of Paseo Subscriptions, and its folder, sign-in or key and
     // script stay. Asked to, it's signed out too, once nothing runs on it. A Pi or Claude API account's
@@ -7537,10 +7783,29 @@ export class Service {
     const kept = home !== null && !(await isOwnHome(home));
     const signsOut =
       kept && signOut && account.family !== "pi" && account.auth !== "api" && !(await reachesCliHome(home));
+    let affected: string[] = [];
     await this.store.update((draft) => {
       const removed = findAccount(draft, accountId);
-      const peer = removed && subscriptionLoginPeer(draft, removed);
-      if (removed && peer?.kind === "main" && peer.signedIn && peer.disabled && peer.pausedFor === removed.id) {
+      if (!removed) throw new Error("That account no longer exists.");
+      if (this.moving.has(accountId) || draft.moves[accountId])
+        throw new Error(`${removed.label}'s folder is being moved. Its card shows when the move is done.`);
+      if (removed.home !== home) throw new Error(`${removed.label}'s folder just moved. Try removing it again.`);
+      const sessions = Object.entries(draft.sessions).filter(([, session]) => session.accountId === accountId);
+      if (!portable) {
+        // The agent scan used the earlier registry. A new session or pin needs a fresh scan.
+        const opened = sessions.some(([id, session]) => {
+          const before = state.sessions[id];
+          return before?.accountId !== accountId || before.openedAt !== session.openedAt;
+        });
+        const pinned = Object.entries(draft.bindings).some(
+          ([id, binding]) => binding.accountId === accountId && state.bindings[id]?.accountId !== accountId,
+        );
+        if (opened || pinned)
+          throw new Error(`An agent just opened or switched to ${removed.label}. Try removing it again.`);
+      }
+      affected = sessions.map(([agentId]) => agentId);
+      const peer = subscriptionLoginPeer(draft, removed);
+      if (peer?.kind === "main" && peer.signedIn && peer.disabled && peer.pausedFor === removed.id) {
         peer.disabled = false;
         preferSubscriptionLogin(draft, peer, removed, this.adapters[peer.family].portable);
       }
@@ -7548,12 +7813,11 @@ export class Service {
       for (const entry of draft.accounts) {
         if (entry.pausedFor === accountId) delete entry.pausedFor;
       }
-      // A removed account leaves no paused entry or half-finished home move behind for it.
+      // A removed account leaves no paused entry behind.
       if (draft.pausedCliLogins?.length) {
         draft.pausedCliLogins = draft.pausedCliLogins.filter((id) => id !== accountId);
         if (draft.pausedCliLogins.length === 0) delete draft.pausedCliLogins;
       }
-      delete draft.moves[accountId];
       if (account.home && (!kept || signsOut)) {
         draft.cleanup[account.home] = {
           family: account.family,
@@ -8050,7 +8314,11 @@ export class Service {
    */
   private launcherAccounts(state: StoredState, kind: LauncherKind = "claude"): LauncherAccount[] {
     return state.accounts.flatMap((account) =>
-      account.family === kind && account.kind === "managed" && account.home && !isBedrockAccount(account)
+      account.family === kind &&
+      account.kind === "managed" &&
+      account.home &&
+      !account.vertex &&
+      !isBedrockAccount(account)
         ? [{ id: account.id, label: account.label, home: account.home }]
         : [],
     );
@@ -8123,6 +8391,7 @@ export class Service {
       this.onAccount(accountId, async (account) => {
         if (!account) throw new Error("That account no longer exists.");
         const adapter = this.adapters[account.family];
+        if (account.vertex) throw new Error("Vertex AI uses the host network.");
         const main = account.kind === "main";
         if (!adapter.setProxy || !(main || (account.kind === "managed" && account.home)))
           throw new Error("A proxy can only be set for Claude and Pi accounts.");
@@ -8209,7 +8478,13 @@ export class Service {
     return this.onAccount(accountId, async (account) => {
       if (!account) throw new Error("That account no longer exists.");
       const adapter = this.adapters[account.family];
-      if (!adapter.shareSessions || !adapter.sessionsShared || account.kind !== "managed" || !account.home) {
+      if (
+        account.vertex ||
+        !adapter.shareSessions ||
+        !adapter.sessionsShared ||
+        account.kind !== "managed" ||
+        !account.home
+      ) {
         throw new Error("Sessions can only be shared for added Claude accounts.");
       }
       // A Bedrock account's sessions must never merge with the subscription login's (see `remove`).
@@ -8230,6 +8505,7 @@ export class Service {
    */
   private async refuseClearTextFollowers(family: Family): Promise<void> {
     for (const account of accountsOf(await this.store.read(), family)) {
+      if (account.vertex) continue;
       const home = this.homeNow(account);
       if (account.kind !== "managed" || !home) continue;
       // Read as for an agent: while its folder is being moved its settings can't be read, and an
@@ -8267,6 +8543,7 @@ export class Service {
     const adapter = this.adapters[family];
     if (!adapter.clearTextProxy) return;
     for (const account of accountsOf(await this.store.read(), family)) {
+      if (account.vertex || isBedrockAccount(account)) continue;
       const home = this.homeNow(account);
       if (account.kind !== "managed" || account.auth !== "api" || !home) continue;
       // Fail closed: an unreadable account can't prove it has its own proxy or no plain-http://
@@ -8297,7 +8574,7 @@ export class Service {
   private async followMainSettings(family: Family): Promise<void> {
     const adapter = this.adapters[family];
     for (const account of accountsOf(await this.store.read(), family)) {
-      if (account.kind !== "managed" || !account.home || this.moving.has(account.id)) continue;
+      if (account.vertex || account.kind !== "managed" || !account.home || this.moving.has(account.id)) continue;
       await adapter
         .prepareHome(account.home, this.stillHas(account))
         .catch((error: unknown) => log(`could not refresh the home of ${account.label}`, error));
@@ -8318,7 +8595,7 @@ export class Service {
   private async checkEgress(account: StoredAccount): Promise<void> {
     const adapter = this.adapters[account.family];
     const egress = adapter.egress?.bind(adapter);
-    if (this.stopped || !egress || !account.signedIn) return;
+    if (this.stopped || !egress || account.vertex || !account.signedIn) return;
     // Paseo Subscriptions checks Pi's CLI login too: its proxy reaches its agents (see `PiAdapter.env`).
     if (account.kind === "main" ? account.family !== "claude" && account.family !== "pi" : !account.home) return;
     const { id } = account;
@@ -8443,6 +8720,7 @@ export class Service {
       this.onAccount(accountId, async (account) => {
         if (!account) throw new Error("That account no longer exists.");
         const adapter = this.adapters[account.family];
+        if (account.vertex) throw new Error("Use Vertex AI settings to change the service account.");
         const key = input.key?.trim() || null;
         const baseUrl = input.baseUrl?.trim() ? normalizeBaseUrl(input.baseUrl) : null;
         // Pi's own login keeps its key in Pi's own files, which the adapter changes in place.
@@ -8815,7 +9093,7 @@ export class Service {
         if (account.kind !== "managed" || !home || state.moves[account.id]) continue;
         // An AWS Bedrock account's home stays in `homes/`: removing it then deletes its bedrock.json
         // (an access key's secret) with it, rather than leaving it in a folder of the user's.
-        if (isBedrockAccount(account)) continue;
+        if (account.vertex || isBedrockAccount(account)) continue;
         const folder = dirname(resolve(home));
         if (folder === dir || !sources.has(folder)) continue;
         candidates.push({ ...account, home });
@@ -8889,9 +9167,13 @@ export class Service {
     const run: HomeMove = { from, to, committed: false };
     this.moving.set(account.id, run);
     try {
+      let reserved = false;
       await this.store.update((draft) => {
+        if (findAccount(draft, account.id)?.home !== from || draft.moves[account.id]) return;
         draft.moves[account.id] = move;
+        reserved = true;
       });
+      if (!reserved) return false;
       let copied = false;
       try {
         await adapter.copyCredentials?.(from, to);
@@ -9139,7 +9421,7 @@ export class Service {
       // Shared before the CLI starts, as the proxy is; an abandoned sign-in's home goes with its link.
       if (home && share) await this.adapters[family].shareSessions?.(home, true);
       if (session.finishedAt) return session.view;
-      const handle = await this.adapters[family].login(home, method);
+      const handle = await this.adapters[family].login(home, method, existing?.identity);
       if (session.finishedAt) {
         handle.cancel();
         return session.view;
@@ -9456,6 +9738,18 @@ function keyDigest(key: string): string {
   return createHash("sha256").update(key.normalize("NFC")).digest("hex").slice(0, 16);
 }
 
+async function assertVertexIdentity(account: StoredAccount) {
+  const settings = account.vertex;
+  if (!settings) throw new Error("Missing Vertex AI settings.");
+  const file = await readVertexFile(settings.credentialsPath);
+  if (account.identity !== `vertex|${keyDigest(file.email)}|${settings.project}|${settings.region}`)
+    throw new Error("The service account file changed. Verify it again in Vertex AI settings.");
+}
+
+function isVertexModel(model: string) {
+  return /^google-vertex(?:-anthropic)?\//.test(model);
+}
+
 function newAccount(
   fields: Pick<StoredAccount, "id" | "family" | "kind" | "home"> & Partial<Pick<StoredAccount, "auth" | "provider">>,
 ): StoredAccount {
@@ -9478,10 +9772,15 @@ function newAccount(
   };
 }
 
-function accountLimitEnd(until: string | null, ceiling: UsageWindow | undefined): string | null {
-  if (!ceiling) return until;
-  if (!until || !ceiling.resetsAt) return ceiling.resetsAt;
-  return Date.parse(ceiling.resetsAt) > Date.parse(until) ? ceiling.resetsAt : until;
+function accountLimitEnd(
+  until: string | null,
+  ceiling: UsageWindow | undefined,
+  modelReset?: string | null,
+): string | null {
+  if (ceiling?.resetsAt === null || modelReset === null) return null;
+  const reset = ceiling?.resetsAt;
+  const end = reset && (!until || Date.parse(reset) > Date.parse(until)) ? reset : until;
+  return modelReset && (!end || Date.parse(modelReset) > Date.parse(end)) ? modelReset : end;
 }
 
 function limitEnd(
@@ -9491,18 +9790,11 @@ function limitEnd(
   usage: Usage | undefined,
 ): string | null {
   if (!account) return null;
-  const ceiling = quotaCeilingHit(account, usage, now);
-  let end = accountLimitEnd(isLimited(account, now) ? account.limitedUntil : null, ceiling);
-  if (ceiling && !end) return null;
-  let latest = end ? Date.parse(end) : now;
-  for (const [scope, limit] of Object.entries(account.modelLimits)) {
-    const at = Date.parse(limit.until);
-    if (at > latest && scopeCoversModel(scope, model)) {
-      latest = at;
-      end = limit.until;
-    }
-  }
-  return end;
+  return accountLimitEnd(
+    isLimited(account, now) ? account.limitedUntil : null,
+    quotaCeilingHit(account, usage, now),
+    modelQuotaLimit(account, now, model, usage)?.until,
+  );
 }
 
 type Limit = Pick<StoredAccount, "limitedUntil" | "limitKind" | "limitedAt" | "limitSource">;
@@ -9609,6 +9901,7 @@ function applyIdentity(account: StoredAccount, identity: Identity, state: Stored
   delete account.codexFastZone;
   // A reset the previous login spent says nothing about the new one's credits.
   account.lastResetAt = undefined;
+  delete account.pendingReset;
   account.limitedUntil = null;
   account.limitKind = null;
   account.limitedAt = null;
@@ -9643,6 +9936,7 @@ function applyIdentityFields(account: StoredAccount, identity: Identity, state: 
     dropNextPick(state, account);
     return;
   }
+  if (identity.identityUnavailable) return;
   // A key read without its workspace says less than the one stored for the same person, which stays.
   const vaguer =
     withoutWorkspace(identity.identity) &&
@@ -9684,6 +9978,7 @@ function toAgentInfo(agent: AgentSnapshot): AgentInfo {
     id: agent.id,
     provider: agent.provider,
     status: agent.status,
+    hasPendingTurn: Boolean(agent.activeTurn || agent.nextTurnPending || agent.pendingPermissions?.length),
     archived: Boolean(agent.archivedAt),
     hasHistory: Boolean(agent.lastUserMessageAt),
     title: agent.title ?? null,

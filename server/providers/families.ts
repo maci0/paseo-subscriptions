@@ -14,6 +14,7 @@ export const ANTIGRAVITY_AUTH_ENV = [
   "GOOGLE_APPLICATION_CREDENTIALS",
   "AGY_ADC_AUTH",
   "GOOGLE_CLOUD_PROJECT",
+  "GOOGLE_CLOUD_QUOTA_PROJECT",
   "GOOGLE_CLOUD_LOCATION",
 ] as const;
 
@@ -28,6 +29,7 @@ const OWN_AUTH_KEYS: Record<Family, readonly string[]> = {
     "ANTHROPIC_BASE_URL",
     "CLAUDE_CODE_OAUTH_TOKEN",
     "CLAUDE_CONFIG_DIR",
+    "CLAUDE_SECURESTORAGE_CONFIG_DIR",
     "CLAUDE_CODE_USE_BEDROCK",
     "CLAUDE_CODE_USE_VERTEX",
     "CLAUDE_CODE_USE_FOUNDRY",
@@ -55,7 +57,7 @@ const OWN_AUTH_KEYS: Record<Family, readonly string[]> = {
   ],
   // An API key or session token (cursor-agent saves either as its login), another endpoint, or a
   // login or settings folder of the entry's own: any of them means it isn't the usual Cursor login.
-  antigravity: ["HOME", "USERPROFILE", ...ANTIGRAVITY_AUTH_ENV],
+  antigravity: ANTIGRAVITY_AUTH_ENV,
   cursor: ["CURSOR_API_KEY", "CURSOR_AUTH_TOKEN", "CURSOR_API_ENDPOINT", "XDG_CONFIG_HOME", "CURSOR_CONFIG_DIR"],
 };
 
@@ -120,7 +122,10 @@ const isFamily = (id: unknown): id is Family => typeof id === "string" && (FAMIL
 
 function bringsOwnAuth(family: Family, env: Record<string, unknown> | undefined): boolean {
   if (!env) return false;
-  return OWN_AUTH_KEYS[family].some((key) => typeof env[key] === "string" && env[key] !== "");
+  return (
+    (family === "cursor" && env.AGENT_CLI_CREDENTIAL_STORE === "memory") ||
+    ["HOME", "USERPROFILE", ...OWN_AUTH_KEYS[family]].some((key) => typeof env[key] === "string" && env[key] !== "")
+  );
 }
 
 /** The families matched by command (see `ACP_COMMANDS`), in the order they're tried. */
@@ -140,8 +145,7 @@ export function acpCommand(family: Family, entry: Record<string, unknown> | unde
  * the Workspace Sandbox plugin writes into its `<provider>-sandbox` profiles. Account homes are host
  * folders the sandbox doesn't have, so pointing such a session at one signs it out.
  */
-function runsInSandbox(entry: Record<string, unknown> | undefined): boolean {
-  const command = entry?.command;
+function runsInSandbox(command: unknown): boolean {
   if (!Array.isArray(command)) return false;
   const binary: unknown = command[0];
   return typeof binary === "string" && basename(binary) === "sandbox-run";
@@ -153,12 +157,14 @@ function runsInSandbox(entry: Record<string, unknown> | undefined): boolean {
  * Build, Cursor's agent or Antigravity (see `ACP_COMMANDS`), when those bring no credentials of their own.
  */
 export function familiesFromConfig(providers: Record<string, unknown> | undefined): Record<string, Family> {
-  const result: Record<string, Family> = {};
+  const result: Record<string, Family> = Object.create(null);
   const entries = providers ?? {};
   for (const family of BUILT_IN) {
     const entry = asRecord(entries[family]);
-    if (family === "antigravity" && (entry?.enabled === false || hasOwnAntigravityCommand(entry))) continue;
-    if (!entry || !bringsOwnAuth(family, asRecord(entry.env))) result[family] = family;
+    if (entry?.enabled === false || runsInSandbox(entry?.command) || bringsOwnAuth(family, asRecord(entry?.env)))
+      continue;
+    if (family === "antigravity" && hasOwnAntigravityCommand(entry)) continue;
+    result[family] = family;
   }
   const configured = Object.entries(entries);
   for (const [id, value] of configured) {
@@ -166,9 +172,11 @@ export function familiesFromConfig(providers: Record<string, unknown> | undefine
     const entry = asRecord(value);
     const base = entry?.extends;
     if (!isFamily(base)) continue;
-    if (bringsOwnAuth(base, asRecord(entry?.env)) || runsInSandbox(entry)) continue;
-    if (base === "antigravity" && (!(base in result) || entry?.enabled === false || hasOwnAntigravityCommand(entry)))
+    const baseEntry = asRecord(entries[base]);
+    const env = { ...asRecord(baseEntry?.env), ...asRecord(entry?.env) };
+    if (entry?.enabled === false || bringsOwnAuth(base, env) || runsInSandbox(entry?.command ?? baseEntry?.command))
       continue;
+    if (base === "antigravity" && (!(base in result) || hasOwnAntigravityCommand(entry))) continue;
     result[id] = base;
   }
   for (const family of ACP_FAMILIES) {
@@ -206,7 +214,7 @@ export class FamilyResolver {
     } catch (error) {
       const fallback = this.cache ? "using the previous routing map" : "using built-in providers only";
       console.warn(`[Paseo Subscriptions] could not read provider config, ${fallback}`, describeError(error));
-      value = this.cache?.value ?? Object.fromEntries(BUILT_IN.map((family) => [family, family]));
+      value = this.cache?.value ?? familiesFromConfig(undefined);
     }
     this.cache = { at: Date.now(), value };
     return value;

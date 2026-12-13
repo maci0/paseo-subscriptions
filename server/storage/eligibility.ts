@@ -6,6 +6,7 @@ import {
   type Usage,
   type UsageWindow,
 } from "../../shared/model";
+import { windowScope } from "../../shared/format";
 import { fold } from "../../shared/text";
 import type { Binding, StoredAccount } from "./state";
 
@@ -56,6 +57,16 @@ export function matchesScope(scope: string, have: ReadonlySet<string>): boolean 
   return wanted.length > 0 && wanted.every((token) => have.has(token));
 }
 
+export function antigravityModelScope(model: string | null | undefined, usage?: Usage | null): string | undefined {
+  const words = modelWords(model);
+  if (!words) return undefined;
+  const window = usage?.windows.find((entry) => entry.id.startsWith("agy-") && matchesScope(windowScope(entry), words));
+  if (window) return windowScope(window);
+  if (words.has("gemini")) return "gemini";
+  if (words.has("claude") || words.has("gpt")) return "claude/gpt";
+  return undefined;
+}
+
 /** A user ceiling on any usage window caps the whole account. */
 export function quotaCeilingHit(
   account: StoredAccount,
@@ -94,19 +105,69 @@ export function excludesModel(account: StoredAccount, model?: string | null): bo
   });
 }
 
+function laterReset(current: string | null | undefined, next: string | null): string | null {
+  if (current === null || next === null) return null;
+  return !current || Date.parse(next) > Date.parse(current) ? next : current;
+}
+
+/** A null reset means the provider reported exhaustion without giving a reset time. */
+export function modelQuotaLimit(
+  account: StoredAccount,
+  now: number,
+  model?: string | null,
+  usage?: Usage | null,
+): { until: string | null; scope?: string } | undefined {
+  const agy = account.family === "antigravity";
+  if (!agy && (!model || !Object.keys(account.modelLimits).length)) return undefined;
+  const group = agy ? antigravityModelScope(model, usage) : undefined;
+  const groups = new Map<string, string | null | undefined>();
+  for (const window of (agy ? usage?.windows : undefined) ?? []) {
+    if (!window.id.startsWith("agy-")) continue;
+    const scope = windowScope(window);
+    const held = groups.get(scope);
+    const reset = Date.parse(window.resetsAt ?? "");
+    groups.set(
+      scope,
+      window.usedPercent >= 100 && !(reset <= now)
+        ? laterReset(held, Number.isFinite(reset) ? window.resetsAt : null)
+        : held,
+    );
+  }
+  let match: { until: string | null; scope: string } | undefined;
+  const words = modelWords(model);
+  for (const [scope, limit] of Object.entries(account.modelLimits)) {
+    if (!(Date.parse(limit.until) > now)) continue;
+    // Older turn limits may have saved a model ID instead of the shared quota group.
+    const limitGroup = agy && limit.source === "turn" ? antigravityModelScope(scope, usage) : scope;
+    if (limitGroup && groups.has(limitGroup)) groups.set(limitGroup, laterReset(groups.get(limitGroup), limit.until));
+    if ((group && group === limitGroup) || (words && matchesScope(scope, words))) {
+      match = { scope: group ?? scope, until: laterReset(match?.until, limit.until) };
+    }
+  }
+  const groupReset = group ? groups.get(group) : undefined;
+  if (group && groupReset !== undefined) return { scope: group, until: laterReset(match?.until, groupReset) };
+  if (match || group || !groups.size) return match;
+  // An unknown model can still use a login with a reported group that has room.
+  let first: string | null = null;
+  for (const until of groups.values()) {
+    if (until === undefined) return undefined;
+    if (until && (!first || Date.parse(until) < Date.parse(first))) first = until;
+  }
+  return { until: first };
+}
+
 export function isLimitedFor(
   account: StoredAccount,
   now: number,
   model?: string | null,
   usage?: Usage | null,
 ): boolean {
-  if (excludesModel(account, model) || isLimited(account, now) || quotaCeilingHit(account, usage, now)) return true;
-  const limits = account.modelLimits;
-  if (!model || !limits) return false;
-  for (const [scope, limit] of Object.entries(limits)) {
-    if (limit && Date.parse(limit.until) > now && scopeCoversModel(scope, model)) return true;
-  }
-  return false;
+  return (
+    excludesModel(account, model) ||
+    isLimited(account, now) ||
+    !!quotaCeilingHit(account, usage, now) ||
+    !!modelQuotaLimit(account, now, model, usage)
+  );
 }
 
 /**
@@ -128,9 +189,7 @@ export function keepsPastLimit(
     !account.disabled &&
     !quotaCeilingHit(account, usage, now) &&
     !excludesModel(account, model) &&
-    !Object.entries(account.modelLimits).some(
-      ([scope, limit]) => limit && Date.parse(limit.until) > now && scopeCoversModel(scope, model),
-    )
+    !modelQuotaLimit(account, now, model, usage)
   );
 }
 

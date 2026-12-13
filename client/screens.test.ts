@@ -4,7 +4,7 @@ import type { ReactElement, ReactNode } from "react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { AccountView, StateView } from "../shared/model";
 import { discoverVertex } from "../shared/planning";
-import { DEFAULT_CONTINUE_PROMPT, preferences, type Preferences } from "../shared/preferences";
+import { DEFAULT_CONTINUE_PROMPT, preferences, tileOrder, type Preferences } from "../shared/preferences";
 import {
   migrateClaudeLaunchers,
   setAccountPriority,
@@ -16,6 +16,7 @@ import {
 import { accountMenu, type MenuEntry } from "./composer/account-menu";
 import { AccountsSurface } from "./accounts/accounts-surface";
 import { AccountPlan, Planning } from "./accounts/planning";
+import { useTileDrag } from "./accounts/tile-drag";
 import { PreferencesScreen } from "./settings/settings-screen";
 import type { StoreSnapshot, ZeroSubStore } from "./store";
 
@@ -58,13 +59,20 @@ const paseo = vi.hoisted(() => ({
 vi.mock("react", async (importOriginal) => ({
   ...(await importOriginal<typeof import("react")>()),
   useState: hooks.useState,
-  useRef: (current: unknown) => ({ current }),
+  useRef: (current: unknown) => hooks.useState(() => ({ current }))[0],
   useCallback: (callback: unknown) => callback,
   useMemo: (make: () => unknown) => make(),
   useEffect: () => undefined,
   useSyncExternalStore: (_subscribe: unknown, read: () => unknown) => read(),
 }));
 vi.mock("react-native", () => ({
+  Animated: {
+    View: "View",
+    ValueXY: class {
+      setValue = vi.fn();
+      getTranslateTransform = () => [];
+    },
+  },
   Platform: { OS: "web" },
   ScrollView: "ScrollView",
   Text: "Text",
@@ -413,11 +421,12 @@ describe("the accounts screen", () => {
     };
     paseo.settings = {
       status: "ready",
-      values: preferences.schema.parse({}),
+      values: {},
       revision: "1",
       saving: false,
       saveError: null,
       save: vi.fn(),
+      reload: vi.fn(async () => undefined),
     };
     const surface = mount(AccountsSurface, {
       theme,
@@ -444,6 +453,35 @@ describe("the accounts screen", () => {
     };
     return { surface, card, store: store as typeof store & ZeroSubStore };
   }
+
+  it("discards a drag when the tile order changes before release", () => {
+    const first = account("first");
+    const second = account("second");
+    let accounts = [first, second];
+    const save = vi.fn();
+    const draw = mount(() => {
+      const drag = useTileDrag(accounts, { accent: "#000", foregroundMuted: "#000" }, save);
+      for (const { id } of accounts) {
+        drag.ref(id)({
+          measureInWindow: (measure: (x: number, y: number, w: number, h: number) => void) =>
+            measure(id === first.id ? 0 : 100, 0, 100, 100),
+        } as never);
+      }
+      return drag.grip(first, accounts.indexOf(first));
+    }, {});
+    const gesture = (kind: string, pageX: number) =>
+      (draw().props[kind] as (event: unknown) => void)({ nativeEvent: { pageX, pageY: 50 } });
+
+    gesture("onResponderGrant", 50);
+    gesture("onResponderRelease", 150);
+    expect(save).toHaveBeenCalledExactlyOnceWith([second.id, first.id]);
+    save.mockClear();
+
+    gesture("onResponderGrant", 50);
+    accounts = [second, first];
+    gesture("onResponderRelease", 150);
+    expect(save).not.toHaveBeenCalled();
+  });
 
   it("marks a disabled default before its other badges and keeps Enable available", () => {
     const { card } = setUp({ accounts: [account("work", { disabled: true, isDefault: true })] });
@@ -564,6 +602,71 @@ describe("the accounts screen", () => {
     click("Close display options");
     expect(labels()).toContain("Account display");
     expect(labels()).not.toContain("Close display options");
+  });
+
+  it("moves visible tiles within a provider without changing routing or hidden slots", async () => {
+    const accounts = [
+      account("one"),
+      account("cli", { kind: "main", disabled: true }),
+      account("hidden", { disabled: true }),
+      account("two"),
+    ];
+    const { surface, store } = setUp({ accounts, hideCliLogins: true });
+    const settings = paseo.settings as {
+      values: unknown;
+      save: ReturnType<typeof vi.fn>;
+      reload: ReturnType<typeof vi.fn>;
+    };
+    settings.values = tileOrder.schema.parse({ codex: ["other"] });
+    settings.save.mockImplementation(async (values) => {
+      settings.values = tileOrder.schema.parse(values);
+      return true;
+    });
+    const draw = () => {
+      const section = find(surface(), (e) => e.props.family === "claude");
+      return mount(section.type as (props: unknown) => ReactNode, {
+        ...section.props,
+        display: { ...(section.props.display as object), filter: "ready" },
+      })();
+    };
+    const tree = draw();
+    const tiles = [...elements(tree)].filter((e) => e.props.ref);
+    expect(tiles).toHaveLength(2);
+    tiles.forEach((tile, i) => {
+      (tile.props.ref as (node: unknown) => void)({
+        measureInWindow: (cb: (...args: number[]) => void) => cb(0, i * 250, 320, 238),
+      });
+    });
+    const grip = find(tree, (e) => !!e.props.grip).props.grip as Element;
+    const fire = (name: string, pageY: number) =>
+      (grip.props[name] as (e: unknown) => void)({ nativeEvent: { pageX: 20, pageY } });
+    fire("onResponderGrant", 20);
+    fire("onResponderMove", 270);
+    fire("onResponderTerminate", 270);
+    fire("onResponderRelease", 270);
+    expect(settings.save).not.toHaveBeenCalled();
+    fire("onResponderGrant", 20);
+    fire("onResponderRelease", 270);
+    await nextTurn();
+    expect(settings.save).toHaveBeenCalledExactlyOnceWith(
+      { claude: ["two", "cli", "hidden", "one"], codex: ["other"] },
+      "1",
+    );
+    const first = () => find(draw(), (e) => !!e.props.grip).props.grip as Element;
+    expect(first().props.accessibilityLabel).toBe("Reorder two");
+    settings.save.mockResolvedValueOnce(false);
+    (first().props.onKeyDown as (e: unknown) => void)({ key: "ArrowDown", preventDefault: vi.fn() });
+    expect(first().props.accessibilityLabel).toBe("Reorder one");
+    (find(surface(), named("IconButton", "Account display")).props.onPress as () => void)();
+    const controls = () => find(surface(), (e) => typeof e.props.change === "function" && !!e.props.display);
+    const { change, display } = controls().props;
+    (change as (value: unknown) => void)({ ...(display as object), filter: "ready" });
+    await nextTurn();
+    expect(first().props.accessibilityLabel).toBe("Reorder two");
+    expect(controls().props.display).toMatchObject({ filter: "ready" });
+    expect(settings.reload).toHaveBeenCalledOnce();
+    expect(paseo.toast.error).toHaveBeenCalledOnce();
+    expect(store.rpc).not.toHaveBeenCalled();
   });
 
   it("filters table rows and opens only the selected card", () => {

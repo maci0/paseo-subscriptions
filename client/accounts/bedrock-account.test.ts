@@ -172,7 +172,14 @@ describe("the AWS Bedrock form", () => {
     });
   });
 
-  it("doesn't look the region up when editing, and keeps the stored secret unless one is typed", async () => {
+  it.each([
+    { field: "AWS region", value: "us-east-1", expected: { region: "us-east-1" } },
+    {
+      field: "Default model (ANTHROPIC_MODEL)",
+      value: "global.anthropic.claude-example-v1:0",
+      expected: { models: { model: "global.anthropic.claude-example-v1:0" } },
+    },
+  ])("saves a change to $field alone without a region lookup or a new secret", async ({ field, value, expected }) => {
     const account = {
       id: "claude-1",
       label: "Bedrock",
@@ -192,13 +199,14 @@ describe("the AWS Bedrock form", () => {
     expect(store.rpc).not.toHaveBeenCalled();
     // Nothing to save until a field actually changes.
     expect(button("Save").props.disabled).toBe(true);
-    (input("AWS region").props.onChangeText as (value: string) => void)("us-east-1");
+    (input(field).props.onChangeText as (value: string) => void)(value);
     draw();
     expect(button("Save").props.disabled).toBe(false);
     await (button("Save").props.onPress as () => Promise<void>)();
     const [contract, sent] = required(store.rpc.mock.calls[0]);
     expect(contract).toBe(updateBedrockAccount);
     expect(sent).toMatchObject({
+      ...expected,
       accountId: "claude-1",
       source: "keys",
       accessKeyId: undefined,

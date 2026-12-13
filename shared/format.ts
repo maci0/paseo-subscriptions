@@ -94,13 +94,8 @@ export function formatCredits(credits: Credits): string {
 /** USD with two decimals at any magnitude ("$1e+21"/"$Infinity" from `toFixed` never print). */
 export function formatUsd(usd: number): string {
   if (!Number.isFinite(usd)) return "$0.00";
-  const a = Math.abs(usd);
-  return (
-    (usd < 0 ? "-" : "") +
-    (Number.isSafeInteger(Math.round(a * 100))
-      ? formatMoney(a * 100, "USD")
-      : `$${a.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`)
-  );
+  const amount = Math.abs(usd).toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+  return `${usd < 0 ? "-" : ""}$${amount}`;
 }
 
 const CURRENCY_SIGNS: Record<string, string> = { USD: "$", EUR: "€", GBP: "£" };

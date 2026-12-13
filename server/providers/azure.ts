@@ -19,12 +19,9 @@ import { cleanPrices, tokenCount } from "../usage/api-usage";
  * - `azure.json` (mode 600) holds the endpoint, the key and the user's price table. The key is never
  *   logged, written to the registry, or sent to the app (only its last four characters).
  * - `config.toml` isn't a link to `~/.codex/config.toml`: it's that file with `model_provider` set to
- *   the plugin's Azure provider, whose key Codex reads from `AZURE_KEY_ENV` (set for each session it opens).
+ *   the plugin's Azure provider, whose endpoint-specific key variable is set for each session.
  * - There's no `auth.json`: nothing signs in.
  */
-
-/** The variable the generated provider reads its key from (`env_key`). */
-export const AZURE_KEY_ENV = "ZEROSUB_AZURE_OPENAI_API_KEY";
 
 interface AzureAccount {
   endpoint: string;
@@ -54,6 +51,10 @@ export function normalizeAzureEndpoint(input: string): string {
   return `https://${url.host}${path}`;
 }
 
+function validAzureKey(key: string): boolean {
+  return key.length > 0 && !/[^\u0020-\u007e\u0080-\u00ff]/.test(key);
+}
+
 /** A short hash of the key, to tell two accounts with the same key apart from the registry without storing it. */
 export function azureIdentity(endpoint: string, key: string): string {
   // NFC on both parts: `endpoint` from a hand-edited `azure.json` may be NFD where the saved
@@ -72,7 +73,12 @@ export async function readAzureAccount(home: string): Promise<AzureAccount> {
   const value = raw && typeof raw === "object" ? (raw as Record<string, unknown>) : null;
   const endpoint = typeof value?.endpoint === "string" ? value.endpoint.trim() : "";
   const key = typeof value?.key === "string" ? value.key.trim() : "";
-  if (!endpoint || !key) throw new Error(`${home} has no readable ${AZURE_FILE}`);
+  if (!endpoint || !validAzureKey(key)) throw new Error(`${home} has no readable ${AZURE_FILE}`);
+  try {
+    normalizeAzureEndpoint(endpoint);
+  } catch {
+    throw new Error(`${home} has no readable ${AZURE_FILE}`);
+  }
   return { endpoint, key, prices: cleanPrices(value?.prices) };
 }
 
@@ -131,6 +137,9 @@ export async function checkAzureKey(
   fetcher: Fetcher = defaultFetcher,
   timeoutMs = 15_000,
 ): Promise<AzureCheck> {
+  if (!validAzureKey(key)) {
+    return { ok: false, fatal: true, message: "The API key contains invalid characters." };
+  }
   try {
     const response = await fetcher(`${endpoint}/models`, {
       headers: { "api-key": key, accept: "application/json" },

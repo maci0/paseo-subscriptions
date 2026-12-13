@@ -89,6 +89,7 @@ describe("bedrockEnv", () => {
   it("names the profile, and blanks environment keys that would outrank it", () => {
     expect(bedrockEnv(account({ source: "profile", profile: "bedrock" }))).toMatchObject({
       AWS_PROFILE: "bedrock",
+      AWS_DEFAULT_PROFILE: "bedrock",
       AWS_ACCESS_KEY_ID: "",
       AWS_SECRET_ACCESS_KEY: "",
       AWS_SESSION_TOKEN: "",
@@ -103,10 +104,25 @@ describe("bedrockEnv", () => {
       AWS_SESSION_TOKEN: TOKEN,
       AWS_PROFILE: "",
     });
-    const check = checkEnv(account({ source: "profile", profile: "p" }), { AWS_ACCESS_KEY_ID: "daemon", PATH: "/bin" });
+    const check = checkEnv(account({ source: "profile", profile: "p" }), {
+      AWS_ACCESS_KEY_ID: "daemon",
+      AWS_DEFAULT_PROFILE: "other",
+      PATH: "/bin",
+    });
     expect(check.AWS_PROFILE).toBe("p");
+    expect(check.AWS_DEFAULT_PROFILE).toBe("p");
     expect(check).not.toHaveProperty("AWS_ACCESS_KEY_ID");
     expect(check.PATH).toBe("/bin");
+
+    const staticKeys = checkEnv(keys, {
+      AWS_DEFAULT_PROFILE: "other",
+      AWS_SECURITY_TOKEN: "stale-token",
+      AWS_CREDENTIAL_EXPIRATION: "old-expiration",
+    });
+    expect(staticKeys).toMatchObject({ AWS_SESSION_TOKEN: TOKEN });
+    expect(staticKeys).not.toHaveProperty("AWS_SECURITY_TOKEN");
+    expect(staticKeys).not.toHaveProperty("AWS_CREDENTIAL_EXPIRATION");
+    expect(staticKeys).not.toHaveProperty("AWS_DEFAULT_PROFILE");
   });
 });
 
@@ -353,12 +369,31 @@ describe("checkBedrock", () => {
     expect(calls.every((args) => args.includes("eu-central-1"))).toBe(true);
   });
 
+  it("selects the named profile explicitly in both AWS CLI calls", async () => {
+    const runner = vi.fn(async () => ok("{}"));
+    await checkBedrock(account({ source: "profile", profile: "work" }), runner);
+    expect(runner).toHaveBeenCalledTimes(2);
+    for (let call = 1; call <= 2; call++)
+      expect(runner).toHaveBeenNthCalledWith(call, expect.arrayContaining(["--profile=work"]), expect.any(Object));
+  });
+
+  it("refuses malformed explicit credentials before starting the AWS CLI", async () => {
+    const runner = vi.fn(async () => ok("{}"));
+    expect(await checkBedrock({ ...keys, sessionToken: "invalid\0token" }, runner)).toMatchObject({
+      ok: false,
+      fatal: true,
+    });
+    expect(runner).not.toHaveBeenCalled();
+  });
+
   it("fails on refused or missing credentials, without the secret in the message", async () => {
     const refused = await checkBedrock(keys, async () =>
-      fail(`An error occurred (SignatureDoesNotMatch) when calling GetCallerIdentity: bad signature for ${SECRET}`),
+      fail(`An error occurred (SignatureDoesNotMatch) when calling GetCallerIdentity: ${KEY_ID} ${SECRET} ${TOKEN}`),
     );
     expect(refused).toMatchObject({ ok: false, fatal: true });
+    expect(JSON.stringify(refused)).not.toContain(KEY_ID);
     expect(JSON.stringify(refused)).not.toContain(SECRET);
+    expect(JSON.stringify(refused)).not.toContain(TOKEN);
     expect(
       await checkBedrock(account(), async () =>
         fail('Unable to locate credentials. You can configure credentials by running "aws configure".'),

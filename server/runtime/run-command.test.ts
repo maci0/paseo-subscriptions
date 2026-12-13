@@ -1,10 +1,34 @@
-import { existsSync, rmSync } from "node:fs";
+import { existsSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, expect, it, vi } from "vitest";
-import { allowedUrl, armLoginTimeout, LOGIN_CHILD_TIMEOUT_MS, run, stripAnsi, urlFromOutput } from "./run-command";
+import {
+  allowedUrl,
+  armLoginTimeout,
+  availability,
+  LOGIN_CHILD_TIMEOUT_MS,
+  run,
+  stripAnsi,
+  urlFromOutput,
+} from "./run-command";
 const NODE = process.execPath;
 const MIB = 1024 * 1024;
+
+it.skipIf(process.platform === "win32")(
+  "finds a CLI using the environment passed to the availability probe",
+  async () => {
+    const root = mkdtempSync(join(tmpdir(), "zerosub-availability-"));
+    try {
+      writeFileSync(join(root, "fixture-cli"), "#!/bin/sh\nexit 0\n", { mode: 0o700 });
+      await expect(availability("fixture-cli", ["--version"], "missing", { PATH: root })).resolves.toEqual({
+        ok: true,
+        detail: null,
+      });
+    } finally {
+      rmSync(root, { recursive: true, force: true });
+    }
+  },
+);
 
 describe.concurrent("run", () => {
   it("captures stdout, stderr and the exit code", async () => {
@@ -39,6 +63,47 @@ describe.concurrent("run", () => {
     expect(result.timedOut).toBe(true);
     expect(result.code).toBeNull();
   });
+
+  it.skipIf(process.platform === "win32")(
+    "reports failure when a timed-out child exits cleanly on SIGTERM",
+    async () => {
+      const result = await run(
+        NODE,
+        [
+          "-e",
+          'process.on("SIGTERM", () => process.exit(0)); process.stdout.write("ready"); setTimeout(() => {}, 30_000)',
+        ],
+        { timeoutMs: 1_000 },
+      );
+      expect(result).toMatchObject({ timedOut: true, code: null, stdout: "ready" });
+    },
+  );
+
+  it.skipIf(process.platform === "win32")(
+    "kills a descendant that ignores SIGTERM after its parent exits",
+    async () => {
+      const marker = join(tmpdir(), `zerosub-term-grandchild-${process.pid}-${Date.now()}`);
+      const descendant =
+        `process.on("SIGTERM", () => setTimeout(() => require("node:fs").writeFileSync(${JSON.stringify(marker)}, "alive"), 200));` +
+        'process.stdout.write("ready"); setTimeout(() => {}, 3000);';
+      try {
+        const result = await run(
+          NODE,
+          [
+            "-e",
+            `require("node:child_process").spawn(process.execPath, ["-e", ${JSON.stringify(descendant)}], { stdio: "inherit" });`,
+          ],
+          { timeoutMs: 1_000 },
+        );
+        expect(result).toMatchObject({ timedOut: true, stdout: "ready" });
+        await new Promise((resolve) => setTimeout(resolve, 500));
+        expect(existsSync(marker)).toBe(false);
+      } finally {
+        rmSync(marker, { force: true });
+      }
+    },
+    15_000,
+  );
 
   it.skipIf(process.platform === "win32")(
     "escalates to SIGKILL when the child ignores SIGTERM",
@@ -117,6 +182,14 @@ describe.concurrent("run", () => {
     expect(result.stderr.split("\n")[0]).toBe("Command output exceeded the 1 MiB limit.");
     expect(Buffer.byteLength(result.stdout, "utf8")).toBeLessThanOrEqual(MIB);
     expect(Buffer.byteLength(result.stdout, "utf8")).toBeGreaterThan(MIB - 8);
+  });
+
+  it("keeps the output within the byte limit when it ends mid-character", async () => {
+    const result = await run(NODE, ["-e", `process.stdout.write("€".repeat(${Math.ceil(MIB / 3)}))`], {
+      timeoutMs: 10_000,
+    });
+    expect(Buffer.byteLength(result.stdout, "utf8")).toBe(MIB - 1);
+    expect(result.stdout.slice(-2)).toBe("€€");
   });
 
   it.skipIf(process.platform === "win32")(

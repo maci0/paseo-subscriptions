@@ -1,5 +1,5 @@
 import { constants } from "node:fs";
-import { copyFile, link, lstat, mkdir, readlink, rename, rmdir, symlink, unlink } from "node:fs/promises";
+import { chmod, copyFile, link, lstat, mkdir, readlink, rename, rmdir, symlink, unlink } from "node:fs/promises";
 import { basename, dirname, join, resolve } from "node:path";
 import { isDeepStrictEqual } from "node:util";
 import { readJson, writeJsonAtomic } from "./json-file";
@@ -62,6 +62,8 @@ export async function migrate(resume = false) {
     }
     account.home = join(target, "homes", basename(account.home));
   }
+  if (!StoredStateSchema.safeParse(state).success)
+    throw new Error("Migration would give accounts conflicting account homes.");
 
   // The marker pins the original registry inode until the final atomic replacement.
   if (
@@ -97,10 +99,9 @@ export async function migrate(resume = false) {
   if (!resume) await link(registry, marker);
   let created = false,
     copied = false,
-    moved = false,
-    linked = false,
-    savedSnapshot = false;
+    moved = false;
   try {
+    await chmod(marker, 0o600);
     if (config && !existing) {
       await mkdir(next, { mode: 0o700 });
       created = true;
@@ -113,29 +114,20 @@ export async function migrate(resume = false) {
       await rename(old, target);
       moved = true;
     }
-    if (!source?.isSymbolicLink()) {
-      await symlink(target, old, "junction");
-      linked = true;
-    }
-    // A resume in the same millisecond as the interrupted run finds this snapshot already saved:
-    // keep it when it holds the same state instead of failing the retry.
-    if (resume && (await stat(snapshot))?.isFile() && isDeepStrictEqual(await readJson(snapshot), state)) {
-      savedSnapshot = true;
-    } else {
-      await writeJsonAtomic(snapshot, state);
-      savedSnapshot = true;
-    }
-    await writeJsonAtomic(join(target, "state.json"), state);
+    if (!source?.isSymbolicLink()) await symlink(target, old, "junction");
   } catch (error) {
     if (resume) throw error;
-    if (savedSnapshot) await unlink(snapshot);
-    if (linked) await unlink(old);
     if (moved) await rename(target, old);
     if (copied) await unlink(copy);
     if (created) await rmdir(next);
     await unlink(marker);
     throw error;
   }
+  // A write can reach rename before failing to sync. Keep the move and marker for --resume.
+  if (!(resume && (await stat(snapshot))?.isFile() && isDeepStrictEqual(await readJson(snapshot), state))) {
+    await writeJsonAtomic(snapshot, state);
+  }
+  await writeJsonAtomic(join(target, "state.json"), state);
   await rename(marker, backup);
   return { accounts: state.accounts.length, sessions: Object.keys(state.sessions ?? {}).length, target };
 }

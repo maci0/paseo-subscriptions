@@ -19,21 +19,6 @@ import { basename, dirname, join, resolve } from "node:path";
 import { ANTHROPIC_API, type ApiKeyKind, type ApiSummary, type Family, type TrafficSwitches } from "../../shared/model";
 import { isRecord } from "../../shared/record";
 import { keyHint, truncateTail } from "../../shared/text";
-import { providerEnv } from "./provider-config";
-import {
-  bypassesProxy,
-  maskProxy,
-  NO_PROXY_KEYS,
-  noProxyFromEnv,
-  PROXY_KEYS,
-  proxyFromEnv,
-  REQUIRED_NO_PROXY,
-  withClaudeNoProxy,
-  withoutClaudeDomains,
-  withoutDomains,
-  withRequiredNoProxy,
-} from "./proxy-env";
-import { describeError, logLineText } from "./redact";
 import {
   AZURE_FILE,
   BEDROCK_FILE,
@@ -46,6 +31,7 @@ import type { ApiConfig } from "./api-config";
 import {
   KeyedMutex,
   keepPreviousCopyLogged,
+  listDirectoryNames,
   parseJson,
   readJson,
   readPreviousCopyJson,
@@ -72,6 +58,21 @@ import {
   shownPath,
   within,
 } from "./paths";
+import { providerEnv } from "./provider-config";
+import {
+  bypassesProxy,
+  maskProxy,
+  NO_PROXY_KEYS,
+  noProxyFromEnv,
+  PROXY_KEYS,
+  proxyFromEnv,
+  REQUIRED_NO_PROXY,
+  withClaudeNoProxy,
+  withoutClaudeDomains,
+  withoutDomains,
+  withRequiredNoProxy,
+} from "./proxy-env";
+import { describeError, logLineText } from "./redact";
 import { forgetSyncs, lastSync, markSynced, recentlySynced, SYNC_STATE_MAX } from "./sync-state";
 
 export type { ApiConfig } from "./api-config";
@@ -133,7 +134,9 @@ async function syncOverlay(home: string, spec: OverlaySpec): Promise<void> {
   };
 
   const existing = new Map<string, boolean>();
-  for (const entry of await readdir(home, { withFileTypes: true })) existing.set(entry.name, entry.isSymbolicLink());
+  for (const entry of await readdir(home, { withFileTypes: true })) {
+    if (!spec.isPrivate(entry.name)) existing.set(entry.name, entry.isSymbolicLink());
+  }
   for (const name of await readdir(main)) {
     if (name === ".DS_Store" || spec.isPrivate(name)) continue;
     const isLink = existing.get(name);
@@ -192,9 +195,8 @@ export function isAccountHome(home: string, family?: Family): boolean {
 /**
  * Moves a managed home under its lock to `data/trash/` (kept a week, so a mistaken removal can be
  * undone by moving it back; see docs/backup-restore.md), so a sync can't re-add entries meanwhile.
- * Top-level symlinks into the user's CLI home are unlinked first; nothing outside the plugin's
- * directory is followed or removed. Only a folder made for an account (`isAccountHome`) is removed;
- * a link put in its place stays.
+ * Symlinks move with the home; their targets are never followed. Only a folder made for an account
+ * (`isAccountHome`) is removed; a link put in its place stays.
  *
  * Resolves `true` only when the home is gone from its place (trashed, or never there): when moving
  * it to the trash fails, nothing is deleted and it resolves `false`, so the caller keeps the home
@@ -204,7 +206,10 @@ export function removeHome(home: string): Promise<boolean> {
   return withHome(home, async () => {
     if (!isAccountHome(home) || !(await isOwnHome(home)) || (await reachesCliHome(home))) return true;
     // Checked again right here: a link put in its place is never followed into the folder it points at.
-    const entry = await lstat(home).catch(() => null);
+    const entry = await lstat(home).catch((error: NodeJS.ErrnoException) => {
+      if (error.code === "ENOENT") return null;
+      throw error;
+    });
     if (!entry?.isDirectory()) return true;
     // Only a home that reached the trash (or is already gone) counts as removed: the trash is
     // the undo window a removal promises, so when moving it there fails the deletion stops too,
@@ -244,7 +249,7 @@ export function moveHome(from: string, to: string, commit: () => Promise<void>):
         else await rename(to, from);
         throw error;
       }
-      if (copied) await removeTree(from);
+      if (copied) await rm(from, { recursive: true, force: true });
       for (const synced of [lastMcpSync, lastMcpKeys] as Map<string, unknown>[]) {
         if (synced.has(from)) synced.set(to, synced.get(from));
         synced.delete(from);
@@ -262,6 +267,8 @@ async function moveFolder(from: string, to: string): Promise<boolean> {
   } catch (error) {
     if ((error as NodeJS.ErrnoException).code !== "EXDEV") throw error;
   }
+  // Claim the destination before copying, so failure cleanup only removes our own directory.
+  await mkdir(to, { mode: 0o700 });
   try {
     await cp(from, to, {
       recursive: true,
@@ -283,8 +290,7 @@ const HOME_TRASH = /^.+--\d{4}-\d{2}-\d{2}T[\d-]+Z$/;
 
 /**
  * Moves a removed home to `data/trash/<name>--<time>` instead of deleting it, then drops
- * entries past the retention week. Links into main are unlinked first, never followed, so
- * shared entries survive. Rename stays on the same filesystem. Says whether the home is in
+ * entries past the retention week. Rename stays on the same filesystem. Says whether the home is in
  * the trash (or already gone): when it isn't, the caller must not delete the home either, so
  * `false` leaves it for a later cleanup pass. A failed purge of old entries doesn't undo a
  * move that already landed.
@@ -293,13 +299,9 @@ async function trashHome(home: string): Promise<boolean> {
   const trash = join(dataDir(), "trash");
   try {
     await mkdir(trash, { recursive: true, mode: 0o700 });
-    for (const name of await readdir(home).catch(() => [] as string[])) {
-      const entry = join(home, name);
-      if ((await lstat(entry).catch(() => null))?.isSymbolicLink()) await unlink(entry).catch(() => undefined);
-    }
+    if (!(await lstat(trash)).isDirectory()) throw new Error(`${trash} isn't a local directory`);
     await rename(home, join(trash, `${basename(home)}--${timestampStamp(new Date())}`));
   } catch (error) {
-    if ((error as NodeJS.ErrnoException).code === "ENOENT") return true;
     console.warn(
       describeError(`[Paseo Subscriptions] could not move ${shownPath(home)} to the trash, so it wasn't deleted`),
       describeError(error),
@@ -322,7 +324,12 @@ export function purgeHomeTrashAtStartup(): Promise<void> {
 }
 
 async function purgeHomeTrash(trash: string): Promise<void> {
-  for (const name of await readdir(trash).catch(() => [] as string[])) {
+  const entry = await lstat(trash).catch((error: NodeJS.ErrnoException) => {
+    if (error.code === "ENOENT") return null;
+    throw error;
+  });
+  if (!entry?.isDirectory()) return;
+  for (const name of await listDirectoryNames(trash)) {
     if (!HOME_TRASH.test(name)) continue;
     const stamp = name.slice(name.lastIndexOf("--") + 2);
     const parsed = /^(\d{4})-(\d{2})-(\d{2})T(\d{2})-(\d{2})-(\d{2})-(\d{3})Z$/.exec(stamp);
@@ -330,17 +337,8 @@ async function purgeHomeTrash(trash: string): Promise<void> {
       ? Date.parse(`${parsed[1]}-${parsed[2]}-${parsed[3]}T${parsed[4]}:${parsed[5]}:${parsed[6]}.${parsed[7]}Z`)
       : Number.NaN;
     if (Number.isFinite(when) && Date.now() - when > HOME_TRASH_MS)
-      await removeTree(join(trash, name)).catch(() => undefined);
+      await rm(join(trash, name), { recursive: true, force: true }).catch(() => undefined);
   }
-}
-
-/** Deletes a folder whose top level may link into main: the links go first, never followed. */
-async function removeTree(folder: string): Promise<void> {
-  for (const name of await readdir(folder).catch(() => [] as string[])) {
-    const path = join(folder, name);
-    if ((await lstat(path).catch(() => null))?.isSymbolicLink()) await unlink(path).catch(() => undefined);
-  }
-  await rm(folder, { recursive: true, force: true });
 }
 
 /** Atomic-write leftovers and scratch files: never worth sharing. */
@@ -959,14 +957,13 @@ async function syncClaudeSettings(home: string): Promise<void> {
     }
   }
 
-  // Homes from earlier versions link to main's file; replace the link, never write through it.
-  if (current?.isSymbolicLink()) await unlink(target);
   const inherited = { ...process.env, ...providerEnv("claude") };
   // An AWS Bedrock account's settings are made to agree with its sessions' environment (see account-files.ts);
   // one whose bedrock.json can't be read keeps its last ones, as for overrides that don't parse.
   const generatedSettings = accountSettings(main, account, inherited);
-  const bedrock = isBedrockHome(home) ? await bedrockSettingsForHome(home, generatedSettings) : null;
-  const next = `${JSON.stringify(bedrock ?? generatedSettings, null, 2)}\n`;
+  const settings = isBedrockHome(home) ? await bedrockSettingsForHome(home, generatedSettings) : generatedSettings;
+  if (!settings) return;
+  const next = `${JSON.stringify(settings, null, 2)}\n`;
   const generated = join(home, GENERATED_SETTINGS);
   if (current?.isFile() && (await readFile(target, "utf8").catch(() => null)) === next) {
     if ((await readFile(generated, "utf8").catch(() => null)) !== next)
@@ -1397,6 +1394,22 @@ export function prepareClaudeHome(home: string, force = false, wanted?: () => Pr
       ),
     );
     markSynced(home);
+  });
+}
+
+/** Let Claude resume transcripts from main while keeping the Vertex configuration private. */
+export function prepareVertexClaudeHome(home: string): Promise<void> {
+  return withHome(home, async () => {
+    const projects = await lstat(join(home, "projects")).catch((error: NodeJS.ErrnoException) => {
+      if (error.code === "ENOENT") return null;
+      throw error;
+    });
+    if (projects) return;
+    await syncOverlay(home, {
+      main: mainClaudeDir(),
+      shareDirs: ["projects"],
+      isPrivate: (name) => name !== "projects",
+    });
   });
 }
 

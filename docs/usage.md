@@ -14,11 +14,11 @@
 
 ## Usage windows
 
-**Account display** switches between cards and a table. Filter by status or sort by priority, remaining quota, next reset or USD cost. Tap a row to manage the account. Display choices never affect routing.
+**Account display** switches between cards and a table. Filter by status or sort by priority, remaining quota, next reset or USD cost. Tap a row to manage the account. Drag a card by its grip within a provider, or focus the grip and use the arrow keys. This saves a **Custom order** on the host. Display choices never affect routing.
 
 **Left** shows the smallest margin to a window maximum in percentage points. Weekly quotas left sum fresh, ready accounts’ general weekly margins, treating each plan as one quota regardless of size. Forecasts extrapolate use since the window began and flag at least 20 percentage points likely to expire within a day. Cached, failed or over-30-minute-old readings cannot drive forecasts.
 
-Cards show reported windows, resets, ChatGPT credits and Claude extra usage. Busy accounts refresh about once a minute and after turns, subject to provider limits. Claude polls about every three minutes while busy. Antigravity spaces readings at least five minutes apart. Failed usage reads pause automatic polls for two minutes and keep the last windows. Manual refresh can retry sooner within normal provider spacing. All refreshes honor provider retry times. Limit notices apply immediately.
+Cards show reported windows, resets, ChatGPT credits and Claude extra usage. Busy accounts refresh about once a minute and after turns, subject to provider limits. Claude polls about every three minutes while busy. Antigravity allows manual refreshes 20 seconds apart. Failed usage reads pause automatic polls for two minutes and keep the last windows. Manual refresh can retry sooner within normal provider spacing. All refreshes honor provider retry times. Limit notices apply immediately.
 
 Quota bars turn amber at 70% used and red at 90% when theme contrast allows. Each provider averages the highest weekly reading per signed-in subscription, including disabled accounts and excluding cached or failed readings.
 
@@ -36,7 +36,22 @@ For Claude or Codex API accounts, **Budget and billing cycle** accepts a monthly
 
 ## Vertex AI discovery
 
-**Discover Vertex AI models** uses the `gcloud` CLI on the daemon host, its active Google Cloud login and endpoint-listing permission to list deployed models and traffic shares by project and region. It is read-only, excludes undeployed publisher models and makes no inference requests.
+**Add → Vertex AI** under Claude, Antigravity or Pi connects a service account. Install `gcloud` on the daemon host. Enter the path to a Google service account JSON file there, or leave it blank to use the host’s `GOOGLE_APPLICATION_CREDENTIALS`. Never paste the key. The project defaults to the file’s project. **Verify and add** checks sign-in without sending a prompt. Model access depends on the project and location.
+
+Select the account for an agent or set it as default. Vertex AI is billed per use. Automatic account fallback skips Vertex accounts. Claude uses Vertex publisher models. Antigravity uses Google application credentials with `global`, `us` or `eu`. In Pi, select a `google-vertex/` Gemini model.
+
+**Also use for OpenCode Vertex models** assigns one profile per host. With an eligible profile, Paseo’s built-in OpenCode provider starts a dedicated local server when an agent opens with a `google-vertex/` or `google-vertex-anthropic/` model on Linux or macOS. Custom OpenCode providers and existing servers configured with `PASEO_OPENCODE_SERVER_URL` use their own settings. Reopen the session after switching between a Vertex model and a different model provider to apply the new launch settings.
+
+If you select a Vertex model for a [Claude handoff to OpenCode](failover.md#when-every-account-of-a-provider-is-out), the new agent can use the assigned profile and incur Vertex charges even with paid account fallback off. This applies to manual handoffs and to automatic handoffs if you enable **Fork when all accounts are out** and choose OpenCode as the destination.
+
+**Composer model shortcut** lets you use a model missing from Paseo’s menu. Enter a publisher model ID available to your project, such as `gemini-3.5-flash`. A catalog listing alone does not confirm access.
+
+- **Pi** accepts Gemini IDs. Selecting the account in a draft sets the model. If this account is the default, Pi also uses the shortcut when you start without choosing a model.
+- **OpenCode** adds a draft composer button for the `google-vertex/` model. Choose `google-vertex-anthropic/` models from OpenCode’s model picker. A Pi profile with OpenCode enabled shares the shortcut across both.
+
+The registry stores the file path and profile settings. Provider processes and their tools can read that file. Use a dedicated service account with only the required permissions. Reopen sessions after changing settings. Removing a profile leaves the original JSON file in place.
+
+**Planning → Discover Vertex AI models** lists deployed endpoints and configured traffic percentages for one project and region using the host’s active `gcloud` login or a saved Vertex AI account. It requires endpoint-listing permission and makes no inference requests. An empty list says nothing about publisher-model access.
 
 ## Banked resets
 

@@ -1,10 +1,10 @@
 import { type ChildProcessWithoutNullStreams, spawn } from "node:child_process";
 import { randomUUID } from "node:crypto";
-import { readFileSync } from "node:fs";
 import { mkdir } from "node:fs/promises";
 import { join } from "node:path";
 import { WEEK_MINUTES } from "../../shared/model";
 import type { ApiSummary, Credits, LoginMethod, ResetOffer, Usage, UsageWindow } from "../../shared/model";
+import { isRecord } from "../../shared/record";
 import { clampPercent, fold, keyHint, nfc, truncateTail } from "../../shared/text";
 import { describeError } from "../storage/redact";
 import { allowedUrl, armLoginTimeout, availability, cancelChild } from "../runtime/run-command";
@@ -21,18 +21,14 @@ import {
   type RedeemReply,
   spawnEnv,
 } from "./adapter";
-import { AZURE_KEY_ENV, azureIdentity, readAzureAccount } from "./azure";
-import { isAzureHome } from "../storage/account-files";
-import { syncAzureConfig } from "../storage/account-files";
+import { azureIdentity, readAzureAccount } from "./azure";
+import { azureKeyEnv, isAzureHome, syncAzureConfig } from "../storage/account-files";
 import { providerCommand } from "./binaries";
 
 /** The originator Codex's own CLI logs in with; the sign-in service knows it. */
 const CLIENT_NAME = "codex_cli_rs";
-
-/** This plugin's version, from `package.json` (its single source of truth), for the app-server handshake. */
-const VERSION: string = (
-  JSON.parse(readFileSync(new URL("../../package.json", import.meta.url), "utf8")) as { version: string }
-).version;
+// Paseo bundles the server as CommonJS and disallows importing the root package.json.
+const PLUGIN_VERSION = "2.25.0";
 
 /** Hosts whose sign-in links the app-server may hand back (parsed, so a look-alike host never matches). */
 const CODEX_LOGIN_HOSTS = ["openai.com", "chatgpt.com"] as const;
@@ -106,7 +102,7 @@ class AppServer {
       await server.request(
         "initialize",
         {
-          clientInfo: { name: CLIENT_NAME, title: "Paseo Subscriptions", version: VERSION },
+          clientInfo: { name: CLIENT_NAME, title: "Paseo Subscriptions", version: PLUGIN_VERSION },
           capabilities: { experimentalApi: false },
         },
         60_000,
@@ -199,12 +195,11 @@ class AppServer {
     let message: unknown;
     try {
       message = JSON.parse(line);
-    } catch (error) {
-      // A malformed line may be the reply to a pending request: dropping it silently leaves that
-      // request to hang until the read deadline instead of failing now.
+    } catch {
+      // The parser error quotes the frame, which can contain credentials.
       if (!this.warnedMalformed) {
         this.warnedMalformed = true;
-        console.warn("[Paseo Subscriptions] skipped a malformed Codex message", describeError(error));
+        console.warn("[Paseo Subscriptions] skipped a malformed Codex message");
       }
       return;
     }
@@ -283,16 +278,20 @@ export class CodexAdapter implements FamilyAdapter {
    * when the key can't be read, so the session never opens on Azure without it.
    */
   private async azureEnv(home: string): Promise<EnvPatch> {
-    const { key } = await readAzureAccount(home);
+    const { endpoint, key } = await readAzureAccount(home);
     await syncAzureConfig(home);
-    const patch: EnvPatch = { CODEX_HOME: home, CODEX_SQLITE_HOME: await codexSqliteHome(), [AZURE_KEY_ENV]: key };
+    const patch: EnvPatch = {
+      CODEX_HOME: home,
+      CODEX_SQLITE_HOME: await codexSqliteHome(),
+      [azureKeyEnv(endpoint)]: key,
+    };
     patch.CODEX_ACCESS_TOKEN = "";
     return patch;
   }
 
   async available(): Promise<{ ok: boolean; detail: string | null }> {
     const { command, prefix } = await providerCommand("codex");
-    return availability(command, [...prefix, "--version"], `${command} not found`);
+    return availability(command, [...prefix, "--version"], `${command} not found`, spawnEnv({}, this.family));
   }
 
   prepareHome(home: string, wanted?: () => Promise<boolean>): Promise<void> {
@@ -367,8 +366,10 @@ export class CodexAdapter implements FamilyAdapter {
   private async readSnapshot(home: string | null, signal: AbortSignal): Promise<Snapshot> {
     const server = await AppServer.open(spawnEnv(await this.env(home), "codex"), signal);
     try {
-      const account = ((await server.request("account/read", {})) ?? {}) as Json;
-      const details = account.account as { type?: unknown; email?: unknown; planType?: unknown } | null;
+      const account = await server.request("account/read", {});
+      const details = isRecord(account) ? account.account : undefined;
+      if (details !== null && (!isRecord(details) || typeof details.type !== "string" || !details.type))
+        throw new Error("Could not read Codex sign-in status");
       const fetchedAt = new Date().toISOString();
       if (details?.type !== "chatgpt") {
         const signedIn = Boolean(details);

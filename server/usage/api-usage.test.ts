@@ -1,7 +1,7 @@
 import { mkdir, mkdtemp, readdir, readFile, rename, rm, rmdir, stat, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { expect, it } from "vitest";
+import { expect, it, vi } from "vitest";
 import { ApiMonthSchema, TokenCountSchema } from "../../shared/model";
 import { ApiUsageStore, addApiTokens, cleanPrices } from "./api-usage";
 
@@ -21,6 +21,34 @@ it("folds NFC and NFD model names into one ledger bucket", () => {
   const month = addApiTokens(first, "cafe\u0301-1", count, now);
   expect(Object.keys(month.models)).toEqual(["caf\u00e9-1"]);
   expect(month.models["caf\u00e9-1"]).toEqual({ input: 20, cachedInput: 0, cacheWrite: 0, output: 2 });
+});
+
+it("keeps a valid monthly ledger when repeated counts would overflow", () => {
+  const now = Date.parse("2026-12-12T00:00:00Z");
+  const count = { input: 1e308, cachedInput: 1e308, cacheWrite: 0, output: 1 };
+  const first = addApiTokens(undefined, "m", count, now);
+  const month = addApiTokens(first, "m", count, now);
+  expect(ApiMonthSchema.parse(JSON.parse(JSON.stringify(month))).models.m).toEqual({
+    input: Number.MAX_VALUE,
+    cachedInput: Number.MAX_VALUE,
+    cacheWrite: 0,
+    output: 2,
+  });
+});
+
+it("counts cache token deltas when the thread's other counters are unchanged", async () => {
+  const root = await mkdtemp(join(tmpdir(), "paseo-usage-cache-delta-"));
+  try {
+    const path = join(root, "usage.json");
+    const store = new ApiUsageStore(path);
+    const count = { input: 10, cachedInput: 0, cacheWrite: 0, output: 1 };
+    await store.countThread("a", "t", { model: "m", total: count }, "m");
+    await store.countThread("a", "t", { model: "m", total: { ...count, cachedInput: 5 } }, "m");
+    const file = await new ApiUsageStore(path).read();
+    expect(file.accounts.a?.models.m).toEqual({ ...count, cachedInput: 5 });
+  } finally {
+    await rm(root, { recursive: true, force: true });
+  }
 });
 
 it("loads each counted message and uncounted turn key once, however often a damaged file repeats it", async () => {
@@ -95,6 +123,46 @@ it("counts on top of an external edit made while its cache was warm, not over it
     expect(final.accounts.other?.models.m?.input).toBe(99);
     expect(final.accounts.acct?.models.m?.input).toBe(17);
   } finally {
+    await rm(root, { recursive: true, force: true });
+  }
+});
+
+it.each(["missing", "recovered"])("preserves an external repair after loading a %s ledger", async (initial) => {
+  const root = await mkdtemp(join(tmpdir(), "paseo-usage-external-"));
+  try {
+    const path = join(root, "usage.json");
+    const now = Date.parse("2026-12-12T00:00:00Z");
+    if (initial === "recovered") {
+      await new ApiUsageStore(path, () => now).noteUncounted("before");
+      await writeFile(path, "not json");
+    }
+    const store = new ApiUsageStore(path, () => now);
+    await store.read();
+    await writeFile(path, JSON.stringify({ accounts: { repaired: { month: "2026-12", uncounted: 10 } } }));
+    await store.noteUncounted("repaired");
+    expect((await new ApiUsageStore(path).read()).accounts.repaired?.uncounted).toBe(11);
+  } finally {
+    await rm(root, { recursive: true, force: true });
+  }
+});
+
+it("preserves an external repair made while a snapshot is being written", async () => {
+  const root = await mkdtemp(join(tmpdir(), "paseo-usage-external-"));
+  const path = join(root, "usage.json");
+  const jsonFile = await import("../storage/json-file");
+  const writeBackup = jsonFile.writeJsonAtomic;
+  const backup = vi.spyOn(jsonFile, "writeJsonAtomic").mockImplementationOnce(async (...args) => {
+    await writeFile(path, JSON.stringify({ accounts: { repaired: { month: "2026-12", uncounted: 10 } } }));
+    await writeBackup(...args);
+  });
+  try {
+    const now = Date.parse("2026-12-12T00:00:00Z");
+    const store = new ApiUsageStore(path, () => now);
+    await store.noteUncounted("before");
+    await store.noteUncounted("repaired");
+    expect((await new ApiUsageStore(path).read()).accounts.repaired?.uncounted).toBe(11);
+  } finally {
+    backup.mockRestore();
     await rm(root, { recursive: true, force: true });
   }
 });
@@ -318,7 +386,7 @@ it("restores a corrupt ledger from its newest snapshot", async () => {
   }
 });
 
-it("does not let a newer empty snapshot shadow an older one with ledger data", async () => {
+it.each([{}, { a: { month: "corrupt" } }])("skips unusable newer snapshots (%j)", async (accounts) => {
   const root = await mkdtemp(join(tmpdir(), "paseo-usage-restore-"));
   try {
     const path = join(root, "api-usage.json");
@@ -335,7 +403,7 @@ it("does not let a newer empty snapshot shadow an older one with ledger data", a
     );
     await writeFile(
       join(backups, "api-usage-2026-01-02T00-00-00-000Z.json"),
-      JSON.stringify({ accounts: {}, threads: {}, messages: {}, uncountedTurns: {} }),
+      JSON.stringify({ accounts, threads: {}, messages: {}, uncountedTurns: {} }),
     );
     await writeFile(path, "{ not json");
     const restored = await new ApiUsageStore(path).read();

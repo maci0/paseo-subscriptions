@@ -1,26 +1,26 @@
-import { required } from "../../shared/required.test-support";
 import type { PluginClientContext } from "@getpaseo/plugin/client";
 import type { ReactElement } from "react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import {
   ACCOUNT_METADATA_KEY,
-  AGENT_METADATA_KEY,
   type AccountView,
+  AGENT_METADATA_KEY,
   type AgentRoute,
   type PaceView,
   type StateView,
 } from "../../shared/model";
+import { required } from "../../shared/required.test-support";
 import { setAgentAccount } from "../../shared/rpc";
+import type { ZeroSubStore } from "../store";
 import {
-  FOLLOW,
-  MANAGE,
   accountChoices,
   agentChoices,
-  contributeComposerItem,
-  matching,
   type ComboboxEntry,
+  contributeComposerItem,
+  FOLLOW,
+  MANAGE,
+  matching,
 } from "./composer-item";
-import type { ZeroSubStore } from "../store";
 
 // What the app hands a plugin: Paseo 0.16 has `useComposer` and `Select`, an older app has neither.
 const app = vi.hoisted(() => ({
@@ -36,6 +36,7 @@ vi.mock("@getpaseo/plugin/client", () => ({
   },
 }));
 vi.mock("@getpaseo/plugin/client/ui", () => ({
+  Action: "Action",
   Icon: "Icon",
   get Select() {
     return app.Select;
@@ -197,6 +198,7 @@ describe("the accounts a composer without an agent offers", () => {
       account("out", { status: "signed_out" }),
       account("off", { status: "disabled" }),
       account("full", { status: "limited" }),
+      account("capped", { status: "limited", ceilingHit: true }),
     ]);
     expect(accountChoices(state, "claude", undefined)?.options.map((option) => option.value)).toEqual([
       FOLLOW,
@@ -323,12 +325,14 @@ function setUp(
   const items: Item[] = [];
   const removed: string[] = [];
   const setMetadata = vi.fn(async (_patch: Record<string, string | null>) => undefined);
+  const setModel = vi.fn(async (_id: string) => undefined);
   const moved = { reopened: ["agent-1"], deferred: [], failed: [], pending: [], continuedIn: null };
   const rpc = vi.fn(async (_contract: unknown, _input: unknown): Promise<unknown> => moved);
   const openScreen = vi.fn();
   app.useComposer = () => ({
     context: composer.context,
     agent: { provider: composer.provider ?? "claude", metadata: composer.metadata ?? {} },
+    setModel,
     setMetadata,
   });
   app.Select = "Select";
@@ -343,6 +347,7 @@ function setUp(
   return {
     items,
     removed,
+    setModel,
     setMetadata,
     rpc,
     openScreen,
@@ -456,6 +461,37 @@ describe("the account control for an agent that doesn't exist yet", () => {
     expect(setMetadata).toHaveBeenLastCalledWith({ [ACCOUNT_METADATA_KEY]: "work" });
     await change({ value: FOLLOW });
     expect(setMetadata).toHaveBeenLastCalledWith({ [ACCOUNT_METADATA_KEY]: null });
+  });
+
+  it("makes a Vertex model missing from the catalog selectable only on the opted-in providers", async () => {
+    const vertex = { project: "example-project", region: "global", openCode: true, model: "gemini-test" };
+    const profile = account("vertex", { family: "pi", vertex, auth: "api" });
+    const state = view([profile], { providers: { pi: "pi", customPi: "pi" } });
+    const pi = setUp(state, { context: "draft", provider: "pi" });
+    const select = required(pi.render()).props.onValueChange as (event: { value: string }) => Promise<void>;
+    await select({ value: "vertex" });
+    expect(pi.setModel).toHaveBeenCalledWith("google-vertex/gemini-test");
+    expect(pi.setMetadata).toHaveBeenCalledWith({ [ACCOUNT_METADATA_KEY]: "vertex" });
+    const custom = setUp(state, { context: "draft", provider: "customPi" });
+    await (required(custom.render()).props.onValueChange as typeof select)({ value: "vertex" });
+    expect(custom.setModel).toHaveBeenCalledWith("google-vertex/gemini-test");
+    const oc = setUp(state, { context: "draft", provider: "opencode" });
+    await (required(oc.render()).props.onPress as () => Promise<void>)();
+    expect(oc.setModel).toHaveBeenCalledWith("google-vertex/gemini-test");
+    expect(oc.setMetadata).not.toHaveBeenCalled();
+    const claudeProfile = {
+      ...profile,
+      family: "claude" as const,
+      vertex: { ...vertex, model: "claude-sonnet-4-6@default" },
+    };
+    const claudeShortcut = setUp(view([claudeProfile]), { context: "draft", provider: "opencode" });
+    await (required(claudeShortcut.render()).props.onPress as () => Promise<void>)();
+    expect(claudeShortcut.setModel).toHaveBeenCalledWith("google-vertex/claude-sonnet-4-6@default");
+    for (const inactive of [
+      { ...profile, disabled: true },
+      { ...profile, vertex: { ...vertex, openCode: false } },
+    ])
+      expect(setUp(view([inactive]), { context: "draft", provider: "opencode" }).render()).toBeNull();
   });
 
   it("doesn't show on a host without metadata support, where choosing would fail the agent's creation", () => {
@@ -572,6 +608,7 @@ describe("the accounts a running agent's composer offers", () => {
       account("out", { status: "signed_out" }),
       account("off", { status: "disabled" }),
       account("spent", { status: "limited" }),
+      account("capped", { status: "limited", ceilingHit: true }),
     ]);
     const choices = required(agentChoices(state, "agent-1"));
     expect(choices.icon).toBe("CircleAlert");

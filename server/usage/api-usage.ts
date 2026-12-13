@@ -13,12 +13,12 @@ import {
   usageMonth,
 } from "../../shared/model";
 import { nfc } from "../../shared/text";
-import { describeError } from "../storage/redact";
 import {
   fileVersion,
   keepPreviousCopyLogged,
   listDirectoryNames,
   Mutex,
+  parseJson,
   readRecoverableJson,
   readText,
   snapshotsToKeep,
@@ -27,6 +27,7 @@ import {
   writeTextAtomic,
 } from "../storage/json-file";
 import { dataDir } from "../storage/paths";
+import { describeError } from "../storage/redact";
 import { cycleKey } from "./planning";
 
 /**
@@ -119,10 +120,10 @@ function accumulate(models: ApiMonth["models"], rawModel: string, delta: TokenCo
   const previous = Object.hasOwn(models, model) ? models[model] : undefined;
   const entry = previous ?? EMPTY_COUNT;
   const total: TokenCount = {
-    input: entry.input + delta.input,
-    cachedInput: entry.cachedInput + delta.cachedInput,
-    cacheWrite: entry.cacheWrite + delta.cacheWrite,
-    output: entry.output + delta.output,
+    input: Math.min(Number.MAX_VALUE, entry.input + delta.input),
+    cachedInput: Math.min(Number.MAX_VALUE, entry.cachedInput + delta.cachedInput),
+    cacheWrite: Math.min(Number.MAX_VALUE, entry.cacheWrite + delta.cacheWrite),
+    output: Math.min(Number.MAX_VALUE, entry.output + delta.output),
   };
   // Assigning `__proto__` would replace the prototype instead of adding an entry.
   if (model === "__proto__") {
@@ -204,40 +205,11 @@ function usagePath(): string {
 }
 
 const API_USAGE_SNAPSHOT = /^api-usage-\d{4}-\d{2}-\d{2}T[\d-]+Z\.json$/;
-
-/**
- * The newest snapshot with any ledger section, or `undefined`. Each section sanitizes on load.
- * A newer snapshot whose sections are all empty must not shadow an older one holding data
- * (an empty snapshot written by the same bad write that emptied the file, say): the newest
- * snapshot with any non-empty section wins, and the newest parseable one is the fallback.
- */
-async function newestApiUsageSnapshot(backups: string): Promise<Partial<ApiUsageFile> | undefined> {
-  const names = (await listDirectoryNames(backups))
-    .filter((name) => API_USAGE_SNAPSHOT.test(name))
-    .sort()
-    .reverse();
-  let fallback: Partial<ApiUsageFile> | undefined;
-  for (const name of names) {
-    const raw = await readRecoverableJson(join(backups, name));
-    if (
-      raw &&
-      typeof raw === "object" &&
-      ("accounts" in raw || "threads" in raw || "plans" in raw || "messages" in raw || "uncountedTurns" in raw)
-    ) {
-      fallback ??= raw as Partial<ApiUsageFile>;
-      const record = raw as Record<string, unknown>;
-      const sections = ["accounts", "threads", "plans", "messages", "uncountedTurns"] as const;
-      if (sections.some((key) => record[key] && typeof record[key] === "object" && Object.keys(record[key]).length > 0))
-        return raw as Partial<ApiUsageFile>;
-    }
-  }
-  return fallback;
-}
+const LEDGER_SECTIONS = ["accounts", "threads", "plans", "messages", "uncountedTurns"] as const;
 
 export class ApiUsageStore {
   private cached: ApiUsageSnapshot | null = null;
-  /** The exact file text `cached` was loaded from or last written, so an external edit is seen
-   *  before the next write would silently overwrite it (as in `StateStore`). */
+  /** The last read or written file text, including when a read recovered from a snapshot. */
   private cachedText: string | null = null;
   /** `fileVersion` of the text in `cachedText`; unchanged version skips the full re-read below. */
   private cachedVersion: string | null = null;
@@ -261,13 +233,11 @@ export class ApiUsageStore {
     // load. Without it, an update builds on an empty snapshot while the load is still reading,
     // and saves over the real ledger; a finishing load could likewise overwrite a saved draft.
     this.loading ??= this.load()
-      .then(async (loaded) => {
-        this.cached ??= loaded.file;
-        if (this.cachedText === null && loaded.text !== null) {
-          this.cachedText = loaded.text;
-          this.cachedVersion = await fileVersion(this.path);
-        }
-        return this.cached ?? loaded.file;
+      .then(({ file, text, version }) => {
+        this.cached = file;
+        this.cachedText = text;
+        this.cachedVersion = version;
+        return file;
       })
       .finally(() => {
         this.loading = null;
@@ -275,39 +245,40 @@ export class ApiUsageStore {
     return this.loading;
   }
 
-  private async load(): Promise<{ file: ApiUsageSnapshot; text: string | null }> {
-    let raw: Partial<ApiUsageFile> | undefined;
-    let sourceText: string | null = null;
-    try {
-      const text = await readText(this.path);
-      raw = text === undefined ? undefined : (JSON.parse(text) as Partial<ApiUsageFile>);
-      sourceText = text ?? null;
-    } catch (error) {
-      // A corrupt file (not valid JSON, so no fs error code) restores from the newest snapshot
-      // below. A transient read failure must not be cached as an empty ledger: the next write
-      // would silently overwrite the real file. Let it throw (like the registry store) so
-      // callers retry.
-      if ((error as NodeJS.ErrnoException).code !== undefined) throw error;
-    }
-    // A missing/corrupt ledger restores from the newest snapshot rather than silently resetting
-    // month totals (and re-counting old sessions from scratch). A damaged file is kept aside
-    // first (as the registry's is), so the next write over it never destroys its only copy.
-    if (
-      !raw ||
-      typeof raw !== "object" ||
-      !("accounts" in raw || "threads" in raw || "plans" in raw || "messages" in raw || "uncountedTurns" in raw)
-    ) {
-      const backups = join(dirname(this.path), "backups");
-      const snapshot = await newestApiUsageSnapshot(backups);
-      if (snapshot) {
-        if ((await readText(this.path).catch(() => undefined))?.trim())
-          await keepPreviousCopyLogged(this.path, this.now);
-        raw = snapshot;
-        sourceText = null; // Restored: the file's next write decides what is on disk.
+  private async load(): Promise<{ file: ApiUsageSnapshot; text: string | null; version: string | null }> {
+    const version = await fileVersion(this.path);
+    const text = (await readText(this.path)) ?? null;
+    let file: ApiUsageSnapshot | null = null;
+    if (text !== null) {
+      let raw: unknown;
+      try {
+        raw = parseJson(text, this.path);
+      } catch {
+        // Invalid JSON can be restored from a snapshot. Read errors propagate above.
       }
+      file = this.parseLedger(raw);
     }
-    const file = this.parseLedger(raw) ?? { accounts: {}, threads: {}, messages: {}, uncountedTurns: {} };
-    return { file, text: sourceText };
+    if (!file) {
+      file = await this.newestSnapshot(join(dirname(this.path), "backups"));
+      if (file && text?.trim()) await keepPreviousCopyLogged(this.path, this.now);
+    }
+    return { file: file ?? { accounts: {}, threads: {}, messages: {}, uncountedTurns: {} }, text, version };
+  }
+
+  private async newestSnapshot(backups: string): Promise<ApiUsageSnapshot | null> {
+    const names = (await listDirectoryNames(backups))
+      .filter((name) => API_USAGE_SNAPSHOT.test(name))
+      .sort()
+      .reverse();
+    let fallback: ApiUsageSnapshot | null = null;
+    for (const name of names) {
+      const file = this.parseLedger(await readRecoverableJson(join(backups, name)));
+      if (!file) continue;
+      // Empty or unreadable entries should not mask the last backup holding usable data.
+      if (LEDGER_SECTIONS.some((key) => Object.keys(file[key] ?? {}).length > 0)) return file;
+      fallback ??= file;
+    }
+    return fallback;
   }
 
   private async snapshot(draft: ApiUsageSnapshot): Promise<void> {
@@ -323,25 +294,25 @@ export class ApiUsageStore {
 
   /** Reloads the ledger when the file changed since this instance last read or wrote it, so a
    *  write builds on the current file rather than a stale cache (as in `StateStore`). */
-  private async refreshIfChangedExternally(): Promise<void> {
-    if (!this.cached || this.cachedText === null) return;
-    if (this.cachedVersion !== null && (await fileVersion(this.path)) === this.cachedVersion) return;
+  private async refreshIfChangedExternally(): Promise<ApiUsageFile> {
+    const cached = await this.read();
+    const version = await fileVersion(this.path);
+    if (version !== null && version === this.cachedVersion) return cached;
     // A missing file is not an external edit; any other read failure fails closed, as in
     // `StateStore`: writing from the stale cache could overwrite a file never seen.
     let text: string | undefined;
     try {
       text = await readText(this.path);
     } catch (error) {
-      if ((error as NodeJS.ErrnoException).code === "ENOENT") text = undefined;
-      else throw new Error(`${this.path} couldn't be read; refusing to overwrite it from the cache`, { cause: error });
+      throw new Error(`${this.path} couldn't be read; refusing to overwrite it from the cache`, { cause: error });
     }
-    if (text === undefined || text === this.cachedText || !text?.trim()) {
-      this.cachedVersion = await fileVersion(this.path);
-      return;
+    if (text === undefined || text === this.cachedText || !text.trim()) {
+      this.cachedVersion = version;
+      return cached;
     }
     let raw: unknown;
     try {
-      raw = JSON.parse(text) as unknown;
+      raw = parseJson(text, this.path);
     } catch {
       // The file changed under us and no longer parses: writing from the stale cache would
       // destroy the only copy of whatever is there. Fail closed instead; a cold load
@@ -352,22 +323,14 @@ export class ApiUsageStore {
     if (!loaded) throw new Error(`${this.path} changed externally and isn't a valid ledger; refusing to overwrite it`);
     this.cached = loaded;
     this.cachedText = text;
-    this.cachedVersion = await fileVersion(this.path);
+    this.cachedVersion = version;
+    return loaded;
   }
 
   private parseLedger(raw: unknown): ApiUsageSnapshot | null {
     if (!raw || typeof raw !== "object") return null;
     const record = raw as Record<string, unknown>;
-    if (
-      !(
-        "accounts" in record ||
-        "threads" in record ||
-        "plans" in record ||
-        "messages" in record ||
-        "uncountedTurns" in record
-      )
-    )
-      return null;
+    if (!LEDGER_SECTIONS.some((key) => Object.hasOwn(record, key))) return null;
     const file: ApiUsageSnapshot = { accounts: {}, threads: {}, messages: {}, uncountedTurns: {} };
     const put = <T>(entries: Record<string, T>, id: string, entry: T): void => {
       if (id === "__proto__")
@@ -408,8 +371,7 @@ export class ApiUsageStore {
 
   private update(change: (draft: ApiUsageSnapshot) => boolean): Promise<ApiUsageFile> {
     return this.mutex.run(async () => {
-      await this.refreshIfChangedExternally();
-      const snapshot = await this.read();
+      const snapshot = await this.refreshIfChangedExternally();
       // Copy individual records where they change; old readers keep the last saved snapshot.
       const draft = {
         accounts: { ...snapshot.accounts },
@@ -434,7 +396,8 @@ export class ApiUsageStore {
       );
       this.cached = draft;
       this.cachedText = text;
-      this.cachedVersion = await fileVersion(this.path);
+      // Stat could see an external replacement made while the backup was saving.
+      this.cachedVersion = null;
       return draft;
     });
   }
@@ -455,7 +418,7 @@ export class ApiUsageStore {
       delta = tokenDelta(draft.threads[threadId], reading.total);
       charge(budgetForCharge(draft, accountId, now), delta);
       draft.threads[threadId] = { ...reading.total, at: new Date(now).toISOString() };
-      if (delta.input + delta.output > 0)
+      if (delta.input > 0 || delta.cachedInput > 0 || delta.cacheWrite > 0 || delta.output > 0)
         draft.accounts[accountId] = addApiTokens(draft.accounts[accountId], reading.model ?? fallbackModel, delta, now);
       return true;
     });

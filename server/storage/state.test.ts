@@ -1,4 +1,5 @@
-import { chmod, mkdir, mkdtemp, readdir, readFile, rm, stat, writeFile } from "node:fs/promises";
+import { writeFileSync } from "node:fs";
+import { chmod, mkdir, mkdtemp, readdir, readFile, rename, rm, stat, utimes, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -409,6 +410,63 @@ describe("StateStore", () => {
     const final = JSON.parse(await readFile(path, "utf8")) as { accounts: { id: string; label: string }[] };
     expect(final.accounts.map((entry) => entry.id)).toEqual([account.id, "external"]);
     expect(final.accounts[0]?.label).toBe("edited");
+  });
+
+  it("sees a replacement registry with the same size and modification time", async () => {
+    const path = join(dir, "state.json");
+    const time = new Date("2026-10-28T12:00:00Z");
+    await writeFile(path, JSON.stringify({ accounts: [{ ...account, label: "First" }] }));
+    await utimes(path, time, time);
+    const store = new StateStore(path);
+    await store.read();
+
+    const replacement = join(dir, "replacement.json");
+    await writeFile(replacement, JSON.stringify({ accounts: [{ ...account, label: "Other" }] }));
+    await utimes(replacement, time, time);
+    await rename(replacement, path);
+    const updated = await store.update((draft) => {
+      draft.defaults.claude = account.id;
+    });
+
+    expect(updated.accounts[0]?.label).toBe("Other");
+    expect(updated.defaults.claude).toBe(account.id);
+  });
+
+  it("sees a registry created after the first read found no file", async () => {
+    const path = join(dir, "state.json");
+    const store = new StateStore(path);
+    expect((await store.read()).accounts).toEqual([]);
+
+    await writeFile(path, JSON.stringify({ accounts: [account] }));
+    const updated = await store.update((draft) => {
+      draft.claudeLaunchers = "both";
+    });
+
+    expect(updated.accounts).toEqual([expect.objectContaining({ id: account.id })]);
+    expect(updated.claudeLaunchers).toBe("both");
+  });
+
+  it("sees an external registry edit made while the previous snapshot was being written", async () => {
+    const path = join(dir, "state.json");
+    const pinned = Date.parse("2026-10-28T12:00:00Z");
+    const now = vi
+      .fn(() => pinned)
+      .mockImplementationOnce(() => {
+        writeFileSync(path, JSON.stringify({ accounts: [{ ...account, label: "External" }] }));
+        return pinned;
+      });
+    await writeFile(path, JSON.stringify({ accounts: [account] }));
+    const store = new StateStore(path, now);
+    await store.update((draft) => {
+      draft.claudeLaunchers = "both";
+    });
+
+    const updated = await store.update((draft) => {
+      draft.defaults.claude = account.id;
+    });
+
+    expect(updated.accounts[0]?.label).toBe("External");
+    expect(updated.defaults.claude).toBe(account.id);
   });
 
   it("refuses to overwrite an external edit that no longer validates, instead of clobbering it from its warm cache", async () => {

@@ -144,36 +144,31 @@ export function samePath(left: string, right: string): boolean {
   return resolve(left).normalize("NFC") === resolve(right).normalize("NFC");
 }
 
-/**
- * Whether `home` is a CLI's own home, or holds what a Cursor account's home mirrors (which could be
- * pointed inside one): never signed out or deleted for an added account.
- */
-function holdsCliHome(home: string): boolean {
-  const path = resolve(home);
-  if ([mainClaudeDir(), mainCodexHome(), mainPiDir(), mainGrokHome()].some((main) => samePath(path, main))) return true;
-  for (const main of [mainCursorConfigDir(), mainConfigHome()]) {
-    if (within(main, path)) return true;
-  }
-  return false;
+/** Main CLI storage paths that added-account cleanup must leave in place. */
+function cliPaths(): string[] {
+  const sqlite = codexSqliteHomeFromEnv();
+  return [
+    mainClaudeDir(),
+    mainClaudeStorageDir(),
+    mainCodexHome(),
+    mainPiDir(),
+    mainGrokHome(),
+    mainGrokAuthPath(),
+    mainCursorConfigDir(),
+    mainConfigHome(),
+    ...(sqlite ? [sqlite] : []),
+  ];
 }
 
 /**
- * `holdsCliHome`, also through links: `home`, or what it links to, is a CLI's own home or holds what a
- * Cursor home mirrors, compared by real path (by the path itself where it doesn't exist). For signing
- * out a folder that isn't the plugin's, which may be a link to the CLI's.
+ * Whether `home` equals or contains a main CLI storage path, including paths reached through links.
  */
 export async function reachesCliHome(home: string): Promise<boolean> {
   const real = (path: string) => realpath(path).catch(() => resolve(path));
   const path = await real(home);
-  if (holdsCliHome(home) || holdsCliHome(path)) return true;
-  const exact = [mainClaudeDir(), mainCodexHome(), mainPiDir(), mainGrokHome()];
-  const held = [mainCursorConfigDir(), mainConfigHome()];
-  // Independent lookups: resolve them together instead of one `realpath` round trip after another.
-  const [reals, heldReals] = await Promise.all([
-    Promise.all(exact.map((main) => real(main))),
-    Promise.all(held.map((main) => real(main))),
-  ]);
-  return reals.some((main) => samePath(main, path)) || heldReals.some((main) => within(main, path));
+  const protectedPaths = cliPaths();
+  if (protectedPaths.some((main) => within(main, home) || within(main, path))) return true;
+  return (await Promise.all(protectedPaths.map(real))).some((main) => within(main, path));
 }
 
 /**
@@ -183,7 +178,7 @@ export async function reachesCliHome(home: string): Promise<boolean> {
  */
 export async function isOwnHome(home: string): Promise<boolean> {
   const path = resolve(home);
-  if (!inHomesDir(path) || holdsCliHome(path)) return false;
+  if (!inHomesDir(path) || cliPaths().some((main) => within(main, path))) return false;
   const entry = await lstat(path).catch(() => null);
   return !entry?.isSymbolicLink();
 }

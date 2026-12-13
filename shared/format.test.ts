@@ -124,6 +124,7 @@ describe("egressText", () => {
 describe("formatUsd", () => {
   it("keeps two decimals at any magnitude and never prints exponential or Infinity", () => {
     expect(formatUsd(12.345)).toBe("$12.35");
+    expect(formatUsd(1.005)).toBe("$1.01");
     expect(formatUsd(1e21)).toBe("$1,000,000,000,000,000,000,000.00");
     expect(formatUsd(Number.POSITIVE_INFINITY)).toBe("$0.00");
     expect(formatUsd(Number.NaN)).toBe("$0.00");

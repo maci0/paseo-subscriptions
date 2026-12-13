@@ -1,9 +1,9 @@
 import type { PluginScreenProps } from "@getpaseo/plugin/client";
-import { SettingsSwitch, TextInput, useToast } from "@getpaseo/plugin/client/ui";
+import { SettingsSelect, SettingsSwitch, TextInput, useToast } from "@getpaseo/plugin/client/ui";
 import { useState } from "react";
 import { Text, View } from "react-native";
 import { formatUsd } from "../../shared/format";
-import { type AccountView, type Plan, PlanSchema } from "../../shared/model";
+import { type AccountView, type Plan, PlanSchema, CloudProjectSchema, CloudRegionSchema } from "../../shared/model";
 import { discoverVertex, setPlan } from "../../shared/planning";
 import { MONO, quotaColor, quotaPalette } from "../colors";
 import { describe, type ZeroSubStore } from "../store";
@@ -50,24 +50,47 @@ function Field({
   );
 }
 
-export function Planning({ theme, store, actions }: Props & { actions: string[] }) {
+export function Planning({
+  theme,
+  store,
+  actions,
+  accounts = [],
+}: Props & { actions: string[]; accounts?: AccountView[] }) {
   const text = useText(theme);
   const [vertex, setVertex] = useState(false);
   const [project, setProject] = useState("");
   const [region, setRegion] = useState("us-central1");
   const [busy, setBusy] = useState(false);
   const [result, setResult] = useState("");
-  const input = { project: project.trim(), region: region.trim() };
+  const choices = accounts.filter((a) => a.vertex && !a.disabled && a.status !== "signed_out");
+  const [accountId, select] = useState("");
+  const selected = choices.find((a) => a.id === accountId);
+  const input = {
+    project: selected?.vertex?.project ?? project.trim(),
+    region: region.trim(),
+    ...(accountId && { accountId }),
+  };
+  const invalid =
+    accountId && !selected
+      ? "Choose an available account."
+      : input.project && !CloudProjectSchema.safeParse(input.project).success
+        ? "Enter a Google Cloud project ID or number."
+        : input.region && !CloudRegionSchema.safeParse(input.region).success
+          ? "Choose a region such as us-central1."
+          : null;
+  const [error, setError] = useState<string | null>(null);
   async function discover() {
+    if (invalid || busy || !input.project || !input.region) return;
+    setError(null);
     setBusy(true);
     setResult("");
     try {
       const rows = await store.rpc(discoverVertex, input);
       setResult(
-        `${input.project} · ${input.region}\n${rows.map((row) => `${row.name} · ${row.endpoint} · ${row.traffic}% traffic`).join("\n") || "No deployed models in this region."}`,
+        `${input.project} · ${input.region}\n${rows.map((row) => `${row.name} · ${row.endpoint} · ${row.traffic}% traffic`).join("\n") || "No deployments in this region. Publisher models can still be available."}`,
       );
     } catch (error) {
-      setResult(describe(error));
+      setError(describe(error));
     } finally {
       setBusy(false);
     }
@@ -89,16 +112,35 @@ export function Planning({ theme, store, actions }: Props & { actions: string[] 
       {vertex ? (
         <>
           <Text style={text.muted}>
-            Uses the daemon’s active gcloud account. Traffic percentage is the configured share for each model on its
-            endpoint.
+            Lists regional deployments and traffic shares. To use publisher models, add a Vertex AI account under
+            Claude, Antigravity or Pi.
           </Text>
+          {choices.length || accountId ? (
+            <SettingsSelect
+              label="Google Cloud account"
+              value={accountId}
+              disabled={busy}
+              options={[
+                { value: "", label: "Host gcloud login" },
+                ...choices.map((a) => ({ value: a.id, label: `${a.label} · ${a.family}` })),
+              ]}
+              onValueChange={(id) => {
+                select(id);
+                setError(null);
+                setResult("");
+              }}
+            />
+          ) : (
+            <Text style={text.small}>Uses the host’s active gcloud login.</Text>
+          )}
           <Field
             theme={theme}
             label="Google Cloud project ID"
-            value={project}
-            editable={!busy}
+            value={selected?.vertex?.project ?? project}
+            editable={!busy && !selected}
             change={(value) => {
               setProject(value);
+              setError(null);
               setResult("");
             }}
           />
@@ -109,6 +151,7 @@ export function Planning({ theme, store, actions }: Props & { actions: string[] 
             editable={!busy}
             change={(value) => {
               setRegion(value);
+              setError(null);
               setResult("");
             }}
           />
@@ -116,9 +159,14 @@ export function Planning({ theme, store, actions }: Props & { actions: string[] 
             theme={theme}
             label="List deployments"
             busy={busy}
-            disabled={!input.project || !input.region}
+            disabled={!!invalid || !input.project || !input.region}
             onPress={() => void discover()}
           />
+          {invalid || error ? (
+            <AlertText theme={theme} tone="danger">
+              {invalid || error}
+            </AlertText>
+          ) : null}
           {result ? (
             <Text selectable accessibilityLiveRegion="polite" style={text.body}>
               {result}

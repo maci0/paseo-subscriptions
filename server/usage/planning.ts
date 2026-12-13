@@ -1,7 +1,7 @@
 import { z } from "zod";
 import type { Budget } from "../../shared/model";
 import { DAY_MS, localClock, localMinute } from "./local-time";
-import { run } from "../runtime/run-command";
+import { runVertexCloud } from "../providers/vertex";
 
 export function cycleKey(budget: Budget, now: number): string {
   const clock = localClock(budget.zone);
@@ -35,9 +35,8 @@ const Endpoints = z.array(
   }),
 );
 
-export async function vertexModels({ project, region }: { project: string; region: string }) {
-  const result = await run(
-    "gcloud",
+export async function vertexModels({ project, region }: { project: string; region: string }, credentialsPath?: string) {
+  const result = await runVertexCloud(
     [
       "ai",
       "endpoints",
@@ -47,10 +46,10 @@ export async function vertexModels({ project, region }: { project: string; regio
       "--quiet",
       "--format=json(name,displayName,deployedModels,trafficSplit)",
     ],
-    { timeoutMs: 15000 },
+    credentialsPath,
   );
   if (result.code !== 0 || result.timedOut)
-    throw new Error("Check gcloud on the daemon, its active project permissions and the region.");
+    throw new Error("Check gcloud, the region and the account’s permission to list Vertex AI endpoints.");
   return Endpoints.parse(JSON.parse(result.stdout)).flatMap((endpoint) =>
     endpoint.deployedModels.map((model) => ({
       name: model.displayName || model.model,

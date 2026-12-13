@@ -1,10 +1,9 @@
 import { execFileSync, spawn, spawnSync } from "node:child_process";
 import { once } from "node:events";
-import { mkdir, mkdtemp, rm, symlink, utimes, writeFile } from "node:fs/promises";
+import { mkdir, mkdtemp, readdir, readFile, rm, stat, symlink, utimes, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, expect, it, vi } from "vitest";
-import { detectAntigravityLimit } from "./limits";
 import {
   AntigravityAdapter,
   AntigravityLogin,
@@ -15,6 +14,7 @@ import {
   parseAntigravityUsage,
 } from "./antigravity";
 import { acpCommand, familiesFromConfig } from "./families";
+import { detectAntigravityLimit } from "./limits";
 
 /** `binaries` caches `config.json` for 60 s (see `readProviders` there), so each shape below reimports it. */
 async function freshAntigravityBinary(): Promise<() => Promise<string>> {
@@ -69,6 +69,13 @@ describe("Antigravity accounts", () => {
           writer.stdin.end();
           await exited;
         }
+        // A closed WAL database can switch back immediately, without reopening the old account.
+        expect(await copyAntigravityConversation(id, from, to)).toBe(true);
+        execFileSync("sqlite3", [db(to), "INSERT INTO history VALUES ('back');"]);
+        expect(await copyAntigravityConversation(id, to, from)).toBe(true);
+        expect(execFileSync("sqlite3", [db(from), "SELECT message FROM history;"], { encoding: "utf8" })).toBe(
+          "first\nfrom WAL\nback\n",
+        );
         const newer = new Date(Date.now() + 1000);
         await utimes(db(to), newer, newer);
         expect(await copyAntigravityConversation(id, from, to)).toBe(false);
@@ -76,6 +83,34 @@ describe("Antigravity accounts", () => {
         await utimes(db(to), older, older);
         await writeFile(`${db(to)}-wal`, "");
         expect(await copyAntigravityConversation(id, from, to)).toBe(false);
+      } finally {
+        await rm(root, { recursive: true, force: true });
+      }
+    },
+  );
+
+  it.skipIf(process.platform !== "linux" || spawnSync("sqlite3", ["-version"]).status !== 0)(
+    "keeps an existing conversation when the source is empty and replaces an empty destination",
+    async () => {
+      const root = await mkdtemp(join(tmpdir(), "zerosub-agy-empty-"));
+      try {
+        const id = "7747ca9c-b8f8-4d73-8a25-3276c9cc53a3";
+        const from = join(root, "from");
+        const to = join(root, "to");
+        const directory = (home: string) => join(home, ".gemini", "antigravity-cli", "conversations");
+        const db = (home: string) => join(directory(home), `${id}.db`);
+        await mkdir(directory(from), { recursive: true });
+        await mkdir(directory(to), { recursive: true });
+        execFileSync("sqlite3", [db(to), "CREATE TABLE history (message); INSERT INTO history VALUES ('keep');"]);
+        const earlier = new Date(Date.now() - 1000);
+        await utimes(db(to), earlier, earlier);
+        await writeFile(db(from), "");
+        expect(await copyAntigravityConversation(id, from, to)).toBe(false);
+        expect(execFileSync("sqlite3", [db(to), "SELECT message FROM history;"], { encoding: "utf8" })).toBe("keep\n");
+        expect(await copyAntigravityConversation(id, to, from)).toBe(true);
+        expect(execFileSync("sqlite3", [db(from), "SELECT message FROM history;"], { encoding: "utf8" })).toBe(
+          "keep\n",
+        );
       } finally {
         await rm(root, { recursive: true, force: true });
       }
@@ -155,6 +190,7 @@ describe("Antigravity accounts", () => {
       adcCreds: { ...base, env: { GOOGLE_APPLICATION_CREDENTIALS: "/creds.json" } },
       adcAuth: { ...base, env: { AGY_ADC_AUTH: "1" } },
       gcpProject: { ...base, env: { GOOGLE_CLOUD_PROJECT: "proj" } },
+      quotaProject: { ...base, env: { GOOGLE_CLOUD_QUOTA_PROJECT: "proj" } },
       gcpLocation: { ...base, env: { GOOGLE_CLOUD_LOCATION: "us-central1" } },
     });
     expect(families).toMatchObject({
@@ -182,6 +218,7 @@ describe("Antigravity accounts", () => {
       "adcCreds",
       "adcAuth",
       "gcpProject",
+      "quotaProject",
       "gcpLocation",
     ];
     for (const id of ignored) expect(families[id], id).toBeUndefined();
@@ -282,6 +319,53 @@ describe("Antigravity accounts", () => {
       await rm(home, { recursive: true });
     }
   });
+
+  it.skipIf(process.platform !== "linux")(
+    "only replaces a managed sign-in after verifying the same personal account",
+    async () => {
+      const home = await mkdtemp(join(tmpdir(), "subscriptions-renew-"));
+      const dir = join(home, ".gemini", "antigravity-cli");
+      const file = join(dir, "antigravity-oauth-token");
+      try {
+        await mkdir(dir, { recursive: true });
+        await writeFile(file, "original");
+        await writeFile(
+          join(home, "agy"),
+          `#!/bin/sh
+if [ "$1" = models ]; then exit 0; fi
+echo https://accounts.google.com/sign-in
+read -r name
+dir="$HOME/.gemini/antigravity-cli"
+mkdir -p "$dir"
+printf '{"auth_method":"consumer","id_token_email":"%s@example.test"}' "$name" > "$dir/antigravity-oauth-token"
+`,
+          { mode: 0o700 },
+        );
+        vi.stubEnv("PATH", `${home}:${process.env.PATH}`);
+        vi.stubEnv("PASEO_HOME", home);
+        const adapter = new AntigravityAdapter();
+        const renew = async (name: string) => {
+          const login = await adapter.login(home, "code", "antigravity|original@example.test");
+          try {
+            await vi.waitFor(() => expect(login.progress.step).toBe("waiting"), { interval: 5 });
+            await login.submitCode(name);
+            return await login.finished;
+          } finally {
+            login.cancel();
+          }
+        };
+        expect((await renew("other")).ok).toBe(false);
+        expect(await readFile(file, "utf8")).toBe("original");
+        expect((await renew("original")).ok).toBe(true);
+        expect(antigravityEmail(await readFile(file, "utf8"))).toBe("original@example.test");
+        expect((await stat(file)).mode & 0o777).toBe(0o600);
+        expect((await readdir(home)).sort()).toEqual([".gemini", "agy"]);
+      } finally {
+        vi.unstubAllEnvs();
+        await rm(home, { recursive: true, force: true });
+      }
+    },
+  );
 
   it("matches personal Google identities without retaining credential fields", () => {
     expect(antigravityEmail('{"auth_method":"consumer","id_token_email":" Example@Google.com ","token":{}}')).toBe(

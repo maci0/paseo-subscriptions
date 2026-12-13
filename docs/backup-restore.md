@@ -48,7 +48,7 @@ Keep both plugins off while restoring (`paseo plugin disable paseo-subscriptions
 
 ## Verify restore actually works
 
-Automated (runs in `bun run test`): registry snapshot restore on missing/empty/invalid files, tiered rotation, and migration resume are covered in `server/storage/state.test.ts`; API ledger snapshot/restore in `server/usage/api-usage.test.ts`; the end-to-end drill in `scripts/restore-drill.test.ts`. Run the drill by hand against the live data directory (it copies to a temp folder and changes nothing live):
+Automated (runs in `bun run test`): registry snapshot restore on missing/empty/invalid files, tiered rotation, and migration resume are covered in `server/storage/state.test.ts`; API ledger snapshot/restore in `server/usage/api-usage.test.ts`; the end-to-end drill in `scripts/restore-drill.test.ts`. Run the drill by hand against the live data directory (it copies to a temp folder, skips symbolic links, and changes nothing live):
 
 ```bash
 bun run restore:drill            # or: bun scripts/restore-drill.mjs [--data-dir <path>] [--keep]

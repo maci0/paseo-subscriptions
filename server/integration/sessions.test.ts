@@ -85,6 +85,9 @@ interface Agent {
   status: string;
   archivedAt: string | null;
   lastUserMessageAt: string | null;
+  activeTurn?: { turnId: string; startedAt: string | null } | null;
+  nextTurnPending?: boolean;
+  pendingPermissions?: object[];
 }
 
 interface Options {
@@ -439,6 +442,32 @@ describe("a session that opens without Paseo Subscriptions's answer", () => {
     held.release();
     await opening;
     expect((await store.read()).bindings[AGENT]).toMatchObject({ accountId: CODEX_WORK, source: "thread" });
+  });
+});
+
+describe("reopening an agent with pending work", () => {
+  it.each([
+    ["an active turn", { activeTurn: { turnId: "turn-1", startedAt: EARLIER } }],
+    ["a queued turn", { nextTurnPending: true }],
+    ["a permission request", { pendingPermissions: [{}] }],
+  ])("waits for %s while the host still reports idle", async (_label, pending) => {
+    const agent: Agent = { ...live(AGENT), ...pending };
+    const { service, store, paseo, reopened } = await setUp(
+      {
+        accounts: claudeAccounts(),
+        defaults: { claude: MAIN, codex: null, pi: null },
+        sessions: { [AGENT]: { accountId: MAIN, family: "claude", openedAt: EARLIER } },
+      },
+      [agent],
+    );
+    expect((await service.setAgentAccount(paseo, AGENT, HELLO)).deferred).toEqual([AGENT]);
+    expect(reopened).toEqual([]);
+    expect((await store.read()).sessions[AGENT]?.accountId).toBe(MAIN);
+
+    Object.assign(agent, { activeTurn: null, nextTurnPending: false, pendingPermissions: [] });
+    await service.onTurnEnded({ agent, turnId: "turn-1", outcome: { kind: "completed" } } as never, { paseo } as never);
+    expect(reopened).toEqual([AGENT]);
+    expect((await store.read()).sessions[AGENT]?.accountId).toBe(HELLO);
   });
 });
 

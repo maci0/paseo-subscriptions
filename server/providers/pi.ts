@@ -1,15 +1,16 @@
 import { mkdir, readdir, readFile, realpath, rm, rmdir, stat } from "node:fs/promises";
 import { basename, dirname, join, resolve } from "node:path";
 import { ANTHROPIC_API, type ApiSummary, type LoginMethod } from "../../shared/model";
-import type {
-  EnvPatch,
-  FamilyAdapter,
-  Identity,
-  LoginHandle,
-  ProxyState,
-  RedeemReply,
-  TurnEvent,
-  UsageRead,
+import {
+  type EnvPatch,
+  type FamilyAdapter,
+  type Identity,
+  type LoginHandle,
+  type ProxyState,
+  type RedeemReply,
+  spawnEnv,
+  type TurnEvent,
+  type UsageRead,
 } from "./adapter";
 import { providerCommand } from "./binaries";
 import {
@@ -98,11 +99,15 @@ export async function piSessionDir(cwd: string): Promise<string> {
 }
 
 /** Whether Pi's sessions directory is set somewhere other than its default under the agent directory. */
-async function sessionDirConfigured(): Promise<boolean> {
-  if (process.env.PI_CODING_AGENT_SESSION_DIR?.trim() || providerEnv("pi").PI_CODING_AGENT_SESSION_DIR?.trim())
-    return true;
-  const settings = await readPiOwnJson(mainSettingsPath()).catch(() => undefined);
-  return isRecord(settings) && typeof settings.sessionDir === "string" && settings.sessionDir.trim() !== "";
+async function sessionDirConfigured(cwd: string): Promise<boolean> {
+  const fromEnv = providerEnv("pi").PI_CODING_AGENT_SESSION_DIR ?? process.env.PI_CODING_AGENT_SESSION_DIR;
+  if (fromEnv?.trim()) return true;
+  const settings = await Promise.all(
+    [mainSettingsPath(), join(cwd, ".pi", "settings.json")].map((path) => readPiOwnJson(path).catch(() => undefined)),
+  );
+  return settings.some(
+    (value) => isRecord(value) && typeof value.sessionDir === "string" && value.sessionDir.trim() !== "",
+  );
 }
 
 /**
@@ -184,7 +189,10 @@ function mainModelsPath(): string {
 
 /** The base URL the CLI login's `models.json` sends Anthropic's requests to, if it sets one. */
 async function mainAnthropicBaseUrl(): Promise<string | null> {
-  const models = await readPiOwnJson(mainModelsPath(), true).catch(() => undefined);
+  return anthropicBaseUrl(await readPiOwnJson(mainModelsPath(), true).catch(() => undefined));
+}
+
+function anthropicBaseUrl(models: unknown): string | null {
   const providers = isRecord(models) && isRecord(models.providers) ? models.providers : {};
   const anthropic = isRecord(providers.anthropic) ? providers.anthropic : {};
   return typeof anthropic.baseUrl === "string" && anthropic.baseUrl.trim() ? anthropic.baseUrl.trim() : null;
@@ -372,56 +380,74 @@ async function writeMainPiApi(config: { key: string | null; baseUrl: string | nu
   await mainWrites.run(async () => {
     const baseUrl = config.baseUrl?.trim() ? normalizeBaseUrl(config.baseUrl) : null;
     const typed = config.key?.trim() || null;
-    const previousBase = await mainAnthropicBaseUrl();
-    // Read before the key is written, so a models.json that can't take the new base URL leaves the
-    // key as it was too: a new key must never go to the old address. Read strictly: it's written
-    // back as plain JSON, and the comments Pi allows there would be lost.
+    const modelsPath = mainModelsPath();
+    const previous = await readPiOwnJson(modelsPath, true).catch(() => null);
+    if (previous !== undefined && !isRecord(previous))
+      throw new Error(`${shownPath(modelsPath)} can't be read. Check the Anthropic base URL there by hand.`);
+    const previousBase = anthropicBaseUrl(previous);
+    // Rewriting as plain JSON would lose the comments Pi allows.
     const models =
       previousBase === baseUrl
         ? undefined
-        : await readJson(await realpath(mainModelsPath()).catch(() => mainModelsPath())).catch(() => {
+        : await readJson(modelsPath).catch(() => {
             throw new Error(
-              `${shownPath(mainModelsPath())} isn't plain JSON (it may have comments), so Paseo Subscriptions leaves it as it is. Change the Anthropic base URL there by hand.`,
+              `${shownPath(modelsPath)} isn't plain JSON (it may have comments), so Paseo Subscriptions leaves it as it is. Change the Anthropic base URL there by hand.`,
             );
           });
-    if (models !== undefined && !isRecord(models))
-      throw new Error(`${shownPath(mainModelsPath())} isn't a JSON object`);
-    await withPiLock(mainAuthPath(), async () => {
-      const auth = await readPiOwnJson(await realpath(mainAuthPath()).catch(() => mainAuthPath()));
-      if (auth !== undefined && !isRecord(auth)) throw new Error(`${shownPath(mainAuthPath())} isn't a JSON object`);
+    if (models !== undefined && !isRecord(models)) throw new Error(`${shownPath(modelsPath)} isn't a JSON object`);
+    const authPath = mainAuthPath();
+    await withPiLock(authPath, async () => {
+      const auth = await readPiOwnJson(authPath);
+      if (auth !== undefined && !isRecord(auth)) throw new Error(`${shownPath(authPath)} isn't a JSON object`);
       const current = auth?.anthropic;
       const kept =
         isRecord(current) && current.type === "api_key" && typeof current.key === "string" && current.key.trim()
           ? current.key.trim()
           : null;
-      const key = typed ?? kept;
-      if (!key) throw new Error("Enter the API key");
+      if (!(typed ?? kept)) throw new Error("Enter the API key");
       if (!typed && previousBase !== baseUrl)
         throw new Error("Enter the key again to use it with a different base URL");
       // Stored escaped, as an added account's is (see `piLiteral`), so Pi reads it as typed.
-      if (typed && piLiteral(typed) !== kept) {
-        if (auth) await backUp("auth", auth);
+      const escaped = typed ? piLiteral(typed) : null;
+      const nextKey = escaped !== kept ? escaped : null;
+      if (nextKey && auth) await backUp("auth", auth);
+      if (previousBase !== baseUrl) {
+        if (models) await backUp("models", models);
+        const next: Record<string, unknown> = { ...(models ?? {}) };
+        const providers: Record<string, unknown> = isRecord(next.providers) ? { ...next.providers } : {};
+        const anthropic: Record<string, unknown> = isRecord(providers.anthropic) ? { ...providers.anthropic } : {};
+        if (baseUrl) anthropic.baseUrl = baseUrl;
+        else delete anthropic.baseUrl;
+        if (Object.keys(anthropic).length > 0) providers.anthropic = anthropic;
+        else delete providers.anthropic;
+        if (Object.keys(providers).length > 0) next.providers = providers;
+        else delete next.providers;
+        // The files have separate renames. Keep the old sign-in out while changing its destination.
+        const restoreAuth = nextKey && auth && current !== undefined ? auth : null;
+        try {
+          if (restoreAuth) {
+            const withoutAnthropic = { ...restoreAuth };
+            delete withoutAnthropic.anthropic;
+            await writePiFile(authPath, withoutAnthropic, true);
+          }
+          await writePiFile(modelsPath, next, false);
+        } catch (error) {
+          // A durable write can fail after rename. Restore the old key only at its old destination.
+          const stillOld =
+            restoreAuth &&
+            (await readPiOwnJson(modelsPath, true).then(
+              (value) => anthropicBaseUrl(value) === previousBase,
+              () => false,
+            ));
+          if (stillOld) await writePiFile(authPath, restoreAuth, true);
+          throw error;
+        }
+      }
+      if (nextKey) {
         const entry = isRecord(current) && current.type === "api_key" ? { ...current } : {};
-        await writePiFile(
-          mainAuthPath(),
-          { ...(auth ?? {}), anthropic: { ...entry, type: "api_key", key: piLiteral(typed) } },
-          true,
-        );
+        await writePiFile(authPath, { ...(auth ?? {}), anthropic: { ...entry, type: "api_key", key: nextKey } }, true);
       }
     });
-    if (previousBase !== baseUrl) {
-      if (models) await backUp("models", models);
-      const next: Record<string, unknown> = { ...(models ?? {}) };
-      const providers: Record<string, unknown> = isRecord(next.providers) ? { ...next.providers } : {};
-      const anthropic: Record<string, unknown> = isRecord(providers.anthropic) ? { ...providers.anthropic } : {};
-      if (baseUrl) anthropic.baseUrl = baseUrl;
-      else delete anthropic.baseUrl;
-      if (Object.keys(anthropic).length > 0) providers.anthropic = anthropic;
-      else delete providers.anthropic;
-      if (Object.keys(providers).length > 0) next.providers = providers;
-      else delete next.providers;
-      await writePiFile(mainModelsPath(), next, false);
-    }
     forgetSyncs();
   });
 }
@@ -473,6 +499,18 @@ const PI_ANTHROPIC_ENV = [
   "ANTHROPIC_WORKSPACE_ID",
 ];
 
+export async function piHomeEnv(home: string, cwd?: string): Promise<EnvPatch> {
+  const patch: EnvPatch = { PI_CODING_AGENT_DIR: home };
+  // Pi would send these to the account's base URL instead of or beside its own key. Always blanked:
+  // they can come from the Pi provider's `env` in Paseo's config as well as the daemon's.
+  for (const key of PI_ANTHROPIC_ENV) patch[key] = "";
+  // Pi writes new sessions to its agent directory's `sessions` (the CLI login's, linked in), so the
+  // file would be named through the account's home, and Paseo's resume path would vanish with the
+  // account. Pi is given the CLI login's folder instead.
+  if (cwd && !(await sessionDirConfigured(cwd))) patch.PI_CODING_AGENT_SESSION_DIR = await piSessionDir(cwd);
+  return patch;
+}
+
 /**
  * The built-in Pi provider uses the CLI login's agent directory (~/.pi/agent by default).
  * Added accounts keep an Anthropic API key, optional base URL and proxy in their own
@@ -499,14 +537,7 @@ export class PiAdapter implements FamilyAdapter {
     // Throws while the folder is being moved: routing then opens the agent on the CLI login rather
     // than on the account without its proxy (see `readPiAccountForAgents`).
     const account = await readPiAccountForAgents(home);
-    const patch: EnvPatch = { PI_CODING_AGENT_DIR: home };
-    // Pi would send these to the account's base URL instead of or beside its own key. Always blanked:
-    // they can come from the Pi provider's `env` in Paseo's config as well as the daemon's.
-    for (const key of PI_ANTHROPIC_ENV) patch[key] = "";
-    // Pi writes new sessions to its agent directory's `sessions` (the CLI login's, linked in), so the
-    // file would be named through the account's home, and Paseo's resume path would vanish with the
-    // account. Pi is given the CLI login's folder instead.
-    if (session && !(await sessionDirConfigured())) patch.PI_CODING_AGENT_SESSION_DIR = await piSessionDir(session.cwd);
+    const patch = await piHomeEnv(home, session?.cwd);
     // Variables, so nothing inherited outranks the account's own proxy.
     // Paseo Subscriptions: without one it goes through the CLI login's, given the same way, while the
     // clear-text checks pass (see `loginProxyForAgents`), with its base URL's host kept in the no-proxy
@@ -522,7 +553,7 @@ export class PiAdapter implements FamilyAdapter {
 
   async available(): Promise<{ ok: boolean; detail: string | null }> {
     const { command, prefix } = await providerCommand("pi");
-    return availability(command, [...prefix, "--version"], `${command} not found`);
+    return availability(command, [...prefix, "--version"], `${command} not found`, spawnEnv({}, this.family));
   }
 
   async prepareHome(home: string, wanted?: () => Promise<boolean>): Promise<void> {

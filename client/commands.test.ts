@@ -1,8 +1,9 @@
-import { required } from "../shared/required.test-support";
+import type { PluginClientContext } from "@getpaseo/plugin/client";
 import { describe, expect, it, vi } from "vitest";
 import type { AccountView, StateView } from "../shared/model";
+import { required } from "../shared/required.test-support";
 import { setNextAgentAccount } from "../shared/rpc";
-import { contributeCommands } from "./commands";
+import { contributeCommands, findAccount } from "./commands";
 
 function account(status: AccountView["status"], nextAgentUntil: string | null): AccountView {
   return {
@@ -45,25 +46,26 @@ function account(status: AccountView["status"], nextAgentUntil: string | null): 
 /** Command Center entries for these accounts and their RPCs. */
 function commandCenter(accounts: AccountView[]) {
   const items: Array<{ title: string; onSelect(): unknown }> = [];
+  const addSlashCommand = vi.fn<PluginClientContext["addSlashCommand"]>(() => () => undefined);
   const client = {
     addCommandCenterItem: (item: (typeof items)[number]) => {
       items.push(item);
       return () => void items.splice(items.indexOf(item), 1);
     },
-    addSlashCommand: () => () => undefined,
+    addSlashCommand,
   };
   const state: StateView = {
     version: 1,
     accounts,
     agents: [],
     logins: [],
-    providers: {},
+    providers: { claude: "claude" },
     canReopen: false,
     browserSignIn: true,
     showComposerPill: false,
     keepComposerPill: true,
     openCodeAvailable: false,
-    autoSwitch: true,
+    autoSwitch: false,
     autoContinue: true,
     warnings: [],
     launchers: null,
@@ -83,7 +85,7 @@ function commandCenter(accounts: AccountView[]) {
     refresh: async () => undefined,
   };
   contributeCommands(client as never, store as never);
-  return { items, rpc, sync };
+  return { items, rpc, sync, slash: required(addSlashCommand.mock.calls[0]?.[0]) };
 }
 
 describe("next new agent commands", () => {
@@ -123,5 +125,37 @@ describe("next new agent commands", () => {
         status,
       ).toEqual([]);
     }
+  });
+
+  it("hides picks and default changes at a quota maximum, but keeps cancellation", () => {
+    const limited = { ...account("limited", null), ceilingHit: true };
+    expect(commandCenter([limited]).items).toHaveLength(1);
+    const pending = { ...limited, nextAgentUntil: "2026-11-13T12:10:00.000Z" };
+    expect(
+      commandCenter([pending])
+        .items.map((item) => item.title)
+        .slice(1),
+    ).toEqual(["Cancel: next new Claude agent on hello"]);
+  });
+});
+
+describe("/account matching", () => {
+  it("prioritizes exact names and requires an email to identify a single account", () => {
+    const email = "team@example.test";
+    const work = { ...account("ready", null), email, label: "Work" };
+    const named = { ...account("ready", null), label: email };
+    expect(findAccount([work, named], email)).toBe(named);
+    expect(findAccount([work], email)).toBe(work);
+    expect(findAccount([work, { ...work, label: "Home" }], email)).toBeUndefined();
+    expect(findAccount([work, { ...work, label: "WORK" }], "work")).toBeUndefined();
+    expect(findAccount([named], "\u200b")).toBeUndefined();
+  });
+
+  it("refuses a quota maximum with automatic switching off", async () => {
+    const { slash, rpc } = commandCenter([{ ...account("limited", null), ceilingHit: true }]);
+    await expect(
+      slash.onSubmit({ args: "hello", agent: { id: "agent", provider: "claude" } } as never),
+    ).rejects.toThrow("hello reached its quota maximum");
+    expect(rpc).not.toHaveBeenCalled();
   });
 });

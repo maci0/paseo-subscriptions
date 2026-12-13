@@ -10,6 +10,7 @@ import { describeError } from "./redact";
  * last read.
  */
 const envs = new Map<Family, Record<string, string>>();
+let readFromDaemon = false;
 
 export function providerEnv(family: Family): Record<string, string> {
   return envs.get(family) ?? {};
@@ -19,7 +20,11 @@ export function providerEnv(family: Family): Record<string, string> {
 export function rememberProviderEnvs(
   routed: Readonly<Record<string, Family>>,
   providers: Record<string, unknown> | undefined,
+  fromFile = false,
 ): void {
+  // Startup can probe binaries before the plugin has a daemon SDK context.
+  if (fromFile && readFromDaemon) return;
+  if (!fromFile) readFromDaemon = true;
   for (const family of FAMILIES) {
     const entry = providers?.[family];
     const env =

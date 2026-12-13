@@ -8,7 +8,7 @@ import {
 } from "../../shared/model";
 import { inOrder } from "./card-actions";
 
-export type AccountSort = "priority" | "room" | "reset" | "cost";
+export type AccountSort = "priority" | "room" | "reset" | "cost" | "custom";
 
 const MINUTE = 60_000;
 const DAY = 1440 * MINUTE;
@@ -118,8 +118,14 @@ export function sortedAccounts<T extends AccountView>(
   accounts: readonly T[],
   sort: AccountSort,
   read: (account: T) => ReturnType<typeof metrics>,
+  order: string[] = [],
 ): T[] {
   const ordered = inOrder(accounts);
+  if (sort === "custom") {
+    if (!order.length) return ordered;
+    const rank = new Map(order.map((id, index) => [id, index]));
+    return ordered.sort((a, b) => (rank.get(a.id) ?? order.length) - (rank.get(b.id) ?? order.length));
+  }
   if (sort === "priority") return ordered;
   const direction = sort === "reset" ? 1 : -1;
   return ordered

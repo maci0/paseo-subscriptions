@@ -16,6 +16,26 @@ describe.skipIf(process.platform !== "linux")("Antigravity identity checks", () 
   const prompt = "Error: Please sign in to view available models. Launch the CLI without arguments to sign in.";
   const failure = { code: 1, stdout: "", stderr: prompt, timedOut: false };
 
+  it("distinguishes an unreadable consumer login from a switch to enterprise", async () => {
+    const home = await mkdtemp(join(tmpdir(), "agy-identity-"));
+    const adapter = new AntigravityAdapter();
+    vi.mocked(antigravityBinary).mockResolvedValue("agy");
+    vi.mocked(run).mockResolvedValue({ ...failure, code: 0, stderr: "" });
+    try {
+      const directory = join(home, ".gemini", "antigravity-cli");
+      await mkdir(directory, { recursive: true });
+      const file = join(directory, "antigravity-oauth-token");
+      await writeFile(file, "{");
+      await expect(adapter.identity(home)).resolves.toMatchObject({ signedIn: true, identityUnavailable: true });
+      await writeFile(file, JSON.stringify({ auth_method: "enterprise" }));
+      const enterprise = await adapter.identity(home);
+      expect(enterprise?.identity).toBeNull();
+      expect(enterprise?.identityUnavailable).toBeUndefined();
+    } finally {
+      await rm(home, { recursive: true });
+    }
+  });
+
   it("only takes the sign-in prompt as signed out when the SSH token file is absent", async () => {
     vi.mocked(antigravityBinary).mockResolvedValue("agy");
     vi.mocked(run).mockResolvedValue(failure);

@@ -132,12 +132,13 @@ export function priceRowsChanged(
   return savedKeys.some((model) => JSON.stringify(parsed[model]) !== JSON.stringify(saved[model]));
 }
 
-/** `String(1e-7)` is "1e-7", which `parsePrice` now refuses; show tiny rates in plain decimal. */
+/** Expand scientific notation without rounding saved rates. */
 const showPrice = (value: number | null) => {
   if (value === null) return "";
-  const text = String(value);
-  if (!text.includes("e") && !text.includes("E")) return text;
-  return value.toFixed(20).replace(/0+$/, "").replace(/\.$/, ".0");
+  return String(value).replace(
+    /^(\d)(?:\.(\d+))?e-(\d+)$/,
+    (_, whole, fraction, exponent) => `0.${"0".repeat(Number(exponent) - 1)}${whole}${fraction ?? ""}`,
+  );
 };
 
 export function toPriceRows(prices: Readonly<Record<string, ApiPrice>>): PriceRow[] {

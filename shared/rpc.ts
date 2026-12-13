@@ -14,6 +14,10 @@ import {
   ReopenSummarySchema,
   StateViewSchema,
   TrafficSwitchesSchema,
+  VertexFamilySchema,
+  VertexSchema,
+  VertexPathSchema,
+  CloudProjectSchema,
 } from "./model";
 import { ForkDeliverySchema } from "./timeline";
 
@@ -30,6 +34,18 @@ const LabelSchema = NfcStringSchema.pipe(
 
 const OkSchema = z.object({ ok: z.literal(true) });
 const AccountIdSchema = z.object({ accountId: z.string() });
+
+export const saveVertex = defineRpc({
+  name: "subscriptions.accounts.vertex.save",
+  input: VertexSchema.extend({
+    family: VertexFamilySchema,
+    accountId: z.string().min(1).optional(),
+    label: LabelSchema,
+    credentialsPath: VertexPathSchema.optional(),
+    project: CloudProjectSchema.optional(),
+  }),
+  output: AccountIdSchema,
+});
 
 export const getState = defineRpc({
   name: "subscriptions.state",

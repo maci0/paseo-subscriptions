@@ -21,11 +21,11 @@ const CATALOG = [
 ];
 let catalog: Array<Record<string, unknown>> = CATALOG;
 let catalogError: string | undefined;
-vi.mock("@getpaseo/plugin/client", () => ({
-  usePaseo: () => ({
-    providers: { listModels: async () => (catalogError ? { error: catalogError } : { models: catalog }) },
-  }),
-}));
+const newPaseo = () => ({
+  providers: { listModels: async () => (catalogError ? { error: catalogError } : { models: catalog }) },
+});
+let paseo = newPaseo();
+vi.mock("@getpaseo/plugin/client", () => ({ usePaseo: () => paseo }));
 
 // Drive hooks manually across direct component calls, retaining state and running effects immediately.
 let state: unknown[];
@@ -92,6 +92,7 @@ const render = async (overrides: Partial<Preferences> = {}) => {
 beforeEach(() => {
   catalog = CATALOG;
   catalogError = undefined;
+  paseo = newPaseo();
   state = [];
   cursor = 0;
 });
@@ -169,12 +170,27 @@ describe("OpenCodeForkRows and ForkDestinationRows", () => {
 
   it("lists no thinking options while the catalog is loading", async () => {
     catalog = CATALOG;
-    state = [{ status: "loading" }];
     const rows = rowsOf(OpenCodeForkRows({ values: values(), saving: false, onSave: () => undefined }));
     expect(rows.find((row) => row.props.label === "OpenCode model")?.props.hint).toBe(
       "Loading this host's OpenCode catalog…",
     );
     expect(rows.every((row) => row.props.options === undefined || row.props.label !== "OpenCode thinking")).toBe(true);
+  });
+
+  it("hides the old host's models while the new host's catalog is loading", async () => {
+    expect((await render()).byLabel("OpenCode model").props.options).toContainEqual({
+      value: "opencode/other",
+      label: "Other",
+    });
+    paseo = newPaseo();
+    catalog = [{ id: "opencode/new", label: "New host model" }];
+    cursor = 0;
+    const rows = rowsOf(OpenCodeForkRows({ values: values(), saving: false, onSave: () => undefined }));
+    expect(rows).toHaveLength(1);
+    expect(rows[0]?.props.hint).toBe("Loading this host's OpenCode catalog…");
+    expect((await render()).byLabel("OpenCode model").props.options).toEqual([
+      { value: "opencode/new", label: "New host model" },
+    ]);
   });
 
   it("keeps the stale-model hint when the saved model left the catalog", async () => {

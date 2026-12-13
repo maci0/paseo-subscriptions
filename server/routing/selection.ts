@@ -25,6 +25,7 @@ import {
 } from "../storage/state";
 
 import {
+  antigravityModelScope,
   canStandIn,
   excludesModel,
   isLastResort,
@@ -33,8 +34,7 @@ import {
   isPaidStandIn,
   isUsable,
   keepsPastLimit,
-  matchesScope,
-  modelWords,
+  modelQuotaLimit,
   quotaCeilingHit,
 } from "../storage/eligibility";
 
@@ -97,8 +97,20 @@ interface Routing {
   weightTurn?: number;
 }
 
-function resetRank(usage: Usage | null | undefined, now: number): [number, number] {
+function resetRank(usage: Usage | null | undefined, now: number, group?: string): [number, number] {
   if (usage && !usage.error) {
+    if (group) {
+      let week = Infinity;
+      let short = Infinity;
+      for (const window of usage.windows) {
+        const reset = Date.parse(window.resetsAt ?? "");
+        if (!(reset > now) || windowScope(window) !== group) continue;
+        if (window.id.endsWith("-weekly")) week = Math.min(week, reset);
+        if (window.id.endsWith("-5-hour")) short = Math.min(short, reset);
+      }
+      if (week < Infinity) return [0, week];
+      if (short < Infinity) return [1, short];
+    }
     const week = Date.parse(weeklyWindow(usage)?.resetsAt ?? "");
     if (week > now) return [0, week];
     const short = Date.parse(fiveHourWindow(usage)?.resetsAt ?? "");
@@ -320,13 +332,13 @@ function availablePicks(
 
   const weightTurn = pacing?.routingStrategy === "weighted" && first.auth !== "api" ? pacing.weightTurn : undefined;
   const preferred = defaultAccount(state, family)?.id;
-  const words = family === "antigravity" ? modelWords(model) : undefined;
   const ranked = candidates.map((account) => {
     const usage = usageOf(account.id);
+    const group = family === "antigravity" ? antigravityModelScope(model, usage) : undefined;
     let groupScore: number | undefined;
-    if (words && usage) {
+    if (group && usage) {
       for (const entry of usage.windows) {
-        if (!matchesScope(windowScope(entry), words)) continue;
+        if (windowScope(entry) !== group) continue;
         const score = entry.resetsAt && Date.parse(entry.resetsAt) <= now ? 0 : entry.usedPercent;
         groupScore = Math.max(groupScore ?? -Infinity, score);
       }
@@ -336,7 +348,7 @@ function availablePicks(
     if (weightTurn !== undefined) return { account, tier, room: null, tail: [] };
     const pending = pacing?.pendingOf(account.id) ?? 0;
     const pace = pacing && groupScore === undefined ? paceScore(usage, pending, now) : undefined;
-    if (pacing?.routingStrategy === "soonest") tier.push(...resetRank(usage, now));
+    if (pacing?.routingStrategy === "soonest") tier.push(...resetRank(usage, now, group));
     tier.push((pace ? pace.gated || pace.weekHeld : fiveHourGated(usage, now)) ? 1 : 0);
     const tail = [
       groupScore === undefined ? (pace?.score ?? score) : score + pending * PENDING_FIVE_HOUR_PERCENT,
@@ -404,7 +416,13 @@ export function withBankedReset(
       continue;
     const usage = usageOf(account.id);
     const resets = usage?.resets;
-    if (!resets?.usableNow || !(resets.available > 0) || quotaCeilingHit(account, usage, now)) continue;
+    if (
+      !resets?.usableNow ||
+      !(resets.available > 0) ||
+      quotaCeilingHit(account, usage, now) ||
+      modelQuotaLimit(account, now, model, usage)
+    )
+      continue;
     if (best) {
       const order =
         (account.priority ?? UNRANKED) - (best.priority ?? UNRANKED) ||
@@ -565,14 +583,17 @@ export function chooseAccount(
 
   // The account named for this agent outranks the pick, which waits for an agent that names
   // none. One that can't take the agent is passed over, and the agent routes as usual.
-  // A quota maximum refuses an explicit placement (requested account, next pick) with or without
-  // automatic switching; provider/model limits only refuse while it is on.
-  const takes = (candidate: StoredAccount | undefined): candidate is StoredAccount =>
-    candidate?.family === input.family &&
-    candidate.signedIn &&
-    !candidate.disabled &&
-    !quotaCeilingHit(candidate, input.usageOf(candidate.id), input.now) &&
-    !(input.autoSwitch && isLimitedFor(candidate, input.now, input.model, input.usageOf(candidate.id)));
+  // A quota maximum refuses explicit placement even with automatic switching off, as do
+  // Antigravity model quotas.
+  const takes = (candidate: StoredAccount | undefined): candidate is StoredAccount => {
+    if (candidate?.family !== input.family || !candidate.signedIn || candidate.disabled) return false;
+    const usage = input.usageOf(candidate.id);
+    if (input.autoSwitch) return !isLimitedFor(candidate, input.now, input.model, usage);
+    return (
+      !quotaCeilingHit(candidate, usage, input.now) &&
+      (candidate.family !== "antigravity" || !modelQuotaLimit(candidate, input.now, input.model, usage))
+    );
+  };
   const requested = !account && fresh ? findAccount(state, input.requested) : undefined;
   if (takes(requested)) {
     account = requested;

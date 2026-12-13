@@ -404,6 +404,16 @@ describe("Grok sign-in", () => {
     expect(readGrokLogin("Starting…\n")).toBeNull();
   });
 
+  it("reads the device code after the link even when the URL is normalized", () => {
+    expect(
+      readGrokLogin(
+        "Preparing Grok sign-in, previous code: CAFE-BEEF\n" +
+          "https://ACCOUNTS.X.AI:443/oauth2/device\n" +
+          "Confirm this code in your browser: ABCD-9876",
+      ),
+    ).toEqual({ url: "https://accounts.x.ai/oauth2/device", userCode: "ABCD-9876" });
+  });
+
   it("reads the unified Grok CLI's Cursor sign-in link without a device code", () => {
     const url = "https://cursor.com/api/auth/login?challenge=example";
     expect(readGrokLogin(`Open this URL in a browser to sign in:\n\n  ${url}\n`)).toEqual({ url, userCode: null });

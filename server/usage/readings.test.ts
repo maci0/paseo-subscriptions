@@ -68,6 +68,15 @@ describe("extra usage in usage.json", () => {
     );
   });
 
+  it("applies fresh spend even when the quota windows are missing", () => {
+    const live = reading({ extraUsage: extra });
+    const withoutWindows = reading({ windows: [], extraUsage: null });
+    const merged = mergeUsage(live, withoutWindows);
+    expect(merged.extraUsage).toBeNull();
+    expect(merged.windows).toEqual(live.windows);
+    expect(mergeUsage(live, reading({ windows: [], error: "offline" })).extraUsage).toEqual(extra);
+  });
+
   it("round-trips through the saved shape, and readings saved before it still load", () => {
     expect(UsageSchema.parse(JSON.parse(JSON.stringify(reading({ extraUsage: extra })))).extraUsage).toEqual(extra);
     expect(UsageSchema.parse(JSON.parse(JSON.stringify(reading()))).extraUsage).toBeUndefined();
@@ -137,6 +146,39 @@ describe("extra usage in usage.json", () => {
 });
 
 describe("mergeUsage", () => {
+  const resets = {
+    available: 1,
+    usableNow: true,
+    blockedReason: null,
+    expiresAt: null,
+    refills: [],
+    label: null,
+  };
+  const credits = { balance: 20, unlimited: false };
+
+  it("refreshes credit and reset metadata when a live reply has no quota windows", () => {
+    const previous = reading({ resets, credits, checkResetsInClaude: true, fableResets: 1 });
+    const merged = mergeUsage(previous, reading({ windows: [], fableResets: 0 }));
+    expect(merged.windows).toEqual(previous.windows);
+    expect(merged.fetchedAt).toBe(previous.fetchedAt);
+    expect(merged.resets).toBeNull();
+    expect(merged.credits).toBeNull();
+    expect(merged.checkResetsInClaude).toBeUndefined();
+    expect(merged.fableResets).toBe(0);
+  });
+
+  it("keeps the last credits and resets through errors, rate limits, and empty cache reads", () => {
+    const previous = reading({ windows: [], resets, credits });
+    for (const merged of [
+      mergeUsage(previous, reading({ windows: [], error: "offline" })),
+      mergeUsage(previous, reading({ windows: [] }), true),
+      mergeUsage(previous, reading({ windows: [], cached: true })),
+    ]) {
+      expect(merged.resets).toEqual(resets);
+      expect(merged.credits).toEqual(credits);
+    }
+  });
+
   it("keeps the last windows through a failed or rate-limited refresh", () => {
     const merged = mergeUsage(
       reading({ agyCredits: 20, agyCreditsCached: true }),
@@ -272,6 +314,14 @@ describe("SwitchGuard", () => {
     guard.note("a", 60_000);
     // Clock stepped back to 0: the move at 60_000 is in this reading's future, not its window.
     expect(guard.allows("a", 0)).toBe(true);
+    expect(guard.allows("a", 61_000)).toBe(false);
+  });
+
+  it("retains a future-stamped move when recording one after a backward clock step", () => {
+    const guard = new SwitchGuard(2, 10_000);
+    guard.note("a", 60_000);
+    guard.note("a", 55_000);
+    expect(guard.allows("a", 59_000)).toBe(true);
     expect(guard.allows("a", 61_000)).toBe(false);
   });
 });

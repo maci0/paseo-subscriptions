@@ -1,7 +1,7 @@
 import { setImmediate as nextTurn } from "node:timers/promises";
 import type { ReactElement, ReactNode } from "react";
 import { describe, expect, it, vi } from "vitest";
-import { addApiAccount } from "../../shared/rpc";
+import { addApiAccount, updateApiAccount } from "../../shared/rpc";
 import { ApiAccountForm } from "./api-account";
 
 // As in screens.test.ts, call steps directly without a React Native renderer.
@@ -104,6 +104,29 @@ function find(tree: ReactNode, match: (element: Element) => boolean): Element {
 }
 
 const theme = { colors: new Proxy({}, { get: () => "#000" }) };
+
+it.each(["claude", "codex"])("lets a %s API account replace just its key", async (family) => {
+  const store = { rpc: vi.fn(async () => ({ ok: true })), refresh: vi.fn(async () => undefined) };
+  const onDone = vi.fn();
+  const account = { id: "existing", family, api: { keyKind: "api_key" } };
+  const draw = mount(ApiAccountForm, { theme, store, account, onDone, onCancel: () => undefined } as never);
+  const field = find(
+    draw(),
+    (element) => element.type === "TextInput" && element.props.accessibilityLabel === "API key",
+  );
+  const save = () =>
+    find(draw(), (element) => element.type === "Button" && element.props.label === "Save API settings");
+  expect(save().props.disabled).toBe(true);
+  (field.props.onChangeText as (text: string) => void)(" replacement-key ");
+  expect(save().props.disabled).toBe(false);
+  (save().props.onPress as () => void)();
+  await nextTurn();
+  expect(store.rpc).toHaveBeenCalledWith(
+    updateApiAccount,
+    expect.objectContaining({ accountId: "existing", key: "replacement-key" }),
+  );
+  expect(onDone).toHaveBeenCalledWith("existing");
+});
 
 describe("a new Claude API account's form", () => {
   it("adds it as a Claude account with the key kind and traffic switches chosen", async () => {

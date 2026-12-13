@@ -24,8 +24,8 @@ import {
   OTHER_FAMILY,
   type StateView,
 } from "../../shared/model";
-import { lowerFirst } from "../../shared/text";
 import { setAgentAccount } from "../../shared/rpc";
+import { lowerFirst } from "../../shared/text";
 import { resetPopover } from "../reset-confirm";
 import { describe, finishAccountMove, type ZeroSubStore } from "../store";
 import { accountMenu, type MenuEntry } from "./account-menu";
@@ -375,7 +375,7 @@ function standingOf(state: StateView, agent: TrackedAgent, inComposer: boolean, 
   // stays there. The button then offers only what needs confirmation (continuing on OpenCode, the
   // way out of a limit), or stands in for an agent the control can't show. With `keepComposerPill`
   // on, it steps back only while the control is on screen, so the account shows once either way.
-  const control = inComposer && state.agentMetadata && route?.inComposer !== false;
+  const control = inComposer && state.agentMetadata && routed?.family === family && route?.inComposer !== false;
   const stepsBack = control && (!state.keepComposerPill || controlShown(agent.id));
   if (stepsBack && !(offerOpenCode || (current.status === "limited" && (offerReset || offerFork)))) return null;
 
@@ -477,11 +477,11 @@ function menuEntries(
           : `Continue on ${account.label}`,
     detail: usageLine(account, now),
     icon: account.id === current.id ? "CircleCheck" : movable || stays ? "Circle" : "ArrowRightLeft",
-    // With automatic switching on, an account at its limit would only pass the agent on (the server refuses it too).
     disabled:
       stays ||
       account.status === "signed_out" ||
       isDisabled(account) ||
+      account.ceilingHit ||
       (autoSwitch && account.status === "limited") ||
       account.id === current.id,
     behavior: { kind: "action", onPress: choose(account.id, account.label) },

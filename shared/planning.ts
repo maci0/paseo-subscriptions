@@ -1,7 +1,7 @@
 import { defineRpc } from "@getpaseo/plugin";
 import { z } from "zod";
 import { formatUsd } from "./format";
-import { type AccountView, PlanSchema } from "./model";
+import { type AccountView, PlanSchema, CloudProjectSchema, CloudRegionSchema } from "./model";
 
 export const setPlan = defineRpc({
   name: "subscriptions.plan",
@@ -12,14 +12,9 @@ export const setPlan = defineRpc({
 export const discoverVertex = defineRpc({
   name: "subscriptions.vertex",
   input: z.strictObject({
-    project: z
-      .string()
-      .trim()
-      .regex(/^(?:[a-z][a-z0-9-]{4,28}[a-z0-9]|\d{6,20})$/),
-    region: z
-      .string()
-      .trim()
-      .regex(/^[a-z]+-[a-z]+\d{1,2}$/),
+    project: CloudProjectSchema,
+    region: CloudRegionSchema,
+    accountId: z.string().optional(),
   }),
   output: z.array(z.object({ name: z.string(), endpoint: z.string(), traffic: z.number() })),
 });

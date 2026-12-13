@@ -176,6 +176,32 @@ export function isBedrockAccount(account: { family: Family; provider?: ApiProvid
   return account.family === "claude" && account.provider === "bedrock";
 }
 
+export const CloudProjectSchema = z
+  .string()
+  .trim()
+  .regex(/^(?:[a-z][a-z0-9-]{4,28}[a-z0-9]|\d{6,20})$/);
+export const CloudRegionSchema = z
+  .string()
+  .trim()
+  .regex(/^[a-z]+-[a-z]+\d{1,2}$/);
+export const VertexModelSchema = z
+  .string()
+  .max(128)
+  .regex(/^(?:gemini|claude)-[a-z0-9][a-z0-9@._-]*$/);
+export const VertexSchema = z.strictObject({
+  project: CloudProjectSchema,
+  region: z.union([CloudRegionSchema, z.enum(["global", "us", "eu"])]),
+  openCode: z.boolean(),
+  model: VertexModelSchema.optional(),
+});
+export const VertexPathSchema = z
+  .string()
+  .trim()
+  .max(4096)
+  .regex(/^(?:~?\/|[A-Za-z]:[\\/])[^\0\r\n{}]+\.json$/i);
+export const VertexFamilySchema = z.enum(["claude", "antigravity", "pi"]);
+export type VertexFamily = z.infer<typeof VertexFamilySchema>;
+
 export const ApiKeyKindSchema = z.enum([
   /** `ANTHROPIC_API_KEY`, sent as `x-api-key`. */
   "api_key",
@@ -506,6 +532,7 @@ const AccountViewSchema = z.object({
   externalHome: z.boolean().default(false),
   /** Set for Azure accounts only. */
   azure: AzureSummarySchema.nullable().default(null),
+  vertex: VertexSchema.optional(),
   /** Set for a Bedrock account (Claude on AWS); null otherwise. */
   bedrock: BedrockSummarySchema.nullable().default(null),
   /** Provider's last refusal reason for an Azure/Bedrock account. */

@@ -1,6 +1,6 @@
 import { required } from "../../shared/required.test-support";
 import { EventEmitter } from "node:events";
-import { writeFileSync } from "node:fs";
+import { readFileSync, writeFileSync } from "node:fs";
 import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -73,6 +73,12 @@ beforeEach(() =>
 );
 
 describe("Codex account identity", () => {
+  it("reports the package version in the app-server handshake", async () => {
+    const { version } = JSON.parse(readFileSync(new URL("../../package.json", import.meta.url), "utf8"));
+    await new CodexAdapter().identity(null);
+    expect(responses.requests[0]).toMatchObject({ method: "initialize", params: { clientInfo: { version } } });
+  });
+
   it("distinguishes different members of the same workspace", async () => {
     const first = await new CodexAdapter().identity(null);
     responses.email = "second@example.com";

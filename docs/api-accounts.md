@@ -61,11 +61,11 @@ Sessions, `AGENTS.md`, skills and other shared entries link to `~/.codex`. There
 [model_providers.zerosub_azure]
 name = "Azure OpenAI"
 base_url = "https://<resource>.openai.azure.com/openai/v1"
-env_key = "ZEROSUB_AZURE_OPENAI_API_KEY"
+env_key = "ZEROSUB_AZURE_OPENAI_API_KEY_<endpoint SHA-256>"
 wire_api = "responses"
 ```
 
-At session open, regenerate the config if `~/.codex/config.toml` changed. Set `CODEX_HOME` to the account home and `ZEROSUB_AZURE_OPENAI_API_KEY` from `azure.json`. Codex sends `Authorization: Bearer`, which Azure's v1 API accepts.
+At session open, regenerate the config if `~/.codex/config.toml` changed. Set `CODEX_HOME` to the account home and the endpoint's `env_key` from `azure.json`. The endpoint hash keeps a concurrent edit from sending the old key to the new endpoint. Codex sends `Authorization: Bearer`, which Azure's v1 API accepts.
 
 ### Usage
 

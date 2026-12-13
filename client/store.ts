@@ -154,7 +154,7 @@ export function createZeroSubStore(client: PluginClientContext): ZeroSubStore {
     return client
       .rpc(getState, { refreshUsage: withUsage ? true : undefined, accountId })
       .then((state) => {
-        if (sequence < published) return false;
+        if (stopped || sequence < published) return false;
         published = sequence;
         // Idle polls often return identical state: advancing `updatedAt` in place keeps the
         // stale-age honest without re-rendering every subscriber every poll.
@@ -166,7 +166,7 @@ export function createZeroSubStore(client: PluginClientContext): ZeroSubStore {
         return true;
       })
       .catch((error: unknown) => {
-        if (sequence < published) return false;
+        if (stopped || sequence < published) return false;
         published = sequence;
         const message = describe(error);
         // Refresh the stale-data age even if the message is unchanged.

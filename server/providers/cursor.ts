@@ -112,7 +112,7 @@ export class CursorAdapter implements FamilyAdapter {
   async env(home: string | null): Promise<EnvPatch> {
     if (this.platform !== "linux") return {};
     if (!home) return { XDG_CONFIG_HOME: null };
-    const patch: EnvPatch = { XDG_CONFIG_HOME: home };
+    const patch: EnvPatch = { XDG_CONFIG_HOME: home, AGENT_CLI_CREDENTIAL_STORE: "file" };
     // Always blanked: the key can come from the provider's `env` in Paseo's config as well as the daemon's.
     for (const key of OVERRIDING_AUTH) patch[key] = "";
     return patch;
@@ -123,7 +123,7 @@ export class CursorAdapter implements FamilyAdapter {
     if (this.platform !== "linux") return { ok: false, detail: CURSOR_UNSUPPORTED[this.platform] ?? OTHER_PLATFORM };
     const command = await cursorBinary();
     if (!command) return { ok: false, detail: "no Paseo provider runs `cursor-agent acp`" };
-    return availability(command, ["--version"], `${command} not found`);
+    return availability(command, ["--version"], `${command} not found`, spawnEnv({}, this.family));
   }
 
   prepareHome(home: string): Promise<void> {

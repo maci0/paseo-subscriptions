@@ -47,6 +47,13 @@ describe("an account card's buttons", () => {
     expect(cardActions({ ...claude, status: "signed_out", nextAgentUntil: waiting })).toContain("next");
     expect(cardActions({ ...claude, disabled: true, nextAgentUntil: waiting })).toContain("next");
   });
+
+  it("hides new picks at the quota maximum and still lets the user cancel a waiting pick", () => {
+    const capped: CardAccount = { ...claude, status: "limited", ceilingHit: true };
+    expect(cardActions(capped)).not.toContain("next");
+    expect(cardActions(capped)).not.toContain("default");
+    expect(cardActions({ ...capped, nextAgentUntil: "2026-12-13T12:00:00Z" })).toContain("next");
+  });
 });
 
 describe("an AWS Bedrock account's card", () => {

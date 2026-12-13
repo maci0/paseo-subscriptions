@@ -13,11 +13,11 @@ export async function readText(path: string): Promise<string | undefined> {
   }
 }
 
-/** Cheap identity of a file's last-seen version (mtime ns + size), or `null` when it cannot be stat'ed. */
+/** Cheap file version that changes on replacement or edit, or `null` when stat fails. */
 export async function fileVersion(path: string): Promise<string | null> {
   try {
     const info = await stat(path, { bigint: true });
-    return `${info.mtimeNs}:${info.size}`;
+    return `${info.dev}:${info.ino}:${info.ctimeNs}:${info.mtimeNs}:${info.size}`;
   } catch {
     return null;
   }

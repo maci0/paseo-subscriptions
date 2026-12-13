@@ -1,5 +1,5 @@
 import { request as httpsRequest } from "node:https";
-import { connect as netConnect, type Socket } from "node:net";
+import { connect as netConnect, isIP, type Socket } from "node:net";
 import { connect as tlsConnect } from "node:tls";
 
 /**
@@ -29,7 +29,8 @@ export function openTunnel(
     );
   }
   const proxyPort = Number(url.port) || (url.protocol === "https:" ? 443 : 80);
-  const authority = `${host}:${port}`;
+  const proxyHost = url.hostname.replace(/^\[|\]$/g, "");
+  const authority = `${isIP(host) === 6 ? `[${host}]` : host}:${port}`;
   const lines = [`CONNECT ${authority} HTTP/1.1`, `Host: ${authority}`];
   if (url.username || url.password) {
     // A malformed percent escape in a typed proxy password (`%FF`, `%zz`) made decodeURIComponent throw
@@ -48,8 +49,8 @@ export function openTunnel(
   return new Promise((resolve, reject) => {
     const socket: Socket =
       url.protocol === "https:"
-        ? tlsConnect({ host: url.hostname, port: proxyPort, servername: url.hostname })
-        : netConnect({ host: url.hostname, port: proxyPort });
+        ? tlsConnect({ host: proxyHost, port: proxyPort, servername: isIP(proxyHost) ? undefined : proxyHost })
+        : netConnect({ host: proxyHost, port: proxyPort });
     let head = Buffer.alloc(0);
     // A proxy that accepts the connection but never answers the CONNECT would otherwise hang the
     // caller forever when no signal was given; bound the handshake. Callers passing a signal get
@@ -68,13 +69,15 @@ export function openTunnel(
     const onAbort = () => fail(signal?.reason instanceof Error ? signal.reason : new Error("Request aborted"));
     const onError = (error: Error) => fail(new Error(`Proxy connection failed: ${error.message}`));
     const onClose = () => fail(new Error("The proxy closed the connection before the tunnel opened"));
-    const onData = (chunk: Buffer) => {
+    const onReadable = () => {
+      const chunk = socket.read() as Buffer | null;
+      if (!chunk) return;
       head = Buffer.concat([head, chunk]);
       const end = head.indexOf("\r\n\r\n");
       if ((end < 0 ? head.length : end + 4) > 16 * 1024) return fail(new Error("The proxy sent an oversized reply"));
       if (end < 0) return;
-      const status = /^HTTP\/1\.[01] (\d{3})/.exec(head.subarray(0, end).toString("latin1"));
-      if (status?.[1] !== "200") {
+      const status = /^HTTP\/1\.[01] (\d{3})(?= |\r\n|$)/.exec(head.subarray(0, end).toString("latin1"));
+      if (!status?.[1]?.startsWith("2")) {
         fail(new Error(`The proxy refused the tunnel (${status ? `HTTP ${status[1]}` : "unreadable reply"})`));
         return;
       }
@@ -85,14 +88,15 @@ export function openTunnel(
     };
     const cleanup = () => {
       clearTimeout(timer);
-      socket.off("data", onData);
+      socket.off("readable", onReadable);
       socket.off("error", onError);
       socket.off("close", onClose);
       signal?.removeEventListener("abort", onAbort);
     };
     if (signal?.aborted) return onAbort();
     signal?.addEventListener("abort", onAbort, { once: true });
-    socket.on("data", onData);
+    // Keep buffered tunnel bytes available while ownership passes to the caller.
+    socket.on("readable", onReadable);
     socket.on("error", onError);
     socket.on("close", onClose);
     socket.once(url.protocol === "https:" ? "secureConnect" : "connect", () =>
@@ -174,22 +178,24 @@ export async function proxiedFetch(proxy: string | null, target: string, init: P
   const url = new URL(target);
   if (url.protocol !== "https:") throw new Error("Only https:// requests go through the account's proxy");
   const port = Number(url.port) || 443;
-  const tunnel = await openTunnel(proxy, url.hostname, port, signal);
+  const host = url.hostname.replace(/^\[|\]$/g, "");
+  const servername = isIP(host) ? undefined : host;
+  const tunnel = await openTunnel(proxy, host, port, signal);
 
   return new Promise<Response>((resolve, reject) => {
     const headers: Record<string, string> = { ...init.headers };
     if (init.body !== undefined) headers["Content-Length"] = String(Buffer.byteLength(init.body));
     const req = httpsRequest(
       {
-        host: url.hostname,
+        host,
         port,
         path: `${url.pathname}${url.search}`,
         method: init.method ?? "GET",
         headers,
         // No agent: Node uses `createConnection` only without one. `agent: false` makes a fresh
         // agent that connects straight to the host, bypassing the tunnel.
-        servername: url.hostname,
-        createConnection: () => tlsConnect({ socket: tunnel, servername: url.hostname }),
+        servername,
+        createConnection: () => tlsConnect({ socket: tunnel, host, servername }),
         signal,
       },
       (res) => {

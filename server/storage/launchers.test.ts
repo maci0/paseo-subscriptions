@@ -82,6 +82,18 @@ describe("launcherNames", () => {
       "claude-work-example-com.sh",
     ]);
   });
+
+  it("finds a free name beyond the names occupied by existing scripts", () => {
+    const account = { id: "claude-aaaaaa111", label: "Work", home: "/h/work" };
+    const occupied = new Map(
+      ["claude-work.sh", "claude-work-aaaaaa.sh", "claude-work-aaaaaa-2.sh", "claude-work-aaaaaa-3.sh"].map((name) => [
+        name,
+        null,
+      ]),
+    );
+
+    expect(launcherNames([account], occupied).get(account.id)).toBe("claude-work-aaaaaa-4.sh");
+  });
 });
 
 /** Runs `call` in `shell` with the scripts on PATH and a fake `claude` that reports what it got. */
@@ -430,7 +442,7 @@ describe("Pi scripts", () => {
       renderLauncher({ id: "pi-bbbbbbbbbbbb", label: "Pi-Work", home: own("pi-bbbbbbbbbbbb") }, "pi"),
     );
     expect(script).toContain(`export PI_CODING_AGENT_DIR='${own("pi-bbbbbbbbbbbb")}'`);
-    expect((await stat(join(dir, "pi-work.sh"))).mode & 0o777).toBe(0o755);
+    expect((await stat(join(dir, "pi-work.sh"))).mode & 0o777).toBe(0o755 & ~process.umask());
 
     // Each kind leaves the other's scripts alone, even with no accounts of its own left.
     await writeLaunchers([], dir);

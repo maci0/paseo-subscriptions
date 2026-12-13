@@ -194,22 +194,35 @@ export function showLimit(usage: Usage, resetsAt: string | null): Usage {
 }
 
 /**
- * The reading to show after a refresh. A failed or rate-limited refresh keeps the last windows, and
- * the CLI's own cached copy only replaces a reading it is newer than.
+ * Keep the last windows on partial or failed reads. Only a live partial read can replace reset
+ * and credit metadata, and a cached copy replaces windows only when it is newer.
  */
-export function mergeUsage(previous: Usage | undefined, next: Usage): Usage {
+export function mergeUsage(previous: Usage | undefined, next: Usage, retrying = false): Usage {
   // Antigravity reads credits separately from quota windows.
   if (next.agyCredits === undefined && previous?.agyCredits !== undefined) {
     next = { ...next, agyCredits: previous.agyCredits, agyCreditsCached: true };
   }
-  if (!previous || previous.windows.length === 0) return next;
-  if (next.windows.length === 0) {
-    return { ...previous, error: next.error, agyCredits: next.agyCredits, agyCreditsCached: next.agyCreditsCached };
-  }
-  if (next.cached && Date.parse(next.fetchedAt) <= Date.parse(previous.fetchedAt)) return previous;
+  if (!previous) return next;
   // A spend read can clear extra usage with null; reads without spend keep the last value.
-  if (next.extraUsage === undefined && previous.extraUsage != null) return { ...next, extraUsage: previous.extraUsage };
-  return next;
+  const extraUsage = next.extraUsage === undefined ? previous.extraUsage : next.extraUsage;
+  if (next.windows.length === 0) {
+    const live = !retrying && !next.cached && next.error === null;
+    if (!live || previous.windows.length > 0) {
+      return {
+        ...(live ? next : previous),
+        windows: previous.windows,
+        fetchedAt: previous.fetchedAt,
+        cached: previous.cached,
+        error: next.error,
+        agyCredits: next.agyCredits,
+        agyCreditsCached: next.agyCreditsCached,
+        extraUsage,
+      };
+    }
+  } else if (previous.windows.length && next.cached && Date.parse(next.fetchedAt) <= Date.parse(previous.fetchedAt)) {
+    return previous;
+  }
+  return extraUsage === next.extraUsage ? next : { ...next, extraUsage };
 }
 
 /**

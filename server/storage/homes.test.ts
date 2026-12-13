@@ -1,11 +1,10 @@
-import { required } from "../../shared/required.test-support";
 import {
   chmod,
   lstat,
   mkdir,
   mkdtemp,
-  readFile,
   readdir,
+  readFile,
   readlink,
   realpath,
   rm,
@@ -18,6 +17,10 @@ import {
 import { tmpdir } from "node:os";
 import { join, sep } from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { preferences } from "../../shared/preferences";
+import { required } from "../../shared/required.test-support";
+import { writeAzureAccount } from "../providers/azure";
+import { BEDROCK_FILE, isAzureHome } from "./account-files";
 import {
   accountSettings,
   claudeClearTextProxy,
@@ -25,11 +28,12 @@ import {
   codexSessionsShared,
   fresherMcpOAuth,
   mergeSettings,
-  moveHome,
   mergeShared,
+  moveHome,
   normalizeBaseUrl,
   prepareClaudeHome,
   prepareCodexHome,
+  prepareVertexClaudeHome,
   purgeHomeTrashAtStartup,
   readAccountApi,
   readClaudeAccountEnv,
@@ -41,9 +45,6 @@ import {
   writeJsonAtomically,
 } from "./homes";
 import { proxyFromEnv } from "./proxy-env";
-import { writeAzureAccount } from "../providers/azure";
-import { isAzureHome } from "./account-files";
-import { preferences } from "../../shared/preferences";
 
 let root: string;
 const saved = {
@@ -95,7 +96,50 @@ async function sync(home: string, main: string, config: Record<string, unknown>,
   await prepareClaudeHome(home, true);
 }
 
+describe("prepareVertexClaudeHome", () => {
+  it("shares transcripts with a private home and preserves local history", async () => {
+    const main = join(root, "main");
+    const home = join(root, "homes", "claude-vertex");
+    const local = join(root, "homes", "claude-local");
+    process.env.CLAUDE_CONFIG_DIR = main;
+    await mkdir(join(main, "projects"), { recursive: true });
+    await writeFile(join(main, "projects", "session.jsonl"), "shared transcript");
+    for (const name of [".credentials.json", ".claude.json", "settings.json"]) {
+      await writeFile(join(main, name), "{}");
+    }
+    await prepareVertexClaudeHome(home);
+    await prepareVertexClaudeHome(home);
+    expect(await readdir(home)).toEqual(["projects"]);
+    if (process.platform !== "win32") expect((await stat(home)).mode & 0o777).toBe(0o700);
+    expect(await readFile(join(home, "projects", "session.jsonl"), "utf8")).toBe("shared transcript");
+
+    await mkdir(join(local, "projects"), { recursive: true });
+    await writeFile(join(local, "projects", "session.jsonl"), "local transcript");
+    await prepareVertexClaudeHome(local);
+    expect(await readFile(join(local, "projects", "session.jsonl"), "utf8")).toBe("local transcript");
+  });
+});
+
 describe("prepareClaudeHome", () => {
+  it("keeps the last generated settings when a Bedrock account file is unreadable", async () => {
+    const main = join(root, "main");
+    const home = join(root, "bedrock");
+    const settings = join(home, "settings.json");
+    process.env.CLAUDE_CONFIG_DIR = main;
+    await mkdir(main);
+    await mkdir(home);
+    await writeFile(join(main, "settings.json"), '{"env":{"ANTHROPIC_API_KEY":"main-key"}}');
+    await writeFile(join(home, BEDROCK_FILE), '{"region":"eu-central-1","source":"host"}');
+    await prepareClaudeHome(home, true);
+    const generated = await readFile(settings, "utf8");
+    expect(JSON.parse(generated).env).toMatchObject({ CLAUDE_CODE_USE_BEDROCK: "1", ANTHROPIC_API_KEY: "" });
+
+    await writeFile(join(home, BEDROCK_FILE), "not json");
+    await prepareClaudeHome(home, true);
+
+    expect(await readFile(settings, "utf8")).toBe(generated);
+  });
+
   it("shares configuration and history but keeps credentials and identity per account", async () => {
     const main = join(root, "main");
     const home = join(root, "homes", "claude-a");
@@ -819,6 +863,7 @@ describe("removeHome", () => {
     const trashed = await readdir(trash);
     expect(trashed).toHaveLength(1);
     expect(await readFile(join(trash, trashed[0] ?? "", ".claude.json"), "utf8")).toBe("{}");
+    expect(await isLinkTo(join(trash, trashed[0] ?? "", "projects"), join(main, "projects"))).toBe(true);
   });
 
   it("leaves the home in place when it can't be moved to the trash", async () => {
@@ -849,12 +894,32 @@ describe("removeHome", () => {
     // Entries that don't match the trash naming are left alone, however old their name claims.
     const other = join(trash, "keep-me");
     await mkdir(other, { recursive: true });
+    const linked = join(trash, `claude-link--${stamp(8)}`);
+    await symlink(other, linked, "junction");
+    await symlink(recent, join(other, "saved"), "junction");
 
     await purgeHomeTrashAtStartup();
 
     expect(await lstat(old).catch(() => null)).toBeNull();
     expect((await lstat(recent)).isDirectory()).toBe(true);
     expect((await lstat(other)).isDirectory()).toBe(true);
+    await expect(lstat(linked)).rejects.toMatchObject({ code: "ENOENT" });
+    expect(await isLinkTo(join(other, "saved"), recent)).toBe(true);
+  });
+
+  it("keeps a managed home and its links when the trash directory is itself a link", async () => {
+    process.env.PASEO_HOME = root;
+    const data = join(root, "paseo-subscriptions", "data");
+    const home = join(data, "homes", "claude-x");
+    const outside = join(root, "elsewhere");
+    await mkdir(home, { recursive: true });
+    await mkdir(outside);
+    await symlink(outside, join(home, "saved"), "junction");
+    await symlink(outside, join(data, "trash"), "junction");
+
+    await expect(removeHome(home)).resolves.toBe(false);
+    expect(await isLinkTo(join(home, "saved"), outside)).toBe(true);
+    expect(await readdir(outside)).toEqual([]);
   });
 
   it("refuses anything outside zerosub's homes directory", async () => {
@@ -878,6 +943,21 @@ describe("removeHome", () => {
     await removeHome(join(root, "paseo-subscriptions", "data", "homes", "claude-main"));
 
     expect(await readFile(join(main, "settings.json"), "utf8")).toBe("{}");
+  });
+
+  it("keeps a managed directory that contains the main Claude credential store", async () => {
+    process.env.PASEO_HOME = root;
+    const managed = join(root, "paseo-subscriptions", "data", "homes", "claude-x");
+    const storage = join(managed, "secure-storage");
+    const credentials = join(storage, ".credentials.json");
+    process.env.CLAUDE_CONFIG_DIR = join(root, "main");
+    process.env.CLAUDE_SECURESTORAGE_CONFIG_DIR = storage;
+    await mkdir(storage, { recursive: true });
+    await writeFile(credentials, "{}");
+
+    await removeHome(managed);
+
+    expect(await readFile(credentials, "utf8")).toBe("{}");
   });
 
   it("does not reuse the sync cache after a home is recreated", async () => {
