@@ -124,7 +124,13 @@ export function priceRowsChanged(
   return savedKeys.some((model) => JSON.stringify(parsed[model]) !== JSON.stringify(saved[model]));
 }
 
-const showPrice = (value: number | null) => (value === null ? "" : String(value));
+/** `String(1e-7)` is "1e-7", which `parsePrice` now refuses; show tiny rates in plain decimal. */
+const showPrice = (value: number | null) => {
+  if (value === null) return "";
+  const text = String(value);
+  if (!text.includes("e") && !text.includes("E")) return text;
+  return value.toFixed(20).replace(/0+$/, "").replace(/\.$/, ".0");
+};
 
 export function toPriceRows(prices: Readonly<Record<string, ApiPrice>>): PriceRow[] {
   return Object.entries(prices).map(([model, price], id) => ({
@@ -140,10 +146,15 @@ export function toBedrockPriceRows(prices: Readonly<Record<string, ApiPrice>>): 
   return toPriceRows(prices).map((row) => ({ ...row, cacheWrite: showPrice(prices[row.model]?.cacheWrite ?? null) }));
 }
 
+/** Plain decimal only: `Number` would read "0x10" as 16 and "1e9" as a billion. Rates are capped
+ * at the server schema's max (1e9) so an oversized rate is refused here, not by the RPC. */
+const PRICE_MAX = 1e9;
 function parsePrice(value: string): number | null | undefined {
-  if (!value.trim()) return null;
-  const number = Number(value.trim());
-  return Number.isFinite(number) && number >= 0 ? number : undefined;
+  const text = value.trim();
+  if (!text) return null;
+  if (!/^\d+(?:\.\d+)?$/.test(text) && !/^\.\d+$/.test(text)) return undefined;
+  const number = Number(text);
+  return Number.isFinite(number) && number <= PRICE_MAX ? number : undefined;
 }
 
 export function fromPriceRows(rows: readonly PriceRow[], bedrock = false): Record<string, ApiPrice> | string {

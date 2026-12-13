@@ -1001,6 +1001,9 @@ describe("the accounts screen", () => {
     expect(textOf(render())).toContain("Est. $6.75 left in budget");
     metered.spent = 12;
     expect(textOf(render())).toContain("Est. $2.00 over budget");
+    // A float hair over the budget is still $10.00 spent, not "$0.00 over budget".
+    metered.spent = 10.0000000001;
+    expect(textOf(render())).toContain("Est. $0.00 left in budget");
   });
 
   it("opens the OpenAI key editor for a Codex API account", () => {

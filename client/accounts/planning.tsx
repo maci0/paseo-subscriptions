@@ -138,6 +138,9 @@ export function AccountPlan({ theme, store, account, expanded }: Props & { accou
   const plan = account.planSettings;
   const palette = quotaPalette(theme.colors.surface1);
   const spent = account.spent ?? 0;
+  // Money is compared in whole cents: accumulated float charges can sit a hair over the budget
+  // while displaying "$0.00 over budget".
+  const spentCents = Math.round(spent * 100);
   const api = account.auth === "api";
   if (account.family === "pi" || (api && account.family !== "codex" && account.family !== "claude")) return null;
   const field = (key: string, label: string) => (
@@ -198,7 +201,8 @@ export function AccountPlan({ theme, store, account, expanded }: Props & { accou
       {plan?.kind === "budget" ? (
         <View style={{ gap: 4 }}>
           <Text style={text.small}>
-            Est. ${Math.abs(plan.usd - spent).toFixed(2)} {spent > plan.usd ? "over budget" : "left in budget"}
+            Est. ${(Math.abs(Math.round(plan.usd * 100) - spentCents) / 100).toFixed(2)}{" "}
+            {spentCents > Math.round(plan.usd * 100) ? "over budget" : "left in budget"}
             {expanded ? ` · $${spent.toFixed(2)} of $${plan.usd} spent` : ""}
           </Text>
           <View style={{ height: 8, borderRadius: RADIUS.bar, backgroundColor: theme.colors.surface2 }}>
@@ -208,7 +212,7 @@ export function AccountPlan({ theme, store, account, expanded }: Props & { accou
                 borderRadius: RADIUS.bar,
                 width: `${Math.min(100, (spent * 100) / plan.usd)}%`,
                 backgroundColor:
-                  spent >= plan.usd
+                  spentCents >= Math.round(plan.usd * 100)
                     ? (palette?.critical ?? theme.colors.statusDanger)
                     : quotaColor(palette, (spent * 90) / plan.usd, theme.colors.foreground),
               }}

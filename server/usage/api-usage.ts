@@ -163,12 +163,13 @@ function charge(entry: ReturnType<typeof budgetForCharge>, count: TokenCount | n
   }
   const rates = entry.plan;
   const input = Math.max(0, count.input - count.cachedInput - count.cacheWrite);
+  // Divide each term before multiplying, like `estimateApiCost`: `tokens * rate` can overflow to
+  // Infinity (then the turn counts as unmeasured) for a charge that itself fits.
   const charge =
-    (input * rates.input +
-      count.cachedInput * rates.cachedInput +
-      count.cacheWrite * rates.cacheWrite +
-      count.output * rates.output) /
-    1_000_000;
+    (input / 1_000_000) * rates.input +
+    (count.cachedInput / 1_000_000) * rates.cachedInput +
+    (count.cacheWrite / 1_000_000) * rates.cacheWrite +
+    (count.output / 1_000_000) * rates.output;
   // A non-finite charge (overflow) must not persist: JSON stores Infinity/NaN as null and reloads it as 0.
   const next = entry.spent + charge;
   if (Number.isFinite(next)) entry.spent = next;

@@ -91,6 +91,37 @@ it("keeps the saved accounting snapshot when a message batch cannot be written",
   }
 });
 
+it("charges a huge turn instead of overflowing on tokens times rate", async () => {
+  const root = await mkdtemp(join(tmpdir(), "paseo-usage-big-"));
+  try {
+    const path = join(root, "usage.json");
+    const store = new ApiUsageStore(path);
+    await store.setPlan("a", {
+      kind: "budget",
+      usd: 10,
+      day: 1,
+      time: "00:00",
+      zone: "UTC",
+      input: 1e9,
+      cachedInput: 0,
+      cacheWrite: 0,
+      output: 0,
+    });
+    // `tokens * rate` is 1e309 (Infinity) before the per-million division; the charge itself fits.
+    await store.countMessages(
+      "a",
+      "s",
+      [{ id: "m1", model: "m", count: { input: 1e300, cachedInput: 0, cacheWrite: 0, output: 0 } }],
+      Date.now(),
+    );
+    const file = await new ApiUsageStore(path).read();
+    expect(file.plans?.a?.spent).toBe(1e303);
+    expect(file.plans?.a?.uncounted).toBe(0);
+  } finally {
+    await rm(root, { recursive: true, force: true });
+  }
+});
+
 it("forgets accounts after any queued usage write", async () => {
   const root = await mkdtemp(join(tmpdir(), "paseo-usage-"));
   try {
