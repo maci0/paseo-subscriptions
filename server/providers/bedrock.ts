@@ -16,6 +16,7 @@ import {
 } from "../../shared/model";
 import type { EnvPatch } from "./adapter";
 import { cleanPrices, tokenCount } from "../usage/api-usage";
+import { parseProviderTime } from "../usage/readings";
 import { keepPreviousCopyLogged, readRequiredJson, writeJsonAtomic } from "../storage/json-file";
 import { mainClaudeDir } from "../storage/paths";
 import { AWS_BEARER_ENV, AWS_KEY_ENV, BEDROCK_FILE, MODEL_ENV, OTHER_PROVIDER_ENV } from "../storage/account-files";
@@ -388,7 +389,7 @@ export async function readClaudeSession(
     if (entry?.type !== "assistant") return;
     const usage = entry.message?.usage;
     if (!usage || typeof usage !== "object" || Array.isArray(usage)) return;
-    const at = typeof entry.timestamp === "string" ? Date.parse(entry.timestamp) : Number.NaN;
+    const at = typeof entry.timestamp === "string" ? parseProviderTime(entry.timestamp) : Number.NaN;
     if (!Number.isFinite(at) || at < since) return;
     const id = typeof entry.message?.id === "string" ? entry.message.id : null;
     const model = typeof entry.message?.model === "string" ? entry.message.model : "unknown";

@@ -12,7 +12,14 @@ type Theme = PluginHostProps["theme"];
 function formatDay(iso: string | null): string | null {
   if (!iso) return null;
   const at = new Date(iso);
-  return Number.isNaN(at.getTime()) ? null : at.toLocaleDateString(undefined, { month: "short", day: "numeric" });
+  if (Number.isNaN(at.getTime())) return null;
+  // A date-only value (`2027-02-28`) parses as UTC midnight, so in a zone west of UTC the local
+  // calendar shows the previous day. It is already a day, so name that day in UTC; an instant
+  // keeps the viewer's local day.
+  const options: Intl.DateTimeFormatOptions = /^\d{4}-\d{2}-\d{2}$/.test(iso)
+    ? { month: "short", day: "numeric", timeZone: "UTC" }
+    : { month: "short", day: "numeric" };
+  return at.toLocaleDateString(undefined, options);
 }
 
 function list(items: readonly string[]): string {

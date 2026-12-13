@@ -22,7 +22,42 @@ import { dataDir } from "../storage/paths";
  */
 export function parseProviderTime(text: string): number {
   const zoneless = /^(\d{4}-\d{2}-\d{2})[T ](\d{2}:\d{2}(?::\d{2}(?:\.\d+)?)?)$/.exec(text.trim());
-  return Date.parse(zoneless ? `${zoneless[1]}T${zoneless[2]}Z` : text);
+  const at = Date.parse(zoneless ? `${zoneless[1]}T${zoneless[2]}Z` : text);
+  if (!Number.isFinite(at)) return at;
+  // `Date.parse` rolls an impossible calendar date into the next month (2026-02-30 parses as
+  // Mar 2, 2026-04-31 as May 1) instead of failing, so a mistyped or corrupt provider date would
+  // pin a reset/expiry days late rather than reading as unknown. Reject a date-time whose fields
+  // do not round-trip; instants with an offset keep their written fields only after conversion.
+  const iso = /^(\d{4})-(\d{2})-(\d{2})(?:[T ](\d{2}):(\d{2})(?::(\d{2})(?:\.\d+)?)?)?/.exec(text.trim());
+  if (!iso) return at;
+  const [, year, month, day, hour, minute, second] = iso;
+  // The written calendar day must exist in its own month (Feb 29 only in a leap year, never
+  // Apr 31 or Feb 30), whatever offset follows; `Date.UTC` rolls an impossible day forward.
+  const y = Number(year);
+  const m = Number(month);
+  const daysInMonth = new Date(Date.UTC(y, m, 0)).getUTCDate();
+  if (m < 1 || m > 12 || Number(day) < 1 || Number(day) > daysInMonth) return Number.NaN;
+  if (
+    (hour !== undefined && Number(hour) > 23) ||
+    (minute !== undefined && Number(minute) > 59) ||
+    (second !== undefined && Number(second) > 59)
+  )
+    return Number.NaN;
+  // With no offset (zone-less, now read as UTC, or `Z`) the written fields are the UTC fields, so
+  // they must round-trip through the instant; with an offset they shift by it and were checked above.
+  if (!/(?:Z|[+-]\d{2}:?\d{2})\s*$/i.test(text.trim())) {
+    const fields = new Date(at).toISOString();
+    if (
+      fields.slice(0, 4) !== year ||
+      fields.slice(5, 7) !== month ||
+      fields.slice(8, 10) !== day ||
+      (hour !== undefined && fields.slice(11, 13) !== hour) ||
+      (minute !== undefined && fields.slice(14, 16) !== minute) ||
+      (second !== undefined && fields.slice(17, 19) !== second)
+    )
+      return Number.NaN;
+  }
+  return at;
 }
 
 /**

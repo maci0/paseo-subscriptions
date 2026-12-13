@@ -1,6 +1,7 @@
 import type { ResetOffer } from "../../shared/model";
 import type { RedeemReply } from "./adapter";
 import { isRecord } from "../../shared/record";
+import { parseProviderTime } from "../usage/readings";
 
 /**
  * Claude's banked "limit reset" (Claude Code's hidden `/limit-reset`, program `cedar_ember`).
@@ -55,8 +56,25 @@ function joinLabels(types: readonly string[]): string {
 /** The value as an ISO timestamp, or null when it is not a parseable date string. */
 export function isoTime(value: unknown): string | null {
   if (typeof value !== "string") return null;
-  const at = Date.parse(value);
+  const at = parseProviderTime(value);
   return Number.isFinite(at) ? new Date(at).toISOString() : null;
+}
+
+/**
+ * A cooldown instant named for the reader. The message is built on the daemon and shown on the
+ * client's device, so the bare time must name its zone: a daemon in another zone's wall time reads
+ * as the client's own until the user compares clocks. UTC (`Z`) names no zone to guess.
+ */
+function cooldownText(iso: string): string {
+  const when = new Date(iso);
+  const utc = new Intl.DateTimeFormat("en-US", {
+    timeZone: "UTC",
+    month: "short",
+    day: "numeric",
+    hour: "numeric",
+    minute: "2-digit",
+  }).format(when);
+  return `until ${utc} UTC`;
 }
 
 interface Grant {
@@ -136,7 +154,7 @@ export function parseClaudeResets(block: unknown, now: number = Date.now()): Cla
   } else if (!eligible) {
     blockedReason = ineligibleMessage(block.ineligible_reason) ?? UNAVAILABLE;
   } else if (cooldown && Date.parse(cooldown) > now) {
-    blockedReason = `Resets are cooling down until ${new Date(cooldown).toLocaleString()}.`;
+    blockedReason = `Resets are cooling down ${cooldownText(cooldown)}.`;
   } else if (!next || !nextId) {
     blockedReason = "Not usable right now.";
   } else if (next.paused) {
@@ -216,7 +234,7 @@ export function readClaimReply(body: unknown): RedeemReply {
       const until = isoTime(body.cooldown_until);
       return {
         outcome: "cooldown",
-        message: `Resets are cooling down${until ? ` until ${new Date(until).toLocaleString()}` : ""}. The reset was kept.`,
+        message: `Resets are cooling down${until ? ` ${cooldownText(until)}` : ""}. The reset was kept.`,
         left,
       };
     }

@@ -198,6 +198,16 @@ describe("provider time parsing and TTLs", () => {
     expect(Number.isNaN(parseProviderTime("not-a-date"))).toBe(true);
   });
 
+  it("rejects impossible calendar dates instead of rolling into the next month", () => {
+    // `Date.parse` accepts 2026-02-30 as Mar 2 and 2026-04-31 as May 1; a reset/expiry an
+    // impossible day late would silently pin the window past its real reset.
+    expect(Number.isNaN(parseProviderTime("2026-02-30T00:00:00Z"))).toBe(true);
+    expect(Number.isNaN(parseProviderTime("2026-02-29T19:58:00"))).toBe(true);
+    expect(Number.isNaN(parseProviderTime("2026-04-31T00:00:00Z"))).toBe(true);
+    // A real leap day still parses.
+    expect(parseProviderTime("2028-02-29T00:00:00Z")).toBe(Date.parse("2028-02-29T00:00:00Z"));
+  });
+
   it("treats a backward clock step as expired, never fresh forever", () => {
     expect(withinTtl(10_000, 10_001, 5_000)).toBe(true);
     expect(withinTtl(10_000, 16_000, 5_000)).toBe(false);

@@ -111,6 +111,26 @@ describe("Claude banked resets", () => {
     expect(parseClaudeResets(undefined, NOW).offer).toBeNull();
   });
 
+  it("names a cooldown in UTC and reads a zone-less provider instant as UTC", () => {
+    // The message is built on the daemon and shown on the client's device: a bare local time
+    // would read as the client's own wall time wherever the daemon runs.
+    expect(readClaimReply({ result: "cooldown", cooldown_until: "2026-09-23T13:00:00Z" }).message).toBe(
+      "Resets are cooling down until Sep 23, 1:00 PM UTC. The reset was kept.",
+    );
+    // A zone-less grant end is an instant in UTC, not the daemon's local zone: at 00:00Z on
+    // Sep 30 the grant is gone in every zone, not hours early or late with the host.
+    const zoneless = parseClaudeResets(
+      { eligible: true, at_limit: true, grants: [grant({ ends_at: "2026-09-23T11:00:00" })], next_grant_id: "grant_1" },
+      Date.parse("2026-09-23T12:00:00Z"),
+    );
+    expect(zoneless.offer).toBeNull();
+    const zonelessLive = parseClaudeResets(
+      { eligible: true, at_limit: true, grants: [grant({ ends_at: "2026-09-24T11:00:00" })], next_grant_id: "grant_1" },
+      Date.parse("2026-09-23T12:00:00Z"),
+    );
+    expect(zonelessLive.offer?.expiresAt).toBe("2026-09-24T11:00:00.000Z");
+  });
+
   it("turns claim replies into plain outcomes", () => {
     expect(readClaimReply({ result: "reset", resets_left: 1, cleared: ["five_hour", "seven_day"] })).toEqual({
       outcome: "reset",
