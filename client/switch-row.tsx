@@ -90,6 +90,7 @@ export function describeRow(row: SwitchRow): string {
       const hidesFrom =
         row.reason === "limit" ||
         row.reason === "signed_out" ||
+        row.reason === "removed" ||
         row.reason === "disabled" ||
         row.reason === "room" ||
         row.reason === "pacing" ||
