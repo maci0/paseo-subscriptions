@@ -401,6 +401,8 @@ describe("account state for the app", () => {
     expect(canStandIn({ ...key(null), family: "codex" }, true)).toBe(true);
     expect(paidStandIn({ ...ready, family: "codex", auth: "api" })).toBe(false);
     expect(paidStandIn({ family: "claude", auth: "subscription", azure: null, bedrock: null, api: null })).toBe(false);
+    // Wire-compat `checking` (never sent by this server) reads like `ready` per docs/contracts.md.
+    expect(canStandIn({ ...ready, status: "checking" })).toBe(true);
     expect(canStandIn({ ...ready, status: "limited" })).toBe(false);
     expect(canStandIn({ ...ready, status: "disabled" })).toBe(false);
     expect(canStandIn({ ...ready, status: "signed_out" })).toBe(false);

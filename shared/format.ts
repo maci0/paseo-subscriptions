@@ -331,13 +331,16 @@ export function reportsUsage(account: Pick<AccountView, "auth" | "family">): boo
   return account.auth !== "api" && (account.family === "claude" || account.family === "codex");
 }
 
-/** May take work unprompted: ready and not per-use, or a paid stand-in with fallback on. Never Pi. */
+/**
+ * May take work unprompted: ready (or wire-compat `checking`, which contracts say to treat like
+ * `ready`) and not per-use, or a paid stand-in with fallback on. Never Pi.
+ */
 export function canStandIn(
   account: Pick<AccountView, "status" | "auth" | "family" | "azure" | "bedrock" | "api" | "fallbackEligible">,
   paidFallback = false,
 ): boolean {
   return (
-    account.status === "ready" &&
+    (account.status === "ready" || account.status === "checking") &&
     account.family !== "pi" &&
     (account.auth !== "api" || (paidFallback && paidStandIn(account)))
   );
