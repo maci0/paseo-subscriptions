@@ -122,7 +122,7 @@ export function browserCaptureScript(): Promise<string | null> {
     try {
       await writeTextAtomic(
         path,
-        '#!/bin/sh\n[ -n "$ZEROSUB_BROWSER_OUT" ] && printf \'%s\\n\' "$1" > "$ZEROSUB_BROWSER_OUT"\nexit 0\n',
+        '#!/bin/sh\n[ -n "$ZEROSUB_BROWSER_OUT" ] && printf \'%s\\n\' "$1" >> "$ZEROSUB_BROWSER_OUT"\nexit 0\n',
         { mode: 0o700, durable: false },
       );
       await chmod(path, 0o700);

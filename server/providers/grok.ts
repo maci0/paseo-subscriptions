@@ -15,7 +15,7 @@ import {
 import { browserCaptureScript, grokBinary } from "./binaries";
 import { prepareGrokHome } from "../storage/homes";
 import { mainGrokHome } from "../storage/paths";
-import { firstUrl, run, stripAnsi } from "../runtime/run-command";
+import { run, stripAnsi, urlFromOutput } from "../runtime/run-command";
 import { fold, nfc, truncate, truncateTail } from "../../shared/text";
 
 /**
@@ -189,7 +189,7 @@ const DEVICE_CODE = /\b([A-Z0-9]{4}-[A-Z0-9]{4})\b/;
  * confirm there (any device), `--oauth` the sign-in link (its callback is on the daemon's machine).
  */
 export function readGrokLogin(output: string): { url: string; userCode: string | null } | null {
-  const device = firstUrl(output, /\/oauth2\/device/);
+  const device = urlFromOutput(output, GROK_LOGIN_HOSTS, true, "/oauth2/device");
   if (device) {
     try {
       const url = new URL(device);
@@ -197,9 +197,12 @@ export function readGrokLogin(output: string): { url: string; userCode: string |
       return { url: device, userCode: code };
     } catch { /* Malformed terminal output cannot supply a sign-in link. */ }
   }
-  const browser = firstUrl(output, /\/oauth2\/authorize/) ?? firstUrl(output, /^https:\/\/cursor\.com\/api\/auth\/login(?:\?|$)/);
+  const browser = urlFromOutput(output, GROK_LOGIN_HOSTS, true, "/oauth2/authorize") ?? urlFromOutput(output, ["cursor.com"], false, "/api/auth/login");
   return browser ? { url: browser, userCode: null } : null;
 }
+
+/** Hosts whose sign-in links `grok login` may print (parsed, so a look-alike host never matches). */
+export const GROK_LOGIN_HOSTS = ["x.ai"] as const;
 
 /** `grok login`, which exits 0 once signed in. */
 export class GrokLogin extends ProgressEmitter implements LoginHandle {

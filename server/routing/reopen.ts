@@ -63,11 +63,15 @@ export class Reopener {
     }
     const cli = await this.locate();
     if (!cli) return { ok: false, error: "The paseo command-line tool was not found on the daemon machine.", timedOut: false };
+    // `agentId` reaches the CLI as an argument, never a shell word: on Windows a .cmd/.bat CLI still
+    // needs cmd.exe, where a quote or `&` in an argument would break out of its quoting and run as a
+    // second command. Refuse those characters, with the message the CLI would give for a bad id.
+    if (/["&|<>^%\r\n]/.test(agentId)) return { ok: false, error: `Agent ${agentId} is not loaded`, timedOut: false };
     const args = ["agent", "reload", agentId, "--json", "--home", paseoHome()];
     // Node refuses to execFile a .cmd/.bat without a shell (spawn EINVAL), so run it through cmd.exe.
     const viaCmd = process.platform === "win32" && /\.(cmd|bat)$/i.test(cli);
     const file = viaCmd ? (process.env.ComSpec ?? "cmd.exe") : cli;
-    const argv = viaCmd ? ["/d", "/s", "/c", `"${[cli, ...args].map((part) => `"${part}"`).join(" ")}"`] : args;
+    const argv = viaCmd ? ["/d", "/s", "/c", `"${[cli, ...args].map((part) => `"${part.replaceAll('"', "")}"`).join(" ")}"`] : args;
     return new Promise((resolve) => {
       execFile(
         file,

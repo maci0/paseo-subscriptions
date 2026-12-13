@@ -113,3 +113,35 @@ export function firstUrl(text: string, pattern: RegExp): string | null {
   }
   return null;
 }
+
+/**
+ * The first URL in `text` that parses as an https URL on `hosts` (an exact host, or a subdomain of
+ * one when `subdomains` is set) with no embedded credentials, or null. Provider CLI output is
+ * untrusted input, and a sign-in link can carry a credential-exchange flow, so the host is checked
+ * on the parsed URL: a look-alike host or a user-info trick never matches.
+ */
+export function urlFromOutput(text: string, hosts: readonly string[], subdomains = false, pathIncludes?: string): string | null {
+  for (const match of text.matchAll(/https:\/\/[^\s"'<>]+/g)) {
+    const url = allowedUrl(match[0], hosts, subdomains);
+    if (url && (!pathIncludes || new URL(url).pathname.includes(pathIncludes))) return url;
+  }
+  return null;
+}
+
+/** `value` as an https URL on `hosts` with no embedded credentials, or null. */
+export function allowedUrl(value: unknown, hosts: readonly string[], subdomains = false): string | null {
+  if (typeof value !== "string") return null;
+  let url: URL;
+  try {
+    url = new URL(value.trim());
+  } catch {
+    return null;
+  }
+  if (url.protocol !== "https:" || url.username || url.password) return null;
+  const host = url.hostname.toLowerCase();
+  const allowed = hosts.some((wanted) => {
+    const domain = wanted.toLowerCase();
+    return host === domain || (subdomains && host.endsWith(`.${domain}`));
+  });
+  return allowed ? url.href : null;
+}

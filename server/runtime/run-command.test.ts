@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { run } from "./run-command";
+import { allowedUrl, run, urlFromOutput } from "./run-command";
 
 const NODE = process.execPath;
 const MIB = 1024 * 1024;
@@ -75,4 +75,31 @@ describe.concurrent("run", () => {
     expect(result.stderr.split("\n")[0]).toBe("Command output exceeded the 1 MiB limit.");
     expect(Buffer.byteLength(result.stdout, "utf8")).toBeLessThanOrEqual(MIB);
   }, 15_000);
+});
+
+describe("sign-in URL allowlist", () => {
+  it("accepts an https URL on an allowed host, or a subdomain when asked", () => {
+    expect(urlFromOutput("open https://accounts.x.ai/oauth2/device?user_code=WXYZ-2345 now", ["x.ai"], true))
+      .toBe("https://accounts.x.ai/oauth2/device?user_code=WXYZ-2345");
+    expect(urlFromOutput("https://auth.x.ai/oauth2/authorize?s=1", ["x.ai"])).toBeNull();
+    expect(allowedUrl("https://auth.openai.com/login", ["openai.com"], true)).toBe("https://auth.openai.com/login");
+  });
+
+  it("rejects look-alike hosts, user-info tricks, plain http and embedded credentials", () => {
+    expect(urlFromOutput("https://evil.example/phish/oauth/authorize?x=1", ["anthropic.com", "claude.ai"])).toBeNull();
+    expect(urlFromOutput("https://accounts.google.com.evil.example/signin", ["accounts.google.com"])).toBeNull();
+    expect(urlFromOutput("https://accounts.google.com@evil.example/signin", ["accounts.google.com"])).toBeNull();
+    expect(urlFromOutput("http://claude.ai/oauth/authorize", ["claude.ai"])).toBeNull();
+    expect(allowedUrl("https://user:pass@claude.ai/oauth/authorize", ["claude.ai"])).toBeNull();
+    expect(allowedUrl("javascript:alert(1)", ["claude.ai"])).toBeNull();
+    expect(allowedUrl("file:///etc/passwd", ["claude.ai"])).toBeNull();
+    expect(allowedUrl(null, ["claude.ai"])).toBeNull();
+    expect(allowedUrl(42, ["claude.ai"])).toBeNull();
+  });
+
+  it("filters by path when asked, so a device page is not taken for a browser link", () => {
+    const out = "https://accounts.x.ai/oauth2/device https://auth.x.ai/oauth2/authorize?s=1";
+    expect(urlFromOutput(out, ["x.ai"], true, "/oauth2/device")).toBe("https://accounts.x.ai/oauth2/device");
+    expect(urlFromOutput(out, ["x.ai"], true, "/oauth2/authorize")).toBe("https://auth.x.ai/oauth2/authorize?s=1");
+  });
 });

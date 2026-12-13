@@ -17,11 +17,14 @@ import { AZURE_KEY_ENV, azureIdentity, isAzureHome, readAzureAccount, syncAzureC
 import { codexSqliteHome, KEY_HINT_MIN_LENGTH, prepareCodexHome, type ApiConfig } from "../storage/homes";
 import { readJson } from "../storage/json-file";
 import { detectCodexLimit, detectCodexSignOut } from "../usage/limits";
-import { run } from "../runtime/run-command";
+import { allowedUrl, run } from "../runtime/run-command";
 import { fold, nfc, truncateTail } from "../../shared/text";
 
 /** The originator Codex's own CLI logs in with; the sign-in service knows it. */
 const CLIENT_NAME = "codex_cli_rs";
+
+/** Hosts whose sign-in links the app-server may hand back (parsed, so a look-alike host never matches). */
+export const CODEX_LOGIN_HOSTS = ["openai.com", "chatgpt.com"] as const;
 
 type Json = Record<string, unknown>;
 
@@ -493,13 +496,13 @@ class CodexLogin extends ProgressEmitter implements LoginHandle {
       if (result.type === "chatgptDeviceCode") {
         this.update({
           step: "waiting",
-          url: typeof result.verificationUrl === "string" ? result.verificationUrl : null,
+          url: allowedUrl(result.verificationUrl, CODEX_LOGIN_HOSTS, true),
           userCode: typeof result.userCode === "string" ? result.userCode : null,
           message:
             "If the page says device codes are off, turn on “device code login” in ChatGPT → Settings → Security, or use the browser option.",
         });
       } else {
-        this.update({ step: "waiting", url: typeof result.authUrl === "string" ? result.authUrl : null });
+        this.update({ step: "waiting", url: allowedUrl(result.authUrl, CODEX_LOGIN_HOSTS, true) });
       }
     } catch (error) {
       this.settle({ ok: false, message: friendlyCodexError(error instanceof Error ? error.message : String(error)) });

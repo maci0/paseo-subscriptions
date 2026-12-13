@@ -14,8 +14,8 @@ import {
   TrafficSwitchesSchema,
 } from "./model";
 
-/** A user label: NFC-normalized before the 40-code-unit limit, so NFD and NFC spellings count alike. */
-const LabelSchema = NfcStringSchema.pipe(z.string().trim().min(1).max(40));
+/** A user label: NFC-normalized before the 40-code-unit limit, so NFD and NFC spellings count alike; no control characters. */
+const LabelSchema = NfcStringSchema.pipe(z.string().trim().min(1).max(40).refine((value) => !/[\u0000-\u001f\u007f]/.test(value), "no control characters"));
 
 const OkSchema = z.object({ ok: z.literal(true) });
 const AccountIdSchema = z.object({ accountId: z.string() });
@@ -151,7 +151,7 @@ export const updateAzureAccount = defineRpc({
 
 const BedrockFields = {
   /** An AWS region code, like `eu-central-1`. */
-  region: z.string().trim().min(1).max(40),
+  region: z.string().trim().min(1).max(40).refine((value) => !/[\u0000-\u001f\u007f]/.test(value), "no control characters"),
   source: BedrockSourceSchema,
   /** For `profile`: store only the profile name from the host's ~/.aws config. */
   profile: z.string().trim().max(128).optional(),

@@ -7651,5 +7651,6 @@ function log(message: string, error: unknown): void {
 }
 
 export function describe(error: unknown): string {
-  return error instanceof Error ? error.message : String(error);
+  // One line: error text is logged and shown, and a newline in it would forge log lines.
+  return (error instanceof Error ? error.message : String(error)).replace(/[\r\n]+/g, " ");
 }

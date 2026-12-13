@@ -1,8 +1,8 @@
 import { spawn } from "node:child_process";
-import { createHash, randomBytes, randomUUID } from "node:crypto";
-import { lstat, readFile, rm, stat } from "node:fs/promises";
+import { createHash, randomUUID } from "node:crypto";
+import { lstat, mkdtemp, readFile, rm, stat } from "node:fs/promises";
 import { homedir, tmpdir, userInfo } from "node:os";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
 import type { ApiSummary, ExtraUsage, LoginMethod, Usage, UsageWindow } from "../../shared/model";
 import {
   ProgressEmitter,
@@ -35,7 +35,7 @@ import { readJson } from "../storage/json-file";
 import { detectClaudeLimit, detectClaudeSignOut } from "../usage/limits";
 import { inheritedClaudeProxy, mainProxyBlock, mainProxyEnv, mainSettingsEnv, readMainProxy, writeMainProxy } from "../runtime/main-proxy";
 import { mainClaudeGlobalConfig } from "../storage/paths";
-import { firstUrl, run, stripAnsi } from "../runtime/run-command";
+import { allowedUrl, run, stripAnsi, urlFromOutput } from "../runtime/run-command";
 import { fold, nfc, truncateTail } from "../../shared/text";
 import { eachProcessEnvironment, homesInEnvironment as inEnvironment, parseTrace } from "../runtime/home-processes";
 import { providerEnv } from "./provider-env";
@@ -47,6 +47,9 @@ const API = "https://api.anthropic.com";
 const USAGE_WITH_SPEND = `${API}/api/oauth/usage?cedar_ember=1`;
 /** The same read without spend: the fallback, and all a reset redeem needs. */
 const USAGE_WITHOUT_SPEND = `${USAGE_WITH_SPEND}&skip_spend=1`;
+
+/** Hosts whose sign-in links `claude auth login` may print (parsed, so a look-alike host never matches). */
+export const CLAUDE_LOGIN_HOSTS = ["anthropic.com", "claude.ai", "claude.com"] as const;
 
 function apiHeaders(token: string): Record<string, string> {
   return {
@@ -76,7 +79,7 @@ function statusFailure(status: number): RedeemReply {
 }
 
 function describe(error: unknown): string {
-  return error instanceof Error ? error.message : String(error);
+  return (error instanceof Error ? error.message : String(error)).replace(/[\r\n]+/g, " ");
 }
 
 /** Variables that would make a routed session use something other than its account's own login. */
@@ -403,9 +406,12 @@ export class ClaudeAdapter implements FamilyAdapter {
     if (isBedrockHome(home)) throw new Error("AWS Bedrock accounts use AWS credentials: change them from the account's card.");
     const { command, prefix } = await providerCommand("claude");
     const shim = await browserCaptureScript();
-    const capture = join(tmpdir(), `zerosub-login-${randomBytes(6).toString("hex")}.url`);
+    // A private directory (mkdtemp creates it 0700): a guessable path in the shared temp dir could
+    // be pre-created as a link to a file the daemon user can write, and the shim's write would follow it.
+    const captureDir = shim ? await mkdtemp(join(tmpdir(), "zerosub-login-")) : null;
+    const capture = captureDir ? join(captureDir, "url") : null;
     const env = spawnEnv(await this.env(home), "claude");
-    if (shim) {
+    if (shim && capture) {
       env.BROWSER = shim;
       env.ZEROSUB_BROWSER_OUT = capture;
     }
@@ -537,7 +543,7 @@ class ClaudeLogin extends ProgressEmitter implements LoginHandle {
     this.child.stderr.setEncoding("utf8");
     this.child.stdout.on("data", (chunk: string) => {
       this.stdout = truncateTail(this.stdout + stripAnsi(chunk), 16_384);
-      const manual = firstUrl(this.stdout, /\/oauth\/authorize/);
+      const manual = urlFromOutput(this.stdout, CLAUDE_LOGIN_HOSTS, true, "/oauth/authorize");
       if (manual && manual !== this.progress.codeUrl) this.update({ codeUrl: manual, step: "waiting" });
     });
     this.child.stderr.on("data", (chunk: string) => {
@@ -552,8 +558,8 @@ class ClaudeLogin extends ProgressEmitter implements LoginHandle {
       this.poll = setInterval(() => {
         void readFile(capture, "utf8")
           .then((value) => {
-            const url = value.trim();
-            if (url.startsWith("http") && url !== this.progress.url) this.update({ url });
+            const url = allowedUrl(value.trim(), CLAUDE_LOGIN_HOSTS, true);
+            if (url && url !== this.progress.url) this.update({ url });
           })
           .catch(() => undefined);
         if (Date.now() - startedAt > 20_000 && this.poll) clearInterval(this.poll);
@@ -584,7 +590,8 @@ class ClaudeLogin extends ProgressEmitter implements LoginHandle {
   private stop(): void {
     clearTimeout(this.killTimer);
     if (this.poll) clearInterval(this.poll);
-    if (this.capture) void rm(this.capture, { force: true }).catch(() => undefined);
+    // The capture file sits in its own private directory (see `login`); remove both.
+    if (this.capture) void rm(dirname(this.capture), { recursive: true, force: true }).catch(() => undefined);
   }
 }
 
@@ -727,6 +734,11 @@ const KEYCHAIN_TOO_LONG = "its Keychain sign-in is too long to copy without show
  */
 function addEntryCommand(home: string, secret: string): string | null {
   const line = `add-generic-password -U -a "${keychainAccount()}" -s "${keychainService(home)}" -X "${Buffer.from(secret, "utf8").toString("hex")}"\n`;
+  // `security -i` reads this as a command line: a quote or newline an account name carried would
+  // end the quoted value and run the rest as another command. The hex it holds can't, so only the
+  // account and service need checking — exactly what `keychainAccount` already enforces for the
+  // account, now the (path-derived) service too.
+  if (/["\\\n\r]/.test(keychainAccount()) || /["\\\n\r]/.test(keychainService(home))) return null;
   return line.length > SECURITY_LINE_MAX ? null : line;
 }
 

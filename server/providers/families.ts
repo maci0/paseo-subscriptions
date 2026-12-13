@@ -211,5 +211,5 @@ export class FamilyResolver {
 }
 
 function describe(error: unknown): string {
-  return error instanceof Error ? error.message : String(error);
+  return (error instanceof Error ? error.message : String(error)).replace(/[\r\n]+/g, " ");
 }
