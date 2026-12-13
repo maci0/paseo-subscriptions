@@ -201,6 +201,8 @@ describe("Bedrock account files", () => {
     expect(summary).not.toContain(TOKEN);
     expect(summary).not.toContain(KEY_ID);
     expect(bedrockSummary(keys, null)).toMatchObject({ keyHint: KEY_ID.slice(-4), sessionToken: true });
+    expect(bedrockSummary({ ...keys, accessKeyId: "AKIA1234567" }, null).keyHint).toBeNull();
+    expect(bedrockSummary({ ...keys, accessKeyId: "AKIA12345678" }, null).keyHint).toBe("5678");
     expect(bedrockIdentity(keys)).not.toContain(KEY_ID);
 
     const adapter = new ClaudeAdapter();

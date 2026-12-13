@@ -11,7 +11,7 @@ import {
 } from "./adapter";
 import { cursorBinary } from "./binaries";
 import { prepareCursorHome } from "../storage/homes";
-import { availability, firstLine, firstUrl, killGroup, run, stripAnsi } from "../runtime/run-command";
+import { availability, firstLine, killGroup, run, stripAnsi, urlFromOutput } from "../runtime/run-command";
 import { fold, nfc, truncateTail } from "../../shared/text";
 
 /**
@@ -73,11 +73,14 @@ export function parseCursorStatus(output: string): Identity {
   };
 }
 
+/** Hosts whose sign-in links `cursor-agent login` may print (parsed, so a look-alike host never matches). */
+export const CURSOR_LOGIN_HOSTS = ["cursor.com", "cursor.sh"] as const;
+
 /** The sign-in link `cursor-agent login` prints (`https://cursor.com/loginDeepControl?…`), once it has. */
 export function readCursorLogin(output: string): { url: string; userCode: null } | null {
   const url =
-    firstUrl(output, /^https:\/\/(?:[\w-]+\.)*cursor\.(?:com|sh)\/loginDeepControl\b/) ??
-    firstUrl(output, /^https:\/\/(?:[\w-]+\.)*cursor\.(?:com|sh)\//);
+    urlFromOutput(output, CURSOR_LOGIN_HOSTS, true, "/loginDeepControl") ??
+    urlFromOutput(output, CURSOR_LOGIN_HOSTS, true);
   return url ? { url, userCode: null } : null;
 }
 

@@ -156,4 +156,13 @@ describe("sign-in URL allowlist", () => {
     expect(urlFromOutput(out, ["x.ai"], true, "/oauth2/device")).toBe("https://accounts.x.ai/oauth2/device");
     expect(urlFromOutput(out, ["x.ai"], true, "/oauth2/authorize")).toBe("https://auth.x.ai/oauth2/authorize?s=1");
   });
+
+  it("rejects user-info tricks on every login host, including cursor and google", () => {
+    expect(
+      urlFromOutput("https://cursor.com@evil.example/loginDeepControl?x=1", ["cursor.com", "cursor.sh"], true),
+    ).toBeNull();
+    expect(urlFromOutput("https://accounts.google.com@evil.example/signin", ["accounts.google.com"])).toBeNull();
+    expect(urlFromOutput("https://cursor.com.evil.example/loginDeepControl", ["cursor.com"], true)).toBeNull();
+    expect(urlFromOutput("https://evilcursor.com/loginDeepControl", ["cursor.com"], true)).toBeNull();
+  });
 });

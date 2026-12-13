@@ -18,7 +18,7 @@ import { antigravityBinary } from "./binaries";
 import { ANTIGRAVITY_AUTH_ENV } from "./families";
 import { detectAntigravityLimit } from "../usage/limits";
 import { readJson } from "../storage/json-file";
-import { firstUrl, killGroup, run, stripAnsi } from "../runtime/run-command";
+import { killGroup, run, stripAnsi, urlFromOutput } from "../runtime/run-command";
 import { fold, truncateTail } from "../../shared/text";
 
 const unsupported = "Isolated Antigravity accounts are supported on Linux.";
@@ -345,7 +345,7 @@ export class AntigravityLogin extends ProgressEmitter implements LoginHandle {
     let output = "";
     const read = (chunk: string) => {
       output = truncateTail(output + chunk, 8192);
-      const codeUrl = firstUrl(stripAnsi(output), /^https:\/\/accounts\.google\.com\//);
+      const codeUrl = urlFromOutput(stripAnsi(output), ["accounts.google.com"]);
       if (codeUrl && codeUrl !== this.progress.codeUrl) this.update({ step: "waiting", codeUrl });
     };
     this.child.stdout.setEncoding("utf8").on("data", read);

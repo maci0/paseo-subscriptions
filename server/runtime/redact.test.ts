@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { describeError, redactEmail, redactHomePaths, redactPersonalData } from "./redact";
+import { describeError, redactEmail, redactHomePaths, redactPersonalData, redactSecrets } from "./redact";
 
 describe("redactEmail", () => {
   it("drops a standalone account email, vowels and all", () => {
@@ -46,5 +46,27 @@ describe("describeError", () => {
 
   it("redactPersonalData applies both redactions", () => {
     expect(redactPersonalData("ada@example.com /Users/ada/.codex")).toBe("••• ~/.codex");
+  });
+
+  it("describeError also drops credential-shaped values", () => {
+    expect(describeError(new Error("Bearer sk-ant-api03-secretsecret failed"))).not.toContain("secretsecret");
+    expect(describeError("plain failure")).toBe("plain failure");
+  });
+});
+
+describe("redactSecrets", () => {
+  it("drops credential-shaped values a CLI error can echo", () => {
+    expect(redactSecrets("Authorization: Bearer sk-ant-api03-secretsecret")).not.toContain("secretsecret");
+    expect(redactSecrets("x-api-key: sk-proj-abc123def456ghi789")).not.toContain("abc123def456");
+    expect(redactSecrets("AWS_SECRET_ACCESS_KEY=wJalrXUtnFEMI/K7MDENG/bPxRfiCYEXAMPLEKEY")).not.toContain("EXAMPLEKEY");
+    expect(redactSecrets("Proxy-Authorization: Basic dXNlcjpwYXNzd29yZA==")).not.toContain("dXNlcjpwYXNzd29yZA");
+    expect(redactSecrets("failed token=ghp_1234567890abcdefghij")).not.toContain("ghp_");
+    expect(redactSecrets("key AKIAIOSFODNN7EXAMPLE refused")).not.toContain("AKIAIOSFODNN7EXAMPLE");
+    expect(redactSecrets('password="hunter2secret" rejected')).not.toContain("hunter2");
+  });
+
+  it("leaves ordinary error text alone", () => {
+    expect(redactSecrets("HTTP 429 after 3 retries at /tmp/x")).toBe("HTTP 429 after 3 retries at /tmp/x");
+    expect(redactSecrets("token count 12345 for model")).toBe("token count 12345 for model");
   });
 });

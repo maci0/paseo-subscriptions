@@ -441,6 +441,8 @@ describe("Cursor sign-in", () => {
     expect(readCursorLogin(PRINTED)).toEqual({ url: LINK, userCode: null });
     expect(readCursorLogin("Starting login process...\n")).toBeNull();
     expect(readCursorLogin("see https://example.com/loginDeepControl?x=1\n")).toBeNull();
+    expect(readCursorLogin("https://cursor.com@evil.example/loginDeepControl?x=1\n")).toBeNull();
+    expect(readCursorLogin("https://cursor.com.evil.example/loginDeepControl?x=1\n")).toBeNull();
   });
 
   it("runs `cursor-agent login` without opening a browser, shows the link, and finishes when it exits", async () => {

@@ -149,13 +149,19 @@ export async function writeBedrockAccount(home: string, account: BedrockAccount)
   await writeJsonAtomic(join(home, BEDROCK_FILE), value, { mode: 0o600 });
 }
 
+/** Access key IDs shorter than this get no hint, as for every other key (see `KEY_HINT_MIN_LENGTH` elsewhere). */
+const KEY_HINT_MIN_LENGTH = 12;
+
 /** What the app may see of the account: never the secret or session token, only the access key ID's last four characters. */
 export function bedrockSummary(account: BedrockAccount, usage: ApiMonth | null): BedrockSummary {
   return {
     region: account.region,
     source: account.source,
     profile: account.source === "profile" ? account.profile : null,
-    keyHint: account.source === "keys" && account.accessKeyId ? truncateTail(account.accessKeyId, 4) : null,
+    keyHint:
+      account.source === "keys" && account.accessKeyId && account.accessKeyId.length >= KEY_HINT_MIN_LENGTH
+        ? truncateTail(account.accessKeyId, 4)
+        : null,
     sessionToken: account.source === "keys" && Boolean(account.sessionToken),
     models: account.models,
     prices: account.prices,
