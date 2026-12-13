@@ -1,6 +1,7 @@
 import type { PluginHookContext, PluginTurnOutcome } from "@getpaseo/plugin/server";
 import type { ApiSummary, Family, LoginMethod, LoginStep, Usage } from "../../shared/model";
 import type { RedeemOutcome } from "../../shared/rpc";
+import { nfc } from "../../shared/text";
 import type { ApiConfig } from "../storage/api-config";
 import { providerEnv } from "./provider-env";
 
@@ -235,6 +236,11 @@ export function applyEnv(patch: EnvPatch, requestEnv: Record<string, string>): R
     else env[key] = value;
   }
   return env;
+}
+
+/** `value` as trimmed NFC text, or null when it is not a non-empty string. */
+export function str(value: unknown): string | null {
+  return typeof value === "string" ? nfc(value.trim()) || null : null;
 }
 
 /** Shared helper for login handles: progress state plus listeners. */

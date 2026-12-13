@@ -1,26 +1,26 @@
-import { spawn, type ChildProcessWithoutNullStreams } from "node:child_process";
+import { type ChildProcessWithoutNullStreams, spawn } from "node:child_process";
 import { randomUUID } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { mkdir } from "node:fs/promises";
 import { join } from "node:path";
 import type { ApiSummary, Credits, LoginMethod, ResetOffer, Usage, UsageWindow } from "../../shared/model";
+import { fold, nfc, truncateTail } from "../../shared/text";
+import { describeError } from "../runtime/redact";
+import { allowedUrl, killGroup, run } from "../runtime/run-command";
+import { type ApiConfig, codexSqliteHome, KEY_HINT_MIN_LENGTH, prepareCodexHome } from "../storage/homes";
+import { readJson } from "../storage/json-file";
+import { detectCodexLimit, detectCodexSignOut } from "../usage/limits";
 import {
-  ProgressEmitter,
-  spawnEnv,
   type EnvPatch,
   type FamilyAdapter,
   type Identity,
   type LoginHandle,
+  ProgressEmitter,
   type RedeemReply,
+  spawnEnv,
 } from "./adapter";
-import { providerCommand } from "./binaries";
 import { AZURE_KEY_ENV, azureIdentity, isAzureHome, readAzureAccount, syncAzureConfig } from "./azure";
-import { codexSqliteHome, KEY_HINT_MIN_LENGTH, prepareCodexHome, type ApiConfig } from "../storage/homes";
-import { readJson } from "../storage/json-file";
-import { detectCodexLimit, detectCodexSignOut } from "../usage/limits";
-import { allowedUrl, killGroup, run } from "../runtime/run-command";
-import { describeError } from "../runtime/redact";
-import { fold, nfc, truncateTail } from "../../shared/text";
+import { providerCommand } from "./binaries";
 import { WEEK_MINUTES } from "./codex-windows";
 
 /** The originator Codex's own CLI logs in with; the sign-in service knows it. */
@@ -32,7 +32,7 @@ const VERSION: string = (
 ).version;
 
 /** Hosts whose sign-in links the app-server may hand back (parsed, so a look-alike host never matches). */
-export const CODEX_LOGIN_HOSTS = ["openai.com", "chatgpt.com"] as const;
+const CODEX_LOGIN_HOSTS = ["openai.com", "chatgpt.com"] as const;
 
 type Json = Record<string, unknown>;
 

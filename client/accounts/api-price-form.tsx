@@ -1,6 +1,6 @@
 import type { PluginSurfaceProps } from "@getpaseo/plugin/client";
 import { TextInput } from "@getpaseo/plugin/client/ui";
-import { useMemo, type ReactNode } from "react";
+import { type ReactNode, useMemo } from "react";
 import { Text, View } from "react-native";
 import { apiUsageLines } from "../../shared/format";
 import type { AccountView, ApiPrice } from "../../shared/model";
@@ -34,7 +34,7 @@ export function Field({ theme, title, children }: { theme: Theme; title: string;
   );
 }
 
-export interface TextInputProps {
+interface TextInputProps {
   value: string;
   onChangeText(value: string): void;
   placeholder: string;

@@ -16,7 +16,6 @@ export interface PaceCopy {
   /** What the short pending line adds up to, for screen readers. */
   pendingDetail: string | null;
   weekly: Segment[] | null;
-  standing: "ahead" | "behind" | "on" | null;
   held: string | null;
 }
 
@@ -29,12 +28,11 @@ const STANDING_LABEL = { ahead: "ahead of pace", behind: "behind pace", on: "on 
 export function describePace(pace: PaceView): PaceCopy {
   const { fiveHourUsed, fiveHourProjected, pendingFiveHour, weeklyUsed, pendingWeekly, weekElapsed, pending, gated } =
     pace;
-  let standing: PaceCopy["standing"] = null;
   let weekly: Segment[] | null = null;
   if (weeklyUsed !== null && weekElapsed !== null) {
     const used = r(weeklyUsed + pendingWeekly);
     const gone = r(weekElapsed);
-    standing = used > gone ? "ahead" : used < gone ? "behind" : "on";
+    const standing = used > gone ? "ahead" : used < gone ? "behind" : "on";
     weekly = [
       { id: "used", text: `${r(weeklyUsed)}%`, bold: true },
       { text: " used · " },
@@ -58,7 +56,6 @@ export function describePace(pace: PaceView): PaceCopy {
         ? null
         : `Counts ${pending} new agent${pending === 1 ? "" : "s"} the reading doesn't show yet (+${r(pendingFiveHour)}% 5-hour, +${r(pendingWeekly)}% weekly)`,
     weekly,
-    standing,
     held: gated
       ? `Pacing holds it back: new agents start on other accounts first while it is projected at or past ${PACE_GATE_PERCENT}% of its 5-hour limit.`
       : null,

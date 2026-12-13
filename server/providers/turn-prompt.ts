@@ -1,3 +1,4 @@
+import { isRecord } from "../../shared/record";
 import type { AgentTimelineItem } from "./adapter";
 
 type ToolCallItem = Extract<AgentTimelineItem, { type: "tool_call" }>;
@@ -6,10 +7,6 @@ interface ParsedAgentMessage {
   event: string;
   sender: string | null;
   text: string;
-}
-
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === "object" && value !== null && !Array.isArray(value);
 }
 
 function formatSender(sender: unknown): string | null {

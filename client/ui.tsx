@@ -1,9 +1,9 @@
 import type { PluginHostProps } from "@getpaseo/plugin/client";
 import { Icon as HostIcon } from "@getpaseo/plugin/client/ui";
-import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { memo, type ReactNode, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { ActivityIndicator, Platform, Pressable, Text, View } from "react-native";
-import { quotaColor, quotaPalette } from "./colors";
 import { formatPercent } from "../shared/format";
+import { quotaColor, quotaPalette } from "./colors";
 
 type Theme = PluginHostProps["theme"];
 export const Icon = memo(HostIcon);
@@ -15,7 +15,7 @@ export function targetSize(web: number) {
 type ButtonTone = "primary" | "secondary" | "danger" | "ghost";
 
 /** Tooltip alignment. `end` keeps a right-hand control's tip out of the next card. */
-export type TooltipAlign = "start" | "center" | "end";
+type TooltipAlign = "start" | "center" | "end";
 
 export const RADIUS = { field: 6, control: 8, card: 12, pill: 999 } as const;
 

@@ -41,7 +41,6 @@ describe("describing pace", () => {
     expect(bold(copy.weekly)).toEqual(["25%", "50%"]);
     expect(copy).toMatchObject({
       pending: null,
-      standing: "behind",
       held: "Pacing holds it back: new agents start on other accounts first while it is projected at or past 80% of its 5-hour limit.",
     });
   });
@@ -74,12 +73,11 @@ describe("describing pace", () => {
     };
     const copy = describePace(empty);
     expect(plain(copy.fiveHour)).toBe("No 5-hour reading yet. Pacing counts it as 50%.");
-    expect(copy).toMatchObject({ weekly: null, standing: null });
+    expect(copy).toMatchObject({ weekly: null });
   });
 
   it("calls weekly use ahead of pace when it is past the week gone", () => {
     const ahead = describePace({ ...main, weeklyUsed: 60, weekElapsed: 40 });
-    expect(ahead.standing).toBe("ahead");
     expect(plain(ahead.weekly)).toBe("60% used · 40% elapsed · ahead of pace");
   });
 });

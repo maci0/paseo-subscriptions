@@ -2,22 +2,23 @@ import { spawn } from "node:child_process";
 import { readFile } from "node:fs/promises";
 import { join, resolve } from "node:path";
 import type { LoginMethod } from "../../shared/model";
+import { fold, truncate, truncateTail } from "../../shared/text";
+import { killGroup, run, stripAnsi, urlFromOutput } from "../runtime/run-command";
+import { prepareGrokHome } from "../storage/homes";
+import { parseJson } from "../storage/json-file";
+import { mainGrokHome } from "../storage/paths";
 import {
-  ProgressEmitter,
-  spawnEnv,
   type EnvPatch,
   type FamilyAdapter,
   type Identity,
   type LoginHandle,
+  ProgressEmitter,
   type RedeemReply,
+  spawnEnv,
+  str,
   type UsageRead,
 } from "./adapter";
 import { browserCaptureScript, grokBinary } from "./binaries";
-import { parseJson } from "../storage/json-file";
-import { prepareGrokHome } from "../storage/homes";
-import { mainGrokHome } from "../storage/paths";
-import { killGroup, run, stripAnsi, urlFromOutput } from "../runtime/run-command";
-import { fold, nfc, truncate, truncateTail } from "../../shared/text";
 
 /**
  * Logins Grok would use instead of the home's `auth.json`, or fall back to once its sign-in lapses.
@@ -43,10 +44,6 @@ function grokAuthPath(home: string | null): string {
   if (home) return join(home, "auth.json");
   const configured = process.env.GROK_AUTH_PATH?.trim();
   return configured ? resolve(configured) : join(mainGrokHome(), "auth.json");
-}
-
-function str(value: unknown): string | null {
-  return typeof value === "string" ? nfc(value.trim()) || null : null;
 }
 
 /**
@@ -233,7 +230,7 @@ export function readGrokLogin(output: string): { url: string; userCode: string |
 }
 
 /** Hosts whose sign-in links `grok login` may print (parsed, so a look-alike host never matches). */
-export const GROK_LOGIN_HOSTS = ["x.ai"] as const;
+const GROK_LOGIN_HOSTS = ["x.ai"] as const;
 
 /** `grok login`, which exits 0 once signed in. */
 export class GrokLogin extends ProgressEmitter implements LoginHandle {

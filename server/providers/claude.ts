@@ -4,21 +4,21 @@ import { lstat, mkdtemp, readFile, rm, stat } from "node:fs/promises";
 import { homedir, tmpdir, userInfo } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import type { ApiSummary, ExtraUsage, LoginMethod, Usage, UsageWindow } from "../../shared/model";
+import { fold, sameText, truncateTail } from "../../shared/text";
+import { eachProcessEnvironment, homesInEnvironment as inEnvironment, parseTrace } from "../runtime/home-processes";
 import {
-  ProgressEmitter,
-  spawnEnv,
-  type EnvPatch,
-  type FamilyAdapter,
-  type Identity,
-  type LoginHandle,
-  type ProxyState,
-  type RedeemReply,
-  type UsageRead,
-} from "./adapter";
-import { bedrockEnv, bedrockIdentity, isBedrockHome, readBedrockAccount } from "./bedrock";
-import { browserCaptureScript, providerCommand } from "./binaries";
-import { CLAUDE_RESET_PROGRAM, describeResetBlock, parseClaudeResets, readClaimReply } from "./claude-resets";
+  inheritedClaudeProxy,
+  mainProxyBlock,
+  mainProxyEnv,
+  mainSettingsEnv,
+  readMainProxy,
+  writeMainProxy,
+} from "../runtime/main-proxy";
+import { bypassesProxy, noProxyFromEnv, proxiedFetch, proxyFromEnv } from "../runtime/proxy";
+import { describeError } from "../runtime/redact";
+import { allowedUrl, killGroup, run, stripAnsi, urlFromOutput } from "../runtime/run-command";
 import {
+  type ApiConfig,
   accountApiFromEnv,
   claudeClearTextProxy,
   claudeHomeHoldsAccount,
@@ -29,26 +29,27 @@ import {
   shareClaudeSessions,
   writeAccountApi,
   writeAccountProxy,
-  type ApiConfig,
 } from "../storage/homes";
 import { readJson } from "../storage/json-file";
-import { detectClaudeLimit, detectClaudeSignOut } from "../usage/limits";
-import {
-  inheritedClaudeProxy,
-  mainProxyBlock,
-  mainProxyEnv,
-  mainSettingsEnv,
-  readMainProxy,
-  writeMainProxy,
-} from "../runtime/main-proxy";
 import { mainClaudeGlobalConfig } from "../storage/paths";
-import { allowedUrl, killGroup, run, stripAnsi, urlFromOutput } from "../runtime/run-command";
-import { fold, nfc, sameText, truncateTail } from "../../shared/text";
-import { eachProcessEnvironment, homesInEnvironment as inEnvironment, parseTrace } from "../runtime/home-processes";
-import { providerEnv } from "./provider-env";
-import { bypassesProxy, noProxyFromEnv, proxiedFetch, proxyFromEnv } from "../runtime/proxy";
+import { detectClaudeLimit, detectClaudeSignOut } from "../usage/limits";
 import { retryDelayMs } from "../usage/readings";
-import { describeError } from "../runtime/redact";
+import {
+  type EnvPatch,
+  type FamilyAdapter,
+  type Identity,
+  type LoginHandle,
+  ProgressEmitter,
+  type ProxyState,
+  type RedeemReply,
+  spawnEnv,
+  str,
+  type UsageRead,
+} from "./adapter";
+import { bedrockEnv, bedrockIdentity, isBedrockHome, readBedrockAccount } from "./bedrock";
+import { browserCaptureScript, providerCommand } from "./binaries";
+import { CLAUDE_RESET_PROGRAM, describeResetBlock, parseClaudeResets, readClaimReply } from "./claude-resets";
+import { providerEnv } from "./provider-env";
 
 const API = "https://api.anthropic.com";
 /** Usage plus banked resets, and extra-usage spend (Claude Code's own /usage reads spend too). */
@@ -59,7 +60,7 @@ const USAGE_WITHOUT_SPEND = `${USAGE_WITH_SPEND}&skip_spend=1`;
 const RESET_CLAIM_KEEP_MS = 10 * 60_000;
 
 /** Hosts whose sign-in links `claude auth login` may print (parsed, so a look-alike host never matches). */
-export const CLAUDE_LOGIN_HOSTS = ["anthropic.com", "claude.ai", "claude.com"] as const;
+const CLAUDE_LOGIN_HOSTS = ["anthropic.com", "claude.ai", "claude.com"] as const;
 
 function apiHeaders(token: string): Record<string, string> {
   return {
@@ -1087,8 +1088,4 @@ function isoDate(value: unknown): string | null {
   if (!text) return null;
   const at = Date.parse(text);
   return Number.isFinite(at) ? new Date(at).toISOString() : null;
-}
-
-function str(value: unknown): string | null {
-  return typeof value === "string" && value.trim() ? nfc(value.trim()) : null;
 }
