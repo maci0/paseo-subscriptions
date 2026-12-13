@@ -150,10 +150,13 @@ accepted; treat them as breaking for setups relying on those inputs.
 - Dependency audit gates: `scripts/package.test.ts` now fails if any direct
   or `overrides` pin floats (ranges/tags/off-registry specs) or the
   install-script allowlist widens beyond `esbuild`, and CI runs a
-  `bun audit` advisory gate that allowlists only the known moderate,
-  dev-only transitive `glob` advisory (GHSA-c6wh-w8c3-cv3g, via
-  react-native codegen; fix requires the upstream glob >=14 migration)
-  while failing on any other vulnerable package or critical/high severity.
+  `bun audit` advisory gate. The known moderate, dev-only transitive
+  `glob` advisory (GHSA-c6wh-w8c3-cv3g, via react-native codegen) is now
+  fixed by an exact `glob` 14.0.9 `overrides` pin instead of an allowlist,
+  so the gate fails on any vulnerable package at any severity. CI also
+  generates the CycloneDX SBOM (`sbom.cdx.json`), pins the npm registry
+  in `bunfig.toml`, and the lockfile-integrity test fails if any package
+  entry loses its sha512 hash or an off-registry spec appears.
 
 - Banked-reset spend is persisted (`lastResetAt` on the stored account), so
   a restart within the reset grace cannot spend a second credit. The field

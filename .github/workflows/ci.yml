@@ -31,21 +31,24 @@ jobs:
       - run: bun run check
       - run: bun run audit:mobile
       - run: bun run test
-      # Advisory gate: fail on any new vulnerability. The one allowlisted
-      # advisory is GHSA-c6wh-w8c3-cv3g (glob <=14.0.5, moderate) pulled
-      # transitively by react-native/@react-native/codegen (dev-only, ranges
-      # ^7.1.1); fixing it needs the upstream glob@14 migration, so it is
-      # allowlisted until then and this step fails on anything else.
+      # Per-release inventory: downstream scanners read this SBOM, so CI
+      # generates it (and fails if generation fails) instead of relying on
+      # a manual local run. Offline: reads bun.lock + installed tree only.
+      - name: Generate SBOM
+        run: bun scripts/sbom.mjs --out sbom.cdx.json
+      # Advisory gate: fail on any vulnerability. No allowlist: the former
+      # glob GHSA-c6wh-w8c3-cv3g is fixed by the exact `glob` override
+      # (14.0.9) in package.json, so any line here is a new finding.
       - name: Audit dependencies
         run: |
           out="$(bun audit 2>&1 || true)"
           echo "$out"
-          if echo "$out" | grep -qiE 'critical|high'; then
-            echo "::error::critical/high-severity advisory in dependency tree"
+          if echo "$out" | grep -qiE 'critical|high|moderate|low'; then
+            echo "::error::vulnerability in dependency tree (see audit output above)"
             exit 1
           fi
-          unexpected="$(echo "$out" | grep -E '^[a-z@][^ ]+@' | grep -v '^glob@' || true)"
+          unexpected="$(echo "$out" | grep -E '^[a-z@][^ ]+@' || true)"
           if [ -n "$unexpected" ]; then
-            echo "::error::unexpected vulnerable package(s): $unexpected"
+            echo "::error::vulnerable package(s): $unexpected"
             exit 1
           fi

@@ -132,6 +132,36 @@ it("pins every direct and override dependency exactly and allowlists install scr
   expect(pkg.bundledDependencies).toBeUndefined();
 });
 
+/**
+ * Supply-chain surface the manifest pins alone do not cover: the resolver
+ * must not fall through to a private registry or a forked index (Bun reads
+ * `bunfig.toml`; nothing else in the checkout may pin a registry), transitive
+ * specs must stay on-registry with sha512 integrity in the lockfile, and the
+ * SBOM (the only per-release inventory downstream scanners get) must be
+ * generated in CI, not left to whoever remembers. No provenance/signing is
+ * claimed: this package is `private`, installs from a git ref, and publishes
+ * no npm artifact.
+ */
+it("pins the registry, keeps lockfile specs on-registry, and generates the SBOM in CI", () => {
+  const bunfig = readFileSync(join(ROOT, "bunfig.toml"), "utf8");
+  expect(bunfig).toContain('registry = "https://registry.npmjs.org/"');
+  const lock = readFileSync(join(ROOT, "bun.lock"), "utf8");
+  for (const bad of ["github:", "git+", "file:", "link:"]) {
+    expect(lock.includes(bad), `bun.lock must not reference ${bad}`).toBe(false);
+  }
+  // Every package entry carries a sha512 integrity hash (workspace/config
+  // lines are not package entries and are skipped).
+  const packageLines = lock.split("\n").filter((l) => /^\s+"[^"]+": \["/.test(l));
+  expect(packageLines.length).toBeGreaterThan(300);
+  for (const line of packageLines) {
+    expect(line, line.slice(0, 80)).toContain('"sha512-');
+  }
+  const ci = readFileSync(join(ROOT, ".github/workflows/ci.yml"), "utf8");
+  expect(ci).toContain("bun scripts/sbom.mjs --out sbom.cdx.json");
+  expect(ci).toContain("bun install --frozen-lockfile");
+  expect(ci).not.toContain("grep -v '^glob@'");
+});
+
 it("excludes test-only trees from the pack despite the broad server/ include", () => {
   // `files` includes `server/` wholesale; the `!**/*.test.ts` /
   // `!**/*.test-support.ts` exclusions alone still ship non-test-shaped
