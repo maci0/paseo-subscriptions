@@ -22,6 +22,7 @@ import {
   readRecoverableJson,
   readText,
   snapshotsToKeep,
+  timestampStamp,
   writeJsonAtomic,
   writeTextAtomic,
 } from "../storage/json-file";
@@ -312,11 +313,9 @@ export class ApiUsageStore {
   private async snapshot(draft: ApiUsageSnapshot): Promise<void> {
     const backups = join(dirname(this.path), "backups");
     // Not synced: a snapshot lost to a crash doesn't parse and is skipped, and the ledger itself is.
-    await writeJsonAtomic(
-      join(backups, `api-usage-${new Date(this.now()).toISOString().replace(/[:.]/g, "-")}.json`),
-      draft,
-      { durable: false },
-    );
+    await writeJsonAtomic(join(backups, `api-usage-${timestampStamp(new Date(this.now()))}.json`), draft, {
+      durable: false,
+    });
     const names = (await listDirectoryNames(backups)).filter((name) => API_USAGE_SNAPSHOT.test(name));
     const keep = snapshotsToKeep(names, "api-usage-".length);
     await Promise.all(names.filter((name) => !keep.has(name)).map((name) => rm(join(backups, name), { force: true })));

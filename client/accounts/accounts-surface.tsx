@@ -13,7 +13,7 @@ import {
   useToast,
 } from "@getpaseo/plugin/client/ui";
 import { memo, useCallback, useEffect, useState } from "react";
-import { Platform, Pressable, ScrollView, Text, View } from "react-native";
+import { Platform, Pressable, ScrollView, Text, View, type ViewStyle } from "react-native";
 import { codexFastLive } from "../../shared/codex-fast-date";
 import {
   accountSubtitle,
@@ -169,7 +169,9 @@ export function AccountsSurface(props: PluginSurfaceProps & { store: ZeroSubStor
     for (const account of accounts) if (account.status === "ready" && !isDisabled(account)) ready++;
   }
   // Let toolbar hints escape the web View stacking context without covering provider hints.
-  const toolbarLayer = Platform.OS === "web" ? ("auto" as unknown as number) : undefined;
+  // Web-only `zIndex: auto`; RN's ViewStyle types zIndex as number (string does not overlap it).
+  const toolbarLayer: ViewStyle["zIndex"] =
+    Platform.OS === "web" ? ("auto" as unknown as ViewStyle["zIndex"]) : undefined;
   const summary =
     state && accounts.length > 0 ? (
       <View style={{ flexDirection: "row", alignItems: "center", flexWrap: "wrap", gap: 6 }}>

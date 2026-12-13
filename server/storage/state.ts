@@ -20,9 +20,11 @@ import {
   listDirectoryNames,
   Mutex,
   parseJson,
+  pruneToNewest,
   readRecoverableJson,
   readText,
   snapshotsToKeep,
+  timestampStamp,
   writeTextAtomic,
 } from "./json-file";
 import { shownPath, statePath } from "./paths";
@@ -611,7 +613,7 @@ const SNAPSHOT_NAME = /^state-\d{4}-\d{2}-\d{2}T\d{2}-\d{2}-\d{2}-\d{3}Z\.json$/
 const BAD_COPIES_KEPT = 5;
 
 export function snapshotName(at: Date): string {
-  return `state-${at.toISOString().replace(/[:.]/g, "-")}.json`;
+  return `state-${timestampStamp(at)}.json`;
 }
 
 /** The snapshots rotation keeps, out of `names`; at most the sum of the tiers' counts. */
@@ -860,7 +862,7 @@ export class StateStore {
     const names = (await listDirectoryNames(directory))
       .filter((name) => name.startsWith(`${basename(this.path)}.bad-`))
       .sort();
-    await Promise.all(names.slice(0, -BAD_COPIES_KEPT).map((name) => rm(join(directory, name), { force: true })));
+    await pruneToNewest(directory, names, BAD_COPIES_KEPT);
   }
 }
 

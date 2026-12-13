@@ -7,9 +7,11 @@ import {
   listDirectoryNames,
   Mutex,
   parseJson,
+  pruneToNewest,
   readJson,
   readPreviousCopyJson,
   readRecoverableJson,
+  timestampStamp,
   writeJsonAtomic,
 } from "../storage/json-file";
 import { dataDir, mainClaudeDir, shownPath } from "../storage/paths";
@@ -244,12 +246,9 @@ async function writeProxyToMainSettings(proxy: string | null): Promise<void> {
   }
 
   const backups = join(dataDir(), "backups");
-  await writeJsonAtomic(
-    join(backups, `claude-settings-${new Date().toISOString().replace(/[:.]/g, "-")}.json`),
-    settings,
-  );
+  await writeJsonAtomic(join(backups, `claude-settings-${timestampStamp(new Date())}.json`), settings);
   const kept = (await readdir(backups)).filter((name) => SETTINGS_BACKUP.test(name)).sort();
-  await Promise.all(kept.slice(0, -SETTINGS_BACKUPS).map((name) => rm(join(backups, name), { force: true })));
+  await pruneToNewest(backups, kept, SETTINGS_BACKUPS);
 
   // Recorded first, so the file never holds the plugin's list without a record of what it replaced.
   if (noProxy) {

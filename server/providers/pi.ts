@@ -31,7 +31,7 @@ import {
 } from "../storage/homes";
 import { forgetSyncs } from "../storage/sync-state";
 import { PI_LAUNCH_ENV, shellQuote } from "../storage/launchers";
-import { Mutex, readJson, writeJsonAtomic, writeTextAtomic } from "../storage/json-file";
+import { Mutex, readJson, timestampStamp, writeJsonAtomic, writeTextAtomic } from "../storage/json-file";
 import { eachProcessEnvironment, homesInEnvironment } from "../runtime/home-processes";
 import { detectPiSignOut } from "../usage/limits";
 import { dataDir, mainPiDir, shownPath } from "../storage/paths";
@@ -222,12 +222,13 @@ const PI_BACKUP_PATTERNS: Record<"auth" | "models" | "settings", RegExp> = {
  */
 async function backUp(kind: "auth" | "models" | "settings", value: unknown): Promise<void> {
   const backups = join(dataDir(), "backups");
-  await writeJsonAtomic(join(backups, `pi-${kind}-${new Date().toISOString().replace(/[:.]/g, "-")}.json`), value);
+  await writeJsonAtomic(join(backups, `pi-${kind}-${timestampStamp(new Date())}.json`), value);
   const kept = (await readdir(backups)).filter((name) => PI_BACKUP_PATTERNS[kind].test(name)).sort();
   // Pruning old backups only costs space if it fails; log it instead of failing the change this backup guards.
+  const overflow = Math.max(0, kept.length - PI_BACKUPS);
   await Promise.all(
     kept
-      .slice(0, -PI_BACKUPS)
+      .slice(0, overflow)
       .map((name) =>
         rm(join(backups, name), { force: true }).catch((error: unknown) =>
           console.error(

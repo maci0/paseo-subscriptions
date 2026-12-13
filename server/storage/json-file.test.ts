@@ -236,13 +236,19 @@ describe("snapshotsToKeep", () => {
     expect(names.filter((name) => !keep.has(name))).toEqual(["api-usage-2026-10-03T10-00-00-000Z.json"]);
   });
 
-  it("never keeps more than the tiers add up to", () => {
+  it("keeps each tier when writes fill them all", () => {
     const start = Date.parse("2026-01-01T00:00:00.000Z");
     const names = Array.from(
       { length: 2_000 },
       (_, index) => `usage-${new Date(start + index * 10 * 60_000).toISOString().replace(/[:.]/g, "-")}.json`,
     );
-    expect(snapshotsToKeep(names, "usage-".length).size).toBeLessThanOrEqual(5 + 12 + 7);
+    const keep = snapshotsToKeep(names, "usage-".length);
+    // 2,000 writes ten minutes apart: the tiers overlap on the newest writes (the last-5 are
+    // also the last of their hours, the newest day's last is overall newest), so 24 tier slots
+    // hold 21 files. Shrink any tier and the count drops; grow one and it rises.
+    expect(keep.size).toBe(21);
+    expect(keep.has(names.at(-1) as string)).toBe(true);
+    expect(keep.has(names[0] as string)).toBe(false);
   });
 });
 

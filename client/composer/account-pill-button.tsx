@@ -2,7 +2,7 @@ import { isLight } from "../colors";
 import type { PluginButtonContentProps, PluginHostProps } from "@getpaseo/plugin/client";
 import { Icon } from "@getpaseo/plugin/client/ui";
 import { useEffect, useRef, useState, type ComponentType } from "react";
-import { Platform, Pressable, ScrollView, Text, View, useWindowDimensions } from "react-native";
+import { Platform, Pressable, ScrollView, Text, View, useWindowDimensions, type ViewStyle } from "react-native";
 import { RADIUS, targetSize } from "../ui";
 
 /** Wide Account control in Paseo 0.16 pill/popover style. */
@@ -35,8 +35,9 @@ const TOOLTIP = {
   fontSize: 12,
   delayMs: 300,
 };
-/** Web uses `position: fixed`; native a list. A Modal under a Paseo dialog can hang the app. */
-const FIXED = "fixed" as unknown as "absolute";
+/** Web uses `position: fixed`; native a list. A Modal under a Paseo dialog can hang the app.
+ * RN's ViewStyle has no "fixed" (web-only), so it widens to the style's own type once. */
+const FIXED: ViewStyle["position"] = "fixed" as ViewStyle["position"];
 
 interface AccountPillButtonProps {
   host: PluginHostProps;

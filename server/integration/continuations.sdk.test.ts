@@ -809,7 +809,8 @@ describe("Codex continuations through the Paseo SDK", () => {
     await t.daemon.idle();
 
     const creates = t.daemon.requests("agent.create.request");
-    expect(creates.length).toBeGreaterThanOrEqual(1);
+    // Exactly one create, keyed to the reserved id: a second would mint a duplicate tab.
+    expect(creates).toHaveLength(1);
     for (const create of creates)
       expect(create).toMatchObject({ agentId: reserved.agentId, idempotencyKey: reserved.agentId });
     expect(t.daemon.agents.size).toBe(2);

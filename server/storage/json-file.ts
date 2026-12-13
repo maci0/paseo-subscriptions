@@ -167,6 +167,27 @@ export async function listDirectoryNames(directory: string): Promise<string[]> {
 const PREVIOUS_COPIES_KEPT = 5;
 
 /**
+ * `at` as a filename stamp: ISO with `:`/`.` as `-` (`2026-10-28T09-15-02-123Z`), so a timestamp
+ * sorts in directory order on every filesystem. One spelling for every snapshot/backup name.
+ */
+export function timestampStamp(at: Date): string {
+  return at.toISOString().replace(/[:.]/g, "-");
+}
+
+/**
+ * Deletes all but the newest `kept` of `names` (sorted ascending, newest last) in `directory`.
+ * The overflow is a count, not `slice(0, -kept)`: that form deletes the wrong end on an
+ * empty list or when `kept` is 0. A failed removal is swallowed: pruning is housekeeping
+ * after the copy/snapshot it guards exists.
+ */
+export async function pruneToNewest(directory: string, names: readonly string[], kept: number): Promise<void> {
+  const overflow = Math.max(0, names.length - kept);
+  await Promise.all(
+    names.slice(0, overflow).map((name) => rm(join(directory, name), { force: true }).catch(() => undefined)),
+  );
+}
+
+/**
  * Copies `from` to `to` at mode 0600 from creation, so a secret copy is never readable by others,
  * not even briefly (`copyFile` would take the source's mode, which a hand-edited 0644 file widens).
  * The copy is created exclusively, so a name someone else planted is never written through.
@@ -209,7 +230,7 @@ export async function keepPreviousCopy(
   now: () => number = () => Date.now(),
 ): Promise<void> {
   // The random tail: two copies in the same millisecond must not collide on the exclusive create.
-  const copy = `${path}.before-${new Date(now()).toISOString().replace(/[:.]/g, "-")}-${randomBytes(4).toString("hex")}`;
+  const copy = `${path}.before-${timestampStamp(new Date(now()))}-${randomBytes(4).toString("hex")}`;
   try {
     await copyFileSecret(path, copy);
   } catch (error) {
@@ -225,11 +246,7 @@ export async function keepPreviousCopy(
   const names = (await listDirectoryNames(directory).catch(() => [] as string[]))
     .filter((name) => name.startsWith(`${basename(path)}.before-`))
     .sort();
-  await Promise.all(
-    names
-      .slice(0, -PREVIOUS_COPIES_KEPT)
-      .map((name) => rm(join(directory, name), { force: true }).catch(() => undefined)),
-  );
+  await pruneToNewest(directory, names, PREVIOUS_COPIES_KEPT);
 }
 
 /**

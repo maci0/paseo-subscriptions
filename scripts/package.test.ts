@@ -1,4 +1,4 @@
-import { existsSync, readFileSync, readdirSync } from "node:fs";
+import { existsSync, readFileSync, readdirSync, statSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 import { expect, it } from "vitest";
 
@@ -74,6 +74,10 @@ it("ships the Paseo manifest and every file it names", () => {
   // scripts must ship in the installed copy, not only exist in a contributor clone.
   expect(shipped.has("scripts/migrate.ts")).toBe(true);
   expect(shipped.has("scripts/restore-drill.mjs")).toBe(true);
+  // The drill's usage documents direct invocation (`bun scripts/restore-drill.mjs` and
+  // `./scripts/restore-drill.mjs`); its `#!/usr/bin/env bun` shebang is inert at mode 0644
+  // (direct exec fails with EACCES), so the shipped mode must stay executable.
+  expect(statSync(join(ROOT, "scripts/restore-drill.mjs")).mode & 0o111).toBe(0o111);
 });
 
 it("ships no test files and every shipped source import resolves inside the pack", () => {
@@ -209,6 +213,10 @@ it("pins the README install to the released tag and declares host tools the ship
   for (const tool of ["`aws`", "`gcloud`"]) expect(installDocs, tool).toContain(tool);
   expect(apiAccounts, "aws").toContain("`aws sts");
   expect(usageDocs, "gcloud").toContain("`gcloud`");
+  // macOS home-process checks spawn the absolute `/bin/ps` (server/runtime/home-processes.ts);
+  // it ships with stock macOS, but the install docs must say so rather than leave the spawn
+  // undeclared (the same class as sqlite3/secret-tool/gdbus above).
+  expect(installDocs, "/bin/ps").toContain("/bin/ps");
 });
 
 it("keeps the local verify/test path in step with CI", () => {
