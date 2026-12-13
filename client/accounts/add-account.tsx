@@ -11,7 +11,7 @@ import { BedrockAccountForm } from "./bedrock-account";
 import { useInputStyle } from "./api-price-form";
 import { SessionsSwitch } from "./sessions-switch";
 import { describe, useStore, type ZeroSubStore } from "../store";
-import { Button, useText } from "../ui";
+import { Button, RADIUS, useText } from "../ui";
 
 type Theme = PluginSurfaceProps["theme"];
 
@@ -640,7 +640,7 @@ function Step({
         style={{
           width: 24,
           height: 24,
-          borderRadius: 12,
+          borderRadius: RADIUS.pill,
           alignItems: "center",
           justifyContent: "center",
           backgroundColor: theme.colors.surface2,
@@ -786,7 +786,7 @@ function Choice({ theme, title, detail, onPress }: { theme: Theme; title: string
         gap: 4,
         padding: 12,
         minHeight: 44,
-        borderRadius: 10,
+        borderRadius: RADIUS.card,
         borderWidth: 1,
         borderColor: theme.colors.border,
         backgroundColor: theme.colors.surface1,

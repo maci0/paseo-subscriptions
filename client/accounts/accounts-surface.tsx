@@ -402,7 +402,7 @@ function StaleNotice({ theme, message, onRetry }: { theme: Theme; message: strin
         gap: 10,
         paddingVertical: 8,
         paddingHorizontal: 12,
-        borderRadius: 10,
+        borderRadius: RADIUS.card,
         borderWidth: 1,
         borderColor: theme.colors.border,
         backgroundColor: theme.colors.surface1,
@@ -1703,7 +1703,7 @@ const Avatar = memo(function Avatar({
       style={{
         width: 32,
         height: 32,
-        borderRadius: 10,
+        borderRadius: RADIUS.card,
         alignItems: "center",
         justifyContent: "center",
         backgroundColor: theme.colors.surface2,
@@ -1719,7 +1719,7 @@ const Avatar = memo(function Avatar({
           bottom: -3,
           width: 11,
           height: 11,
-          borderRadius: 6,
+          borderRadius: RADIUS.pill,
           borderWidth: 2,
           borderColor: theme.colors.surface1,
           backgroundColor:
