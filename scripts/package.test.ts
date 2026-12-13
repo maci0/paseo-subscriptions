@@ -97,7 +97,7 @@ it("declares the runtime dependency the shipped sources import", () => {
     dependencies?: Record<string, string>;
     license?: string;
   };
-  expect(pkg.dependencies?.zod, "zod").toBeTruthy();
+  expect(pkg.dependencies?.zod, "zod").toMatch(/^\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?(?:\+[0-9A-Za-z.-]+)?$/);
   expect(pkg.license).toBe("MIT");
   expect(existsSync(join(ROOT, "LICENSE"))).toBe(true);
 });

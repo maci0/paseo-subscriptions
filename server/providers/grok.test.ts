@@ -340,11 +340,11 @@ describe("Grok usage", () => {
   });
 
   it("keeps personal data the CLI prints on stdout out of the error", async () => {
-    await fakeGrok("echo 'zoe@example.com was refused at /Users/zoe/.grok'\n");
+    // Exit 1: only then does grokUsageProblem surface the CLI line (redacted); exit 0
+    // would take the generic "recognized window" branch and pass even if redaction broke.
+    await fakeGrok("echo 'zoe@example.com was refused at /Users/zoe/.grok'; exit 1\n");
     const { error } = await new GrokAdapter().usage("/z/homes/grok-a");
-    expect(error).toBeDefined();
-    expect(error).not.toContain("zoe@example.com");
-    expect(error).not.toContain("/Users/zoe");
+    expect(error).toBe("••• was refused at ~/.grok");
   });
 
   it("says when `grok usage` times out or fails without a word", () => {
