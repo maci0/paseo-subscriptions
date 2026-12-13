@@ -76,12 +76,16 @@ async function login(email: string | null, existingId?: string, storedEmail = "f
   service = new Service({ codex: adapter, claude: adapter, pi: absentPi() }, store);
   const started = await service.startLogin("codex", "browser", existingId);
   if (cancel) {
-    await service.cancelLogin(started.id);
-    return { view: await service.submitCode(started.id, ""), state: await store.read() };
+    const view = await service.cancelLogin(started.id);
+    return { view: view ?? started, state: await store.read() };
   }
   let view = started;
+  const paseo = {
+    agents: { list: async () => ({ entries: [], pageInfo: { hasMore: false, nextCursor: null } }) },
+  };
   await vi.waitFor(async () => {
-    view = await service.submitCode(started.id, "");
+    // A finished sign-in refuses further codes; read its settled view from state instead.
+    view = (await service.view(paseo as never)).logins.find((entry) => entry.id === started.id) ?? view;
     expect(["done", "failed"]).toContain(view.step);
   });
   return { view, state: await store.read() };

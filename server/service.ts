@@ -49,7 +49,7 @@ import {
 } from "../shared/model";
 import { DEFAULT_PREFERENCES, type Preferences } from "../shared/preferences";
 import type { RedeemResult, ReopenSummary } from "../shared/rpc";
-import { capText, fold, lowerFirst, nfc, truncate } from "../shared/text";
+import { capText, fold, keyHint, lowerFirst, nfc, truncate } from "../shared/text";
 import { SWITCH_ROW_KIND, SWITCH_ROW_VERSION, type SwitchRow } from "../shared/timeline";
 import {
   type AgentTimelineItem,
@@ -7559,6 +7559,11 @@ export class Service {
         : current.prices;
       if (!(await this.stillHas(account)())) throw new Error("That account no longer exists.");
       await writeAzureAccount(home, { endpoint, key, prices });
+      console.log(
+        logLine(
+          `[Paseo Subscriptions] updated ${account.label}'s Azure settings (endpoint ${endpoint}, key …${keyHint(key)})`,
+        ),
+      );
       await this.adapters.codex
         .prepareHome(home)
         .catch((error: unknown) => log(`could not refresh the home of ${account.label}`, error));
@@ -7748,6 +7753,11 @@ export class Service {
       }
       if (!(await this.stillHas(stored)())) throw new Error("That account no longer exists.");
       await writeBedrockAccount(home, account);
+      console.log(
+        logLine(
+          `[Paseo Subscriptions] updated ${stored.label}'s Bedrock settings (region ${account.region}, source ${account.source})`,
+        ),
+      );
       // Its settings.json follows bedrock.json (see bedrockSettings): remade now, not at the next sync.
       await prepareClaudeHome(home, true, this.stillHas(stored)).catch((error: unknown) =>
         log(`could not refresh the home of ${stored.label}`, error),
@@ -7992,6 +8002,7 @@ export class Service {
         return { account, proxy, kept };
       }),
     );
+    console.log(logLine(`[Paseo Subscriptions] set ${account.label}'s proxy to ${proxy ? maskProxy(proxy) : "none"}`));
     if (account.kind === "main" && account.family === "pi") {
       void this.checkEgress(account);
       await this.followMainSettings(account.family);
@@ -8251,6 +8262,11 @@ export class Service {
         // Pi's own login keeps its key in Pi's own files, which the adapter changes in place.
         if (account.kind === "main" && adapter.mainApi && adapter.setApi) {
           await adapter.setApi(null, { ...trafficSwitches(input), keyKind: "api_key", key, baseUrl });
+          console.log(
+            logLine(
+              `[Paseo Subscriptions] updated ${account.label}'s API settings${key ? ` (key …${keyHint(key)})` : ""}${baseUrl ? ` (base URL ${baseUrl})` : ""}`,
+            ),
+          );
           return account.family;
         }
         if (isAzureAccount(account))
@@ -8279,6 +8295,11 @@ export class Service {
           account.home,
           { ...trafficSwitches(input), keyKind: input.keyKind ?? "api_key", key, baseUrl },
           this.stillHas(account),
+        );
+        console.log(
+          logLine(
+            `[Paseo Subscriptions] updated ${account.label}'s API settings${key ? ` (key …${keyHint(key)})` : ""}${baseUrl ? ` (base URL ${baseUrl})` : ""}`,
+          ),
         );
         await this.store.update((draft) => {
           const target = findAccount(draft, accountId);
@@ -8950,20 +8971,21 @@ export class Service {
 
   async submitCode(loginId: string, code: string): Promise<LoginView> {
     const session = this.logins.get(loginId);
-    if (!session?.handle) throw new Error("This sign-in has expired. Start again.");
-    if (!session.finishedAt) await session.handle.submitCode(code);
+    if (!session) throw new Error("That sign-in is no longer available.");
+    if (session.finishedAt) throw new Error("That sign-in is no longer available.");
+    if (!session.handle) throw new Error("This sign-in has expired. Start again.");
+    await session.handle.submitCode(code);
     return session.view;
   }
 
   async cancelLogin(loginId: string): Promise<LoginView | null> {
     const session = this.logins.get(loginId);
-    if (!session) return null;
-    if (!session.finishedAt) {
-      session.finishedAt = Date.now();
-      session.handle?.cancel();
-      session.view = { ...session.view, step: "canceled", message: "Sign-in was canceled." };
-      this.scheduleCleanup();
-    }
+    if (!session) throw new Error("That sign-in is no longer available.");
+    if (session.finishedAt) throw new Error("That sign-in is no longer available.");
+    session.finishedAt = Date.now();
+    session.handle?.cancel();
+    session.view = { ...session.view, step: "canceled", message: "Sign-in was canceled." };
+    this.scheduleCleanup();
     return session.view;
   }
 

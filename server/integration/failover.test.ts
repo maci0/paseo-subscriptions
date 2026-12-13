@@ -761,7 +761,7 @@ describe("when the CLI login changes hands", () => {
   it("takes over another slot's limit when the CLI login is signed in here as that slot's account", async () => {
     const until = new Date(Date.now() + 3 * 3_600_000).toISOString();
     let who = "old";
-    const { service, store } = await setUp(
+    const { service, store, paseo } = await setUp(
       {
         accounts: [stale as never, newAtLimit(until)],
         defaults: { claude: MAIN, codex: null, pi: null },
@@ -785,7 +785,9 @@ describe("when the CLI login changes hands", () => {
       },
     );
     const { id } = await service.startLogin("claude", "browser", MAIN);
-    await vi.waitFor(async () => expect((await service.submitCode(id, "")).step).toBe("done"));
+    await vi.waitFor(async () =>
+      expect((await service.view(paseo as never)).logins.find((entry) => entry.id === id)?.step).toBe("done"),
+    );
     const main = (await store.read()).accounts.find((a) => a.id === MAIN);
     expect(main).toMatchObject({ identity: "new", limitedUntil: until, limitKind: "window", limitSource: "reading" });
   });
