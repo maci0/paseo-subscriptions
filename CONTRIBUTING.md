@@ -18,6 +18,6 @@ bun run verify        # toolchain guard + guards + preflight + lint + format che
 - Tests sit beside their modules (`*.test.ts`); cross-feature server suites in
   `server/integration/`, shared fixtures in `server/testing/`. Copy a sibling
   test's setup when adding a module — there is no generator.
-- Regenerate nothing by hand: `bun.lock` changes only via `bun install`;
+- Regenerate nothing by hand: `bun.lock` changes only via `bun install` (frozen by default in `bunfig.toml`; flip `frozenLockfile` to regenerate, then back);
   SBOM via `bun run sbom -- --out sbom.cdx.json`.
 - Security reports: follow [SECURITY.md](SECURITY.md), do not open a public issue.

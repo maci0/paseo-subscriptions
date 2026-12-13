@@ -1,6 +1,8 @@
 /// <reference types="node" />
 
-import { readFileSync } from "node:fs";
+import { cpSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { gzipSync } from "node:zlib";
 import { build } from "esbuild";
@@ -17,7 +19,10 @@ import { required } from "../shared/required.test-support";
  */
 const REPO_ROOT = fileURLToPath(new URL("..", import.meta.url));
 
-async function clientBundle(entry = fileURLToPath(new URL("../index.client.tsx", import.meta.url))): Promise<string> {
+async function clientBundle(
+  entry = fileURLToPath(new URL("../index.client.tsx", import.meta.url)),
+  absWorkingDir: string = REPO_ROOT,
+): Promise<string> {
   const result = await build({
     // Pin the working dir to the repo root: otherwise esbuild's file comments
     // embed whatever absWorkingDir the caller has (the checkout's absolute
@@ -25,7 +30,7 @@ async function clientBundle(entry = fileURLToPath(new URL("../index.client.tsx",
     // bundles differently per build path. The daemon's compiler sets no
     // absWorkingDir; this mirror pinning root at least keeps local measurement
     // path-independent (see the determinism test below).
-    absWorkingDir: REPO_ROOT,
+    absWorkingDir,
     entryPoints: [entry],
     bundle: true,
     format: "cjs",
@@ -213,6 +218,34 @@ it("bundles identically regardless of how the entry path is spelled", async () =
   const absEntry = fileURLToPath(new URL("../index.client.tsx", import.meta.url));
   expect(await clientBundle(absEntry)).toBe(await clientBundle());
   expect(await clientBundle()).not.toContain(REPO_ROOT);
+});
+
+it("bundles byte-identically on a rebuild from a different path and cwd", async () => {
+  // Reproducibility proof (the double-build check): the same source built
+  // from a copied checkout at a different absolute path, with a different
+  // process cwd, must produce identical bytes. Without the pinned
+  // absWorkingDir in clientBundle() the file comments relativize against
+  // the caller cwd/checkout and this fails: 50 comment lines differ
+  // (~600 B) for longer vs shorter tmp paths, and the daemon unpinned
+  // compiler has the same leak (documented in the clientBundle comment).
+  // Copying node_modules too keeps esbuild resolution identical; only the
+  // checkout path and cwd vary.
+  const copyRoot = mkdtempSync(join(tmpdir(), "repro-bundle-"));
+  const prevCwd = process.cwd();
+  try {
+    cpSync(REPO_ROOT, copyRoot, {
+      recursive: true,
+      filter: (src) => !src.startsWith(join(REPO_ROOT, ".git")) && !src.includes("/.scratch"),
+    });
+    process.chdir(copyRoot);
+    const copied = await clientBundle(join(copyRoot, "index.client.tsx"), copyRoot);
+    process.chdir(prevCwd);
+    expect(copied).toBe(await clientBundle());
+    expect(copied).not.toContain(copyRoot);
+  } finally {
+    process.chdir(prevCwd);
+    rmSync(copyRoot, { recursive: true, force: true });
+  }
 });
 
 // What a pill's menu reads its agent with went wrong this way on the phone (see `pillMenu`).

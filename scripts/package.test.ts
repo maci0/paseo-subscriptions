@@ -145,6 +145,11 @@ it("pins every direct and override dependency exactly and allowlists install scr
 it("pins the registry, keeps lockfile specs on-registry, and generates the SBOM in CI", () => {
   const bunfig = readFileSync(join(ROOT, "bunfig.toml"), "utf8");
   expect(bunfig).toContain('registry = "https://registry.npmjs.org/"');
+  // Bare `bun install` must honour the lockfile, not drift it: frozen by
+  // default in bunfig.toml (verified: a manifest/lock drift fails with
+  // "lockfile is frozen" and leaves bun.lock untouched). CI passes
+  // --frozen-lockfile explicitly; this pins the local default too.
+  expect(bunfig).toContain("frozenLockfile = true");
   const lock = readFileSync(join(ROOT, "bun.lock"), "utf8");
   for (const bad of ["github:", "git+", "file:", "link:"]) {
     expect(lock.includes(bad), `bun.lock must not reference ${bad}`).toBe(false);

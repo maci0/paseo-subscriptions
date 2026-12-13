@@ -20,7 +20,7 @@ paseo plugin install "$(pwd)"   # run the working copy (needs a Paseo daemon; sk
 
 bun run lint           # Biome linter (recommended preset plus explicit-any, secret, and hook-factory gates)
 bun run format         # Biome formatter (write); `bun run format:check` verifies without writing
-bun run check          # lint + format check + typecheck, as CI runs them
+bun run check          # lint + format check + typecheck, as CI runs them (fast subset of verify)
 bun run test           # .context guard + install preflight first, then vitest run (all tests)
 bun run test:one -- server/usage/readings.test.ts   # single file; add -t 'name' for one test
 bun run test:watch -- server/usage/readings.test.ts  # watch mode (vitest; Ctrl-C to exit)
@@ -33,7 +33,7 @@ paseo plugin reload paseo-subscriptions
 paseo plugin logs paseo-subscriptions
 ```
 
-Toolchain is pinned in `packageManager`/`engines` (`package.json`) and `.tool-versions`: Bun 1.4.5, Node 22.20.8 (for `@types/node`). Install with `--frozen-lockfile` so `bun.lock` is honoured, not drifted.
+Toolchain is pinned in `packageManager`/`engines` (`package.json`) and `.tool-versions`: Bun 1.4.5, Node 22.20.8 (for `@types/node`). `bun.lock` is honoured, not drifted: `bunfig.toml` sets `frozenLockfile = true`, so even a bare `bun install` fails closed on drift (CI also passes `--frozen-lockfile`). To regenerate after a deliberate dependency change, flip that line to `false`, run `bun install`, flip it back, and commit both files.
 
 Notes:
 
@@ -47,14 +47,14 @@ Notes:
   (tied to the plugin floor), typescript/vitest/react majors (migration work).
 - `bun run test` runs `guard:context` and the install preflight (`scripts/preflight.mjs`) first, then the full suite. For a single file use `bun run test:one -- path/to/file.test.ts` (add `-t 'test name'` for one case). `test:one` skips both guards on purpose for a fast loop; run `bun run test` before pushing. If `test:one` fails with `no license found` (SBOM/CLI suites), your install is stale — run `bun install --frozen-lockfile`, or `bun run preflight` to name the drift directly.
 - `bun run verify` mirrors the CI checks exactly (toolchain guard, guards, preflight, lint, format check, typecheck, mobile audit, tests, SBOM generation into `sbom.cdx.json`, removed again on success), so a green local run matches CI except the online advisory `bun audit` gate (run `bun audit` manually; it needs network). `bun run guard:toolchain` alone re-checks the pins without the suite. Run `bun run format` to fix format failures; `bun run check` covers lint + format + typecheck for a faster subset.
-- If `bun install --frozen-lockfile` fails with a lockfile mismatch, your Bun version differs from `.bun-version` (1.4.5) — upgrade/downgrade Bun rather than editing `bun.lock` by hand. Regenerate only via `bun install` after a deliberate dependency change. Never use `bunx`/`npx` for build/test tools — they fetch unpinned code from the network; use the locked local binaries via `bun run`.
+- If `bun install --frozen-lockfile` fails with a lockfile mismatch, your Bun version differs from `.bun-version` (1.4.5) — upgrade/downgrade Bun rather than editing `bun.lock` by hand. If `bun install` fails with "lockfile is frozen", the manifest drifted from `bun.lock`: either the change is deliberate (flip `frozenLockfile` in `bunfig.toml` to `false`, `bun install`, flip back, commit both) or the Bun version mismatch above applies. Regenerate only via `bun install` after a deliberate dependency change. Never use `bunx`/`npx` for build/test tools — they fetch unpinned code from the network; use the locked local binaries via `bun run`.
 - `scripts/cli.test.ts` and `scripts/guard-context.test.ts` spawn real `git`/`bun` subprocesses and are slow under the full parallel suite by design; run them singly with `test:one` when iterating on them.
 
 `bun run guard:context` runs first in `bun run test` and rejects tracked or staged paths under `.context/`. `bun run guard:history` rejects such paths in any commit since `origin/main`. Keep local scratch out of the repository. The guard works everywhere without local hooks.
 
 Client bundle budget: `client/bundle.test.ts` fails if the daemon's cjs client bundle exceeds 417,500 bytes raw / 89,600 gzipped (measured 416,832 / 89,413 after focus-ring and keyboard-handling accessibility changes; was 414,950 / 89,600 at 2026-12-13 after refresh-error/save-feedback features minus dedup trims, was 407,285 / 87,663 at 2.22.0, and 395,395 / 84,879 at 2.21.0). The daemon builds one file with no splitting, so that bundle is what every client downloads and parses on load. Raise the budget only with a measured reason.
 
-CI (`.github/workflows/ci.yml`) runs the toolchain guard, `bun run check` (lint, format check, typecheck), the mobile audit, tests, SBOM generation, and the `bun audit` advisory gate on every push and pull request; all are blocking. `bun run verify` reproduces every step locally except `bun audit` (online), which stays a manual/CI-only check.
+CI (`.github/workflows/ci.yml`) runs `bun run verify` plus SBOM generation (with `SOURCE_DATE_EPOCH=0`, so the SBOM is reproducible) and the `bun audit` advisory gate on every push and pull request; all are blocking. `bun run verify` reproduces every step locally except `bun audit` (online), which stays a manual/CI-only check.
 
 ## Releasing
 
