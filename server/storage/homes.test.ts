@@ -1673,6 +1673,17 @@ describe("account API settings", () => {
     await expect(readClaudeAccountEnv(home)).rejects.toThrow(/settings\.account\.json isn't valid JSON/);
   });
 
+  it("restores corrupt account overrides from their kept copy", async () => {
+    const { home } = await setUpHome("claude-restores-overrides");
+    await mkdir(home, { recursive: true });
+    await writeAccountProxy(home, "http://127.0.0.1:7890");
+    await writeAccountProxy(home, "http://127.0.0.1:7891");
+    const kept = (await readdir(home)).filter((name) => name.startsWith("settings.account.json.before-"));
+    expect(kept.length).toBeGreaterThan(0);
+    await writeFile(join(home, "settings.account.json"), "{ torn");
+    expect(proxyFromEnv(await readClaudeAccountEnv(home))).toBe("http://127.0.0.1:7890");
+  });
+
   it("checks base URLs", () => {
     expect(normalizeBaseUrl(" https://GW.example.com:8443/anthropic// ")).toBe("https://gw.example.com:8443/anthropic");
     expect(normalizeBaseUrl("http://127.0.0.1:3000")).toBe("http://127.0.0.1:3000");

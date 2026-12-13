@@ -242,6 +242,72 @@ try {
       }
     }
 
+    // No-proxy record: corrupt it and clear a proxy written into a synthetic main settings
+    // file; the next proxy write must restore the pre-proxy no-proxy values from the newest
+    // kept copy, not the plugin's list (the fallback when the record is simply lost).
+    {
+      const recordPath = join(liveCopy, "cli-login-no-proxy.json");
+      const kept = readdirSync(liveCopy)
+        .filter((name) => name.startsWith("cli-login-no-proxy.json.before-"))
+        .sort();
+      if (existsSync(recordPath) || kept.length) {
+        const keptName = kept.at(-1);
+        const expected = keptName ? readJson(join(liveCopy, keptName)) : null;
+        const expectedBefore = expected && typeof expected === "object" ? expected.before : undefined;
+        if (keptName && expectedBefore && typeof expectedBefore === "object") {
+          const mainDir = join(drill, "main");
+          mkdirSync(mainDir, { recursive: true });
+          const mainSettings = join(mainDir, "settings.json");
+          writeFileSync(
+            mainSettings,
+            JSON.stringify({
+              env: {
+                HTTPS_PROXY: "http://127.0.0.1:7891",
+                NO_PROXY: typeof expected.wrote === "string" ? expected.wrote : "",
+                no_proxy: typeof expected.wrote === "string" ? expected.wrote : "",
+              },
+            }),
+          );
+          writeFileSync(recordPath, "{ not json");
+          const child = `
+            const { writeMainProxy } = await import(${JSON.stringify(MAIN_PROXY_TS)});
+            await writeMainProxy(null);
+            const fs = await import("node:fs");
+            console.log(fs.readFileSync(${JSON.stringify(mainSettings)}, "utf8"));
+          `;
+          try {
+            const out = execFileSync(process.execPath, ["-e", child], {
+              encoding: "utf8",
+              stdio: ["ignore", "pipe", "pipe"],
+              env: { ...childEnv, CLAUDE_CONFIG_DIR: mainDir },
+            });
+            const restored = JSON.parse(out.trim());
+            const gotEnv = restored?.env ?? {};
+            const ok = Object.entries(expectedBefore).every(([key, value]) => gotEnv[key] === value);
+            report(
+              "cli-login-no-proxy.json",
+              ok,
+              ok
+                ? `restored pre-proxy no-proxy values from ${keptName} after corrupting the live file`
+                : `expected no-proxy ${JSON.stringify(expectedBefore)} after clearing, got ${JSON.stringify(gotEnv)}`,
+            );
+          } catch (error) {
+            report(
+              "cli-login-no-proxy.json",
+              false,
+              `restore crashed: ${String(error instanceof Error ? error.message : error).split("\n")[0]}`,
+            );
+          }
+        } else if (existsSync(recordPath)) {
+          report(
+            "cli-login-no-proxy.json",
+            false,
+            "no cli-login-no-proxy.json.before-* kept copy to restore a corrupt file from",
+          );
+        }
+      }
+    }
+
     // Registry + ledger + readings: delete the live file, let the store's own loader restore it.
     // The registry rewrites the file on load; the ledger and readings restore in memory and only
     // rewrite on the next save, so the drill writes once from the restored content (the way the

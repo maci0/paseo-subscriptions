@@ -890,7 +890,22 @@ function canonicalJson(value: unknown): string {
 }
 
 async function readSettings(path: string): Promise<Json | null> {
-  const value = await readJson(path);
+  let value: unknown;
+  try {
+    value = await readJson(path);
+  } catch (error) {
+    // A torn settings file whose kept copies parse restores from the newest one, as
+    // `readJsonObject` does: the account's overrides are the only copy of its proxy/key, and
+    // the kept copies `keepPreviousCopyLogged` wrote for them were unreachable without this.
+    // A file with no kept copy (main's hand-edited settings, say) still fails closed below.
+    if ((error as NodeJS.ErrnoException).code !== undefined) throw error;
+    const kept = await readPreviousCopyJson(path);
+    if (kept === undefined) throw error;
+    console.error(
+      logLineText(`[Paseo Subscriptions] ${shownPath(path)} was not valid JSON; restored it from its newest kept copy`),
+    );
+    value = kept;
+  }
   if (value === undefined) return null;
   if (!isRecord(value)) throw new Error(`${path} is not a JSON object`);
   return value;
