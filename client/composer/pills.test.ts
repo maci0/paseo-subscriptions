@@ -175,9 +175,11 @@ async function harness(initial: StateView, provider = "claude", inComposer = fal
     agentRemoved(id: string) {
       required(listener.observer).update({ type: "agent_update", payload: { kind: "remove", agentId: id } });
     },
-    snapshot(ids: string[], older = false) {
+    snapshot(ids: (string | { id: string; workspaceId: string; provider: string })[], older = false) {
       required(listener.observer).snapshot({
-        entries: ids.map((id) => ({ agent: { id, workspaceId: "ws-1", provider } })),
+        entries: ids.map((entry) => ({
+          agent: typeof entry === "string" ? { id: entry, workspaceId: "ws-1", provider } : entry,
+        })),
         pageInfo: { hasMore: older, nextCursor: older ? "next" : null },
       });
     },
@@ -509,6 +511,39 @@ describe("account pills", () => {
       [AGENT, "ws-1"],
       ["moved", "ws-2"],
       ["older", "ws-1"],
+    ]);
+  });
+
+  it("keeps the live changes in flight when a newer snapshot supersedes older pages", async () => {
+    const pill = await harness(view([account("work", { isDefault: true }), account("home")]));
+    const resolvers: ((page: unknown) => void)[] = [];
+    pill.client.paseo.agents.list.mockImplementation(
+      () =>
+        new Promise((resolve) => {
+          resolvers.push(resolve);
+        }),
+    );
+    pill.snapshot([AGENT], true);
+    pill.agentChanged("moved", "ws-2");
+    pill.snapshot([AGENT, { id: "moved", workspaceId: "ws-2", provider: "claude" }], true);
+    pill.agentRemoved("gone");
+    resolvers[0]?.({
+      entries: ["moved", "gone", "stale"].map((id) => ({ agent: { id, workspaceId: "ws-1", provider: "claude" } })),
+      pageInfo: { hasMore: false },
+    });
+    await vi.advanceTimersByTimeAsync(0);
+    resolvers[1]?.({
+      entries: ["fresh"].map((id) => ({ agent: { id, workspaceId: "ws-1", provider: "claude" } })),
+      pageInfo: { hasMore: false },
+    });
+    await vi.advanceTimersByTimeAsync(0);
+    expect(
+      pill.client.addComposerPill.mock.calls
+        .map(([{ agentId, workspaceId }]) => [agentId, workspaceId])
+        .filter(([id]) => id === "moved" || id === "gone" || id === "fresh"),
+    ).toEqual([
+      ["moved", "ws-2"],
+      ["fresh", "ws-1"],
     ]);
   });
 

@@ -206,15 +206,21 @@ export class ApiUsageStore {
 
   async read(): Promise<ApiUsageFile> {
     if (this.cached) return this.cached;
-    // Single flight: concurrent first readers share one load. Without it, a reader still loading
-    // can assign its stale file over a draft an `update` already saved meanwhile.
-    this.loading ??= this.load().finally(() => {
-      this.loading = null;
-    });
+    // Single flight: concurrent first readers, and an `update` started alongside one, share one
+    // load. Without it, an update builds on an empty snapshot while the load is still reading,
+    // and saves over the real ledger; a finishing load could likewise overwrite a saved draft.
+    this.loading ??= this.load()
+      .then((file) => {
+        this.cached ??= file;
+        return this.cached ?? file;
+      })
+      .finally(() => {
+        this.loading = null;
+      });
     return this.loading;
   }
 
-  private async load(): Promise<ApiUsageFile> {
+  private async load(): Promise<ApiUsageSnapshot> {
     let raw: Partial<ApiUsageFile> | undefined;
     try {
       raw = (await readJson(this.path)) as Partial<ApiUsageFile> | undefined;
@@ -271,8 +277,7 @@ export class ApiUsageStore {
       const parsed = UncountedTurnsSchema.safeParse(value);
       if (parsed.success) file.uncountedTurns[id] = parsed.data;
     }
-    this.cached ??= file;
-    return this.cached;
+    return file;
   }
 
   private async snapshot(draft: ApiUsageSnapshot): Promise<void> {

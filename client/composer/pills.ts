@@ -97,7 +97,10 @@ export function contributePills(client: PluginClientContext, store: ZeroSubStore
   let indexedState: StateView | null = null;
   const index: StateIndex = { routes: new Map(), byFamily: new Map(), byId: new Map() };
   const { routes, byFamily, byId } = index;
-  let updatedDuringPaging: Set<string> | null = null;
+  // Live changes since the snapshot the in-flight paging started from; ids only. Each paging
+  // run reads this generation's set, so a run superseded by a newer snapshot never applies
+  // over newer live changes; the sets merge across snapshots until every run has settled.
+  const updatedDuringPaging = new Map<number, Set<string>>();
   let snapshots = 0;
 
   const moveStarted =
@@ -197,22 +200,27 @@ export function contributePills(client: PluginClientContext, store: ZeroSubStore
   // The subscription covers the newest page and every later change. Older agents come from the
   // remaining pages, so an agent idle for a while still gets its pill.
   const newestFirst = () => [{ key: "updated_at" as const, direction: "desc" as const }];
-  async function loadOlder(cursor: string, generation: number, updated: Set<string>): Promise<void> {
-    let next: string | null = cursor;
-    for (let page = 1; next && page < MAX_PAGES; page += 1) {
-      const cursor: string = next;
-      const result = await client.paseo.agents.list({
-        signal: lifetime.signal,
-        sort: newestFirst(),
-        page: { limit: PAGE_SIZE, cursor },
-      });
-      if (stopped || generation !== snapshots) return;
-      const added: string[] = [];
-      for (const { agent } of result.entries) {
-        if (!agents.has(agent.id) && !updated.has(agent.id) && track(agent)) added.push(agent.id);
+  async function loadOlder(cursor: string, generation: number): Promise<void> {
+    try {
+      let next: string | null = cursor;
+      for (let page = 1; next && page < MAX_PAGES; page += 1) {
+        const cursor: string = next;
+        const result = await client.paseo.agents.list({
+          signal: lifetime.signal,
+          sort: newestFirst(),
+          page: { limit: PAGE_SIZE, cursor },
+        });
+        if (stopped || generation !== snapshots) return;
+        const updated = updatedDuringPaging.get(generation);
+        const added: string[] = [];
+        for (const { agent } of result.entries) {
+          if (!agents.has(agent.id) && !updated?.has(agent.id) && track(agent)) added.push(agent.id);
+        }
+        syncAgents(added);
+        next = result.pageInfo.hasMore ? (result.pageInfo.nextCursor ?? null) : null;
       }
-      syncAgents(added);
-      next = result.pageInfo.hasMore ? (result.pageInfo.nextCursor ?? null) : null;
+    } finally {
+      updatedDuringPaging.delete(generation);
     }
   }
 
@@ -233,28 +241,27 @@ export function contributePills(client: PluginClientContext, store: ZeroSubStore
           }
           for (const { agent } of entries) track(agent);
           syncAgents(current);
-          updatedDuringPaging = null;
+          // The live changes of a paging run superseded by this snapshot still describe what
+          // happened after it started, so they carry into this snapshot's run.
+          const superseded = [...updatedDuringPaging.values()];
+          updatedDuringPaging.clear();
           const next = pageInfo.hasMore ? pageInfo.nextCursor : null;
           if (next) {
-            const updated = new Set<string>();
-            updatedDuringPaging = updated;
-            void loadOlder(next, generation, updated)
-              .catch((error: unknown) => {
-                if (!stopped) console.warn("[Paseo Subscriptions] could not list older agents", error);
-              })
-              .finally(() => {
-                if (updatedDuringPaging === updated) updatedDuringPaging = null;
-              });
+            const updated = new Set(superseded.flatMap((set) => [...set]));
+            updatedDuringPaging.set(generation, updated);
+            void loadOlder(next, generation).catch((error: unknown) => {
+              if (!stopped) console.warn("[Paseo Subscriptions] could not list older agents", error);
+            });
           }
         },
         update: (message) => {
           if (stopped || message.type !== "agent_update") return;
           const update = message.payload;
           if (update.kind === "remove") {
-            updatedDuringPaging?.add(update.agentId);
+            for (const updated of updatedDuringPaging.values()) updated.add(update.agentId);
             if (agents.delete(update.agentId)) syncAgent(update.agentId);
           } else {
-            updatedDuringPaging?.add(update.agent.id);
+            for (const updated of updatedDuringPaging.values()) updated.add(update.agent.id);
             const known = agents.has(update.agent.id);
             if (!track(update.agent)) return;
             syncAgent(update.agent.id);
@@ -288,6 +295,7 @@ export function contributePills(client: PluginClientContext, store: ZeroSubStore
     pills.clear();
     agents.clear();
     moves.clear();
+    updatedDuringPaging.clear();
     indexedState = null;
     routes.clear();
     byFamily.clear();

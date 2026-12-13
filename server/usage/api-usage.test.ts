@@ -201,3 +201,48 @@ it("drops a ledger entry with negative spent or uncounted on load", async () => 
     await rm(root, { recursive: true, force: true });
   }
 });
+
+it("keeps an update saved while the first load is in flight", async () => {
+  const root = await mkdtemp(join(tmpdir(), "paseo-usage-"));
+  try {
+    const path = join(root, "usage.json");
+    // No ledger file, many snapshots: the first load reads them all before caching, while an
+    // update started alongside it must not be overwritten by that stale load.
+    const backups = join(root, "backups");
+    await mkdir(backups);
+    const seeded = {
+      accounts: {
+        a: {
+          month: new Date().toISOString().slice(0, 7),
+          models: { m: { input: 5, cachedInput: 0, cacheWrite: 0, output: 0 } },
+          updatedAt: new Date().toISOString(),
+        },
+      },
+      threads: {},
+      messages: {},
+      uncountedTurns: {},
+    };
+    for (let i = 0; i < 40; i += 1)
+      await writeFile(
+        join(backups, `api-usage-2026-01-01T00-00-${String(i).padStart(2, "0")}Z.json`),
+        JSON.stringify(seeded),
+      );
+    const store = new ApiUsageStore(path);
+    const loading = store.read();
+    const saving = store.countThread(
+      "a",
+      "t1",
+      { model: "m", total: { input: 7, cachedInput: 0, cacheWrite: 0, output: 0 } },
+      "m",
+    );
+    const [, counted] = await Promise.all([loading, saving]);
+    expect(counted.input).toBe(7);
+    const after = await store.read();
+    expect(after.threads.t1?.input).toBe(7);
+    expect(after.accounts.a?.models.m?.input).toBe(12);
+    const saved = JSON.parse(await readFile(path, "utf8")) as { threads?: Record<string, unknown> };
+    expect(saved.threads?.t1).toBeDefined();
+  } finally {
+    await rm(root, { recursive: true, force: true });
+  }
+});
