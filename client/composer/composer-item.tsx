@@ -1,6 +1,5 @@
-import type { PluginClientContext, PluginHostProps } from "@getpaseo/plugin/client";
-import * as paseoClient from "@getpaseo/plugin/client";
-import * as paseoUi from "@getpaseo/plugin/client/ui";
+import { useComposer, type PluginClientContext, type PluginHostProps } from "@getpaseo/plugin/client";
+import { Combobox, Select, type ComboboxItem, type SelectProps } from "@getpaseo/plugin/client/ui";
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactElement } from "react";
 import { View } from "react-native";
 import {
@@ -27,8 +26,8 @@ import { watchControl } from "./control-visibility";
 import { accountName, agentMenu, pillFace, usageLine } from "./pills";
 import { finishAccountMove, useStore, type ZeroSubStore } from "../store";
 
-export type ComboboxEntry = paseoUi.ComboboxItem;
-type AccountOption = paseoUi.SelectProps["options"][number];
+export type ComboboxEntry = ComboboxItem;
+type AccountOption = SelectProps["options"][number];
 
 interface AccountChoices {
   value: string;
@@ -225,8 +224,6 @@ export function contributeComposerItem(
   store: ZeroSubStore,
 ): { added: boolean; stop(): void } {
   const none = { added: false, stop() {} };
-  const { useComposer } = paseoClient;
-  const { Select, Combobox } = paseoUi;
   if (typeof client.addComposerItem !== "function" || typeof useComposer !== "function" || !Select) return none;
 
   const move = (state: StateView, agentId: string, current: string, value: string): void | Promise<void> => {

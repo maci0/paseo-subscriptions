@@ -15,6 +15,7 @@ import { preferences } from "../../shared/preferences";
 import type { SwitchRow } from "../../shared/timeline";
 import { absentPi } from "../testing/fakes.test-support";
 import { AntigravityAdapter } from "../providers/antigravity";
+// biome-ignore lint/performance/noNamespaceImport: vi.spyOn needs the real module namespace to intercept copyAntigravityConversation.
 import * as antigravity from "../providers/antigravity";
 
 type PaseoApi = PluginHookContext["paseo"];

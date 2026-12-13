@@ -21,14 +21,16 @@
         "noGlobalDirnameFilename": "error"
       },
       "suspicious": {
-        "noControlCharactersInRegex": "off",
         "noExplicitAny": "error",
         "noEvolvingTypes": "error",
-        "noForIn": "error"
+        "noForIn": "error",
+        "noRedundantUseStrict": "error",
+        "noDoubleEquals": "error",
+        "noDebugger": "error"
       },
       "performance": {
         "noBarrelFile": "error",
-        "noNamespaceImport": "warn",
+        "noNamespaceImport": "error",
         "noReExportAll": "error"
       },
       "security": {

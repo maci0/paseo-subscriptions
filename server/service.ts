@@ -2966,7 +2966,17 @@ export class Service {
         ? ` and every other ChatGPT account is out too, so it moved to Azure OpenAI (${next.label}, a paid API billed per token)`
         : "");
     try {
-      const continuation = await this.continueElsewhere(paseo, agentId, next, why, timeline, "auto", endedAt, undefined, now);
+      const continuation = await this.continueElsewhere(
+        paseo,
+        agentId,
+        next,
+        why,
+        timeline,
+        "auto",
+        endedAt,
+        undefined,
+        now,
+      );
       this.switchGuard.note(agentId, now);
       await this.appendRow(paseo, agentId, {
         ...base,

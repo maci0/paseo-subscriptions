@@ -7,6 +7,7 @@ import type { FamilyAdapter, LoginHandle } from "../providers/adapter";
 import type { FamilyResolver } from "../providers/families";
 import { ProgressEmitter } from "../providers/adapter";
 import type { Reopener } from "../routing/reopen";
+// biome-ignore lint/performance/noNamespaceImport: vi.spyOn needs the real module namespace to intercept saveReadings.
 import * as readings from "../usage/readings";
 import { Service } from "../service";
 import { StateStore, type StoredState } from "../storage/state";

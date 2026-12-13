@@ -28,7 +28,7 @@ export function sameText(left: string | null | undefined, right: string | null |
 
 /** Whether `text` holds a C0 control (U+0000-U+001F) or DEL (U+007F). */
 export function hasControlCharacter(text: string): boolean {
-  // Intentional: the only way to test for control characters is to name them.
+  // biome-ignore lint/suspicious/noControlCharactersInRegex: Testing for control characters requires naming them.
   return /[\u0000-\u001f\u007f]/.test(text);
 }
 

@@ -3,5 +3,13 @@
   "compilerOptions": {
     "types": ["node"]
   },
-  "include": ["index.server.ts", "scripts/migrate.ts", "server/**/*.ts", "shared/**/*.ts"]
+  "include": [
+    "index.server.ts",
+    "scripts/migrate.ts",
+    "scripts/cli.test.ts",
+    "server/**/*.ts",
+    "shared/**/*.ts",
+    "vitest.config.mts",
+    "vitest.global-setup.ts"
+  ]
 }

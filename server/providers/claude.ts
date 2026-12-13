@@ -1029,8 +1029,7 @@ export function parseExtraUsage(block: unknown): ExtraUsage | null {
   if (!block || typeof block !== "object") return null;
   const record = block as Record<string, unknown>;
   if (typeof record.is_enabled !== "boolean") return null;
-  const amount = (value: unknown) =>
-    typeof value === "number" && Number.isFinite(value) && value >= 0 ? value : null;
+  const amount = (value: unknown) => (typeof value === "number" && Number.isFinite(value) && value >= 0 ? value : null);
   return {
     enabled: record.is_enabled,
     spend: amount(record.used_credits),
