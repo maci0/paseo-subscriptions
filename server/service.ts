@@ -863,14 +863,17 @@ export class Service {
     }
     // Keep added Claude and Pi homes in step with main (shared entries, generated settings; a Pi home's
     // sign-ins too) even when they're only used from a terminal, which Paseo Subscriptions never sees start.
-    for (const account of (await this.store.read()).accounts) {
+    // Homes sync independently (`prepareHome` takes that home's lock), so run them together: a tick
+    // then waits for the slowest home, not the sum of all of them.
+    const syncing = (await this.store.read()).accounts.filter(
+      (account) => (account.family === "claude" || account.family === "pi") && account.kind === "managed" && account.home && !this.moving.has(account.id),
+    );
+    await Promise.all(syncing.map(async (account) => {
       if (this.stopped) return;
-      if ((account.family === "claude" || account.family === "pi") && account.kind === "managed" && account.home && !this.moving.has(account.id)) {
-        await this.adapters[account.family]
-          .prepareHome(account.home, this.stillHas(account))
-          .catch((error: unknown) => log(`could not refresh the home of ${account.label}`, error));
-      }
-    }
+      await this.adapters[account.family]
+        .prepareHome(account.home!, this.stillHas(account))
+        .catch((error: unknown) => log(`could not refresh the home of ${account.label}`, error));
+    }));
     if (this.stopped) return;
     await this.placeHomes().catch((error: unknown) => log("moving accounts' homes failed", error));
     await this.refreshLaunchers().catch((error: unknown) => log("could not write the shell launchers", error));
@@ -6745,9 +6748,10 @@ export class Service {
     }
     const inUse = new Set<string>();
     const unknown = new Set<string>();
-    for (const family of PLACED) {
+    // Each family's scan reads every process environment; the families' scans are independent.
+    await Promise.all(PLACED.map(async (family) => {
       const homes = movable.filter((account) => account.family === family).map((account) => account.home);
-      if (homes.length === 0) continue;
+      if (homes.length === 0) return;
       try {
         const adapter = this.adapters[family];
         if (!adapter.homesInUse) throw new Error(`${PROVIDER_NAME[family]} cannot check which homes are in use`);
@@ -6758,7 +6762,7 @@ export class Service {
           this.moveNotes.set(account.id, { waiting: null, error: `Paseo Subscriptions couldn't tell whether anything runs on it: ${describe(error)}` });
         }
       }
-    }
+    }));
     const taken = new Set(state.accounts.flatMap((account) => (account.home ? [resolve(account.home)] : [])));
     let moved = false;
     for (const account of movable) {

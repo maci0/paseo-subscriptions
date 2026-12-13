@@ -185,6 +185,11 @@ async function readMainPiApi(): Promise<ApiSummary | null> {
 }
 
 const PI_BACKUPS = 5;
+const PI_BACKUP_PATTERNS: Record<"auth" | "models" | "settings", RegExp> = {
+  auth: /^pi-auth-\d{4}-\d{2}-\d{2}T[\d-]+Z\.json$/,
+  models: /^pi-models-\d{4}-\d{2}-\d{2}T[\d-]+Z\.json$/,
+  settings: /^pi-settings-\d{4}-\d{2}-\d{2}T[\d-]+Z\.json$/,
+};
 
 /**
  * Backs up one of Pi's own files before Paseo Subscriptions changes it, to its `backups/` (readable
@@ -193,8 +198,7 @@ const PI_BACKUPS = 5;
 async function backUp(kind: "auth" | "models" | "settings", value: unknown): Promise<void> {
   const backups = join(dataDir(), "backups");
   await writeJsonAtomic(join(backups, `pi-${kind}-${new Date().toISOString().replace(/[:.]/g, "-")}.json`), value);
-  const pattern = new RegExp(`^pi-${kind}-\\d{4}-\\d{2}-\\d{2}T[\\d-]+Z\\.json$`);
-  const kept = (await readdir(backups)).filter((name) => pattern.test(name)).sort();
+  const kept = (await readdir(backups)).filter((name) => PI_BACKUP_PATTERNS[kind].test(name)).sort();
   for (const name of kept.slice(0, -PI_BACKUPS)) await rm(join(backups, name), { force: true });
 }
 

@@ -175,6 +175,9 @@ function scriptLabel(content: string, kind: LauncherKind): string | null {
   return KINDS[kind].describePattern.exec(content.split("\n", 3)[2] ?? "")?.[1] ?? null;
 }
 
+const namedPatterns = new Map<string, RegExp>();
+const NAMED_PATTERNS_MAX = 512;
+
 /** Whether a script is where `launcherNames` puts the account it's for (account IDs are hex). A copy under a name of the user's is the user's. */
 function namedFor(name: string, content: string, kind: LauncherKind): boolean {
   const label = scriptLabel(content, kind);
@@ -184,7 +187,15 @@ function namedFor(name: string, content: string, kind: LauncherKind): boolean {
   const base = kindName(kind, label);
   const stem = `${prefix}-`;
   const allowed = base === stem ? stem + id : `(?:${base}|${stem}${id})`;
-  return new RegExp(`^${allowed}(?:-${id}(?:-[0-9]+)?)?\\.sh$`).test(name);
+  // `writeLaunchers` calls this for every script on every upkeep tick; the same labels recur, so
+  // compile each pattern once (bounded, so a stream of distinct labels can't grow it without limit).
+  const key = `${kind}\0${allowed}`;
+  let pattern = namedPatterns.get(key);
+  if (!pattern) {
+    pattern = new RegExp(`^${allowed}(?:-${id}(?:-[0-9]+)?)?\\.sh$`);
+    if (namedPatterns.size < NAMED_PATTERNS_MAX) namedPatterns.set(key, pattern);
+  }
+  return pattern.test(name);
 }
 
 /** Whether a released script is still exactly as Paseo Subscriptions released it, so its account may have it back. */
@@ -227,10 +238,11 @@ async function readScripts(directory: string): Promise<Map<string, string | null
     if (error.code !== "ENOENT") throw error;
     return [];
   });
-  for (const entry of entries) {
-    // Dot files include another write's temp file awaiting rename.
-    if (entry.startsWith(".") || !entry.endsWith(".sh")) continue;
-    const content = await readEntry(join(directory, entry));
+  // Reads are independent; doing them one at a time made a tick sum one wait per script.
+  const candidates = entries.filter((entry) => !entry.startsWith(".") && entry.endsWith(".sh"));
+  const contents = await Promise.all(candidates.map((entry) => readEntry(join(directory, entry))));
+  for (const [index, entry] of candidates.entries()) {
+    const content = contents[index];
     if (content !== undefined) scripts.set(entry, content);
   }
   return scripts;

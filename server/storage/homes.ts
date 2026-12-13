@@ -25,6 +25,19 @@ interface OverlaySpec {
 
 const SYNC_TTL_MS = 30_000;
 const lastSync = new Map<string, number>();
+/** Sync records for homes that no longer exist would otherwise accumulate for the daemon's lifetime. */
+const LAST_SYNC_MAX = 512;
+
+/** Records a sync, dropping the oldest records past the bound (a dropped record only re-syncs sooner). */
+function markSynced(home: string): void {
+  lastSync.delete(home);
+  lastSync.set(home, Date.now());
+  while (lastSync.size > LAST_SYNC_MAX) {
+    const oldest = lastSync.keys().next().value;
+    if (oldest === undefined) break;
+    lastSync.delete(oldest);
+  }
+}
 
 /** Next sync of every home runs in full: main's files, which theirs are made from, changed. */
 export function forgetSyncs(): void {
@@ -1075,7 +1088,7 @@ export function prepareClaudeHome(home: string, force = false, wanted?: () => Pr
     await syncClaudeSettings(home);
     // Last, and on its own: a credential store that can't be written now is tried again next sync.
     await syncClaudeMcpOAuth(home).catch((error: unknown) => console.warn(`[Paseo Subscriptions] could not share MCP sign-ins with ${home}`, error instanceof Error ? error.message : error));
-    lastSync.set(home, Date.now());
+    markSynced(home);
   });
 }
 
@@ -1174,7 +1187,7 @@ export function prepareCodexHome(home: string, force = false, wanted?: () => Pro
       isPrivate: azure ? (name) => codexPrivate(name) || name === "config.toml" : codexPrivate,
     });
     if (azure) await syncAzureConfig(home);
-    lastSync.set(home, Date.now());
+    markSynced(home);
   });
 }
 
@@ -1330,7 +1343,7 @@ export async function prepareGrokHome(home: string, force = false): Promise<void
         }
       }
     }
-    lastSync.set(home, Date.now());
+    markSynced(home);
   });
 }
 
@@ -1378,7 +1391,7 @@ export async function prepareCursorHome(home: string, force = false): Promise<vo
   const settings = join(home, "cursor");
   await syncOverlay(settings, { main: mainCursorConfigDir(), shareDirs: ["acp-sessions", "chats"], isPrivate: (name) => CURSOR_PRIVATE.has(name) || isTemporary(name) });
   await seedCursorSettings(settings);
-  lastSync.set(home, Date.now());
+  markSynced(home);
 }
 
 // --------------------------------------------------------------------------- Pi
@@ -1631,7 +1644,7 @@ export function preparePiHome(home: string, force = false, wanted?: () => Promis
     const isPrivate = (name: string) => piPrivate(name) || (proxy !== null && name === "settings.json");
     await syncOverlay(home, { main: mainPiDir(), shareDirs: ["sessions"], isPrivate });
     await syncPiFiles(home, account);
-    lastSync.set(home, Date.now());
+    markSynced(home);
   });
 }
 

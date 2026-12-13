@@ -52,8 +52,18 @@ export function isLimited(account: StoredAccount, now: number): boolean {
   return Number.isFinite(until) && until > now;
 }
 
+const TOKEN_PATTERN = /[a-z0-9]+/g;
+
+/** Bounded memo: `isLimitedFor`/`scopeCoversModel` re-tokenize the same few ids and scopes on every routing pass. */
+const tokenCache = new Map<string, string[]>();
+const TOKEN_CACHE_MAX = 512;
+
 function tokens(text: string): string[] {
-  return text.toLowerCase().match(/[a-z0-9]+/g) ?? [];
+  const cached = tokenCache.get(text);
+  if (cached) return cached;
+  const found = text.toLowerCase().match(TOKEN_PATTERN) ?? [];
+  if (tokenCache.size < TOKEN_CACHE_MAX) tokenCache.set(text, found);
+  return found;
 }
 
 /**

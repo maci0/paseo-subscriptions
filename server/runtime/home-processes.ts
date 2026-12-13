@@ -26,10 +26,13 @@ export function homesInEnvironment(line: string, homes: readonly string[], varia
  */
 export async function eachProcessEnvironment(visit: (line: string) => void): Promise<void> {
   if (process.platform === "linux") {
-    for (const pid of await readdir("/proc")) {
-      if (!/^\d+$/.test(pid)) continue;
-      const environ = await readFile(join("/proc", pid, "environ"), "utf8").catch(() => null);
-      if (environ) visit(environ);
+    const pids = (await readdir("/proc")).filter((pid) => /^\d+$/.test(pid));
+    // Read in parallel (bounded): one syscall wait per process made this a sum of latencies.
+    const CONCURRENCY = 32;
+    for (let at = 0; at < pids.length; at += CONCURRENCY) {
+      const batch = pids.slice(at, at + CONCURRENCY);
+      const environs = await Promise.all(batch.map((pid) => readFile(join("/proc", pid, "environ"), "utf8").catch(() => null)));
+      for (const environ of environs) if (environ) visit(environ);
     }
     return;
   }
