@@ -41,7 +41,16 @@ const CONTROL_CHARS = /[\u0000-\u0008\u000b-\u001f\u007f-\u009f]/g;
  * redaction funnel does not import the runtime layer it is imported by.
  */
 export function maskProxyInText(text: string): string {
-  return text.replace(/([a-z][a-z0-9+.-]*:\/\/[^/\s:@"']+):[^/\s@"']+@/gi, `$1:${HIDDEN}@`);
+  // Scheme-less too (`user:secret@host:port` as stored in env/settings): the `user:` form
+  // without `//` is one a CLI can echo bare, and masking only `scheme://` left it in logs.
+  // The user part is length-bounded and must not be preceded by `/` (a URL path segment,
+  // `…/a:b@2`, is not credentials), and the host after `@` must look like one.
+  return text
+    .replace(/([a-z][a-z0-9+.-]*:\/\/[^/\s:@"']+):[^/\s@"']+@/gi, `$1:${HIDDEN}@`)
+    .replace(
+      /(?<![^\s])[^/\s:@"']{1,64}:([^/\s@"']+)@(?=[A-Za-z0-9.-])/g,
+      (m) => `${m.slice(0, m.indexOf(":"))}:${HIDDEN}@`,
+    );
 }
 
 /** Credential-shaped values in `text`, replaced with `•••`. Callers that hold the exact secret scrub that too (see `scrub` in bedrock.ts). */
