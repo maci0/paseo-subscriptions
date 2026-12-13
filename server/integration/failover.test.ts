@@ -945,6 +945,38 @@ describe("failover", () => {
     expect(notes.at(-1)).toMatchObject({ from: "hello", to: "marketing", outcome: "switched" });
   });
 
+  it("handles a redelivered turn-ended hook once, and the next turn again", async () => {
+    const { service, paseo, store, reopened, sent, notes } = await setUp(
+      {
+        accounts: [account(MAIN, "marketing", "main"), account(HELLO, "hello", "managed")] as never,
+        defaults: { claude: MAIN, codex: null, pi: null },
+        sessions: {},
+      },
+      () => ({ kind: "window", resetsAt: inFuture(), message: "You've hit your session limit" }),
+    );
+    const context = { paseo } as never;
+    const ended = {
+      agent: { id: AGENT, provider: "claude" },
+      turnId: "t1",
+      outcome: { kind: "failed", error: { message: "limit" } },
+      timeline: [],
+    } as never;
+    await service.onTurnStarted({ id: AGENT, provider: "claude" }, context);
+    await service.onTurnEnded(ended, context);
+    // The same hook delivered again: no second move, note or continue prompt.
+    await service.onTurnEnded(ended, context);
+    expect(reopened).toEqual([AGENT]);
+    expect(sent).toHaveLength(1);
+    expect(notes).toHaveLength(1);
+    expect((await store.read()).sessions[AGENT]?.accountId).toBe(HELLO);
+    // The next turn, noted started anew, is handled again even under the same turn id: hello
+    // takes the limit this time (nowhere left to move, so no second reopen or prompt).
+    await service.onTurnStarted({ id: AGENT, provider: "claude" }, context);
+    await service.onTurnEnded(ended, context);
+    expect(notes).toHaveLength(2);
+    expect((await store.read()).accounts.find((entry) => entry.id === HELLO)?.limitedUntil).not.toBeNull();
+  });
+
   it("explains in the timeline when it stops switching an agent that keeps bouncing", async () => {
     const { reopened, notes, limitTurn } = await setUp(
       {

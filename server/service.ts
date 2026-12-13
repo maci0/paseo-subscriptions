@@ -729,6 +729,12 @@ export class Service {
   private readonly turnAt = new Map<string, number>();
   /** Continue prompts already claimed per agent, by the turn they resume (see `carryOn`). One entry per agent. */
   private readonly continuedTurns = new Map<string, number>();
+  /**
+   * Turn-end digests already handled, by agent (see `onTurnEnded`): a redelivered hook for the same
+   * turn must not fail over or carry on twice. A new turn's start stamp differs, so its digests
+   * never match; the set is cleared when the agent leaves.
+   */
+  private readonly endedTurns = new Map<string, Set<string>>();
   /** Current or last turn start per agent for counting Bedrock messages (see `countBedrockTurn`). */
   private readonly turnStartedAt = new Map<string, number>();
   /**
@@ -2117,7 +2123,34 @@ export class Service {
     const azure = ranAccount !== undefined && isAzureAccount(ranAccount);
     const bedrock = ranAccount !== undefined && isBedrockAccount(ranAccount);
     // Keys a redelivered turn-ended hook, so its uncounted note counts once (see `noteUncounted`).
+    // Without a turn id it falls back to the turn's start, never its end: a redelivery notes a
+    // fresher end time than the first delivery did.
     const turnKey = `${agentId}:${event.turnId ?? this.turnStartedAt.get(agentId) ?? endedAt}`;
+    // A redelivered hook for a turn already handled changes nothing the second time: no second
+    // failover, carry-on or deferred move, and no second prompt re-sent under failover's claim.
+    // The digest joins the turn's start stamp with the delivery as sent, so a redelivery of the
+    // same turn matches while the next turn (new stamp, however alike) does not. A turn no start
+    // was noted for has no stamp to match on and is handled as before.
+    const stamp = this.turnStartedAt.get(agentId);
+    const digest =
+      stamp === undefined
+        ? null
+        : createHash("sha256")
+            .update(
+              JSON.stringify([
+                event.turnId ?? "",
+                stamp ?? "",
+                event.outcome,
+                event.timeline?.length ? event.timeline : null,
+              ]),
+            )
+            .digest("hex");
+    if (digest !== null) {
+      const handled = this.endedTurns.get(agentId) ?? new Set<string>();
+      if (handled.has(digest)) return;
+      handled.add(digest);
+      this.endedTurns.set(agentId, handled);
+    }
     if (ranAccount?.auth === "api" && ranAccount.family === "codex" && accountId)
       void this.countAzureTurn(context.paseo, agentId, accountId, turnKey).catch((error: unknown) =>
         log(`could not count the tokens of ${agentId}'s turn`, error),
@@ -2280,6 +2313,7 @@ export class Service {
     this.turnAt.delete(agentId);
     this.continuedTurns.delete(agentId);
     this.turnStartedAt.delete(agentId);
+    this.endedTurns.delete(agentId);
     this.switchGuard.forget(agentId);
     this.guardNoticeAt.delete(agentId);
     this.guardNoticeAt.delete(`${agentId}:elsewhere`);
