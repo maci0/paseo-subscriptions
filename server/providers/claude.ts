@@ -506,7 +506,11 @@ export class ClaudeAdapter implements FamilyAdapter {
     // persists its claim across a restart (`claimId`); the in-memory map covers direct callers.
     const claimKey = `${organization}|${status.nextGrantId}`;
     const pending = this.resetClaims.get(claimKey);
-    const persisted = options.claimId && options.claimKey === claimKey ? options.claimId : undefined;
+    // The service persists its claim under its own key (`family|accountId`), which it mints before
+    // this adapter has read the organization and grant, so it can never equal `claimKey` here:
+    // whenever the service hands a claim id over, it is for this logical claim (as Codex's adapter
+    // treats it), and a fresh adapter after a restart must honor it or the retry spends again.
+    const persisted = options.claimId || undefined;
     const requestId =
       persisted ??
       (pending && withinTtl(pending.at, Date.now(), RESET_CLAIM_KEEP_MS) ? pending.requestId : this.nextId());

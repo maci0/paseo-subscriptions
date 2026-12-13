@@ -368,4 +368,42 @@ describe("Claude reset claim retries", () => {
     expect((await adapter.redeemReset(home)).outcome).toBe("already_used");
     expect(claimBodies[2]?.request_id).toBe("seeded-1");
   });
+
+  it("honors the service-persisted claim id the service stores its key for", async () => {
+    // The service persists `pendingReset.key` as `claude|<accountId>` (see `spendReset` in
+    // service.ts) and passes it as `claimKey`; the adapter must accept that id for the claim
+    // it is about to make, or a retry after a restart mints a new request_id and spends again.
+    const organization = "00000000-0000-4000-8000-000000000000";
+    await writeFile(join(home, ".claude.json"), JSON.stringify({ oauthAccount: { organizationUuid: organization } }));
+    const resets = {
+      eligible: true,
+      at_limit: true,
+      next_grant_id: "grant_1",
+      grants: [{ id: "grant_1", resets_left: 1, usable_now: true }],
+    };
+    const claimBodies: Array<Record<string, unknown>> = [];
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (url: string, init?: RequestInit) => {
+        if (String(url).endsWith("/reset_rate_limits")) {
+          claimBodies.push(JSON.parse(String(init?.body)) as Record<string, unknown>);
+          return Response.json({ result: "already_used", resets_left: 0 });
+        }
+        return Response.json({ ...body, cedar_ember: resets });
+      }),
+    );
+
+    const adapter = new ClaudeAdapter(() => "fresh-id");
+    // A fresh adapter (a restart) given only the persisted claim the service stored.
+    expect(
+      (
+        await adapter.redeemReset(home, {
+          claimKey: "claude|claude-hello",
+          claimId: "persisted-claim-42",
+        })
+      ).outcome,
+    ).toBe("already_used");
+    expect(claimBodies).toHaveLength(1);
+    expect(claimBodies[0]?.request_id).toBe("persisted-claim-42");
+  });
 });
