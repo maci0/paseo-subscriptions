@@ -6,7 +6,7 @@
     "useIgnoreFile": true
   },
   "files": {
-    "includes": ["**/*.{js,jsx,ts,tsx,mjs,cjs,mts,cts,json,jsonc}", "!**/package-lock.json"]
+    "includes": ["**/*.{js,jsx,ts,tsx,mjs,cjs,mts,cts,json,jsonc,yml,yaml}", "!**/package-lock.json"]
   },
   "formatter": {
     "indentStyle": "space",
@@ -38,9 +38,15 @@
         "noJsxNamespace": "error",
         "noMissingVarFunction": "error",
         "noNestedComponentDefinitions": "error",
+        "noNonoctalDecimalEscape": "error",
         "noPrecisionLoss": "error",
         "noPrivateImports": "error",
-        "noReactNativeRawText": { "level": "error", "options": { "skip": ["AlertText"] } },
+        "noReactNativeRawText": {
+          "level": "error",
+          "options": {
+            "skip": ["AlertText"]
+          }
+        },
         "noReactPropAssignments": "error",
         "noRenderReturnValue": "error",
         "noSelfAssign": "error",
@@ -66,27 +72,36 @@
         "useExhaustiveDependencies": "error",
         "useHookAtTopLevel": "error",
         "useJsxKeyInIterable": "error",
+        "useIsNan": "error",
         "useParseIntRadix": "error",
         "useReactNativePlatformComponents": "error",
+        "useSingleJsDocAsterisk": "error",
+        "useUniqueElementIds": "error",
         "useValidTypeof": "error",
         "useYield": "error"
       },
       "suspicious": {
         "noAlert": "error",
+        "noApproximativeNumericConstant": "error",
         "noArrayIndexKey": "error",
         "noAssignInExpressions": "error",
         "noAsyncPromiseExecutor": "error",
+        "noBiomeFirstException": "error",
         "noCatchAssign": "error",
+        "noClassAssign": "error",
+        "noCommentText": "error",
         "noCompareNegZero": "error",
         "noConfusingLabels": "error",
         "noConfusingVoidType": "error",
         "noConstEnum": "error",
         "noConstantBinaryExpressions": "error",
+        "noControlCharactersInRegex": "error",
         "noDebugger": "error",
         "noDeprecatedImports": "error",
         "noDocumentCookie": "error",
         "noDoubleEquals": "error",
         "noDuplicateCase": "error",
+        "noDuplicateElseIf": "error",
         "noDuplicateClassMembers": "error",
         "noDuplicateDependencies": "error",
         "noDuplicateEnumValues": "error",
@@ -94,6 +109,7 @@
         "noDuplicateJsxProps": "error",
         "noDuplicateObjectKeys": "error",
         "noDuplicateParameters": "error",
+        "noDuplicateTestHooks": "error",
         "noDuplicatedSpreadProps": "error",
         "noEmptyBlock": "error",
         "noEmptyInterface": "error",
@@ -101,6 +117,7 @@
         "noEmptySource": "error",
         "noEvolvingTypes": "error",
         "noExplicitAny": "error",
+        "noExportsInTest": "error",
         "noExtraNonNullAssertion": "error",
         "noFallthroughSwitchClause": "error",
         "noFocusedTests": "error",
@@ -109,6 +126,7 @@
         "noGlobalAssign": "error",
         "noGlobalIsFinite": "error",
         "noGlobalIsNan": "error",
+        "noIdenticalTestTitle": "error",
         "noImplicitAnyLet": "error",
         "noImportAssign": "error",
         "noImportCycles": "error",
@@ -119,8 +137,12 @@
         "noMisrefactoredShorthandAssign": "error",
         "noNonNullAssertedOptionalChain": "error",
         "noOctalEscape": "error",
+        "noParametersOnlyUsedInRecursion": "error",
         "noProto": "error",
         "noPrototypeBuiltins": "error",
+        "noReactForwardRef": "error",
+        "noReactNativeDeepImports": "error",
+        "noReactStringRefs": "error",
         "noRedeclare": "error",
         "noRedundantUseStrict": "error",
         "noSelfCompare": "error",
@@ -133,6 +155,7 @@
         "noThenProperty": "error",
         "noTsIgnore": "error",
         "noUnassignedVariables": "error",
+        "noUnsafeDeclarationMerging": "error",
         "noUnsafeNegation": "error",
         "noUnusedExpressions": "error",
         "noUselessEscapeInString": "error",
@@ -145,7 +168,9 @@
         "useIsArray": "error",
         "useIterableCallbackReturn": "error",
         "useNamespaceKeyword": "error",
-        "useNumberToFixedDigitsArgument": "error"
+        "useNumberToFixedDigitsArgument": "error",
+        "useStaticResponseMethods": "error",
+        "useStrictMode": "error"
       },
       "complexity": {
         "noAdjacentSpacesInRegex": "error",
@@ -187,6 +212,7 @@
         "useIndexOf": "error",
         "useLiteralKeys": "error",
         "useMathMinMax": "error",
+        "useNumericLiterals": "error",
         "useOptionalChain": "error",
         "useRegexLiterals": "error",
         "useRegexpTest": "error",
@@ -258,6 +284,8 @@
       },
       "a11y": {
         "noAccessKey": "error",
+        "noAmbiguousAnchorText": "error",
+        "noAriaHiddenOnFocusable": "error",
         "noAriaUnsupportedElements": "error",
         "noAutofocus": "error",
         "noDistractingElements": "error",
@@ -273,6 +301,8 @@
         "noSvgWithoutTitle": "error",
         "useAltText": "error",
         "useAnchorContent": "error",
+        "useAriaPropsForRole": "error",
+        "useAriaPropsSupportedByRole": "error",
         "useButtonType": "error",
         "useFocusableInteractive": "error",
         "useHeadingContent": "error",
@@ -290,6 +320,7 @@
       "nursery": {
         "noAccidentalBitwiseOperators": "error",
         "noArrayMethodsOnArguments": "error",
+        "noArraySortForMinMax": "error",
         "noAwaitInPromiseMethods": "error",
         "noBufferConstructor": "error",
         "noCanvasToImage": "error",
@@ -331,6 +362,9 @@
         "noUselessSplice": "error",
         "noUselessTypeAssertion": "error",
         "noXorAsExponentiation": "error",
+        "noYamlBooleanKeys": "error",
+        "noYamlEmptyMapKeys": "error",
+        "noYamlEmptySequenceEntries": "error",
         "noZeroFractions": "error",
         "noZeroLengthUnit": "error",
         "useAccessorPairs": "error",
@@ -359,6 +393,16 @@
         "useUnaryMinus": "error",
         "useValidNamespaceImports": "error"
       }
+    }
+  },
+  "yaml": {
+    "formatter": {
+      "enabled": true,
+      "indentWidth": 2,
+      "lineWidth": 120
+    },
+    "linter": {
+      "enabled": true
     }
   },
   "overrides": [
