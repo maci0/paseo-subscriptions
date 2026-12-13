@@ -82,9 +82,18 @@ function parseReadings(saved: unknown): Map<string, Usage> {
 }
 
 /** Each account's last reading, as `saveReadings` left it, so a reload never blanks the cards. */
-export async function loadReadings(): Promise<Map<string, Usage>> {
-  const path = usagePath();
-  const readings = parseReadings(await readJson(path).catch(() => undefined));
+export async function loadReadings(path: string = usagePath()): Promise<Map<string, Usage>> {
+  let saved: unknown = undefined;
+  try {
+    saved = await readJson(path);
+  } catch (error) {
+    // A corrupt file (not valid JSON, so no fs error code) restores from the newest snapshot
+    // below. A read failure other than a missing file (ENOENT handled in readJson) propagates:
+    // the caller seeded `this.usage` from these, and treating a broken file as empty would
+    // blank the cards.
+    if ((error as NodeJS.ErrnoException).code !== undefined) throw error;
+  }
+  const readings = parseReadings(saved);
   if (readings.size) return readings;
   // A missing/corrupt file restores from the newest snapshot rather than blanking every card.
   const backups = join(dirname(path), "backups");

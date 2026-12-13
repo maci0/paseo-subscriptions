@@ -1,4 +1,4 @@
-import { mkdir, mkdtemp, rename, rm, rmdir } from "node:fs/promises";
+import { mkdir, mkdtemp, readFile, rename, rm, rmdir, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { expect, it } from "vitest";
@@ -75,6 +75,21 @@ it("restores a corrupt ledger from its newest snapshot", async () => {
     const restored = await new ApiUsageStore(path).read();
     expect(restored.threads.t1).toMatchObject({ input: 10, output: 5 });
     expect(restored.accounts.a?.models.m).toEqual({ input: 10, cachedInput: 0, cacheWrite: 0, output: 5 });
+  } finally {
+    await rm(root, { recursive: true, force: true });
+  }
+});
+
+it("does not cache an empty ledger when the first read fails transiently", async () => {
+  const root = await mkdtemp(join(tmpdir(), "paseo-usage-"));
+  try {
+    const path = join(root, "usage.json");
+    await writeFile(path, JSON.stringify({ accounts: { a: {} }, threads: {} }));
+    const blocked = join(root, "blocked.json");
+    await mkdir(blocked);
+    const store = new ApiUsageStore(blocked);
+    await expect(store.read()).rejects.toThrow();
+    expect(JSON.parse(await readFile(path, "utf8"))).toEqual({ accounts: { a: {} }, threads: {} });
   } finally {
     await rm(root, { recursive: true, force: true });
   }

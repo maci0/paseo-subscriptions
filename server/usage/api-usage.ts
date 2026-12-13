@@ -174,7 +174,16 @@ export class ApiUsageStore {
 
   async read(): Promise<ApiUsageFile> {
     if (this.cached) return this.cached;
-    let raw = (await readJson(this.path).catch(() => undefined)) as Partial<ApiUsageFile> | undefined;
+    let raw: Partial<ApiUsageFile> | undefined = undefined;
+    try {
+      raw = (await readJson(this.path)) as Partial<ApiUsageFile> | undefined;
+    } catch (error) {
+      // A corrupt file (not valid JSON, so no fs error code) restores from the newest snapshot
+      // below. A transient read failure must not be cached as an empty ledger: the next write
+      // would silently overwrite the real file. Let it throw (like the registry store) so
+      // callers retry.
+      if ((error as NodeJS.ErrnoException).code !== undefined) throw error;
+    }
     // A missing/corrupt ledger restores from the newest snapshot rather than silently resetting
     // month totals (and re-counting old sessions from scratch).
     if (!raw || typeof raw !== "object" || !("accounts" in raw || "threads" in raw || "plans" in raw || "messages" in raw)) {

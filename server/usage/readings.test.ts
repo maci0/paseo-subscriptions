@@ -135,3 +135,20 @@ describe("saved readings backup", () => {
     }
   });
 });
+
+describe("loadReadings", () => {
+  it("throws on a broken readings file instead of returning empty", async () => {
+    const { loadReadings } = await import("./readings");
+    const { mkdtemp, mkdir, rm } = await import("node:fs/promises");
+    const { tmpdir } = await import("node:os");
+    const { join } = await import("node:path");
+    const root = await mkdtemp(join(tmpdir(), "paseo-readings-"));
+    try {
+      const blocked = join(root, "usage.json");
+      await mkdir(blocked);
+      await expect(loadReadings(blocked)).rejects.toThrow();
+    } finally {
+      await rm(root, { recursive: true, force: true });
+    }
+  });
+});

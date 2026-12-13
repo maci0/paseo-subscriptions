@@ -743,19 +743,23 @@ export class Service {
     this.timer = setInterval(() => void this.tick().catch((error: unknown) => log("upkeep failed", error)), UPKEEP_MS);
     this.timer.unref?.();
     await this.startUp();
-    void this.tick().catch(() => undefined);
+    void this.tick().catch((error: unknown) => log("upkeep failed", error));
   }
 
   /** Shows the last readings and registers the CLIs' own logins, once it all works. */
   private startUp(): Promise<void> {
     if (this.started) return Promise.resolve();
     this.starting ??= (async () => {
-      // The last readings show right away; fresh ones replace them as they arrive.
-      for (const [accountId, reading] of await loadReadings()) if (!this.usage.has(accountId)) this.usage.set(accountId, reading);
+      // The last readings show right away; fresh ones replace them as they arrive. A readings
+      // read failure must be visible, not blank the cards silently (upkeep retries `startUp`).
+      await loadReadings().then(
+        (saved) => { for (const [accountId, reading] of saved) if (!this.usage.has(accountId)) this.usage.set(accountId, reading); },
+        (error: unknown) => log("could not load saved usage readings", error),
+      );
       await Promise.all(FAMILIES.map((family) => this.ensureFamily(family)));
       this.started = true;
       await purgeHomeTrashAtStartup().catch(() => undefined);
-      await this.reportStrayHomes().catch(() => undefined);
+      await this.reportStrayHomes().catch((error: unknown) => log("could not report unclaimed homes", error));
     })().finally(() => {
       this.starting = null;
     });
@@ -830,7 +834,7 @@ export class Service {
     for (const family of FAMILIES) {
       const availability = this.availability.get(family);
       if (availability && !availability.ok && now - availability.at > AVAILABILITY_MS) {
-        void this.ensureFamily(family).catch(() => undefined);
+        void this.ensureFamily(family).catch((error: unknown) => log(`could not check ${family} availability`, error));
       }
     }
     // Moves a stop cut short are finished first: the checks below read an account's folder, and the
@@ -854,7 +858,7 @@ export class Service {
         if (due) void this.refreshUsage(account.id).catch((error: unknown) => log(`usage refresh for ${account.label} failed`, error));
       }
       if (account.auth !== "api" && now - (this.identityCheckedAt.get(account.id) ?? 0) > IDENTITY_MS) {
-        void this.refreshIdentity(account.id, true).catch(() => undefined);
+        void this.refreshIdentity(account.id, true).catch((error: unknown) => log(`identity refresh for ${account.label} failed`, error));
       }
       if (poll && now - (this.egressCheckedAt.get(account.id) ?? 0) >= EGRESS_MS) void this.checkEgress(account);
     }
@@ -919,7 +923,7 @@ export class Service {
   private forgetReading(accountId: string): void {
     console.log(`[Paseo Subscriptions] the CLI login for ${accountId} changed hands; dropping its old usage and limit`);
     this.clearReadings(accountId);
-    void this.refreshUsage(accountId, true).catch(() => undefined);
+    void this.refreshUsage(accountId, true).catch((error: unknown) => log(`usage refresh for ${accountId} failed`, error));
   }
 
   private clearReadings(accountId: string): void {
@@ -1858,7 +1862,7 @@ export class Service {
     if (probe && event.outcome.kind === "canceled") this.sameConversationProbe.delete(agentId);
     if (this.deferred.has(agentId)) await this.finishDeferred(context.paseo, agentId, family);
     // The turn just used the account: read its usage again as soon as the provider allows.
-    if (accountId) void this.refreshUsage(accountId).catch(() => undefined);
+    if (accountId) void this.refreshUsage(accountId).catch((error: unknown) => log(`usage refresh for ${accountId} failed`, error));
   }
 
   /**
@@ -2637,7 +2641,7 @@ export class Service {
     // Let the provider settle before reading the refilled usage.
     this.after(5_000, () => {
       this.usageAttemptAt.delete(accountId);
-      void this.refreshUsage(accountId, true).catch(() => undefined);
+      void this.refreshUsage(accountId, true).catch((error: unknown) => log(`usage refresh for ${accountId} failed`, error));
     });
   }
 
@@ -4810,11 +4814,11 @@ export class Service {
       const accounts = accountId ? state.accounts.filter((account) => account.id === accountId) : state.accounts;
       // Renewing a sign-in can take longer than Paseo waits for an answer; later readings show at the next poll.
       await settles(Promise.allSettled(accounts.map(async (account) => {
-        await this.refreshUsage(account.id, true, true);
-        if (account.family === "claude" || account.family === "antigravity") await this.refreshIdentity(account.id, true);
+        await this.refreshUsage(account.id, true, true).catch((error: unknown) => log(`usage refresh for ${account.label} failed`, error));
+        if (account.family === "claude" || account.family === "antigravity") await this.refreshIdentity(account.id, true).catch((error: unknown) => log(`identity refresh for ${account.label} failed`, error));
       })), USAGE_REPLY_MS);
     }
-    void this.prune(paseo).catch(() => undefined);
+    void this.prune(paseo).catch((error: unknown) => log("prune failed", error));
     const state = await this.store.read();
     const families = await this.families.resolve(paseo);
     const agents = await this.cachedAgents(paseo);
@@ -4874,7 +4878,10 @@ export class Service {
     const apis = new Map<string, ApiSummary | null>();
     const azures = new Map<string, AzureSummary>();
     const bedrocks = new Map<string, BedrockSummary>();
-    const apiMonths: ApiUsageFile = await this.apiUsage.read().catch(() => ({ accounts: {}, threads: {} }));
+    const apiMonths: ApiUsageFile = await this.apiUsage.read().catch((error: unknown) => {
+      log("could not read API usage counts", error);
+      return { accounts: {}, threads: {} } as ApiUsageFile;
+    });
     const external = new Set<string>();
     const sessions = new Map<string, boolean>();
     const readers = new Map<Family, Pick<FamilyAdapter, "proxyState" | "api">>();
@@ -5419,7 +5426,7 @@ export class Service {
       }
     });
     if (!findAccount(state, accountId)) throw new Error("That account no longer exists.");
-    void this.refreshUsage(accountId, true).catch(() => undefined);
+    void this.refreshUsage(accountId, true).catch((error: unknown) => log(`usage refresh for ${accountId} failed`, error));
   }
 
   /**
@@ -6613,7 +6620,7 @@ export class Service {
     console.log(`[Paseo Subscriptions] added ${home}, signed in already, as ${added.label}`);
     await this.placeHomes().catch((error: unknown) => log("moving accounts' homes failed", error));
     await this.refreshLaunchers().catch((error: unknown) => log("could not write the shell launchers", error));
-    void this.refreshUsage(added.id, true).catch(() => undefined);
+    void this.refreshUsage(added.id, true).catch((error: unknown) => log(`usage refresh for ${added.label} failed`, error));
     return added.id;
   }
 
@@ -7209,7 +7216,7 @@ export class Service {
     await this.refreshLaunchers().catch((error: unknown) => log("could not write the shell launchers", error));
     session.view = { ...session.view, step: "done", accountId, message: null };
     void this.placeHomes().catch((error: unknown) => log("moving accounts' homes failed", error));
-    if (accountId) void this.refreshUsage(accountId, true).catch(() => undefined);
+    if (accountId) void this.refreshUsage(accountId, true).catch((error: unknown) => log(`usage refresh for ${accountId} failed`, error));
   }
 
   private failLogin(session: LoginSession, message: string): void {

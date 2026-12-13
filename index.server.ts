@@ -103,7 +103,9 @@ export default function contribute(server: PluginServerContext) {
   });
 
   server.addHook("agent.turn.before", async (event, context) => {
-    void service.onTurnStarted(event.agent, context).catch(() => undefined);
+    void service.onTurnStarted(event.agent, context).catch((error: unknown) => {
+      console.error(`[Paseo Subscriptions] turn start for ${event.agent.id} failed`, describe(error));
+    });
   });
 
   // Failover can outlast a hook invocation, so it runs in the background.
@@ -117,10 +119,14 @@ export default function contribute(server: PluginServerContext) {
     service.onAgentCreated(context);
   });
   server.addHook("agent.archive.after", async (event) => {
-    void service.onAgentArchived(event.agent.id).catch(() => undefined);
+    void service.onAgentArchived(event.agent.id).catch((error: unknown) => {
+      console.error(`[Paseo Subscriptions] archiving ${event.agent.id} failed`, describe(error));
+    });
   });
   server.addHook("agent.close.after", async (event) => {
-    void service.onAgentClosed(event.agent.id).catch(() => undefined);
+    void service.onAgentClosed(event.agent.id).catch((error: unknown) => {
+      console.error(`[Paseo Subscriptions] closing ${event.agent.id} failed`, describe(error));
+    });
   });
 
   server.handle(discoverVertex, vertexModels);
