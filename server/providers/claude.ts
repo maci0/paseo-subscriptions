@@ -507,15 +507,18 @@ export class ClaudeAdapter implements FamilyAdapter {
     // after a lost response dedups server-side instead of spending a second credit. The service
     // persists its claim across a restart (`claimId`); the in-memory map covers direct callers.
     const claimKey = `${organization}|${status.nextGrantId}`;
+    // Expired claims decide nothing past `RESET_CLAIM_KEEP_MS`; drop them here so unanswered
+    // claims for grants never retried don't accumulate one entry per claim for the daemon's life.
+    const now = Date.now();
+    for (const [key, claim] of this.resetClaims)
+      if (!withinTtl(claim.at, now, RESET_CLAIM_KEEP_MS)) this.resetClaims.delete(key);
     const pending = this.resetClaims.get(claimKey);
     // The service persists its claim under its own key (`family|accountId`), which it mints before
     // this adapter has read the organization and grant, so it can never equal `claimKey` here:
     // whenever the service hands a claim id over, it is for this logical claim (as Codex's adapter
     // treats it), and a fresh adapter after a restart must honor it or the retry spends again.
     const persisted = options.claimId || undefined;
-    const requestId =
-      persisted ??
-      (pending && withinTtl(pending.at, Date.now(), RESET_CLAIM_KEEP_MS) ? pending.requestId : this.nextId());
+    const requestId = persisted ?? (pending ? pending.requestId : this.nextId());
     this.resetClaims.set(claimKey, { requestId, at: Date.now() });
     try {
       const response = await apiFetch(home, `${API}/api/organizations/${organization}/reset_rate_limits`, {

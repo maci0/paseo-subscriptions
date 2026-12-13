@@ -507,10 +507,13 @@ export class CodexAdapter implements FamilyAdapter {
       // reply dedups instead of spending a second credit. The service persists its claim across a
       // restart (`claimId`); the in-memory map covers direct callers.
       const claimKey = home ?? "";
+      // Expired claims decide nothing past `RESET_CLAIM_KEEP_MS`; drop them here so unanswered
+      // claims for homes never retried don't accumulate one entry per claim for the daemon's life.
+      const now = Date.now();
+      for (const [key, claim] of this.resetClaims)
+        if (!withinTtl(claim.at, now, RESET_CLAIM_KEEP_MS)) this.resetClaims.delete(key);
       const pending = this.resetClaims.get(claimKey);
-      const idempotencyKey =
-        options.claimId ??
-        (pending && withinTtl(pending.at, Date.now(), RESET_CLAIM_KEEP_MS) ? pending.key : this.nextId());
+      const idempotencyKey = options.claimId ?? (pending ? pending.key : this.nextId());
       this.resetClaims.set(claimKey, { key: idempotencyKey, at: Date.now() });
       const reply = (await server.request("account/rateLimitResetCredit/consume", { idempotencyKey }, 60_000)) as {
         outcome?: unknown;

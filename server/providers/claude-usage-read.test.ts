@@ -406,4 +406,40 @@ describe("Claude reset claim retries", () => {
     expect(claimBodies).toHaveLength(1);
     expect(claimBodies[0]?.request_id).toBe("persisted-claim-42");
   });
+
+  it("forgets an unanswered claim past its keep window, so expired ids are not reused or kept", async () => {
+    const organization = "00000000-0000-4000-8000-000000000000";
+    await writeFile(join(home, ".claude.json"), JSON.stringify({ oauthAccount: { organizationUuid: organization } }));
+    const resets = {
+      eligible: true,
+      at_limit: true,
+      next_grant_id: "grant_1",
+      grants: [{ id: "grant_1", resets_left: 1, usable_now: true }],
+    };
+    const claimBodies: Array<Record<string, unknown>> = [];
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (url: string, init?: RequestInit) => {
+        if (String(url).endsWith("/reset_rate_limits")) {
+          claimBodies.push(JSON.parse(String(init?.body)) as Record<string, unknown>);
+          throw new Error("socket hang up");
+        }
+        return Response.json({ ...body, cedar_ember: resets });
+      }),
+    );
+    let seeded = 0;
+    const adapter = new ClaudeAdapter(() => `seeded-${seeded++}`);
+    vi.spyOn(Date, "now").mockReturnValue(1_000_000);
+    expect((await adapter.redeemReset(home)).outcome).toBe("error");
+    // Within the keep window the retry reuses the id (the dedup the map exists for).
+    vi.spyOn(Date, "now").mockReturnValue(1_000_000 + 9 * 60_000);
+    expect((await adapter.redeemReset(home)).outcome).toBe("error");
+    expect(claimBodies[1]?.request_id).toBe(claimBodies[0]?.request_id);
+    // Past it, the claim is forgotten: a fresh id is minted, and the stale entry is gone.
+    // (`at` was refreshed by the retry above, so the window runs from that stamp.)
+    vi.spyOn(Date, "now").mockReturnValue(1_000_000 + 9 * 60_000 + 11 * 60_000);
+    expect((await adapter.redeemReset(home)).outcome).toBe("error");
+    expect(claimBodies[2]?.request_id).toBe("seeded-1");
+    expect((adapter as unknown as { resetClaims: Map<string, unknown> }).resetClaims.size).toBe(1);
+  });
 });

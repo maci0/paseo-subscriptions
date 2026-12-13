@@ -238,6 +238,49 @@ describe("Codex app-server process handling", () => {
     expect(identity.identity).toBe("chatgpt|acc-1|ada@example.com");
   });
 
+  it("forgets an unanswered reset claim past its keep window", async () => {
+    const keys: Array<string | undefined> = [];
+    let attempts = 0;
+    const responding = (child: Child) =>
+      serve(child, (request) => {
+        if (request.method === "initialize") reply(child, request.id, {});
+        else if (request.method === "account/rateLimitResetCredit/consume") {
+          keys.push((request.params as { idempotencyKey?: string } | undefined)?.idempotencyKey);
+          attempts += 1;
+          // The first claim's reply is lost: the request times out and the key must be kept for a retry.
+          if (attempts > 1) reply(child, request.id, { outcome: "alreadyRedeemed" });
+        } else if (request.method === "account/rateLimits/read") reply(child, request.id, LIMITS);
+      });
+    const children = [childProcess(), childProcess(), childProcess(), childProcess()];
+    for (const child of children) {
+      spawn.mockReturnValueOnce(child);
+      responding(child);
+    }
+    let seeded = 0;
+    const adapter = new CodexAdapter(() => `seeded-${seeded++}`);
+    vi.useFakeTimers();
+    vi.spyOn(Date, "now").mockReturnValue(1_000_000);
+    // No reply within the request timeout: an error, and the claim stays for the retry.
+    const first = adapter.redeemReset(null);
+    await vi.advanceTimersByTimeAsync(60_000);
+    expect((await first).outcome).toBe("error");
+    // Within the keep window the retry reuses the key, so Codex dedups it.
+    vi.spyOn(Date, "now").mockReturnValue(1_000_000 + 9 * 60_000);
+    const second = adapter.redeemReset(null);
+    await vi.advanceTimersByTimeAsync(0);
+    expect((await second).outcome).toBe("already_used");
+    expect(keys[1]).toBe(keys[0]);
+    // Past it, the claim is forgotten: a fresh key is minted.
+    // (`at` was refreshed by the retry above, so the window runs from that stamp.)
+    vi.spyOn(Date, "now").mockReturnValue(1_000_000 + 9 * 60_000 + 11 * 60_000);
+    const third = adapter.redeemReset(null);
+    await vi.advanceTimersByTimeAsync(0);
+    expect((await third).outcome).toBe("already_used");
+    expect(keys[2]).not.toBe(keys[1]);
+    expect(keys[2]).toBe("seeded-1");
+    expect((adapter as unknown as { resetClaims: Map<string, unknown> }).resetClaims.size).toBe(0);
+  });
+
   it("keeps a character split across two writes whole", async () => {
     const child = childProcess();
     spawn.mockReturnValue(child);
