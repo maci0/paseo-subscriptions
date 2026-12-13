@@ -71,6 +71,33 @@ it("counts tokens for a model named __proto__ without replacing the models proto
   ]);
 });
 
+it("loads a __proto__ account id as data, keeping the ledger records' prototypes intact", async () => {
+  const root = await mkdtemp(join(tmpdir(), "paseo-usage-proto-"));
+  try {
+    const path = join(root, "api-usage.json");
+    await writeFile(
+      path,
+      '{"plans":{"__proto__":{"plan":{"kind":"renewal","date":"2026-09-01","estimated":false},"spent":0,"uncounted":0}},' +
+        '"accounts":{"__proto__":{"month":"2026-09","models":{},"uncounted":0,"updatedAt":null}},' +
+        '"threads":{"__proto__":{"input":1,"cachedInput":0,"cacheWrite":0,"output":1,"at":"2026-09-01T00:00:00Z"}},' +
+        '"messages":{"__proto__":{"ids":["m1"],"at":"2026-09-01T00:00:00Z"}},' +
+        '"uncountedTurns":{"__proto__":{"keys":["t1"],"at":"2026-09-01T00:00:00Z"}}}',
+    );
+    const file = await new ApiUsageStore(path).read();
+    for (const record of [file.plans, file.accounts, file.threads, file.messages, file.uncountedTurns]) {
+      expect(record).toBeDefined();
+      if (!record) continue;
+      expect(Object.getPrototypeOf(record)).toBe(Object.prototype);
+      expect(Object.hasOwn(record, "__proto__")).toBe(true);
+    }
+    expect(Object.getOwnPropertyDescriptor(file.accounts, "__proto__")?.value.month).toBe("2026-09");
+    expect(Object.getOwnPropertyDescriptor(file.messages ?? {}, "__proto__")?.value.ids).toEqual(["m1"]);
+    expect(({} as Record<string, unknown>).plan).toBeUndefined();
+  } finally {
+    await rm(root, { recursive: true, force: true });
+  }
+});
+
 it("keeps the saved accounting snapshot when a message batch cannot be written", async () => {
   const root = await mkdtemp(join(tmpdir(), "paseo-usage-"));
   try {

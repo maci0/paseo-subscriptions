@@ -271,6 +271,13 @@ export class ApiUsageStore {
       }
     }
     const file: ApiUsageSnapshot = { accounts: {}, threads: {}, messages: {}, uncountedTurns: {} };
+    // A `__proto__` id is an ordinary key here: plain assignment would replace the record's
+    // prototype with the entry instead of adding it (see `accumulate`), so define it as data.
+    const put = <T>(record: Record<string, T>, id: string, entry: T): void => {
+      if (id === "__proto__")
+        Object.defineProperty(record, id, { value: entry, enumerable: true, writable: true, configurable: true });
+      else record[id] = entry;
+    };
     for (const [id, value] of Object.entries(raw?.plans ?? {})) {
       const parsed = Ledger.safeParse(value);
       if (!parsed.success) continue;
@@ -282,23 +289,23 @@ export class ApiUsageStore {
         }
       }
       file.plans ??= {};
-      file.plans[id] = parsed.data;
+      put(file.plans, id, parsed.data);
     }
     for (const [id, value] of Object.entries(raw?.accounts ?? {})) {
       const parsed = ApiMonthSchema.safeParse(value);
-      if (parsed.success) file.accounts[id] = parsed.data;
+      if (parsed.success) put(file.accounts, id, parsed.data);
     }
     for (const [id, value] of Object.entries(raw?.threads ?? {})) {
       const parsed = ThreadMarkSchema.safeParse(value);
-      if (parsed.success) file.threads[id] = parsed.data;
+      if (parsed.success) put(file.threads, id, parsed.data);
     }
     for (const [id, value] of Object.entries(raw?.messages ?? {})) {
       const parsed = MessageMarkSchema.safeParse(value);
-      if (parsed.success) file.messages[id] = parsed.data;
+      if (parsed.success) put(file.messages, id, parsed.data);
     }
     for (const [id, value] of Object.entries(raw?.uncountedTurns ?? {})) {
       const parsed = UncountedTurnsSchema.safeParse(value);
-      if (parsed.success) file.uncountedTurns[id] = parsed.data;
+      if (parsed.success) put(file.uncountedTurns, id, parsed.data);
     }
     return file;
   }
