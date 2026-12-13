@@ -1159,7 +1159,10 @@ export class Service {
 
   private clearReadings(accountId: string): void {
     this.setUsage(accountId, null);
-    this.identitySeq.delete(accountId);
+    // Bump rather than delete the seq: deleting it would restart the next check at 1, which an
+    // older check still in flight (also 1) would match and commit the previous person's reading
+    // over the fresh login's. A bumped seq matches no check started before the clear.
+    this.identitySeq.set(accountId, (this.identitySeq.get(accountId) ?? 0) + 1);
     this.usageInFlight.delete(accountId);
     this.usageHistory.delete(accountId);
     this.usageLive.delete(accountId);
@@ -7440,6 +7443,7 @@ export class Service {
       if (login.accountId === accountId && !login.finishedAt) await this.cancelLogin(login.id);
     }
     this.clearReadings(accountId);
+    this.identitySeq.delete(accountId);
     this.identityCheckedAt.delete(accountId);
     this.lastRedeemAt.delete(accountId);
     this.renewAttemptAt.delete(accountId);
