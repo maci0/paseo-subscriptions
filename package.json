@@ -90,8 +90,5 @@
   "trustedDependencies": [
     "esbuild"
   ],
-  "publishConfig": {
-    "access": "public"
-  },
   "private": true
 }
