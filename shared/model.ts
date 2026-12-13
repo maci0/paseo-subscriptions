@@ -4,10 +4,7 @@ import { nfc } from "./text";
 /** User text (labels, names) stored and compared in NFC, so NFC/NFD spellings are one value. */
 export const NfcStringSchema = z.string().transform((value) => nfc(value));
 
-/**
- * The provider families this plugin manages: the subscription CLIs (Claude Code, Codex, Grok Build,
- * Cursor, Antigravity), and Pi, whose added accounts are Anthropic API keys. Custom provider profiles map onto one of them.
- */
+/** Provider families: subscription CLIs (Claude, Codex, Grok, Cursor, Antigravity) and Pi (added accounts are Anthropic API keys). Custom profiles map onto one. */
 export const FamilySchema = z.enum(["claude", "codex", "pi", "grok", "cursor", "antigravity"]);
 export type Family = z.infer<typeof FamilySchema>;
 export const FAMILIES: readonly Family[] = FamilySchema.options;
@@ -24,11 +21,7 @@ export const FAMILY_LABEL: Record<Family, string> = {
 /** Paseo's OpenCode harness provider. It runs on the host itself, so a fork to it uses no account. */
 export const OPENCODE_PROVIDER = "opencode";
 export const OPENCODE_LABEL = "OpenCode";
-/**
- * The provider a stopped chat can carry on with when every account of its own is out (Claude ↔
- * ChatGPT); null for Pi, whose added accounts are billed per use and never take over automatically,
- * and for Grok, Cursor and Antigravity, whose chats don't fork to another provider.
- */
+/** Provider a stopped chat can continue on when all its own are out (Claude ↔ ChatGPT); null for Pi and non-forking families. */
 export const OTHER_FAMILY: Record<Family, Family | null> = {
   claude: "codex",
   codex: "claude",
@@ -38,11 +31,7 @@ export const OTHER_FAMILY: Record<Family, Family | null> = {
   antigravity: null,
 };
 
-/**
- * Families not every Paseo user runs: one shows once its CLI login is registered (its CLI is there,
- * and for Grok and Cursor a Paseo provider runs it) or an account of it was added, and its CLI is only
- * missed once an account of it was added.
- */
+/** Optional families: shown once a CLI login is registered or an account added. */
 export const OPTIONAL: Record<Family, boolean> = {
   claude: false,
   codex: false,
@@ -57,11 +46,7 @@ export function shownFamilies(accounts: readonly { family: Family }[]): Family[]
   return FAMILIES.filter((family) => !OPTIONAL[family] || accounts.some((account) => account.family === family));
 }
 
-/**
- * For a provider whose conversations can't change accounts in place: one with history continues in a
- * new agent on the account picked for it (Codex and Antigravity). False for Grok and Cursor, which stay on their
- * account until moving them is known to work; only new agents follow a pick or the default.
- */
+/** True where history continues in a new agent on the picked account; false (Grok, Cursor) keeps the current account. */
 export const HAND_OFF: Record<Family, boolean> = {
   claude: true,
   codex: true,
@@ -75,13 +60,13 @@ export const HAND_OFF: Record<Family, boolean> = {
 export const HIDDEN = "•••";
 
 const UsageWindowSchema = z.object({
-  /** Stable key, for example `five_hour`, `seven_day`, `seven_day_opus`, `primary`, `secondary`. */
+  /** Stable key (`five_hour`, `seven_day`, …). */
   id: z.string(),
   label: z.string(),
   /** 0–100. */
   usedPercent: z.number().min(0).max(100),
   resetsAt: z.string().nullable(),
-  /** How long the window is, in minutes. Only Codex readings have it; `null` when Codex doesn't say. */
+  /** Window length in minutes; Codex only. */
   minutes: z.number().finite().positive().nullable().optional(),
 });
 export type UsageWindow = z.infer<typeof UsageWindowSchema>;
@@ -96,7 +81,7 @@ const ResetOfferSchema = z.object({
   blockedReason: z.string().nullable(),
   /** Use-by date of the next reset, if it expires. */
   expiresAt: z.string().nullable(),
-  /** Which limits a reset refills, for example "5-hour", "weekly". Empty when the provider doesn't say. */
+  /** Limits a reset refills; empty when unspecified. */
   refills: z.array(z.string()),
   /** The provider's own name for the reset, if it gives one. */
   label: z.string().nullable(),
@@ -111,12 +96,7 @@ const CreditsSchema = z.object({
 });
 export type Credits = z.infer<typeof CreditsSchema>;
 
-/**
- * Pay-as-you-go usage past the plan's limits (Claude "extra usage"), as the usage response reports it.
- * `spend` and `limit` are Claude's `used_credits` and `monthly_limit`, in minor units of `currency`
- * (cents for USD); `null` when the response leaves those amounts out. A read without spend omits
- * `extraUsage`, keeping the last known value; a successful spend read can clear it with `null`.
- */
+/** Claude extra usage: `used_credits`/`monthly_limit` in minor currency units, or null when absent. */
 const ExtraUsageSchema = z.object({
   enabled: z.boolean(),
   spend: z.number().finite().nonnegative().nullable().default(null),
@@ -153,13 +133,9 @@ export const AccountKindSchema = z.enum([
 ]);
 
 export const AuthKindSchema = z.enum([
-  /** Signed in with a Claude or ChatGPT subscription (or, for Pi's own login, whatever Pi is signed in to). */
+  /** Claude/ChatGPT subscription sign-in (Pi login: whatever Pi holds). */
   "subscription",
-  /**
-   * Billed per use (`auth: "api"`). Claude takes an API key or token with an optional custom endpoint. Added Pi
-   * accounts take Anthropic keys. Azure OpenAI, AWS Bedrock and eligible Anthropic or OpenAI
-   * credentials can take over automatically only with `paidApiFallback`. Pi and custom endpoints never do.
-   */
+  /** Per use. Automatic takeover: Azure/Bedrock/eligible keys with fallback on only. */
   "api",
 ]);
 
@@ -204,16 +180,13 @@ export const TrafficSwitchesSchema = z.object({
 });
 export type TrafficSwitches = z.infer<typeof TrafficSwitchesSchema>;
 
-/** Anthropic's API, where a Claude API key goes when its base URL is left empty. */
+/** Anthropic's API (default for Claude API keys). */
 export const ANTHROPIC_API = "https://api.anthropic.com";
 
 /** How a ChatGPT (Codex) API-key account's identity starts: `api|openai|<hash>`. Its key always goes to OpenAI's API. */
 export const OPENAI_API_IDENTITY = "api|openai";
 
-/**
- * Whether a Claude API key with this base URL goes to Anthropic's API: no base URL, or
- * Anthropic's typed out. Only such a key stands in with "Use paid APIs as a last resort" (see `isPaidStandIn`); one on another endpoint is used only when chosen.
- */
+/** True when the base URL is empty or Anthropic's; only then does the key qualify as a paid stand-in. */
 export function onAnthropicApi(baseUrl: string | null | undefined): boolean {
   const url = baseUrl?.trim().replace(/\/+$/, "").toLowerCase();
   return !url || url === ANTHROPIC_API;
@@ -245,10 +218,7 @@ export const ApiPriceSchema = z.object({
 });
 export type ApiPrice = z.infer<typeof ApiPriceSchema>;
 
-/**
- * Tokens one model used. `input` is every input token, cached ones included (as OpenAI and Codex
- * count them): `cachedInput` of them were read from the cache, and `cacheWrite` written to it.
- */
+/** Tokens per model; `input` includes cached ones. */
 const tokenCountField = z.number().finite().nonnegative().default(0);
 
 export const TokenCountSchema = z.object({
@@ -259,7 +229,7 @@ export const TokenCountSchema = z.object({
 });
 export type TokenCount = z.infer<typeof TokenCountSchema>;
 
-/** A paid API account's tokens this calendar month (UTC), as its CLI counted them, by model. */
+/** A paid API account's tokens this month (UTC), by model. */
 export const ApiMonthSchema = z.object({
   /** `YYYY-MM`, UTC. */
   month: z.string().regex(/^\d{4}-(0[1-9]|1[0-2])$/),
@@ -275,11 +245,7 @@ export function usageMonth(at: number | Date = Date.now()): string {
   return new Date(at).toISOString().slice(0, 7);
 }
 
-/**
- * The estimated cost of `month` at `prices` (USD per million tokens, by model). `complete` is false
- * when a model that used tokens has no price, or a price it needs is empty; `usd` then counts only
- * what has a price, and is null when nothing does.
- */
+/** Estimated month cost at `prices`. `complete` false when a used model lacks a needed price. */
 export function estimateApiCost(
   month: ApiMonth | null,
   prices: Readonly<Record<string, ApiPrice>>,
@@ -318,7 +284,7 @@ export function totalTokens(month: ApiMonth | null): TokenCount {
   return total;
 }
 
-/** An Azure OpenAI account (a ChatGPT/Codex account on an API key) as the app sees it. The key never leaves the host. */
+/** Azure OpenAI account as shown; the key never leaves the host. */
 const AzureSummarySchema = z.object({
   /** The endpoint's base URL, for example `https://<resource>.openai.azure.com/openai/v1`. */
   endpoint: z.string(),
@@ -334,7 +300,7 @@ export type AzureSummary = z.infer<typeof AzureSummarySchema>;
 
 /** Where an AWS Bedrock account's AWS credentials come from. */
 export const BedrockSourceSchema = z.enum([
-  /** The host's own: the AWS default chain (environment, ~/.aws, an instance or task role). Nothing is stored. */
+  /** Host's AWS default chain; nothing stored. */
   "host",
   /** A named profile in the host's ~/.aws config. Only its name is stored. */
   "profile",
@@ -356,7 +322,7 @@ export const BedrockModelsSchema = z.object({
 });
 export type BedrockModels = z.infer<typeof BedrockModelsSchema>;
 
-/** An AWS Bedrock account (a Claude account on AWS) as the app sees it. Secrets never leave the host. */
+/** Bedrock account as shown; secrets never leave the host. */
 const BedrockSummarySchema = z.object({
   region: z.string(),
   source: BedrockSourceSchema,
@@ -387,8 +353,7 @@ const EgressSchema = z.object({
 });
 export type Egress = z.infer<typeof EgressSchema>;
 
-/** `disabled`: the user set it aside for a while; it stays signed in but nothing is routed to it.
- * `checking` is never sent by the server (it emits only the other four); it stays for wire compatibility. */
+/** `disabled`: set aside by the user, signed in, unrouted. `checking` is wire-compat only; never sent. */
 const AccountStatusSchema = z.enum(["ready", "signed_out", "limited", "checking", "disabled"]);
 
 /** An account projected to this share of its 5-hour window, or already there, is held back when spreading. */
@@ -398,7 +363,7 @@ export const WEEK_NEARLY_USED_PERCENT = 90;
 
 /** How pacing reads an account (see `paceScore` in server/routing/selection.ts). Sent only while spreading is on. */
 const PaceViewSchema = z.object({
-  /** 5-hour use in the latest reading; 0 once that window has reset; null with no 5-hour reading. */
+  /** Latest 5-hour use; 0 after reset, null with no reading. */
   fiveHourUsed: z.number().nullable(),
   /** `paceScore(...).fiveHour`: projected an hour ahead, pending agents included. */
   fiveHourProjected: z.number(),
@@ -408,7 +373,7 @@ const PaceViewSchema = z.object({
   weeklyUsed: z.number().nullable(),
   /** Weekly percent charged for pending agents. */
   pendingWeekly: z.number(),
-  /** Percent of the week gone at the reading, 0 to 100; null when the reset time is unknown or passed. */
+  /** Percent of week gone; null when reset unknown/passed. */
   weekElapsed: z.number().nullable(),
   /** Agents placed here in the last `PENDING_MS` that the reading may not show. */
   pending: z.number(),
@@ -417,10 +382,7 @@ const PaceViewSchema = z.object({
 });
 export type PaceView = z.infer<typeof PaceViewSchema>;
 
-/**
- * A billing zone in a named zone, not a fixed offset: `+02:00` would freeze the offset and start
- * cycles an hour late after the next DST change in the place the user meant.
- */
+/** True for a named zone; fixed offsets would freeze across DST. */
 function namedZone(zone: string): boolean {
   if (/^[+-]\d{2}(?::?\d{2})?$/.test(zone)) return false;
   try {
@@ -472,7 +434,7 @@ const AccountViewSchema = z.object({
   ceilingHit: z.boolean().optional(),
   excludedModels: ExcludedModelsSchema.optional(),
   quotaCeilings: z.record(z.string(), z.number().int().min(1).max(99)).optional(),
-  /** The user's order among the family's accounts (see the server's `StoredAccount.priority`). Missing when unset. */
+  /** User's order among the family's accounts; missing when unset. */
   priority: z.number().int().min(1).max(9).optional(),
   weight: z.number().int().min(1).max(9).optional(),
   codexFastUntil: z.iso.date().optional(),
@@ -484,11 +446,7 @@ const AccountViewSchema = z.object({
   plan: z.string().nullable(),
   organization: z.string().nullable(),
   status: AccountStatusSchema,
-  /**
-   * Set aside by the user. `status` names only one state, and a signed-out account says
-   * `signed_out` even when it's also disabled, so this tells whether it needs enabling.
-   * False from older servers, which only said so through `status`.
-   */
+  /** Set aside by the user (a signed-out account may also be disabled). */
   disabled: z.boolean().default(false),
   isDefault: z.boolean(),
   /** The next new agent of this family starts on this account (one-time pick). */
@@ -498,51 +456,39 @@ const AccountViewSchema = z.object({
   agentCount: z.number(),
   home: z.string().nullable(),
   auth: AuthKindSchema.default("subscription"),
-  /** An added Pi account's key (reduced to a hint) and base URL, and Pi's own login's while it keeps an Anthropic key. */
+  /** Pi key hint + base URL; also Pi's own login while it holds an Anthropic key. */
   api: ApiSummarySchema.nullable().default(null),
-  /** Whether the stored API identity permits automatic fallback, independent of the host preference. */
+  /** Stored identity permits automatic fallback. */
   fallbackEligible: z.boolean().optional(),
   /** Its key and base URL can be changed from its card (API accounts, and Pi's own login). */
   apiEditable: z.boolean().default(false),
   /** Account proxy with password masked as `HIDDEN`. Null to inherit. */
   proxy: z.string().nullable().default(null),
-  /** A proxy can be set for this account here (Claude and Pi accounts, their CLI logins included). */
+  /** A proxy can be set here. */
   proxyEditable: z.boolean().default(false),
-  /** Why a proxy can't be set for it just now (the CLI login's, while main's settings would outrank it); null when one can. */
+  /** Why no proxy can be set now; null when one can. */
   proxyBlocked: z.string().nullable().default(null),
   /** The proxy it goes through without one of its own, password hidden, and where that's set. */
   inheritedProxy: z.object({ proxy: z.string(), from: z.string() }).nullable().default(null),
-  /**
-   * The user's file its own proxy is kept in (Pi's own login: `httpProxy` in `~/.pi/agent/settings.json`;
-   * Claude's CLI login: `env` in `~/.claude/settings.json`, when that sets one).
-   */
+  /** File holding its own proxy (Pi login settings; Claude main `settings.json` env). */
   proxyFile: z.string().nullable().default(null),
-  /** Added accounts that go through the same proxy, having none of their own, while it's kept in `proxyFile`. */
+  /** Added accounts sharing this proxy via `proxyFile`. */
   proxyFollowers: z.array(z.string()).default([]),
-  /** Command (a script in `StateView.launchers` or `StateView.piLaunchers`) that starts the CLI on this account. */
+  /** Script starting the CLI on this account. */
   launcher: z.string().nullable().default(null),
-  /** Where the account's requests come from, as Anthropic sees them; null when unknown or not Anthropic. */
+  /** Requests' origin as Anthropic sees it; null otherwise. */
   egress: EgressSchema.nullable().default(null),
-  /**
-   * The home is outside the plugin's `homes/` folder (where added Pi accounts are kept): removing the
-   * account only takes it out of Paseo Subscriptions, and its folder, key and script stay.
-   */
+  /** Home outside `homes/`: removal only unregisters it; folder, key and script stay. */
   externalHome: z.boolean().default(false),
-  /** Set for an Azure OpenAI account (a ChatGPT/Codex account on an API key); null for any other. */
+  /** Set for Azure accounts only. */
   azure: AzureSummarySchema.nullable().default(null),
   /** Set for an AWS Bedrock account (a Claude account on AWS); null for any other. */
   bedrock: BedrockSummarySchema.nullable().default(null),
-  /** What the provider said when it last refused an Azure or Bedrock account, while it's signed out for it. */
+  /** Provider's last refusal reason for an Azure/Bedrock account. */
   apiError: z.string().nullable().default(null),
-  /**
-   * Whether this added Claude account's sessions folder is the CLI's own, so Claude Code started on
-   * any account that shares it sees the others' sessions; null where there's no such choice.
-   */
+  /** True when sharing the CLI's sessions folder; null where no such choice exists. */
   sessionsShared: z.boolean().nullable().default(null),
-  /**
-   * The account's home is due to move to `to`, and hasn't yet: what it waits for, or what went wrong.
-   * `stays`: why it stays put instead, which isn't an error (null from older servers).
-   */
+  /** Pending home move to `to`: what it waits for, what went wrong, or why it stays. */
   moving: z
     .object({
       to: z.string(),
@@ -552,7 +498,7 @@ const AccountViewSchema = z.object({
     })
     .nullable()
     .default(null),
-  /** How pacing reads this account; null unless spreading is on and it's one of two or more accounts that can stand in. */
+  /** Pacing view; null unless spreading is on with 2+ stand-in accounts. */
   pace: PaceViewSchema.nullable().default(null),
 });
 export type AccountView = z.infer<typeof AccountViewSchema>;
@@ -562,38 +508,19 @@ const AgentRouteSchema = z.object({
   family: FamilySchema,
   /** Account the agent uses now, or when its session reopens. */
   accountId: z.string(),
-  /** Chosen for this agent explicitly (by the user or an automatic switch) rather than following the default. */
+  /** Explicitly chosen for this agent, not following the default. */
   pinned: z.boolean(),
   /** The live session still runs on a different account and is waiting to be reopened. */
   pendingAccountId: z.string().nullable(),
-  /**
-   * While `pendingAccountId` is set, when the session moves: `idle` once the agent is idle (within
-   * half a minute), `turn` after its current turn, `background` once background work it left
-   * running stops, `restart` when its session next starts (it isn't moved unattended, reloading it
-   * didn't work, or Paseo's CLI isn't there to do it).
-   */
+  /** When the session moves while pending: idle, turn end, background stop, or next restart. */
   waiting: z.enum(["idle", "turn", "background", "restart"]).nullable().default(null),
-  /**
-   * The conversation can move to another account in place. False for Codex agents that already
-   * have history: ChatGPT accounts can't read each other's encrypted reasoning, so switching
-   * continues the work in a new agent instead.
-   */
+  /** False for Codex with history: switching continues in a new agent. */
   movable: z.boolean(),
-  /**
-   * The agent is pinned to `accountId` with `allowLimited` (see `subscriptions.agents.account`), so a
-   * provider limit there doesn't move it. Absent from servers that don't support the option.
-   */
+  /** Pinned with `allowLimited`: a provider limit there doesn't move it. */
   allowLimited: z.boolean().optional(),
-  /**
-   * Why the agent started on this account, while it's still on it: `weekly_reset`, its weekly reset
-   * was near; `weekly_room`, more of its week would reset unused than any other account's.
-   */
+  /** Why it started here: weekly reset near, or most weekly room. */
   selectionReason: z.enum(["weekly_reset", "weekly_room"]).optional(),
-  /**
-   * Whether the Account control can show in this agent's composer: its metadata holds its ID (see
-   * `AGENT_METADATA_KEY`), or is being given it. False for an agent from before the control that
-   * hasn't opened a session since, and for one that couldn't be given it: the account button stands in.
-   */
+  /** Account control can show here; false when the account button stands in. */
   inComposer: z.boolean().optional(),
 });
 export type AgentRoute = z.infer<typeof AgentRouteSchema>;
@@ -635,27 +562,16 @@ export const LoginViewSchema = z.object({
 });
 export type LoginView = z.infer<typeof LoginViewSchema>;
 
-/**
- * Agent metadata (Paseo 0.16 and later) naming the account a new agent starts on. The account
- * control in a composer that has no agent yet sets it, and anything else that creates an agent can
- * (`paseo.agents.create({ metadata })`). Routing reads it once, when the agent is created.
- */
+/** Agent metadata naming a new agent's starting account; routing reads it once at creation. */
 export const ACCOUNT_METADATA_KEY = "subscriptions.account";
 
 /** Agent metadata marking a Fast speed Paseo Subscriptions set, so only that speed is undone again. */
 export const CODEX_FAST_METADATA_KEY = "subscriptions.codex-fast";
 
-/**
- * Metadata on a hand-off's create naming the account it's bound to, for the plugin's `agent.create`
- * hook (which has no agent ID to look the binding up by). The hook removes it again.
- */
+/** Hand-off create metadata naming the bound account; the create hook removes it. */
 export const HANDOFF_ACCOUNT_METADATA_KEY = "subscriptions.handoff-account";
 
-/**
- * Agent metadata holding the agent's own ID. Paseo doesn't tell a composer item which agent's
- * composer it sits in, only that agent's metadata, so the daemon writes the ID there and the
- * Account control reads it back to find the agent's account.
- */
+/** Agent metadata holding the agent's ID, written by the daemon for the Account control. */
 export const AGENT_METADATA_KEY = "subscriptions.agent";
 
 export const StateViewSchema = z.object({
@@ -667,21 +583,18 @@ export const StateViewSchema = z.object({
   logins: z.array(LoginViewSchema),
   /** Paseo provider IDs (including custom profiles) that route through each family. */
   providers: z.record(z.string(), FamilySchema),
-  /** Live sessions can be reopened on another account without waiting for the next session start. */
+  /** Live sessions reopenable elsewhere without waiting. */
   canReopen: z.boolean(),
-  /**
-   * A browser on the daemon's machine can finish a sign-in by itself. False on servers, containers
-   * and daemons started over SSH, where only the code sign-in works.
-   */
+  /** Browser sign-in possible here; false on servers/containers/SSH, code sign-in only. */
   browserSignIn: z.boolean().default(true),
   /** Directory with a `claude-<account>.sh` script per added Claude account, to put on `PATH`. */
   launchers: z.string().nullable().default(null),
   launcherMigration: z.string().optional(),
   /** Directory with a `pi-<account>.sh` script per added Pi account, to put on `PATH`. */
   piLaunchers: z.string().nullable().default(null),
-  /** The folder added Pi accounts' homes are kept in (`~/.pi-config`, say), and whether it's the default. */
+  /** Folder of added Pi homes, and whether it's the default. */
   piHomes: z.object({ dir: z.string(), isDefault: z.boolean() }).nullable().default(null),
-  /** The folder added Claude accounts' homes are kept in (`~/.claude-config`, say), and whether it's the default. */
+  /** Folder of added Claude homes, and whether it's the default. */
   claudeHomes: z.object({ dir: z.string(), isDefault: z.boolean() }).nullable().default(null),
   showComposerPill: z.boolean(),
   /** The account pill shows on a running agent while its Account control isn't on screen. */
@@ -690,21 +603,16 @@ export const StateViewSchema = z.object({
   openCodeAvailable: z.boolean().default(false),
   /** Accounts at their limit are skipped, so agents can't be moved onto one manually either. */
   autoSwitch: z.boolean().default(true),
-  /** New agents without an account of their own start on the one with the most room, not on the default. */
+  /** Unpicked new agents start where weekly room is greatest. */
   balanceNewAgents: z.boolean().optional(),
   routingStrategy: z.enum(["usage", "weighted", "soonest"]).optional(),
   nextAccount: z.record(z.string(), z.string()).optional(),
   unclaimedHomes: z.array(z.string()).optional(),
   /** With spreading enabled, each family's starting account for new agents without a pick. */
   pacedNext: z.record(z.string(), z.string()).optional(),
-  /**
-   * This host's Paseo keeps agent metadata (0.16 and later), which carries the Account control's
-   * choice for a new agent and tells it which running agent it belongs to. Without it the control
-   * isn't shown, and the account button stays: an app from 0.16 would take the choice and then fail
-   * to create the agent on an older host.
-   */
+  /** Host keeps agent metadata (0.16+); without it the control hides and the account button stands in. */
   agentMetadata: z.boolean().optional(),
-  /** Paid API accounts (Azure OpenAI, AWS Bedrock) may take over automatically once all subscriptions are exhausted. */
+  /** Azure/Bedrock may take over once subscriptions are exhausted. */
   paidApiFallback: z.boolean().optional(),
   /** "Keep going after a switch": the follow-up goes out after a switch or a banked reset. */
   autoContinue: z.boolean().default(true),

@@ -392,15 +392,7 @@ function standingOf(state: StateView, agent: TrackedAgent, inComposer: boolean, 
   };
 }
 
-/**
- * The 160-point pill fits usage alone (`5h 17 · 7d 37`). Percent signs truncate the second window’s value.
- * The tooltip starts with provider and account (`Claude account: work`, the only phone menu heading
- * line), then one countdown per window as in the menu and the source address Anthropic sees,
- * matching Claude Code's status line.
- *
- * Paseo updates the pill and tooltip in place as the store polls. During local (`moving`) or daemon
- * moves show both accounts on the pill. All providers share an icon (see `accountTitle`).
- */
+/** Pill fits usage alone; tooltip names provider/account, per-window countdowns and source address. */
 function faceFor(
   state: StateView,
   { family, accounts, route, current }: Standing,
@@ -574,12 +566,7 @@ function menuEntries(
   return items;
 }
 
-/**
- * Under each menu account, show account-wide window usage and reset countdowns ("5h 4% ↻2h40m · 7d
- * 24% ↻1d17h"), then ChatGPT credits if any. Keep empty windows for failed or pending readings to
- * align entries. Omit windows for accounts without usage reports (API, Grok, Cursor and all Pi
- * accounts, see `reportsUsage`).
- */
+/** Menu usage lines; empty windows kept for alignment, none for accounts without usage reports. */
 export function usageLine(account: AccountView, now: number): string | null {
   const windows = shownWindows(account, now);
   const credits = account.status === "signed_out" ? null : (account.usage?.credits ?? null);

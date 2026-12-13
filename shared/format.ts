@@ -124,13 +124,8 @@ export function formatExtraUsage(extra: ExtraUsage): string | null {
     : `Extra usage on · ${formatMoney(limit - extra.spend, extra.currency)} left of ${formatMoney(limit, extra.currency)} this month`;
 }
 
-/** Claude's 5-hour and weekly windows, and Codex's two (see `parseUsage`, `parseRateLimits`). */
+/** Account-wide window ids (Claude's pair, Codex's two). Unknown windows count as narrow. */
 const ACCOUNT_WINDOWS = new Set(["five_hour", "seven_day", "primary", "secondary"]);
-
-/**
- * Whether a full window stops the whole account. Others cap one model or surface (Claude's
- * "Weekly · Opus"): the rest still works, and a turn that hits one says so. Unknown windows count as narrow.
- */
 export function capsAccount(window: UsageWindow): boolean {
   return ACCOUNT_WINDOWS.has(window.id);
 }
@@ -204,20 +199,12 @@ const MOVES_WHEN: Record<NonNullable<AgentRoute["waiting"]>, string> = {
   restart: "when its session next starts",
 };
 
-/**
- * Account button tooltip prefix and Account control name for `family`'s agents: "Claude account",
- * "ChatGPT account". Claude and ChatGPT accounts can share a name (one person on both), and Paseo
- * (0.17) doesn't share provider icons with plugins, so this is what tells them apart, also when read out.
- */
+/** "Claude account" / "ChatGPT account": distinguishes same-named accounts across providers. */
 export function accountTitle(family: Family): string {
   return `${FAMILY_LABEL[family]} account`;
 }
 
-/**
- * Composer pill label and tooltip for an agent routed to `account`; the tooltip names the provider
- * first (see `accountTitle`). While the session still runs on another account, both are named so the
- * pill never claims an account not yet in use, and the tooltip says when the move happens.
- */
+/** Pill label and tooltip; while moving, names both accounts and when the move happens. */
 export function pillText(
   account: Pick<AccountView, "label" | "email" | "family">,
   running: Pick<AccountView, "label"> | null,
@@ -264,7 +251,7 @@ export function limitedModelPick(label: string, scope: string): string {
   return `${label} has reached its ${name} limit, so this agent's model can't run there now. Pick another account or another model.`;
 }
 
-/** Line under an account's name: email, plus organization unless it's a personal one ("…'s Organization"), which only repeats it. */
+/** Email plus organization, unless the organization merely repeats the email. */
 export function accountSubtitle(account: Pick<AccountView, "email" | "organization">): string | null {
   const email = account.email;
   const organization = account.organization?.trim() || null;
@@ -282,9 +269,9 @@ export function formatAge(at: string, now: number = Date.now()): string {
   const minutes = Math.floor((now - Date.parse(at)) / 60_000);
   if (!Number.isFinite(minutes) || minutes < 1) return "just now";
   if (minutes < 60) return `${minutes}m ago`;
-  // Floor each unit: at 1h59m "2h ago" overstates, and at 1d23h59m the day count must not jump early.
+  // Floor each unit: at 1h59m "2h ago" overstates.
   const hours = Math.floor(minutes / 60);
-  return hours < 48 ? `${hours}h ago` : `${Math.floor(hours / 24)}d ago`;
+  return hours < 24 ? `${hours}h ago` : `${Math.floor(hours / 24)}d ago`;
 }
 
 /** Address age threshold for display. Checks run every half hour. */
@@ -329,12 +316,7 @@ export function reportsUsage(account: Pick<AccountView, "auth" | "family">): boo
   return account.auth !== "api" && (account.family === "claude" || account.family === "codex");
 }
 
-/**
- * Paseo Subscriptions may move work onto this account unprompted: ready and not billed per use, or a
- * paid stand-in (`paidStandIn`) with paid API fallback on; never Pi (its login may be an API key).
- * Client side of `canStandIn`/`isPaidStandIn` in server/routing/selection.ts, which pick where forks
- * and switches go; any other API key is used only when picked.
- */
+/** May take work unprompted: ready and not per-use, or a paid stand-in with fallback on. Never Pi. */
 export function canStandIn(
   account: Pick<AccountView, "status" | "auth" | "family" | "azure" | "bedrock" | "api" | "fallbackEligible">,
   paidFallback = false,
@@ -346,11 +328,7 @@ export function canStandIn(
   );
 }
 
-/**
- * Allowed to stand in by "Use paid APIs as a last resort" (server `isPaidStandIn`
- * with it on): Azure OpenAI, AWS Bedrock, Claude on an Anthropic API key or token, or ChatGPT on an
- * OpenAI API key. A key with unreadable settings counts as going elsewhere.
- */
+/** Qualifies as a paid stand-in: Azure, Bedrock, Anthropic-API Claude key, or OpenAI ChatGPT key. */
 export function paidStandIn(
   account: Pick<AccountView, "family" | "auth" | "azure" | "bedrock" | "api" | "fallbackEligible">,
 ): boolean {

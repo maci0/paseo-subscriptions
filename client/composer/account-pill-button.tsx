@@ -5,11 +5,7 @@ import { useEffect, useRef, useState, type ComponentType } from "react";
 import { Platform, Pressable, ScrollView, Text, View, useWindowDimensions } from "react-native";
 import { RADIUS, targetSize } from "../ui";
 
-/**
- * Wide Account control matching Paseo 0.16's `composerPillStyles` and plugin popover: the account
- * button's icon, usage and chevron, opening its menu above. Composer items draw their own pill and
- * popover from Paseo dimensions and the plugin theme, the only exposed color source.
- */
+/** Wide Account control in Paseo 0.16 pill/popover style. */
 const PILL = {
   minHeight: 32,
   paddingHorizontal: 12,
@@ -39,11 +35,7 @@ const TOOLTIP = {
   fontSize: 12,
   delayMs: 300,
 };
-/**
- * React Native Web passes through `position: fixed` so tooltips and menus escape the clipped toolbar.
- * Native uses a list (see `contributeComposerItem`). A React Native Modal nested under a Paseo dialog
- * can hang the app when their keyboard focus traps pass focus back and forth.
- */
+/** Web uses `position: fixed`; native a list. A Modal under a Paseo dialog can hang the app. */
 const FIXED = "fixed" as unknown as "absolute";
 
 interface AccountPillButtonProps {

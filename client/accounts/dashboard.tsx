@@ -89,7 +89,11 @@ export function DisplayControls({
       <SettingsSelect<Filter>
         label="Show"
         value={display.filter}
-        options={filterOptions(state?.accounts ?? [])}
+        options={filterOptions(
+          state?.hideCliLogins
+            ? (state.accounts ?? []).filter((a) => a.kind !== "main" || !isDisabled(a))
+            : (state?.accounts ?? []),
+        )}
         onValueChange={(filter) => change({ ...display, filter })}
       />
       <SettingsSwitch

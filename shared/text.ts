@@ -1,9 +1,4 @@
-/**
- * Text boundaries shared by client and server: NFC normalization for identity-bearing
- * text (emails, labels, paths, model scopes), case folding for comparisons, and
- * grapheme-safe truncation. Length limits elsewhere count UTF-16 code units (zod);
- * normalizing to NFC before those limits keeps one limit per visible word.
- */
+/** Shared text boundaries: NFC for identity text, case folding, grapheme-safe truncation. */
 
 /** The string in NFC, so the same word spelled with combining marks compares equal. */
 export function nfc(text: string): string {
@@ -44,12 +39,7 @@ export function hasControlCharacter(text: string): boolean {
   );
 }
 
-/**
- * The longest prefix of `text` within `max` UTF-16 code units, never splitting a
- * grapheme cluster (combining marks, ZWJ emoji, flags) or a surrogate pair. Where
- * Intl.Segmenter is missing (older Hermes), falls back to code points, which still
- * never splits a surrogate pair.
- */
+/** Longest prefix within `max` UTF-16 units, never splitting a grapheme or surrogate. */
 export function truncate(text: string, max: number): string {
   if (max <= 0) return "";
   if (text.length <= max) return text;
@@ -139,20 +129,12 @@ const EMAIL_ADDRESS = /[^\s@<>()[\]{},;:|]+@[^\s@<>()[\]{},;:|]+\.[^\s@<>()[\]{}
 const IDENTITY_EMAIL =
   /\b(?:chatgpt-email|chatgpt|personal|cursor|antigravity|grok)\|(?:[^|\s]*\|)?[^\s@|]+@[^\s|]+(?:\|[^\s|]+)?|\b[^|\s]+\|[^\s@|]+@[^\s|]+/gi;
 
-/**
- * `text` with account emails (and identity keys embedding them) replaced by `•••`, so error
- * text bound for a log or a timeline row never names the account. Shared by both bundles:
- * the server's daemon log and the client's console/log stream alike.
- */
+/** Emails (and identity keys embedding them) replaced by `•••` for logs/timelines. */
 export function redactEmail(text: string): string {
   return text.replace(IDENTITY_EMAIL, "•••").replace(EMAIL_ADDRESS, "•••");
 }
 
-/**
- * `text` with every home path root (`/Users/<name>/`, `/home/<name>/`,
- * `C:\Users\<name>\`) collapsed to `~/`, so logs name the folder, not the person.
- * A bare root (`/Users/<name>` with nothing after it, the account home itself) collapses too.
- */
+/** Home path roots (`/Users/<name>/`, `/home/<name>/`, `C:\Users\<name>\`) collapsed to `~/`. */
 export function redactHomePaths(text: string, home: string): string {
   let out = text;
   if (home) out = out.split(home).join("~");
@@ -163,7 +145,7 @@ export function redactHomePaths(text: string, home: string): string {
     .replace(/([A-Za-z]:\\)Users\\[^\\\s:'"]+\\/g, "$1~\\");
 }
 
-/** Both redactions, for one line of text. Pass the daemon user's home when known. */
+/** Both redactions; pass the daemon user's home when known. */
 export function redactPersonalData(text: string, home: string = ""): string {
   return redactHomePaths(redactEmail(text), home);
 }

@@ -25,7 +25,7 @@ export const SwitchRowSchema = z.object({
     "enabled",
     /** Every account of this provider is at its limit; nothing to switch to. */
     "exhausted",
-    /** `from` is a paid API account such as AWS Bedrock it moved onto automatically. A subscription account has room again. */
+    /** Moved automatically onto a paid API account; a subscription has room again. */
     "room",
     /** `from` still works but is projected past the 5-hour pacing gate; a cold idle agent moved off it. */
     "pacing",
@@ -40,25 +40,15 @@ export const SwitchRowSchema = z.object({
   continuedIn: z.object({ agentId: z.string(), title: z.string() }).nullable().default(null),
   /** Set when `continuedIn` runs on the other provider (a fork from Claude to ChatGPT, or back). */
   toFamily: FamilySchema.nullable().default(null),
-  /** Set when the fork went to a provider outside the account families, for example OpenCode. It has no account. */
+  /** Set for a non-family fork destination (e.g. OpenCode); it has no account. */
   toProvider: z.string().nullable().default(null),
-  /**
-   * `switched`: the agent now runs on `to`. `pending`: it moves when its session next starts.
-   * `continued`: the work continues in `continuedIn`. `stayed`: it remains on `from` (see `detail`).
-   * `reset`: a banked reset refilled `from`, and the agent stayed on it.
-   */
+  /** switched / pending (next session) / continued / stayed / reset outcome. */
   outcome: z.enum(["switched", "pending", "continued", "stayed", "reset"]).default("switched"),
   /** Delivery state for a fork row; undefined keeps the pre-delivery-status rendering. */
   delivery: z.enum(["sent", "up-to-date", "found", "uncertain"]).optional(),
-  /**
-   * The agent reloaded on `to` and kept this conversation. Absent on older rows, and on a new-tab
-   * handoff, so a client that does not know the field still parses the row.
-   */
+  /** Kept this conversation on `to`; absent on older rows and new-tab handoffs. */
   sameConversation: z.boolean().optional(),
-  /**
-   * On a `stayed` row for a `limit`: the agent is pinned to `from` with `allowLimited`, so Paseo Subscriptions
-   * left it there on purpose. Absent otherwise, and on rows from older servers.
-   */
+  /** On a stayed limit row: agent pinned to `from` with `allowLimited`. */
   allowLimited: z.literal(true).optional(),
   detail: z.string().nullable().default(null),
   at: z.string(),

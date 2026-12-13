@@ -35,10 +35,7 @@ export interface ZeroSubStore {
   refresh(options?: { refreshUsage?: boolean; fresh?: boolean; accountId?: string }): Promise<void>;
 }
 
-/**
- * Use a closure because React Native 0.81 Hermes lacks classes in evaluated code. Lazy compilation
- * of this large bundle silently leaves classes undefined, so `new` throws reading `.prototype`.
- */
+/** Closure store: Hermes lacks classes in evaluated code, so `new` would throw. */
 export function createZeroSubStore(client: PluginClientContext): ZeroSubStore {
   let snapshot: StoreSnapshot = { state: null, error: null, updatedAt: null };
   const listeners = new Set<() => void>();

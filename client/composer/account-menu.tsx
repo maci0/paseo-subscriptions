@@ -22,11 +22,7 @@ export type MenuEntry =
         | { kind: "popover"; Content: ComponentType<PluginButtonContentProps> };
     };
 
-/**
- * Custom agent account menu with wrapped account and usage details. Paseo menus allow one line per
- * entry. Read the store on render to stay current without replacement, which would close the menu.
- * Actions close it and toast thrown errors. Confirmations replace its contents.
- */
+/** Agent account menu; reads the store on render, actions toast errors. */
 export function accountMenu(
   store: ZeroSubStore,
   entriesOf: (state: StateView) => readonly MenuEntry[],

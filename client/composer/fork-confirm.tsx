@@ -8,11 +8,7 @@ import { forkAgent } from "../../shared/rpc";
 import { describe, useStore, type ZeroSubStore } from "../store";
 import { Button, useText } from "../ui";
 
-/**
- * Confirmation for continuing a stopped agent's work with the other provider. The new agent starts
- * working at once, hence the confirmation; refusals (say, no mode as careful as this agent's) show
- * here. Reads accounts from the store on render to stay current while open.
- */
+/** Confirm continuing a stopped agent on the other provider; refusals show here. */
 export function forkPopover(
   store: ZeroSubStore,
   agentId: string,
@@ -101,12 +97,7 @@ export function forkPopover(
   };
 }
 
-/**
- * Confirmation for continuing a stopped Claude chat in a new agent on this host's OpenCode, offered
- * on every Claude agent's account button regardless of automatic forking. Model and thinking option
- * come from the plugin's settings; refusals (say, a saved model gone from the host's
- * catalog) show here.
- */
+/** Confirm continuing a stopped Claude chat on this host's OpenCode; refusals show here. */
 export function openCodeForkPopover(store: ZeroSubStore, agentId: string): ComponentType<PluginButtonContentProps> {
   // biome-ignore lint/correctness/noComponentHookFactories: The menu retains the selected component until the confirmation closes.
   return function OpenCodeForkPopover({ theme, close }: PluginButtonContentProps) {

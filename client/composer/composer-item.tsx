@@ -42,12 +42,7 @@ export const FOLLOW = "follow";
 /** The option that opens the Accounts screen. */
 export const MANAGE = "manage";
 
-/**
- * Before creation, offer accounts eligible for new agents. The first option leaves the choice open
- * and shows the resulting route. Return null for fewer than two accounts, a disabled account button,
- * unrouted providers or hosts lacking agent metadata support (a 0.16 app would fail to create the
- * agent on an older host).
- */
+/** Pre-creation account choices; null below two accounts or without metadata support. */
 export function accountChoices(state: StateView, provider: string | null, chosen: unknown): AccountChoices | null {
   if (!state.showComposerPill || state.agentMetadata !== true || !provider) return null;
   const family = state.providers[provider];
@@ -90,12 +85,7 @@ export function accountChoices(state: StateView, provider: string | null, chosen
   return { value, options, icon: "CircleUserRound", title: accountTitle(family) };
 }
 
-/**
- * List the current account first, including the source during moves as on the account button. Note
- * starts due to a near weekly reset. Then list destinations, return to default and Accounts. Return
- * null for unrouted agents or single-account providers. Confirmations (banked reset, cross-provider
- * fork) keep the account button visible and remain there (see pills.ts).
- */
+/** Current account first, then switch destinations; null for unrouted/single-account agents. */
 export function agentChoices(state: StateView, agentId: string): AccountChoices | null {
   const context = agentContext(state, agentId);
   return context ? choicesForAgent(state, context) : null;
@@ -210,15 +200,7 @@ function detail(account: AccountView, next: boolean, lead?: string): string | un
   return parts.length > 0 ? parts.join(" · ") : undefined;
 }
 
-/**
- * Every composer uses this Account control. New tabs and New workspace pass the starting account to
- * routing via creation metadata. After the first message the same control shows and moves the
- * account. Paseo identifies running agents only by metadata, so show nothing until the daemon writes
- * the agent ID (see `AGENT_METADATA_KEY`).
- *
- * `added` tells the account button when to yield (see pills.ts). With `keepComposerPill`, yield only
- * while a running agent's control reports visible (see `useControlShown`).
- */
+/** The Account control for every composer; nothing until the daemon writes the agent ID. */
 export function contributeComposerItem(
   client: PluginClientContext,
   store: ZeroSubStore,

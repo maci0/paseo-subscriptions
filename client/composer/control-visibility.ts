@@ -1,9 +1,4 @@
-/**
- * Show the account button only where running agents' Account controls are hidden (see pills.ts).
- * Paseo silently keeps overflowing toolbar controls mounted but hidden and shows them in the
- * composer sheet. Each mount checks visibility (see `useControlShown` in composer-item.tsx). Any
- * visible mount counts, including kept tabs, split panes and the sheet.
- */
+/** Show the account button only where running agents' Account controls are hidden. */
 const shown = new Map<string, Set<object>>();
 const listeners = new Set<(agentId: string) => void>();
 
@@ -56,12 +51,7 @@ export function subscribeControlShown(listener: (agentId: string) => void): () =
   };
 }
 
-/**
- * Report this `agentId` mount's visibility (`setControlShown`) and Paseo dialog placement
- * (`inSheet`) immediately, every `everyMs` for silent moves and on `check`. Calling `check` from
- * `onLayout` detects tab visibility changes immediately, avoiding simultaneous button and control
- * display for up to `everyMs`. `stop` reports removal.
- */
+/** Report a mount's visibility and sheet placement now, every `everyMs`, and on `check`. */
 export function watchControl(
   agentId: string,
   node: () => unknown,

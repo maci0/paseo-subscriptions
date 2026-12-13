@@ -18,11 +18,7 @@ import { Button, IconButton, RADIUS, targetSize, useText } from "../ui";
 
 type Theme = PluginSurfaceProps["theme"];
 
-/**
- * AWS Bedrock accounts: Claude accounts that run Claude Code on Amazon Bedrock with AWS credentials:
- * the host's own (an instance role, say), a named profile, or an access key kept on the host. A
- * secret typed here never comes back from the host; the app sees only the key ID's last four characters.
- */
+/** Bedrock accounts: Claude Code on AWS credentials (host, profile, or stored key). Secrets never return. */
 
 const SOURCES: ReadonlyArray<{ value: BedrockSource; label: string }> = [
   { value: "host", label: "Host's AWS credentials" },

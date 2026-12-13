@@ -181,7 +181,7 @@ const BedrockFields = {
   accessKeyId: z.string().trim().max(128).optional(),
   secretAccessKey: z.string().trim().max(1024).optional(),
   sessionToken: z.string().trim().max(4096).optional(),
-  /** Model or inference-profile IDs for ANTHROPIC_MODEL and the Opus, Sonnet and Haiku defaults; empty keeps Claude Code's. */
+  /** Model IDs for the model and family defaults; empty keeps Claude Code's. */
   models: z
     .object({
       model: z.string().trim().max(200).optional(),
@@ -290,7 +290,7 @@ export type ReopenSummary = z.infer<typeof ReopenSummarySchema>;
 /** `movedAgents`: how many agents ran on the account. `moves`: how moving them went (older servers don't say). */
 export const removeAccount = defineRpc({
   name: "subscriptions.accounts.remove",
-  /** `signOut`: also sign out an account whose folder stays (one kept outside the plugin's); an older server ignores it. */
+  /** Also sign out an account whose folder stays. */
   input: z.object({ accountId: z.string(), signOut: z.boolean().optional() }),
   output: z.object({ ok: z.literal(true), movedAgents: z.number(), moves: ReopenSummarySchema.optional() }),
 });
@@ -315,7 +315,7 @@ const RedeemOutcomeSchema = z.enum([
   "unavailable",
   /** The request failed or its result is unknown. */
   "error",
-  /** Still going when the answer was sent (or one already was); the account's usage shows the result. */
+  /** Still running when answered; usage shows the result. */
   "pending",
 ]);
 export type RedeemOutcome = z.infer<typeof RedeemOutcomeSchema>;
@@ -375,10 +375,7 @@ export const forkAgent = defineRpc({
   output: z.object({
     agentId: z.string(),
     title: z.string(),
-    /**
-     * Delivery: `sent` (confirmed), `up-to-date` (nothing new), `found` (existing continuation without
-     * a provable checkpoint; nothing sent), or `uncertain` (prior handoff lacks a trustworthy receipt; nothing more sent).
-     */
+    /** Delivery: sent / up-to-date / found / uncertain. */
     delivery: z.enum(["sent", "up-to-date", "found", "uncertain"]).default("sent"),
   }),
 });
@@ -389,7 +386,7 @@ export const setAgentAccount = defineRpc({
     agentId: z.string(),
     /** `null` makes the agent follow the default account again. */
     accountId: z.string().nullable(),
-    /** Keep the agent on `accountId` past its limit (extra usage). Needs an account; signed-out and disabled ones still swap. */
+    /** Keep the agent on `accountId` past its limit. */
     allowLimited: z.boolean().optional(),
   }),
   output: ReopenSummarySchema,
