@@ -5173,6 +5173,7 @@ export class Service {
       if (!account) throw new Error("That account no longer exists.");
       if (enabled && !account.signedIn) throw new Error(`${account.label} is signed out. Sign it in first.`);
       if (enabled && account.disabled) throw new Error(`${account.label} is disabled. Enable it first.`);
+      if (enabled && this.atQuotaCeiling(draft, account.id, Date.now())) throw new Error(`${account.label} reached its quota maximum. Raise it in Accounts or pick another account.`);
       if (enabled || this.claimedNextPicks.get(account.family)?.nextPick?.value.accountId === accountId) this.claimedNextPicks.delete(account.family);
       if (until) draft.nextAgent[account.family] = { accountId: account.id, until };
       else if (draft.nextAgent[account.family]?.accountId === account.id) draft.nextAgent[account.family] = null;
@@ -5192,6 +5193,9 @@ export class Service {
       if (!account) throw new Error("That account no longer exists.");
       if (!account.signedIn) throw new Error(`${account.label} is signed out. Sign it in first.`);
       if (account.disabled) throw new Error(`${account.label} is disabled. Enable it before making it the default.`);
+      // A quota maximum is the user's own ceiling: it refuses a new default with or without
+      // automatic switching, as it refuses a pin.
+      if (this.atQuotaCeiling(state, account.id, Date.now())) throw new Error(`${account.label} reached its quota maximum. Raise it in Accounts or pick another account.`);
       return account;
     };
     const account = eligible(await this.store.read());
@@ -5460,11 +5464,12 @@ export class Service {
     // A thread that can't move in place is handed off to a new agent instead, which a pin past the
     // limit couldn't follow: refused rather than ignored.
     if (allowLimited && !adapter.portable) throw new Error(`${FAMILY_LABEL[family]} agents can't be kept on an account past its limit.`);
+    const now = Date.now();
+    // A quota maximum is the user's own ceiling: it refuses the pin with or without automatic
+    // switching, and `allowLimited` doesn't lift it (see `keepsPastLimit`).
+    if (accountId && this.atQuotaCeiling(state, target.id, now)) throw new Error(`${target.label} reached its quota maximum. Raise it in Accounts or pick another account.`);
     if (accountId && this.prefs.autoSwitch) {
-      const now = Date.now();
       if (!allowLimited && isLimited(target, now)) throw new Error(limitedPick(target.label));
-      // A quota maximum is the user's own ceiling, so `allowLimited` doesn't lift it.
-      if (this.atQuotaCeiling(state, target.id, now)) throw new Error(`${target.label} reached its quota maximum. Raise it in Accounts or pick another account.`);
       const model = await this.modelOf(paseo, agentId);
       const scope = Object.entries(target.modelLimits).find(([name, limit]) => Date.parse(limit.until) > now && scopeCoversModel(name, model))?.[0];
       if (scope && !allowLimited) throw new Error(limitedModelPick(target.label, scope));

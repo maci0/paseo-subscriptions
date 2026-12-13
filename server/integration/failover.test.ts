@@ -334,6 +334,16 @@ describe("a pin that allows a limited account", () => {
     await expect(service.setAgentAccount(paseo as never, AGENT, MAIN)).rejects.toThrow(/quota maximum/);
     await expect(service.setAgentAccount(paseo as never, AGENT, MAIN, { allowLimited: true })).rejects.toThrow(/quota maximum/);
     expect((await store.read()).bindings[AGENT]).toBeUndefined();
+    // The ceiling is the user's own maximum: it refuses with automatic switching off too, and
+    // refuses a new default or next-agent pick for the account.
+    service.setPreferences(preferences.schema.parse({ autoSwitch: false }));
+    await expect(service.setAgentAccount(paseo as never, AGENT, MAIN)).rejects.toThrow(/quota maximum/);
+    await expect(service.setAgentAccount(paseo as never, AGENT, MAIN, { allowLimited: true })).rejects.toThrow(/quota maximum/);
+    await expect(service.setDefault(paseo as never, MAIN)).rejects.toThrow(/quota maximum/);
+    await expect(service.setNextAgent(MAIN, true)).rejects.toThrow(/quota maximum/);
+    expect((await store.read()).bindings[AGENT]).toBeUndefined();
+    expect((await store.read()).defaults.claude).toBe(HELLO);
+    expect((await store.read()).nextAgent.claude ?? null).toBeNull();
   });
 
   it("leaves an agent pinned past its limit to move once its account reaches a quota maximum", async () => {

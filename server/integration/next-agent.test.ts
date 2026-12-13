@@ -79,6 +79,19 @@ describe("next new agent pick", () => {
     expect(d?.account.id).toBe("work");
     expect(d?.bind).toMatchObject({ accountId: "work", source: "user" });
   });
+
+  it("spends a pick at its quota maximum even with automatic switching off", () => {
+    const capped = { ...work, quotaCeilings: { five_hour: 80 } };
+    const usageOf = (id: string) => id === "work"
+      ? { fetchedAt: later(0), windows: [{ id: "five_hour", label: "5-hour", usedPercent: 81, resetsAt: later(3_600_000) }], error: null, cached: false, resets: null, credits: null }
+      : null;
+    for (const autoSwitch of [true, false]) {
+      const d = chooseAccount(withPick(pick, [main, capped]), { ...base, autoSwitch, reason: "create", allowNextPick: true, usageOf });
+      expect(d?.account.id, `autoSwitch=${autoSwitch}`).toBe("claude-main");
+      expect(d?.bind, `autoSwitch=${autoSwitch}`).toBeNull();
+      expect(d?.nextPick, `autoSwitch=${autoSwitch}`).toEqual(pick);
+    }
+  });
 });
 
 describe("an account named for a new agent", () => {
@@ -127,6 +140,18 @@ describe("an account named for a new agent", () => {
     const d = chooseAccount(state, { ...base, autoSwitch: false, reason: "create", requested: "home" });
     expect(d?.account.id).toBe("home");
     expect(d?.bind).toMatchObject({ accountId: "home", source: "user" });
+  });
+
+  it("passes over a named account at its quota maximum even with automatic switching off", () => {
+    const capped = { ...home, quotaCeilings: { five_hour: 80 } };
+    const usageOf = (id: string) => id === "home"
+      ? { fetchedAt: later(0), windows: [{ id: "five_hour", label: "5-hour", usedPercent: 81, resetsAt: later(3_600_000) }], error: null, cached: false, resets: null, credits: null }
+      : null;
+    for (const autoSwitch of [true, false]) {
+      const d = chooseAccount(withPick(null, [main, capped]), { ...base, autoSwitch, reason: "create", requested: "home", usageOf });
+      expect(d?.account.id, `autoSwitch=${autoSwitch}`).toBe("claude-main");
+      expect(d?.bind, `autoSwitch=${autoSwitch}`).toBeNull();
+    }
   });
 });
 

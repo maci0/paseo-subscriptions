@@ -639,8 +639,12 @@ export function chooseAccount(state: StoredState, input: RouteInput, fallbacks?:
 
   // The account named for this agent outranks the pick, which waits for an agent that names
   // none. One that can't take the agent is passed over, and the agent routes as usual.
+  // A quota maximum refuses an explicit placement (requested account, next pick) with or without
+  // automatic switching; provider/model limits only refuse while it is on.
   const takes = (candidate: StoredAccount | undefined): candidate is StoredAccount =>
-    candidate?.family === input.family && candidate.signedIn && !candidate.disabled && !(input.autoSwitch && isLimitedFor(candidate, input.now, input.model, input.usageOf(candidate.id)));
+    candidate?.family === input.family && candidate.signedIn && !candidate.disabled &&
+    !quotaCeilingHit(candidate, input.usageOf(candidate.id), input.now) &&
+    !(input.autoSwitch && isLimitedFor(candidate, input.now, input.model, input.usageOf(candidate.id)));
   const requested = !account && fresh ? findAccount(state, input.requested) : undefined;
   if (takes(requested)) {
     account = requested;
