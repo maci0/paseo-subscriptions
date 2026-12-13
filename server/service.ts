@@ -1398,11 +1398,21 @@ export class Service {
     // Code calls a home with a key signed in.
     // So is an Azure OpenAI or AWS Bedrock account's (its home holds azure.json or bedrock.json):
     // nothing in it signs in.
+    const apiRead = this.adapters[entry.family].api;
+    const apiSummary = apiRead
+      ? await apiRead(home).catch((error: unknown) => {
+          log(`could not check whether ${shownPath(home)} is an API home; keeping it until it can be read`, error);
+          return undefined;
+        })
+      : null;
+    // An unreadable API summary proves nothing: hold the home like a live agent (above), rather
+    // than reading it as "no API key" and deleting a home that may hold the only copy of a key.
+    if (apiRead && apiSummary === undefined) return;
     const apiHome =
       entry.family === "pi" ||
       (entry.family === "codex" && isAzureHome(home)) ||
       (entry.family === "claude" && isBedrockHome(home)) ||
-      (await this.adapters[entry.family].api?.(home).catch(() => null)) != null;
+      apiSummary != null;
     const earlier = entry.why === "unfinished" && !apiHome && !this.endedHere(home);
     // The user's folder stays (see `remove`); only its sign-in goes.
     const keep = entry.signOutOnly === true;
@@ -4647,7 +4657,11 @@ export class Service {
     let delta: Awaited<ReturnType<typeof readUpdates>>;
     try {
       delta = await readUpdates(paseo, agentId, undefined, undefined, { onEpochReset: "unresolvable" });
-    } catch {
+    } catch (error) {
+      log(
+        `could not rebuild the reserved OpenCode handoff for ${agentId} to fork ${fork.id}; the reservation stays and nothing was sent`,
+        error,
+      );
       return this.openCodeUncertain(fork.id, fork.title, pending.messageId);
     }
     if (delta.mark.epoch !== pending.seen.epoch) return this.openCodeUncertain(fork.id, fork.title, pending.messageId);
@@ -4709,8 +4723,10 @@ export class Service {
   ): Promise<ForkOutcome> {
     try {
       await paseo.agents.ref(fork.id).send(prompt, { messageId });
-    } catch {
-      // Possibly delivered: the receipt decides.
+    } catch (error) {
+      // Possibly delivered: the receipt decides. Logged so an operator can tell a failed send
+      // (left uncertain, retried under the same message id) from one the receipt never confirmed.
+      log(`sending the reserved OpenCode handoff to fork ${fork.id} failed; checking for its receipt`, error);
     }
     return this.confirmOpenCode(paseo, agentId, fork, messageId);
   }
@@ -8053,6 +8069,13 @@ export class Service {
           throw new Error("A proxy can only be set for Claude and Pi accounts.");
         const proxy = input.trim() ? normalizeProxy(input) : null;
         const kept = main ? await adapter.proxyState?.(null).catch(() => null) : null;
+        // Fail closed as for a managed API account below: an unreadable main proxy state must not
+        // read as "no proxy to compare against", which would skip the clear-text follower checks
+        // and let a key cross the new proxy over plain http://.
+        if (main && proxy && adapter.proxyState && kept === null)
+          throw new Error(
+            "The CLI login's proxy settings couldn't be read, so its proxy couldn't be checked. Try again once they're readable.",
+          );
         if (main && account.family === "pi" && proxy && proxy !== kept?.own)
           await this.refuseClearTextFollowers(account.family);
         if (main && adapter.clearTextProxy && proxy && proxy !== kept?.own)
@@ -8067,7 +8090,17 @@ export class Service {
           throw new Error(
             `${account.label}'s settings couldn't be read, so its proxy couldn't be checked. Try again once they're readable.`,
           );
-        const before = keyed ? ((await adapter.proxyState?.(account.home))?.own ?? null) : null;
+        const ownState = keyed
+          ? await adapter.proxyState?.(account.home).catch((error: unknown) => {
+              log(`could not read ${account.label}'s proxy settings while setting its proxy`, error);
+              return undefined;
+            })
+          : null;
+        if (keyed && adapter.proxyState && ownState === undefined)
+          throw new Error(
+            `${account.label}'s settings couldn't be read, so its proxy couldn't be checked. Try again once they're readable.`,
+          );
+        const before = keyed && ownState ? ownState.own : null;
         // As with a new base URL, a key is never sent somewhere new: over plain http:// a proxy reads it.
         if (keyed && proxy && proxy !== before && sentInTheClear(keyed.baseUrl)) {
           throw new Error(

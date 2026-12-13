@@ -485,7 +485,20 @@ export class CodexContinuations {
         pending.stage = "sending";
       });
     }
-    await paseo.agents.ref(targetId).send(prompt, { messageId });
+    try {
+      await paseo.agents.ref(targetId).send(prompt, { messageId });
+    } catch (error) {
+      // Possibly delivered: the reservation stays at "sending" and `settlePending`'s receipt
+      // decides on the next call — never resend under a new id. Logged here, since the send's
+      // own error is otherwise lost between the reservation and that later check.
+      console.error(
+        logLineText(
+          `[Paseo Subscriptions] sending the handoff to ${targetId} (message ${messageId}) failed; its receipt is checked on the next switch`,
+        ),
+        describeError(error),
+      );
+      throw error;
+    }
     await this.store.update((draft) => completeHandoff(draft.continuations[root]));
     return result;
   }
