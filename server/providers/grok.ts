@@ -210,6 +210,8 @@ export class GrokAdapter implements FamilyAdapter {
 
 /** Grok's device code, as `grok login --device-auth` prints it: `ABCD-1234`. */
 const DEVICE_CODE = /\b([A-Z0-9]{4}-[A-Z0-9]{4})\b/;
+/** The whole parameter must be that code; compiled once, since `readGrokLogin` runs per output chunk. */
+const DEVICE_CODE_ANCHORED = new RegExp(`^${DEVICE_CODE.source}$`);
 
 /**
  * The link and code `grok login` printed so far: `--device-auth` prints the device page and a code to
@@ -223,7 +225,7 @@ export function readGrokLogin(output: string): { url: string; userCode: string |
       const printed = output.slice(output.indexOf(device) + device.length).match(DEVICE_CODE)?.[1];
       const fromUrl = url.searchParams.get("user_code");
       // The whole parameter must be the code: a longer value (concatenated terminal text) is not one.
-      const code = printed ?? (fromUrl && new RegExp(`^${DEVICE_CODE.source}$`).test(fromUrl) ? fromUrl : null);
+      const code = printed ?? (fromUrl && DEVICE_CODE_ANCHORED.test(fromUrl) ? fromUrl : null);
       return { url: device, userCode: code };
     } catch {
       /* Malformed terminal output cannot supply a sign-in link. */

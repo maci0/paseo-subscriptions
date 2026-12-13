@@ -1,6 +1,6 @@
 import { createHash } from "node:crypto";
 import { existsSync } from "node:fs";
-import { lstat, open, readdir, readFile } from "node:fs/promises";
+import { access, lstat, open, readdir, readFile } from "node:fs/promises";
 import { join } from "node:path";
 import type { ApiMonth, ApiPrice, AzureSummary, TokenCount } from "../../shared/model";
 import { cleanPrices, tokenCount } from "../usage/api-usage";
@@ -378,7 +378,14 @@ export async function findRollout(
   sessions = join(mainCodexHome(), "sessions"),
 ): Promise<string | null> {
   const known = rolloutPaths.get(threadId);
-  if (known?.sessions === sessions && existsSync(known.path)) return known.path;
+  if (known?.sessions === sessions) {
+    try {
+      await access(known.path);
+      return known.path;
+    } catch {
+      rolloutPaths.delete(threadId);
+    }
+  }
   if (!/^[\w-]{8,}$/.test(threadId)) return null;
   const sorted = async (dir: string) =>
     (await readdir(dir).catch(() => [] as string[]))

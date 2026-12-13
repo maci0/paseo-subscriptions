@@ -1,6 +1,6 @@
 import { createHash } from "node:crypto";
 import { createReadStream, existsSync } from "node:fs";
-import { readdir, readFile } from "node:fs/promises";
+import { access, readdir, readFile } from "node:fs/promises";
 import { request } from "node:http";
 import { homedir } from "node:os";
 import { join } from "node:path";
@@ -512,9 +512,19 @@ export async function findClaudeSession(
 ): Promise<string | null> {
   if (!/^[\w-]{8,}$/.test(sessionId)) return null;
   // Sorted: the same session id under two projects must resolve the same way on every host.
-  for (const project of (await readdir(projects).catch(() => [] as string[])).sort()) {
-    const path = join(projects, project, `${sessionId}.jsonl`);
-    if (existsSync(path)) return path;
-  }
-  return null;
+  // Probe every candidate at once (async, so the event loop is not blocked per project), then
+  // take the first hit in sorted order: the same pick a sequential scan finds.
+  const paths = (await readdir(projects).catch(() => [] as string[]))
+    .sort()
+    .map((project) => join(projects, project, `${sessionId}.jsonl`));
+  const found = await Promise.all(
+    paths.map((path) =>
+      access(path).then(
+        () => true,
+        () => false,
+      ),
+    ),
+  );
+  const index = found.indexOf(true);
+  return index >= 0 ? (paths[index] ?? null) : null;
 }

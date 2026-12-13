@@ -908,8 +908,11 @@ export class Service {
       );
       await Promise.all(FAMILIES.map((family) => this.ensureFamily(family)));
       this.started = true;
-      await purgeHomeTrashAtStartup().catch((error: unknown) => log("could not purge trashed homes at startup", error));
-      await this.reportStrayHomes().catch((error: unknown) => log("could not report unclaimed homes", error));
+      // Independent of each other and of the readings/family checks above; neither blocks startup.
+      await Promise.all([
+        purgeHomeTrashAtStartup().catch((error: unknown) => log("could not purge trashed homes at startup", error)),
+        this.reportStrayHomes().catch((error: unknown) => log("could not report unclaimed homes", error)),
+      ]);
     })().finally(() => {
       this.starting = null;
     });
@@ -6003,10 +6006,12 @@ export class Service {
       );
     }
     void this.prune(paseo).catch((error: unknown) => log("prune failed", error));
-    const state = await this.store.read();
-    const families = await this.families.resolve(paseo);
-    const agents = await this.cachedAgents(paseo);
-    const canReopen = await this.canReopen(paseo);
+    const [state, families, agents, canReopen] = await Promise.all([
+      this.store.read(),
+      this.families.resolve(paseo),
+      this.cachedAgents(paseo),
+      this.canReopen(paseo),
+    ]);
     const now = Date.now();
 
     const routes: AgentRoute[] = [];
