@@ -8,24 +8,9 @@
  * Shared helpers only: displayed account emails are the user's own UI, not logs.
  */
 
-const EMAIL_ADDRESS = /[^\s@<>()[\]{},;:|]+@[^\s@<>()[\]{},;:|]+\.[^\s@<>()[\]{},;:|]+/g;
-const IDENTITY_EMAIL =
-  /\b(?:chatgpt-email|chatgpt|personal|cursor|antigravity|grok)\|(?:[^|\s]*\|)?[^\s@|]+@[^\s|]+(?:\|[^\s|]+)?|\b[^|\s]+\|[^\s@|]+@[^\s|]+/gi;
+import { redactEmail, redactHomePaths, redactPersonalData } from "../../shared/text";
 
-/** An email address as the account's identity key or standalone, replaced with `•••`. */
-export function redactEmail(text: string): string {
-  return text.replace(IDENTITY_EMAIL, "•••").replace(EMAIL_ADDRESS, "•••");
-}
-
-/**
- * `text` with every home path root (`/Users/<name>/`, `/home/<name>/`,
- * `C:\Users\<name>\`) collapsed to `~/`, so logs name the folder, not the person.
- */
-export function redactHomePaths(text: string, home: string): string {
-  let out = text;
-  if (home) out = out.split(home).join("~");
-  return out.replace(/\/(?:Users|home)\/[^/\s:'"]+\//g, "~/").replace(/([A-Za-z]:\\)Users\\[^\\\s:'"]+\\/g, "$1~\\");
-}
+export { redactEmail, redactHomePaths, redactPersonalData };
 
 /**
  * Credential-shaped values echoed into error text, replaced with `•••`: known key
@@ -43,11 +28,6 @@ const SECRET_PAIR =
 /** Credential-shaped values in `text`, replaced with `•••`. Callers that hold the exact secret scrub that too (see `scrub` in bedrock.ts). */
 export function redactSecrets(text: string): string {
   return text.replace(SECRET_VALUE, "•••").replace(AUTH_VALUE, "$1 •••").replace(SECRET_PAIR, "$1•••");
-}
-
-/** Both redactions, for one line of error text. Pass the daemon user's home when known. */
-export function redactPersonalData(text: string, home: string = ""): string {
-  return redactHomePaths(redactEmail(text), home);
 }
 
 /** One line of error text, personal data and secrets removed: what daemon logs and timeline rows may carry. */

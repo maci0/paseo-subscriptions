@@ -122,3 +122,36 @@ export function lowerFirst(text: string): string {
   const first = String.fromCodePoint(text.codePointAt(0) ?? 0);
   return (first.toLowerCase() + text.slice(first.length)).normalize("NFC");
 }
+
+const EMAIL_ADDRESS = /[^\s@<>()[\]{},;:|]+@[^\s@<>()[\]{},;:|]+\.[^\s@<>()[\]{},;:|]+/g;
+const IDENTITY_EMAIL =
+  /\b(?:chatgpt-email|chatgpt|personal|cursor|antigravity|grok)\|(?:[^|\s]*\|)?[^\s@|]+@[^\s|]+(?:\|[^\s|]+)?|\b[^|\s]+\|[^\s@|]+@[^\s|]+/gi;
+
+/**
+ * `text` with account emails (and identity keys embedding them) replaced by `•••`, so error
+ * text bound for a log or a timeline row never names the account. Shared by both bundles:
+ * the server's daemon log and the client's console/log stream alike.
+ */
+export function redactEmail(text: string): string {
+  return text.replace(IDENTITY_EMAIL, "•••").replace(EMAIL_ADDRESS, "•••");
+}
+
+/**
+ * `text` with every home path root (`/Users/<name>/`, `/home/<name>/`,
+ * `C:\Users\<name>\`) collapsed to `~/`, so logs name the folder, not the person.
+ * A bare root (`/Users/<name>` with nothing after it, the account home itself) collapses too.
+ */
+export function redactHomePaths(text: string, home: string): string {
+  let out = text;
+  if (home) out = out.split(home).join("~");
+  return out
+    .replace(/\/(?:Users|home)\/[^/\s:'"]+(?=$|[\s:'".,;:()[\]{}<>])/g, "~")
+    .replace(/\/(?:Users|home)\/[^/\s:'"]+\//g, "~/")
+    .replace(/([A-Za-z]:\\)Users\\[^\\\s:'"]+(?=$|[\s:'".,;:()[\]{}<>])/g, "$1~")
+    .replace(/([A-Za-z]:\\)Users\\[^\\\s:'"]+\\/g, "$1~\\");
+}
+
+/** Both redactions, for one line of text. Pass the daemon user's home when known. */
+export function redactPersonalData(text: string, home: string = ""): string {
+  return redactHomePaths(redactEmail(text), home);
+}

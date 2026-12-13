@@ -383,7 +383,10 @@ export class ClaudeAdapter implements FamilyAdapter {
 
   /** Logs (only when it changes) why an account does or doesn't show a banked reset. */
   private noteResetStatus(home: string | null, block: unknown): void {
-    const key = home ? (home.split(/[\\/]/).pop() ?? home) : "CLI login";
+    // The log labels the home by its last segment — unless that segment is an OS username
+    // (`/Users/<name>`, `/home/<name>`), which names the person, so it collapses to `~`.
+    const last = home?.split(/[\\/]/).pop();
+    const key = !home ? "CLI login" : last && !/^(Users|home)$/.test(home.split(/[\\/]/).at(-2) ?? "") ? last : "~";
     const note = describeResetBlock(block);
     const now = Date.now();
     for (const [notedKey, at] of this.resetNotedAt) {

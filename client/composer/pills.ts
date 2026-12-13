@@ -17,20 +17,20 @@ import {
   shortWindowLabel,
 } from "../../shared/format";
 import {
+  type AccountView,
   FAMILY_LABEL,
+  type Family,
   HAND_OFF,
   OTHER_FAMILY,
-  type AccountView,
-  type Family,
   type StateView,
 } from "../../shared/model";
 import { lowerFirst } from "../../shared/text";
 import { setAgentAccount } from "../../shared/rpc";
-import { accountMenu, type MenuEntry } from "./account-menu";
-import { forkPopover, openCodeForkPopover } from "./fork-confirm";
 import { resetPopover } from "../reset-confirm";
-import { finishAccountMove, type ZeroSubStore } from "../store";
+import { describe, finishAccountMove, type ZeroSubStore } from "../store";
+import { accountMenu, type MenuEntry } from "./account-menu";
 import { controlShown, subscribeControlShown } from "./control-visibility";
+import { forkPopover, openCodeForkPopover } from "./fork-confirm";
 
 /** The most agents Paseo returns per page. */
 const PAGE_SIZE = 200;
@@ -176,7 +176,7 @@ export function contributePills(client: PluginClientContext, store: ZeroSubStore
       });
       pills.set(agentId, { agent, registration, face });
     } catch (error) {
-      console.warn("[Paseo Subscriptions] could not add account pill", error);
+      console.warn("[Paseo Subscriptions] could not add account pill", describe(error));
     }
   }
 
@@ -251,7 +251,7 @@ export function contributePills(client: PluginClientContext, store: ZeroSubStore
             const updated = new Set(superseded.flatMap((set) => [...set]));
             updatedDuringPaging.set(generation, updated);
             void loadOlder(next, generation).catch((error: unknown) => {
-              if (!stopped) console.warn("[Paseo Subscriptions] could not list older agents", error);
+              if (!stopped) console.warn("[Paseo Subscriptions] could not list older agents", describe(error));
             });
           }
         },
@@ -281,7 +281,7 @@ export function contributePills(client: PluginClientContext, store: ZeroSubStore
       return undefined;
     })
     .catch((error: unknown) => {
-      if (!stopped) console.error("[Paseo Subscriptions] agent observation failed", error);
+      if (!stopped) console.error("[Paseo Subscriptions] agent observation failed", describe(error));
     });
 
   return () => {

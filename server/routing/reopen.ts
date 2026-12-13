@@ -2,9 +2,9 @@ import { execFile } from "node:child_process";
 import { access, constants, stat } from "node:fs/promises";
 import { homedir } from "node:os";
 import { basename, delimiter, dirname, join } from "node:path";
-import { paseoHome } from "../storage/paths";
-import { describeError } from "../runtime/redact";
 import { fold } from "../../shared/text";
+import { describeError } from "../runtime/redact";
+import { paseoHome } from "../storage/paths";
 import { withinTtl } from "../usage/readings";
 
 /** The part of the plugin's Paseo connection a reopen needs. */
@@ -97,7 +97,7 @@ export class Reopener {
         { timeout: 90_000, maxBuffer: 1024 * 1024, env: process.env, windowsVerbatimArguments: viaCmd },
         (error, _stdout, stderr) => {
           if (!error) return resolve({ ok: true });
-          const detail = `${stderr || error.message}`.trim().split("\n").slice(-3).join(" ");
+          const detail = describeError(`${stderr || error.message}`.trim().split("\n").slice(-3).join(" "));
           // The CLI gives up on the daemon's answer by itself after a minute, which says as little.
           const timedOut = error.killed === true || STOPPED_WAITING.test(`${stderr}\n${error.message}`);
           resolve({ ok: false, error: explainFailure(detail), timedOut });

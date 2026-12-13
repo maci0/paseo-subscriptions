@@ -1,6 +1,6 @@
-import { useComposer, type PluginClientContext, type PluginHostProps } from "@getpaseo/plugin/client";
-import { Combobox, Select, type ComboboxItem, type SelectProps } from "@getpaseo/plugin/client/ui";
-import { useCallback, useEffect, useMemo, useRef, useState, type ReactElement } from "react";
+import { type PluginClientContext, type PluginHostProps, useComposer } from "@getpaseo/plugin/client";
+import { Combobox, type ComboboxItem, Select, type SelectProps } from "@getpaseo/plugin/client/ui";
+import { type ReactElement, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { View } from "react-native";
 import {
   accountPeak,
@@ -14,17 +14,17 @@ import {
 } from "../../shared/format";
 import {
   ACCOUNT_METADATA_KEY,
+  type AccountView,
   AGENT_METADATA_KEY,
   HAND_OFF,
-  type AccountView,
   type StateView,
 } from "../../shared/model";
-import { fold } from "../../shared/text";
 import { setAgentAccount } from "../../shared/rpc";
+import { fold } from "../../shared/text";
+import { describe, finishAccountMove, useStore, type ZeroSubStore } from "../store";
 import { AccountPillButton } from "./account-pill-button";
 import { watchControl } from "./control-visibility";
 import { accountName, agentMenu, pillFace, usageLine } from "./pills";
-import { finishAccountMove, useStore, type ZeroSubStore } from "../store";
 
 export type ComboboxEntry = ComboboxItem;
 type AccountOption = SelectProps["options"][number];
@@ -340,7 +340,7 @@ export function contributeComposerItem(
   try {
     return { added: true, stop: client.addComposerItem({ id: "account", Component: AccountItem }) };
   } catch (error) {
-    console.warn("[Paseo Subscriptions] could not add the account control to composers", error);
+    console.warn("[Paseo Subscriptions] could not add the account control to composers", describe(error));
     return none;
   }
 }

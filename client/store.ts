@@ -4,6 +4,7 @@ import { moveProblem } from "../shared/format";
 import { HIDDEN, type StateView } from "../shared/model";
 import { discoverVertex } from "../shared/planning";
 import { detectBedrockRegion, getState, previewRoute, type ReopenSummary } from "../shared/rpc";
+import { redactPersonalData } from "../shared/text";
 
 const IDLE_POLL_MS = 20_000;
 /** While the Accounts screen is open, so usage moves as agents use it. */
@@ -241,7 +242,10 @@ export function describe(error: unknown): string {
 function messageOf(error: unknown): string {
   const message = error instanceof Error ? error.message : String(error);
   const unwrapped = message.replace(/\s+requestType=\S+(?:\s+code=\S+)?\s*$/, "").replace(/^Request failed: /, "");
-  return (unwrapped.trim() ? unwrapped : message).replace(/(:\/\/[^/\s:@"']+):[^/\s@"']+@/g, `$1:${HIDDEN}@`);
+  return redactPersonalData(unwrapped.trim() ? unwrapped : message).replace(
+    /(:\/\/[^/\s:@"']+):[^/\s@"']+@/g,
+    `$1:${HIDDEN}@`,
+  );
 }
 
 /** Field names as the forms show them. */

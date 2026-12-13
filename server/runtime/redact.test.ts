@@ -31,6 +31,13 @@ describe("redactHomePaths", () => {
     expect(redactHomePaths("at /data/ada-home/x", "/data/ada-home")).toBe("at ~/x");
   });
 
+  it("collapses a bare home root in an error, so the account home itself names no one", () => {
+    expect(redactHomePaths("failed at /Users/ada done", "")).toBe("failed at ~ done");
+    expect(redactHomePaths("failed at /home/bob", "")).toBe("failed at ~");
+    expect(redactHomePaths("left /Users/ada, unchanged", "")).toBe("left ~ unchanged");
+    expect(redactHomePaths("at C:\\Users\\ada done", "")).toBe("at C:\\~ done");
+  });
+
   it("leaves non-home paths alone", () => {
     expect(redactHomePaths("at /var/log/paseo.log", "")).toBe("at /var/log/paseo.log");
   });

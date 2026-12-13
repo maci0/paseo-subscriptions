@@ -3,7 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { LoginView, StateView } from "../shared/model";
 import { discoverVertex } from "../shared/planning";
 import { detectBedrockRegion, getState, setAgentAccount } from "../shared/rpc";
-import { VISIBLE_POLL_MS, createZeroSubStore, describe as describeError, type StoreSnapshot } from "./store";
+import { createZeroSubStore, describe as describeError, type StoreSnapshot, VISIBLE_POLL_MS } from "./store";
 
 function view(overrides: Partial<StateView> = {}): StateView {
   return {
@@ -362,6 +362,13 @@ describe("describe", () => {
     );
     const issues = '[{"code":"too_big","maximum":40,"type":"string","inclusive":true,"path":["label"],"message":"x"}]';
     expect(describeError(wrapped(issues))).toBe("Name can be at most 40 characters.");
+  });
+
+  it("drops account emails and home usernames a daemon error can echo", () => {
+    expect(describeError(new Error("no account for ada@example.com at /Users/ada/.claude/x"))).toBe(
+      "no account for ••• at ~/.claude/x",
+    );
+    expect(describeError(new Error("failed at /Users/ada for ada@example.com"))).toBe("failed at ~ for •••");
   });
 
   it("leaves other errors as they are", () => {

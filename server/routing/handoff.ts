@@ -1,9 +1,10 @@
 import { randomUUID } from "node:crypto";
 import type { PluginHookContext } from "@getpaseo/plugin/server";
-import type { AgentTimelineItem } from "../providers/adapter";
-import { readAgentMessage, readHeartbeatPrompt } from "../providers/turn-prompt";
 import { CODEX_FAST_METADATA_KEY, HANDOFF_ACCOUNT_METADATA_KEY } from "../../shared/model";
 import { truncate, truncateTail } from "../../shared/text";
+import type { AgentTimelineItem } from "../providers/adapter";
+import { readAgentMessage, readHeartbeatPrompt } from "../providers/turn-prompt";
+import { describeError } from "../runtime/redact";
 
 type PaseoApi = PluginHookContext["paseo"];
 
@@ -290,8 +291,7 @@ async function defaultModel(paseo: PaseoApi, provider: string): Promise<string |
     return (models?.find((entry) => entry.isDefault) ?? models?.[0])?.id ?? null;
   } catch (error) {
     console.error(
-      `[Paseo Subscriptions] could not list ${provider} models for a default model`,
-      error instanceof Error ? error.message : String(error),
+      `[Paseo Subscriptions] could not list ${provider} models for a default model: ${describeError(error)}`,
     );
     return null;
   }

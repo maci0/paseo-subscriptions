@@ -2,7 +2,7 @@ import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { delimiter, join } from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { Reopener, findCli, hostCanReload, hostReload } from "./reopen";
+import { findCli, hostCanReload, hostReload, Reopener } from "./reopen";
 
 const executable = process.platform === "win32" ? "paseo.cmd" : "paseo";
 
@@ -156,6 +156,15 @@ describe.skipIf(process.platform === "win32")("reading how a reload ended", () =
     // As `paseo agent reload --json` reports it, which leaves the reload to finish in the daemon (#128).
     const reopener = await failingCli('    "message": "No response to refresh_agent_request after 60000ms"');
     expect(await reopener.reopen("agent-1")).toMatchObject({ ok: false, timedOut: true });
+  });
+
+  it("drops account emails and home usernames a CLI failure can echo", async () => {
+    const reopener = await failingCli("Failed to reload agent: no account for ada@example.com at /Users/ada/.claude/x");
+    expect(await reopener.reopen("agent-1")).toEqual({
+      ok: false,
+      error: "Failed to reload agent: no account for ••• at ~/.claude/x",
+      timedOut: false,
+    });
   });
 
   it("takes any other failure for a reload that didn't happen", async () => {
