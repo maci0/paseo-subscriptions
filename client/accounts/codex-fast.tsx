@@ -7,7 +7,7 @@ import type { AccountView } from "../../shared/model";
 import { setCodexFastUntil } from "../../shared/rpc";
 import { useInputStyle } from "./api-price-form";
 import { describe, type ZeroSubStore } from "../store";
-import { AlertText, Button, ErrorText, useText } from "../ui";
+import { ACTIONS, AlertText, Button, ErrorText, useText } from "../ui";
 
 type Theme = PluginSurfaceProps["theme"];
 
@@ -89,7 +89,7 @@ export function CodexFastModal({
           </AlertText>
         ) : null}
         <ErrorText theme={theme} error={error} />
-        <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 8, justifyContent: "flex-end" }}>
+        <View style={ACTIONS}>
           <Button
             theme={theme}
             label="Cancel"

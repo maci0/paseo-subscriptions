@@ -91,6 +91,9 @@ vi.mock("@getpaseo/plugin/client/ui", () => ({
   useToast: () => paseo.toast,
 }));
 vi.mock("./ui", () => ({
+  ACTIONS: { flexDirection: "row", flexWrap: "wrap", gap: 8, justifyContent: "flex-end" },
+  CANCEL_TIP: "Close without adding an account",
+  KEEP_TIP: "Keep the current settings",
   RADIUS: { field: 6, control: 8, card: 12, pill: 999 },
   targetSize: (web: number) => web,
   focusRing: (focused: boolean, color: string) =>

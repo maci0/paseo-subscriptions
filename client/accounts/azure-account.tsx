@@ -6,7 +6,7 @@ import type { AccountView } from "../../shared/model";
 import { addAzureAccount, updateAzureAccount } from "../../shared/rpc";
 import { Field, fromPriceRows, priceRowsChanged, toPriceRows, useTextInput, type PriceRow } from "./api-price-form";
 import { describe, type ZeroSubStore } from "../store";
-import { Button, IconButton, useText, ErrorText } from "../ui";
+import { ACTIONS, Button, IconButton, useText, ErrorText, CANCEL_TIP, KEEP_TIP } from "../ui";
 
 type Theme = PluginSurfaceProps["theme"];
 
@@ -211,11 +211,11 @@ export function AzureAccountForm({
                 : "Add the key to add this account."}
         </Text>
       ) : null}
-      <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 8, justifyContent: "flex-end" }}>
+      <View style={ACTIONS}>
         <Button
           theme={theme}
           label="Cancel"
-          tooltip={editing ? "Keep the current settings" : "Close without adding an account"}
+          tooltip={editing ? KEEP_TIP : CANCEL_TIP}
           tooltipAlign="end"
           onPress={onCancel}
         />

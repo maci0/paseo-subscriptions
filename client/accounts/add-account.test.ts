@@ -60,6 +60,7 @@ vi.mock("@getpaseo/plugin/client/ui", () => ({
   useToast: () => ({ show: () => undefined, error: () => undefined }),
 }));
 vi.mock("../ui", () => ({
+  CANCEL_TIP: "Close without adding an account",
   RADIUS: { field: 6, control: 8, card: 12, pill: 999 },
   Button: "Button",
   ErrorText: ({ error }: { error: string | null }) => error,

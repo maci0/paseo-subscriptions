@@ -7,7 +7,7 @@ import { type AccountView, FAMILY_LABEL, type Family, type LoginMethod, type Log
 import { cancelLogin, importAccount, startLogin, submitLoginCode } from "../../shared/rpc";
 import { MONO } from "../colors";
 import { describe, useStore, type ZeroSubStore } from "../store";
-import { Button, ErrorText, RADIUS, useText } from "../ui";
+import { Button, ErrorText, RADIUS, useText, CANCEL_TIP } from "../ui";
 import { ApiAccountForm } from "./api-account";
 import { useInputStyle } from "./api-price-form";
 import { AzureAccountForm } from "./azure-account";
@@ -797,13 +797,7 @@ function ModeStep({
         </>
       )}
       <Row>
-        <Button
-          theme={theme}
-          label="Cancel"
-          tooltip="Close without adding an account"
-          tooltipAlign="end"
-          onPress={onCancel}
-        />
+        <Button theme={theme} label="Cancel" tooltip={CANCEL_TIP} tooltipAlign="end" onPress={onCancel} />
       </Row>
     </View>
   );
@@ -902,13 +896,7 @@ function ImportStep({
             onPress={onBack}
           />
         ) : null}
-        <Button
-          theme={theme}
-          label="Cancel"
-          tooltip="Close without adding an account"
-          tooltipAlign="end"
-          onPress={onCancel}
-        />
+        <Button theme={theme} label="Cancel" tooltip={CANCEL_TIP} tooltipAlign="end" onPress={onCancel} />
         <Button
           theme={theme}
           tone="primary"
@@ -978,13 +966,7 @@ function ProxyStep({
             onPress={onBack}
           />
         ) : null}
-        <Button
-          theme={theme}
-          label="Cancel"
-          tooltip="Close without adding an account"
-          tooltipAlign="end"
-          onPress={onCancel}
-        />
+        <Button theme={theme} label="Cancel" tooltip={CANCEL_TIP} tooltipAlign="end" onPress={onCancel} />
         <Button
           theme={theme}
           tone="primary"

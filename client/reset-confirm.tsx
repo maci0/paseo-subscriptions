@@ -5,7 +5,7 @@ import { Text, View } from "react-native";
 import type { AccountView, ResetOffer } from "../shared/model";
 import { redeemReset, type RedeemResult } from "../shared/rpc";
 import { describe, stoppedWaiting, useStore, type ZeroSubStore } from "./store";
-import { AlertText, Button, useText } from "./ui";
+import { ACTIONS, AlertText, Button, useText } from "./ui";
 
 type Theme = PluginHostProps["theme"];
 
@@ -108,7 +108,7 @@ export function ResetConfirm({
           {error}
         </AlertText>
       ) : null}
-      <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 8, justifyContent: "flex-end" }}>
+      <View style={ACTIONS}>
         <Button
           theme={theme}
           label="No, keep it"

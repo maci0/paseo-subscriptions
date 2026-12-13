@@ -23,6 +23,13 @@ type TooltipAlign = "start" | "center" | "end";
 
 export const RADIUS = { field: 4, control: 4, card: 6, bar: 0, pill: 4 } as const;
 
+/** Right-aligned wrap row for a form's Cancel/primary buttons; one copy serves every modal. */
+export const ACTIONS = { flexDirection: "row", flexWrap: "wrap", gap: 8, justifyContent: "flex-end" } as const;
+
+/** Cancel-button tips shared by the add/edit-account forms. */
+export const CANCEL_TIP = "Close without adding an account";
+export const KEEP_TIP = "Keep the current settings";
+
 const TOOLTIP_HOVER_MS = 350;
 const TOOLTIP_TOUCH_MS = 1_800;
 const TOOLTIP_WIDTH = 240;

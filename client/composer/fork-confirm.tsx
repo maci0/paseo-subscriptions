@@ -6,7 +6,7 @@ import { canStandIn, paidStandIn } from "../../shared/format";
 import { FAMILY_LABEL, type Family } from "../../shared/model";
 import { forkAgent } from "../../shared/rpc";
 import { describe, useStore, type ZeroSubStore } from "../store";
-import { Button, useText, ErrorText } from "../ui";
+import { ACTIONS, Button, useText, ErrorText } from "../ui";
 
 /** Confirm continuing a stopped agent on the other provider; refusals show here. */
 export function forkPopover(
@@ -67,7 +67,7 @@ export function forkPopover(
           </Text>
         )}
         <ErrorText theme={theme} error={error} />
-        <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 8, justifyContent: "flex-end" }}>
+        <View style={ACTIONS}>
           <Button
             theme={theme}
             label="Not now"
@@ -148,7 +148,7 @@ export function openCodeForkPopover(store: ZeroSubStore, agentId: string): Compo
           Claude's Auto classifier and sandbox rules aren't copied. This agent stays as it is.
         </Text>
         <ErrorText theme={theme} error={error} />
-        <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 8, justifyContent: "flex-end" }}>
+        <View style={ACTIONS}>
           <Button
             theme={theme}
             label="Not now"

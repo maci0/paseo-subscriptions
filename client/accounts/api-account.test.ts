@@ -62,6 +62,9 @@ vi.mock("@getpaseo/plugin/client/ui", () => ({
   useToast: () => ({ show: () => undefined, error: () => undefined }),
 }));
 vi.mock("../ui", () => ({
+  ACTIONS: { flexDirection: "row", flexWrap: "wrap", gap: 8, justifyContent: "flex-end" },
+  CANCEL_TIP: "Close without adding an account",
+  KEEP_TIP: "Keep the current settings",
   RADIUS: { field: 6, control: 8, card: 12, pill: 999 },
   Button: "Button",
   ErrorText: "ErrorText",
