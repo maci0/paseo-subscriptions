@@ -600,7 +600,15 @@ async function withClaudeConfigLock(file: string, action: () => Promise<boolean>
       // meantime is never deleted out from under them.
       const again = await stat(lock).catch(() => null);
       if (!again || again.mtimeMs !== held.mtimeMs || again.dev !== held.dev || again.ino !== held.ino) return false;
-      await rmdir(lock).catch(() => undefined);
+      await rmdir(lock).catch((error: unknown) => {
+        // A stale lock that cannot be removed blocks every later sync for this pass; say so
+        // (the call below still refuses to run unlocked, so nothing writes without the lock).
+        if ((error as NodeJS.ErrnoException).code !== "ENOENT")
+          console.warn(
+            logLineText(`[Paseo Subscriptions] could not remove the stale settings lock for ${shownPath(file)}`),
+            describeError(error),
+          );
+      });
       // Another waiter may have taken it in between; a failed mkdir must not run the action unlocked.
       if (!(await taken())) return false;
     }

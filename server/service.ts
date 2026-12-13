@@ -1072,11 +1072,17 @@ export class Service {
           log(`identity refresh for ${account.label} failed`, error),
         );
       }
-      if (poll && now - (this.egressCheckedAt.get(account.id) ?? 0) >= EGRESS_MS) void this.checkEgress(account);
+      if (poll && now - (this.egressCheckedAt.get(account.id) ?? 0) >= EGRESS_MS)
+        void this.checkEgress(account).catch((error: unknown) =>
+          log(`egress check for ${account.label} failed`, error),
+        );
     }
     for (const [id, login] of this.logins) {
       if (login.finishedAt && now - login.finishedAt > LOGIN_TTL_MS) this.logins.delete(id);
-      else if (!login.finishedAt && now - Date.parse(login.view.startedAt) > LOGIN_TTL_MS) void this.cancelLogin(id);
+      else if (!login.finishedAt && now - Date.parse(login.view.startedAt) > LOGIN_TTL_MS)
+        void this.cancelLogin(id).catch((error: unknown) =>
+          log(`could not cancel the expired ${login.family} sign-in`, error),
+        );
     }
     // Keep added Claude and Pi homes in step with main (shared entries, generated settings; a Pi home's
     // sign-ins too) even when they're only used from a terminal, which Paseo Subscriptions never sees start.

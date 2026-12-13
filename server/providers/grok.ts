@@ -3,7 +3,15 @@ import { readFile } from "node:fs/promises";
 import { join } from "node:path";
 import type { LoginMethod } from "../../shared/model";
 import { fold, redactPersonalData, truncate, truncateTail } from "../../shared/text";
-import { availability, cancelChild, firstLine, run, stripAnsi, urlFromOutput } from "../runtime/run-command";
+import {
+  armLoginTimeout,
+  availability,
+  cancelChild,
+  firstLine,
+  run,
+  stripAnsi,
+  urlFromOutput,
+} from "../runtime/run-command";
 import { prepareGrokHome } from "../storage/homes";
 import { parseJson } from "../storage/json-file";
 import { mainGrokAuthPath } from "../storage/paths";
@@ -255,7 +263,19 @@ export class GrokLogin extends ProgressEmitter implements LoginHandle {
       detached: process.platform !== "win32",
       stdio: ["ignore", "pipe", "pipe"],
     });
-    this.finished = new Promise((settle) => {
+    this.finished = new Promise((resolve) => {
+      let settled = false;
+      const settle = (result: { ok: boolean; message: string | null }) => {
+        if (settled) return;
+        settled = true;
+        clearTimeout(timeoutTimer);
+        resolve(result);
+      };
+      const timeoutTimer = armLoginTimeout(() => {
+        this.canceled = true;
+        cancelChild(this.child, () => !this.exited);
+        settle({ ok: false, message: "Grok sign-in timed out. Start again." });
+      });
       this.child.on("error", (error) => {
         clearTimeout(this.killTimer);
         settle({ ok: false, message: `Could not start Grok: ${error.message}` });

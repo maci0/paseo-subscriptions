@@ -56,7 +56,8 @@ describe.each(logins())("%s sign-in process cleanup", (_name, start, canceled) =
     spawn.mockReturnValue(child);
     const login = start();
     login.cancel();
-    expect(vi.getTimerCount()).toBe(1);
+    // The cancel grace timer and the sign-in timeout timer; both clear on close below.
+    expect(vi.getTimerCount()).toBe(2);
     child.emit("close", null);
     await login.finished;
     expect(vi.getTimerCount()).toBe(0);

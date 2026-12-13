@@ -39,6 +39,18 @@ describe("Claude sign-in process cleanup", () => {
     await expect(login.finished).resolves.toEqual({ ok: false, message: "Sign-in was canceled." });
   });
 
+  it("times out a sign-in child that never exits, so it cannot hang forever", async () => {
+    const child = childProcess();
+    spawn.mockReturnValue(child);
+    const login = await new ClaudeAdapter().login(null, "browser");
+    await vi.advanceTimersByTimeAsync(15 * 60_000);
+    expect(child.kill.mock.calls).toEqual([["SIGTERM"]]);
+    await expect(login.finished).resolves.toEqual({ ok: false, message: "Claude sign-in timed out. Start again." });
+    // The timeout's SIGTERM is the cancel path's: a child ignoring it is SIGKILLed, then quiet.
+    await vi.advanceTimersByTimeAsync(3_000);
+    expect(child.kill.mock.calls).toEqual([["SIGTERM"], ["SIGKILL"]]);
+  });
+
   it("does not signal a child again after it has exited", async () => {
     const child = childProcess();
     spawn.mockReturnValue(child);

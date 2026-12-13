@@ -6,7 +6,7 @@ import { join } from "node:path";
 import type { ApiSummary, Credits, LoginMethod, ResetOffer, Usage, UsageWindow } from "../../shared/model";
 import { clampPercent, fold, keyHint, nfc, truncateTail } from "../../shared/text";
 import { describeError } from "../runtime/redact";
-import { allowedUrl, availability, cancelChild } from "../runtime/run-command";
+import { allowedUrl, armLoginTimeout, availability, cancelChild } from "../runtime/run-command";
 import { type ApiConfig, codexSqliteHome, prepareCodexHome } from "../storage/homes";
 import { readJson } from "../storage/json-file";
 import { detectCodexLimit, detectCodexSignOut } from "../usage/limits";
@@ -554,11 +554,13 @@ class CodexLogin extends ProgressEmitter implements LoginHandle {
         if (this.done) return;
         this.done = true;
         clearTimeout(this.cancelTimer);
+        clearTimeout(timeoutTimer);
         this.server.close();
         onFinished();
         resolve(result);
       };
     });
+    const timeoutTimer = armLoginTimeout(() => this.settle({ ok: false, message: "Sign-in timed out. Start again." }));
     server.on("account/login/completed", (params) => {
       if (this.loginId && params.loginId && params.loginId !== this.loginId) return;
       if (params.success === true) this.settle({ ok: true, message: null });
@@ -566,7 +568,11 @@ class CodexLogin extends ProgressEmitter implements LoginHandle {
         this.settle({ ok: false, message: friendlyCodexError(typeof params.error === "string" ? params.error : null) });
     });
     void server.exited.then(() => this.settle({ ok: false, message: "Codex stopped before sign-in finished." }));
-    void this.begin(method);
+    // `begin` settles on a refused start itself; a throw past its try (a progress listener, say)
+    // must still settle, not escape as an unhandled rejection with the login left waiting.
+    void this.begin(method).catch((error: unknown) =>
+      this.settle({ ok: false, message: friendlyCodexError(describeError(error)) }),
+    );
   }
 
   private async begin(method: LoginMethod): Promise<void> {

@@ -20,7 +20,7 @@ import { detectAntigravityLimit } from "../usage/limits";
 import { parseProviderTime } from "../usage/readings";
 import { readJson } from "../storage/json-file";
 import { describeError } from "../runtime/redact";
-import { cancelChild, run, stripAnsi, urlFromOutput } from "../runtime/run-command";
+import { armLoginTimeout, cancelChild, run, stripAnsi, urlFromOutput } from "../runtime/run-command";
 import { fold, truncateTail } from "../../shared/text";
 
 const unsupported = "Isolated Antigravity accounts are supported on Linux.";
@@ -372,14 +372,25 @@ export class AntigravityLogin extends ProgressEmitter implements LoginHandle {
     this.child.stderr.setEncoding("utf8").on("data", read);
     this.child.stdin.on("error", () => undefined);
     this.finished = new Promise((resolve) => {
+      let settled = false;
+      const settle = (result: { ok: boolean; message: string | null }) => {
+        if (settled) return;
+        settled = true;
+        clearTimeout(timeoutTimer);
+        resolve(result);
+      };
+      const timeoutTimer = armLoginTimeout(() => {
+        cancelChild(this.child, () => !this.ended);
+        settle({ ok: false, message: "Antigravity sign-in timed out. Start again for a fresh link." });
+      });
       this.child.once("error", () => {
         clearTimeout(this.killTimer);
-        resolve({ ok: false, message: "Could not start Antigravity sign-in." });
+        settle({ ok: false, message: "Could not start Antigravity sign-in." });
       });
       this.child.once("close", (code) => {
         this.ended = true;
         clearTimeout(this.killTimer);
-        resolve({
+        settle({
           ok: code === 0,
           message: code === 0 ? null : "Antigravity sign-in did not finish. Start again for a fresh link.",
         });

@@ -16,7 +16,15 @@ import {
 } from "../runtime/main-proxy";
 import { bypassesProxy, noProxyFromEnv, proxiedFetch, proxyFromEnv } from "../runtime/proxy";
 import { describeError } from "../runtime/redact";
-import { allowedUrl, availability, cancelChild, run, stripAnsi, urlFromOutput } from "../runtime/run-command";
+import {
+  allowedUrl,
+  armLoginTimeout,
+  availability,
+  cancelChild,
+  run,
+  stripAnsi,
+  urlFromOutput,
+} from "../runtime/run-command";
 import {
   type ApiConfig,
   accountApiFromEnv,
@@ -681,22 +689,34 @@ class ClaudeLogin extends ProgressEmitter implements LoginHandle {
     });
     this.child.stdin.on("error", () => undefined);
     this.finished = new Promise((resolve) => {
+      let settled = false;
+      const settle = (result: { ok: boolean; message: string | null }) => {
+        if (settled) return;
+        settled = true;
+        clearTimeout(timeoutTimer);
+        resolve(result);
+      };
+      const timeoutTimer = armLoginTimeout(() => {
+        this.canceled = true;
+        this.killTimer = cancelChild(this.child, () => !this.exited);
+        settle({ ok: false, message: "Claude sign-in timed out. Start again." });
+      });
       this.child.on("error", (error) => {
         this.stop();
-        resolve({ ok: false, message: `Could not start Claude Code: ${describe(error)}` });
+        settle({ ok: false, message: `Could not start Claude Code: ${describe(error)}` });
       });
       this.child.on("close", (code) => {
         this.exited = true;
         this.stop();
-        if (this.canceled) return resolve({ ok: false, message: "Sign-in was canceled." });
-        if (code === 0) return resolve({ ok: true, message: null });
+        if (this.canceled) return settle({ ok: false, message: "Sign-in was canceled." });
+        if (code === 0) return settle({ ok: true, message: null });
         const failure = this.stderr
           .split("\n")
           .map((line) => line.trim())
           .filter(Boolean)
           .reverse()
           .find((line) => /login failed|error/i.test(line));
-        resolve({ ok: false, message: friendlyFailure(failure ?? this.stderr.trim()) });
+        settle({ ok: false, message: friendlyFailure(failure ?? this.stderr.trim()) });
       });
     });
     // Stream decoding preserves characters split across chunks.

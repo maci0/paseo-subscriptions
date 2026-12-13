@@ -1,8 +1,8 @@
 import { existsSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { describe, expect, it } from "vitest";
-import { allowedUrl, run, stripAnsi, urlFromOutput } from "./run-command";
+import { describe, expect, it, vi } from "vitest";
+import { allowedUrl, armLoginTimeout, LOGIN_CHILD_TIMEOUT_MS, run, stripAnsi, urlFromOutput } from "./run-command";
 const NODE = process.execPath;
 const MIB = 1024 * 1024;
 
@@ -187,5 +187,25 @@ describe("sign-in URL allowlist", () => {
     expect(urlFromOutput("https://accounts.google.com@evil.example/signin", ["accounts.google.com"])).toBeNull();
     expect(urlFromOutput("https://cursor.com.evil.example/loginDeepControl", ["cursor.com"], true)).toBeNull();
     expect(urlFromOutput("https://evilcursor.com/loginDeepControl", ["cursor.com"], true)).toBeNull();
+  });
+});
+
+describe("armLoginTimeout", () => {
+  it("fires once at LOGIN_CHILD_TIMEOUT_MS and stays quiet when cleared", () => {
+    vi.useFakeTimers();
+    try {
+      const fired = vi.fn();
+      const cleared = vi.fn();
+      armLoginTimeout(fired);
+      clearTimeout(armLoginTimeout(cleared));
+      vi.advanceTimersByTime(LOGIN_CHILD_TIMEOUT_MS - 1);
+      expect(fired).not.toHaveBeenCalled();
+      vi.advanceTimersByTime(1);
+      expect(fired).toHaveBeenCalledTimes(1);
+      expect(cleared).not.toHaveBeenCalled();
+      expect(LOGIN_CHILD_TIMEOUT_MS).toBe(15 * 60_000);
+    } finally {
+      vi.useRealTimers();
+    }
   });
 });

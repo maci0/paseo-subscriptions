@@ -11,7 +11,15 @@ import {
 } from "./adapter";
 import { cursorBinary } from "./binaries";
 import { prepareCursorHome } from "../storage/homes";
-import { availability, cancelChild, firstLine, run, stripAnsi, urlFromOutput } from "../runtime/run-command";
+import {
+  armLoginTimeout,
+  availability,
+  cancelChild,
+  firstLine,
+  run,
+  stripAnsi,
+  urlFromOutput,
+} from "../runtime/run-command";
 import { fold, nfc, truncateTail } from "../../shared/text";
 
 /**
@@ -215,7 +223,19 @@ export class CursorLogin extends ProgressEmitter implements LoginHandle {
       detached: process.platform !== "win32",
       stdio: ["ignore", "pipe", "pipe"],
     });
-    this.finished = new Promise((settle) => {
+    this.finished = new Promise((resolve) => {
+      let settled = false;
+      const settle = (result: { ok: boolean; message: string | null }) => {
+        if (settled) return;
+        settled = true;
+        clearTimeout(timeoutTimer);
+        resolve(result);
+      };
+      const timeoutTimer = armLoginTimeout(() => {
+        this.canceled = true;
+        cancelChild(this.child, () => !this.exited);
+        settle({ ok: false, message: "Cursor sign-in timed out. Start again." });
+      });
       this.child.on("error", (error) => {
         clearTimeout(this.killTimer);
         settle({ ok: false, message: `Could not start cursor-agent: ${error.message}` });

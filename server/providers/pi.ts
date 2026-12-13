@@ -256,7 +256,13 @@ async function withPiLock<T>(file: string, action: () => Promise<T>): Promise<T>
         const age = Date.now() - ((await stat(lock).catch(() => null))?.mtimeMs ?? 0);
         if (age < PI_LOCK_STALE_MS)
           throw new Error(`Pi is writing ${shownPath(file)} right now. Try again in a moment.`);
-        await rmdir(lock).catch(() => undefined);
+        await rmdir(lock).catch((error: unknown) => {
+          if ((error as NodeJS.ErrnoException).code !== "ENOENT")
+            console.warn(
+              logLineText(`[Paseo Subscriptions] could not remove Pi's stale lock for ${shownPath(file)}`),
+              describeError(error),
+            );
+        });
         await mkdir(lock);
       }
       held.push(lock);

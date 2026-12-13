@@ -45,6 +45,14 @@ export function cancelChild(
   return timer;
 }
 
+export const LOGIN_CHILD_TIMEOUT_MS = 15 * 60_000;
+
+export function armLoginTimeout(onTimeout: () => void): ReturnType<typeof setTimeout> {
+  const timer = setTimeout(onTimeout, LOGIN_CHILD_TIMEOUT_MS);
+  timer.unref();
+  return timer;
+}
+
 /** Runs a command to completion with a timeout. Never throws for a non-zero exit. */
 export function run(
   command: string,
