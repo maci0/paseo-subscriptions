@@ -14,7 +14,7 @@ import {
   stripAnsi,
   urlFromOutput,
 } from "../runtime/run-command";
-import { describeError } from "../runtime/redact";
+import { describeError } from "../storage/redact";
 import { prepareGrokHome } from "../storage/homes";
 import { parseJson } from "../storage/json-file";
 import { mainGrokAuthPath } from "../storage/paths";

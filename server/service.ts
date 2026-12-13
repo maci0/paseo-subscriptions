@@ -429,11 +429,16 @@ const SOURCE_BUSY_REFUSAL =
 const NEWER_REFUSAL =
   "This agent received a newer message while Paseo Subscriptions prepared the handoff. Nothing was sent; try again.";
 
+/** Timeline row types the handoff keeps; a Set so `meaningful` does no per-entry array scan. */
+const MEANINGFUL_TYPES = new Set(["user_message", "assistant_message", "tool_call", "todo"]);
+
 /** Handoff conversation excluding plugin rows and Paseo Subscriptions' handoff prompts. */
 function meaningful<T extends { item: AgentTimelineItem }>(entries: readonly T[]): T[] {
-  return entries
-    .filter((entry) => ["user_message", "assistant_message", "tool_call", "todo"].includes(entry.item.type))
-    .filter((entry) => !(entry.item.type === "user_message" && entry.item.clientMessageId?.startsWith(MESSAGE_PREFIX)));
+  return entries.filter(
+    (entry) =>
+      MEANINGFUL_TYPES.has(entry.item.type) &&
+      !(entry.item.type === "user_message" && entry.item.clientMessageId?.startsWith(MESSAGE_PREFIX)),
+  );
 }
 
 /** Human-readable fork reference using the title or, if absent, the known agent ID. */
@@ -1373,18 +1378,25 @@ export class Service {
     const users = Object.entries(state.sessions)
       .filter(([, session]) => session.accountId === entry.accountId)
       .map(([agentId]) => agentId);
-    for (const agentId of users) {
-      // A failed lookup (null from a real error, or a thrown failure) proves nothing about the
-      // agent, so it holds the home like a live one; only a clean null (agent gone) lets the
-      // deletion below proceed. `agentInfo` folds every failure into null, so read a thrown
-      // failure the same way and log it rather than deleting on it.
-      let info: AgentInfo | null;
-      try {
-        info = await lookUpAgent(paseo, agentId);
-      } catch (error) {
-        log(`could not check whether ${agentId} still uses ${shownPath(home)}; keeping its home`, error);
-        return;
-      }
+    // The lookups are independent; doing them one at a time made cleanup pay their sum.
+    // A failed lookup (a thrown failure here) proves nothing about the agent, so it holds
+    // the home like a live one; only a clean null (agent gone) lets deletion proceed. The
+    // first thrown failure is logged after every lookup settles, not skipped past.
+    const errors: unknown[] = [];
+    const infos = await Promise.all(
+      users.map((agentId) =>
+        lookUpAgent(paseo, agentId).catch((error: unknown) => {
+          errors.push({ agentId, error });
+          return null;
+        }),
+      ),
+    );
+    if (errors.length > 0) {
+      const first = errors[0] as { agentId: string; error: unknown };
+      log(`could not check whether ${first.agentId} still uses ${shownPath(home)}; keeping its home`, first.error);
+      return;
+    }
+    for (const info of infos) {
       if (info === null) continue; // A clean null: Paseo doesn't know the agent, so it can't be using the home.
       if (!info.archived && info.status !== "closed") return; // Still in use: a later pass.
     }

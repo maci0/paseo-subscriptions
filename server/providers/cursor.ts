@@ -21,7 +21,7 @@ import {
   stripAnsi,
   urlFromOutput,
 } from "../runtime/run-command";
-import { describeError } from "../runtime/redact";
+import { describeError } from "../storage/redact";
 import { fold, nfc, truncateTail } from "../../shared/text";
 
 /**

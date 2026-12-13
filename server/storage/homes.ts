@@ -1580,9 +1580,11 @@ async function grokPolicyFingerprint(path: string): Promise<string> {
   if (entry.isSymbolicLink()) {
     hash.update(await readlink(path));
   } else if (entry.isDirectory()) {
-    for (const name of (await readdir(path)).sort()) {
-      hash.update(JSON.stringify([name, await grokPolicyFingerprint(join(path, name))]));
-    }
+    // Entries are independent reads; hashing them one at a time made a wide policy
+    // directory pay the sum of every child. Sorted order keeps the digest unchanged.
+    const names = (await readdir(path)).sort();
+    const childHashes = await Promise.all(names.map((name) => grokPolicyFingerprint(join(path, name))));
+    for (const [index, name] of names.entries()) hash.update(JSON.stringify([name, childHashes[index]]));
   } else if (entry.isFile()) {
     for await (const chunk of createReadStream(path)) hash.update(chunk);
   } else {
