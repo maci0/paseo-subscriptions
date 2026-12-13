@@ -33,7 +33,8 @@ import {
   detectBedrockRefusal,
 } from "../usage/limits";
 import type { RunResult } from "../runtime/run-command";
-import { canStandIn, isLastResort, isPaidStandIn, mostAvailable } from "../routing/selection";
+import { canStandIn, isLastResort, isPaidStandIn } from "../routing/eligibility";
+import { mostAvailable } from "../routing/selection";
 import { emptyState, StoredAccountSchema, type StoredAccount } from "../storage/state";
 
 // Dummy credentials from AWS documentation.

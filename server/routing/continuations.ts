@@ -15,7 +15,7 @@ import {
 } from "./handoff";
 import { KeyedMutex } from "../storage/json-file";
 import { describeError } from "../runtime/redact";
-import { isUsable } from "./selection";
+import { isUsable } from "./eligibility";
 import {
   findAccount,
   MAIN_ACCOUNT_ID,

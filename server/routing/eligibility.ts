@@ -1,0 +1,177 @@
+import {
+  isAzureAccount,
+  isBedrockAccount,
+  onAnthropicApi,
+  OPENAI_API_IDENTITY,
+  type Usage,
+  type UsageWindow,
+} from "../../shared/model";
+import type { Binding, StoredAccount } from "../storage/state";
+
+/**
+ * Account eligibility predicates, shared by routing (selection) and providers
+ * (codex-fast). Kept free of provider and selection imports so neither layer
+ * depends on the other for these checks.
+ */
+export function isLimited(account: StoredAccount, now: number): boolean {
+  if (!account.limitedUntil) return false;
+  const until = Date.parse(account.limitedUntil);
+  return Number.isFinite(until) && until > now;
+}
+
+const TOKEN_PATTERN = /[a-z0-9]+/g;
+
+/** Bounded memo: `isLimitedFor`/`scopeCoversModel` re-tokenize the same few ids and scopes on every routing pass. */
+const tokenCache = new Map<string, string[]>();
+const TOKEN_CACHE_MAX = 512;
+
+function tokens(text: string): string[] {
+  const cached = tokenCache.get(text);
+  if (cached) return cached;
+  const found = text.toLowerCase().match(TOKEN_PATTERN) ?? [];
+  if (tokenCache.size < TOKEN_CACHE_MAX) tokenCache.set(text, found);
+  return found;
+}
+
+/**
+ * Every scope word ("fable") must appear as a word in the model ID ("claude-fable-5-2"). Model
+ * limits never exclude unknown or default models.
+ */
+export function scopeCoversModel(scope: string, model: string | null | undefined): boolean {
+  const have = modelWords(model);
+  return have !== undefined && matchesScope(scope, have);
+}
+
+export function modelWords(model: string | null | undefined): ReadonlySet<string> | undefined {
+  return model && model.toLowerCase() !== "default" ? new Set(tokens(model)) : undefined;
+}
+
+export function matchesScope(scope: string, have: ReadonlySet<string>): boolean {
+  if (scope.includes("/")) return scope.split("/").some((part) => matchesScope(part, have));
+  const wanted = tokens(scope);
+  return wanted.length > 0 && wanted.every((token) => have.has(token));
+}
+
+/** A user ceiling on any usage window caps the whole account. */
+export function quotaCeilingHit(
+  account: StoredAccount,
+  usage: Usage | null | undefined,
+  now: number,
+): UsageWindow | undefined {
+  const ceilings = account.quotaCeilings;
+  if (!ceilings || !usage) return undefined;
+  let hit: UsageWindow | undefined;
+  let latest = now;
+  for (const window of usage.windows) {
+    const ceiling = ceilings[window.id];
+    if (typeof ceiling !== "number" || window.usedPercent < ceiling) continue;
+    if (!window.resetsAt) return window;
+    const reset = Date.parse(window.resetsAt);
+    if (reset > latest) {
+      hit = window;
+      latest = reset;
+    }
+  }
+  return hit;
+}
+
+export function excludesModel(account: StoredAccount, model?: string | null): boolean {
+  if (!account.excludedModels?.length || !model) return false;
+  const id = model.toLowerCase();
+  if (id === "default") return false;
+  const words = tokens(id);
+  return account.excludedModels.some((rule) => rule === id || words.includes(rule));
+}
+
+export function isLimitedFor(
+  account: StoredAccount,
+  now: number,
+  model?: string | null,
+  usage?: Usage | null,
+): boolean {
+  if (excludesModel(account, model) || isLimited(account, now) || quotaCeilingHit(account, usage, now)) return true;
+  const limits = account.modelLimits;
+  if (!model || !limits) return false;
+  for (const [scope, limit] of Object.entries(limits)) {
+    if (limit && Date.parse(limit.until) > now && scopeCoversModel(scope, model)) return true;
+  }
+  return false;
+}
+
+/**
+ * A pin to `account` with `allowLimited` (see `Binding`) survives provider limits only while signed
+ * in, enabled and below every user quota maximum. `allowLimited` never overrides user ceilings.
+ */
+export function keepsPastLimit(
+  account: StoredAccount,
+  binding: Binding | undefined,
+  now: number,
+  usage?: Usage | null,
+): boolean {
+  return (
+    binding?.allowLimited === true &&
+    binding.accountId === account.id &&
+    account.signedIn &&
+    !account.disabled &&
+    !quotaCeilingHit(account, usage, now)
+  );
+}
+
+export function isUsable(account: StoredAccount, now: number, model?: string | null, usage?: Usage | null): boolean {
+  return account.signedIn && !account.disabled && !isLimitedFor(account, now, model, usage);
+}
+
+/**
+ * Automatic routing requires a usable account without per-use billing. Exclude all Pi accounts to
+ * avoid unapproved charges. Added accounts use API keys and the CLI login may too.
+ */
+export function canStandIn(account: StoredAccount, now: number, model?: string | null, usage?: Usage | null): boolean {
+  return account.family !== "pi" && account.auth !== "api" && isUsable(account, now, model, usage);
+}
+
+/**
+ * Azure OpenAI (ChatGPT) and AWS Bedrock (Claude) are marked as paid substitutes at creation.
+ * Per-use billing requires `paidApiFallback` for automatic routing and no available family
+ * subscription (see `mostAvailable`). Manual and default selection remain available.
+ */
+export function isLastResort(account: StoredAccount): boolean {
+  return isAzureAccount(account) || isBedrockAccount(account);
+}
+
+/**
+ * When no family subscription can substitute, `paidApiFallback` allows automatic routing to paid
+ * accounts. Marked substitutes (`isLastResort`) qualify regardless of the `paidApi` preference, as
+ * on main. Only when enabled do direct Claude keys or tokens (`keyOnAnthropicApi`) and ChatGPT keys
+ * (`keyOnOpenAiApi`) also qualify.
+ *
+ * These accounts bill per use, yield when a subscription has room and always allow manual or default
+ * selection. With fallback off, Claude keys require user choice. Other endpoints (gateways, third
+ * parties) always require it to avoid sending conversations unasked. Pi never substitutes (see
+ * `canStandIn`). Only marked accounts have dedicated settings forms, error and token counts (see
+ * `isLastResort`).
+ */
+export function isPaidStandIn(account: StoredAccount, paidApi: boolean): boolean {
+  if (isLastResort(account)) return true;
+  if (!paidApi || account.auth !== "api") return false;
+  return account.family === "claude"
+    ? keyOnAnthropicApi(account)
+    : account.family === "codex" && keyOnOpenAiApi(account);
+}
+
+/**
+ * ChatGPT keys target OpenAI only if their identity at creation records `api|openai|<hash>`. Missing
+ * identity counts as elsewhere.
+ */
+function keyOnOpenAiApi(account: StoredAccount): boolean {
+  return account.identity?.startsWith(`${OPENAI_API_IDENTITY}|`) === true;
+}
+
+/**
+ * Claude key identities use `api|<where>|<hash>`. Direct Anthropic keys use `anthropic` or, in older
+ * versions, Anthropic's URL. Others use the base URL. Changing destinations requires reentering the
+ * key and saves a new identity. Missing identity counts as elsewhere.
+ */
+function keyOnAnthropicApi(account: StoredAccount): boolean {
+  const [kind, where] = account.identity?.split("|") ?? [];
+  return kind === "api" && where !== undefined && (where === "anthropic" || onAnthropicApi(where));
+}

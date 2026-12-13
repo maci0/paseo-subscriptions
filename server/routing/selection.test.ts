@@ -5,18 +5,20 @@ import { applyEnv } from "../providers/adapter";
 import { parseRateLimits } from "../providers/codex";
 import {
   canStandIn,
-  chooseAccount,
-  fiveHourGated,
-  headroomScore,
-  weeklyRoomScore,
   isLastResort,
   isLimitedFor,
   isPaidStandIn,
+  quotaCeilingHit,
+  scopeCoversModel,
+} from "./eligibility";
+import {
+  chooseAccount,
+  fiveHourGated,
+  headroomScore,
   mostAvailable,
   paceScore,
   paceView,
-  quotaCeilingHit,
-  scopeCoversModel,
+  weeklyRoomScore,
 } from "./selection";
 import { emptyState, type StoredAccount, type StoredState } from "../storage/state";
 

@@ -197,21 +197,23 @@ import {
 } from "./usage/readings";
 import {
   canStandIn,
-  chooseAccount,
   excludesModel,
-  headroomScore,
   isLastResort,
   isLimited,
-  isPaidStandIn,
   isLimitedFor,
+  isPaidStandIn,
   isUsable,
   keepsPastLimit,
+  quotaCeilingHit,
+  scopeCoversModel,
+} from "./routing/eligibility";
+import {
+  chooseAccount,
+  headroomScore,
   mostAvailable,
   paceScore,
   paceView,
   PENDING_MS,
-  quotaCeilingHit,
-  scopeCoversModel,
   weeklyRoomScore,
   withBankedReset,
   type Pacing,

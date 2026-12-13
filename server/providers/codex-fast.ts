@@ -6,7 +6,7 @@ import {
   WEEK_NEARLY_USED_PERCENT,
   type Usage,
 } from "../../shared/model";
-import { isUsable } from "../routing/selection";
+import { isUsable } from "../routing/eligibility";
 import { weeklyWindow } from "./codex-windows";
 import type { StoredAccount } from "../storage/state";
 
