@@ -29,6 +29,7 @@
     "scripts/sbom.mjs",
     "scripts/guard-context.test.ts",
     "scripts/sbom.test.ts",
-    "scripts/package.test.ts"
+    "scripts/package.test.ts",
+    "scripts/toolchain-pins.test.ts"
   ]
 }

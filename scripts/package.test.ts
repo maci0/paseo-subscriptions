@@ -131,3 +131,15 @@ it("pins every direct and override dependency exactly and allowlists install scr
   expect(new Set(pkg.trustedDependencies ?? [])).toEqual(new Set(["esbuild"]));
   expect(pkg.bundledDependencies).toBeUndefined();
 });
+
+it("excludes test-only trees from the pack despite the broad server/ include", () => {
+  // `files` includes `server/` wholesale; the `!**/*.test.ts` /
+  // `!**/*.test-support.ts` exclusions alone still ship non-test-shaped
+  // helpers under server/testing/ (and would ship any future
+  // server/integration/*.ts non-test). Pin the exclusions so the pack
+  // cannot silently gain a fixture or integration file.
+  const pkg = readJson("package.json");
+  const entries = pkg.files as string[];
+  expect(entries).toContain("!server/testing/");
+  expect(entries).toContain("!server/integration/");
+});

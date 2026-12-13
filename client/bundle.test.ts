@@ -14,9 +14,18 @@ import { required } from "../shared/required.test-support";
  * https://github.com/getpaseo/paseo/blob/main/packages/server/src/server/plugins/compiler.ts
  * The daemon runs esbuild 0.25.x; we mirror its options, not its version (both keep class syntax at es2020).
  */
-async function clientBundle(): Promise<string> {
+const REPO_ROOT = fileURLToPath(new URL("..", import.meta.url));
+
+async function clientBundle(entry = fileURLToPath(new URL("../index.client.tsx", import.meta.url))): Promise<string> {
   const result = await build({
-    entryPoints: [fileURLToPath(new URL("../index.client.tsx", import.meta.url))],
+    // Pin the working dir to the repo root: otherwise esbuild's file comments
+    // embed whatever absWorkingDir the caller has (the checkout's absolute
+    // path when the daemon builds from elsewhere), so the same source
+    // bundles differently per build path. The daemon's compiler sets no
+    // absWorkingDir; this mirror pinning root at least keeps local measurement
+    // path-independent (see the determinism test below).
+    absWorkingDir: REPO_ROOT,
+    entryPoints: [entry],
     bundle: true,
     format: "cjs",
     jsx: "automatic",
@@ -181,6 +190,16 @@ it("keeps the client bundle within its load budget", async () => {
   const code = await clientBundle();
   expect(Buffer.byteLength(code)).toBeLessThanOrEqual(CLIENT_BUDGET_BYTES);
   expect(gzipSync(code).length).toBeLessThanOrEqual(CLIENT_BUDGET_GZIP_BYTES);
+});
+
+it("bundles identically regardless of how the entry path is spelled", async () => {
+  // Absolute entry + pinned absWorkingDir must yield the same bytes as the
+  // relative default: esbuild relativizes `// <file>` comments against
+  // absWorkingDir, so an unpinned build leaks the checkout's absolute path
+  // (verified: default vs `/tmp`-rooted builds differed by the prefix, ~3.2 KB).
+  const absEntry = fileURLToPath(new URL("../index.client.tsx", import.meta.url));
+  expect(await clientBundle(absEntry)).toBe(await clientBundle());
+  expect(await clientBundle()).not.toContain(REPO_ROOT);
 });
 
 // What a pill's menu reads its agent with went wrong this way on the phone (see `pillMenu`).

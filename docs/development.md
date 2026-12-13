@@ -47,9 +47,9 @@ Notes:
   other package or any critical/high advisory. Revisit when react-native
   moves to glob >=14. Direct upgrades pending upstream: `@getpaseo/*` 0.21.2
   (tied to the plugin floor), typescript/vitest/react majors (migration work).
-- `bun run test` runs `guard:context` first, then the full suite. For a single file use `bun run test:one -- path/to/file.test.ts`, or `bunx vitest run path -t 'test name'`. `test:one` skips the guard on purpose for a fast loop; run `bun run test` before pushing.
+- `bun run test` runs `guard:context` first, then the full suite. For a single file use `bun run test:one -- path/to/file.test.ts` (add `-t 'test name'` for one case). `test:one` skips the guard on purpose for a fast loop; run `bun run test` before pushing.
 - `bun run verify` mirrors the CI checks (guard, lint, format check, typecheck, mobile audit, tests), so a green local run is a green CI run. Run `bun run format` to fix format failures; `bun run check` covers lint + format + typecheck for a faster subset.
-- If `bun install --frozen-lockfile` fails with a lockfile mismatch, your Bun version differs from `.bun-version` (1.4.5) — upgrade/downgrade Bun rather than editing `bun.lock` by hand. Regenerate only via `bun install` after a deliberate dependency change.
+- If `bun install --frozen-lockfile` fails with a lockfile mismatch, your Bun version differs from `.bun-version` (1.4.5) — upgrade/downgrade Bun rather than editing `bun.lock` by hand. Regenerate only via `bun install` after a deliberate dependency change. Never use `bunx`/`npx` for build/test tools — they fetch unpinned code from the network; use the locked local binaries via `bun run`.
 - `scripts/cli.test.ts` and `scripts/guard-context.test.ts` spawn real `git`/`bun` subprocesses and are slow under the full parallel suite by design; run them singly with `test:one` when iterating on them.
 
 `bun run guard:context` runs first in `bun run test` and rejects tracked or staged paths under `.context/`. `bun run guard:history` rejects such paths in any commit since `origin/main`. Keep local scratch out of the repository. The guard works everywhere without local hooks.

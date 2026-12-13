@@ -41,6 +41,8 @@
     "!**/*.test.tsx",
     "!**/*.test-support.ts",
     "!**/*.test-support.tsx",
+    "!server/testing/",
+    "!server/integration/",
     "README.md",
     "docs/",
     "scripts/migrate.ts",
