@@ -7,7 +7,7 @@ import { addBedrockAccount, detectBedrockRegion, updateBedrockAccount } from "..
 import { Field, fromBedrockPriceRows, toBedrockPriceRows, useTextInput, type BedrockPriceRow } from "./api-price-form";
 import { SessionsSwitch } from "./sessions-switch";
 import { describe, type ZeroSubStore } from "../store";
-import { Button, IconButton, useText } from "../ui";
+import { Button, IconButton, RADIUS, useText } from "../ui";
 
 type Theme = PluginSurfaceProps["theme"];
 
@@ -237,7 +237,7 @@ export function BedrockAccountForm({
               style={{
                 paddingHorizontal: 10,
                 paddingVertical: 6,
-                borderRadius: 8,
+                borderRadius: RADIUS.control,
                 borderWidth: 1,
                 borderColor: source === option.value ? theme.colors.accent : theme.colors.border,
                 backgroundColor: source === option.value ? theme.colors.surface2 : "transparent",

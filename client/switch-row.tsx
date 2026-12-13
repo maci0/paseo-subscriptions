@@ -4,6 +4,7 @@ import { Text, View } from "react-native";
 import { formatResetIn } from "../shared/format";
 import { FAMILY_LABEL } from "../shared/model";
 import type { SwitchRow } from "../shared/timeline";
+import { RADIUS } from "./ui";
 
 function cause(row: SwitchRow): string | null {
   const from = row.from ?? "The previous account";
@@ -122,7 +123,7 @@ export function SwitchRowView({ item, theme }: PluginTimelineItemProps<SwitchRow
         gap: 8,
         paddingVertical: 6,
         paddingHorizontal: 10,
-        borderRadius: 8,
+        borderRadius: RADIUS.control,
         borderWidth: 1,
         borderColor: theme.colors.border,
         backgroundColor: theme.colors.surface1,

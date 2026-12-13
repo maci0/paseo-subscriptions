@@ -17,6 +17,8 @@ type ButtonTone = "primary" | "secondary" | "danger" | "ghost";
 /** Tooltip alignment. `end` keeps a right-hand control's tip out of the next card. */
 export type TooltipAlign = "start" | "center" | "end";
 
+export const RADIUS = { field: 6, control: 8, card: 12, pill: 999 } as const;
+
 const TOOLTIP_HOVER_MS = 350;
 const TOOLTIP_TOUCH_MS = 1_800;
 const TOOLTIP_WIDTH = 240;
@@ -80,7 +82,12 @@ function TooltipBubble({
   return (
     <View pointerEvents="none" style={{ position: "absolute", width, zIndex: 1000, ...vertical, ...horizontal }}>
       <View
-        style={{ paddingHorizontal: 8, paddingVertical: 5, borderRadius: 6, backgroundColor: theme.colors.foreground }}
+        style={{
+          paddingHorizontal: 8,
+          paddingVertical: 5,
+          borderRadius: RADIUS.field,
+          backgroundColor: theme.colors.foreground,
+        }}
       >
         <Text style={{ color: theme.colors.surface0, fontSize: 12, lineHeight: 16 }}>{text}</Text>
       </View>
@@ -175,7 +182,7 @@ export function Button({
           gap: small ? 5 : 6,
           paddingHorizontal: menu ? 6 : small ? 10 : 12,
           paddingVertical: small ? 5 : 8,
-          borderRadius: small ? 7 : 8,
+          borderRadius: RADIUS.control,
           borderWidth: menu ? 0 : 1,
           borderColor: palette.border,
           backgroundColor: menu && !pressed && !hovered ? "transparent" : palette.background,
@@ -254,7 +261,7 @@ const IconControl = memo(function IconControl({
           return {
             width: targetSize(30),
             height: targetSize(30),
-            borderRadius: 8,
+            borderRadius: RADIUS.control,
             alignItems: "center",
             justifyContent: "center",
             backgroundColor: active ? colors.surface2 : "transparent",
@@ -306,7 +313,7 @@ export const Badge = memo(function Badge({
       style={{
         paddingHorizontal: 7,
         paddingVertical: 2,
-        borderRadius: 999,
+        borderRadius: RADIUS.pill,
         borderWidth: 1,
         borderColor: tone === "muted" ? colors.border : color,
         backgroundColor: tone === "inverse" ? color : undefined,
@@ -524,7 +531,7 @@ export function Card({
         padding: fill ? 12 : 16,
         paddingBottom: fill ? 8 : 16,
         gap: fill ? 8 : 12,
-        borderRadius: 12,
+        borderRadius: RADIUS.card,
         borderWidth: 1,
         borderColor: theme.colors.border,
         backgroundColor: muted ? theme.colors.surface2 : theme.colors.surface1,
@@ -538,15 +545,15 @@ export function Card({
 export function useText(theme: Theme) {
   return useMemo(
     () => ({
-      title: { color: theme.colors.foreground, fontSize: 22, fontWeight: "700" as const },
-      heading: { color: theme.colors.foreground, fontSize: 15, fontWeight: "700" as const },
-      body: { color: theme.colors.foreground, fontSize: 14 },
-      strong: { color: theme.colors.foreground, fontSize: 14, fontWeight: "600" as const },
-      muted: { color: theme.colors.foregroundMuted, fontSize: 13 },
-      small: { color: theme.colors.foregroundMuted, fontSize: 12 },
-      danger: { color: quotaPalette(theme.colors.surface1)?.critical ?? theme.colors.statusDanger, fontSize: 13 },
-      warning: { color: quotaPalette(theme.colors.surface1)?.warn ?? theme.colors.statusWarning, fontSize: 13 },
-      mono: { color: theme.colors.foreground, fontSize: 20, fontWeight: "700" as const, letterSpacing: 2 },
+      title: { color: theme.colors.foreground, fontSize: 22, lineHeight: 28, fontWeight: "700" as const },
+      heading: { color: theme.colors.foreground, fontSize: 15, lineHeight: 20, fontWeight: "700" as const },
+      body: { color: theme.colors.foreground, fontSize: 14, lineHeight: 19 },
+      strong: { color: theme.colors.foreground, fontSize: 14, lineHeight: 19, fontWeight: "600" as const },
+      muted: { color: theme.colors.foregroundMuted, fontSize: 13, lineHeight: 18 },
+      small: { color: theme.colors.foregroundMuted, fontSize: 12, lineHeight: 16 },
+      danger: { color: quotaPalette(theme.colors.surface1)?.critical ?? theme.colors.statusDanger, fontSize: 13, lineHeight: 18 },
+      warning: { color: quotaPalette(theme.colors.surface1)?.warn ?? theme.colors.statusWarning, fontSize: 13, lineHeight: 18 },
+      mono: { color: theme.colors.foreground, fontFamily: "monospace", fontSize: 20, lineHeight: 26, fontWeight: "700" as const, letterSpacing: 2 },
     }),
     [theme],
   );

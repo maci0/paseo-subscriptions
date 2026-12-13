@@ -61,7 +61,7 @@ vi.mock("@getpaseo/plugin/client/ui", () => ({
   TextInput: "TextInput",
   useToast: () => ({ show: () => undefined, error: () => undefined }),
 }));
-vi.mock("../ui", () => ({ Button: "Button", useText: () => new Proxy({}, { get: () => ({}) }) }));
+vi.mock("../ui", () => ({ RADIUS: { field: 6, control: 8, card: 12, pill: 999 }, Button: "Button", useText: () => new Proxy({}, { get: () => ({}) }) }));
 vi.mock("../store", async (importOriginal) => ({
   ...(await importOriginal<typeof import("../store")>()),
   useStore: (store: { state: unknown }) => ({ state: store.state }),

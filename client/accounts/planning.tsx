@@ -4,8 +4,9 @@ import { useState } from "react";
 import { Text, View } from "react-native";
 import type { AccountView } from "../../shared/model";
 import { discoverVertex, PlanSchema, setPlan, type Plan } from "../../shared/planning";
+import { quotaColor, quotaPalette } from "../colors";
 import { describe, type ZeroSubStore } from "../store";
-import { Button, Card, useText } from "../ui";
+import { Button, Card, RADIUS, useText } from "../ui";
 import { keyedTextRows } from "./text-rows";
 
 type Props = { theme: PluginScreenProps["theme"]; store: ZeroSubStore };
@@ -37,7 +38,7 @@ function Field({
           color: theme.colors.foreground,
           borderWidth: 1,
           borderColor: theme.colors.border,
-          borderRadius: 6,
+          borderRadius: RADIUS.field,
           padding: 8,
         }}
       />
@@ -206,10 +207,8 @@ export function AccountPlan({ theme, store, account, expanded }: Props & { accou
                 width: `${Math.min(100, (spent * 100) / plan.usd)}%`,
                 backgroundColor:
                   spent >= plan.usd
-                    ? theme.colors.statusDanger
-                    : spent >= plan.usd * 0.8
-                      ? theme.colors.statusWarning
-                      : theme.colors.statusSuccess,
+                    ? (quotaPalette(theme.colors.surface1)?.critical ?? theme.colors.statusDanger)
+                    : quotaColor(quotaPalette(theme.colors.surface1), (spent * 90) / plan.usd, theme.colors.foreground),
               }}
             />
           </View>

@@ -4,7 +4,7 @@ import { useMemo, type ReactNode } from "react";
 import { Text, View } from "react-native";
 import { apiUsageLines } from "../../shared/format";
 import type { AccountView, ApiPrice } from "../../shared/model";
-import { useText } from "../ui";
+import { RADIUS, useText } from "../ui";
 
 type Theme = PluginSurfaceProps["theme"];
 
@@ -15,7 +15,7 @@ export function useInputStyle(theme: Theme) {
       backgroundColor: theme.colors.surface2,
       borderColor: theme.colors.border,
       borderWidth: 1,
-      borderRadius: 8,
+      borderRadius: RADIUS.control,
       paddingHorizontal: 12,
       paddingVertical: 10,
       fontSize: 14,

@@ -2,6 +2,7 @@ import type { PluginHostProps } from "@getpaseo/plugin/client";
 import type { ReactNode } from "react";
 import { Text, View } from "react-native";
 import { PACE_GATE_PERCENT, type PaceView } from "../../shared/model";
+import { quotaColor, quotaPalette } from "../colors";
 import { Hint, useText } from "../ui";
 
 type Theme = PluginHostProps["theme"];
@@ -166,6 +167,7 @@ export function PaceSection({ theme, pace }: { theme: Theme; pace: PaceView }) {
   const colors = theme.colors;
   const copy = describePace(pace);
   const { fiveHourUsed, fiveHourProjected, pendingFiveHour, weeklyUsed, pendingWeekly, weekElapsed } = pace;
+  const palette = quotaPalette(colors.surface1);
   return (
     // Rows sit 10 apart and a label sits 4 over its bar; each bar's box has 3 spare above and
     // below its 6 px track, so the row gap is 7, the label gap 1, and the closing margin -3.
@@ -188,7 +190,7 @@ export function PaceSection({ theme, pace }: { theme: Theme; pace: PaceView }) {
         />
         <PaceBar
           theme={theme}
-          color={pace.gated ? colors.statusWarning : colors.statusSuccess}
+          color={quotaColor(palette, fiveHourProjected, colors.foreground)}
           fills={[
             [fiveHourProjected, 0.2],
             [fiveHourProjected - pendingFiveHour, 0.45],
@@ -213,7 +215,7 @@ export function PaceSection({ theme, pace }: { theme: Theme; pace: PaceView }) {
           />
           <PaceBar
             theme={theme}
-            color={copy.standing === "ahead" ? colors.statusWarning : colors.statusSuccess}
+            color={quotaColor(palette, weeklyUsed + pendingWeekly, colors.foreground)}
             fills={[
               [weeklyUsed + pendingWeekly, 0.2],
               [weeklyUsed, 1],

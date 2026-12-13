@@ -6,7 +6,7 @@ import { describeReopen, formatResetIn, isDisabled } from "../../shared/format";
 import type { AccountView, Family, StateView } from "../../shared/model";
 import { previewRoute, setCliLoginsHidden } from "../../shared/rpc";
 import { quotaPalette } from "../colors";
-import { Badge, Button, Card, Icon, targetSize, useText } from "../ui";
+import { Badge, Button, Card, Icon, RADIUS, targetSize, useText } from "../ui";
 import { describe, type ZeroSubStore } from "../store";
 import type { metrics, AccountSort } from "./metrics";
 import { keyedTextRows } from "./text-rows";
@@ -164,7 +164,7 @@ export function RoutePreview({
           color: theme.colors.foreground,
           borderWidth: 1,
           borderColor: theme.colors.border,
-          borderRadius: 6,
+          borderRadius: RADIUS.field,
           padding: 8,
         }}
       />

@@ -1,4 +1,4 @@
-import { targetSize } from "../ui";
+import { RADIUS, targetSize } from "../ui";
 import { useHosts, useSettings, type PluginSurfaceProps } from "@getpaseo/plugin/client";
 import {
   SettingsAction,
@@ -122,7 +122,7 @@ export function PreferencesScreen({
                 minHeight: targetSize(36),
                 justifyContent: "center",
                 alignItems: "center",
-                borderRadius: 8,
+                borderRadius: RADIUS.control,
                 backgroundColor: tab === name ? theme.colors.foreground : theme.colors.surface2,
               }}
             >

@@ -67,7 +67,7 @@ import { PaceSection } from "./pace";
 import { ResetConfirm, redeemToast, resetBadge } from "../reset-confirm";
 import { describe, stoppedWaiting, useStore, VISIBLE_POLL_MS, type ZeroSubStore } from "../store";
 import { quotaColor, quotaPalette } from "../colors";
-import { Badge, Button, Card, Icon, IconButton, UsageBar, targetSize, useText } from "../ui";
+import { Badge, Button, Card, Icon, IconButton, RADIUS, UsageBar, targetSize, useText } from "../ui";
 import {
   AccountRow,
   DisplayControls,
@@ -1601,7 +1601,7 @@ function RenameModal({
       backgroundColor: theme.colors.surface2,
       borderColor: theme.colors.border,
       borderWidth: 1,
-      borderRadius: 8,
+      borderRadius: RADIUS.control,
       paddingHorizontal: 12,
       paddingVertical: 10,
       fontSize: 15,
