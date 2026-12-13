@@ -830,5 +830,8 @@ describe("a running agent's control, as the account button shows it", () => {
     expect(matching(entries, "  ")).toEqual(entries);
     expect(matching(entries, "HOME").map((entry) => entry.id)).toEqual(["b"]);
     expect(matching(entries, "7%").map((entry) => entry.id)).toEqual(["a"]);
+    // NFD label found by an NFC query, and the reverse.
+    expect(matching([{ id: "c", label: "zoe\u0308 work" }], "zo\u00eb").map((e) => e.id)).toEqual(["c"]);
+    expect(matching([{ id: "d", label: "zo\u00eb work" }], "zoe\u0308").map((e) => e.id)).toEqual(["d"]);
   });
 });

@@ -15,7 +15,7 @@ import {
   type UsageWindow,
 } from "./model";
 import type { ReopenSummary } from "./rpc";
-import { fold, truncate } from "./text";
+import { fold, nfc, sameText, truncate } from "./text";
 
 /** "in 2h 14m", "in 3d 4h", "now". */
 export function formatResetIn(resetsAt: string | null, now: number = Date.now()): string | null {
@@ -172,10 +172,12 @@ const PLAN_LABELS: Record<string, string> = {
   free: "Free",
 };
 
-/** First code point uppercased (surrogate pairs stay together). */
+/** First code point uppercased (surrogate pairs stay together); empty stays empty. */
 function capitalize(text: string): string {
+  if (!text) return text;
   const first = String.fromCodePoint(text.codePointAt(0) ?? 0);
-  return first.toUpperCase() + text.slice(first.length);
+  // NFC the result so `e` + combining acute uppercases to one composed `É` code point.
+  return nfc(first.toUpperCase() + text.slice(first.length));
 }
 
 export function formatPlan(plan: string | null): string | null {
@@ -263,7 +265,7 @@ export function accountSubtitle(account: Pick<AccountView, "email" | "organizati
   const email = account.email;
   const organization = account.organization?.trim() || null;
   const telling =
-    organization && organization.toLowerCase() !== email?.toLowerCase() && !/['’]s organi[sz]ation$/i.test(organization)
+    organization && !sameText(organization, email) && !/['’]s organi[sz]ation$/i.test(organization)
       ? organization
       : null;
   return email && telling ? `${email} · ${telling}` : email || telling;

@@ -3,6 +3,7 @@ import type { PluginHookContext } from "@getpaseo/plugin/server";
 import type { AgentTimelineItem } from "../providers/adapter";
 import { readAgentMessage, readHeartbeatPrompt } from "../providers/turn-prompt";
 import { CODEX_FAST_METADATA_KEY, HANDOFF_ACCOUNT_METADATA_KEY } from "../../shared/model";
+import { truncate, truncateTail } from "../../shared/text";
 
 export { isTurnPrompt } from "../providers/turn-prompt";
 
@@ -34,19 +35,21 @@ const DELIMITER_TAG = /<\s*\/?\s*(?:previous-session|user-updates|progress-updat
 
 function clip(text: string, max: number): string {
   const trimmed = text.trim();
-  return trimmed.length <= max ? trimmed : `${trimmed.slice(0, max)}…`;
+  // `truncate` keeps the cut on a grapheme boundary: emoji and combining marks never split.
+  return trimmed.length <= max ? trimmed : `${truncate(trimmed, max)}…`;
 }
 
 /**
- * Fits a long text into `max` characters by keeping its start (where the request usually is) and
- * its end (the most recent context), with a marker where the middle was cut. The end gets more room.
+ * Fits a long text into `max` UTF-16 code units by keeping its start (where the request usually
+ * is) and its end (the most recent context), with a marker where the middle was cut. The end
+ * gets more room. Cuts stay on grapheme boundaries, so emoji and combining marks never split.
  */
 export function keepEnds(text: string, max: number, marker = "[… omitted …]"): string {
   if (text.length <= max) return text;
   const room = max - marker.length - 4;
-  if (room < 0) return text.slice(text.length - Math.max(0, max));
+  if (room < 0) return truncateTail(text, Math.max(0, max));
   const head = Math.floor(room / 3);
-  return `${text.slice(0, head).trimEnd()}\n\n${marker}\n\n${text.slice(text.length - (room - head)).trimStart()}`;
+  return `${truncate(text, head).trimEnd()}\n\n${marker}\n\n${truncateTail(text, room - head).trimStart()}`;
 }
 
 /**

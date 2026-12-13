@@ -43,7 +43,7 @@ import {
 } from "../runtime/main-proxy";
 import { mainClaudeGlobalConfig } from "../storage/paths";
 import { allowedUrl, run, stripAnsi, urlFromOutput } from "../runtime/run-command";
-import { fold, nfc, truncateTail } from "../../shared/text";
+import { fold, nfc, sameText, truncateTail } from "../../shared/text";
 import { eachProcessEnvironment, homesInEnvironment as inEnvironment, parseTrace } from "../runtime/home-processes";
 import { providerEnv } from "./provider-env";
 import { bypassesProxy, noProxyFromEnv, proxiedFetch, proxyFromEnv } from "../runtime/proxy";
@@ -280,11 +280,7 @@ export class ClaudeAdapter implements FamilyAdapter {
       organization?: { uuid?: unknown; plan_display_name?: unknown; rate_limit_tier?: unknown };
     } | null;
     const organization = profile?.organization;
-    if (
-      str(profile?.account?.email)?.toLowerCase() !== email.toLowerCase() ||
-      (orgId && str(organization?.uuid) !== orgId)
-    )
-      return null;
+    if (!sameText(str(profile?.account?.email), email) || (orgId && str(organization?.uuid) !== orgId)) return null;
     return str(organization?.plan_display_name) ?? planFromTier(str(organization?.rate_limit_tier));
   }
 
@@ -836,7 +832,8 @@ async function readKeychainEntry(home: string): Promise<string | null> {
   );
   if (result.code === KEYCHAIN_ITEM_NOT_FOUND) return null;
   if (result.code !== 0) throw new Error(`couldn't read the Keychain entry "${service}" (${keychainFailure(result)})`);
-  return result.stdout.endsWith("\n") ? result.stdout.slice(0, -1) : result.stdout;
+  // A trailing CRLF (or lone CR) line ending from the CLI is framing, not part of the secret.
+  return result.stdout.replace(/\r?\n$|\r$/, "");
 }
 
 /** Longest command `security -i` takes on one line. */

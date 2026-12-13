@@ -207,6 +207,19 @@ describe("StateStore backups", () => {
     if (damage !== null) expect(await readFile(join(dir, kept[0] ?? ""), "utf8")).toBe(damage);
   });
 
+  it("reads a registry file with a UTF-8 BOM instead of restoring a snapshot", async () => {
+    const errors = vi.spyOn(console, "error").mockImplementation(() => undefined);
+    const writer = new StateStore(path());
+    await labelled("newest")(writer);
+    const saved = await readFile(path(), "utf8");
+    await writeFile(path(), `\uFEFF${saved}`);
+    const state = await new StateStore(path()).read();
+    expect(state.accounts.map((entry) => entry.label)).toEqual(["newest"]);
+    expect(errors).not.toHaveBeenCalled();
+    const kept = (await readdir(dir)).filter((name) => name.startsWith("state.json.bad-"));
+    expect(kept).toHaveLength(0);
+  });
+
   const MARK = { epoch: "epoch-1", seq: 3 };
   const reservation = (stage: "creating" | "sending") => ({
     forkAgentId: "fork-1",

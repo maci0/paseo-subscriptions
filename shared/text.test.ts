@@ -51,6 +51,11 @@ describe("truncateTail", () => {
     expect(tail.startsWith("e\u0301")).toBe(true);
     expect(tail.length).toBeLessThanOrEqual(16384);
   });
+
+  it("never returns a lone surrogate when the cut lands inside the last grapheme", () => {
+    expect(truncateTail("\u{1f600}".repeat(10), 1)).toBe("");
+    expect(truncateTail("\u{1f600}".repeat(10), 3)).toBe("\u{1f600}");
+  });
 });
 
 describe("capText", () => {

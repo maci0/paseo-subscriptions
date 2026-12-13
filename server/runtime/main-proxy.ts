@@ -1,7 +1,7 @@
 import { readdir, readFile, realpath, rm, stat } from "node:fs/promises";
 import { join } from "node:path";
 import { forgetSyncs } from "../storage/homes";
-import { Mutex, readJson, writeJsonAtomic } from "../storage/json-file";
+import { Mutex, parseJson, readJson, writeJsonAtomic } from "../storage/json-file";
 import { dataDir, mainClaudeDir, shownPath } from "../storage/paths";
 import { providerEnv } from "../providers/provider-env";
 import {
@@ -165,7 +165,7 @@ async function writeProxyToMainSettings(proxy: string | null): Promise<void> {
   const text = await readFile(path, "utf8");
   let settings: unknown;
   try {
-    settings = JSON.parse(text) as unknown;
+    settings = parseJson(text, path);
   } catch {
     throw new Error(`${mainSettingsName()} isn't valid JSON`);
   }

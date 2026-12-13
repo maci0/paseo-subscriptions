@@ -467,7 +467,8 @@ export function mergeShared(current: unknown, main: unknown, removedKeys: Readon
 
 async function readJsonObject(path: string): Promise<Record<string, unknown> | null> {
   try {
-    const value = JSON.parse(await readFile(path, "utf8")) as unknown;
+    // `parseJson` drops a UTF-8 BOM, as Pi's own reader does for these files.
+    const value = parseJson(await readFile(path, "utf8"), path) as unknown;
     return value && typeof value === "object" && !Array.isArray(value) ? (value as Record<string, unknown>) : null;
   } catch {
     return null;
@@ -835,7 +836,7 @@ async function foldSavedSettings(home: string, account: Json, main: Json): Promi
   if (previous === undefined || previous === current) return null;
   let before: unknown;
   try {
-    before = JSON.parse(previous);
+    before = parseJson(previous, join(home, GENERATED_SETTINGS));
   } catch {
     return null;
   }

@@ -140,6 +140,12 @@ describe("accountSubtitle", () => {
     );
     expect(accountSubtitle({ email: null, organization: null })).toBeNull();
   });
+
+  it("drops an organization repeating the email in another NFC spelling", () => {
+    expect(accountSubtitle({ email: "zo\u00eb@example.com", organization: "zoe\u0308@example.com" })).toBe(
+      "zo\u00eb@example.com",
+    );
+  });
 });
 
 describe("formatAge", () => {
@@ -230,6 +236,7 @@ describe("account presentation", () => {
     expect(formatPlan("max")).toBe("Max");
     expect(formatPlan("something_new")).toBe("Something_new");
     expect(formatPlan("constructor")).toBe("Constructor");
+    expect(formatPlan("e\u0301lite")).toBe("\u00c9lite");
     expect(shortLabel({ label: "lovelace@analytical.example" })).toBe("lovelace@analytic…");
     expect(shortLabel({ label: "abcdefghijklmnop😀 repeated" })).toBe("abcdefghijklmnop…");
   });

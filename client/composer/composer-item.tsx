@@ -20,6 +20,7 @@ import {
   type AccountView,
   type StateView,
 } from "../../shared/model";
+import { fold } from "../../shared/text";
 import { setAgentAccount } from "../../shared/rpc";
 import { AccountPillButton } from "./account-pill-button";
 import { watchControl } from "./control-visibility";
@@ -373,9 +374,9 @@ function useControlShown(agentId: string, web: boolean) {
   return { ref, inSheet, onLayout };
 }
 
-/** The entries whose name or usage has `query` in it, all of them for none. */
+/** Remaining entries for `query` (NFC-folded, so NFD typing finds NFC labels and reverse), all for none. */
 export function matching(entries: readonly ComboboxEntry[], query: string): ComboboxEntry[] {
-  const wanted = query.trim().toLowerCase();
+  const wanted = fold(query.trim());
   if (!wanted) return [...entries];
-  return entries.filter((entry) => `${entry.label} ${entry.description ?? ""}`.toLowerCase().includes(wanted));
+  return entries.filter((entry) => fold(`${entry.label} ${entry.description ?? ""}`).includes(wanted));
 }

@@ -13,6 +13,7 @@ import {
   type UsageRead,
 } from "./adapter";
 import { browserCaptureScript, grokBinary } from "./binaries";
+import { parseJson } from "../storage/json-file";
 import { prepareGrokHome } from "../storage/homes";
 import { mainGrokHome } from "../storage/paths";
 import { run, stripAnsi, urlFromOutput } from "../runtime/run-command";
@@ -136,7 +137,8 @@ export class GrokAdapter implements FamilyAdapter {
     } catch (error) {
       if ((error as NodeJS.ErrnoException).code !== "ENOENT") throw error;
     }
-    const identity = text.trim() ? parseGrokAuth(JSON.parse(text)) : null;
+    // `parseJson` drops a UTF-8 BOM a Windows editor may have added; invalid JSON still throws.
+    const identity = text.trim() ? parseGrokAuth(parseJson(text, grokAuthPath(home))) : null;
     return identity ?? { signedIn: false, email: null, plan: null, organization: null, identity: null };
   }
 

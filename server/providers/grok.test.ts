@@ -268,6 +268,13 @@ describe("Grok identity", () => {
     expect(parseGrokAuth({})).toBeNull();
   });
 
+  it("reads an auth.json with a UTF-8 BOM from a Windows editor", async () => {
+    const home = join(root, "grok-bom");
+    await mkdir(home, { recursive: true });
+    await writeFile(join(home, "auth.json"), `\uFEFF${JSON.stringify(authFile({}))}`);
+    expect(await new GrokAdapter().identity(home)).toMatchObject({ signedIn: true, identity: "grok|team-1|user-1" });
+  });
+
   it("refuses to call an unreadable auth.json signed out", async () => {
     const home = join(root, "grok-a");
     await mkdir(home, { recursive: true });

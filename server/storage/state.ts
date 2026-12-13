@@ -10,7 +10,7 @@ import {
   FamilySchema,
   type Family,
 } from "../../shared/model";
-import { Mutex, readJson, readText, writeTextAtomic } from "./json-file";
+import { Mutex, parseJson, readJson, readText, writeTextAtomic } from "./json-file";
 import { statePath } from "./paths";
 
 export const StoredAccountSchema = z.object({
@@ -483,7 +483,7 @@ export class StateStore {
     let raw: unknown;
     if (text?.trim()) {
       try {
-        raw = JSON.parse(text);
+        raw = parseJson(text, this.path);
       } catch {
         // Recovered below.
       }

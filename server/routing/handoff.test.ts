@@ -75,6 +75,15 @@ describe("keeping both ends of a long text", () => {
     expect(keepEnds("anything except STOP", 4)).toBe("STOP");
     expect(keepEnds("STOP", 0)).toBe("");
   });
+
+  it("never splits an emoji or combining sequence at either cut", () => {
+    const kept = keepEnds("\u{1f600}".repeat(40), 20, "[cut]");
+    expect(kept).not.toMatch(/[\ud800-\udbff](?![\udc00-\udfff])|[\ud800-\udbff]$|^[\udc00-\udfff]/);
+    // Lone surrogates anywhere (unpaired halves) would fail this stronger check:
+    const stripped = kept.replace(/[\ud800-\udbff][\udc00-\udfff]/g, "");
+    expect(/[\ud800-\udfff]/.test(stripped)).toBe(false);
+    expect(kept.length).toBeLessThanOrEqual(20);
+  });
 });
 
 describe("quoting an earlier hand-off", () => {
