@@ -95,6 +95,7 @@ vi.mock("./ui", () => ({
   targetSize: (web: number) => web,
   Badge: "Badge",
   Button: "Button",
+  ErrorText: "ErrorText",
   Card: "Card",
   Icon: "Icon",
   IconButton: "IconButton",
@@ -1115,6 +1116,9 @@ describe("the accounts screen", () => {
     (required(cardButton(render, "Remove")).props.onPress as () => void)();
     const remove = find(render(), (element) => element.type === "Button" && element.props.label === "Remove");
     await (remove.props.onPress as () => Promise<void>)();
+    // The dialog button discards remove()'s promise (`void`), so let its rejection settle.
+    await Promise.resolve();
+    await Promise.resolve();
     expect(paseo.toast.error).not.toHaveBeenCalled();
     expect(paseo.toast.show).toHaveBeenCalledWith(
       expect.stringMatching(/^Still removing home/),

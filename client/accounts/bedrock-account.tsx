@@ -14,7 +14,7 @@ import {
 } from "./api-price-form";
 import { SessionsSwitch } from "./sessions-switch";
 import { describe, type ZeroSubStore } from "../store";
-import { Button, IconButton, RADIUS, targetSize, useText } from "../ui";
+import { Button, IconButton, RADIUS, targetSize, useText, ErrorText } from "../ui";
 
 type Theme = PluginSurfaceProps["theme"];
 
@@ -414,11 +414,7 @@ export function BedrockAccountForm({
           : "Billed per token by AWS, so Paseo Subscriptions never moves agents onto it by itself: it's used only as the default or when you pick it for an agent."}{" "}
         The credentials are checked with the host's aws command when it has one.
       </Text>
-      {error ? (
-        <Text accessibilityRole="alert" style={text.danger}>
-          {error}
-        </Text>
-      ) : null}
+      <ErrorText theme={theme} error={error} />
       {!ready && !error ? (
         <Text style={text.small}>
           {editing

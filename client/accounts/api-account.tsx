@@ -8,7 +8,7 @@ import { addApiAccount, updateApiAccount } from "../../shared/rpc";
 import { Field, useTextInput } from "./api-price-form";
 import { SessionsSwitch } from "./sessions-switch";
 import { describe, useStore, type ZeroSubStore } from "../store";
-import { Button, useText } from "../ui";
+import { Button, useText, ErrorText } from "../ui";
 
 type Theme = PluginSurfaceProps["theme"];
 
@@ -207,11 +207,7 @@ export function ApiAccountForm({
               }: it's used only as the default or when you pick it for an agent.`}{" "}
         The key stays on this host.
       </Text>
-      {error ? (
-        <Text accessibilityRole="alert" style={text.danger}>
-          {error}
-        </Text>
-      ) : null}
+      <ErrorText theme={theme} error={error} />
       {!ready && !error ? (
         <Text style={text.small}>
           {editing

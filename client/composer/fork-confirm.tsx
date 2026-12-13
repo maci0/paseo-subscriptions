@@ -6,7 +6,7 @@ import { canStandIn, paidStandIn } from "../../shared/format";
 import { FAMILY_LABEL, type Family } from "../../shared/model";
 import { forkAgent } from "../../shared/rpc";
 import { describe, useStore, type ZeroSubStore } from "../store";
-import { Button, useText } from "../ui";
+import { Button, useText, ErrorText } from "../ui";
 
 /** Confirm continuing a stopped agent on the other provider; refusals show here. */
 export function forkPopover(
@@ -66,11 +66,7 @@ export function forkPopover(
               : `No ${FAMILY_LABEL[to]} account has room right now.`}
           </Text>
         )}
-        {error ? (
-          <Text accessibilityRole="alert" style={text.danger}>
-            {error}
-          </Text>
-        ) : null}
+        <ErrorText theme={theme} error={error} />
         <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 8, justifyContent: "flex-end" }}>
           <Button
             theme={theme}
@@ -151,11 +147,7 @@ export function openCodeForkPopover(store: ZeroSubStore, agentId: string): Compo
           permission policy. Build edits files and runs shell without asking, so it can allow more than Claude does.
           Claude's Auto classifier and sandbox rules aren't copied. This agent stays as it is.
         </Text>
-        {error ? (
-          <Text accessibilityRole="alert" style={text.danger}>
-            {error}
-          </Text>
-        ) : null}
+        <ErrorText theme={theme} error={error} />
         <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 8, justifyContent: "flex-end" }}>
           <Button
             theme={theme}

@@ -62,6 +62,8 @@ vi.mock("@getpaseo/plugin/client/ui", () => ({
 vi.mock("../ui", () => ({
   RADIUS: { field: 6, control: 8, card: 12, pill: 999 },
   Button: "Button",
+  ErrorText: ({ error }: { error: string | null }) => error,
+
   useText: () => new Proxy({}, { get: () => ({}) }),
 }));
 vi.mock("./api-account", () => ({ ApiAccountForm: "ApiAccountForm" }));
@@ -97,7 +99,14 @@ function find(tree: ReactNode, match: (element: Element) => boolean): Element {
 function textOf(node: ReactNode): string {
   if (typeof node === "string" || typeof node === "number") return String(node);
   if (Array.isArray(node)) return node.map(textOf).join("");
-  return node && typeof node === "object" && "props" in node ? textOf((node as Element).props.children) : "";
+  if (node && typeof node === "object" && "props" in node) {
+    const element = node as Element;
+    // A mocked function component (e.g. ErrorText) contributes its rendered text.
+    if (typeof element.type === "function" && "error" in element.props)
+      return textOf((element.type as (props: unknown) => ReactNode)(element.props));
+    return textOf(element.props.children);
+  }
+  return "";
 }
 
 const theme = { colors: new Proxy({}, { get: () => "#000" }) };

@@ -101,28 +101,25 @@ export function keyHint(key: string): string {
   return key.length >= KEY_HINT_MIN_LENGTH ? truncateTail(key, 4) || key.slice(-2) : "";
 }
 
-/** First grapheme cluster uppercased (combining/ZWJ stay whole); empty stays empty. */
-export function capitalizeFirst(text: string): string {
+function caseFirst(text: string, map: (first: string) => string): string {
   if (!text) return text;
   const Segmenter = (Intl as { Segmenter?: typeof Intl.Segmenter }).Segmenter;
   if (Segmenter) {
     const first = new Segmenter("und", { granularity: "grapheme" }).segment(text)[Symbol.iterator]().next().value;
-    if (first) return (first.segment.toUpperCase() + text.slice(first.segment.length)).normalize("NFC");
+    if (first) return (map(first.segment) + text.slice(first.segment.length)).normalize("NFC");
   }
   const first = String.fromCodePoint(text.codePointAt(0) ?? 0);
-  return (first.toUpperCase() + text.slice(first.length)).normalize("NFC");
+  return (map(first) + text.slice(first.length)).normalize("NFC");
+}
+
+/** First grapheme cluster uppercased (combining/ZWJ stay whole); empty stays empty. */
+export function capitalizeFirst(text: string): string {
+  return caseFirst(text, (first) => first.toUpperCase());
 }
 
 /** First grapheme cluster lowercased, rest unchanged; empty stays empty. */
 export function lowerFirst(text: string): string {
-  if (!text) return text;
-  const Segmenter = (Intl as { Segmenter?: typeof Intl.Segmenter }).Segmenter;
-  if (Segmenter) {
-    const first = new Segmenter("und", { granularity: "grapheme" }).segment(text)[Symbol.iterator]().next().value;
-    if (first) return (first.segment.toLowerCase() + text.slice(first.segment.length)).normalize("NFC");
-  }
-  const first = String.fromCodePoint(text.codePointAt(0) ?? 0);
-  return (first.toLowerCase() + text.slice(first.length)).normalize("NFC");
+  return caseFirst(text, (first) => first.toLowerCase());
 }
 
 const EMAIL_ADDRESS = /[^\s@<>()[\]{},;:|]+@[^\s@<>()[\]{},;:|]+\.[^\s@<>()[\]{},;:|]+/g;

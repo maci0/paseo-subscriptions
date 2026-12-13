@@ -760,6 +760,18 @@ function AccountCard({
   const disabled = isDisabled(account);
 
   const windows = account.usage?.windows ?? [];
+  type BusyKey = NonNullable<typeof busy>;
+  async function run(key: BusyKey, work: () => Promise<void>, onError?: (error: unknown) => void) {
+    setBusy(key);
+    try {
+      await work();
+    } catch (error) {
+      if (onError) onError(error);
+      else toast.error(describe(error));
+    } finally {
+      setBusy(null);
+    }
+  }
   const saveCeiling = useCallback(
     async (windowId: string, percent: number) => {
       try {
@@ -781,40 +793,41 @@ function AccountCard({
   // Sets the account aside for a while, or brings it back; its agents move off it and back.
   async function toggle() {
     const enabling = isDisabled(account);
-    setBusy("toggle");
-    try {
-      const result = await store.rpc(setAccountEnabled, { accountId: account.id, enabled: enabling });
-      const message = describeReopen(`${account.label} is ${enabling ? "enabled" : "disabled"}`, result);
-      const stayed =
-        result.stayed > 0
-          ? ` · ${result.stayed} ${FAMILY_LABEL[account.family]} conversation${result.stayed === 1 ? " stays" : "s stay"} on it (they can't change accounts)`
-          : "";
-      toast.show(`${message}${stayed}`, {
-        variant: result.failed.length > 0 ? "warning" : "success",
-        durationMs: 5_000,
-      });
-    } catch (error) {
-      if (stoppedWaiting(error)) toast.show(stillMoving(account.label), { variant: "info", durationMs: 5_000 });
-      else toast.error(describe(error));
-    } finally {
-      setBusy(null);
-    }
+    await run(
+      "toggle",
+      async () => {
+        const result = await store.rpc(setAccountEnabled, { accountId: account.id, enabled: enabling });
+        const message = describeReopen(`${account.label} is ${enabling ? "enabled" : "disabled"}`, result);
+        const stayed =
+          result.stayed > 0
+            ? ` · ${result.stayed} ${FAMILY_LABEL[account.family]} conversation${result.stayed === 1 ? " stays" : "s stay"} on it (they can't change accounts)`
+            : "";
+        toast.show(`${message}${stayed}`, {
+          variant: result.failed.length > 0 ? "warning" : "success",
+          durationMs: 5_000,
+        });
+      },
+      movingError,
+    );
   }
 
   async function makeDefault() {
-    setBusy("default");
-    try {
-      const summary = await store.rpc(setDefaultAccount, { accountId: account.id });
-      toast.show(describeReopen(`${account.label} is now the default`, summary), {
-        variant: summary.failed.length > 0 ? "warning" : "success",
-      });
-      await store.refresh();
-    } catch (error) {
-      if (stoppedWaiting(error)) toast.show(stillMoving(account.label), { variant: "info", durationMs: 5_000 });
-      else toast.error(describe(error));
-    } finally {
-      setBusy(null);
-    }
+    await run(
+      "default",
+      async () => {
+        const summary = await store.rpc(setDefaultAccount, { accountId: account.id });
+        toast.show(describeReopen(`${account.label} is now the default`, summary), {
+          variant: summary.failed.length > 0 ? "warning" : "success",
+        });
+        await store.refresh();
+      },
+      movingError,
+    );
+  }
+
+  function movingError(error: unknown) {
+    if (stoppedWaiting(error)) toast.show(stillMoving(account.label), { variant: "info", durationMs: 5_000 });
+    else toast.error(describe(error));
   }
 
   const savedModels = account.excludedModels?.join(", ") ?? "";
@@ -832,8 +845,7 @@ function AccountCard({
   async function changePriority(
     patch: { priority: number | null } | { weight: number } | { excludedModels: string[] },
   ) {
-    setBusy("priority");
-    try {
+    await run("priority", async () => {
       await store.rpc(setAccountPriority, { accountId: account.id, ...patch });
       await store.refresh();
       toast.show(
@@ -846,17 +858,12 @@ function AccountCard({
             : `${account.label} model exclusions saved`,
         { variant: "success" },
       );
-    } catch (error) {
-      toast.error(describe(error));
-    } finally {
-      setBusy(null);
-    }
+    });
   }
 
   async function nextAgent() {
-    setBusy("next");
     const enabled = !account.nextAgentUntil;
-    try {
+    await run("next", async () => {
       await store.rpc(setNextAgentAccount, { accountId: account.id, enabled });
       toast.show(
         enabled
@@ -865,31 +872,19 @@ function AccountCard({
         { variant: "success" },
       );
       await store.refresh();
-    } catch (error) {
-      toast.error(describe(error));
-    } finally {
-      setBusy(null);
-    }
+    });
   }
 
   // Check Claude Code's route to Anthropic via the account proxy if set.
   // Show the reading or failure reason on the card.
   async function refreshUsage() {
-    setBusy("usage");
-    try {
-      await store.refresh({ refreshUsage: true, accountId: account.id });
-    } catch (refreshError) {
-      toast.error(describe(refreshError));
-    } finally {
-      setBusy(null);
-    }
+    await run("usage", () => store.refresh({ refreshUsage: true, accountId: account.id }));
   }
 
   // Shares the account's sessions folder with the CLI's own, or gives it its own again.
   async function shareSessions() {
     const share = !account.sessionsShared;
-    setBusy("sessions");
-    try {
+    await run("sessions", async () => {
       await store.rpc(setAccountSessionsShared, { accountId: account.id, shared: share });
       toast.show(
         share
@@ -898,200 +893,178 @@ function AccountCard({
         { variant: "success" },
       );
       await store.refresh();
-    } catch (error) {
-      toast.error(describe(error));
-    } finally {
-      setBusy(null);
-      setConfirmSessions(false);
-    }
+    });
+    setConfirmSessions(false);
   }
 
   // When the user knows better, for example after upgrading the plan or buying credits.
   async function markAvailable() {
-    setBusy("clear");
-    try {
+    await run("clear", async () => {
       await store.rpc(clearAccountLimit, { accountId: account.id });
       toast.show(`${account.label} is available again`, { variant: "success" });
-    } catch (error) {
-      toast.error(describe(error));
-    } finally {
-      setBusy(null);
-    }
+    });
   }
 
   async function remove() {
-    setBusy("remove");
-    try {
-      const signingOut = signOut && offersSignOut(account);
-      const result = await store.rpc(removeAccount, {
-        accountId: account.id,
-        ...(signingOut ? { signOut: true } : {}),
-      });
-      const removed = !account.externalHome
-        ? `Removed ${account.label}`
-        : signingOut
-          ? `Removed ${account.label} from Paseo Subscriptions; it's signed out once no agent runs on it, and its files are kept`
-          : `Removed ${account.label} from Paseo Subscriptions; its sign-in and files are kept`;
-      // Older servers report only agent counts, omitting move outcomes.
-      const message = result.moves
-        ? describeReopen(removed, result.moves)
-        : result.movedAgents > 0
-          ? `${removed}; ${result.movedAgents} agent(s) move off it`
-          : removed;
-      toast.show(message, { variant: result.moves?.failed.length ? "warning" : "success" });
-      await store.refresh();
-    } catch (error) {
-      if (stoppedWaiting(error)) {
-        toast.show(
-          `Still removing ${account.label} and moving its agents off it. Their timelines say when each has switched.`,
-          {
-            variant: "info",
-            durationMs: 5_000,
-          },
-        );
-        void store.refresh();
-      } else {
-        toast.error(describe(error));
-      }
-    } finally {
-      setBusy(null);
-      setConfirmRemove(false);
-    }
+    await run(
+      "remove",
+      async () => {
+        const signingOut = signOut && offersSignOut(account);
+        const result = await store.rpc(removeAccount, {
+          accountId: account.id,
+          ...(signingOut ? { signOut: true } : {}),
+        });
+        const removed = !account.externalHome
+          ? `Removed ${account.label}`
+          : signingOut
+            ? `Removed ${account.label} from Paseo Subscriptions; it's signed out once no agent runs on it, and its files are kept`
+            : `Removed ${account.label} from Paseo Subscriptions; its sign-in and files are kept`;
+        // Older servers report only agent counts, omitting move outcomes.
+        const message = result.moves
+          ? describeReopen(removed, result.moves)
+          : result.movedAgents > 0
+            ? `${removed}; ${result.movedAgents} agent(s) move off it`
+            : removed;
+        toast.show(message, { variant: result.moves?.failed.length ? "warning" : "success" });
+        await store.refresh();
+      },
+      (error) => {
+        if (stoppedWaiting(error)) {
+          toast.show(
+            `Still removing ${account.label} and moving its agents off it. Their timelines say when each has switched.`,
+            {
+              variant: "info",
+              durationMs: 5_000,
+            },
+          );
+          void store.refresh();
+        } else {
+          toast.error(describe(error));
+        }
+      },
+    );
+    setConfirmRemove(false);
   }
 
+  function act(
+    icon: string,
+    label: string,
+    tooltip: string,
+    onPress: CardAction["onPress"],
+    extra?: Partial<CardAction>,
+  ): CardAction {
+    return { icon, label, tooltip, onPress, ...extra };
+  }
   function offered(key: CardActionKey): CardAction {
     switch (key) {
       case "clear":
-        return {
-          icon: "CircleCheck",
-          label: "Mark as available again",
-          tooltip: "Use this account before its limit resets if it has room again",
-          busy: busy === "clear",
-          onPress: markAvailable,
-        };
+        return act(
+          "CircleCheck",
+          "Mark as available again",
+          "Use this account before its limit resets if it has room again",
+          markAvailable,
+          { busy: busy === "clear" },
+        );
       case "next":
-        return {
-          icon: account.nextAgentUntil ? "CircleX" : "SquarePlus",
-          label: account.nextAgentUntil ? "Cancel next pick" : "Use for next agent",
-          tooltip: account.nextAgentUntil
+        return act(
+          account.nextAgentUntil ? "CircleX" : "SquarePlus",
+          account.nextAgentUntil ? "Cancel next pick" : "Use for next agent",
+          account.nextAgentUntil
             ? "Cancel this one-time account choice"
             : "Use this account once for the next new agent if available. Expires in 10 minutes.",
-          busy: busy === "next",
-          pressed: Boolean(account.nextAgentUntil),
-          onPress: nextAgent,
-        };
+          nextAgent,
+          { busy: busy === "next", pressed: Boolean(account.nextAgentUntil) },
+        );
       case "default":
-        return {
-          icon: "Star",
-          label: "Make default",
-          tooltip: "Set the default account for this provider",
+        return act("Star", "Make default", "Set the default account for this provider", makeDefault, {
           busy: busy === "default",
-          onPress: makeDefault,
-        };
+        });
       case "priority":
-        return {
-          icon: "ListOrdered",
-          label: "Priority and weight",
-          expanded: routing,
-          tooltip: "Set priority, weight and model exclusions",
-          onPress: () => setRouting(!routing),
-        };
+        return act(
+          "ListOrdered",
+          "Priority and weight",
+          "Set priority, weight and model exclusions",
+          () => setRouting(!routing),
+          { expanded: routing },
+        );
       case "toggle":
-        return {
-          icon: disabled ? "CirclePlay" : "CirclePause",
-          label: disabled ? "Enable account" : "Disable for now",
-          tooltip: disabled
+        return act(
+          disabled ? "CirclePlay" : "CirclePause",
+          disabled ? "Enable account" : "Disable for now",
+          disabled
             ? "Enable: agents can use this account again"
             : "Disable for now: agents stop using it and move to your other accounts",
-          busy: busy === "toggle",
-          onPress: toggle,
-        };
+          toggle,
+          { busy: busy === "toggle" },
+        );
       case "fast":
-        return {
-          icon: "Zap",
-          label: `Fast mode${fastUntil ? `, scheduled through ${fastUntil} UTC` : ""}`,
-          pressed: Boolean(fastUntil),
-          tooltip: fastUntil
+        return act(
+          "Zap",
+          `Fast mode${fastUntil ? `, scheduled through ${fastUntil} UTC` : ""}`,
+          fastUntil
             ? `Fast mode scheduled through the end of ${fastUntil} UTC`
             : "Set when temporary Fast mode ends for this account",
-          onPress: () => setEditingFast(true),
-        };
+          () => setEditingFast(true),
+          { pressed: Boolean(fastUntil) },
+        );
       case "usage":
-        return {
-          icon: "RefreshCw",
-          label: "Refresh usage",
-          tooltip: account.proxy
+        return act(
+          "RefreshCw",
+          "Refresh usage",
+          account.proxy
             ? `Refresh usage: read this account's now, through ${account.proxy}`
             : "Refresh usage: read this account's now",
-          busy: busy === "usage",
-          onPress: refreshUsage,
-        };
+          refreshUsage,
+          { busy: busy === "usage" },
+        );
       case "api":
-        return {
-          icon: "KeyRound",
-          label: "API settings",
-          tooltip:
-            account.family === "pi"
-              ? "API settings: key and base URL"
-              : "API settings: key, base URL and traffic switches",
-          onPress: () => setEditingApi(true),
-        };
+        return act(
+          "KeyRound",
+          "API settings",
+          account.family === "pi"
+            ? "API settings: key and base URL"
+            : "API settings: key, base URL and traffic switches",
+          () => setEditingApi(true),
+        );
       case "azure":
-        return {
-          icon: "KeyRound",
-          label: "Azure settings",
-          tooltip: "Azure settings: endpoint, key and prices",
-          onPress: () => setEditingAzure(true),
-        };
+        return act("KeyRound", "Azure settings", "Azure settings: endpoint, key and prices", () =>
+          setEditingAzure(true),
+        );
       case "bedrock":
-        return {
-          icon: "KeyRound",
-          label: "Bedrock settings",
-          tooltip: "Bedrock settings: region, credentials, models and prices",
-          onPress: () => setEditingBedrock(true),
-        };
+        return act("KeyRound", "Bedrock settings", "Bedrock settings: region, credentials, models and prices", () =>
+          setEditingBedrock(true),
+        );
       case "proxy":
-        return {
-          icon: "Globe",
-          label: "Proxy",
-          tooltip: "Proxy: the network this account uses",
-          onPress: () => setEditingProxy(true),
-        };
+        return act("Globe", "Proxy", "Proxy: the network this account uses", () => setEditingProxy(true));
       case "sessions":
-        return {
-          icon: account.sessionsShared ? "Unlink" : "Link",
-          label: account.sessionsShared ? "Use its own sessions folder" : "Use the default sessions folder",
-          tooltip: account.sessionsShared
+        return act(
+          account.sessionsShared ? "Unlink" : "Link",
+          account.sessionsShared ? "Use its own sessions folder" : "Use the default sessions folder",
+          account.sessionsShared
             ? "Uses the default sessions folder (~/.claude/sessions). Asks before giving this account a folder of its own again"
             : "Uses a sessions folder of its own. Asks before switching it to the default one (~/.claude/sessions)",
-          busy: busy === "sessions",
-          onPress: () => setConfirmSessions(true),
-        };
+          () => setConfirmSessions(true),
+          { busy: busy === "sessions" },
+        );
       case "login":
-        return {
-          icon: "LogIn",
-          label: "Sign in again",
-          tooltip: `Renew your sign-in for ${account.label}`,
-          onPress: onSignIn,
-        };
+        return act("LogIn", "Sign in again", `Renew your sign-in for ${account.label}`, onSignIn);
       case "rename":
-        return { icon: "Pencil", label: "Rename", tooltip: "Rename this account", onPress: () => setRenaming(true) };
+        return act("Pencil", "Rename", "Rename this account", () => setRenaming(true));
       case "remove":
-        return {
-          icon: "Trash2",
-          label: "Remove",
-          tooltip: account.externalHome
+        return act(
+          "Trash2",
+          "Remove",
+          account.externalHome
             ? "Remove from Paseo Subscriptions only: its sign-in, files and launcher stay"
             : api
               ? "Remove: delete its saved key"
               : "Remove: sign it out and delete its saved login",
-          tone: "danger",
-          busy: busy === "remove",
-          onPress: () => {
+          () => {
             setSignOut(false);
             setConfirmRemove(true);
           },
-        };
+          { tone: "danger", busy: busy === "remove" },
+        );
     }
   }
   const keys = cardActions(account);

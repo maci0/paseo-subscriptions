@@ -557,6 +557,16 @@ export function Card({
   );
 }
 
+/** A form error, announced to assistive tech; renders nothing without one. */
+export function ErrorText({ theme, error }: { theme: Theme; error: string | null }) {
+  const text = useText(theme);
+  return error ? (
+    <Text accessibilityRole="alert" style={text.danger}>
+      {error}
+    </Text>
+  ) : null;
+}
+
 export function useText(theme: Theme) {
   return useMemo(() => {
     const palette = quotaPalette(theme.colors.surface1);

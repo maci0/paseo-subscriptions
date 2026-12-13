@@ -1,17 +1,17 @@
 import { openExternalUrl, type PluginSurfaceProps } from "@getpaseo/plugin/client";
 import { copyText, Modal, TextInput, useToast } from "@getpaseo/plugin/client/ui";
-import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
+import { type ReactNode, useCallback, useEffect, useRef, useState } from "react";
 import { ActivityIndicator, Pressable, Text, View } from "react-native";
 import { formatPlan, paidStandIn } from "../../shared/format";
-import { FAMILY_LABEL, type AccountView, type Family, type LoginMethod, type LoginView } from "../../shared/model";
+import { type AccountView, FAMILY_LABEL, type Family, type LoginMethod, type LoginView } from "../../shared/model";
 import { cancelLogin, importAccount, startLogin, submitLoginCode } from "../../shared/rpc";
+import { describe, useStore, type ZeroSubStore } from "../store";
+import { Button, ErrorText, RADIUS, useText } from "../ui";
 import { ApiAccountForm } from "./api-account";
+import { useInputStyle } from "./api-price-form";
 import { AzureAccountForm } from "./azure-account";
 import { BedrockAccountForm } from "./bedrock-account";
-import { useInputStyle } from "./api-price-form";
 import { SessionsSwitch } from "./sessions-switch";
-import { describe, useStore, type ZeroSubStore } from "../store";
-import { Button, RADIUS, useText } from "../ui";
 
 type Theme = PluginSurfaceProps["theme"];
 
@@ -855,11 +855,7 @@ function ImportStep({
         A full path; ~ is your home folder. Its files are kept as they are; Paseo Subscriptions only adds what it shares
         with your other accounts. Removing the account here later only takes it out of Paseo Subscriptions again.
       </Text>
-      {error ? (
-        <Text accessibilityRole="alert" style={text.danger}>
-          {error}
-        </Text>
-      ) : null}
+      <ErrorText theme={theme} error={error} />
       <Row>
         <Button
           theme={theme}

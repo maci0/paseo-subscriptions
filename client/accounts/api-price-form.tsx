@@ -137,14 +137,7 @@ export function toPriceRows(prices: Readonly<Record<string, ApiPrice>>): PriceRo
 }
 
 export function toBedrockPriceRows(prices: Readonly<Record<string, ApiPrice>>): BedrockPriceRow[] {
-  return Object.entries(prices).map(([model, price], id) => ({
-    id,
-    model,
-    input: showPrice(price.input),
-    cachedInput: showPrice(price.cachedInput),
-    cacheWrite: showPrice(price.cacheWrite),
-    output: showPrice(price.output),
-  }));
+  return toPriceRows(prices).map((row) => ({ ...row, cacheWrite: showPrice(prices[row.model]?.cacheWrite ?? null) }));
 }
 
 function parsePrice(value: string): number | null | undefined {
@@ -154,6 +147,14 @@ function parsePrice(value: string): number | null | undefined {
 }
 
 export function fromPriceRows(rows: readonly PriceRow[], bedrock = false): Record<string, ApiPrice> | string {
+  return fromRows(rows, bedrock);
+}
+
+export function fromBedrockPriceRows(rows: readonly BedrockPriceRow[]): Record<string, ApiPrice> | string {
+  return fromRows(rows, true);
+}
+
+function fromRows(rows: readonly PriceRow[], bedrock: boolean): Record<string, ApiPrice> | string {
   const prices: Record<string, ApiPrice> = {};
   for (const row of rows) {
     const model = nfc(row.model.trim());
@@ -167,8 +168,4 @@ export function fromPriceRows(rows: readonly PriceRow[], bedrock = false): Recor
     prices[model] = { input, cachedInput, cacheWrite, output };
   }
   return prices;
-}
-
-export function fromBedrockPriceRows(rows: readonly BedrockPriceRow[]): Record<string, ApiPrice> | string {
-  return fromPriceRows(rows, true);
 }

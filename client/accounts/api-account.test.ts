@@ -64,6 +64,7 @@ vi.mock("@getpaseo/plugin/client/ui", () => ({
 vi.mock("../ui", () => ({
   RADIUS: { field: 6, control: 8, card: 12, pill: 999 },
   Button: "Button",
+  ErrorText: "ErrorText",
   useText: () => new Proxy({}, { get: () => ({}) }),
 }));
 vi.mock("../store", async (importOriginal) => ({

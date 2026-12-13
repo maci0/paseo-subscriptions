@@ -15,7 +15,7 @@ import {
 } from "../../shared/rpc";
 import { Field, useInputStyle, useTextInput } from "./api-price-form";
 import { describe, type ZeroSubStore } from "../store";
-import { Button, IconButton, useText } from "../ui";
+import { Button, IconButton, useText, ErrorText } from "../ui";
 
 type Theme = PluginSurfaceProps["theme"];
 
@@ -317,11 +317,7 @@ function HomesModal({
           style={inputStyle}
           accessibilityLabel={`Folder for ${copy.name} accounts`}
         />
-        {error ? (
-          <Text accessibilityRole="alert" style={text.danger}>
-            {error}
-          </Text>
-        ) : null}
+        <ErrorText theme={theme} error={error} />
         <View style={{ flexDirection: "row", gap: 8, justifyContent: "flex-end" }}>
           <Button theme={theme} label="Cancel" tooltip="Keep the current folder" tooltipAlign="end" onPress={onClose} />
           <Button
@@ -458,11 +454,7 @@ function KeyForm({
           ? "This changes Pi's own ~/.pi/agent/auth.json and models.json, which pi in a terminal uses too (a copy of each as it was is kept in Paseo Subscriptions's backups). An Anthropic sign-in made with /login there is replaced by the key. Pi agents started afterwards use it; running ones keep theirs until they reopen."
           : "Billed per use, so Paseo Subscriptions never moves agents onto it by itself: it's used only as the default or when you pick it for an agent. The key stays on this host."}
       </Text>
-      {error ? (
-        <Text accessibilityRole="alert" style={text.danger}>
-          {error}
-        </Text>
-      ) : null}
+      <ErrorText theme={theme} error={error} />
       {!ready && !error ? (
         <Text style={text.small}>
           {editing
@@ -546,11 +538,7 @@ function FolderForm({
         style={inputStyle}
         accessibilityLabel="Folder"
       />
-      {error ? (
-        <Text accessibilityRole="alert" style={text.danger}>
-          {error}
-        </Text>
-      ) : null}
+      <ErrorText theme={theme} error={error} />
       <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 8, justifyContent: "flex-end" }}>
         <Button
           theme={theme}
@@ -752,11 +740,7 @@ export function ProxyModal({
             </Text>
           </>
         )}
-        {error ? (
-          <Text accessibilityRole="alert" style={text.danger}>
-            {error}
-          </Text>
-        ) : null}
+        <ErrorText theme={theme} error={error} />
         <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 8, justifyContent: "flex-end" }}>
           <Button
             theme={theme}

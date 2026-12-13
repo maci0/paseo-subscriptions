@@ -6,7 +6,7 @@ import type { AccountView } from "../../shared/model";
 import { addAzureAccount, updateAzureAccount } from "../../shared/rpc";
 import { Field, fromPriceRows, priceRowsChanged, toPriceRows, useTextInput, type PriceRow } from "./api-price-form";
 import { describe, type ZeroSubStore } from "../store";
-import { Button, IconButton, useText } from "../ui";
+import { Button, IconButton, useText, ErrorText } from "../ui";
 
 type Theme = PluginSurfaceProps["theme"];
 
@@ -198,11 +198,7 @@ export function AzureAccountForm({
           : "Billed per token by Azure, so Paseo Subscriptions never moves agents onto it by itself: it's used only as the default or when you pick it for an agent."}{" "}
         The key is checked against the endpoint and stays on this host, readable only by you.
       </Text>
-      {error ? (
-        <Text accessibilityRole="alert" style={text.danger}>
-          {error}
-        </Text>
-      ) : null}
+      <ErrorText theme={theme} error={error} />
       {!ready && !error ? (
         <Text style={text.small}>
           {editing
