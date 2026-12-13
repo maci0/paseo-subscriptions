@@ -9,6 +9,13 @@
     "noUncheckedIndexedAccess": true,
     "noUnusedLocals": true,
     "noUnusedParameters": true,
+    "noImplicitOverride": true,
+    "noFallthroughCasesInSwitch": true,
+    "noImplicitReturns": true,
+    "noUncheckedSideEffectImports": true,
+    "forceConsistentCasingInFileNames": true,
+    "allowUnreachableCode": false,
+    "allowUnusedLabels": false,
     "verbatimModuleSyntax": true,
     "noEmit": true,
     "esModuleInterop": true,
@@ -21,6 +28,7 @@
     "scripts/release-check.mjs",
     "scripts/sbom.mjs",
     "scripts/guard-context.test.ts",
-    "scripts/sbom.test.ts"
+    "scripts/sbom.test.ts",
+    "scripts/package.test.ts"
   ]
 }

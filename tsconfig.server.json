@@ -1,7 +1,9 @@
 {
   "extends": "./tsconfig.json",
   "compilerOptions": {
-    "types": ["node"]
+    "types": ["node"],
+    "allowUnreachableCode": false,
+    "allowUnusedLabels": false
   },
   "include": [
     "index.server.ts",

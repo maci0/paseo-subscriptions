@@ -24,7 +24,7 @@ function globToRegExp(glob: string): RegExp {
         i++;
         if (glob[i + 1] === "/") i++;
       } else out += "[^/]*";
-    } else if ("+|()^$ {}.[]?\\".replace(" ", "").includes(c)) out += `\\${c}`;
+    } else if ("+|()^$ {}.[]?\\".replace(" ", "").includes(c ?? "")) out += `\\${c}`;
     else out += c;
   }
   return new RegExp(`^${out}$`);
@@ -87,7 +87,7 @@ it("ships no test files and every shipped source import resolves inside the pack
   for (const rel of shipped.filter((f) => SOURCE.test(f))) {
     const text = readFileSync(join(ROOT, rel), "utf8");
     for (const match of text.matchAll(SPECIFIER)) {
-      expect(resolveLocal(rel, match[1]), `${rel} -> ${match[1]}`).toBe(true);
+      expect(resolveLocal(rel, match[1] ?? ""), `${rel} -> ${match[1]}`).toBe(true);
     }
   }
 });
