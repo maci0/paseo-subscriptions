@@ -4,7 +4,7 @@ Manage Claude, ChatGPT (Codex), Antigravity, Grok, Cursor and Pi accounts in [Pa
 
 ![Accounts with sample usage and reset times](images/dashboard.png)
 
-[Dark mode](images/dashboard-dark.png) · [Phone layout](images/dashboard-compact.png) · [Guides](#guides) · [Report an issue](https://github.com/maci0/paseo-subscriptions/issues)
+[Dark mode](images/dashboard-dark.png) · [Phone layout](images/dashboard-compact.png) · [Guides](#guides) · [Report an issue](https://github.com/maci0/paseo-subscriptions/issues) · [Security](SECURITY.md)
 
 ## Install
 
