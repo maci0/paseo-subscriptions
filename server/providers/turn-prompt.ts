@@ -9,11 +9,24 @@ interface ParsedAgentMessage {
   text: string;
 }
 
+/**
+ * A sender title is untrusted text heading a quoted speaker line: collapse whitespace (above all
+ * newlines) so it can't pose as the next `User:` instruction inside the handoff block, drop any
+ * quoted-session delimiter tag handoff.ts neutralises, and cap its length.
+ */
+function senderText(value: string): string {
+  return value
+    .replace(/<\s*\/?\s*(?:previous-session|user-updates|progress-updates)\s*>/gi, "[quoted tag:]")
+    .replace(/\s+/g, " ")
+    .trim()
+    .slice(0, 200);
+}
+
 function formatSender(sender: unknown): string | null {
   if (!isRecord(sender) || typeof sender.id !== "string") return null;
-  const id = sender.id.trim();
+  const id = senderText(sender.id);
   if (!id) return null;
-  const title = typeof sender.title === "string" ? sender.title.trim() : "";
+  const title = typeof sender.title === "string" ? senderText(sender.title) : "";
   return title && title !== id ? `${title} (${id})` : id;
 }
 

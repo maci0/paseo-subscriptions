@@ -249,8 +249,42 @@ export function openTunnel(
   });
 }
 
-/** Largest tunneled response kept in memory; usage replies are small, anything past this is dropped. */
+/** Largest response kept in memory; usage replies are small, anything past this is dropped. */
 const MAX_RESPONSE_BYTES = 1024 * 1024;
+
+/**
+ * `fetch` with the same body cap the tunneled path applies: a provider or proxy answer past it is
+ * not the small usage/profile JSON this plugin asks for, so it is dropped rather than buffered
+ * whole and parsed as trusted state. A body already read by the caller (a live stream) is untouched.
+ */
+async function cappedFetch(target: string, init: ProxiedInit): Promise<Response> {
+  const response = await fetch(target, init);
+  const type = response.headers.get("content-type") ?? "";
+  const declared = Number(response.headers.get("content-length"));
+  if (Number.isFinite(declared) && declared > MAX_RESPONSE_BYTES)
+    throw new Error(`Response from ${new URL(target).hostname} exceeded ${MAX_RESPONSE_BYTES} bytes`);
+  if (!response.body || !/\b(?:json|text\/plain)\b/i.test(type)) return response;
+  const reader = response.body.getReader();
+  const chunks: Uint8Array[] = [];
+  let received = 0;
+  for (;;) {
+    const { done, value } = await reader.read();
+    if (done) break;
+    received += value.length;
+    if (received > MAX_RESPONSE_BYTES) {
+      await reader.cancel().catch(() => undefined);
+      throw new Error(`Response from ${new URL(target).hostname} exceeded ${MAX_RESPONSE_BYTES} bytes`);
+    }
+    chunks.push(value);
+  }
+  const body = new Uint8Array(received);
+  let at = 0;
+  for (const chunk of chunks) {
+    body.set(chunk, at);
+    at += chunk.length;
+  }
+  return new Response(body, { status: response.status, statusText: response.statusText, headers: response.headers });
+}
 
 interface ProxiedInit {
   method?: string;
@@ -264,7 +298,7 @@ interface ProxiedInit {
  * targets, the only kind Paseo Subscriptions calls.
  */
 export async function proxiedFetch(proxy: string | null, target: string, init: ProxiedInit = {}): Promise<Response> {
-  if (!proxy) return fetch(target, init);
+  if (!proxy) return cappedFetch(target, init);
   const url = new URL(target);
   if (url.protocol !== "https:") throw new Error("Only https:// requests go through the account's proxy");
   const port = Number(url.port) || 443;
@@ -287,6 +321,12 @@ export async function proxiedFetch(proxy: string | null, target: string, init: P
         signal: init.signal,
       },
       (res) => {
+        const declared = Number(res.headers["content-length"]);
+        if (Number.isFinite(declared) && declared > MAX_RESPONSE_BYTES) {
+          res.destroy();
+          reject(new Error(`Response from ${url.hostname} exceeded ${MAX_RESPONSE_BYTES} bytes`));
+          return;
+        }
         const chunks: Buffer[] = [];
         let received = 0;
         res.on("data", (chunk: Buffer) => {
