@@ -192,9 +192,14 @@ export async function copyFileSecret(from: string, to: string): Promise<void> {
  * write never destroys the only copy of a secret. Best-effort at the call site: a failed copy must
  * not stop the write it guards.
  */
-export async function keepPreviousCopy(path: string): Promise<void> {
+export async function keepPreviousCopy(
+  path: string,
+  // The persisted copy's stamp: the wall clock in production, a pinned instant in tests/replays.
+  // The random tail still disambiguates two copies stamped in the same millisecond.
+  now: () => number = () => Date.now(),
+): Promise<void> {
   // The random tail: two copies in the same millisecond must not collide on the exclusive create.
-  const copy = `${path}.before-${new Date().toISOString().replace(/[:.]/g, "-")}-${randomBytes(4).toString("hex")}`;
+  const copy = `${path}.before-${new Date(now()).toISOString().replace(/[:.]/g, "-")}-${randomBytes(4).toString("hex")}`;
   try {
     await copyFileSecret(path, copy);
   } catch (error) {
@@ -273,9 +278,9 @@ export class KeyedMutex {
  * and re-thrown, so the caller stops instead of replacing the file with no undo. Callers where
  * a lost copy is merely inconvenient keep using `keepPreviousCopy` with their own logging.
  */
-export async function keepPreviousCopyLogged(path: string): Promise<void> {
+export async function keepPreviousCopyLogged(path: string, now: () => number = () => Date.now()): Promise<void> {
   try {
-    await keepPreviousCopy(path);
+    await keepPreviousCopy(path, now);
   } catch (error) {
     console.error(
       logLineText(

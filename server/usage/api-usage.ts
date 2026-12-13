@@ -240,7 +240,16 @@ export class ApiUsageStore {
   private loading: Promise<ApiUsageFile> | null = null;
   private readonly mutex = new Mutex();
 
-  constructor(private readonly path: string = usagePath()) {}
+  /**
+   * `now` is the ledger's clock: the wall clock in production, a pinned/virtual instant in a
+   * replay. It defaults every `now` parameter below and stamps snapshot names and the
+   * cycle/prune decisions, so one pinned clock replays the ledger byte-for-byte. Methods keep
+   * their explicit `now` overrides; production callers omit them and get this clock.
+   */
+  constructor(
+    private readonly path: string = usagePath(),
+    private readonly now: () => number = () => Date.now(),
+  ) {}
 
   async read(): Promise<ApiUsageFile> {
     if (this.cached) return this.cached;
@@ -284,7 +293,8 @@ export class ApiUsageStore {
       const backups = join(dirname(this.path), "backups");
       const snapshot = await newestApiUsageSnapshot(backups);
       if (snapshot) {
-        if ((await readText(this.path).catch(() => undefined))?.trim()) await keepPreviousCopyLogged(this.path);
+        if ((await readText(this.path).catch(() => undefined))?.trim())
+          await keepPreviousCopyLogged(this.path, this.now);
         raw = snapshot;
         sourceText = null; // Restored: the file's next write decides what is on disk.
       }
@@ -295,7 +305,10 @@ export class ApiUsageStore {
 
   private async snapshot(draft: ApiUsageSnapshot): Promise<void> {
     const backups = join(dirname(this.path), "backups");
-    await writeJsonAtomic(join(backups, `api-usage-${new Date().toISOString().replace(/[:.]/g, "-")}.json`), draft);
+    await writeJsonAtomic(
+      join(backups, `api-usage-${new Date(this.now()).toISOString().replace(/[:.]/g, "-")}.json`),
+      draft,
+    );
     const names = (await listDirectoryNames(backups)).filter((name) => API_USAGE_SNAPSHOT.test(name));
     const keep = snapshotsToKeep(names, "api-usage-".length);
     await Promise.all(names.filter((name) => !keep.has(name)).map((name) => rm(join(backups, name), { force: true })));
@@ -346,7 +359,7 @@ export class ApiUsageStore {
       if (!parsed.success) continue;
       if (parsed.data.plan.kind === "budget") {
         try {
-          cycleKey(parsed.data.plan, Date.now());
+          cycleKey(parsed.data.plan, this.now());
         } catch {
           continue;
         }
@@ -386,7 +399,7 @@ export class ApiUsageStore {
         ...(snapshot.plans && { plans: { ...snapshot.plans } }),
       };
       if (!change(draft)) return snapshot;
-      const now = Date.now();
+      const now = this.now();
       for (const [id, mark] of Object.entries(draft.threads))
         if (now - Date.parse(mark.at) > MARK_KEEP_MS) delete draft.threads[id];
       for (const [id, mark] of Object.entries(draft.messages))
@@ -414,7 +427,7 @@ export class ApiUsageStore {
     threadId: string,
     reading: { model: string | null; total: TokenCount },
     fallbackModel: string,
-    now = Date.now(),
+    now = this.now(),
   ): Promise<TokenCount> {
     let delta: TokenCount = EMPTY_COUNT;
     await this.update((draft) => {
@@ -438,7 +451,7 @@ export class ApiUsageStore {
     accountId: string,
     sessionId: string,
     messages: ReadonlyArray<{ id: string; model: string; count: TokenCount }>,
-    now = Date.now(),
+    now = this.now(),
   ): Promise<number> {
     let added = 0;
     await this.update((draft) => {
@@ -471,7 +484,7 @@ export class ApiUsageStore {
    * Notes one turn whose tokens couldn't be read. With a `turnKey` (agent + turn id), a redelivered
    * turn-ended hook for the same turn counts once; without one, every call counts (as before).
    */
-  async noteUncounted(accountId: string, turnKey?: string, now = Date.now()): Promise<boolean> {
+  async noteUncounted(accountId: string, turnKey?: string, now = this.now()): Promise<boolean> {
     let noted = false;
     await this.update((draft) => {
       if (turnKey) {
@@ -492,7 +505,7 @@ export class ApiUsageStore {
   }
 
   async setPlan(accountId: string, plan: Plan | null) {
-    const cycle = plan?.kind === "budget" ? cycleKey(plan, Date.now()) : undefined;
+    const cycle = plan?.kind === "budget" ? cycleKey(plan, this.now()) : undefined;
     await this.update((draft) => {
       draft.plans ??= {};
       const plans = draft.plans;
@@ -508,7 +521,7 @@ export class ApiUsageStore {
     // The ledger's snapshots are taken after the write, so a forget would otherwise leave no
     // copy holding the removed account's totals: keep the file itself aside first, as the
     // registry and credential files do before they replace a secret.
-    await keepPreviousCopyLogged(this.path);
+    await keepPreviousCopyLogged(this.path, this.now);
     await this.update((draft) => {
       if (!draft.accounts[accountId] && !draft.plans?.[accountId] && !draft.uncountedTurns[accountId]) return false;
       delete draft.accounts[accountId];

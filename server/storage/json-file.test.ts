@@ -167,6 +167,18 @@ describe("keepPreviousCopy", () => {
     expect((await stat(join(root, names[0] as string))).mode & 0o777).toBe(0o600);
   });
 
+  it("stamps the kept copy from the caller clock, so a replay names it identically", async () => {
+    const path = join(root, "azure.json");
+    await writeFile(path, JSON.stringify({ key: "one" }), { mode: 0o600 });
+    const pinned = Date.parse("2026-10-28T12:00:00.000Z");
+    await keepPreviousCopy(path, () => pinned);
+    const names = (await readdir(root)).filter((name) => name.startsWith("azure.json.before-"));
+    expect(names).toHaveLength(1);
+    expect(names[0]?.startsWith(`azure.json.before-${new Date(pinned).toISOString().replace(/[:.]/g, "-")}-`)).toBe(
+      true,
+    );
+  });
+
   it("is a no-op for a missing file", async () => {
     await expect(keepPreviousCopy(join(root, "missing.json"))).resolves.toBeUndefined();
     expect(await readdir(root)).toEqual([]);

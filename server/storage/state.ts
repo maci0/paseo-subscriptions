@@ -585,7 +585,16 @@ export class StateStore {
   private readonly mutex = new Mutex();
   private readonly backups: string;
 
-  constructor(private readonly path: string = statePath()) {
+  /**
+   * `now` is the store's clock: `Date.now` in production, a pinned/virtual instant in tests and
+   * simulations. It stamps every persisted recovery/snapshot/bad-copy name below, so one pinned
+   * clock (with the single seeded `nextId`) replays a run byte-for-byte instead of leaking
+   * wall-clock time into the registry contents or the files it leaves.
+   */
+  constructor(
+    private readonly path: string = statePath(),
+    private readonly now: () => number = () => Date.now(),
+  ) {
     this.backups = join(dirname(path), "backups");
   }
 
@@ -669,7 +678,7 @@ export class StateStore {
 
   private async snapshot(text: string): Promise<void> {
     // Not synced: one lost to a crash doesn't parse and is skipped, and the registry itself is.
-    await writeTextAtomic(join(this.backups, snapshotName(new Date())), text);
+    await writeTextAtomic(join(this.backups, snapshotName(new Date(this.now()))), text);
     const names = await this.snapshotNames();
     const keep = stateSnapshotsToKeep(names);
     // Pruning is independent per file; removing them one at a time made a write sum one wait per stale snapshot.
@@ -753,7 +762,7 @@ export class StateStore {
     // OpenCode fork records are the registry's own journal of what was sent. A snapshot can lag the
     // file (it's written second, and its failure is tolerated), so its records are never restored:
     // only the file's valid ones stay, and every record that was lost becomes a hold.
-    Object.assign(state, recoveredForks(raw, new Date().toISOString()));
+    Object.assign(state, recoveredForks(raw, new Date(this.now()).toISOString()));
     console.error(
       describeError(
         `[Paseo Subscriptions] ${shownPath(this.path)} was ${problem}${kept ? `; kept it as ${shownPath(kept)}` : ""}; ${outcome}`,
@@ -768,7 +777,7 @@ export class StateStore {
 
   /** Copies a damaged registry aside before it's replaced, so a hand edit isn't lost. */
   private async keepAside(): Promise<string> {
-    const copy = `${this.path}.bad-${Date.now()}`;
+    const copy = `${this.path}.bad-${this.now()}`;
     await copyFileSecret(this.path, copy);
     await this.pruneKeptAsides();
     return copy;

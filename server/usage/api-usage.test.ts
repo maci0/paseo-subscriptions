@@ -45,6 +45,27 @@ it("loads each counted message and uncounted turn key once, however often a dama
   }
 });
 
+it("replays a run byte-for-byte from a pinned clock (marks, month stamp, snapshot name)", async () => {
+  const root = await mkdtemp(join(tmpdir(), "paseo-usage-replay-"));
+  try {
+    const pinned = Date.parse("2026-12-12T10:00:00.000Z");
+    const path = join(root, "api-usage.json");
+    const store = new ApiUsageStore(path, () => pinned);
+    const count = { input: 10, cachedInput: 0, cacheWrite: 0, output: 5 };
+    await store.countThread("acct", "thread-1", { model: "m", total: count }, "m");
+    await store.noteUncounted("acct", "agent-1:turn-1");
+    const file = await new ApiUsageStore(path).read();
+    const at = new Date(pinned).toISOString();
+    expect(file.threads["thread-1"]?.at).toBe(at);
+    expect(file.accounts.acct?.month).toBe("2026-12");
+    expect(file.accounts.acct?.updatedAt).toBe(at);
+    expect(file.uncountedTurns?.acct?.at).toBe(at);
+    expect(await readdir(join(root, "backups"))).toContain(`api-usage-${at.replace(/[:.]/g, "-")}.json`);
+  } finally {
+    await rm(root, { recursive: true, force: true });
+  }
+});
+
 it("counts on top of an external edit made while its cache was warm, not over it", async () => {
   const root = await mkdtemp(join(tmpdir(), "paseo-usage-external-"));
   try {

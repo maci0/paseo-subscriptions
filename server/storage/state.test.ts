@@ -310,6 +310,30 @@ describe("salvageState", () => {
 });
 
 describe("StateStore", () => {
+  it("replays a recovery byte-for-byte from a pinned clock (holds, snapshot and bad copy)", async () => {
+    vi.spyOn(console, "error").mockImplementation(() => undefined);
+    const pinned = Date.parse("2026-10-28T12:00:00.000Z");
+    const path = join(dir, "state.json");
+    await writeFile(
+      path,
+      JSON.stringify({
+        accounts: [account, { id: "broken", family: "gemini" }],
+        opencodeForks: { "agent-1": { forkAgentId: 7 } },
+      }),
+    );
+
+    const state = await new StateStore(path, () => pinned).read();
+
+    // The recovered hold is persisted, so its stamp is part of the replayed bytes.
+    expect(state.opencodeHolds["agent-1"]?.at).toBe(new Date(pinned).toISOString());
+    expect(await readFile(path, "utf8")).toContain(new Date(pinned).toISOString());
+    expect((await readdir(dir)).filter((name) => name.startsWith("state.json.bad-"))).toEqual([
+      `state.json.bad-${pinned}`,
+    ]);
+    const snapshots = await readdir(join(dir, "backups"));
+    expect(snapshots).toEqual([`state-${new Date(pinned).toISOString().replace(/[:.]/g, "-")}.json`]);
+  });
+
   it("applies an update to an external edit made while its cache was warm", async () => {
     const path = join(dir, "state.json");
     const store = new StateStore(path);
