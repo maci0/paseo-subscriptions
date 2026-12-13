@@ -164,7 +164,7 @@ export const AuthKindSchema = z.enum([
 ]);
 
 /** Marker set when adding Azure OpenAI or Bedrock; plain API keys and tokens have none. */
-export const ApiProviderSchema = z.enum([
+export const ApiProviderSchema = /* @__PURE__ */ z.enum([
   /** An Azure OpenAI resource, under ChatGPT (Codex). */
   "azure",
   /** Amazon Bedrock with AWS credentials, under Claude. */

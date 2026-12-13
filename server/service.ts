@@ -46,13 +46,8 @@ import {
 import { capsAccount, limitedModelPick, limitedPick, windowScope } from "../shared/format";
 import { capText, fold, nfc, truncate } from "../shared/text";
 import { DEFAULT_PREFERENCES, type Preferences } from "../shared/preferences";
-import type {
-  BackgroundJob,
-  MoveBeforeLimitReason,
-  MoveBeforeLimitResult,
-  RedeemResult,
-  ReopenSummary,
-} from "../shared/rpc";
+import type { RedeemResult, ReopenSummary } from "../shared/rpc";
+import type { BackgroundJob, MoveBeforeLimitReason, MoveBeforeLimitResult } from "./rpc-move";
 import { SWITCH_ROW_KIND, SWITCH_ROW_VERSION, type SwitchRow } from "../shared/timeline";
 import {
   applyEnv,

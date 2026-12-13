@@ -28,7 +28,6 @@ import {
   setQuotaCeiling,
   setAccountPriority,
   setAgentAccount,
-  moveBeforeLimit,
   setDefaultAccount,
   setNextAgentAccount,
   setAccountEnabled,
@@ -48,6 +47,7 @@ import {
   updateBedrockAccount,
   detectBedrockRegion,
 } from "./shared/rpc";
+import { moveBeforeLimit } from "./server/rpc-move";
 
 export default function contribute(server: PluginServerContext) {
   if (lstatSync(join(paseoHome(), "paseo-subscriptions", ".migrating"), { throwIfNoEntry: false })) {

@@ -58,14 +58,12 @@ export function nextActions(accounts: AccountView[], now: number, countOnly = fa
     if (reset?.available && reset.expiresAt) {
       const at = Date.parse(reset.expiresAt);
       if (at > now && at - now <= 7 * 86400000) {
-        if (actions) {
-          // An instant's day is its UTC date only at UTC: a 02:00Z expiry is the previous
-          // evening west of UTC. A date-only value is already a day, so it stays verbatim.
-          const day = /^\d{4}-\d{2}-\d{2}$/.test(reset.expiresAt)
-            ? reset.expiresAt
-            : new Date(at).toLocaleDateString("en-CA");
-          actions.push({ at, text: `${account.label} · Banked reset expires ${day}` });
-        } else count++;
+        if (actions)
+          actions.push({
+            at,
+            text: `${account.label} · Banked reset expires ${new Date(at).toLocaleDateString("en-CA")}`,
+          });
+        else count++;
       }
     }
     if (plan?.kind === "budget" && account.spent != null && account.spent >= plan.usd * 0.8) {
