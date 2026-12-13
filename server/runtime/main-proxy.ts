@@ -198,7 +198,7 @@ async function writeProxyToMainSettings(proxy: string | null): Promise<void> {
     { durable: false },
   );
   const kept = (await readdir(backups)).filter((name) => SETTINGS_BACKUP.test(name)).sort();
-  for (const name of kept.slice(0, -SETTINGS_BACKUPS)) await rm(join(backups, name), { force: true });
+  await Promise.all(kept.slice(0, -SETTINGS_BACKUPS).map((name) => rm(join(backups, name), { force: true })));
 
   // Recorded first, so the file never holds the plugin's list without a record of what it replaced.
   if (noProxy) {

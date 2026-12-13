@@ -224,7 +224,7 @@ async function backUp(kind: "auth" | "models" | "settings", value: unknown): Pro
   const backups = join(dataDir(), "backups");
   await writeJsonAtomic(join(backups, `pi-${kind}-${new Date().toISOString().replace(/[:.]/g, "-")}.json`), value);
   const kept = (await readdir(backups)).filter((name) => PI_BACKUP_PATTERNS[kind].test(name)).sort();
-  for (const name of kept.slice(0, -PI_BACKUPS)) await rm(join(backups, name), { force: true });
+  await Promise.all(kept.slice(0, -PI_BACKUPS).map((name) => rm(join(backups, name), { force: true })));
 }
 
 /**

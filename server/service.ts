@@ -5577,7 +5577,7 @@ export class Service {
         if (!this.alignmentTries(state, agent, family, current, target, now)) continue;
         due.set(agentId, target);
       }
-      for (const { agentId, family } of waiting) await this.finishDeferred(paseo, agentId, family, true);
+      await Promise.all(waiting.map(({ agentId, family }) => this.finishDeferred(paseo, agentId, family, true)));
       if (due.size === 0) return emptySummary();
       const summary = await this.reconcile(paseo, null, [...due.keys()], undefined, {
         background: true,
@@ -8281,13 +8281,21 @@ export class Service {
    */
   private async finishRecordedMoves(beforeRouting = false): Promise<void> {
     const state = await this.store.read();
-    for (const [accountId, move] of Object.entries(state.moves)) {
-      if (this.moving.has(accountId) || (beforeRouting && findAccount(state, accountId)?.home !== move.from)) continue;
-      await this.finishOne(accountId, move).catch((error: unknown) => {
-        this.moveNotes.set(accountId, { waiting: null, error: describe(error) });
-        log(`could not finish moving ${move.from} to ${move.to}`, error);
-      });
-    }
+    // Moves of different accounts are independent (each takes its own account's lock in
+    // `finishOne`); finishing them one at a time made startup sum one move per account.
+    await Promise.all(
+      Object.entries(state.moves)
+        .filter(
+          ([accountId, move]) =>
+            !this.moving.has(accountId) && !(beforeRouting && findAccount(state, accountId)?.home !== move.from),
+        )
+        .map(([accountId, move]) =>
+          this.finishOne(accountId, move).catch((error: unknown) => {
+            this.moveNotes.set(accountId, { waiting: null, error: describe(error) });
+            log(`could not finish moving ${move.from} to ${move.to}`, error);
+          }),
+        ),
+    );
   }
 
   /** `finishMove`, once at a time per account: the pass, routing and the move itself may all ask. */
@@ -8311,11 +8319,15 @@ export class Service {
       if (!due.some((account) => account.id === accountId)) this.staying.delete(accountId);
     }
     if (due.length === 0) return this.forgetEmptiedFolders(state);
-    // Skip immovable homes, even scans, until recheck (see `whyStays`).
-    const movable: typeof due = [];
-    for (const account of due) {
-      if (this.staying.get(account.id)?.home !== account.home || !(await this.whyStays(account))) movable.push(account);
-    }
+    // Skip immovable homes, even scans, until recheck (see `whyStays`). The checks are independent
+    // per account; doing them one at a time made every pass sum one wait per due home.
+    const movable: typeof due = (
+      await Promise.all(
+        due.map(async (account) =>
+          this.staying.get(account.id)?.home !== account.home || !(await this.whyStays(account)) ? account : null,
+        ),
+      )
+    ).filter((account): account is (typeof due)[number] => account !== null);
     const inUse = new Set<string>();
     const unknown = new Set<string>();
     // Each family's scan reads every process environment; the families' scans are independent.
@@ -8372,7 +8384,7 @@ export class Service {
    * Only families whose adapter can tell what runs on a home (the real ones; not test doubles).
    */
   private async dueMoves(state: StoredState): Promise<Array<StoredAccount & { home: string }>> {
-    const due: Array<StoredAccount & { home: string }> = [];
+    const candidates: Array<StoredAccount & { home: string }> = [];
     for (const family of PLACED) {
       if (!this.adapters[family].homesInUse) continue;
       const homes = state[HOMES_KEY[family]];
@@ -8386,10 +8398,16 @@ export class Service {
         if (isBedrockAccount(account)) continue;
         const folder = dirname(resolve(home));
         if (folder === dir || !sources.has(folder)) continue;
-        if ((await lstat(home).catch(() => null))?.isDirectory()) due.push({ ...account, home });
+        candidates.push({ ...account, home });
       }
     }
-    return due;
+    // The lstats are independent; doing them one at a time made every tick pay their sum.
+    const checked = await Promise.all(
+      candidates.map(async (account) =>
+        (await lstat(account.home).catch(() => null))?.isDirectory() ? account : null,
+      ),
+    );
+    return checked.filter((account): account is StoredAccount & { home: string } => account !== null);
   }
 
   /** Why an account's home can't move just now, or null if it can. */

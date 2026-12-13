@@ -126,7 +126,7 @@ export async function keepPreviousCopy(path: string): Promise<void> {
   const names = (await listDirectoryNames(directory))
     .filter((name) => name.startsWith(`${basename(path)}.before-`))
     .sort();
-  for (const name of names.slice(0, -PREVIOUS_COPIES_KEPT)) await rm(join(directory, name), { force: true });
+  await Promise.all(names.slice(0, -PREVIOUS_COPIES_KEPT).map((name) => rm(join(directory, name), { force: true })));
 }
 
 /** Runs async sections one at a time, in call order. */

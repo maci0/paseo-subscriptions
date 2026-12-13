@@ -184,12 +184,12 @@ async function snapshotReadings(path: string, entries: Record<string, Usage>): P
   // missing/corrupt restore.
   if (Object.keys(entries).length === 0) {
     const names = (await listDirectoryNames(backups)).filter((name) => USAGE_SNAPSHOT.test(name));
-    for (const name of names) await rm(join(backups, name), { force: true });
+    await Promise.all(names.map((name) => rm(join(backups, name), { force: true })));
     return;
   }
   await writeJsonAtomic(join(backups, `usage-${new Date().toISOString().replace(/[:.]/g, "-")}.json`), entries, {
     durable: false,
   });
   const names = (await listDirectoryNames(backups)).filter((name) => USAGE_SNAPSHOT.test(name)).sort();
-  for (const name of names.slice(0, -USAGE_SNAPSHOTS)) await rm(join(backups, name), { force: true });
+  await Promise.all(names.slice(0, -USAGE_SNAPSHOTS).map((name) => rm(join(backups, name), { force: true })));
 }

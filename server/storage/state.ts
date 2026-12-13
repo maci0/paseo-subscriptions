@@ -498,7 +498,10 @@ export class StateStore {
     await writeTextAtomic(join(this.backups, snapshotName(new Date())), text, { durable: false });
     const names = await this.snapshotNames();
     const keep = snapshotsToKeep(names);
-    for (const name of names) if (!keep.has(name)) await rm(join(this.backups, name), { force: true });
+    // Pruning is independent per file; removing them one at a time made a write sum one wait per stale snapshot.
+    await Promise.all(
+      names.filter((name) => !keep.has(name)).map((name) => rm(join(this.backups, name), { force: true })),
+    );
   }
 
   private async snapshotNames(): Promise<string[]> {
@@ -586,7 +589,7 @@ export class StateStore {
     const names = (await listDirectoryNames(directory))
       .filter((name) => name.startsWith(`${basename(this.path)}.bad-`))
       .sort();
-    for (const name of names.slice(0, -BAD_COPIES_KEPT)) await rm(join(directory, name), { force: true });
+    await Promise.all(names.slice(0, -BAD_COPIES_KEPT).map((name) => rm(join(directory, name), { force: true })));
   }
 }
 

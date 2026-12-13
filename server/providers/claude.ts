@@ -62,6 +62,8 @@ const USAGE_WITH_SPEND = `${API}/api/oauth/usage?cedar_ember=1`;
 const USAGE_WITHOUT_SPEND = `${USAGE_WITH_SPEND}&skip_spend=1`;
 /** How long an unanswered reset claim's `request_id` is reused for a retry of the same claim. */
 const RESET_CLAIM_KEEP_MS = 10 * 60_000;
+/** How long a home's last reset note is remembered: older entries are dropped so removed homes don't accumulate (see `noteResetStatus`). */
+const RESET_NOTE_KEEP_MS = 24 * 60 * 60_000;
 
 /** Hosts whose sign-in links `claude auth login` may print (parsed, so a look-alike host never matches). */
 const CLAUDE_LOGIN_HOSTS = ["anthropic.com", "claude.ai", "claude.com"] as const;
@@ -112,6 +114,8 @@ export class ClaudeAdapter implements FamilyAdapter {
   readonly usageSpacingMs = 90_000;
   private readonly renewing = new Map<string, Promise<Credentials | null>>();
   private readonly resetNotes = new Map<string, string>();
+  /** Last time each home's reset note was logged; older than the window is evicted (see `noteResetStatus`). */
+  private readonly resetNotedAt = new Map<string, number>();
   /**
    * `request_id`s of reset claims Anthropic hasn't definitively answered, by organization and grant:
    * a claim whose response was lost may have spent the credit server-side, so a retry reuses the id
@@ -381,8 +385,16 @@ export class ClaudeAdapter implements FamilyAdapter {
   private noteResetStatus(home: string | null, block: unknown): void {
     const key = home ? (home.split(/[\\/]/).pop() ?? home) : "CLI login";
     const note = describeResetBlock(block);
+    const now = Date.now();
+    for (const [notedKey, at] of this.resetNotedAt) {
+      if (now - at > RESET_NOTE_KEEP_MS) {
+        this.resetNotedAt.delete(notedKey);
+        this.resetNotes.delete(notedKey);
+      }
+    }
     if (this.resetNotes.get(key) === note) return;
     this.resetNotes.set(key, note);
+    this.resetNotedAt.set(key, now);
     console.log(`[Paseo Subscriptions] Claude limit resets for ${key}: ${note}`);
   }
 

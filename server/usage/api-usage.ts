@@ -287,7 +287,7 @@ export class ApiUsageStore {
       durable: false,
     });
     const names = (await listDirectoryNames(backups)).filter((name) => API_USAGE_SNAPSHOT.test(name)).sort();
-    for (const name of names.slice(0, -API_USAGE_SNAPSHOTS)) await rm(join(backups, name), { force: true });
+    await Promise.all(names.slice(0, -API_USAGE_SNAPSHOTS).map((name) => rm(join(backups, name), { force: true })));
   }
 
   private update(change: (draft: ApiUsageSnapshot) => boolean): Promise<ApiUsageFile> {
