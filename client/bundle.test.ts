@@ -1,6 +1,7 @@
 /// <reference types="node" />
 import { required } from "../shared/required.test-support";
 import { fileURLToPath } from "node:url";
+import { gzipSync } from "node:zlib";
 import { build } from "esbuild";
 import ts from "typescript";
 import { expect, it } from "vitest";
@@ -126,6 +127,21 @@ it("finds closures that use a loop's let or const, and nothing else", () => {
     "function outside() { return a; }",
   ].join("\n");
   expect(loopCaptures(parse(code))).toEqual([3]);
+});
+
+/**
+ * Budget for what every client downloads and parses on load: 395,395 bytes raw / 84,879 gzipped
+ * when measured (esbuild cjs, same options as above). Raise only with a measured reason; a failure
+ * here means new code reached the bundle without a matching trim. The daemon builds one cjs file
+ * with no splitting, so there is no lazy chunk to hide growth in.
+ */
+const CLIENT_BUDGET_BYTES = 395_395;
+const CLIENT_BUDGET_GZIP_BYTES = 84_879;
+
+it("keeps the client bundle within its load budget", async () => {
+  const code = await clientBundle();
+  expect(Buffer.byteLength(code)).toBeLessThanOrEqual(CLIENT_BUDGET_BYTES);
+  expect(gzipSync(code).length).toBeLessThanOrEqual(CLIENT_BUDGET_GZIP_BYTES);
 });
 
 // What a pill's menu reads its agent with went wrong this way on the phone (see `pillMenu`).

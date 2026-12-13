@@ -7,6 +7,29 @@
 const shown = new Map<string, Set<object>>();
 const listeners = new Set<(agentId: string) => void>();
 
+/** One shared timer for every mount, so kept tabs don't each wake twice a second. Ceiling: all mounts share the first watcher's interval; they all pass 500 ms today. */
+interface Watcher {
+  check(): void;
+  everyMs: number;
+}
+const watchers = new Set<Watcher>();
+let sharedTimer: ReturnType<typeof setInterval> | null = null;
+
+function addSharedWatcher(watcher: Watcher): void {
+  watchers.add(watcher);
+  sharedTimer ??= setInterval(() => {
+    for (const entry of [...watchers]) entry.check();
+  }, watcher.everyMs);
+}
+
+function removeSharedWatcher(watcher: Watcher): void {
+  watchers.delete(watcher);
+  if (watchers.size === 0 && sharedTimer !== null) {
+    clearInterval(sharedTimer);
+    sharedTimer = null;
+  }
+}
+
 export function setControlShown(agentId: string, mount: object, visible: boolean): void {
   const mounts = shown.get(agentId);
   if (visible) {
@@ -64,12 +87,13 @@ export function watchControl(
     }
   };
   check();
-  const timer = setInterval(check, everyMs);
+  const watcher: Watcher = { check, everyMs };
+  addSharedWatcher(watcher);
   return {
     check,
     stop() {
       stopped = true;
-      clearInterval(timer);
+      removeSharedWatcher(watcher);
       setControlShown(agentId, mount, false);
     },
   };
