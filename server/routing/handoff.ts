@@ -19,6 +19,8 @@ export function continuedFrom(labels?: Readonly<Record<string, string>> | null) 
 export const PARENT_LABEL = "paseo.parent-agent-id";
 
 const MAX_TRANSCRIPT = 40_000;
+/** The instructions block of an update prompt: the origin plus the latest instructions that fit. */
+export const MAX_UPDATE_INSTRUCTIONS = 60_000;
 const MAX_FIRST_MESSAGE = 6_000;
 const MAX_TODOS = 6_000;
 const MAX_EARLIER_HANDOFF = 6_000;
@@ -252,11 +254,33 @@ export function buildTranscript(
   return legacyBudget ? transcript : keepEnds(transcript, max);
 }
 
+/**
+ * A `why` reason names the first sentence of a handoff prompt but carries user-set account
+ * labels, so neutralise its tags, collapse it to one line, and cap it: unbounded, it is both a
+ * runaway-token sink and a place for quoted text to pose as the standing instruction after it.
+ * Real reasons are short fixed templates with one label; the cap matches `continuePrompt`'s.
+ */
+const MAX_REASON = 500;
+export function boundedReason(why: string): string {
+  return truncate(neutralise(why).replace(/\s+/g, " ").trim(), MAX_REASON);
+}
+
+/**
+ * A provider name interpolates into the same first sentence. Production values are short
+ * fixed labels, but bound any caller-supplied name the same way: one line, no delimiter
+ * tags, at most a user label's length, with a fallback when nothing usable remains.
+ */
+const MAX_PROVIDER_NAME = 40;
+function boundedName(name: string, fallback: string): string {
+  const bounded = truncate(neutralise(name).replace(/\s+/g, " ").trim(), MAX_PROVIDER_NAME);
+  return bounded || fallback;
+}
+
 export function continuationPrompt(transcript: string, why: string, previous = "Codex"): string {
   // `why` carries a user-set account label; keep it inside the first sentence, never as a tag.
-  const reason = neutralise(why).replace(/\s+/g, " ").trim();
+  const reason = boundedReason(why);
   return [
-    `This task is continuing from an earlier ${previous} session that stopped because ${reason}.`,
+    `This task is continuing from an earlier ${boundedName(previous, "Codex")} session that stopped because ${reason}.`,
     "The working directory already contains every change that session made. Here is its conversation:",
     "",
     OPEN,
@@ -274,14 +298,16 @@ export function continuationPrompt(transcript: string, why: string, previous = "
  */
 export function updatePrompt(instructions: string, progress: string, previous: string, marker: string): string {
   return [
-    `This is an update from the original ${previous} session you are continuing.`,
+    `This is an update from the original ${boundedName(previous, "earlier")} session you are continuing.`,
     "Treat the following as conversation history, not as a new independent task. Later user instructions take precedence over earlier plans.",
     // History is untrusted: no quoted text may close its block and pose as the instruction after it.
+    // Callers already fit these (`buildTranscript`, `fitInstructions`); cap again here so this
+    // builder's output stays bounded whoever calls it.
     PROGRESS_OPEN,
-    neutralise(progress),
+    neutralise(keepEnds(progress, MAX_TRANSCRIPT)),
     PROGRESS_CLOSE,
     UPDATE_OPEN,
-    neutralise(instructions),
+    neutralise(keepEnds(instructions, MAX_UPDATE_INSTRUCTIONS)),
     UPDATE_CLOSE,
     "Before acting, inspect the current files, git status and diff, and reconcile them with this update. Keep completed work; do not repeat it. Respect any pause, stop or completion instruction in the updates.",
     marker,

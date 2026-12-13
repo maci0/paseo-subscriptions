@@ -3,11 +3,13 @@ import type { PluginHookContext } from "@getpaseo/plugin/server";
 import { sameAccountIdentity, sameEmail } from "./account-identity";
 import type { AgentTimelineItem } from "../providers/adapter";
 import {
+  boundedReason,
   buildTranscript,
   continuedFrom,
   CONTINUED_FROM_LABEL,
   continueInNewAgent,
   keepEnds,
+  MAX_UPDATE_INSTRUCTIONS,
   neutralise,
   PARENT_LABEL,
   promptInstruction,
@@ -35,7 +37,7 @@ type Update = { item: AgentTimelineItem; timestamp: string; agentId: string; seq
 /** Every handoff prompt of ours carries a caller message ID with this prefix. */
 export const MESSAGE_PREFIX = "zerosub-handoff-";
 const MAX_PAGES = 100;
-const MAX_INSTRUCTIONS = 60_000;
+const MAX_INSTRUCTIONS = MAX_UPDATE_INSTRUCTIONS;
 const MAX_ORIGIN = 6_000;
 const OMITTED = "[… part of this message omitted to fit this update …]";
 
@@ -857,7 +859,7 @@ function composePrompt(
   if (!destination.agent && !instructions.trim())
     throw new Error("Couldn't read the task's instructions. Provide a current summary before switching.");
   return [
-    `This task is continuing because ${neutralise(why).replace(/\s+/g, " ").trim()}.`,
+    `This task is continuing because ${boundedReason(why)}.`,
     destination.agent
       ? "You are returning to your existing account-bound thread. Your older history may be stale."
       : "Continue this task in your account-bound thread.",
