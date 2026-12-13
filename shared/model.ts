@@ -1,5 +1,9 @@
 import { z } from "zod";
 import { PlanSchema } from "./planning";
+import { nfc } from "./text";
+
+/** User text (labels, names) stored and compared in NFC, so NFC/NFD spellings are one value. */
+export const NfcStringSchema = z.string().transform((value) => nfc(value));
 
 /**
  * The provider families this plugin manages: the subscription CLIs (Claude Code, Codex, Grok Build,

@@ -1,6 +1,7 @@
 import type { AgentTimelineItem, LimitHit, LimitKind, TurnEvent } from "../providers/adapter";
 import { isTurnPrompt } from "../routing/handoff";
 import { DAY_MS, localClock, localMinute } from "./local-time";
+import { fold } from "../../shared/text";
 
 /**
  * Claude Code's exact wording for hard limits (2.1.x templates: `You've hit your ${limit}${suffix}`),
@@ -118,7 +119,8 @@ export function detectClaudeLimit(event: TurnEvent, now: Date = new Date()): Lim
     const line = firstLine(text);
     const match = CLAUDE_LIMITS.find(({ pattern }) => pattern.test(line));
     if (match) {
-      const scope = match.kind === "window" ? (line.match(CLAUDE_SCOPE)?.[1]?.toLowerCase() ?? null) : null;
+      const scopeMatch = match.kind === "window" ? line.match(CLAUDE_SCOPE)?.[1] : undefined;
+      const scope = scopeMatch ? fold(scopeMatch) : null;
       return { message: line, kind: match.kind, resetsAt: parseClaudeReset(line, now), scope };
     }
   }

@@ -10,6 +10,7 @@ import { eachProcessEnvironment, homesInEnvironment, parseTrace } from "../runti
 import { detectPiSignOut } from "../usage/limits";
 import { dataDir, mainPiDir, shownPath } from "../storage/paths";
 import { run } from "../runtime/run-command";
+import { truncateTail } from "../../shared/text";
 import { providerEnv } from "./provider-env";
 import { NO_PROXY_KEYS, PROXY_KEYS, bypassesProxy, proxiedFetch, proxyFromEnv } from "../runtime/proxy";
 
@@ -181,7 +182,10 @@ async function mainAnthropicKey(): Promise<string | null> {
 async function readMainPiApi(): Promise<ApiSummary | null> {
   const key = await mainAnthropicKey();
   if (!key) return null;
-  return { keyHint: key.length >= KEY_HINT_MIN_LENGTH ? key.slice(-4) : "", baseUrl: await mainAnthropicBaseUrl() };
+  return {
+    keyHint: key.length >= KEY_HINT_MIN_LENGTH ? truncateTail(key, 4) : "",
+    baseUrl: await mainAnthropicBaseUrl(),
+  };
 }
 
 const PI_BACKUPS = 5;

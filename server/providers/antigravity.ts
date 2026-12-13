@@ -9,6 +9,7 @@ import { ANTIGRAVITY_AUTH_ENV } from "./families";
 import { detectAntigravityLimit } from "../usage/limits";
 import { readJson } from "../storage/json-file";
 import { firstUrl, run, stripAnsi } from "../runtime/run-command";
+import { fold, truncateTail } from "../../shared/text";
 
 const unsupported = "Isolated Antigravity accounts are supported on Linux.";
 const signInPrompt = /please sign in|authentication required|not signed in/i;
@@ -49,7 +50,7 @@ async function signInStoreIsEmpty(env: NodeJS.ProcessEnv, isolated: boolean): Pr
 export function antigravityEmail(raw: string): string | null {
   try {
     const auth = JSON.parse(raw) as { auth_method?: unknown; id_token_email?: unknown } | null;
-    const email = typeof auth?.id_token_email === "string" ? auth.id_token_email.trim().toLowerCase() : "";
+    const email = typeof auth?.id_token_email === "string" ? fold(auth.id_token_email.trim()) : "";
     return auth?.auth_method === "consumer" && /^[^\s@]+@[^\s@]+$/.test(email) ? email : null;
   } catch {
     return null;
@@ -253,7 +254,7 @@ export class AntigravityLogin extends ProgressEmitter implements LoginHandle {
     this.child = spawn(command, ["acp", "--login", "--disable-telemetry"], { env, stdio: ["pipe", "pipe", "pipe"] });
     let output = "";
     const read = (chunk: string) => {
-      output = (output + chunk).slice(-8192);
+      output = truncateTail(output + chunk, 8192);
       const codeUrl = firstUrl(stripAnsi(output), /^https:\/\/accounts\.google\.com\//);
       if (codeUrl && codeUrl !== this.progress.codeUrl) this.update({ step: "waiting", codeUrl });
     };

@@ -36,6 +36,7 @@ import { detectClaudeLimit, detectClaudeSignOut } from "../usage/limits";
 import { inheritedClaudeProxy, mainProxyBlock, mainProxyEnv, mainSettingsEnv, readMainProxy, writeMainProxy } from "../runtime/main-proxy";
 import { mainClaudeGlobalConfig } from "../storage/paths";
 import { firstUrl, run, stripAnsi } from "../runtime/run-command";
+import { fold, nfc, truncateTail } from "../../shared/text";
 import { eachProcessEnvironment, homesInEnvironment as inEnvironment, parseTrace } from "../runtime/home-processes";
 import { providerEnv } from "./provider-env";
 import { bypassesProxy, noProxyFromEnv, proxiedFetch, proxyFromEnv } from "../runtime/proxy";
@@ -205,7 +206,9 @@ export class ClaudeAdapter implements FamilyAdapter {
     if (signedIn && (email || plan === "max")) {
       const config = email ? await readFile(home ? join(home, ".claude.json") : mainClaudeGlobalConfig(), "utf8").catch(() => "") : "";
       const profile = parseJsonObject(config)?.oauthAccount as Record<string, unknown> | undefined;
-      const matches = email && str(profile?.emailAddress)?.toLowerCase() === email.toLowerCase() &&
+      const matches =
+        email &&
+        fold(str(profile?.emailAddress)) === fold(email) &&
         (!orgId || str(profile?.organizationUuid) === orgId);
       const name = matches ? str(profile?.planDisplayName) : null;
       const tier = matches ? str(profile?.organizationRateLimitTier) : null;
@@ -222,7 +225,7 @@ export class ClaudeAdapter implements FamilyAdapter {
       email,
       plan,
       organization: str(status.orgName),
-      identity: email ? `${orgId ?? "personal"}|${email.toLowerCase()}` : null,
+      identity: email ? `${orgId ?? "personal"}|${fold(email)}` : null,
     };
   }
 
@@ -533,13 +536,13 @@ class ClaudeLogin extends ProgressEmitter implements LoginHandle {
     this.child.stdout.setEncoding("utf8");
     this.child.stderr.setEncoding("utf8");
     this.child.stdout.on("data", (chunk: string) => {
-      this.stdout = (this.stdout + stripAnsi(chunk)).slice(-16_384);
+      this.stdout = truncateTail(this.stdout + stripAnsi(chunk), 16_384);
       const manual = firstUrl(this.stdout, /\/oauth\/authorize/);
       if (manual && manual !== this.progress.codeUrl) this.update({ codeUrl: manual, step: "waiting" });
     });
     this.child.stderr.on("data", (chunk: string) => {
       const text = stripAnsi(chunk);
-      this.stderr = (this.stderr + text).slice(-16_384);
+      this.stderr = truncateTail(this.stderr + text, 16_384);
       if (/invalid code/i.test(text)) {
         this.update({ message: "That code didn't work. Copy the whole code from the page and paste it again." });
       }
@@ -906,5 +909,5 @@ function isoDate(value: unknown): string | null {
 }
 
 function str(value: unknown): string | null {
-  return typeof value === "string" && value.trim() ? value.trim() : null;
+  return typeof value === "string" && value.trim() ? nfc(value.trim()) : null;
 }

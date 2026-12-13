@@ -113,9 +113,9 @@ export function inHomesDir(home: string): boolean {
   return dirname(resolve(home)) === homesDir();
 }
 
-/** Whether `path` is `folder` or a descendant. */
+/** Whether `path` is `folder` or a descendant. Compared in NFC: filesystems may spell a name NFD (macOS). */
 export function within(path: string, folder: string): boolean {
-  const inside = relative(folder, path);
+  const inside = relative(folder.normalize("NFC"), path.normalize("NFC"));
   return inside !== ".." && !inside.startsWith(`..${sep}`) && !isAbsolute(inside);
 }
 

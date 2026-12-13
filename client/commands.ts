@@ -3,6 +3,7 @@ import { describeReopen, isDisabled, limitedPick } from "../shared/format";
 import { FAMILY_LABEL, type AccountView, type StateView } from "../shared/model";
 import { setAgentAccount, setDefaultAccount, setNextAgentAccount } from "../shared/rpc";
 import { finishAccountMove, stoppedWaiting, type ZeroSubStore } from "./store";
+import { fold } from "../shared/text";
 
 /** Command Center entries and the `/account` slash command. */
 export function contributeCommands(client: PluginClientContext, store: ZeroSubStore): () => void {
@@ -137,17 +138,15 @@ async function currentState(store: ZeroSubStore): Promise<StateView> {
 }
 
 export function findAccount(accounts: readonly AccountView[], query: string): AccountView | undefined {
-  const needle = query.trim().toLowerCase();
-  const exact = accounts.find(
-    (account) => account.label.toLowerCase() === needle || account.email?.toLowerCase() === needle,
-  );
+  const needle = fold(query.trim());
+  const exact = accounts.find((account) => fold(account.label) === needle || fold(account.email) === needle);
   if (exact) return exact;
   const prefix = accounts.filter(
-    (account) => account.label.toLowerCase().startsWith(needle) || account.email?.toLowerCase().startsWith(needle),
+    (account) => fold(account.label).startsWith(needle) || fold(account.email).startsWith(needle),
   );
   if (prefix.length === 1) return prefix[0];
   const partial = accounts.filter(
-    (account) => account.label.toLowerCase().includes(needle) || account.email?.toLowerCase().includes(needle),
+    (account) => fold(account.label).includes(needle) || fold(account.email).includes(needle),
   );
   return partial.length === 1 ? partial[0] : undefined;
 }

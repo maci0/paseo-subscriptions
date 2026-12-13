@@ -1,7 +1,21 @@
 import { defineRpc } from "@getpaseo/plugin";
 import { z } from "zod";
 import { CodexFastUntilSchema } from "./codex-fast-date";
-import { ApiKeyKindSchema, ApiPriceSchema, BedrockSourceSchema, ExcludedModelsSchema, FamilySchema, LoginMethodSchema, LoginViewSchema, StateViewSchema, TrafficSwitchesSchema } from "./model";
+import {
+  ApiKeyKindSchema,
+  ApiPriceSchema,
+  BedrockSourceSchema,
+  ExcludedModelsSchema,
+  FamilySchema,
+  LoginMethodSchema,
+  LoginViewSchema,
+  NfcStringSchema,
+  StateViewSchema,
+  TrafficSwitchesSchema,
+} from "./model";
+
+/** A user label: NFC-normalized before the 40-code-unit limit, so NFD and NFC spellings count alike. */
+const LabelSchema = NfcStringSchema.pipe(z.string().trim().min(1).max(40));
 
 const OkSchema = z.object({ ok: z.literal(true) });
 const AccountIdSchema = z.object({ accountId: z.string() });
@@ -72,7 +86,7 @@ export const setCodexFastUntil = defineRpc({
 
 export const renameAccount = defineRpc({
   name: "subscriptions.accounts.rename",
-  input: z.object({ accountId: z.string(), label: z.string().trim().min(1).max(40) }),
+  input: z.object({ accountId: z.string(), label: LabelSchema }),
   output: OkSchema,
 });
 
@@ -95,7 +109,7 @@ export const addApiAccount = defineRpc({
   input: ApiFieldsSchema.extend({
     /** Left out, it's a Claude one when `keyKind` is given and a Pi one otherwise. */
     family: z.enum(["claude", "codex", "pi"]).optional(),
-    label: z.string().trim().min(1).max(40),
+    label: LabelSchema,
     key: z.string().trim().min(1).max(4096),
     proxy: z.string().trim().max(2048).optional(),
     /** New Claude accounts use the default sessions folder, `~/.claude/sessions` (see `setAccountSessionsShared`). */
@@ -115,7 +129,7 @@ export const updateApiAccount = defineRpc({
 export const addAzureAccount = defineRpc({
   name: "subscriptions.accounts.azure.add",
   input: z.object({
-    label: z.string().trim().min(1).max(40),
+    label: LabelSchema,
     /** `https://<resource>.openai.azure.com/openai/v1`; a bare resource URL gets `/openai/v1`. */
     endpoint: z.string().trim().min(1).max(2048),
     key: z.string().trim().min(1).max(4096),
@@ -160,7 +174,7 @@ const BedrockFields = {
 export const addBedrockAccount = defineRpc({
   name: "subscriptions.accounts.bedrock.add",
   input: z.object({
-    label: z.string().trim().min(1).max(40),
+    label: LabelSchema,
     ...BedrockFields,
     /** New Claude accounts use the default sessions folder, `~/.claude/sessions` (see `setAccountSessionsShared`). */
     shareSessions: z.boolean().optional(),

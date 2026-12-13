@@ -16,6 +16,7 @@ import { browserCaptureScript, grokBinary } from "./binaries";
 import { prepareGrokHome } from "../storage/homes";
 import { mainGrokHome } from "../storage/paths";
 import { firstUrl, run, stripAnsi } from "../runtime/run-command";
+import { fold, nfc, truncate, truncateTail } from "../../shared/text";
 
 /**
  * Logins Grok would use instead of the home's `auth.json`, or fall back to once its sign-in lapses.
@@ -44,7 +45,7 @@ function grokAuthPath(home: string | null): string {
 }
 
 function str(value: unknown): string | null {
-  return typeof value === "string" ? value.trim() || null : null;
+  return typeof value === "string" ? nfc(value.trim()) || null : null;
 }
 
 /**
@@ -63,7 +64,7 @@ export function parseGrokAuth(value: unknown): Identity | null {
   const login = entries.find(([key, entry]) => (!hasGrokScope || grokScope(key)) && (str(entry.key) || str(entry.refresh_token)))?.[1];
   if (!login) return null;
   const email = str(login.email);
-  const who = str(login.user_id) ?? email?.toLowerCase() ?? null;
+  const who = str(login.user_id) ?? (email ? fold(email) : null);
   return {
     signedIn: true,
     email,
@@ -80,8 +81,11 @@ export function grokUsageProblem(result: { code: number | null; stdout: string; 
   if (/can't show your plan's usage here/i.test(said)) return "Grok can't show plan usage on this machine yet. Run /usage inside Grok instead.";
   if (/managed by your team/i.test(said)) return "Usage limits are managed by your team.";
   if (result.code !== 0) {
-    const line = said.split("\n").map((entry) => entry.replace(/^Error:\s*/i, "").trim()).find(Boolean);
-    return line ? line.slice(0, 200) : `\`grok usage\` failed (exit ${result.code ?? "signal"}).`;
+    const line = said
+      .split("\n")
+      .map((entry) => entry.replace(/^Error:\s*/i, "").trim())
+      .find(Boolean);
+    return line ? truncate(line, 200) : `\`grok usage\` failed (exit ${result.code ?? "signal"}).`;
   }
   return "Grok did not report a recognized usage window. Run /usage inside Grok to check your plan.";
 }
@@ -220,7 +224,7 @@ export class GrokLogin extends ProgressEmitter implements LoginHandle {
       });
     });
     const read = (chunk: string) => {
-      this.output = (this.output + stripAnsi(chunk)).slice(-16_384);
+      this.output = truncateTail(this.output + stripAnsi(chunk), 16_384);
       const link = readGrokLogin(this.output);
       if (link && (link.url !== this.progress.url || link.userCode !== this.progress.userCode)) this.update({ step: "waiting", ...link });
     };

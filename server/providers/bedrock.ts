@@ -18,6 +18,7 @@ import type { EnvPatch } from "./adapter";
 import { cleanPrices, tokenCount } from "../usage/api-usage";
 import { readJson, writeJsonAtomic } from "../storage/json-file";
 import { mainClaudeDir } from "../storage/paths";
+import { truncate, truncateTail } from "../../shared/text";
 import { run, type RunResult } from "../runtime/run-command";
 import { providerEnv } from "./provider-env";
 
@@ -140,7 +141,7 @@ export function bedrockSummary(account: BedrockAccount, usage: ApiMonth | null):
     region: account.region,
     source: account.source,
     profile: account.source === "profile" ? account.profile : null,
-    keyHint: account.source === "keys" && account.accessKeyId ? account.accessKeyId.slice(-4) : null,
+    keyHint: account.source === "keys" && account.accessKeyId ? truncateTail(account.accessKeyId, 4) : null,
     sessionToken: account.source === "keys" && Boolean(account.sessionToken),
     models: account.models,
     prices: account.prices,
@@ -255,7 +256,7 @@ export function checkEnv(account: BedrockAccount, base: NodeJS.ProcessEnv = { ..
 function scrub(message: string, account: BedrockAccount): string {
   let out = message.trim().split("\n").filter(Boolean).slice(-2).join(" ");
   for (const secret of [account.secretAccessKey, account.sessionToken]) if (secret) out = out.replaceAll(secret, "…");
-  return out.slice(0, 400);
+  return truncate(out, 400);
 }
 
 /**

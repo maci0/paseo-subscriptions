@@ -2,6 +2,8 @@ import { spawn } from "node:child_process";
 import { readdir, readFile } from "node:fs/promises";
 import { join } from "node:path";
 import { createInterface } from "node:readline";
+import { StringDecoder } from "node:string_decoder";
+import { truncateTail } from "../../shared/text";
 
 /**
  * Match exact paths in `homes` against process startup `variables` (e.g. `PI_CODING_AGENT_DIR`).
@@ -41,7 +43,10 @@ export async function eachProcessEnvironment(visit: (line: string) => void): Pro
     const child = spawn("/bin/ps", ["-xEww", "-o", "command="], { stdio: ["ignore", "pipe", "pipe"] });
     const timer = setTimeout(() => child.kill("SIGKILL"), 15_000);
     let stderr = "";
-    child.stderr.on("data", (chunk: Buffer) => { stderr += chunk.toString("utf8").slice(0, 2_000); });
+    const stderrDecoder = new StringDecoder("utf8");
+    child.stderr.on("data", (chunk: Buffer) => {
+      stderr = truncateTail(stderr + stderrDecoder.write(chunk), 2_000);
+    });
     createInterface({ input: child.stdout }).on("line", visit);
     child.on("error", (error) => {
       clearTimeout(timer);

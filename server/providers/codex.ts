@@ -18,6 +18,7 @@ import { codexSqliteHome, KEY_HINT_MIN_LENGTH, prepareCodexHome, type ApiConfig 
 import { readJson } from "../storage/json-file";
 import { detectCodexLimit, detectCodexSignOut } from "../usage/limits";
 import { run } from "../runtime/run-command";
+import { fold, nfc, truncateTail } from "../../shared/text";
 
 /** The originator Codex's own CLI logs in with; the sign-in service knows it. */
 const CLIENT_NAME = "codex_cli_rs";
@@ -50,7 +51,7 @@ class AppServer {
     child.stderr.setEncoding("utf8");
     child.stdout.on("data", (text: string) => this.receive(text));
     child.stderr.on("data", (text: string) => {
-      this.stderr = (this.stderr + text).slice(-4_000);
+      this.stderr = truncateTail(this.stderr + text, 4_000);
     });
     this.exited = new Promise((resolve) => {
       const finish = (error?: Error) => {
@@ -323,7 +324,7 @@ export class CodexAdapter implements FamilyAdapter {
           },
         };
       }
-      const email = typeof details.email === "string" ? details.email : null;
+      const email = typeof details.email === "string" ? nfc(details.email) : null;
       const plan = typeof details.planType === "string" ? details.planType : null;
       let usage: Usage;
       let accountId: string | null = null;
@@ -354,8 +355,10 @@ export class CodexAdapter implements FamilyAdapter {
           // A workspace can have several members. Include the email returned by account/read so
           // each member is distinct while one email's personal and Team workspaces stay separate.
           identity: accountId
-            ? `chatgpt|${accountId}${email?.trim() ? `|${email.trim().toLowerCase()}` : ""}`
-            : email ? `chatgpt-email|${email.trim().toLowerCase()}|${plan ?? "unknown"}` : null,
+            ? `chatgpt|${accountId}${email?.trim() ? `|${fold(email)}` : ""}`
+            : email
+              ? `chatgpt-email|${fold(email)}|${plan ?? "unknown"}`
+              : null,
         },
         usage,
       };
@@ -389,7 +392,7 @@ export class CodexAdapter implements FamilyAdapter {
     const auth = (await readJson(join(home, "auth.json")).catch(() => undefined)) as { OPENAI_API_KEY?: unknown } | undefined;
     const key = typeof auth?.OPENAI_API_KEY === "string" ? auth.OPENAI_API_KEY.trim() : "";
     if (!key) return null;
-    return { keyHint: key.length >= KEY_HINT_MIN_LENGTH ? key.slice(-4) : "", baseUrl: null };
+    return { keyHint: key.length >= KEY_HINT_MIN_LENGTH ? truncateTail(key, 4) : "", baseUrl: null };
   }
 
   /**

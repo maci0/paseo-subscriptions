@@ -20,7 +20,8 @@ export async function readJson(path: string): Promise<unknown | undefined> {
 
 export function parseJson(raw: string, path: string): unknown {
   try {
-    return JSON.parse(raw) as unknown;
+    // A UTF-8 BOM from Windows editors or other tools is not part of the JSON text.
+    return JSON.parse(raw.startsWith("\uFEFF") ? raw.slice(1) : raw) as unknown;
   } catch {
     // The parser's message quotes the text around the mistake, and settings files hold keys and tokens.
     throw new Error(`${path} isn't valid JSON`);

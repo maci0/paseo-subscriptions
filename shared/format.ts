@@ -1,5 +1,6 @@
 import { estimateApiCost, FAMILY_LABEL, onAnthropicApi, totalTokens, type AccountView, type PaceView, WEEK_NEARLY_USED_PERCENT, type AgentRoute, type AzureSummary, type Credits, type Egress, type ExtraUsage, type Family, type UsageWindow } from "./model";
 import type { ReopenSummary } from "./rpc";
+import { fold, truncate } from "./text";
 
 /** "in 2h 14m", "in 3d 4h", "now". */
 export function formatResetIn(resetsAt: string | null, now: number = Date.now()): string | null {
@@ -112,7 +113,7 @@ export function windowScope(window: UsageWindow): string {
     return window.id.slice(4).replace(/-(weekly|5-hour)$/, "").replace(/-models$/, "").replace(/^claude-(and-)?gpt$/, "claude/gpt");
   }
   const named = window.label.match(/^Weekly\s*·\s*(.+)$/i)?.[1]?.trim();
-  return (named || window.id).toLowerCase();
+  return fold(named || window.id);
 }
 
 /** The fullest account-wide window, which limits headroom for all models. */
@@ -149,19 +150,23 @@ const PLAN_LABELS: Record<string, string> = {
   free: "Free",
 };
 
+/** First code point uppercased (surrogate pairs stay together). */
+function capitalize(text: string): string {
+  const first = String.fromCodePoint(text.codePointAt(0) ?? 0);
+  return first.toUpperCase() + text.slice(first.length);
+}
+
 export function formatPlan(plan: string | null): string | null {
   if (!plan) return null;
-  const known = PLAN_LABELS[plan.toLowerCase()];
-  return typeof known === "string" ? known : plan.charAt(0).toUpperCase() + plan.slice(1);
+  const known = PLAN_LABELS[fold(plan)];
+  return typeof known === "string" ? known : capitalize(plan);
 }
 
 /** Trim the nickname to fit the composer pill. */
 export function shortLabel(account: Pick<AccountView, "label">, max = 18): string {
   const label = account.label.trim();
   if (label.length <= max) return label;
-  const end = max - 1;
-  const last = label.charCodeAt(end - 1);
-  return `${label.slice(0, last >= 0xd800 && last <= 0xdbff ? end - 1 : end)}…`;
+  return `${truncate(label, max - 1)}…`;
 }
 
 const MOVES_WHEN: Record<NonNullable<AgentRoute["waiting"]>, string> = {
@@ -225,7 +230,7 @@ export function limitedPick(label: string, ceilingHit?: boolean): string {
 
 /** Why an agent can't be moved onto an account whose limit for its model is reached, while others can run there. */
 export function limitedModelPick(label: string, scope: string): string {
-  const name = scope.charAt(0).toUpperCase() + scope.slice(1);
+  const name = capitalize(scope);
   return `${label} has reached its ${name} limit, so this agent's model can't run there now. Pick another account or another model.`;
 }
 

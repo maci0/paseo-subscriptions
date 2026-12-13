@@ -12,6 +12,7 @@ import {
 import { cursorBinary } from "./binaries";
 import { prepareCursorHome } from "../storage/homes";
 import { firstUrl, run, stripAnsi } from "../runtime/run-command";
+import { fold, nfc, truncateTail } from "../../shared/text";
 
 /**
  * Cursor uses and saves environment logins over the account's file login. Blank daemon overrides
@@ -33,7 +34,7 @@ const OTHER_PLATFORM = "Cursor accounts are Linux only for now.";
 
 function str(value: unknown): string | null {
   if (typeof value === "number" && Number.isFinite(value)) return String(value);
-  return typeof value === "string" ? value.trim() || null : null;
+  return typeof value === "string" ? nfc(value.trim()) || null : null;
 }
 
 /**
@@ -51,7 +52,7 @@ export function parseCursorStatus(output: string): Identity {
   if (!status.isAuthenticated) return { signedIn: false, email: null, plan: null, organization: null, identity: null };
   const info = status.userInfo && typeof status.userInfo === "object" && !Array.isArray(status.userInfo) ? (status.userInfo as Record<string, unknown>) : {};
   const email = str(info.email);
-  const who = str(info.userId) ?? email?.toLowerCase() ?? null;
+  const who = str(info.userId) ?? (email ? fold(email) : null);
   const team = str(info.teamId);
   return {
     signedIn: true,
@@ -195,7 +196,7 @@ export class CursorLogin extends ProgressEmitter implements LoginHandle {
       });
     });
     const read = (chunk: string) => {
-      this.output = (this.output + stripAnsi(chunk)).slice(-16_384);
+      this.output = truncateTail(this.output + stripAnsi(chunk), 16_384);
       const link = readCursorLogin(this.output);
       if (link && link.url !== this.progress.url) this.update({ step: "waiting", ...link });
     };

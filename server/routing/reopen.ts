@@ -3,6 +3,7 @@ import { access, constants, stat } from "node:fs/promises";
 import { homedir } from "node:os";
 import { basename, delimiter, dirname, join } from "node:path";
 import { paseoHome } from "../storage/paths";
+import { fold } from "../../shared/text";
 
 /** The part of the plugin's Paseo connection a reopen needs. */
 interface ReopenHost {
@@ -137,7 +138,7 @@ export async function findCli(exec: string = process.execPath): Promise<string |
 function findAncestor(path: string, name: string): string | null {
   let current = dirname(path);
   for (let depth = 0; depth < 6; depth += 1) {
-    if (basename(current).toLowerCase() === name) return current;
+    if (fold(basename(current)) === fold(name)) return current;
     const parent = dirname(current);
     if (parent === current) break;
     current = parent;

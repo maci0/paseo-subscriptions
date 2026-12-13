@@ -1,6 +1,7 @@
 import { access, constants, lstat, mkdir, stat } from "node:fs/promises";
 import { homedir } from "node:os";
 import { basename, dirname, isAbsolute, join, resolve } from "node:path";
+import { nfc } from "../../shared/text";
 import { idSuffix, kindName, slug, type LauncherKind } from "./launchers";
 import { dataDir, homesDir, inHomesDir, launcherDir, mainClaudeDir, mainCodexHome, mainConfigHome, mainCursorConfigDir, mainGrokHome, mainPiDir, piLauncherDir, shownPath, within } from "./paths";
 import type { Homes, StoredAccount } from "./state";
@@ -21,7 +22,7 @@ export function homesDirFor(family: PlacedFamily, homes: Homes): string {
 function typedPath(typed: string, example: string): string {
   const expanded = typed === "~" ? homedir() : typed.startsWith("~/") ? join(homedir(), typed.slice(2)) : typed;
   if (!isAbsolute(expanded)) throw new Error(`Enter a full path, like ${example}.`);
-  return resolve(expanded);
+  return nfc(resolve(expanded));
 }
 
 /**

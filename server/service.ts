@@ -43,6 +43,7 @@ import {
   type UsageWindow,
 } from "../shared/model";
 import { capsAccount, limitedModelPick, limitedPick, windowScope } from "../shared/format";
+import { capText, fold, nfc, truncate } from "../shared/text";
 import { DEFAULT_CONTINUE_PROMPT, MAX_FAILOVER_RETRIES, type Preferences } from "../shared/preferences";
 import type { BackgroundJob, MoveBeforeLimitReason, MoveBeforeLimitResult, RedeemResult, ReopenSummary } from "../shared/rpc";
 import { SWITCH_ROW_KIND, SWITCH_ROW_VERSION, type SwitchRow } from "../shared/timeline";
@@ -60,7 +61,7 @@ import {
   type UsageRead,
 } from "./providers/adapter";
 import { FamilyResolver } from "./providers/families";
-import { sameAccountIdentity, withoutWorkspace } from "./routing/account-identity";
+import { accountEmail, sameAccountIdentity, withoutWorkspace } from "./routing/account-identity";
 import type { Plan } from "../shared/planning";
 import { ApiUsageStore, planView, currentMonth, type ApiUsageFile } from "./usage/api-usage";
 import {
@@ -1991,7 +1992,7 @@ export class Service {
         const target = findAccount(draft, accountId);
         if (target) {
           target.signedIn = false;
-          if (typeof refusal === "string" && isLastResort(target)) target.apiError = refusal.slice(0, 300);
+          if (typeof refusal === "string" && isLastResort(target)) target.apiError = truncate(refusal, 300);
           dropNextPick(draft, target);
         }
       });
@@ -4770,7 +4771,7 @@ export class Service {
       // to the same subscription's other slots, as `markModelLimited` does for a turn's limit.
       // `sameSubscription` excludes the account itself, so it is applied first.
       for (const account of [findAccount(draft, seen.id), ...sameSubscription(draft, seen)]) {
-        if (account && account.identity === seen.identity) apply(account.modelLimits);
+        if (account && (account.identity === seen.identity || sameAccountIdentity(account.family, account, seen))) apply(account.modelLimits);
       }
     });
   }
@@ -5096,7 +5097,7 @@ export class Service {
   /** An agent whose model Paseo doesn't report is taken to run the model whose limit it just hit. */
   private rememberScope(agentId: string, scope: string): void {
     const known = this.agentModels.get(agentId);
-    if (!known || known.toLowerCase() === "default") this.agentModels.set(agentId, scope);
+    if (!known || fold(known) === "default") this.agentModels.set(agentId, scope);
   }
 
   private cachedAgents(paseo: PaseoApi): Promise<AgentInfo[]> {
@@ -5782,7 +5783,7 @@ export class Service {
     const state = await this.store.update((draft) => {
       const account = findAccount(draft, accountId);
       if (!account) return;
-      account.label = label;
+      account.label = nfc(label);
       account.autoLabel = false;
     });
     if (!findAccount(state, accountId)) throw new Error("That account no longer exists.");
@@ -5910,7 +5911,7 @@ export class Service {
         const twin = accountsOf(draft, "codex").find((entry) => entry.identity === identity);
         if (twin) throw new Error(`That key and endpoint are already added as "${twin.label}".`);
         const account = newAccount({ id, family: "codex", kind: "managed", home, auth: "api", provider: "azure" });
-        account.label = input.label.trim();
+        account.label = nfc(input.label.trim());
         account.autoLabel = false;
         account.identity = identity;
         account.plan = "Azure OpenAI";
@@ -6047,7 +6048,7 @@ export class Service {
         const twin = accountsOf(draft, "claude").find((entry) => entry.identity === identity);
         if (twin) throw new Error(`Those AWS credentials in ${account.region} are already added as "${twin.label}".`);
         const stored = newAccount({ id, family: "claude", kind: "managed", home, auth: "api", provider: "bedrock" });
-        stored.label = input.label.trim();
+        stored.label = nfc(input.label.trim());
         stored.autoLabel = false;
         stored.identity = identity;
         stored.plan = "AWS Bedrock";
@@ -6504,7 +6505,7 @@ export class Service {
           const twin = accountsOf(draft, family).find((entry) => sameApiIdentity(entry.identity, identity));
           if (twin) throw new Error(`That key is already added as "${twin.label}".`);
           const account = newAccount({ id, family, kind: "managed", home, auth: "api" });
-          account.label = input.label.trim();
+          account.label = nfc(input.label.trim());
           account.autoLabel = false;
           account.identity = identity;
           draft.accounts.push(account);
@@ -6655,7 +6656,7 @@ export class Service {
         const name = basename(home);
         const id = inHomesDir(home) && /^pi-[0-9a-f]{12}$/.test(name) && !findAccount(draft, name) ? name : `pi-${randomBytes(6).toString("hex")}`;
         const account = newAccount({ id, family: "pi", kind: "managed", home, auth: "api" });
-        account.label = name.slice(0, 40);
+        account.label = capText(name, 40);
         account.autoLabel = false;
         account.identity = identity;
         draft.accounts.push(account);
@@ -7283,7 +7284,8 @@ function bedrockFromInput(input: BedrockInput, current: BedrockAccount | null): 
 }
 
 function lowerFirst(text: string): string {
-  return `${text.charAt(0).toLowerCase()}${text.slice(1)}`;
+  const first = String.fromCodePoint(text.codePointAt(0) ?? 0);
+  return `${first.toLowerCase()}${text.slice(first.length)}`;
 }
 
 /** An adapter's API summary as the app shows it, the key kind and switches filled in. */
@@ -7510,7 +7512,7 @@ function applyIdentityFields(account: StoredAccount, identity: Identity, state: 
   }
   // A key read without its workspace says less than the one stored for the same person, which stays.
   const vaguer = withoutWorkspace(identity.identity) && !withoutWorkspace(account.identity) && sameAccountIdentity(account.family, account, identity);
-  account.email = account.family === "antigravity" ? identity.email : identity.email ?? account.email;
+  account.email = account.family === "antigravity" ? accountEmail(identity) : accountEmail(identity) ?? account.email;
   account.plan = identity.plan ?? account.plan;
   account.organization = identity.organization ?? account.organization;
   if (!vaguer) account.identity = account.family === "antigravity" ? identity.identity : identity.identity ?? account.identity;
@@ -7527,13 +7529,13 @@ function suggestLabel(account: StoredAccount, state: StoredState): string {
   if (account.email) {
     const local = account.email.split("@")[0] ?? account.email;
     const clash = others.some(
-      (entry) => entry.label.toLowerCase() === local.toLowerCase() || entry.email?.split("@")[0]?.toLowerCase() === local.toLowerCase(),
+      (entry) => fold(entry.label) === fold(local) || fold(entry.email?.split("@")[0]) === fold(local),
     );
-    return clash ? account.email : local;
+    return truncate(clash ? account.email : local, 40);
   }
   const base = FAMILY_LABEL[account.family];
   let index = others.length + 1;
-  while (others.some((entry) => entry.label === `${base} ${index}`)) index += 1;
+  while (others.some((entry) => fold(entry.label) === fold(`${base} ${index}`))) index += 1;
   return `${base} ${index}`;
 }
 

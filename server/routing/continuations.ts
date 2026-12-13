@@ -1,6 +1,6 @@
 import { createHash, randomUUID } from "node:crypto";
 import type { PluginHookContext } from "@getpaseo/plugin/server";
-import { sameAccountIdentity } from "./account-identity";
+import { sameAccountIdentity, sameEmail } from "./account-identity";
 import type { AgentTimelineItem } from "../providers/adapter";
 import { buildTranscript, continuedFrom, CONTINUED_FROM_LABEL, continueInNewAgent, keepEnds, neutralise, PARENT_LABEL, promptInstruction, type Continuation } from "./handoff";
 import { KeyedMutex } from "../storage/json-file";
@@ -53,7 +53,7 @@ function stillUsable(state: StoredState, account: StoredAccount): boolean {
   const current = findAccount(state, account.id);
   // Upkeep may add the member's email to an old workspace-only Codex key during the handoff; that's the same person.
   return current !== undefined && isUsable(current, Date.now()) &&
-    (current.identity === account.identity || sameAccountIdentity(account.family, current, account)) && current.email === account.email;
+    (current.identity === account.identity || sameAccountIdentity(account.family, current, account)) && !!(current.email === account.email || sameEmail(current.email, account.email));
 }
 
 function member(account: StoredAccount): Member {
@@ -521,7 +521,7 @@ function pickDestination(
     const agent = snapshots.get(id);
     // A tab recorded under an old workspace-only Codex key is matched by its saved email.
     return id !== sourceAgent.id && entry.accountId === account.id && sameAccountIdentity(account.family, entry, account) &&
-      entry.email === account.email && boundTo(state, id, account.id) &&
+      sameEmail(entry.email, account.email) && boundTo(state, id, account.id) &&
       agent !== undefined && samePlace(sourceAgent, agent) && !agent.archivedAt && !agent.providerUnavailable;
   });
   if (reserved && snapshots.has(reserved.agentId) && candidate?.[0] !== reserved.agentId) {

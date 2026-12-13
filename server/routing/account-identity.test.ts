@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { sameAccountIdentity } from "./account-identity";
+import { sameAccountIdentity, sameEmail } from "./account-identity";
 
 describe("account identity compatibility", () => {
   it("conservatively rejects a workspace duplicate when the member is unknown", () => {
@@ -32,5 +32,16 @@ describe("account identity compatibility", () => {
   it("keeps Claude identity comparison exact", () => {
     expect(sameAccountIdentity("claude", { identity: "org-a|me@example.com", email: "me@example.com" },
       { identity: "org-b|me@example.com", email: "me@example.com" })).toBe(false);
+  });
+
+  it("treats NFC and NFD spellings of one email as the same account", () => {
+    expect(sameAccountIdentity("claude",
+      { identity: "personal|zo\u00eb@example.com", email: "zo\u00eb@example.com" },
+      { identity: "PERSONAL|zoe\u0308@example.com", email: "zoe\u0308@example.com" })).toBe(true);
+    expect(sameAccountIdentity("codex",
+      { identity: "chatgpt|ws|zo\u00eb@example.com", email: "zo\u00eb@example.com" },
+      { identity: "chatgpt|ws|zoe\u0308@example.com", email: "zoe\u0308@example.com" })).toBe(true);
+    expect(sameEmail("zo\u00eb@example.com", "ZOE\u0308@EXAMPLE.COM")).toBe(true);
+    expect(sameEmail("stra\u00dfe@example.com", "STRASSE@example.com")).toBe(false);
   });
 });

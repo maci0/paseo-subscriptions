@@ -8,6 +8,7 @@ import { KeyedMutex, readJson, writeJsonAtomic, writeTextAtomic } from "../stora
 import { mainCodexHome } from "../storage/paths";
 import { providerEnv } from "./provider-env";
 import { bypassesProxy, proxiedFetch, proxyFromEnv } from "../runtime/proxy";
+import { truncateTail } from "../../shared/text";
 
 /**
  * Azure OpenAI accounts: a ChatGPT (Codex) account that runs Codex on an Azure OpenAI resource with an
@@ -65,7 +66,7 @@ export function normalizeAzureEndpoint(input: string): string {
 }
 
 function azureKeyHint(key: string): string {
-  return key.length >= KEY_HINT_MIN_LENGTH ? key.slice(-4) : "";
+  return key.length >= KEY_HINT_MIN_LENGTH ? truncateTail(key, 4) : "";
 }
 
 /** A short hash of the key, to tell two accounts with the same key apart from the registry without storing it. */

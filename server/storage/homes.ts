@@ -9,6 +9,7 @@ import { KeyedMutex, parseJson, readJson, readText, writeJsonAtomic, writeTextAt
 import { NO_PROXY_KEYS, PROXY_KEYS, REQUIRED_NO_PROXY, bypassesProxy, maskProxy, noProxyFromEnv, proxyFromEnv, withClaudeNoProxy, withRequiredNoProxy, withoutClaudeDomains, withoutDomains } from "../runtime/proxy";
 import { providerEnv } from "../providers/provider-env";
 import { dataDir, homesDir, isOwnHome, mainClaudeDir, mainClaudeGlobalConfig, mainClaudeStorageDir, mainCodexHome, mainConfigHome, mainCursorConfigDir, mainGrokHome, mainPiDir, reachesCliHome, within } from "./paths";
+import { truncateTail } from "../../shared/text";
 
 /**
  * A managed account home is a real directory holding that account's own credentials and account
@@ -1042,7 +1043,7 @@ export function accountApiFromEnv(env: Record<string, string>): ApiSummary | nul
   const key = (env[KEY_VARIABLE[keyKind]] ?? "").trim();
   return {
     keyKind,
-    keyHint: key.length >= KEY_HINT_MIN_LENGTH ? key.slice(-4) : "",
+    keyHint: key.length >= KEY_HINT_MIN_LENGTH ? truncateTail(key, 4) : "",
     baseUrl: env.ANTHROPIC_BASE_URL || null,
     disableTelemetry: on(TRAFFIC_VARIABLE.disableTelemetry),
     disableErrorReporting: on(TRAFFIC_VARIABLE.disableErrorReporting),
@@ -1089,7 +1090,7 @@ async function storeAccountApi(home: string, config: ApiConfig): Promise<void> {
 
 /** Claude Code remembers an approved key by its last 20 characters. */
 function keyFingerprint(key: string): string {
-  return key.trim().slice(-20);
+  return truncateTail(key.trim(), 20);
 }
 
 async function approveApiKey(home: string, key: string, replaced: string | null): Promise<void> {
@@ -1697,7 +1698,7 @@ export async function readPiAccountApi(home: string): Promise<ApiSummary | null>
 
 export function piAccountApi({ key, baseUrl }: PiAccount): ApiSummary | null {
   if (!key) return null;
-  return { keyHint: key.length >= KEY_HINT_MIN_LENGTH ? key.slice(-4) : "", baseUrl };
+  return { keyHint: key.length >= KEY_HINT_MIN_LENGTH ? truncateTail(key, 4) : "", baseUrl };
 }
 
 /**
