@@ -11,8 +11,9 @@ Paseo plugin managing Claude, Codex, Antigravity, Grok, Cursor and Pi accounts. 
 - `bun run audit:mobile` — no DOM/HTML in `client/` (`bun run test` misses this)
 - `bun run guard:context` / `bun run guard:history` — reject `.context/` paths (tracked/staged, or in history since `origin/main`); keep scratch in `.context/` or `.scratch/` (gitignored), never staged
 - Load a working copy with `paseo plugin install "$(pwd)"`, then `paseo plugin reload paseo-subscriptions` (needs the `paseo` CLI; absent in headless runs — say so, don't fake it)
+- Never run `bunx`/`npx` for build/test tools (fetches unpinned code from the network) or hand-edit `bun.lock` — use locked binaries via `bun run`; a `--frozen-lockfile` mismatch means your Bun differs from `.bun-version`, so fix the version, not the lockfile
 
-Layout: `index.client.tsx` + `client/` (React Native UI), `index.server.ts` + `server/` (`service.ts` coordinates `providers/`, `routing/`, `storage/`, `usage/`, `runtime/`; fixtures in `server/testing/`), `shared/` (RPC contracts, view models, preferences, formatting).
+Layout: `index.client.tsx` + `client/` (React Native UI), `index.server.ts` + `server/` (`service.ts` coordinates `providers/`, `routing/`, `storage/`, `usage/`, `runtime/`; test support in `server/testing/`), `shared/` (RPC contracts, view models, preferences, formatting), `scripts/` (guards, `migrate.ts`, `release-check.mjs`, `sbom.mjs`).
 
 ## Invariants — break these and the plugin breaks silently
 
