@@ -3421,6 +3421,28 @@ describe("usage readings", () => {
     expect((await main()).limitedUntil).toBeNull();
   });
 
+  it("spreads a model's reading limit to the same subscription's other slot, and lifts it there too", async () => {
+    // One subscription, one limit: a model window full in a reading is the same fact the turn path
+    // spreads (see "spreads a model's limit"), so the twin slot must see it too.
+    let reading = fableFull;
+    const { service, store } = await setUp(
+      {
+        accounts: [signedInAs(MAIN), { ...signedInAs(TWIN), identity: signedInAs(MAIN).identity }] as never,
+        defaults: { claude: MAIN, codex: null, pi: null },
+      },
+      unused,
+      { usage: () => reading() },
+    );
+    const twin = async () => required((await store.read()).accounts.find((a) => a.id === TWIN));
+    await service.refreshUsage(MAIN, true);
+    expect((await twin()).modelLimits.fable).toMatchObject({ source: "reading" });
+    expect((await twin()).limitedUntil).toBeNull();
+
+    reading = () => ({ ...fableFull(), windows: fableFull().windows.map((w) => (w.id === "weekly_fable" ? { ...w, usedPercent: 40 } : w)) });
+    await service.refreshUsage(MAIN, true);
+    expect((await twin()).modelLimits).toEqual({});
+  });
+
   it("takes a full window without credits for a limit, whatever the setting", async () => {
     for (const prefs of [preferences.schema.parse({}), USE_CREDITS]) {
       const { service, store } = await setUp(state(), unused, { usage: full(null) });
@@ -3435,6 +3457,27 @@ describe("usage readings", () => {
     await service.refreshUsage(MAIN, true);
     expect(await limitedUntil(store)).not.toBeNull();
     expect(await newAgentOpensOn(service, store, paseo)).toBe(HELLO);
+  });
+
+  it("lifts a reading's whole-account limit on the twin slot too, once its windows have room", async () => {
+    // One subscription, one limit: `markLimited` spreads a reading's limit to every slot, so the
+    // reading that finds room again must lift it there as well, not only on the slot it read.
+    const until = inFuture();
+    const longAgo = new Date(Date.now() - 60 * 60_000).toISOString();
+    const { service, store } = await setUp(
+      {
+        accounts: [
+          { ...signedInAs(MAIN), limitedUntil: until, limitKind: "window", limitedAt: longAgo, limitSource: "reading" },
+          { ...signedInAs(TWIN), identity: signedInAs(MAIN).identity, limitedUntil: until, limitKind: "window", limitedAt: longAgo, limitSource: "reading" },
+        ] as never,
+        defaults: { claude: MAIN, codex: null, pi: null },
+      },
+      unused,
+      { usage: () => ({ ...full(null)(), windows: [{ id: "primary", label: "Weekly", usedPercent: 40, resetsAt: inFuture() }] }) },
+    );
+    await service.refreshUsage(MAIN, true);
+    expect((await store.read()).accounts.find((a) => a.id === MAIN)?.limitedUntil).toBeNull();
+    expect((await store.read()).accounts.find((a) => a.id === TWIN)?.limitedUntil).toBeNull();
   });
 
   it("keeps an account going on its credits when told to use them", async () => {

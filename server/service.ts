@@ -4708,10 +4708,13 @@ export class Service {
       if (!cutOff && account.limitedUntil && account.limitKind === "window" && settled &&
           ((creditsCover && fromReading) || usage.windows.every((window) => !capsAccount(window) || window.usedPercent < 90))) {
         await this.store.update((draft) => {
-          const target = findAccount(draft, accountId);
-          if (!target || !current() || target.identity !== account.identity || target.limitedAt !== account.limitedAt || target.limitedUntil !== account.limitedUntil) return;
-          target.limitedUntil = null;
-          target.limitKind = null;
+          // The limit belongs to the subscription, so every slot carrying this same limit lifts
+          // with it; a slot limited again since is left alone.
+          for (const target of [findAccount(draft, accountId), ...sameSubscription(draft, account)]) {
+            if (!target || !current() || target.identity !== account.identity || target.limitedAt !== account.limitedAt || target.limitedUntil !== account.limitedUntil) continue;
+            target.limitedUntil = null;
+            target.limitKind = null;
+          }
         });
       }
       this.relieveIfPaced(accountId);
@@ -4751,11 +4754,19 @@ export class Service {
       }
       return changed;
     };
-    // Write the registry only when a reading changes it.
-    if (!apply({ ...seen.modelLimits })) return;
+    // Write the registry only when a reading changes it. `seen` is one slot's snapshot, so probe
+    // every slot of the subscription: a twin may carry a limit this slot lacks.
+    if (!apply({ ...seen.modelLimits })) {
+      const probe = await this.store.read();
+      if (!sameSubscription(probe, seen).some((account) => apply({ ...account.modelLimits }))) return;
+    }
     await this.store.update((draft) => {
-      const account = findAccount(draft, seen.id);
-      if (account && account.identity === seen.identity) apply(account.modelLimits);
+      // A model limit is a fact about the subscription, not the slot: spread it, and its lifting,
+      // to the same subscription's other slots, as `markModelLimited` does for a turn's limit.
+      // `sameSubscription` excludes the account itself, so it is applied first.
+      for (const account of [findAccount(draft, seen.id), ...sameSubscription(draft, seen)]) {
+        if (account && account.identity === seen.identity) apply(account.modelLimits);
+      }
     });
   }
 
