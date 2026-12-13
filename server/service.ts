@@ -2587,7 +2587,11 @@ export class Service {
       );
       return;
     }
-    if (hit.kind === "window" && this.recentlyRedeemed(accountId)) return;
+    if (
+      hit.kind === "window" &&
+      this.recentlyRedeemed(accountId, (await this.store.read()).accounts.find((a) => a.id === accountId)?.lastResetAt)
+    )
+      return;
     await this.markLimited(
       accountId,
       hit.resetsAt ?? new Date(Date.now() + (hit.kind === "budget" ? BUDGET_LIMIT_MS : WINDOW_LIMIT_MS)).toISOString(),
@@ -2620,7 +2624,7 @@ export class Service {
       problem.kind === "limit" &&
       problem.hit.kind === "window" &&
       !problem.hit.scope &&
-      this.recentlyRedeemed(account.id)
+      this.recentlyRedeemed(account.id, findAccount(await this.store.read(), account.id)?.lastResetAt)
     ) {
       // This turn hit the limit just before a reset refilled it (another agent's failover or the
       // user spent one moments ago). The account has room again: carry on instead of switching.
@@ -3171,8 +3175,15 @@ export class Service {
 
   // ------------------------------------------------------------------ banked resets
 
-  private recentlyRedeemed(accountId: string): boolean {
-    return Date.now() - (this.lastRedeemAt.get(accountId) ?? 0) < RESET_GRACE_MS;
+  /** When a reset was last spent on this account: the persisted stamp (survives a restart) or the
+   * in-memory one (covers a spend whose write hasn't landed yet), whichever is later. */
+  private lastResetMs(accountId: string, persistedAt?: string): number {
+    const persisted = persistedAt ? Date.parse(persistedAt) : 0;
+    return Math.max(this.lastRedeemAt.get(accountId) ?? 0, Number.isFinite(persisted) ? persisted : 0);
+  }
+
+  private recentlyRedeemed(accountId: string, persistedAt?: string): boolean {
+    return Date.now() - this.lastResetMs(accountId, persistedAt) < RESET_GRACE_MS;
   }
 
   private pendingReset(account: StoredAccount): Promise<RedeemReply> | undefined {
@@ -3203,12 +3214,15 @@ export class Service {
 
   private async spendReset(account: StoredAccount, automatic: boolean): Promise<RedeemReply> {
     // A cap can be set while a failover waits to redeem.
-    if (automatic && this.atQuotaCeiling(await this.store.read(), account.id, Date.now())) {
+    const current = await this.store.read();
+    // The account snapshot this call was handed may predate stamps written since (a twin's spend).
+    const persistedAt = findAccount(current, account.id)?.lastResetAt ?? account.lastResetAt;
+    if (automatic && this.atQuotaCeiling(current, account.id, Date.now())) {
       return { outcome: "unavailable", message: "The account has reached its configured quota maximum.", left: null };
     }
-    if (this.recentlyRedeemed(account.id)) {
+    if (this.recentlyRedeemed(account.id, persistedAt)) {
       if (automatic) return { outcome: "reset", message: "A reset was just used on this account.", left: null };
-      const minutes = Math.floor((Date.now() - (this.lastRedeemAt.get(account.id) ?? 0)) / 60_000);
+      const minutes = Math.floor((Date.now() - this.lastResetMs(account.id, persistedAt)) / 60_000);
       return {
         outcome: "already_used",
         message: `A reset was used on ${account.label} ${minutes < 1 ? "moments" : `${minutes} min`} ago, so another one wasn't spent. Refresh usage to see its limits.`,
@@ -3235,9 +3249,13 @@ export class Service {
     await this.store.update((draft) => {
       const account = findAccount(draft, accountId);
       if (!account) return;
+      // Persist the spend with the limit it lifted: the in-memory grace alone would let a restart
+      // minutes later spend a second banked credit on a repeated request.
+      const at = new Date().toISOString();
       for (const slot of [account, ...sameSubscription(draft, account)]) {
         slot.limitedUntil = null;
         slot.limitKind = null;
+        slot.lastResetAt = at;
       }
     });
     if (left !== null) this.updateResetCount(accountId, left);
@@ -9124,6 +9142,8 @@ function applyIdentity(account: StoredAccount, identity: Identity, state: Stored
   applyIdentityFields(account, identity, state);
   if (!handedOver) return false;
   delete account.codexFastUntil;
+  // A reset the previous login spent says nothing about the new one's credits.
+  account.lastResetAt = undefined;
   account.limitedUntil = null;
   account.limitKind = null;
   account.limitedAt = null;

@@ -6605,6 +6605,30 @@ describe("answering before Paseo gives up", () => {
     expect(spent).toBe(1);
   });
 
+  it("doesn't spend a second reset after a restart within the grace", async () => {
+    const redeemReset = vi.fn<FamilyAdapter["redeemReset"]>(async () => {
+      return { outcome: "reset", message: "Limits reset.", left: 0 };
+    });
+    const { service, store, paseo } = await setUp(onMarketing(), hit, { claude: { redeemReset } });
+    expect((await redeemNow(service, paseo, HELLO)).outcome).toBe("reset");
+    expect((await store.read()).accounts.find((a) => a.id === HELLO)?.lastResetAt).toBeTruthy();
+
+    // A fresh service over the same registry has no in-memory record of the spend.
+    const restarted = new Service(
+      {
+        claude: { ...claudeAdapter(hit), redeemReset },
+        codex: claudeAdapter(hit),
+        pi: absentPi(),
+      },
+      new StateStore(join(root, "state.json")),
+      { resolve: async () => ({ claude: "claude" }) } as unknown as FamilyResolver,
+      { locate: async () => "/usr/local/bin/paseo", reopen: async () => ({ ok: true }) } as unknown as Reopener,
+    );
+    services.push(restarted);
+    expect((await redeemNow(restarted, paseo, HELLO)).outcome).toBe("already_used");
+    expect(redeemReset).toHaveBeenCalledTimes(1);
+  });
+
   it.each([
     [
       true,

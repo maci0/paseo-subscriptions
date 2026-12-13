@@ -56,6 +56,11 @@ export const StoredAccountSchema = z
     /** Provider refusal shown on an Azure or Bedrock account's card while signed out. */
     apiError: z.string().nullable().optional(),
     /**
+     * When a banked reset was last spent on this account. Persisted so a restart within the
+     * reset grace still dedups a repeated spend instead of spending a second credit.
+     */
+    lastResetAt: z.string().optional(),
+    /**
      * Limits of one model's own window ("Weekly · Fable"), keyed by the lowercase scope name. They keep
      * agents on that model off the account; the account itself stays usable for every other model.
      */
@@ -78,8 +83,12 @@ export const StoredAccountSchema = z
     // The limit fields move together. A missing or unparsable `limitedUntil` is no limit, so a stale
     // `limitKind`/`limitedAt`/`limitSource` beside it must not make readings trust or clear a phantom
     // limit (see `Service` usage handling and `isLimited`).
-    if (account.limitedUntil && Number.isFinite(Date.parse(account.limitedUntil))) return account;
-    return { ...account, limitedUntil: null, limitKind: null, limitedAt: null, limitSource: undefined };
+    const resetAt =
+      account.lastResetAt && Number.isFinite(Date.parse(account.lastResetAt)) ? account.lastResetAt : undefined;
+    const withReset = <T extends object>(value: T): T & { lastResetAt?: string } =>
+      resetAt === undefined ? value : { ...value, lastResetAt: resetAt };
+    if (account.limitedUntil && Number.isFinite(Date.parse(account.limitedUntil))) return withReset(account);
+    return withReset({ ...account, limitedUntil: null, limitKind: null, limitedAt: null, limitSource: undefined });
   });
 export type StoredAccount = z.infer<typeof StoredAccountSchema>;
 
