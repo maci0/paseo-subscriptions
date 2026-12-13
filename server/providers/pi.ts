@@ -1,6 +1,6 @@
 import { mkdir, readdir, readFile, realpath, rm, rmdir, stat } from "node:fs/promises";
 import { basename, dirname, join, resolve } from "node:path";
-import type { ApiSummary, LoginMethod } from "../../shared/model";
+import { ANTHROPIC_API, type ApiSummary, type LoginMethod } from "../../shared/model";
 import type {
   EnvPatch,
   FamilyAdapter,
@@ -43,7 +43,6 @@ import { anthropicEgress, hostOf } from "../runtime/home-processes";
 import { NO_PROXY_KEYS, PROXY_KEYS, bypassesProxy, proxyFromEnv } from "../runtime/proxy";
 import { describeError, logLineText } from "../runtime/redact";
 
-const ANTHROPIC_API = "https://api.anthropic.com";
 /** Anthropic's edge answers this with the address it sees the request come from (see `PiAdapter.egress`). */
 const TRACE = `${ANTHROPIC_API}/cdn-cgi/trace`;
 

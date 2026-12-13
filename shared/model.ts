@@ -186,6 +186,10 @@ export type TrafficSwitches = z.infer<typeof TrafficSwitchesSchema>;
 /** Anthropic's API (default for Claude API keys). */
 export const ANTHROPIC_API = "https://api.anthropic.com";
 
+/** How long the 5-hour and weekly usage windows are, in minutes, as providers report them. */
+export const FIVE_HOUR_MINUTES = 300;
+export const WEEK_MINUTES = 10_080;
+
 /** ChatGPT (Codex) API-key identity start: `api|openai|<hash>` (key always goes to OpenAI). */
 export const OPENAI_API_IDENTITY = "api|openai";
 

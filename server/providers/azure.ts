@@ -90,8 +90,6 @@ export function azureSummary(account: AzureAccount, usage: ApiMonth | null): Azu
   return { endpoint: account.endpoint, host, keyHint: keyHint(account.key), prices: account.prices, usage };
 }
 
-// --------------------------------------------------------------------------- config.toml
-
 // --------------------------------------------------------------------------- checking a key
 
 type AzureCheck = { ok: true } | { ok: false; fatal: boolean; message: string };

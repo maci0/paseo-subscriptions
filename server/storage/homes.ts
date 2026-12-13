@@ -16,7 +16,7 @@ import {
 import { createHash, randomBytes } from "node:crypto";
 import { createReadStream } from "node:fs";
 import { basename, dirname, join, resolve } from "node:path";
-import type { ApiKeyKind, ApiSummary, Family, TrafficSwitches } from "../../shared/model";
+import { ANTHROPIC_API, type ApiKeyKind, type ApiSummary, type Family, type TrafficSwitches } from "../../shared/model";
 import type { ApiConfig } from "./api-config";
 import {
   AZURE_FILE,
@@ -1178,9 +1178,6 @@ const TRAFFIC_VARIABLE: Record<keyof TrafficSwitches, string> = {
   disableErrorReporting: "DISABLE_ERROR_REPORTING",
   disableNonessentialTraffic: "CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC",
 };
-
-/** Anthropic's API, where an API account without a base URL sends its key. */
-const ANTHROPIC_API = "https://api.anthropic.com";
 
 /**
  * What an API account's generated `env` holds under its own values: a base URL (Anthropic's unless

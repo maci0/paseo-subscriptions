@@ -1,13 +1,17 @@
 import { formatResetIn } from "../../shared/format";
-import { estimateApiCost, type AccountView, type UsageWindow } from "../../shared/model";
+import {
+  FIVE_HOUR_MINUTES,
+  WEEK_MINUTES,
+  estimateApiCost,
+  type AccountView,
+  type UsageWindow,
+} from "../../shared/model";
 import { inOrder } from "./card-actions";
 
 export type AccountSort = "priority" | "room" | "reset" | "cost";
 
 const MINUTE = 60_000;
 const DAY = 1440 * MINUTE;
-const FIVE_HOUR_MINUTES = 300;
-const WEEK_MINUTES = 7 * 1440;
 const FRESH_READING_MS = 30 * MINUTE;
 
 function windowMinutes(limit: UsageWindow): number | null {

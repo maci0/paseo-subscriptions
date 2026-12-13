@@ -8,10 +8,8 @@
  * Shared helpers only: displayed account emails are the user's own UI, not logs.
  */
 
-import { redactEmail, redactHomePaths, redactPersonalData } from "../../shared/text";
+import { redactPersonalData } from "../../shared/text";
 import { maskProxyInText } from "./proxy";
-
-export { redactEmail, redactHomePaths, redactPersonalData };
 
 /**
  * Credential-shaped values echoed into error text, replaced with `•••`: known key
