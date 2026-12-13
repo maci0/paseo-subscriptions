@@ -8179,10 +8179,10 @@ export class Service {
     );
     console.log(logLine(`[Paseo Subscriptions] set ${account.label}'s proxy to ${proxy ? maskProxy(proxy) : "none"}`));
     if (account.kind === "main" && account.family === "pi") {
-      void this.checkEgress(account);
+      void this.checkEgress(account).catch((error: unknown) => log(`egress check for ${account.label} failed`, error));
       await this.followMainSettings(account.family);
     } else {
-      void this.checkEgress(account);
+      void this.checkEgress(account).catch((error: unknown) => log(`egress check for ${account.label} failed`, error));
       // Added accounts without proxies inherit the CLI login's proxy from main's settings.
       if (account.kind === "main" && kept?.file)
         void this.followMainSettings(account.family).catch((error: unknown) =>
@@ -8299,7 +8299,10 @@ export class Service {
         .prepareHome(account.home, this.stillHas(account))
         .catch((error: unknown) => log(`could not refresh the home of ${account.label}`, error));
       const proxy = await adapter.proxyState?.(account.home).catch(() => null);
-      if (proxy?.own === null) void this.checkEgress(account);
+      if (proxy?.own === null)
+        void this.checkEgress(account).catch((error: unknown) =>
+          log(`egress check for ${account.label} failed`, error),
+        );
     }
   }
 
@@ -8426,7 +8429,8 @@ export class Service {
     await this.placeHomes().catch((error: unknown) => log("moving accounts' homes failed", error));
     await this.refreshLaunchers().catch((error: unknown) => log("could not write the shell launchers", error));
     const added = findAccount(await this.store.read(), id);
-    if (added) void this.checkEgress(added);
+    if (added)
+      void this.checkEgress(added).catch((error: unknown) => log(`egress check for ${added.label} failed`, error));
     return id;
   }
 
@@ -8494,7 +8498,8 @@ export class Service {
     );
     if (mainFamily) await this.followMainSettings(mainFamily);
     const account = findAccount(await this.store.read(), accountId);
-    if (account) void this.checkEgress(account);
+    if (account)
+      void this.checkEgress(account).catch((error: unknown) => log(`egress check for ${account.label} failed`, error));
   }
 
   /**
@@ -8622,7 +8627,7 @@ export class Service {
     console.log(logLine(`[Paseo Subscriptions] added the Pi account in ${shownPath(home)} back as ${added.label}`));
     await this.placeHomes().catch((error: unknown) => log("moving accounts' homes failed", error));
     await this.refreshLaunchers().catch((error: unknown) => log("could not write the shell launchers", error));
-    void this.checkEgress(added);
+    void this.checkEgress(added).catch((error: unknown) => log(`egress check for ${added.label} failed`, error));
     return added.id;
   }
 

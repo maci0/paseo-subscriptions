@@ -265,8 +265,10 @@ async function withPiLock<T>(file: string, action: () => Promise<T>): Promise<T>
         await mkdir(lock);
       } catch (error) {
         if ((error as NodeJS.ErrnoException).code !== "EEXIST") throw error;
-        const age = Date.now() - ((await stat(lock).catch(() => null))?.mtimeMs ?? 0);
-        if (age < PI_LOCK_STALE_MS)
+        // Only an age that was actually read may take a lock for a stale one: a failed stat
+        // (permissions, the lock vanishing then returning) read as epoch 0 would break a live lock.
+        const mtimeMs = (await stat(lock).catch(() => null))?.mtimeMs;
+        if (mtimeMs === undefined || Date.now() - mtimeMs < PI_LOCK_STALE_MS)
           throw new Error(`Pi is writing ${shownPath(file)} right now. Try again in a moment.`);
         await rmdir(lock).catch((error: unknown) => {
           if ((error as NodeJS.ErrnoException).code !== "ENOENT")

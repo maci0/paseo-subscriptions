@@ -608,7 +608,13 @@ export class ClaudeAdapter implements FamilyAdapter {
     } catch (error) {
       // The sign-in never started, so its `stop()` cleanup will never run: drop the capture dir here
       // instead of leaving it in the shared temp dir.
-      if (captureDir) await rm(captureDir, { recursive: true, force: true }).catch(() => undefined);
+      if (captureDir)
+        await rm(captureDir, { recursive: true, force: true }).catch((error: unknown) =>
+          console.warn(
+            "[Paseo Subscriptions] could not remove the sign-in capture directory after a failed sign-in start",
+            describeError(error),
+          ),
+        );
       throw error;
     }
   }
@@ -688,7 +694,12 @@ export class ClaudeAdapter implements FamilyAdapter {
     }
     await writeKeychainEntry(to, secret);
     if ((await readKeychainEntry(to)) !== secret) {
-      await deleteKeychainEntry(to).catch(() => undefined);
+      await deleteKeychainEntry(to).catch((error: unknown) =>
+        console.warn(
+          `[Paseo Subscriptions] could not remove the Keychain entry copied to "${keychainService(to)}" after it didn't read back the same`,
+          describeError(error),
+        ),
+      );
       throw new Error(
         `copying the Keychain entry "${keychainService(from)}" to "${keychainService(to)}" didn't read back the same`,
       );
