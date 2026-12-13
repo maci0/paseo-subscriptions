@@ -32,6 +32,11 @@
     "scripts/package.test.ts",
     "scripts/toolchain-pins.test.ts",
     "scripts/restore-drill.mjs",
-    "scripts/restore-drill.test.ts"
+    "scripts/restore-drill.test.ts",
+    "scripts/preflight.mjs",
+    "scripts/preflight.test.ts",
+    "scripts/guard-toolchain.mjs",
+    "scripts/guard-toolchain.test.ts",
+    "scripts/cli.test.ts"
   ]
 }

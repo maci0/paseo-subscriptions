@@ -189,6 +189,34 @@ it("pins the README install to the released tag and declares host tools the ship
   expect(providers).toContain("libglib2.0-bin");
 });
 
+it("keeps the local verify/test path in step with CI", () => {
+  // A green local `bun run verify` must mean the same checks CI runs
+  // (toolchain guard, guards, lint/format/typecheck, mobile audit, tests,
+  // SBOM generation), and `bun run test` must fail fast on a missing/stale
+  // install instead of dying inside the SBOM suite minutes in. Pinning the
+  // script strings stops the local/CI split from silently re-opening.
+  const pkg = readJson("package.json") as { scripts?: Record<string, string> };
+  const scripts = pkg.scripts ?? {};
+  expect(scripts.verify).toContain("bun run guard:toolchain");
+  expect(scripts.verify).toContain("bun run preflight");
+  expect(scripts.verify).toContain("bun run audit:mobile");
+  expect(scripts.verify).toContain("bun scripts/sbom.mjs --out sbom.cdx.json");
+  expect(scripts.verify).toContain("rm -f sbom.cdx.json");
+  expect(scripts.test).toContain("bun run guard:context");
+  expect(scripts.test).toContain("bun run preflight");
+  expect(scripts.test).toContain("vitest run");
+  expect(scripts.preflight).toBe("bun scripts/preflight.mjs");
+  const tsconfig = JSON.parse(readFileSync(join(ROOT, "tsconfig.scripts.json"), "utf8")) as { include?: string[] };
+  for (const f of [
+    "scripts/preflight.mjs",
+    "scripts/preflight.test.ts",
+    "scripts/guard-toolchain.mjs",
+    "scripts/cli.test.ts",
+  ]) {
+    expect(tsconfig.include, f).toContain(f);
+  }
+});
+
 it("keeps plugin manifest metadata in sync with package metadata and ships a 512px icon", () => {
   const pkg = readJson("package.json") as { description?: string };
   const manifest = readJson("paseo-plugin.json") as { name?: string; description?: string; icon?: string };
