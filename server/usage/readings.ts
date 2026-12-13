@@ -3,6 +3,7 @@ import { dirname, join } from "node:path";
 import { UsageSchema, type Usage } from "../../shared/model";
 import { readJson, writeJsonAtomic } from "../storage/json-file";
 import { dataDir } from "../storage/paths";
+import { describeError } from "../runtime/redact";
 
 /** How close a limit notice's reset time must be to a window's for that window to be the full one. */
 const MATCH_MS = 20 * 60_000;
@@ -132,10 +133,7 @@ export async function saveReadings(readings: ReadonlyMap<string, Usage>): Promis
   await writeJsonAtomic(path, entries);
   // The readings themselves are saved; a snapshot that can't be written only costs a backup.
   await snapshotReadings(path, entries).catch((error: unknown) =>
-    console.error(
-      "[Paseo Subscriptions] could not back up usage.json",
-      error instanceof Error ? error.message : String(error),
-    ),
+    console.error("[Paseo Subscriptions] could not back up usage.json", describeError(error)),
   );
 }
 

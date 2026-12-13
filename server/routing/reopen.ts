@@ -3,6 +3,7 @@ import { access, constants, stat } from "node:fs/promises";
 import { homedir } from "node:os";
 import { basename, delimiter, dirname, join } from "node:path";
 import { paseoHome } from "../storage/paths";
+import { describeError } from "../runtime/redact";
 import { fold } from "../../shared/text";
 
 /** The part of the plugin's Paseo connection a reopen needs. */
@@ -60,7 +61,7 @@ export class Reopener {
         await reload();
         return { ok: true };
       } catch (error) {
-        const message = error instanceof Error ? error.message : String(error);
+        const message = describeError(error);
         return { ok: false, error: message || "Reload failed.", timedOut: STOPPED_WAITING.test(message) };
       }
     }

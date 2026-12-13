@@ -70,9 +70,10 @@ describe("Claude sign-in process cleanup", () => {
     child.stderr.write(failure.subarray(0, cut));
     child.stderr.write(failure.subarray(cut));
     child.emit("close", 1);
+    // The CLI named the account in its failure; the message shown and logged drops it.
     await expect(login.finished).resolves.toEqual({
       ok: false,
-      message: "Sign-in failed: no account for zoë@example.com",
+      message: "Sign-in failed: no account for •••",
     });
   });
 });

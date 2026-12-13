@@ -2,6 +2,7 @@ import { createHash, randomBytes, randomUUID } from "node:crypto";
 import { isDeepStrictEqual } from "node:util";
 import { lstat, readdir } from "node:fs/promises";
 import { basename, dirname, isAbsolute, join, resolve } from "node:path";
+import { homedir } from "node:os";
 import type {
   PluginBeforeRequests,
   PluginHookContext,
@@ -186,6 +187,7 @@ import {
   type PlacedFamily,
 } from "./storage/placement";
 import { maskProxy, maskProxyInText, normalizeProxy } from "./runtime/proxy";
+import { describeError } from "./runtime/redact";
 import { Reopener, hostCanReload } from "./routing/reopen";
 import { SwitchGuard } from "./routing/switch-guard";
 import { loadReadings, mergeUsage, pastReset, retryDelayMs, saveReadings, showLimit } from "./usage/readings";
@@ -862,7 +864,7 @@ export class Service {
 
   async start(): Promise<void> {
     console.log(
-      `[Paseo Subscriptions] data ${dataDir()} launcher ${launcherDir()} pi ${piLauncherDir()} autoSwitch=${this.prefs.autoSwitch} paidApiFallback=${this.prefs.paidApiFallback} shareMcpSignIns=${this.prefs.shareMcpSignIns}`,
+      `[Paseo Subscriptions] data ${shownPath(dataDir())} launcher ${shownPath(launcherDir())} pi ${shownPath(piLauncherDir())} autoSwitch=${this.prefs.autoSwitch} paidApiFallback=${this.prefs.paidApiFallback} shareMcpSignIns=${this.prefs.shareMcpSignIns}`,
     );
     // Upkeep runs even when a startup step fails (the registry can't be read or written for a
     // moment, say): it tries the step again until it works.
@@ -1230,7 +1232,7 @@ export class Service {
         await this.store.update((draft) => {
           delete draft.cleanup[home];
         });
-        console.error(`[Paseo Subscriptions] left ${home} alone: unsafe cleanup entry`);
+        console.error(`[Paseo Subscriptions] left ${shownPath(home)} alone: unsafe cleanup entry`);
         continue;
       }
       if (owned.has(home)) {
@@ -1241,7 +1243,7 @@ export class Service {
         continue;
       }
       await this.cleanUpHome(paseo, home, entry, state).catch((error: unknown) =>
-        log(`cleaning up ${home} failed`, error),
+        log(`cleaning up ${shownPath(home)} failed`, error),
       );
     }
   }
@@ -1279,32 +1281,32 @@ export class Service {
         const signedIn = (await this.adapters[entry.family].identity(home)).signedIn;
         if (signedIn) deleteFolder = false;
         outcome = signedIn
-          ? `left ${home} alone: no account uses it, but it's signed in, so it may be an account missing from the registry`
-          : `deleted ${home}, left by a sign-in that never finished`;
+          ? `left ${shownPath(home)} alone: no account uses it, but it's signed in, so it may be an account missing from the registry`
+          : `deleted ${shownPath(home)}, left by a sign-in that never finished`;
       } else {
         await this.adapters[entry.family].logout(home);
         // The folder stays, so a sign-out that didn't take would leave the account working: one that
         // still reads as signed in (or can't be read) fails like a sign-out that threw, and is retried.
         if (keep && (await this.adapters[entry.family].identity(home)).signedIn)
-          throw new Error(`${home} is still signed in after signing out`);
+          throw new Error(`${shownPath(home)} is still signed in after signing out`);
         outcome = keep
-          ? `signed out ${home}; its folder is the user's, so it stays`
+          ? `signed out ${shownPath(home)}; its folder is the user's, so it stays`
           : entry.why === "unfinished" && apiHome
-            ? `deleted ${home}, left by an API account that was never saved`
-            : `signed out and deleted ${home}`;
+            ? `deleted ${shownPath(home)}, left by an API account that was never saved`
+            : `signed out and deleted ${shownPath(home)}`;
       }
     } catch (error) {
       const failures = (this.cleanupFailures.get(home) ?? 0) + 1;
       this.cleanupFailures.set(home, failures);
-      log(`cleaning up ${home} failed`, error);
+      log(`cleaning up ${shownPath(home)} failed`, error);
       if (failures < CLEANUP_TRIES) return;
       // A removed account's home goes anyway, as before; one that may be a lost account stays.
       if (earlier) deleteFolder = false;
       outcome = earlier
-        ? `gave up checking whether ${home} is signed in, and left it alone`
+        ? `gave up checking whether ${shownPath(home)} is signed in, and left it alone`
         : keep
-          ? `gave up signing out ${home}, so its sign-in may still be valid; its folder stays`
-          : `gave up signing out ${home}, so its sign-in may still be valid; deleted it anyway`;
+          ? `gave up signing out ${shownPath(home)}, so its sign-in may still be valid; its folder stays`
+          : `gave up signing out ${shownPath(home)}, so its sign-in may still be valid; deleted it anyway`;
     }
     this.cleanupFailures.delete(home);
     // Checked again just before the folder goes: signing out can take a while too.
@@ -1359,7 +1361,7 @@ export class Service {
     if (stray.length === 0) return;
     this.unclaimedHomes = stray.map((name) => shownPath(join(homesDir(), name)));
     console.error(
-      `[Paseo Subscriptions] no account uses ${stray.join(", ")} in ${homesDir()}, so ${stray.length === 1 ? "it is" : "they are"} left alone. ` +
+      `[Paseo Subscriptions] no account uses ${stray.join(", ")} in ${shownPath(homesDir())}, so ${stray.length === 1 ? "it is" : "they are"} left alone. ` +
         "If accounts are missing, restore state.json; otherwise sign them out and delete them yourself.",
     );
   }
@@ -2381,7 +2383,7 @@ export class Service {
       (error: unknown): BedrockCheck => ({
         ok: false,
         fatal: false,
-        message: error instanceof Error ? error.message : String(error),
+        message: describe(error),
       }),
     );
     if (check.ok) return null;
@@ -7135,7 +7137,7 @@ export class Service {
         ? "it's signed out once nothing runs on it, and its files and script stay"
         : "its files and script stay";
       console.log(
-        `[Paseo Subscriptions] removed ${account.label} from Paseo Subscriptions only: ${account.home} isn't a folder Paseo Subscriptions made in ${homesDir()}; ${what}`,
+        `[Paseo Subscriptions] removed ${account.label} from Paseo Subscriptions only: ${shownPath(account.home)} isn't a folder Paseo Subscriptions made in ${shownPath(homesDir())}; ${what}`,
       );
     }
     // Its script is released rather than deleted when its home stays (see writeLaunchers).
@@ -7200,7 +7202,7 @@ export class Service {
       const removed = await removeHome(home).then(
         () => true,
         (failure: unknown) => {
-          log(`could not delete the half-made home ${home}; the cleanup pass tries again`, failure);
+          log(`could not delete the half-made home ${shownPath(home)}; the cleanup pass tries again`, failure);
           return false;
         },
       );
@@ -7363,7 +7365,7 @@ export class Service {
       const removed = await removeHome(home).then(
         () => true,
         (failure: unknown) => {
-          log(`could not delete the half-made home ${home}; the cleanup pass tries again`, failure);
+          log(`could not delete the half-made home ${shownPath(home)}; the cleanup pass tries again`, failure);
           return false;
         },
       );
@@ -7878,7 +7880,7 @@ export class Service {
       const removed = await removeHome(home).then(
         () => true,
         (failure: unknown) => {
-          log(`could not delete the half-made home ${home}; the cleanup pass tries again`, failure);
+          log(`could not delete the half-made home ${shownPath(home)}; the cleanup pass tries again`, failure);
           return false;
         },
       );
@@ -8008,7 +8010,7 @@ export class Service {
     const added = state.accounts.find((account) => account.home === home);
     if (!added) throw new Error(`Could not find the imported account in ${shown}.`);
     this.identityCheckedAt.set(added.id, Date.now());
-    console.log(`[Paseo Subscriptions] added ${home}, signed in already, as ${added.label}`);
+    console.log(`[Paseo Subscriptions] added ${shownPath(home)}, signed in already, as ${added.label}`);
     await this.placeHomes().catch((error: unknown) => log("moving accounts' homes failed", error));
     await this.refreshLaunchers().catch((error: unknown) => log("could not write the shell launchers", error));
     void this.refreshUsage(added.id, true).catch((error: unknown) =>
@@ -8067,7 +8069,7 @@ export class Service {
     await this.adapters.pi
       .prepareHome(home, this.stillHas(added))
       .catch((error: unknown) => log(`could not refresh the home of ${added.label}`, error));
-    console.log(`[Paseo Subscriptions] added the Pi account in ${home} back as ${added.label}`);
+    console.log(`[Paseo Subscriptions] added the Pi account in ${shownPath(home)} back as ${added.label}`);
     await this.placeHomes().catch((error: unknown) => log("moving accounts' homes failed", error));
     await this.refreshLaunchers().catch((error: unknown) => log("could not write the shell launchers", error));
     void this.checkEgress(added);
@@ -8093,7 +8095,9 @@ export class Service {
     });
     this.moveNotes.clear();
     const dir = homesDirFor(family, updated[key]);
-    console.log(`[Paseo Subscriptions] added ${FAMILY_LABEL[family]} accounts' homes are kept in ${dir} now`);
+    console.log(
+      `[Paseo Subscriptions] added ${FAMILY_LABEL[family]} accounts' homes are kept in ${shownPath(dir)} now`,
+    );
     void this.placeHomes().catch((error: unknown) => log("moving accounts' homes failed", error));
     const moving = (await this.dueMoves(updated)).filter(
       (account) => account.family === family && this.staying.get(account.id)?.home !== account.home,
@@ -8210,7 +8214,7 @@ export class Service {
         if (await this.moveAccountHome(account, to)) moved = true;
       } catch (error) {
         this.moveNotes.set(account.id, { waiting: null, error: describe(error) });
-        log(`could not move the home of ${account.label} to ${to}`, error);
+        log(`could not move the home of ${account.label} to ${shownPath(to)}`, error);
       }
     }
     if (moved)
@@ -8270,7 +8274,7 @@ export class Service {
       return null;
     }
     if (known?.home !== account.home || known.why !== why)
-      console.log(`[Paseo Subscriptions] the home of ${account.label} stays in ${account.home}: ${why}`);
+      console.log(`[Paseo Subscriptions] the home of ${account.label} stays in ${shownPath(account.home)}: ${why}`);
     this.staying.set(account.id, { home: account.home, why, at: Date.now() });
     return why;
   }
@@ -8387,7 +8391,7 @@ export class Service {
       const [holdsFrom, holdsTo] = atFrom && atTo ? [await holds(move.from), await holds(move.to)] : [false, false];
       if (atFrom && atTo && holdsTo && !holdsFrom) {
         console.log(
-          `[Paseo Subscriptions] ${move.from} was made again while ${account.label} moved to ${move.to}, which holds its sign-in or key; finishing the move and leaving ${move.from} alone (delete it yourself)`,
+          `[Paseo Subscriptions] ${shownPath(move.from)} was made again while ${account.label} moved to ${shownPath(move.to)}, which holds its sign-in or key; finishing the move and leaving ${shownPath(move.from)} alone (delete it yourself)`,
         );
       } else if (atFrom || !atTo) {
         throw new Error(
@@ -8409,18 +8413,22 @@ export class Service {
       // Leave the move on record until its scripts point to the new home.
       if (account.family === "claude" || account.family === "pi") await this.refreshLaunchers([], account.family);
       if (adapter?.dropOldCredentials && !(await adapter.dropOldCredentials(move.from, move.to))) {
-        console.log(`[Paseo Subscriptions] kept the sign-in saved for ${move.from}: ${move.to} has none of its own`);
+        console.log(
+          `[Paseo Subscriptions] kept the sign-in saved for ${shownPath(move.from)}: ${shownPath(move.to)} has none of its own`,
+        );
       }
     }
     await forget();
     this.moveNotes.delete(accountId);
     if (account?.home === move.to && atFrom) {
       console.log(
-        `[Paseo Subscriptions] ${move.from} is still there after ${account.label} moved to ${move.to}; it's an old copy, left alone (delete it yourself)`,
+        `[Paseo Subscriptions] ${shownPath(move.from)} is still there after ${account.label} moved to ${shownPath(move.to)}; it's an old copy, left alone (delete it yourself)`,
       );
     }
     if (account?.home === move.to)
-      console.log(`[Paseo Subscriptions] moved the home of ${account.label} from ${move.from} to ${move.to}`);
+      console.log(
+        `[Paseo Subscriptions] moved the home of ${account.label} from ${shownPath(move.from)} to ${shownPath(move.to)}`,
+      );
   }
 
   /** Stops moving accounts out of folders picked before once none of theirs is left there. */
@@ -9193,7 +9201,10 @@ function log(message: string, error: unknown): void {
 }
 
 export function describe(error: unknown): string {
-  // One line: error text is logged and shown, and a newline in it would forge log lines.
-  // Proxy credentials embedded in a CLI's or fetch error are masked, as everywhere else they're shown.
-  return maskProxyInText((error instanceof Error ? error.message : String(error)).replace(/[\r\n]+/g, " "));
+  // One line, personal data out: error text is logged and shown, and a newline in it
+  // would forge log lines. Account emails and the identity keys embedding them, and
+  // the username in a home path, stay out of daemon logs and timeline rows. Proxy
+  // credentials embedded in a CLI's or fetch error are masked, as everywhere else
+  // they're shown.
+  return maskProxyInText(describeError(error, homedir()));
 }

@@ -4,6 +4,7 @@ import { FAMILIES, type Family } from "../../shared/model";
 import { acpCommand, familiesFromConfig } from "./families";
 import { readJson, writeTextAtomic } from "../storage/json-file";
 import { dataDir, paseoHome } from "../storage/paths";
+import { describeError } from "../runtime/redact";
 
 interface Command {
   command: string;
@@ -53,7 +54,7 @@ export async function providerCommand(provider: Family): Promise<Command> {
     } catch (error) {
       console.warn(
         "[Paseo Subscriptions] could not read config.json for provider commands; falling back to PATH",
-        error instanceof Error ? error.message : error,
+        describeError(error),
       );
     }
     cache = { at: Date.now(), value };
@@ -156,10 +157,7 @@ export function browserCaptureScript(): Promise<string | null> {
       return path;
     } catch (error) {
       browserShim = null;
-      console.warn(
-        "[Paseo Subscriptions] could not create the browser shim",
-        error instanceof Error ? error.message : error,
-      );
+      console.warn("[Paseo Subscriptions] could not create the browser shim", describeError(error));
       return null;
     }
   })();

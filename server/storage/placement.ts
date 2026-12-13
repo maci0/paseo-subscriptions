@@ -2,6 +2,7 @@ import { access, constants, lstat, mkdir, stat } from "node:fs/promises";
 import { homedir } from "node:os";
 import { basename, dirname, isAbsolute, join, resolve } from "node:path";
 import { nfc } from "../../shared/text";
+import { describeError } from "../runtime/redact";
 import { idSuffix, kindName, slug, type LauncherKind } from "./launchers";
 import {
   dataDir,
@@ -83,9 +84,7 @@ export async function chooseHomesDir(
     await mkdir(dir, { recursive: true, mode: 0o700 });
     await access(dir, constants.W_OK);
   } catch (error) {
-    throw new Error(
-      `Paseo Subscriptions can't use ${shownPath(dir)}: ${error instanceof Error ? error.message : String(error)}`,
-    );
+    throw new Error(`Paseo Subscriptions can't use ${shownPath(dir)}: ${describeError(error, homedir())}`);
   }
   return dir === resolve(homesDirFor(family, { dir: null, from: [] })) ? null : dir;
 }

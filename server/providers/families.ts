@@ -2,6 +2,7 @@ import { basename } from "node:path";
 import type { PluginHandlerContext } from "@getpaseo/plugin/server";
 import { FAMILIES, type Family } from "../../shared/model";
 import { rememberProviderEnvs } from "./provider-env";
+import { describeError } from "../runtime/redact";
 
 type PaseoApi = PluginHandlerContext["paseo"];
 
@@ -215,5 +216,5 @@ export class FamilyResolver {
 }
 
 function describe(error: unknown): string {
-  return (error instanceof Error ? error.message : String(error)).replace(/[\r\n]+/g, " ");
+  return describeError(error);
 }

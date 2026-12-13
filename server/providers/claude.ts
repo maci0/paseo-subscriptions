@@ -48,6 +48,7 @@ import { eachProcessEnvironment, homesInEnvironment as inEnvironment, parseTrace
 import { providerEnv } from "./provider-env";
 import { bypassesProxy, noProxyFromEnv, proxiedFetch, proxyFromEnv } from "../runtime/proxy";
 import { retryDelayMs } from "../usage/readings";
+import { describeError } from "../runtime/redact";
 
 const API = "https://api.anthropic.com";
 /** Usage plus banked resets, and extra-usage spend (Claude Code's own /usage reads spend too). */
@@ -93,7 +94,7 @@ function statusFailure(status: number): RedeemReply {
 }
 
 function describe(error: unknown): string {
-  return (error instanceof Error ? error.message : String(error)).replace(/[\r\n]+/g, " ");
+  return describeError(error, homedir());
 }
 
 /** Variables that would make a routed session use something other than its account's own login. */
@@ -352,7 +353,7 @@ export class ClaudeAdapter implements FamilyAdapter {
         return {
           fetchedAt,
           windows: [],
-          error: error instanceof Error ? error.message : String(error),
+          error: describe(error),
           cached: false,
           resets: null,
           credits: null,
@@ -644,7 +645,7 @@ class ClaudeLogin extends ProgressEmitter implements LoginHandle {
     this.finished = new Promise((resolve) => {
       this.child.on("error", (error) => {
         this.stop();
-        resolve({ ok: false, message: `Could not start Claude Code: ${error.message}` });
+        resolve({ ok: false, message: `Could not start Claude Code: ${describe(error)}` });
       });
       this.child.on("close", (code) => {
         this.exited = true;
@@ -724,7 +725,8 @@ class ClaudeLogin extends ProgressEmitter implements LoginHandle {
 function friendlyFailure(message: string): string {
   if (!message) return "Sign-in did not finish.";
   if (/status code 400/i.test(message)) return "That code was rejected. Start again and paste the newest code.";
-  return message.replace(/^Login failed:\s*/i, "Sign-in failed: ");
+  // The CLI's own words, minus personal data: a login failure can name the account.
+  return describeError(message, homedir()).replace(/^Login failed:\s*/i, "Sign-in failed: ");
 }
 
 // --------------------------------------------------------------------------- network

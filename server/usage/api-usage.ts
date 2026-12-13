@@ -14,6 +14,7 @@ import { Mutex, readJson, writeJsonAtomic } from "../storage/json-file";
 import { PlanSchema, type Plan } from "../../shared/planning";
 import { cycleKey } from "./planning";
 import { dataDir } from "../storage/paths";
+import { describeError } from "../runtime/redact";
 
 /**
  * Monthly token totals of the paid API accounts (Azure OpenAI under ChatGPT, AWS Bedrock under
@@ -302,10 +303,7 @@ export class ApiUsageStore {
       await writeJsonAtomic(this.path, draft);
       // The ledger itself is saved; a snapshot that can't be written only costs a backup.
       await this.snapshot(draft).catch((error: unknown) =>
-        console.error(
-          "[Paseo Subscriptions] could not back up api-usage.json",
-          error instanceof Error ? error.message : String(error),
-        ),
+        console.error("[Paseo Subscriptions] could not back up api-usage.json", describeError(error)),
       );
       this.cached = draft;
       return draft;

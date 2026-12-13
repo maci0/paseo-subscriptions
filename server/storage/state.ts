@@ -11,7 +11,8 @@ import {
   type Family,
 } from "../../shared/model";
 import { Mutex, parseJson, readJson, readText, writeTextAtomic } from "./json-file";
-import { statePath } from "./paths";
+import { shownPath, statePath } from "./paths";
+import { describeError } from "../runtime/redact";
 import { isRecord } from "../../shared/record";
 
 export const StoredAccountSchema = z
@@ -529,7 +530,9 @@ export class StateStore {
     // file (it's written second, and its failure is tolerated), so its records are never restored:
     // only the file's valid ones stay, and every record that was lost becomes a hold.
     Object.assign(state, recoveredForks(raw, new Date().toISOString()));
-    console.error(`[Paseo Subscriptions] ${this.path} was ${problem}${kept ? `; kept it as ${kept}` : ""}; ${outcome}`);
+    console.error(
+      `[Paseo Subscriptions] ${shownPath(this.path)} was ${problem}${kept ? `; kept it as ${shownPath(kept)}` : ""}; ${outcome}`,
+    );
     await this.write(state).catch((error: unknown) =>
       console.error("[Paseo Subscriptions] could not save the recovered state file", message(error)),
     );
@@ -576,7 +579,7 @@ function recoveredForks(raw: unknown, at: string): Pick<StoredState, "opencodeFo
 }
 
 function message(error: unknown): string {
-  return error instanceof Error ? error.message : String(error);
+  return describeError(error);
 }
 
 export function findAccount(state: StoredState, accountId: string | null | undefined): StoredAccount | undefined {

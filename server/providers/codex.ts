@@ -19,6 +19,7 @@ import { codexSqliteHome, KEY_HINT_MIN_LENGTH, prepareCodexHome, type ApiConfig 
 import { readJson } from "../storage/json-file";
 import { detectCodexLimit, detectCodexSignOut } from "../usage/limits";
 import { allowedUrl, run } from "../runtime/run-command";
+import { describeError } from "../runtime/redact";
 import { fold, nfc, truncateTail } from "../../shared/text";
 import { WEEK_MINUTES } from "./codex-windows";
 
@@ -383,7 +384,7 @@ export class CodexAdapter implements FamilyAdapter {
         usage = {
           fetchedAt,
           windows: [],
-          error: error instanceof Error ? error.message : String(error),
+          error: describeError(error),
           cached: false,
           resets: null,
           credits: null,
@@ -493,7 +494,7 @@ export class CodexAdapter implements FamilyAdapter {
     } catch (error) {
       return {
         outcome: "error",
-        message: `The reset request didn't finish (${error instanceof Error ? error.message : String(error)}). Refresh usage before trying again.`,
+        message: `The reset request didn't finish (${describeError(error)}). Refresh usage before trying again.`,
         left: null,
       };
     } finally {
@@ -572,6 +573,8 @@ class CodexLogin extends ProgressEmitter implements LoginHandle {
 }
 
 function friendlyCodexError(message: string | null): string {
+  // The provider's own words, minus personal data: a login failure can name the account.
+  message = message ? describeError(message) : message;
   if (!message) return "Sign-in did not finish.";
   if (/device code login is not enabled/i.test(message)) {
     return "Device-code sign-in is turned off for this ChatGPT account. Turn on “device code login” in ChatGPT → Settings → Security, or sign in with the browser option.";

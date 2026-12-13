@@ -1,5 +1,6 @@
 import { spawn, type ChildProcess } from "node:child_process";
 import { StringDecoder } from "node:string_decoder";
+import { describeError } from "./redact";
 
 export interface RunResult {
   code: number | null;
@@ -36,7 +37,7 @@ export function run(
         stdio: ["pipe", "pipe", "pipe"],
       });
     } catch (error) {
-      resolve({ code: null, stdout, stderr: error instanceof Error ? error.message : String(error), timedOut });
+      resolve({ code: null, stdout, stderr: describeError(error), timedOut });
       return;
     }
     const terminate = () => {

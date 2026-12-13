@@ -3,6 +3,7 @@ import { join } from "node:path";
 import { forgetSyncs } from "../storage/homes";
 import { Mutex, parseJson, readJson, writeJsonAtomic } from "../storage/json-file";
 import { dataDir, mainClaudeDir, shownPath } from "../storage/paths";
+import { describeError } from "./redact";
 import { providerEnv } from "../providers/provider-env";
 import { isRecord } from "../../shared/record";
 import {
@@ -82,9 +83,9 @@ export async function mainSettingsEnv(): Promise<Record<string, string>> {
   } catch (error) {
     // A corrupt file restores from the newest settings backup instead of losing the env.
     settings = await newestSettingsBackup();
-    if (!settings) return unreadable(error instanceof Error ? error.message : String(error));
+    if (!settings) return unreadable(describeError(error));
   }
-  if (settings !== undefined && !isRecord(settings)) return unreadable(`${path} is not a JSON object`);
+  if (settings !== undefined && !isRecord(settings)) return unreadable(`${shownPath(path)} is not a JSON object`);
   unreadableSettings.delete(path);
   if (settings === undefined) return {};
   const strings: Record<string, string> = {};
