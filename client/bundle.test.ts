@@ -88,7 +88,13 @@ function loopCaptures(source: ts.SourceFile, ignore: ReadonlySet<string> = new S
   };
   const visit = (node: ts.Node, scoped: ReadonlySet<string>): void => {
     if (ts.isVariableDeclaration(node) && ts.isIdentifier(node.name) && ignore.has(node.name.text)) return;
-    if (ts.isForStatement(node) || ts.isForOfStatement(node) || ts.isForInStatement(node) || ts.isWhileStatement(node) || ts.isDoStatement(node)) {
+    if (
+      ts.isForStatement(node) ||
+      ts.isForOfStatement(node) ||
+      ts.isForInStatement(node) ||
+      ts.isWhileStatement(node) ||
+      ts.isDoStatement(node)
+    ) {
       const inner = new Set(scoped);
       const head = "initializer" in node ? node.initializer : undefined;
       if (head && blockScoped(head)) for (const declaration of head.declarations) bind(declaration.name, inner);
@@ -103,7 +109,8 @@ function loopCaptures(source: ts.SourceFile, ignore: ReadonlySet<string> = new S
     }
     if (ts.isFunctionLike(node) && scoped.size > 0) {
       const uses = (child: ts.Node): void => {
-        if (ts.isIdentifier(child) && scoped.has(child.text) && !named(child)) lines.add(source.getLineAndCharacterOfPosition(child.getStart()).line + 1);
+        if (ts.isIdentifier(child) && scoped.has(child.text) && !named(child))
+          lines.add(source.getLineAndCharacterOfPosition(child.getStart()).line + 1);
         ts.forEachChild(child, uses);
       };
       uses(node);
@@ -150,6 +157,8 @@ it("keeps classes and loop captures out of the Hermes client bundle", async () =
   const source = parse(code);
   expect(classLines(source)).toEqual([]);
   // esbuild's helper copies the bundle's exports, only `default`, so its loop runs once.
-  const lines = loopCaptures(source, new Set(["__copyProps"])).map((line) => `${line}: ${required(code.split("\n")[line - 1]).trim()}`);
+  const lines = loopCaptures(source, new Set(["__copyProps"])).map(
+    (line) => `${line}: ${required(code.split("\n")[line - 1]).trim()}`,
+  );
   expect(lines).toEqual([]);
 });

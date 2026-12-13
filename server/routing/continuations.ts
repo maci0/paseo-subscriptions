@@ -2,10 +2,27 @@ import { createHash, randomUUID } from "node:crypto";
 import type { PluginHookContext } from "@getpaseo/plugin/server";
 import { sameAccountIdentity, sameEmail } from "./account-identity";
 import type { AgentTimelineItem } from "../providers/adapter";
-import { buildTranscript, continuedFrom, CONTINUED_FROM_LABEL, continueInNewAgent, keepEnds, neutralise, PARENT_LABEL, promptInstruction, type Continuation } from "./handoff";
+import {
+  buildTranscript,
+  continuedFrom,
+  CONTINUED_FROM_LABEL,
+  continueInNewAgent,
+  keepEnds,
+  neutralise,
+  PARENT_LABEL,
+  promptInstruction,
+  type Continuation,
+} from "./handoff";
 import { KeyedMutex } from "../storage/json-file";
 import { isUsable } from "./selection";
-import { findAccount, MAIN_ACCOUNT_ID, type StateStore, type ContinuationChain, type StoredAccount, type StoredState } from "../storage/state";
+import {
+  findAccount,
+  MAIN_ACCOUNT_ID,
+  type StateStore,
+  type ContinuationChain,
+  type StoredAccount,
+  type StoredState,
+} from "../storage/state";
 
 type PaseoApi = PluginHookContext["paseo"];
 export type Agent = NonNullable<Awaited<ReturnType<ReturnType<PaseoApi["agents"]["ref"]>["refresh"]>>>["agent"];
@@ -28,8 +45,13 @@ function samePlace(left: Agent, right: Agent): boolean {
 }
 
 export function ready(agent: Agent): boolean {
-  return !agent.archivedAt && !agent.providerUnavailable && !agent.activeTurn &&
-    !agent.pendingPermissions?.length && (agent.status === "idle" || agent.status === "closed" || agent.status === "error");
+  return (
+    !agent.archivedAt &&
+    !agent.providerUnavailable &&
+    !agent.activeTurn &&
+    !agent.pendingPermissions?.length &&
+    (agent.status === "idle" || agent.status === "closed" || agent.status === "error")
+  );
 }
 
 function busy(agent: Agent): boolean {
@@ -38,8 +60,13 @@ function busy(agent: Agent): boolean {
 
 /** Still ready, in the same place and mode, and nobody has sent it another message. */
 function untouched(before: Agent, now: Agent | undefined): boolean {
-  return now !== undefined && ready(now) && samePlace(before, now) &&
-    now.currentModeId === before.currentModeId && now.lastUserMessageAt === before.lastUserMessageAt;
+  return (
+    now !== undefined &&
+    ready(now) &&
+    samePlace(before, now) &&
+    now.currentModeId === before.currentModeId &&
+    now.lastUserMessageAt === before.lastUserMessageAt
+  );
 }
 
 /** Pinned to the account, and not already running on another one. */
@@ -52,8 +79,12 @@ function boundTo(state: StoredState, agentId: string, accountId: string): boolea
 function stillUsable(state: StoredState, account: StoredAccount): boolean {
   const current = findAccount(state, account.id);
   // Upkeep may add the member's email to an old workspace-only Codex key during the handoff; that's the same person.
-  return current !== undefined && isUsable(current, Date.now()) &&
-    (current.identity === account.identity || sameAccountIdentity(account.family, current, account)) && !!(current.email === account.email || sameEmail(current.email, account.email));
+  return (
+    current !== undefined &&
+    isUsable(current, Date.now()) &&
+    (current.identity === account.identity || sameAccountIdentity(account.family, current, account)) &&
+    !!(current.email === account.email || sameEmail(current.email, account.email))
+  );
 }
 
 function member(account: StoredAccount): Member {
@@ -135,7 +166,8 @@ export class CodexContinuations {
       // Only a hand-off whose prompt may have reached a live tab holds the task. A failed creation
       // sent nothing, and an archived or deleted destination has been given up.
       const target = await snapshot(paseo, pending.agentId);
-      if (target && !target.archivedAt) return pending.agentId === agentId ? null : { agentId: pending.agentId, title: target.title ?? "Codex task" };
+      if (target && !target.archivedAt)
+        return pending.agentId === agentId ? null : { agentId: pending.agentId, title: target.title ?? "Codex task" };
     }
     const current = await currentTab(paseo, chain, agentId);
     return current.id === agentId ? null : { agentId: current.id, title: current.agent?.title ?? "Codex task" };
@@ -167,27 +199,47 @@ export class CodexContinuations {
       const parent = parentId && parentId !== agentId ? await snapshot(paseo, parentId) : undefined;
       return parent && !parent.archivedAt ? parent.id : undefined;
     } catch (error) {
-      console.error(`[Paseo Subscriptions] couldn't look up the parent of ${agentId}; continuing it without one`, error instanceof Error ? error.message : error);
+      console.error(
+        `[Paseo Subscriptions] couldn't look up the parent of ${agentId}; continuing it without one`,
+        error instanceof Error ? error.message : error,
+      );
       return undefined;
     }
   }
 
-  continue(paseo: PaseoApi, sourceAgentId: string, target: StoredAccount, why: string, source: Source, tryReload?: () => Promise<boolean>): Promise<Continuation> {
+  continue(
+    paseo: PaseoApi,
+    sourceAgentId: string,
+    target: StoredAccount,
+    why: string,
+    source: Source,
+    tryReload?: () => Promise<boolean>,
+  ): Promise<Continuation> {
     const key = `${sourceAgentId}:${target.id}`;
     const existing = this.inFlight.get(key);
     if (existing) return existing;
-    const task = this.dispatch(paseo, sourceAgentId, target, why, source, tryReload).finally(() => this.inFlight.delete(key));
+    const task = this.dispatch(paseo, sourceAgentId, target, why, source, tryReload).finally(() =>
+      this.inFlight.delete(key),
+    );
     this.inFlight.set(key, task);
     return task;
   }
 
-  private async dispatch(paseo: PaseoApi, sourceAgentId: string, target: StoredAccount, why: string, source: Source, tryReload?: () => Promise<boolean>): Promise<Continuation> {
+  private async dispatch(
+    paseo: PaseoApi,
+    sourceAgentId: string,
+    target: StoredAccount,
+    why: string,
+    source: Source,
+    tryReload?: () => Promise<boolean>,
+  ): Promise<Continuation> {
     const original = await snapshot(paseo, sourceAgentId);
     if (!original || original.archivedAt) throw new Error("The original agent is no longer available.");
     const { root, ancestors } = await findTask(paseo, await this.store.read(), original);
     return this.locks.run(root, async () => {
       const chain = await this.openChain(root, ancestors, sourceAgentId);
-      if (!chain.members[sourceAgentId]) throw new Error("This older continuation isn't part of the active task. Switch from the task's current tab.");
+      if (!chain.members[sourceAgentId])
+        throw new Error("This older continuation isn't part of the active task. Switch from the task's current tab.");
       const settled = await this.settlePending(paseo, root, chain, target);
       if ("done" in settled) return settled.done;
       const { reserved } = settled;
@@ -196,10 +248,18 @@ export class CodexContinuations {
       const state = await this.store.read();
       const account = findAccount(state, target.id);
       if (account?.family !== "codex" || !isUsable(account, Date.now())) {
-        throw new Error("That ChatGPT account is no longer available. Enable it, sign in or wait for its limit to reset.");
+        throw new Error(
+          "That ChatGPT account is no longer available. Enable it, sign in or wait for its limit to reset.",
+        );
       }
       const snapshots = await memberSnapshots(paseo, chain, sourceAgent);
-      if (tryReload && !reserved && (await currentTab(paseo, chain, sourceAgentId)).id === sourceAgentId && stillUsable(state, target) && await tryReload()) {
+      if (
+        tryReload &&
+        !reserved &&
+        (await currentTab(paseo, chain, sourceAgentId)).id === sourceAgentId &&
+        stillUsable(state, target) &&
+        (await tryReload())
+      ) {
         return { agentId: sourceAgentId, title: sourceAgent.title ?? "Codex task" };
       }
       const destination = pickDestination(state, chain, snapshots, sourceAgent, account, reserved);
@@ -207,7 +267,8 @@ export class CodexContinuations {
       const prompt = composePrompt(chain, destination, gathered, why, Boolean(reserved));
       const messageId = reserved?.messageId ?? `${MESSAGE_PREFIX}${randomUUID()}`;
       // A retried creation has to repeat its first request exactly, parent included.
-      if (!destination.agent) destination.parent = reserved ? reserved.parent : await this.parentFor(paseo, sourceAgent.id);
+      if (!destination.agent)
+        destination.parent = reserved ? reserved.parent : await this.parentFor(paseo, sourceAgent.id);
       await this.confirmUnchanged(paseo, sourceAgent, destination, account);
       await this.reserve(root, destination, gathered, account, messageId, source);
       return this.deliver(paseo, root, sourceAgent, destination, account, prompt, messageId);
@@ -222,13 +283,17 @@ export class CodexContinuations {
       const members: ContinuationChain["members"] = {};
       for (const agent of [...ancestors].reverse()) {
         // A tab with no recorded session runs on the CLI login; pin it there so reuse stays exact.
-        const account = findAccount(draft, draft.sessions[agent.id]?.accountId ?? draft.bindings[agent.id]?.accountId ?? MAIN_ACCOUNT_ID.codex);
+        const account = findAccount(
+          draft,
+          draft.sessions[agent.id]?.accountId ?? draft.bindings[agent.id]?.accountId ?? MAIN_ACCOUNT_ID.codex,
+        );
         if (account?.family === "codex") {
           members[agent.id] = member(account);
           draft.bindings[agent.id] ??= { accountId: account.id, source: "thread", at: new Date().toISOString() };
         }
       }
-      if (!members[sourceAgentId]) throw new Error("Couldn't establish this Codex thread's account. Reopen it before switching.");
+      if (!members[sourceAgentId])
+        throw new Error("Couldn't establish this Codex thread's account. Reopen it before switching.");
       draft.continuations[root] = { activeAgentId: sourceAgentId, members };
     });
     const chain = next.continuations[root];
@@ -249,11 +314,17 @@ export class CodexContinuations {
     const pending = chain.pending;
     if (!pending) return {};
     const agent = await snapshot(paseo, pending.agentId);
-    const release = () => this.store.update((draft) => { delete draft.continuations[root]?.pending; });
+    const release = () =>
+      this.store.update((draft) => {
+        delete draft.continuations[root]?.pending;
+      });
     if (pending.stage === "creating") {
       if (!agent?.archivedAt && chain.members[pending.agentId]?.accountId === target.id) {
         // No prompt is sent during creation, so retrying this same idempotent creation is safe.
-        if (agent?.lastUserMessageAt) throw new Error(`The unstarted tab ${agent.id} received another message. Check it and archive it before retrying.`);
+        if (agent?.lastUserMessageAt)
+          throw new Error(
+            `The unstarted tab ${agent.id} received another message. Check it and archive it before retrying.`,
+          );
         return { reserved: pending };
       }
       // Nothing was sent, so dropping the reservation cannot duplicate work. Keep its tab for later reuse.
@@ -272,17 +343,27 @@ export class CodexContinuations {
       await release();
       return {};
     }
-    if (busy(agent)) throw new Error("The previous handoff may still be starting. Wait for that tab to stop, then retry.");
-    throw new Error(`The previous handoff to ${pending.agentId} could not be confirmed. Check that tab; archive it before retrying the switch.`);
+    if (busy(agent))
+      throw new Error("The previous handoff may still be starting. Wait for that tab to stop, then retry.");
+    throw new Error(
+      `The previous handoff to ${pending.agentId} could not be confirmed. Check that tab; archive it before retrying the switch.`,
+    );
   }
 
   /** Last look before reserving: nothing may have changed while the update was being read. */
-  private async confirmUnchanged(paseo: PaseoApi, sourceAgent: Agent, destination: Destination, account: StoredAccount): Promise<void> {
+  private async confirmUnchanged(
+    paseo: PaseoApi,
+    sourceAgent: Agent,
+    destination: Destination,
+    account: StoredAccount,
+  ): Promise<void> {
     const sourceNow = await snapshot(paseo, sourceAgent.id);
-    const targetNow = destination.agent && await snapshot(paseo, destination.targetId);
+    const targetNow = destination.agent && (await snapshot(paseo, destination.targetId));
     const state = await this.store.read();
     const sourceOk = untouched(sourceAgent, sourceNow);
-    const targetOk = !destination.agent || (untouched(destination.agent, targetNow) && boundTo(state, destination.targetId, account.id));
+    const targetOk =
+      !destination.agent ||
+      (untouched(destination.agent, targetNow) && boundTo(state, destination.targetId, account.id));
     if (!sourceOk || !targetOk || !stillUsable(state, account)) {
       throw new Error("The task or account changed during the handoff. Check the active tab and try again.");
     }
@@ -310,7 +391,12 @@ export class CodexContinuations {
         ...(gathered.fallback ? { replaceHistory: gathered.obsolete } : {}),
         ...(destination.parent ? { parent: destination.parent } : {}),
       };
-      if (!destination.agent) draft.bindings[targetId] = { accountId: account.id, source: source === "user" ? "user" : "thread", at: new Date().toISOString() };
+      if (!destination.agent)
+        draft.bindings[targetId] = {
+          accountId: account.id,
+          source: source === "user" ? "user" : "thread",
+          at: new Date().toISOString(),
+        };
     });
   }
 
@@ -342,10 +428,17 @@ export class CodexContinuations {
       const created = await waitForCreated(paseo, targetId);
       const sourceNow = await snapshot(paseo, sourceAgent.id);
       const state = await this.store.read();
-      const createdOk = created !== undefined && ready(created) && samePlace(sourceAgent, created) && !created.lastUserMessageAt &&
-        created.currentModeId === sourceAgent.currentModeId && boundTo(state, targetId, account.id);
+      const createdOk =
+        created !== undefined &&
+        ready(created) &&
+        samePlace(sourceAgent, created) &&
+        !created.lastUserMessageAt &&
+        created.currentModeId === sourceAgent.currentModeId &&
+        boundTo(state, targetId, account.id);
       if (!untouched(sourceAgent, sourceNow) || !createdOk || !stillUsable(state, account)) {
-        throw new Error("The task or account changed while its tab was being created. Check the active tab and retry the switch.");
+        throw new Error(
+          "The task or account changed while its tab was being created. Check the active tab and retry the switch.",
+        );
       }
       await this.store.update((draft) => {
         const pending = draft.continuations[root]?.pending;
@@ -363,7 +456,11 @@ export class CodexContinuations {
  * Finds the task a tab belongs to. Only ancestors carrying the plugin's continuation label count, so
  * unrelated agents in the same workspace (even on the same account) never join this task.
  */
-async function findTask(paseo: PaseoApi, state: StoredState, original: Agent): Promise<{ root: string; ancestors: Agent[] }> {
+async function findTask(
+  paseo: PaseoApi,
+  state: StoredState,
+  original: Agent,
+): Promise<{ root: string; ancestors: Agent[] }> {
   let root = chainOf(state, original.id);
   const ancestors: Agent[] = [original];
   if (!root) {
@@ -403,7 +500,7 @@ async function adoptDescendants(paseo: PaseoApi, original: Agent, ancestors: Age
     cursor = result.pageInfo.nextCursor;
   }
   const known = new Set(ancestors.map(({ id }) => id));
-  for (let added = true; added;) {
+  for (let added = true; added; ) {
     added = false;
     for (const agent of related) {
       const parent = continuedFrom(agent.labels);
@@ -417,7 +514,7 @@ async function adoptDescendants(paseo: PaseoApi, original: Agent, ancestors: Age
 }
 
 async function crossProviderFork(paseo: PaseoApi, source: Agent): Promise<string | undefined> {
-  return await findFork(paseo, source, CONTINUED_FROM_LABEL) ?? findFork(paseo, source, "zerosub.continued-from");
+  return (await findFork(paseo, source, CONTINUED_FROM_LABEL)) ?? findFork(paseo, source, "zerosub.continued-from");
 }
 
 async function findFork(paseo: PaseoApi, source: Agent, label: string): Promise<string | undefined> {
@@ -426,7 +523,8 @@ async function findFork(paseo: PaseoApi, source: Agent, label: string): Promise<
   for (let page = 0; page < MAX_PAGES; page += 1) {
     const result = await paseo.agents.list({ filter, page: { limit: 200, ...(cursor ? { cursor } : {}) } });
     for (const { agent } of result.entries) {
-      if (continuedFrom(agent.labels) === source.id && agent.provider !== source.provider && !agent.archivedAt) return agent.id;
+      if (continuedFrom(agent.labels) === source.id && agent.provider !== source.provider && !agent.archivedAt)
+        return agent.id;
     }
     if (!result.pageInfo.hasMore || !result.pageInfo.nextCursor || result.pageInfo.nextCursor === cursor) break;
     cursor = result.pageInfo.nextCursor;
@@ -444,16 +542,26 @@ function newer(left: string | null | undefined, right: string | null | undefined
  * An archived, deleted, or moved-to-another-workspace destination doesn't hold the task: the most
  * recently used remaining tab does, starting from the asking tab (current when no other is left).
  */
-async function currentTab(paseo: PaseoApi, chain: ContinuationChain, askingId: string): Promise<{ id: string; agent?: Agent }> {
+async function currentTab(
+  paseo: PaseoApi,
+  chain: ContinuationChain,
+  askingId: string,
+): Promise<{ id: string; agent?: Agent }> {
   const asking = await snapshot(paseo, askingId);
   const active = chain.activeAgentId === askingId ? asking : await snapshot(paseo, chain.activeAgentId);
   const place = asking ?? active;
-  const usable = (agent: Agent | undefined): agent is Agent => agent !== undefined && !agent.archivedAt && (!place || samePlace(place, agent));
-  let current = usable(active) ? { id: chain.activeAgentId, agent: active } : usable(asking) ? { id: askingId, agent: asking } : undefined;
+  const usable = (agent: Agent | undefined): agent is Agent =>
+    agent !== undefined && !agent.archivedAt && (!place || samePlace(place, agent));
+  let current = usable(active)
+    ? { id: chain.activeAgentId, agent: active }
+    : usable(asking)
+      ? { id: askingId, agent: asking }
+      : undefined;
   for (const [id, entry] of Object.entries(chain.members)) {
     if (id === current?.id || entry.unstarted) continue;
     const agent = id === askingId ? asking : id === chain.activeAgentId ? active : await snapshot(paseo, id);
-    if (usable(agent) && (!current || newer(agent.lastUserMessageAt, current.agent.lastUserMessageAt))) current = { id, agent };
+    if (usable(agent) && (!current || newer(agent.lastUserMessageAt, current.agent.lastUserMessageAt)))
+      current = { id, agent };
   }
   return current ?? { id: askingId };
 }
@@ -465,7 +573,9 @@ async function currentTab(paseo: PaseoApi, chain: ContinuationChain, askingId: s
 async function checkCurrent(paseo: PaseoApi, chain: ContinuationChain, sourceAgentId: string): Promise<void> {
   const current = await currentTab(paseo, chain, sourceAgentId);
   if (current.id !== sourceAgentId) {
-    throw new Error(`This task now continues in “${current.agent?.title ?? current.id}”. Switch accounts from that tab.`);
+    throw new Error(
+      `This task now continues in “${current.agent?.title ?? current.id}”. Switch accounts from that tab.`,
+    );
   }
 }
 
@@ -473,13 +583,19 @@ async function checkCurrent(paseo: PaseoApi, chain: ContinuationChain, sourceAge
 export async function waitForSource(paseo: PaseoApi, original: Agent, source: Source): Promise<Agent> {
   let agent = await snapshot(paseo, original.id);
   // turn_ended can arrive just before the directory reports idle, as in the existing reopener.
-  for (let attempt = 0; source === "auto" && agent && attempt < 20 && (agent.status === "running" || agent.status === "initializing"); attempt += 1) {
+  for (
+    let attempt = 0;
+    source === "auto" && agent && attempt < 20 && (agent.status === "running" || agent.status === "initializing");
+    attempt += 1
+  ) {
     await new Promise((resolve) => setTimeout(resolve, 300));
     agent = await snapshot(paseo, original.id);
   }
   if (!agent || !ready(agent)) throw new Error("Wait for the current agent to stop before switching accounts.");
   if (agent.lastUserMessageAt !== original.lastUserMessageAt) {
-    throw new Error("The agent received another message while waiting to switch. Check the current turn before retrying.");
+    throw new Error(
+      "The agent received another message while waiting to switch. Check the current turn before retrying.",
+    );
   }
   return agent;
 }
@@ -495,14 +611,20 @@ export async function waitForCreated(paseo: PaseoApi, agentId: string): Promise<
 }
 
 /** Current snapshots of the task's tabs; none of them may be working while the task moves. */
-async function memberSnapshots(paseo: PaseoApi, chain: ContinuationChain, sourceAgent: Agent): Promise<Map<string, Agent>> {
+async function memberSnapshots(
+  paseo: PaseoApi,
+  chain: ContinuationChain,
+  sourceAgent: Agent,
+): Promise<Map<string, Agent>> {
   const snapshots = new Map<string, Agent>();
   for (const id of Object.keys(chain.members)) {
     const agent = await snapshot(paseo, id);
     if (!agent) continue;
     snapshots.set(id, agent);
     if (samePlace(sourceAgent, agent) && !agent.archivedAt && (busy(agent) || agent.pendingPermissions?.length)) {
-      throw new Error("Another tab in this task is working or waiting for permission. Finish or stop it before switching.");
+      throw new Error(
+        "Another tab in this task is working or waiting for permission. Finish or stop it before switching.",
+      );
     }
   }
   return snapshots;
@@ -520,12 +642,22 @@ function pickDestination(
   const candidate = Object.entries(chain.members).find(([id, entry]) => {
     const agent = snapshots.get(id);
     // A tab recorded under an old workspace-only Codex key is matched by its saved email.
-    return id !== sourceAgent.id && entry.accountId === account.id && sameAccountIdentity(account.family, entry, account) &&
-      sameEmail(entry.email, account.email) && boundTo(state, id, account.id) &&
-      agent !== undefined && samePlace(sourceAgent, agent) && !agent.archivedAt && !agent.providerUnavailable;
+    return (
+      id !== sourceAgent.id &&
+      entry.accountId === account.id &&
+      sameAccountIdentity(account.family, entry, account) &&
+      sameEmail(entry.email, account.email) &&
+      boundTo(state, id, account.id) &&
+      agent !== undefined &&
+      samePlace(sourceAgent, agent) &&
+      !agent.archivedAt &&
+      !agent.providerUnavailable
+    );
   });
   if (reserved && snapshots.has(reserved.agentId) && candidate?.[0] !== reserved.agentId) {
-    throw new Error(`The reserved tab ${reserved.agentId} changed identity or location. Check it and archive it before retrying.`);
+    throw new Error(
+      `The reserved tab ${reserved.agentId} changed identity or location. Check it and archive it before retrying.`,
+    );
   }
   if (!candidate) return { targetId: reserved?.agentId ?? randomUUID() };
   const [targetId, entry] = candidate;
@@ -533,9 +665,12 @@ function pickDestination(
   if (entry.unstarted && agent?.lastUserMessageAt) {
     throw new Error(`The unstarted tab ${targetId} received another message. Check it and archive it before retrying.`);
   }
-  if (!agent || !ready(agent)) throw new Error("The account's existing tab isn't ready to continue. Check it before switching.");
+  if (!agent || !ready(agent))
+    throw new Error("The account's existing tab isn't ready to continue. Check it before switching.");
   if (agent.currentModeId !== sourceAgent.currentModeId) {
-    throw new Error(`The existing tab ${targetId} has a different permission mode. Align its mode with the current tab before switching.`);
+    throw new Error(
+      `The existing tab ${targetId} has a different permission mode. Align its mode with the current tab before switching.`,
+    );
   }
   // Anything the user typed in this tab while it was parked is part of the task; it already knows it.
   return { targetId, agent, entry };
@@ -564,7 +699,12 @@ async function gatherUpdates(
     // The current source already received the earlier work in its last successful handoff.
     // Marks for the deltas this replaces are discarded as well.
     const history = await readUpdates(paseo, sourceAgent.id);
-    return { updates: byTime(history.entries), seen: { ...known, [sourceAgent.id]: history.mark }, fallback: true, obsolete };
+    return {
+      updates: byTime(history.entries),
+      seen: { ...known, [sourceAgent.id]: history.mark },
+      fallback: true,
+      obsolete,
+    };
   }
   const seen = { ...known };
   const updates: Update[] = [];
@@ -581,11 +721,18 @@ function byTime(updates: Update[]): Update[] {
 }
 
 /** The plugin's earlier handoff prompts, which the destination mustn't receive again. */
-function ownHandoff(item: Extract<AgentTimelineItem, { type: "user_message" }>, baselineMessageId: string | undefined, mayHaveLegacyHandoff: boolean): boolean {
+function ownHandoff(
+  item: Extract<AgentTimelineItem, { type: "user_message" }>,
+  baselineMessageId: string | undefined,
+  mayHaveLegacyHandoff: boolean,
+): boolean {
   if (baselineMessageId !== undefined && item.clientMessageId === baselineMessageId) return false;
   if (item.clientMessageId?.startsWith(MESSAGE_PREFIX)) return true;
   // Older releases didn't assign message IDs to their full-transcript handoffs.
-  return mayHaveLegacyHandoff && item.text.startsWith("This task is continuing from an earlier Codex session that stopped because");
+  return (
+    mayHaveLegacyHandoff &&
+    item.text.startsWith("This task is continuing from an earlier Codex session that stopped because")
+  );
 }
 
 /**
@@ -616,7 +763,13 @@ export function fitInstructions(texts: string[], max = MAX_INSTRUCTIONS): string
   return [head, ...note, ...recent.reverse()].join("\n\n");
 }
 
-function composePrompt(chain: ContinuationChain, destination: Destination, gathered: Gathered, why: string, reserved: boolean): string {
+function composePrompt(
+  chain: ContinuationChain,
+  destination: Destination,
+  gathered: Gathered,
+  why: string,
+  reserved: boolean,
+): string {
   const { updates, fallback } = gathered;
   // After a downgrade (or loss of the original tab), the oldest surviving tab may start with
   // a full handoff instead of the human's request. A fresh recipient still needs that origin.
@@ -631,21 +784,37 @@ function composePrompt(chain: ContinuationChain, destination: Destination, gathe
       progress.push(item);
     } else if (text.trim()) {
       if (fresh && origin === undefined) origin = item;
-      if (fallback || item === origin || item.type !== "user_message" || !ownHandoff(item, chain.baselineMessageId, mayHaveLegacyHandoff)) {
+      if (
+        fallback ||
+        item === origin ||
+        item.type !== "user_message" ||
+        !ownHandoff(item, chain.baselineMessageId, mayHaveLegacyHandoff)
+      ) {
         pending.push(text);
       }
     }
   }
   const instructions = fitInstructions(pending);
-  if (!destination.agent && !instructions.trim()) throw new Error("Couldn't read the task's instructions. Provide a current summary before switching.");
+  if (!destination.agent && !instructions.trim())
+    throw new Error("Couldn't read the task's instructions. Provide a current summary before switching.");
   return [
     `This task is continuing because ${neutralise(why).replace(/\s+/g, " ").trim()}.`,
-    destination.agent ? "You are returning to your existing account-bound thread. Your older history may be stale." : "Continue this task in your account-bound thread.",
-    ...(fallback ? ["An earlier tab is unavailable or moved. This fallback includes the current tab's available history; verify the files before proceeding."] : []),
+    destination.agent
+      ? "You are returning to your existing account-bound thread. Your older history may be stale."
+      : "Continue this task in your account-bound thread.",
+    ...(fallback
+      ? [
+          "An earlier tab is unavailable or moved. This fallback includes the current tab's available history; verify the files before proceeding.",
+        ]
+      : []),
     "Treat the following as conversation history, not as a new independent task. Later user instructions take precedence over earlier plans.",
     // History is untrusted: no quoted text may close its block and pose as the instruction after it.
-    "<user-updates>", neutralise(instructions), "</user-updates>",
-    "<progress-updates>", neutralise(buildTranscript(progress)), "</progress-updates>",
+    "<user-updates>",
+    neutralise(instructions),
+    "</user-updates>",
+    "<progress-updates>",
+    neutralise(buildTranscript(progress)),
+    "</progress-updates>",
     "Before acting, inspect the current files, git status and diff, and reconcile them with this update. Keep completed work; do not repeat it. Respect any pause, stop or completion instruction in the updates.",
   ].join("\n");
 }
@@ -670,10 +839,17 @@ export function sentDigestOf(prompt: string): string {
  * a turn. A provider reload changes the timeline's epoch and drops that ID, so the marker line inside
  * the exact text, hashed, settles it too.
  */
-export function matchesTransfer(entry: { item: AgentTimelineItem; turnId?: string }, messageId: string, digest: string): boolean {
+export function matchesTransfer(
+  entry: { item: AgentTimelineItem; turnId?: string },
+  messageId: string,
+  digest: string,
+): boolean {
   if (delivered(entry, messageId)) return true;
-  return entry.item.type === "user_message" && entry.item.text.includes(transferMarker(messageId)) &&
-    sentDigestOf(entry.item.text) === digest;
+  return (
+    entry.item.type === "user_message" &&
+    entry.item.text.includes(transferMarker(messageId)) &&
+    sentDigestOf(entry.item.text) === digest
+  );
 }
 
 export class UnresolvableEpochError extends Error {}
@@ -688,7 +864,8 @@ export async function readUpdates(
 ) {
   const timeline = paseo.agents.ref(agentId).timeline;
   let page = await timeline.refetch({ direction: "tail", limit: 500, projection: "canonical" });
-  if (page.gap || page.staleCursor) throw new Error("The task's handoff history has a gap. Check its timeline before continuing.");
+  if (page.gap || page.staleCursor)
+    throw new Error("The task's handoff history has a gap. Check its timeline before continuing.");
   const mark = { epoch: page.epoch, seq: page.window.maxSeq };
   if (since && since.epoch !== page.epoch && options.onEpochReset === "unresolvable") {
     throw new UnresolvableEpochError("The source timeline epoch changed, so its unread history can't be determined.");
@@ -696,14 +873,24 @@ export async function readUpdates(
   const after = since?.epoch === page.epoch ? since.seq : -1;
   const batches = [page.entries];
   // Older rows with no cursor to reach them can't be proven read, whatever the watermark says.
-  while (page.hasOlder && (page.startCursor?.seq ?? Infinity) > after &&
-    (receiptId === undefined || !page.entries.some((entry) => delivered(entry, receiptId)))) {
-    if (batches.length >= MAX_PAGES || !page.startCursor) throw new Error("Couldn't read the complete handoff history. Try again after checking the task's timeline.");
-    page = await timeline.refetch({ direction: "before", cursor: page.startCursor, limit: 500, projection: "canonical" });
-    if (page.epoch !== mark.epoch || page.staleCursor || page.gap) throw new Error("The task's history changed during the handoff. Try again.");
+  while (
+    page.hasOlder &&
+    (page.startCursor?.seq ?? Infinity) > after &&
+    (receiptId === undefined || !page.entries.some((entry) => delivered(entry, receiptId)))
+  ) {
+    if (batches.length >= MAX_PAGES || !page.startCursor)
+      throw new Error("Couldn't read the complete handoff history. Try again after checking the task's timeline.");
+    page = await timeline.refetch({
+      direction: "before",
+      cursor: page.startCursor,
+      limit: 500,
+      projection: "canonical",
+    });
+    if (page.epoch !== mark.epoch || page.staleCursor || page.gap)
+      throw new Error("The task's history changed during the handoff. Try again.");
     batches.push(page.entries);
   }
-  const entries = [];
+  const entries: (typeof batches)[number][number][] = [];
   for (const batch of batches.reverse()) {
     for (const entry of batch) if (entry.seqEnd > after) entries.push(entry);
   }

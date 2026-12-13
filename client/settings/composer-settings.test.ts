@@ -12,7 +12,11 @@ interface Row {
 
 const render = (overrides: Partial<Preferences> = {}, saving = false) => {
   const saved: Array<Partial<Preferences>> = [];
-  const element = ComposerPillRows({ values: { ...preferences.schema.parse({}), ...overrides }, saving, onSave: (patch) => saved.push(patch) }) as {
+  const element = ComposerPillRows({
+    values: { ...preferences.schema.parse({}), ...overrides },
+    saving,
+    onSave: (patch) => saved.push(patch),
+  }) as {
     props: { children: Row[] };
   };
   return { rows: element.props.children, saved };

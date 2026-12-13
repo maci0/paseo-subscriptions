@@ -80,7 +80,8 @@ export function mainConfigHome(): string {
 export function mainPiDir(): string {
   const configured = process.env.PI_CODING_AGENT_DIR?.trim();
   if (!configured) return join(homedir(), ".pi", "agent");
-  const expanded = configured === "~" ? homedir() : configured.startsWith("~/") ? join(homedir(), configured.slice(2)) : configured;
+  const expanded =
+    configured === "~" ? homedir() : configured.startsWith("~/") ? join(homedir(), configured.slice(2)) : configured;
   return resolve(expanded);
 }
 
@@ -125,7 +126,8 @@ export function within(path: string, folder: string): boolean {
  */
 function holdsCliHome(home: string): boolean {
   const path = resolve(home);
-  if (path === mainClaudeDir() || path === mainCodexHome() || path === mainPiDir() || path === mainGrokHome()) return true;
+  if (path === mainClaudeDir() || path === mainCodexHome() || path === mainPiDir() || path === mainGrokHome())
+    return true;
   for (const main of [mainCursorConfigDir(), mainConfigHome()]) {
     if (within(main, path)) return true;
   }

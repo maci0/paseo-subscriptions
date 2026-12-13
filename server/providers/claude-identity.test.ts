@@ -50,7 +50,11 @@ describe("Claude identity", () => {
     status = { loggedIn: true, subscriptionType: "max", email: "ada@example.com", orgId: "org-1" };
     keychain = { code: 0, stdout: '{"claudeAiOauth":{"rateLimitTier":"default_claude_max_20x"}}' };
     const adapter = new ClaudeAdapter();
-    const profile = { emailAddress: "ada@example.com", organizationUuid: "org-1", organizationRateLimitTier: "default_claude_max_5x" };
+    const profile = {
+      emailAddress: "ada@example.com",
+      organizationUuid: "org-1",
+      organizationRateLimitTier: "default_claude_max_5x",
+    };
     try {
       await writeFile(file, JSON.stringify({ oauthAccount: { ...profile, organizationUuid: "other-org" } }));
       expect((await adapter.identity(home)).plan).toBe("ultra");
@@ -66,26 +70,43 @@ describe("Claude identity", () => {
   it("uses the live plan after an upgrade while Claude's local profile still shows Max", async () => {
     const home = await mkdtemp(join(tmpdir(), "zerosub-live-plan-"));
     status = { loggedIn: true, subscriptionType: "max", email: "ada@example.com", orgId: "org-1" };
-    keychain = { code: 0, stdout: '{"claudeAiOauth":{"accessToken":"test-only-token","rateLimitTier":"default_claude_max_5x"}}' };
-    const fetchProfile = vi.fn(async () => Response.json({
-      account: { email: "ada@example.com" },
-      organization: { uuid: "org-1", plan_display_name: "Ultra" },
-    }));
+    keychain = {
+      code: 0,
+      stdout: '{"claudeAiOauth":{"accessToken":"test-only-token","rateLimitTier":"default_claude_max_5x"}}',
+    };
+    const fetchProfile = vi.fn(async () =>
+      Response.json({
+        account: { email: "ada@example.com" },
+        organization: { uuid: "org-1", plan_display_name: "Ultra" },
+      }),
+    );
     vi.stubGlobal("fetch", fetchProfile);
     vi.stubEnv("NO_PROXY", "api.anthropic.com");
     vi.stubEnv("no_proxy", "api.anthropic.com");
     try {
-      await writeFile(join(home, ".claude.json"), JSON.stringify({ oauthAccount: {
-        emailAddress: "ada@example.com", organizationUuid: "org-1", organizationRateLimitTier: "default_claude_max_5x",
-      } }));
+      await writeFile(
+        join(home, ".claude.json"),
+        JSON.stringify({
+          oauthAccount: {
+            emailAddress: "ada@example.com",
+            organizationUuid: "org-1",
+            organizationRateLimitTier: "default_claude_max_5x",
+          },
+        }),
+      );
       const adapter = new ClaudeAdapter();
       expect((await adapter.identity(home)).plan).toBe("max");
       expect((await adapter.identity(home, { livePlan: true })).plan).toBe("Ultra");
-      expect(fetchProfile).toHaveBeenCalledExactlyOnceWith("https://api.anthropic.com/api/oauth/profile", expect.any(Object));
-      fetchProfile.mockResolvedValueOnce(Response.json({
-        account: { email: "ada@example.com" },
-        organization: { uuid: "other-org", plan_display_name: "Ultra" },
-      }));
+      expect(fetchProfile).toHaveBeenCalledExactlyOnceWith(
+        "https://api.anthropic.com/api/oauth/profile",
+        expect.any(Object),
+      );
+      fetchProfile.mockResolvedValueOnce(
+        Response.json({
+          account: { email: "ada@example.com" },
+          organization: { uuid: "other-org", plan_display_name: "Ultra" },
+        }),
+      );
       expect((await adapter.identity(home, { livePlan: true })).plan).toBe("max");
     } finally {
       vi.unstubAllGlobals();

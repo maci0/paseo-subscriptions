@@ -8,7 +8,7 @@ import { run } from "../runtime/run-command";
 
 vi.mock("./binaries", () => ({ antigravityBinary: vi.fn() }));
 vi.mock("../runtime/run-command", async (importOriginal) => ({
-  ...await importOriginal<typeof import("../runtime/run-command")>(),
+  ...(await importOriginal<typeof import("../runtime/run-command")>()),
   run: vi.fn(),
 }));
 
@@ -25,10 +25,13 @@ describe.skipIf(process.platform !== "linux")("Antigravity identity checks", () 
       await expect(adapter.identity(home)).resolves.toMatchObject({ signedIn: false });
       const directory = join(home, ".gemini", "antigravity-cli");
       await mkdir(directory, { recursive: true });
-      await writeFile(join(directory, "antigravity-oauth-token"), JSON.stringify({
-        auth_method: "consumer",
-        token: { refresh_token: "fixture", expiry: "2000-01-01T00:00:00Z" },
-      }));
+      await writeFile(
+        join(directory, "antigravity-oauth-token"),
+        JSON.stringify({
+          auth_method: "consumer",
+          token: { refresh_token: "fixture", expiry: "2000-01-01T00:00:00Z" },
+        }),
+      );
       await expect(adapter.identity(home)).rejects.toThrow("could not check the sign-in");
       vi.mocked(run).mockResolvedValue({ ...failure, stderr: 'oauth2: "invalid_grant" "Bad Request"' });
       await expect(adapter.identity(home)).resolves.toMatchObject({ signedIn: false });
@@ -48,10 +51,14 @@ describe.skipIf(process.platform !== "linux")("Antigravity identity checks", () 
     const home = await mkdtemp(join(tmpdir(), "zerosub-agy-desktop-"));
     const adapter = new AntigravityAdapter();
     vi.spyOn(adapter, "env").mockResolvedValue({
-      HOME: home, SSH_CONNECTION: "", SSH_CLIENT: "", SSH_TTY: "", AGY_CLI_FORCE_FILE_TOKEN_STORAGE: "",
+      HOME: home,
+      SSH_CONNECTION: "",
+      SSH_CLIENT: "",
+      SSH_TTY: "",
+      AGY_CLI_FORCE_FILE_TOKEN_STORAGE: "",
     });
     vi.mocked(antigravityBinary).mockResolvedValue("agy");
-    vi.mocked(run).mockImplementation(async (command) => command === "agy" ? failure : keyring);
+    vi.mocked(run).mockImplementation(async (command) => (command === "agy" ? failure : keyring));
     try {
       if (indeterminate) await expect(adapter.identity(null)).rejects.toThrow("could not check the sign-in");
       else {
@@ -71,9 +78,18 @@ describe.skipIf(process.platform !== "linux")("Antigravity identity checks", () 
     const adapter = new AntigravityAdapter();
     vi.spyOn(adapter, "env").mockResolvedValue({ HOME: home, AGY_CLI_FORCE_FILE_TOKEN_STORAGE: "1" });
     vi.mocked(antigravityBinary).mockResolvedValue("agy");
-    vi.mocked(run).mockClear().mockImplementation(async (command) => command === "agy" ? failure : {
-      code: 0, stdout: "(@ao [], [objectpath '/item'])", stderr: "", timedOut: false,
-    });
+    vi.mocked(run)
+      .mockClear()
+      .mockImplementation(async (command) =>
+        command === "agy"
+          ? failure
+          : {
+              code: 0,
+              stdout: "(@ao [], [objectpath '/item'])",
+              stderr: "",
+              timedOut: false,
+            },
+      );
     try {
       await expect(adapter.identity(null)).resolves.toMatchObject({ signedIn: false });
       expect(run).toHaveBeenCalledTimes(1);

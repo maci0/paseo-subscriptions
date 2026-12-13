@@ -58,7 +58,8 @@ export function normalizeAzureEndpoint(input: string): string {
   }
   if (url.protocol !== "https:") throw new Error("The endpoint must start with https://");
   if (url.username || url.password) throw new Error("Put the key in the key field, not in the endpoint URL");
-  if (url.search || url.hash) throw new Error("The endpoint can't have a query or fragment (Azure's v1 API needs no api-version)");
+  if (url.search || url.hash)
+    throw new Error("The endpoint can't have a query or fragment (Azure's v1 API needs no api-version)");
   let path = url.pathname.replace(/\/+$/, "");
   if (path === "") path = "/openai/v1";
   else if (/\/openai$/i.test(path)) path = `${path}/v1`;
@@ -86,7 +87,11 @@ export async function readAzureAccount(home: string): Promise<AzureAccount> {
 
 /** Writes the account's settings, readable only by the user (mode 600, in a folder only they can open). */
 export async function writeAzureAccount(home: string, account: AzureAccount): Promise<void> {
-  await writeJsonAtomic(join(home, AZURE_FILE), { endpoint: account.endpoint, key: account.key, prices: account.prices }, { mode: 0o600 });
+  await writeJsonAtomic(
+    join(home, AZURE_FILE),
+    { endpoint: account.endpoint, key: account.key, prices: account.prices },
+    { mode: 0o600 },
+  );
 }
 
 /** What the app may see of the account: no key, only its hint. */
@@ -104,7 +109,9 @@ const KEY_PART = String.raw`(?:[A-Za-z0-9_-]+|"(?:[^"\\]|\\.)*"|'[^']*')`;
 const TABLE_HEADER = new RegExp(String.raw`^\s*\[\[?\s*(${KEY_PART}(?:\s*\.\s*${KEY_PART})*)\s*\]\]?\s*(?:#.*)?$`);
 const AZURE_PATH = String.raw`(?:model_providers|"model_providers"|'model_providers')\s*\.\s*(?:${AZURE_PROVIDER_ID}|"${AZURE_PROVIDER_ID}"|'${AZURE_PROVIDER_ID}')`;
 const AZURE_TABLE = new RegExp(String.raw`^${AZURE_PATH}\s*(?:\.|$)`);
-const AZURE_VALUE = new RegExp(String.raw`^\s*(?:(?:model_provider|"model_provider"|'model_provider')\s*=|${AZURE_PATH}\s*[.=])`);
+const AZURE_VALUE = new RegExp(
+  String.raw`^\s*(?:(?:model_provider|"model_provider"|'model_provider')\s*=|${AZURE_PATH}\s*[.=])`,
+);
 
 /**
  * Walks a TOML line outside strings: how much `[`/`]` nesting it opens or closes, and whether it
@@ -231,7 +238,10 @@ export function syncAzureConfig(home: string): Promise<void> {
 
 type AzureCheck = { ok: true } | { ok: false; fatal: boolean; message: string };
 
-type Fetcher = (url: string, init: { headers: Record<string, string>; signal: AbortSignal }) => Promise<{ status: number }>;
+type Fetcher = (
+  url: string,
+  init: { headers: Record<string, string>; signal: AbortSignal },
+) => Promise<{ status: number }>;
 
 const defaultFetcher: Fetcher = (url, init) => {
   const env = { ...process.env, ...providerEnv("codex") };
@@ -246,12 +256,24 @@ const defaultFetcher: Fetcher = (url, init) => {
  * only a warning, so an account can be saved while Azure can't be reached from here. Error text never
  * includes the key.
  */
-export async function checkAzureKey(endpoint: string, key: string, fetcher: Fetcher = defaultFetcher, timeoutMs = 15_000): Promise<AzureCheck> {
+export async function checkAzureKey(
+  endpoint: string,
+  key: string,
+  fetcher: Fetcher = defaultFetcher,
+  timeoutMs = 15_000,
+): Promise<AzureCheck> {
   try {
-    const response = await fetcher(`${endpoint}/models`, { headers: { "api-key": key, accept: "application/json" }, signal: AbortSignal.timeout(timeoutMs) });
+    const response = await fetcher(`${endpoint}/models`, {
+      headers: { "api-key": key, accept: "application/json" },
+      signal: AbortSignal.timeout(timeoutMs),
+    });
     if (response.status >= 200 && response.status < 300) return { ok: true };
     if (response.status === 401 || response.status === 403) {
-      return { ok: false, fatal: true, message: `Azure refused the key (HTTP ${response.status}). Check the key and that it belongs to this resource.` };
+      return {
+        ok: false,
+        fatal: true,
+        message: `Azure refused the key (HTTP ${response.status}). Check the key and that it belongs to this resource.`,
+      };
     }
     return {
       ok: false,
@@ -262,8 +284,17 @@ export async function checkAzureKey(endpoint: string, key: string, fetcher: Fetc
           : `The endpoint answered HTTP ${response.status} for its model list.`,
     };
   } catch (error) {
-    const reason = error instanceof Error ? (error.name === "TimeoutError" ? "it didn't answer in time" : error.message) : String(error);
-    return { ok: false, fatal: false, message: `Couldn't reach the endpoint to check the key (${reason.replaceAll(key, "…")}).` };
+    const reason =
+      error instanceof Error
+        ? error.name === "TimeoutError"
+          ? "it didn't answer in time"
+          : error.message
+        : String(error);
+    return {
+      ok: false,
+      fatal: false,
+      message: `Couldn't reach the endpoint to check the key (${reason.replaceAll(key, "…")}).`,
+    };
   }
 }
 
@@ -283,12 +314,18 @@ export async function readRollout(path: string): Promise<{ model: string | null;
         }
         const payload = entry?.payload;
         if (!payload || typeof payload !== "object") continue;
-        if (model === null && entry?.type === "turn_context" && typeof payload.model === "string") model = payload.model;
+        if (model === null && entry?.type === "turn_context" && typeof payload.model === "string")
+          model = payload.model;
         if (!total && entry?.type === "event_msg" && payload.type === "token_count") {
           const info = payload.info as { total_token_usage?: Record<string, unknown> } | null | undefined;
           const usage = info?.total_token_usage;
           if (usage && typeof usage === "object" && !Array.isArray(usage)) {
-            total = { input: tokenCount(usage.input_tokens), cachedInput: tokenCount(usage.cached_input_tokens), cacheWrite: 0, output: tokenCount(usage.output_tokens) };
+            total = {
+              input: tokenCount(usage.input_tokens),
+              cachedInput: tokenCount(usage.cached_input_tokens),
+              cacheWrite: 0,
+              output: tokenCount(usage.output_tokens),
+            };
           }
         }
         if (total && model !== null) return { model, total };
@@ -304,15 +341,15 @@ export async function readRollout(path: string): Promise<{ model: string | null;
 async function* rolloutLines(file: Awaited<ReturnType<typeof open>>): AsyncGenerator<string> {
   const buffer = Buffer.allocUnsafe(64 * 1024);
   const fragments: Buffer[] = [];
-  for (let end = (await file.stat()).size; end > 0;) {
+  for (let end = (await file.stat()).size; end > 0; ) {
     const start = Math.max(0, end - buffer.length);
     const size = end - start;
-    for (let filled = 0; filled < size;) {
+    for (let filled = 0; filled < size; ) {
       const { bytesRead } = await file.read(buffer, filled, size - filled, start + filled);
       if (!bytesRead) return;
       filled += bytesRead;
     }
-    for (let right = size;;) {
+    for (let right = size; ; ) {
       const left = right > 0 ? buffer.lastIndexOf(10, right - 1) : -1;
       const part = buffer.subarray(left + 1, right);
       if (left < 0 && start > 0) {
@@ -333,18 +370,27 @@ const ROLLOUT_CACHE_SIZE = 256;
 const ROLLOUT_DAYS_SEARCHED = 120;
 
 /** Where Codex keeps a thread's rollout: `sessions/YYYY/MM/DD/rollout-<time>-<thread id>.jsonl`, newest days first. */
-export async function findRollout(threadId: string, sessions = join(mainCodexHome(), "sessions")): Promise<string | null> {
+export async function findRollout(
+  threadId: string,
+  sessions = join(mainCodexHome(), "sessions"),
+): Promise<string | null> {
   const known = rolloutPaths.get(threadId);
   if (known?.sessions === sessions && existsSync(known.path)) return known.path;
   if (!/^[\w-]{8,}$/.test(threadId)) return null;
-  const sorted = async (dir: string) => (await readdir(dir).catch(() => [] as string[])).filter((name) => /^\d+$/.test(name)).sort().reverse();
+  const sorted = async (dir: string) =>
+    (await readdir(dir).catch(() => [] as string[]))
+      .filter((name) => /^\d+$/.test(name))
+      .sort()
+      .reverse();
   let days = 0;
   for (const year of await sorted(sessions)) {
     for (const month of await sorted(join(sessions, year))) {
       for (const day of await sorted(join(sessions, year, month))) {
         if (days++ >= ROLLOUT_DAYS_SEARCHED) return null;
         const dir = join(sessions, year, month, day);
-        const name = (await readdir(dir).catch(() => [] as string[])).find((entry) => entry.startsWith("rollout-") && entry.endsWith(`-${threadId}.jsonl`));
+        const name = (await readdir(dir).catch(() => [] as string[])).find(
+          (entry) => entry.startsWith("rollout-") && entry.endsWith(`-${threadId}.jsonl`),
+        );
         if (name) {
           const path = join(dir, name);
           rolloutPaths.delete(threadId);

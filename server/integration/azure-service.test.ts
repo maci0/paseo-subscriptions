@@ -53,7 +53,15 @@ function claudeAdapter(): FamilyAdapter {
 }
 
 function fakePaseo() {
-  const agent = { id: "agent-1", provider: "codex", status: "idle", archivedAt: null, lastUserMessageAt: null, persistence: null, model: "gpt-5" };
+  const agent = {
+    id: "agent-1",
+    provider: "codex",
+    status: "idle",
+    archivedAt: null,
+    lastUserMessageAt: null,
+    persistence: null,
+    model: "gpt-5",
+  };
   const notes: unknown[] = [];
   const paseo = {
     config: { get: async () => ({ config: { providers: {} } }) },
@@ -75,7 +83,13 @@ function setUp() {
   const families = { resolve: async () => ({ codex: "codex" }) } as unknown as FamilyResolver;
   const reopener = { locate: async () => null, reopen: async () => ({ ok: true as const }) } as unknown as Reopener;
   const apiUsage = new ApiUsageStore(join(root, "paseo", "paseo-subscriptions", "data", "api-usage.json"));
-  const service = new Service({ claude: claudeAdapter(), codex: new CodexAdapter(), pi: absentPi() }, store, families, reopener, apiUsage);
+  const service = new Service(
+    { claude: claudeAdapter(), codex: new CodexAdapter(), pi: absentPi() },
+    store,
+    families,
+    reopener,
+    apiUsage,
+  );
   services.push(service);
   return { service, store };
 }
@@ -86,12 +100,21 @@ describe("Azure OpenAI accounts in the service", () => {
     vi.stubGlobal("fetch", fetch);
     const logged: string[] = [];
     for (const method of ["log", "warn", "error"] as const) {
-      vi.spyOn(console, method).mockImplementation((...args: unknown[]) => void logged.push(args.map(String).join(" ")));
+      vi.spyOn(console, method).mockImplementation(
+        (...args: unknown[]) => void logged.push(args.map(String).join(" ")),
+      );
     }
     const { service, store } = setUp();
-    const { accountId, warning } = await service.addAzureAccount({ label: "Azure", endpoint: `${ENDPOINT}/`, key: KEY });
+    const { accountId, warning } = await service.addAzureAccount({
+      label: "Azure",
+      endpoint: `${ENDPOINT}/`,
+      key: KEY,
+    });
     expect(warning).toBeNull();
-    expect(fetch).toHaveBeenCalledWith(`${ENDPOINT}/models`, expect.objectContaining({ headers: expect.objectContaining({ "api-key": KEY }) }));
+    expect(fetch).toHaveBeenCalledWith(
+      `${ENDPOINT}/models`,
+      expect.objectContaining({ headers: expect.objectContaining({ "api-key": KEY }) }),
+    );
 
     const account = required(findAccount(await store.read(), accountId));
     expect(account).toMatchObject({ family: "codex", auth: "api", provider: "azure", kind: "managed" });
@@ -103,14 +126,26 @@ describe("Azure OpenAI accounts in the service", () => {
     const { paseo } = fakePaseo();
     const view = await service.view(paseo as never);
     const card = required(view.accounts.find((entry) => entry.id === accountId));
-    expect(card.azure).toMatchObject({ endpoint: ENDPOINT, host: "example-resource.openai.azure.com", keyHint: KEY.slice(-4) });
+    expect(card.azure).toMatchObject({
+      endpoint: ENDPOINT,
+      host: "example-resource.openai.azure.com",
+      keyHint: KEY.slice(-4),
+    });
     expect(card.apiEditable).toBe(false);
     expect(JSON.stringify(view)).not.toContain(KEY);
 
     // A session on the account gets its home and the key, and a config.toml without it.
     await service.setAgentAccount(paseo as never, "agent-1", accountId).catch(() => undefined);
     const opened = await service.onSessionOpen(
-      { agentId: "agent-1", provider: "codex", reason: "create", purpose: "interactive", env: {}, workspaceId: "w", cwd: root } as never,
+      {
+        agentId: "agent-1",
+        provider: "codex",
+        reason: "create",
+        purpose: "interactive",
+        env: {},
+        workspaceId: "w",
+        cwd: root,
+      } as never,
       { paseo } as never,
     );
     expect(opened?.env.CODEX_HOME).toBe(account.home);
@@ -120,7 +155,9 @@ describe("Azure OpenAI accounts in the service", () => {
     expect(config).not.toContain(KEY);
 
     // Editing prices or the endpoint never sends the key back either.
-    const update = await service.updateAzureAccount(accountId, { prices: { "gpt-5": { input: 1.25, cachedInput: 0.125, cacheWrite: 0, output: 10 } } });
+    const update = await service.updateAzureAccount(accountId, {
+      prices: { "gpt-5": { input: 1.25, cachedInput: 0.125, cacheWrite: 0, output: 10 } },
+    });
     expect(JSON.stringify(update)).not.toContain(KEY);
     expect(logged.join("\n")).not.toContain(KEY);
   });
@@ -129,7 +166,9 @@ describe("Azure OpenAI accounts in the service", () => {
     vi.spyOn(console, "log").mockImplementation(() => undefined);
     const { service, store } = setUp();
     vi.stubGlobal("fetch", async () => new Response("{}", { status: 401 }));
-    await expect(service.addAzureAccount({ label: "Bad", endpoint: ENDPOINT, key: KEY })).rejects.toThrow(/refused the key/);
+    await expect(service.addAzureAccount({ label: "Bad", endpoint: ENDPOINT, key: KEY })).rejects.toThrow(
+      /refused the key/,
+    );
     expect((await store.read()).accounts).toHaveLength(0);
     expect(Object.keys((await store.read()).cleanup)).toHaveLength(0);
 
@@ -139,23 +178,39 @@ describe("Azure OpenAI accounts in the service", () => {
     const { warning } = await service.addAzureAccount({ label: "Offline", endpoint: ENDPOINT, key: KEY });
     expect(warning).toMatch(/couldn't be checked/);
     expect((await store.read()).accounts).toHaveLength(1);
-    await expect(service.addAzureAccount({ label: "Twice", endpoint: ENDPOINT, key: KEY })).rejects.toThrow(/already added/);
+    await expect(service.addAzureAccount({ label: "Twice", endpoint: ENDPOINT, key: KEY })).rejects.toThrow(
+      /already added/,
+    );
   });
 
   /** An Azure account with agent-1's session open on it, and a way to end that agent's turn. */
   async function onAzure() {
-    vi.stubGlobal("fetch", vi.fn(async () => new Response("{}", { status: 200 })));
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async () => new Response("{}", { status: 200 })),
+    );
     vi.spyOn(console, "log").mockImplementation(() => undefined);
     const { service, store } = setUp();
     const { accountId } = await service.addAzureAccount({ label: "Azure", endpoint: ENDPOINT, key: KEY });
     const { paseo } = fakePaseo();
     await service.setAgentAccount(paseo as never, "agent-1", accountId).catch(() => undefined);
     await service.onSessionOpen(
-      { agentId: "agent-1", provider: "codex", reason: "create", purpose: "interactive", env: {}, workspaceId: "w", cwd: root } as never,
+      {
+        agentId: "agent-1",
+        provider: "codex",
+        reason: "create",
+        purpose: "interactive",
+        env: {},
+        workspaceId: "w",
+        cwd: root,
+      } as never,
       { paseo } as never,
     );
     const endTurn = (outcome: unknown, timeline: unknown[] = []) =>
-      service.onTurnEnded({ agent: { id: "agent-1", provider: "codex" }, turnId: "turn-1", outcome, timeline } as never, { paseo } as never);
+      service.onTurnEnded(
+        { agent: { id: "agent-1", provider: "codex" }, turnId: "turn-1", outcome, timeline } as never,
+        { paseo } as never,
+      );
     const account = async () => required(findAccount(await store.read(), accountId));
     return { endTurn, account };
   }
@@ -163,7 +218,11 @@ describe("Azure OpenAI accounts in the service", () => {
   const MCP_WARNINGS = [
     { type: "user_message", text: "Fix the build." },
     { type: "notification", level: "warning", message: "MCP client for github failed to start: HTTP 401 Unauthorized" },
-    { type: "notification", level: "warning", message: "MCP client for search failed to start: HTTP 429 Too Many Requests" },
+    {
+      type: "notification",
+      level: "warning",
+      message: "MCP client for search failed to start: HTTP 429 Too Many Requests",
+    },
     { type: "assistant_message", text: "The build is fixed." },
   ];
 
@@ -182,8 +241,14 @@ describe("Azure OpenAI accounts in the service", () => {
     // Azure still takes the key: the 401 was the MCP server's, so the account stays usable.
     const fetch = vi.fn(async () => new Response("{}", { status: 200 }));
     vi.stubGlobal("fetch", fetch);
-    await t.endTurn({ kind: "failed", error: { message: "MCP client for github failed to start: HTTP 401 Unauthorized" } });
-    expect(fetch).toHaveBeenCalledWith(`${ENDPOINT}/models`, expect.objectContaining({ headers: expect.objectContaining({ "api-key": KEY }) }));
+    await t.endTurn({
+      kind: "failed",
+      error: { message: "MCP client for github failed to start: HTTP 401 Unauthorized" },
+    });
+    expect(fetch).toHaveBeenCalledWith(
+      `${ENDPOINT}/models`,
+      expect.objectContaining({ headers: expect.objectContaining({ "api-key": KEY }) }),
+    );
     expect(await t.account()).toMatchObject({ signedIn: true });
 
     // Azure can't be reached to ask: nothing is decided on the turn's word alone.
@@ -195,7 +260,10 @@ describe("Azure OpenAI accounts in the service", () => {
 
     // Azure refuses it too: now it's signed out, for the user to enter the key again.
     vi.stubGlobal("fetch", async () => new Response("{}", { status: 401 }));
-    await t.endTurn({ kind: "failed", error: { message: "unexpected status 401 Unauthorized: Access denied due to invalid subscription key." } });
+    await t.endTurn({
+      kind: "failed",
+      error: { message: "unexpected status 401 Unauthorized: Access denied due to invalid subscription key." },
+    });
     expect(await t.account()).toMatchObject({ signedIn: false });
   });
 
@@ -207,7 +275,15 @@ describe("Azure OpenAI accounts in the service", () => {
     const { paseo } = fakePaseo();
     await service.setAgentAccount(paseo as never, "agent-1", accountId).catch(() => undefined);
     await service.onSessionOpen(
-      { agentId: "agent-1", provider: "codex", reason: "create", purpose: "interactive", env: {}, workspaceId: "w", cwd: root } as never,
+      {
+        agentId: "agent-1",
+        provider: "codex",
+        reason: "create",
+        purpose: "interactive",
+        env: {},
+        workspaceId: "w",
+        cwd: root,
+      } as never,
       { paseo } as never,
     );
     const before = Date.now();
@@ -234,7 +310,15 @@ describe("accounts without the Azure marker", () => {
     const { service, store } = setUp();
     const home = join(root, "paseo", "paseo-subscriptions", "data", "homes", "codex-keyed");
     await mkdir(home, { recursive: true });
-    const keyed = StoredAccountSchema.parse({ id: "codex-keyed", family: "codex", label: "Keyed", kind: "managed", auth: "api", home, createdAt: "2026-10-01T00:00:00.000Z" });
+    const keyed = StoredAccountSchema.parse({
+      id: "codex-keyed",
+      family: "codex",
+      label: "Keyed",
+      kind: "managed",
+      auth: "api",
+      home,
+      createdAt: "2026-10-01T00:00:00.000Z",
+    });
     const claudeKey = StoredAccountSchema.parse({
       id: "claude-key",
       family: "claude",
@@ -246,7 +330,9 @@ describe("accounts without the Azure marker", () => {
     });
     await store.update((draft) => void draft.accounts.push(keyed, claudeKey));
     await expect(service.updateAzureAccount(keyed.id, { prices: {} })).rejects.toThrow(/isn't an Azure OpenAI account/);
-    await expect(service.updateAzureAccount(claudeKey.id, { prices: {} })).rejects.toThrow(/isn't an Azure OpenAI account/);
+    await expect(service.updateAzureAccount(claudeKey.id, { prices: {} })).rejects.toThrow(
+      /isn't an Azure OpenAI account/,
+    );
 
     const { paseo } = fakePaseo();
     const view = await service.view(paseo as never);
@@ -271,7 +357,12 @@ type Entry = { item: AgentTimelineItem; timestamp: string; seqStart: number; seq
 const LIMIT = "You've hit your usage limit. Try again at 3:45 PM.";
 
 function codexAccount(fields: Partial<StoredAccount> & Pick<StoredAccount, "id" | "kind" | "home">): StoredAccount {
-  return StoredAccountSchema.parse({ family: "codex", label: fields.id.toUpperCase(), createdAt: "2026-10-01T00:00:00.000Z", ...fields });
+  return StoredAccountSchema.parse({
+    family: "codex",
+    label: fields.id.toUpperCase(),
+    createdAt: "2026-10-01T00:00:00.000Z",
+    ...fields,
+  });
 }
 
 /**
@@ -284,15 +375,32 @@ async function failoverSetUp(paidApiFallback: boolean, autoRedeem = false, redee
   await mkdir(join(main, "sessions"), { recursive: true });
   await mkdir(azureHome, { recursive: true });
   await symlink(join(main, "sessions"), join(azureHome, "sessions"));
-  const sub = codexAccount({ id: "a", kind: "main", home: null, identity: "chatgpt|ws|a@example.com", email: "a@example.com" });
-  const azure = codexAccount({ id: "azure", kind: "managed", home: azureHome, auth: "api", provider: "azure", identity: "azure|x|y", label: "Azure" });
+  const sub = codexAccount({
+    id: "a",
+    kind: "main",
+    home: null,
+    identity: "chatgpt|ws|a@example.com",
+    email: "a@example.com",
+  });
+  const azure = codexAccount({
+    id: "azure",
+    kind: "managed",
+    home: azureHome,
+    auth: "api",
+    provider: "azure",
+    identity: "azure|x|y",
+    label: "Azure",
+  });
   const store = new StateStore(join(root, "state.json"));
   await store.update((draft) => {
     draft.accounts = [sub, azure];
     draft.defaults.codex = "a";
     draft.bindings.root = { accountId: "a", source: "thread", at: "2026-10-01T00:00:00.000Z" };
     draft.sessions.root = { accountId: "a", family: "codex", openedAt: "2026-10-01T00:00:00.000Z" };
-    draft.continuations.root = { activeAgentId: "root", members: { root: { accountId: "a", identity: sub.identity, email: sub.email, seen: {} } } };
+    draft.continuations.root = {
+      activeAgentId: "root",
+      members: { root: { accountId: "a", identity: sub.identity, email: sub.email, seen: {} } },
+    };
   });
 
   const agents = new Map<string, Snapshot>();
@@ -300,16 +408,34 @@ async function failoverSetUp(paidApiFallback: boolean, autoRedeem = false, redee
   let clock = 0;
   const addAgent = (id: string, values: Partial<Snapshot> = {}) => {
     agents.set(id, {
-      id, provider: "codex", model: "synthetic-model", title: "Fix the build", cwd: root, workspaceId: "workspace-1",
-      status: "idle", currentModeId: "full-access", thinkingOptionId: "high", labels: {}, features: [],
-      archivedAt: null, lastUserMessageAt: "2026-10-01T00:00:00.000Z", pendingPermissions: [], ...values,
+      id,
+      provider: "codex",
+      model: "synthetic-model",
+      title: "Fix the build",
+      cwd: root,
+      workspaceId: "workspace-1",
+      status: "idle",
+      currentModeId: "full-access",
+      thinkingOptionId: "high",
+      labels: {},
+      features: [],
+      archivedAt: null,
+      lastUserMessageAt: "2026-10-01T00:00:00.000Z",
+      pendingPermissions: [],
+      ...values,
     } as Snapshot);
     timelines.set(id, []);
   };
   const add = (id: string, item: AgentTimelineItem) => {
     const entries = required(timelines.get(id));
     const seq = entries.length + 1;
-    entries.push({ item, timestamp: new Date(1_700_000_000_000 + clock++ * 1000).toISOString(), seqStart: seq, seqEnd: seq, turnId: "accepted-turn" });
+    entries.push({
+      item,
+      timestamp: new Date(1_700_000_000_000 + clock++ * 1000).toISOString(),
+      seqStart: seq,
+      seqEnd: seq,
+      turnId: "accepted-turn",
+    });
   };
   addAgent("root");
   add("root", { type: "user_message", text: "Repair the build." });
@@ -319,21 +445,39 @@ async function failoverSetUp(paidApiFallback: boolean, autoRedeem = false, redee
   const notes: SwitchRow[] = [];
   const create = vi.fn(async (request: Create) => {
     created.push(request);
-    addAgent(required(request.agentId), { labels: request.labels, title: request.title, currentModeId: request.config.modeId ?? null, lastUserMessageAt: null });
+    addAgent(required(request.agentId), {
+      labels: request.labels,
+      title: request.title,
+      currentModeId: request.config.modeId ?? null,
+      lastUserMessageAt: null,
+    });
     const binding = (await store.read()).bindings[required(request.agentId)];
     await store.update((draft) => {
-      draft.sessions[required(request.agentId)] = { accountId: binding?.accountId ?? "azure", family: "codex", openedAt: "now" };
+      draft.sessions[required(request.agentId)] = {
+        accountId: binding?.accountId ?? "azure",
+        family: "codex",
+        openedAt: "now",
+      };
     });
   });
-  const refetch = async (id: string, options: { direction?: string; cursor?: { epoch: string; seq: number }; limit?: number }) => {
+  const refetch = async (
+    id: string,
+    options: { direction?: string; cursor?: { epoch: string; seq: number }; limit?: number },
+  ) => {
     const all = timelines.get(id) ?? [];
-    const eligible = all.filter((entry) => options.direction !== "before" || entry.seqEnd < required(options.cursor).seq);
+    const eligible = all.filter(
+      (entry) => options.direction !== "before" || entry.seqEnd < required(options.cursor).seq,
+    );
     const entries = eligible.slice(-(options.limit ?? 500));
     return {
-      epoch: "epoch-1", window: { minSeq: 1, maxSeq: all.length, nextSeq: all.length + 1 }, entries,
+      epoch: "epoch-1",
+      window: { minSeq: 1, maxSeq: all.length, nextSeq: all.length + 1 },
+      entries,
       startCursor: entries.length ? { epoch: "epoch-1", seq: required(entries[0]).seqStart } : null,
       endCursor: entries.length ? { epoch: "epoch-1", seq: required(entries.at(-1)).seqEnd } : null,
-      hasOlder: eligible.length > entries.length, gap: false, staleCursor: false,
+      hasOlder: eligible.length > entries.length,
+      gap: false,
+      staleCursor: false,
     };
   };
   const paseo = {
@@ -362,7 +506,11 @@ async function failoverSetUp(paidApiFallback: boolean, autoRedeem = false, redee
     prepareHome: async () => undefined,
     identity: async () => null,
     usage: async () => ({ fetchedAt: new Date().toISOString(), windows: [], error: null, cached: false, resets: null }),
-    redeemReset: vi.fn(async () => (redeem === "reset" ? { outcome: "reset", message: "Spent a banked reset.", left: 1 } : { outcome: "none", message: "none", left: 0 })),
+    redeemReset: vi.fn(async () =>
+      redeem === "reset"
+        ? { outcome: "reset", message: "Spent a banked reset.", left: 1 }
+        : { outcome: "none", message: "none", left: 0 },
+    ),
   } as unknown as FamilyAdapter;
   const service = new Service(
     { codex: adapter, claude: claudeAdapter(), pi: absentPi() },
@@ -375,10 +523,24 @@ async function failoverSetUp(paidApiFallback: boolean, autoRedeem = false, redee
   service.setPreferences(preferences.schema.parse({ paidApiFallback, autoRedeem }));
   const endTurn = (message: string) =>
     service.onTurnEnded(
-      { agent: { id: "root", provider: "codex" }, turnId: `turn-${clock++}`, outcome: { kind: "failed", error: { message } }, timeline: [] } as never,
+      {
+        agent: { id: "root", provider: "codex" },
+        turnId: `turn-${clock++}`,
+        outcome: { kind: "failed", error: { message } },
+        timeline: [],
+      } as never,
       { paseo } as never,
     );
-  return { service, store, paseo, created, create, notes, endTurn, redeemReset: adapter.redeemReset as ReturnType<typeof vi.fn> };
+  return {
+    service,
+    store,
+    paseo,
+    created,
+    create,
+    notes,
+    endTurn,
+    redeemReset: adapter.redeemReset as ReturnType<typeof vi.fn>,
+  };
 }
 
 describe("moving work onto Azure by itself", () => {
@@ -405,7 +567,12 @@ describe("moving work onto Azure by itself", () => {
   it("isn't needed with it on while a subscription account has room", async () => {
     vi.spyOn(console, "log").mockImplementation(() => undefined);
     const t = await failoverSetUp(true);
-    await t.store.update((draft) => void draft.accounts.push(codexAccount({ id: "b", kind: "managed", home: join(root, "b"), identity: "chatgpt|ws|b@example.com" })));
+    await t.store.update(
+      (draft) =>
+        void draft.accounts.push(
+          codexAccount({ id: "b", kind: "managed", home: join(root, "b"), identity: "chatgpt|ws|b@example.com" }),
+        ),
+    );
     await t.endTurn(LIMIT);
     expect(t.created).toHaveLength(1);
     expect((await t.store.read()).bindings[required(t.created[0]?.agentId)]?.accountId).toBe("b");
@@ -429,18 +596,33 @@ describe("a banked reset and Azure, both on", () => {
     const t = await failoverSetUp(true, true, "reset");
     await t.store.update((draft) => {
       Object.assign(required(draft.accounts.find((account) => account.id === "a")), {
-        limitedUntil: new Date(Date.now() + 3 * 60 * 60_000).toISOString(), limitKind: "window", limitedAt: new Date().toISOString(),
+        limitedUntil: new Date(Date.now() + 3 * 60 * 60_000).toISOString(),
+        limitKind: "window",
+        limitedAt: new Date().toISOString(),
       });
     });
     const reading = (usableNow: boolean): Usage => ({
-      fetchedAt: new Date().toISOString(), windows: [{ id: "primary", label: "5-hour", usedPercent: 100, resetsAt: null, minutes: 300 }],
-      error: null, cached: false, credits: null, resets: { available: 1, usableNow, blockedReason: null, expiresAt: null, refills: [], label: null },
+      fetchedAt: new Date().toISOString(),
+      windows: [{ id: "primary", label: "5-hour", usedPercent: 100, resetsAt: null, minutes: 300 }],
+      error: null,
+      cached: false,
+      credits: null,
+      resets: { available: 1, usableNow, blockedReason: null, expiresAt: null, refills: [], label: null },
     });
     const usage = (t.service as unknown as { usage: Map<string, Usage> }).usage;
-    const open = (agentId: string) => t.service.onSessionOpen(
-      { agentId, provider: "codex", reason: "create", purpose: "interactive", env: {}, workspaceId: "w", cwd: root } as never,
-      { paseo: t.paseo } as never,
-    );
+    const open = (agentId: string) =>
+      t.service.onSessionOpen(
+        {
+          agentId,
+          provider: "codex",
+          reason: "create",
+          purpose: "interactive",
+          env: {},
+          workspaceId: "w",
+          cwd: root,
+        } as never,
+        { paseo: t.paseo } as never,
+      );
     usage.set("a", reading(true));
     await open("fresh");
     expect((await t.store.read()).bindings.fresh?.accountId).toBe("a");

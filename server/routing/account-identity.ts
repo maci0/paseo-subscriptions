@@ -18,7 +18,10 @@ function sameKey(left: string, right: string): boolean {
 
 /** Compare old workspace-only Codex keys using their saved email, without rewriting the registry. */
 export function sameAccountIdentity(
-  family: Family, left: AccountIdentity, right: AccountIdentity, unknownMemberIsDuplicate = false,
+  family: Family,
+  left: AccountIdentity,
+  right: AccountIdentity,
+  unknownMemberIsDuplicate = false,
 ): boolean {
   if (!left.identity || !right.identity) return false;
   if (family !== "codex") return sameKey(left.identity, right.identity);

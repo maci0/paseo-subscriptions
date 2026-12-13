@@ -65,7 +65,8 @@ export function turnFailedText(event: {
     if (!item) continue;
     if (isTurnPrompt(item)) break;
     if (item.type === "error" && item.message) parts.push(item.message);
-    else if (item.type === "assistant_message" && item.text && item.text.startsWith("[System Error]")) parts.push(item.text);
+    else if (item.type === "assistant_message" && item.text && item.text.startsWith("[System Error]"))
+      parts.push(item.text);
   }
   return parts.join("\n");
 }

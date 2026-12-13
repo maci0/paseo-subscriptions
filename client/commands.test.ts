@@ -73,7 +73,15 @@ function commandCenter(accounts: AccountView[]) {
   };
   const rpc = vi.fn(async () => ({ until: null }));
   let sync!: () => void;
-  const store = { current: { state, error: null, updatedAt: 0 }, subscribe: (listener: () => void) => { sync = listener; return () => undefined; }, rpc, refresh: async () => undefined };
+  const store = {
+    current: { state, error: null, updatedAt: 0 },
+    subscribe: (listener: () => void) => {
+      sync = listener;
+      return () => undefined;
+    },
+    rpc,
+    refresh: async () => undefined,
+  };
   contributeCommands(client as never, store as never);
   return { items, rpc, sync };
 }
@@ -105,11 +113,15 @@ describe("next new agent commands", () => {
   });
 
   it("offer a pick only on accounts that can take agents", () => {
-    const titles = (status: AccountView["status"]) => commandCenter([account(status, null)]).items.map((item) => item.title);
+    const titles = (status: AccountView["status"]) =>
+      commandCenter([account(status, null)]).items.map((item) => item.title);
     expect(titles("ready")).toContain("Next new Claude agent: use hello");
     expect(titles("limited")).toContain("Next new Claude agent: use hello");
     for (const status of ["signed_out", "disabled"] as const) {
-      expect(titles(status).filter((title) => title.includes("next new") || title.startsWith("Next new")), status).toEqual([]);
+      expect(
+        titles(status).filter((title) => title.includes("next new") || title.startsWith("Next new")),
+        status,
+      ).toEqual([]);
     }
   });
 });

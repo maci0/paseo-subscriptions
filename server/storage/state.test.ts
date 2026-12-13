@@ -38,7 +38,10 @@ it("migrates homes, live sessions and preferences without merging or moving exte
   const settings = join(dir, "plugin-settings", "zerosub");
   const custom = join(dir, "custom");
   const state = {
-    accounts: [{ ...account, id: "one", family: "grok", kind: "managed", home }, { ...account, id: "two", kind: "managed", home: custom }],
+    accounts: [
+      { ...account, id: "one", family: "grok", kind: "managed", home },
+      { ...account, id: "two", kind: "managed", home: custom },
+    ],
     sessions: { active: { accountId: "one", family: "grok", openedAt: account.createdAt } },
   };
   await mkdir(home, { recursive: true });
@@ -53,10 +56,12 @@ it("migrates homes, live sessions and preferences without merging or moving exte
   await expect(migrate()).resolves.toMatchObject({ accounts: 2, sessions: 1 });
   const updated = await new StateStore().read();
   expect(updated.sessions).toEqual(state.sessions);
-  expect(updated.accounts.map(a => a.home)).toEqual([join(root, "data", "homes", "grok-one"), custom]);
+  expect(updated.accounts.map((a) => a.home)).toEqual([join(root, "data", "homes", "grok-one"), custom]);
   expect(await readFile(join(home, "probe"), "utf8")).toBe("active");
   expect(await readFile(join(dir, "paseo-subscriptions-pre-migration-state.json"), "utf8")).toBe(JSON.stringify(state));
-  expect(await readFile(join(dir, "plugin-settings", "paseo-subscriptions", "preferences.json"), "utf8")).toContain('"autoSwitch":false');
+  expect(await readFile(join(dir, "plugin-settings", "paseo-subscriptions", "preferences.json"), "utf8")).toContain(
+    '"autoSwitch":false',
+  );
   await expect(migrate()).rejects.toThrow("Expected a local");
   await rm(join(root, "data", "state.json"));
   vi.spyOn(console, "error").mockImplementation(() => {});
@@ -113,7 +118,13 @@ describe("salvageState", () => {
     const record = {
       forkAgentId: "fork-1",
       seen: { epoch: "epoch-1", seq: 3 },
-      pending: { stage: "sending", targetId: "fork-1", messageId: "zerosub-handoff-m1", seen: { epoch: "epoch-1", seq: 3 }, sentDigest: "abc" },
+      pending: {
+        stage: "sending",
+        targetId: "fork-1",
+        messageId: "zerosub-handoff-m1",
+        seen: { epoch: "epoch-1", seq: 3 },
+        sentDigest: "abc",
+      },
     };
     const { state, dropped } = salvageState({
       accounts: [account],
@@ -150,13 +161,19 @@ describe("StateStore", () => {
 describe("StateStore backups", () => {
   const path = () => join(dir, "state.json");
   const backups = () => join(dir, "backups");
-  const snapshots = async () => (await readdir(backups()).catch(() => [] as string[])).filter((name) => name.startsWith("state-")).sort();
-  const labelled = (label: string) => (store: StateStore) => store.update((draft) => Object.assign(draft, { accounts: [{ ...account, label }] }));
+  const snapshots = async () =>
+    (await readdir(backups()).catch(() => [] as string[])).filter((name) => name.startsWith("state-")).sort();
+  const labelled = (label: string) => (store: StateStore) =>
+    store.update((draft) => Object.assign(draft, { accounts: [{ ...account, label }] }));
 
   it("snapshots every write, readable only by the owner", async () => {
     const store = new StateStore(path());
     const saved = await labelled("me")(store);
-    expect(await store.update((draft) => { required(draft.accounts[0]).label = "me"; })).toBe(saved);
+    expect(
+      await store.update((draft) => {
+        required(draft.accounts[0]).label = "me";
+      }),
+    ).toBe(saved);
     const [name] = await snapshots();
     expect(name).toMatch(/^state-\d{4}-\d{2}-\d{2}T\d{2}-\d{2}-\d{2}-\d{3}Z\.json$/);
     expect((await stat(join(backups(), name ?? ""))).mode & 0o777).toBe(0o600);
@@ -200,7 +217,17 @@ describe("StateStore backups", () => {
       messageId: "zerosub-handoff-m2",
       seen: { epoch: "epoch-1", seq: 9 },
       ...(stage === "creating"
-        ? { config: { provider: "opencode/glm", modeId: "build", workspaceId: "ws", cwd: null, parentId: null, title: "Fix the build (continued on OpenCode)", why: "the work was moved to OpenCode" } }
+        ? {
+            config: {
+              provider: "opencode/glm",
+              modeId: "build",
+              workspaceId: "ws",
+              cwd: null,
+              parentId: null,
+              title: "Fix the build (continued on OpenCode)",
+              why: "the work was moved to OpenCode",
+            },
+          }
         : {}),
       sentDigest: "digest-m2",
     },
@@ -211,21 +238,36 @@ describe("StateStore backups", () => {
     async (stage) => {
       vi.spyOn(console, "error").mockImplementation(() => undefined);
       const writer = new StateStore(path());
-      await writer.update((draft) => Object.assign(draft, { accounts: [{ ...account, label: "older" }], opencodeForks: { "agent-1": { forkAgentId: "fork-1", seen: MARK } } }));
+      await writer.update((draft) =>
+        Object.assign(draft, {
+          accounts: [{ ...account, label: "older" }],
+          opencodeForks: { "agent-1": { forkAgentId: "fork-1", seen: MARK } },
+        }),
+      );
       // Registry writes precede snapshots. A tolerated snapshot failure leaves the file newer.
-      await writeFile(path(), JSON.stringify({ accounts: [account, { id: "broken", family: "gemini" }], opencodeForks: { "agent-1": reservation(stage) } }));
+      await writeFile(
+        path(),
+        JSON.stringify({
+          accounts: [account, { id: "broken", family: "gemini" }],
+          opencodeForks: { "agent-1": reservation(stage) },
+        }),
+      );
 
       const state = await new StateStore(path()).read();
       expect(state.accounts.map((entry) => entry.label)).toEqual(["older"]);
       expect(state.opencodeForks).toEqual({ "agent-1": reservation(stage) });
-      expect(JSON.parse(await readFile(path(), "utf8")).opencodeForks["agent-1"].pending.messageId).toBe("zerosub-handoff-m2");
+      expect(JSON.parse(await readFile(path(), "utf8")).opencodeForks["agent-1"].pending.messageId).toBe(
+        "zerosub-handoff-m2",
+      );
     },
   );
 
   it("holds every OpenCode source when the registry can't be read at all", async () => {
     vi.spyOn(console, "error").mockImplementation(() => undefined);
     const writer = new StateStore(path());
-    await writer.update((draft) => Object.assign(draft, { accounts: [account], opencodeForks: { "agent-1": reservation("sending") } }));
+    await writer.update((draft) =>
+      Object.assign(draft, { accounts: [account], opencodeForks: { "agent-1": reservation("sending") } }),
+    );
     await writeFile(path(), "{ not json");
 
     const state = await new StateStore(path()).read();
@@ -239,8 +281,19 @@ describe("StateStore backups", () => {
   it("holds only the source whose record didn't validate, keeping the others", async () => {
     vi.spyOn(console, "error").mockImplementation(() => undefined);
     const writer = new StateStore(path());
-    await writer.update((draft) => Object.assign(draft, { accounts: [account], opencodeForks: { "agent-1": reservation("sending") } }));
-    await writeFile(path(), JSON.stringify({ accounts: [account], opencodeForks: { "agent-1": { forkAgentId: "fork-1", pending: { stage: "bogus" } }, "agent-2": reservation("sending") } }));
+    await writer.update((draft) =>
+      Object.assign(draft, { accounts: [account], opencodeForks: { "agent-1": reservation("sending") } }),
+    );
+    await writeFile(
+      path(),
+      JSON.stringify({
+        accounts: [account],
+        opencodeForks: {
+          "agent-1": { forkAgentId: "fork-1", pending: { stage: "bogus" } },
+          "agent-2": reservation("sending"),
+        },
+      }),
+    );
 
     const state = await new StateStore(path()).read();
     expect(state.accounts.map((entry) => entry.id)).toEqual(["claude-main"]);
@@ -265,7 +318,14 @@ describe("StateStore backups", () => {
     vi.spyOn(console, "error").mockImplementation(() => undefined);
     const writer = new StateStore(path());
     await writer.update((draft) => Object.assign(draft, { accounts: [account] }));
-    await writeFile(path(), JSON.stringify({ accounts: [account], opencodeForks: { "agent-1": { forkAgentId: 7 } }, opencodeHolds: { "agent-1": { at: "2026-01-01", told: true } } }));
+    await writeFile(
+      path(),
+      JSON.stringify({
+        accounts: [account],
+        opencodeForks: { "agent-1": { forkAgentId: 7 } },
+        opencodeHolds: { "agent-1": { at: "2026-01-01", told: true } },
+      }),
+    );
     expect((await new StateStore(path()).read()).opencodeHolds["agent-1"]?.told).toBeUndefined();
   });
 
@@ -273,7 +333,13 @@ describe("StateStore backups", () => {
     vi.spyOn(console, "error").mockImplementation(() => undefined);
     const writer = new StateStore(path());
     await writer.update((draft) => Object.assign(draft, { accounts: [account] }));
-    await writeFile(path(), JSON.stringify({ accounts: [account, { id: "broken", family: "gemini" }], opencodeForks: { "agent-2": reservation("sending") } }));
+    await writeFile(
+      path(),
+      JSON.stringify({
+        accounts: [account, { id: "broken", family: "gemini" }],
+        opencodeForks: { "agent-2": reservation("sending") },
+      }),
+    );
     expect((await new StateStore(path()).read()).opencodeHolds).toEqual({});
   });
 
@@ -285,9 +351,19 @@ describe("StateStore backups", () => {
   it("keeps the file's valid records when the newest snapshot doesn't validate either (another version wrote it)", async () => {
     vi.spyOn(console, "error").mockImplementation(() => undefined);
     await mkdir(backups(), { recursive: true });
-    const other = { id: "claude-other", family: "claude", label: "other", kind: "managed", home: "/x", createdAt: "2026-09-01T00:00:00Z" };
+    const other = {
+      id: "claude-other",
+      family: "claude",
+      label: "other",
+      kind: "managed",
+      home: "/x",
+      createdAt: "2026-09-01T00:00:00Z",
+    };
     await writeFile(join(backups(), "state-2026-10-01T00-00-00-000Z.json"), JSON.stringify({ accounts: [other] }));
-    await writeFile(join(backups(), "state-2026-10-02T00-00-00-000Z.json"), JSON.stringify({ accounts: [account], defaults: { claude: 7 } }));
+    await writeFile(
+      join(backups(), "state-2026-10-02T00-00-00-000Z.json"),
+      JSON.stringify({ accounts: [account], defaults: { claude: 7 } }),
+    );
     await writeFile(path(), JSON.stringify({ accounts: [account, { ...other, kind: "future" }] }));
 
     const state = await new StateStore(path()).read();
@@ -298,7 +374,10 @@ describe("StateStore backups", () => {
     vi.useFakeTimers({ toFake: ["Date"] });
     const start = Date.parse("2026-10-01T00:00:00.000Z");
     const at = (index: number) => new Date(start + index * 83 * 60_000);
-    const written = Array.from({ length: 120 }, (_, index) => `state-${at(index).toISOString().replace(/[:.]/g, "-")}.json`);
+    const written = Array.from(
+      { length: 120 },
+      (_, index) => `state-${at(index).toISOString().replace(/[:.]/g, "-")}.json`,
+    );
     await writeFile(path(), "{}");
     await mkdir(backups());
     await Promise.all(written.slice(0, -1).map((name) => writeFile(join(backups(), name), "{}", { mode: 0o600 })));
@@ -316,8 +395,17 @@ describe("StateStore backups", () => {
 describe("snapshotsToKeep", () => {
   it("keeps the last five writes, then the last of each hour and day", () => {
     const names = [
-      "2026-10-03T10-50", "2026-10-03T10-40", "2026-10-03T10-30", "2026-10-03T10-20", "2026-10-03T10-10",
-      "2026-10-03T10-00", "2026-10-03T09-50", "2026-10-03T08-00", "2026-10-02T23-00", "2026-10-02T05-00", "2026-10-01T12-00",
+      "2026-10-03T10-50",
+      "2026-10-03T10-40",
+      "2026-10-03T10-30",
+      "2026-10-03T10-20",
+      "2026-10-03T10-10",
+      "2026-10-03T10-00",
+      "2026-10-03T09-50",
+      "2026-10-03T08-00",
+      "2026-10-02T23-00",
+      "2026-10-02T05-00",
+      "2026-10-01T12-00",
     ].map((at) => `state-${at}-00-000Z.json`);
     const keep = snapshotsToKeep(names);
     // Only the sixth write of the 10:00 hour goes: it's neither recent nor the last of its hour or day.
@@ -326,7 +414,10 @@ describe("snapshotsToKeep", () => {
 
   it("never keeps more than the tiers add up to", () => {
     const start = Date.parse("2026-01-01T00:00:00.000Z");
-    const names = Array.from({ length: 2_000 }, (_, index) => `state-${new Date(start + index * 10 * 60_000).toISOString().replace(/[:.]/g, "-")}.json`);
+    const names = Array.from(
+      { length: 2_000 },
+      (_, index) => `state-${new Date(start + index * 10 * 60_000).toISOString().replace(/[:.]/g, "-")}.json`,
+    );
     expect(snapshotsToKeep(names).size).toBeLessThanOrEqual(5 + 12 + 7);
   });
 });

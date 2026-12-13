@@ -80,7 +80,10 @@ class AppServer {
     try {
       await server.request(
         "initialize",
-        { clientInfo: { name: CLIENT_NAME, title: "Paseo Subscriptions", version: "1.35.0" }, capabilities: { experimentalApi: false } },
+        {
+          clientInfo: { name: CLIENT_NAME, title: "Paseo Subscriptions", version: "1.35.0" },
+          capabilities: { experimentalApi: false },
+        },
         60_000,
       );
       server.send({ method: "initialized" });
@@ -141,7 +144,7 @@ class AppServer {
 
   private receive(text: string): void {
     if (this.closed || this.ending) return;
-    for (let start = 0; start < text.length;) {
+    for (let start = 0; start < text.length; ) {
       const end = text.indexOf("\n", start);
       if (!this.skipping) {
         const part = text.slice(start, end < 0 ? text.length : end);
@@ -259,7 +262,13 @@ export class CodexAdapter implements FamilyAdapter {
     if (isAzureHome(home)) {
       // Nothing signs in: the key is checked when it's saved, and a refused one is learned from a turn.
       const { endpoint, key } = await readAzureAccount(home);
-      return { signedIn: true, email: null, plan: "Azure OpenAI", organization: null, identity: azureIdentity(endpoint, key) };
+      return {
+        signedIn: true,
+        email: null,
+        plan: "Azure OpenAI",
+        organization: null,
+        identity: azureIdentity(endpoint, key),
+      };
     }
     return (await this.snapshot(home)).identity;
   }
@@ -267,7 +276,14 @@ export class CodexAdapter implements FamilyAdapter {
   async usage(home: string | null): Promise<Usage> {
     if (isAzureHome(home)) {
       // No plan windows: its tokens are counted per turn instead (see Service.countAzureTurn).
-      return { fetchedAt: new Date().toISOString(), windows: [], error: null, cached: false, resets: null, credits: null };
+      return {
+        fetchedAt: new Date().toISOString(),
+        windows: [],
+        error: null,
+        cached: false,
+        resets: null,
+        credits: null,
+      };
     }
     return (await this.snapshot(home, true)).usage;
   }
@@ -347,7 +363,14 @@ export class CodexAdapter implements FamilyAdapter {
           credits: parseCredits(limits.rateLimits),
         };
       } catch (error) {
-        usage = { fetchedAt, windows: [], error: error instanceof Error ? error.message : String(error), cached: false, resets: null, credits: null };
+        usage = {
+          fetchedAt,
+          windows: [],
+          error: error instanceof Error ? error.message : String(error),
+          cached: false,
+          resets: null,
+          credits: null,
+        };
       }
       return {
         identity: {
@@ -392,7 +415,9 @@ export class CodexAdapter implements FamilyAdapter {
   /** An OpenAI API-key account's key, reduced to a hint; null for a ChatGPT sign-in, an Azure account or the CLI login. */
   async api(home: string | null): Promise<ApiSummary | null> {
     if (!home || isAzureHome(home)) return null;
-    const auth = (await readJson(join(home, "auth.json")).catch(() => undefined)) as { OPENAI_API_KEY?: unknown } | undefined;
+    const auth = (await readJson(join(home, "auth.json")).catch(() => undefined)) as
+      | { OPENAI_API_KEY?: unknown }
+      | undefined;
     const key = typeof auth?.OPENAI_API_KEY === "string" ? auth.OPENAI_API_KEY.trim() : "";
     if (!key) return null;
     return { keyHint: key.length >= KEY_HINT_MIN_LENGTH ? truncateTail(key, 4) : "", baseUrl: null };
@@ -406,7 +431,8 @@ export class CodexAdapter implements FamilyAdapter {
   async setApi(home: string | null, config: ApiConfig, wanted?: () => Promise<boolean>): Promise<void> {
     if (!home) throw new Error("Your Codex CLI login's key isn't set here.");
     if (isAzureHome(home)) throw new Error("Azure OpenAI accounts use an API key: change it from the account's card.");
-    if (config.baseUrl !== null) throw new Error("An OpenAI API key goes to OpenAI's API. For another endpoint, add an Azure OpenAI account.");
+    if (config.baseUrl !== null)
+      throw new Error("An OpenAI API key goes to OpenAI's API. For another endpoint, add an Azure OpenAI account.");
     if (config.keyKind !== "api_key") throw new Error("OpenAI takes an API key, not an auth token.");
     if (config.key === null) return;
     if (wanted && !(await wanted())) throw new Error("That account no longer exists.");
@@ -438,7 +464,9 @@ export class CodexAdapter implements FamilyAdapter {
         { idempotencyKey: randomUUID() },
         60_000,
       )) as { outcome?: unknown };
-      const after = (await server.request("account/rateLimits/read", { excludeResetCreditDetails: true }).catch(() => null)) as Json | null;
+      const after = (await server
+        .request("account/rateLimits/read", { excludeResetCreditDetails: true })
+        .catch(() => null)) as Json | null;
       const left = after ? resetCount(after.rateLimitResetCredits) : null;
       return readConsumeReply(reply?.outcome, left);
     } catch (error) {
@@ -481,7 +509,8 @@ class CodexLogin extends ProgressEmitter implements LoginHandle {
     server.on("account/login/completed", (params) => {
       if (this.loginId && params.loginId && params.loginId !== this.loginId) return;
       if (params.success === true) this.settle({ ok: true, message: null });
-      else this.settle({ ok: false, message: friendlyCodexError(typeof params.error === "string" ? params.error : null) });
+      else
+        this.settle({ ok: false, message: friendlyCodexError(typeof params.error === "string" ? params.error : null) });
     });
     void server.exited.then(() => this.settle({ ok: false, message: "Codex stopped before sign-in finished." }));
     void this.begin(method);
@@ -554,7 +583,10 @@ export function parseRateLimits(snapshot: unknown): UsageWindow[] {
   for (const key of ["primary", "secondary"] as const) {
     const window = record[key] as { usedPercent?: unknown; windowDurationMins?: unknown; resetsAt?: unknown } | null;
     if (!window || typeof window.usedPercent !== "number" || !Number.isFinite(window.usedPercent)) continue;
-    const minutes = typeof window.windowDurationMins === "number" && Number.isFinite(window.windowDurationMins) ? window.windowDurationMins : null;
+    const minutes =
+      typeof window.windowDurationMins === "number" && Number.isFinite(window.windowDurationMins)
+        ? window.windowDurationMins
+        : null;
     const resetAt = timestampMs(window.resetsAt);
     windows.push({
       id: key,
@@ -580,7 +612,8 @@ export function parseCredits(snapshot: unknown): Credits | null {
   if (!credits || typeof credits !== "object") return null;
   const unlimited = credits.unlimited === true;
   if (!unlimited && credits.hasCredits !== true) return null;
-  const balance = typeof credits.balance === "string" || typeof credits.balance === "number" ? Number(credits.balance) : Number.NaN;
+  const balance =
+    typeof credits.balance === "string" || typeof credits.balance === "number" ? Number(credits.balance) : Number.NaN;
   if (!unlimited && balance <= 0) return null;
   return { balance: Number.isFinite(balance) ? balance : null, unlimited };
 }

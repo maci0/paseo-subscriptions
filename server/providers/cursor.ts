@@ -26,8 +26,10 @@ const OVERRIDING_AUTH = ["CURSOR_API_KEY", "CURSOR_AUTH_TOKEN", "CURSOR_CONFIG_D
  * folder every tool reads too would separate it (`HOME` on macOS, `APPDATA` on Windows).
  */
 export const CURSOR_UNSUPPORTED: Partial<Record<NodeJS.Platform, string>> = {
-  darwin: "Cursor accounts are Linux only for now: on macOS cursor-agent keeps its login in the Keychain or under ~/.cursor, which only moving HOME for every tool would separate.",
-  win32: "Cursor accounts are Linux only for now: on Windows cursor-agent keeps its login under %APPDATA%, which only moving APPDATA for every tool would separate.",
+  darwin:
+    "Cursor accounts are Linux only for now: on macOS cursor-agent keeps its login in the Keychain or under ~/.cursor, which only moving HOME for every tool would separate.",
+  win32:
+    "Cursor accounts are Linux only for now: on Windows cursor-agent keeps its login under %APPDATA%, which only moving APPDATA for every tool would separate.",
 };
 
 const OTHER_PLATFORM = "Cursor accounts are Linux only for now.";
@@ -45,12 +47,20 @@ function str(value: unknown): string | null {
 export function parseCursorStatus(output: string): Identity {
   const start = output.indexOf("{");
   const value = JSON.parse(start >= 0 ? output.slice(start) : output) as unknown;
-  if (!value || typeof value !== "object" || Array.isArray(value) || typeof (value as { isAuthenticated?: unknown }).isAuthenticated !== "boolean") {
+  if (
+    !value ||
+    typeof value !== "object" ||
+    Array.isArray(value) ||
+    typeof (value as { isAuthenticated?: unknown }).isAuthenticated !== "boolean"
+  ) {
     throw new Error("cursor-agent status gave no sign-in status.");
   }
   const status = value as { isAuthenticated: boolean; userInfo?: unknown };
   if (!status.isAuthenticated) return { signedIn: false, email: null, plan: null, organization: null, identity: null };
-  const info = status.userInfo && typeof status.userInfo === "object" && !Array.isArray(status.userInfo) ? (status.userInfo as Record<string, unknown>) : {};
+  const info =
+    status.userInfo && typeof status.userInfo === "object" && !Array.isArray(status.userInfo)
+      ? (status.userInfo as Record<string, unknown>)
+      : {};
   const email = str(info.email);
   const who = str(info.userId) ?? (email ? fold(email) : null);
   const team = str(info.teamId);
@@ -66,7 +76,8 @@ export function parseCursorStatus(output: string): Identity {
 /** The sign-in link `cursor-agent login` prints (`https://cursor.com/loginDeepControl?…`), once it has. */
 export function readCursorLogin(output: string): { url: string; userCode: null } | null {
   const url =
-    firstUrl(output, /^https:\/\/(?:[\w-]+\.)*cursor\.(?:com|sh)\/loginDeepControl\b/) ?? firstUrl(output, /^https:\/\/(?:[\w-]+\.)*cursor\.(?:com|sh)\//);
+    firstUrl(output, /^https:\/\/(?:[\w-]+\.)*cursor\.(?:com|sh)\/loginDeepControl\b/) ??
+    firstUrl(output, /^https:\/\/(?:[\w-]+\.)*cursor\.(?:com|sh)\//);
   return url ? { url, userCode: null } : null;
 }
 
@@ -105,7 +116,8 @@ export class CursorAdapter implements FamilyAdapter {
   }
 
   prepareHome(home: string): Promise<void> {
-    if (this.platform !== "linux") return Promise.reject(new Error(CURSOR_UNSUPPORTED[this.platform] ?? OTHER_PLATFORM));
+    if (this.platform !== "linux")
+      return Promise.reject(new Error(CURSOR_UNSUPPORTED[this.platform] ?? OTHER_PLATFORM));
     return prepareCursorHome(home);
   }
 
@@ -116,10 +128,17 @@ export class CursorAdapter implements FamilyAdapter {
   async identity(home: string | null): Promise<Identity> {
     if (home && this.platform !== "linux") throw new Error(CURSOR_UNSUPPORTED[this.platform] ?? OTHER_PLATFORM);
     const command = (await cursorBinary()) ?? "cursor-agent";
-    const result = await run(command, ["status", "--format", "json"], { env: spawnEnv(await this.env(home), "cursor"), timeoutMs: 30_000 });
+    const result = await run(command, ["status", "--format", "json"], {
+      env: spawnEnv(await this.env(home), "cursor"),
+      timeoutMs: 30_000,
+    });
     if (result.timedOut) throw new Error("`cursor-agent status` didn't answer in time.");
     if (result.code !== 0) {
-      throw new Error(stripAnsi(result.stderr || result.stdout).trim().split("\n")[0] || `cursor-agent status failed (exit ${result.code ?? "signal"})`);
+      throw new Error(
+        stripAnsi(result.stderr || result.stdout)
+          .trim()
+          .split("\n")[0] || `cursor-agent status failed (exit ${result.code ?? "signal"})`,
+      );
     }
     return parseCursorStatus(stripAnsi(result.stdout));
   }
@@ -158,7 +177,8 @@ export class CursorAdapter implements FamilyAdapter {
     if (this.platform !== "linux") throw new Error(CURSOR_UNSUPPORTED[this.platform] ?? OTHER_PLATFORM);
     const command = (await cursorBinary()) ?? "cursor-agent";
     const result = await run(command, ["logout"], { env: spawnEnv(await this.env(home), "cursor"), timeoutMs: 30_000 });
-    if (result.code !== 0) throw new Error((result.stderr || result.stdout).trim().split("\n")[0] || "cursor-agent logout failed");
+    if (result.code !== 0)
+      throw new Error((result.stderr || result.stdout).trim().split("\n")[0] || "cursor-agent logout failed");
   }
 
   /** Failover is for a follow-up: how Cursor's limit and sign-out notices reach Paseo isn't known yet. */
@@ -186,13 +206,23 @@ export class CursorLogin extends ProgressEmitter implements LoginHandle {
     super();
     this.child = spawn(command, args, { env, stdio: ["ignore", "pipe", "pipe"] });
     this.finished = new Promise((settle) => {
-      this.child.on("error", (error) => settle({ ok: false, message: `Could not start cursor-agent: ${error.message}` }));
+      this.child.on("error", (error) =>
+        settle({ ok: false, message: `Could not start cursor-agent: ${error.message}` }),
+      );
       this.child.on("close", (code) => {
         this.exited = true;
         if (this.canceled) return settle({ ok: false, message: "Sign-in was canceled." });
         if (code === 0) return settle({ ok: true, message: null });
-        const lines = this.output.split("\n").map((line) => line.trim()).filter(Boolean);
-        settle({ ok: false, message: lines.reverse().find((line) => /error|fail|denied|expired|timed out/i.test(line)) ?? "Sign-in did not finish." });
+        const lines = this.output
+          .split("\n")
+          .map((line) => line.trim())
+          .filter(Boolean);
+        settle({
+          ok: false,
+          message:
+            lines.reverse().find((line) => /error|fail|denied|expired|timed out/i.test(line)) ??
+            "Sign-in did not finish.",
+        });
       });
     });
     const read = (chunk: string) => {

@@ -58,7 +58,7 @@ for (const [name, entry] of Object.entries(packages).sort(([a], [b]) => (a < b ?
   if (at <= 0) continue;
   const version = ident.slice(at + 1);
   const integrity = Array.isArray(entry) && typeof entry[3] === "string" ? entry[3] : null;
-  const sha = integrity && integrity.startsWith("sha512-") ? integrity.slice(7) : integrity;
+  const sha = integrity?.startsWith("sha512-") ? integrity.slice(7) : integrity;
   const comp = {
     type: "library",
     "bom-ref": purl(name, version),
@@ -104,7 +104,7 @@ const bom = {
   ],
 };
 
-const rendered = JSON.stringify(bom, null, 2) + "\n";
+const rendered = `${JSON.stringify(bom, null, 2)}\n`;
 if (out === "-") {
   try {
     process.stdout.write(rendered);

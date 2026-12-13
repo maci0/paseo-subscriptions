@@ -10,7 +10,12 @@ vi.mock("./binaries", () => ({
   providerCommand: async () => ({ command: "fake-codex", prefix: [] }),
 }));
 
-type Child = EventEmitter & { stdin: PassThrough; stdout: PassThrough; stderr: PassThrough; kill: ReturnType<typeof vi.fn> };
+type Child = EventEmitter & {
+  stdin: PassThrough;
+  stdout: PassThrough;
+  stderr: PassThrough;
+  kill: ReturnType<typeof vi.fn>;
+};
 
 function childProcess(): Child {
   return Object.assign(new EventEmitter(), {
@@ -90,7 +95,11 @@ describe("Codex app-server process handling", () => {
       } else if (request.method === "account/rateLimits/read") reply(child, request.id, LIMITS);
     });
     const identity = await new CodexAdapter().identity(null);
-    expect(identity).toMatchObject({ signedIn: true, email: "Ada@Example.com", identity: "chatgpt|acc-1|ada@example.com" });
+    expect(identity).toMatchObject({
+      signedIn: true,
+      email: "Ada@Example.com",
+      identity: "chatgpt|acc-1|ada@example.com",
+    });
     expect(spawn).toHaveBeenCalledTimes(1);
     expect(warn).toHaveBeenCalledTimes(1);
   });
@@ -206,7 +215,11 @@ describe("Codex app-server process handling", () => {
     const adapter = new CodexAdapter();
     await expect(adapter.identity(null)).rejects.toThrow("rateLimits exploded");
     const identity = await adapter.identity(null);
-    expect(identity).toMatchObject({ signedIn: true, email: "Ada@Example.com", identity: "chatgpt|acc-1|ada@example.com" });
+    expect(identity).toMatchObject({
+      signedIn: true,
+      email: "Ada@Example.com",
+      identity: "chatgpt|acc-1|ada@example.com",
+    });
     expect(spawn).toHaveBeenCalledTimes(2);
   });
 

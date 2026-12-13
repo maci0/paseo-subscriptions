@@ -33,7 +33,14 @@ import {
 } from "../storage/homes";
 import { readJson } from "../storage/json-file";
 import { detectClaudeLimit, detectClaudeSignOut } from "../usage/limits";
-import { inheritedClaudeProxy, mainProxyBlock, mainProxyEnv, mainSettingsEnv, readMainProxy, writeMainProxy } from "../runtime/main-proxy";
+import {
+  inheritedClaudeProxy,
+  mainProxyBlock,
+  mainProxyEnv,
+  mainSettingsEnv,
+  readMainProxy,
+  writeMainProxy,
+} from "../runtime/main-proxy";
 import { mainClaudeGlobalConfig } from "../storage/paths";
 import { allowedUrl, run, stripAnsi, urlFromOutput } from "../runtime/run-command";
 import { fold, nfc, truncateTail } from "../../shared/text";
@@ -71,9 +78,14 @@ function isFresh(credentials: Credentials | null): credentials is Credentials {
 }
 
 function statusFailure(status: number): RedeemReply {
-  if (status === 429) return { outcome: "error", message: "Too many attempts. Wait a minute and try again.", left: null };
+  if (status === 429)
+    return { outcome: "error", message: "Too many attempts. Wait a minute and try again.", left: null };
   if (status === 401 || status === 403) {
-    return { outcome: "error", message: "Claude rejected this account's sign-in. Sign it in again, then retry.", left: null };
+    return {
+      outcome: "error",
+      message: "Claude rejected this account's sign-in. Sign it in again, then retry.",
+      left: null,
+    };
   }
   return { outcome: "error", message: `Claude answered with HTTP ${status}. Try again later.`, left: null };
 }
@@ -96,7 +108,8 @@ export class ClaudeAdapter implements FamilyAdapter {
   constructor() {
     // Off macOS and Linux, processes per home can't be told (see `eachProcessEnvironment`), so
     // `homesInUse` isn't offered and the service keeps accounts in `homes/`, without an error.
-    if (process.platform !== "darwin" && process.platform !== "linux") Object.defineProperty(this, "homesInUse", { value: undefined });
+    if (process.platform !== "darwin" && process.platform !== "linux")
+      Object.defineProperty(this, "homesInUse", { value: undefined });
   }
 
   async env(home: string | null): Promise<EnvPatch> {
@@ -155,9 +168,14 @@ export class ClaudeAdapter implements FamilyAdapter {
           return { own, file: null, inherited: await inherited, blocked: null };
         }
         const { proxy, file } = await readMainProxy(settings);
-        return { own: proxy, file, inherited: await inheritedClaudeProxy(true, settings), blocked: await mainProxyBlock(settings) };
+        return {
+          own: proxy,
+          file,
+          inherited: await inheritedClaudeProxy(true, settings),
+          blocked: await mainProxyBlock(settings),
+        };
       },
-      api: async (home: string | null) => home ? accountApiFromEnv(await accountEnv(home)) : null,
+      api: async (home: string | null) => (home ? accountApiFromEnv(await accountEnv(home)) : null),
     };
   }
 
@@ -188,7 +206,13 @@ export class ClaudeAdapter implements FamilyAdapter {
     if (isBedrockHome(home)) {
       // Nothing signs in: the credentials are checked when they're saved, and a refusal is learned from a turn.
       const account = await readBedrockAccount(home);
-      return { signedIn: true, email: null, plan: "AWS Bedrock", organization: null, identity: bedrockIdentity(account) };
+      return {
+        signedIn: true,
+        email: null,
+        plan: "AWS Bedrock",
+        organization: null,
+        identity: bedrockIdentity(account),
+      };
     }
     const { command, prefix } = await providerCommand("claude");
     const result = await run(command, [...prefix, "auth", "status", "--json"], {
@@ -207,7 +231,9 @@ export class ClaudeAdapter implements FamilyAdapter {
     const orgId = str(status.orgId);
     let plan = str(status.subscriptionType);
     if (signedIn && (email || plan === "max")) {
-      const config = email ? await readFile(home ? join(home, ".claude.json") : mainClaudeGlobalConfig(), "utf8").catch(() => "") : "";
+      const config = email
+        ? await readFile(home ? join(home, ".claude.json") : mainClaudeGlobalConfig(), "utf8").catch(() => "")
+        : "";
       const profile = parseJsonObject(config)?.oauthAccount as Record<string, unknown> | undefined;
       const matches =
         email &&
@@ -216,12 +242,16 @@ export class ClaudeAdapter implements FamilyAdapter {
       const name = matches ? str(profile?.planDisplayName) : null;
       const tier = matches ? str(profile?.organizationRateLimitTier) : null;
       const livePlan = options.livePlan && email;
-      const credentials = livePlan || (!name && !tier && plan === "max")
-        ? await readCredentials(home).catch(() => null)
-        : null;
+      const credentials =
+        livePlan || (!name && !tier && plan === "max") ? await readCredentials(home).catch(() => null) : null;
       const live = livePlan ? await this.livePlan(home, credentials, livePlan, orgId).catch(() => null) : null;
       // A live profile can reflect a plan change before either of Claude's local files updates.
-      plan = live ?? name ?? planFromTier(tier) ?? (!tier && plan === "max" ? planFromTier(credentials?.rateLimitTier) : null) ?? plan;
+      plan =
+        live ??
+        name ??
+        planFromTier(tier) ??
+        (!tier && plan === "max" ? planFromTier(credentials?.rateLimitTier) : null) ??
+        plan;
     }
     return {
       signedIn,
@@ -232,20 +262,29 @@ export class ClaudeAdapter implements FamilyAdapter {
     };
   }
 
-  private async livePlan(home: string | null, credentials: Credentials | null, email: string, orgId: string | null): Promise<string | null> {
+  private async livePlan(
+    home: string | null,
+    credentials: Credentials | null,
+    email: string,
+    orgId: string | null,
+  ): Promise<string | null> {
     const token = isFresh(credentials) ? credentials.accessToken : null;
     if (!token) return null;
     const response = await apiFetch(home, `${API}/api/oauth/profile`, {
-      headers: apiHeaders(token), signal: AbortSignal.timeout(5_000),
+      headers: apiHeaders(token),
+      signal: AbortSignal.timeout(5_000),
     });
     if (!response.ok) return null;
-    const profile = await response.json() as {
+    const profile = (await response.json()) as {
       account?: { email?: unknown };
       organization?: { uuid?: unknown; plan_display_name?: unknown; rate_limit_tier?: unknown };
     } | null;
     const organization = profile?.organization;
-    if (str(profile?.account?.email)?.toLowerCase() !== email.toLowerCase() ||
-      (orgId && str(organization?.uuid) !== orgId)) return null;
+    if (
+      str(profile?.account?.email)?.toLowerCase() !== email.toLowerCase() ||
+      (orgId && str(organization?.uuid) !== orgId)
+    )
+      return null;
     return str(organization?.plan_display_name) ?? planFromTier(str(organization?.rate_limit_tier));
   }
 
@@ -262,7 +301,8 @@ export class ClaudeAdapter implements FamilyAdapter {
         // (`extra_usage`) costs Anthropic another lookup (`skip_spend` avoids it); if that fails
         // (except auth or rate limits), take the windows without spend, not none.
         const token = credentials.accessToken;
-        const read = (url: string) => apiFetch(home, url, { headers: apiHeaders(token), signal: AbortSignal.timeout(15_000) });
+        const read = (url: string) =>
+          apiFetch(home, url, { headers: apiHeaders(token), signal: AbortSignal.timeout(15_000) });
         let response = await read(USAGE_WITH_SPEND);
         const withSpend = response.ok || [401, 403, 429].includes(response.status);
         if (!withSpend) response = await read(USAGE_WITHOUT_SPEND);
@@ -272,7 +312,12 @@ export class ClaudeAdapter implements FamilyAdapter {
           this.noteResetStatus(home, body.cedar_ember);
           const resetStatus = parseClaudeResets(body.cedar_ember);
           return {
-            fetchedAt, windows, error: null, cached: false, resets: resetStatus.offer, credits: null,
+            fetchedAt,
+            windows,
+            error: null,
+            cached: false,
+            resets: resetStatus.offer,
+            credits: null,
             checkResetsInClaude: resetStatus.checkInClaude ?? false,
             fableResets: resetStatus.fableResets,
             ...(withSpend ? { extraUsage: parseExtraUsage(body.extra_usage) } : {}),
@@ -283,20 +328,44 @@ export class ClaudeAdapter implements FamilyAdapter {
         if (response.status === 429) {
           const retryAt = Date.now() + retryDelayMs(response.headers.get("retry-after"));
           const cached = await cachedUsage(home);
-          return { ...(cached ?? { fetchedAt, windows: [], error: null, cached: false, resets: null, credits: null }), retryAt };
+          return {
+            ...(cached ?? { fetchedAt, windows: [], error: null, cached: false, resets: null, credits: null }),
+            retryAt,
+          };
         }
         if (response.status !== 401 && response.status !== 403) {
-          return { fetchedAt, windows: [], error: `Usage request failed (HTTP ${response.status})`, cached: false, resets: null, credits: null };
+          return {
+            fetchedAt,
+            windows: [],
+            error: `Usage request failed (HTTP ${response.status})`,
+            cached: false,
+            resets: null,
+            credits: null,
+          };
         }
       } catch (error) {
-        return { fetchedAt, windows: [], error: error instanceof Error ? error.message : String(error), cached: false, resets: null, credits: null };
+        return {
+          fetchedAt,
+          windows: [],
+          error: error instanceof Error ? error.message : String(error),
+          cached: false,
+          resets: null,
+          credits: null,
+        };
       }
     }
     // An idle account's token may have expired until Claude Code next uses (and refreshes) it;
     // meanwhile show Claude Code's cached utilisation for this account.
     const cached = await cachedUsage(home);
     if (cached) return cached;
-    return { fetchedAt, windows: [], error: "Usage shows up after this account is next used.", cached: false, resets: null, credits: null };
+    return {
+      fetchedAt,
+      windows: [],
+      error: "Usage shows up after this account is next used.",
+      cached: false,
+      resets: null,
+      credits: null,
+    };
   }
 
   /** Logs (only when it changes) why an account does or doesn't show a banked reset. */
@@ -332,12 +401,17 @@ export class ClaudeAdapter implements FamilyAdapter {
   }
 
   async redeemReset(home: string | null, options: { onlyAtLimit?: boolean } = {}): Promise<RedeemReply> {
-    if (isBedrockHome(home)) return { outcome: "none", message: "AWS Bedrock accounts have no banked resets.", left: 0 };
+    if (isBedrockHome(home))
+      return { outcome: "none", message: "AWS Bedrock accounts have no banked resets.", left: 0 };
     let credentials = await readCredentials(home).catch(() => null);
     if (!isFresh(credentials)) credentials = await this.renewLogin(home);
     const token = credentials?.accessToken;
     if (!token || !isFresh(credentials)) {
-      return { outcome: "error", message: "Couldn't use this account's sign-in. Sign it in again, then retry.", left: null };
+      return {
+        outcome: "error",
+        message: "Couldn't use this account's sign-in. Sign it in again, then retry.",
+        left: null,
+      };
     }
 
     // Ask which grant is next: the server only accepts that one.
@@ -354,7 +428,11 @@ export class ClaudeAdapter implements FamilyAdapter {
     }
     if (status.offer && options.onlyAtLimit && !status.atLimit) {
       // Something refilled the account since the limit hit, e.g. another host sharing it spent a reset.
-      return { outcome: "not_limited", message: "Claude says this account has room again, so the reset was kept.", left: status.offer.available };
+      return {
+        outcome: "not_limited",
+        message: "Claude says this account has room again, so the reset was kept.",
+        left: status.offer.available,
+      };
     }
     if (!status.offer || !status.nextGrantId) {
       return status.checkInClaude
@@ -370,7 +448,12 @@ export class ClaudeAdapter implements FamilyAdapter {
     }
 
     const organization = await this.organizationId(home);
-    if (!organization) return { outcome: "error", message: "Couldn't tell which Claude organization this account belongs to.", left: null };
+    if (!organization)
+      return {
+        outcome: "error",
+        message: "Couldn't tell which Claude organization this account belongs to.",
+        left: null,
+      };
     try {
       const response = await apiFetch(home, `${API}/api/organizations/${organization}/reset_rate_limits`, {
         method: "POST",
@@ -391,19 +474,25 @@ export class ClaudeAdapter implements FamilyAdapter {
 
   /** The account's organization UUID, as Claude Code records it. */
   private async organizationId(home: string | null): Promise<string | null> {
-    const config = parseJsonObject(await readFile(home ? join(home, ".claude.json") : mainClaudeGlobalConfig(), "utf8").catch(() => ""));
+    const config = parseJsonObject(
+      await readFile(home ? join(home, ".claude.json") : mainClaudeGlobalConfig(), "utf8").catch(() => ""),
+    );
     const account = config?.oauthAccount as { organizationUuid?: unknown } | undefined;
     let id = typeof account?.organizationUuid === "string" ? account.organizationUuid : null;
     if (!id) {
       const { command, prefix } = await providerCommand("claude");
-      const result = await run(command, [...prefix, "auth", "status", "--json"], { env: spawnEnv(await this.env(home), "claude"), timeoutMs: 30_000 });
+      const result = await run(command, [...prefix, "auth", "status", "--json"], {
+        env: spawnEnv(await this.env(home), "claude"),
+        timeoutMs: 30_000,
+      });
       id = str(parseJsonObject(result.stdout)?.orgId);
     }
     return id && /^[0-9a-f-]{8,64}$/i.test(id) ? id : null;
   }
 
   async login(home: string | null, _method: LoginMethod): Promise<LoginHandle> {
-    if (isBedrockHome(home)) throw new Error("AWS Bedrock accounts use AWS credentials: change them from the account's card.");
+    if (isBedrockHome(home))
+      throw new Error("AWS Bedrock accounts use AWS credentials: change them from the account's card.");
     const { command, prefix } = await providerCommand("claude");
     const shim = await browserCaptureScript();
     // A private directory (mkdtemp creates it 0700): a guessable path in the shared temp dir could
@@ -422,14 +511,21 @@ export class ClaudeAdapter implements FamilyAdapter {
     // Nothing is signed in: deleting the home (and its bedrock.json) is all removing it takes.
     if (isBedrockHome(home)) return;
     const { command, prefix } = await providerCommand("claude");
-    const result = await run(command, [...prefix, "auth", "logout"], { env: spawnEnv(await this.env(home), "claude"), timeoutMs: 30_000 });
+    const result = await run(command, [...prefix, "auth", "logout"], {
+      env: spawnEnv(await this.env(home), "claude"),
+      timeoutMs: 30_000,
+    });
     if (process.platform !== "darwin") return; // Elsewhere the home stores the login.
     // Don't leave a live refresh token in the keychain for a home about to be deleted. The CLI's
     // logout exits 0 even when deleting the entry failed, so the entry is checked either way.
     const service = keychainService(home);
-    const removed = await run("/usr/bin/security", ["delete-generic-password", "-a", keychainAccount(), "-s", service], {
-      timeoutMs: 10_000,
-    });
+    const removed = await run(
+      "/usr/bin/security",
+      ["delete-generic-password", "-a", keychainAccount(), "-s", service],
+      {
+        timeoutMs: 10_000,
+      },
+    );
     if (removed.code === 0 || removed.code === KEYCHAIN_ITEM_NOT_FOUND) return;
     // Thrown so the cleanup tries again later, not deleting the home over a live entry.
     const why = removed.timedOut ? "timed out" : removed.stderr.trim() || `exit ${removed.code}`;
@@ -472,7 +568,9 @@ export class ClaudeAdapter implements FamilyAdapter {
     // Signed out, or copied before and the old entry already gone: nothing to carry over.
     if (secret === null) return;
     if (!secret.trimStart().startsWith("{") || !parseJsonObject(secret)) {
-      throw new Error(`the Keychain entry "${keychainService(from)}" isn't what Claude Code writes, so Paseo Subscriptions left it where it is`);
+      throw new Error(
+        `the Keychain entry "${keychainService(from)}" isn't what Claude Code writes, so Paseo Subscriptions left it where it is`,
+      );
     }
     const there = await readKeychainEntry(to);
     if (there === secret) return;
@@ -484,7 +582,9 @@ export class ClaudeAdapter implements FamilyAdapter {
     await writeKeychainEntry(to, secret);
     if ((await readKeychainEntry(to)) !== secret) {
       await deleteKeychainEntry(to).catch(() => undefined);
-      throw new Error(`copying the Keychain entry "${keychainService(from)}" to "${keychainService(to)}" didn't read back the same`);
+      throw new Error(
+        `copying the Keychain entry "${keychainService(from)}" to "${keychainService(to)}" didn't read back the same`,
+      );
     }
   }
 
@@ -515,7 +615,12 @@ class ClaudeLogin extends ProgressEmitter implements LoginHandle {
   private exited = false;
   private killTimer: ReturnType<typeof setTimeout> | undefined;
 
-  constructor(command: string, args: string[], env: NodeJS.ProcessEnv, private readonly capture: string | null) {
+  constructor(
+    command: string,
+    args: string[],
+    env: NodeJS.ProcessEnv,
+    private readonly capture: string | null,
+  ) {
     super();
     this.child = spawn(command, args, { env, stdio: ["pipe", "pipe", "pipe"] });
     this.child.stdin.on("error", () => undefined);
@@ -623,7 +728,10 @@ async function accountEnv(home: string | null): Promise<Record<string, string | 
     return Object.assign(env, await mainProxyEnv(settings), await settings);
   }
   const settings = await readJson(join(home, "settings.json"));
-  const overrides = settings && typeof settings === "object" && !Array.isArray(settings) ? (settings as { env?: unknown }).env : undefined;
+  const overrides =
+    settings && typeof settings === "object" && !Array.isArray(settings)
+      ? (settings as { env?: unknown }).env
+      : undefined;
   if (overrides && typeof overrides === "object" && !Array.isArray(overrides)) {
     for (const [key, value] of Object.entries(overrides)) if (typeof value === "string") env[key] = value;
   }
@@ -663,7 +771,11 @@ function hostOf(url: string): string | null {
 }
 
 /** Calls Anthropic with an account's token from the address that account's Claude Code uses. */
-async function apiFetch(home: string | null, url: string, init: { method?: string; headers: Record<string, string>; body?: string; signal: AbortSignal }): Promise<Response> {
+async function apiFetch(
+  home: string | null,
+  url: string,
+  init: { method?: string; headers: Record<string, string>; body?: string; signal: AbortSignal },
+): Promise<Response> {
   return proxiedFetch(await accountProxy(home, url), url, init);
 }
 
@@ -691,7 +803,8 @@ function keychainAccount(): string {
 function storageDir(home: string | null): { path: string; hashed: boolean } {
   if (home) return { path: home, hashed: true };
   const secure = process.env.CLAUDE_SECURESTORAGE_CONFIG_DIR;
-  if (secure !== undefined) return secure ? { path: secure, hashed: true } : { path: join(homedir(), ".claude"), hashed: false };
+  if (secure !== undefined)
+    return secure ? { path: secure, hashed: true } : { path: join(homedir(), ".claude"), hashed: false };
   const config = process.env.CLAUDE_CONFIG_DIR;
   return config ? { path: config, hashed: true } : { path: join(homedir(), ".claude"), hashed: false };
 }
@@ -716,7 +829,11 @@ function keychainFailure(result: { code: number | null; stderr: string; timedOut
  */
 async function readKeychainEntry(home: string): Promise<string | null> {
   const service = keychainService(home);
-  const result = await run("/usr/bin/security", ["find-generic-password", "-a", keychainAccount(), "-w", "-s", service], { timeoutMs: 10_000 });
+  const result = await run(
+    "/usr/bin/security",
+    ["find-generic-password", "-a", keychainAccount(), "-w", "-s", service],
+    { timeoutMs: 10_000 },
+  );
   if (result.code === KEYCHAIN_ITEM_NOT_FOUND) return null;
   if (result.code !== 0) throw new Error(`couldn't read the Keychain entry "${service}" (${keychainFailure(result)})`);
   return result.stdout.endsWith("\n") ? result.stdout.slice(0, -1) : result.stdout;
@@ -749,14 +866,19 @@ function addEntryCommand(home: string, secret: string): string | null {
 async function writeKeychainEntry(home: string, secret: string): Promise<void> {
   const service = keychainService(home);
   const line = addEntryCommand(home, secret);
-  if (line === null) throw new Error(`the sign-in is too long to write to the Keychain entry "${service}" without showing it in the process list`);
+  if (line === null)
+    throw new Error(
+      `the sign-in is too long to write to the Keychain entry "${service}" without showing it in the process list`,
+    );
   const result = await run("/usr/bin/security", ["-i"], { input: line, timeoutMs: 10_000 });
   if (result.code !== 0) throw new Error(`couldn't write the Keychain entry "${service}" (${keychainFailure(result)})`);
 }
 
 async function deleteKeychainEntry(home: string): Promise<void> {
   const service = keychainService(home);
-  const result = await run("/usr/bin/security", ["delete-generic-password", "-a", keychainAccount(), "-s", service], { timeoutMs: 10_000 });
+  const result = await run("/usr/bin/security", ["delete-generic-password", "-a", keychainAccount(), "-s", service], {
+    timeoutMs: 10_000,
+  });
   if (result.code !== 0 && result.code !== KEYCHAIN_ITEM_NOT_FOUND) {
     throw new Error(`couldn't remove the Keychain entry "${service}" (${keychainFailure(result)})`);
   }
@@ -774,9 +896,13 @@ export function homesInEnvironment(line: string, homes: readonly string[]): stri
  */
 async function keychainSignIn(home: string | null): Promise<boolean | null> {
   if (process.platform !== "darwin") return false;
-  const result = await run("/usr/bin/security", ["find-generic-password", "-a", keychainAccount(), "-w", "-s", keychainService(home)], {
-    timeoutMs: 10_000,
-  });
+  const result = await run(
+    "/usr/bin/security",
+    ["find-generic-password", "-a", keychainAccount(), "-w", "-s", keychainService(home)],
+    {
+      timeoutMs: 10_000,
+    },
+  );
   if (result.code === KEYCHAIN_ITEM_NOT_FOUND) return false;
   if (result.code !== 0) return null;
   return Boolean(parseCredentials(result.stdout)?.accessToken);
@@ -793,7 +919,9 @@ function parseCredentials(raw: string): Credentials | null {
     refreshToken: str(oauth.refreshToken),
     rateLimitTier: str(oauth.rateLimitTier),
     expiresAt: typeof oauth.expiresAt === "number" ? oauth.expiresAt : null,
-    scopes: Array.isArray(oauth.scopes) ? oauth.scopes.filter((scope): scope is string => typeof scope === "string") : null,
+    scopes: Array.isArray(oauth.scopes)
+      ? oauth.scopes.filter((scope): scope is string => typeof scope === "string")
+      : null,
   };
 }
 
@@ -842,7 +970,9 @@ async function readCredentials(home: string | null): Promise<Credentials | null>
 }
 
 async function cachedUsage(home: string | null): Promise<Usage | null> {
-  const config = parseJsonObject(await readFile(home ? join(home, ".claude.json") : mainClaudeGlobalConfig(), "utf8").catch(() => ""));
+  const config = parseJsonObject(
+    await readFile(home ? join(home, ".claude.json") : mainClaudeGlobalConfig(), "utf8").catch(() => ""),
+  );
   const cache = config?.cachedUsageUtilization as { fetchedAtMs?: unknown; utilization?: unknown } | undefined;
   if (!cache || typeof cache.fetchedAtMs !== "number") return null;
   const fetchedAt = new Date(cache.fetchedAtMs);
@@ -885,8 +1015,11 @@ export function parseUsage(body: unknown): UsageWindow[] {
   }
   if (Array.isArray(record.limits)) {
     for (const limit of record.limits as Array<Record<string, unknown>>) {
-      if (limit?.kind !== "weekly_scoped" || typeof limit.percent !== "number" || !Number.isFinite(limit.percent)) continue;
-      const scope = limit.scope as { model?: { display_name?: unknown }; surface?: { display_name?: unknown } } | undefined;
+      if (limit?.kind !== "weekly_scoped" || typeof limit.percent !== "number" || !Number.isFinite(limit.percent))
+        continue;
+      const scope = limit.scope as
+        | { model?: { display_name?: unknown }; surface?: { display_name?: unknown } }
+        | undefined;
       const name = str(scope?.model?.display_name) ?? str(scope?.surface?.display_name);
       if (!name) continue;
       const label = `Weekly · ${name}`;

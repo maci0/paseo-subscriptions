@@ -34,7 +34,9 @@ function fakeClient() {
 
 function deferred<T>() {
   let resolve!: (value: T) => void;
-  const promise = new Promise<T>((done) => { resolve = done; });
+  const promise = new Promise<T>((done) => {
+    resolve = done;
+  });
   return { promise, resolve };
 }
 
@@ -331,11 +333,14 @@ describe("describe", () => {
   });
 
   it("drops what Paseo wraps a plugin handler's error in", () => {
-    const wrapped = (inner: string) => new Error(`Request failed: ${inner} requestType=plugin.rpc.invoke.request code=handler_error`);
+    const wrapped = (inner: string) =>
+      new Error(`Request failed: ${inner} requestType=plugin.rpc.invoke.request code=handler_error`);
     expect(describeError(wrapped("Pick a folder of their own for the accounts, not ~ itself."))).toBe(
       "Pick a folder of their own for the accounts, not ~ itself.",
     );
-    expect(describeError(new Error("Plugin is not available requestType=plugin.rpc.invoke.request"))).toBe("Plugin is not available");
+    expect(describeError(new Error("Plugin is not available requestType=plugin.rpc.invoke.request"))).toBe(
+      "Plugin is not available",
+    );
     const issues = '[{"code":"too_big","maximum":40,"type":"string","inclusive":true,"path":["label"],"message":"x"}]';
     expect(describeError(wrapped(issues))).toBe("Name can be at most 40 characters.");
   });

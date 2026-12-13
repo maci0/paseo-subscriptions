@@ -19,7 +19,12 @@ const HELPER = "helper-1";
 const LONG_AGO = "2026-01-01T00:00:00.000Z";
 
 let root: string;
-const saved = { PASEO_HOME: process.env.PASEO_HOME, PATH: process.env.PATH, HOME: process.env.HOME, USERPROFILE: process.env.USERPROFILE };
+const saved = {
+  PASEO_HOME: process.env.PASEO_HOME,
+  PATH: process.env.PATH,
+  HOME: process.env.HOME,
+  USERPROFILE: process.env.USERPROFILE,
+};
 
 beforeEach(async () => {
   root = await mkdtemp(join(tmpdir(), "zerosub-background-"));
@@ -39,7 +44,13 @@ afterEach(async () => {
 });
 
 function adapter(): FamilyAdapter {
-  const reading = (): UsageRead => ({ fetchedAt: new Date().toISOString(), windows: [], error: null, cached: false, resets: null });
+  const reading = (): UsageRead => ({
+    fetchedAt: new Date().toISOString(),
+    windows: [],
+    error: null,
+    cached: false,
+    resets: null,
+  });
   return {
     family: "claude",
     portable: true,
@@ -70,7 +81,14 @@ async function setUp(refusal?: string) {
       sessions: { [HELPER]: { accountId: OTHER, family: "claude", openedAt: LONG_AGO } },
     }),
   );
-  const helper = { id: HELPER, provider: "claude", status: "idle", archivedAt: null, lastUserMessageAt: null, background: true };
+  const helper = {
+    id: HELPER,
+    provider: "claude",
+    status: "idle",
+    archivedAt: null,
+    lastUserMessageAt: null,
+    background: true,
+  };
   const reloads: string[] = [];
   let service: Service;
   const paseo = {
@@ -114,7 +132,8 @@ describe("a background agent", () => {
 
   it("keeps its session where it was when the daemon times out reloading it", async () => {
     // The daemon answered: it gave up closing the old session, so the new one it asked about never opened.
-    const refusal = "Timed out closing previous session during refresh requestType=refresh_agent_request code=agent_refresh_failed";
+    const refusal =
+      "Timed out closing previous session during refresh requestType=refresh_agent_request code=agent_refresh_failed";
     const { service, store, paseo, reloads } = await setUp(refusal);
     const summary = await service.setAgentAccount(paseo, HELPER, MAIN);
     expect(reloads).toEqual([HELPER]);

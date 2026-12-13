@@ -56,7 +56,7 @@ export function describeRow(row: SwitchRow): string {
       row.reason === "exhausted"
         ? `Every ${FAMILY_LABEL[row.family]} account is at its limit${reset ? ` (${row.from ?? "this one"} resets ${reset})` : ""}, so the work`
         : "The work";
-    const destination = row.toProvider ? row.to : (row.toFamily ? FAMILY_LABEL[row.toFamily] : row.to);
+    const destination = row.toProvider ? row.to : row.toFamily ? FAMILY_LABEL[row.toFamily] : row.to;
     // Cross-provider forks name a destination account. OpenCode forks have none.
     return `${lead} continues on ${destination} in a new agent: “${title}”${row.toProvider ? "." : ` (${row.to}).`}${detail}`;
   }
@@ -87,7 +87,10 @@ export function describeRow(row: SwitchRow): string {
       return `${lead}Moves to ${row.to} when its session next starts.${row.detail ? ` ${row.detail}` : ""}`;
     default: {
       const hidesFrom =
-        row.reason === "limit" || row.reason === "signed_out" || row.reason === "disabled" || row.reason === "room" ||
+        row.reason === "limit" ||
+        row.reason === "signed_out" ||
+        row.reason === "disabled" ||
+        row.reason === "room" ||
         row.reason === "pacing" ||
         row.reason === "near_limit";
       const from = row.from && !hidesFrom ? `from ${row.from} ` : "";
@@ -102,14 +105,15 @@ export function SwitchRowView({ item, theme }: PluginTimelineItemProps<SwitchRow
   const row = item.data;
   const forked = isFork(row);
   const warning =
-    !forked && (row.reason === "limit" || row.reason === "signed_out" || row.reason === "exhausted" || row.outcome === "stayed");
+    !forked &&
+    (row.reason === "limit" || row.reason === "signed_out" || row.reason === "exhausted" || row.outcome === "stayed");
   const icon = forked
     ? "GitFork"
     : row.reason === "exhausted" || row.outcome === "stayed"
       ? "CircleAlert"
       : row.outcome === "reset"
-          ? "TimerReset"
-          : "ArrowRightLeft";
+        ? "TimerReset"
+        : "ArrowRightLeft";
   return (
     <View
       style={{

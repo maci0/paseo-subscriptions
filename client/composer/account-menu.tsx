@@ -77,7 +77,9 @@ export function accountMenu(
                 paddingVertical: 6,
                 borderRadius: 6,
                 backgroundColor:
-                  !entry.disabled && (pressable.pressed || (pressable as { hovered?: boolean }).hovered) ? colors.surface2 : "transparent",
+                  !entry.disabled && (pressable.pressed || (pressable as { hovered?: boolean }).hovered)
+                    ? colors.surface2
+                    : "transparent",
                 opacity: entry.disabled ? 0.5 : 1,
               })}
             >
@@ -86,7 +88,9 @@ export function accountMenu(
               </View>
               <View style={{ flexShrink: 1, minWidth: 0, gap: 2 }}>
                 <Text style={{ color: colors.foreground, fontSize: 14 }}>{entry.title}</Text>
-                {entry.detail ? <Text style={{ color: colors.foregroundMuted, fontSize: 12 }}>{entry.detail}</Text> : null}
+                {entry.detail ? (
+                  <Text style={{ color: colors.foregroundMuted, fontSize: 12 }}>{entry.detail}</Text>
+                ) : null}
               </View>
             </Pressable>
           );

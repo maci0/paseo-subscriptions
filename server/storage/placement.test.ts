@@ -19,7 +19,16 @@ let root: string;
 const saved: Record<string, string | undefined> = {};
 /** The services a test started, whose moves run on after it unless they're waited for. */
 const started: Service[] = [];
-const VARIABLES = ["PASEO_HOME", "ZEROSUB_LAUNCHER_DIR", "CLAUDE_CONFIG_DIR", "CLAUDE_SECURESTORAGE_CONFIG_DIR", "CODEX_HOME", "GROK_HOME", "CURSOR_CONFIG_DIR", "XDG_CONFIG_HOME"];
+const VARIABLES = [
+  "PASEO_HOME",
+  "ZEROSUB_LAUNCHER_DIR",
+  "CLAUDE_CONFIG_DIR",
+  "CLAUDE_SECURESTORAGE_CONFIG_DIR",
+  "CODEX_HOME",
+  "GROK_HOME",
+  "CURSOR_CONFIG_DIR",
+  "XDG_CONFIG_HOME",
+];
 
 beforeEach(async () => {
   root = await mkdtemp(join(tmpdir(), "zerosub-placement-"));
@@ -37,10 +46,12 @@ beforeEach(async () => {
 
 afterEach(async () => {
   // A move still under way would carry on in the folders the variables point to once they're put back.
-  await Promise.all(started.splice(0).map(async (service) => {
-    await service.placeHomes().catch(() => undefined);
-    await service.stop();
-  }));
+  await Promise.all(
+    started.splice(0).map(async (service) => {
+      await service.placeHomes().catch(() => undefined);
+      await service.stop();
+    }),
+  );
   vi.restoreAllMocks();
   for (const key of VARIABLES) {
     if (saved[key] === undefined) delete process.env[key];
@@ -69,7 +80,16 @@ interface Fake {
 }
 
 function newFake(): Fake {
-  return { calls: [], keychain: new Map(), inUse: new Set(), signedIn: new Set(), emails: new Map(), holdCopy: null, copying: () => undefined, finish: () => undefined };
+  return {
+    calls: [],
+    keychain: new Map(),
+    inUse: new Set(),
+    signedIn: new Set(),
+    emails: new Map(),
+    holdCopy: null,
+    copying: () => undefined,
+    finish: () => undefined,
+  };
 }
 
 /** The longest sign-in the fake Keychain copies: the real one's fits on a line of `security -i`. */
@@ -92,7 +112,7 @@ function fakeAdapter(fake: Fake): FamilyAdapter {
     identity: async (home: string | null): Promise<Identity> => {
       fake.calls.push(`identity ${home}`);
       const signedIn = home !== null && fake.signedIn.has(home);
-      const email = !signedIn ? null : fake.emails.has(home) ? fake.emails.get(home) ?? null : "ada@example.com";
+      const email = !signedIn ? null : fake.emails.has(home) ? (fake.emails.get(home) ?? null) : "ada@example.com";
       return { signedIn, email, plan: null, organization: null, identity: email ? `personal|${email}` : null };
     },
     usage: async () => ({ fetchedAt: new Date().toISOString(), windows: [], error: null, cached: false, resets: null }),
@@ -128,7 +148,10 @@ function fakeAdapter(fake: Fake): FamilyAdapter {
       const there = fake.keychain.get(to);
       if (there === secret) return;
       if (there !== undefined) throw new Error(`the Keychain entry for ${to} already holds another one`);
-      if (secret.length > LONGEST_SIGN_IN) throw new Error(`the sign-in is too long to write to the Keychain entry for ${to} without showing it in the process list`);
+      if (secret.length > LONGEST_SIGN_IN)
+        throw new Error(
+          `the sign-in is too long to write to the Keychain entry for ${to} without showing it in the process list`,
+        );
       fake.keychain.set(to, secret);
     },
     dropCopiedCredentials: async (from: string, to: string) => {
@@ -159,7 +182,18 @@ function start(fake: Fake = newFake()) {
   const store = new StateStore();
   const adapter = fakeAdapter(fake);
   const service = new Service(
-    { claude: adapter, codex: { ...adapter, family: "codex", homesInUse: undefined, copyCredentials: undefined, dropCopiedCredentials: undefined, dropOldCredentials: undefined } as never, pi: absentPi() },
+    {
+      claude: adapter,
+      codex: {
+        ...adapter,
+        family: "codex",
+        homesInUse: undefined,
+        copyCredentials: undefined,
+        dropCopiedCredentials: undefined,
+        dropOldCredentials: undefined,
+      } as never,
+      pi: absentPi(),
+    },
     store,
     { resolve: async () => ({ claude: "claude" as const }) } as unknown as FamilyResolver,
     { locate: async () => null } as unknown as Reopener,
@@ -168,10 +202,25 @@ function start(fake: Fake = newFake()) {
   return { service, store, fake };
 }
 
-const main = { id: MAIN_ACCOUNT_ID.claude, family: "claude" as const, label: "CLI", kind: "main" as const, home: null, createdAt: "2026-10-29T00:00:00.000Z" };
+const main = {
+  id: MAIN_ACCOUNT_ID.claude,
+  family: "claude" as const,
+  label: "CLI",
+  kind: "main" as const,
+  home: null,
+  createdAt: "2026-10-29T00:00:00.000Z",
+};
 
 function managed(id: string, label: string, home: string) {
-  return { id, family: "claude" as const, label, autoLabel: false, kind: "managed" as const, home, createdAt: "2026-10-29T00:00:00.000Z" };
+  return {
+    id,
+    family: "claude" as const,
+    label,
+    autoLabel: false,
+    kind: "managed" as const,
+    home,
+    createdAt: "2026-10-29T00:00:00.000Z",
+  };
 }
 
 /** A home signed in to an account: what a sync, or Claude Code merely starting on a folder, doesn't make. */
@@ -188,12 +237,14 @@ async function seed(state: Record<string, unknown>): Promise<void> {
   await new StateStore().update((draft) => Object.assign(draft, state as Partial<StoredState>));
 }
 
-const there = (path: string) => lstat(path).then(
-  () => true,
-  () => false,
-);
+const there = (path: string) =>
+  lstat(path).then(
+    () => true,
+    () => false,
+  );
 
-const homeOf = async (store: StateStore, id: string) => (await store.read()).accounts.find((account) => account.id === id)?.home;
+const homeOf = async (store: StateStore, id: string) =>
+  (await store.read()).accounts.find((account) => account.id === id)?.home;
 
 describe("a new Claude account", () => {
   it("is signed in inside homes/, then kept in ~/.claude-config under its name, beside its script", async () => {
@@ -220,11 +271,28 @@ describe("a new Claude account", () => {
     // Kept outside homes/, removing it only takes it out of Paseo Subscriptions.
     const view = await service.view(paseo);
     expect(view.claudeHomes).toEqual({ dir: kept(), isDefault: true });
-    expect(view.accounts.find((account) => account.home === placed)).toMatchObject({ externalHome: true, moving: null });
+    expect(view.accounts.find((account) => account.home === placed)).toMatchObject({
+      externalHome: true,
+      moving: null,
+    });
     const id = `claude-${login.id}`;
     await service.setDefault(paseo, id);
-    await service.onSessionOpen({ agentId: "agent-1", workspaceId: "work", provider: "claude", reason: "create", purpose: "interactive", env: {} } as never, { paseo } as never);
-    const cache = service as unknown as { moved: Map<string, unknown>; routedAt: Map<string, number>; pendingOn(id: string, now: number): number };
+    await service.onSessionOpen(
+      {
+        agentId: "agent-1",
+        workspaceId: "work",
+        provider: "claude",
+        reason: "create",
+        purpose: "interactive",
+        env: {},
+      } as never,
+      { paseo } as never,
+    );
+    const cache = service as unknown as {
+      moved: Map<string, unknown>;
+      routedAt: Map<string, number>;
+      pendingOn(id: string, now: number): number;
+    };
     expect(cache.routedAt.has(id)).toBe(true);
     expect(cache.pendingOn(id, Date.now())).toBe(1);
     await service.remove(paseo, id);
@@ -255,13 +323,22 @@ describe("moving an account's home", () => {
 
     await service.placeHomes();
     expect(await homeOf(store, "claude-aaaaaaaaaaaa")).toBe(home);
-    const waiting = (await service.view(paseo)).accounts.find((account) => account.id === "claude-aaaaaaaaaaaa")?.moving;
-    expect(waiting).toEqual({ to: kept(), waiting: "Claude Code runs on it (an agent or a terminal); it moves once that stops", error: null, stays: null });
+    const waiting = (await service.view(paseo)).accounts.find(
+      (account) => account.id === "claude-aaaaaaaaaaaa",
+    )?.moving;
+    expect(waiting).toEqual({
+      to: kept(),
+      waiting: "Claude Code runs on it (an agent or a terminal); it moves once that stops",
+      error: null,
+      stays: null,
+    });
 
     fake.inUse.clear();
     await service.placeHomes();
     expect(await homeOf(store, "claude-aaaaaaaaaaaa")).toBe(join(kept(), "claude-work"));
-    expect((await service.view(paseo)).accounts.find((account) => account.id === "claude-aaaaaaaaaaaa")?.moving).toBeNull();
+    expect(
+      (await service.view(paseo)).accounts.find((account) => account.id === "claude-aaaaaaaaaaaa")?.moving,
+    ).toBeNull();
   });
 
   it("leaves Grok and Cursor accounts in homes/, with no move, script or outside folder", async () => {
@@ -271,8 +348,18 @@ describe("moving an account's home", () => {
     const cursor = join(homes(), "cursor-cccccccccccc");
     await makeHome(home);
     for (const other of [grok, cursor]) await mkdir(other, { recursive: true });
-    const other = (id: string, family: "grok" | "cursor", at: string) => ({ ...managed(id, family === "grok" ? "Grok work" : "Cursor work", at), family });
-    await seed({ accounts: [main, managed("claude-aaaaaaaaaaaa", "Work", home), other("grok-bbbbbbbbbbbb", "grok", grok), other("cursor-cccccccccccc", "cursor", cursor)] });
+    const other = (id: string, family: "grok" | "cursor", at: string) => ({
+      ...managed(id, family === "grok" ? "Grok work" : "Cursor work", at),
+      family,
+    });
+    await seed({
+      accounts: [
+        main,
+        managed("claude-aaaaaaaaaaaa", "Work", home),
+        other("grok-bbbbbbbbbbbb", "grok", grok),
+        other("cursor-cccccccccccc", "cursor", cursor),
+      ],
+    });
 
     await service.placeHomes();
     expect(await homeOf(store, "claude-aaaaaaaaaaaa")).toBe(join(kept(), "claude-work"));
@@ -282,9 +369,12 @@ describe("moving an account's home", () => {
     expect(await there(cursor)).toBe(true);
     expect((await store.read()).moves).toEqual({});
     expect((await readdir(kept())).filter((name) => name.endsWith(".sh"))).toEqual(["claude-work.sh"]);
-    const others = (await service.view(paseo)).accounts.filter((account) => account.family === "grok" || account.family === "cursor");
+    const others = (await service.view(paseo)).accounts.filter(
+      (account) => account.family === "grok" || account.family === "cursor",
+    );
     expect(others).toHaveLength(2);
-    for (const view of others) expect(view).toMatchObject({ moving: null, launcher: null, externalHome: false, proxyEditable: false });
+    for (const view of others)
+      expect(view).toMatchObject({ moving: null, launcher: null, externalHome: false, proxyEditable: false });
   });
 
   it("gives way to a session routed to the home while it was moving, which opens where the account is, and moves at a later pass", async () => {
@@ -293,7 +383,10 @@ describe("moving an account's home", () => {
     const home = join(homes(), "claude-aaaaaaaaaaaa");
     await makeHome(home);
     fake.keychain.set(home, "token");
-    await seed({ accounts: [main, managed("claude-aaaaaaaaaaaa", "Work", home)], defaults: { claude: "claude-aaaaaaaaaaaa", codex: null, pi: null } });
+    await seed({
+      accounts: [main, managed("claude-aaaaaaaaaaaa", "Work", home)],
+      defaults: { claude: "claude-aaaaaaaaaaaa", codex: null, pi: null },
+    });
     let release: () => void = () => undefined;
     fake.holdCopy = new Promise<void>((resolve) => (release = resolve));
     const copying = new Promise<void>((resolve) => (fake.copying = resolve));
@@ -302,7 +395,15 @@ describe("moving an account's home", () => {
       await copying;
       // Answered at once, on the folder the account has until the move is saved.
       const opened = await service.onSessionOpen(
-        { agentId: "agent-1", workspaceId: null, provider: "claude", cwd: root, reason: "create", purpose: "interactive", env: {} } as never,
+        {
+          agentId: "agent-1",
+          workspaceId: null,
+          provider: "claude",
+          cwd: root,
+          reason: "create",
+          purpose: "interactive",
+          env: {},
+        } as never,
         { paseo } as never,
       );
       expect(opened?.env.CLAUDE_CONFIG_DIR).toBe(home);
@@ -315,7 +416,9 @@ describe("moving an account's home", () => {
       // The copy of its sign-in went with the move.
       expect([...fake.keychain]).toEqual([[home, "token"]]);
       expect((await store.read()).moves).toEqual({});
-      expect((await service.view(paseo)).accounts.find((account) => account.id === "claude-aaaaaaaaaaaa")?.moving?.waiting).toMatch(/just started/);
+      expect(
+        (await service.view(paseo)).accounts.find((account) => account.id === "claude-aaaaaaaaaaaa")?.moving?.waiting,
+      ).toMatch(/just started/);
 
       vi.setSystemTime(Date.now() + 31_000);
       fake.holdCopy = null;
@@ -352,7 +455,9 @@ describe("moving an account's home", () => {
     await rm(from, { recursive: true });
     fake.keychain.set(from, "other");
     fake.keychain.set(to, "clash");
-    await store.update((draft) => { draft.moves["claude-aaaaaaaaaaaa"] = { from, to, at: "2026-10-29T00:00:00.000Z", family: "claude" }; });
+    await store.update((draft) => {
+      draft.moves["claude-aaaaaaaaaaaa"] = { from, to, at: "2026-10-29T00:00:00.000Z", family: "claude" };
+    });
     vi.spyOn(console, "error").mockImplementation(() => undefined);
     await expect(service.startLogin("claude", "code", "claude-aaaaaaaaaaaa")).rejects.toThrow(/being moved/);
     expect(await there(from)).toBe(false);
@@ -373,7 +478,9 @@ describe("moving an account's home", () => {
     expect(fake.keychain.get(home)).toBe("mine");
     expect(fake.keychain.get(join(kept(), "claude-work"))).toBe("someone else's");
     expect((await store.read()).moves).toEqual({});
-    expect((await service.view(paseo)).accounts.find((account) => account.id === "claude-aaaaaaaaaaaa")?.moving?.error).toContain("already holds another one");
+    expect(
+      (await service.view(paseo)).accounts.find((account) => account.id === "claude-aaaaaaaaaaaa")?.moving?.error,
+    ).toContain("already holds another one");
   });
 
   it("leaves an account whose Keychain sign-in is too long to copy where it is, without an error or a try every pass, and moves it once it fits", async () => {
@@ -382,12 +489,18 @@ describe("moving an account's home", () => {
     const home = join(homes(), "claude-aaaaaaaaaaaa");
     await makeHome(home);
     // Claude Code's records of MCP servers' sign-ins (`mcpOAuth`) make it this long.
-    const long = JSON.stringify({ claudeAiOauth: { accessToken: "t" }, mcpOAuth: { "plugin:x": { discoveryState: "x".repeat(LONGEST_SIGN_IN) } } });
+    const long = JSON.stringify({
+      claudeAiOauth: { accessToken: "t" },
+      mcpOAuth: { "plugin:x": { discoveryState: "x".repeat(LONGEST_SIGN_IN) } },
+    });
     fake.keychain.set(home, long);
     await seed({ accounts: [main, managed("claude-aaaaaaaaaaaa", "Work", home)] });
     const logged = vi.mocked(console.log);
-    const said = () => logged.mock.calls.filter(([line]) => String(line).includes(`the home of Work stays in ${home}: ${TOO_LONG}`)).length;
-    const moving = async () => (await service.view(paseo)).accounts.find((account) => account.id === "claude-aaaaaaaaaaaa")?.moving;
+    const said = () =>
+      logged.mock.calls.filter(([line]) => String(line).includes(`the home of Work stays in ${home}: ${TOO_LONG}`))
+        .length;
+    const moving = async () =>
+      (await service.view(paseo)).accounts.find((account) => account.id === "claude-aaaaaaaaaaaa")?.moving;
     try {
       await service.placeHomes();
       expect(await homeOf(store, "claude-aaaaaaaaaaaa")).toBe(home);
@@ -433,7 +546,10 @@ describe("moving an account's home", () => {
     await makeHome(to);
     fake.keychain.set(from, "token");
     fake.keychain.set(to, "token");
-    await seed({ accounts: [main, managed("claude-aaaaaaaaaaaa", "Work", from)], moves: { "claude-aaaaaaaaaaaa": { from, to, at: "2026-10-29T00:00:00.000Z" } } });
+    await seed({
+      accounts: [main, managed("claude-aaaaaaaaaaaa", "Work", from)],
+      moves: { "claude-aaaaaaaaaaaa": { from, to, at: "2026-10-29T00:00:00.000Z" } },
+    });
 
     await service.placeHomes();
     expect(await homeOf(store, "claude-aaaaaaaaaaaa")).toBe(to);
@@ -451,7 +567,10 @@ describe("moving an account's home", () => {
     await mkdir(from, { recursive: true });
     await writeFile(join(from, "settings.account.json"), "{}");
     fake.keychain.set(from, "token");
-    await seed({ accounts: [main, managed("claude-aaaaaaaaaaaa", "Work", from)], moves: { "claude-aaaaaaaaaaaa": { from, to, at: "2026-10-29T00:00:00.000Z", family: "claude" } } });
+    await seed({
+      accounts: [main, managed("claude-aaaaaaaaaaaa", "Work", from)],
+      moves: { "claude-aaaaaaaaaaaa": { from, to, at: "2026-10-29T00:00:00.000Z", family: "claude" } },
+    });
 
     await service.placeHomes();
     expect(await homeOf(store, "claude-aaaaaaaaaaaa")).toBe(to);
@@ -459,7 +578,9 @@ describe("moving an account's home", () => {
     expect((await store.read()).moves).toEqual({});
     // The one made again is left for the user, and nothing says to delete the folder with the sign-in.
     expect(await there(from)).toBe(true);
-    expect((await service.view(paseo)).accounts.find((account) => account.id === "claude-aaaaaaaaaaaa")?.moving ?? null).toBeNull();
+    expect(
+      (await service.view(paseo)).accounts.find((account) => account.id === "claude-aaaaaaaaaaaa")?.moving ?? null,
+    ).toBeNull();
   });
 
   it("finishes a move on record before opening a session", async () => {
@@ -468,12 +589,27 @@ describe("moving an account's home", () => {
     const to = join(kept(), "claude-work");
     await makeHome(to);
     fake.keychain.set(from, "token");
-    await seed({ accounts: [main, managed("claude-aaaaaaaaaaaa", "Work", from)], defaults: { claude: "claude-aaaaaaaaaaaa", codex: null, pi: null }, moves: { "claude-aaaaaaaaaaaa": { from, to, at: "2026-10-29T00:00:00.000Z", family: "claude" } } });
+    await seed({
+      accounts: [main, managed("claude-aaaaaaaaaaaa", "Work", from)],
+      defaults: { claude: "claude-aaaaaaaaaaaa", codex: null, pi: null },
+      moves: { "claude-aaaaaaaaaaaa": { from, to, at: "2026-10-29T00:00:00.000Z", family: "claude" } },
+    });
 
     const request = {
-      agentId: "agent-1", workspaceId: null, provider: "claude", cwd: root,
-      reason: "create" as const, purpose: "interactive" as const, env: {},
-      title: null, background: false, labels: {}, metadata: {}, tools: [], mcpServers: {}, capabilities: { tools: false, disabledTools: [], appendSystemPrompt: false, mcpServers: false },
+      agentId: "agent-1",
+      workspaceId: null,
+      provider: "claude",
+      cwd: root,
+      reason: "create" as const,
+      purpose: "interactive" as const,
+      env: {},
+      title: null,
+      background: false,
+      labels: {},
+      metadata: {},
+      tools: [],
+      mcpServers: {},
+      capabilities: { tools: false, disabledTools: [], appendSystemPrompt: false, mcpServers: false },
     };
     const opened = await service.onSessionOpen(request, { paseo } as never);
     expect(opened?.env.CLAUDE_CONFIG_DIR).toBe(to);
@@ -489,7 +625,10 @@ describe("moving an account's home", () => {
     await makeHome(to);
     fake.keychain.set(from, "token");
     // A record of an earlier version, without the family.
-    await seed({ accounts: [main, managed("claude-aaaaaaaaaaaa", "Work", from)], moves: { "claude-aaaaaaaaaaaa": { from, to, at: "2026-10-29T00:00:00.000Z" } } });
+    await seed({
+      accounts: [main, managed("claude-aaaaaaaaaaaa", "Work", from)],
+      moves: { "claude-aaaaaaaaaaaa": { from, to, at: "2026-10-29T00:00:00.000Z" } },
+    });
     service.attach(paseo);
     await service.start();
     try {
@@ -530,7 +669,10 @@ describe("moving an account's home", () => {
     const to = join(kept(), "claude-work");
     await makeHome(from);
     await mkdir(to, { recursive: true });
-    await seed({ accounts: [main, managed("claude-aaaaaaaaaaaa", "Work", from)], moves: { "claude-aaaaaaaaaaaa": { from, to, at: "2026-10-29T00:00:00.000Z", family: "claude" } } });
+    await seed({
+      accounts: [main, managed("claude-aaaaaaaaaaaa", "Work", from)],
+      moves: { "claude-aaaaaaaaaaaa": { from, to, at: "2026-10-29T00:00:00.000Z", family: "claude" } },
+    });
     vi.spyOn(console, "error").mockImplementation(() => undefined);
 
     await service.placeHomes();
@@ -547,7 +689,10 @@ describe("moving an account's home", () => {
     await makeHome(from);
     fake.keychain.set(from, "token");
     fake.keychain.set(to, "token");
-    await seed({ accounts: [main, managed("claude-aaaaaaaaaaaa", "Work", from)], moves: { "claude-aaaaaaaaaaaa": { from, to, at: "2026-10-29T00:00:00.000Z" } } });
+    await seed({
+      accounts: [main, managed("claude-aaaaaaaaaaaa", "Work", from)],
+      moves: { "claude-aaaaaaaaaaaa": { from, to, at: "2026-10-29T00:00:00.000Z" } },
+    });
 
     await service.placeHomes();
     expect(await homeOf(store, "claude-aaaaaaaaaaaa")).toBe(to);
@@ -560,7 +705,10 @@ describe("moving an account's home", () => {
     const to = join(kept(), "claude-work");
     await makeHome(from);
     await makeHome(to);
-    await seed({ accounts: [main, managed("claude-aaaaaaaaaaaa", "Work", from)], moves: { "claude-aaaaaaaaaaaa": { from, to, at: "2026-10-29T00:00:00.000Z" } } });
+    await seed({
+      accounts: [main, managed("claude-aaaaaaaaaaaa", "Work", from)],
+      moves: { "claude-aaaaaaaaaaaa": { from, to, at: "2026-10-29T00:00:00.000Z" } },
+    });
     vi.spyOn(console, "error").mockImplementation(() => undefined);
 
     await service.placeHomes();
@@ -586,7 +734,10 @@ describe("moving an account's home", () => {
     const to = join(kept(), "claude-work");
     await makeHome(from);
     await makeHome(to);
-    await seed({ accounts: [main, managed("claude-aaaaaaaaaaaa", "Work", to)], moves: { "claude-aaaaaaaaaaaa": { from, to, at: "2026-10-29T00:00:00.000Z" } } });
+    await seed({
+      accounts: [main, managed("claude-aaaaaaaaaaaa", "Work", to)],
+      moves: { "claude-aaaaaaaaaaaa": { from, to, at: "2026-10-29T00:00:00.000Z" } },
+    });
     const logged = vi.spyOn(console, "log").mockImplementation(() => undefined);
 
     await service.placeHomes();
@@ -609,17 +760,25 @@ describe("changing where accounts are kept", () => {
     fake.keychain.set(fresh, "b");
     // Someone else's folder already has the name.
     await mkdir(join(elsewhere, "claude-mine"), { recursive: true });
-    await seed({ accounts: [main, managed("claude-aaaaaaaaaaaa", "Mine", mine), managed("claude-bbbbbbbbbbbb", "Fresh", fresh)] });
+    await seed({
+      accounts: [main, managed("claude-aaaaaaaaaaaa", "Mine", mine), managed("claude-bbbbbbbbbbbb", "Fresh", fresh)],
+    });
 
     expect(await service.setClaudeHomesDir(elsewhere)).toEqual({ dir: elsewhere, moving: 2 });
     await service.placeHomes();
     expect(await homeOf(store, "claude-aaaaaaaaaaaa")).toBe(join(elsewhere, "claude-mine-aaaaaa"));
     expect(await homeOf(store, "claude-bbbbbbbbbbbb")).toBe(join(elsewhere, "claude-fresh"));
-    expect(new Map(fake.keychain)).toEqual(new Map([[join(elsewhere, "claude-mine-aaaaaa"), "a"], [join(elsewhere, "claude-fresh"), "b"]]));
+    expect(new Map(fake.keychain)).toEqual(
+      new Map([
+        [join(elsewhere, "claude-mine-aaaaaa"), "a"],
+        [join(elsewhere, "claude-fresh"), "b"],
+      ]),
+    );
     expect(await there(mine)).toBe(false);
     expect(await readdir(join(elsewhere, "claude-mine"))).toEqual([]);
     const scripts = async () => (await readdir(kept())).filter((name) => name.endsWith(".sh")).sort();
-    const starts = async (script: string) => /^export CLAUDE_CONFIG_DIR='(.*)'$/m.exec(await readFile(join(kept(), script), "utf8"))?.[1];
+    const starts = async (script: string) =>
+      /^export CLAUDE_CONFIG_DIR='(.*)'$/m.exec(await readFile(join(kept(), script), "utf8"))?.[1];
     expect(await scripts()).toEqual(["claude-fresh.sh", "claude-mine.sh"]);
     expect(await starts("claude-mine.sh")).toBe(join(elsewhere, "claude-mine-aaaaaa"));
 
@@ -644,9 +803,13 @@ describe("changing where accounts are kept", () => {
     await writeFile(join(root, "a-file"), "");
     await expect(chooseHomesDir("accounts", accounts)).rejects.toThrow("Enter a full path");
     await expect(chooseHomesDir("~", accounts)).rejects.toThrow("not ~ itself");
-    await expect(chooseHomesDir(join(root, "paseo-subscriptions", "data", "x"), accounts)).rejects.toThrow("inside Paseo Subscriptions's own folder");
+    await expect(chooseHomesDir(join(root, "paseo-subscriptions", "data", "x"), accounts)).rejects.toThrow(
+      "inside Paseo Subscriptions's own folder",
+    );
     await expect(chooseHomesDir(join(root, "main", "accounts"), accounts)).rejects.toThrow("a CLI's own folder");
-    await expect(chooseHomesDir(join(kept(), "claude-work", "x"), accounts)).rejects.toThrow("inside the folder of Work");
+    await expect(chooseHomesDir(join(kept(), "claude-work", "x"), accounts)).rejects.toThrow(
+      "inside the folder of Work",
+    );
     await expect(chooseHomesDir(join(root, "a-file"), accounts)).rejects.toThrow("is a file");
     expect(await chooseHomesDir(` ${kept()} `, accounts)).toBeNull();
     expect(await chooseHomesDir(join(root, "new", "place"), accounts)).toBe(join(root, "new", "place"));
@@ -655,7 +818,11 @@ describe("changing where accounts are kept", () => {
 
   it("refuses Grok's and Cursor's own folders, which their accounts mirror or share", async () => {
     // Claude accounts kept in ~/.config would be linked into every Cursor account's XDG_CONFIG_HOME, sign-ins and all.
-    for (const dir of [join(root, "grok", "accounts"), join(root, "xdg", "claude-accounts"), join(root, "xdg", "cursor", "accounts")]) {
+    for (const dir of [
+      join(root, "grok", "accounts"),
+      join(root, "xdg", "claude-accounts"),
+      join(root, "xdg", "cursor", "accounts"),
+    ]) {
       await expect(chooseHomesDir(dir, [])).rejects.toThrow("a CLI's own folder");
     }
     process.env.CURSOR_CONFIG_DIR = join(root, "cursor-settings");
@@ -670,7 +837,9 @@ describe("changing where accounts are kept", () => {
     await makeHome(moves);
     fake.keychain.set(stays, "x".repeat(LONGEST_SIGN_IN + 1));
     fake.inUse.add(moves);
-    await seed({ accounts: [main, managed("claude-aaaaaaaaaaaa", "Long", stays), managed("claude-bbbbbbbbbbbb", "Busy", moves)] });
+    await seed({
+      accounts: [main, managed("claude-aaaaaaaaaaaa", "Long", stays), managed("claude-bbbbbbbbbbbb", "Busy", moves)],
+    });
     await service.placeHomes();
 
     const elsewhere = join(root, "elsewhere");
@@ -719,7 +888,9 @@ describe("adding a folder that's already signed in", () => {
     expect(await homeOf(store, id)).toBe(folder);
     expect(await readFile(join(folder, "settings.json"), "utf8")).toBe('{"model":"opus"}');
     expect(await readFile(join(kept(), "claude-mine.sh"), "utf8")).toContain(`CLAUDE_CONFIG_DIR='${folder}'`);
-    expect((await service.view(paseo)).accounts.find((account) => account.id === id)).toMatchObject({ externalHome: true });
+    expect((await service.view(paseo)).accounts.find((account) => account.id === id)).toMatchObject({
+      externalHome: true,
+    });
 
     await service.remove(paseo, id);
     expect(fake.calls.filter((call) => call.startsWith("logout"))).toEqual([]);
@@ -750,7 +921,11 @@ describe("adding a folder that's already signed in", () => {
     const state = await store.read();
     expect(state.defaults.claude).toBe(id);
     expect(state.bindings.agent?.accountId).toBe(id);
-    expect(state.accounts.find((account) => account.id === id)).toMatchObject({ home: folder, disabled: false, limitedUntil });
+    expect(state.accounts.find((account) => account.id === id)).toMatchObject({
+      home: folder,
+      disabled: false,
+      limitedUntil,
+    });
     expect(state.accounts.find((account) => account.id === main.id)).toMatchObject({ signedIn: true, disabled: true });
     await expect(service.importAccount(duplicate)).rejects.toThrow("already added");
     expect(fake.calls.filter((call) => call.startsWith("logout"))).toEqual([]);
@@ -759,31 +934,38 @@ describe("adding a folder that's already signed in", () => {
     const switchedBack = await store.read();
     expect(switchedBack.defaults.claude).toBe(main.id);
     expect(switchedBack.bindings.agent?.accountId).toBe(main.id);
-    expect(switchedBack.accounts.filter((account) => !account.disabled).map((account) => account.id)).toEqual([main.id]);
+    expect(switchedBack.accounts.filter((account) => !account.disabled).map((account) => account.id)).toEqual([
+      main.id,
+    ]);
   });
 
-  it.each([false, true])("restores the CLI routing on removal only if Paseo Subscriptions paused it (manually disabled: %s)", async (disabled) => {
-    const { service, store, fake } = start();
-    const folder = join(root, "elsewhere", "claude-isolated");
-    await makeHome(folder);
-    fake.signedIn.add(folder);
-    const binding = { accountId: main.id, source: "user", at: main.createdAt };
-    await seed({
-      accounts: [{ ...main, signedIn: true, email: "ada@example.com", identity: "personal|ada@example.com", disabled }],
-      bindings: { agent: binding },
-    });
+  it.each([false, true])(
+    "restores the CLI routing on removal only if Paseo Subscriptions paused it (manually disabled: %s)",
+    async (disabled) => {
+      const { service, store, fake } = start();
+      const folder = join(root, "elsewhere", "claude-isolated");
+      await makeHome(folder);
+      fake.signedIn.add(folder);
+      const binding = { accountId: main.id, source: "user", at: main.createdAt };
+      await seed({
+        accounts: [
+          { ...main, signedIn: true, email: "ada@example.com", identity: "personal|ada@example.com", disabled },
+        ],
+        bindings: { agent: binding },
+      });
 
-    const id = await service.importAccount(folder);
-    expect(findAccount(await store.read(), main.id)?.pausedFor).toBe(disabled ? undefined : id);
-    expect((await store.read()).bindings.agent?.accountId).toBe(id);
+      const id = await service.importAccount(folder);
+      expect(findAccount(await store.read(), main.id)?.pausedFor).toBe(disabled ? undefined : id);
+      expect((await store.read()).bindings.agent?.accountId).toBe(id);
 
-    await service.remove(paseo, id);
-    const state = await store.read();
-    expect(findAccount(state, main.id)).toMatchObject({ disabled, signedIn: true });
-    expect(findAccount(state, main.id)?.pausedFor).toBeUndefined();
-    expect(state.defaults.claude).toBe(disabled ? null : main.id);
-    expect(state.bindings.agent).toEqual(disabled ? undefined : binding);
-  });
+      await service.remove(paseo, id);
+      const state = await store.read();
+      expect(findAccount(state, main.id)).toMatchObject({ disabled, signedIn: true });
+      expect(findAccount(state, main.id)?.pausedFor).toBeUndefined();
+      expect(state.defaults.claude).toBe(disabled ? null : main.id);
+      expect(state.bindings.agent).toEqual(disabled ? undefined : binding);
+    },
+  );
 
   it("leaves existing matching logins and pins alone during identity refresh", async () => {
     const { service, store, fake } = start();
@@ -793,7 +975,10 @@ describe("adding a folder that's already signed in", () => {
     const id = "claude-aaaaaaaaaaaa";
     const identity = { signedIn: true, email: "ada@example.com", identity: "personal|ada@example.com" };
     await seed({
-      accounts: [{ ...main, ...identity }, { ...managed(id, "Isolated", folder), ...identity }],
+      accounts: [
+        { ...main, ...identity },
+        { ...managed(id, "Isolated", folder), ...identity },
+      ],
       bindings: { agent: { accountId: main.id, source: "user", at: main.createdAt } },
     });
 
@@ -816,47 +1001,60 @@ describe("adding a folder that's already signed in", () => {
   });
 
   it.skipIf(process.platform === "darwin").each([
-    ["copy", true], ["hard link", true], ["symbolic link", true], ["separate sign-in", true],
-    ["copy", false], ["hard link", false], ["symbolic link", false], ["separate sign-in", false],
-    ["link to separate sign-in", true], ["link to separate sign-in", false],
-  ] as const)(
-    "checks a Claude import with a %s (saved CLI identity matches: %s)",
-    async (kind, matching) => {
-      const { service, store, fake } = start();
-      const cli = join(root, "main");
-      const folder = join(root, "elsewhere", "claude-isolated");
-      await makeHome(cli);
-      await makeHome(folder);
-      fake.signedIn.add(folder);
-      const email = matching ? "ada@example.com" : "previous@example.com";
-      await seed({ accounts: [{ ...main, signedIn: true, email, identity: `personal|${email}` }] });
-      const cliFile = join(cli, ".credentials.json");
-      const importFile = join(folder, ".credentials.json");
-      const credentials = (refreshToken: string, accessToken: string) => JSON.stringify({ claudeAiOauth: { refreshToken, accessToken } });
-      await writeFile(cliFile, credentials("cli-refresh", "cli-access"));
-      switch (kind) {
-        case "hard link": await link(cliFile, importFile); break;
-        case "symbolic link": await symlink(cliFile, importFile, "file"); break;
-        case "copy": await writeFile(importFile, credentials("cli-refresh", "different-access")); break;
-        case "separate sign-in": await writeFile(importFile, credentials("isolated-refresh", "isolated-access")); break;
-        case "link to separate sign-in": {
-          const separate = join(root, "separate-credentials.json");
-          await writeFile(separate, credentials("isolated-refresh", "isolated-access"));
-          await symlink(separate, importFile, "file");
-          break;
-        }
+    ["copy", true],
+    ["hard link", true],
+    ["symbolic link", true],
+    ["separate sign-in", true],
+    ["copy", false],
+    ["hard link", false],
+    ["symbolic link", false],
+    ["separate sign-in", false],
+    ["link to separate sign-in", true],
+    ["link to separate sign-in", false],
+  ] as const)("checks a Claude import with a %s (saved CLI identity matches: %s)", async (kind, matching) => {
+    const { service, store, fake } = start();
+    const cli = join(root, "main");
+    const folder = join(root, "elsewhere", "claude-isolated");
+    await makeHome(cli);
+    await makeHome(folder);
+    fake.signedIn.add(folder);
+    const email = matching ? "ada@example.com" : "previous@example.com";
+    await seed({ accounts: [{ ...main, signedIn: true, email, identity: `personal|${email}` }] });
+    const cliFile = join(cli, ".credentials.json");
+    const importFile = join(folder, ".credentials.json");
+    const credentials = (refreshToken: string, accessToken: string) =>
+      JSON.stringify({ claudeAiOauth: { refreshToken, accessToken } });
+    await writeFile(cliFile, credentials("cli-refresh", "cli-access"));
+    switch (kind) {
+      case "hard link":
+        await link(cliFile, importFile);
+        break;
+      case "symbolic link":
+        await symlink(cliFile, importFile, "file");
+        break;
+      case "copy":
+        await writeFile(importFile, credentials("cli-refresh", "different-access"));
+        break;
+      case "separate sign-in":
+        await writeFile(importFile, credentials("isolated-refresh", "isolated-access"));
+        break;
+      case "link to separate sign-in": {
+        const separate = join(root, "separate-credentials.json");
+        await writeFile(separate, credentials("isolated-refresh", "isolated-access"));
+        await symlink(separate, importFile, "file");
+        break;
       }
+    }
 
-      if (kind === "separate sign-in" || (kind === "link to separate sign-in" && !matching)) {
-        const id = await service.importAccount(folder);
-        expect(findAccount(await store.read(), main.id)?.pausedFor).toBe(matching ? id : undefined);
-      } else {
-        await expect(service.importAccount(folder)).rejects.toThrow("Use Add account → Claude sign-in");
-        expect((await store.read()).accounts).toHaveLength(1);
-        expect(findAccount(await store.read(), main.id)?.disabled).toBe(false);
-      }
-    },
-  );
+    if (kind === "separate sign-in" || (kind === "link to separate sign-in" && !matching)) {
+      const id = await service.importAccount(folder);
+      expect(findAccount(await store.read(), main.id)?.pausedFor).toBe(matching ? id : undefined);
+    } else {
+      await expect(service.importAccount(folder)).rejects.toThrow("Use Add account → Claude sign-in");
+      expect((await store.read()).accounts).toHaveLength(1);
+      expect(findAccount(await store.read(), main.id)?.disabled).toBe(false);
+    }
+  });
 
   it("refuses a folder it can't add, saying why", async () => {
     const { service, store, fake } = start();
@@ -869,9 +1067,22 @@ describe("adding a folder that's already signed in", () => {
     fake.emails.set(elsewhere("api"), null);
     fake.signedIn.add(elsewhere("twin"));
     await writeFile(join(root, "a-file"), "");
-    await seed({ accounts: [main, { ...managed("claude-aaaaaaaaaaaa", "Work", work), email: "ada@example.com", identity: "personal|ada@example.com" }] });
+    await seed({
+      accounts: [
+        main,
+        {
+          ...managed("claude-aaaaaaaaaaaa", "Work", work),
+          email: "ada@example.com",
+          identity: "personal|ada@example.com",
+        },
+      ],
+    });
 
-    const refusal = (input: string) => service.importAccount(input).then(() => "added", (error: Error) => error.message);
+    const refusal = (input: string) =>
+      service.importAccount(input).then(
+        () => "added",
+        (error: Error) => error.message,
+      );
     expect(await refusal("claude-work")).toContain("Enter a full path");
     expect(await refusal(join(root, "nowhere"))).toContain("There's no folder at");
     expect(await refusal(join(root, "a-file"))).toContain("is a file");
@@ -901,7 +1112,14 @@ describe("adding a folder that's already signed in", () => {
     fake.keychain.set(folder, "token");
     await seed({
       accounts: [main],
-      cleanup: { [folder]: { family: "claude", accountId: "claude-aaaaaaaaaaaa", why: "removed", at: "2026-10-29T00:00:00.000Z" } },
+      cleanup: {
+        [folder]: {
+          family: "claude",
+          accountId: "claude-aaaaaaaaaaaa",
+          why: "removed",
+          at: "2026-10-29T00:00:00.000Z",
+        },
+      },
     });
 
     expect(await service.importAccount(folder)).toBe("claude-aaaaaaaaaaaa");

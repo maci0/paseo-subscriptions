@@ -60,7 +60,15 @@ describe("an AWS Bedrock account's card", () => {
   });
 
   it("says Remove deletes its folder and AWS settings, and its agents move to the default", () => {
-    const text = removeText({ family: "claude", auth: "api", home: "/h", externalHome: false, launcher: null, azure: null, bedrock: bedrock.bedrock });
+    const text = removeText({
+      family: "claude",
+      auth: "api",
+      home: "/h",
+      externalHome: false,
+      launcher: null,
+      azure: null,
+      bedrock: bedrock.bedrock,
+    });
     expect(text.body).toBe(
       "This deletes the account's folder on this machine, with its AWS settings (and access key, if it has one) and its token counts. Agents using it move to the default account; their conversations are kept.",
     );
@@ -84,7 +92,9 @@ describe("a ChatGPT account's Fast mode button", () => {
     expect(cardActions(codex)).toContain("fast");
     expect(cardActions({ ...codex, auth: "api", apiEditable: true })).not.toContain("fast");
     expect(cardActions({ ...codex, kind: "main", plan: "API key" })).not.toContain("fast");
-    expect(cardActions({ ...codex, auth: "api", azure: {} as NonNullable<AccountView["azure"]> })).not.toContain("fast");
+    expect(cardActions({ ...codex, auth: "api", azure: {} as NonNullable<AccountView["azure"]> })).not.toContain(
+      "fast",
+    );
     expect(cardActions(claude)).not.toContain("fast");
     expect(cardActions(pi)).not.toContain("fast");
     expect(cardActions({ ...codex, family: "grok" })).not.toContain("fast");
@@ -94,7 +104,16 @@ describe("a ChatGPT account's Fast mode button", () => {
 
 describe("a card's details and Remove dialog with Grok and Cursor", () => {
   const removable = (family: AccountView["family"], extra: Partial<AccountView> = {}) =>
-    ({ family, kind: "managed", auth: "subscription", label: "Work", home: `/p/homes/${family}-a`, externalHome: false, launcher: null, ...extra }) as AccountView;
+    ({
+      family,
+      kind: "managed",
+      auth: "subscription",
+      label: "Work",
+      home: `/p/homes/${family}-a`,
+      externalHome: false,
+      launcher: null,
+      ...extra,
+    }) as AccountView;
 
   it("offers Grok and Cursor accounts no usage, key or proxy button", () => {
     for (const family of ["grok", "cursor"] as const) {
@@ -137,7 +156,9 @@ describe("a card's details and Remove dialog with Grok and Cursor", () => {
     expect(signingOut.body).toContain("its files and its terminal script claude-work.sh stay.");
     expect(signingOut.tooltip).toContain("Remove it from Paseo Subscriptions and sign it out");
     // Where it isn't asked, it changes nothing.
-    expect(removeText(removable("pi", { externalHome: true }), true)).toEqual(removeText(removable("pi", { externalHome: true })));
+    expect(removeText(removable("pi", { externalHome: true }), true)).toEqual(
+      removeText(removable("pi", { externalHome: true })),
+    );
   });
 
   it("says an API account's key is deleted, not signed out", () => {
@@ -164,33 +185,60 @@ describe("a card's details and Remove dialog with Grok and Cursor", () => {
       egress,
       launcher: "claude-work.sh",
     } as unknown as AccountView);
-    expect(details).toBe("Key …abcd · Anthropic API · Via http://127.0.0.1:7890 · IP: 203.0.113.9 (US) · Terminal: claude-work.sh");
-    expect(claudeCardDetails({ family: "claude", api: null, proxy: null, egress: null, launcher: null } as unknown as AccountView)).toBeNull();
-    expect(claudeCardDetails({ family: "cursor", api: null, proxy: null, egress, launcher: null } as unknown as AccountView)).toBeNull();
+    expect(details).toBe(
+      "Key …abcd · Anthropic API · Via http://127.0.0.1:7890 · IP: 203.0.113.9 (US) · Terminal: claude-work.sh",
+    );
+    expect(
+      claudeCardDetails({
+        family: "claude",
+        api: null,
+        proxy: null,
+        egress: null,
+        launcher: null,
+      } as unknown as AccountView),
+    ).toBeNull();
+    expect(
+      claudeCardDetails({ family: "cursor", api: null, proxy: null, egress, launcher: null } as unknown as AccountView),
+    ).toBeNull();
   });
 });
 
 describe("a wide card's buttons beside the name", () => {
-  it("are the most used three, in the card's order, with the rest under \"…\"", () => {
+  it('are the most used three, in the card\'s order, with the rest under "…"', () => {
     const all = ["clear", "next", "default", "toggle", "usage", "proxy", "rename", "remove"] as const;
     expect(splitCardActions(all)).toEqual({
       inline: ["clear", "default", "usage"],
       more: ["next", "toggle", "proxy", "rename", "remove"],
     });
     // Without the most used ones, the first others take their place.
-    expect(splitCardActions(["toggle", "api", "proxy", "rename", "remove"])).toEqual({ inline: ["toggle", "api", "proxy"], more: ["rename", "remove"] });
+    expect(splitCardActions(["toggle", "api", "proxy", "rename", "remove"])).toEqual({
+      inline: ["toggle", "api", "proxy"],
+      more: ["rename", "remove"],
+    });
   });
 
-  it("are all of them when one more than three would take the place of \"…\"", () => {
-    expect(splitCardActions(["next", "default", "rename", "remove"])).toEqual({ inline: ["next", "default", "rename", "remove"], more: [] });
-    expect(splitCardActions(["next", "priority", "default", "rename"], 2)).toEqual({ inline: ["next", "default"], more: ["priority", "rename"] });
+  it('are all of them when one more than three would take the place of "…"', () => {
+    expect(splitCardActions(["next", "default", "rename", "remove"])).toEqual({
+      inline: ["next", "default", "rename", "remove"],
+      more: [],
+    });
+    expect(splitCardActions(["next", "priority", "default", "rename"], 2)).toEqual({
+      inline: ["next", "default"],
+      more: ["priority", "rename"],
+    });
     expect(splitCardActions(["rename"])).toEqual({ inline: ["rename"], more: [] });
   });
 });
 
 describe("inOrder", () => {
   it("puts numbered accounts first by number and keeps the rest as they were", () => {
-    const accounts = [{ id: "personal", priority: 3 }, { id: "a" }, { id: "team1", priority: 1 }, { id: "b" }, { id: "team2", priority: 2 }];
+    const accounts = [
+      { id: "personal", priority: 3 },
+      { id: "a" },
+      { id: "team1", priority: 1 },
+      { id: "b" },
+      { id: "team2", priority: 2 },
+    ];
     expect(inOrder(accounts).map((account) => account.id)).toEqual(["team1", "team2", "personal", "a", "b"]);
   });
 });

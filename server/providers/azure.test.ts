@@ -122,7 +122,9 @@ describe("azureConfigToml", () => {
       "web_search = true",
     ].join("\n");
     const toml = azureConfigToml(shared, ENDPOINT);
-    expect(toml).toContain(`[not.a.table]\n${String.raw`escaped triple quote \"""`}\nmodel_provider = "inside a string"\n"""`);
+    expect(toml).toContain(
+      `[not.a.table]\n${String.raw`escaped triple quote \"""`}\nmodel_provider = "inside a string"\n"""`,
+    );
     expect(toml).toContain('notify = [\n  "a",\n  ["b"]\n]');
     expect(toml).not.toContain('"openai"');
     expect(toml).toContain("[tools]\nweb_search = true");
@@ -194,27 +196,47 @@ describe("checkAzureKey", () => {
     });
     expect(unreachable).toMatchObject({ ok: false, fatal: false });
     expect(JSON.stringify(unreachable)).not.toContain(KEY);
-    expect(await checkAzureKey(ENDPOINT, KEY, async () => ({ status: 503 }))).toMatchObject({ ok: false, fatal: false });
+    expect(await checkAzureKey(ENDPOINT, KEY, async () => ({ status: 503 }))).toMatchObject({
+      ok: false,
+      fatal: false,
+    });
   });
 });
 
 describe("Azure errors", () => {
   const now = new Date("2026-11-15T12:00:00Z");
   it("reads a rate limit as a short cooldown", () => {
-    const hit = detectAzureLimit(failed("exceeded retry limit, last status: 429 Too Many Requests, request id: abc"), now);
-    expect(hit).toMatchObject({ kind: "window", resetsAt: new Date(now.getTime() + AZURE_RATE_LIMIT_MS).toISOString() });
+    const hit = detectAzureLimit(
+      failed("exceeded retry limit, last status: 429 Too Many Requests, request id: abc"),
+      now,
+    );
+    expect(hit).toMatchObject({
+      kind: "window",
+      resetsAt: new Date(now.getTime() + AZURE_RATE_LIMIT_MS).toISOString(),
+    });
   });
   it("uses Azure's own retry-after when it gives one", () => {
-    const hit = detectAzureLimit(failed("Requests have exceeded token rate limit of your current pricing tier. Please retry after 20 seconds."), now);
+    const hit = detectAzureLimit(
+      failed("Requests have exceeded token rate limit of your current pricing tier. Please retry after 20 seconds."),
+      now,
+    );
     expect(hit?.resetsAt).toBe(new Date(now.getTime() + 20_000).toISOString());
   });
   it("reads an exhausted quota as a longer one", () => {
-    for (const message of ["Quota exceeded. Check your plan and billing details.", '{"error":{"code":"insufficient_quota"}}']) {
-      expect(detectAzureLimit(failed(message), now)).toMatchObject({ kind: "budget", resetsAt: new Date(now.getTime() + AZURE_QUOTA_MS).toISOString() });
+    for (const message of [
+      "Quota exceeded. Check your plan and billing details.",
+      '{"error":{"code":"insufficient_quota"}}',
+    ]) {
+      expect(detectAzureLimit(failed(message), now)).toMatchObject({
+        kind: "budget",
+        resetsAt: new Date(now.getTime() + AZURE_QUOTA_MS).toISOString(),
+      });
     }
   });
   it("tells a refused key from a limit, and ignores ordinary failures", () => {
-    const refused = failed("unexpected status 401 Unauthorized: Access denied due to invalid subscription key or wrong API endpoint.");
+    const refused = failed(
+      "unexpected status 401 Unauthorized: Access denied due to invalid subscription key or wrong API endpoint.",
+    );
     expect(detectAzureLimit(refused, now)).toBeNull();
     expect(detectAzureSignOut(refused)).toMatch(/401/);
     expect(detectAzureSignOut(failed("429 Too Many Requests"))).toBeNull();
@@ -226,7 +248,11 @@ describe("Azure errors", () => {
       turnId: "turn-1",
       timeline: [
         { type: "user_message", text: "Fix the build." },
-        { type: "notification", level: "warning", message: "MCP client for github failed to start: HTTP 401 Unauthorized" },
+        {
+          type: "notification",
+          level: "warning",
+          message: "MCP client for github failed to start: HTTP 401 Unauthorized",
+        },
         { type: "error", message: "MCP client for search failed to start: HTTP 429 Too Many Requests" },
         { type: "assistant_message", text: "Done." },
       ],
@@ -244,17 +270,38 @@ describe("Azure token counts", () => {
     const december = Date.parse("2026-12-01T00:00:30Z");
     let totals = addApiTokens(undefined, "gpt-5", { input: 100, cachedInput: 40, cacheWrite: 0, output: 10 }, november);
     totals = addApiTokens(totals, "gpt-5", { input: 50, cachedInput: 0, cacheWrite: 0, output: 5 }, november);
-    expect(totals).toMatchObject({ month: "2026-11", models: { "gpt-5": { input: 150, cachedInput: 40, cacheWrite: 0, output: 15 } } });
+    expect(totals).toMatchObject({
+      month: "2026-11",
+      models: { "gpt-5": { input: 150, cachedInput: 40, cacheWrite: 0, output: 15 } },
+    });
     expect(currentMonth(totals, december)).toBeNull();
     const next = addApiTokens(totals, "gpt-5", { input: 7, cachedInput: 0, cacheWrite: 0, output: 1 }, december);
-    expect(next).toMatchObject({ month: "2026-12", models: { "gpt-5": { input: 7, cachedInput: 0, cacheWrite: 0, output: 1 } } });
+    expect(next).toMatchObject({
+      month: "2026-12",
+      models: { "gpt-5": { input: 7, cachedInput: 0, cacheWrite: 0, output: 1 } },
+    });
   });
 
   it("counts only what a thread used since it was last counted", () => {
-    expect(tokenDelta(undefined, { input: 10, cachedInput: 2, cacheWrite: 0, output: 3 })).toEqual({ input: 10, cachedInput: 2, cacheWrite: 0, output: 3 });
-    expect(tokenDelta({ input: 10, cachedInput: 2, cacheWrite: 0, output: 3 }, { input: 25, cachedInput: 6, cacheWrite: 0, output: 4 })).toEqual({ input: 15, cachedInput: 4, cacheWrite: 0, output: 1 });
+    expect(tokenDelta(undefined, { input: 10, cachedInput: 2, cacheWrite: 0, output: 3 })).toEqual({
+      input: 10,
+      cachedInput: 2,
+      cacheWrite: 0,
+      output: 3,
+    });
+    expect(
+      tokenDelta(
+        { input: 10, cachedInput: 2, cacheWrite: 0, output: 3 },
+        { input: 25, cachedInput: 6, cacheWrite: 0, output: 4 },
+      ),
+    ).toEqual({ input: 15, cachedInput: 4, cacheWrite: 0, output: 1 });
     // A count that went back (a new thread under the same id, say) counts whole.
-    expect(tokenDelta({ input: 100, cachedInput: 0, cacheWrite: 0, output: 9 }, { input: 5, cachedInput: 0, cacheWrite: 0, output: 1 })).toEqual({ input: 5, cachedInput: 0, cacheWrite: 0, output: 1 });
+    expect(
+      tokenDelta(
+        { input: 100, cachedInput: 0, cacheWrite: 0, output: 9 },
+        { input: 5, cachedInput: 0, cacheWrite: 0, output: 1 },
+      ),
+    ).toEqual({ input: 5, cachedInput: 0, cacheWrite: 0, output: 1 });
   });
 
   it("keeps per-thread marks and monthly totals in its own file", async () => {
@@ -262,24 +309,50 @@ describe("Azure token counts", () => {
     try {
       const store = new ApiUsageStore(join(root, "api-usage.json"));
       const now = Date.parse("2026-11-15T12:00:00Z");
-      await store.countThread("codex-a", "thread-1", { model: "gpt-5", total: { input: 1000, cachedInput: 200, cacheWrite: 0, output: 50 } }, "x", now);
-      await store.countThread("codex-a", "thread-1", { model: "gpt-5", total: { input: 1500, cachedInput: 300, cacheWrite: 0, output: 80 } }, "x", now);
+      await store.countThread(
+        "codex-a",
+        "thread-1",
+        { model: "gpt-5", total: { input: 1000, cachedInput: 200, cacheWrite: 0, output: 50 } },
+        "x",
+        now,
+      );
+      await store.countThread(
+        "codex-a",
+        "thread-1",
+        { model: "gpt-5", total: { input: 1500, cachedInput: 300, cacheWrite: 0, output: 80 } },
+        "x",
+        now,
+      );
       await store.noteUncounted("codex-a", now);
       const reread = await new ApiUsageStore(join(root, "api-usage.json")).read();
-      expect(reread.accounts["codex-a"]).toMatchObject({ month: "2026-11", uncounted: 1, models: { "gpt-5": { input: 1500, cachedInput: 300, cacheWrite: 0, output: 80 } } });
-      expect(totalTokens(reread.accounts["codex-a"] ?? null)).toEqual({ input: 1500, cachedInput: 300, cacheWrite: 0, output: 80 });
+      expect(reread.accounts["codex-a"]).toMatchObject({
+        month: "2026-11",
+        uncounted: 1,
+        models: { "gpt-5": { input: 1500, cachedInput: 300, cacheWrite: 0, output: 80 } },
+      });
+      expect(totalTokens(reread.accounts["codex-a"] ?? null)).toEqual({
+        input: 1500,
+        cachedInput: 300,
+        cacheWrite: 0,
+        output: 80,
+      });
     } finally {
       await rm(root, { recursive: true, force: true });
     }
   });
 
   it("estimates the cost from the price table, and says when a price is missing", () => {
-    const used = month({ "gpt-5": { input: 2_000_000, cachedInput: 1_000_000, cacheWrite: 0, output: 100_000 }, "o4-mini": { input: 10, cachedInput: 0, cacheWrite: 0, output: 0 } });
+    const used = month({
+      "gpt-5": { input: 2_000_000, cachedInput: 1_000_000, cacheWrite: 0, output: 100_000 },
+      "o4-mini": { input: 10, cachedInput: 0, cacheWrite: 0, output: 0 },
+    });
     const prices = { "gpt-5": { input: 1.25, cachedInput: 0.125, cacheWrite: 0, output: 10 } };
     const cost = estimateApiCost(used, prices);
     expect(cost.complete).toBe(false);
     expect(cost.usd).toBeCloseTo(1.25 + 0.125 + 1, 6);
-    expect(estimateApiCost(month({ "gpt-5": { input: 1_000_000, cachedInput: 0, cacheWrite: 0, output: 0 } }), prices)).toEqual({ usd: 1.25, complete: true });
+    expect(
+      estimateApiCost(month({ "gpt-5": { input: 1_000_000, cachedInput: 0, cacheWrite: 0, output: 0 } }), prices),
+    ).toEqual({ usd: 1.25, complete: true });
     expect(estimateApiCost(used, {})).toEqual({ usd: null, complete: false });
   });
 
@@ -294,15 +367,31 @@ describe("Azure token counts", () => {
         { type: "turn_context", payload: { model: "old" } },
         { type: "turn_context", payload: { model: "gpt-français-🌲", text: "🌲".repeat(40_000) } },
         { type: "event_msg", payload: { type: "token_count", info: null } },
-        { type: "event_msg", payload: { type: "token_count", info: { total_token_usage: { input_tokens: 900, cached_input_tokens: 300, output_tokens: 40 } } } },
-        { type: "event_msg", payload: { type: "token_count", info: { total_token_usage: { input_tokens: 1200, cached_input_tokens: 500, output_tokens: 70 } } } },
+        {
+          type: "event_msg",
+          payload: {
+            type: "token_count",
+            info: { total_token_usage: { input_tokens: 900, cached_input_tokens: 300, output_tokens: 40 } },
+          },
+        },
+        {
+          type: "event_msg",
+          payload: {
+            type: "token_count",
+            info: { total_token_usage: { input_tokens: 1200, cached_input_tokens: 500, output_tokens: 70 } },
+          },
+        },
       ];
       const original = join(day, `rollout-2026-11-15T10-00-00-${thread}.jsonl`);
-      const suffix = '\n{"type":"turn_context","payload":{}}\n{"type":"event_msg","payload":{"type":"token_count","info":{"total_token_usage":"invalid"}}}\n{"type":"token_count"';
+      const suffix =
+        '\n{"type":"turn_context","payload":{}}\n{"type":"event_msg","payload":{"type":"token_count","info":{"total_token_usage":"invalid"}}}\n{"type":"token_count"';
       await writeFile(original, lines.map((line) => JSON.stringify(line)).join("\n") + suffix);
       const path = await findRollout(thread, root);
       expect(path).toBe(original);
-      expect(await readRollout(required(path))).toEqual({ model: "gpt-français-🌲", total: { input: 1200, cachedInput: 500, cacheWrite: 0, output: 70 } });
+      expect(await readRollout(required(path))).toEqual({
+        model: "gpt-français-🌲",
+        total: { input: 1200, cachedInput: 500, cacheWrite: 0, output: 70 },
+      });
       const elsewhere = join(root, "other", "2026", "11", "15");
       await mkdir(elsewhere, { recursive: true });
       await writeFile(join(elsewhere, `rollout-2026-11-15T10-00-00-extra${thread}.jsonl`), "");
@@ -310,7 +399,10 @@ describe("Azure token counts", () => {
       const alternate = join(elsewhere, `rollout-2026-11-15T10-00-00-${thread}.jsonl`);
       await writeFile(alternate, JSON.stringify(lines.at(-1)));
       expect(await findRollout(thread, join(root, "other"))).toBe(alternate);
-      expect(await readRollout(alternate)).toEqual({ model: null, total: { input: 1200, cachedInput: 500, cacheWrite: 0, output: 70 } });
+      expect(await readRollout(alternate)).toEqual({
+        model: null,
+        total: { input: 1200, cachedInput: 500, cacheWrite: 0, output: 70 },
+      });
       expect(await findRollout(thread, root)).toBe(original);
       expect(await findRollout("0199ffff-0000-0000-0000-000000000000", root)).toBeNull();
     } finally {

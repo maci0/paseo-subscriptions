@@ -1,4 +1,19 @@
-import { estimateApiCost, FAMILY_LABEL, onAnthropicApi, totalTokens, type AccountView, type PaceView, WEEK_NEARLY_USED_PERCENT, type AgentRoute, type AzureSummary, type Credits, type Egress, type ExtraUsage, type Family, type UsageWindow } from "./model";
+import {
+  estimateApiCost,
+  FAMILY_LABEL,
+  onAnthropicApi,
+  totalTokens,
+  type AccountView,
+  type PaceView,
+  WEEK_NEARLY_USED_PERCENT,
+  type AgentRoute,
+  type AzureSummary,
+  type Credits,
+  type Egress,
+  type ExtraUsage,
+  type Family,
+  type UsageWindow,
+} from "./model";
 import type { ReopenSummary } from "./rpc";
 import { fold, truncate } from "./text";
 
@@ -31,8 +46,10 @@ export function formatResetAt(resetsAt: string | null, now: number = Date.now())
   const when = new Date(Math.round(at / 60_000) * 60_000);
   const time = `${String(when.getHours()).padStart(2, "0")}:${String(when.getMinutes()).padStart(2, "0")}`;
   const today = new Date(now);
-  const days = (Date.UTC(when.getFullYear(), when.getMonth(), when.getDate()) -
-    Date.UTC(today.getFullYear(), today.getMonth(), today.getDate())) / 86_400_000;
+  const days =
+    (Date.UTC(when.getFullYear(), when.getMonth(), when.getDate()) -
+      Date.UTC(today.getFullYear(), today.getMonth(), today.getDate())) /
+    86_400_000;
   if (days <= 0) return time;
   if (days < 7) return `${WEEKDAYS[when.getDay()]} ${time}`;
   return `${MONTHS[when.getMonth()]} ${when.getDate()} ${time}`;
@@ -110,7 +127,11 @@ export function capsAccount(window: UsageWindow): boolean {
 /** A narrow window's model or surface, lowercase ("fable" for "Weekly · Fable", else the window id): the account's `modelLimits` key. */
 export function windowScope(window: UsageWindow): string {
   if (window.id.startsWith("agy-")) {
-    return window.id.slice(4).replace(/-(weekly|5-hour)$/, "").replace(/-models$/, "").replace(/^claude-(and-)?gpt$/, "claude/gpt");
+    return window.id
+      .slice(4)
+      .replace(/-(weekly|5-hour)$/, "")
+      .replace(/-models$/, "")
+      .replace(/^claude-(and-)?gpt$/, "claude/gpt");
   }
   const named = window.label.match(/^Weekly\s*·\s*(.+)$/i)?.[1]?.trim();
   return fold(named || window.id);
@@ -209,9 +230,11 @@ export function describeReopen(prefix: string, summary: ReopenSummary): string {
   const parts = [prefix];
   if (summary.continuedIn) parts.push(`continuing in “${summary.continuedIn.title}”`);
   if (summary.reopened.length > 0) parts.push(`${summary.reopened.length} agent(s) switched`);
-  if (summary.pending.length > 0) parts.push(`${summary.pending.length} still switching (their timelines will say when)`);
+  if (summary.pending.length > 0)
+    parts.push(`${summary.pending.length} still switching (their timelines will say when)`);
   if (summary.deferred.length > 0) parts.push(`${summary.deferred.length} will switch after their current turn`);
-  if (summary.failed.length > 0) parts.push(`${summary.failed.length} couldn't be reloaded and will switch when their session next starts`);
+  if (summary.failed.length > 0)
+    parts.push(`${summary.failed.length} couldn't be reloaded and will switch when their session next starts`);
   return parts.join(" · ");
 }
 
@@ -261,7 +284,8 @@ const EGRESS_FRESH_MS = 60 * 60_000;
 export function egressText(egress: Egress | null, now: number = Date.now()): string | null {
   if (!egress) return null;
   if (!egress.ip) return egress.error ? "IP: couldn't check" : null;
-  const old = egress.checkedAt && now - Date.parse(egress.checkedAt) >= EGRESS_FRESH_MS ? formatAge(egress.checkedAt, now) : null;
+  const old =
+    egress.checkedAt && now - Date.parse(egress.checkedAt) >= EGRESS_FRESH_MS ? formatAge(egress.checkedAt, now) : null;
   const country = egress.country;
   const notes = country && old ? `${country}, ${old}` : country || old;
   return `IP: ${egress.ip}${notes ? ` (${notes})` : ""}`;
@@ -301,8 +325,15 @@ export function reportsUsage(account: Pick<AccountView, "auth" | "family">): boo
  * Client side of `canStandIn`/`isPaidStandIn` in server/routing/selection.ts, which pick where forks
  * and switches go; any other API key is used only when picked.
  */
-export function canStandIn(account: Pick<AccountView, "status" | "auth" | "family" | "azure" | "bedrock" | "api" | "fallbackEligible">, paidFallback = false): boolean {
-  return account.status === "ready" && account.family !== "pi" && (account.auth !== "api" || (paidFallback && paidStandIn(account)));
+export function canStandIn(
+  account: Pick<AccountView, "status" | "auth" | "family" | "azure" | "bedrock" | "api" | "fallbackEligible">,
+  paidFallback = false,
+): boolean {
+  return (
+    account.status === "ready" &&
+    account.family !== "pi" &&
+    (account.auth !== "api" || (paidFallback && paidStandIn(account)))
+  );
 }
 
 /**
@@ -310,7 +341,9 @@ export function canStandIn(account: Pick<AccountView, "status" | "auth" | "famil
  * with it on): Azure OpenAI, AWS Bedrock, Claude on an Anthropic API key or token, or ChatGPT on an
  * OpenAI API key. A key with unreadable settings counts as going elsewhere.
  */
-export function paidStandIn(account: Pick<AccountView, "family" | "auth" | "azure" | "bedrock" | "api" | "fallbackEligible">): boolean {
+export function paidStandIn(
+  account: Pick<AccountView, "family" | "auth" | "azure" | "bedrock" | "api" | "fallbackEligible">,
+): boolean {
   if (account.fallbackEligible === false) return false;
   if (account.azure || account.bedrock) return true;
   if (account.auth !== "api" || account.api === null) return false;
@@ -342,12 +375,18 @@ export function formatTokens(count: number): string {
 let utcMonthName: Intl.DateTimeFormat | undefined;
 
 /** A paid API account's month on its card: tokens and price-table cost ("cost unknown" until a model with tokens has a price). */
-export function apiUsageLines(account: Pick<AzureSummary, "prices" | "usage">, now: number = Date.now()): { tokens: string; cost: string; note: string | null } {
+export function apiUsageLines(
+  account: Pick<AzureSummary, "prices" | "usage">,
+  now: number = Date.now(),
+): { tokens: string; cost: string; note: string | null } {
   const month = account.usage;
   utcMonthName ??= new Intl.DateTimeFormat("en-US", { month: "long", timeZone: "UTC" });
   const name = utcMonthName.format(now);
   const total = totalTokens(month);
-  const cache = total.cacheWrite > 0 ? `${formatTokens(total.cachedInput)} cache read, ${formatTokens(total.cacheWrite)} cache write` : `${formatTokens(total.cachedInput)} cached`;
+  const cache =
+    total.cacheWrite > 0
+      ? `${formatTokens(total.cachedInput)} cache read, ${formatTokens(total.cacheWrite)} cache write`
+      : `${formatTokens(total.cachedInput)} cached`;
   const tokens = `${name}: ${formatTokens(total.input)} input (${cache}) · ${formatTokens(total.output)} output tokens`;
   const { usd, complete } = estimateApiCost(month, account.prices);
   const cost =
@@ -357,7 +396,10 @@ export function apiUsageLines(account: Pick<AzureSummary, "prices" | "usage">, n
         : "No tokens used yet this month"
       : `≈ $${usd.toFixed(usd < 10 ? 2 : 0)} this month${complete ? "" : " (some models have no price yet)"}`;
   const uncounted = month?.uncounted ?? 0;
-  const note = uncounted > 0 ? `${uncounted} turn${uncounted === 1 ? "" : "s"} couldn't be counted (no session file found), so these totals are short.` : null;
+  const note =
+    uncounted > 0
+      ? `${uncounted} turn${uncounted === 1 ? "" : "s"} couldn't be counted (no session file found), so these totals are short.`
+      : null;
   return { tokens, cost, note };
 }
 
@@ -367,7 +409,11 @@ export function paceVerdict(pace: PaceView, next: boolean): string {
   if (pace.gated) return "Held back: busy hour";
   if (pace.weeklyUsed !== null && pace.weeklyUsed >= WEEK_NEARLY_USED_PERCENT) return "Week nearly used";
   // Match the card's `describePace` status.
-  if (pace.weeklyUsed !== null && pace.weekElapsed !== null && Math.round(pace.weeklyUsed + pace.pendingWeekly) > Math.round(pace.weekElapsed)) {
+  if (
+    pace.weeklyUsed !== null &&
+    pace.weekElapsed !== null &&
+    Math.round(pace.weeklyUsed + pace.pendingWeekly) > Math.round(pace.weekElapsed)
+  ) {
     return "Using week fast";
   }
   return "Room to spare";
@@ -375,5 +421,9 @@ export function paceVerdict(pace: PaceView, next: boolean): string {
 
 /** Why the agent started on its account, in the few words its list and its account button's menu say. */
 export function selectionNote(reason: AgentRoute["selectionReason"]): string | undefined {
-  return reason === "weekly_reset" ? "Weekly reset was near" : reason === "weekly_room" ? "Week would reset unused" : undefined;
+  return reason === "weekly_reset"
+    ? "Weekly reset was near"
+    : reason === "weekly_room"
+      ? "Week would reset unused"
+      : undefined;
 }

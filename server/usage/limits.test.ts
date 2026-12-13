@@ -26,7 +26,10 @@ const NOW = new Date("2026-09-23T04:30:00Z");
 describe("detectClaudeLimit", () => {
   it("recognises a session limit in a completed turn", () => {
     const hit = detectClaudeLimit(
-      { outcome: completed, timeline: turn("Working on it.", "You've hit your session limit · resets 3pm (Asia/Kolkata)") },
+      {
+        outcome: completed,
+        timeline: turn("Working on it.", "You've hit your session limit · resets 3pm (Asia/Kolkata)"),
+      },
       NOW,
     );
     expect(hit?.message).toBe("You've hit your session limit · resets 3pm (Asia/Kolkata)");
@@ -41,7 +44,10 @@ describe("detectClaudeLimit", () => {
       expect(hit).toEqual({ message: notice, kind: "window", resetsAt: "2026-09-23T22:00:00.000Z", scope: null });
     }
     const saved = detectClaudeLimit(
-      { outcome: completed, timeline: turn("You've hit your 5-hour limit · resets 3pm (Asia/Kolkata) · progress saved") },
+      {
+        outcome: completed,
+        timeline: turn("You've hit your 5-hour limit · resets 3pm (Asia/Kolkata) · progress saved"),
+      },
       NOW,
     );
     expect(saved).toMatchObject({ kind: "window", resetsAt: "2026-09-23T09:30:00.000Z" });
@@ -73,9 +79,10 @@ describe("detectClaudeLimit", () => {
       NOW,
     );
     expect(hit?.resetsAt).toBe("2026-09-25T19:00:00.000Z");
-    expect(detectClaudeLimit({ outcome: completed, timeline: turn("You've hit your Opus limit · resets 4:30am (UTC)") }, NOW)?.resetsAt).toBe(
-      "2026-09-24T04:30:00.000Z",
-    );
+    expect(
+      detectClaudeLimit({ outcome: completed, timeline: turn("You've hit your Opus limit · resets 4:30am (UTC)") }, NOW)
+        ?.resetsAt,
+    ).toBe("2026-09-24T04:30:00.000Z");
   });
 
   it("recognises the legacy epoch form and failed turns", () => {
@@ -142,7 +149,13 @@ describe("detectClaudeLimit", () => {
 
     // Reopened sessions count turn IDs from 1 again; an intervening agent-prompted turn still separates them.
     const entries = [
-      { turnId: "1", item: { type: "assistant_message", text: "You've hit your session limit · resets 3pm (Asia/Kolkata)" } as AgentTimelineItem },
+      {
+        turnId: "1",
+        item: {
+          type: "assistant_message",
+          text: "You've hit your session limit · resets 3pm (Asia/Kolkata)",
+        } as AgentTimelineItem,
+      },
       { turnId: "2", item: agentTurnPrompt },
       { turnId: "2", item: { type: "assistant_message", text: "Intermediate work." } as AgentTimelineItem },
       { turnId: "1", item: agentTurnPrompt },
@@ -235,13 +248,18 @@ describe("a turn that failed before it started", () => {
   it("doesn't read the previous turn's limit or sign-out again", () => {
     const timeline = afterTurn("You've hit your weekly limit · resets Sep 25 at 3:30pm (Asia/Calcutta)");
     expect(detectClaudeLimit({ outcome: closed, timeline, turnId: null }, NOW)).toBeNull();
-    expect(detectClaudeSignOut({ outcome: closed, timeline: afterTurn("Not logged in · Please run /login"), turnId: null })).toBeNull();
+    expect(
+      detectClaudeSignOut({ outcome: closed, timeline: afterTurn("Not logged in · Please run /login"), turnId: null }),
+    ).toBeNull();
     const codex = afterTurn("[System Error] You’ve hit your usage limit. Try again at 3:45 PM.");
     expect(detectCodexLimit({ outcome: failed("stream disconnected"), timeline: codex, turnId: null }, NOW)).toBeNull();
   });
 
   it("still reads its own failure", () => {
-    const hit = detectClaudeLimit({ outcome: failed("Claude AI usage limit reached|1790150000"), timeline: afterTurn("Done."), turnId: null }, NOW);
+    const hit = detectClaudeLimit(
+      { outcome: failed("Claude AI usage limit reached|1790150000"), timeline: afterTurn("Done."), turnId: null },
+      NOW,
+    );
     expect(hit?.resetsAt).toBe(new Date(1790150000 * 1000).toISOString());
   });
 });
@@ -262,7 +280,10 @@ describe("detectCodexLimit", () => {
   });
 
   it("recognises workspace credit exhaustion as a budget limit", () => {
-    const hit = detectCodexLimit({ outcome: failed("Your workspace is out of credits. Ask your admin."), timeline: [] }, NOW);
+    const hit = detectCodexLimit(
+      { outcome: failed("Your workspace is out of credits. Ask your admin."), timeline: [] },
+      NOW,
+    );
     expect(hit?.kind).toBe("budget");
   });
 
@@ -272,7 +293,9 @@ describe("detectCodexLimit", () => {
   });
 
   it("ignores unrelated failures and anything the model itself wrote", () => {
-    expect(detectCodexLimit({ outcome: failed("stream disconnected before completion"), timeline: [] }, NOW)).toBeNull();
+    expect(
+      detectCodexLimit({ outcome: failed("stream disconnected before completion"), timeline: [] }, NOW),
+    ).toBeNull();
     expect(detectCodexLimit({ outcome: completed, timeline: turn("All tests pass.") }, NOW)).toBeNull();
     for (const reply of [
       "I added a retry branch for `usage_limit_reached` responses.",
@@ -287,11 +310,15 @@ describe("detectCodexLimit", () => {
 describe("reset parsing", () => {
   it("rolls a time that already passed today over to tomorrow", () => {
     expect(parseClaudeReset("resets 9am (Asia/Kolkata)", NOW)).toBe("2026-09-24T03:30:00.000Z");
-    expect(parseCodexReset("try again at 9:00 AM.", new Date(2026, 8, 23, 10, 0))).toBe(new Date(2026, 8, 24, 9, 0).toISOString());
+    expect(parseCodexReset("try again at 9:00 AM.", new Date(2026, 8, 23, 10, 0))).toBe(
+      new Date(2026, 8, 24, 9, 0).toISOString(),
+    );
   });
 
   it("advances by the local calendar day across a short night", () => {
-    expect(parseClaudeReset("resets 9am (America/New_York)", new Date("2026-03-08T04:30Z"))).toBe("2026-03-08T13:00:00.000Z");
+    expect(parseClaudeReset("resets 9am (America/New_York)", new Date("2026-03-08T04:30Z"))).toBe(
+      "2026-03-08T13:00:00.000Z",
+    );
   });
 
   it("uses the next occurrence in a repeated hour and moves forward through a skipped hour", () => {
@@ -299,7 +326,9 @@ describe("reset parsing", () => {
     expect(parseClaudeReset(repeated, new Date("2026-11-01T05:15Z"))).toBe("2026-11-01T05:30:00.000Z");
     expect(parseClaudeReset(repeated, new Date("2026-11-01T05:30Z"))).toBe("2026-11-01T06:30:00.000Z");
     expect(parseClaudeReset(repeated, new Date("2026-11-01T05:45Z"))).toBe("2026-11-01T06:30:00.000Z");
-    expect(parseClaudeReset("resets 2:30am (America/New_York)", new Date("2026-03-08T06:00Z"))).toBe("2026-03-08T07:30:00.000Z");
+    expect(parseClaudeReset("resets 2:30am (America/New_York)", new Date("2026-03-08T06:00Z"))).toBe(
+      "2026-03-08T07:30:00.000Z",
+    );
   });
 
   it("reads the dates newer Claude Code builds print", () => {
@@ -313,7 +342,9 @@ describe("reset parsing", () => {
   });
 
   it("reads an explicit date and year from Codex", () => {
-    expect(parseCodexReset("try again at Sep 29, 2026 3:45 PM.", NOW)).toBe(new Date(2026, 8, 29, 15, 45).toISOString());
+    expect(parseCodexReset("try again at Sep 29, 2026 3:45 PM.", NOW)).toBe(
+      new Date(2026, 8, 29, 15, 45).toISOString(),
+    );
   });
 
   it("returns null when there is no time", () => {
@@ -330,16 +361,26 @@ describe("reset parsing", () => {
 
 describe("sign-in failures", () => {
   it("recognises expired Claude logins", () => {
-    expect(detectClaudeSignOut({ outcome: completed, timeline: turn("Not logged in · Please run /login") })).not.toBeNull();
     expect(
-      detectClaudeSignOut({ outcome: completed, timeline: turn("Failed to authenticate. API Error: 401 OAuth access token is invalid.") }),
+      detectClaudeSignOut({ outcome: completed, timeline: turn("Not logged in · Please run /login") }),
+    ).not.toBeNull();
+    expect(
+      detectClaudeSignOut({
+        outcome: completed,
+        timeline: turn("Failed to authenticate. API Error: 401 OAuth access token is invalid."),
+      }),
     ).not.toBeNull();
     // Token renewal failed: signed out, or another process renewed it first. The account counts as
     // signed out only once its sign-in is read again (see `confirmSignedOut`).
     expect(
-      detectClaudeSignOut({ outcome: completed, timeline: turn("Failed to authenticate: OAuth session expired and could not be refreshed") }),
+      detectClaudeSignOut({
+        outcome: completed,
+        timeline: turn("Failed to authenticate: OAuth session expired and could not be refreshed"),
+      }),
     ).not.toBeNull();
-    expect(detectClaudeSignOut({ outcome: completed, timeline: turn("The login form now validates emails.") })).toBeNull();
+    expect(
+      detectClaudeSignOut({ outcome: completed, timeline: turn("The login form now validates emails.") }),
+    ).toBeNull();
   });
 
   it("recognises a revoked Codex refresh token", () => {

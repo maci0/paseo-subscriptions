@@ -67,11 +67,20 @@ export function AzureAccountForm({
       if (account) {
         const prices = fromPriceRows(rows);
         if (typeof prices === "string") throw new Error(prices);
-        const result = await store.rpc(updateAzureAccount, { accountId: account.id, endpoint: endpoint.trim(), key: key.trim() || undefined, prices });
+        const result = await store.rpc(updateAzureAccount, {
+          accountId: account.id,
+          endpoint: endpoint.trim(),
+          key: key.trim() || undefined,
+          prices,
+        });
         await store.refresh();
         onDone(account.id, result.warning);
       } else {
-        const result = await store.rpc(addAzureAccount, { label: label.trim(), endpoint: endpoint.trim(), key: key.trim() });
+        const result = await store.rpc(addAzureAccount, {
+          label: label.trim(),
+          endpoint: endpoint.trim(),
+          key: key.trim(),
+        });
         await store.refresh();
         onDone(result.accountId, result.warning);
       }
@@ -86,7 +95,8 @@ export function AzureAccountForm({
   const cell = (row: PriceRow, field: Exclude<keyof PriceRow, "id">, placeholder: string, flex: number) =>
     input({
       value: row[field],
-      onChangeText: (value) => setRows((all) => all.map((current) => (current.id === row.id ? { ...current, [field]: value } : current))),
+      onChangeText: (value) =>
+        setRows((all) => all.map((current) => (current.id === row.id ? { ...current, [field]: value } : current))),
       placeholder,
       label: field === "model" ? "Model" : `${placeholder} price of ${row.model}`,
       maxLength: field === "model" ? 200 : 12,
@@ -98,12 +108,27 @@ export function AzureAccountForm({
     <View style={{ gap: 12 }}>
       {editing ? null : (
         <Field theme={theme} title="Name">
-          {input({ value: label, onChangeText: setLabel, placeholder: "e.g. Azure", label: "Account name", maxLength: 40, autoFocus: true })}
+          {input({
+            value: label,
+            onChangeText: setLabel,
+            placeholder: "e.g. Azure",
+            label: "Account name",
+            maxLength: 40,
+            autoFocus: true,
+          })}
         </Field>
       )}
       <Field theme={theme} title="Endpoint">
-        {input({ value: endpoint, onChangeText: setEndpoint, placeholder: ENDPOINT_PLACEHOLDER, label: "Endpoint URL", maxLength: 2048 })}
-        <Text style={text.small}>Your resource's v1 API, https:// only. A bare resource URL gets /openai/v1 added.</Text>
+        {input({
+          value: endpoint,
+          onChangeText: setEndpoint,
+          placeholder: ENDPOINT_PLACEHOLDER,
+          label: "Endpoint URL",
+          maxLength: 2048,
+        })}
+        <Text style={text.small}>
+          Your resource's v1 API, https:// only. A bare resource URL gets /openai/v1 added.
+        </Text>
       </Field>
       <Field theme={theme} title="API key">
         {input({
@@ -120,8 +145,8 @@ export function AzureAccountForm({
       {editing ? (
         <Field theme={theme} title="Prices (optional, USD per 1M tokens)">
           <Text style={text.small}>
-            Per model (deployment name), for the cost estimate on the card. Without prices the card shows tokens only. Cached input
-            without a price counts at the input price.
+            Per model (deployment name), for the cost estimate on the card. Without prices the card shows tokens only.
+            Cached input without a price counts at the input price.
           </Text>
           {rows.map((row) => (
             <View key={row.id} style={{ flexDirection: "row", alignItems: "center", gap: 6 }}>
@@ -148,7 +173,16 @@ export function AzureAccountForm({
               tooltipAlign="start"
               onPress={() => {
                 const id = nextRowId.current++;
-                setRows((all) => [...all, { id, model: used.find((model) => !all.some((row) => row.model === model)) ?? "", input: "", cachedInput: "", output: "" }])
+                setRows((all) => [
+                  ...all,
+                  {
+                    id,
+                    model: used.find((model) => !all.some((row) => row.model === model)) ?? "",
+                    input: "",
+                    cachedInput: "",
+                    output: "",
+                  },
+                ]);
               }}
             />
           </View>
@@ -161,9 +195,25 @@ export function AzureAccountForm({
         The key is checked against the endpoint and stays on this host, readable only by you.
       </Text>
       {error ? <Text style={text.danger}>{error}</Text> : null}
-      {!ready && !error ? <Text style={text.small}>{editing ? "Add the endpoint to save." : !label.trim() ? "Add a name, endpoint and key to add this account." : !endpoint.trim() ? "Add the endpoint to add this account." : "Add the key to add this account."}</Text> : null}
+      {!ready && !error ? (
+        <Text style={text.small}>
+          {editing
+            ? "Add the endpoint to save."
+            : !label.trim()
+              ? "Add a name, endpoint and key to add this account."
+              : !endpoint.trim()
+                ? "Add the endpoint to add this account."
+                : "Add the key to add this account."}
+        </Text>
+      ) : null}
       <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 8, justifyContent: "flex-end" }}>
-        <Button theme={theme} label="Cancel" tooltip={editing ? "Keep the current settings" : "Close without adding an account"} tooltipAlign="end" onPress={onCancel} />
+        <Button
+          theme={theme}
+          label="Cancel"
+          tooltip={editing ? "Keep the current settings" : "Close without adding an account"}
+          tooltipAlign="end"
+          onPress={onCancel}
+        />
         <Button
           theme={theme}
           tone="primary"
@@ -213,4 +263,3 @@ export function AzureAccountModal({
     </Modal>
   );
 }
-

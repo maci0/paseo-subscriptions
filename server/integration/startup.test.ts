@@ -72,7 +72,8 @@ describe("starting up", () => {
     // The registry can't be written for a moment (a full disk, say) just as Paseo Subscriptions starts.
     const update = store.update.bind(store);
     let failures = 1;
-    store.update = (change) => (failures-- > 0 ? Promise.reject(new Error("ENOSPC: no space left on device")) : update(change));
+    store.update = (change) =>
+      failures-- > 0 ? Promise.reject(new Error("ENOSPC: no space left on device")) : update(change);
     try {
       await expect(service.start()).rejects.toThrow(/ENOSPC/);
       await vi.advanceTimersByTimeAsync(30_000);

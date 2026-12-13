@@ -10,6 +10,9 @@ cd paseo-subscriptions
 bun install --frozen-lockfile
 paseo plugin install "$(pwd)"   # run the working copy
 
+bun run lint           # Biome linter (recommended preset plus explicit-any, secret, and hook-factory gates)
+bun run format         # Biome formatter (write); `bun run format:check` verifies without writing
+bun run check          # lint + format check + typecheck, as CI runs them
 bun run typecheck      # client and server bundles, separately
 bun run test           # .context guard first, then routing, failover, limit detection, usage, resets, forks
 bun run audit:mobile   # no DOM/HTML in client code
@@ -23,6 +26,8 @@ Toolchain is pinned in `packageManager`/`engines` (`package.json`) and `.tool-ve
 `bun run guard:context` runs first in `bun run test` and rejects tracked or staged paths under `.context/`. `bun run guard:history` rejects such paths in any commit since `origin/main`. Keep local scratch out of the repository. The guard works everywhere without local hooks.
 
 Client bundle budget: `client/bundle.test.ts` fails if the daemon's cjs client bundle exceeds 395,395 bytes raw / 84,879 gzipped (measured baseline). The daemon builds one file with no splitting, so that bundle is what every client downloads and parses on load. Raise the budget only with a measured reason.
+
+CI (`.github/workflows/ci.yml`) runs Biome lint and format check, typecheck, and tests on every push and pull request; all are blocking.
 
 ## Code layout
 

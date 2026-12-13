@@ -1,6 +1,11 @@
 import { codexFastExpiresAt } from "../../shared/codex-fast-date";
 import { capsAccount } from "../../shared/format";
-import { CODEX_FAST_METADATA_KEY, HANDOFF_ACCOUNT_METADATA_KEY, WEEK_NEARLY_USED_PERCENT, type Usage } from "../../shared/model";
+import {
+  CODEX_FAST_METADATA_KEY,
+  HANDOFF_ACCOUNT_METADATA_KEY,
+  WEEK_NEARLY_USED_PERCENT,
+  type Usage,
+} from "../../shared/model";
 import { isUsable, weeklyWindow } from "../routing/selection";
 import type { StoredAccount } from "../storage/state";
 
@@ -35,14 +40,26 @@ export interface CodexSpeedCatalog {
 
 /** Use account/rateLimits windows current at this instant, including any user-set quota ceiling. */
 export function canUseCodexFast(account: StoredAccount | undefined, usage: Usage | undefined, now: number): boolean {
-  if (account?.family !== "codex" || account.auth !== "subscription" || !usage || usage.error || usage.cached || !isUsable(account, now, null, usage)) return false;
+  if (
+    account?.family !== "codex" ||
+    account.auth !== "subscription" ||
+    !usage ||
+    usage.error ||
+    usage.cached ||
+    !isUsable(account, now, null, usage)
+  )
+    return false;
   if (!(now < codexFastExpiresAt(account.codexFastUntil))) return false;
   if (!(Date.parse(usage.fetchedAt) > now - MAX_READING_AGE_MS)) return false;
   const weekly = weeklyWindow(usage);
   const windows = usage.windows.filter(capsAccount);
-  return windows.length > 0 && windows.every((window) =>
-    (window.resetsAt ? Date.parse(window.resetsAt) > now : window.usedPercent === 0) &&
-    window.usedPercent < (window === weekly ? WEEK_NEARLY_USED_PERCENT : 100),
+  return (
+    windows.length > 0 &&
+    windows.every(
+      (window) =>
+        (window.resetsAt ? Date.parse(window.resetsAt) > now : window.usedPercent === 0) &&
+        window.usedPercent < (window === weekly ? WEEK_NEARLY_USED_PERCENT : 100),
+    )
   );
 }
 
@@ -58,7 +75,11 @@ export function standardSpeed(state: CodexSpeedState): boolean {
 }
 
 /** Remember our change before writing it, so an interrupted write can still be undone. */
-export async function syncCodexSpeed(agent: Required<CodexSpeedHandle>, state: CodexSpeedState, enable: boolean): Promise<void> {
+export async function syncCodexSpeed(
+  agent: Required<CodexSpeedHandle>,
+  state: CodexSpeedState,
+  enable: boolean,
+): Promise<void> {
   const managed = state.metadata?.[CODEX_FAST_METADATA_KEY] === true;
   const choice = codexFastChoice(state);
   if (enable && choice && standardSpeed(state)) {

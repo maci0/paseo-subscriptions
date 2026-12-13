@@ -4,7 +4,15 @@ import { useCallback, useState } from "react";
 import { Text, View } from "react-native";
 import { egressText } from "../../shared/format";
 import { HIDDEN, type AccountView, type StateView } from "../../shared/model";
-import { addApiAccount, importPiAccount, migrateClaudeLaunchers, setAccountProxy, setClaudeHomesDir, setPiHomesDir, updateApiAccount } from "../../shared/rpc";
+import {
+  addApiAccount,
+  importPiAccount,
+  migrateClaudeLaunchers,
+  setAccountProxy,
+  setClaudeHomesDir,
+  setPiHomesDir,
+  updateApiAccount,
+} from "../../shared/rpc";
 import { Field, useInputStyle, useTextInput } from "./api-price-form";
 import { describe, type ZeroSubStore } from "../store";
 import { Button, IconButton, useText } from "../ui";
@@ -33,13 +41,24 @@ export function piCardDetails(account: AccountView): string | null {
 }
 
 /** Above the Pi accounts: what they are, what a proxy on them reaches, and the way to run them from a terminal. */
-export function PiSectionNotes({ theme, state, accounts, store }: { theme: Theme; state: StateView; accounts: AccountView[]; store: ZeroSubStore }) {
+export function PiSectionNotes({
+  theme,
+  state,
+  accounts,
+  store,
+}: {
+  theme: Theme;
+  state: StateView;
+  accounts: AccountView[];
+  store: ZeroSubStore;
+}) {
   const text = useText(theme);
   return (
     <>
       <Text style={text.small}>
-        Each added Pi account is an Anthropic API key, with its own base URL and proxy if you like. Its agents use that key for Claude models and
-        share Pi's settings, sessions and other API keys; subscription sign-ins (/login) stay on the CLI login, whose files Paseo Subscriptions changes only when you edit its key or proxy on its card.
+        Each added Pi account is an Anthropic API key, with its own base URL and proxy if you like. Its agents use that
+        key for Claude models and share Pi's settings, sessions and other API keys; subscription sign-ins (/login) stay
+        on the CLI login, whose files Paseo Subscriptions changes only when you edit its key or proxy on its card.
       </Text>
       <PiProxyNote theme={theme} />
       {state.piLaunchers ? (
@@ -119,7 +138,9 @@ export function ShellHint({
     }
   }
   // Readable when the path needs no quoting, nearly always.
-  const line = /^[\w./~+@%-]+$/.test(directory) ? `export PATH="${directory}:$PATH"` : `export PATH='${directory.replace(/'/g, "'\\''")}':"$PATH"`;
+  const line = /^[\w./~+@%-]+$/.test(directory)
+    ? `export PATH="${directory}:$PATH"`
+    : `export PATH='${directory.replace(/'/g, "'\\''")}':"$PATH"`;
   const commands = accounts.flatMap((account) => (account.launcher ? [account.launcher] : []));
   const copy = useCallback(async () => {
     try {
@@ -141,12 +162,27 @@ export function ShellHint({
         </Text>
         {migration ? (
           <View style={{ alignItems: "flex-start", gap: 4 }}>
-            <Text style={text.small}>Keep scripts separate from credentials in {migration.directory}. Your current PATH will still work.</Text>
-            <Button theme={theme} size="small" label="Migrate scripts" tooltip="Keep both folders in sync without editing your shell profile" busy={saving} onPress={() => void migrate()} />
+            <Text style={text.small}>
+              Keep scripts separate from credentials in {migration.directory}. Your current PATH will still work.
+            </Text>
+            <Button
+              theme={theme}
+              size="small"
+              label="Migrate scripts"
+              tooltip="Keep both folders in sync without editing your shell profile"
+              busy={saving}
+              onPress={() => void migrate()}
+            />
           </View>
         ) : null}
       </View>
-      <IconButton theme={theme} icon="Copy" label="Copy" tooltip="Copy the line for your shell profile" onPress={() => void copy()} />
+      <IconButton
+        theme={theme}
+        icon="Copy"
+        label="Copy"
+        tooltip="Copy the line for your shell profile"
+        onPress={() => void copy()}
+      />
     </View>
   );
 }
@@ -177,14 +213,26 @@ type HomesFamily = keyof typeof HOMES_COPY;
 type HomesState = NonNullable<StateView["piHomes"]>;
 
 /** Where a family's added accounts' folders are kept, and the way to keep them somewhere else. */
-export function HomesHint({ theme, family, homes, store }: { theme: Theme; family: HomesFamily; homes: HomesState; store: ZeroSubStore }) {
+export function HomesHint({
+  theme,
+  family,
+  homes,
+  store,
+}: {
+  theme: Theme;
+  family: HomesFamily;
+  homes: HomesState;
+  store: ZeroSubStore;
+}) {
   const text = useText(theme);
   const [editing, setEditing] = useState(false);
   return (
     <View style={{ flexDirection: "row", alignItems: "flex-start", gap: 10, paddingHorizontal: 2 }}>
       <Icon name="FolderOpen" size={16} color={theme.colors.foregroundMuted} />
       <View style={{ flex: 1, gap: 4 }}>
-        <Text style={text.small}>Each added account keeps its {HOMES_COPY[family].holds} in a folder of its own in</Text>
+        <Text style={text.small}>
+          Each added account keeps its {HOMES_COPY[family].holds} in a folder of its own in
+        </Text>
         <Text selectable style={[text.small, { color: theme.colors.foreground }]}>
           {homes.dir}
         </Text>
@@ -197,12 +245,26 @@ export function HomesHint({ theme, family, homes, store }: { theme: Theme; famil
         tooltipAlign="end"
         onPress={() => setEditing(true)}
       />
-      {editing ? <HomesModal theme={theme} family={family} homes={homes} store={store} onClose={() => setEditing(false)} /> : null}
+      {editing ? (
+        <HomesModal theme={theme} family={family} homes={homes} store={store} onClose={() => setEditing(false)} />
+      ) : null}
     </View>
   );
 }
 
-function HomesModal({ theme, family, homes, store, onClose }: { theme: Theme; family: HomesFamily; homes: HomesState; store: ZeroSubStore; onClose(): void }) {
+function HomesModal({
+  theme,
+  family,
+  homes,
+  store,
+  onClose,
+}: {
+  theme: Theme;
+  family: HomesFamily;
+  homes: HomesState;
+  store: ZeroSubStore;
+  onClose(): void;
+}) {
   const copy = HOMES_COPY[family];
   const text = useText(theme);
   const toast = useToast();
@@ -218,8 +280,14 @@ function HomesModal({ theme, family, homes, store, onClose }: { theme: Theme; fa
     setError(null);
     try {
       const result = await store.rpc(copy.rpc, { dir: typed });
-      const moving = result.moving > 0 ? ` · ${result.moving} account${result.moving === 1 ? "" : "s"} move there once nothing runs on ${result.moving === 1 ? "it" : "them"}` : "";
-      toast.show(`${copy.name} accounts are kept in ${result.dir} now${moving}`, { variant: "success", durationMs: 5_000 });
+      const moving =
+        result.moving > 0
+          ? ` · ${result.moving} account${result.moving === 1 ? "" : "s"} move there once nothing runs on ${result.moving === 1 ? "it" : "them"}`
+          : "";
+      toast.show(`${copy.name} accounts are kept in ${result.dir} now${moving}`, {
+        variant: "success",
+        durationMs: 5_000,
+      });
       await store.refresh();
       onClose();
     } catch (failure) {
@@ -254,7 +322,16 @@ function HomesModal({ theme, family, homes, store, onClose }: { theme: Theme; fa
         {error ? <Text style={text.danger}>{error}</Text> : null}
         <View style={{ flexDirection: "row", gap: 8, justifyContent: "flex-end" }}>
           <Button theme={theme} label="Cancel" tooltip="Keep the current folder" tooltipAlign="end" onPress={onClose} />
-          <Button theme={theme} tone="primary" label="Save" tooltip="Keep the accounts here" tooltipAlign="end" busy={saving} disabled={!changed} onPress={() => void save()} />
+          <Button
+            theme={theme}
+            tone="primary"
+            label="Save"
+            tooltip="Keep the accounts here"
+            tooltipAlign="end"
+            busy={saving}
+            disabled={!changed}
+            onPress={() => void save()}
+          />
         </View>
       </Modal.Content>
     </Modal>
@@ -295,8 +372,19 @@ function KeyForm({
     setSaving(true);
     setError(null);
     try {
-      if (account) await store.rpc(updateApiAccount, { accountId: account.id, key: key.trim() || undefined, baseUrl: baseUrl.trim() });
-      else await store.rpc(addApiAccount, { label: label.trim(), key: key.trim(), baseUrl: baseUrl.trim() || undefined, proxy: proxy.trim() || undefined });
+      if (account)
+        await store.rpc(updateApiAccount, {
+          accountId: account.id,
+          key: key.trim() || undefined,
+          baseUrl: baseUrl.trim(),
+        });
+      else
+        await store.rpc(addApiAccount, {
+          label: label.trim(),
+          key: key.trim(),
+          baseUrl: baseUrl.trim() || undefined,
+          proxy: proxy.trim() || undefined,
+        });
       await store.refresh();
       onDone();
     } catch (failure) {
@@ -310,29 +398,55 @@ function KeyForm({
     <View style={{ gap: 12 }}>
       {editing ? null : (
         <Field theme={theme} title="Name">
-          {input({ value: label, onChangeText: setLabel, placeholder: "e.g. Work key", label: "Account name", maxLength: 40, autoFocus: true })}
+          {input({
+            value: label,
+            onChangeText: setLabel,
+            placeholder: "e.g. Work key",
+            label: "Account name",
+            maxLength: 40,
+            autoFocus: true,
+          })}
         </Field>
       )}
       <Field theme={theme} title="Anthropic API key">
         {input({
           value: key,
           onChangeText: setKey,
-          placeholder: current ? `Leave empty to keep the current one${current.keyHint ? ` (…${current.keyHint})` : ""}; needed again for a new base URL` : "sk-ant-…",
+          placeholder: current
+            ? `Leave empty to keep the current one${current.keyHint ? ` (…${current.keyHint})` : ""}; needed again for a new base URL`
+            : "sk-ant-…",
           label: "API key",
           maxLength: 4096,
           secure: true,
         })}
       </Field>
       <Field theme={theme} title="Base URL (optional)">
-        {input({ value: baseUrl, onChangeText: setBaseUrl, placeholder: "Empty: Anthropic's API · e.g. https://gateway.example.com", label: "Base URL", maxLength: 2048 })}
-        {/^http:\/\//i.test(baseUrl.trim()) && !/^http:\/\/(localhost|127\.[\d.]+|\[::1\])(?=[:/]|$)/i.test(baseUrl.trim()) ? (
-          <Text style={text.small}>Over http:// the key travels unencrypted. Use https:// unless the gateway is on a network you trust.</Text>
+        {input({
+          value: baseUrl,
+          onChangeText: setBaseUrl,
+          placeholder: "Empty: Anthropic's API · e.g. https://gateway.example.com",
+          label: "Base URL",
+          maxLength: 2048,
+        })}
+        {/^http:\/\//i.test(baseUrl.trim()) &&
+        !/^http:\/\/(localhost|127\.[\d.]+|\[::1\])(?=[:/]|$)/i.test(baseUrl.trim()) ? (
+          <Text style={text.small}>
+            Over http:// the key travels unencrypted. Use https:// unless the gateway is on a network you trust.
+          </Text>
         ) : null}
       </Field>
       {editing ? null : (
         <Field theme={theme} title="Proxy (optional)">
-          {input({ value: proxy, onChangeText: setProxy, placeholder: "http://127.0.0.1:7890", label: "Proxy URL", maxLength: 2048 })}
-          <Text style={text.small}>Every request its Pi agents make goes through it, Anthropic's and other providers' alike.</Text>
+          {input({
+            value: proxy,
+            onChangeText: setProxy,
+            placeholder: "http://127.0.0.1:7890",
+            label: "Proxy URL",
+            maxLength: 2048,
+          })}
+          <Text style={text.small}>
+            Every request its Pi agents make goes through it, Anthropic's and other providers' alike.
+          </Text>
         </Field>
       )}
       <Text style={text.small}>
@@ -341,9 +455,19 @@ function KeyForm({
           : "Billed per use, so Paseo Subscriptions never moves agents onto it by itself: it's used only as the default or when you pick it for an agent. The key stays on this host."}
       </Text>
       {error ? <Text style={text.danger}>{error}</Text> : null}
-      {!ready && !error ? <Text style={text.small}>{!label.trim() ? "Add a name and key to add this account." : "Add the key to add this account."}</Text> : null}
+      {!ready && !error ? (
+        <Text style={text.small}>
+          {!label.trim() ? "Add a name and key to add this account." : "Add the key to add this account."}
+        </Text>
+      ) : null}
       <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 8, justifyContent: "flex-end" }}>
-        <Button theme={theme} label="Cancel" tooltip={editing ? "Keep the current settings" : "Close without adding an account"} tooltipAlign="end" onPress={onCancel} />
+        <Button
+          theme={theme}
+          label="Cancel"
+          tooltip={editing ? "Keep the current settings" : "Close without adding an account"}
+          tooltipAlign="end"
+          onPress={onCancel}
+        />
         <Button
           theme={theme}
           tone="primary"
@@ -360,7 +484,17 @@ function KeyForm({
 }
 
 /** Adds back a Pi account from the folder Paseo Subscriptions kept when it was removed (its key, base URL and proxy are in it). */
-function FolderForm({ theme, store, onDone, onCancel }: { theme: Theme; store: ZeroSubStore; onDone(): void; onCancel(): void }) {
+function FolderForm({
+  theme,
+  store,
+  onDone,
+  onCancel,
+}: {
+  theme: Theme;
+  store: ZeroSubStore;
+  onDone(): void;
+  onCancel(): void;
+}) {
   const text = useText(theme);
   const inputStyle = useInputStyle(theme);
   const [path, setPath] = useState("");
@@ -383,8 +517,8 @@ function FolderForm({ theme, store, onDone, onCancel }: { theme: Theme; store: Z
   return (
     <View style={{ gap: 12 }}>
       <Text style={text.small}>
-        A Pi account removed here keeps its folder, with its key, base URL and proxy in its zerosub.json. Type the folder's full path to add it back as it was;
-        it's named after the folder, and you can rename it.
+        A Pi account removed here keeps its folder, with its key, base URL and proxy in its zerosub.json. Type the
+        folder's full path to add it back as it was; it's named after the folder, and you can rename it.
       </Text>
       <TextInput
         value={path}
@@ -402,8 +536,23 @@ function FolderForm({ theme, store, onDone, onCancel }: { theme: Theme; store: Z
       />
       {error ? <Text style={text.danger}>{error}</Text> : null}
       <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 8, justifyContent: "flex-end" }}>
-        <Button theme={theme} label="Cancel" tooltip="Close without adding an account" tooltipAlign="end" onPress={onCancel} />
-        <Button theme={theme} tone="primary" label="Add account" tooltip="Add the account in this folder back" tooltipAlign="end" busy={saving} disabled={!path.trim()} onPress={() => void submit()} />
+        <Button
+          theme={theme}
+          label="Cancel"
+          tooltip="Close without adding an account"
+          tooltipAlign="end"
+          onPress={onCancel}
+        />
+        <Button
+          theme={theme}
+          tone="primary"
+          label="Add account"
+          tooltip="Add the account in this folder back"
+          tooltipAlign="end"
+          busy={saving}
+          disabled={!path.trim()}
+          onPress={() => void submit()}
+        />
       </View>
     </View>
   );
@@ -414,14 +563,28 @@ export function AddPiAccountModal({ theme, store, onClose }: { theme: Theme; sto
   const toast = useToast();
   const [mode, setMode] = useState<"key" | "folder">("key");
   const done = () => {
-    toast.show("Pi account added. Pick it from a Pi agent's account button, or make it the default.", { variant: "success" });
+    toast.show("Pi account added. Pick it from a Pi agent's account button, or make it the default.", {
+      variant: "success",
+    });
     onClose();
   };
   return (
-    <Modal title={mode === "key" ? "Add Pi API account" : "Add a Pi account's folder back"} open onOpenChange={(open) => (open ? undefined : onClose())}>
+    <Modal
+      title={mode === "key" ? "Add Pi API account" : "Add a Pi account's folder back"}
+      open
+      onOpenChange={(open) => (open ? undefined : onClose())}
+    >
       <Modal.Content>
         <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 8 }}>
-          <Button theme={theme} size="small" tone={mode === "key" ? "primary" : "secondary"} label="API key" tooltip="Add an Anthropic API key as a new account" tooltipAlign="start" onPress={() => setMode("key")} />
+          <Button
+            theme={theme}
+            size="small"
+            tone={mode === "key" ? "primary" : "secondary"}
+            label="API key"
+            tooltip="Add an Anthropic API key as a new account"
+            tooltipAlign="start"
+            onPress={() => setMode("key")}
+          />
           <Button
             theme={theme}
             size="small"
@@ -432,14 +595,28 @@ export function AddPiAccountModal({ theme, store, onClose }: { theme: Theme; sto
             onPress={() => setMode("folder")}
           />
         </View>
-        {mode === "key" ? <KeyForm theme={theme} store={store} onCancel={onClose} onDone={done} /> : <FolderForm theme={theme} store={store} onCancel={onClose} onDone={done} />}
+        {mode === "key" ? (
+          <KeyForm theme={theme} store={store} onCancel={onClose} onDone={done} />
+        ) : (
+          <FolderForm theme={theme} store={store} onCancel={onClose} onDone={done} />
+        )}
       </Modal.Content>
     </Modal>
   );
 }
 
 /** Changes a Pi account's key or base URL from its card (Pi's own login's too). */
-export function ApiKeyModal({ theme, store, account, onClose }: { theme: Theme; store: ZeroSubStore; account: AccountView; onClose(): void }) {
+export function ApiKeyModal({
+  theme,
+  store,
+  account,
+  onClose,
+}: {
+  theme: Theme;
+  store: ZeroSubStore;
+  account: AccountView;
+  onClose(): void;
+}) {
   const toast = useToast();
   return (
     <Modal title={`API settings for ${account.label}`} open onOpenChange={(open) => (open ? undefined : onClose())}>
@@ -460,7 +637,17 @@ export function ApiKeyModal({ theme, store, account, onClose }: { theme: Theme; 
 }
 
 /** Sets or clears a Pi account's proxy (Pi's own login's too). */
-export function ProxyModal({ theme, account, store, onClose }: { theme: Theme; account: AccountView; store: ZeroSubStore; onClose(): void }) {
+export function ProxyModal({
+  theme,
+  account,
+  store,
+  onClose,
+}: {
+  theme: Theme;
+  account: AccountView;
+  store: ZeroSubStore;
+  onClose(): void;
+}) {
   const text = useText(theme);
   const toast = useToast();
   const inputStyle = useInputStyle(theme);
@@ -473,8 +660,13 @@ export function ProxyModal({ theme, account, store, onClose }: { theme: Theme; a
   const blocked = account.proxyBlocked;
   const changed = typed !== "" && typed !== current && !hidden && !blocked;
   const inherited = account.inheritedProxy;
-  const followers = account.proxyFollowers.length > 0 ? `, and so do ${account.proxyFollowers.join(", ")}, which have no proxy of their own` : "";
-  const afterRemoval = inherited ? `they then go through ${inherited.proxy}, set in ${inherited.from}` : "they then use the network the daemon has";
+  const followers =
+    account.proxyFollowers.length > 0
+      ? `, and so do ${account.proxyFollowers.join(", ")}, which have no proxy of their own`
+      : "";
+  const afterRemoval = inherited
+    ? `they then go through ${inherited.proxy}, set in ${inherited.from}`
+    : "they then use the network the daemon has";
   const [saving, setSaving] = useState<"save" | "clear" | null>(null);
   const [error, setError] = useState<string | null>(null);
   const save = useCallback(
@@ -484,7 +676,10 @@ export function ProxyModal({ theme, account, store, onClose }: { theme: Theme; a
       setError(null);
       try {
         const result = await store.rpc(setAccountProxy, { accountId: account.id, proxy: value });
-        toast.show(result.proxy ? `${account.label} now uses ${result.proxy}` : `${account.label} no longer uses a proxy`, { variant: "success" });
+        toast.show(
+          result.proxy ? `${account.label} now uses ${result.proxy}` : `${account.label} no longer uses a proxy`,
+          { variant: "success" },
+        );
         await store.refresh();
         onClose();
       } catch (failure) {
@@ -519,32 +714,44 @@ export function ProxyModal({ theme, account, store, onClose }: { theme: Theme; a
         {blocked ? <Text style={text.danger}>{blocked}</Text> : null}
         {blocked ? null : (
           <>
-          <TextInput
-            value={proxy}
-            onChangeText={setProxy}
-            autoFocus
-            maxLength={2048}
-            // Empty keeps the proxy it goes through without its own, so that's what it shows.
-            placeholder={inherited?.proxy ?? "http://host:port"}
-            placeholderTextColor={theme.colors.foregroundMuted}
-            autoCapitalize="none"
-            autoCorrect={false}
-            editable={!saving}
-            onSubmitEditing={() => (changed ? void save(typed) : undefined)}
-            style={inputStyle}
-            accessibilityLabel="Proxy URL"
-          />
-          <Text style={text.small}>{hidden ? `${HIDDEN} hides the proxy's password: type it in full to save a change.` : "http:// or https://, with user:password@ if the proxy needs it."}</Text>
+            <TextInput
+              value={proxy}
+              onChangeText={setProxy}
+              autoFocus
+              maxLength={2048}
+              // Empty keeps the proxy it goes through without its own, so that's what it shows.
+              placeholder={inherited?.proxy ?? "http://host:port"}
+              placeholderTextColor={theme.colors.foregroundMuted}
+              autoCapitalize="none"
+              autoCorrect={false}
+              editable={!saving}
+              onSubmitEditing={() => (changed ? void save(typed) : undefined)}
+              style={inputStyle}
+              accessibilityLabel="Proxy URL"
+            />
+            <Text style={text.small}>
+              {hidden
+                ? `${HIDDEN} hides the proxy's password: type it in full to save a change.`
+                : "http:// or https://, with user:password@ if the proxy needs it."}
+            </Text>
           </>
         )}
         {error ? <Text style={text.danger}>{error}</Text> : null}
         <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 8, justifyContent: "flex-end" }}>
-          <Button theme={theme} label={blocked ? "Close" : "Cancel"} tooltip={blocked ? "Close" : "Keep the current proxy"} tooltipAlign="end" onPress={onClose} />
+          <Button
+            theme={theme}
+            label={blocked ? "Close" : "Cancel"}
+            tooltip={blocked ? "Close" : "Keep the current proxy"}
+            tooltipAlign="end"
+            onPress={onClose}
+          />
           {account.proxy && !blocked ? (
             <Button
               theme={theme}
               label="Remove proxy"
-              tooltip={account.proxyFile ? `Take the proxy out of ${account.proxyFile}` : "Stop using a proxy of its own"}
+              tooltip={
+                account.proxyFile ? `Take the proxy out of ${account.proxyFile}` : "Stop using a proxy of its own"
+              }
               tooltipAlign="end"
               busy={saving === "clear"}
               disabled={saving === "save"}
@@ -552,7 +759,16 @@ export function ProxyModal({ theme, account, store, onClose }: { theme: Theme; a
             />
           ) : null}
           {blocked ? null : (
-            <Button theme={theme} tone="primary" label="Save" tooltip="Use this proxy for the account" tooltipAlign="end" busy={saving === "save"} disabled={!changed || saving === "clear"} onPress={() => void save(typed)} />
+            <Button
+              theme={theme}
+              tone="primary"
+              label="Save"
+              tooltip="Use this proxy for the account"
+              tooltipAlign="end"
+              busy={saving === "save"}
+              disabled={!changed || saving === "clear"}
+              onPress={() => void save(typed)}
+            />
           )}
         </View>
       </Modal.Content>

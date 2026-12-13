@@ -2,7 +2,14 @@ import { chmod, copyFile, readdir, rm } from "node:fs/promises";
 import { dirname, join } from "node:path";
 import { isDeepStrictEqual } from "node:util";
 import { z } from "zod";
-import { AccountKindSchema, ApiProviderSchema, AuthKindSchema, ExcludedModelsSchema, FamilySchema, type Family } from "../../shared/model";
+import {
+  AccountKindSchema,
+  ApiProviderSchema,
+  AuthKindSchema,
+  ExcludedModelsSchema,
+  FamilySchema,
+  type Family,
+} from "../../shared/model";
 import { Mutex, readJson, readText, writeTextAtomic } from "./json-file";
 import { statePath } from "./paths";
 
@@ -49,7 +56,9 @@ export const StoredAccountSchema = z.object({
    * Limits of one model's own window ("Weekly · Fable"), keyed by the lowercase scope name. They keep
    * agents on that model off the account; the account itself stays usable for every other model.
    */
-  modelLimits: z.record(z.string(), z.object({ until: z.string(), at: z.string(), source: z.enum(["turn", "reading"]) })).default({}),
+  modelLimits: z
+    .record(z.string(), z.object({ until: z.string(), at: z.string(), source: z.enum(["turn", "reading"]) }))
+    .default({}),
   excludedModels: ExcludedModelsSchema.optional(),
   quotaCeilings: z.record(z.string(), z.number().int().min(1).max(99)).optional(),
   /**
@@ -185,15 +194,17 @@ const ContinuationChainSchema = z.object({
   /** A full fallback that replaces history from deleted/moved tabs. */
   baselineMessageId: z.string().optional(),
   /** Written before dispatch. An uncertain dispatch must never start a second turn. */
-  pending: z.object({
-    agentId: z.string(),
-    messageId: z.string(),
-    seen: z.record(z.string(), TimelineMarkSchema),
-    stage: z.enum(["creating", "sending"]).default("sending"),
-    replaceHistory: z.array(z.string()).optional(),
-    /** The agent a new tab is created under. A retried creation must repeat its first request. */
-    parent: z.string().optional(),
-  }).optional(),
+  pending: z
+    .object({
+      agentId: z.string(),
+      messageId: z.string(),
+      seen: z.record(z.string(), TimelineMarkSchema),
+      stage: z.enum(["creating", "sending"]).default("sending"),
+      replaceHistory: z.array(z.string()).optional(),
+      /** The agent a new tab is created under. A retried creation must repeat its first request. */
+      parent: z.string().optional(),
+    })
+    .optional(),
 });
 export type ContinuationChain = z.infer<typeof ContinuationChainSchema>;
 
@@ -283,7 +294,14 @@ export const StoredStateSchema = z.object({
 });
 export type StoredState = z.infer<typeof StoredStateSchema>;
 
-export const MAIN_ACCOUNT_ID: Record<Family, string> = { claude: "claude-main", codex: "codex-main", pi: "pi-main", grok: "grok-main", cursor: "cursor-main", antigravity: "antigravity-main" };
+export const MAIN_ACCOUNT_ID: Record<Family, string> = {
+  claude: "claude-main",
+  codex: "codex-main",
+  pi: "pi-main",
+  grok: "grok-main",
+  cursor: "cursor-main",
+  antigravity: "antigravity-main",
+};
 
 export function emptyState(): StoredState {
   return StoredStateSchema.parse({});
@@ -428,7 +446,9 @@ export class StateStore {
     const text = `${JSON.stringify(state, null, 2)}\n`;
     await writeTextAtomic(this.path, text);
     // The registry itself is saved; a snapshot that can't be written only costs a backup.
-    await this.snapshot(text).catch((error: unknown) => console.error("[Paseo Subscriptions] could not back up the state file", message(error)));
+    await this.snapshot(text).catch((error: unknown) =>
+      console.error("[Paseo Subscriptions] could not back up the state file", message(error)),
+    );
   }
 
   private async snapshot(text: string): Promise<void> {
@@ -476,7 +496,8 @@ export class StateStore {
     }
     const snapshot = await this.newestSnapshot();
     if (text === undefined && !snapshot) return { ...emptyState(), claudeLaunchers: "paseo" }; // A new install.
-    const problem = text === undefined ? "missing" : !text.trim() ? "empty" : raw === undefined ? "not valid JSON" : "partly invalid";
+    const problem =
+      text === undefined ? "missing" : !text.trim() ? "empty" : raw === undefined ? "not valid JSON" : "partly invalid";
     const kept = text === undefined ? null : await this.keepAside();
     let state: StoredState;
     let outcome: string;
@@ -500,7 +521,9 @@ export class StateStore {
     // only the file's valid ones stay, and every record that was lost becomes a hold.
     Object.assign(state, recoveredForks(raw, new Date().toISOString()));
     console.error(`[Paseo Subscriptions] ${this.path} was ${problem}${kept ? `; kept it as ${kept}` : ""}; ${outcome}`);
-    await this.write(state).catch((error: unknown) => console.error("[Paseo Subscriptions] could not save the recovered state file", message(error)));
+    await this.write(state).catch((error: unknown) =>
+      console.error("[Paseo Subscriptions] could not save the recovered state file", message(error)),
+    );
     return state;
   }
 
@@ -523,7 +546,8 @@ function recoveredForks(raw: unknown, at: string): Pick<StoredState, "opencodeFo
   if (!isRecord(raw)) return all;
   const { opencodeForks, opencodeHolds } = salvageState(raw).state;
   for (const list of [raw.opencodeForks, raw.opencodeHolds]) {
-    if (list !== undefined && !isRecord(list)) return { opencodeForks, opencodeHolds: { ...opencodeHolds, ...all.opencodeHolds } };
+    if (list !== undefined && !isRecord(list))
+      return { opencodeForks, opencodeHolds: { ...opencodeHolds, ...all.opencodeHolds } };
   }
   const forks = (raw.opencodeForks ?? {}) as Record<string, unknown>;
   const holds = (raw.opencodeHolds ?? {}) as Record<string, unknown>;

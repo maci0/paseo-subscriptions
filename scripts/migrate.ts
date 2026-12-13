@@ -34,17 +34,25 @@ export async function migrate(resume = false) {
   const pending = await stat(marker);
   const existing = await stat(next);
   if (!resume && !source?.isDirectory()) throw new Error("Expected a local zerosub/state.json registry.");
-  if ((await stat(root))?.isSymbolicLink() || await stat(backup) || (destination && !movedAlready) ||
-      (!resume && (pending || existing))) {
+  if (
+    (await stat(root))?.isSymbolicLink() ||
+    (await stat(backup)) ||
+    (destination && !movedAlready) ||
+    (!resume && (pending || existing))
+  ) {
     throw new Error("Destination already exists or is linked. Refusing to merge installations.");
   }
   if (resume && !pending?.isFile()) throw new Error("No interrupted migration to resume.");
-  if (!file?.isFile() || (movedAlready ? source && (!source.isSymbolicLink() || await readlink(old) !== target) : !source?.isDirectory())) {
+  if (
+    !file?.isFile() ||
+    (movedAlready ? source && (!source.isSymbolicLink() || (await readlink(old)) !== target) : !source?.isDirectory())
+  ) {
     throw new Error("Unexpected migration paths. Refusing to overwrite existing data.");
   }
 
-  const state = await readJson(resume ? marker : registry) as StoredState;
-  if (!StoredStateSchema.safeParse(state).success || !Array.isArray(state.accounts)) throw new Error("Invalid registry. Repair the old installation first.");
+  const state = (await readJson(resume ? marker : registry)) as StoredState;
+  if (!StoredStateSchema.safeParse(state).success || !Array.isArray(state.accounts))
+    throw new Error("Invalid registry. Repair the old installation first.");
   if (Object.keys(state.moves ?? {}).length || Object.keys(state.cleanup ?? {}).length) {
     throw new Error("Finish pending account moves and cleanup before migrating.");
   }
@@ -58,8 +66,11 @@ export async function migrate(resume = false) {
   }
 
   // The marker pins the original registry inode until the final atomic replacement.
-  if (pending && (file.dev !== pending.dev || file.ino !== pending.ino) &&
-      !(movedAlready && source && isDeepStrictEqual(await readJson(registry), state))) {
+  if (
+    pending &&
+    (file.dev !== pending.dev || file.ino !== pending.ino) &&
+    !(movedAlready && source && isDeepStrictEqual(await readJson(registry), state))
+  ) {
     throw new Error("Registry changed during migration.");
   }
   const backups = join(base, "backups");
@@ -81,7 +92,11 @@ export async function migrate(resume = false) {
   }
   await mkdir(root, { recursive: true, mode: 0o700 });
   if (!resume) await link(registry, marker);
-  let created = false, copied = false, moved = false, linked = false, savedSnapshot = false;
+  let created = false,
+    copied = false,
+    moved = false,
+    linked = false,
+    savedSnapshot = false;
   try {
     if (config && !existing) {
       await mkdir(next, { mode: 0o700 });
@@ -154,7 +169,9 @@ if (process.argv[1] && pathToFileURL(process.argv[1]).href === import.meta.url) 
   if (args.length === 1 && (args[0] === "--help" || args[0] === "-h")) {
     console.log(MIGRATE_USAGE);
   } else if (args.length === 1 && args[0] === "--version") {
-    const { version } = JSON.parse(readFileSync(new URL("../package.json", import.meta.url), "utf8")) as { version: string };
+    const { version } = JSON.parse(readFileSync(new URL("../package.json", import.meta.url), "utf8")) as {
+      version: string;
+    };
     console.log(`migrate ${version} (paseo-subscriptions)`);
   } else {
     const allowed = new Set(["--resume", "--json"]);

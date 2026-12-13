@@ -1,4 +1,18 @@
-import { cp, lstat, mkdir, readFile, readdir, readlink, realpath, rename, rm, rmdir, stat, symlink, unlink } from "node:fs/promises";
+import {
+  cp,
+  lstat,
+  mkdir,
+  readFile,
+  readdir,
+  readlink,
+  realpath,
+  rename,
+  rm,
+  rmdir,
+  stat,
+  symlink,
+  unlink,
+} from "node:fs/promises";
 import { createHash, randomBytes } from "node:crypto";
 import { createReadStream } from "node:fs";
 import { basename, dirname, join, resolve } from "node:path";
@@ -6,9 +20,35 @@ import type { ApiKeyKind, ApiSummary, Family, TrafficSwitches } from "../../shar
 import { AZURE_FILE, isAzureHome, syncAzureConfig } from "../providers/azure";
 import { BEDROCK_FILE, bedrockSettings, isBedrockHome, readBedrockAccount } from "../providers/bedrock";
 import { KeyedMutex, parseJson, readJson, readText, writeJsonAtomic, writeTextAtomic } from "./json-file";
-import { NO_PROXY_KEYS, PROXY_KEYS, REQUIRED_NO_PROXY, bypassesProxy, maskProxy, noProxyFromEnv, proxyFromEnv, withClaudeNoProxy, withRequiredNoProxy, withoutClaudeDomains, withoutDomains } from "../runtime/proxy";
+import {
+  NO_PROXY_KEYS,
+  PROXY_KEYS,
+  REQUIRED_NO_PROXY,
+  bypassesProxy,
+  maskProxy,
+  noProxyFromEnv,
+  proxyFromEnv,
+  withClaudeNoProxy,
+  withRequiredNoProxy,
+  withoutClaudeDomains,
+  withoutDomains,
+} from "../runtime/proxy";
 import { providerEnv } from "../providers/provider-env";
-import { dataDir, homesDir, isOwnHome, mainClaudeDir, mainClaudeGlobalConfig, mainClaudeStorageDir, mainCodexHome, mainConfigHome, mainCursorConfigDir, mainGrokHome, mainPiDir, reachesCliHome, within } from "./paths";
+import {
+  dataDir,
+  homesDir,
+  isOwnHome,
+  mainClaudeDir,
+  mainClaudeGlobalConfig,
+  mainClaudeStorageDir,
+  mainCodexHome,
+  mainConfigHome,
+  mainCursorConfigDir,
+  mainGrokHome,
+  mainPiDir,
+  reachesCliHome,
+  within,
+} from "./paths";
 import { truncateTail } from "../../shared/text";
 
 /**
@@ -109,7 +149,10 @@ async function syncOverlay(home: string, spec: OverlaySpec): Promise<void> {
     try {
       await symlink(target, link, process.platform === "win32" && targetStat.isDirectory() ? "junction" : undefined);
     } catch (error) {
-      console.warn(`[Paseo Subscriptions] could not share ${name} with ${home}`, error instanceof Error ? error.message : error);
+      console.warn(
+        `[Paseo Subscriptions] could not share ${name} with ${home}`,
+        error instanceof Error ? error.message : error,
+      );
     }
   }
 
@@ -117,7 +160,10 @@ async function syncOverlay(home: string, spec: OverlaySpec): Promise<void> {
   for (const [name, isLink] of existing) {
     if (!isLink) continue;
     const link = join(home, name);
-    const missing = await stat(link).then(() => false, (error: NodeJS.ErrnoException) => error.code === "ENOENT");
+    const missing = await stat(link).then(
+      () => false,
+      (error: NodeJS.ErrnoException) => error.code === "ENOENT",
+    );
     if (!missing) continue;
     const raw = await readlink(link).catch(() => null);
     if (raw !== null && ours(raw)) await unlink(link).catch(() => undefined);
@@ -143,7 +189,7 @@ export function isAccountHome(home: string, family?: Family): boolean {
  */
 export function removeHome(home: string): Promise<void> {
   return withHome(home, async () => {
-    if (!isAccountHome(home) || !(await isOwnHome(home)) || await reachesCliHome(home)) return;
+    if (!isAccountHome(home) || !(await isOwnHome(home)) || (await reachesCliHome(home))) return;
     // Checked again right here: a link put in its place is never followed into the folder it points at.
     const entry = await lstat(home).catch(() => null);
     if (!entry?.isDirectory()) return;
@@ -201,7 +247,13 @@ async function moveFolder(from: string, to: string): Promise<boolean> {
     if ((error as NodeJS.ErrnoException).code !== "EXDEV") throw error;
   }
   try {
-    await cp(from, to, { recursive: true, verbatimSymlinks: true, preserveTimestamps: true, errorOnExist: true, force: false });
+    await cp(from, to, {
+      recursive: true,
+      verbatimSymlinks: true,
+      preserveTimestamps: true,
+      errorOnExist: true,
+      force: false,
+    });
   } catch (error) {
     await rm(to, { recursive: true, force: true });
     throw error;
@@ -243,7 +295,9 @@ async function purgeHomeTrash(trash: string): Promise<void> {
     if (!HOME_TRASH.test(name)) continue;
     const stamp = name.slice(name.lastIndexOf("--") + 2);
     const parsed = /^(\d{4})-(\d{2})-(\d{2})T(\d{2})-(\d{2})-(\d{2})-(\d{3})Z$/.exec(stamp);
-    const when = parsed ? Date.parse(`${parsed[1]}-${parsed[2]}-${parsed[3]}T${parsed[4]}:${parsed[5]}:${parsed[6]}.${parsed[7]}Z`) : Number.NaN;
+    const when = parsed
+      ? Date.parse(`${parsed[1]}-${parsed[2]}-${parsed[3]}T${parsed[4]}:${parsed[5]}:${parsed[6]}.${parsed[7]}Z`)
+      : Number.NaN;
     if (Number.isFinite(when) && Date.now() - when > HOME_TRASH_MS) await removeTree(join(trash, name));
   }
 }
@@ -256,7 +310,6 @@ async function removeTree(folder: string): Promise<void> {
   }
   await rm(folder, { recursive: true, force: true });
 }
-
 
 /** Atomic-write leftovers and scratch files: never worth sharing. */
 function isTemporary(name: string): boolean {
@@ -373,6 +426,7 @@ const SHARED_PROJECT_KEYS = [
   "enableAllProjectMcpServers",
   "mcpContextUris",
   "allowedTools",
+  // biome-ignore lint/security/noSecrets: Claude settings key name, not a credential.
   "hasTrustDialogAccepted",
 ] as const;
 
@@ -434,7 +488,10 @@ export async function readPiOwnJson(path: string, comments = false): Promise<unk
   if (comments) {
     text = text
       .replace(/"(?:\\.|[^"\\])*"|\/\/[^\n]*/g, (match) => (match[0] === '"' ? match : ""))
-      .replace(/"(?:\\.|[^"\\])*"|,(\s*[}\]])/g, (match, tail: string | undefined) => tail ?? (match[0] === '"' ? match : ""));
+      .replace(
+        /"(?:\\.|[^"\\])*"|,(\s*[}\]])/g,
+        (match, tail: string | undefined) => tail ?? (match[0] === '"' ? match : ""),
+      );
   }
   return JSON.parse(text) as unknown;
 }
@@ -507,7 +564,8 @@ async function syncClaudeGlobalConfig(home: string): Promise<void> {
     if (!current) {
       // The account's identity lives in this file, so one that doesn't read (half written, damaged,
       // unreadable) is never replaced by just what's shared. The next sync tries again.
-      if (!unreadableConfigs.has(home)) console.warn(`[Paseo Subscriptions] left ${target} alone: it doesn't read as a JSON object`);
+      if (!unreadableConfigs.has(home))
+        console.warn(`[Paseo Subscriptions] left ${target} alone: it doesn't read as a JSON object`);
       unreadableConfigs.add(home);
       return false;
     }
@@ -549,7 +607,11 @@ const CLAUDE_STORAGE_LOCK = ".storage-write";
 const CLAUDE_STORAGE_STALE_MS = 15_000;
 
 function holdsMcpToken(entry: unknown): boolean {
-  return isObject(entry) && ((typeof entry.accessToken === "string" && entry.accessToken !== "") || (typeof entry.refreshToken === "string" && entry.refreshToken !== ""));
+  return (
+    isObject(entry) &&
+    ((typeof entry.accessToken === "string" && entry.accessToken !== "") ||
+      (typeof entry.refreshToken === "string" && entry.refreshToken !== ""))
+  );
 }
 
 /**
@@ -562,7 +624,8 @@ function holdsMcpToken(entry: unknown): boolean {
 export function fresherMcpOAuth(candidate: unknown, current: unknown): boolean {
   if (!holdsMcpToken(candidate)) return false;
   if (!holdsMcpToken(current)) return true;
-  const expiry = (entry: unknown) => (isObject(entry) && typeof entry.expiresAt === "number" && Number.isFinite(entry.expiresAt) ? entry.expiresAt : null);
+  const expiry = (entry: unknown) =>
+    isObject(entry) && typeof entry.expiresAt === "number" && Number.isFinite(entry.expiresAt) ? entry.expiresAt : null;
   const later = expiry(candidate);
   const earlier = expiry(current);
   return later !== null && earlier !== null && later > earlier;
@@ -622,11 +685,16 @@ async function syncClaudeMcpOAuth(home: string): Promise<void> {
   if (!shareMcpSignIns || process.platform === "darwin") return;
   const mainDir = mainClaudeStorageDir();
   if (resolve(mainDir) === resolve(home)) return;
-  const [main, own] = await Promise.all([readJsonObject(join(mainDir, CLAUDE_CREDENTIALS)), readJsonObject(join(home, CLAUDE_CREDENTIALS))]);
+  const [main, own] = await Promise.all([
+    readJsonObject(join(mainDir, CLAUDE_CREDENTIALS)),
+    readJsonObject(join(home, CLAUDE_CREDENTIALS)),
+  ]);
   if (!main || !own) return;
   const toHome = await carryMcpOAuth(home, isObject(main.mcpOAuth) ? main.mcpOAuth : {});
   await carryMcpOAuth(mainDir, isObject(own.mcpOAuth) ? own.mcpOAuth : {});
-  const servers = new Set(toHome.map((entry) => entry.serverName).filter((name): name is string => typeof name === "string"));
+  const servers = new Set(
+    toHome.map((entry) => entry.serverName).filter((name): name is string => typeof name === "string"),
+  );
   if (servers.size > 0) await forgetNeedsAuth(home, servers);
 }
 
@@ -671,7 +739,11 @@ function joinLists(first: readonly unknown[], second: readonly unknown[]): unkno
 
 function canonicalJson(value: unknown): string {
   if (Array.isArray(value)) return `[${value.map(canonicalJson).join(",")}]`;
-  if (isObject(value)) return `{${Object.keys(value).sort().map((key) => `${JSON.stringify(key)}:${canonicalJson(value[key])}`).join(",")}}`;
+  if (isObject(value))
+    return `{${Object.keys(value)
+      .sort()
+      .map((key) => `${JSON.stringify(key)}:${canonicalJson(value[key])}`)
+      .join(",")}}`;
   return JSON.stringify(value) ?? "null";
 }
 
@@ -705,7 +777,9 @@ async function syncClaudeSettings(home: string): Promise<void> {
     if (!current.isFile() || !(await isOwnHome(home))) return;
     account = (await readSettings(target)) ?? {};
     await writeJsonAtomically(overrides, account);
-    console.log(`[Paseo Subscriptions] kept ${target}, which had no ${ACCOUNT_SETTINGS}, as that account's own settings; main's settings apply under it again`);
+    console.log(
+      `[Paseo Subscriptions] kept ${target}, which had no ${ACCOUNT_SETTINGS}, as that account's own settings; main's settings apply under it again`,
+    );
   }
   if (!account) {
     account = {};
@@ -731,7 +805,8 @@ async function syncClaudeSettings(home: string): Promise<void> {
   const next = `${JSON.stringify(bedrock ? bedrockSettings(generatedSettings, bedrock) : generatedSettings, null, 2)}\n`;
   const generated = join(home, GENERATED_SETTINGS);
   if (current?.isFile() && (await readFile(target, "utf8").catch(() => null)) === next) {
-    if ((await readFile(generated, "utf8").catch(() => null)) !== next) await writeTextAtomic(generated, next, HOME_WRITE_OPTIONS);
+    if ((await readFile(generated, "utf8").catch(() => null)) !== next)
+      await writeTextAtomic(generated, next, HOME_WRITE_OPTIONS);
     return;
   }
   await writeTextAtomic(generated, next, HOME_WRITE_OPTIONS);
@@ -779,7 +854,10 @@ async function foldSavedSettings(home: string, account: Json, main: Json): Promi
         if (same(was[name], is[name])) continue;
         const saved = is[name];
         // Main's entries: those in its settings now, and those of the generated file this was saved over.
-        const value = JOINED_LISTS.has(key) && Array.isArray(saved) ? ownEntries(saved, [inherited[name], was[name]], own[name]) : saved;
+        const value =
+          JOINED_LISTS.has(key) && Array.isArray(saved)
+            ? ownEntries(saved, [inherited[name], was[name]], own[name])
+            : saved;
         if (value === undefined) delete own[name];
         else own[name] = value;
       }
@@ -810,10 +888,12 @@ function ownEntries(list: readonly unknown[], inherited: readonly unknown[], own
     const matcher = canonicalJson(entry.matcher ?? "");
     const shared = theirs.get(matcher);
     const owned = ours.get(matcher);
-    const hooks = shared ? entry.hooks.filter((hook) => {
-      const key = canonicalJson(hook);
-      return !shared.has(key) || owned?.has(key);
-    }) : entry.hooks;
+    const hooks = shared
+      ? entry.hooks.filter((hook) => {
+          const key = canonicalJson(hook);
+          return !shared.has(key) || owned?.has(key);
+        })
+      : entry.hooks;
     if (hooks.length > 0) kept.push(hooks.length === entry.hooks.length ? entry : { ...entry, hooks });
   }
   return kept.length > 0 ? kept : undefined;
@@ -858,12 +938,21 @@ function settingsListKeys(entries: readonly unknown[]): Map<string | null, Set<s
  * settings, the daemon or a shell can't send the account direct while the plugin's calls for it use the
  * proxy. Other accounts get the plain merge.
  */
-export function accountSettings(main: Json, account: Json, inherited: Readonly<Record<string, string | undefined>> = {}): Json {
+export function accountSettings(
+  main: Json,
+  account: Json,
+  inherited: Readonly<Record<string, string | undefined>> = {},
+): Json {
   const accountEnv = stringEnv(account);
   const merged = mergeSettings(main, account);
   if (keyKindOf(accountEnv)) {
-    const env: Json = { ...(isObject(main.env) ? main.env : {}), ...API_ACCOUNT_ENV, ...(isObject(account.env) ? account.env : {}) };
-    if (typeof env.ANTHROPIC_BASE_URL !== "string" || !env.ANTHROPIC_BASE_URL.trim()) env.ANTHROPIC_BASE_URL = ANTHROPIC_API;
+    const env: Json = {
+      ...(isObject(main.env) ? main.env : {}),
+      ...API_ACCOUNT_ENV,
+      ...(isObject(account.env) ? account.env : {}),
+    };
+    if (typeof env.ANTHROPIC_BASE_URL !== "string" || !env.ANTHROPIC_BASE_URL.trim())
+      env.ANTHROPIC_BASE_URL = ANTHROPIC_API;
     merged.env = env;
     if (!("apiKeyHelper" in account)) delete merged.apiKeyHelper;
   }
@@ -912,7 +1001,10 @@ async function readOverrides(home: string): Promise<Json> {
   await mkdir(home, { recursive: true, mode: 0o700 });
   const link = await userSettingsLink(home);
   // Overrides written here would never reach Claude Code, which reads the linked file.
-  if (link) throw new Error(`${join(home, "settings.json")} links to ${link}, which Paseo Subscriptions leaves as it is: set this there instead`);
+  if (link)
+    throw new Error(
+      `${join(home, "settings.json")} links to ${link}, which Paseo Subscriptions leaves as it is: set this there instead`,
+    );
   const account = await readSettings(join(home, ACCOUNT_SETTINGS));
   if (account) return account;
   const target = join(home, "settings.json");
@@ -1009,7 +1101,11 @@ function keyKindOf(env: Record<string, string>): ApiKeyKind | null {
  * and Paseo env, as Claude Code does. `through` tests another proxy (e.g. a new CLI proxy)
  * with the same bypass list. Both http_proxy and https_proxy count.
  */
-export async function claudeClearTextProxy(home: string, baseUrl: string | null, through?: string): Promise<string | null> {
+export async function claudeClearTextProxy(
+  home: string,
+  baseUrl: string | null,
+  through?: string,
+): Promise<string | null> {
   if (!baseUrl || !plainHttp(baseUrl)) return null;
   const settings = await readSettings(join(home, "settings.json")).catch(() => null);
   const env: Record<string, string | undefined> = { ...process.env, ...providerEnv("claude"), ...stringEnv(settings) };
@@ -1103,10 +1199,14 @@ async function approveApiKey(home: string, key: string, replaced: string | null)
     const value = await readJson(file);
     const config: Json = isObject(value) ? value : {};
     const responses: Json = isObject(config.customApiKeyResponses) ? config.customApiKeyResponses : {};
-    const list = (entry: unknown) => (Array.isArray(entry) ? entry.filter((item): item is string => typeof item === "string") : []);
+    const list = (entry: unknown) =>
+      Array.isArray(entry) ? entry.filter((item): item is string => typeof item === "string") : [];
     const approved = list(responses.approved).filter((item) => item !== retire && item !== approve);
     const rejected = list(responses.rejected).filter((item) => item !== approve);
-    await writeJsonAtomically(file, { ...config, customApiKeyResponses: { ...responses, approved: [...approved, approve], rejected } });
+    await writeJsonAtomically(file, {
+      ...config,
+      customApiKeyResponses: { ...responses, approved: [...approved, approve], rejected },
+    });
     return true;
   });
   if (!done) throw new Error("Claude Code is writing this account's settings right now. Try again in a moment.");
@@ -1130,7 +1230,12 @@ export function prepareClaudeHome(home: string, force = false, wanted?: () => Pr
     await syncClaudeGlobalConfig(home);
     await syncClaudeSettings(home);
     // Last, and on its own: a credential store that can't be written now is tried again next sync.
-    await syncClaudeMcpOAuth(home).catch((error: unknown) => console.warn(`[Paseo Subscriptions] could not share MCP sign-ins with ${home}`, error instanceof Error ? error.message : error));
+    await syncClaudeMcpOAuth(home).catch((error: unknown) =>
+      console.warn(
+        `[Paseo Subscriptions] could not share MCP sign-ins with ${home}`,
+        error instanceof Error ? error.message : error,
+      ),
+    );
     markSynced(home);
   });
 }
@@ -1159,12 +1264,25 @@ export function shareClaudeSessions(home: string, share: boolean, wanted?: () =>
     const target = await realpath(main);
     const current = await lstat(sessions).catch(() => null);
     const linked = current?.isSymbolicLink() ? (await realpath(sessions).catch(() => null)) === target : false;
-    if (current?.isSymbolicLink() && !linked) throw new Error(`${sessions} is a link to another folder. Remove it by hand first.`);
+    if (current?.isSymbolicLink() && !linked)
+      throw new Error(`${sessions} is a link to another folder. Remove it by hand first.`);
     if (share) {
       if (linked) return;
       if (current && !current.isDirectory()) throw new Error(`${sessions} isn't a folder. Remove it by hand first.`);
-      if (current && !(await rmdir(sessions).then(() => true, () => false))) {
-        await cp(sessions, target, { recursive: true, verbatimSymlinks: true, preserveTimestamps: true, force: false, errorOnExist: false });
+      if (
+        current &&
+        !(await rmdir(sessions).then(
+          () => true,
+          () => false,
+        ))
+      ) {
+        await cp(sessions, target, {
+          recursive: true,
+          verbatimSymlinks: true,
+          preserveTimestamps: true,
+          force: false,
+          errorOnExist: false,
+        });
         await rename(sessions, `${sessions}.bak-${new Date().toISOString().replace(/[:.]/g, "-")}`);
       }
       await symlink(target, sessions, process.platform === "win32" ? "junction" : undefined);
@@ -1271,7 +1389,13 @@ export async function codexSqliteHome(): Promise<string | null> {
 
 // Linux Grok includes these sources in its sandbox plan and rejects retargetable paths.
 const GROK_POLICY_SOURCES: readonly string[] = [
-  "hooks", "hooks-paths", "config.toml", "trusted_folders.toml", "sandbox.toml", "bundled", "bundles",
+  "hooks",
+  "hooks-paths",
+  "config.toml",
+  "trusted_folders.toml",
+  "sandbox.toml",
+  "bundled",
+  "bundles",
 ];
 
 /**
@@ -1341,7 +1465,7 @@ export async function prepareGrokHome(home: string, force = false): Promise<void
     await syncOverlay(home, { main, shareDirs: ["sessions"], isPrivate: grokPrivate });
     if (process.platform === "linux") {
       const manifest = join(home, GROK_POLICY_COPIES);
-      const copies = await readJsonObject(manifest) ?? {};
+      const copies = (await readJsonObject(manifest)) ?? {};
       for (const name of GROK_POLICY_SOURCES) {
         const source = await realpath(join(main, name)).catch((error: NodeJS.ErrnoException) => {
           if (error.code === "ENOENT") return null;
@@ -1358,8 +1482,8 @@ export async function prepareGrokHome(home: string, force = false): Promise<void
           if (resolve(home, await readlink(target)) !== source) continue;
         } else if (entry) {
           const previous = copies[name];
-          if (typeof previous !== "string" || await grokPolicyFingerprint(target) !== previous) continue;
-          if (await grokPolicyFingerprint(source) === previous) continue;
+          if (typeof previous !== "string" || (await grokPolicyFingerprint(target)) !== previous) continue;
+          if ((await grokPolicyFingerprint(source)) === previous) continue;
         }
 
         const temporary = join(home, `.${randomBytes(6).toString("hex")}.tmp`);
@@ -1430,9 +1554,17 @@ async function seedCursorSettings(settings: string): Promise<void> {
 export async function prepareCursorHome(home: string, force = false): Promise<void> {
   const last = lastSync.get(home);
   if (!force && last && Date.now() - last < SYNC_TTL_MS) return;
-  await syncOverlay(home, { main: mainConfigHome(), shareDirs: [], isPrivate: (name) => name === "cursor" || isTemporary(name) });
+  await syncOverlay(home, {
+    main: mainConfigHome(),
+    shareDirs: [],
+    isPrivate: (name) => name === "cursor" || isTemporary(name),
+  });
   const settings = join(home, "cursor");
-  await syncOverlay(settings, { main: mainCursorConfigDir(), shareDirs: ["acp-sessions", "chats"], isPrivate: (name) => CURSOR_PRIVATE.has(name) || isTemporary(name) });
+  await syncOverlay(settings, {
+    main: mainCursorConfigDir(),
+    shareDirs: ["acp-sessions", "chats"],
+    isPrivate: (name) => CURSOR_PRIVATE.has(name) || isTemporary(name),
+  });
   await seedCursorSettings(settings);
   markSynced(home);
 }
@@ -1447,7 +1579,8 @@ export function normalizeBaseUrl(input: string): string {
   } catch {
     throw new Error("Enter the base URL as a URL, like https://api.example.com");
   }
-  if (url.protocol !== "http:" && url.protocol !== "https:") throw new Error("The base URL must start with http:// or https://");
+  if (url.protocol !== "http:" && url.protocol !== "https:")
+    throw new Error("The base URL must start with http:// or https://");
   if (url.username || url.password) throw new Error("Put credentials in the key field, not in the base URL");
   if (url.search || url.hash) throw new Error("The base URL can't have a query or fragment");
   return `${url.protocol}//${url.host}${url.pathname.replace(/\/+$/, "")}`;
@@ -1584,9 +1717,12 @@ export function piModels(main: unknown, baseUrl: string | null): Json {
   const providers: Json = isObject(models.providers) ? { ...models.providers } : {};
   const anthropic: Json = isObject(providers.anthropic) ? { ...providers.anthropic } : {};
   for (const key of [...PI_OVERRIDING_AUTH, "baseUrl"]) delete anthropic[key];
-  if (Array.isArray(anthropic.models)) anthropic.models = anthropic.models.map((model) => without(model, ["baseUrl", "headers"]));
+  if (Array.isArray(anthropic.models))
+    anthropic.models = anthropic.models.map((model) => without(model, ["baseUrl", "headers"]));
   if (isObject(anthropic.modelOverrides)) {
-    anthropic.modelOverrides = Object.fromEntries(Object.entries(anthropic.modelOverrides).map(([id, entry]) => [id, without(entry, ["headers"])]));
+    anthropic.modelOverrides = Object.fromEntries(
+      Object.entries(anthropic.modelOverrides).map(([id, entry]) => [id, without(entry, ["headers"])]),
+    );
   }
   if (baseUrl) anthropic.baseUrl = baseUrl;
   if (Object.keys(anthropic).length > 0) providers.anthropic = anthropic;
@@ -1618,7 +1754,10 @@ async function syncPiFiles(home: string, account: PiAccount): Promise<void> {
     unreadablePiModels.delete(modelsPath);
   } catch {
     // Still written, so the account's key never goes to a base URL it wasn't set up with.
-    if (!unreadablePiModels.has(modelsPath)) console.warn(`[Paseo Subscriptions] ${modelsPath} doesn't parse; added Pi accounts don't get its models until it's fixed`);
+    if (!unreadablePiModels.has(modelsPath))
+      console.warn(
+        `[Paseo Subscriptions] ${modelsPath} doesn't parse; added Pi accounts don't get its models until it's fixed`,
+      );
     unreadablePiModels.add(modelsPath);
   }
   await writeIfChanged(join(home, "models.json"), piModels(mainModels, account.baseUrl));
@@ -1645,7 +1784,10 @@ async function syncPiSettings(home: string, proxy: string | null): Promise<void>
       main = await readPiOwnJson(mainSettings);
       unreadablePiSettings.delete(mainSettings);
     } catch {
-      if (!unreadablePiSettings.has(mainSettings)) console.warn(`[Paseo Subscriptions] ${mainSettings} isn't valid JSON; added Pi accounts with a proxy keep the rest of their settings as they were until it's fixed`);
+      if (!unreadablePiSettings.has(mainSettings))
+        console.warn(
+          `[Paseo Subscriptions] ${mainSettings} isn't valid JSON; added Pi accounts with a proxy keep the rest of their settings as they were until it's fixed`,
+        );
       unreadablePiSettings.add(mainSettings);
       // The rest stays as it was, but never the proxy: the account's may have changed since.
       if (current?.isFile()) main = await readJsonObject(target);
@@ -1706,14 +1848,19 @@ export function piAccountApi({ key, baseUrl }: PiAccount): ApiSummary | null {
  * `auth.json` and `models.json`. A kept key only goes where it went before; a new address requires
  * retyping it, so nobody can redirect it without knowing it. `wanted` as for `stillWanted`.
  */
-export function writePiAccountApi(home: string, config: { key: string | null; baseUrl: string | null }, wanted?: () => Promise<boolean>): Promise<void> {
+export function writePiAccountApi(
+  home: string,
+  config: { key: string | null; baseUrl: string | null },
+  wanted?: () => Promise<boolean>,
+): Promise<void> {
   return withHome(home, async () => {
     await stillWanted(wanted);
     const previous = await readPiAccount(home);
     const key = config.key?.trim() || previous.key;
     if (!key) throw new Error("Enter the API key");
     const baseUrl = config.baseUrl?.trim() ? normalizeBaseUrl(config.baseUrl) : null;
-    if (!config.key?.trim() && previous.baseUrl !== baseUrl) throw new Error("Enter the key again to use it with a different base URL");
+    if (!config.key?.trim() && previous.baseUrl !== baseUrl)
+      throw new Error("Enter the key again to use it with a different base URL");
     const account = { ...previous, key, baseUrl };
     await writePiAccount(home, account);
     await syncPiFiles(home, account);
@@ -1818,7 +1965,13 @@ const PI_KEY_ENV: Readonly<Record<string, string | readonly string[]>> = {
  * The variables that give Pi's own login something of Anthropic's to send: a key or token, headers
  * the SDK adds to every request, or the federation rule Pi gets a token for when it has no key.
  */
-const PI_ANTHROPIC_CREDENTIAL_ENV = ["ANTHROPIC_API_KEY", "ANTHROPIC_AUTH_TOKEN", "ANTHROPIC_OAUTH_TOKEN", "ANTHROPIC_CUSTOM_HEADERS", "ANTHROPIC_FEDERATION_RULE_ID"];
+const PI_ANTHROPIC_CREDENTIAL_ENV = [
+  "ANTHROPIC_API_KEY",
+  "ANTHROPIC_AUTH_TOKEN",
+  "ANTHROPIC_OAUTH_TOKEN",
+  "ANTHROPIC_CUSTOM_HEADERS",
+  "ANTHROPIC_FEDERATION_RULE_ID",
+];
 
 /**
  * Providers that Pi's own `models.json` sends over plain http:// through the proxy (to another
@@ -1841,18 +1994,29 @@ export async function clearTextProviders(login: boolean): Promise<string[]> {
   try {
     models = await readPiOwnJson(modelsPath, true);
   } catch {
-    if (login) throw new Error(`${modelsPath} doesn't parse, so Paseo Subscriptions can't tell whether a key there would cross the proxy over plain http://. Fix it before setting a proxy.`);
+    if (login)
+      throw new Error(
+        `${modelsPath} doesn't parse, so Paseo Subscriptions can't tell whether a key there would cross the proxy over plain http://. Fix it before setting a proxy.`,
+      );
   }
   const providers = isObject(models) && isObject(models.providers) ? models.providers : {};
   const env: Record<string, string | undefined> = { ...process.env, ...providerEnv("pi") };
-  const inEnv = (name: string) => (name === "anthropic" ? PI_ANTHROPIC_CREDENTIAL_ENV : [PI_KEY_ENV[name] ?? []].flat()).some((key) => env[key]?.trim());
+  const inEnv = (name: string) =>
+    (name === "anthropic" ? PI_ANTHROPIC_CREDENTIAL_ENV : [PI_KEY_ENV[name] ?? []].flat()).some((key) =>
+      env[key]?.trim(),
+    );
   // The login's proxy is also `httpProxy` in Pi's own settings, which a `pi` run from a terminal
   // applies without the plugin's no-proxy list, and Pi adds none of its own: so for the login, this
   // machine's addresses count too unless the no-proxy list keeps them direct.
-  const clear = (value: unknown) => typeof value === "string" && (login ? crossesInheritedProxy(value, env) : sentInTheClear(value));
+  const clear = (value: unknown) =>
+    typeof value === "string" && (login ? crossesInheritedProxy(value, env) : sentInTheClear(value));
   // Set to something: an empty key or header list, or `authHeader: false`, sends nothing.
-  const set = (value: unknown) => (isObject(value) ? Object.keys(value).length > 0 : value !== undefined && value !== null && value !== false && value !== "");
-  const carries = (entry: unknown) => isObject(entry) && ["apiKey", "headers", "authHeader"].some((key) => set(entry[key]));
+  const set = (value: unknown) =>
+    isObject(value)
+      ? Object.keys(value).length > 0
+      : value !== undefined && value !== null && value !== false && value !== "";
+  const carries = (entry: unknown) =>
+    isObject(entry) && ["apiKey", "headers", "authHeader"].some((key) => set(entry[key]));
   return Object.entries(providers)
     .filter(([name, config]) => {
       if ((name === "anthropic" && !login) || !isObject(config)) return false;
@@ -1862,7 +2026,10 @@ export async function clearTextProviders(login: boolean): Promise<string[]> {
       const stored = isObject(entry) && (login || entry.type === "api_key");
       const shared = stored || inEnv(name) || carries(config) || overrides.some(carries);
       // A model sends what the provider carries, plus its own headers, to its own base URL or the provider's.
-      return list.some((model) => clear(model.baseUrl ?? config.baseUrl) && (shared || carries(model))) || (clear(config.baseUrl) && shared);
+      return (
+        list.some((model) => clear(model.baseUrl ?? config.baseUrl) && (shared || carries(model))) ||
+        (clear(config.baseUrl) && shared)
+      );
     })
     .map(([name]) => name);
 }
@@ -1903,7 +2070,9 @@ const PI_ANTHROPIC_DOMAINS = ["anthropic.com", "claude.ai", "claude.com"];
  * the proxy (`*`, or an entry like `.com`; see `withoutDomains`), plus this machine's addresses.
  */
 export function piAgentNoProxy(env: Record<string, string | undefined>, baseHost: string | null = null): string {
-  return withRequiredNoProxy(withoutDomains(noProxyFromEnv(env), baseHost ? [...PI_ANTHROPIC_DOMAINS, baseHost] : PI_ANTHROPIC_DOMAINS));
+  return withRequiredNoProxy(
+    withoutDomains(noProxyFromEnv(env), baseHost ? [...PI_ANTHROPIC_DOMAINS, baseHost] : PI_ANTHROPIC_DOMAINS),
+  );
 }
 
 /**
@@ -1922,6 +2091,9 @@ export function piKeepsDirect(target: string, env: Record<string, string | undef
  * direct (see `piKeepsDirect`). Pi adds nothing to the list a `pi` from a terminal reads, and undici,
  * which Pi sends its requests with, keeps no host direct without it, this machine included.
  */
-export function crossesInheritedProxy(baseUrl: string | null, env: Record<string, string | undefined> = { ...process.env, ...providerEnv("pi") }): boolean {
+export function crossesInheritedProxy(
+  baseUrl: string | null,
+  env: Record<string, string | undefined> = { ...process.env, ...providerEnv("pi") },
+): boolean {
   return baseUrl !== null && plainHttp(baseUrl) && !piKeepsDirect(baseUrl, env);
 }

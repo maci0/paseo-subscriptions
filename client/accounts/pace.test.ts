@@ -8,7 +8,8 @@ import { describePace, type PaceCopy } from "./pace";
 
 /** The copy as one string, plus which runs are bold. */
 const plain = (parts: PaceCopy["fiveHour"] | null) => parts?.map((part) => part.text).join("") ?? null;
-const bold = (parts: PaceCopy["fiveHour"] | null) => parts?.filter((part) => part.bold).map((part) => part.text) ?? null;
+const bold = (parts: PaceCopy["fiveHour"] | null) =>
+  parts?.filter((part) => part.bold).map((part) => part.text) ?? null;
 
 const main: PaceView = {
   fiveHourUsed: 30,
@@ -41,8 +42,7 @@ describe("describing pace", () => {
     expect(copy).toMatchObject({
       pending: null,
       standing: "behind",
-      held:
-        "Pacing holds it back: new agents start on other accounts first while it is projected at or past 80% of its 5-hour limit.",
+      held: "Pacing holds it back: new agents start on other accounts first while it is projected at or past 80% of its 5-hour limit.",
     });
   });
 
@@ -64,7 +64,14 @@ describe("describing pace", () => {
   });
 
   it("says so when there is no reading", () => {
-    const empty: PaceView = { ...main, fiveHourUsed: null, fiveHourProjected: 50, weeklyUsed: null, weekElapsed: null, gated: false };
+    const empty: PaceView = {
+      ...main,
+      fiveHourUsed: null,
+      fiveHourProjected: 50,
+      weeklyUsed: null,
+      weekElapsed: null,
+      gated: false,
+    };
     const copy = describePace(empty);
     expect(plain(copy.fiveHour)).toBe("No 5-hour reading yet. Pacing counts it as 50%.");
     expect(copy).toMatchObject({ weekly: null, standing: null });

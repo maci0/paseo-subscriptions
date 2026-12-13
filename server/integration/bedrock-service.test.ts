@@ -19,7 +19,17 @@ const KEY_ID = "AKIAIOSFODNN7EXAMPLE";
 const SECRET = "wJalrXUtnFEMI/K7MDENG/bPxRfiCYEXAMPLEKEY";
 const OPUS = "global.anthropic.claude-opus-example-v1:0";
 const SESSION = "4b7c2a10-1d2e-4f3a-9b8c-7d6e5f4a3b2c";
-const ENV_KEYS = ["HTTPS_PROXY", "https_proxy", "HTTP_PROXY", "http_proxy", "PASEO_HOME", "CLAUDE_CONFIG_DIR", "AWS_REGION", "AWS_DEFAULT_REGION", "ZEROSUB_LAUNCHER_DIR"] as const;
+const ENV_KEYS = [
+  "HTTPS_PROXY",
+  "https_proxy",
+  "HTTP_PROXY",
+  "http_proxy",
+  "PASEO_HOME",
+  "CLAUDE_CONFIG_DIR",
+  "AWS_REGION",
+  "AWS_DEFAULT_REGION",
+  "ZEROSUB_LAUNCHER_DIR",
+] as const;
 
 let root: string;
 const saved: Partial<Record<(typeof ENV_KEYS)[number], string>> = {};
@@ -35,7 +45,10 @@ beforeEach(async () => {
   process.env.CLAUDE_CONFIG_DIR = join(root, "claude");
   process.env.ZEROSUB_LAUNCHER_DIR = join(root, "scripts");
   await mkdir(process.env.CLAUDE_CONFIG_DIR, { recursive: true });
-  await writeFile(join(process.env.CLAUDE_CONFIG_DIR, "settings.json"), JSON.stringify({ apiKeyHelper: "~/bin/key", env: { ANTHROPIC_API_KEY: "sk-ant-main" } }));
+  await writeFile(
+    join(process.env.CLAUDE_CONFIG_DIR, "settings.json"),
+    JSON.stringify({ apiKeyHelper: "~/bin/key", env: { ANTHROPIC_API_KEY: "sk-ant-main" } }),
+  );
 });
 
 afterEach(async () => {
@@ -60,7 +73,15 @@ function fakeAws(check: BedrockCheck = { ok: true, detail: null }) {
 }
 
 function fakePaseo(persistence: { sessionId: string } | null = null) {
-  const agent = { id: "agent-1", provider: "claude", status: "idle", archivedAt: null, lastUserMessageAt: null, persistence, model: "opus" };
+  const agent = {
+    id: "agent-1",
+    provider: "claude",
+    status: "idle",
+    archivedAt: null,
+    lastUserMessageAt: null,
+    persistence,
+    model: "opus",
+  };
   const notes: unknown[] = [];
   const paseo = {
     config: { get: async () => ({ config: { providers: {} } }) },
@@ -87,7 +108,8 @@ function claudeAdapter(): ClaudeAdapter {
   const identity = adapter.identity.bind(adapter);
   adapter.egress = async () => null;
   adapter.available = async () => ({ ok: true, detail: null });
-  adapter.identity = async (home) => (home ? identity(home) : { signedIn: false, email: null, plan: null, organization: null, identity: null });
+  adapter.identity = async (home) =>
+    home ? identity(home) : { signedIn: false, email: null, plan: null, organization: null, identity: null };
   return adapter;
 }
 
@@ -96,27 +118,60 @@ function setUp(aws: BedrockHost = fakeAws(), claude: FamilyAdapter = claudeAdapt
   const families = { resolve: async () => ({ claude: "claude" }) } as unknown as FamilyResolver;
   const reopener = { locate: async () => null, reopen: async () => ({ ok: true as const }) } as unknown as Reopener;
   const apiUsage = new ApiUsageStore(join(root, "paseo", "paseo-subscriptions", "data", "api-usage.json"));
-  const service = new Service({ claude, codex: { ...absentPi(), family: "codex" } as FamilyAdapter, pi: absentPi() }, store, families, reopener, apiUsage, aws);
+  const service = new Service(
+    { claude, codex: { ...absentPi(), family: "codex" } as FamilyAdapter, pi: absentPi() },
+    store,
+    families,
+    reopener,
+    apiUsage,
+    aws,
+  );
   service.signOutRecheckMs = 0;
   services.push(service);
   return { service, store, apiUsage };
 }
 
 const open = (service: Service, paseo: unknown) =>
-  service.onSessionOpen({ agentId: "agent-1", provider: "claude", reason: "create", purpose: "interactive", env: {}, workspaceId: "w", cwd: root } as never, { paseo } as never);
+  service.onSessionOpen(
+    {
+      agentId: "agent-1",
+      provider: "claude",
+      reason: "create",
+      purpose: "interactive",
+      env: {},
+      workspaceId: "w",
+      cwd: root,
+    } as never,
+    { paseo } as never,
+  );
 
 type BedrockCounter = {
-  countBedrockTurn(host: ReturnType<typeof fakePaseo>["paseo"], agentId: string, accountId: string, startedAt: number): Promise<void>;
+  countBedrockTurn(
+    host: ReturnType<typeof fakePaseo>["paseo"],
+    agentId: string,
+    accountId: string,
+    startedAt: number,
+  ): Promise<void>;
 };
 
 const endTurn = (service: Service, paseo: unknown, message: string) =>
-  service.onTurnEnded({ agent: { id: "agent-1", provider: "claude" }, turnId: null, outcome: { kind: "failed", error: { message } }, timeline: [] } as never, { paseo } as never);
+  service.onTurnEnded(
+    {
+      agent: { id: "agent-1", provider: "claude" },
+      turnId: null,
+      outcome: { kind: "failed", error: { message } },
+      timeline: [],
+    } as never,
+    { paseo } as never,
+  );
 
 describe("AWS Bedrock accounts in the service", () => {
   it("keeps an access key's secret out of the registry, the app's view, settings and the log, and hands it to the session", async () => {
     const logged: string[] = [];
     for (const method of ["log", "warn", "error"] as const) {
-      vi.spyOn(console, method).mockImplementation((...args: unknown[]) => void logged.push(args.map(String).join(" ")));
+      vi.spyOn(console, method).mockImplementation(
+        (...args: unknown[]) => void logged.push(args.map(String).join(" ")),
+      );
     }
     const aws = fakeAws();
     const { service, store } = setUp(aws);
@@ -129,9 +184,17 @@ describe("AWS Bedrock accounts in the service", () => {
       models: { opus: OPUS },
     });
     expect(warning).toBeNull();
-    expect(aws.check).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ region: "eu-central-1", source: "keys" }));
+    expect(aws.check).toHaveBeenCalledExactlyOnceWith(
+      expect.objectContaining({ region: "eu-central-1", source: "keys" }),
+    );
     const account = required(findAccount(await store.read(), accountId));
-    expect(account).toMatchObject({ family: "claude", auth: "api", provider: "bedrock", plan: "AWS Bedrock", kind: "managed" });
+    expect(account).toMatchObject({
+      family: "claude",
+      auth: "api",
+      provider: "bedrock",
+      plan: "AWS Bedrock",
+      kind: "managed",
+    });
     const registry = await readFile(join(root, "paseo", "paseo-subscriptions", "data", "state.json"), "utf8");
     expect(registry).not.toContain(SECRET);
     expect(registry).not.toContain(KEY_ID);
@@ -139,7 +202,12 @@ describe("AWS Bedrock accounts in the service", () => {
     const { paseo } = fakePaseo();
     const view = await service.view(paseo as never);
     const card = required(view.accounts.find((entry) => entry.id === accountId));
-    expect(card.bedrock).toMatchObject({ region: "eu-central-1", source: "keys", keyHint: KEY_ID.slice(-4), models: { opus: OPUS } });
+    expect(card.bedrock).toMatchObject({
+      region: "eu-central-1",
+      source: "keys",
+      keyHint: KEY_ID.slice(-4),
+      models: { opus: OPUS },
+    });
     expect(card.api).toBeNull();
     expect(card.apiEditable).toBe(false);
     expect(JSON.stringify(view)).not.toContain(SECRET);
@@ -174,15 +242,27 @@ describe("AWS Bedrock accounts in the service", () => {
     vi.spyOn(console, "log").mockImplementation(() => undefined);
     const aws = fakeAws({ ok: false, fatal: true, message: "AWS refused the credentials: InvalidClientTokenId" });
     const { service, store } = setUp(aws);
-    await expect(service.addBedrockAccount({ label: "Bad", region: "eu-central-1", source: "host" })).rejects.toThrow(/refused/);
+    await expect(service.addBedrockAccount({ label: "Bad", region: "eu-central-1", source: "host" })).rejects.toThrow(
+      /refused/,
+    );
     expect((await store.read()).accounts).toHaveLength(0);
     expect(Object.keys((await store.read()).cleanup)).toEqual([]);
-    aws.result = { ok: false, fatal: false, message: "The aws command isn't installed here, so the credentials weren't checked." };
+    aws.result = {
+      ok: false,
+      fatal: false,
+      message: "The aws command isn't installed here, so the credentials weren't checked.",
+    };
     const { warning } = await service.addBedrockAccount({ label: "Host", region: "eu-central-1", source: "host" });
     expect(warning).toMatch(/^Saved, but the aws command/);
-    await expect(service.addBedrockAccount({ label: "Twice", region: "eu-central-1", source: "host" })).rejects.toThrow(/already added/);
-    await expect(service.addBedrockAccount({ label: "Nameless", region: "eu-central-1", source: "profile" })).rejects.toThrow(/profile/);
-    await expect(service.addBedrockAccount({ label: "Nowhere", region: "Frankfurt", source: "host" })).rejects.toThrow(/region/);
+    await expect(service.addBedrockAccount({ label: "Twice", region: "eu-central-1", source: "host" })).rejects.toThrow(
+      /already added/,
+    );
+    await expect(
+      service.addBedrockAccount({ label: "Nameless", region: "eu-central-1", source: "profile" }),
+    ).rejects.toThrow(/profile/);
+    await expect(service.addBedrockAccount({ label: "Nowhere", region: "Frankfurt", source: "host" })).rejects.toThrow(
+      /region/,
+    );
   });
 
   it("cools down after throttling, and shows AWS's refusal on the card until the settings change", async () => {
@@ -199,7 +279,11 @@ describe("AWS Bedrock accounts in the service", () => {
     expect(Date.parse(account.limitedUntil ?? "") - before).toBeGreaterThanOrEqual(BEDROCK_THROTTLE_MS - 1_000);
     expect(Date.parse(account.limitedUntil ?? "") - before).toBeLessThanOrEqual(BEDROCK_THROTTLE_MS + 5_000);
     await service.clearLimit(accountId);
-    await endTurn(service, paseo, "API Error: 403 AccessDeniedException: You don't have access to the model with the specified model ID.");
+    await endTurn(
+      service,
+      paseo,
+      "API Error: 403 AccessDeniedException: You don't have access to the model with the specified model ID.",
+    );
     account = required(findAccount(await store.read(), accountId));
     expect(account.signedIn).toBe(false);
     const card = required((await service.view(paseo as never)).accounts.find((entry) => entry.id === accountId));
@@ -231,9 +315,19 @@ describe("AWS Bedrock accounts in the service", () => {
         outcome: { kind: "completed" },
         timeline: [
           { type: "user_message", text: "List the buckets." },
-          { type: "notification", level: "warning", message: "MCP client for github failed to start: HTTP 401 Unauthorized" },
-          { type: "error", message: "An error occurred (AccessDeniedException) when calling the ListBuckets operation: Access Denied" },
-          { type: "assistant_message", text: "The bucket listing was refused (AccessDenied), so I used the cached list." },
+          {
+            type: "notification",
+            level: "warning",
+            message: "MCP client for github failed to start: HTTP 401 Unauthorized",
+          },
+          {
+            type: "error",
+            message: "An error occurred (AccessDeniedException) when calling the ListBuckets operation: Access Denied",
+          },
+          {
+            type: "assistant_message",
+            text: "The bucket listing was refused (AccessDenied), so I used the cached list.",
+          },
         ],
       } as never,
       { paseo: t.paseo } as never,
@@ -252,7 +346,11 @@ describe("AWS Bedrock accounts in the service", () => {
         outcome: { kind: "completed" },
         timeline: [
           { type: "user_message", text: "Fix the build." },
-          { type: "notification", level: "warning", message: "MCP client for github failed to start: HTTP 401 Unauthorized" },
+          {
+            type: "notification",
+            level: "warning",
+            message: "MCP client for github failed to start: HTTP 401 Unauthorized",
+          },
           { type: "assistant_message", text: reply },
         ],
       } as never,
@@ -263,7 +361,9 @@ describe("AWS Bedrock accounts in the service", () => {
     const t = await onBedrock();
     const before = Date.now();
     await completedTurn(t, "API Error: 429 Too many tokens, please wait before trying again.");
-    expect(Date.parse((await t.account()).limitedUntil ?? "") - before).toBeGreaterThanOrEqual(BEDROCK_THROTTLE_MS - 1_000);
+    expect(Date.parse((await t.account()).limitedUntil ?? "") - before).toBeGreaterThanOrEqual(
+      BEDROCK_THROTTLE_MS - 1_000,
+    );
     await t.service.clearLimit((await t.account()).id);
     t.aws.result = { ok: false, fatal: true, message: "AWS refused the credentials: ExpiredToken" };
     await completedTurn(t, "API Error: 403 The security token included in the request is expired");
@@ -282,7 +382,8 @@ describe("AWS Bedrock accounts in the service", () => {
     await open(service, paseo);
     aws.check.mockClear();
     notes.length = 0;
-    const text = "The model eu.anthropic.claude-sonnet-4-5-20250929-v1:0 is not available on your bedrock deployment. Try --model to switch to global.anthropic.claude-sonnet-5-5.";
+    const text =
+      "The model eu.anthropic.claude-sonnet-4-5-20250929-v1:0 is not available on your bedrock deployment. Try --model to switch to global.anthropic.claude-sonnet-5-5.";
     await completedTurn({ service, paseo }, text);
     await endTurn(service, paseo, text);
     expect(findAccount(await store.read(), accountId)).toMatchObject({ signedIn: true, limitedUntil: null });
@@ -290,19 +391,33 @@ describe("AWS Bedrock accounts in the service", () => {
     expect(aws.check).not.toHaveBeenCalled();
     expect(notes).toHaveLength(2);
     expect(notes[0]).toMatchObject({
-      data: { outcome: "stayed", to: "Bedrock", detail: expect.stringMatching(/doesn't offer eu\.anthropic\.claude-sonnet-4-5-20250929-v1:0.*Sonnet.*Bedrock settings/) },
+      data: {
+        outcome: "stayed",
+        to: "Bedrock",
+        detail: expect.stringMatching(
+          /doesn't offer eu\.anthropic\.claude-sonnet-4-5-20250929-v1:0.*Sonnet.*Bedrock settings/,
+        ),
+      },
     });
   });
 
   it("checks the credentials again before taking a failed turn's refusal for signed out", async () => {
     // AWS still takes them: the 403 was another service's, so the account stays usable.
     const t = await onBedrock();
-    await endTurn(t.service, t.paseo, "API Error: 403 AccessDeniedException: User is not authorized to perform this operation");
+    await endTurn(
+      t.service,
+      t.paseo,
+      "API Error: 403 AccessDeniedException: User is not authorized to perform this operation",
+    );
     expect(t.aws.check).toHaveBeenCalledTimes(1);
     expect(await t.account()).toMatchObject({ signedIn: true });
 
     // The check can't get an answer (no aws command, the network): nothing is decided on the turn's word alone.
-    t.aws.result = { ok: false, fatal: false, message: "The aws command isn't installed here, so the credentials weren't checked." };
+    t.aws.result = {
+      ok: false,
+      fatal: false,
+      message: "The aws command isn't installed here, so the credentials weren't checked.",
+    };
     await endTurn(t.service, t.paseo, "API Error: 403 The security token included in the request is expired");
     expect(t.aws.check).toHaveBeenCalledTimes(2);
     expect(await t.account()).toMatchObject({ signedIn: true });
@@ -316,28 +431,53 @@ describe("AWS Bedrock accounts in the service", () => {
 
   it("signs it out without a check when Bedrock names the model as one it won't run", async () => {
     const t = await onBedrock();
-    await endTurn(t.service, t.paseo, "API Error (eu.anthropic.claude-example-v1:0): 400 The provided model identifier is invalid.");
+    await endTurn(
+      t.service,
+      t.paseo,
+      "API Error (eu.anthropic.claude-example-v1:0): 400 The provided model identifier is invalid.",
+    );
     expect(t.aws.check).not.toHaveBeenCalled();
-    expect(await t.account()).toMatchObject({ signedIn: false, apiError: expect.stringMatching(/model identifier is invalid/) });
+    expect(await t.account()).toMatchObject({
+      signedIn: false,
+      apiError: expect.stringMatching(/model identifier is invalid/),
+    });
   });
 
   it("counts a turn's tokens from the Claude Code session file into the month the card shows", async () => {
     vi.spyOn(console, "log").mockImplementation(() => undefined);
     const { service } = setUp();
     const { accountId } = await service.addBedrockAccount({ label: "Bedrock", region: "eu-central-1", source: "host" });
-    await service.updateBedrockAccount(accountId, { prices: { [OPUS]: { input: 5, cachedInput: 0.5, cacheWrite: 6.25, output: 25 } } });
+    await service.updateBedrockAccount(accountId, {
+      prices: { [OPUS]: { input: 5, cachedInput: 0.5, cacheWrite: 6.25, output: 25 } },
+    });
     const { paseo } = fakePaseo({ sessionId: SESSION });
     await service.setAgentAccount(paseo as never, "agent-1", accountId).catch(() => undefined);
     await open(service, paseo);
     const projects = join(root, "claude", "projects", "-work-app");
     await mkdir(projects, { recursive: true });
     await service.onTurnStarted({ id: "agent-1", provider: "claude" }, { paseo } as never);
-    const usage = { input_tokens: 1_000, cache_read_input_tokens: 10_000, cache_creation_input_tokens: 2_000, output_tokens: 500 };
-    await writeFile(join(projects, `${SESSION}.jsonl`), `${JSON.stringify({ type: "assistant", timestamp: new Date().toISOString(), message: { id: "msg_1", model: OPUS, usage } })}\n`);
+    const usage = {
+      input_tokens: 1_000,
+      cache_read_input_tokens: 10_000,
+      cache_creation_input_tokens: 2_000,
+      output_tokens: 500,
+    };
+    await writeFile(
+      join(projects, `${SESSION}.jsonl`),
+      `${JSON.stringify({ type: "assistant", timestamp: new Date().toISOString(), message: { id: "msg_1", model: OPUS, usage } })}\n`,
+    );
     const count = vi.spyOn(service as unknown as BedrockCounter, "countBedrockTurn");
     vi.useFakeTimers({ toFake: ["setTimeout"] });
     try {
-      await service.onTurnEnded({ agent: { id: "agent-1", provider: "claude" }, turnId: null, outcome: { kind: "completed" }, timeline: [] } as never, { paseo } as never);
+      await service.onTurnEnded(
+        {
+          agent: { id: "agent-1", provider: "claude" },
+          turnId: null,
+          outcome: { kind: "completed" },
+          timeline: [],
+        } as never,
+        { paseo } as never,
+      );
       expect(count).toHaveBeenCalledOnce();
       await vi.advanceTimersByTimeAsync(1_500);
       await required(count.mock.results[0]).value;
@@ -345,7 +485,12 @@ describe("AWS Bedrock accounts in the service", () => {
       vi.useRealTimers();
     }
     const card = required((await service.view(paseo as never)).accounts.find((entry) => entry.id === accountId));
-    expect(card.bedrock?.usage?.models[OPUS]).toEqual({ input: 13_000, cachedInput: 10_000, cacheWrite: 2_000, output: 500 });
+    expect(card.bedrock?.usage?.models[OPUS]).toEqual({
+      input: 13_000,
+      cachedInput: 10_000,
+      cacheWrite: 2_000,
+      output: 500,
+    });
   });
 
   it("does not recreate usage for an account removed while locating the completed turn", async () => {
@@ -353,10 +498,15 @@ describe("AWS Bedrock accounts in the service", () => {
     const { accountId } = await service.addBedrockAccount({ label: "Bedrock", region: "eu-central-1", source: "host" });
     const { paseo } = fakePaseo({ sessionId: SESSION });
     const ref = paseo.agents.ref();
-    paseo.agents.ref = () => ({ ...ref, refresh: async () => {
-      await store.update((draft) => { draft.accounts = draft.accounts.filter((account) => account.id !== accountId); });
-      return ref.refresh();
-    } });
+    paseo.agents.ref = () => ({
+      ...ref,
+      refresh: async () => {
+        await store.update((draft) => {
+          draft.accounts = draft.accounts.filter((account) => account.id !== accountId);
+        });
+        return ref.refresh();
+      },
+    });
     const counter = service as unknown as BedrockCounter;
     vi.useFakeTimers({ toFake: ["setTimeout"] });
     try {
@@ -375,7 +525,14 @@ describe("a new Bedrock account's sessions", () => {
   it("are the CLI's when asked, and its own otherwise", async () => {
     const { service } = setUp();
     const add = (label: string, region: string, shareSessions?: boolean) =>
-      service.addBedrockAccount({ label, region, source: "keys", accessKeyId: KEY_ID, secretAccessKey: SECRET, shareSessions });
+      service.addBedrockAccount({
+        label,
+        region,
+        source: "keys",
+        accessKeyId: KEY_ID,
+        secretAccessKey: SECRET,
+        shareSessions,
+      });
     const shared = await add("Shared", "eu-central-1", true);
     const own = await add("Own", "us-east-1");
     const { paseo } = fakePaseo();
@@ -392,7 +549,13 @@ describe("a Bedrock account's home (#69)", () => {
     // Nothing runs on any home, so every home that's due to move would.
     claude.homesInUse = async () => new Set<string>();
     const { service, store } = setUp(fakeAws(), claude);
-    const { accountId } = await service.addBedrockAccount({ label: "Bedrock", region: "eu-central-1", source: "keys", accessKeyId: KEY_ID, secretAccessKey: SECRET });
+    const { accountId } = await service.addBedrockAccount({
+      label: "Bedrock",
+      region: "eu-central-1",
+      source: "keys",
+      accessKeyId: KEY_ID,
+      secretAccessKey: SECRET,
+    });
     const home = required(findAccount(await store.read(), accountId)?.home);
     expect(dirname(home)).toBe(join(root, "paseo", "paseo-subscriptions", "data", "homes"));
     await service.placeHomes();
@@ -429,7 +592,13 @@ describe("the host's AWS region", () => {
       prepareHome: async () => undefined,
       env: async () => ({}),
       identity: async () => ({ signedIn: false, email: null, plan: null, organization: null, identity: null }),
-      usage: async () => ({ fetchedAt: new Date().toISOString(), windows: [], error: null, cached: false, resets: null }),
+      usage: async () => ({
+        fetchedAt: new Date().toISOString(),
+        windows: [],
+        error: null,
+        cached: false,
+        resets: null,
+      }),
       redeemReset: async () => ({ outcome: "none", message: "none", left: 0 }),
       login: async () => {
         throw new Error("not in tests");
@@ -468,8 +637,17 @@ describe("Bedrock and API-key Claude accounts (#65) stay apart", () => {
     vi.spyOn(console, "log").mockImplementation(() => undefined);
     const aws = fakeAws();
     const { service, store } = setUp(aws);
-    const keyed = await service.addApiAccount({ family: "claude", label: "Key", keyKind: "api_key", key: "sk-ant-api03-example-key-0123456789" });
-    const { accountId: bedrock } = await service.addBedrockAccount({ label: "Bedrock", region: "eu-central-1", source: "host" });
+    const keyed = await service.addApiAccount({
+      family: "claude",
+      label: "Key",
+      keyKind: "api_key",
+      key: "sk-ant-api03-example-key-0123456789",
+    });
+    const { accountId: bedrock } = await service.addBedrockAccount({
+      label: "Bedrock",
+      region: "eu-central-1",
+      source: "host",
+    });
     const state = await store.read();
     expect(findAccount(state, keyed)).toMatchObject({ family: "claude", auth: "api" });
     expect(findAccount(state, keyed)?.provider).toBeUndefined();
@@ -480,21 +658,36 @@ describe("Bedrock and API-key Claude accounts (#65) stay apart", () => {
     const keyCard = required(cards.find((entry) => entry.id === keyed));
     const bedrockCard = required(cards.find((entry) => entry.id === bedrock));
     expect(keyCard).toMatchObject({ bedrock: null, apiEditable: true, api: { keyKind: "api_key" } });
-    expect(bedrockCard).toMatchObject({ apiEditable: false, api: null, bedrock: { region: "eu-central-1", source: "host" } });
+    expect(bedrockCard).toMatchObject({
+      apiEditable: false,
+      api: null,
+      bedrock: { region: "eu-central-1", source: "host" },
+    });
 
     // Each keeps its own form.
     await service.updateApiAccount(keyed, { keyKind: "api_key", baseUrl: "", disableTelemetry: true });
-    expect((await service.view(paseo as never)).accounts.find((entry) => entry.id === keyed)?.api?.disableTelemetry).toBe(true);
-    await expect(service.updateBedrockAccount(keyed, { region: "us-east-1" })).rejects.toThrow(/isn't an AWS Bedrock account/);
-    await expect(service.updateApiAccount(bedrock, { keyKind: "api_key", key: "sk-ant-api03-other-key-0123456789" })).rejects.toThrow(/AWS Bedrock account/);
+    expect(
+      (await service.view(paseo as never)).accounts.find((entry) => entry.id === keyed)?.api?.disableTelemetry,
+    ).toBe(true);
+    await expect(service.updateBedrockAccount(keyed, { region: "us-east-1" })).rejects.toThrow(
+      /isn't an AWS Bedrock account/,
+    );
+    await expect(
+      service.updateApiAccount(bedrock, { keyKind: "api_key", key: "sk-ant-api03-other-key-0123456789" }),
+    ).rejects.toThrow(/AWS Bedrock account/);
     await expect(service.startLogin("claude", "browser", bedrock)).rejects.toThrow(/AWS credentials/);
 
     // An API-key account's session is the #65 one: its key from settings, no Bedrock.
     await service.setAgentAccount(paseo as never, "agent-1", keyed).catch(() => undefined);
     const opened = await open(service, paseo);
     expect(opened?.env.CLAUDE_CODE_USE_BEDROCK).toBeUndefined();
-    const settings = JSON.parse(await readFile(join(required(findAccount(state, keyed)?.home), "settings.json"), "utf8"));
-    expect(settings.env).toMatchObject({ ANTHROPIC_API_KEY: "sk-ant-api03-example-key-0123456789", CLAUDE_CODE_USE_BEDROCK: "" });
+    const settings = JSON.parse(
+      await readFile(join(required(findAccount(state, keyed)?.home), "settings.json"), "utf8"),
+    );
+    expect(settings.env).toMatchObject({
+      ANTHROPIC_API_KEY: "sk-ant-api03-example-key-0123456789",
+      CLAUDE_CODE_USE_BEDROCK: "",
+    });
     expect(aws.check).toHaveBeenCalledOnce();
   });
 });

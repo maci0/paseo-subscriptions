@@ -119,13 +119,19 @@ export async function readBedrockAccount(home: string): Promise<BedrockAccount> 
     prices: cleanPrices(value?.prices),
   };
   if (account.source === "profile" && !account.profile) throw new Error(`${home}'s ${BEDROCK_FILE} names no profile`);
-  if (account.source === "keys" && (!account.accessKeyId || !account.secretAccessKey)) throw new Error(`${home}'s ${BEDROCK_FILE} has no access key`);
+  if (account.source === "keys" && (!account.accessKeyId || !account.secretAccessKey))
+    throw new Error(`${home}'s ${BEDROCK_FILE} has no access key`);
   return account;
 }
 
 /** Writes the account's settings, readable only by the user. Only the fields its source uses are kept. */
 export async function writeBedrockAccount(home: string, account: BedrockAccount): Promise<void> {
-  const value: Record<string, unknown> = { region: account.region, source: account.source, models: account.models, prices: account.prices };
+  const value: Record<string, unknown> = {
+    region: account.region,
+    source: account.source,
+    models: account.models,
+    prices: account.prices,
+  };
   if (account.source === "profile") value.profile = account.profile;
   if (account.source === "keys") {
     value.accessKeyId = account.accessKeyId;
@@ -150,12 +156,17 @@ export function bedrockSummary(account: BedrockAccount, usage: ApiMonth | null):
 }
 
 /** Tells two Bedrock accounts apart without storing a secret: region and source (a key by a short hash of its ID). */
-export function bedrockIdentity(account: Pick<BedrockAccount, "region" | "source" | "profile" | "accessKeyId">): string {
+export function bedrockIdentity(
+  account: Pick<BedrockAccount, "region" | "source" | "profile" | "accessKeyId">,
+): string {
   const who =
     account.source === "profile"
       ? `profile:${account.profile}`
       : account.source === "keys"
-        ? `key:${createHash("sha256").update(account.accessKeyId ?? "").digest("hex").slice(0, 16)}`
+        ? `key:${createHash("sha256")
+            .update(account.accessKeyId ?? "")
+            .digest("hex")
+            .slice(0, 16)}`
         : "host";
   return `bedrock|${account.region}|${who}`;
 }
@@ -168,7 +179,11 @@ export function bedrockIdentity(account: Pick<BedrockAccount, "region" | "source
  * blanked so Claude Code's Bedrock defaults apply, not a first-party ID the daemon sets for subscriptions.
  */
 export function bedrockEnv(account: BedrockAccount): EnvPatch {
-  const patch: EnvPatch = { CLAUDE_CODE_USE_BEDROCK: "1", AWS_REGION: account.region, AWS_DEFAULT_REGION: account.region };
+  const patch: EnvPatch = {
+    CLAUDE_CODE_USE_BEDROCK: "1",
+    AWS_REGION: account.region,
+    AWS_DEFAULT_REGION: account.region,
+  };
   for (const key of OTHER_PROVIDER_ENV) patch[key] = "";
   if (account.source === "profile") {
     patch.AWS_PROFILE = account.profile ?? "";
@@ -181,7 +196,8 @@ export function bedrockEnv(account: BedrockAccount): EnvPatch {
     patch.AWS_PROFILE = "";
     patch[AWS_BEARER_ENV] = "";
   }
-  for (const [field, name] of Object.entries(MODEL_ENV) as Array<[keyof BedrockModels, string]>) patch[name] = account.models[field].trim();
+  for (const [field, name] of Object.entries(MODEL_ENV) as Array<[keyof BedrockModels, string]>)
+    patch[name] = account.models[field].trim();
   return patch;
 }
 
@@ -204,7 +220,10 @@ export function bedrockSettings(generated: Json, account: BedrockAccount): Json 
     delete settings.awsAuthRefresh;
     delete settings.awsCredentialExport;
   }
-  const env: Json = settings.env && typeof settings.env === "object" && !Array.isArray(settings.env) ? { ...(settings.env as Json) } : {};
+  const env: Json =
+    settings.env && typeof settings.env === "object" && !Array.isArray(settings.env)
+      ? { ...(settings.env as Json) }
+      : {};
   for (const key of OTHER_PROVIDER_ENV) env[key] = "";
   env.CLAUDE_CODE_USE_BEDROCK = "1";
   env.AWS_REGION = account.region;
@@ -235,14 +254,18 @@ export type BedrockCheck = { ok: true; detail: string | null } | { ok: false; fa
 /** The AWS CLI's (and AWS's) words for credentials that are missing, wrong or refused. */
 const AWS_AUTH_FAILURE =
   /Unable to locate credentials|InvalidClientTokenId|SignatureDoesNotMatch|ExpiredToken|UnrecognizedClientException|InvalidSignatureException|AuthFailure|security token included in the request is (?:invalid|expired)|The config profile \(.+\) could not be found|Error loading SSO Token|Token has expired|AccessDenied/i;
-const AWS_NETWORK_FAILURE = /Could not connect|EndpointConnectionError|Connect timeout|Read timeout|timed out|Name or service not known|getaddrinfo|ENOTFOUND|ECONNREFUSED|ProxyConnectionError/i;
+const AWS_NETWORK_FAILURE =
+  /Could not connect|EndpointConnectionError|Connect timeout|Read timeout|timed out|Name or service not known|getaddrinfo|ENOTFOUND|ECONNREFUSED|ProxyConnectionError/i;
 
 type AwsRunner = (args: readonly string[], env: NodeJS.ProcessEnv) => Promise<RunResult>;
 
 const awsCli: AwsRunner = (args, env) => run("aws", args, { env, timeoutMs: 20_000 });
 
 /** The environment the `aws` CLI checks the account with: the daemon's (and Paseo's for Claude), with the account's AWS variables. */
-export function checkEnv(account: BedrockAccount, base: NodeJS.ProcessEnv = { ...process.env, ...providerEnv("claude") }): NodeJS.ProcessEnv {
+export function checkEnv(
+  account: BedrockAccount,
+  base: NodeJS.ProcessEnv = { ...process.env, ...providerEnv("claude") },
+): NodeJS.ProcessEnv {
   const env: NodeJS.ProcessEnv = { ...base, AWS_PAGER: "" };
   for (const [key, value] of Object.entries(bedrockEnv(account))) {
     if (!key.startsWith("AWS_")) continue;
@@ -269,24 +292,46 @@ export async function checkBedrock(account: BedrockAccount, runner: AwsRunner = 
   const env = checkEnv(account);
   const who = await runner(["sts", "get-caller-identity", "--output", "json", "--region", account.region], env);
   if (who.code === null && /ENOENT|not found/i.test(who.stderr)) {
-    return { ok: false, fatal: false, message: "The aws command isn't installed here, so the credentials weren't checked; the first agent turn will tell." };
+    return {
+      ok: false,
+      fatal: false,
+      message:
+        "The aws command isn't installed here, so the credentials weren't checked; the first agent turn will tell.",
+    };
   }
-  if (who.timedOut) return { ok: false, fatal: false, message: "AWS didn't answer in time, so the credentials weren't checked." };
+  if (who.timedOut)
+    return { ok: false, fatal: false, message: "AWS didn't answer in time, so the credentials weren't checked." };
   if (who.code !== 0) {
     const detail = scrub(who.stderr || who.stdout, account);
-    if (AWS_NETWORK_FAILURE.test(detail)) return { ok: false, fatal: false, message: `AWS couldn't be reached, so the credentials weren't checked: ${detail}` };
-    if (AWS_AUTH_FAILURE.test(detail)) return { ok: false, fatal: true, message: `AWS refused the credentials: ${detail}` };
+    if (AWS_NETWORK_FAILURE.test(detail))
+      return {
+        ok: false,
+        fatal: false,
+        message: `AWS couldn't be reached, so the credentials weren't checked: ${detail}`,
+      };
+    if (AWS_AUTH_FAILURE.test(detail))
+      return { ok: false, fatal: true, message: `AWS refused the credentials: ${detail}` };
     return { ok: false, fatal: false, message: `Couldn't check the credentials: ${detail}` };
   }
   let arn: string | null = null;
   try {
     arn = text((JSON.parse(who.stdout) as { Arn?: unknown }).Arn);
   } catch {}
-  const profiles = await runner(["bedrock", "list-inference-profiles", "--max-results", "1", "--region", account.region, "--output", "json"], env);
+  const profiles = await runner(
+    ["bedrock", "list-inference-profiles", "--max-results", "1", "--region", account.region, "--output", "json"],
+    env,
+  );
   if (profiles.code !== 0) {
     const detail = scrub(profiles.stderr || profiles.stdout, account);
-    const why = profiles.timedOut || AWS_NETWORK_FAILURE.test(detail) ? "Bedrock couldn't be reached" : "Bedrock didn't list inference profiles for them";
-    return { ok: false, fatal: false, message: `The credentials work${arn ? ` (${arn})` : ""}, but ${why}: ${detail || "no answer"}` };
+    const why =
+      profiles.timedOut || AWS_NETWORK_FAILURE.test(detail)
+        ? "Bedrock couldn't be reached"
+        : "Bedrock didn't list inference profiles for them";
+    return {
+      ok: false,
+      fatal: false,
+      message: `The credentials work${arn ? ` (${arn})` : ""}, but ${why}: ${detail || "no answer"}`,
+    };
   }
   return { ok: true, detail: arn };
 }
@@ -314,7 +359,10 @@ async function configRegion(env: NodeJS.ProcessEnv): Promise<string | null> {
   const config = await readFile(path, "utf8").catch(() => "");
   const profile = env.AWS_PROFILE?.trim() || "default";
   const escaped = profile.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-  const header = profile === "default" ? /^\s*\[\s*(?:default|profile\s+default)\s*\]/ : new RegExp(`^\\s*\\[\\s*profile\\s+${escaped}\\s*\\]`);
+  const header =
+    profile === "default"
+      ? /^\s*\[\s*(?:default|profile\s+default)\s*\]/
+      : new RegExp(`^\\s*\\[\\s*profile\\s+${escaped}\\s*\\]`);
   let inSection = false;
   for (const line of config.split("\n")) {
     if (/^\s*\[/.test(line)) inSection = header.test(line);
@@ -344,7 +392,9 @@ function instanceRegion(timeoutMs: number): Promise<string | null> {
   return (async () => {
     const token = await call("PUT", "/latest/api/token", { "X-aws-ec2-metadata-token-ttl-seconds": "60" });
     if (!token) return null;
-    const region = (await call("GET", "/latest/meta-data/placement/region", { "X-aws-ec2-metadata-token": token }))?.trim();
+    const region = (
+      await call("GET", "/latest/meta-data/placement/region", { "X-aws-ec2-metadata-token": token })
+    )?.trim();
     return region && REGION.test(region) ? region : null;
   })();
 }
@@ -355,7 +405,9 @@ function instanceRegion(timeoutMs: number): Promise<string | null> {
  * at startup, and abandoned after `timeoutMs`: off EC2 the metadata service never answers, so the
  * user fills the field.
  */
-export async function detectHostRegion(lookup: RegionLookup = {}): Promise<{ region: string | null; source: RegionSource | null }> {
+export async function detectHostRegion(
+  lookup: RegionLookup = {},
+): Promise<{ region: string | null; source: RegionSource | null }> {
   const env = lookup.env ?? process.env;
   const timeoutMs = lookup.timeoutMs ?? REGION_LOOKUP_MS;
   const named = env.AWS_REGION?.trim().toLowerCase() || env.AWS_DEFAULT_REGION?.trim().toLowerCase();
@@ -367,9 +419,10 @@ export async function detectHostRegion(lookup: RegionLookup = {}): Promise<{ reg
     timer = setTimeout(() => resolve(null), timeoutMs);
     timer.unref?.();
   });
-  const instance = await Promise.race([(lookup.instance ?? instanceRegion)(Math.max(100, timeoutMs / 2)).catch(() => null), late]).finally(() =>
-    clearTimeout(timer),
-  );
+  const instance = await Promise.race([
+    (lookup.instance ?? instanceRegion)(Math.max(100, timeoutMs / 2)).catch(() => null),
+    late,
+  ]).finally(() => clearTimeout(timer));
   return instance ? { region: instance, source: "instance" } : { region: null, source: null };
 }
 
@@ -391,11 +444,18 @@ export const HOST_AWS: BedrockHost = {
  * usage, one entry per message (Claude Code can write a message's usage on several lines; the last
  * wins). `input` counts every input token: Anthropic's `input_tokens` plus cache reads and writes.
  */
-export async function readClaudeSession(path: string, since: number): Promise<Array<{ id: string; model: string; count: TokenCount }>> {
+export async function readClaudeSession(
+  path: string,
+  since: number,
+): Promise<Array<{ id: string; model: string; count: TokenCount }>> {
   const messages = new Map<string, { id: string; model: string; count: TokenCount }>();
   const record = (line: string) => {
     if (!line.includes('"usage"')) return;
-    let entry: { type?: unknown; timestamp?: unknown; message?: { id?: unknown; model?: unknown; usage?: Record<string, unknown> } } | null;
+    let entry: {
+      type?: unknown;
+      timestamp?: unknown;
+      message?: { id?: unknown; model?: unknown; usage?: Record<string, unknown> };
+    } | null;
     try {
       entry = JSON.parse(line);
     } catch {
@@ -414,7 +474,12 @@ export async function readClaudeSession(path: string, since: number): Promise<Ar
     messages.set(id, {
       id,
       model,
-      count: { input: tokenCount(usage.input_tokens) + cachedInput + cacheWrite, cachedInput, cacheWrite, output: tokenCount(usage.output_tokens) },
+      count: {
+        input: tokenCount(usage.input_tokens) + cachedInput + cacheWrite,
+        cachedInput,
+        cacheWrite,
+        output: tokenCount(usage.output_tokens),
+      },
     });
   };
   let pending = "";
@@ -433,7 +498,10 @@ export async function readClaudeSession(path: string, since: number): Promise<Ar
 }
 
 /** Where Claude Code keeps a session: `projects/<project>/<session id>.jsonl`, shared by every Claude home. */
-export async function findClaudeSession(sessionId: string, projects = join(mainClaudeDir(), "projects")): Promise<string | null> {
+export async function findClaudeSession(
+  sessionId: string,
+  projects = join(mainClaudeDir(), "projects"),
+): Promise<string | null> {
   if (!/^[\w-]{8,}$/.test(sessionId)) return null;
   for (const project of await readdir(projects).catch(() => [] as string[])) {
     const path = join(projects, project, `${sessionId}.jsonl`);

@@ -16,11 +16,16 @@ const MAIN = MAIN_ACCOUNT_ID.codex;
 const OTHER = "codex-other";
 const UNTIL = "2026-11-24";
 const CUTOFF = Date.parse("2026-11-25T00:00:00Z");
-const FAST_CONTROLS = [{
-  type: "select",
-  key: "service_tier",
-  choices: [{ value: "default", label: "Normal" }, { value: "priority", label: "Fast" }],
-}];
+const FAST_CONTROLS = [
+  {
+    type: "select",
+    key: "service_tier",
+    choices: [
+      { value: "default", label: "Normal" },
+      { value: "priority", label: "Fast" },
+    ],
+  },
+];
 
 let root: string;
 let previousHome: string | undefined;
@@ -56,25 +61,31 @@ function live(id: string, speed: CodexSpeedState = {}) {
 }
 
 async function setUp(agents: ReturnType<typeof live>[] = []) {
-  const account = (id: string, kind: "main" | "managed") => StoredAccountSchema.parse({
-    id,
-    family: "codex",
-    kind,
-    label: id,
-    home: kind === "main" ? null : join(root, id),
-    createdAt: new Date().toISOString(),
-    ...(kind === "main" ? { codexFastUntil: UNTIL } : {}),
-  });
+  const account = (id: string, kind: "main" | "managed") =>
+    StoredAccountSchema.parse({
+      id,
+      family: "codex",
+      kind,
+      label: id,
+      home: kind === "main" ? null : join(root, id),
+      createdAt: new Date().toISOString(),
+      ...(kind === "main" ? { codexFastUntil: UNTIL } : {}),
+    });
   const store = new StateStore(join(root, "state.json"));
   await store.update((draft) => {
     draft.accounts = [account(MAIN, "main"), account(OTHER, "managed")];
     draft.sessions.other = { accountId: OTHER, family: "codex", openedAt: new Date().toISOString() };
   });
 
-  const listControls = vi.fn(async (_draft: unknown) => ({ controls: FAST_CONTROLS } as CodexSpeedState));
+  const listControls = vi.fn(async (_draft: unknown) => ({ controls: FAST_CONTROLS }) as CodexSpeedState);
   const setOptions = vi.fn(async (id: string, patch: Record<string, unknown>) => {
     const agent = agents.find((entry) => entry.id === id);
-    if (agent) agent.options = { ...agent.options, ...patch, service_tier: patch.service_tier === "fast" ? "priority" : patch.service_tier };
+    if (agent)
+      agent.options = {
+        ...agent.options,
+        ...patch,
+        service_tier: patch.service_tier === "fast" ? "priority" : patch.service_tier,
+      };
   });
   const setMetadata = vi.fn(async (id: string, patch: Record<string, true | null>) => {
     const agent = agents.find((entry) => entry.id === id);
@@ -85,7 +96,10 @@ async function setUp(agents: ReturnType<typeof live>[] = []) {
       config: { get: async () => ({ config: {} }) },
       providers: { listControls },
       agents: {
-        list: async () => ({ entries: agents.map((agent) => ({ agent })), pageInfo: { hasMore: false, nextCursor: null } }),
+        list: async () => ({
+          entries: agents.map((agent) => ({ agent })),
+          pageInfo: { hasMore: false, nextCursor: null },
+        }),
         ref: (id: string) => ({
           refresh: async () => ({ agent: agents.find((entry) => entry.id === id) }),
           setOptions: (patch: Record<string, unknown>) => setOptions(id, patch),
@@ -95,8 +109,20 @@ async function setUp(agents: ReturnType<typeof live>[] = []) {
     },
   } as unknown as PluginHookContext;
   const usage: Usage = {
-    fetchedAt: new Date(Date.now()).toISOString(), error: null, cached: false, resets: null, credits: null,
-    windows: [{ id: "secondary", label: "Weekly", minutes: WEEK_MINUTES, usedPercent: 20, resetsAt: new Date(CUTOFF + 60_000).toISOString() }],
+    fetchedAt: new Date(Date.now()).toISOString(),
+    error: null,
+    cached: false,
+    resets: null,
+    credits: null,
+    windows: [
+      {
+        id: "secondary",
+        label: "Weekly",
+        minutes: WEEK_MINUTES,
+        usedPercent: 20,
+        resetsAt: new Date(CUTOFF + 60_000).toISOString(),
+      },
+    ],
   };
   const codex = { family: "codex", usage: async () => usage, usageSpacingMs: 0 } as unknown as FamilyAdapter;
   const service = new Service({ claude: codex, codex }, store);
@@ -118,7 +144,11 @@ describe("temporary Fast mode for one ChatGPT account", () => {
       config: { providerOptions: { service_tier: "fast", plan_mode: true } },
       metadata: { [CODEX_FAST_METADATA_KEY]: true },
     });
-    expect(listControls).toHaveBeenCalledWith({ provider: "codex/codex-test-model", cwd: "/repo", providerOptions: { plan_mode: true } });
+    expect(listControls).toHaveBeenCalledWith({
+      provider: "codex/codex-test-model",
+      cwd: "/repo",
+      providerOptions: { plan_mode: true },
+    });
     vi.mocked(Date.now).mockReturnValue(CUTOFF);
     await expect(service.onAgentCreate(request, context)).resolves.toBeUndefined();
     expect(listControls).toHaveBeenCalledOnce();
@@ -126,9 +156,12 @@ describe("temporary Fast mode for one ChatGPT account", () => {
 
   it("leaves models without a Fast choice alone at creation and while open", async () => {
     const { service, context, request, listControls, setOptions, setMetadata } = await setUp([
-      live("unsupported", { controls: [] }), live("supported"),
+      live("unsupported", { controls: [] }),
+      live("supported"),
     ]);
-    listControls.mockResolvedValue({ controls: [{ type: "select", key: "service_tier", choices: [{ value: "flex", label: "Flex" }] }] });
+    listControls.mockResolvedValue({
+      controls: [{ type: "select", key: "service_tier", choices: [{ value: "flex", label: "Flex" }] }],
+    });
     await expect(service.onAgentCreate(request, context)).resolves.toBeUndefined();
     await service.setCodexFastUntil(context.paseo, MAIN, UNTIL);
     await vi.waitFor(() => expect(setOptions).toHaveBeenCalledExactlyOnceWith("supported", { service_tier: "fast" }));
@@ -144,7 +177,9 @@ describe("temporary Fast mode for one ChatGPT account", () => {
     expect(setMetadata).toHaveBeenCalledExactlyOnceWith("running", { [CODEX_FAST_METADATA_KEY]: true });
     vi.mocked(Date.now).mockReturnValue(CUTOFF);
     await vi.advanceTimersByTimeAsync(90_000);
-    await vi.waitFor(() => expect(setMetadata).toHaveBeenLastCalledWith("running", { [CODEX_FAST_METADATA_KEY]: null }));
+    await vi.waitFor(() =>
+      expect(setMetadata).toHaveBeenLastCalledWith("running", { [CODEX_FAST_METADATA_KEY]: null }),
+    );
     expect(setOptions.mock.calls).toEqual([
       ["running", { service_tier: "fast" }],
       ["running", { service_tier: "default" }],
@@ -157,7 +192,9 @@ describe("temporary Fast mode for one ChatGPT account", () => {
     ]);
     required(usage.windows[0]).usedPercent = 90;
     vi.mocked(Date.now).mockReturnValue(CUTOFF - 40_000);
-    await store.update((draft) => { required(draft.accounts[0]).codexFastUntil = "2026-11-25"; });
+    await store.update((draft) => {
+      required(draft.accounts[0]).codexFastUntil = "2026-11-25";
+    });
     await service.refreshUsage(MAIN, true);
     await expect(service.onAgentCreate(request, context)).resolves.toBeUndefined();
     await vi.waitFor(() => expect(setOptions).toHaveBeenCalledExactlyOnceWith("managed", { service_tier: "default" }));
@@ -175,10 +212,16 @@ describe("temporary Fast mode for one ChatGPT account", () => {
 
   it("decides a hand-off's speed by the account it's bound to, and drops the hand-off's note", async () => {
     const { service, context, request, store } = await setUp();
-    const handoff = (accountId: string) => ({ ...request, metadata: { [HANDOFF_ACCOUNT_METADATA_KEY]: accountId, other: "kept" } });
+    const handoff = (accountId: string) => ({
+      ...request,
+      metadata: { [HANDOFF_ACCOUNT_METADATA_KEY]: accountId, other: "kept" },
+    });
 
     // The default login is opted in, but this hand-off is bound to another account.
-    await expect(service.onAgentCreate(handoff(OTHER), context)).resolves.toEqual({ ...request, metadata: { other: "kept" } });
+    await expect(service.onAgentCreate(handoff(OTHER), context)).resolves.toEqual({
+      ...request,
+      metadata: { other: "kept" },
+    });
 
     const opted = await service.onAgentCreate(handoff(MAIN), context);
     expect(opted).toMatchObject({
@@ -192,7 +235,10 @@ describe("temporary Fast mode for one ChatGPT account", () => {
       required(draft.accounts[1]).codexFastUntil = UNTIL;
       delete required(draft.accounts[0]).codexFastUntil;
     });
-    await expect(service.onAgentCreate(handoff(OTHER), context)).resolves.toEqual({ ...request, metadata: { other: "kept" } });
+    await expect(service.onAgentCreate(handoff(OTHER), context)).resolves.toEqual({
+      ...request,
+      metadata: { other: "kept" },
+    });
   });
 
   it("validates the date and clears only the specified account", async () => {

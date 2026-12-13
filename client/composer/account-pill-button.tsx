@@ -9,10 +9,35 @@ import { Pressable, ScrollView, Text, View, useWindowDimensions } from "react-na
  * button's icon, usage and chevron, opening its menu above. Composer items draw their own pill and
  * popover from Paseo dimensions and the plugin theme, the only exposed color source.
  */
-const PILL = { minHeight: 32, paddingHorizontal: 12, paddingVertical: 4, gap: 8, radius: 16, fontSize: 12, maxWidth: 160 };
-const POPOVER = { offset: 12, margin: 8, minWidth: 280, maxWidth: 420, maxHeight: 440, radius: 12, padding: 12, gap: 8 };
+const PILL = {
+  minHeight: 32,
+  paddingHorizontal: 12,
+  paddingVertical: 4,
+  gap: 8,
+  radius: 16,
+  fontSize: 12,
+  maxWidth: 160,
+};
+const POPOVER = {
+  offset: 12,
+  margin: 8,
+  minWidth: 280,
+  maxWidth: 420,
+  maxHeight: 440,
+  radius: 12,
+  padding: 12,
+  gap: 8,
+};
 /** Paseo's tooltips: above, centred, 6 from the button, at most 280 wide. */
-const TOOLTIP = { offset: 6, maxWidth: 280, paddingVertical: 4, paddingHorizontal: 8, radius: 12, fontSize: 12, delayMs: 300 };
+const TOOLTIP = {
+  offset: 6,
+  maxWidth: 280,
+  paddingVertical: 4,
+  paddingHorizontal: 8,
+  radius: 12,
+  fontSize: 12,
+  delayMs: 300,
+};
 /**
  * React Native Web passes through `position: fixed` so tooltips and menus escape the clipped toolbar.
  * Native uses a list (see `contributeComposerItem`). A React Native Modal nested under a Paseo dialog
@@ -65,16 +90,26 @@ export function AccountPillButton({ host, agentId, title, icon, label, Menu }: A
       measure(setTip);
     }, TOOLTIP.delayMs);
   };
-  useEffect(() => () => {
-    if (hovering.current) clearTimeout(hovering.current);
-  }, []);
+  useEffect(
+    () => () => {
+      if (hovering.current) clearTimeout(hovering.current);
+    },
+    [],
+  );
 
-  const left = anchor ? Math.max(POPOVER.margin, Math.min(anchor.x, screen.width - POPOVER.minWidth - POPOVER.margin)) : 0;
+  const left = anchor
+    ? Math.max(POPOVER.margin, Math.min(anchor.x, screen.width - POPOVER.minWidth - POPOVER.margin))
+    : 0;
   const bottom = anchor ? screen.height - anchor.y + POPOVER.offset : 0;
   const maxHeight = anchor ? Math.max(120, Math.min(POPOVER.maxHeight, anchor.y - POPOVER.offset - POPOVER.margin)) : 0;
   const maxWidth = Math.max(POPOVER.minWidth, Math.min(POPOVER.maxWidth, screen.width - left - POPOVER.margin));
   // Centred over the button, kept inside the window: a box as wide as the widest tooltip, the tooltip in its middle.
-  const tipCentre = tip ? Math.max(TOOLTIP.maxWidth / 2 + POPOVER.margin, Math.min(tip.x + tip.width / 2, screen.width - TOOLTIP.maxWidth / 2 - POPOVER.margin)) : 0;
+  const tipCentre = tip
+    ? Math.max(
+        TOOLTIP.maxWidth / 2 + POPOVER.margin,
+        Math.min(tip.x + tip.width / 2, screen.width - TOOLTIP.maxWidth / 2 - POPOVER.margin),
+      )
+    : 0;
 
   return (
     <View ref={trigger} collapsable={false}>
@@ -107,7 +142,10 @@ export function AccountPillButton({ host, agentId, title, icon, label, Menu }: A
         <View style={{ width: 16, height: 16, alignItems: "center", justifyContent: "center", flexShrink: 0 }}>
           <Icon name={icon} size={14} color={colors.foregroundMuted} />
         </View>
-        <Text numberOfLines={1} style={{ fontSize: PILL.fontSize, color: anchor ? colors.foreground : colors.foregroundMuted, flexShrink: 1 }}>
+        <Text
+          numberOfLines={1}
+          style={{ fontSize: PILL.fontSize, color: anchor ? colors.foreground : colors.foregroundMuted, flexShrink: 1 }}
+        >
           {label}
         </Text>
         <Icon name="ChevronUp" size={12} color={colors.foregroundMuted} />
@@ -145,7 +183,11 @@ export function AccountPillButton({ host, agentId, title, icon, label, Menu }: A
       ) : null}
       {anchor ? (
         <>
-          <Pressable accessibilityLabel="Close" onPress={close} style={{ position: FIXED, top: 0, right: 0, bottom: 0, left: 0, zIndex: 999 }} />
+          <Pressable
+            accessibilityLabel="Close"
+            onPress={close}
+            style={{ position: FIXED, top: 0, right: 0, bottom: 0, left: 0, zIndex: 999 }}
+          />
           <View
             style={{
               position: FIXED,

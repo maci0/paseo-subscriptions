@@ -1,5 +1,13 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { controlShown, forgetControlsShown, inDialog, onScreen, setControlShown, subscribeControlShown, watchControl } from "./control-visibility";
+import {
+  controlShown,
+  forgetControlsShown,
+  inDialog,
+  onScreen,
+  setControlShown,
+  subscribeControlShown,
+  watchControl,
+} from "./control-visibility";
 
 afterEach(() => forgetControlsShown());
 

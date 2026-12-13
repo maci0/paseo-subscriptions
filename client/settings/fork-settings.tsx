@@ -13,7 +13,8 @@ interface CatalogModel {
 }
 
 // Paseo 0.16 lists its own "Default" thinking option, which sends no variant: the same as "Model default".
-const pickable = (options: CatalogModel["thinkingOptions"]) => (options ?? []).filter((option) => !(option.isDefault && option.id === "default"));
+const pickable = (options: CatalogModel["thinkingOptions"]) =>
+  (options ?? []).filter((option) => !(option.isDefault && option.id === "default"));
 
 type Catalog =
   | { status: "loading" }
@@ -77,7 +78,9 @@ export function OpenCodeForkRows({
   }
 
   const hostDefault = catalog.models.find((entry) => entry.isDefault);
-  const saved = values.forkOpenCodeModel ? catalog.models.find((entry) => entry.id === values.forkOpenCodeModel) : undefined;
+  const saved = values.forkOpenCodeModel
+    ? catalog.models.find((entry) => entry.id === values.forkOpenCodeModel)
+    : undefined;
   // Use the saved model or the host's marked default. Never guess.
   const model = values.forkOpenCodeModel ? saved : hostDefault;
   // A "default" saved from Paseo 0.16's own Default option means Model default.
@@ -153,52 +156,107 @@ function useCatalog(provider: string) {
 
 type Rule = NonNullable<Preferences["modelFallback"]>;
 
-export function ModelFallback({ rule, save, saving }: {
-  rule: Rule | null; save(value: Rule | null): void; saving: boolean;
+export function ModelFallback({
+  rule,
+  save,
+  saving,
+}: {
+  rule: Rule | null;
+  save(value: Rule | null): void;
+  saving: boolean;
 }) {
   const [provider, setProvider] = useState<Rule["provider"] | "">(rule?.provider ?? "");
-  return <>
-    <SettingsRow label="Saved backup" hint={rule
-      ? `${FAMILY_LABEL[rule.provider]} · ${rule.from} → ${rule.to}`
-      : "Off"} />
-    {rule ? <SettingsAction label="Remove saved backup" actionLabel="Disable" disabled={saving} onPress={() => save(null)} /> : null}
-    <SettingsSelect<Rule["provider"] | ""> label="Backup provider" hint="Save a model pair for new agents when their requested model is unavailable. Requires auto-switching."
-      value={provider} disabled={saving} options={[
-        { value: "", label: "Choose a provider" },
-        ...(["claude", "codex", "antigravity"] as const).map(value => ({ value, label: FAMILY_LABEL[value] })),
-      ]} onValueChange={setProvider} />
-    {provider ? <ModelPair key={provider} provider={provider} rule={rule} save={save} saving={saving} /> : null}
-  </>;
+  return (
+    <>
+      <SettingsRow
+        label="Saved backup"
+        hint={rule ? `${FAMILY_LABEL[rule.provider]} · ${rule.from} → ${rule.to}` : "Off"}
+      />
+      {rule ? (
+        <SettingsAction
+          label="Remove saved backup"
+          actionLabel="Disable"
+          disabled={saving}
+          onPress={() => save(null)}
+        />
+      ) : null}
+      <SettingsSelect<Rule["provider"] | "">
+        label="Backup provider"
+        hint="Save a model pair for new agents when their requested model is unavailable. Requires auto-switching."
+        value={provider}
+        disabled={saving}
+        options={[
+          { value: "", label: "Choose a provider" },
+          ...(["claude", "codex", "antigravity"] as const).map((value) => ({ value, label: FAMILY_LABEL[value] })),
+        ]}
+        onValueChange={setProvider}
+      />
+      {provider ? <ModelPair key={provider} provider={provider} rule={rule} save={save} saving={saving} /> : null}
+    </>
+  );
 }
 
-function ModelPair({ provider, rule, save, saving }: {
-  provider: Rule["provider"]; rule: Rule | null; save(value: Rule): void; saving: boolean;
+function ModelPair({
+  provider,
+  rule,
+  save,
+  saving,
+}: {
+  provider: Rule["provider"];
+  rule: Rule | null;
+  save(value: Rule): void;
+  saving: boolean;
 }) {
   const catalog = useCatalog(provider);
   const [from, setFrom] = useState(rule?.provider === provider ? rule.from : "");
   const [to, setTo] = useState(rule?.provider === provider ? rule.to : "");
   if (catalog.status === "loading") return <SettingsRow label="Models" hint="Loading models…" />;
-  if (catalog.status === "error") return <SettingsRow label="Models" hint={`Couldn't load models: ${catalog.message}`} />;
+  if (catalog.status === "error")
+    return <SettingsRow label="Models" hint={`Couldn't load models: ${catalog.message}`} />;
 
-  const options = catalog.status === "ready"
-    ? catalog.models.filter(model => model.isSelectable !== false && model.id !== "default").map(model => ({ value: model.id, label: model.label }))
-    : [];
+  const options =
+    catalog.status === "ready"
+      ? catalog.models
+          .filter((model) => model.isSelectable !== false && model.id !== "default")
+          .map((model) => ({ value: model.id, label: model.label }))
+      : [];
   if (!options.length) return <SettingsRow label="Models" hint="This provider has no selectable models." />;
 
-  if (options.length === 1) return <SettingsRow label="Models" hint="A backup requires two selectable models. Choose another provider." />;
+  if (options.length === 1)
+    return <SettingsRow label="Models" hint="A backup requires two selectable models. Choose another provider." />;
 
-  const available = (id: string) => options.some(option => option.value === id);
+  const available = (id: string) => options.some((option) => option.value === id);
   const choices = (id: string, exclude = "") => [
     { value: "", label: "Choose a model" },
     ...(id && !available(id) ? [{ value: id, label: `${id} (unavailable)` }] : []),
-    ...options.filter(option => option.value !== exclude),
+    ...options.filter((option) => option.value !== exclude),
   ];
   const unchanged = rule?.provider === provider && from === rule.from && to === rule.to;
-  return <>
-    <SettingsSelect label="Requested model" value={from} options={choices(from)} disabled={saving} onValueChange={value => { setFrom(value); if (value === to) setTo(""); }} />
-    <SettingsSelect label="Use instead" value={to} options={choices(to, from)} disabled={saving} onValueChange={setTo} />
-    <SettingsAction label="Save model pair" actionLabel="Save"
-      disabled={saving || unchanged || from === to || !available(from) || !available(to)}
-      onPress={() => save({ provider, from, to })} />
-  </>;
+  return (
+    <>
+      <SettingsSelect
+        label="Requested model"
+        value={from}
+        options={choices(from)}
+        disabled={saving}
+        onValueChange={(value) => {
+          setFrom(value);
+          if (value === to) setTo("");
+        }}
+      />
+      <SettingsSelect
+        label="Use instead"
+        value={to}
+        options={choices(to, from)}
+        disabled={saving}
+        onValueChange={setTo}
+      />
+      <SettingsAction
+        label="Save model pair"
+        actionLabel="Save"
+        disabled={saving || unchanged || from === to || !available(from) || !available(to)}
+        onPress={() => save({ provider, from, to })}
+      />
+    </>
+  );
 }

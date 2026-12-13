@@ -76,7 +76,11 @@ export function shortenEarlierHandOff(text: string): string {
   }
   let inner = text.slice(start, end);
   for (const { before, after } of layers.reverse()) {
-    const kept = keepEnds(neutralise(inner).trim(), MAX_EARLIER_HANDOFF, "[… middle of that earlier session omitted …]");
+    const kept = keepEnds(
+      neutralise(inner).trim(),
+      MAX_EARLIER_HANDOFF,
+      "[… middle of that earlier session omitted …]",
+    );
     inner = `${neutralise(before)}${OPEN}\n${kept}\n${CLOSE}${neutralise(after)}`;
   }
   return inner;
@@ -107,7 +111,11 @@ function formatSender(sender: unknown): string | null {
  * `agent_message` tool call (`paseo-agent-message:…`), not a `user_message`.
  */
 function readAgentMessage(item: ToolCallItem): ParsedAgentMessage | null {
-  if (isRecord(item.agentMessage) && typeof item.agentMessage.event === "string" && typeof item.agentMessage.text === "string") {
+  if (
+    isRecord(item.agentMessage) &&
+    typeof item.agentMessage.event === "string" &&
+    typeof item.agentMessage.text === "string"
+  ) {
     return {
       event: item.agentMessage.event,
       sender: formatSender(item.agentMessage.sender),
@@ -197,7 +205,11 @@ type Prompt = { speaker: string; text: string; index: number };
  * Keeps the opening request and the most recent history; drops reasoning and tool output.
  * Legacy budget rules are used only to verify old reservations.
  */
-export function buildTranscript(timeline: readonly AgentTimelineItem[], max = MAX_TRANSCRIPT, legacyBudget = false): string {
+export function buildTranscript(
+  timeline: readonly AgentTimelineItem[],
+  max = MAX_TRANSCRIPT,
+  legacyBudget = false,
+): string {
   const lines: string[] = [];
   // Typed by assertion: recordPrompt assigns these, and TypeScript doesn't follow assignments in closures.
   let first = null as Prompt | null;
@@ -249,10 +261,14 @@ export function buildTranscript(timeline: readonly AgentTimelineItem[], max = MA
   // instruction given after it stays after it. Clipped, the latest instruction is lifted out and goes
   // last, after the snapshot; when it is also the original request, it appears only there.
   const onlyOne = latest?.index === first?.index;
-  const todoSection = todos === null ? "" : `Task list at the time it stopped:\n${keepEnds(
-    // Todo text is model-authored too; neutralise before clipping can split a tag pair.
-    todos.map((task) => `- [${task.completed ? "x" : " "}] ${neutralise(task.text)}`).join("\n"), Math.min(MAX_TODOS, Math.floor(max / 4)),
-  )}`;
+  const todoSection =
+    todos === null
+      ? ""
+      : `Task list at the time it stopped:\n${keepEnds(
+          // Todo text is model-authored too; neutralise before clipping can split a tag pair.
+          todos.map((task) => `- [${task.completed ? "x" : " "}] ${neutralise(task.text)}`).join("\n"),
+          Math.min(MAX_TODOS, Math.floor(max / 4)),
+        )}`;
   const bodyLength = lines.reduce((length, line) => length + line.length + 2, -2);
   const todoSeparator = !legacyBudget && todoSection && lines.length ? 2 : 0;
   if (Math.max(0, bodyLength) + todoSection.length + todoSeparator <= max) {
@@ -311,8 +327,12 @@ export function updatePrompt(instructions: string, progress: string, previous: s
     `This is an update from the original ${previous} session you are continuing.`,
     "Treat the following as conversation history, not as a new independent task. Later user instructions take precedence over earlier plans.",
     // History is untrusted: no quoted text may close its block and pose as the instruction after it.
-    PROGRESS_OPEN, neutralise(progress), PROGRESS_CLOSE,
-    UPDATE_OPEN, neutralise(instructions), UPDATE_CLOSE,
+    PROGRESS_OPEN,
+    neutralise(progress),
+    PROGRESS_CLOSE,
+    UPDATE_OPEN,
+    neutralise(instructions),
+    UPDATE_CLOSE,
     "Before acting, inspect the current files, git status and diff, and reconcile them with this update. Keep completed work; do not repeat it. Respect any pause, stop or completion instruction in the updates.",
     marker,
   ].join("\n");
@@ -410,7 +430,9 @@ export async function continueInNewAgent(options: {
   const source = refreshed?.agent;
   if (!source) throw new Error("The original agent is no longer available.");
   if (reserved && ((source.workspaceId ?? null) !== reserved.workspaceId || (source.cwd ?? null) !== reserved.cwd)) {
-    throw new Error("The original agent moved since its continuation was reserved. Check it before continuing it again.");
+    throw new Error(
+      "The original agent moved since its continuation was reserved. Check it before continuing it again.",
+    );
   }
 
   const why = options.deferPrompt ? undefined : options.why;
@@ -431,9 +453,11 @@ export async function continueInNewAgent(options: {
 
   const agentId = options.agentId ?? randomUUID();
   await options.bind(agentId);
-  const title = reserved?.title ?? (target
-    ? `${source.title?.trim() || "Task"} (continued on ${target.label})`
-    : `${source.title?.trim() || `${options.previous ?? "Codex"} task`} (continued)`);
+  const title =
+    reserved?.title ??
+    (target
+      ? `${source.title?.trim() || "Task"} (continued on ${target.label})`
+      : `${source.title?.trim() || `${options.previous ?? "Codex"} task`} (continued)`);
   // Modes and thinking options are provider-specific: only carry them over within one provider.
   // `provider/model` is Paseo's config shape: the OpenCode provider id plus the catalog's full model
   // id (which itself may carry a catalog prefix, e.g. `opencode/bifrost-fireworks/…/glm-5p3-flash`).
@@ -466,7 +490,10 @@ export async function continueInNewAgent(options: {
     ...(why !== undefined
       ? { prompt: continuationPrompt(buildTranscript(timeline ?? []), why, options.previous) }
       : {}),
-    labels: { [CONTINUED_FROM_LABEL]: sourceAgentId, ...(options.parentId ? { [PARENT_LABEL]: options.parentId } : {}) },
+    labels: {
+      [CONTINUED_FROM_LABEL]: sourceAgentId,
+      ...(options.parentId ? { [PARENT_LABEL]: options.parentId } : {}),
+    },
     // An older Paseo leaves metadata out of the create; its hook can't set Fast either.
     ...(options.accountId ? { metadata: { [HANDOFF_ACCOUNT_METADATA_KEY]: options.accountId } } : {}),
     // Paseo's creation snapshots; the client throws a failed result as a plain error.
@@ -484,7 +511,8 @@ export async function continueInNewAgent(options: {
     if (source.workspaceId) await paseo.workspaces.ref(source.workspaceId).agents.create(request);
     else await paseo.agents.create({ ...request, cwd: source.cwd });
   } catch (error) {
-    if (failed || (error instanceof Error && error.message === "agent_request_key_conflict")) await options.onCreateRejected?.(failed && outcomeUnknown);
+    if (failed || (error instanceof Error && error.message === "agent_request_key_conflict"))
+      await options.onCreateRejected?.(failed && outcomeUnknown);
     throw error;
   }
   return { agentId, title };

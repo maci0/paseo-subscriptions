@@ -3,7 +3,21 @@ import { describe, expect, it } from "vitest";
 import type { Usage } from "../../shared/model";
 import { applyEnv } from "../providers/adapter";
 import { parseRateLimits } from "../providers/codex";
-import { canStandIn, chooseAccount, fiveHourGated, headroomScore, weeklyRoomScore, isLastResort, isLimitedFor, isPaidStandIn, mostAvailable, paceScore, paceView, quotaCeilingHit, scopeCoversModel } from "./selection";
+import {
+  canStandIn,
+  chooseAccount,
+  fiveHourGated,
+  headroomScore,
+  weeklyRoomScore,
+  isLastResort,
+  isLimitedFor,
+  isPaidStandIn,
+  mostAvailable,
+  paceScore,
+  paceView,
+  quotaCeilingHit,
+  scopeCoversModel,
+} from "./selection";
 import { emptyState, type StoredAccount, type StoredState } from "../storage/state";
 
 const NOW = Date.parse("2026-09-23T12:00:00Z");
@@ -48,8 +62,11 @@ function usage(percent: number): Usage {
 
 /** A ChatGPT plan's 5-hour and weekly windows, `[usedPercent, resetsAt]` each, parsed from what Codex sends. */
 function codexWindows(short: [number, string], weekly: [number, string] | null) {
-  const limit = (windowDurationMins: number, [usedPercent, resetsAt]: [number, string]) =>
-    ({ usedPercent, windowDurationMins, resetsAt: Date.parse(resetsAt) / 1000 });
+  const limit = (windowDurationMins: number, [usedPercent, resetsAt]: [number, string]) => ({
+    usedPercent,
+    windowDurationMins,
+    resetsAt: Date.parse(resetsAt) / 1000,
+  });
   return parseRateLimits({ primary: limit(300, short), secondary: weekly && limit(10_080, weekly) });
 }
 
@@ -68,7 +85,11 @@ it("routes around an account at a configured usage ceiling until that window res
   const state = stateWith([first, second], { defaults: { claude: first.id, codex: null, pi: null } });
   const reading = usage(60);
   required(reading.windows[0]).resetsAt = new Date(NOW + 60_000).toISOString();
-  const input = { ...base, reason: "create" as const, usageOf: (id: string) => id === first.id ? reading : usage(85) };
+  const input = {
+    ...base,
+    reason: "create" as const,
+    usageOf: (id: string) => (id === first.id ? reading : usage(85)),
+  };
   expect(chooseAccount(state, input)?.account.id).toBe(second.id);
   expect(chooseAccount(state, { ...input, now: NOW + 60_000 })?.account.id).toBe(first.id);
 });
@@ -90,7 +111,7 @@ it("routes every model around an account at its Fable ceiling", () => {
   const state = stateWith([first, second], { defaults: { claude: first.id, codex: null, pi: null } });
   const reading = usage(90);
   reading.windows = [{ id: "weekly_fable", label: "Weekly · Fable", usedPercent: 90, resetsAt: null }];
-  const input = { ...base, reason: "create" as const, usageOf: (id: string) => id === first.id ? reading : null };
+  const input = { ...base, reason: "create" as const, usageOf: (id: string) => (id === first.id ? reading : null) };
   expect(chooseAccount(state, { ...input, model: "claude-fable-5" })?.account.id).toBe(second.id);
   expect(chooseAccount(state, { ...input, model: "claude-sonnet-5" })?.account.id).toBe(second.id);
   expect(chooseAccount(state, input)?.account.id).toBe(second.id);
@@ -102,7 +123,10 @@ it("moves an agent from a capped stand-in to a third account with room", () => {
   const free = account({ id: "free" });
   const state = stateWith([limited, capped, free], { defaults: { claude: limited.id, codex: null, pi: null } });
   const route = chooseAccount(state, {
-    ...base, reason: "refresh", current: capped.id, usageOf: (id) => usage(id === capped.id ? 80 : 85),
+    ...base,
+    reason: "refresh",
+    current: capped.id,
+    usageOf: (id) => usage(id === capped.id ? 80 : 85),
   });
   expect(route?.account.id).toBe(free.id);
 });
@@ -128,7 +152,9 @@ describe("chooseAccount", () => {
       defaults: { claude: "claude-work", codex: null, pi: null },
       bindings: { "agent-1": { accountId: "claude-personal", source: "user", at: "x" } },
     });
-    expect(chooseAccount(state, { ...base, reason: "resume", usageOf: () => null })?.account.id).toBe("claude-personal");
+    expect(chooseAccount(state, { ...base, reason: "resume", usageOf: () => null })?.account.id).toBe(
+      "claude-personal",
+    );
   });
 
   it("ignores a binding to a removed account", () => {
@@ -140,7 +166,9 @@ describe("chooseAccount", () => {
 
   it("keeps an agent pinned with allowLimited on its limited account", () => {
     const limited = account({ id: "claude-work", limitedUntil: "2026-09-23T14:00:00Z" });
-    const bindings = { "agent-1": { accountId: "claude-work", source: "user" as const, at: "x", allowLimited: true as const } };
+    const bindings = {
+      "agent-1": { accountId: "claude-work", source: "user" as const, at: "x", allowLimited: true as const },
+    };
     const state = stateWith([main, limited, personal], { bindings });
     for (const reason of ["create", "refresh", "resume"] as const) {
       const decision = chooseAccount(state, { ...base, reason, usageOf: () => usage(10) });
@@ -148,25 +176,41 @@ describe("chooseAccount", () => {
       expect(decision?.skipped, reason).toBeNull();
     }
     // Without the flag the same pin is swapped, and a signed-out or disabled account is swapped either way.
-    const plain = stateWith([main, limited, personal], { bindings: { "agent-1": { accountId: "claude-work", source: "user", at: "x" } } });
-    expect(chooseAccount(plain, { ...base, reason: "resume", usageOf: () => usage(10) })?.account.id).not.toBe("claude-work");
+    const plain = stateWith([main, limited, personal], {
+      bindings: { "agent-1": { accountId: "claude-work", source: "user", at: "x" } },
+    });
+    expect(chooseAccount(plain, { ...base, reason: "resume", usageOf: () => usage(10) })?.account.id).not.toBe(
+      "claude-work",
+    );
     for (const patch of [{ signedIn: false }, { disabled: true }]) {
       const out = stateWith([main, { ...limited, ...patch }, personal], { bindings });
-      expect(chooseAccount(out, { ...base, reason: "resume", usageOf: () => usage(10) })?.account.id).not.toBe("claude-work");
+      expect(chooseAccount(out, { ...base, reason: "resume", usageOf: () => usage(10) })?.account.id).not.toBe(
+        "claude-work",
+      );
     }
   });
 
   it("doesn't let allowLimited lift a quota maximum", () => {
     // 81% used under an 80% maximum: at the ceiling the user set, with no provider limit.
     const capped = account({ id: "claude-work", quotaCeilings: { five_hour: 80 } });
-    const bindings = { "agent-1": { accountId: "claude-work", source: "user" as const, at: "x", allowLimited: true as const } };
+    const bindings = {
+      "agent-1": { accountId: "claude-work", source: "user" as const, at: "x", allowLimited: true as const },
+    };
     const usageOf = (id: string) => (id === "claude-work" ? usage(81) : usage(10));
-    const decision = chooseAccount(stateWith([main, capped, personal], { bindings }), { ...base, reason: "resume", usageOf });
+    const decision = chooseAccount(stateWith([main, capped, personal], { bindings }), {
+      ...base,
+      reason: "resume",
+      usageOf,
+    });
     expect(decision?.account.id).not.toBe("claude-work");
     expect(decision?.skipped).toMatchObject({ why: "limited" });
     // Under the maximum, the pin holds at a provider limit.
     const limitedUnder = { ...capped, limitedUntil: "2026-09-23T14:00:00Z" };
-    const under = chooseAccount(stateWith([main, limitedUnder, personal], { bindings }), { ...base, reason: "resume", usageOf: () => usage(70) });
+    const under = chooseAccount(stateWith([main, limitedUnder, personal], { bindings }), {
+      ...base,
+      reason: "resume",
+      usageOf: () => usage(70),
+    });
     expect(under?.account.id).toBe("claude-work");
   });
 
@@ -217,7 +261,10 @@ describe("chooseAccount", () => {
     expect(chooseAccount(state, { ...pi, balanceNewAgents: true, reason: "create" })?.account.id).toBe("pi-key");
     // Its key refused: nothing else is billed in its place, the CLI login included.
     const refused = stateWith([cli, { ...key, signedIn: false }, other], { defaults: state.defaults });
-    expect(chooseAccount(refused, { ...pi, reason: "create" })).toMatchObject({ account: { id: "pi-key" }, skipped: null });
+    expect(chooseAccount(refused, { ...pi, reason: "create" })).toMatchObject({
+      account: { id: "pi-key" },
+      skipped: null,
+    });
     expect(mostAvailable(refused, "pi", () => null, NOW)).toBeUndefined();
   });
 
@@ -226,12 +273,19 @@ describe("chooseAccount", () => {
     const b = account({ id: "b", family: "codex" });
     const state = stateWith([a, b]);
     const reading = (short: number, week: number) => ({
-      ...usage(30), windows: codexWindows([30, new Date(NOW + short).toISOString()], [40, new Date(NOW + week).toISOString()]),
+      ...usage(30),
+      windows: codexWindows([30, new Date(NOW + short).toISOString()], [40, new Date(NOW + week).toISOString()]),
     });
-    const choose = (week: number, routingStrategy: "soonest" | "usage" = "soonest") => chooseAccount(state, {
-      ...base, family: "codex", portable: false, balanceNewAgents: true, reason: "create", routingStrategy,
-      usageOf: id => id === a.id ? reading(60_000, week) : reading(120_000, 300_000),
-    })?.account.id;
+    const choose = (week: number, routingStrategy: "soonest" | "usage" = "soonest") =>
+      chooseAccount(state, {
+        ...base,
+        family: "codex",
+        portable: false,
+        balanceNewAgents: true,
+        reason: "create",
+        routingStrategy,
+        usageOf: (id) => (id === a.id ? reading(60_000, week) : reading(120_000, 300_000)),
+      })?.account.id;
     expect(choose(400_000)).toBe(b.id);
     expect(choose(-1000)).toBe(b.id);
     a.priority = 1;
@@ -239,8 +293,16 @@ describe("chooseAccount", () => {
     expect(choose(400_000, "usage")).toBe(a.id);
     delete a.priority;
     const shortOnly = (id: string) => reading(id === a.id ? 120_000 : 60_000, -1000);
-    expect(chooseAccount(state, { ...base, reason: "create", family: "codex", balanceNewAgents: true,
-      routingStrategy: "soonest", usageOf: shortOnly })?.account.id).toBe(b.id);
+    expect(
+      chooseAccount(state, {
+        ...base,
+        reason: "create",
+        family: "codex",
+        balanceNewAgents: true,
+        routingStrategy: "soonest",
+        usageOf: shortOnly,
+      })?.account.id,
+    ).toBe(b.id);
   });
 
   it("interleaves weighted starts within the best eligible priority", () => {
@@ -250,10 +312,15 @@ describe("chooseAccount", () => {
     const full = account({ id: "full", priority: 1, weight: 9 });
     const limited = account({ id: "limited", priority: 1, limitedUntil: "2026-09-24T00:00:00Z" });
     const state = stateWith([a, b, lower, full, limited]);
-    const pick = (weightTurn: number) => chooseAccount(state, {
-      ...base, balanceNewAgents: true, reason: "create", routingStrategy: "weighted", weightTurn,
-      usageOf: (id) => usage(id === full.id ? 100 : 20),
-    })?.account.id;
+    const pick = (weightTurn: number) =>
+      chooseAccount(state, {
+        ...base,
+        balanceNewAgents: true,
+        reason: "create",
+        routingStrategy: "weighted",
+        weightTurn,
+        usageOf: (id) => usage(id === full.id ? 100 : 20),
+      })?.account.id;
     const cycle = [a.id, b.id, a.id, b.id, a.id];
     expect(Array.from({ length: 10 }, (_, turn) => pick(turn))).toEqual([...cycle, ...cycle]);
   });
@@ -263,11 +330,16 @@ describe("chooseAccount", () => {
     const later = account({ id: "codex-later", family: "codex" });
     const tied = account({ id: "codex-tied", family: "codex" });
     const reading = (weekly: number, reset: string): Usage => ({
-      ...usage(30), windows: codexWindows([30, "2026-09-23T16:00:00Z"], [weekly, reset]),
+      ...usage(30),
+      windows: codexWindows([30, "2026-09-23T16:00:00Z"], [weekly, reset]),
     });
     const decision = chooseAccount(stateWith([later, soon, tied]), {
-      ...base, family: "codex", portable: false, balanceNewAgents: true, reason: "create",
-      usageOf: (id) => id === later.id ? reading(40, "2026-09-24T11:00:00Z") : reading(60, "2026-09-24T10:00:00Z"),
+      ...base,
+      family: "codex",
+      portable: false,
+      balanceNewAgents: true,
+      reason: "create",
+      usageOf: (id) => (id === later.id ? reading(40, "2026-09-24T11:00:00Z") : reading(60, "2026-09-24T10:00:00Z")),
     });
     expect(decision?.account.id).toBe(soon.id);
     expect(decision?.bind?.selectionReason).toBe("weekly_reset");
@@ -278,17 +350,25 @@ describe("chooseAccount", () => {
     const later = account({ id: "codex-later", family: "codex" });
     const reading = (weekly: number, reset: string): Usage => ({
       ...usage(30),
-      windows: codexWindows([30, "2026-09-23T16:00:00Z"], [weekly, reset]).map((limit) => ({ ...limit, label: `Renamed ${limit.label}` })),
+      windows: codexWindows([30, "2026-09-23T16:00:00Z"], [weekly, reset]).map((limit) => ({
+        ...limit,
+        label: `Renamed ${limit.label}`,
+      })),
     });
     const decision = chooseAccount(stateWith([soon, later]), {
-      ...base, family: "codex", portable: false, balanceNewAgents: true, reason: "create",
-      usageOf: (id) => id === soon.id ? reading(60, "2026-09-24T10:00:00Z") : reading(40, "2026-09-27T10:00:00Z"),
+      ...base,
+      family: "codex",
+      portable: false,
+      balanceNewAgents: true,
+      reason: "create",
+      usageOf: (id) => (id === soon.id ? reading(60, "2026-09-24T10:00:00Z") : reading(40, "2026-09-27T10:00:00Z")),
     });
     expect(decision?.bind).toMatchObject({ accountId: soon.id, selectionReason: "weekly_reset" });
   });
 
-  it.each(["stale", "cached", "error", "missing", "short-limit", "weekly-limit", "past-reset"]) (
-    "falls back to headroom when near-reset data is %s", (condition) => {
+  it.each(["stale", "cached", "error", "missing", "short-limit", "weekly-limit", "past-reset"])(
+    "falls back to headroom when near-reset data is %s",
+    (condition) => {
       const soon = account({ id: "codex-soon", family: "codex" });
       const later = account({ id: "codex-later", family: "codex" });
       const reading = (near: boolean): Usage => ({
@@ -297,12 +377,28 @@ describe("chooseAccount", () => {
         cached: near && condition === "cached",
         error: near && condition === "error" ? "offline" : null,
         windows: codexWindows(
-          [near && condition === "short-limit" ? 90 : near && condition === "missing" ? 60 : 30, "2026-09-23T16:00:00Z"],
-          near && condition === "missing" ? null : [near && condition === "weekly-limit" ? 90 : near ? 60 : 40, near && condition === "past-reset" ? "2026-09-23T11:00:00Z" : near ? "2026-09-24T10:00:00Z" : "2026-09-27T10:00:00Z"],
+          [
+            near && condition === "short-limit" ? 90 : near && condition === "missing" ? 60 : 30,
+            "2026-09-23T16:00:00Z",
+          ],
+          near && condition === "missing"
+            ? null
+            : [
+                near && condition === "weekly-limit" ? 90 : near ? 60 : 40,
+                near && condition === "past-reset"
+                  ? "2026-09-23T11:00:00Z"
+                  : near
+                    ? "2026-09-24T10:00:00Z"
+                    : "2026-09-27T10:00:00Z",
+              ],
         ),
       });
       const decision = chooseAccount(stateWith([soon, later]), {
-        ...base, family: "codex", portable: false, balanceNewAgents: true, reason: "create",
+        ...base,
+        family: "codex",
+        portable: false,
+        balanceNewAgents: true,
+        reason: "create",
         usageOf: (id) => reading(id === soon.id),
       });
       // Past its reset, the near window starts again empty: by headroom it is then the roomier one.
@@ -322,7 +418,12 @@ describe("chooseAccount", () => {
       [later.id]: { ...usage(0), windows: codexWindows([30, "2026-09-23T16:00:00Z"], [40, "2026-09-27T10:00:00Z"]) },
     };
     const state = stateWith([soon, later, main, work]);
-    const create = { ...base, balanceNewAgents: true, reason: "create" as const, usageOf: (id: string) => readings[id] };
+    const create = {
+      ...base,
+      balanceNewAgents: true,
+      reason: "create" as const,
+      usageOf: (id: string) => readings[id],
+    };
 
     const claude = chooseAccount(state, create);
     expect(claude?.account.id).toBe(work.id);
@@ -364,19 +465,26 @@ describe("weekly room (new Claude agents while spreading)", () => {
   });
   const spread = (readings: Record<string, Usage | null>, extra: Partial<Parameters<typeof chooseAccount>[1]> = {}) =>
     chooseAccount(stateWith([north, south, east]), {
-      ...base, balanceNewAgents: true, reason: "create", usageOf: (id) => readings[id], ...extra,
+      ...base,
+      balanceNewAgents: true,
+      reason: "create",
+      usageOf: (id) => readings[id],
+      ...extra,
     });
 
   it("starts a new agent where the most of a week would reset unused, and says so", () => {
     // By pace alone north wins (quieter 5-hour window, not ahead of its week). But south has half its
     // week left and 10 hours to use it: 5% an hour, against north's 1.3% and east's 0.8%.
     const pendingReads: string[] = [];
-    const decision = spread({ north: claude(10, 20, 60), south: claude(40, 50, 10), east: claude(30, 20, 100) }, {
-      pendingOf: (id) => {
-        pendingReads.push(id);
-        return 0;
+    const decision = spread(
+      { north: claude(10, 20, 60), south: claude(40, 50, 10), east: claude(30, 20, 100) },
+      {
+        pendingOf: (id) => {
+          pendingReads.push(id);
+          return 0;
+        },
       },
-    });
+    );
     expect(decision?.account.id).toBe("south");
     expect(decision?.bind).toMatchObject({ accountId: "south", source: "balance", selectionReason: "weekly_room" });
     expect(pendingReads).toEqual(["north", "south", "east"]);
@@ -404,7 +512,7 @@ describe("weekly room (new Claude agents while spreading)", () => {
     const readings = { north: claude(10, 20, 60), south: claude(10, 78, 10), east: claude(30, 20, 100) };
     expect(spread(readings)?.account.id).toBe("south");
     // Two agents just placed on south take 2% of its week each, leaving it under 20%.
-    expect(spread(readings, { pendingOf: (id) => id === "south" ? 2 : 0 })?.account.id).toBe("north");
+    expect(spread(readings, { pendingOf: (id) => (id === "south" ? 2 : 0) })?.account.id).toBe("north");
   });
 
   it("floors the hours to a reset at one 5-hour window, so a reset minutes away doesn't win outright", () => {
@@ -440,37 +548,51 @@ describe("weekly room (new Claude agents while spreading)", () => {
     const quiet = account({ id: "codex-quiet", family: "codex" });
     const busy = account({ id: "codex-busy", family: "codex" });
     const reading = (fiveHour: number, weekly: number, reset: string): Usage => ({
-      ...usage(fiveHour), windows: codexWindows([fiveHour, "2026-09-23T16:00:00Z"], [weekly, reset]),
+      ...usage(fiveHour),
+      windows: codexWindows([fiveHour, "2026-09-23T16:00:00Z"], [weekly, reset]),
     });
     // busy's week resets in 46 hours with half of it left: outside the one-day rule, so headroom decides.
     const decision = chooseAccount(stateWith([quiet, busy]), {
-      ...base, family: "codex", portable: false, balanceNewAgents: true, reason: "create",
-      usageOf: (id) => id === quiet.id ? reading(10, 20, "2026-09-30T10:00:00Z") : reading(40, 50, "2026-09-25T10:00:00Z"),
+      ...base,
+      family: "codex",
+      portable: false,
+      balanceNewAgents: true,
+      reason: "create",
+      usageOf: (id) =>
+        id === quiet.id ? reading(10, 20, "2026-09-30T10:00:00Z") : reading(40, 50, "2026-09-25T10:00:00Z"),
     });
     expect(decision?.bind).toMatchObject({ accountId: quiet.id, selectionReason: "headroom" });
   });
 
   it("changes nothing while spreading is off", () => {
-    const decision = spread({ north: claude(10, 20, 60), south: claude(40, 50, 10), east: claude(30, 20, 100) }, { balanceNewAgents: false });
+    const decision = spread(
+      { north: claude(10, 20, 60), south: claude(40, 50, 10), east: claude(30, 20, 100) },
+      { balanceNewAgents: false },
+    );
     expect(decision?.account.id).toBe("north");
     expect(decision?.bind).toBeNull();
   });
 });
 
 describe("mostAvailable", () => {
-  it.each([false, true])("reads pending placements once per account and keeps the first tie (weekly room %s)", (weeklyRoom) => {
-    const main = account({ id: "claude-main", kind: "main", home: null, signedIn: false });
-    const choices = ["north", "south", "east"].map((id) => account({ id }));
-    const state = stateWith([main, ...choices]);
-    const pendingReads: string[] = [];
-    const pendingOf = (id: string) => {
-      pendingReads.push(id);
-      return 0;
-    };
-    const reading = usage(20);
-    expect(mostAvailable(state, "claude", () => reading, NOW, undefined, false, { pendingOf }, null, weeklyRoom)?.id).toBe("north");
-    expect(pendingReads).toEqual(["north", "south", "east"]);
-  });
+  it.each([false, true])(
+    "reads pending placements once per account and keeps the first tie (weekly room %s)",
+    (weeklyRoom) => {
+      const main = account({ id: "claude-main", kind: "main", home: null, signedIn: false });
+      const choices = ["north", "south", "east"].map((id) => account({ id }));
+      const state = stateWith([main, ...choices]);
+      const pendingReads: string[] = [];
+      const pendingOf = (id: string) => {
+        pendingReads.push(id);
+        return 0;
+      };
+      const reading = usage(20);
+      expect(
+        mostAvailable(state, "claude", () => reading, NOW, undefined, false, { pendingOf }, null, weeklyRoom)?.id,
+      ).toBe("north");
+      expect(pendingReads).toEqual(["north", "south", "east"]);
+    },
+  );
 
   it("breaks ties toward the default account", () => {
     const main = account({ id: "claude-main", kind: "main", home: null });
@@ -506,7 +628,9 @@ describe("mostAvailable", () => {
     expect(mostAvailable(state, "claude", usageOf, NOW)?.id).toBe("claude-team1");
     // Team 1 at its limit: Team 2 next, though it is past the 5-hour gate and Personal is unused.
     expect(mostAvailable(state, "claude", usageOf, NOW, new Set(["claude-team1"]))?.id).toBe("claude-team2");
-    expect(mostAvailable(state, "claude", usageOf, NOW, new Set(["claude-team1", "claude-team2"]))?.id).toBe("claude-main");
+    expect(mostAvailable(state, "claude", usageOf, NOW, new Set(["claude-team1", "claude-team2"]))?.id).toBe(
+      "claude-main",
+    );
   });
 
   it("puts accounts without a number after the numbered ones", () => {
@@ -542,7 +666,13 @@ describe("non-portable conversations (Codex)", () => {
   });
 
   it("keeps an existing thread on its exhausted account instead of breaking it", () => {
-    const limited = account({ id: "codex-main", family: "codex", kind: "main", home: null, limitedUntil: "2026-09-23T14:00:00Z" });
+    const limited = account({
+      id: "codex-main",
+      family: "codex",
+      kind: "main",
+      home: null,
+      limitedUntil: "2026-09-23T14:00:00Z",
+    });
     const state = stateWith([limited, work], {
       bindings: { "agent-1": { accountId: "codex-main", source: "thread", at: "x" } },
     });
@@ -576,7 +706,13 @@ describe("non-portable conversations (Codex)", () => {
   });
 
   it("starts new agents on a usable account", () => {
-    const limited = account({ id: "codex-main", family: "codex", kind: "main", home: null, limitedUntil: "2026-09-23T14:00:00Z" });
+    const limited = account({
+      id: "codex-main",
+      family: "codex",
+      kind: "main",
+      home: null,
+      limitedUntil: "2026-09-23T14:00:00Z",
+    });
     const decision = chooseAccount(stateWith([limited, work]), { ...codex, reason: "create", usageOf: () => null });
     expect(decision?.account.id).toBe("codex-work");
     expect(decision?.bind).toMatchObject({ accountId: "codex-work", source: "thread" });
@@ -585,7 +721,9 @@ describe("non-portable conversations (Codex)", () => {
 
 describe("applyEnv", () => {
   it("sets values and drops inherited overrides", () => {
-    expect(applyEnv({ CODEX_HOME: "/homes/work", CODEX_SQLITE_HOME: null }, { KEEP: "1", CODEX_SQLITE_HOME: "/x" })).toEqual({
+    expect(
+      applyEnv({ CODEX_HOME: "/homes/work", CODEX_SQLITE_HOME: null }, { KEEP: "1", CODEX_SQLITE_HOME: "/x" }),
+    ).toEqual({
       KEEP: "1",
       CODEX_HOME: "/homes/work",
     });
@@ -634,7 +772,13 @@ describe("disabled accounts", () => {
     const state = stateWith([codexMain, codexWork], {
       bindings: { "agent-1": { accountId: "codex-work", source: "thread", at: "2026-09-23T00:00:00Z" } },
     });
-    const decision = chooseAccount(state, { ...base, family: "codex", portable: false, reason: "resume", usageOf: () => null });
+    const decision = chooseAccount(state, {
+      ...base,
+      family: "codex",
+      portable: false,
+      reason: "resume",
+      usageOf: () => null,
+    });
     expect(decision?.account.id).toBe("codex-work");
   });
 
@@ -650,7 +794,12 @@ describe("disabled accounts", () => {
     const bindings = { "agent-1": { accountId: "claude-work", source: "user" as const, at: "2026-09-23T00:00:00Z" } };
     const usageOf = (id: string) => usage(id === "claude-main" ? 5 : 60);
     const route = (others: StoredAccount[], current?: string) =>
-      chooseAccount(stateWith([main, disabled, ...others], { bindings }), { ...base, reason: "refresh", usageOf, current });
+      chooseAccount(stateWith([main, disabled, ...others], { bindings }), {
+        ...base,
+        reason: "refresh",
+        usageOf,
+        current,
+      });
     const personal = account({ id: "claude-personal" });
     expect(route([personal])?.account.id).toBe("claude-main");
     expect(route([personal], "claude-personal")?.account.id).toBe("claude-personal");
@@ -658,15 +807,22 @@ describe("disabled accounts", () => {
     // Only an account routing could have picked by itself stands in: not the disabled one, an API account or a full one.
     expect(route([personal], "claude-work")?.account.id).toBe("claude-main");
     expect(route([account({ id: "claude-api", auth: "api" })], "claude-api")?.account.id).toBe("claude-main");
-    expect(route([account({ id: "claude-personal", limitedUntil: "2026-09-23T14:00:00Z" })], "claude-personal")?.account.id).toBe(
-      "claude-main",
-    );
+    expect(
+      route([account({ id: "claude-personal", limitedUntil: "2026-09-23T14:00:00Z" })], "claude-personal")?.account.id,
+    ).toBe("claude-main");
   });
 });
 
 describe("headroom", () => {
   it("ranks by the windows that cap the whole account, not one model's", () => {
-    const reading = (windows: Usage["windows"]): Usage => ({ fetchedAt: "", windows, error: null, cached: false, resets: null, credits: null });
+    const reading = (windows: Usage["windows"]): Usage => ({
+      fetchedAt: "",
+      windows,
+      error: null,
+      cached: false,
+      resets: null,
+      credits: null,
+    });
     const opusFull = reading([
       { id: "five_hour", label: "5-hour", usedPercent: 10, resetsAt: null },
       { id: "seven_day_opus", label: "Weekly · Opus", usedPercent: 100, resetsAt: null },
@@ -702,7 +858,12 @@ describe("the 5-hour gate", () => {
   it("starts a new agent on an account under the gate, though the gated one has the lower peak", () => {
     // By peak alone the second account (81%) beats the CLI login (88% of its week), and fills up minutes later.
     const usageOf = (id: string) => (id === "claude-second" ? reading(81, 85) : reading(7, 88));
-    const decision = chooseAccount(stateWith([main, second]), { ...base, balanceNewAgents: true, reason: "create", usageOf });
+    const decision = chooseAccount(stateWith([main, second]), {
+      ...base,
+      balanceNewAgents: true,
+      reason: "create",
+      usageOf,
+    });
     expect(decision?.account.id).toBe("claude-main");
     expect(decision?.bind?.selectionReason).toBe("headroom");
   });
@@ -717,8 +878,12 @@ describe("the 5-hour gate", () => {
   it("ranks an account that just reset by what it has left, though its last reading showed it full", () => {
     const third = account({ id: "claude-third" });
     const usageOf = (id: string) => (id === "claude-second" ? reading(100, 30) : reading(70, 60));
-    expect(mostAvailable(stateWith([second, third]), "claude", usageOf, Date.parse("2026-09-23T13:01:00Z"))?.id).toBe("claude-second");
-    expect(mostAvailable(stateWith([second, third]), "claude", usageOf, Date.parse("2026-09-23T12:59:00Z"))?.id).toBe("claude-third");
+    expect(mostAvailable(stateWith([second, third]), "claude", usageOf, Date.parse("2026-09-23T13:01:00Z"))?.id).toBe(
+      "claude-second",
+    );
+    expect(mostAvailable(stateWith([second, third]), "claude", usageOf, Date.parse("2026-09-23T12:59:00Z"))?.id).toBe(
+      "claude-third",
+    );
   });
 
   it("applies to ChatGPT's 5-hour window too", () => {
@@ -733,7 +898,10 @@ describe("the 5-hour gate", () => {
   });
 
   it("counts a 5-hour window that already reset, or no reading, as under the gate", () => {
-    const past = { ...reading(95, 85), windows: [{ id: "five_hour", label: "5-hour", usedPercent: 95, resetsAt: "2026-09-23T11:00:00Z" }] };
+    const past = {
+      ...reading(95, 85),
+      windows: [{ id: "five_hour", label: "5-hour", usedPercent: 95, resetsAt: "2026-09-23T11:00:00Z" }],
+    };
     expect(fiveHourGated(past, NOW)).toBe(false);
     expect(fiveHourGated(null, NOW)).toBe(false);
     expect(fiveHourGated(reading(80, 0), NOW)).toBe(true);
@@ -774,8 +942,18 @@ describe("Azure OpenAI accounts", () => {
   const codex = { ...base, family: "codex" as const, portable: false };
   const cli = account({ id: "codex-main", family: "codex", kind: "main", home: null });
   const sub = account({ id: "codex-sub", family: "codex" });
-  const azure = account({ id: "codex-azure", family: "codex", auth: "api", provider: "azure", createdAt: "2026-08-01T00:00:00Z" });
-  const out = (entry: StoredAccount) => ({ ...entry, limitedUntil: "2026-09-23T15:00:00Z", limitKind: "window" as const });
+  const azure = account({
+    id: "codex-azure",
+    family: "codex",
+    auth: "api",
+    provider: "azure",
+    createdAt: "2026-08-01T00:00:00Z",
+  });
+  const out = (entry: StoredAccount) => ({
+    ...entry,
+    limitedUntil: "2026-09-23T15:00:00Z",
+    limitKind: "window" as const,
+  });
   // Azure has no plan windows, so it would otherwise look like the quietest account.
   const usageOf = (id: string) => (id === azure.id ? null : usage(70));
 
@@ -784,7 +962,12 @@ describe("Azure OpenAI accounts", () => {
     expect(isLastResort(sub)).toBe(false);
     // An API-key account without the marker (a Claude one, or a ChatGPT one some other version wrote) isn't Azure.
     const keyed = account({ id: "codex-key", family: "codex", auth: "api" });
-    const claudeKey = account({ id: "claude-key", family: "claude", auth: "api", identity: "api|anthropic|0123456789abcdef" });
+    const claudeKey = account({
+      id: "claude-key",
+      family: "claude",
+      auth: "api",
+      identity: "api|anthropic|0123456789abcdef",
+    });
     expect(isLastResort(keyed)).toBe(false);
     expect(isLastResort(claudeKey)).toBe(false);
     expect(isLastResort({ ...claudeKey, provider: "azure" })).toBe(false);
@@ -794,7 +977,9 @@ describe("Azure OpenAI accounts", () => {
     expect(isPaidStandIn(claudeKey, true)).toBe(true);
     expect(isPaidStandIn(azure, false)).toBe(true);
     for (const paidFallback of [false, true]) {
-      expect(mostAvailable(stateWith([out(cli), keyed]), "codex", () => null, NOW, new Set(), paidFallback)).toBeUndefined();
+      expect(
+        mostAvailable(stateWith([out(cli), keyed]), "codex", () => null, NOW, new Set(), paidFallback),
+      ).toBeUndefined();
     }
     const claudeOut = stateWith([account({ id: "claude-a", limitedUntil: "2026-09-23T15:00:00Z" }), claudeKey]);
     expect(mostAvailable(claudeOut, "claude", () => null, NOW, new Set(), false)).toBeUndefined();
@@ -813,9 +998,13 @@ describe("Azure OpenAI accounts", () => {
     });
 
     it("can still be chosen by hand, as the default or an agent's own account", () => {
-      const asDefault = stateWith([cli, azure], { defaults: { claude: null, codex: azure.id, pi: null, grok: null, cursor: null } });
+      const asDefault = stateWith([cli, azure], {
+        defaults: { claude: null, codex: azure.id, pi: null, grok: null, cursor: null },
+      });
       expect(chooseAccount(asDefault, { ...codex, reason: "create", usageOf })?.account.id).toBe(azure.id);
-      const bound = stateWith([cli, azure], { bindings: { "agent-1": { accountId: azure.id, source: "user", at: "2026-09-23T00:00:00Z" } } });
+      const bound = stateWith([cli, azure], {
+        bindings: { "agent-1": { accountId: azure.id, source: "user", at: "2026-09-23T00:00:00Z" } },
+      });
       expect(chooseAccount(bound, { ...codex, reason: "resume", usageOf })?.account.id).toBe(azure.id);
     });
   });
@@ -826,14 +1015,22 @@ describe("Azure OpenAI accounts", () => {
     it("are never picked while a subscription account has room, even with the most room", () => {
       expect(mostAvailable(stateWith([cli, sub, azure]), "codex", usageOf, NOW, new Set(), true)?.id).toBe(cli.id);
       expect(mostAvailable(stateWith([cli, out(sub), azure]), "codex", usageOf, NOW, new Set(), true)?.id).toBe(cli.id);
-      const spread = chooseAccount(stateWith([cli, sub, azure]), { ...on, reason: "create", balanceNewAgents: true, usageOf });
+      const spread = chooseAccount(stateWith([cli, sub, azure]), {
+        ...on,
+        reason: "create",
+        balanceNewAgents: true,
+        usageOf,
+      });
       expect(spread?.account.id).not.toBe(azure.id);
     });
 
     it("take over once every subscription account is limited, disabled or signed out", () => {
       const state = stateWith([out(cli), { ...sub, disabled: true }, azure]);
       expect(mostAvailable(state, "codex", usageOf, NOW, new Set(), true)?.id).toBe(azure.id);
-      expect(mostAvailable(stateWith([{ ...cli, signedIn: false }, out(sub), azure]), "codex", usageOf, NOW, new Set(), true)?.id).toBe(azure.id);
+      expect(
+        mostAvailable(stateWith([{ ...cli, signedIn: false }, out(sub), azure]), "codex", usageOf, NOW, new Set(), true)
+          ?.id,
+      ).toBe(azure.id);
       // A new agent whose default is out lands on Azure, and is pinned there as its thread.
       const decision = chooseAccount(state, { ...on, reason: "create", usageOf });
       expect(decision?.account.id).toBe(azure.id);
@@ -853,8 +1050,15 @@ describe("Azure OpenAI accounts", () => {
     });
 
     describe("and a banked reset with automatic resets on", () => {
-      const banked = (available: number, usableNow: boolean) => (id: string): Usage | null =>
-        id === azure.id ? null : { ...usage(100), resets: { available, usableNow, blockedReason: null, expiresAt: null, refills: [], label: null } };
+      const banked =
+        (available: number, usableNow: boolean) =>
+        (id: string): Usage | null =>
+          id === azure.id
+            ? null
+            : {
+                ...usage(100),
+                resets: { available, usableNow, blockedReason: null, expiresAt: null, refills: [], label: null },
+              };
       const redeem = { ...on, reason: "create" as const, autoRedeem: true };
 
       it("open a new agent on the limited subscription, whose first turn spends the reset", () => {
@@ -873,13 +1077,25 @@ describe("Azure OpenAI accounts", () => {
         const state = stateWith([out(cli), azure]);
         expect(chooseAccount(state, { ...redeem, usageOf: banked(1, false) })?.account.id).toBe(azure.id);
         expect(chooseAccount(state, { ...redeem, usageOf: banked(0, true) })?.account.id).toBe(azure.id);
-        expect(chooseAccount(state, { ...redeem, autoRedeem: false, usageOf: banked(1, true) })?.account.id).toBe(azure.id);
-        expect(chooseAccount(state, { ...redeem, autoRedeem: false, balanceNewAgents: true, usageOf: banked(1, true) })?.account.id).toBe(azure.id);
+        expect(chooseAccount(state, { ...redeem, autoRedeem: false, usageOf: banked(1, true) })?.account.id).toBe(
+          azure.id,
+        );
+        expect(
+          chooseAccount(state, { ...redeem, autoRedeem: false, balanceNewAgents: true, usageOf: banked(1, true) })
+            ?.account.id,
+        ).toBe(azure.id);
       });
 
       it("only count for an account at a window limit, never a signed-out, disabled or budget-limited one", () => {
-        for (const other of [{ ...out(sub), signedIn: false }, { ...out(sub), disabled: true }, { ...out(sub), limitKind: "budget" as const }]) {
-          const decision = chooseAccount(stateWith([{ ...cli, signedIn: false }, other, azure]), { ...redeem, usageOf: banked(1, true) });
+        for (const other of [
+          { ...out(sub), signedIn: false },
+          { ...out(sub), disabled: true },
+          { ...out(sub), limitKind: "budget" as const },
+        ]) {
+          const decision = chooseAccount(stateWith([{ ...cli, signedIn: false }, other, azure]), {
+            ...redeem,
+            usageOf: banked(1, true),
+          });
           expect(decision?.account.id).toBe(azure.id);
         }
       });
@@ -887,7 +1103,9 @@ describe("Azure OpenAI accounts", () => {
       it("never beat a subscription account with room", () => {
         const usageOf = (id: string) => (id === sub.id ? usage(40) : banked(1, true)(id));
         for (const balanceNewAgents of [false, true]) {
-          expect(chooseAccount(stateWith([out(cli), sub, azure]), { ...redeem, balanceNewAgents, usageOf })?.account.id).toBe(sub.id);
+          expect(
+            chooseAccount(stateWith([out(cli), sub, azure]), { ...redeem, balanceNewAgents, usageOf })?.account.id,
+          ).toBe(sub.id);
         }
         expect(chooseAccount(stateWith([cli, out(sub), azure]), { ...redeem, usageOf })?.account.id).toBe(cli.id);
       });
@@ -897,9 +1115,13 @@ describe("Azure OpenAI accounts", () => {
       const bindings = { "agent-1": { accountId: cli.id, source: "user" as const, at: "2026-09-23T00:00:00Z" } };
       const portable = { ...on, portable: true };
       const state = stateWith([out(cli), sub, azure], { bindings });
-      expect(chooseAccount(state, { ...portable, reason: "refresh", current: azure.id, usageOf })?.account.id).toBe(sub.id);
+      expect(chooseAccount(state, { ...portable, reason: "refresh", current: azure.id, usageOf })?.account.id).toBe(
+        sub.id,
+      );
       const allOut = stateWith([out(cli), out(sub), azure], { bindings });
-      expect(chooseAccount(allOut, { ...portable, reason: "refresh", current: azure.id, usageOf })?.account.id).toBe(azure.id);
+      expect(chooseAccount(allOut, { ...portable, reason: "refresh", current: azure.id, usageOf })?.account.id).toBe(
+        azure.id,
+      );
     });
   });
 });
@@ -907,15 +1129,26 @@ describe("Azure OpenAI accounts", () => {
 describe("AWS Bedrock accounts", () => {
   const cli = account({ id: "claude-main", kind: "main", home: null });
   const sub = account({ id: "claude-sub" });
-  const bedrock = account({ id: "claude-bedrock", auth: "api", provider: "bedrock", createdAt: "2026-08-01T00:00:00Z" });
+  const bedrock = account({
+    id: "claude-bedrock",
+    auth: "api",
+    provider: "bedrock",
+    createdAt: "2026-08-01T00:00:00Z",
+  });
   // An API-key account from #65: a Claude account on a key, without the marker.
   const keyed = account({ id: "claude-key", auth: "api" });
-  const out = (entry: StoredAccount) => ({ ...entry, limitedUntil: "2026-09-23T15:00:00Z", limitKind: "window" as const });
+  const out = (entry: StoredAccount) => ({
+    ...entry,
+    limitedUntil: "2026-09-23T15:00:00Z",
+    limitKind: "window" as const,
+  });
   const usageOf = (id: string) => (id === bedrock.id ? null : usage(70));
   const on = { ...base, paidFallback: true };
 
   it("shares fallback rankings within a view without crossing model, payment or Bedrock rules", () => {
-    const modelLimits = { opus: { until: "2026-09-24T00:00:00Z", at: "2026-09-23T11:00:00Z", source: "turn" as const } };
+    const modelLimits = {
+      opus: { until: "2026-09-24T00:00:00Z", at: "2026-09-23T11:00:00Z", source: "turn" as const },
+    };
     const state = stateWith([out(cli), { ...sub, modelLimits }, bedrock]);
     const fallbacks = new Map<string, StoredAccount | null>();
     const input = { ...on, usageOf, reason: "refresh" as const, model: "opus" };
@@ -930,10 +1163,16 @@ describe("AWS Bedrock accounts", () => {
   it("are never picked by routing with paid API fallback off, only by hand", () => {
     const state = stateWith([out(cli), { ...sub, disabled: true }, bedrock]);
     expect(mostAvailable(state, "claude", usageOf, NOW)).toBeUndefined();
-    expect(chooseAccount(state, { ...base, reason: "create", balanceNewAgents: true, usageOf })?.account.id).toBe(cli.id);
-    const bound = stateWith([cli, bedrock], { bindings: { "agent-1": { accountId: bedrock.id, source: "user", at: "2026-09-23T00:00:00Z" } } });
+    expect(chooseAccount(state, { ...base, reason: "create", balanceNewAgents: true, usageOf })?.account.id).toBe(
+      cli.id,
+    );
+    const bound = stateWith([cli, bedrock], {
+      bindings: { "agent-1": { accountId: bedrock.id, source: "user", at: "2026-09-23T00:00:00Z" } },
+    });
     expect(chooseAccount(bound, { ...base, reason: "resume", usageOf })?.account.id).toBe(bedrock.id);
-    const asDefault = stateWith([cli, bedrock], { defaults: { claude: bedrock.id, codex: null, pi: null, grok: null, cursor: null } });
+    const asDefault = stateWith([cli, bedrock], {
+      defaults: { claude: bedrock.id, codex: null, pi: null, grok: null, cursor: null },
+    });
     expect(chooseAccount(asDefault, { ...base, reason: "create", usageOf })?.account.id).toBe(bedrock.id);
   });
 
@@ -945,7 +1184,10 @@ describe("AWS Bedrock accounts", () => {
     expect(decision?.skipped?.account.id).toBe(cli.id);
     // The agent keeps its own account, and goes back to it once it has room.
     expect(decision?.bind).toBeNull();
-    expect(chooseAccount(state, { ...on, reason: "refresh", now: NOW + 4 * 60 * 60_000, current: bedrock.id, usageOf })?.account.id).toBe(cli.id);
+    expect(
+      chooseAccount(state, { ...on, reason: "refresh", now: NOW + 4 * 60 * 60_000, current: bedrock.id, usageOf })
+        ?.account.id,
+    ).toBe(cli.id);
   });
 
   it("with it on, take new agents spread across accounts without binding them there", () => {
@@ -953,52 +1195,127 @@ describe("AWS Bedrock accounts", () => {
     const decision = chooseAccount(state, { ...on, reason: "create", balanceNewAgents: true, usageOf });
     expect(decision?.account.id).toBe(bedrock.id);
     expect(decision?.bind).toBeNull();
-    expect(chooseAccount(stateWith([cli, out(sub), bedrock]), { ...on, reason: "create", balanceNewAgents: true, usageOf })?.account.id).toBe(cli.id);
+    expect(
+      chooseAccount(stateWith([cli, out(sub), bedrock]), { ...on, reason: "create", balanceNewAgents: true, usageOf })
+        ?.account.id,
+    ).toBe(cli.id);
   });
 
   it("with it on, aren't kept as a stand-in once another subscription could take over", () => {
     const bindings = { "agent-1": { accountId: cli.id, source: "user" as const, at: "2026-09-23T00:00:00Z" } };
-    expect(chooseAccount(stateWith([out(cli), sub, bedrock], { bindings }), { ...on, reason: "refresh", current: bedrock.id, usageOf })?.account.id).toBe(sub.id);
-    expect(chooseAccount(stateWith([out(cli), out(sub), bedrock], { bindings }), { ...on, reason: "refresh", current: bedrock.id, usageOf })?.account.id).toBe(bedrock.id);
+    expect(
+      chooseAccount(stateWith([out(cli), sub, bedrock], { bindings }), {
+        ...on,
+        reason: "refresh",
+        current: bedrock.id,
+        usageOf,
+      })?.account.id,
+    ).toBe(sub.id);
+    expect(
+      chooseAccount(stateWith([out(cli), out(sub), bedrock], { bindings }), {
+        ...on,
+        reason: "refresh",
+        current: bedrock.id,
+        usageOf,
+      })?.account.id,
+    ).toBe(bedrock.id);
   });
 
   it("hold an agent Paseo Subscriptions bound there by itself (a ChatGPT chat continued on Claude) only until a subscription can take it", () => {
-    const bind = (source: "auto" | "user") => ({ "agent-1": { accountId: bedrock.id, source, at: "2026-09-23T00:00:00Z" } });
+    const bind = (source: "auto" | "user") => ({
+      "agent-1": { accountId: bedrock.id, source, at: "2026-09-23T00:00:00Z" },
+    });
     // While every subscription is out, it stays.
-    expect(chooseAccount(stateWith([out(cli), out(sub), bedrock], { bindings: bind("auto") }), { ...on, reason: "refresh", current: bedrock.id, usageOf })?.account.id).toBe(bedrock.id);
+    expect(
+      chooseAccount(stateWith([out(cli), out(sub), bedrock], { bindings: bind("auto") }), {
+        ...on,
+        reason: "refresh",
+        current: bedrock.id,
+        usageOf,
+      })?.account.id,
+    ).toBe(bedrock.id);
     // Once one has room, it goes there, unpinned; the default first.
-    const back = chooseAccount(stateWith([cli, out(sub), bedrock], { bindings: bind("auto") }), { ...on, reason: "refresh", current: bedrock.id, usageOf });
+    const back = chooseAccount(stateWith([cli, out(sub), bedrock], { bindings: bind("auto") }), {
+      ...on,
+      reason: "refresh",
+      current: bedrock.id,
+      usageOf,
+    });
     expect(back?.account.id).toBe(cli.id);
     expect(back?.bind).toBeNull();
-    expect(chooseAccount(stateWith([out(cli), sub, bedrock], { bindings: bind("auto") }), { ...on, reason: "refresh", current: bedrock.id, usageOf })?.account.id).toBe(sub.id);
+    expect(
+      chooseAccount(stateWith([out(cli), sub, bedrock], { bindings: bind("auto") }), {
+        ...on,
+        reason: "refresh",
+        current: bedrock.id,
+        usageOf,
+      })?.account.id,
+    ).toBe(sub.id);
     // In Auto mode too (paid fallback withheld): leaving Bedrock is always fine.
-    expect(chooseAccount(stateWith([cli, out(sub), bedrock], { bindings: bind("auto") }), { ...base, reason: "resume", usageOf })?.account.id).toBe(cli.id);
+    expect(
+      chooseAccount(stateWith([cli, out(sub), bedrock], { bindings: bind("auto") }), {
+        ...base,
+        reason: "resume",
+        usageOf,
+      })?.account.id,
+    ).toBe(cli.id);
     // A limited subscription with a banked reset takes it with automatic resets on, not without.
     const banked = (id: string): Usage | null =>
-      id === bedrock.id ? null : { ...usage(100), resets: { available: 1, usableNow: true, blockedReason: null, expiresAt: null, refills: [], label: null } };
+      id === bedrock.id
+        ? null
+        : {
+            ...usage(100),
+            resets: { available: 1, usableNow: true, blockedReason: null, expiresAt: null, refills: [], label: null },
+          };
     const allOut = stateWith([out(cli), out(sub), bedrock], { bindings: bind("auto") });
-    expect(chooseAccount(allOut, { ...on, autoRedeem: true, reason: "refresh", current: bedrock.id, usageOf: banked })?.account.id).toBe(cli.id);
-    expect(chooseAccount(allOut, { ...on, reason: "refresh", current: bedrock.id, usageOf: banked })?.account.id).toBe(bedrock.id);
+    expect(
+      chooseAccount(allOut, { ...on, autoRedeem: true, reason: "refresh", current: bedrock.id, usageOf: banked })
+        ?.account.id,
+    ).toBe(cli.id);
+    expect(chooseAccount(allOut, { ...on, reason: "refresh", current: bedrock.id, usageOf: banked })?.account.id).toBe(
+      bedrock.id,
+    );
     // One the user put there stays, room or not.
-    expect(chooseAccount(stateWith([cli, sub, bedrock], { bindings: bind("user") }), { ...on, reason: "refresh", current: bedrock.id, usageOf })?.account.id).toBe(bedrock.id);
+    expect(
+      chooseAccount(stateWith([cli, sub, bedrock], { bindings: bind("user") }), {
+        ...on,
+        reason: "refresh",
+        current: bedrock.id,
+        usageOf,
+      })?.account.id,
+    ).toBe(bedrock.id);
   });
 
   describe("with it on and a banked reset with automatic resets on", () => {
-    const banked = (available: number, usableNow: boolean) => (id: string): Usage | null =>
-      id === bedrock.id ? null : { ...usage(100), resets: { available, usableNow, blockedReason: null, expiresAt: null, refills: [], label: null } };
+    const banked =
+      (available: number, usableNow: boolean) =>
+      (id: string): Usage | null =>
+        id === bedrock.id
+          ? null
+          : {
+              ...usage(100),
+              resets: { available, usableNow, blockedReason: null, expiresAt: null, refills: [], label: null },
+            };
     const redeem = { ...on, autoRedeem: true };
     const bindings = { "agent-1": { accountId: cli.id, source: "user" as const, at: "2026-09-23T00:00:00Z" } };
 
     it("open a new agent on the limited subscription, whose first turn spends the reset", () => {
       const state = stateWith([out(cli), bedrock]);
       for (const balanceNewAgents of [false, true]) {
-        const decision = chooseAccount(state, { ...redeem, reason: "create", balanceNewAgents, usageOf: banked(1, true) });
+        const decision = chooseAccount(state, {
+          ...redeem,
+          reason: "create",
+          balanceNewAgents,
+          usageOf: banked(1, true),
+        });
         expect(decision?.account.id).toBe(cli.id);
         expect(decision?.skipped).toBeNull();
       }
       // Another limited subscription with a reset goes before Bedrock too, when the default has none.
       const usageOf = (id: string) => (id === sub.id ? banked(2, true)(id) : banked(0, true)(id));
-      expect(chooseAccount(stateWith([out(cli), out(sub), bedrock]), { ...redeem, reason: "create", usageOf })?.account.id).toBe(sub.id);
+      expect(
+        chooseAccount(stateWith([out(cli), out(sub), bedrock]), { ...redeem, reason: "create", usageOf })?.account.id,
+      ).toBe(sub.id);
     });
 
     it("keep an existing agent on its limited subscription, so its next turn spends the reset, rather than move it to Bedrock", () => {
@@ -1009,7 +1326,10 @@ describe("AWS Bedrock accounts", () => {
         expect(decision?.skipped).toBeNull();
       }
       // One already standing in on Bedrock goes back to the account whose reset it can spend.
-      expect(chooseAccount(state, { ...redeem, reason: "refresh", current: bedrock.id, usageOf: banked(1, true) })?.account.id).toBe(cli.id);
+      expect(
+        chooseAccount(state, { ...redeem, reason: "refresh", current: bedrock.id, usageOf: banked(1, true) })?.account
+          .id,
+      ).toBe(cli.id);
     });
 
     it("still go to Bedrock when the reset can't be used now, none is banked, or automatic resets are off", () => {
@@ -1019,14 +1339,34 @@ describe("AWS Bedrock accounts", () => {
         expect(chooseAccount(fresh, { ...redeem, reason: "create", usageOf })?.account.id).toBe(bedrock.id);
         expect(chooseAccount(bound, { ...redeem, reason: "resume", usageOf })?.account.id).toBe(bedrock.id);
       }
-      expect(chooseAccount(fresh, { ...redeem, autoRedeem: false, reason: "create", usageOf: banked(1, true) })?.account.id).toBe(bedrock.id);
-      expect(chooseAccount(fresh, { ...redeem, autoRedeem: false, reason: "create", balanceNewAgents: true, usageOf: banked(1, true) })?.account.id).toBe(bedrock.id);
-      expect(chooseAccount(bound, { ...redeem, autoRedeem: false, reason: "resume", usageOf: banked(1, true) })?.account.id).toBe(bedrock.id);
+      expect(
+        chooseAccount(fresh, { ...redeem, autoRedeem: false, reason: "create", usageOf: banked(1, true) })?.account.id,
+      ).toBe(bedrock.id);
+      expect(
+        chooseAccount(fresh, {
+          ...redeem,
+          autoRedeem: false,
+          reason: "create",
+          balanceNewAgents: true,
+          usageOf: banked(1, true),
+        })?.account.id,
+      ).toBe(bedrock.id);
+      expect(
+        chooseAccount(bound, { ...redeem, autoRedeem: false, reason: "resume", usageOf: banked(1, true) })?.account.id,
+      ).toBe(bedrock.id);
     });
 
     it("only count for an account at a window limit, never a signed-out, disabled or budget-limited one", () => {
-      for (const other of [{ ...out(sub), signedIn: false }, { ...out(sub), disabled: true }, { ...out(sub), limitKind: "budget" as const }]) {
-        const decision = chooseAccount(stateWith([{ ...cli, signedIn: false }, other, bedrock]), { ...redeem, reason: "create", usageOf: banked(1, true) });
+      for (const other of [
+        { ...out(sub), signedIn: false },
+        { ...out(sub), disabled: true },
+        { ...out(sub), limitKind: "budget" as const },
+      ]) {
+        const decision = chooseAccount(stateWith([{ ...cli, signedIn: false }, other, bedrock]), {
+          ...redeem,
+          reason: "create",
+          usageOf: banked(1, true),
+        });
         expect(decision?.account.id).toBe(bedrock.id);
       }
     });
@@ -1034,9 +1374,15 @@ describe("AWS Bedrock accounts", () => {
     it("never beat a subscription account with room", () => {
       const usageOf = (id: string) => (id === sub.id ? usage(40) : banked(1, true)(id));
       for (const balanceNewAgents of [false, true]) {
-        expect(chooseAccount(stateWith([out(cli), sub, bedrock]), { ...redeem, reason: "create", balanceNewAgents, usageOf })?.account.id).toBe(sub.id);
+        expect(
+          chooseAccount(stateWith([out(cli), sub, bedrock]), { ...redeem, reason: "create", balanceNewAgents, usageOf })
+            ?.account.id,
+        ).toBe(sub.id);
       }
-      expect(chooseAccount(stateWith([out(cli), sub, bedrock], { bindings }), { ...redeem, reason: "resume", usageOf })?.account.id).toBe(sub.id);
+      expect(
+        chooseAccount(stateWith([out(cli), sub, bedrock], { bindings }), { ...redeem, reason: "resume", usageOf })
+          ?.account.id,
+      ).toBe(sub.id);
     });
   });
 });
@@ -1052,7 +1398,10 @@ describe("pacing", () => {
         { id: "five_hour", label: "5-hour", usedPercent: five, resetsAt: hours(5 - fiveStarted) },
         { id: "seven_day", label: "Weekly", usedPercent: week, resetsAt: hours((7 - weekElapsed) * 24) },
       ],
-      error: null, cached: false, resets: null, credits: null,
+      error: null,
+      cached: false,
+      resets: null,
+      credits: null,
     };
   }
   const readings: Record<string, Usage> = {
@@ -1061,9 +1410,14 @@ describe("pacing", () => {
     "claude-personal": pace(20, 2, 70, 2),
     "claude-spare": pace(35, 3.5, 40, 4),
   };
-  const state = stateWith(Object.keys(readings).map((id) => account({ id, createdAt: id === "claude-main" ? "2026-08-01T00:00:00Z" : "2026-09-01T00:00:00Z" })), {
-    defaults: { claude: "claude-main", codex: null, pi: null },
-  });
+  const state = stateWith(
+    Object.keys(readings).map((id) =>
+      account({ id, createdAt: id === "claude-main" ? "2026-08-01T00:00:00Z" : "2026-09-01T00:00:00Z" }),
+    ),
+    {
+      defaults: { claude: "claude-main", codex: null, pi: null },
+    },
+  );
   const usageOf = (id: string) => readings[id];
 
   it("scores the example accounts", () => {
@@ -1078,14 +1432,24 @@ describe("pacing", () => {
 
   it("breaks the score into card parts", () => {
     expect(paceView(readings["claude-main"], 0, PNOW)).toMatchObject({
-      fiveHourUsed: 30, fiveHourProjected: 90, pendingFiveHour: 0, weeklyUsed: 25, weekElapsed: 50, pending: 0, gated: true,
+      fiveHourUsed: 30,
+      fiveHourProjected: 90,
+      pendingFiveHour: 0,
+      weeklyUsed: 25,
+      weekElapsed: 50,
+      pending: 0,
+      gated: true,
     });
     const work = paceView(readings["claude-work"], 2, PNOW);
     expect(work).toMatchObject({ fiveHourUsed: 45, pendingFiveHour: 20, pendingWeekly: 4, gated: false });
     expect(work.fiveHourProjected).toBeCloseTo(76.25, 5);
     expect(work.weekElapsed).toBeCloseTo(85.71, 2);
     expect(paceView(undefined, 0, PNOW)).toMatchObject({
-      fiveHourUsed: null, fiveHourProjected: 50, weeklyUsed: null, weekElapsed: null, gated: false,
+      fiveHourUsed: null,
+      fiveHourProjected: 50,
+      weeklyUsed: null,
+      weekElapsed: null,
+      gated: false,
     });
   });
 
@@ -1105,7 +1469,9 @@ describe("pacing", () => {
     const picks: string[] = [];
     const pending = new Map<string, number>();
     for (let n = 0; n < 3; n += 1) {
-      const pick = required(mostAvailable(state, "claude", usageOf, PNOW, new Set(), false, { pendingOf: (id) => pending.get(id) ?? 0 }));
+      const pick = required(
+        mostAvailable(state, "claude", usageOf, PNOW, new Set(), false, { pendingOf: (id) => pending.get(id) ?? 0 }),
+      );
       picks.push(pick.id);
       pending.set(pick.id, (pending.get(pick.id) ?? 0) + 1);
     }
@@ -1119,8 +1485,14 @@ describe("pacing", () => {
     expect(week(89.9)).toBe(false);
     expect(week(98, 8)).toBe(false);
 
-    const both: Record<string, Usage> = { "claude-main": pace(20, 2, 98, 7 - 2 / 24), "claude-work": pace(20, 2, 60, 4) };
-    const two = stateWith(Object.keys(both).map((id) => account({ id })), { defaults: { claude: "claude-main", codex: null, pi: null } });
+    const both: Record<string, Usage> = {
+      "claude-main": pace(20, 2, 98, 7 - 2 / 24),
+      "claude-work": pace(20, 2, 60, 4),
+    };
+    const two = stateWith(
+      Object.keys(both).map((id) => account({ id })),
+      { defaults: { claude: "claude-main", codex: null, pi: null } },
+    );
     const pacing = { pendingOf: () => 0 };
     expect(mostAvailable(two, "claude", (id) => both[id], PNOW, new Set(), false, pacing)?.id).toBe("claude-work");
   });
@@ -1133,7 +1505,10 @@ describe("pacing", () => {
   });
 
   it("scores an account with no 5-hour or weekly window as unknown", () => {
-    const odd: Usage = { ...pace(0, 1, 0, 1), windows: [{ id: "weekly_opus", label: "Weekly - Opus", usedPercent: 10, resetsAt: null }] };
+    const odd: Usage = {
+      ...pace(0, 1, 0, 1),
+      windows: [{ id: "weekly_opus", label: "Weekly - Opus", usedPercent: 10, resetsAt: null }],
+    };
     expect(paceScore(odd, 1, PNOW)).toMatchObject({ fiveHour: 60, weekly: 0, score: 60 });
   });
 
@@ -1149,9 +1524,15 @@ describe("pacing", () => {
   });
 
   it("ignores pending placements and ranks the legacy way when balancing is off", () => {
-    const decision = (balanceNewAgents: boolean) => chooseAccount(state, {
-      ...base, now: PNOW, balanceNewAgents, reason: "create", usageOf, pendingOf: () => 5,
-    });
+    const decision = (balanceNewAgents: boolean) =>
+      chooseAccount(state, {
+        ...base,
+        now: PNOW,
+        balanceNewAgents,
+        reason: "create",
+        usageOf,
+        pendingOf: () => 5,
+      });
     expect(decision(false)?.account.id).toBe("claude-main");
     // Five agents just placed on each put every account past the 5-hour gate, so the week decides:
     // work has 40% left of a week that resets in a day.
@@ -1200,62 +1581,128 @@ describe("limits of one model's own window", () => {
   });
 
   it("ignores a limit that has expired", () => {
-    const expired = account({ id: "claude-work", modelLimits: { fable: { until: "2026-09-23T11:00:00Z", at: "x", source: "turn" } } });
+    const expired = account({
+      id: "claude-work",
+      modelLimits: { fable: { until: "2026-09-23T11:00:00Z", at: "x", source: "turn" } },
+    });
     const state = stateWith([main, expired], { defaults: { claude: "claude-work", codex: null, pi: null } });
     expect(chooseAccount(state, { ...input, model: "claude-fable-5-2" })?.account.id).toBe("claude-work");
   });
 
   it("keeps an agent where it stands in only while that account takes its model", () => {
-    const stateAB = stateWith([main, work, account({ id: "claude-third" })], { defaults: { claude: "claude-main", codex: null, pi: null } });
-    const fable = chooseAccount({ ...stateAB, bindings: { "agent-1": { accountId: "claude-work", source: "user", at: "x" } } }, { ...input, current: "claude-work", model: "claude-fable-5-2" });
+    const stateAB = stateWith([main, work, account({ id: "claude-third" })], {
+      defaults: { claude: "claude-main", codex: null, pi: null },
+    });
+    const fable = chooseAccount(
+      { ...stateAB, bindings: { "agent-1": { accountId: "claude-work", source: "user", at: "x" } } },
+      { ...input, current: "claude-work", model: "claude-fable-5-2" },
+    );
     expect(fable?.account.id).not.toBe("claude-work");
   });
 
   it("spreads a new agent of that model off the account", () => {
     const state = stateWith([main, work]);
-    const pick = (model: string | null) => mostAvailable(state, "claude", () => null, NOW, new Set(), false, undefined, model)?.id;
+    const pick = (model: string | null) =>
+      mostAvailable(state, "claude", () => null, NOW, new Set(), false, undefined, model)?.id;
     expect(pick("claude-fable-5-2")).toBe("claude-main");
     // Same headroom: the default (main) wins for an unaffected model too, so exclude it to check work is usable.
-    expect(mostAvailable(state, "claude", () => null, NOW, new Set(["claude-main"]), false, undefined, "claude-opus-4-1")?.id).toBe("claude-work");
-    expect(mostAvailable(state, "claude", () => null, NOW, new Set(["claude-main"]), false, undefined, "claude-fable-5-2")).toBeUndefined();
+    expect(
+      mostAvailable(state, "claude", () => null, NOW, new Set(["claude-main"]), false, undefined, "claude-opus-4-1")
+        ?.id,
+    ).toBe("claude-work");
+    expect(
+      mostAvailable(state, "claude", () => null, NOW, new Set(["claude-main"]), false, undefined, "claude-fable-5-2"),
+    ).toBeUndefined();
   });
 });
 
 describe("Claude API-key accounts with paid API fallback", () => {
   const main = account({ id: "claude-main", kind: "main", home: null });
-  const key = account({ id: "claude-key", auth: "api", identity: "api|anthropic|0123456789abcdef", createdAt: "2026-08-01T00:00:00Z" });
+  const key = account({
+    id: "claude-key",
+    auth: "api",
+    identity: "api|anthropic|0123456789abcdef",
+    createdAt: "2026-08-01T00:00:00Z",
+  });
   // A key for another endpoint (a gateway, a third-party service speaking Anthropic's API).
-  const gateway = account({ id: "claude-gateway", auth: "api", identity: "api|https://gw.example.com|0123456789abcdef", createdAt: "2026-08-01T00:00:00Z" });
-  const out = (entry: StoredAccount) => ({ ...entry, limitedUntil: "2026-09-23T15:00:00Z", limitKind: "window" as const });
-  const bound = (state: ReturnType<typeof stateWith>) => ({ ...state, bindings: { "agent-1": { accountId: main.id, source: "user" as const, at: "2026-09-23T00:00:00Z" } } });
+  const gateway = account({
+    id: "claude-gateway",
+    auth: "api",
+    identity: "api|https://gw.example.com|0123456789abcdef",
+    createdAt: "2026-08-01T00:00:00Z",
+  });
+  const out = (entry: StoredAccount) => ({
+    ...entry,
+    limitedUntil: "2026-09-23T15:00:00Z",
+    limitKind: "window" as const,
+  });
+  const bound = (state: ReturnType<typeof stateWith>) => ({
+    ...state,
+    bindings: { "agent-1": { accountId: main.id, source: "user" as const, at: "2026-09-23T00:00:00Z" } },
+  });
 
   it("take a limited agent over only with the setting on, and only once no subscription can", () => {
     const state = bound(stateWith([out(main), key]));
     const off = chooseAccount(state, { ...base, usageOf: () => null, reason: "resume", current: main.id });
     expect(off?.account.id).toBe(main.id);
-    const on = chooseAccount(state, { ...base, usageOf: () => null, reason: "resume", current: main.id, paidFallback: true });
+    const on = chooseAccount(state, {
+      ...base,
+      usageOf: () => null,
+      reason: "resume",
+      current: main.id,
+      paidFallback: true,
+    });
     expect(on?.account.id).toBe(key.id);
     expect(on?.skipped?.account.id).toBe(main.id);
     // Not re-pinned there: the agent keeps its own binding and returns once its account has room.
     expect(on?.bind).toBeNull();
     // A subscription with room goes first.
     const other = account({ id: "claude-work" });
-    expect(chooseAccount(bound(stateWith([out(main), key, other])), { ...base, usageOf: () => null, reason: "resume", current: main.id, paidFallback: true })?.account.id).toBe(other.id);
+    expect(
+      chooseAccount(bound(stateWith([out(main), key, other])), {
+        ...base,
+        usageOf: () => null,
+        reason: "resume",
+        current: main.id,
+        paidFallback: true,
+      })?.account.id,
+    ).toBe(other.id);
   });
 
   it("keep an agent already on one only while no subscription could take over", () => {
     const other = account({ id: "claude-work" });
-    expect(chooseAccount(bound(stateWith([out(main), key])), { ...base, usageOf: () => null, reason: "resume", current: key.id, paidFallback: true })?.account.id).toBe(key.id);
-    expect(chooseAccount(bound(stateWith([out(main), key, other])), { ...base, usageOf: () => null, reason: "resume", current: key.id, paidFallback: true })?.account.id).toBe(other.id);
+    expect(
+      chooseAccount(bound(stateWith([out(main), key])), {
+        ...base,
+        usageOf: () => null,
+        reason: "resume",
+        current: key.id,
+        paidFallback: true,
+      })?.account.id,
+    ).toBe(key.id);
+    expect(
+      chooseAccount(bound(stateWith([out(main), key, other])), {
+        ...base,
+        usageOf: () => null,
+        reason: "resume",
+        current: key.id,
+        paidFallback: true,
+      })?.account.id,
+    ).toBe(other.id);
   });
 
   it("with the setting off, aren't stand-ins at all: following the default leaves one, though the default is at its limit", () => {
     // The user put the agent on the key, then set it back to follow the default, which is out.
     const state = stateWith([out(main), key]);
     expect(isPaidStandIn(key, false)).toBe(false);
-    expect(chooseAccount(state, { ...base, usageOf: () => null, reason: "resume", current: key.id })?.account.id).toBe(main.id);
+    expect(chooseAccount(state, { ...base, usageOf: () => null, reason: "resume", current: key.id })?.account.id).toBe(
+      main.id,
+    );
     // With it on, the key is where the agent waits for a subscription, as with Azure or Bedrock.
-    expect(chooseAccount(state, { ...base, usageOf: () => null, reason: "resume", current: key.id, paidFallback: true })?.account.id).toBe(key.id);
+    expect(
+      chooseAccount(state, { ...base, usageOf: () => null, reason: "resume", current: key.id, paidFallback: true })
+        ?.account.id,
+    ).toBe(key.id);
   });
 
   it("only count on Anthropic's own API: a key for another endpoint is used only when chosen, even with the setting on", () => {
@@ -1264,23 +1711,53 @@ describe("Claude API-key accounts with paid API fallback", () => {
     expect(isPaidStandIn({ ...key, identity: "api|https://api.anthropic.com|0123456789abcdef" }, true)).toBe(true);
     expect(isPaidStandIn({ ...key, identity: null }, true)).toBe(false);
     const state = bound(stateWith([out(main), gateway]));
-    expect(chooseAccount(state, { ...base, usageOf: () => null, reason: "resume", current: main.id, paidFallback: true })?.account.id).toBe(main.id);
+    expect(
+      chooseAccount(state, { ...base, usageOf: () => null, reason: "resume", current: main.id, paidFallback: true })
+        ?.account.id,
+    ).toBe(main.id);
     expect(mostAvailable(state, "claude", () => null, NOW, new Set(), true)).toBeUndefined();
     // Nor is an agent the user put there held on it once it follows the default again.
-    expect(chooseAccount(stateWith([out(main), gateway]), { ...base, usageOf: () => null, reason: "resume", current: gateway.id, paidFallback: true })?.account.id).toBe(main.id);
+    expect(
+      chooseAccount(stateWith([out(main), gateway]), {
+        ...base,
+        usageOf: () => null,
+        reason: "resume",
+        current: gateway.id,
+        paidFallback: true,
+      })?.account.id,
+    ).toBe(main.id);
   });
 
   it("stay stand-ins by the setting when one choice turns paid fallback off (Claude's Auto mode, for Bedrock)", () => {
     const state = stateWith([out(main), key]);
-    expect(chooseAccount(state, { ...base, usageOf: () => null, reason: "resume", current: key.id, paidFallback: false, paidApi: true })?.account.id).toBe(key.id);
+    expect(
+      chooseAccount(state, {
+        ...base,
+        usageOf: () => null,
+        reason: "resume",
+        current: key.id,
+        paidFallback: false,
+        paidApi: true,
+      })?.account.id,
+    ).toBe(key.id);
   });
 });
 
 describe("ChatGPT API-key accounts with paid API fallback", () => {
   const codex = { ...base, family: "codex" as const, portable: false };
   const cli = account({ id: "codex-main", family: "codex", kind: "main", home: null });
-  const key = account({ id: "codex-key", family: "codex", auth: "api", identity: "api|openai|0123456789abcdef", createdAt: "2026-08-01T00:00:00Z" });
-  const out = (entry: StoredAccount) => ({ ...entry, limitedUntil: "2026-09-23T15:00:00Z", limitKind: "window" as const });
+  const key = account({
+    id: "codex-key",
+    family: "codex",
+    auth: "api",
+    identity: "api|openai|0123456789abcdef",
+    createdAt: "2026-08-01T00:00:00Z",
+  });
+  const out = (entry: StoredAccount) => ({
+    ...entry,
+    limitedUntil: "2026-09-23T15:00:00Z",
+    limitKind: "window" as const,
+  });
 
   it("stand in only with the setting on, and only once no ChatGPT subscription can", () => {
     expect(isPaidStandIn(key, false)).toBe(false);
@@ -1289,7 +1766,9 @@ describe("ChatGPT API-key accounts with paid API fallback", () => {
     expect(mostAvailable(stateWith([out(cli), key]), "codex", () => null, NOW, new Set(), false)).toBeUndefined();
     expect(mostAvailable(stateWith([out(cli), key]), "codex", () => null, NOW, new Set(), true)?.id).toBe(key.id);
     const other = account({ id: "codex-work", family: "codex" });
-    expect(mostAvailable(stateWith([out(cli), key, other]), "codex", () => null, NOW, new Set(), true)?.id).toBe(other.id);
+    expect(mostAvailable(stateWith([out(cli), key, other]), "codex", () => null, NOW, new Set(), true)?.id).toBe(
+      other.id,
+    );
     // A new agent whose default is out lands on the key, pinned there as its thread, as on Azure.
     const state = stateWith([out(cli), key]);
     expect(chooseAccount(state, { ...codex, usageOf: () => null, reason: "create" })?.account.id).toBe(cli.id);
@@ -1313,13 +1792,25 @@ it("balances Antigravity by the requested model group, accounting for pending ag
     ...usage(0),
     windows: [
       { id: "agy-gemini-models-weekly", label: "Gemini", usedPercent: id === "a" ? 40 : 45, resetsAt: null },
-      { id: "agy-claude-and-gpt-models-5-hour", label: "Claude and GPT", usedPercent: id === "a" ? 95 : 20, resetsAt: null },
+      {
+        id: "agy-claude-and-gpt-models-5-hour",
+        label: "Claude and GPT",
+        usedPercent: id === "a" ? 95 : 20,
+        resetsAt: null,
+      },
     ],
   });
-  const pick = (model: string, pending = 0) => chooseAccount(state, {
-    ...base, family, usageOf, model, reason: "create", portable: false, balanceNewAgents: true,
-    pendingOf: (id) => id === "a" ? pending : 0,
-  })?.account.id;
+  const pick = (model: string, pending = 0) =>
+    chooseAccount(state, {
+      ...base,
+      family,
+      usageOf,
+      model,
+      reason: "create",
+      portable: false,
+      balanceNewAgents: true,
+      pendingOf: (id) => (id === "a" ? pending : 0),
+    })?.account.id;
   expect(pick("gemini-4-hydrogen")).toBe("a");
   expect(pick("gemini-4-neon", 1)).toBe("b");
   expect(pick("claude-opus")).toBe("b");

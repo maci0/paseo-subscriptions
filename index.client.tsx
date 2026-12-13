@@ -10,7 +10,13 @@ import { SwitchRowView } from "./client/switch-row";
 import { SWITCH_ROW_KIND, SWITCH_ROW_VERSION, SwitchRowSchema } from "./shared/timeline";
 
 function AccountsSidebarItem({ currentScreen, openScreen }: PluginSidebarItemProps) {
-  return <SidebarRow icon="Users" active={currentScreen?.screenId === "accounts"} onPress={() => openScreen({ screenId: "accounts" })} />;
+  return (
+    <SidebarRow
+      icon="Users"
+      active={currentScreen?.screenId === "accounts"}
+      onPress={() => openScreen({ screenId: "accounts" })}
+    />
+  );
 }
 
 export default function contribute(client: PluginClientContext) {
@@ -24,7 +30,8 @@ export default function contribute(client: PluginClientContext) {
     Component: (props) => <AccountsSurface {...props} store={store} />,
   });
   client.addSidebarHeaderItem({
-    id: "accounts", title: "Paseo Subscriptions",
+    id: "accounts",
+    title: "Paseo Subscriptions",
     Component: AccountsSidebarItem,
   });
   client.addSettingsScreen({

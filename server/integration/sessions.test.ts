@@ -48,11 +48,20 @@ afterEach(async () => {
 });
 
 function account(id: string, family: "claude" | "codex", label: string, kind: "main" | "managed") {
-  return { id, family, label, kind, home: kind === "main" ? null : join(tmpdir(), id), createdAt: "2026-09-23T00:00:00.000Z" };
+  return {
+    id,
+    family,
+    label,
+    kind,
+    home: kind === "main" ? null : join(tmpdir(), id),
+    createdAt: "2026-09-23T00:00:00.000Z",
+  };
 }
 
-const claudeAccounts = () => [account(MAIN, "claude", "marketing", "main"), account(HELLO, "claude", "hello", "managed")] as never;
-const codexAccounts = () => [account(CODEX_MAIN, "codex", "chatgpt", "main"), account(CODEX_WORK, "codex", "work", "managed")] as never;
+const claudeAccounts = () =>
+  [account(MAIN, "claude", "marketing", "main"), account(HELLO, "claude", "hello", "managed")] as never;
+const codexAccounts = () =>
+  [account(CODEX_MAIN, "codex", "chatgpt", "main"), account(CODEX_WORK, "codex", "work", "managed")] as never;
 
 /** Holds routing up where it asks for the account's environment, after it has recorded the session. */
 function gate() {
@@ -99,12 +108,16 @@ async function setUp(state: Partial<StoredState>, agents: Agent[], options: Opti
   const paseo = {
     config: { get: async () => ({ config: { providers: {} } }) },
     agents: {
-      list: async () => ({ entries: agents.map((agent) => ({ agent })), pageInfo: { hasMore: false, nextCursor: null } }),
+      list: async () => ({
+        entries: agents.map((agent) => ({ agent })),
+        pageInfo: { hasMore: false, nextCursor: null },
+      }),
       ref: (id: string) => ({
         refresh: async () => {
           if (options.lookupFails?.includes(id)) throw new Error("Timeout waiting for message");
           const agent = [...agents, ...(options.unlisted ?? [])].find((entry) => entry.id === id);
-          if (options.notFoundError && (!agent || (agent as { internal?: boolean }).internal)) throw new Error(`Agent not found: ${id}`);
+          if (options.notFoundError && (!agent || (agent as { internal?: boolean }).internal))
+            throw new Error(`Agent not found: ${id}`);
           return { agent };
         },
         send: async () => undefined,
@@ -119,7 +132,11 @@ async function setUp(state: Partial<StoredState>, agents: Agent[], options: Opti
   const open = (agentId: string, reason: "create" | "resume" | "refresh", signal?: AbortSignal, requested?: string) => {
     const provider = agents.find((agent) => agent.id === agentId)?.provider ?? "claude";
     const metadata = requested ? { [ACCOUNT_METADATA_KEY]: requested } : undefined;
-    return service.onSessionOpen({ agentId, provider, reason, purpose: "interactive", workspaceId: "workspace-1", env: {}, metadata } as never, context, signal);
+    return service.onSessionOpen(
+      { agentId, provider, reason, purpose: "interactive", workspaceId: "workspace-1", env: {}, metadata } as never,
+      context,
+      signal,
+    );
   };
   const reopened: string[] = [];
   const background: Array<Promise<unknown>> = [];
@@ -135,7 +152,13 @@ async function setUp(state: Partial<StoredState>, agents: Agent[], options: Opti
         return home ? { [family === "claude" ? "CLAUDE_CONFIG_DIR" : "CODEX_HOME"]: home } : {};
       },
       identity: async () => null,
-      usage: async () => ({ fetchedAt: new Date().toISOString(), windows: [], error: null, cached: false, resets: null }),
+      usage: async () => ({
+        fetchedAt: new Date().toISOString(),
+        windows: [],
+        error: null,
+        cached: false,
+        resets: null,
+      }),
       redeemReset: async () => ({ outcome: "none", message: "none", left: 0 }),
       login: async () => {
         throw new Error("not in tests");
@@ -184,54 +207,60 @@ const live = (id: string, provider: "claude" | "codex" = "claude"): Agent => ({
 });
 
 describe("a session that opens without Paseo Subscriptions's answer", () => {
-  it.each(["during home preparation", "during environment setup"])("does not route to an account removed %s", async (phase) => {
-    const held = gate();
-    const managedHome = join(root, "external", "claude-work");
-    const { service, store, paseo, open } = await setUp(
-      {
-        accounts: [
-          account(MAIN, "claude", "marketing", "main"),
-          { ...account(HELLO, "claude", "hello", "managed"), home: managedHome },
-        ] as never,
-      },
-      [],
-      phase === "during home preparation" ? { prepare: held.wait } : { env: held.wait },
-    );
-    const opening = open(AGENT, "create", undefined, HELLO);
-    await held.reached;
-    await service.remove(paseo, HELLO);
-    held.release();
-    await expect(opening).rejects.toThrow("hello was removed while its session was opening.");
-    const { sessions, bindings } = await store.read();
-    expect(sessions[AGENT]).toBeUndefined();
-    expect(bindings[AGENT]).toBeUndefined();
-  });
+  it.each(["during home preparation", "during environment setup"])(
+    "does not route to an account removed %s",
+    async (phase) => {
+      const held = gate();
+      const managedHome = join(root, "external", "claude-work");
+      const { service, store, paseo, open } = await setUp(
+        {
+          accounts: [
+            account(MAIN, "claude", "marketing", "main"),
+            { ...account(HELLO, "claude", "hello", "managed"), home: managedHome },
+          ] as never,
+        },
+        [],
+        phase === "during home preparation" ? { prepare: held.wait } : { env: held.wait },
+      );
+      const opening = open(AGENT, "create", undefined, HELLO);
+      await held.reached;
+      await service.remove(paseo, HELLO);
+      held.release();
+      await expect(opening).rejects.toThrow("hello was removed while its session was opening.");
+      const { sessions, bindings } = await store.read();
+      expect(sessions[AGENT]).toBeUndefined();
+      expect(bindings[AGENT]).toBeUndefined();
+    },
+  );
 
-  it.each(["before committing", "after committing", "after the user clears the pick"])("keeps the next pick's intent when routing is abandoned %s", async (phase) => {
-    const held = gate();
-    const pick = { accountId: HELLO, until: new Date(Date.now() + 60_000).toISOString() };
-    const { service, store, open } = await setUp(
-      { accounts: claudeAccounts(), nextAgent: { claude: pick, codex: null, pi: null } },
-      [live(AGENT)],
-      phase === "before committing" ? { prepare: held.wait } : { env: held.wait },
-    );
-    const late = new AbortController();
-    const opening = open(AGENT, "create", late.signal);
-    await held.reached;
-    if (phase === "after the user clears the pick") await service.setNextAgent(HELLO, false);
-    late.abort();
-    held.release();
-    expect(await opening).toBeUndefined();
+  it.each(["before committing", "after committing", "after the user clears the pick"])(
+    "keeps the next pick's intent when routing is abandoned %s",
+    async (phase) => {
+      const held = gate();
+      const pick = { accountId: HELLO, until: new Date(Date.now() + 60_000).toISOString() };
+      const { service, store, open } = await setUp(
+        { accounts: claudeAccounts(), nextAgent: { claude: pick, codex: null, pi: null } },
+        [live(AGENT)],
+        phase === "before committing" ? { prepare: held.wait } : { env: held.wait },
+      );
+      const late = new AbortController();
+      const opening = open(AGENT, "create", late.signal);
+      await held.reached;
+      if (phase === "after the user clears the pick") await service.setNextAgent(HELLO, false);
+      late.abort();
+      held.release();
+      expect(await opening).toBeUndefined();
 
-    const state = await store.read();
-    expect(state.bindings[AGENT]).toBeUndefined();
-    expect(state.sessions[AGENT]).toBeUndefined();
-    expect(state.nextAgent.claude).toEqual(phase === "after the user clears the pick" ? null : pick);
-    if (phase !== "after the user clears the pick") {
-      expect((await open("fresh", "create"))?.env.CLAUDE_CONFIG_DIR).toBe(join(tmpdir(), HELLO));
-      expect((await store.read()).nextAgent.claude).toBeNull();
-    }
-  });
+      const state = await store.read();
+      expect(state.bindings[AGENT]).toBeUndefined();
+      expect(state.sessions[AGENT]).toBeUndefined();
+      expect(state.nextAgent.claude).toEqual(phase === "after the user clears the pick" ? null : pick);
+      if (phase !== "after the user clears the pick") {
+        expect((await open("fresh", "create"))?.env.CLAUDE_CONFIG_DIR).toBe(join(tmpdir(), HELLO));
+        expect((await store.read()).nextAgent.claude).toBeNull();
+      }
+    },
+  );
 
   it("runs on the CLI login when routing takes too long, and shows the move still to come", async () => {
     const held = gate();
@@ -482,12 +511,18 @@ describe("closed agents", () => {
 
 describe("agents Paseo doesn't list", () => {
   it("guards pruning, removal and default changes on a truncated page with no next cursor", async () => {
-    const { service, store, paseo } = await setUp({
-      accounts: codexAccounts(),
-      sessions: { [AGENT]: { family: "claude", accountId: HELLO, openedAt: EARLIER } },
-    }, []);
+    const { service, store, paseo } = await setUp(
+      {
+        accounts: codexAccounts(),
+        sessions: { [AGENT]: { family: "claude", accountId: HELLO, openedAt: EARLIER } },
+      },
+      [],
+    );
     Object.assign((paseo as { agents: object }).agents, {
-      list: async ({ filter }: { filter?: { includeBackground?: boolean } }) => ({ entries: [], pageInfo: { hasMore: filter?.includeBackground, nextCursor: null } }),
+      list: async ({ filter }: { filter?: { includeBackground?: boolean } }) => ({
+        entries: [],
+        pageInfo: { hasMore: filter?.includeBackground, nextCursor: null },
+      }),
     });
     await (service as unknown as { prune(paseo: unknown): Promise<void> }).prune(paseo);
     expect((await store.read()).sessions[AGENT]).toBeDefined();
@@ -496,13 +531,21 @@ describe("agents Paseo doesn't list", () => {
   });
 
   it("keeps a new session and pin written while the missing agent is looked up", async () => {
-    const { service, store, paseo } = await setUp({
-      sessions: { [AGENT]: { family: "claude", accountId: HELLO, openedAt: EARLIER } },
-      bindings: { [AGENT]: { accountId: HELLO, source: "user", at: EARLIER } },
-    }, []);
+    const { service, store, paseo } = await setUp(
+      {
+        sessions: { [AGENT]: { family: "claude", accountId: HELLO, openedAt: EARLIER } },
+        bindings: { [AGENT]: { accountId: HELLO, source: "user", at: EARLIER } },
+      },
+      [],
+    );
     const lookup = gate();
     Object.assign((paseo as { agents: object }).agents, {
-      ref: () => ({ refresh: async () => { await lookup.wait(); return { agent: null }; } }),
+      ref: () => ({
+        refresh: async () => {
+          await lookup.wait();
+          return { agent: null };
+        },
+      }),
     });
     const pruning = (service as unknown as { prune(paseo: unknown): Promise<void> }).prune(paseo);
     await lookup.reached;
@@ -525,8 +568,10 @@ describe("agents Paseo doesn't list", () => {
   });
 
   it("keep their records while Paseo still knows them, as it does agents in background workspaces", async () => {
-    const recorded = (...ids: string[]) => Object.fromEntries(ids.map((id) => [id, { accountId: HELLO, family: "claude" as const, openedAt: EARLIER }]));
-    const bound = (...ids: string[]) => Object.fromEntries(ids.map((id) => [id, { accountId: HELLO, source: "user" as const, at: EARLIER }]));
+    const recorded = (...ids: string[]) =>
+      Object.fromEntries(ids.map((id) => [id, { accountId: HELLO, family: "claude" as const, openedAt: EARLIER }]));
+    const bound = (...ids: string[]) =>
+      Object.fromEntries(ids.map((id) => [id, { accountId: HELLO, source: "user" as const, at: EARLIER }]));
     const { service, store, paseo } = await setUp(
       {
         accounts: claudeAccounts(),
@@ -545,7 +590,8 @@ describe("agents Paseo doesn't list", () => {
   });
 
   it("are forgotten when an older Paseo says it can't find them", async () => {
-    const recorded = (...ids: string[]) => Object.fromEntries(ids.map((id) => [id, { accountId: HELLO, family: "claude" as const, openedAt: EARLIER }]));
+    const recorded = (...ids: string[]) =>
+      Object.fromEntries(ids.map((id) => [id, { accountId: HELLO, family: "claude" as const, openedAt: EARLIER }]));
     const { service, store, paseo } = await setUp(
       {
         accounts: claudeAccounts(),
@@ -553,7 +599,11 @@ describe("agents Paseo doesn't list", () => {
         sessions: recorded("background", "gone", "helper", "unsure"),
       },
       [live("open")],
-      { unlisted: [live("background"), { ...live("helper"), internal: true }], lookupFails: ["unsure"], notFoundError: true },
+      {
+        unlisted: [live("background"), { ...live("helper"), internal: true }],
+        lookupFails: ["unsure"],
+        notFoundError: true,
+      },
     );
     await (service as unknown as { prune(paseo: unknown): Promise<void> }).prune(paseo);
     expect(Object.keys((await store.read()).sessions).sort()).toEqual(["background", "unsure"]);

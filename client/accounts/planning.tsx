@@ -10,15 +10,39 @@ import { keyedTextRows } from "./text-rows";
 
 type Props = { theme: PluginScreenProps["theme"]; store: ZeroSubStore };
 
-function Field({ theme, label, value, change, editable }: Pick<Props, "theme"> & {
-  label: string; value: string; change(value: string): void; editable?: boolean;
+function Field({
+  theme,
+  label,
+  value,
+  change,
+  editable,
+}: Pick<Props, "theme"> & {
+  label: string;
+  value: string;
+  change(value: string): void;
+  editable?: boolean;
 }) {
   const text = useText(theme);
-  return <View style={{ gap: 4 }}>
-    <Text style={text.muted}>{label}</Text>
-    <TextInput accessibilityLabel={label} value={value} onChangeText={change} editable={editable} autoCapitalize="none" autoCorrect={false}
-      style={{ color: theme.colors.foreground, borderWidth: 1, borderColor: theme.colors.border, borderRadius: 6, padding: 8 }} />
-  </View>;
+  return (
+    <View style={{ gap: 4 }}>
+      <Text style={text.muted}>{label}</Text>
+      <TextInput
+        accessibilityLabel={label}
+        value={value}
+        onChangeText={change}
+        editable={editable}
+        autoCapitalize="none"
+        autoCorrect={false}
+        style={{
+          color: theme.colors.foreground,
+          borderWidth: 1,
+          borderColor: theme.colors.border,
+          borderRadius: 6,
+          padding: 8,
+        }}
+      />
+    </View>
+  );
 }
 
 export function Planning({ theme, store, actions }: Props & { actions: string[] }) {
@@ -34,25 +58,70 @@ export function Planning({ theme, store, actions }: Props & { actions: string[] 
     setResult("");
     try {
       const rows = await store.rpc(discoverVertex, input);
-      setResult(`${input.project} · ${input.region}\n${rows.map((row) => `${row.name} · ${row.endpoint} · ${row.traffic}% traffic`).join("\n") || "No deployed models in this region."}`);
+      setResult(
+        `${input.project} · ${input.region}\n${rows.map((row) => `${row.name} · ${row.endpoint} · ${row.traffic}% traffic`).join("\n") || "No deployed models in this region."}`,
+      );
     } catch (error) {
       setResult(describe(error));
     } finally {
       setBusy(false);
     }
   }
-  return <Card theme={theme}>
-    {actions.length ? <Text style={text.heading}>Next actions</Text> : null}
-    {keyedTextRows(actions, (action) => action).map(({ key, row: action }) => <Text key={key} style={text.body}>{action}</Text>)}
-    <Button theme={theme} label={vertex ? "Hide Vertex AI" : "Discover Vertex AI models"} onPress={() => setVertex(!vertex)} />
-    {vertex ? <>
-      <Text style={text.muted}>Uses the daemon’s active gcloud account. Traffic percentage is the configured share for each model on its endpoint.</Text>
-      <Field theme={theme} label="Google Cloud project ID" value={project} editable={!busy} change={(value) => { setProject(value); setResult(""); }} />
-      <Field theme={theme} label="Region" value={region} editable={!busy} change={(value) => { setRegion(value); setResult(""); }} />
-      <Button theme={theme} label="List deployments" busy={busy} disabled={!input.project || !input.region} onPress={() => void discover()} />
-      {result ? <Text selectable accessibilityLiveRegion="polite" style={text.body}>{result}</Text> : null}
-    </> : null}
-  </Card>;
+  return (
+    <Card theme={theme}>
+      {actions.length ? <Text style={text.heading}>Next actions</Text> : null}
+      {keyedTextRows(actions, (action) => action).map(({ key, row: action }) => (
+        <Text key={key} style={text.body}>
+          {action}
+        </Text>
+      ))}
+      <Button
+        theme={theme}
+        label={vertex ? "Hide Vertex AI" : "Discover Vertex AI models"}
+        onPress={() => setVertex(!vertex)}
+      />
+      {vertex ? (
+        <>
+          <Text style={text.muted}>
+            Uses the daemon’s active gcloud account. Traffic percentage is the configured share for each model on its
+            endpoint.
+          </Text>
+          <Field
+            theme={theme}
+            label="Google Cloud project ID"
+            value={project}
+            editable={!busy}
+            change={(value) => {
+              setProject(value);
+              setResult("");
+            }}
+          />
+          <Field
+            theme={theme}
+            label="Region"
+            value={region}
+            editable={!busy}
+            change={(value) => {
+              setRegion(value);
+              setResult("");
+            }}
+          />
+          <Button
+            theme={theme}
+            label="List deployments"
+            busy={busy}
+            disabled={!input.project || !input.region}
+            onPress={() => void discover()}
+          />
+          {result ? (
+            <Text selectable accessibilityLiveRegion="polite" style={text.body}>
+              {result}
+            </Text>
+          ) : null}
+        </>
+      ) : null}
+    </Card>
+  );
 }
 
 const rates = { input: "Input", cachedInput: "Cached input", cacheWrite: "Cache writes", output: "Output" } as const;
@@ -67,11 +136,19 @@ export function AccountPlan({ theme, store, account, expanded }: Props & { accou
   const spent = account.spent ?? 0;
   const api = account.auth === "api";
   if (account.family === "pi" || (api && account.family !== "codex" && account.family !== "claude")) return null;
-  const field = (key: string, label: string) => <Field key={key} theme={theme} label={label} value={values[key] ?? ""} editable={!busy}
-    change={(value) => {
-      setValues((old) => ({ ...old, [key]: value }));
-      setError("");
-    }} />;
+  const field = (key: string, label: string) => (
+    <Field
+      key={key}
+      theme={theme}
+      label={label}
+      value={values[key] ?? ""}
+      editable={!busy}
+      change={(value) => {
+        setValues((old) => ({ ...old, [key]: value }));
+        setError("");
+      }}
+    />
+  );
   function number(key: string) {
     return values[key]?.trim() ? Number(values[key]) : NaN;
   }
@@ -81,11 +158,27 @@ export function AccountPlan({ theme, store, account, expanded }: Props & { accou
     try {
       let next: Plan | null = null;
       if (!clear) {
-        const parsed = PlanSchema.safeParse(api ? {
-          kind: "budget", usd: number("usd"), day: number("day"), time: values.time?.trim(), zone: values.zone,
-          input: number("input"), cachedInput: number("cachedInput"), cacheWrite: number("cacheWrite"), output: number("output"),
-        } : { kind: "renewal", date: values.date?.trim(), estimated: values.estimated === "true" });
-        if (!parsed.success) throw new Error(api ? "Enter a budget above $0, a valid billing cycle and four rates of $0 or more." : "Enter a valid date in YYYY-MM-DD format.");
+        const parsed = PlanSchema.safeParse(
+          api
+            ? {
+                kind: "budget",
+                usd: number("usd"),
+                day: number("day"),
+                time: values.time?.trim(),
+                zone: values.zone,
+                input: number("input"),
+                cachedInput: number("cachedInput"),
+                cacheWrite: number("cacheWrite"),
+                output: number("output"),
+              }
+            : { kind: "renewal", date: values.date?.trim(), estimated: values.estimated === "true" },
+        );
+        if (!parsed.success)
+          throw new Error(
+            api
+              ? "Enter a budget above $0, a valid billing cycle and four rates of $0 or more."
+              : "Enter a valid date in YYYY-MM-DD format.",
+          );
         next = parsed.data;
       }
       await store.rpc(setPlan, { accountId: account.id, plan: next });
@@ -97,43 +190,101 @@ export function AccountPlan({ theme, store, account, expanded }: Props & { accou
       setBusy(false);
     }
   }
-  return <View style={{ gap: 8 }}>
-    {plan?.kind === "budget" ? (
-      <View style={{ gap: 4 }}>
-        <Text style={text.small}>Est. ${Math.abs(plan.usd - spent).toFixed(2)} {spent > plan.usd ? "over budget" : "left in budget"}{expanded ? ` · $${spent.toFixed(2)} of $${plan.usd} spent` : ""}</Text>
-        <View style={{ height: 8, borderRadius: 4, backgroundColor: theme.colors.surface2 }}>
-          <View style={{
-            height: 8, borderRadius: 4, width: `${Math.min(100, spent * 100 / plan.usd)}%`,
-            backgroundColor: spent >= plan.usd ? theme.colors.statusDanger :
-              spent >= plan.usd * 0.8 ? theme.colors.statusWarning : theme.colors.statusSuccess,
-          }} />
+  return (
+    <View style={{ gap: 8 }}>
+      {plan?.kind === "budget" ? (
+        <View style={{ gap: 4 }}>
+          <Text style={text.small}>
+            Est. ${Math.abs(plan.usd - spent).toFixed(2)} {spent > plan.usd ? "over budget" : "left in budget"}
+            {expanded ? ` · $${spent.toFixed(2)} of $${plan.usd} spent` : ""}
+          </Text>
+          <View style={{ height: 8, borderRadius: 4, backgroundColor: theme.colors.surface2 }}>
+            <View
+              style={{
+                height: 8,
+                borderRadius: 4,
+                width: `${Math.min(100, (spent * 100) / plan.usd)}%`,
+                backgroundColor:
+                  spent >= plan.usd
+                    ? theme.colors.statusDanger
+                    : spent >= plan.usd * 0.8
+                      ? theme.colors.statusWarning
+                      : theme.colors.statusSuccess,
+              }}
+            />
+          </View>
+          {expanded ? (
+            <Text style={text.small}>
+              Resets on day {plan.day} at {plan.time} {plan.zone}
+            </Text>
+          ) : null}
+          {account.uncounted ? <Text style={text.warning}>{account.uncounted} unmeasured turns</Text> : null}
         </View>
-        {expanded ? <Text style={text.small}>Resets on day {plan.day} at {plan.time} {plan.zone}</Text> : null}
-        {account.uncounted ? <Text style={text.warning}>{account.uncounted} unmeasured turns</Text> : null}
-      </View>
-    ) : plan?.kind === "renewal" ? <Text style={text.small}>{plan.estimated ? "Estimated renewal" : "Renewal"} · {plan.date}</Text> : null}
-    {!expanded ? null : !editing ? <Button theme={theme} size="small" label={api ? "Budget and billing cycle" : "Renewal date"} onPress={() => {
-      setValues({ day: "1", time: "00:00", zone: "UTC", ...Object.fromEntries(Object.entries(plan ?? {}).map(([key, value]) => [key, String(value)])) });
-      setError("");
-      setEditing(true);
-    }} /> : <>
-      {api ? <>
-        {field("usd", "Monthly budget (USD)")}
-        {field("day", "Rollover day (1–31, capped at month end)")}
-        {field("time", "Local time (HH:MM)")}
-        {field("zone", "Time zone (e.g. Asia/Singapore)")}
-        <Text style={text.muted}>Rates in USD per million tokens apply to future usage across models. Only measured turns in the current cycle count, starting at setup. A review reminder appears at 80%.</Text>
-        {Object.entries(rates).map(([key, label]) => field(key, label))}
-      </> : <>
-        {field("date", "Renewal (YYYY-MM-DD)")}
-        <SettingsSwitch label="Estimated date" disabled={busy} value={values.estimated === "true"} onValueChange={(value) => setValues({ ...values, estimated: String(value) })} />
-      </>}
-      {error ? <Text accessibilityRole="alert" accessibilityLiveRegion="polite" style={text.danger}>{error}</Text> : null}
-      <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 6 }}>
-        <Button theme={theme} label="Save" busy={busy} onPress={() => void save(false)} />
-        <Button theme={theme} label="Cancel" disabled={busy} onPress={() => setEditing(false)} />
-        {plan ? <Button theme={theme} label={api ? "Clear budget and estimate" : "Clear renewal date"} disabled={busy} onPress={() => void save(true)} /> : null}
-      </View>
-    </>}
-  </View>;
+      ) : plan?.kind === "renewal" ? (
+        <Text style={text.small}>
+          {plan.estimated ? "Estimated renewal" : "Renewal"} · {plan.date}
+        </Text>
+      ) : null}
+      {!expanded ? null : !editing ? (
+        <Button
+          theme={theme}
+          size="small"
+          label={api ? "Budget and billing cycle" : "Renewal date"}
+          onPress={() => {
+            setValues({
+              day: "1",
+              time: "00:00",
+              zone: "UTC",
+              ...Object.fromEntries(Object.entries(plan ?? {}).map(([key, value]) => [key, String(value)])),
+            });
+            setError("");
+            setEditing(true);
+          }}
+        />
+      ) : (
+        <>
+          {api ? (
+            <>
+              {field("usd", "Monthly budget (USD)")}
+              {field("day", "Rollover day (1–31, capped at month end)")}
+              {field("time", "Local time (HH:MM)")}
+              {field("zone", "Time zone (e.g. Asia/Singapore)")}
+              <Text style={text.muted}>
+                Rates in USD per million tokens apply to future usage across models. Only measured turns in the current
+                cycle count, starting at setup. A review reminder appears at 80%.
+              </Text>
+              {Object.entries(rates).map(([key, label]) => field(key, label))}
+            </>
+          ) : (
+            <>
+              {field("date", "Renewal (YYYY-MM-DD)")}
+              <SettingsSwitch
+                label="Estimated date"
+                disabled={busy}
+                value={values.estimated === "true"}
+                onValueChange={(value) => setValues({ ...values, estimated: String(value) })}
+              />
+            </>
+          )}
+          {error ? (
+            <Text accessibilityRole="alert" accessibilityLiveRegion="polite" style={text.danger}>
+              {error}
+            </Text>
+          ) : null}
+          <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 6 }}>
+            <Button theme={theme} label="Save" busy={busy} onPress={() => void save(false)} />
+            <Button theme={theme} label="Cancel" disabled={busy} onPress={() => setEditing(false)} />
+            {plan ? (
+              <Button
+                theme={theme}
+                label={api ? "Clear budget and estimate" : "Clear renewal date"}
+                disabled={busy}
+                onPress={() => void save(true)}
+              />
+            ) : null}
+          </View>
+        </>
+      )}
+    </View>
+  );
 }

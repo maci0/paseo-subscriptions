@@ -48,7 +48,12 @@ const CATALOG = { extends: "acp", label: "Grok", command: ["grok", "agent", "std
 
 describe("recognising Grok providers", () => {
   it("maps Paseo's Grok entry, and Grok run by path, version or with options, to the grok family", () => {
-    expect(familiesFromConfig({ grok: CATALOG })).toMatchObject({ grok: "grok", claude: "claude", codex: "codex", pi: "pi" });
+    expect(familiesFromConfig({ grok: CATALOG })).toMatchObject({
+      grok: "grok",
+      claude: "claude",
+      codex: "codex",
+      pi: "pi",
+    });
     expect(
       familiesFromConfig({
         "grok-yolo": { extends: "acp", command: ["/home/me/.local/bin/grok", "agent", "--always-approve", "stdio"] },
@@ -71,7 +76,8 @@ describe("recognising Grok providers", () => {
       external: { ...CATALOG, env: { GROK_AUTH_PROVIDER_ACCESS_TOKEN: "token" } },
       blank: { ...CATALOG, env: { XAI_API_KEY: "" } },
     });
-    for (const id of ["grok", "leader", "tui", "off", "keyed", "homed", "authed", "oidc", "external"]) expect(families[id]).toBeUndefined();
+    for (const id of ["grok", "leader", "tui", "off", "keyed", "homed", "authed", "oidc", "external"])
+      expect(families[id]).toBeUndefined();
     expect(families.cursor).not.toBe("grok");
     expect(families.blank).toBe("grok");
     expect(acpCommand("grok", CATALOG)).toBe("grok");
@@ -87,7 +93,20 @@ describe("prepareGrokHome", () => {
     await mkdir(join(main, "skills"), { recursive: true });
     await mkdir(join(main, "logs"), { recursive: true });
     await mkdir(join(main, "staged"), { recursive: true });
-    const own = ["auth.json", "auth.json.lock", "mcp_credentials.json", "settings_cache.json", "models_cache.json", "experiments_remote_opt_out", "managed_config.toml", "managed_config_cache.json", "managed_config.sig.json", "managed_identity.sig.json", "requirements.toml", "leader.sock"];
+    const own = [
+      "auth.json",
+      "auth.json.lock",
+      "mcp_credentials.json",
+      "settings_cache.json",
+      "models_cache.json",
+      "experiments_remote_opt_out",
+      "managed_config.toml",
+      "managed_config_cache.json",
+      "managed_config.sig.json",
+      "managed_identity.sig.json",
+      "requirements.toml",
+      "leader.sock",
+    ];
     for (const name of [...own, "config.toml", "agent_id", "worktrees.db"]) await writeFile(join(main, name), "x");
     await prepareGrokHome(home, true);
 
@@ -96,48 +115,54 @@ describe("prepareGrokHome", () => {
       return Boolean(entry?.isSymbolicLink()) && (await readlink(join(home, name))) === join(main, name);
     };
     for (const name of ["sessions", "skills", "agent_id", "worktrees.db"]) expect(await linked(name), name).toBe(true);
-    for (const name of [...own, "logs", "staged"]) expect(await lstat(join(home, name)).catch(() => null), name).toBeNull();
+    for (const name of [...own, "logs", "staged"])
+      expect(await lstat(join(home, name)).catch(() => null), name).toBeNull();
     // `sessions` is made in the CLI login's home, so a session written on any account is there for all.
     expect((await lstat(join(main, "sessions"))).isDirectory()).toBe(true);
   });
 
-  it.skipIf(process.platform !== "linux")("copies policy sources and upgrades old links without replacing account settings", async () => {
-    const main = join(root, "grok");
-    const home = join(root, "paseo", "paseo-subscriptions", "data", "homes", "grok-a");
-    process.env.GROK_HOME = main;
-    await mkdir(join(main, "hooks"), { recursive: true });
-    await mkdir(home, { recursive: true });
-    await writeFile(join(main, "hooks", "run"), "fixture", { mode: 0o700 });
-    await symlink(join(main, "hooks"), join(home, "hooks"));
-    for (const name of ["hooks-paths", "config.toml", "trusted_folders.toml", "sandbox.toml", "bundled", "bundles"]) {
-      await writeFile(join(main, name), name);
-    }
-    await writeFile(join(home, "config.toml"), "account settings");
+  it.skipIf(process.platform !== "linux")(
+    "copies policy sources and upgrades old links without replacing account settings",
+    async () => {
+      const main = join(root, "grok");
+      const home = join(root, "paseo", "paseo-subscriptions", "data", "homes", "grok-a");
+      process.env.GROK_HOME = main;
+      await mkdir(join(main, "hooks"), { recursive: true });
+      await mkdir(home, { recursive: true });
+      await writeFile(join(main, "hooks", "run"), "fixture", { mode: 0o700 });
+      await symlink(join(main, "hooks"), join(home, "hooks"));
+      for (const name of ["hooks-paths", "config.toml", "trusted_folders.toml", "sandbox.toml", "bundled", "bundles"]) {
+        await writeFile(join(main, name), name);
+      }
+      await writeFile(join(home, "config.toml"), "account settings");
 
-    await prepareGrokHome(home, true);
+      await prepareGrokHome(home, true);
 
-    expect((await lstat(join(home, "hooks"))).isDirectory()).toBe(true);
-    expect((await lstat(join(home, "hooks", "run"))).mode & 0o100).toBe(0o100);
-    for (const name of ["hooks-paths", "trusted_folders.toml", "sandbox.toml", "bundled", "bundles"]) {
-      expect((await lstat(join(home, name))).isFile()).toBe(true);
-      expect(await readFile(join(home, name), "utf8")).toBe(name);
-    }
-    expect(await readFile(join(home, "config.toml"), "utf8")).toBe("account settings");
-    expect(await readFile(join(main, "config.toml"), "utf8")).toBe("config.toml");
-    await writeFile(join(main, "sandbox.toml"), "new native settings");
-    await writeFile(join(home, "trusted_folders.toml"), "account-specific trust");
-    await writeFile(join(main, "trusted_folders.toml"), "new native trust");
-    await writeFile(join(main, "hooks", "run"), "changed hook", { mode: 0o700 });
-    await prepareGrokHome(home, true);
-    expect(await readFile(join(home, "sandbox.toml"), "utf8")).toBe("new native settings");
-    expect(await readFile(join(home, "trusted_folders.toml"), "utf8")).toBe("account-specific trust");
-    expect(await readFile(join(home, "hooks", "run"), "utf8")).toBe("changed hook");
-    expect((await lstat(join(home, "hooks", "run"))).mode & 0o100).toBe(0o100);
-  });
+      expect((await lstat(join(home, "hooks"))).isDirectory()).toBe(true);
+      expect((await lstat(join(home, "hooks", "run"))).mode & 0o100).toBe(0o100);
+      for (const name of ["hooks-paths", "trusted_folders.toml", "sandbox.toml", "bundled", "bundles"]) {
+        expect((await lstat(join(home, name))).isFile()).toBe(true);
+        expect(await readFile(join(home, name), "utf8")).toBe(name);
+      }
+      expect(await readFile(join(home, "config.toml"), "utf8")).toBe("account settings");
+      expect(await readFile(join(main, "config.toml"), "utf8")).toBe("config.toml");
+      await writeFile(join(main, "sandbox.toml"), "new native settings");
+      await writeFile(join(home, "trusted_folders.toml"), "account-specific trust");
+      await writeFile(join(main, "trusted_folders.toml"), "new native trust");
+      await writeFile(join(main, "hooks", "run"), "changed hook", { mode: 0o700 });
+      await prepareGrokHome(home, true);
+      expect(await readFile(join(home, "sandbox.toml"), "utf8")).toBe("new native settings");
+      expect(await readFile(join(home, "trusted_folders.toml"), "utf8")).toBe("account-specific trust");
+      expect(await readFile(join(home, "hooks", "run"), "utf8")).toBe("changed hook");
+      expect((await lstat(join(home, "hooks", "run"))).mode & 0o100).toBe(0o100);
+    },
+  );
 
   it("keeps anything that looks like a login private, whatever Grok calls it later", () => {
-    for (const name of ["auth-v2.json", "oauth_tokens.json", "client_secret", "leader.log", "x.pid", "a.tmp"]) expect(grokPrivate(name), name).toBe(true);
-    for (const name of ["sessions", "memory-v2", "skills", "plugins", "bin"]) expect(grokPrivate(name), name).toBe(false);
+    for (const name of ["auth-v2.json", "oauth_tokens.json", "client_secret", "leader.log", "x.pid", "a.tmp"])
+      expect(grokPrivate(name), name).toBe(true);
+    for (const name of ["sessions", "memory-v2", "skills", "plugins", "bin"])
+      expect(grokPrivate(name), name).toBe(false);
   });
 
   it("never lets the CLI login's own home be deleted as an account's", async () => {
@@ -151,7 +176,10 @@ describe("GrokAdapter.env", () => {
   it("gives an added account its home and auth file, and leaves the CLI login's as the daemon has them", async () => {
     const adapter = new GrokAdapter();
     expect(await adapter.env(null)).toEqual({ GROK_HOME: null, GROK_AUTH_PATH: null });
-    expect(await adapter.env("/z/homes/grok-a")).toEqual({ GROK_HOME: "/z/homes/grok-a", GROK_AUTH_PATH: "/z/homes/grok-a/auth.json" });
+    expect(await adapter.env("/z/homes/grok-a")).toEqual({
+      GROK_HOME: "/z/homes/grok-a",
+      GROK_AUTH_PATH: "/z/homes/grok-a/auth.json",
+    });
   });
 
   it("blanks a login or API key the daemon's environment sets, so an added account never uses it", async () => {
@@ -202,7 +230,13 @@ describe("Grok identity", () => {
     expect(await adapter.identity(home)).toMatchObject({ signedIn: false, identity: null });
     await writeFile(join(home, "auth.json"), JSON.stringify(authFile({})));
     const identity = await adapter.identity(home);
-    expect(identity).toEqual({ signedIn: true, email: "Me@Example.com", plan: null, organization: null, identity: "grok|team-1|user-1" });
+    expect(identity).toEqual({
+      signedIn: true,
+      email: "Me@Example.com",
+      plan: null,
+      organization: null,
+      identity: "grok|team-1|user-1",
+    });
     expect(JSON.stringify(identity)).not.toContain("synthetic");
   });
 
@@ -217,10 +251,20 @@ describe("Grok identity", () => {
   });
 
   it("prefers Grok's own sign-in and needs a login in the entry", () => {
-    expect(parseGrokAuth({ "https://idp.example::x": { key: "sso", user_id: "sso" }, ...authFile({ user_id: "grok" }) })?.identity).toBe("grok|team-1|grok");
-    expect(parseGrokAuth(authFile({ team_id: undefined, user_id: undefined }))?.identity).toBe("grok|personal|me@example.com");
+    expect(
+      parseGrokAuth({ "https://idp.example::x": { key: "sso", user_id: "sso" }, ...authFile({ user_id: "grok" }) })
+        ?.identity,
+    ).toBe("grok|team-1|grok");
+    expect(parseGrokAuth(authFile({ team_id: undefined, user_id: undefined }))?.identity).toBe(
+      "grok|personal|me@example.com",
+    );
     expect(parseGrokAuth({ "https://auth.x.ai::client": { email: "a@b" } })).toBeNull();
-    expect(parseGrokAuth({ "https://idp.example::x": { key: "sso", user_id: "sso" }, "https://auth.x.ai::client": { email: "a@b" } })).toBeNull();
+    expect(
+      parseGrokAuth({
+        "https://idp.example::x": { key: "sso", user_id: "sso" },
+        "https://auth.x.ai::client": { email: "a@b" },
+      }),
+    ).toBeNull();
     expect(parseGrokAuth({})).toBeNull();
   });
 
@@ -239,7 +283,10 @@ async function fakeGrok(script: string): Promise<string> {
   await writeFile(path, `#!/bin/sh\n${script}\n`);
   await chmod(path, 0o755);
   await mkdir(join(root, "paseo"), { recursive: true });
-  await writeFile(join(root, "paseo", "config.json"), JSON.stringify({ agents: { providers: { grok: { ...CATALOG, command: [path, "agent", "stdio"] } } } }));
+  await writeFile(
+    join(root, "paseo", "config.json"),
+    JSON.stringify({ agents: { providers: { grok: { ...CATALOG, command: [path, "agent", "stdio"] } } } }),
+  );
   return path;
 }
 
@@ -262,8 +309,13 @@ describe("Grok usage", () => {
   });
 
   it("reports usage as unavailable, with why, where `grok usage` can't read it", async () => {
-    await fakeGrok("echo \"Error: \\`grok usage\\` can't show your plan's usage here yet. Run /usage inside grok instead.\" >&2; exit 1");
-    expect(await new GrokAdapter().usage("/z/homes/grok-a")).toMatchObject({ windows: [], error: expect.stringMatching(/\/usage/) });
+    await fakeGrok(
+      "echo \"Error: \\`grok usage\\` can't show your plan's usage here yet. Run /usage inside grok instead.\" >&2; exit 1",
+    );
+    expect(await new GrokAdapter().usage("/z/homes/grok-a")).toMatchObject({
+      windows: [],
+      error: expect.stringMatching(/\/usage/),
+    });
     await fakeGrok("echo 'Not signed in.' >&2; exit 1");
     expect((await new GrokAdapter().usage("/z/homes/grok-a")).error).toBe("Not signed in.");
     await fakeGrok("echo 'Usage limits are managed by your team.'");
@@ -272,21 +324,31 @@ describe("Grok usage", () => {
 
   it("says when `grok usage` times out or fails without a word", () => {
     expect(grokUsageProblem({ code: null, stdout: "", stderr: "", timedOut: true })).toMatch(/in time/);
-    expect(grokUsageProblem({ code: 2, stdout: "", stderr: "", timedOut: false })).toBe("`grok usage` failed (exit 2).");
+    expect(grokUsageProblem({ code: 2, stdout: "", stderr: "", timedOut: false })).toBe(
+      "`grok usage` failed (exit 2).",
+    );
   });
 });
 
 describe("Grok sign-in", () => {
   it("reads the device page and code `grok login --device-auth` prints, from the text or the link", () => {
-    const printed = "To sign in, open this URL in your browser:\n\n  https://accounts.x.ai/oauth2/device?user_code=WXYZ-2345\n\nConfirm this code in your browser:\n\n  WXYZ-2345\n";
-    expect(readGrokLogin(printed)).toEqual({ url: "https://accounts.x.ai/oauth2/device?user_code=WXYZ-2345", userCode: "WXYZ-2345" });
-    expect(readGrokLogin("  https://accounts.x.ai/oauth2/device\nConfirm this code in your browser:  ABCD-9876")?.userCode).toBe("ABCD-9876");
+    const printed =
+      "To sign in, open this URL in your browser:\n\n  https://accounts.x.ai/oauth2/device?user_code=WXYZ-2345\n\nConfirm this code in your browser:\n\n  WXYZ-2345\n";
+    expect(readGrokLogin(printed)).toEqual({
+      url: "https://accounts.x.ai/oauth2/device?user_code=WXYZ-2345",
+      userCode: "WXYZ-2345",
+    });
+    expect(
+      readGrokLogin("  https://accounts.x.ai/oauth2/device\nConfirm this code in your browser:  ABCD-9876")?.userCode,
+    ).toBe("ABCD-9876");
     expect(readGrokLogin("  https://accounts.x.ai/oauth2/device?user_code=QRST-1111")?.userCode).toBe("QRST-1111");
     expect(readGrokLogin("  https://[invalid]/oauth2/device")).toBeNull();
   });
 
   it("reads the browser link `grok login --oauth` prints, and nothing before it's there", () => {
-    expect(readGrokLogin("Open this URL to sign in:\n  https://auth.x.ai/oauth2/authorize?response_type=code&state=s\n")).toEqual({
+    expect(
+      readGrokLogin("Open this URL to sign in:\n  https://auth.x.ai/oauth2/authorize?response_type=code&state=s\n"),
+    ).toEqual({
       url: "https://auth.x.ai/oauth2/authorize?response_type=code&state=s",
       userCode: null,
     });
@@ -295,27 +357,33 @@ describe("Grok sign-in", () => {
 
   it("reads the unified Grok CLI's Cursor sign-in link without a device code", () => {
     const url = "https://cursor.com/api/auth/login?challenge=example";
-    expect(readGrokLogin(`Open this URL in a browser to sign in:\n\n  ${url}\n`))
-      .toEqual({ url, userCode: null });
+    expect(readGrokLogin(`Open this URL in a browser to sign in:\n\n  ${url}\n`)).toEqual({ url, userCode: null });
     expect(readGrokLogin("https://cursor.com.example.org/api/auth/login")).toBeNull();
   });
 
   it("runs `grok login`, shows what it printed, and finishes when it exits", async () => {
     // The code appears only in bold text.
-    const command = await fakeGrok("printf '  https://accounts.x.ai/oauth2/device\\n\\n  \\033[1mWXYZ-2345\\033[0m\\n' >&2");
+    const command = await fakeGrok(
+      "printf '  https://accounts.x.ai/oauth2/device\\n\\n  \\033[1mWXYZ-2345\\033[0m\\n' >&2",
+    );
     const login = new GrokLogin(command, ["login", "--device-auth"], process.env);
     expect(await login.finished).toEqual({ ok: true, message: null });
     expect(login.progress).toMatchObject({ step: "waiting", userCode: "WXYZ-2345" });
-    const failed = new GrokLogin(await fakeGrok("echo 'Error: access denied' >&2; exit 1"), ["login", "--oauth"], process.env);
+    const failed = new GrokLogin(
+      await fakeGrok("echo 'Error: access denied' >&2; exit 1"),
+      ["login", "--oauth"],
+      process.env,
+    );
     expect(await failed.finished).toEqual({ ok: false, message: "Error: access denied" });
   });
   it("shows the sandbox failure that caused Grok to refuse sign-in", async () => {
     const cause = "error: sandbox profile resolve failed: hook source path contains a symlink component";
-    const command = await fakeGrok(`printf '%s\\n' '${cause}' 'error: this sandbox could not enforce its deny list on Linux' >&2; exit 1`);
+    const command = await fakeGrok(
+      `printf '%s\\n' '${cause}' 'error: this sandbox could not enforce its deny list on Linux' >&2; exit 1`,
+    );
     const login = new GrokLogin(command, ["login", "--device-auth"], process.env);
     expect(await login.finished).toEqual({ ok: false, message: cause });
   });
-
 });
 
 // --------------------------------------------------------------------------- the service with Grok
@@ -350,7 +418,13 @@ function missingGrok(): FamilyAdapter {
 
 /** Paseo with one idle Grok agent; `history`: it has a conversation already. */
 function paseoWith(history: boolean) {
-  const agent = { id: "agent-1", provider: "grok", status: "idle", lastUserMessageAt: history ? new Date().toISOString() : null, labels: {} };
+  const agent = {
+    id: "agent-1",
+    provider: "grok",
+    status: "idle",
+    lastUserMessageAt: history ? new Date().toISOString() : null,
+    labels: {},
+  };
   return {
     agents: {
       ref: () => ({ refresh: async () => ({ agent }) }),
@@ -359,13 +433,21 @@ function paseoWith(history: boolean) {
   };
 }
 
-async function grokService(accounts: StoredAccount[], grok?: FamilyAdapter): Promise<{ service: Service; store: StateStore }> {
+async function grokService(
+  accounts: StoredAccount[],
+  grok?: FamilyAdapter,
+): Promise<{ service: Service; store: StateStore }> {
   const store = new StateStore(join(root, "paseo", "paseo-subscriptions", "data", "state.json"));
   await store.update((draft) => {
     draft.accounts.push(...accounts);
   });
   const service = new Service(
-    { claude: { ...absentPi(), family: "claude" }, codex: { ...absentPi(), family: "codex" }, pi: absentPi(), ...(grok ? { grok } : {}) },
+    {
+      claude: { ...absentPi(), family: "claude" },
+      codex: { ...absentPi(), family: "codex" },
+      pi: absentPi(),
+      ...(grok ? { grok } : {}),
+    },
     store,
     { resolve: async () => ({ grok: "grok" as const }) } as unknown as FamilyResolver,
     { locate: async () => null } as unknown as Reopener,
@@ -400,7 +482,14 @@ describe("Grok is optional", () => {
 
   it("loads a registry written before Grok as it is", async () => {
     const path = join(root, "state.json");
-    await writeFile(path, JSON.stringify({ version: 1, defaults: { claude: null, codex: null, pi: null }, nextAgent: { claude: null, codex: null, pi: null } }));
+    await writeFile(
+      path,
+      JSON.stringify({
+        version: 1,
+        defaults: { claude: null, codex: null, pi: null },
+        nextAgent: { claude: null, codex: null, pi: null },
+      }),
+    );
     const state = await new StateStore(path).read();
     expect(state.defaults).toEqual({ claude: null, codex: null, pi: null });
     expect(state.nextAgent).toEqual({ claude: null, codex: null, pi: null });
@@ -443,7 +532,9 @@ describe("a Grok sign-in set in the daemon's environment", () => {
   }
 
   it("is warned about once Grok is there: an external auth provider", async () => {
-    const warnings = await warningsWith({ GROK_AUTH_PROVIDER_COMMAND: "/usr/local/bin/company-auth" }, [grokAccount("grok-main", "main")]);
+    const warnings = await warningsWith({ GROK_AUTH_PROVIDER_COMMAND: "/usr/local/bin/company-auth" }, [
+      grokAccount("grok-main", "main"),
+    ]);
     expect(warnings).toEqual(warned);
   });
 
@@ -468,7 +559,11 @@ describe("a Grok sign-in set in the daemon's environment", () => {
   });
 
   it("isn't warned about where Grok isn't there, until a Grok account is", async () => {
-    const env = { GROK_AUTH_PROVIDER_COMMAND: "/usr/local/bin/company-auth", GROK_OIDC_ISSUER: "https://id.example", GROK_OIDC_CLIENT_ID: "client" };
+    const env = {
+      GROK_AUTH_PROVIDER_COMMAND: "/usr/local/bin/company-auth",
+      GROK_OIDC_ISSUER: "https://id.example",
+      GROK_OIDC_CLIENT_ID: "client",
+    };
     // Grok not installed, so no CLI login is registered either.
     Object.assign(process.env, env);
     const { service } = await grokService([], missingGrok());

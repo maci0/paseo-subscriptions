@@ -14,14 +14,27 @@ import { keyedTextRows } from "./text-rows";
 type Theme = PluginSurfaceProps["theme"];
 type Filter = "all" | AccountView["status"];
 export const filterLabels: Record<Filter, string> = {
-  all: "All accounts", ready: "Ready", limited: "Limit reached", disabled: "Disabled", signed_out: "Signed out", checking: "Checking",
+  all: "All accounts",
+  ready: "Ready",
+  limited: "Limit reached",
+  disabled: "Disabled",
+  signed_out: "Signed out",
+  checking: "Checking",
 };
-const filters = (Object.keys(filterLabels) as Filter[]).map(value => ({ value, label: filterLabels[value] }));
+const filters = (Object.keys(filterLabels) as Filter[]).map((value) => ({ value, label: filterLabels[value] }));
 export type Display = { dense: boolean; sort: AccountSort; filter: Filter };
 export const initialDisplay: Display = { dense: false, sort: "priority", filter: "all" };
 
-export function DisplayControls({ display, change, store, state }: {
-  display: Display; change(value: Display): void; store: ZeroSubStore; state: StateView | null;
+export function DisplayControls({
+  display,
+  change,
+  store,
+  state,
+}: {
+  display: Display;
+  change(value: Display): void;
+  store: ZeroSubStore;
+  state: StateView | null;
 }) {
   const toast = useToast();
   const [saving, setSaving] = useState(false);
@@ -29,44 +42,83 @@ export function DisplayControls({ display, change, store, state }: {
     setSaving(true);
     try {
       const result = await store.rpc(setCliLoginsHidden, { hidden });
-      toast.show(describeReopen(hidden ? "Eligible CLI logins hidden" : "CLI logins shown", result),
-        { variant: result.failed.length ? "warning" : "success" });
+      toast.show(describeReopen(hidden ? "Eligible CLI logins hidden" : "CLI logins shown", result), {
+        variant: result.failed.length ? "warning" : "success",
+      });
     } catch (error) {
       toast.error(describe(error));
     } finally {
       setSaving(false);
     }
   }
-  return <SettingsCard>
-    <SettingsSelect label="Layout" value={display.dense ? "table" : "cards"}
-      options={[{ label: "Cards", value: "cards" }, { label: "Table", value: "table" }]}
-      onValueChange={value => change({ ...display, dense: value === "table" })} />
-    <SettingsSelect<AccountSort> label="Sort by" value={display.sort} options={[
-      { label: "Priority", value: "priority" }, { label: "Most remaining", value: "room" },
-      { label: "Earliest reset", value: "reset" }, { label: "Highest cost", value: "cost" },
-    ]} onValueChange={sort => change({ ...display, sort })} />
-    <SettingsSelect<Filter> label="Show" value={display.filter} options={filters} onValueChange={filter => change({ ...display, filter })} />
-    <SettingsSwitch label="Hide and disable CLI logins" value={state?.hideCliLogins ?? false} disabled={!state || saving}
-      hint={`Pi and logins without a replacement stay visible. Existing chats move when possible.${state?.paidApiFallback ? " Paid fallback may incur charges." : ""}`}
-      onValueChange={toggle} />
-  </SettingsCard>;
+  return (
+    <SettingsCard>
+      <SettingsSelect
+        label="Layout"
+        value={display.dense ? "table" : "cards"}
+        options={[
+          { label: "Cards", value: "cards" },
+          { label: "Table", value: "table" },
+        ]}
+        onValueChange={(value) => change({ ...display, dense: value === "table" })}
+      />
+      <SettingsSelect<AccountSort>
+        label="Sort by"
+        value={display.sort}
+        options={[
+          { label: "Priority", value: "priority" },
+          { label: "Most remaining", value: "room" },
+          { label: "Earliest reset", value: "reset" },
+          { label: "Highest cost", value: "cost" },
+        ]}
+        onValueChange={(sort) => change({ ...display, sort })}
+      />
+      <SettingsSelect<Filter>
+        label="Show"
+        value={display.filter}
+        options={filters}
+        onValueChange={(filter) => change({ ...display, filter })}
+      />
+      <SettingsSwitch
+        label="Hide and disable CLI logins"
+        value={state?.hideCliLogins ?? false}
+        disabled={!state || saving}
+        hint={`Pi and logins without a replacement stay visible. Existing chats move when possible.${state?.paidApiFallback ? " Paid fallback may incur charges." : ""}`}
+        onValueChange={toggle}
+      />
+    </SettingsCard>
+  );
 }
 
 export function selectionLabel(state: StateView, account: AccountView) {
   if (account.nextAgentUntil) return "One-time pick";
   if (account.auth === "api") return account.isDefault ? "Paid default" : "Paid fallback";
   if (!state.balanceNewAgents) return account.isDefault ? "Default" : "Fallback";
-  return state.routingStrategy === "weighted" ? "Weighted rotation" : state.routingStrategy === "soonest" ? "Soonest reset" : "Available quota";
+  return state.routingStrategy === "weighted"
+    ? "Weighted rotation"
+    : state.routingStrategy === "soonest"
+      ? "Soonest reset"
+      : "Available quota";
 }
 
-export function RoutePreview({ theme, store, family, accounts }: {
-  theme: Theme; store: ZeroSubStore; family: Family; accounts: AccountView[];
+export function RoutePreview({
+  theme,
+  store,
+  family,
+  accounts,
+}: {
+  theme: Theme;
+  store: ZeroSubStore;
+  family: Family;
+  accounts: AccountView[];
 }) {
   const text = useText(theme);
   const [model, setModel] = useState("");
   const [unavailable, setUnavailable] = useState("");
   const [busy, setBusy] = useState(false);
-  const [result, setResult] = useState<{ selected: string | null; reasons: { label: string; reason: string }[] } | string | null>(null);
+  const [result, setResult] = useState<
+    { selected: string | null; reasons: { label: string; reason: string }[] } | string | null
+  >(null);
   async function run() {
     setBusy(true);
     try {
@@ -77,82 +129,193 @@ export function RoutePreview({ theme, store, family, accounts }: {
       setBusy(false);
     }
   }
-  return <Card theme={theme}>
-    <Text style={text.strong}>Routing preview</Text>
-    <Text style={text.small}>Check which account a new agent would use{family === "claude" ? " in Claude Auto mode" : ""}. No credits spent.</Text>
-    <SettingsCard>
-      <SettingsSelect label="Skip account" disabled={busy} value={unavailable}
-        options={[{ label: "None", value: "" }, ...accounts.map(a => ({ value: a.id, label: a.label }))]}
-        onValueChange={value => { setUnavailable(value); setResult(null); }} />
-    </SettingsCard>
-    <TextInput accessibilityLabel="Optional model" placeholder="Model ID (optional)" placeholderTextColor={theme.colors.foregroundMuted} maxLength={200} value={model} editable={!busy}
-      onChangeText={value => { setModel(value); setResult(null); }} autoCapitalize="none" autoCorrect={false}
-      style={{ color: theme.colors.foreground, borderWidth: 1, borderColor: theme.colors.border, borderRadius: 6, padding: 8 }} />
-    <View style={{ alignSelf: "flex-start" }}>
-      <Button theme={theme} size="small" label="Check routing" busy={busy} onPress={run} />
-    </View>
-    {!busy && result ? <View accessibilityLiveRegion="polite" style={{ gap: 6 }}>
-      {typeof result === "string" ? <Text selectable style={text.danger}>{result}</Text> : <>
-        <Text style={text.strong}>{result.selected ? `Next agent · ${result.selected}` : "No available account"}</Text>
-        {keyedTextRows(result.reasons, ({ label, reason }) => JSON.stringify([label, reason])).map(({ key, row: { label, reason } }) => (
-          <View key={key} style={{ flexDirection: "row", gap: 12 }}>
-            <Text style={[text.muted, { flex: 1 }]}>{label}</Text>
-            <Text style={[text.muted, { flexShrink: 1, textAlign: "right" }]}>{reason}</Text>
-          </View>
-        ))}
-      </>}
-    </View> : null}
-  </Card>;
+  return (
+    <Card theme={theme}>
+      <Text style={text.strong}>Routing preview</Text>
+      <Text style={text.small}>
+        Check which account a new agent would use{family === "claude" ? " in Claude Auto mode" : ""}. No credits spent.
+      </Text>
+      <SettingsCard>
+        <SettingsSelect
+          label="Skip account"
+          disabled={busy}
+          value={unavailable}
+          options={[{ label: "None", value: "" }, ...accounts.map((a) => ({ value: a.id, label: a.label }))]}
+          onValueChange={(value) => {
+            setUnavailable(value);
+            setResult(null);
+          }}
+        />
+      </SettingsCard>
+      <TextInput
+        accessibilityLabel="Optional model"
+        placeholder="Model ID (optional)"
+        placeholderTextColor={theme.colors.foregroundMuted}
+        maxLength={200}
+        value={model}
+        editable={!busy}
+        onChangeText={(value) => {
+          setModel(value);
+          setResult(null);
+        }}
+        autoCapitalize="none"
+        autoCorrect={false}
+        style={{
+          color: theme.colors.foreground,
+          borderWidth: 1,
+          borderColor: theme.colors.border,
+          borderRadius: 6,
+          padding: 8,
+        }}
+      />
+      <View style={{ alignSelf: "flex-start" }}>
+        <Button theme={theme} size="small" label="Check routing" busy={busy} onPress={run} />
+      </View>
+      {!busy && result ? (
+        <View accessibilityLiveRegion="polite" style={{ gap: 6 }}>
+          {typeof result === "string" ? (
+            <Text selectable style={text.danger}>
+              {result}
+            </Text>
+          ) : (
+            <>
+              <Text style={text.strong}>
+                {result.selected ? `Next agent · ${result.selected}` : "No available account"}
+              </Text>
+              {keyedTextRows(result.reasons, ({ label, reason }) => JSON.stringify([label, reason])).map(
+                ({ key, row: { label, reason } }) => (
+                  <View key={key} style={{ flexDirection: "row", gap: 12 }}>
+                    <Text style={[text.muted, { flex: 1 }]}>{label}</Text>
+                    <Text style={[text.muted, { flexShrink: 1, textAlign: "right" }]}>{reason}</Text>
+                  </View>
+                ),
+              )}
+            </>
+          )}
+        </View>
+      ) : null}
+    </Card>
+  );
 }
 
 export function TableHeader({ theme, compact }: { theme: Theme; compact: boolean }) {
   const text = useText(theme);
-  return <View style={{ flexDirection: "row", paddingHorizontal: 12, paddingVertical: 6, gap: 6 }}>
-    <Text style={[text.small, { flex: 1 }]}>Account</Text>
-    <Text style={[text.small, { width: 64 }]}>Status</Text>
-    <Text style={[text.small, { width: 50, textAlign: "right" }]}>Left</Text>
-    {!compact ? <>
-      <Text style={[text.small, { width: 85, textAlign: "right" }]}>Reset</Text>
-      <Text style={[text.small, { width: 83, textAlign: "right" }]}>Cost</Text>
-      <Text style={[text.small, { width: 105, textAlign: "right" }]}>Priority / weight</Text>
-    </> : null}
-    <View style={{ width: 14 }} />
-  </View>;
+  return (
+    <View style={{ flexDirection: "row", paddingHorizontal: 12, paddingVertical: 6, gap: 6 }}>
+      <Text style={[text.small, { flex: 1 }]}>Account</Text>
+      <Text style={[text.small, { width: 64 }]}>Status</Text>
+      <Text style={[text.small, { width: 50, textAlign: "right" }]}>Left</Text>
+      {!compact ? (
+        <>
+          <Text style={[text.small, { width: 85, textAlign: "right" }]}>Reset</Text>
+          <Text style={[text.small, { width: 83, textAlign: "right" }]}>Cost</Text>
+          <Text style={[text.small, { width: 105, textAlign: "right" }]}>Priority / weight</Text>
+        </>
+      ) : null}
+      <View style={{ width: 14 }} />
+    </View>
+  );
 }
 
-export function AccountRow({ theme, account, compact, next, open, toggle, stats }: {
-  theme: Theme; account: AccountView; compact: boolean; next: boolean; open: boolean; toggle(): void; stats: ReturnType<typeof metrics>;
+export function AccountRow({
+  theme,
+  account,
+  compact,
+  next,
+  open,
+  toggle,
+  stats,
+}: {
+  theme: Theme;
+  account: AccountView;
+  compact: boolean;
+  next: boolean;
+  open: boolean;
+  toggle(): void;
+  stats: ReturnType<typeof metrics>;
 }) {
   const text = useText(theme);
   const disabled = isDisabled(account);
-  const status = disabled ? "Disabled" : account.status === "ready" ? stats.stale ? "Stale" : next ? "Next" : "Ready" :
-    account.status === "limited" ? "Limited" : account.status === "checking" ? "Checking" : "Signed out";
+  const status = disabled
+    ? "Disabled"
+    : account.status === "ready"
+      ? stats.stale
+        ? "Stale"
+        : next
+          ? "Next"
+          : "Ready"
+      : account.status === "limited"
+        ? "Limited"
+        : account.status === "checking"
+          ? "Checking"
+          : "Signed out";
   const reset = stats.reset ? formatResetIn(new Date(stats.reset).toISOString()) : null;
   const room = stats.room === null ? "–" : `${Math.round(stats.room)}%`;
   const cost = stats.cost === null ? "–" : `$${stats.cost.toFixed(2)}`;
   const alert = stats.forecast ?? stats.waste;
-  const detail = [compact && reset && `Resets ${reset}`, compact && stats.cost !== null && `Cost ${cost}`, alert].filter(Boolean).join(" · ");
+  const detail = [compact && reset && `Resets ${reset}`, compact && stats.cost !== null && `Cost ${cost}`, alert]
+    .filter(Boolean)
+    .join(" · ");
   const palette = quotaPalette(theme.colors.surface1);
-  const statusColor = account.status === "limited" || account.status === "signed_out"
-    ? palette?.critical ?? theme.colors.foreground
-    : stats.stale ? palette?.warn ?? theme.colors.foreground
-    : next ? theme.colors.accent : theme.colors.foregroundMuted;
-  return <Pressable accessibilityRole="button" aria-expanded={open} onPress={toggle}
-    accessibilityLabel={[account.label, status, stats.room !== null && `${room} left`, reset && `Resets ${reset}`, stats.cost !== null && `Cost ${cost}`, alert].filter(Boolean).join(", ")}
-    style={{ minHeight: targetSize(44), paddingHorizontal: 12, paddingVertical: 6, borderBottomWidth: 1, borderColor: theme.colors.border,
-      backgroundColor: open || disabled ? theme.colors.surface2 : theme.colors.surface1, justifyContent: "center" }}>
-    <View style={{ flexDirection: "row", alignItems: "center", gap: 6 }}>
-      <Text numberOfLines={1} style={[text.strong, { flex: 1 }]}>{account.label}</Text>
-      {disabled ? <View style={{ width: 64, alignItems: "flex-start" }}><Badge theme={theme} label={status} tone="inverse" /></View>
-        : <Text style={[text.small, { width: 64, color: statusColor }]}>{status}</Text>}
-      <Text style={[text.small, { width: 50, textAlign: "right" }]}>{room}</Text>
-      {!compact ? <>
-        <Text style={[text.small, { width: 85, textAlign: "right" }]}>{reset ?? "–"}</Text>
-        <Text style={[text.small, { width: 83, textAlign: "right" }]}>{cost}</Text>
-        <Text style={[text.small, { width: 105, textAlign: "right" }]}>{account.auth === "api" || account.family === "pi" ? "–" : `${account.priority ?? "–"} / ${account.weight ?? 1}×`}</Text>
-      </> : null}
-      <Icon name={open ? "ChevronUp" : "ChevronDown"} size={14} color={theme.colors.foregroundMuted} />
-    </View>
-    {detail ? <Text style={text.small}>{detail}</Text> : null}
-  </Pressable>;
+  const statusColor =
+    account.status === "limited" || account.status === "signed_out"
+      ? (palette?.critical ?? theme.colors.foreground)
+      : stats.stale
+        ? (palette?.warn ?? theme.colors.foreground)
+        : next
+          ? theme.colors.accent
+          : theme.colors.foregroundMuted;
+  return (
+    <Pressable
+      accessibilityRole="button"
+      aria-expanded={open}
+      onPress={toggle}
+      accessibilityLabel={[
+        account.label,
+        status,
+        stats.room !== null && `${room} left`,
+        reset && `Resets ${reset}`,
+        stats.cost !== null && `Cost ${cost}`,
+        alert,
+      ]
+        .filter(Boolean)
+        .join(", ")}
+      style={{
+        minHeight: targetSize(44),
+        paddingHorizontal: 12,
+        paddingVertical: 6,
+        borderBottomWidth: 1,
+        borderColor: theme.colors.border,
+        backgroundColor: open || disabled ? theme.colors.surface2 : theme.colors.surface1,
+        justifyContent: "center",
+      }}
+    >
+      <View style={{ flexDirection: "row", alignItems: "center", gap: 6 }}>
+        <Text numberOfLines={1} style={[text.strong, { flex: 1 }]}>
+          {account.label}
+        </Text>
+        {disabled ? (
+          <View style={{ width: 64, alignItems: "flex-start" }}>
+            <Badge theme={theme} label={status} tone="inverse" />
+          </View>
+        ) : (
+          <Text style={[text.small, { width: 64, color: statusColor }]}>{status}</Text>
+        )}
+        <Text style={[text.small, { width: 50, textAlign: "right" }]}>{room}</Text>
+        {!compact ? (
+          <>
+            <Text style={[text.small, { width: 85, textAlign: "right" }]}>{reset ?? "–"}</Text>
+            <Text style={[text.small, { width: 83, textAlign: "right" }]}>{cost}</Text>
+            <Text style={[text.small, { width: 105, textAlign: "right" }]}>
+              {account.auth === "api" || account.family === "pi"
+                ? "–"
+                : `${account.priority ?? "–"} / ${account.weight ?? 1}×`}
+            </Text>
+          </>
+        ) : null}
+        <Icon name={open ? "ChevronUp" : "ChevronDown"} size={14} color={theme.colors.foregroundMuted} />
+      </View>
+      {detail ? <Text style={text.small}>{detail}</Text> : null}
+    </Pressable>
+  );
 }

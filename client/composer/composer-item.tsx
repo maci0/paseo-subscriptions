@@ -3,8 +3,23 @@ import * as paseoClient from "@getpaseo/plugin/client";
 import * as paseoUi from "@getpaseo/plugin/client/ui";
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactElement } from "react";
 import { View } from "react-native";
-import { accountPeak, accountTitle, formatCredits, formatPercent, isDisabled, paceVerdict, pillText, selectionNote } from "../../shared/format";
-import { ACCOUNT_METADATA_KEY, AGENT_METADATA_KEY, HAND_OFF, type AccountView, type StateView } from "../../shared/model";
+import {
+  accountPeak,
+  accountTitle,
+  formatCredits,
+  formatPercent,
+  isDisabled,
+  paceVerdict,
+  pillText,
+  selectionNote,
+} from "../../shared/format";
+import {
+  ACCOUNT_METADATA_KEY,
+  AGENT_METADATA_KEY,
+  HAND_OFF,
+  type AccountView,
+  type StateView,
+} from "../../shared/model";
 import { setAgentAccount } from "../../shared/rpc";
 import { AccountPillButton } from "./account-pill-button";
 import { watchControl } from "./control-visibility";
@@ -43,21 +58,32 @@ export function accountChoices(state: StateView, provider: string | null, chosen
 
   const predicted = state.nextAccount
     ? accounts.find((account) => account.id === state.nextAccount?.[family])
-    : offered.find((account) => account.nextAgentUntil) ??
-      offered.find((account) => state.balanceNewAgents ? account.id === state.pacedNext?.[family] : account.isDefault);
+    : (offered.find((account) => account.nextAgentUntil) ??
+      offered.find((account) =>
+        state.balanceNewAgents ? account.id === state.pacedNext?.[family] : account.isDefault,
+      ));
   const picked = predicted?.nextAgentUntil && takesAgents(state, predicted);
-  const strategy = !state.balanceNewAgents ? (predicted && !predicted.isDefault ? "Default unavailable" : "Default account")
-    : state.routingStrategy === "weighted" ? "Weighted rotation"
-    : state.routingStrategy === "soonest" ? "Soonest reset"
-    : "Available quota";
-  const description = picked ? `One-time pick: ${predicted.label}`
-    : predicted ? `${strategy} · Next: ${predicted.label}`
-    : strategy;
-  const options: AccountOption[] = [
-    { value: FOLLOW, label: "Automatic", description },
-  ];
+  const strategy = !state.balanceNewAgents
+    ? predicted && !predicted.isDefault
+      ? "Default unavailable"
+      : "Default account"
+    : state.routingStrategy === "weighted"
+      ? "Weighted rotation"
+      : state.routingStrategy === "soonest"
+        ? "Soonest reset"
+        : "Available quota";
+  const description = picked
+    ? `One-time pick: ${predicted.label}`
+    : predicted
+      ? `${strategy} · Next: ${predicted.label}`
+      : strategy;
+  const options: AccountOption[] = [{ value: FOLLOW, label: "Automatic", description }];
   for (const account of offered) {
-    options.push({ value: account.id, label: account.label, description: detail(account, Boolean(state.balanceNewAgents && !picked && predicted === account)) });
+    options.push({
+      value: account.id,
+      label: account.label,
+      description: detail(account, Boolean(state.balanceNewAgents && !picked && predicted === account)),
+    });
   }
   // A choice no longer offered (the provider changed, or its account can't take agents now) reads as none.
   const value = options.some((option) => option.value === chosen) ? (chosen as string) : FOLLOW;
@@ -82,14 +108,19 @@ function agentContext(state: StateView, agentId: string) {
   const accounts = state.accounts.filter((account) => account.family === route.family);
   const current = accounts.find((account) => account.id === route.accountId);
   if (!current || accounts.length < 2) return null;
-  const running = route.pendingAccountId ? state.accounts.find((account) => account.id === route.pendingAccountId) : undefined;
+  const running = route.pendingAccountId
+    ? state.accounts.find((account) => account.id === route.pendingAccountId)
+    : undefined;
   const waiting = route.waiting ?? (state.canReopen ? "idle" : "restart");
   return { route, accounts, current, running, waiting } as const;
 }
 
 type AgentContext = NonNullable<ReturnType<typeof agentContext>>;
 
-function choicesForAgent(state: StateView, { route, accounts, current, running, waiting }: AgentContext): AccountChoices {
+function choicesForAgent(
+  state: StateView,
+  { route, accounts, current, running, waiting }: AgentContext,
+): AccountChoices {
   const { label } = pillText(current, running ?? null, waiting);
   const next = (account: AccountView) => (state.nextAccount ?? state.pacedNext)?.[account.family] === account.id;
   // Why the agent is on this account, as the button's menu says ("Started here: weekly reset was
@@ -104,14 +135,27 @@ function choicesForAgent(state: StateView, { route, accounts, current, running, 
   const stays = !route.movable && !HAND_OFF[route.family];
   for (const account of accounts) {
     if (stays || account === current || !takesAgents(state, account)) continue;
-    options.push({ value: account.id, label: route.movable ? account.label : route.family === "antigravity" ? `Switch to ${account.label}` : `Continue on ${account.label}`, description: detail(account, next(account)) });
+    options.push({
+      value: account.id,
+      label: route.movable
+        ? account.label
+        : route.family === "antigravity"
+          ? `Switch to ${account.label}`
+          : `Continue on ${account.label}`,
+      description: detail(account, next(account)),
+    });
   }
   if (route.pinned && route.movable) {
     const fallback = accounts.find((account) => account.isDefault);
     options.push({ value: FOLLOW, label: fallback ? `Follow default (${fallback.label})` : "Follow default" });
   }
   options.push({ value: MANAGE, label: "Manage accounts…" });
-  return { value: current.id, options, icon: current.status === "limited" ? "CircleAlert" : "CircleUserRound", title: accountTitle(route.family) };
+  return {
+    value: current.id,
+    options,
+    icon: current.status === "limited" ? "CircleAlert" : "CircleUserRound",
+    title: accountTitle(route.family),
+  };
 }
 
 /** Usage and reset times for the combobox, in the same order as the plain Select. */
@@ -132,7 +176,16 @@ function entriesForAgent(state: StateView, context: AgentContext, now: number, i
     const name = accountName(state, account, now);
     const reason = account === current ? selectionNote(route.selectionReason) : undefined;
     const description = [reason, usageLine(account, now)].filter(Boolean).join(" · ");
-    entries.push({ id: option.value, label: account === current || route.movable ? name : route.family === "antigravity" ? `Switch to ${name}` : `Continue on ${name}`, ...(description ? { description } : {}) });
+    entries.push({
+      id: option.value,
+      label:
+        account === current || route.movable
+          ? name
+          : route.family === "antigravity"
+            ? `Switch to ${name}`
+            : `Continue on ${name}`,
+      ...(description ? { description } : {}),
+    });
   }
   return entries;
 }
@@ -166,7 +219,10 @@ function detail(account: AccountView, next: boolean, lead?: string): string | un
  * `added` tells the account button when to yield (see pills.ts). With `keepComposerPill`, yield only
  * while a running agent's control reports visible (see `useControlShown`).
  */
-export function contributeComposerItem(client: PluginClientContext, store: ZeroSubStore): { added: boolean; stop(): void } {
+export function contributeComposerItem(
+  client: PluginClientContext,
+  store: ZeroSubStore,
+): { added: boolean; stop(): void } {
   const none = { added: false, stop() {} };
   const { useComposer } = paseoClient;
   const { Select, Combobox } = paseoUi;
@@ -177,18 +233,33 @@ export function contributeComposerItem(client: PluginClientContext, store: ZeroS
     if (value === current) return;
     const accountId = value === FOLLOW ? null : value;
     const family = state.agents.find((entry) => entry.agentId === agentId)?.family;
-    const to = state.accounts.find((account) => (accountId ? account.id === accountId : account.family === family && account.isDefault));
+    const to = state.accounts.find((account) =>
+      accountId ? account.id === accountId : account.family === family && account.isDefault,
+    );
     return finishAccountMove(store.rpc(setAgentAccount, { agentId, accountId }), to?.label ?? "the default account");
   };
 
   // biome-ignore lint/correctness/noComponentHookFactories: Registration creates this control once per plugin activation.
-  const AgentControl = ({ state, context, provider, host }: { state: StateView; context: AgentContext; provider: string | null; host: PluginHostProps }) => {
+  const AgentControl = ({
+    state,
+    context,
+    provider,
+    host,
+  }: {
+    state: StateView;
+    context: AgentContext;
+    provider: string | null;
+    host: PluginHostProps;
+  }) => {
     const { route, current, running, waiting } = context;
     const agentId = route.agentId;
     const web = host.layout.platform === "web";
     const { ref, inSheet, onLayout } = useControlShown(agentId, web);
     const customPill = state.keepComposerPill && web && !host.layout.compact && !inSheet;
-    const Menu = useMemo(() => (customPill && provider ? agentMenu(client, store, { id: agentId, provider }) : null), [agentId, provider, customPill]);
+    const Menu = useMemo(
+      () => (customPill && provider ? agentMenu(client, store, { id: agentId, provider }) : null),
+      [agentId, provider, customPill],
+    );
     // As the account button shows it. On the web off a phone: the button itself, a usage pill opening
     // the button's menu above it (Paseo's lists allow one line per entry). On a phone, where the
     // control is only in the composer's sheet: a usage list, not a menu over the sheet. Native apps
@@ -199,7 +270,16 @@ export function contributeComposerItem(client: PluginClientContext, store: ZeroS
     // In the composer's sheet (a dialog of Paseo's), the list below too: see `inDialog`.
     if (Menu) {
       const face = pillFace(current, running, waiting, Date.now());
-      control = <AccountPillButton host={host} agentId={agentId} title={face.title} icon={icon} label={face.label} Menu={Menu} />;
+      control = (
+        <AccountPillButton
+          host={host}
+          agentId={agentId}
+          title={face.title}
+          icon={icon}
+          label={face.label}
+          Menu={Menu}
+        />
+      );
     } else if (state.keepComposerPill && Combobox) {
       const now = Date.now();
       const { label } = pillFace(current, running, waiting, now);

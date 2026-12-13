@@ -66,7 +66,13 @@ function fakeAdapter(fake: Fake, family: Family): FamilyAdapter {
     env: async () => ({}),
     identity: async (home: string | null): Promise<Identity> => {
       const signedIn = home === null ? fake.mainSignedIn === true : fake.signedIn.has(home);
-      return { signedIn, email: signedIn ? "new@example.com" : null, plan: null, organization: null, identity: signedIn ? (fake.identityKey ?? "personal|new@example.com") : null };
+      return {
+        signedIn,
+        email: signedIn ? "new@example.com" : null,
+        plan: null,
+        organization: null,
+        identity: signedIn ? (fake.identityKey ?? "personal|new@example.com") : null,
+      };
     },
     usage: async () => ({ fetchedAt: new Date().toISOString(), windows: [], error: null, cached: false, resets: null }),
     redeemReset: async () => ({ outcome: "none", message: "none", left: 0 }),
@@ -92,7 +98,9 @@ function fakePaseo(statuses: Record<string, string> = {}, family: Family = "clau
       list: async () => ({ entries: [], pageInfo: { hasMore: false, nextCursor: null } }),
       ref: (id: string) => ({
         refresh: async () =>
-          statuses[id] ? { agent: { id, provider: family, status: statuses[id], archivedAt: null, lastUserMessageAt: null } } : null,
+          statuses[id]
+            ? { agent: { id, provider: family, status: statuses[id], archivedAt: null, lastUserMessageAt: null } }
+            : null,
       }),
     },
   } as never;
@@ -125,10 +133,24 @@ function newFake(): Fake {
 }
 
 function managed(id: string, home: string) {
-  return { id, family: "claude" as const, label: id, kind: "managed" as const, home, createdAt: "2026-10-27T00:00:00.000Z" };
+  return {
+    id,
+    family: "claude" as const,
+    label: id,
+    kind: "managed" as const,
+    home,
+    createdAt: "2026-10-27T00:00:00.000Z",
+  };
 }
 
-const main = { id: MAIN_ACCOUNT_ID.claude, family: "claude" as const, label: "CLI", kind: "main" as const, home: null, createdAt: "2026-10-27T00:00:00.000Z" };
+const main = {
+  id: MAIN_ACCOUNT_ID.claude,
+  family: "claude" as const,
+  label: "CLI",
+  kind: "main" as const,
+  home: null,
+  createdAt: "2026-10-27T00:00:00.000Z",
+};
 
 /** A home with an account's own settings in it. */
 async function makeHome(home: string): Promise<void> {
@@ -158,7 +180,11 @@ it("adds a new Claude sign-in in its own home even if the CLI already uses that 
   expect((await service.view(fakePaseo())).logins.find((entry) => entry.id === login.id)?.step).toBe("done");
   const state = await store.read();
   expect(state.accounts.find((account) => account.id === main.id)).toMatchObject({ disabled: true, signedIn: true });
-  expect(state.accounts.find((account) => account.id === state.defaults.claude)).toMatchObject({ kind: "managed", home, disabled: false });
+  expect(state.accounts.find((account) => account.id === state.defaults.claude)).toMatchObject({
+    kind: "managed",
+    home,
+    disabled: false,
+  });
   expect(fake.signOuts).toEqual([]);
 });
 
@@ -175,7 +201,10 @@ it.each([
     bindings: { pinned: { accountId: cli.id, source: "thread", at: cli.createdAt } },
     sessions: { recorded: thread },
   });
-  const { service, store, fake, completeLogin } = start({ ...newFake(), mainSignedIn: true, identityKey: identity }, family);
+  const { service, store, fake, completeLogin } = start(
+    { ...newFake(), mainSignedIn: true, identityKey: identity },
+    family,
+  );
   const paseo = fakePaseo({ pinned: "idle", recorded: "idle" }, family);
   const signIn = async (step: "done" | "failed") => {
     const login = await service.startLogin(family, "code");
@@ -189,13 +218,28 @@ it.each([
   const added = required((await signIn("done"))?.accountId);
   const paired = await store.read();
   expect(paired.defaults[family]).toBe(added);
-  expect(paired.accounts.find((account) => account.id === cli.id)).toMatchObject({ disabled: true, pausedFor: added, signedIn: true });
+  expect(paired.accounts.find((account) => account.id === cli.id)).toMatchObject({
+    disabled: true,
+    pausedFor: added,
+    signedIn: true,
+  });
   expect(paired.accounts.find((account) => account.id === added)).toMatchObject({
-    disabled: false, home: join(homes(), added), signedIn: true,
+    disabled: false,
+    home: join(homes(), added),
+    signedIn: true,
   });
 
   const route = (agentId: string, reason: "create" | "resume") =>
-    chooseAccount(paired, { agentId, family, reason, now: Date.now(), autoSwitch: true, balanceNewAgents: false, portable: false, usageOf: () => null })?.account.id;
+    chooseAccount(paired, {
+      agentId,
+      family,
+      reason,
+      now: Date.now(),
+      autoSwitch: true,
+      balanceNewAgents: false,
+      portable: false,
+      usageOf: () => null,
+    })?.account.id;
   expect(route("new", "create")).toBe(added);
   for (const id of ["pinned", "recorded", "never-routed"]) expect(route(id, "resume")).toBe(cli.id);
 
@@ -216,22 +260,40 @@ it("pairs existing Antigravity entries when the user selects a new default", asy
   const family = "antigravity";
   const identity = "antigravity|new@example.com";
   const cli = { ...main, id: MAIN_ACCOUNT_ID[family], family, signedIn: true, identity };
-  const added = { ...managed("antigravity-existing", join(homes(), "antigravity-existing")), family, signedIn: true, identity };
+  const added = {
+    ...managed("antigravity-existing", join(homes(), "antigravity-existing")),
+    family,
+    signedIn: true,
+    identity,
+  };
   await seed({ accounts: [cli, added] as never });
   const { service, store } = start({ ...newFake(), mainSignedIn: true, identityKey: identity }, family);
 
   await service.setDefault(fakePaseo(), added.id);
   const state = await store.read();
   expect(state.defaults.antigravity).toBe(added.id);
-  expect(state.accounts.find((account) => account.id === cli.id)).toMatchObject({ disabled: true, pausedFor: added.id, signedIn: true });
+  expect(state.accounts.find((account) => account.id === cli.id)).toMatchObject({
+    disabled: true,
+    pausedFor: added.id,
+    signedIn: true,
+  });
   expect(state.accounts.find((account) => account.id === added.id)?.disabled).toBe(false);
 });
 
 it("does not pair ChatGPT sign-ins when the workspace could not be verified", async () => {
   const identity = "chatgpt-email|new@example.com|plus";
-  const cli = { ...main, id: MAIN_ACCOUNT_ID.codex, family: "codex" as const, email: "new@example.com", identity: "chatgpt|workspace|new@example.com" };
+  const cli = {
+    ...main,
+    id: MAIN_ACCOUNT_ID.codex,
+    family: "codex" as const,
+    email: "new@example.com",
+    identity: "chatgpt|workspace|new@example.com",
+  };
   await seed({ accounts: [cli] as never });
-  const { service, store, fake, completeLogin } = start({ ...newFake(), mainSignedIn: true, identityKey: identity }, "codex");
+  const { service, store, fake, completeLogin } = start(
+    { ...newFake(), mainSignedIn: true, identityKey: identity },
+    "codex",
+  );
   const login = await service.startLogin("codex", "code");
   fake.signedIn.add(join(homes(), `codex-${login.id}`));
   await completeLogin();
@@ -248,7 +310,11 @@ describe("signing an account in again as someone else", () => {
   ])("signs out the login it just wrote, wherever the home is (%s)", async (_, where) => {
     const home = where();
     await makeHome(home);
-    const account = { ...managed("claude-work01", home), email: "old@example.com", identity: "personal|old@example.com" };
+    const account = {
+      ...managed("claude-work01", home),
+      email: "old@example.com",
+      identity: "personal|old@example.com",
+    };
     await seed({ accounts: [main, account] as never });
     const { service, fake, completeLogin } = start();
     vi.spyOn(console, "log").mockImplementation(() => undefined);
@@ -330,9 +396,19 @@ it("pairs the CLI slot after a restart exposes the same managed Codex identity",
   const family = "codex";
   const identity = "chatgpt|workspace|new@example.com";
   const cli = { ...main, id: MAIN_ACCOUNT_ID.codex, family, signedIn: true, identity: "chatgpt|old|old@example.com" };
-  const added = { ...managed("codex-existing", join(homes(), "codex-existing")), family, signedIn: true, email: "new@example.com", identity };
+  const added = {
+    ...managed("codex-existing", join(homes(), "codex-existing")),
+    family,
+    signedIn: true,
+    email: "new@example.com",
+    identity,
+  };
   await seed({ accounts: [cli, added] as never });
   const { service, store } = start({ ...newFake(), mainSignedIn: true, identityKey: identity }, family);
   await service.start();
-  expect((await store.read()).accounts.find((a) => a.id === cli.id)).toMatchObject({ disabled: true, pausedFor: added.id, signedIn: true });
+  expect((await store.read()).accounts.find((a) => a.id === cli.id)).toMatchObject({
+    disabled: true,
+    pausedFor: added.id,
+    signedIn: true,
+  });
 });

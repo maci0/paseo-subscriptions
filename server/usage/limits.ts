@@ -16,8 +16,17 @@ import { fold } from "../../shared/text";
 const END = String.raw`(?=\s*(?:·|\.|$))`;
 const APOSTROPHE = "['’]";
 const CLAUDE_LIMITS: ReadonlyArray<{ pattern: RegExp; kind: LimitKind }> = [
-  { pattern: new RegExp(`^You${APOSTROPHE}ve hit your (?:5-hour |session |weekly |Opus |Sonnet |Fable )?limit${END}`, "i"), kind: "window" },
-  { pattern: new RegExp(`^You${APOSTROPHE}ve reached your (?:Fable|Opus|Sonnet|Haiku)(?: [\\w.]{1,10})? limit${END}`), kind: "window" },
+  {
+    pattern: new RegExp(
+      `^You${APOSTROPHE}ve hit your (?:5-hour |session |weekly |Opus |Sonnet |Fable )?limit${END}`,
+      "i",
+    ),
+    kind: "window",
+  },
+  {
+    pattern: new RegExp(`^You${APOSTROPHE}ve reached your (?:Fable|Opus|Sonnet|Haiku)(?: [\\w.]{1,10})? limit${END}`),
+    kind: "window",
+  },
   { pattern: /Claude AI usage limit reached\|\d{9,}/, kind: "window" },
   {
     pattern: new RegExp(
@@ -28,7 +37,10 @@ const CLAUDE_LIMITS: ReadonlyArray<{ pattern: RegExp; kind: LimitKind }> = [
   },
   { pattern: new RegExp(`^You${APOSTROPHE}re out of (?:usage credits|extra usage)${END}`, "i"), kind: "budget" },
   { pattern: /^Your org is out of usage\s*·/i, kind: "budget" },
-  { pattern: new RegExp(`^Your seat type doesn${APOSTROPHE}t include (?:usage credits|extra usage|usage)\\b`, "i"), kind: "budget" },
+  {
+    pattern: new RegExp(`^Your seat type doesn${APOSTROPHE}t include (?:usage credits|extra usage|usage)\\b`, "i"),
+    kind: "budget",
+  },
   { pattern: /^Your usage allocation has been disabled by your admin/i, kind: "budget" },
   { pattern: new RegExp(`^Your group${APOSTROPHE}s usage limit is set to \\$0`, "i"), kind: "budget" },
   { pattern: /^Fable(?: [^·\n]{1,40})? requires usage credits\./, kind: "budget" },
@@ -59,7 +71,10 @@ const SYSTEM_ERROR = /^\[System Error\]\s*/;
 const MAX_NOTICE = 400;
 
 function clean(text: string): string {
-  return text.replace(SYSTEM_ERROR, "").replace(/^API Error:\s*/i, "").trim();
+  return text
+    .replace(SYSTEM_ERROR, "")
+    .replace(/^API Error:\s*/i, "")
+    .trim();
 }
 
 /**
@@ -68,7 +83,10 @@ function clean(text: string): string {
  * earlier turn can carry the same id. Reading back from the turn's last row, another turn's prompt
  * is where this one began. Rows of other turns, and rows without an id, are left out.
  */
-export function turnRows(entries: ReadonlyArray<{ item: AgentTimelineItem; turnId?: string }>, turnId: string): AgentTimelineItem[] {
+export function turnRows(
+  entries: ReadonlyArray<{ item: AgentTimelineItem; turnId?: string }>,
+  turnId: string,
+): AgentTimelineItem[] {
   const rows: AgentTimelineItem[] = [];
   for (let index = entries.length - 1; index >= 0; index -= 1) {
     const entry = entries[index];
@@ -137,18 +155,27 @@ export function detectCodexLimit(event: TurnEvent, now: Date = new Date()): Limi
 
 export function detectAntigravityLimit(event: TurnEvent, now = new Date()): LimitHit | null {
   // ACP can surface this exact provider notice as the final reply.
-  const individual = /^(?:⚠️?\s*)?(?:(?:RESOURCE_EXHAUSTED \(code 429\)|error):\s*)?Individual quota reached\. Please upgrade your subscription to increase your limits\. Resets in ((?:\d+[hms])+)[.!]?$/i;
+  const individual =
+    /^(?:⚠️?\s*)?(?:(?:RESOURCE_EXHAUSTED \(code 429\)|error):\s*)?Individual quota reached\. Please upgrade your subscription to increase your limits\. Resets in ((?:\d+[hms])+)[.!]?$/i;
   for (const text of notices(event, true)) {
     const line = firstLine(text);
     const duration = individual.exec(line)?.[1];
     if (!duration) continue;
     const seconds = [...duration.matchAll(/(\d+)([hms])/gi)].reduce(
-      (sum, [, count, unit]) => sum + Number(count) * (unit?.toLowerCase() === "h" ? 3600 : unit?.toLowerCase() === "m" ? 60 : 1), 0,
+      (sum, [, count, unit]) =>
+        sum + Number(count) * (unit?.toLowerCase() === "h" ? 3600 : unit?.toLowerCase() === "m" ? 60 : 1),
+      0,
     );
     const reset = new Date(now.getTime() + seconds * 1000);
-    return { message: line, kind: "window", resetsAt: seconds > 0 && Number.isFinite(reset.getTime()) ? reset.toISOString() : null };
+    return {
+      message: line,
+      kind: "window",
+      resetsAt: seconds > 0 && Number.isFinite(reset.getTime()) ? reset.toISOString() : null,
+    };
   }
-  const message = notices(event, false).find((text) => /(?:^|:\s*)The quota has been exceeded\.?$/i.test(firstLine(text)));
+  const message = notices(event, false).find((text) =>
+    /(?:^|:\s*)The quota has been exceeded\.?$/i.test(firstLine(text)),
+  );
   return message ? { message: firstLine(message), kind: "window", resetsAt: null } : null;
 }
 
@@ -183,7 +210,8 @@ const AZURE_RATE_LIMIT_MAX_MS = 10 * 60_000;
 /** Codex's words for an exhausted API quota (`CodexErr::QuotaExceeded`) and the raw error code. */
 const AZURE_QUOTA = /insufficient_quota|quota exceeded|exceeded your current quota/i;
 /** A rate limit, as Codex reports a 429 after its retries ("exceeded retry limit, last status: 429 …") or Azure words it. */
-const AZURE_RATE_LIMIT = /\b429\b|too many requests|rate[ _-]?limit(?:ed|_exceeded)?\b|exceeded (?:the )?(?:token )?rate limit/i;
+const AZURE_RATE_LIMIT =
+  /\b429\b|too many requests|rate[ _-]?limit(?:ed|_exceeded)?\b|exceeded (?:the )?(?:token )?rate limit/i;
 /** Azure refusing the key (or the endpoint refusing it): 401/403, or Azure's own wording. */
 const AZURE_REFUSED =
   /\b401\b|\b403\b|unauthorized|forbidden|invalid subscription key|access denied due to invalid|invalid api key|incorrect api key/i;
@@ -208,7 +236,11 @@ export function detectAzureLimit(event: TurnEvent, now: Date = new Date()): Limi
   if (event.outcome.kind !== "failed") return null;
   for (const text of notices(event, false)) {
     if (AZURE_QUOTA.test(text)) {
-      return { kind: "budget", message: firstLine(text), resetsAt: new Date(now.getTime() + AZURE_QUOTA_MS).toISOString() };
+      return {
+        kind: "budget",
+        message: firstLine(text),
+        resetsAt: new Date(now.getTime() + AZURE_QUOTA_MS).toISOString(),
+      };
     }
     if (AZURE_RATE_LIMIT.test(text)) {
       const wait = azureRetryAfterMs(text) ?? AZURE_RATE_LIMIT_MS;
@@ -225,7 +257,8 @@ export function detectAzureLimit(event: TurnEvent, now: Date = new Date()): Limi
  */
 export function detectAzureSignOut(event: TurnEvent): string | null {
   if (event.outcome.kind !== "failed") return null;
-  for (const text of notices(event, false)) if (AZURE_REFUSED.test(text) && !AZURE_RATE_LIMIT.test(text)) return firstLine(text);
+  for (const text of notices(event, false))
+    if (AZURE_REFUSED.test(text) && !AZURE_RATE_LIMIT.test(text)) return firstLine(text);
   return null;
 }
 
@@ -286,8 +319,18 @@ function apiNotices(event: TurnEvent): string[] {
  */
 export function detectBedrockLimit(event: TurnEvent, now: Date = new Date()): LimitHit | null {
   for (const text of apiNotices(event)) {
-    if (BEDROCK_QUOTA.test(text)) return { kind: "budget", message: firstLine(text), resetsAt: new Date(now.getTime() + BEDROCK_QUOTA_MS).toISOString() };
-    if (BEDROCK_THROTTLED.test(text)) return { kind: "window", message: firstLine(text), resetsAt: new Date(now.getTime() + BEDROCK_THROTTLE_MS).toISOString() };
+    if (BEDROCK_QUOTA.test(text))
+      return {
+        kind: "budget",
+        message: firstLine(text),
+        resetsAt: new Date(now.getTime() + BEDROCK_QUOTA_MS).toISOString(),
+      };
+    if (BEDROCK_THROTTLED.test(text))
+      return {
+        kind: "window",
+        message: firstLine(text),
+        resetsAt: new Date(now.getTime() + BEDROCK_THROTTLE_MS).toISOString(),
+      };
   }
   return null;
 }
@@ -383,7 +426,7 @@ function nextOccurrence(match: RegExpMatchArray, now: Date): string | null {
   const hour = Number(hourText);
   const minute = Number(minuteText ?? 0);
   if (hour < 1 || hour > 12 || minute > 59) return null;
-  const hour24 = hour % 12 + (meridiem?.toLowerCase() === "p" ? 12 : 0);
+  const hour24 = (hour % 12) + (meridiem?.toLowerCase() === "p" ? 12 : 0);
   let clock: Intl.DateTimeFormat | undefined;
   try {
     if (zone?.trim()) clock = localClock(zone.trim());

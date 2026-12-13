@@ -49,27 +49,51 @@ describe("reopening through the host", () => {
   function withoutCli(): { reopener: Reopener; looked: () => number } {
     let count = 0;
     const reopener = new Reopener();
-    reopener.locate = async () => { count++; return null; };
+    reopener.locate = async () => {
+      count++;
+      return null;
+    };
     return { reopener, looked: () => count };
   }
 
   it("uses the host's reload when it has one, without looking for the CLI", async () => {
     const { reopener, looked } = withoutCli();
     const reloaded: string[] = [];
-    const host = { agents: { ref: (id: string) => ({ id, reload: async function (this: { id: string }) { reloaded.push(this.id); } }) } };
+    const host = {
+      agents: {
+        ref: (id: string) => ({
+          id,
+          reload: async function (this: { id: string }) {
+            reloaded.push(this.id);
+          },
+        }),
+      },
+    };
     expect(await reopener.reopen("a", host)).toEqual({ ok: true });
     expect(reloaded).toEqual(["a"]);
     expect(looked()).toBe(0);
   });
 
   it("reports the host's error, and says when it gave up waiting", async () => {
-    const failing = (message: string) => ({ agents: { ref: () => ({ reload: async () => Promise.reject(new Error(message)) }) } });
-    expect(await new Reopener().reopen("a", failing("Agent a is not loaded"))).toEqual({ ok: false, error: "Agent a is not loaded", timedOut: false });
-    expect(await new Reopener().reopen("a", failing("Timeout waiting for message (60000ms)"))).toMatchObject({ ok: false, timedOut: true });
+    const failing = (message: string) => ({
+      agents: { ref: () => ({ reload: async () => Promise.reject(new Error(message)) }) },
+    });
+    expect(await new Reopener().reopen("a", failing("Agent a is not loaded"))).toEqual({
+      ok: false,
+      error: "Agent a is not loaded",
+      timedOut: false,
+    });
+    expect(await new Reopener().reopen("a", failing("Timeout waiting for message (60000ms)"))).toMatchObject({
+      ok: false,
+      timedOut: true,
+    });
     // Newer Paseo versions word their client's timeout this way (#128).
-    expect(await new Reopener().reopen("a", failing("No response to refresh_agent_request after 60000ms"))).toMatchObject({ ok: false, timedOut: true });
+    expect(
+      await new Reopener().reopen("a", failing("No response to refresh_agent_request after 60000ms")),
+    ).toMatchObject({ ok: false, timedOut: true });
     // The daemon timing out on its own work is an answer: the reload failed without reopening the session.
-    const refused = "Timed out closing previous session during refresh requestType=refresh_agent_request code=agent_refresh_failed";
+    const refused =
+      "Timed out closing previous session during refresh requestType=refresh_agent_request code=agent_refresh_failed";
     expect(await new Reopener().reopen("a", failing(refused))).toEqual({ ok: false, error: refused, timedOut: false });
   });
 
@@ -83,7 +107,15 @@ describe("reopening through the host", () => {
   it("tells a host that can reload from one that can't", () => {
     expect(hostCanReload({ agents: { ref: () => ({ reload: async () => null }) } })).toBe(true);
     expect(hostCanReload({ agents: { ref: () => ({}) } })).toBe(false);
-    expect(hostCanReload({ agents: { ref: () => { throw new Error("bad id"); } } })).toBe(false);
+    expect(
+      hostCanReload({
+        agents: {
+          ref: () => {
+            throw new Error("bad id");
+          },
+        },
+      }),
+    ).toBe(false);
     expect(hostCanReload(null)).toBe(false);
     expect(hostReload(undefined, "a")).toBeNull();
   });
@@ -128,6 +160,10 @@ describe.skipIf(process.platform === "win32")("reading how a reload ended", () =
 
   it("takes any other failure for a reload that didn't happen", async () => {
     const reopener = await failingCli("Failed to reload agent: Agent not found");
-    expect(await reopener.reopen("agent-1")).toEqual({ ok: false, error: "Failed to reload agent: Agent not found", timedOut: false });
+    expect(await reopener.reopen("agent-1")).toEqual({
+      ok: false,
+      error: "Failed to reload agent: Agent not found",
+      timedOut: false,
+    });
   });
 });

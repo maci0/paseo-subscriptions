@@ -32,7 +32,9 @@ afterEach(async () => {
   await rm(root, { recursive: true, force: true, maxRetries: 5 });
 });
 
-const paseo = { agents: { list: async () => ({ entries: [], pageInfo: { hasMore: false, nextCursor: null } }) } } as never;
+const paseo = {
+  agents: { list: async () => ({ entries: [], pageInfo: { hasMore: false, nextCursor: null } }) },
+} as never;
 
 function adapter(family: "claude" | "codex"): FamilyAdapter {
   const base = {
@@ -46,7 +48,13 @@ function adapter(family: "claude" | "codex"): FamilyAdapter {
     usage: async () => ({ fetchedAt: new Date().toISOString(), windows: [], error: null, cached: false, resets: null }),
     logout: async () => undefined,
     // A sign-in that waits for the user, and keys kept as given: enough to make a new account's home.
-    login: async () => ({ progress: {}, onProgress: () => undefined, submitCode: async () => undefined, cancel: () => undefined, finished: new Promise(() => undefined) }),
+    login: async () => ({
+      progress: {},
+      onProgress: () => undefined,
+      submitCode: async () => undefined,
+      cancel: () => undefined,
+      finished: new Promise(() => undefined),
+    }),
     setApi: async () => undefined,
     detectLimit: () => null,
     detectSignOut: () => null,
@@ -71,8 +79,22 @@ async function setUp(state: Partial<StoredState>) {
 }
 
 const at = "2026-10-27T00:00:00.000Z";
-const main = { id: MAIN_ACCOUNT_ID.claude, family: "claude" as const, label: "CLI", kind: "main" as const, home: null, createdAt: at };
-const work = () => ({ id: "claude-work01", family: "claude" as const, label: "Work", kind: "managed" as const, home: join(root, "paseo-subscriptions", "data", "homes", "claude-work01"), createdAt: at });
+const main = {
+  id: MAIN_ACCOUNT_ID.claude,
+  family: "claude" as const,
+  label: "CLI",
+  kind: "main" as const,
+  home: null,
+  createdAt: at,
+};
+const work = () => ({
+  id: "claude-work01",
+  family: "claude" as const,
+  label: "Work",
+  kind: "managed" as const,
+  home: join(root, "paseo-subscriptions", "data", "homes", "claude-work01"),
+  createdAt: at,
+});
 
 describe("an added Claude account's sessions", () => {
   it("are its own until shared, and its own again once unshared", async () => {
@@ -96,7 +118,14 @@ describe("an added Claude account's sessions", () => {
   });
 
   it("can't be shared for the CLI login or another provider's account", async () => {
-    const codex = { id: "codex-work01", family: "codex" as const, label: "Codex", kind: "managed" as const, home: join(root, "codex-work01"), createdAt: at };
+    const codex = {
+      id: "codex-work01",
+      family: "codex" as const,
+      label: "Codex",
+      kind: "managed" as const,
+      home: join(root, "codex-work01"),
+      createdAt: at,
+    };
     const { service } = await setUp({ accounts: [main, codex] as never });
     await expect(service.setSessionsShared(main.id, true)).rejects.toThrow("only be shared for added Claude accounts");
     await expect(service.setSessionsShared(codex.id, true)).rejects.toThrow("only be shared for added Claude accounts");
@@ -110,9 +139,14 @@ describe("a new Claude account's sessions", () => {
   it("are shared from the start when asked as it signs in, before the CLI starts", async () => {
     const { service } = await setUp({ accounts: [main] as never });
     const shared = await service.startLogin("claude", "code", undefined, undefined, true);
-    expect((await sessionsOf(join(root, "paseo-subscriptions", "data", "homes", `claude-${shared.id}`)))?.isSymbolicLink()).toBe(true);
+    expect(
+      (await sessionsOf(join(root, "paseo-subscriptions", "data", "homes", `claude-${shared.id}`)))?.isSymbolicLink(),
+    ).toBe(true);
     const own = await service.startLogin("claude", "code");
-    expect((await sessionsOf(join(root, "paseo-subscriptions", "data", "homes", `claude-${own.id}`)))?.isSymbolicLink() ?? false).toBe(false);
+    expect(
+      (await sessionsOf(join(root, "paseo-subscriptions", "data", "homes", `claude-${own.id}`)))?.isSymbolicLink() ??
+        false,
+    ).toBe(false);
   });
 
   it("are left as they are when an account signs in again", async () => {
@@ -125,8 +159,19 @@ describe("a new Claude account's sessions", () => {
 
   it("are shared from the start for an API key account when asked", async () => {
     const { service } = await setUp({ accounts: [main] as never });
-    const shared = await service.addApiAccount({ family: "claude", keyKind: "api_key", label: "Key", key: "sk-ant-one", shareSessions: true });
-    const own = await service.addApiAccount({ family: "claude", keyKind: "api_key", label: "Other", key: "sk-ant-two" });
+    const shared = await service.addApiAccount({
+      family: "claude",
+      keyKind: "api_key",
+      label: "Key",
+      key: "sk-ant-one",
+      shareSessions: true,
+    });
+    const own = await service.addApiAccount({
+      family: "claude",
+      keyKind: "api_key",
+      label: "Other",
+      key: "sk-ant-two",
+    });
     const view = await service.view(paseo);
     expect(view.accounts.find((entry) => entry.id === shared)?.sessionsShared).toBe(true);
     expect(view.accounts.find((entry) => entry.id === own)?.sessionsShared).toBe(false);
@@ -134,6 +179,8 @@ describe("a new Claude account's sessions", () => {
 
   it("can't be asked for another provider's new account", async () => {
     const { service } = await setUp({ accounts: [main] as never });
-    await expect(service.startLogin("codex", "code", undefined, undefined, true)).rejects.toThrow("only be shared for Claude accounts");
+    await expect(service.startLogin("codex", "code", undefined, undefined, true)).rejects.toThrow(
+      "only be shared for Claude accounts",
+    );
   });
 });

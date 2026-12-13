@@ -45,10 +45,17 @@ vi.mock("react", async (importOriginal) => ({
   useMemo: (make: () => unknown) => make(),
   useEffect: () => undefined,
 }));
-vi.mock("react-native", () => ({ Text: "Text", View: "View", Pressable: "Pressable", ActivityIndicator: "ActivityIndicator" }));
+vi.mock("react-native", () => ({
+  Text: "Text",
+  View: "View",
+  Pressable: "Pressable",
+  ActivityIndicator: "ActivityIndicator",
+}));
 vi.mock("@getpaseo/plugin/client", () => ({ openExternalUrl: async () => undefined }));
 vi.mock("@getpaseo/plugin/client/ui", () => ({
-  SettingsCard: "SettingsCard", SettingsSelect: "SettingsSelect", SettingsSwitch: "SettingsSwitch",
+  SettingsCard: "SettingsCard",
+  SettingsSelect: "SettingsSelect",
+  SettingsSwitch: "SettingsSwitch",
   copyText: () => undefined,
   Modal: Object.assign(() => null, { Content: "ModalContent" }),
   TextInput: "TextInput",
@@ -89,13 +96,22 @@ describe("a new Claude API account's form", () => {
     const store = { rpc: vi.fn(async () => ({ accountId: "claude-new" })), refresh: vi.fn(async () => undefined) };
     const done = vi.fn();
     const fill = mount(ApiAccountForm, { theme, store, onDone: done, onCancel: () => undefined } as never);
-    const input = (label: string) => find(fill(), (element) => element.type === "TextInput" && element.props.accessibilityLabel === label);
+    const input = (label: string) =>
+      find(fill(), (element) => element.type === "TextInput" && element.props.accessibilityLabel === label);
     (input("Account name").props.onChangeText as (text: string) => void)("Gateway");
-    (find(fill(), (element) => element.type === "SettingsSelect").props.onValueChange as (value: string) => void)("auth_token");
+    (find(fill(), (element) => element.type === "SettingsSelect").props.onValueChange as (value: string) => void)(
+      "auth_token",
+    );
     (input("Auth token").props.onChangeText as (text: string) => void)(" token-1234 ");
     (input("Base URL").props.onChangeText as (text: string) => void)("https://gateway.example.com");
-    (find(fill(), (element) => element.type === "SettingsSwitch" && element.props.label === "Turn off telemetry").props.onValueChange as (on: boolean) => void)(true);
-    await (find(fill(), (element) => element.type === "Button" && element.props.label === "Add account").props.onPress as () => Promise<void>)();
+    (
+      find(fill(), (element) => element.type === "SettingsSwitch" && element.props.label === "Turn off telemetry").props
+        .onValueChange as (on: boolean) => void
+    )(true);
+    await (
+      find(fill(), (element) => element.type === "Button" && element.props.label === "Add account").props
+        .onPress as () => Promise<void>
+    )();
     expect(store.rpc).toHaveBeenCalledWith(addApiAccount, {
       family: "claude",
       label: "Gateway",

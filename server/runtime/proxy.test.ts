@@ -4,7 +4,19 @@ import { createServer as createHttpServer, type Server as HttpServer } from "nod
 import { request as secureRequest } from "node:https";
 import { createConnection, createServer, type AddressInfo, type Server } from "node:net";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { bypassesProxy, maskProxy, noProxyFromEnv, normalizeProxy, openTunnel, proxiedFetch, proxyFromEnv, withClaudeNoProxy, withRequiredNoProxy, withoutClaudeDomains, withoutDomains } from "./proxy";
+import {
+  bypassesProxy,
+  maskProxy,
+  noProxyFromEnv,
+  normalizeProxy,
+  openTunnel,
+  proxiedFetch,
+  proxyFromEnv,
+  withClaudeNoProxy,
+  withRequiredNoProxy,
+  withoutClaudeDomains,
+  withoutDomains,
+} from "./proxy";
 
 const servers: (Server | HttpServer)[] = [];
 
@@ -28,7 +40,9 @@ async function echoServer(): Promise<number> {
 }
 
 /** A minimal CONNECT proxy that records requests and can refuse, or route every tunnel `to` one local port. */
-async function connectProxy(options: { refuse?: number; to?: number } = {}): Promise<{ port: number; seen: { url?: string; auth?: string }[] }> {
+async function connectProxy(
+  options: { refuse?: number; to?: number } = {},
+): Promise<{ port: number; seen: { url?: string; auth?: string }[] }> {
   const seen: { url?: string; auth?: string }[] = [];
   const server = createHttpServer();
   server.on("connect", (req, client, head) => {
@@ -38,12 +52,15 @@ async function connectProxy(options: { refuse?: number; to?: number } = {}): Pro
       return;
     }
     const [host, port] = (req.url ?? "").split(":");
-    const upstream = createConnection(options.to ? { host: "127.0.0.1", port: options.to } : { host, port: Number(port) }, () => {
-      client.write("HTTP/1.1 200 Connection Established\r\n\r\n");
-      if (head.length) upstream.write(head);
-      upstream.pipe(client);
-      client.pipe(upstream);
-    });
+    const upstream = createConnection(
+      options.to ? { host: "127.0.0.1", port: options.to } : { host, port: Number(port) },
+      () => {
+        client.write("HTTP/1.1 200 Connection Established\r\n\r\n");
+        if (head.length) upstream.write(head);
+        upstream.pipe(client);
+        client.pipe(upstream);
+      },
+    );
     upstream.on("error", () => client.destroy());
   });
   return { port: await listen(server), seen };
@@ -56,8 +73,12 @@ function firstReply(socket: import("node:net").Socket): Promise<string> {
 describe("proxyFromEnv", () => {
   it("follows Claude Code's order and skips empty values", () => {
     expect(proxyFromEnv({ HTTPS_PROXY: "http://upper:1", https_proxy: "http://lower:2" })).toBe("http://lower:2");
-    expect(proxyFromEnv({ https_proxy: "", HTTPS_PROXY: "http://upper:1", HTTP_PROXY: "http://plain:3" })).toBe("http://upper:1");
-    expect(proxyFromEnv({ http_proxy: "http://plain-lower:4", HTTP_PROXY: "http://plain:3" })).toBe("http://plain-lower:4");
+    expect(proxyFromEnv({ https_proxy: "", HTTPS_PROXY: "http://upper:1", HTTP_PROXY: "http://plain:3" })).toBe(
+      "http://upper:1",
+    );
+    expect(proxyFromEnv({ http_proxy: "http://plain-lower:4", HTTP_PROXY: "http://plain:3" })).toBe(
+      "http://plain-lower:4",
+    );
     expect(proxyFromEnv({})).toBeNull();
   });
 });
@@ -91,9 +112,13 @@ describe("maskProxy", () => {
 
 describe("openTunnel", () => {
   it("rejects oversized CONNECT headers even if the delimiter arrives in the same chunk", async () => {
-    const port = await listen(createServer((socket) => socket.once("data", () => {
-      socket.end(`HTTP/1.1 200 Connection Established\r\nX-Fill: ${"a".repeat(16_384)}\r\n\r\n`);
-    })));
+    const port = await listen(
+      createServer((socket) =>
+        socket.once("data", () => {
+          socket.end(`HTTP/1.1 200 Connection Established\r\nX-Fill: ${"a".repeat(16_384)}\r\n\r\n`);
+        }),
+      ),
+    );
     await expect(openTunnel(`http://127.0.0.1:${port}`, "example.com", 443)).rejects.toThrow("oversized reply");
   });
 
@@ -108,7 +133,9 @@ describe("openTunnel", () => {
     } finally {
       socket.destroy();
     }
-    expect(proxy.seen).toEqual([{ url: `127.0.0.1:${target}`, auth: `Basic ${Buffer.from("user:p@ss").toString("base64")}` }]);
+    expect(proxy.seen).toEqual([
+      { url: `127.0.0.1:${target}`, auth: `Basic ${Buffer.from("user:p@ss").toString("base64")}` },
+    ]);
   });
 
   it("fails when the proxy refuses the tunnel", async () => {
@@ -119,7 +146,9 @@ describe("openTunnel", () => {
   it("fails rather than going direct when the proxy is unreachable", async () => {
     const closed = await listen(createServer());
     await new Promise((resolve) => required(servers.pop()).close(resolve));
-    await expect(openTunnel(`http://127.0.0.1:${closed}`, "example.com", 443)).rejects.toThrow("Proxy connection failed");
+    await expect(openTunnel(`http://127.0.0.1:${closed}`, "example.com", 443)).rejects.toThrow(
+      "Proxy connection failed",
+    );
   });
 
   it("takes a proxy given without a scheme, as one may be set in the environment or settings, as http://", async () => {
@@ -148,10 +177,12 @@ describe("openTunnel", () => {
 describe("proxiedFetch", () => {
   it("represents a 205 response without a body", async () => {
     const sockets = new Set<import("node:net").Socket>();
-    const port = await listen(createServer((socket) => {
-      sockets.add(socket);
-      socket.once("data", () => socket.write("HTTP/1.1 200 Connection Established\r\n\r\n"));
-    }));
+    const port = await listen(
+      createServer((socket) => {
+        sockets.add(socket);
+        socket.once("data", () => socket.write("HTTP/1.1 200 Connection Established\r\n\r\n"));
+      }),
+    );
     vi.mocked(secureRequest).mockImplementationOnce(((_options: unknown, respond: (reply: unknown) => void) => {
       const request = new EventEmitter();
       return Object.assign(request, {
@@ -174,9 +205,20 @@ describe("proxiedFetch", () => {
   it("sends an https request through the proxy's tunnel, never straight to the host", async () => {
     // A host only the proxy reaches: it doesn't resolve, so a direct connection fails.
     let hello = "";
-    const target = await listen(createServer((socket) => socket.once("data", (chunk: Buffer) => { hello = chunk.toString("latin1"); socket.destroy(); })));
+    const target = await listen(
+      createServer((socket) =>
+        socket.once("data", (chunk: Buffer) => {
+          hello = chunk.toString("latin1");
+          socket.destroy();
+        }),
+      ),
+    );
     const proxy = await connectProxy({ to: target });
-    await expect(proxiedFetch(`http://127.0.0.1:${proxy.port}`, "https://usage.zerosub.test/api", { signal: AbortSignal.timeout(5_000) })).rejects.toThrow();
+    await expect(
+      proxiedFetch(`http://127.0.0.1:${proxy.port}`, "https://usage.zerosub.test/api", {
+        signal: AbortSignal.timeout(5_000),
+      }),
+    ).rejects.toThrow();
     expect(proxy.seen.map((entry) => entry.url)).toEqual(["usage.zerosub.test:443"]);
     // The TLS handshake went through the tunnel: the host's name is in its hello.
     expect(hello).toContain("usage.zerosub.test");
@@ -221,21 +263,28 @@ describe("no-proxy lists", () => {
 
   it("lose only the entries that could send Anthropic or Claude traffic past the proxy", () => {
     expect(
-      withoutClaudeDomains("localhost, 127.0.0.1,.anthropic.com,anthropic.com,api.anthropic.com:443,*.claude.ai,claude.com,.com,10.0.0.0/8,corp.example,notanthropic.com"),
+      withoutClaudeDomains(
+        "localhost, 127.0.0.1,.anthropic.com,anthropic.com,api.anthropic.com:443,*.claude.ai,claude.com,.com,10.0.0.0/8,corp.example,notanthropic.com",
+      ),
     ).toBe("localhost,127.0.0.1,10.0.0.0/8,corp.example,notanthropic.com");
     expect(withoutClaudeDomains("*")).toBe("");
     expect(withoutClaudeDomains(null)).toBe("");
     // undici from 8.12 (Pi 1.5.0 on) takes `*` with a port for every host on that port, anywhere in
     // the list; a trailing dot names the same host to every version.
     expect(withoutClaudeDomains("corp.example,*:443,*:8443")).toBe("corp.example");
-    expect(withoutClaudeDomains("anthropic.com.,api.anthropic.com.:443,.claude.ai.,corp.example.")).toBe("corp.example.");
+    expect(withoutClaudeDomains("anthropic.com.,api.anthropic.com.:443,.claude.ai.,corp.example.")).toBe(
+      "corp.example.",
+    );
     // Nor any entry that is `*` after dropping a port, a leading `*.` or `.`, and a trailing dot.
-    for (const entry of [".*", "*.*", ".*.", "*.*:443"]) expect(withoutClaudeDomains(`corp.example,${entry}`), entry).toBe("corp.example");
+    for (const entry of [".*", "*.*", ".*.", "*.*:443"])
+      expect(withoutClaudeDomains(`corp.example,${entry}`), entry).toBe("corp.example");
     expect(withoutDomains("gw.example.com.,other.example", ["gw.example.com"])).toBe("other.example");
   });
 
   it("keeps local callbacks and Claude downloads direct when a proxy is installed", () => {
-    expect(withClaudeNoProxy("corp.example,localhost,::1,DOWNLOADS.CLAUDE.AI")).toBe("localhost,127.0.0.1,::1,downloads.claude.ai,corp.example");
+    expect(withClaudeNoProxy("corp.example,localhost,::1,DOWNLOADS.CLAUDE.AI")).toBe(
+      "localhost,127.0.0.1,::1,downloads.claude.ai,corp.example",
+    );
     expect(withRequiredNoProxy("corp.example,localhost,::1")).toBe("localhost,127.0.0.1,::1,corp.example");
   });
 });

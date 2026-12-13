@@ -26,7 +26,8 @@ const STANDING_LABEL = { ahead: "ahead of pace", behind: "behind pace", on: "on 
 
 /** The words under an account's pacing bars. */
 export function describePace(pace: PaceView): PaceCopy {
-  const { fiveHourUsed, fiveHourProjected, pendingFiveHour, weeklyUsed, pendingWeekly, weekElapsed, pending, gated } = pace;
+  const { fiveHourUsed, fiveHourProjected, pendingFiveHour, weeklyUsed, pendingWeekly, weekElapsed, pending, gated } =
+    pace;
   let standing: PaceCopy["standing"] = null;
   let weekly: Segment[] | null = null;
   if (weeklyUsed !== null && weekElapsed !== null) {
@@ -44,7 +45,12 @@ export function describePace(pace: PaceView): PaceCopy {
     fiveHour:
       fiveHourUsed === null
         ? [{ text: `No 5-hour reading yet. Pacing counts it as ${r(fiveHourProjected)}%.` }]
-        : [{ id: "used", text: `${r(fiveHourUsed)}%`, bold: true }, { text: " now · " }, { id: "projected", text: `${r(fiveHourProjected)}%`, bold: true }, { text: " projected" }],
+        : [
+            { id: "used", text: `${r(fiveHourUsed)}%`, bold: true },
+            { text: " now · " },
+            { id: "projected", text: `${r(fiveHourProjected)}%`, bold: true },
+            { text: " projected" },
+          ],
     pending: pending === 0 ? null : `+${pending} new agent${pending === 1 ? "" : "s"} not in the reading yet`,
     pendingDetail:
       pending === 0
@@ -100,18 +106,39 @@ function PaceBar({
       <View
         accessibilityRole="progressbar"
         accessibilityLabel={label}
-        aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.round(Math.min(100, now))}
+        aria-valuemin={0}
+        aria-valuemax={100}
+        aria-valuenow={Math.round(Math.min(100, now))}
         style={{ height: 6, borderRadius: 3, backgroundColor: colors.surface2, overflow: "hidden", marginTop: 3 }}
       >
         {fills.map(([percent, opacity]) => (
           <View
             key={opacity}
-            style={{ position: "absolute", left: 0, top: 0, height: 6, borderRadius: 3, width: `${Math.min(100, percent)}%`, backgroundColor: color, opacity }}
+            style={{
+              position: "absolute",
+              left: 0,
+              top: 0,
+              height: 6,
+              borderRadius: 3,
+              width: `${Math.min(100, percent)}%`,
+              backgroundColor: color,
+              opacity,
+            }}
           />
         ))}
       </View>
       {tick === null ? null : (
-        <View style={{ position: "absolute", left: `${tick}%`, top: 0, width: 2, height: 12, marginLeft: -1, backgroundColor: colors.foreground }} />
+        <View
+          style={{
+            position: "absolute",
+            left: `${tick}%`,
+            top: 0,
+            width: 2,
+            height: 12,
+            marginLeft: -1,
+            backgroundColor: colors.foreground,
+          }}
+        />
       )}
     </View>
   );
@@ -125,7 +152,12 @@ function PaceBar({
 }
 
 function PaceRow({ left, right }: { left: ReactNode; right: ReactNode }) {
-  return <View style={{ flexDirection: "row", flexWrap: "wrap", justifyContent: "space-between", columnGap: 8 }}>{left}{right}</View>;
+  return (
+    <View style={{ flexDirection: "row", flexWrap: "wrap", justifyContent: "space-between", columnGap: 8 }}>
+      {left}
+      {right}
+    </View>
+  );
 }
 
 /** Pacing inputs include the 5-hour projection vs. gate, weekly use and pending agents. */
@@ -144,7 +176,11 @@ export function PaceSection({ theme, pace }: { theme: Theme; pace: PaceView }) {
           left={<Text style={text.small}>Hourly projection</Text>}
           right={
             <Hint theme={theme} text={PROJECTION_HINT} align="end">
-              <View accessible accessibilityLabel={copy.fiveHour.map((part) => part.text).join("")} accessibilityHint={PROJECTION_HINT}>
+              <View
+                accessible
+                accessibilityLabel={copy.fiveHour.map((part) => part.text).join("")}
+                accessibilityHint={PROJECTION_HINT}
+              >
                 <Segments theme={theme} parts={copy.fiveHour} />
               </View>
             </Hint>

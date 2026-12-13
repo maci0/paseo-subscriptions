@@ -57,7 +57,8 @@ export function ApiAccountForm({
   });
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const toggle = (field: keyof TrafficSwitches) => (value: boolean) => setSwitches((previous) => ({ ...previous, [field]: value }));
+  const toggle = (field: keyof TrafficSwitches) => (value: boolean) =>
+    setSwitches((previous) => ({ ...previous, [field]: value }));
 
   const ready = editing ? true : Boolean(label.trim() && key.trim());
   const submit = useCallback(async () => {
@@ -95,12 +96,24 @@ export function ApiAccountForm({
     <View style={{ gap: 12 }}>
       {editing ? null : (
         <Field theme={theme} title="Name">
-          {input({ value: label, onChangeText: setLabel, placeholder: "e.g. API or Gateway", label: "Account name", maxLength: 40, autoFocus: true })}
+          {input({
+            value: label,
+            onChangeText: setLabel,
+            placeholder: "e.g. API or Gateway",
+            label: "Account name",
+            maxLength: 40,
+            autoFocus: true,
+          })}
         </Field>
       )}
       {claude ? (
         <SettingsCard>
-          <SettingsSelect<ApiKeyKind> label="Key type" value={keyKind} options={KEY_KINDS} onValueChange={(value) => setKeyKind(value)} />
+          <SettingsSelect<ApiKeyKind>
+            label="Key type"
+            value={keyKind}
+            options={KEY_KINDS}
+            onValueChange={(value) => setKeyKind(value)}
+          />
         </SettingsCard>
       ) : null}
       <Field theme={theme} title={keyKind === "api_key" ? "API key" : "Auth token"}>
@@ -127,7 +140,8 @@ export function ApiAccountForm({
               label: "Base URL",
               maxLength: 2048,
             })}
-            {/^http:\/\//i.test(baseUrl.trim()) && !/^http:\/\/(localhost|127\.[\d.]+|\[::1\])(?=[:/]|$)/i.test(baseUrl.trim()) ? (
+            {/^http:\/\//i.test(baseUrl.trim()) &&
+            !/^http:\/\/(localhost|127\.[\d.]+|\[::1\])(?=[:/]|$)/i.test(baseUrl.trim()) ? (
               <Text style={text.small}>
                 Over http:// the key travels unencrypted. Use https:// unless the gateway is on a network you trust.
               </Text>
@@ -135,15 +149,21 @@ export function ApiAccountForm({
           </Field>
           {editing ? null : (
             <Field theme={theme} title="Proxy (optional)">
-              {input({ value: proxy, onChangeText: setProxy, placeholder: "http://127.0.0.1:7890", label: "Proxy URL", maxLength: 2048 })}
+              {input({
+                value: proxy,
+                onChangeText: setProxy,
+                placeholder: "http://127.0.0.1:7890",
+                label: "Proxy URL",
+                maxLength: 2048,
+              })}
             </Field>
           )}
           {editing ? null : <SessionsSwitch value={shareSessions} onValueChange={setShareSessions} />}
           <View style={{ gap: 6 }}>
             <Text style={text.strong}>Traffic to Anthropic</Text>
             <Text style={text.small}>
-              Each is off unless you turn it on. With a base URL, model requests go there either way; these decide what else
-              Claude Code sends to Anthropic directly.
+              Each is off unless you turn it on. With a base URL, model requests go there either way; these decide what
+              else Claude Code sends to Anthropic directly.
             </Text>
             <SettingsCard>
               <SettingsSwitch
@@ -183,7 +203,13 @@ export function ApiAccountForm({
       {error ? <Text style={text.danger}>{error}</Text> : null}
       {!ready && !error ? <Text style={text.small}>{editing ? "Enter a valid change to save." : !label.trim() ? "Add a name and key to add this account." : "Add the key to add this account."}</Text> : null}
       <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 8, justifyContent: "flex-end" }}>
-        <Button theme={theme} label="Cancel" tooltip={editing ? "Keep the current settings" : "Close without adding an account"} tooltipAlign="end" onPress={onCancel} />
+        <Button
+          theme={theme}
+          label="Cancel"
+          tooltip={editing ? "Keep the current settings" : "Close without adding an account"}
+          tooltipAlign="end"
+          onPress={onCancel}
+        />
         <Button
           theme={theme}
           tone="primary"
@@ -221,7 +247,9 @@ export function ApiAccountModal({
           account={account}
           onCancel={onClose}
           onDone={() => {
-            toast.show(`${account.label} updated. Agents and terminal sessions started from now on use it.`, { variant: "success" });
+            toast.show(`${account.label} updated. Agents and terminal sessions started from now on use it.`, {
+              variant: "success",
+            });
             onClose();
           }}
         />

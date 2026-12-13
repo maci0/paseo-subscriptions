@@ -2,7 +2,13 @@ import { describe, expect, it } from "vitest";
 import { z } from "zod";
 import { SwitchRowSchema } from "../../shared/timeline";
 import type { AgentTimelineItem } from "../providers/adapter";
-import { codexHandoffMode, encryptedResumeFailure, sameWorkspace, turnFailedText, workspaceOutOfCredits } from "./codex-same-conversation";
+import {
+  codexHandoffMode,
+  encryptedResumeFailure,
+  sameWorkspace,
+  turnFailedText,
+  workspaceOutOfCredits,
+} from "./codex-same-conversation";
 
 const WS = "chatgpt|ws|a@example.com";
 const SAME = "chatgpt|ws|b@example.com";
@@ -22,7 +28,12 @@ describe("sameWorkspace", () => {
 });
 
 describe("codexHandoffMode", () => {
-  const ready = { enabled: true, sameWorkspace: true, sessionsShared: true, limitMessage: "You've hit your usage limit." };
+  const ready = {
+    enabled: true,
+    sameWorkspace: true,
+    sessionsShared: true,
+    limitMessage: "You've hit your usage limit.",
+  };
 
   it("reloads the same agent only when every gate passes", () => {
     expect(codexHandoffMode(ready)).toBe("same-agent");
@@ -45,7 +56,9 @@ describe("codexHandoffMode", () => {
     expect(encryptedResumeFailure("Native account resume selected a different thread or provider")).toBe(true);
     expect(encryptedResumeFailure("could not decrypt the reasoning")).toBe(true);
     expect(encryptedResumeFailure("You've hit your usage limit.")).toBe(false);
-    expect(encryptedResumeFailure("HistoryError: Transfer stopped: the recorded turn error cannot be classified safely")).toBe(false);
+    expect(
+      encryptedResumeFailure("HistoryError: Transfer stopped: the recorded turn error cannot be classified safely"),
+    ).toBe(false);
     expect(encryptedResumeFailure("failed to verify the config")).toBe(false);
   });
 

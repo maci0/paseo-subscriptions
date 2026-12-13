@@ -6,8 +6,12 @@ import { rememberProviderEnvs } from "./provider-env";
 type PaseoApi = PluginHandlerContext["paseo"];
 
 export const ANTIGRAVITY_AUTH_ENV = [
-  "GEMINI_API_KEY", "GOOGLE_API_KEY", "GOOGLE_APPLICATION_CREDENTIALS",
-  "AGY_ADC_AUTH", "GOOGLE_CLOUD_PROJECT", "GOOGLE_CLOUD_LOCATION",
+  "GEMINI_API_KEY",
+  "GOOGLE_API_KEY",
+  "GOOGLE_APPLICATION_CREDENTIALS",
+  "AGY_ADC_AUTH",
+  "GOOGLE_CLOUD_PROJECT",
+  "GOOGLE_CLOUD_LOCATION",
 ] as const;
 
 /**
@@ -49,13 +53,7 @@ const OWN_AUTH_KEYS: Record<Family, readonly string[]> = {
   // An API key or session token (cursor-agent saves either as its login), another endpoint, or a
   // login or settings folder of the entry's own: any of them means it isn't the usual Cursor login.
   antigravity: ["HOME", "USERPROFILE", ...ANTIGRAVITY_AUTH_ENV],
-  cursor: [
-    "CURSOR_API_KEY",
-    "CURSOR_AUTH_TOKEN",
-    "CURSOR_API_ENDPOINT",
-    "XDG_CONFIG_HOME",
-    "CURSOR_CONFIG_DIR",
-  ],
+  cursor: ["CURSOR_API_KEY", "CURSOR_AUTH_TOKEN", "CURSOR_API_ENDPOINT", "XDG_CONFIG_HOME", "CURSOR_CONFIG_DIR"],
 };
 
 /**
@@ -94,13 +92,16 @@ const ACP_COMMANDS: Partial<Record<Family, { binary: RegExp; args(args: readonly
     binary: /^agy(?:-\d[\w.]*)?(?:\.exe)?$/i,
     args: (args) =>
       args.includes("acp") &&
-      !args.some((arg) => /^--(?:gemini[-_]dir|app[-_]data[-_]dir|cli_dir_name|cloud_code_endpoint|use_stubby_auth)(?:=|$)/.test(arg)),
+      !args.some((arg) =>
+        /^--(?:gemini[-_]dir|app[-_]data[-_]dir|cli_dir_name|cloud_code_endpoint|use_stubby_auth)(?:=|$)/.test(arg),
+      ),
   },
 };
 
 function matchesAcpCommand(family: Family, command: unknown): string | null {
   const spec = ACP_COMMANDS[family];
-  if (!spec || !Array.isArray(command) || command.length === 0 || !command.every((part) => typeof part === "string")) return null;
+  if (!spec || !Array.isArray(command) || command.length === 0 || !command.every((part) => typeof part === "string"))
+    return null;
   const [binary, ...args] = command as string[];
   if (!binary || !spec.binary.test(basename(binary)) || !spec.args(args)) return null;
   return binary;
@@ -167,7 +168,8 @@ export function familiesFromConfig(providers: Record<string, unknown> | undefine
     const base = entry?.extends;
     if (!isFamily(base)) continue;
     if (bringsOwnAuth(base, asRecord(entry?.env)) || runsInSandbox(entry)) continue;
-    if (base === "antigravity" && (!(base in result) || entry?.enabled === false || hasOwnAntigravityCommand(entry))) continue;
+    if (base === "antigravity" && (!(base in result) || entry?.enabled === false || hasOwnAntigravityCommand(entry)))
+      continue;
     result[id] = base;
   }
   for (const family of ACP_FAMILIES) {
@@ -189,7 +191,9 @@ export class FamilyResolver {
 
   async resolve(paseo: PaseoApi): Promise<Record<string, Family>> {
     if (this.cache && Date.now() - this.cache.at < CACHE_MS) return this.cache.value;
-    this.reading ??= this.read(paseo).finally(() => { this.reading = null; });
+    this.reading ??= this.read(paseo).finally(() => {
+      this.reading = null;
+    });
     return this.reading;
   }
 

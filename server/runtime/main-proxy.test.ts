@@ -5,11 +5,27 @@ import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { spawnEnv } from "../providers/adapter";
 import { ClaudeAdapter, accountProxy } from "../providers/claude";
-import { inheritedClaudeProxy, mainProxyBlock, mainProxyEnv, mainProxyPath, readMainProxy, writeMainProxy } from "./main-proxy";
+import {
+  inheritedClaudeProxy,
+  mainProxyBlock,
+  mainProxyEnv,
+  mainProxyPath,
+  readMainProxy,
+  writeMainProxy,
+} from "./main-proxy";
 import { rememberProviderEnvs } from "../providers/provider-env";
 
 const USAGE = "https://api.anthropic.com/api/oauth/usage";
-const VARIABLES = ["PASEO_HOME", "CLAUDE_CONFIG_DIR", "HTTPS_PROXY", "https_proxy", "HTTP_PROXY", "http_proxy", "NO_PROXY", "no_proxy"];
+const VARIABLES = [
+  "PASEO_HOME",
+  "CLAUDE_CONFIG_DIR",
+  "HTTPS_PROXY",
+  "https_proxy",
+  "HTTP_PROXY",
+  "http_proxy",
+  "NO_PROXY",
+  "no_proxy",
+];
 let root: string;
 let saved: Record<string, string | undefined>;
 
@@ -20,7 +36,10 @@ it("shares Claude settings within an account view and reads updates in the next 
   await mkdir(home);
   await writeFile(main, JSON.stringify({ env: { HTTPS_PROXY: "http://main:3128" } }));
   const overrides = join(home, "settings.account.json");
-  await writeFile(overrides, JSON.stringify({ env: { ANTHROPIC_API_KEY: "test-key-1111", HTTPS_PROXY: "http://own:3128" } }));
+  await writeFile(
+    overrides,
+    JSON.stringify({ env: { ANTHROPIC_API_KEY: "test-key-1111", HTTPS_PROXY: "http://own:3128" } }),
+  );
   const reader = adapter.accountViewReader();
   expect(await reader.proxyState(null)).toMatchObject({ own: "http://main:3128" });
   expect(await reader.proxyState(home)).toMatchObject({ own: "http://own:3128" });
@@ -75,18 +94,32 @@ describe("the CLI login's proxy", () => {
     rememberProviderEnvs({ claude: "claude" }, { claude: { env: { HTTPS_PROXY: "http://provider:2" } } });
     await writeMainProxy("http://127.0.0.1:7890");
     const proxy = "http://127.0.0.1:7890";
-    const expected = { https_proxy: proxy, HTTPS_PROXY: proxy, http_proxy: proxy, HTTP_PROXY: proxy, no_proxy: "localhost,127.0.0.1,::1,downloads.claude.ai,corp.example", NO_PROXY: "localhost,127.0.0.1,::1,downloads.claude.ai,corp.example" };
+    const expected = {
+      https_proxy: proxy,
+      HTTPS_PROXY: proxy,
+      http_proxy: proxy,
+      HTTP_PROXY: proxy,
+      no_proxy: "localhost,127.0.0.1,::1,downloads.claude.ai,corp.example",
+      NO_PROXY: "localhost,127.0.0.1,::1,downloads.claude.ai,corp.example",
+    };
     expect(await mainProxyEnv()).toEqual(expected);
 
     const adapter = new ClaudeAdapter();
-    expect(await adapter.env(null)).toEqual({ CLAUDE_CONFIG_DIR: null, CLAUDE_SECURESTORAGE_CONFIG_DIR: null, ...expected });
+    expect(await adapter.env(null)).toEqual({
+      CLAUDE_CONFIG_DIR: null,
+      CLAUDE_SECURESTORAGE_CONFIG_DIR: null,
+      ...expected,
+    });
     // Without it, the daemon's no-proxy list would send it around the provider's proxy.
     expect(await adapter.proxyState(null)).toEqual({ own: proxy, file: null, inherited: null, blocked: null });
     // So do the CLI processes started for it and its own calls with the login's token.
     expect(spawnEnv(await adapter.env(null), "claude")).toMatchObject(expected);
     expect(await accountProxy(null, USAGE)).toBe(proxy);
     // An added account keeps its own settings.
-    expect(Object.keys(await adapter.env(join(root, "homes", "claude-a")))).toEqual(["CLAUDE_CONFIG_DIR", "CLAUDE_SECURESTORAGE_CONFIG_DIR"]);
+    expect(Object.keys(await adapter.env(join(root, "homes", "claude-a")))).toEqual([
+      "CLAUDE_CONFIG_DIR",
+      "CLAUDE_SECURESTORAGE_CONFIG_DIR",
+    ]);
   });
 
   it("still reaches the CLI login while main's settings don't parse, which then set no proxy", async () => {
@@ -128,7 +161,10 @@ describe("the CLI login's proxy", () => {
     const real = join(root, "dotfiles", "claude-settings.json");
     await mkdir(join(root, "dotfiles"));
     const old = "http://127.0.0.1:1133";
-    const before = { model: "opus", env: { https_proxy: old, HTTPS_PROXY: old, http_proxy: old, HTTP_PROXY: old, NO_PROXY: "localhost", FOO: "1" } };
+    const before = {
+      model: "opus",
+      env: { https_proxy: old, HTTPS_PROXY: old, http_proxy: old, HTTP_PROXY: old, NO_PROXY: "localhost", FOO: "1" },
+    };
     await writeFile(real, JSON.stringify(before), { mode: 0o644 });
     await symlink(real, join(root, "main", "settings.json"));
     const file = join(root, "main", "settings.json");
@@ -140,7 +176,15 @@ describe("the CLI login's proxy", () => {
     const now = "http://127.0.0.1:7890";
     expect(JSON.parse(await readFile(real, "utf8"))).toEqual({
       model: "opus",
-      env: { https_proxy: now, HTTPS_PROXY: now, http_proxy: now, HTTP_PROXY: now, NO_PROXY: "localhost,127.0.0.1,::1,downloads.claude.ai", no_proxy: "localhost,127.0.0.1,::1,downloads.claude.ai", FOO: "1" },
+      env: {
+        https_proxy: now,
+        HTTPS_PROXY: now,
+        http_proxy: now,
+        HTTP_PROXY: now,
+        NO_PROXY: "localhost,127.0.0.1,::1,downloads.claude.ai",
+        no_proxy: "localhost,127.0.0.1,::1,downloads.claude.ai",
+        FOO: "1",
+      },
     });
     expect((await lstat(file)).isSymbolicLink()).toBe(true);
     expect((await stat(real)).mode & 0o777).toBe(0o644);
@@ -157,7 +201,10 @@ describe("the CLI login's proxy", () => {
 
     // the plugin's no-proxy list goes with it; the file's own returns.
     await writeMainProxy(null);
-    expect(JSON.parse(await readFile(real, "utf8"))).toEqual({ model: "opus", env: { NO_PROXY: "localhost", FOO: "1" } });
+    expect(JSON.parse(await readFile(real, "utf8"))).toEqual({
+      model: "opus",
+      env: { NO_PROXY: "localhost", FOO: "1" },
+    });
     expect(await readMainProxy()).toEqual({ proxy: null, file: null });
   });
 
@@ -176,12 +223,18 @@ describe("the CLI login's proxy", () => {
     await mainSettings({ HTTPS_PROXY: "http://127.0.0.1:1133", NO_PROXY: "localhost,corp.example" });
     await writeMainProxy("http://127.0.0.1:7890");
     expect(await mainProxyBlock()).toBeNull();
-    expect(await new ClaudeAdapter().proxyState(null)).toMatchObject({ own: "http://127.0.0.1:7890", file, blocked: null });
+    expect(await new ClaudeAdapter().proxyState(null)).toMatchObject({
+      own: "http://127.0.0.1:7890",
+      file,
+      blocked: null,
+    });
 
     await writeMainProxy("http://127.0.0.1:7891");
     const now = "http://127.0.0.1:7891";
     const list = "localhost,127.0.0.1,::1,downloads.claude.ai,corp.example";
-    expect(JSON.parse(await readFile(file, "utf8"))).toEqual({ env: { https_proxy: now, HTTPS_PROXY: now, http_proxy: now, HTTP_PROXY: now, no_proxy: list, NO_PROXY: list } });
+    expect(JSON.parse(await readFile(file, "utf8"))).toEqual({
+      env: { https_proxy: now, HTTPS_PROXY: now, http_proxy: now, HTTP_PROXY: now, no_proxy: list, NO_PROXY: list },
+    });
     expect(await mainProxyBlock()).toBeNull();
     expect(await readMainProxy()).toEqual({ proxy: now, file });
 
@@ -248,14 +301,30 @@ describe("the CLI login's proxy", () => {
     const file = join(root, "main", "settings.json");
     const block = `${file} sets NO_PROXY in its env with Anthropic or Claude on it, so Claude Code goes around any proxy for them. Take those entries out there first.`;
     const old = "http://127.0.0.1:1133";
-    for (const entry of ["anthropic.com", ".anthropic.com", "api.anthropic.com", "api.anthropic.com:443", "*.claude.ai", ".claude.ai", "claude.ai", "claude.com", ".com", "*", "*:443"]) {
+    for (const entry of [
+      "anthropic.com",
+      ".anthropic.com",
+      "api.anthropic.com",
+      "api.anthropic.com:443",
+      "*.claude.ai",
+      ".claude.ai",
+      "claude.ai",
+      "claude.com",
+      ".com",
+      "*",
+      "*:443",
+    ]) {
       await mainSettings({ HTTPS_PROXY: old, NO_PROXY: `localhost,127.0.0.1,::1,downloads.claude.ai,${entry}` });
       expect(await mainProxyBlock(), entry).toBe(block);
       await expect(writeMainProxy("http://127.0.0.1:7890"), entry).rejects.toThrow(block);
       expect(await readMainProxy(), entry).toEqual({ proxy: old, file });
     }
     // The plugin's entry, in another case or space-separated, still doesn't count.
-    await mainSettings({ HTTPS_PROXY: old, no_proxy: "localhost, Downloads.Claude.AI", NO_PROXY: "corp.example downloads.claude.ai" });
+    await mainSettings({
+      HTTPS_PROXY: old,
+      no_proxy: "localhost, Downloads.Claude.AI",
+      NO_PROXY: "corp.example downloads.claude.ai",
+    });
     expect(await mainProxyBlock()).toBeNull();
   });
 });
@@ -266,13 +335,19 @@ describe("the proxy an account goes through without one of its own", () => {
     process.env.HTTPS_PROXY = "http://daemon:1";
     expect(await inheritedClaudeProxy()).toEqual({ proxy: "http://daemon:1", from: "the daemon's environment" });
     rememberProviderEnvs({ claude: "claude" }, { claude: { env: { HTTPS_PROXY: "http://provider:2" } } });
-    expect(await inheritedClaudeProxy()).toEqual({ proxy: "http://provider:2", from: "the Claude provider's env in Paseo's config" });
+    expect(await inheritedClaudeProxy()).toEqual({
+      proxy: "http://provider:2",
+      from: "the Claude provider's env in Paseo's config",
+    });
     // The lower-case variable comes first, wherever it's set.
     await mainSettings({ HTTPS_PROXY: "http://settings:3" });
     process.env.https_proxy = "http://daemon:4";
     expect(await inheritedClaudeProxy()).toEqual({ proxy: "http://daemon:4", from: "the daemon's environment" });
     await mainSettings({ https_proxy: "http://settings:3" });
-    expect(await inheritedClaudeProxy()).toEqual({ proxy: "http://settings:3", from: join(root, "main", "settings.json") });
+    expect(await inheritedClaudeProxy()).toEqual({
+      proxy: "http://settings:3",
+      from: join(root, "main", "settings.json"),
+    });
   });
 
   it("is, for the CLI login, the one it would go through with its own taken out of main's settings", async () => {

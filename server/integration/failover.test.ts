@@ -52,12 +52,25 @@ afterEach(async () => {
 });
 
 function account(id: string, label: string, kind: "main" | "managed") {
-  return { id, family: "claude" as const, label, kind, home: kind === "main" ? null : join(tmpdir(), id), createdAt: "2026-09-23T00:00:00.000Z" };
+  return {
+    id,
+    family: "claude" as const,
+    label,
+    kind,
+    home: kind === "main" ? null : join(tmpdir(), id),
+    createdAt: "2026-09-23T00:00:00.000Z",
+  };
 }
 
 /** A Claude adapter whose every failed turn is a session limit resetting at `resetsAt`. */
 function claudeAdapter(hit: () => LimitHit): FamilyAdapter {
-  const reading = (): UsageRead => ({ fetchedAt: new Date().toISOString(), windows: [], error: null, cached: false, resets: null });
+  const reading = (): UsageRead => ({
+    fetchedAt: new Date().toISOString(),
+    windows: [],
+    error: null,
+    cached: false,
+    resets: null,
+  });
   return {
     family: "claude",
     portable: true,
@@ -90,7 +103,14 @@ function fakePaseo(recent: readonly Row[] | (() => Promise<{ entries: readonly R
   const sent: string[] = [];
   const notes: Array<{ from: string | null; to: string; outcome: string; detail: string | null }> = [];
   const refetches: Array<{ direction?: string; limit?: number }> = [];
-  const agent: { id: string; provider: string; status: string; archivedAt: null; lastUserMessageAt: string; currentModeId?: string | null } = {
+  const agent: {
+    id: string;
+    provider: string;
+    status: string;
+    archivedAt: null;
+    lastUserMessageAt: string;
+    currentModeId?: string | null;
+  } = {
     id: AGENT,
     provider: "claude",
     status: "idle",
@@ -176,7 +196,10 @@ async function setUp(state: Partial<StoredState>, hit: () => LimitHit, options: 
   // Paseo asks for the new session's environment before it closes the old session, so the hook has
   // run by the time `paseo agent reload` returns, even when the reload then failed.
   const reopenedSession = (id: string) =>
-    service.onSessionOpen({ agentId: id, provider: fake.agent.provider, reason: "refresh", purpose: "interactive", env: {} } as never, context);
+    service.onSessionOpen(
+      { agentId: id, provider: fake.agent.provider, reason: "refresh", purpose: "interactive", env: {} } as never,
+      context,
+    );
   const reopener = {
     locate: async () => "/usr/local/bin/paseo",
     reopen: async (id: string) => {
@@ -194,7 +217,8 @@ async function setUp(state: Partial<StoredState>, hit: () => LimitHit, options: 
       if (end === "fails") {
         return { ok: false as const, error: "Timed out closing previous session during refresh", timedOut: false };
       }
-      if (end === "times out") return { ok: false as const, error: "Command failed: paseo agent reload", timedOut: true };
+      if (end === "times out")
+        return { ok: false as const, error: "Command failed: paseo agent reload", timedOut: true };
       return { ok: true as const };
     },
   };
@@ -209,8 +233,12 @@ async function setUp(state: Partial<StoredState>, hit: () => LimitHit, options: 
   };
   const service = new Service(
     {
-      claude, codex: claudeAdapter(hit), pi: absentPi(),
-      ...(options.antigravity && { antigravity: { ...claude, family: "antigravity", portable: false, ...options.antigravity } }),
+      claude,
+      codex: claudeAdapter(hit),
+      pi: absentPi(),
+      ...(options.antigravity && {
+        antigravity: { ...claude, family: "antigravity", portable: false, ...options.antigravity },
+      }),
     },
     store,
     families as unknown as FamilyResolver,
@@ -221,7 +249,12 @@ async function setUp(state: Partial<StoredState>, hit: () => LimitHit, options: 
   service.failoverReloadWaitMs = 0;
   const limitTurn = () =>
     service.onTurnEnded(
-      { agent: { id: AGENT, provider: "claude" }, turnId: "t", outcome: { kind: "failed", error: { message: "limit" } }, timeline: [] } as never,
+      {
+        agent: { id: AGENT, provider: "claude" },
+        turnId: "t",
+        outcome: { kind: "failed", error: { message: "limit" } },
+        timeline: [],
+      } as never,
       context,
     );
   return { service, store, reopened, limitTurn, ...fake };
@@ -258,14 +291,19 @@ describe("a pin that allows a limited account", () => {
   it("refuses a limited account without allowLimited and takes it with it", async () => {
     const { service, store, paseo } = await setUp(
       {
-        accounts: [{ ...account(MAIN, "main", "main"), limitedUntil: inFuture(), limitKind: "window" }, account(HELLO, "hello", "managed")] as never,
+        accounts: [
+          { ...account(MAIN, "main", "main"), limitedUntil: inFuture(), limitKind: "window" },
+          account(HELLO, "hello", "managed"),
+        ] as never,
         defaults: { claude: HELLO, codex: null, pi: null },
         sessions: { [AGENT]: { accountId: HELLO, family: "claude", openedAt: new Date().toISOString() } },
       },
       budget,
     );
     await expect(service.setAgentAccount(paseo as never, AGENT, MAIN)).rejects.toThrow();
-    await expect(service.setAgentAccount(paseo as never, AGENT, null, { allowLimited: true })).rejects.toThrow(/Name the account/);
+    await expect(service.setAgentAccount(paseo as never, AGENT, null, { allowLimited: true })).rejects.toThrow(
+      /Name the account/,
+    );
     await service.setAgentAccount(paseo as never, AGENT, MAIN, { allowLimited: true });
     expect((await store.read()).bindings[AGENT]).toMatchObject({ accountId: MAIN, source: "user", allowLimited: true });
   });
@@ -291,10 +329,21 @@ describe("a pin that allows a limited account", () => {
     expect(sent).toEqual([]);
     // The stop is on the timeline, marked as the pin's, not as a lack of room.
     expect(notes).toEqual([
-      expect.objectContaining({ from: "main", to: "main", reason: "limit", outcome: "stayed", continued: false, continuedIn: null, allowLimited: true }),
+      expect.objectContaining({
+        from: "main",
+        to: "main",
+        reason: "limit",
+        outcome: "stayed",
+        continued: false,
+        continuedIn: null,
+        allowLimited: true,
+      }),
     ]);
     // The state confirms the pin.
-    expect((await service.view(paseo as never)).agents.find((route) => route.agentId === AGENT)).toMatchObject({ accountId: MAIN, allowLimited: true });
+    expect((await service.view(paseo as never)).agents.find((route) => route.agentId === AGENT)).toMatchObject({
+      accountId: MAIN,
+      allowLimited: true,
+    });
   });
 
   it("keeps the flag out of a plain pin's state and rows", async () => {
@@ -307,7 +356,9 @@ describe("a pin that allows a limited account", () => {
       budget,
     );
     await service.setAgentAccount(paseo as never, AGENT, MAIN);
-    expect((await service.view(paseo as never)).agents.find((route) => route.agentId === AGENT)?.allowLimited).toBe(false);
+    expect((await service.view(paseo as never)).agents.find((route) => route.agentId === AGENT)?.allowLimited).toBe(
+      false,
+    );
     await limitTurn();
     expect((await store.read()).sessions[AGENT]?.accountId).toBe(HELLO);
     expect(notes.every((note) => !("allowLimited" in note))).toBe(true);
@@ -317,7 +368,10 @@ describe("a pin that allows a limited account", () => {
     // 81% used under an 80% maximum the user set: the account is at its ceiling, not at a provider limit.
     const { service, store, paseo } = await setUp(
       {
-        accounts: [{ ...account(MAIN, "main", "main"), quotaCeilings: { five_hour: 80 } }, account(HELLO, "hello", "managed")] as never,
+        accounts: [
+          { ...account(MAIN, "main", "main"), quotaCeilings: { five_hour: 80 } },
+          account(HELLO, "hello", "managed"),
+        ] as never,
         defaults: { claude: HELLO, codex: null, pi: null },
         sessions: { [AGENT]: { accountId: HELLO, family: "claude", openedAt: new Date().toISOString() } },
       },
@@ -326,13 +380,17 @@ describe("a pin that allows a limited account", () => {
         usage: () => ({
           fetchedAt: new Date().toISOString(),
           windows: [{ id: "five_hour", label: "5-hour", usedPercent: 81, resetsAt: inFuture() }],
-          error: null, cached: false, resets: null,
+          error: null,
+          cached: false,
+          resets: null,
         }),
       },
     );
     await service.refreshUsage(MAIN, true);
     await expect(service.setAgentAccount(paseo as never, AGENT, MAIN)).rejects.toThrow(/quota maximum/);
-    await expect(service.setAgentAccount(paseo as never, AGENT, MAIN, { allowLimited: true })).rejects.toThrow(/quota maximum/);
+    await expect(service.setAgentAccount(paseo as never, AGENT, MAIN, { allowLimited: true })).rejects.toThrow(
+      /quota maximum/,
+    );
     expect((await store.read()).bindings[AGENT]).toBeUndefined();
     // The ceiling is the user's own maximum: it refuses with automatic switching off too, and
     // refuses a new default or next-agent pick for the account.
@@ -349,7 +407,10 @@ describe("a pin that allows a limited account", () => {
   it("leaves an agent pinned past its limit to move once its account reaches a quota maximum", async () => {
     const { service, store, notes, limitTurn } = await setUp(
       {
-        accounts: [{ ...account(MAIN, "main", "main"), quotaCeilings: { five_hour: 80 } }, account(HELLO, "hello", "managed")] as never,
+        accounts: [
+          { ...account(MAIN, "main", "main"), quotaCeilings: { five_hour: 80 } },
+          account(HELLO, "hello", "managed"),
+        ] as never,
         defaults: { claude: HELLO, codex: null, pi: null },
         bindings: { [AGENT]: { accountId: MAIN, source: "user", at: new Date().toISOString(), allowLimited: true } },
         sessions: { [AGENT]: { accountId: MAIN, family: "claude", openedAt: new Date().toISOString() } },
@@ -359,7 +420,9 @@ describe("a pin that allows a limited account", () => {
         usage: () => ({
           fetchedAt: new Date().toISOString(),
           windows: [{ id: "five_hour", label: "5-hour", usedPercent: 81, resetsAt: inFuture() }],
-          error: null, cached: false, resets: null,
+          error: null,
+          cached: false,
+          resets: null,
         }),
       },
     );
@@ -379,17 +442,27 @@ describe("a pin that allows a limited account", () => {
       budget,
     );
     agent.provider = "codex";
-    (service as unknown as { families: FamilyResolver }).families = { resolve: async () => ({ codex: "codex" as const }) } as unknown as FamilyResolver;
-    (service as unknown as { adapters: Record<string, FamilyAdapter> }).adapters.codex = { ...claudeAdapter(budget), family: "codex", portable: false } as FamilyAdapter;
-    await expect(service.setAgentAccount(paseo as never, AGENT, MAIN_ACCOUNT_ID.codex, { allowLimited: true })).rejects.toThrow(/can't be kept on an account past its limit/);
+    (service as unknown as { families: FamilyResolver }).families = {
+      resolve: async () => ({ codex: "codex" as const }),
+    } as unknown as FamilyResolver;
+    (service as unknown as { adapters: Record<string, FamilyAdapter> }).adapters.codex = {
+      ...claudeAdapter(budget),
+      family: "codex",
+      portable: false,
+    } as FamilyAdapter;
+    await expect(
+      service.setAgentAccount(paseo as never, AGENT, MAIN_ACCOUNT_ID.codex, { allowLimited: true }),
+    ).rejects.toThrow(/can't be kept on an account past its limit/);
     expect((await store.read()).bindings[AGENT]).toBeUndefined();
   });
 });
 
 describe("one subscription, one limit", () => {
   const window = () => ({ kind: "window" as const, resetsAt: inFuture(), message: "You've hit your session limit" });
-  const twinOfMain = (): StoredAccount => ({ ...account(MAIN, "main", "main"), identity: "org|x", email: "x@example.com" }) as never;
-  const twin = (): StoredAccount => ({ ...account(TWIN, "twin", "managed"), identity: "org|x", email: "x@example.com" }) as never;
+  const twinOfMain = (): StoredAccount =>
+    ({ ...account(MAIN, "main", "main"), identity: "org|x", email: "x@example.com" }) as never;
+  const twin = (): StoredAccount =>
+    ({ ...account(TWIN, "twin", "managed"), identity: "org|x", email: "x@example.com" }) as never;
 
   it("limits the twin slot too and moves the agent to a different subscription", async () => {
     const other = { ...account(HELLO, "hello", "managed"), identity: "org|y", email: "y@example.com" } as never;
@@ -444,8 +517,12 @@ describe("one subscription, one limit", () => {
   it("spends only one reset across concurrent twin requests and lets a different subscription redeem", async () => {
     let entered!: () => void;
     let release!: () => void;
-    const started = new Promise<void>((resolve) => { entered = resolve; });
-    const blocked = new Promise<void>((resolve) => { release = resolve; });
+    const started = new Promise<void>((resolve) => {
+      entered = resolve;
+    });
+    const blocked = new Promise<void>((resolve) => {
+      release = resolve;
+    });
     const redeemReset = vi.fn<FamilyAdapter["redeemReset"]>(async (home) => {
       if (home === null) {
         entered();
@@ -454,12 +531,18 @@ describe("one subscription, one limit", () => {
       return { outcome: "reset", message: "Limits reset.", left: 0 };
     });
     const { service, store, paseo } = await setUp(
-      { accounts: [twinOfMain(), twin(), signedInAs(HELLO) as never], defaults: { claude: MAIN, codex: null, pi: null }, sessions: {} },
+      {
+        accounts: [twinOfMain(), twin(), signedInAs(HELLO) as never],
+        defaults: { claude: MAIN, codex: null, pi: null },
+        sessions: {},
+      },
       window,
       { claude: { redeemReset } },
     );
     const twinAccount = required((await store.read()).accounts.find(({ id }) => id === TWIN));
-    const autoRedeem = service as unknown as { redeemOn(account: StoredAccount, automatic: boolean): Promise<{ outcome: string; message: string }> };
+    const autoRedeem = service as unknown as {
+      redeemOn(account: StoredAccount, automatic: boolean): Promise<{ outcome: string; message: string }>;
+    };
     vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
     const first = service.redeem(paseo as never, MAIN);
     try {
@@ -506,8 +589,21 @@ describe("when the CLI login changes hands", () => {
     cached: false,
     resets: null,
   });
-  const as = (key: string): Identity => ({ signedIn: true, email: `${key}@example.com`, plan: null, organization: null, identity: key });
-  const stale = { ...signedInAs("old"), ...account(MAIN, "main", "main"), limitedUntil: inFuture(), limitKind: "window", limitedAt: inPast(), limitSource: "turn" };
+  const as = (key: string): Identity => ({
+    signedIn: true,
+    email: `${key}@example.com`,
+    plan: null,
+    organization: null,
+    identity: key,
+  });
+  const stale = {
+    ...signedInAs("old"),
+    ...account(MAIN, "main", "main"),
+    limitedUntil: inFuture(),
+    limitKind: "window",
+    limitedAt: inPast(),
+    limitSource: "turn",
+  };
 
   async function handOver(others: StoredAccount[]) {
     let percent = 0;
@@ -535,13 +631,23 @@ describe("when the CLI login changes hands", () => {
 
   it("takes over the limit of another slot already signed into the new account", async () => {
     const until = new Date(Date.now() + 3 * 3_600_000).toISOString();
-    const { main } = await handOver([{ ...signedInAs("new"), limitedUntil: until, limitKind: "window", limitedAt: inPast(), limitSource: "reading" } as never]);
+    const { main } = await handOver([
+      {
+        ...signedInAs("new"),
+        limitedUntil: until,
+        limitKind: "window",
+        limitedAt: inPast(),
+        limitSource: "reading",
+      } as never,
+    ]);
     expect(main).toMatchObject({ identity: "new", limitedUntil: until, limitKind: "window", limitSource: "reading" });
   });
 
   const hit = () => ({ kind: "window" as const, resetsAt: inFuture(), message: "" });
-  const checkIdentity = (service: Service) => (service as unknown as { refreshIdentity(id: string): Promise<void> }).refreshIdentity(MAIN);
-  const card = async (service: Service, paseo: unknown) => (await service.view(paseo as never)).accounts.find((a) => a.id === MAIN);
+  const checkIdentity = (service: Service) =>
+    (service as unknown as { refreshIdentity(id: string): Promise<void> }).refreshIdentity(MAIN);
+  const card = async (service: Service, paseo: unknown) =>
+    (await service.view(paseo as never)).accounts.find((a) => a.id === MAIN);
   /** The new person's reading, which lands once `land` is called. */
   function slowReading(percent: number) {
     let land = () => {};
@@ -550,23 +656,32 @@ describe("when the CLI login changes hands", () => {
   }
   /** Another slot, signed into the new person's account and at its limit. */
   const newAtLimit = (until: string) =>
-    ({ ...signedInAs("new"), limitedUntil: until, limitKind: "window", limitedAt: inPast(), limitSource: "reading" }) as never;
+    ({
+      ...signedInAs("new"),
+      limitedUntil: until,
+      limitKind: "window",
+      limitedAt: inPast(),
+      limitSource: "reading",
+    }) as never;
 
   it("rejects a late usage response from the previous CLI login", async () => {
     const old = slowReading(100);
     const usage = vi.fn().mockImplementationOnce(old.read).mockResolvedValue(reading(40)());
-    const { service, paseo } = await setUp(
-      { accounts: [stale as never] }, hit,
-      { identity: () => as("new"), claude: { usage } },
-    );
+    const { service, paseo } = await setUp({ accounts: [stale as never] }, hit, {
+      identity: () => as("new"),
+      claude: { usage },
+    });
     const pending = service.refreshUsage(MAIN, true);
     await vi.waitFor(() => expect(usage).toHaveBeenCalledOnce());
     await checkIdentity(service);
     old.land();
     await pending;
-    await vi.waitFor(async () => expect(await card(service, paseo)).toMatchObject({
-      status: "ready", usage: { windows: [{ usedPercent: 40 }] },
-    }));
+    await vi.waitFor(async () =>
+      expect(await card(service, paseo)).toMatchObject({
+        status: "ready",
+        usage: { windows: [{ usedPercent: 40 }] },
+      }),
+    );
   });
 
   it("shows the new person on the card at once, without the previous person's limit or reading", async () => {
@@ -582,27 +697,42 @@ describe("when the CLI login changes hands", () => {
     who = "new";
     await checkIdentity(service);
     // Nobody asked for a refresh: until the new person's reading lands, the card shows none.
-    expect(await card(service, paseo)).toMatchObject({ email: "new@example.com", status: "ready", limitedUntil: null, usage: null });
+    expect(await card(service, paseo)).toMatchObject({
+      email: "new@example.com",
+      status: "ready",
+      limitedUntil: null,
+      usage: null,
+    });
     next.land();
-    await vi.waitFor(async () => expect((await card(service, paseo))?.usage?.windows.map((w) => w.usedPercent)).toEqual([40]));
+    await vi.waitFor(async () =>
+      expect((await card(service, paseo))?.usage?.windows.map((w) => w.usedPercent)).toEqual([40]),
+    );
   });
 
-  it.each(["startup", "background"])("clears persisted usage if a %s identity change commits during shutdown", async (phase) => {
-    const { service, store } = await setUp({ accounts: [stale as never] }, hit, { identity: () => as("new"), usage: reading(97) });
-    if (phase === "startup") await saveReadings(new Map([[MAIN, { ...reading(97)(), credits: null }]]));
-    else await service.refreshUsage(MAIN, true);
-    const update = store.update.bind(store);
-    let stopping: Promise<void> | undefined;
-    vi.spyOn(store, "update").mockImplementation(change => update(draft => {
-      change(draft);
-      if (draft.accounts.some(a => a.id === MAIN && a.identity === "new")) stopping ??= service.stop();
-    }));
-    if (phase === "startup") await service.start();
-    else await checkIdentity(service);
-    expect(stopping).toBeDefined();
-    await stopping;
-    expect((await loadReadings()).has(MAIN)).toBe(false);
-  });
+  it.each(["startup", "background"])(
+    "clears persisted usage if a %s identity change commits during shutdown",
+    async (phase) => {
+      const { service, store } = await setUp({ accounts: [stale as never] }, hit, {
+        identity: () => as("new"),
+        usage: reading(97),
+      });
+      if (phase === "startup") await saveReadings(new Map([[MAIN, { ...reading(97)(), credits: null }]]));
+      else await service.refreshUsage(MAIN, true);
+      const update = store.update.bind(store);
+      let stopping: Promise<void> | undefined;
+      vi.spyOn(store, "update").mockImplementation((change) =>
+        update((draft) => {
+          change(draft);
+          if (draft.accounts.some((a) => a.id === MAIN && a.identity === "new")) stopping ??= service.stop();
+        }),
+      );
+      if (phase === "startup") await service.start();
+      else await checkIdentity(service);
+      expect(stopping).toBeDefined();
+      await stopping;
+      expect((await loadReadings()).has(MAIN)).toBe(false);
+    },
+  );
 
   it("finds a change of hands at startup, and drops the previous person's saved reading and limit", async () => {
     await saveReadings(new Map([[MAIN, { ...reading(97)(), credits: null }]]));
@@ -613,17 +743,27 @@ describe("when the CLI login changes hands", () => {
       { identity: () => as("new"), claude: { usage: next.read } },
     );
     await service.start();
-    expect((await store.read()).accounts.find((a) => a.id === MAIN)).toMatchObject({ identity: "new", limitedUntil: null, limitedAt: null });
+    expect((await store.read()).accounts.find((a) => a.id === MAIN)).toMatchObject({
+      identity: "new",
+      limitedUntil: null,
+      limitedAt: null,
+    });
     expect(await card(service, paseo)).toMatchObject({ status: "ready", usage: null });
     next.land();
-    await vi.waitFor(async () => expect((await card(service, paseo))?.usage?.windows.map((w) => w.usedPercent)).toEqual([40]));
+    await vi.waitFor(async () =>
+      expect((await card(service, paseo))?.usage?.windows.map((w) => w.usedPercent)).toEqual([40]),
+    );
   });
 
   it("takes over another slot's limit when the CLI login is signed in here as that slot's account", async () => {
     const until = new Date(Date.now() + 3 * 3_600_000).toISOString();
     let who = "old";
     const { service, store } = await setUp(
-      { accounts: [stale as never, newAtLimit(until)], defaults: { claude: MAIN, codex: null, pi: null }, sessions: {} },
+      {
+        accounts: [stale as never, newAtLimit(until)],
+        defaults: { claude: MAIN, codex: null, pi: null },
+        sessions: {},
+      },
       hit,
       {
         identity: () => as(who),
@@ -651,9 +791,16 @@ describe("when the CLI login changes hands", () => {
     const until = new Date(Date.now() + 3 * 3_600_000).toISOString();
     let who = "old";
     const { service, store, paseo } = await setUp(
-      { accounts: [stale as never, newAtLimit(until)], defaults: { claude: MAIN, codex: null, pi: null }, sessions: {} },
+      {
+        accounts: [stale as never, newAtLimit(until)],
+        defaults: { claude: MAIN, codex: null, pi: null },
+        sessions: {},
+      },
       hit,
-      { identity: () => as(who), claude: { redeemReset: async () => ({ outcome: "reset", message: "Limits reset.", left: 0 }) } },
+      {
+        identity: () => as(who),
+        claude: { redeemReset: async () => ({ outcome: "reset", message: "Limits reset.", left: 0 }) },
+      },
     );
     expect((await redeemNow(service, paseo, MAIN)).outcome).toBe("reset");
     who = "new";
@@ -717,7 +864,8 @@ describe("failover", () => {
         { reloading: () => act() },
       );
       act = async () => {
-        if (meanwhile === "writes to it") await service.onTurnStarted({ id: AGENT, provider: "claude" }, { paseo } as never);
+        if (meanwhile === "writes to it")
+          await service.onTurnStarted({ id: AGENT, provider: "claude" }, { paseo } as never);
         else (agent as { archivedAt: string | null }).archivedAt = new Date().toISOString();
       };
       await limitTurn();
@@ -737,11 +885,17 @@ describe("failover", () => {
           defaults: { claude: MAIN, codex: null, pi: null },
         },
         () => ({ kind: "window", resetsAt: inFuture(), message: "You've hit your session limit" }),
-        { opened: async () => { landed = true; } },
+        {
+          opened: async () => {
+            landed = true;
+          },
+        },
       );
       const ref = paseo.agents.ref;
       const context = { paseo } as never;
-      const failedSend = vi.fn(async () => { throw new Error("Paseo disconnected"); });
+      const failedSend = vi.fn(async () => {
+        throw new Error("Paseo disconnected");
+      });
       paseo.agents.ref = (id) => {
         const handle = ref(id);
         return {
@@ -752,9 +906,11 @@ describe("failover", () => {
             if (!agent || !landed) return { agent };
             // The daemon can return its idle snapshot even though the next turn started while it was in flight.
             if (duringRefresh === "new turn") await service.onTurnStarted({ id: AGENT, provider: "claude" }, context);
-            if (duringRefresh === "running" || duringRefresh === "initializing") return { agent: { ...agent, status: duringRefresh } };
+            if (duringRefresh === "running" || duringRefresh === "initializing")
+              return { agent: { ...agent, status: duringRefresh } };
             if (duringRefresh === "active turn") return { agent: { ...agent, activeTurn: { id: "new-turn" } } };
-            if (duringRefresh === "permission request") return { agent: { ...agent, pendingPermissions: [{ id: "ask-1" }] } };
+            if (duringRefresh === "permission request")
+              return { agent: { ...agent, pendingPermissions: [{ id: "ask-1" }] } };
             if (duringRefresh === "new message") return { agent: { ...agent, lastUserMessageAt: inFuture() } };
             return { agent };
           },
@@ -823,7 +979,10 @@ describe("failover", () => {
       { type: "user_message", text: "fix the bug" },
       { type: "assistant_message", text: notice },
     ];
-    await service.onTurnEnded({ agent, turnId: "t1", outcome: { kind: "completed" }, timeline: earlier } as never, context);
+    await service.onTurnEnded(
+      { agent, turnId: "t1", outcome: { kind: "completed" }, timeline: earlier } as never,
+      context,
+    );
     expect((await store.read()).sessions[AGENT]?.accountId).toBe(HELLO);
 
     const closed = "Claude session is closed";
@@ -841,46 +1000,59 @@ describe("failover", () => {
     expect(notes).toHaveLength(1);
   });
 
-  it.each([true, false])("switches and continues on Claude Code's 5-hour limit notice (timeline sent: %s)", async (hookSendsTurn) => {
-    // Paseo 0.12 sends the turn with its hook. Later versions require a timeline read.
-    const saoPaulo = new Intl.DateTimeFormat("en-GB", { timeZone: "America/Sao_Paulo", hour: "2-digit", minute: "2-digit", hourCycle: "h23" });
-    const turn: AgentTimelineItem[] = [
-      { type: "user_message", text: "fix the bug" },
-      { type: "assistant_message", text: `You've hit your 5-hour limit · resets 7pm (America/Sao_Paulo)` },
-    ];
-    const { service, store, reopened, sent, notes, paseo, refetches } = await setUp(
-      {
-        accounts: [account(MAIN, "marketing", "main"), account(HELLO, "hello", "managed")] as never,
-        defaults: { claude: MAIN, codex: null, pi: null },
-        bindings: {},
-        sessions: {},
-      },
-      () => {
-        throw new Error("unused: the real detector reads the turns");
-      },
-      { detectLimit: detectClaudeLimit, recent: inTurn("t1", ...turn) },
-    );
-    const before = Date.now();
-    const event = { agent: { id: AGENT, provider: "claude" }, turnId: "t1", outcome: { kind: "completed" }, ...(hookSendsTurn ? { timeline: turn } : {}) };
-    await service.onTurnEnded(event as never, { paseo } as never);
-    expect(refetches).toHaveLength(hookSendsTurn ? 0 : 1);
-    if (!hookSendsTurn) {
-      expect(refetches[0]).toMatchObject({ direction: "tail" });
-      expect(refetches[0]?.limit).toBeGreaterThan(0);
-    }
-    const state = await store.read();
-    expect(state.sessions[AGENT]?.accountId).toBe(HELLO);
-    expect(reopened).toEqual([AGENT]);
-    expect(notes.at(-1)).toMatchObject({ from: "marketing", to: "hello", outcome: "switched", continued: true });
-    expect(sent).toEqual([preferences.schema.parse({}).continuePrompt]);
-    // marketing is out until the next 7pm in São Paulo, whatever the daemon's own zone.
-    const marketing = state.accounts.find((a) => a.id === MAIN);
-    expect(marketing?.limitKind).toBe("window");
-    const until = Date.parse(marketing?.limitedUntil ?? "");
-    expect(saoPaulo.format(until)).toBe("19:00");
-    expect(until).toBeGreaterThan(before);
-    expect(until).toBeLessThanOrEqual(Date.now() + 24 * 3_600_000);
-  });
+  it.each([true, false])(
+    "switches and continues on Claude Code's 5-hour limit notice (timeline sent: %s)",
+    async (hookSendsTurn) => {
+      // Paseo 0.12 sends the turn with its hook. Later versions require a timeline read.
+      const saoPaulo = new Intl.DateTimeFormat("en-GB", {
+        timeZone: "America/Sao_Paulo",
+        hour: "2-digit",
+        minute: "2-digit",
+        hourCycle: "h23",
+      });
+      const turn: AgentTimelineItem[] = [
+        { type: "user_message", text: "fix the bug" },
+        { type: "assistant_message", text: `You've hit your 5-hour limit · resets 7pm (America/Sao_Paulo)` },
+      ];
+      const { service, store, reopened, sent, notes, paseo, refetches } = await setUp(
+        {
+          accounts: [account(MAIN, "marketing", "main"), account(HELLO, "hello", "managed")] as never,
+          defaults: { claude: MAIN, codex: null, pi: null },
+          bindings: {},
+          sessions: {},
+        },
+        () => {
+          throw new Error("unused: the real detector reads the turns");
+        },
+        { detectLimit: detectClaudeLimit, recent: inTurn("t1", ...turn) },
+      );
+      const before = Date.now();
+      const event = {
+        agent: { id: AGENT, provider: "claude" },
+        turnId: "t1",
+        outcome: { kind: "completed" },
+        ...(hookSendsTurn ? { timeline: turn } : {}),
+      };
+      await service.onTurnEnded(event as never, { paseo } as never);
+      expect(refetches).toHaveLength(hookSendsTurn ? 0 : 1);
+      if (!hookSendsTurn) {
+        expect(refetches[0]).toMatchObject({ direction: "tail" });
+        expect(refetches[0]?.limit).toBeGreaterThan(0);
+      }
+      const state = await store.read();
+      expect(state.sessions[AGENT]?.accountId).toBe(HELLO);
+      expect(reopened).toEqual([AGENT]);
+      expect(notes.at(-1)).toMatchObject({ from: "marketing", to: "hello", outcome: "switched", continued: true });
+      expect(sent).toEqual([preferences.schema.parse({}).continuePrompt]);
+      // marketing is out until the next 7pm in São Paulo, whatever the daemon's own zone.
+      const marketing = state.accounts.find((a) => a.id === MAIN);
+      expect(marketing?.limitKind).toBe("window");
+      const until = Date.parse(marketing?.limitedUntil ?? "");
+      expect(saoPaulo.format(until)).toBe("19:00");
+      expect(until).toBeGreaterThan(before);
+      expect(until).toBeLessThanOrEqual(Date.now() + 24 * 3_600_000);
+    },
+  );
 
   // Paseo 0.13 (getpaseo/paseo#7477) stopped copying the conversation into turn-ended hooks: `timeline`
   // is always `[]`. Claude reports its limits as an ordinary reply, so the plugin must page the
@@ -900,21 +1072,38 @@ describe("failover", () => {
     it("trusts a timeline the hook did send instead of reading it again", async () => {
       // Paseo 0.12 still sends the turn; a second read would see older rows and could blame the account twice.
       const recent = inTurn("t1", { type: "assistant_message", text: notice });
-      const { service, store, refetches, paseo } = await setUp(twoAccounts(), unused, { detectLimit: detectClaudeLimit, recent });
+      const { service, store, refetches, paseo } = await setUp(twoAccounts(), unused, {
+        detectLimit: detectClaudeLimit,
+        recent,
+      });
       const sent: AgentTimelineItem[] = [
         { type: "user_message", text: "fix the bug" },
         { type: "assistant_message", text: "Done, all tests pass." },
       ];
-      await service.onTurnEnded({ agent, turnId: "t1", outcome: { kind: "completed" }, timeline: sent } as never, { paseo } as never);
+      await service.onTurnEnded(
+        { agent, turnId: "t1", outcome: { kind: "completed" }, timeline: sent } as never,
+        { paseo } as never,
+      );
       expect(refetches).toHaveLength(0);
       expect((await store.read()).sessions[AGENT]?.accountId ?? MAIN).toBe(MAIN);
     });
 
     it("leaves Paseo alone for turns that never started, have no id, or were canceled", async () => {
       const recent = inTurn("t2", { type: "assistant_message", text: notice });
-      const { service, store, refetches, paseo } = await setUp(twoAccounts(), unused, { detectLimit: detectClaudeLimit, recent });
+      const { service, store, refetches, paseo } = await setUp(twoAccounts(), unused, {
+        detectLimit: detectClaudeLimit,
+        recent,
+      });
       const context = { paseo } as never;
-      await service.onTurnEnded({ agent, turnId: null, outcome: { kind: "failed", error: { message: "Claude session is closed" } }, timeline: [] } as never, context);
+      await service.onTurnEnded(
+        {
+          agent,
+          turnId: null,
+          outcome: { kind: "failed", error: { message: "Claude session is closed" } },
+          timeline: [],
+        } as never,
+        context,
+      );
       // Without an id there's nothing to tell this turn's rows by: untagged rows include replayed history.
       await service.onTurnEnded({ agent, outcome: { kind: "completed" }, timeline: [] } as never, context);
       await service.onTurnEnded({ agent, turnId: "t2", outcome: { kind: "canceled" }, timeline: [] } as never, context);
@@ -936,8 +1125,14 @@ describe("failover", () => {
           ...ending,
           ...inTurn("t2", { type: "assistant_message", text: "The background build finished." }),
         ];
-        const { service, store, reopened, notes, paseo } = await setUp(twoAccounts(), unused, { detectLimit: detectClaudeLimit, recent });
-        await service.onTurnEnded({ agent, turnId: "t2", outcome: { kind: "completed" }, timeline: [] } as never, { paseo } as never);
+        const { service, store, reopened, notes, paseo } = await setUp(twoAccounts(), unused, {
+          detectLimit: detectClaudeLimit,
+          recent,
+        });
+        await service.onTurnEnded(
+          { agent, turnId: "t2", outcome: { kind: "completed" }, timeline: [] } as never,
+          { paseo } as never,
+        );
         expect((await store.read()).accounts.find((a) => a.id === MAIN)?.limitedUntil).toBeNull();
         expect(reopened).toEqual([]);
         expect(notes).toEqual([]);
@@ -949,10 +1144,17 @@ describe("failover", () => {
       // toggle does), so an earlier turn can carry this turn's id. The prompt between them ends the turn.
       const recent = [
         ...inTurn("autonomous-turn-2", { type: "assistant_message", text: notice }),
-        ...inTurn("foreground-turn-1", { type: "user_message", text: "continue" }, { type: "assistant_message", text: "Restarted the build." }),
+        ...inTurn(
+          "foreground-turn-1",
+          { type: "user_message", text: "continue" },
+          { type: "assistant_message", text: "Restarted the build." },
+        ),
         ...inTurn("autonomous-turn-2", { type: "assistant_message", text: "The build finished." }),
       ];
-      const { service, store, reopened, paseo } = await setUp(twoAccounts(), unused, { detectLimit: detectClaudeLimit, recent });
+      const { service, store, reopened, paseo } = await setUp(twoAccounts(), unused, {
+        detectLimit: detectClaudeLimit,
+        recent,
+      });
       const turn = { agent, turnId: "autonomous-turn-2", outcome: { kind: "completed" }, timeline: [] };
       await service.onTurnEnded(turn as never, { paseo } as never);
       expect((await store.read()).accounts.find((a) => a.id === MAIN)?.limitedUntil).toBeNull();
@@ -965,8 +1167,14 @@ describe("failover", () => {
         ...inTurn("t1", { type: "user_message", text: "fix the bug" }, { type: "assistant_message", text: notice }),
         ...inTurn("t2", { type: "user_message", text: "Try again." }),
       ];
-      const { service, store, reopened, paseo } = await setUp(twoAccounts(), unused, { detectLimit: detectClaudeLimit, recent });
-      await service.onTurnEnded({ agent, turnId: "t1", outcome: { kind: "completed" }, timeline: [] } as never, { paseo } as never);
+      const { service, store, reopened, paseo } = await setUp(twoAccounts(), unused, {
+        detectLimit: detectClaudeLimit,
+        recent,
+      });
+      await service.onTurnEnded(
+        { agent, turnId: "t1", outcome: { kind: "completed" }, timeline: [] } as never,
+        { paseo } as never,
+      );
       expect((await store.read()).sessions[AGENT]?.accountId).toBe(HELLO);
       expect(reopened).toEqual([AGENT]);
     });
@@ -990,8 +1198,14 @@ describe("failover", () => {
           return new Promise<never>(() => {});
         };
         const failed = { kind: "failed", error: { message: notice } };
-        const { service, store, paseo } = await setUp(twoAccounts(), unused, { detectLimit: detectClaudeLimit, recent });
-        const ended = service.onTurnEnded({ agent, turnId: "t1", outcome: failed, timeline: [] } as never, { paseo } as never);
+        const { service, store, paseo } = await setUp(twoAccounts(), unused, {
+          detectLimit: detectClaudeLimit,
+          recent,
+        });
+        const ended = service.onTurnEnded(
+          { agent, turnId: "t1", outcome: failed, timeline: [] } as never,
+          { paseo } as never,
+        );
         await Promise.race([reading, ended]); // the page is asked for, or the turn needed none
         await vi.advanceTimersByTimeAsync(10_000);
         await ended;
@@ -1027,23 +1241,32 @@ describe("a failover reload that doesn't land", () => {
   const onMarketing = (...others: string[]) => ({
     accounts: [account(MAIN, "marketing", "main"), account(HELLO, "hello", "managed")] as never,
     defaults: { claude: MAIN, codex: null, pi: null },
-    sessions: Object.fromEntries([AGENT, ...others].map((id) => [id, { accountId: MAIN, family: "claude" as const, openedAt }])),
+    sessions: Object.fromEntries(
+      [AGENT, ...others].map((id) => [id, { accountId: MAIN, family: "claude" as const, openedAt }]),
+    ),
   });
   const weekly = (): LimitHit => ({ kind: "window", resetsAt: inFuture(), message: "You've hit your weekly limit" });
-  const limitedUntil = async (store: StateStore, id: string) => (await store.read()).accounts.find((entry) => entry.id === id)?.limitedUntil ?? null;
+  const limitedUntil = async (store: StateStore, id: string) =>
+    (await store.read()).accounts.find((entry) => entry.id === id)?.limitedUntil ?? null;
 
   it("is tried again, and the agent carries on once it lands", async () => {
-    const { store, reopened, sent, notes, limitTurn } = await setUp(onMarketing(), weekly, { reload: inOrder("fails", "works") });
+    const { store, reopened, sent, notes, limitTurn } = await setUp(onMarketing(), weekly, {
+      reload: inOrder("fails", "works"),
+    });
     await limitTurn();
     expect(reopened).toEqual([AGENT, AGENT]);
     expect((await store.read()).sessions[AGENT]?.accountId).toBe(HELLO);
     expect(sent).toHaveLength(1);
     // Noted once the agent is on the new account, rather than as a move still to come.
-    expect(notes).toEqual([expect.objectContaining({ from: "marketing", to: "hello", outcome: "switched", continued: true })]);
+    expect(notes).toEqual([
+      expect.objectContaining({ from: "marketing", to: "hello", outcome: "switched", continued: true }),
+    ]);
   });
 
   it.each([0, 1])("limits failed reloads to %i configured retries", async (failoverRetries) => {
-    const { service, store, reopened, sent, notes, limitTurn } = await setUp(onMarketing(), weekly, { reload: "fails" });
+    const { service, store, reopened, sent, notes, limitTurn } = await setUp(onMarketing(), weekly, {
+      reload: "fails",
+    });
     service.setPreferences(preferences.schema.parse({ failoverRetries }));
     await limitTurn();
     expect(reopened).toHaveLength(1 + failoverRetries);
@@ -1054,7 +1277,9 @@ describe("a failover reload that doesn't land", () => {
 
   it("counts one Paseo didn't answer in time as landed once the next one confirms it", async () => {
     // The command-line tool stopped waiting, and Paseo went on to open the session on hello.
-    const { store, reopened, sent, notes, limitTurn } = await setUp(onMarketing(), weekly, { reload: inOrder("times out", "works") });
+    const { store, reopened, sent, notes, limitTurn } = await setUp(onMarketing(), weekly, {
+      reload: inOrder("times out", "works"),
+    });
     await limitTurn();
     expect(reopened).toEqual([AGENT, AGENT]);
     expect((await store.read()).sessions[AGENT]?.accountId).toBe(HELLO);
@@ -1078,14 +1303,18 @@ describe("a failover reload that doesn't land", () => {
     expect(state.sessions[AGENT]).toEqual({ accountId: MAIN, family: "claude", openedAt });
     expect(state.bindings[AGENT]?.accountId).toBe(HELLO); // destination on session reopen
     expect(sent).toEqual([]);
-    expect(notes).toEqual([expect.objectContaining({ from: "marketing", to: "hello", outcome: "pending", continued: false })]);
+    expect(notes).toEqual([
+      expect.objectContaining({ from: "marketing", to: "hello", outcome: "pending", continued: false }),
+    ]);
     expect(notes[0]?.detail).toBe("Reloading it didn't work: Timed out closing previous session during refresh.");
   });
 
   it("doesn't leave the agent counted on the new account after a try that ran out of time and ones that failed", async () => {
     // The tries that failed would each put back the session the one before recorded: hello, where the
     // agent never got, so marketing's next limit would be blamed on hello.
-    const { store, reopened, limitTurn } = await setUp(onMarketing(), weekly, { reload: inOrder("times out", "fails") });
+    const { store, reopened, limitTurn } = await setUp(onMarketing(), weekly, {
+      reload: inOrder("times out", "fails"),
+    });
     await limitTurn();
     expect(reopened).toHaveLength(4);
     expect((await store.read()).sessions[AGENT]).toEqual({ accountId: MAIN, family: "claude", openedAt });
@@ -1147,7 +1376,15 @@ describe("a failover reload that doesn't land", () => {
         const context = { paseo } as never;
         const read = refetches.length;
         await service.onTurnStarted({ id: AGENT, provider: "claude" }, context);
-        answered = service.onTurnEnded({ agent: { id: AGENT, provider: "claude" }, turnId: "t2", outcome: { kind: "completed" }, timeline: [] } as never, context);
+        answered = service.onTurnEnded(
+          {
+            agent: { id: AGENT, provider: "claude" },
+            turnId: "t2",
+            outcome: { kind: "completed" },
+            timeline: [],
+          } as never,
+          context,
+        );
         // It knows where the turn ran by the time it pages the turn.
         await vi.waitFor(() => expect(refetches.length).toBeGreaterThan(read));
       },
@@ -1158,7 +1395,9 @@ describe("a failover reload that doesn't land", () => {
     expect(await limitedUntil(store, HELLO)).toBeNull();
     expect(await limitedUntil(store, MAIN)).not.toBeNull();
     expect(sent).toHaveLength(1);
-    expect(notes).toEqual([expect.objectContaining({ from: "marketing", to: "hello", outcome: "switched", continued: true })]);
+    expect(notes).toEqual([
+      expect.objectContaining({ from: "marketing", to: "hello", outcome: "switched", continued: true }),
+    ]);
   });
 
   it("lets the account's other agents fail over while it's tried again", async () => {
@@ -1185,12 +1424,26 @@ describe("a failover reload that doesn't land", () => {
       },
     });
     stopAtLimit = (id) =>
-      service.onTurnEnded({ agent: { id, provider: "claude" }, turnId: "t", outcome: { kind: "failed", error: { message: "limit" } }, timeline: [] } as never, { paseo } as never);
+      service.onTurnEnded(
+        {
+          agent: { id, provider: "claude" },
+          turnId: "t",
+          outcome: { kind: "failed", error: { message: "limit" } },
+          timeline: [],
+        } as never,
+        { paseo } as never,
+      );
     const agent = required((await paseo.agents.ref().refresh()).agent);
     const other = { ...agent, id: OTHER };
-    paseo.agents.list = async () => ({ entries: [{ agent }, { agent: other }], pageInfo: { hasMore: false, nextCursor: null } });
+    paseo.agents.list = async () => ({
+      entries: [{ agent }, { agent: other }],
+      pageInfo: { hasMore: false, nextCursor: null },
+    });
     const { ref } = paseo.agents;
-    paseo.agents.ref = ((id: string) => ({ ...ref(), refresh: async () => ({ agent: id === OTHER ? other : agent }) })) as typeof ref;
+    paseo.agents.ref = ((id: string) => ({
+      ...ref(),
+      refresh: async () => ({ agent: id === OTHER ? other : agent }),
+    })) as typeof ref;
 
     const stopped = stopAtLimit(AGENT);
     await retried;
@@ -1266,7 +1519,9 @@ describe("forking to the other provider", () => {
     const unknownKeys = new Set<string>();
     const fingerprintOf = (value: unknown) =>
       JSON.stringify(value, (_key, entry) =>
-        entry && typeof entry === "object" && !Array.isArray(entry) ? Object.fromEntries(Object.entries(entry).sort(([a], [b]) => a.localeCompare(b))) : entry,
+        entry && typeof entry === "object" && !Array.isArray(entry)
+          ? Object.fromEntries(Object.entries(entry).sort(([a], [b]) => a.localeCompare(b)))
+          : entry,
       );
     await store.update((draft) =>
       Object.assign(draft, {
@@ -1293,15 +1548,34 @@ describe("forking to the other provider", () => {
     const epochOf = (id: string) => (id === AGENT ? sourceEpoch : "epoch-1");
     const agents: Array<Record<string, unknown>> = [source, ...others];
     const byId = new Map(agents.map((agent) => [agent.id as string, agent]));
-    const created: Array<{ agentId: string; workspaceId?: string; idempotencyKey?: string; config: { provider: string; modeId?: string }; title: string; prompt?: string; labels: Record<string, string> }> = [];
-    const notes: Array<{ to: string; outcome: string; toFamily: string | null; toProvider: string | null; delivery?: string; detail: string | null; continuedIn: { agentId: string } | null }> = [];
+    const created: Array<{
+      agentId: string;
+      workspaceId?: string;
+      idempotencyKey?: string;
+      config: { provider: string; modeId?: string };
+      title: string;
+      prompt?: string;
+      labels: Record<string, string>;
+    }> = [];
+    const notes: Array<{
+      to: string;
+      outcome: string;
+      toFamily: string | null;
+      toProvider: string | null;
+      delivery?: string;
+      detail: string | null;
+      continuedIn: { agentId: string } | null;
+    }> = [];
     /** Every prompt the plugin sent, and the message ID it was sent under. */
     const sends: Array<{ agentId: string; text: string; messageId?: string }> = [];
     /** Per-agent timelines in Paseo's canonical projection; the fake tags every turn it accepts. */
     const timelines = new Map<string, Array<{ item: AgentTimelineItem; turnId?: string; seqEnd: number }>>();
     let seq = 0;
     const setTimeline = (id: string, rows: readonly Row[]) =>
-      timelines.set(id, rows.map((row) => ({ ...row, seqEnd: ++seq })));
+      timelines.set(
+        id,
+        rows.map((row) => ({ ...row, seqEnd: ++seq })),
+      );
     setTimeline(AGENT, conversation);
     /** Adds one turn to an agent's timeline, as Paseo would when the user types. */
     const addTurn = (id: string, item: AgentTimelineItem, clientMessageId?: string) => {
@@ -1325,10 +1599,18 @@ describe("forking to the other provider", () => {
       claude: [{ id: "claude-opus-5-5", isDefault: true }],
       codex: [{ id: "gpt-5.6-sol", isDefault: true }],
       opencode: options.catalog ?? [
-        { id: "opencode/glm-5p3-flash", label: "GLM 5.3 Flash", isDefault: true, thinkingOptions: [{ id: "high", label: "High" }] },
+        {
+          id: "opencode/glm-5p3-flash",
+          label: "GLM 5.3 Flash",
+          isDefault: true,
+          thinkingOptions: [{ id: "high", label: "High" }],
+        },
       ],
     };
-    const available = [{ provider: "claude", available: true }, { provider: "codex", available: true }];
+    const available = [
+      { provider: "claude", available: true },
+      { provider: "codex", available: true },
+    ];
     if (options.opencodeAvailable !== false) available.push({ provider: "opencode", available: true });
     const paseo = {
       config: { get: async () => ({ config: { providers: {} } }) },
@@ -1338,7 +1620,10 @@ describe("forking to the other provider", () => {
           hooks.onModes?.(provider);
           return { modes: modes[provider] };
         },
-        listModels: async (provider: string) => (provider === "opencode" && options.catalogError ? { error: options.catalogError } : { models: models[provider] }),
+        listModels: async (provider: string) =>
+          provider === "opencode" && options.catalogError
+            ? { error: options.catalogError }
+            : { models: models[provider] },
       },
       workspaces: {
         ref: (workspaceId: string) => ({
@@ -1346,7 +1631,9 @@ describe("forking to the other provider", () => {
             create: async ({
               onEvent,
               ...request
-            }: (typeof created)[number] & { onEvent?: (snapshot: { phase: string; error: string | null; outcomeUnknown?: boolean }) => void }) => {
+            }: (typeof created)[number] & {
+              onEvent?: (snapshot: { phase: string; error: string | null; outcomeUnknown?: boolean }) => void;
+            }) => {
               // The client fails on its own, as on "Daemon client closed": Paseo's answer is never seen.
               if (hooks.clientError) throw new Error(hooks.clientError);
               // Paseo ties an idempotency key to its first request, failed or not: the same key with
@@ -1390,7 +1677,10 @@ describe("forking to the other provider", () => {
         }),
       },
       agents: {
-        list: async () => ({ entries: agents.map((agent) => ({ agent })), pageInfo: { hasMore: false, nextCursor: null } }),
+        list: async () => ({
+          entries: agents.map((agent) => ({ agent })),
+          pageInfo: { hasMore: false, nextCursor: null },
+        }),
         ref: (id: string) => ({
           refresh: async () => {
             hooks.onRefresh?.(id);
@@ -1403,19 +1693,38 @@ describe("forking to the other provider", () => {
             addTurn(id, { type: "user_message", text }, options.messageId);
           },
           timeline: {
-            append: async (item: { type: "plugin"; id: string; kind: string; version: number; data: (typeof notes)[number] }) => {
+            append: async (item: {
+              type: "plugin";
+              id: string;
+              kind: string;
+              version: number;
+              data: (typeof notes)[number];
+            }) => {
               notes.push(item.data);
               addTurn(id, { ...item, pluginId: "paseo-subscriptions" } as AgentTimelineItem);
             },
-            refetch: async (options: { direction?: string; cursor?: { epoch: string; seq: number } | null; limit?: number } = {}) => {
+            refetch: async (
+              options: { direction?: string; cursor?: { epoch: string; seq: number } | null; limit?: number } = {},
+            ) => {
               timelineReads.push({ id, direction: options.direction });
               hooks.onRefetch?.(id);
               if ((gap.source && id === AGENT) || (gap.fork && id !== AGENT)) {
-                return { entries: [], gap: true, staleCursor: false, epoch: epochOf(id), window: { maxSeq: 0 }, hasOlder: false, startCursor: null };
+                return {
+                  entries: [],
+                  gap: true,
+                  staleCursor: false,
+                  epoch: epochOf(id),
+                  window: { maxSeq: 0 },
+                  hasOlder: false,
+                  startCursor: null,
+                };
               }
               const rows = timelines.get(id) ?? [];
               const limit = options.limit ?? 500;
-              const older = options.direction === "before" && options.cursor ? rows.filter((row) => row.seqEnd < required(options.cursor).seq) : rows;
+              const older =
+                options.direction === "before" && options.cursor
+                  ? rows.filter((row) => row.seqEnd < required(options.cursor).seq)
+                  : rows;
               const page = older.slice(-limit);
               return {
                 entries: page,
@@ -1433,23 +1742,58 @@ describe("forking to the other provider", () => {
     };
     const service = new Service(
       {
-        claude: claudeAdapter(() => ({ kind: "window", resetsAt: inFuture(), message: "You've hit your session limit" })),
-        codex: { ...claudeAdapter(() => ({ kind: "window", resetsAt: null, message: "" })), family: "codex", portable: false } as FamilyAdapter,
+        claude: claudeAdapter(() => ({
+          kind: "window",
+          resetsAt: inFuture(),
+          message: "You've hit your session limit",
+        })),
+        codex: {
+          ...claudeAdapter(() => ({ kind: "window", resetsAt: null, message: "" })),
+          family: "codex",
+          portable: false,
+        } as FamilyAdapter,
         pi: absentPi(),
       },
       store,
       { resolve: async () => ({ claude: "claude" as const, codex: "codex" as const }) } as unknown as FamilyResolver,
-      { locate: async () => "/usr/local/bin/paseo", reopen: async () => ({ ok: true as const }) } as unknown as Reopener,
+      {
+        locate: async () => "/usr/local/bin/paseo",
+        reopen: async () => ({ ok: true as const }),
+      } as unknown as Reopener,
     );
     services.push(service);
     service.setPreferences(preferences.schema.parse({ forkOtherProvider: true, ...options.prefs }));
     const context = { paseo } as never;
     const limitTurn = () =>
       service.onTurnEnded(
-        { agent: { id: AGENT, provider: "claude" }, turnId: "t", outcome: { kind: "failed", error: { message: "limit" } }, timeline: [] } as never,
+        {
+          agent: { id: AGENT, provider: "claude" },
+          turnId: "t",
+          outcome: { kind: "failed", error: { message: "limit" } },
+          timeline: [],
+        } as never,
         context,
       );
-    return { service, store, created, notes, limitTurn, paseo: paseo as never, context, sends, timelines, addTurn, gap, byId, agents, hooks, setSourceEpoch: (epoch: string) => { sourceEpoch = epoch; }, timelineReads };
+    return {
+      service,
+      store,
+      created,
+      notes,
+      limitTurn,
+      paseo: paseo as never,
+      context,
+      sends,
+      timelines,
+      addTurn,
+      gap,
+      byId,
+      agents,
+      hooks,
+      setSourceEpoch: (epoch: string) => {
+        sourceEpoch = epoch;
+      },
+      timelineReads,
+    };
   }
 
   it("carries the work on with the other provider, at the same permission level", async () => {
@@ -1460,23 +1804,42 @@ describe("forking to the other provider", () => {
     expect(fork?.config).toEqual({ provider: "codex/gpt-5.6-sol", modeId: "full-access" });
     expect(fork?.title).toBe("Fix the build (continued on ChatGPT)");
     expect(fork?.labels).toEqual({ "subscriptions.continued-from": AGENT });
-    expect(fork?.prompt).toMatch(/earlier Claude Code session that stopped because every Claude account reached its usage limit/);
-    expect((await store.read()).bindings[fork?.agentId ?? ""]).toMatchObject({ accountId: CODEX_MAIN, source: "thread" });
-    expect(notes.at(-1)).toMatchObject({ outcome: "continued", toFamily: "codex", to: "hello", continuedIn: { agentId: fork?.agentId } });
+    expect(fork?.prompt).toMatch(
+      /earlier Claude Code session that stopped because every Claude account reached its usage limit/,
+    );
+    expect((await store.read()).bindings[fork?.agentId ?? ""]).toMatchObject({
+      accountId: CODEX_MAIN,
+      source: "thread",
+    });
+    expect(notes.at(-1)).toMatchObject({
+      outcome: "continued",
+      toFamily: "codex",
+      to: "hello",
+      continuedIn: { agentId: fork?.agentId },
+    });
   });
 
   it("opens a ChatGPT fork on a limited subscription with a usable banked reset before a paid Azure account", async () => {
     const prefs = { paidApiFallback: true, autoRedeem: true };
     const limit = { limitedUntil: inFuture(), limitKind: "window" as const, limitedAt: new Date().toISOString() };
     const reading = (usableNow: boolean) => ({
-      fetchedAt: new Date().toISOString(), windows: [{ id: "primary", label: "5-hour", usedPercent: 100, resetsAt: null, minutes: 300 }],
-      error: null, cached: false, credits: null, resets: { available: 1, usableNow, blockedReason: null, expiresAt: null, refills: [], label: null },
+      fetchedAt: new Date().toISOString(),
+      windows: [{ id: "primary", label: "5-hour", usedPercent: 100, resetsAt: null, minutes: 300 }],
+      error: null,
+      cached: false,
+      credits: null,
+      resets: { available: 1, usableNow, blockedReason: null, expiresAt: null, refills: [], label: null },
     });
     for (const usableNow of [true, false]) {
       const { service, store, created, notes, limitTurn } = await setUpFork("bypassPermissions", [], {}, [], { prefs });
       await store.update((draft) => {
         Object.assign(required(draft.accounts.find((entry) => entry.id === CODEX_MAIN)), limit);
-        draft.accounts.push({ ...account("azure", "Azure", "managed"), family: "codex", auth: "api", provider: "azure" } as never);
+        draft.accounts.push({
+          ...account("azure", "Azure", "managed"),
+          family: "codex",
+          auth: "api",
+          provider: "azure",
+        } as never);
       });
       (service as unknown as { usage: Map<string, unknown> }).usage.set(CODEX_MAIN, reading(usableNow));
       await limitTurn();
@@ -1484,7 +1847,9 @@ describe("forking to the other provider", () => {
       const bound = (await store.read()).bindings[created[0]?.agentId ?? ""]?.accountId;
       // A usable reset is free, and the fork's first turn spends it; without one, the paid account takes the fork and its note says so.
       expect(bound).toBe(usableNow ? CODEX_MAIN : "azure");
-      expect(notes.at(-1)?.detail ?? null).toEqual(usableNow ? null : expect.stringMatching(/Azure OpenAI, a paid API/));
+      expect(notes.at(-1)?.detail ?? null).toEqual(
+        usableNow ? null : expect.stringMatching(/Azure OpenAI, a paid API/),
+      );
     }
   });
 
@@ -1496,17 +1861,37 @@ describe("forking to the other provider", () => {
      * higher-priority Bedrock account that cannot run the fork's Auto mode.
      */
     async function forkOntoBedrock(by: "auto" | "user", onto: "bedrock" | "key" | "auto-key" = "bedrock") {
-      const t = await setUpFork(onto === "auto-key" ? "auto" : "full-access", [], {}, [], { prefs: { paidApiFallback: true }, sourceProvider: "codex" });
+      const t = await setUpFork(onto === "auto-key" ? "auto" : "full-access", [], {}, [], {
+        prefs: { paidApiFallback: true },
+        sourceProvider: "codex",
+      });
       const limit = { limitedUntil: inFuture(), limitKind: "window" as const, limitedAt: new Date().toISOString() };
       await t.store.update((draft) => {
         for (const entry of draft.accounts) Object.assign(entry, limit);
-        if (onto !== "key") draft.accounts.push({ ...account(BEDROCK, "bedrock", "managed"), auth: "api", provider: "bedrock", identity: "bedrock|eu-central-1|host", priority: 1 } as never);
-        if (onto !== "bedrock") draft.accounts.push({ ...account(KEY, "key", "managed"), auth: "api", identity: "api|anthropic|0123456789abcdef" } as never);
+        if (onto !== "key")
+          draft.accounts.push({
+            ...account(BEDROCK, "bedrock", "managed"),
+            auth: "api",
+            provider: "bedrock",
+            identity: "bedrock|eu-central-1|host",
+            priority: 1,
+          } as never);
+        if (onto !== "bedrock")
+          draft.accounts.push({
+            ...account(KEY, "key", "managed"),
+            auth: "api",
+            identity: "api|anthropic|0123456789abcdef",
+          } as never);
         draft.sessions[AGENT] = { accountId: CODEX_MAIN, family: "codex", openedAt: new Date().toISOString() };
       });
       if (by === "auto") {
         await t.service.onTurnEnded(
-          { agent: { id: AGENT, provider: "codex" }, turnId: "t", outcome: { kind: "failed", error: { message: "limit" } }, timeline: [] } as never,
+          {
+            agent: { id: AGENT, provider: "codex" },
+            turnId: "t",
+            outcome: { kind: "failed", error: { message: "limit" } },
+            timeline: [],
+          } as never,
           { paseo: t.paseo } as never,
         );
       } else {
@@ -1516,7 +1901,18 @@ describe("forking to the other provider", () => {
       const forkId = required(t.created[0]).agentId;
       expect(required(t.created[0]).config.provider.startsWith("claude")).toBe(true);
       // Its session opens where it was bound.
-      await t.service.onSessionOpen({ agentId: forkId, provider: "claude", reason: "create", purpose: "interactive", env: {}, workspaceId: "ws-1", cwd: root } as never, { paseo: t.paseo } as never);
+      await t.service.onSessionOpen(
+        {
+          agentId: forkId,
+          provider: "claude",
+          reason: "create",
+          purpose: "interactive",
+          env: {},
+          workspaceId: "ws-1",
+          cwd: root,
+        } as never,
+        { paseo: t.paseo } as never,
+      );
       expect((await t.store.read()).sessions[forkId]?.accountId).toBe(onto === "bedrock" ? BEDROCK : KEY);
       return { ...t, forkId };
     }
@@ -1525,9 +1921,21 @@ describe("forking to the other provider", () => {
     async function alignWithRoom(t: Awaited<ReturnType<typeof forkOntoBedrock>>) {
       await t.service.clearLimit(MAIN);
       // Paseo's reload opens the agent's next session, which routing places.
-      const reopener = (t.service as unknown as { reopener: { reopen: (id: string) => Promise<{ ok: true }> } }).reopener;
+      const reopener = (t.service as unknown as { reopener: { reopen: (id: string) => Promise<{ ok: true }> } })
+        .reopener;
       reopener.reopen = async (id: string) => {
-        await t.service.onSessionOpen({ agentId: id, provider: "claude", reason: "refresh", purpose: "interactive", env: {}, workspaceId: "ws-1", cwd: root } as never, { paseo: t.paseo } as never);
+        await t.service.onSessionOpen(
+          {
+            agentId: id,
+            provider: "claude",
+            reason: "refresh",
+            purpose: "interactive",
+            env: {},
+            workspaceId: "ws-1",
+            cwd: root,
+          } as never,
+          { paseo: t.paseo } as never,
+        );
         return { ok: true as const };
       };
       vi.useFakeTimers({ toFake: ["Date"], now: Date.now() + 2 * 60_000 });
@@ -1538,18 +1946,24 @@ describe("forking to the other provider", () => {
       }
     }
 
-    it.each(["auto", "user"] as const)("isn't pinned there (fork asked for by %s), and moves back once a Claude subscription has room", async (by) => {
-      vi.spyOn(console, "log").mockImplementation(() => undefined);
-      const t = await forkOntoBedrock(by);
-      // the plugin's choice, not the user's: it only holds while no subscription can take the agent.
-      expect((await t.store.read()).bindings[t.forkId]).toMatchObject({ accountId: BEDROCK, source: "auto" });
-      expect(t.notes.at(-1)?.detail).toMatch(/It moves back to a Claude account once one has room/);
-      expect((await t.service.view(t.paseo)).agents.find((route) => route.agentId === t.forkId)).toMatchObject({ accountId: BEDROCK, pendingAccountId: null });
-      const summary = await alignWithRoom(t);
-      expect(summary.reopened).toEqual([t.forkId]);
-      expect((await t.store.read()).sessions[t.forkId]?.accountId).toBe(MAIN);
-      expect(t.notes.at(-1)).toMatchObject({ reason: "room", to: "marketing" });
-    });
+    it.each(["auto", "user"] as const)(
+      "isn't pinned there (fork asked for by %s), and moves back once a Claude subscription has room",
+      async (by) => {
+        vi.spyOn(console, "log").mockImplementation(() => undefined);
+        const t = await forkOntoBedrock(by);
+        // the plugin's choice, not the user's: it only holds while no subscription can take the agent.
+        expect((await t.store.read()).bindings[t.forkId]).toMatchObject({ accountId: BEDROCK, source: "auto" });
+        expect(t.notes.at(-1)?.detail).toMatch(/It moves back to a Claude account once one has room/);
+        expect((await t.service.view(t.paseo)).agents.find((route) => route.agentId === t.forkId)).toMatchObject({
+          accountId: BEDROCK,
+          pendingAccountId: null,
+        });
+        const summary = await alignWithRoom(t);
+        expect(summary.reopened).toEqual([t.forkId]);
+        expect((await t.store.read()).sessions[t.forkId]?.accountId).toBe(MAIN);
+        expect(t.notes.at(-1)).toMatchObject({ reason: "room", to: "marketing" });
+      },
+    );
 
     it.each(["auto", "user"] as const)(
       "on a Claude key instead (fork asked for by %s), still moves back once a Claude subscription has room after the setting is turned off",
@@ -1557,7 +1971,11 @@ describe("forking to the other provider", () => {
         vi.spyOn(console, "log").mockImplementation(() => undefined);
         const t = await forkOntoBedrock(by, "key");
         // Marked as the plugin's doing: with the setting off the key is no stand-in, so the mark is what's left.
-        expect((await t.store.read()).bindings[t.forkId]).toMatchObject({ accountId: KEY, source: "auto", standIn: true });
+        expect((await t.store.read()).bindings[t.forkId]).toMatchObject({
+          accountId: KEY,
+          source: "auto",
+          standIn: true,
+        });
         t.service.setPreferences(preferences.schema.parse({ forkOtherProvider: true }));
         const summary = await alignWithRoom(t);
         expect(summary.reopened).toEqual([t.forkId]);
@@ -1575,27 +1993,61 @@ describe("forking to the other provider", () => {
       const summary = await alignWithRoom(t);
       expect(summary.reopened).toEqual([]);
       expect((await t.store.read()).sessions[t.forkId]?.accountId).toBe(BEDROCK);
-      expect((await t.service.view(t.paseo)).agents.find((route) => route.agentId === t.forkId)?.accountId).toBe(BEDROCK);
+      expect((await t.service.view(t.paseo)).agents.find((route) => route.agentId === t.forkId)?.accountId).toBe(
+        BEDROCK,
+      );
     });
 
     it("continues an Auto-mode fork on a direct key when Bedrock ranks first", async () => {
       const t = await forkOntoBedrock("auto", "auto-key");
       expect(t.created[0]?.config.modeId).toBe("auto");
-      expect(t.notes.at(-1)).toMatchObject({ outcome: "continued", to: "key", detail: expect.stringMatching(/billed per use/) });
+      expect(t.notes.at(-1)).toMatchObject({
+        outcome: "continued",
+        to: "key",
+        detail: expect.stringMatching(/billed per use/),
+      });
     });
   });
 
   it.each([
     ["its parent", [], "lead"],
-    ["where its parent's own work went on ChatGPT", [{ id: "lead-on-chatgpt", provider: "codex", labels: { "subscriptions.continued-from": "lead" } }], "lead-on-chatgpt"],
+    [
+      "where its parent's own work went on ChatGPT",
+      [{ id: "lead-on-chatgpt", provider: "codex", labels: { "subscriptions.continued-from": "lead" } }],
+      "lead-on-chatgpt",
+    ],
   ])("carries a sub-agent's work on as a sub-agent of %s", async (_, moved, parent) => {
-    const lead = { id: "lead", provider: "claude", status: "idle", title: "Lead the release", workspaceId: "ws-1", archivedAt: null, labels: {} };
-    const others = [lead, ...moved.map((agent) => ({ status: "idle", title: "Lead the release (continued on ChatGPT)", workspaceId: "ws-1", archivedAt: null, ...agent }))];
-    const { created, limitTurn } = await setUpFork("bypassPermissions", [], { "paseo.parent-agent-id": "lead" }, others);
+    const lead = {
+      id: "lead",
+      provider: "claude",
+      status: "idle",
+      title: "Lead the release",
+      workspaceId: "ws-1",
+      archivedAt: null,
+      labels: {},
+    };
+    const others = [
+      lead,
+      ...moved.map((agent) => ({
+        status: "idle",
+        title: "Lead the release (continued on ChatGPT)",
+        workspaceId: "ws-1",
+        archivedAt: null,
+        ...agent,
+      })),
+    ];
+    const { created, limitTurn } = await setUpFork(
+      "bypassPermissions",
+      [],
+      { "paseo.parent-agent-id": "lead" },
+      others,
+    );
     await limitTurn();
     expect(created).toHaveLength(1);
     expect(created[0]?.labels).toEqual({ "subscriptions.continued-from": AGENT, "paseo.parent-agent-id": parent });
-    expect(created[0]?.prompt).toMatch(/earlier Claude Code session that stopped because every Claude account reached its usage limit/);
+    expect(created[0]?.prompt).toMatch(
+      /earlier Claude Code session that stopped because every Claude account reached its usage limit/,
+    );
   });
 
   it("points at the earlier fork instead of starting another", async () => {
@@ -1607,11 +2059,20 @@ describe("forking to the other provider", () => {
   });
 
   it("records one pending placement for a fork with balancing on, as the fork opens", async () => {
-    const { service, created, limitTurn, context } = await setUpFork("bypassPermissions", [], {}, [], { prefs: { balanceNewAgents: true } });
+    const { service, created, limitTurn, context } = await setUpFork("bypassPermissions", [], {}, [], {
+      prefs: { balanceNewAgents: true },
+    });
     await limitTurn();
     expect(pendingOn(service, CODEX_MAIN)).toBe(0);
     await service.onSessionOpen(
-      { agentId: required(created[0]).agentId, provider: "codex", reason: "create", purpose: "interactive", workspaceId: "ws-1", env: {} } as never,
+      {
+        agentId: required(created[0]).agentId,
+        provider: "codex",
+        reason: "create",
+        purpose: "interactive",
+        workspaceId: "ws-1",
+        env: {},
+      } as never,
       context,
     );
     expect(pendingOn(service, CODEX_MAIN)).toBe(1);
@@ -1628,10 +2089,17 @@ describe("forking to the other provider", () => {
   it("hands the fork the whole conversation when the hook sends none", async () => {
     // Paseo 0.13 sends turn-ended hooks no timeline. The fork pages the conversation itself instead
     // of taking the rows the limit was read from, so it still gets the request from 48 rows back.
-    const steps = Array.from({ length: 45 }, (_, step): AgentTimelineItem => ({ type: "assistant_message", text: `Step ${step + 1} done.` }));
+    const steps = Array.from(
+      { length: 45 },
+      (_, step): AgentTimelineItem => ({ type: "assistant_message", text: `Step ${step + 1} done.` }),
+    );
     const conversation = [
       ...inTurn("t0", { type: "user_message", text: "Fix the build" }, ...steps),
-      ...inTurn("t", { type: "user_message", text: "Now run the linter" }, { type: "assistant_message", text: "You've hit your session limit · resets 3pm (UTC)" }),
+      ...inTurn(
+        "t",
+        { type: "user_message", text: "Now run the linter" },
+        { type: "assistant_message", text: "You've hit your session limit · resets 3pm (UTC)" },
+      ),
     ];
     const { created, limitTurn } = await setUpFork("bypassPermissions", conversation);
     await limitTurn();
@@ -1642,7 +2110,15 @@ describe("forking to the other provider", () => {
   });
 
   it("carries an orchestrator's agent_message instructions when forking a sub-agent", async () => {
-    const lead = { id: "lead", provider: "claude", status: "idle", title: "Lead the release", workspaceId: "ws-1", archivedAt: null, labels: {} };
+    const lead = {
+      id: "lead",
+      provider: "claude",
+      status: "idle",
+      title: "Lead the release",
+      workspaceId: "ws-1",
+      archivedAt: null,
+      labels: {},
+    };
     const agentPrompt = (id: string, text: string): AgentTimelineItem =>
       ({
         type: "tool_call",
@@ -1654,10 +2130,21 @@ describe("forking to the other provider", () => {
         detail: { type: "plain_text", text, icon: "bot" },
       }) as AgentTimelineItem;
     const conversation = [
-      ...inTurn("t0", agentPrompt("m1", "Implement the parser"), { type: "assistant_message", text: "Parser skeleton ready." }),
-      ...inTurn("t", agentPrompt("m2", "Now run the linter"), { type: "assistant_message", text: "You've hit your session limit · resets 3pm (UTC)" }),
+      ...inTurn("t0", agentPrompt("m1", "Implement the parser"), {
+        type: "assistant_message",
+        text: "Parser skeleton ready.",
+      }),
+      ...inTurn("t", agentPrompt("m2", "Now run the linter"), {
+        type: "assistant_message",
+        text: "You've hit your session limit · resets 3pm (UTC)",
+      }),
     ];
-    const { created, limitTurn } = await setUpFork("bypassPermissions", conversation, { "paseo.parent-agent-id": "lead" }, [lead]);
+    const { created, limitTurn } = await setUpFork(
+      "bypassPermissions",
+      conversation,
+      { "paseo.parent-agent-id": "lead" },
+      [lead],
+    );
     await limitTurn();
     const prompt = created[0]?.prompt ?? "";
     expect(prompt).toContain("From Lead the release (lead): Implement the parser");
@@ -1667,7 +2154,7 @@ describe("forking to the other provider", () => {
   });
 
   describe("forking to OpenCode", () => {
-      const PREFS = {
+    const PREFS = {
       forkOtherProvider: true,
       claudeForkDestination: "opencode",
       forkOpenCodeModel: "opencode/glm-5p3-flash",
@@ -1676,16 +2163,29 @@ describe("forking to the other provider", () => {
 
     it("treats a saved Paseo 0.16 Default thinking option as the model default", async () => {
       const catalog = [
-        { id: "opencode/glm-5p3-flash", label: "GLM 5.3 Flash", isDefault: true, thinkingOptions: [{ id: "default", label: "Default", isDefault: true }, { id: "high", label: "High" }] },
+        {
+          id: "opencode/glm-5p3-flash",
+          label: "GLM 5.3 Flash",
+          isDefault: true,
+          thinkingOptions: [
+            { id: "default", label: "Default", isDefault: true },
+            { id: "high", label: "High" },
+          ],
+        },
       ];
-      const { created, limitTurn } = await setUpFork("bypassPermissions", [], {}, [], { prefs: { ...PREFS, forkOpenCodeThinking: "default" }, catalog });
+      const { created, limitTurn } = await setUpFork("bypassPermissions", [], {}, [], {
+        prefs: { ...PREFS, forkOpenCodeThinking: "default" },
+        catalog,
+      });
       await limitTurn();
       expect(created).toHaveLength(1);
       expect(created[0]?.config).toEqual({ provider: "opencode/opencode/glm-5p3-flash", modeId: "build" });
     });
 
     it("continues a stopped Claude chat on OpenCode with the saved model, thinking, and no account", async () => {
-      const { store, created, notes, sends, limitTurn } = await setUpFork("bypassPermissions", [], {}, [], { prefs: PREFS });
+      const { store, created, notes, sends, limitTurn } = await setUpFork("bypassPermissions", [], {}, [], {
+        prefs: PREFS,
+      });
       await limitTurn();
       expect(created).toHaveLength(1);
       const fork = created[0];
@@ -1701,7 +2201,9 @@ describe("forking to the other provider", () => {
       expect(created[0]?.prompt).toBeUndefined();
       expect(sends).toHaveLength(1);
       expect(sends[0]?.agentId).toBe(fork?.agentId);
-      expect(sends[0]?.text).toMatch(/earlier Claude Code session that stopped because every Claude account reached its usage limit/);
+      expect(sends[0]?.text).toMatch(
+        /earlier Claude Code session that stopped because every Claude account reached its usage limit/,
+      );
       expect(sends[0]?.messageId).toMatch(/^zerosub-handoff-/);
       expect(sends[0]?.text).toContain(`zerosub transfer ${sends[0]?.messageId}`);
       // OpenCode is a harness. No account provider, binding or account store entry.
@@ -1737,7 +2239,8 @@ describe("forking to the other provider", () => {
       ...overrides,
     });
     const digestOf = (text: string) => createHash("sha256").update(text).digest("hex");
-    const whyOf = (source: "auto" | "user") => (source === "auto" ? "every Claude account reached its usage limit" : "the work was moved to OpenCode");
+    const whyOf = (source: "auto" | "user") =>
+      source === "auto" ? "every Claude account reached its usage limit" : "the work was moved to OpenCode";
     const CREATE_CONFIG = {
       provider: "opencode/opencode/glm-5p3-flash",
       modeId: "build",
@@ -1749,7 +2252,12 @@ describe("forking to the other provider", () => {
       why: whyOf("user"),
     };
     const initialDigest = (source: "auto" | "user" = "user") =>
-      digestOf([continuationPrompt(buildTranscript([]), whyOf(source), "Claude Code"), `zerosub transfer ${RESERVED.messageId}`].join("\n"));
+      digestOf(
+        [
+          continuationPrompt(buildTranscript([]), whyOf(source), "Claude Code"),
+          `zerosub transfer ${RESERVED.messageId}`,
+        ].join("\n"),
+      );
     /** A harness with an existing, settled fork record and its live target agent. */
     const setUpReuse = async (fork: Record<string, unknown> = {}, record: Omit<OpenCodeFork, "forkAgentId"> = {}) => {
       const setup = await setUpFork("bypassPermissions", [], {}, [], { prefs: PREFS });
@@ -1802,12 +2310,23 @@ describe("forking to the other provider", () => {
       await setup.limitTurn();
       expect(setup.created).toHaveLength(1);
       const toolPrompt = (callId: string, name: string, text: string, agentMessage?: object) =>
-        ({ type: "tool_call", callId, name, status: "completed", error: null, ...(agentMessage ? { agentMessage } : {}), detail: { type: "plain_text", text, icon: "bot" } }) as AgentTimelineItem;
-      setup.addTurn(AGENT, toolPrompt("paseo-agent-message:m9", "agent_message", "STOP: do not push anything", {
-        event: "message",
-        sender: { id: "lead", title: "Lead" },
-        text: "STOP: do not push anything",
-      }));
+        ({
+          type: "tool_call",
+          callId,
+          name,
+          status: "completed",
+          error: null,
+          ...(agentMessage ? { agentMessage } : {}),
+          detail: { type: "plain_text", text, icon: "bot" },
+        }) as AgentTimelineItem;
+      setup.addTurn(
+        AGENT,
+        toolPrompt("paseo-agent-message:m9", "agent_message", "STOP: do not push anything", {
+          event: "message",
+          sender: { id: "lead", title: "Lead" },
+          text: "STOP: do not push anything",
+        }),
+      );
       setup.addTurn(AGENT, toolPrompt("paseo-system:nightly", "heartbeat", "Run the nightly regression check"));
       await setup.limitTurn();
       const update = required(setup.sends.at(-1)).text;
@@ -1822,7 +2341,14 @@ describe("forking to the other provider", () => {
     /** A settled fork whose source gained only a plugin note, with `act` run once as its watermark is saved. */
     const duringWatermarkWrite = async (act: (setup: Awaited<ReturnType<typeof setUpFork>>) => void) => {
       const setup = await setUpReuse({}, { seen: MARK });
-      setup.addTurn(AGENT, { type: "plugin", id: "external-note", pluginId: "synthetic", kind: "note", version: 1, data: {} });
+      setup.addTurn(AGENT, {
+        type: "plugin",
+        id: "external-note",
+        pluginId: "synthetic",
+        kind: "note",
+        version: 1,
+        data: {},
+      });
       const inspected = required(setup.timelines.get(AGENT)?.at(-1)).seqEnd;
       const save = setup.store.update.bind(setup.store);
       let done = false;
@@ -1839,10 +2365,14 @@ describe("forking to the other provider", () => {
 
     it("reports an instruction that arrives while an empty update's watermark is saved, then sends it once", async () => {
       const { setup, inspected } = await duringWatermarkWrite((setup) =>
-        setup.addTurn(AGENT, { type: "user_message", text: "Now also update the CHANGELOG" }, "user-2"));
+        setup.addTurn(AGENT, { type: "user_message", text: "Now also update the CHANGELOG" }, "user-2"),
+      );
       await expect(setup.service.forkAgent(setup.paseo, AGENT, "opencode")).rejects.toThrow(/newer message/);
       expect(setup.sends).toHaveLength(0);
-      expect(required((await setup.store.read()).opencodeForks[AGENT]).seen).toEqual({ epoch: "epoch-1", seq: inspected });
+      expect(required((await setup.store.read()).opencodeForks[AGENT]).seen).toEqual({
+        epoch: "epoch-1",
+        seq: inspected,
+      });
       expect((await setup.service.forkAgent(setup.paseo, AGENT, "opencode")).delivery).toBe("sent");
       expect(setup.sends).toHaveLength(1);
       expect(required(setup.sends[0]).text).toContain("Now also update the CHANGELOG");
@@ -1872,8 +2402,12 @@ describe("forking to the other provider", () => {
     });
 
     it("refuses up-to-date when the source starts working while the watermark is saved", async () => {
-      const { setup, inspected } = await duringWatermarkWrite((setup) => { required(setup.byId.get(AGENT)).status = "running"; });
-      await expect(setup.service.forkAgent(setup.paseo, AGENT, "opencode")).rejects.toThrow(/working or waiting for permission/);
+      const { setup, inspected } = await duringWatermarkWrite((setup) => {
+        required(setup.byId.get(AGENT)).status = "running";
+      });
+      await expect(setup.service.forkAgent(setup.paseo, AGENT, "opencode")).rejects.toThrow(
+        /working or waiting for permission/,
+      );
       expect(setup.sends).toHaveLength(0);
       expect(required((await setup.store.read()).opencodeForks[AGENT]).seen?.seq).toBe(inspected);
     });
@@ -1894,7 +2428,10 @@ describe("forking to the other provider", () => {
     });
 
     it("never sends to a recorded fork that names a different source", async () => {
-      const setup = await setUpReuse({ labels: { "subscriptions.continued-from": "different-source" } }, { seen: MARK });
+      const setup = await setUpReuse(
+        { labels: { "subscriptions.continued-from": "different-source" } },
+        { seen: MARK },
+      );
       setup.addTurn(AGENT, { type: "user_message", text: "Now also update the CHANGELOG" }, "user-2");
       await expect(setup.service.forkAgent(setup.paseo, AGENT, "opencode")).rejects.toThrow(/moved/);
       expect(setup.sends).toHaveLength(0);
@@ -1946,7 +2483,11 @@ describe("forking to the other provider", () => {
         agentId: RESERVED.targetId,
         idempotencyKey: RESERVED.targetId,
         title: CREATE_CONFIG.title,
-        config: { provider: CREATE_CONFIG.provider, modeId: CREATE_CONFIG.modeId, thinkingOptionId: CREATE_CONFIG.thinkingOptionId },
+        config: {
+          provider: CREATE_CONFIG.provider,
+          modeId: CREATE_CONFIG.modeId,
+          thinkingOptionId: CREATE_CONFIG.thinkingOptionId,
+        },
         labels: { "subscriptions.continued-from": AGENT },
       });
       expect(setup.sends).toHaveLength(1);
@@ -1967,7 +2508,12 @@ describe("forking to the other provider", () => {
     });
 
     const KIMI_CATALOG = [
-      { id: "opencode/glm-5p3-flash", label: "GLM 5.3 Flash", isDefault: true, thinkingOptions: [{ id: "high", label: "High" }] },
+      {
+        id: "opencode/glm-5p3-flash",
+        label: "GLM 5.3 Flash",
+        isDefault: true,
+        thinkingOptions: [{ id: "high", label: "High" }],
+      },
       { id: "opencode/kimi-k3", label: "Kimi K3", thinkingOptions: [{ id: "high", label: "High" }] },
     ];
 
@@ -2021,7 +2567,10 @@ describe("forking to the other provider", () => {
       setup.service.setPreferences(preferences.schema.parse({ ...PREFS, forkOpenCodeModel: "opencode/kimi-k3" }));
       await setup.service.forkAgent(setup.paseo, AGENT, "opencode");
       expect(setup.created).toHaveLength(1);
-      expect(setup.created[0]).toMatchObject({ agentId: reserved.targetId, config: { provider: "opencode/opencode/glm-5p3-flash" } });
+      expect(setup.created[0]).toMatchObject({
+        agentId: reserved.targetId,
+        config: { provider: "opencode/opencode/glm-5p3-flash" },
+      });
     });
 
     it("starts again under new IDs once Paseo answers a lost create's key with outcome unknown", async () => {
@@ -2031,8 +2580,13 @@ describe("forking to the other provider", () => {
       delete setup.hooks.lostCreate;
       const reserved = required((await setup.store.read()).opencodeForks[AGENT]?.pending);
       // The reserved request goes again; Paseo keeps that key failed for good, so it can never land.
-      await expect(setup.service.forkAgent(setup.paseo, AGENT, "opencode")).rejects.toThrow(/agent_request_outcome_unknown/);
-      expect(required((await setup.store.read()).opencodeForks[AGENT]).pending).toMatchObject({ targetId: reserved.targetId, createFailed: true });
+      await expect(setup.service.forkAgent(setup.paseo, AGENT, "opencode")).rejects.toThrow(
+        /agent_request_outcome_unknown/,
+      );
+      expect(required((await setup.store.read()).opencodeForks[AGENT]).pending).toMatchObject({
+        targetId: reserved.targetId,
+        createFailed: true,
+      });
       const done = await setup.service.forkAgent(setup.paseo, AGENT, "opencode");
       expect(done.delivery).toBe("sent");
       expect(setup.created).toHaveLength(1);
@@ -2053,7 +2607,9 @@ describe("forking to the other provider", () => {
         delete pending.createFailed;
         required(pending.config).title = "Another title";
       });
-      await expect(setup.service.forkAgent(setup.paseo, AGENT, "opencode")).rejects.toThrow(/agent_request_key_conflict/);
+      await expect(setup.service.forkAgent(setup.paseo, AGENT, "opencode")).rejects.toThrow(
+        /agent_request_key_conflict/,
+      );
       expect(required((await setup.store.read()).opencodeForks[AGENT]?.pending).createFailed).toBe(true);
     });
 
@@ -2082,11 +2638,14 @@ describe("forking to the other provider", () => {
 
     const damage = {
       "the registry is not JSON": "{ not json",
-      "the source's record doesn't validate": JSON.stringify({ accounts: [], opencodeForks: { [AGENT]: { forkAgentId: 7 } } }),
+      "the source's record doesn't validate": JSON.stringify({
+        accounts: [],
+        opencodeForks: { [AGENT]: { forkAgentId: 7 } },
+      }),
     };
     const targets = {
-      "absent": [] as Array<Record<string, unknown>>,
-      "archived": [opencodeAgent(RESERVED.targetId, { archivedAt: "2026-09-23T08:00:00.000Z" })],
+      absent: [] as Array<Record<string, unknown>>,
+      archived: [opencodeAgent(RESERVED.targetId, { archivedAt: "2026-09-23T08:00:00.000Z" })],
     };
     describe.each(Object.entries(damage))("after a restart where %s", (name, broken) => {
       // An unreadable registry holds only the sources Paseo still lists an OpenCode continuation for.
@@ -2096,27 +2655,38 @@ describe("forking to the other provider", () => {
         vi.spyOn(console, "error").mockImplementation(() => undefined);
         await setUpReuse(
           {},
-          seededPending({ stage: "sending", targetId: RESERVED.targetId, messageId: "zerosub-handoff-m1", seen: MARK, sentDigest: digestOf("unconfirmed") }),
+          seededPending({
+            stage: "sending",
+            targetId: RESERVED.targetId,
+            messageId: "zerosub-handoff-m1",
+            seen: MARK,
+            sentDigest: digestOf("unconfirmed"),
+          }),
         );
         await writeFile(join(root, "state.json"), broken);
         return setUpFork("bypassPermissions", [], {}, target, { prefs: PREFS });
       };
 
-      it.each(Object.entries(held))("requires a manual confirmation after finding the reserved target is %s", async (_, target) => {
-        const second = await restart(target);
-        await second.limitTurn();
-        expect(second.created).toHaveLength(0);
-        expect(second.sends).toHaveLength(0);
-        expect(second.notes.at(-1)).toMatchObject({ outcome: "stayed" });
-        expect(second.notes.at(-1)?.detail).toMatch(/record of what it sent to OpenCode/);
+      it.each(Object.entries(held))(
+        "requires a manual confirmation after finding the reserved target is %s",
+        async (_, target) => {
+          const second = await restart(target);
+          await second.limitTurn();
+          expect(second.created).toHaveLength(0);
+          expect(second.sends).toHaveLength(0);
+          expect(second.notes.at(-1)).toMatchObject({ outcome: "stayed" });
+          expect(second.notes.at(-1)?.detail).toMatch(/record of what it sent to OpenCode/);
 
-        await expect(second.service.forkAgent(second.paseo, AGENT, "opencode")).rejects.toThrow(/choose Continue on OpenCode again/);
-        expect(second.created).toHaveLength(0);
-        expect(second.sends).toHaveLength(0);
-        await second.service.forkAgent(second.paseo, AGENT, "opencode");
-        expect(second.created).toHaveLength(1);
-        expect(second.sends).toHaveLength(1);
-      });
+          await expect(second.service.forkAgent(second.paseo, AGENT, "opencode")).rejects.toThrow(
+            /choose Continue on OpenCode again/,
+          );
+          expect(second.created).toHaveLength(0);
+          expect(second.sends).toHaveLength(0);
+          await second.service.forkAgent(second.paseo, AGENT, "opencode");
+          expect(second.created).toHaveLength(1);
+          expect(second.sends).toHaveLength(1);
+        },
+      );
     });
 
     it("settles a recovered registry's global hold, so an agent with no OpenCode continuation forks automatically", async () => {
@@ -2154,7 +2724,10 @@ describe("forking to the other provider", () => {
 
       it("keeps the hold when the agent list is incomplete", async () => {
         const second = await holdAndFork();
-        (second.paseo as { agents: { list: unknown } }).agents.list = async () => ({ entries: [], pageInfo: { hasMore: true, nextCursor: "more" } });
+        (second.paseo as { agents: { list: unknown } }).agents.list = async () => ({
+          entries: [],
+          pageInfo: { hasMore: true, nextCursor: "more" },
+        });
         await second.service.forkAgent(second.paseo, AGENT, "opencode").catch(() => undefined);
         expect(Object.keys((await second.store.read()).opencodeHolds)).toContain("*");
         expect(second.created).toHaveLength(0);
@@ -2162,7 +2735,10 @@ describe("forking to the other provider", () => {
     });
 
     /** Runs `change` when `continueInNewAgent` itself refreshes the source, after every earlier check. */
-    const atHelperRefresh = (setup: Awaited<ReturnType<typeof setUpFork>>, change: (source: Record<string, unknown>) => void) => {
+    const atHelperRefresh = (
+      setup: Awaited<ReturnType<typeof setUpFork>>,
+      change: (source: Record<string, unknown>) => void,
+    ) => {
       setup.hooks.onRefresh = (id) => {
         if (id === AGENT && new Error().stack?.includes("continueInNewAgent")) change(required(setup.byId.get(AGENT)));
       };
@@ -2170,8 +2746,12 @@ describe("forking to the other provider", () => {
 
     it("repeats a reserved create with its frozen title even when the source is renamed at the create", async () => {
       const setup = await setUpFork("bypassPermissions", [], {}, [], { prefs: PREFS });
-      await setup.store.update((draft) => { draft.opencodeForks[AGENT] = reservedCreation(); });
-      atHelperRefresh(setup, (source) => { source.title = "Other task"; });
+      await setup.store.update((draft) => {
+        draft.opencodeForks[AGENT] = reservedCreation();
+      });
+      atHelperRefresh(setup, (source) => {
+        source.title = "Other task";
+      });
       await setup.service.forkAgent(setup.paseo, AGENT, "opencode").catch(() => undefined);
       expect(setup.created).toHaveLength(1);
       expect(setup.created[0]).toMatchObject({
@@ -2179,14 +2759,22 @@ describe("forking to the other provider", () => {
         idempotencyKey: RESERVED.targetId,
         workspaceId: CREATE_CONFIG.workspaceId,
         title: CREATE_CONFIG.title,
-        config: { provider: CREATE_CONFIG.provider, modeId: CREATE_CONFIG.modeId, thinkingOptionId: CREATE_CONFIG.thinkingOptionId },
+        config: {
+          provider: CREATE_CONFIG.provider,
+          modeId: CREATE_CONFIG.modeId,
+          thinkingOptionId: CREATE_CONFIG.thinkingOptionId,
+        },
       });
     });
 
     it("refuses a reserved create when the source moves workspace at the create, instead of changing it", async () => {
       const setup = await setUpFork("bypassPermissions", [], {}, [], { prefs: PREFS });
-      await setup.store.update((draft) => { draft.opencodeForks[AGENT] = reservedCreation(); });
-      atHelperRefresh(setup, (source) => { source.workspaceId = "ws-2"; });
+      await setup.store.update((draft) => {
+        draft.opencodeForks[AGENT] = reservedCreation();
+      });
+      atHelperRefresh(setup, (source) => {
+        source.workspaceId = "ws-2";
+      });
       await expect(setup.service.forkAgent(setup.paseo, AGENT, "opencode")).rejects.toThrow(/moved/);
       expect(setup.created).toHaveLength(0);
       const pending = required((await setup.store.read()).opencodeForks[AGENT]).pending;
@@ -2197,7 +2785,9 @@ describe("forking to the other provider", () => {
 
     it("starts a fresh create again when the source moved before the create was sent", async () => {
       const setup = await setUpFork("bypassPermissions", [], {}, [], { prefs: PREFS });
-      atHelperRefresh(setup, (source) => { source.workspaceId = "ws-2"; });
+      atHelperRefresh(setup, (source) => {
+        source.workspaceId = "ws-2";
+      });
       await expect(setup.service.forkAgent(setup.paseo, AGENT, "opencode")).rejects.toThrow(/moved/);
       expect(setup.created).toHaveLength(0);
       const first = required((await setup.store.read()).opencodeForks[AGENT]?.pending);
@@ -2215,7 +2805,9 @@ describe("forking to the other provider", () => {
         draft.opencodeForks[AGENT] = reservedCreation();
         required(draft.opencodeForks[AGENT].pending).createFailed = true;
       });
-      atHelperRefresh(setup, (source) => { source.workspaceId = "ws-2"; });
+      atHelperRefresh(setup, (source) => {
+        source.workspaceId = "ws-2";
+      });
       await expect(setup.service.forkAgent(setup.paseo, AGENT, "opencode")).rejects.toThrow(/moved/);
       expect(setup.created).toHaveLength(0);
       const pending = required((await setup.store.read()).opencodeForks[AGENT]?.pending);
@@ -2245,7 +2837,9 @@ describe("forking to the other provider", () => {
       expect(done.delivery).toBe("found");
       expect(setup.sends).toHaveLength(0);
       expect(setup.notes.at(-1)?.detail).not.toMatch(/newer message/);
-      expect(setup.notes.at(-1)?.detail).toMatch(kind === "gap" ? /couldn't read this agent's handoff history/ : /couldn't tell what it has already received/);
+      expect(setup.notes.at(-1)?.detail).toMatch(
+        kind === "gap" ? /couldn't read this agent's handoff history/ : /couldn't tell what it has already received/,
+      );
       const record = required((await setup.store.read()).opencodeForks[AGENT]);
       expect(record.seen).toEqual(MARK);
       expect(record.pending).toBeUndefined();
@@ -2276,10 +2870,21 @@ describe("forking to the other provider", () => {
 
     it("keeps holding a source when its hold is corrupted before a second restart", async () => {
       vi.spyOn(console, "error").mockImplementation(() => undefined);
-      await setUpReuse({}, seededPending({ stage: "sending", targetId: RESERVED.targetId, messageId: "zerosub-handoff-m1", seen: MARK, sentDigest: "d" }));
+      await setUpReuse(
+        {},
+        seededPending({
+          stage: "sending",
+          targetId: RESERVED.targetId,
+          messageId: "zerosub-handoff-m1",
+          seen: MARK,
+          sentDigest: "d",
+        }),
+      );
       await writeFile(join(root, "state.json"), "{ not json");
       await setUpFork("bypassPermissions", [], {}, [], { prefs: PREFS }); // the first restart records the hold
-      await editRegistry((raw) => { raw.opencodeHolds = { [AGENT]: { at: 7 } }; });
+      await editRegistry((raw) => {
+        raw.opencodeHolds = { [AGENT]: { at: 7 } };
+      });
       const third = await setUpFork("bypassPermissions", [], {}, [], { prefs: PREFS });
       await third.limitTurn();
       expect(third.created).toHaveLength(0);
@@ -2289,42 +2894,83 @@ describe("forking to the other provider", () => {
 
     it("asks again after a second loss, even though the first one was acknowledged", async () => {
       vi.spyOn(console, "error").mockImplementation(() => undefined);
-      await setUpReuse({}, seededPending({ stage: "sending", targetId: RESERVED.targetId, messageId: "zerosub-handoff-m1", seen: MARK, sentDigest: "d" }));
-      await editRegistry((raw) => { raw.opencodeForks = { [AGENT]: { forkAgentId: 7 } }; });
+      await setUpReuse(
+        {},
+        seededPending({
+          stage: "sending",
+          targetId: RESERVED.targetId,
+          messageId: "zerosub-handoff-m1",
+          seen: MARK,
+          sentDigest: "d",
+        }),
+      );
+      await editRegistry((raw) => {
+        raw.opencodeForks = { [AGENT]: { forkAgentId: 7 } };
+      });
       const first = await setUpFork("bypassPermissions", [], {}, [], { prefs: PREFS });
-      await expect(first.service.forkAgent(first.paseo, AGENT, "opencode")).rejects.toThrow(/choose Continue on OpenCode again/);
+      await expect(first.service.forkAgent(first.paseo, AGENT, "opencode")).rejects.toThrow(
+        /choose Continue on OpenCode again/,
+      );
       await first.service.forkAgent(first.paseo, AGENT, "opencode");
       expect(first.created).toHaveLength(1);
       // The new record is lost too: a new event the first acknowledgement doesn't cover.
-      await editRegistry((raw) => { raw.opencodeForks = { [AGENT]: { forkAgentId: 7 } }; });
+      await editRegistry((raw) => {
+        raw.opencodeForks = { [AGENT]: { forkAgentId: 7 } };
+      });
       const second = await setUpFork("bypassPermissions", [], {}, [], { prefs: PREFS });
-      await expect(second.service.forkAgent(second.paseo, AGENT, "opencode")).rejects.toThrow(/choose Continue on OpenCode again/);
+      await expect(second.service.forkAgent(second.paseo, AGENT, "opencode")).rejects.toThrow(
+        /choose Continue on OpenCode again/,
+      );
       expect(second.created).toHaveLength(0);
       expect(second.sends).toHaveLength(0);
     });
 
-    it.each(Object.entries(targets))("never replaces a fork whose record has no checkpoint when the target is %s", async (_, target) => {
-      const setup = await setUpFork("bypassPermissions", [], {}, target, { prefs: PREFS });
-      await setup.store.update((draft) => { draft.opencodeForks[AGENT] = { forkAgentId: RESERVED.targetId }; });
-      await setup.limitTurn();
-      expect(setup.created).toHaveLength(0);
-      expect(setup.sends).toHaveLength(0);
-      await expect(setup.service.forkAgent(setup.paseo, AGENT, "opencode")).rejects.toThrow(/choose Continue on OpenCode again/);
-      expect(setup.created).toHaveLength(0);
-      await setup.service.forkAgent(setup.paseo, AGENT, "opencode");
-      expect(setup.created).toHaveLength(1);
-    });
+    it.each(Object.entries(targets))(
+      "never replaces a fork whose record has no checkpoint when the target is %s",
+      async (_, target) => {
+        const setup = await setUpFork("bypassPermissions", [], {}, target, { prefs: PREFS });
+        await setup.store.update((draft) => {
+          draft.opencodeForks[AGENT] = { forkAgentId: RESERVED.targetId };
+        });
+        await setup.limitTurn();
+        expect(setup.created).toHaveLength(0);
+        expect(setup.sends).toHaveLength(0);
+        await expect(setup.service.forkAgent(setup.paseo, AGENT, "opencode")).rejects.toThrow(
+          /choose Continue on OpenCode again/,
+        );
+        expect(setup.created).toHaveLength(0);
+        await setup.service.forkAgent(setup.paseo, AGENT, "opencode");
+        expect(setup.created).toHaveLength(1);
+      },
+    );
 
     it("refuses an update when the source's parent changes while the mode catalog is read", async () => {
-      const parents = ["parent-a", "parent-b"].map((id) => ({ id, provider: "claude", status: "idle", workspaceId: "ws-1", archivedAt: null, labels: {} }));
-      const setup = await setUpFork("bypassPermissions", [], { "paseo.parent-agent-id": "parent-a" }, parents, { prefs: PREFS });
-      await setup.store.update((draft) => { draft.opencodeForks[AGENT] = { forkAgentId: RESERVED.targetId, seen: MARK }; });
-      setup.byId.set(RESERVED.targetId, opencodeAgent(RESERVED.targetId, { labels: { "subscriptions.continued-from": AGENT, "paseo.parent-agent-id": "parent-a" } }));
+      const parents = ["parent-a", "parent-b"].map((id) => ({
+        id,
+        provider: "claude",
+        status: "idle",
+        workspaceId: "ws-1",
+        archivedAt: null,
+        labels: {},
+      }));
+      const setup = await setUpFork("bypassPermissions", [], { "paseo.parent-agent-id": "parent-a" }, parents, {
+        prefs: PREFS,
+      });
+      await setup.store.update((draft) => {
+        draft.opencodeForks[AGENT] = { forkAgentId: RESERVED.targetId, seen: MARK };
+      });
+      setup.byId.set(
+        RESERVED.targetId,
+        opencodeAgent(RESERVED.targetId, {
+          labels: { "subscriptions.continued-from": AGENT, "paseo.parent-agent-id": "parent-a" },
+        }),
+      );
       setup.addTurn(AGENT, { type: "user_message", text: "Now also update the CHANGELOG" }, "user-2");
       // Calls 1-4 are the earlier checks; call 5 is the catalog read inside the check right before the send.
       let reads = 0;
       setup.hooks.onModes = () => {
-        if (++reads === 5) (required(setup.byId.get(AGENT)).labels as Record<string, string>)["paseo.parent-agent-id"] = "parent-b";
+        if (++reads === 5)
+          (required(setup.byId.get(AGENT)).labels as Record<string, string>)["paseo.parent-agent-id"] = "parent-b";
       };
       await expect(setup.service.forkAgent(setup.paseo, AGENT, "opencode")).rejects.toThrow(/moved/);
       expect(setup.sends).toHaveLength(0);
@@ -2379,20 +3025,30 @@ describe("forking to the other provider", () => {
       const text = `${"x".repeat(40_000 - "User:  STOP".length - todo.length)} STOP`;
       const legacy = continuationPrompt(`User: ${text}\n\n${todo}`, whyOf("user"), "Claude Code");
       const digest = digestOf(`${legacy}\nzerosub transfer ${RESERVED.messageId}`);
-      const setup = await setUpFork("bypassPermissions", [
-        { item: { type: "user_message", text } },
-        { item: { type: "todo", items: [{ text: "Finish", completed: false }] } },
-      ], {}, [], { prefs: PREFS });
+      const setup = await setUpFork(
+        "bypassPermissions",
+        [
+          { item: { type: "user_message", text } },
+          { item: { type: "todo", items: [{ text: "Finish", completed: false }] } },
+        ],
+        {},
+        [],
+        { prefs: PREFS },
+      );
       const record = reservedCreation("user", digest);
       required(record.pending).seen = { epoch: MARK.epoch, seq: 2 };
-      await setup.store.update((draft) => { draft.opencodeForks[AGENT] = record; });
+      await setup.store.update((draft) => {
+        draft.opencodeForks[AGENT] = record;
+      });
       setup.byId.set(RESERVED.targetId, opencodeAgent(RESERVED.targetId));
       const done = await setup.service.forkAgent(setup.paseo, AGENT, "opencode");
       expect(done.agentId).toBe(RESERVED.targetId);
       expect(setup.created).toHaveLength(0);
       expect(setup.sends).toHaveLength(1);
       expect(required(setup.sends[0]).messageId).toBe(RESERVED.messageId);
-      const transcript = required(setup.sends[0]).text.match(/<previous-session>\n([\s\S]*?)\n<\/previous-session>/)?.[1];
+      const transcript = required(setup.sends[0]).text.match(
+        /<previous-session>\n([\s\S]*?)\n<\/previous-session>/,
+      )?.[1];
       expect(transcript?.length).toBeLessThanOrEqual(40_000);
       expect(transcript).toMatch(/STOP$/);
       expect(required((await setup.store.read()).opencodeForks[AGENT]).pending).toBeUndefined();
@@ -2438,23 +3094,38 @@ describe("forking to the other provider", () => {
     });
 
     it("names the reserved fork by its known ID when it has no title to show", async () => {
-      const setup = await setUpReuse({ title: null }, reservedCreation("user", digestOf("a different reserved prompt")));
+      const setup = await setUpReuse(
+        { title: null },
+        reservedCreation("user", digestOf("a different reserved prompt")),
+      );
       const done = await setup.service.forkAgent(setup.paseo, AGENT, "opencode");
       expect(done.delivery).toBe("uncertain");
       expect(done.title).toBe(`OpenCode agent ${RESERVED.targetId}`);
-      expect(setup.notes.at(-1)?.continuedIn).toEqual({ agentId: RESERVED.targetId, title: `OpenCode agent ${RESERVED.targetId}` });
+      expect(setup.notes.at(-1)?.continuedIn).toEqual({
+        agentId: RESERVED.targetId,
+        title: `OpenCode agent ${RESERVED.targetId}`,
+      });
     });
 
     it("finds a receipt older than the last 500 rows without sending again", async () => {
       const sent = "The reserved initial handoff.\nzerosub transfer zerosub-handoff-m1";
       const setup = await setUpReuse(
         {},
-        seededPending({ stage: "sending", targetId: RESERVED.targetId, messageId: "zerosub-handoff-m1", seen: MARK, sentDigest: digestOf(sent) }),
+        seededPending({
+          stage: "sending",
+          targetId: RESERVED.targetId,
+          messageId: "zerosub-handoff-m1",
+          seen: MARK,
+          sentDigest: digestOf(sent),
+        }),
       );
       // The receipt sits at row 1, behind 500 newer rows: one tail page misses it.
       const rows = [
         { item: { type: "user_message", text: sent } as AgentTimelineItem, seqEnd: 1 },
-        ...Array.from({ length: 500 }, (_, row) => ({ item: { type: "assistant_message", text: `Row ${row}` } as AgentTimelineItem, seqEnd: row + 2 })),
+        ...Array.from({ length: 500 }, (_, row) => ({
+          item: { type: "assistant_message", text: `Row ${row}` } as AgentTimelineItem,
+          seqEnd: row + 2,
+        })),
       ];
       setup.timelines.set(RESERVED.targetId, rows);
       await setup.service.forkAgent(setup.paseo, AGENT, "opencode");
@@ -2468,12 +3139,21 @@ describe("forking to the other provider", () => {
       const sent = "The reserved initial handoff.\nzerosub transfer zerosub-handoff-m1";
       const setup = await setUpReuse(
         {},
-        seededPending({ stage: "sending", targetId: RESERVED.targetId, messageId: "zerosub-handoff-m1", seen: MARK, sentDigest: digestOf(sent) }),
+        seededPending({
+          stage: "sending",
+          targetId: RESERVED.targetId,
+          messageId: "zerosub-handoff-m1",
+          seen: MARK,
+          sentDigest: digestOf(sent),
+        }),
       );
       // More non-matching rows than any budget: the scan can't finish, so nothing is claimed.
       setup.timelines.set(
         RESERVED.targetId,
-        Array.from({ length: 5_500 }, (_, row) => ({ item: { type: "assistant_message", text: `Row ${row}` } as AgentTimelineItem, seqEnd: row + 1 })),
+        Array.from({ length: 5_500 }, (_, row) => ({
+          item: { type: "assistant_message", text: `Row ${row}` } as AgentTimelineItem,
+          seqEnd: row + 1,
+        })),
       );
       const done = await setup.service.forkAgent(setup.paseo, AGENT, "opencode");
       expect(done.delivery).toBe("uncertain");
@@ -2486,7 +3166,13 @@ describe("forking to the other provider", () => {
       const sent = "The reserved initial handoff.\nzerosub transfer zerosub-handoff-m1";
       const setup = await setUpReuse(
         {},
-        seededPending({ stage: "sending", targetId: RESERVED.targetId, messageId: "zerosub-handoff-m1", seen: MARK, sentDigest: digestOf(sent) }),
+        seededPending({
+          stage: "sending",
+          targetId: RESERVED.targetId,
+          messageId: "zerosub-handoff-m1",
+          seen: MARK,
+          sentDigest: digestOf(sent),
+        }),
       );
       setup.gap.fork = true;
       const done = await setup.service.forkAgent(setup.paseo, AGENT, "opencode");
@@ -2499,7 +3185,13 @@ describe("forking to the other provider", () => {
       const sent = "The reserved initial handoff.\nzerosub transfer zerosub-handoff-m1";
       const setup = await setUpReuse(
         {},
-        seededPending({ stage: "sending", targetId: RESERVED.targetId, messageId: "zerosub-handoff-m1", seen: MARK, sentDigest: digestOf(sent) }),
+        seededPending({
+          stage: "sending",
+          targetId: RESERVED.targetId,
+          messageId: "zerosub-handoff-m1",
+          seen: MARK,
+          sentDigest: digestOf(sent),
+        }),
       );
       // A provider reload changed the epoch and dropped clientMessageId and turnId from the row.
       setup.timelines.set(RESERVED.targetId, [{ item: { type: "user_message", text: sent }, seqEnd: 1 }]);
@@ -2517,7 +3209,13 @@ describe("forking to the other provider", () => {
       const sent = "The reserved initial handoff.\nzerosub transfer zerosub-handoff-m1";
       const setup = await setUpReuse(
         {},
-        seededPending({ stage: "sending", targetId: RESERVED.targetId, messageId: "zerosub-handoff-m1", seen: MARK, sentDigest: digestOf(sent) }),
+        seededPending({
+          stage: "sending",
+          targetId: RESERVED.targetId,
+          messageId: "zerosub-handoff-m1",
+          seen: MARK,
+          sentDigest: digestOf(sent),
+        }),
       );
       setup.timelines.set(RESERVED.targetId, [{ item: { type: "user_message", text: sent }, seqEnd: 1 }]);
       const done = await setup.service.forkAgent(setup.paseo, AGENT, "opencode");
@@ -2531,7 +3229,13 @@ describe("forking to the other provider", () => {
       const sent = "The reserved initial handoff.\nzerosub transfer zerosub-handoff-m1";
       const setup = await setUpReuse(
         {},
-        seededPending({ stage: "sending", targetId: RESERVED.targetId, messageId: "zerosub-handoff-m1", seen: MARK, sentDigest: digestOf(sent) }),
+        seededPending({
+          stage: "sending",
+          targetId: RESERVED.targetId,
+          messageId: "zerosub-handoff-m1",
+          seen: MARK,
+          sentDigest: digestOf(sent),
+        }),
       );
       // The fork's timeline holds no marker: no trustworthy receipt either way.
       const done = await setup.service.forkAgent(setup.paseo, AGENT, "opencode");
@@ -2549,7 +3253,13 @@ describe("forking to the other provider", () => {
       const sent = "The reserved initial handoff.\nzerosub transfer zerosub-handoff-m1";
       const setup = await setUpReuse(
         {},
-        seededPending({ stage: "sending", targetId: RESERVED.targetId, messageId: "zerosub-handoff-m1", seen: MARK, sentDigest: digestOf(sent) }),
+        seededPending({
+          stage: "sending",
+          targetId: RESERVED.targetId,
+          messageId: "zerosub-handoff-m1",
+          seen: MARK,
+          sentDigest: digestOf(sent),
+        }),
       );
       expect((await setup.service.forkAgent(setup.paseo, AGENT, "opencode")).delivery).toBe("uncertain");
       if (archived) required(setup.byId.get(RESERVED.targetId)).archivedAt = "2026-09-23T08:00:00.000Z";
@@ -2568,7 +3278,13 @@ describe("forking to the other provider", () => {
       const sent = "The reserved initial handoff.\nzerosub transfer zerosub-handoff-m1";
       const setup = await setUpReuse(
         {},
-        seededPending({ stage: "sending", targetId: RESERVED.targetId, messageId: "zerosub-handoff-m1", seen: MARK, sentDigest: digestOf(sent) }),
+        seededPending({
+          stage: "sending",
+          targetId: RESERVED.targetId,
+          messageId: "zerosub-handoff-m1",
+          seen: MARK,
+          sentDigest: digestOf(sent),
+        }),
       );
       setup.hooks.unknownThrows = true;
       setup.byId.delete(RESERVED.targetId);
@@ -2582,16 +3298,28 @@ describe("forking to the other provider", () => {
       const sent = "The update text.\nzerosub transfer zerosub-handoff-u1";
       const setup = await setUpReuse(
         {},
-        seededPending({ stage: "sending", targetId: RESERVED.targetId, messageId: "zerosub-handoff-u1", seen: MARK, sentDigest: digestOf(sent) }),
+        seededPending({
+          stage: "sending",
+          targetId: RESERVED.targetId,
+          messageId: "zerosub-handoff-u1",
+          seen: MARK,
+          sentDigest: digestOf(sent),
+        }),
       );
       // The send arrived; the service stopped before it could record the receipt.
       setup.timelines.set(RESERVED.targetId, [
-        { item: { type: "user_message", text: sent, clientMessageId: "zerosub-handoff-u1" }, turnId: "turn-x", seqEnd: 1 },
+        {
+          item: { type: "user_message", text: sent, clientMessageId: "zerosub-handoff-u1" },
+          turnId: "turn-x",
+          seqEnd: 1,
+        },
       ]);
       await setup.service.forkAgent(setup.paseo, AGENT, "opencode");
       expect(setup.sends).toHaveLength(0); // reconciled, not resent
       const rows = required(setup.timelines.get(RESERVED.targetId));
-      expect(rows.filter((row) => row.item.type === "user_message" && row.item.clientMessageId === "zerosub-handoff-u1")).toHaveLength(1);
+      expect(
+        rows.filter((row) => row.item.type === "user_message" && row.item.clientMessageId === "zerosub-handoff-u1"),
+      ).toHaveLength(1);
       expect(required((await setup.store.read()).opencodeForks[AGENT]).pending).toBeUndefined();
     });
 
@@ -2608,7 +3336,10 @@ describe("forking to the other provider", () => {
       await setup.limitTurn();
       setup.addTurn(
         AGENT,
-        { type: "user_message", text: "This task is continuing from an earlier session that stopped because it hit its limit." },
+        {
+          type: "user_message",
+          text: "This task is continuing from an earlier session that stopped because it hit its limit.",
+        },
         "user-2",
       );
       setup.addTurn(AGENT, { type: "user_message", text: "Old reserved copy" }, "zerosub-handoff-old");
@@ -2630,7 +3361,9 @@ describe("forking to the other provider", () => {
     it("refuses to send into a fork that moved, is working, changed parent, or waits for permission", async () => {
       const refused = async (overrides: Record<string, unknown>) => {
         const setup = await setUpReuse(overrides, { seen: MARK });
-        await expect(setup.service.forkAgent(setup.paseo, AGENT, "opencode")).rejects.toThrow(/moved, is working or is waiting for permission/);
+        await expect(setup.service.forkAgent(setup.paseo, AGENT, "opencode")).rejects.toThrow(
+          /moved, is working or is waiting for permission/,
+        );
         expect(setup.sends).toHaveLength(0);
       };
       await refused({ workspaceId: "ws-2" });
@@ -2718,7 +3451,9 @@ describe("forking to the other provider", () => {
     it("releases an update reservation when a STOP lands while it is being written", async () => {
       const setup = await setUpReuse({}, { seen: MARK });
       setup.addTurn(AGENT, { type: "user_message", text: "Now also update the CHANGELOG" }, "user-2");
-      duringSendingWrite(setup, () => setup.addTurn(AGENT, { type: "user_message", text: "STOP, DO NOT MODIFY ANYTHING" }, "user-3"));
+      duringSendingWrite(setup, () =>
+        setup.addTurn(AGENT, { type: "user_message", text: "STOP, DO NOT MODIFY ANYTHING" }, "user-3"),
+      );
       await expect(setup.service.forkAgent(setup.paseo, AGENT, "opencode")).rejects.toThrow(/newer message/);
       expect(setup.sends).toHaveLength(0);
       const record = required((await setup.store.read()).opencodeForks[AGENT]);
@@ -2732,7 +3467,9 @@ describe("forking to the other provider", () => {
 
     it("returns a creation to its reserved state when a STOP lands while it is being written", async () => {
       const setup = await setUpFork("bypassPermissions", [], {}, [], { prefs: PREFS });
-      duringSendingWrite(setup, () => setup.addTurn(AGENT, { type: "user_message", text: "STOP, DO NOT MODIFY ANYTHING" }, "user-2"));
+      duringSendingWrite(setup, () =>
+        setup.addTurn(AGENT, { type: "user_message", text: "STOP, DO NOT MODIFY ANYTHING" }, "user-2"),
+      );
       await expect(setup.service.forkAgent(setup.paseo, AGENT, "opencode")).rejects.toThrow(/newer message/);
       expect(setup.sends).toHaveLength(0);
       const pending = required((await setup.store.read()).opencodeForks[AGENT]?.pending);
@@ -2765,7 +3502,9 @@ describe("forking to the other provider", () => {
       const done = await setup.service.forkAgent(setup.paseo, AGENT, "opencode");
       expect(done.delivery).toBe("uncertain");
       expect(setup.sends).toHaveLength(0);
-      expect(required((await setup.store.read()).opencodeForks[AGENT]).pending?.sentDigest).toBe(digestOf("a different reserved prompt"));
+      expect(required((await setup.store.read()).opencodeForks[AGENT]).pending?.sentDigest).toBe(
+        digestOf("a different reserved prompt"),
+      );
       expect(setup.notes.at(-1)).toMatchObject({ outcome: "stayed", delivery: "uncertain" });
     });
 
@@ -2773,13 +3512,18 @@ describe("forking to the other provider", () => {
       vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
       try {
         let done = false;
-        const result = action().finally(() => { done = true; });
+        const result = action().finally(() => {
+          done = true;
+        });
         // Each retry reads Paseo again, so wait for asynchronous work between timer advances.
         void result.catch(() => undefined);
-        await vi.waitFor(async () => {
-          await vi.advanceTimersByTimeAsync(6_000);
-          expect(done).toBe(true);
-        }, { interval: 5 });
+        await vi.waitFor(
+          async () => {
+            await vi.advanceTimersByTimeAsync(6_000);
+            expect(done).toBe(true);
+          },
+          { interval: 5 },
+        );
         return await result;
       } finally {
         vi.useRealTimers();
@@ -2808,7 +3552,9 @@ describe("forking to the other provider", () => {
       const text = required(setup.sends[0]).text;
       expect(text.length).toBeLessThan(42_000);
       expect(text).toContain("[… omitted …]");
-      expect(text.indexOf("Task list at the time it stopped:")).toBeLessThan(text.indexOf("STOP, DO NOT MODIFY ANYTHING"));
+      expect(text.indexOf("Task list at the time it stopped:")).toBeLessThan(
+        text.indexOf("STOP, DO NOT MODIFY ANYTHING"),
+      );
       expect(text).toMatch(/Continuing with the release\.[\s\S]*STOP, DO NOT MODIFY ANYTHING/);
       expect(text).toMatch(/- \[ \] Ship it[\s\S]*STOP, DO NOT MODIFY ANYTHING/);
       expect(text).toMatch(/CONTINUE EVERYTHING[\s\S]*STOP, DO NOT MODIFY ANYTHING/);
@@ -2830,26 +3576,29 @@ describe("forking to the other provider", () => {
       expect(required(setup.sends[0]).text).toContain("STOP, DO NOT MODIFY ANYTHING");
     });
 
-    it.each([true, false])("waits for an initializing fork before delivering (becomes idle: %s)", async (becomesIdle) => {
-      const setup = await setUpFork("bypassPermissions", [], {}, [], { prefs: PREFS });
-      setup.hooks.createdStatus = "initializing";
-      let reads = 0;
-      setup.hooks.onRefresh = (id) => {
-        if (setup.byId.get(id)?.status !== "initializing") return;
-        reads++;
-        if (becomesIdle && reads === 2) required(setup.byId.get(id)).status = "idle";
-      };
+    it.each([true, false])(
+      "waits for an initializing fork before delivering (becomes idle: %s)",
+      async (becomesIdle) => {
+        const setup = await setUpFork("bypassPermissions", [], {}, [], { prefs: PREFS });
+        setup.hooks.createdStatus = "initializing";
+        let reads = 0;
+        setup.hooks.onRefresh = (id) => {
+          if (setup.byId.get(id)?.status !== "initializing") return;
+          reads++;
+          if (becomesIdle && reads === 2) required(setup.byId.get(id)).status = "idle";
+        };
 
-      const done = await finishForkWait(() => setup.service.forkAgent(setup.paseo, AGENT, "opencode"));
-      expect(done.delivery).toBe(becomesIdle ? "sent" : "uncertain");
-      expect(setup.created).toHaveLength(1);
-      expect(setup.sends).toHaveLength(becomesIdle ? 1 : 0);
-      if (becomesIdle) expect(reads).toBe(2);
-      else {
-        expect(reads).toBeGreaterThan(1);
-        expect(required((await setup.store.read()).opencodeForks[AGENT]).pending?.stage).toBe("creating");
-      }
-    });
+        const done = await finishForkWait(() => setup.service.forkAgent(setup.paseo, AGENT, "opencode"));
+        expect(done.delivery).toBe(becomesIdle ? "sent" : "uncertain");
+        expect(setup.created).toHaveLength(1);
+        expect(setup.sends).toHaveLength(becomesIdle ? 1 : 0);
+        if (becomesIdle) expect(reads).toBe(2);
+        else {
+          expect(reads).toBeGreaterThan(1);
+          expect(required((await setup.store.read()).opencodeForks[AGENT]).pending?.stage).toBe("creating");
+        }
+      },
+    );
 
     it("settles a send whose acknowledgement was lost when the receipt is there", async () => {
       const setup = await setUpReuse({}, { seen: MARK });
@@ -2887,9 +3636,14 @@ describe("forking to the other provider", () => {
       const setup = await setUpReuse({}, { seen: { epoch: "epoch-1", seq: 1 } });
       setup.timelines.set(
         AGENT,
-        Array.from({ length: 600 }, (_, row) => ({ item: { type: "assistant_message", text: `Row ${row}` } as AgentTimelineItem, seqEnd: row + 1 })),
+        Array.from({ length: 600 }, (_, row) => ({
+          item: { type: "assistant_message", text: `Row ${row}` } as AgentTimelineItem,
+          seqEnd: row + 1,
+        })),
       );
-      const timeline = setup.paseo as unknown as { agents: { ref: (id: string) => { timeline: { refetch: (o: unknown) => Promise<Record<string, unknown>> } } } };
+      const timeline = setup.paseo as unknown as {
+        agents: { ref: (id: string) => { timeline: { refetch: (o: unknown) => Promise<Record<string, unknown>> } } };
+      };
       const ref = timeline.agents.ref;
       timeline.agents.ref = (id: string) => {
         const real = ref(id);
@@ -2906,24 +3660,47 @@ describe("forking to the other provider", () => {
 
     const refusalCases: Array<{
       name: string;
-      options: { prefs?: Record<string, unknown>; opencodeAvailable?: boolean; catalog?: Array<Record<string, unknown>> };
+      options: {
+        prefs?: Record<string, unknown>;
+        opencodeAvailable?: boolean;
+        catalog?: Array<Record<string, unknown>>;
+      };
       refusal: RegExp;
     }> = [
       {
         name: "the saved model has left the catalog",
-        options: { catalog: [{ id: "opencode/other", label: "Other", isDefault: true, thinkingOptions: [{ id: "high", label: "High" }] }] },
+        options: {
+          catalog: [
+            { id: "opencode/other", label: "Other", isDefault: true, thinkingOptions: [{ id: "high", label: "High" }] },
+          ],
+        },
         refusal: /saved OpenCode model is no longer in this host's catalog/,
       },
       {
         name: "the saved thinking option is gone from the model",
-        options: { catalog: [{ id: "opencode/glm-5p3-flash", label: "GLM 5.3 Flash", isDefault: true, thinkingOptions: [{ id: "low", label: "Low" }] }] },
+        options: {
+          catalog: [
+            {
+              id: "opencode/glm-5p3-flash",
+              label: "GLM 5.3 Flash",
+              isDefault: true,
+              thinkingOptions: [{ id: "low", label: "Low" }],
+            },
+          ],
+        },
         refusal: /GLM 5.3 Flash” no longer offers the saved thinking option/,
       },
-      { name: "the host reports no OpenCode", options: { opencodeAvailable: false }, refusal: /OpenCode isn't available in Paseo on this host/ },
+      {
+        name: "the host reports no OpenCode",
+        options: { opencodeAvailable: false },
+        refusal: /OpenCode isn't available in Paseo on this host/,
+      },
       {
         name: "no model is marked default and none was saved",
         options: {
-          catalog: [{ id: "opencode/glm-5p3-flash", label: "GLM 5.3 Flash", thinkingOptions: [{ id: "high", label: "High" }] }],
+          catalog: [
+            { id: "opencode/glm-5p3-flash", label: "GLM 5.3 Flash", thinkingOptions: [{ id: "high", label: "High" }] },
+          ],
           prefs: { forkOpenCodeModel: "" },
         },
         refusal: /No OpenCode model is marked default on this host/,
@@ -2949,7 +3726,7 @@ describe("forking to the other provider", () => {
       expect(created).toHaveLength(0);
       expect(notes.at(-1)).toMatchObject({ outcome: "stayed" });
       expect(notes.at(-1)?.detail).toMatch(/no mode as careful as this agent's \(“Always Ask”\)/);
-  });
+    });
 
     it("never picks an OpenCode mode without a permission tier", async () => {
       // Paseo's own factory modes have no colorTier: they aren't permission tiers, so never chosen.
@@ -2961,7 +3738,7 @@ describe("forking to the other provider", () => {
       expect(created).toHaveLength(0);
       expect(notes.at(-1)).toMatchObject({ outcome: "stayed" });
       expect(notes.at(-1)?.detail).toMatch(/no mode as careful as this agent's \(“Bypass”\)/);
-  });
+    });
 
     it("never picks an OpenCode mode whose colorTier is an agent's color", async () => {
       // Paseo 0.16 reports a colored OpenCode agent's hex color as its colorTier, in place of the tier.
@@ -2988,7 +3765,12 @@ describe("forking to the other provider", () => {
       archivedAt: null,
       labels: { "subscriptions.continued-from": AGENT },
     };
-    const openCodeAgent = { ...chatGptAgent, id: "oc-fork", provider: "opencode", title: "Fix the build (continued on OpenCode)" };
+    const openCodeAgent = {
+      ...chatGptAgent,
+      id: "oc-fork",
+      provider: "opencode",
+      title: "Fix the build (continued on OpenCode)",
+    };
     const AUTO = { forkOtherProvider: true };
 
     it("creates no OpenCode fork when ChatGPT already continued the agent", async () => {
@@ -3001,21 +3783,31 @@ describe("forking to the other provider", () => {
     });
 
     it("creates no ChatGPT fork when OpenCode already continued the agent", async () => {
-      const { created, notes, limitTurn } = await setUpFork("bypassPermissions", [], {}, [openCodeAgent], { prefs: AUTO });
+      const { created, notes, limitTurn } = await setUpFork("bypassPermissions", [], {}, [openCodeAgent], {
+        prefs: AUTO,
+      });
       await limitTurn();
       expect(created).toHaveLength(0);
       expect(notes.at(-1)?.detail).toMatch(/already continued in “Fix the build \(continued on OpenCode\)”/);
     });
 
     it("refuses a manual OpenCode fork that names the ChatGPT chat", async () => {
-      const { created, service, paseo } = await setUpFork("bypassPermissions", [], {}, [chatGptAgent], { prefs: { autoSwitch: false } });
-      await expect(service.forkAgent(paseo, AGENT, "opencode")).rejects.toThrow(/already continued in “Fix the build \(continued on ChatGPT\)”/);
+      const { created, service, paseo } = await setUpFork("bypassPermissions", [], {}, [chatGptAgent], {
+        prefs: { autoSwitch: false },
+      });
+      await expect(service.forkAgent(paseo, AGENT, "opencode")).rejects.toThrow(
+        /already continued in “Fix the build \(continued on ChatGPT\)”/,
+      );
       expect(created).toHaveLength(0);
     });
 
     it("refuses a manual ChatGPT fork that names the OpenCode chat", async () => {
-      const { created, service, paseo } = await setUpFork("bypassPermissions", [], {}, [openCodeAgent], { prefs: { autoSwitch: false } });
-      await expect(service.forkAgent(paseo, AGENT)).rejects.toThrow(/already continued in “Fix the build \(continued on OpenCode\)”/);
+      const { created, service, paseo } = await setUpFork("bypassPermissions", [], {}, [openCodeAgent], {
+        prefs: { autoSwitch: false },
+      });
+      await expect(service.forkAgent(paseo, AGENT)).rejects.toThrow(
+        /already continued in “Fix the build \(continued on OpenCode\)”/,
+      );
       expect(created).toHaveLength(0);
     });
 
@@ -3029,7 +3821,9 @@ describe("forking to the other provider", () => {
       expect(setup.created.map((agent) => agent.config.provider.split("/")[0])).toEqual(["codex"]);
       // The OpenCode create never landed, so the ChatGPT fork took the work and its reservation went.
       expect((await setup.store.read()).opencodeForks[AGENT]).toBeUndefined();
-      await expect(setup.service.forkAgent(setup.paseo, AGENT, "opencode")).rejects.toThrow(/already continued in “Fix the build \(continued on ChatGPT\)”/);
+      await expect(setup.service.forkAgent(setup.paseo, AGENT, "opencode")).rejects.toThrow(
+        /already continued in “Fix the build \(continued on ChatGPT\)”/,
+      );
       expect(setup.created).toHaveLength(1);
       expect(setup.sends).toHaveLength(0);
     });
@@ -3061,11 +3855,21 @@ describe("forking to the other provider", () => {
     it("creates no ChatGPT fork while an OpenCode reservation's fork exists", async () => {
       const setup = await setUpFork("bypassPermissions", [], {}, [], { prefs: { autoSwitch: false } });
       await setup.store.update((draft) => {
-        draft.opencodeForks[AGENT] = { forkAgentId: "oc-fork", pending: { stage: "creating", targetId: "oc-fork", messageId: "zerosub-handoff-m1", seen: { epoch: "epoch-1", seq: 0 } } };
+        draft.opencodeForks[AGENT] = {
+          forkAgentId: "oc-fork",
+          pending: {
+            stage: "creating",
+            targetId: "oc-fork",
+            messageId: "zerosub-handoff-m1",
+            seen: { epoch: "epoch-1", seq: 0 },
+          },
+        };
       });
       // Paseo doesn't list it yet, but it answers for its ID.
       setup.byId.set("oc-fork", openCodeAgent);
-      await expect(setup.service.forkAgent(setup.paseo, AGENT)).rejects.toThrow(/already continued in “Fix the build \(continued on OpenCode\)”/);
+      await expect(setup.service.forkAgent(setup.paseo, AGENT)).rejects.toThrow(
+        /already continued in “Fix the build \(continued on OpenCode\)”/,
+      );
       expect(setup.created).toHaveLength(0);
     });
   });
@@ -3092,7 +3896,8 @@ describe("forking to the other provider", () => {
       vi.useFakeTimers({ toFake: ["Date"] });
       try {
         vi.setSystemTime(start);
-        const probe = () => (service as unknown as { openCodeAvailable(host: unknown): Promise<boolean> }).openCodeAvailable(paseo);
+        const probe = () =>
+          (service as unknown as { openCodeAvailable(host: unknown): Promise<boolean> }).openCodeAvailable(paseo);
         expect(await Promise.all([probe(), probe()])).toEqual([true, true]);
         vi.setSystemTime(start + 59_000);
         expect((await service.view(paseo)).openCodeAvailable).toBe(true);
@@ -3138,7 +3943,12 @@ describe("forking to the other provider", () => {
   });
 
   describe("manual OpenCode continuation", () => {
-    const PREFS = { autoSwitch: false, forkOtherProvider: false, forkOpenCodeModel: "opencode/glm-5p3-flash", forkOpenCodeThinking: "high" };
+    const PREFS = {
+      autoSwitch: false,
+      forkOtherProvider: false,
+      forkOpenCodeModel: "opencode/glm-5p3-flash",
+      forkOpenCodeThinking: "high",
+    };
     const manually = async (options: { modeId?: string } & Parameters<typeof setUpFork>[4] = {}) => {
       const { modeId = "bypassPermissions", ...rest } = options;
       const setup = await setUpFork(modeId, [], {}, [], rest);
@@ -3149,7 +3959,11 @@ describe("forking to the other provider", () => {
       const { store, created, notes, sends, fork } = await manually({ prefs: PREFS, noChatGPT: true });
       const done = await fork();
       expect(created).toHaveLength(1);
-      expect(done).toEqual({ agentId: created[0]?.agentId, title: "Fix the build (continued on OpenCode)", delivery: "sent" });
+      expect(done).toEqual({
+        agentId: created[0]?.agentId,
+        title: "Fix the build (continued on OpenCode)",
+        delivery: "sent",
+      });
       expect(created[0]?.config).toEqual({
         provider: "opencode/opencode/glm-5p3-flash",
         modeId: "build", // Bypass is as loose as Build gets
@@ -3180,7 +3994,9 @@ describe("forking to the other provider", () => {
     it("refuses when the saved model has left the catalog", async () => {
       const { created, fork } = await manually({
         prefs: PREFS,
-        catalog: [{ id: "opencode/other", label: "Other", isDefault: true, thinkingOptions: [{ id: "high", label: "High" }] }],
+        catalog: [
+          { id: "opencode/other", label: "Other", isDefault: true, thinkingOptions: [{ id: "high", label: "High" }] },
+        ],
       });
       await expect(fork()).rejects.toThrow(/saved OpenCode model is no longer in this host's catalog/);
       expect(created).toHaveLength(0);
@@ -3189,21 +4005,34 @@ describe("forking to the other provider", () => {
     it("refuses when the saved thinking option is gone from the model", async () => {
       const { created, fork } = await manually({
         prefs: PREFS,
-        catalog: [{ id: "opencode/glm-5p3-flash", label: "GLM 5.3 Flash", isDefault: true, thinkingOptions: [{ id: "low", label: "Low" }] }],
+        catalog: [
+          {
+            id: "opencode/glm-5p3-flash",
+            label: "GLM 5.3 Flash",
+            isDefault: true,
+            thinkingOptions: [{ id: "low", label: "Low" }],
+          },
+        ],
       });
       await expect(fork()).rejects.toThrow(/GLM 5.3 Flash” no longer offers the saved thinking option/);
       expect(created).toHaveLength(0);
     });
 
     it("refuses when OpenCode has no mode as careful as the original's", async () => {
-      const { created, fork } = await manually({ prefs: PREFS, opencodeModes: [{ id: "yolo", label: "Yolo", colorTier: "dangerous" }], modeId: "default" });
+      const { created, fork } = await manually({
+        prefs: PREFS,
+        opencodeModes: [{ id: "yolo", label: "Yolo", colorTier: "dangerous" }],
+        modeId: "default",
+      });
       await expect(fork()).rejects.toThrow(/no mode as careful as this agent's \(“Always Ask”\)/);
       expect(created).toHaveLength(0);
     });
 
     it("refuses a running agent", async () => {
       const { created, fork } = await manually({ prefs: PREFS, sourceStatus: "running" });
-      await expect(fork()).rejects.toThrow("This agent is working right now. Wait for its turn to finish, then continue it elsewhere.");
+      await expect(fork()).rejects.toThrow(
+        "This agent is working right now. Wait for its turn to finish, then continue it elsewhere.",
+      );
       expect(created).toHaveLength(0);
     });
 
@@ -3217,25 +4046,29 @@ describe("forking to the other provider", () => {
 
 describe("disabling an account", () => {
   it("hides eligible CLI logins and only restores those the switch disabled", async () => {
-    const { service, store } = await setUp({
-      accounts: [
-        account(MAIN, "CLI", "main"), account(HELLO, "work", "managed"),
-        { ...account(MAIN_ACCOUNT_ID.codex, "personal", "main"), family: "codex", disabled: true },
-        { ...account(MAIN_ACCOUNT_ID.pi, "Pi", "main"), family: "pi" },
-        { ...account(MAIN_ACCOUNT_ID.cursor, "Cursor", "main"), family: "cursor" },
-      ] as never,
-    }, () => ({ kind: "window", resetsAt: inFuture(), message: "" }));
+    const { service, store } = await setUp(
+      {
+        accounts: [
+          account(MAIN, "CLI", "main"),
+          account(HELLO, "work", "managed"),
+          { ...account(MAIN_ACCOUNT_ID.codex, "personal", "main"), family: "codex", disabled: true },
+          { ...account(MAIN_ACCOUNT_ID.pi, "Pi", "main"), family: "pi" },
+          { ...account(MAIN_ACCOUNT_ID.cursor, "Cursor", "main"), family: "cursor" },
+        ] as never,
+      },
+      () => ({ kind: "window", resetsAt: inFuture(), message: "" }),
+    );
     const paseo = fakePaseo().paseo as never;
     await service.setCliLoginsHidden(paseo, true);
     await service.setCliLoginsHidden(paseo, true);
     const state = await store.read();
     expect(state.pausedCliLogins).toEqual([MAIN]);
-    expect(state.accounts.filter(a => a.disabled).map(a => a.id)).toEqual([MAIN, MAIN_ACCOUNT_ID.codex]);
+    expect(state.accounts.filter((a) => a.disabled).map((a) => a.id)).toEqual([MAIN, MAIN_ACCOUNT_ID.codex]);
     await expect(service.setAccountEnabled(paseo, MAIN, true)).rejects.toThrow("Account display");
     await service.setCliLoginsHidden(paseo, false);
     const restored = await store.read();
     expect(restored.pausedCliLogins).toBeUndefined();
-    expect(restored.accounts.filter(a => a.disabled).map(a => a.id)).toEqual([MAIN_ACCOUNT_ID.codex]);
+    expect(restored.accounts.filter((a) => a.disabled).map((a) => a.id)).toEqual([MAIN_ACCOUNT_ID.codex]);
   });
 
   it("moves its agents off and back, and won't disable the last usable account", async () => {
@@ -3302,7 +4135,8 @@ describe("usage readings", () => {
     accounts: [{ ...account(MAIN, "marketing", "main"), ...limit }, account(HELLO, "hello", "managed")] as never,
     defaults: { claude: MAIN, codex: null, pi: null },
   });
-  const limitedUntil = async (store: StateStore) => (await store.read()).accounts.find((a) => a.id === MAIN)?.limitedUntil ?? null;
+  const limitedUntil = async (store: StateStore) =>
+    (await store.read()).accounts.find((a) => a.id === MAIN)?.limitedUntil ?? null;
   const unused = () => ({ kind: "window" as const, resetsAt: inFuture(), message: "" });
   /** Dates the account's limit an hour back, so usage readings may second-guess it. */
   const settle = (store: StateStore) =>
@@ -3326,7 +4160,8 @@ describe("usage readings", () => {
       const retryAt = started + 5 * 60_000;
       const reading = full(null)();
       const available = { ...reading, windows: [{ ...required(reading.windows[0]), usedPercent: 25 }] };
-      const usage = vi.fn<FamilyAdapter["usage"]>()
+      const usage = vi
+        .fn<FamilyAdapter["usage"]>()
         .mockResolvedValueOnce(available)
         .mockRejectedValueOnce(new Error("Usage temporarily unavailable"))
         .mockResolvedValueOnce({ ...available, windows: [], retryAt })
@@ -3425,7 +4260,10 @@ describe("usage readings", () => {
     expect((await main()).limitedUntil).toBeNull();
     expect(await newAgentOpensOn(service, store, paseo)).toBe(MAIN); // other models still start there
 
-    reading = () => ({ ...fableFull(), windows: fableFull().windows.map((w) => (w.id === "weekly_fable" ? { ...w, usedPercent: 40 } : w)) });
+    reading = () => ({
+      ...fableFull(),
+      windows: fableFull().windows.map((w) => (w.id === "weekly_fable" ? { ...w, usedPercent: 40 } : w)),
+    });
     await service.refreshUsage(MAIN, true);
     expect((await main()).modelLimits).toEqual({});
     expect((await main()).limitedUntil).toBeNull();
@@ -3448,7 +4286,10 @@ describe("usage readings", () => {
     expect((await twin()).modelLimits.fable).toMatchObject({ source: "reading" });
     expect((await twin()).limitedUntil).toBeNull();
 
-    reading = () => ({ ...fableFull(), windows: fableFull().windows.map((w) => (w.id === "weekly_fable" ? { ...w, usedPercent: 40 } : w)) });
+    reading = () => ({
+      ...fableFull(),
+      windows: fableFull().windows.map((w) => (w.id === "weekly_fable" ? { ...w, usedPercent: 40 } : w)),
+    });
     await service.refreshUsage(MAIN, true);
     expect((await twin()).modelLimits).toEqual({});
   });
@@ -3478,12 +4319,24 @@ describe("usage readings", () => {
       {
         accounts: [
           { ...signedInAs(MAIN), limitedUntil: until, limitKind: "window", limitedAt: longAgo, limitSource: "reading" },
-          { ...signedInAs(TWIN), identity: signedInAs(MAIN).identity, limitedUntil: until, limitKind: "window", limitedAt: longAgo, limitSource: "reading" },
+          {
+            ...signedInAs(TWIN),
+            identity: signedInAs(MAIN).identity,
+            limitedUntil: until,
+            limitKind: "window",
+            limitedAt: longAgo,
+            limitSource: "reading",
+          },
         ] as never,
         defaults: { claude: MAIN, codex: null, pi: null },
       },
       unused,
-      { usage: () => ({ ...full(null)(), windows: [{ id: "primary", label: "Weekly", usedPercent: 40, resetsAt: inFuture() }] }) },
+      {
+        usage: () => ({
+          ...full(null)(),
+          windows: [{ id: "primary", label: "Weekly", usedPercent: 40, resetsAt: inFuture() }],
+        }),
+      },
     );
     await service.refreshUsage(MAIN, true);
     expect((await store.read()).accounts.find((a) => a.id === MAIN)?.limitedUntil).toBeNull();
@@ -3525,7 +4378,9 @@ describe("usage readings", () => {
   });
 
   it("takes a limit saved without its source for a turn's", async () => {
-    const { service, store } = await setUp(state({ limitedUntil: inFuture(), limitKind: "window" }), unused, { usage: full(CREDITS) });
+    const { service, store } = await setUp(state({ limitedUntil: inFuture(), limitKind: "window" }), unused, {
+      usage: full(CREDITS),
+    });
     service.setPreferences(USE_CREDITS);
     await settle(store);
     await service.refreshUsage(MAIN, true);
@@ -3564,7 +4419,11 @@ describe("changing the default account", () => {
   });
 
   it("keeps the old default when Paseo can't list the open agents to keep them where they are", async () => {
-    const { service, store, reopened } = await setUp(stateWithLiveAgent(), () => ({ kind: "window", resetsAt: inFuture(), message: "" }));
+    const { service, store, reopened } = await setUp(stateWithLiveAgent(), () => ({
+      kind: "window",
+      resetsAt: inFuture(),
+      message: "",
+    }));
     service.setPreferences(preferences.schema.parse({ moveAgentsOnDefaultChange: false }));
     const { paseo } = fakePaseo();
     paseo.agents.list = async () => {
@@ -3580,7 +4439,11 @@ describe("changing the default account", () => {
   });
 
   it("answers, with the agents it didn't get to, when moving them fails", async () => {
-    const { service, store, reopened } = await setUp(stateWithLiveAgent(), () => ({ kind: "window", resetsAt: inFuture(), message: "" }));
+    const { service, store, reopened } = await setUp(stateWithLiveAgent(), () => ({
+      kind: "window",
+      resetsAt: inFuture(),
+      message: "",
+    }));
     const { paseo } = fakePaseo();
     vi.spyOn(console, "error").mockImplementation(() => undefined);
     // The first read is setDefault's own; the second is where the move goes wrong.
@@ -3606,8 +4469,20 @@ describe("changing the default account", () => {
   /** Several agents, each answering for itself. `reopened` lists the ones Paseo was asked to reload. */
   async function setUpAgents(
     state: Partial<StoredState>,
-    listed: Array<{ id: string; status: string; provider?: string; archived?: boolean; backgroundWork?: number; updatedAt?: string; model?: string }>,
-    options: { claude?: Partial<FamilyAdapter>; codex?: Partial<FamilyAdapter>; onList?: (service: Service, context: never) => void | Promise<void> } = {},
+    listed: Array<{
+      id: string;
+      status: string;
+      provider?: string;
+      archived?: boolean;
+      backgroundWork?: number;
+      updatedAt?: string;
+      model?: string;
+    }>,
+    options: {
+      claude?: Partial<FamilyAdapter>;
+      codex?: Partial<FamilyAdapter>;
+      onList?: (service: Service, context: never) => void | Promise<void>;
+    } = {},
   ) {
     const store = new StateStore(join(root, "state.json"));
     await store.update((draft) => Object.assign(draft, state));
@@ -3644,7 +4519,11 @@ describe("changing the default account", () => {
     const reopened: string[] = [];
     const hit = (): LimitHit => ({ kind: "window", resetsAt: inFuture(), message: "You've hit your session limit" });
     const service: Service = new Service(
-      { claude: { ...claudeAdapter(hit), ...options.claude }, codex: { ...claudeAdapter(hit), family: "codex", portable: false, ...options.codex } as FamilyAdapter, pi: absentPi() },
+      {
+        claude: { ...claudeAdapter(hit), ...options.claude },
+        codex: { ...claudeAdapter(hit), family: "codex", portable: false, ...options.codex } as FamilyAdapter,
+        pi: absentPi(),
+      },
       store,
       { resolve: async () => ({ claude: "claude" as const, codex: "codex" as const }) } as unknown as FamilyResolver,
       {
@@ -3652,7 +4531,10 @@ describe("changing the default account", () => {
         reopen: async (id: string) => {
           reopened.push(id);
           const provider = agents.find((agent) => agent.id === id)?.provider;
-          await service.onSessionOpen({ agentId: id, provider, reason: "refresh", purpose: "interactive", env: {} } as never, context);
+          await service.onSessionOpen(
+            { agentId: id, provider, reason: "refresh", purpose: "interactive", env: {} } as never,
+            context,
+          );
           return { ok: true as const };
         },
       } as unknown as Reopener,
@@ -3667,8 +4549,20 @@ describe("changing the default account", () => {
     const reading = (percent: number, week = 10): UsageRead => ({
       fetchedAt: new Date().toISOString(),
       windows: [
-        { id: "five_hour", label: "5-hour", usedPercent: percent, resetsAt: new Date(Date.now() + 3 * 60 * 60_000).toISOString(), minutes: 300 },
-        { id: "seven_day", label: "Weekly", usedPercent: week, resetsAt: new Date(Date.now() + 3 * 24 * 60 * 60_000).toISOString(), minutes: 10_080 },
+        {
+          id: "five_hour",
+          label: "5-hour",
+          usedPercent: percent,
+          resetsAt: new Date(Date.now() + 3 * 60 * 60_000).toISOString(),
+          minutes: 300,
+        },
+        {
+          id: "seven_day",
+          label: "Weekly",
+          usedPercent: week,
+          resetsAt: new Date(Date.now() + 3 * 24 * 60 * 60_000).toISOString(),
+          minutes: 10_080,
+        },
       ],
       error: null,
       cached: false,
@@ -3700,7 +4594,10 @@ describe("changing the default account", () => {
       const ids = [agentId, ...(options.others ?? [])];
       const setup = await setUpAgents(
         {
-          accounts: (options.accounts ?? [account(MAIN, "work", "main"), account(HELLO, "personal", "managed")]) as never,
+          accounts: (options.accounts ?? [
+            account(MAIN, "work", "main"),
+            account(HELLO, "personal", "managed"),
+          ]) as never,
           defaults: { claude: MAIN, codex: null, pi: null },
           sessions: Object.fromEntries(ids.map((id) => [id, session(MAIN)])),
           bindings: options.bindings ?? {},
@@ -3710,7 +4607,9 @@ describe("changing the default account", () => {
           claude: {
             usage: async (home: string | null) => {
               const byHome = (options.accounts ?? []).find((entry) => entry.home === home);
-              return home ? reading(options.usedBy?.[byHome?.id ?? ""] ?? options.personal ?? 20, options.personalWeek) : reading(60);
+              return home
+                ? reading(options.usedBy?.[byHome?.id ?? ""] ?? options.personal ?? 20, options.personalWeek)
+                : reading(60);
             },
           } as Partial<FamilyAdapter>,
           onList: options.onList,
@@ -3732,7 +4631,10 @@ describe("changing the default account", () => {
       const state = await store.read();
       expect(state.bindings["fix-build"]).toMatchObject({ accountId: HELLO, source: "auto" });
       expect(state.sessions["fix-build"]?.accountId).toBe(HELLO);
-      expect(notes).toContainEqual({ agentId: "fix-build", data: expect.objectContaining({ reason: "pacing", from: "work", to: "personal" }) });
+      expect(notes).toContainEqual({
+        agentId: "fix-build",
+        data: expect.objectContaining({ reason: "pacing", from: "work", to: "personal" }),
+      });
     });
 
     it("moves at most three agents in one pass", async () => {
@@ -3764,7 +4666,12 @@ describe("changing the default account", () => {
     });
 
     it("never moves an agent onto AWS Bedrock, even with paid API fallback on", async () => {
-      const bedrock = { ...account("claude-bedrock", "bedrock", "managed"), auth: "api" as const, provider: "bedrock" as const, identity: "bedrock|eu-central-1|host" };
+      const bedrock = {
+        ...account("claude-bedrock", "bedrock", "managed"),
+        auth: "api" as const,
+        provider: "bedrock" as const,
+        identity: "bedrock|eu-central-1|host",
+      };
       const { store, reopened } = await setUpBusy("fix-build", ago(120), {
         accounts: [account(MAIN, "work", "main"), bedrock] as never,
         prefs: { paidApiFallback: true },
@@ -3881,7 +4788,8 @@ describe("changing the default account", () => {
       const { reopened } = await setUpBusy("fix-build", ago(120), {
         // The pass lists agents after its own preference check, so this turns spreading off mid-pass.
         onList: (service) => {
-          if (relieving(service).size > 0) service.setPreferences(preferences.schema.parse({ autoSwitch: true, balanceNewAgents: false }));
+          if (relieving(service).size > 0)
+            service.setPreferences(preferences.schema.parse({ autoSwitch: true, balanceNewAgents: false }));
         },
       });
       expect(reopened).toEqual([]);
@@ -3899,9 +4807,13 @@ describe("changing the default account", () => {
           sessions: { "fix-build": { accountId: CODEX_MAIN, family: "codex" as const, openedAt } },
         },
         [{ id: "fix-build", status: "idle", provider: "codex", updatedAt: ago(120) }],
-        { codex: { usage: async (home: string | null) => (home ? reading(20) : reading(60)) } as Partial<FamilyAdapter> },
+        {
+          codex: { usage: async (home: string | null) => (home ? reading(20) : reading(60)) } as Partial<FamilyAdapter>,
+        },
       );
-      service.setPreferences(preferences.schema.parse({ autoSwitch: true, balanceNewAgents: true, autoContinue: false }));
+      service.setPreferences(
+        preferences.schema.parse({ autoSwitch: true, balanceNewAgents: true, autoContinue: false }),
+      );
       await service.view(paseo, true);
       await vi.waitFor(() => expect((service as unknown as { relieving: Set<string> }).relieving.size).toBe(0));
       expect(reopened).toEqual([]);
@@ -3917,14 +4829,20 @@ describe("changing the default account", () => {
   it("moves an agent whose last turn failed off an account it can't work on", async () => {
     const { service, store, paseo, reopened } = await setUpAgents(
       {
-        accounts: [{ ...account(MAIN, "marketing", "main"), limitedUntil: inFuture() }, account(WORK, "work", "managed")] as never,
+        accounts: [
+          { ...account(MAIN, "marketing", "main"), limitedUntil: inFuture() },
+          account(WORK, "work", "managed"),
+        ] as never,
         defaults: { claude: MAIN, codex: null, pi: null },
         sessions: { drifted: session(MAIN) },
         bindings: { drifted: { accountId: WORK, source: "user", at: openedAt } },
       },
       [{ id: "drifted", status: "error" }],
     );
-    expect((await service.view(paseo)).agents.find((route) => route.agentId === "drifted")).toMatchObject({ accountId: WORK, pendingAccountId: MAIN });
+    expect((await service.view(paseo)).agents.find((route) => route.agentId === "drifted")).toMatchObject({
+      accountId: WORK,
+      pendingAccountId: MAIN,
+    });
     await service.alignSessions(paseo);
     expect(reopened).toEqual(["drifted"]);
     expect((await store.read()).sessions.drifted?.accountId).toBe(WORK);
@@ -3947,14 +4865,20 @@ describe("changing the default account", () => {
     expect((await service.alignSessions(paseo)).reopened).toEqual([]);
     expect(reopened).toEqual([]);
     const { agents } = await service.view(paseo);
-    expect(agents.find((route) => route.agentId === "picked")).toMatchObject({ accountId: WORK, pendingAccountId: MAIN });
+    expect(agents.find((route) => route.agentId === "picked")).toMatchObject({
+      accountId: WORK,
+      pendingAccountId: MAIN,
+    });
     expect((await store.read()).sessions.followed?.accountId).toBe(MAIN);
   });
 
   it("waits for an agent's background work before moving it off an account it can't work on", async () => {
     const { service, store, paseo, reopened, agents } = await setUpAgents(
       {
-        accounts: [{ ...account(MAIN, "marketing", "main"), limitedUntil: inFuture() }, account(WORK, "work", "managed")] as never,
+        accounts: [
+          { ...account(MAIN, "marketing", "main"), limitedUntil: inFuture() },
+          account(WORK, "work", "managed"),
+        ] as never,
         defaults: { claude: WORK, codex: null, pi: null },
         sessions: { working: session(MAIN) },
       },
@@ -3987,7 +4911,15 @@ describe("changing the default account", () => {
     expect(reopened).toEqual(["picked"]);
     expect((await store.read()).sessions.picked?.accountId).toBe(WORK);
 
-    await service.onTurnEnded({ agent: { id: "failing", provider: "claude" }, turnId: null, outcome: { kind: "failed", error: { message: "limit" } }, timeline: [] } as never, context);
+    await service.onTurnEnded(
+      {
+        agent: { id: "failing", provider: "claude" },
+        turnId: null,
+        outcome: { kind: "failed", error: { message: "limit" } },
+        timeline: [],
+      } as never,
+      context,
+    );
     expect(reopened).toEqual(["picked", "failing"]);
     expect((await store.read()).sessions.failing?.accountId).toBe(WORK);
   });
@@ -4002,9 +4934,21 @@ describe("changing the default account", () => {
       [{ id: "failing", status: "idle", backgroundWork: 1 }],
     );
     // Alignment has the agent (looking it over, say) as its turn ends at the limit.
-    const release = required((service as unknown as { tryClaim(agentId: string): (() => void) | null }).tryClaim("failing"));
-    const ended = service.onTurnEnded({ agent: { id: "failing", provider: "claude" }, turnId: null, outcome: { kind: "failed", error: { message: "limit" } }, timeline: [] } as never, context);
-    await vi.waitFor(async () => expect((await store.read()).accounts.find((entry) => entry.id === MAIN)?.limitedUntil).not.toBeNull());
+    const release = required(
+      (service as unknown as { tryClaim(agentId: string): (() => void) | null }).tryClaim("failing"),
+    );
+    const ended = service.onTurnEnded(
+      {
+        agent: { id: "failing", provider: "claude" },
+        turnId: null,
+        outcome: { kind: "failed", error: { message: "limit" } },
+        timeline: [],
+      } as never,
+      context,
+    );
+    await vi.waitFor(async () =>
+      expect((await store.read()).accounts.find((entry) => entry.id === MAIN)?.limitedUntil).not.toBeNull(),
+    );
     expect(reopened).toEqual([]);
     release();
     await ended;
@@ -4023,7 +4967,11 @@ describe("changing the default account", () => {
       [{ id: "serving", status: "idle", backgroundWork: 1 }],
     );
     // As when alignment reaches an agent whose waiting move a turn end has just dropped.
-    await (service as unknown as { finishDeferred(paseo: unknown, agentId: string, family: string, polled: boolean): Promise<void> }).finishDeferred(paseo, "serving", "claude", true);
+    await (
+      service as unknown as {
+        finishDeferred(paseo: unknown, agentId: string, family: string, polled: boolean): Promise<void>;
+      }
+    ).finishDeferred(paseo, "serving", "claude", true);
     expect(reopened).toEqual([]);
     expect((await store.read()).sessions.serving?.accountId).toBe(MAIN);
   });
@@ -4039,10 +4987,16 @@ describe("changing the default account", () => {
       [{ id: "busy", status: "running" }],
     );
     // Left by alignment for the turn, though the agent's account works: it's dropped at the turn's end.
-    (service as unknown as { deferred: Map<string, { row: null; unattended: boolean }> }).deferred.set("busy", { row: null, unattended: true });
+    (service as unknown as { deferred: Map<string, { row: null; unattended: boolean }> }).deferred.set("busy", {
+      row: null,
+      unattended: true,
+    });
     expect((await service.view(paseo)).agents.find((route) => route.agentId === "busy")?.waiting).toBe("restart");
     // One the user asked for still happens when the turn ends.
-    (service as unknown as { deferred: Map<string, { row: null; unattended: boolean }> }).deferred.set("busy", { row: null, unattended: false });
+    (service as unknown as { deferred: Map<string, { row: null; unattended: boolean }> }).deferred.set("busy", {
+      row: null,
+      unattended: false,
+    });
     expect((await service.view(paseo)).agents.find((route) => route.agentId === "busy")?.waiting).toBe("turn");
   });
 
@@ -4058,10 +5012,15 @@ describe("changing the default account", () => {
         { id: "quiet", status: "idle" },
       ],
     );
-    service.setPreferences(preferences.schema.parse({ autoSwitch: true, autoContinue: false, moveAgentsOnDefaultChange: false }));
+    service.setPreferences(
+      preferences.schema.parse({ autoSwitch: true, autoContinue: false, moveAgentsOnDefaultChange: false }),
+    );
     const pass = vi.spyOn(service as unknown as { moveIdleAgentsOff: () => Promise<void> }, "moveIdleAgentsOff");
     // The pin lands after the pass built its list, while it reads the agent's last turn.
-    vi.spyOn(service as unknown as { lastTurnHitLimit: (paseo: unknown, id: string) => Promise<boolean> }, "lastTurnHitLimit").mockImplementation(async (_paseo, id) => {
+    vi.spyOn(
+      service as unknown as { lastTurnHitLimit: (paseo: unknown, id: string) => Promise<boolean> },
+      "lastTurnHitLimit",
+    ).mockImplementation(async (_paseo, id) => {
       if (id === "quiet") {
         await store.update((draft) => {
           draft.bindings.quiet = { accountId: MAIN, source: "user", at: new Date().toISOString(), allowLimited: true };
@@ -4069,7 +5028,15 @@ describe("changing the default account", () => {
       }
       return false;
     });
-    await service.onTurnEnded({ agent: { id: "failing", provider: "claude" }, turnId: null, outcome: { kind: "failed", error: { message: "limit" } }, timeline: [] } as never, context);
+    await service.onTurnEnded(
+      {
+        agent: { id: "failing", provider: "claude" },
+        turnId: null,
+        outcome: { kind: "failed", error: { message: "limit" } },
+        timeline: [],
+      } as never,
+      context,
+    );
     await vi.waitFor(() => expect(pass).toHaveBeenCalled());
     await required(pass.mock.results[0]).value;
     expect(reopened).not.toContain("quiet");
@@ -4092,8 +5059,18 @@ describe("changing the default account", () => {
         { id: "quiet", status: "idle" },
       ],
     );
-    service.setPreferences(preferences.schema.parse({ autoSwitch: true, autoContinue: false, moveAgentsOnDefaultChange: false }));
-    await service.onTurnEnded({ agent: { id: "failing", provider: "claude" }, turnId: null, outcome: { kind: "failed", error: { message: "limit" } }, timeline: [] } as never, context);
+    service.setPreferences(
+      preferences.schema.parse({ autoSwitch: true, autoContinue: false, moveAgentsOnDefaultChange: false }),
+    );
+    await service.onTurnEnded(
+      {
+        agent: { id: "failing", provider: "claude" },
+        turnId: null,
+        outcome: { kind: "failed", error: { message: "limit" } },
+        timeline: [],
+      } as never,
+      context,
+    );
     await vi.waitFor(() => expect(reopened).toContain("quiet"));
     expect(reopened).not.toContain("serving");
     const state = await store.read();
@@ -4109,7 +5086,10 @@ describe("changing the default account", () => {
         accounts: [
           account(MAIN, "marketing", "main"),
           // The only other account has no Fable room, so a Fable agent can't go anywhere.
-          { ...account(WORK, "work", "managed"), modelLimits: { fable: { until: inFuture(), at: inPast(), source: "turn" as const } } },
+          {
+            ...account(WORK, "work", "managed"),
+            modelLimits: { fable: { until: inFuture(), at: inPast(), source: "turn" as const } },
+          },
         ] as never,
         defaults: { claude: MAIN, codex: null, pi: null },
         sessions: { failing: session(MAIN), "fable-agent": session(MAIN), "opus-agent": session(MAIN) },
@@ -4121,8 +5101,18 @@ describe("changing the default account", () => {
         { id: "opus-agent", status: "idle", model: "claude-opus-4-1" },
       ],
     );
-    service.setPreferences(preferences.schema.parse({ autoSwitch: true, autoContinue: false, moveAgentsOnDefaultChange: false }));
-    await service.onTurnEnded({ agent: { id: "failing", provider: "claude" }, turnId: null, outcome: { kind: "failed", error: { message: "limit" } }, timeline: [] } as never, context);
+    service.setPreferences(
+      preferences.schema.parse({ autoSwitch: true, autoContinue: false, moveAgentsOnDefaultChange: false }),
+    );
+    await service.onTurnEnded(
+      {
+        agent: { id: "failing", provider: "claude" },
+        turnId: null,
+        outcome: { kind: "failed", error: { message: "limit" } },
+        timeline: [],
+      } as never,
+      context,
+    );
     await vi.waitFor(() => expect(reopened).toContain("opus-agent"));
     expect(reopened).not.toContain("fable-agent");
     await vi.waitFor(async () => expect((await store.read()).sessions["opus-agent"]?.accountId).toBe(WORK));
@@ -4132,7 +5122,11 @@ describe("changing the default account", () => {
   it("keeps a deferred move waiting for background work only when nobody asked for it", async () => {
     const { service, store, paseo, context, reopened, agents } = await setUpAgents(
       {
-        accounts: [{ ...account(MAIN, "marketing", "main"), limitedUntil: inFuture() }, account(WORK, "work", "managed"), account("claude-spare", "spare", "managed")] as never,
+        accounts: [
+          { ...account(MAIN, "marketing", "main"), limitedUntil: inFuture() },
+          account(WORK, "work", "managed"),
+          account("claude-spare", "spare", "managed"),
+        ] as never,
         defaults: { claude: WORK, codex: null, pi: null },
         sessions: { drifted: session(MAIN), picked: session(WORK) },
       },
@@ -4145,7 +5139,15 @@ describe("changing the default account", () => {
     expect((await service.alignSessions(paseo)).deferred).toEqual(["drifted"]);
     required(agents[0]).status = "idle";
     required(agents[0]).backgroundWork.count = 1;
-    await service.onTurnEnded({ agent: { id: "drifted", provider: "claude" }, turnId: null, outcome: { kind: "completed" }, timeline: [] } as never, context);
+    await service.onTurnEnded(
+      {
+        agent: { id: "drifted", provider: "claude" },
+        turnId: null,
+        outcome: { kind: "completed" },
+        timeline: [],
+      } as never,
+      context,
+    );
     expect(reopened).toEqual([]);
 
     // A switch the user asked for waits for the turn, and once alignment finds it idle, not for background work.
@@ -4167,7 +5169,10 @@ describe("changing the default account", () => {
   it("says when each pending move happens", async () => {
     const limited = await setUpAgents(
       {
-        accounts: [{ ...account(MAIN, "marketing", "main"), limitedUntil: inFuture() }, account(WORK, "work", "managed")] as never,
+        accounts: [
+          { ...account(MAIN, "marketing", "main"), limitedUntil: inFuture() },
+          account(WORK, "work", "managed"),
+        ] as never,
         defaults: { claude: WORK, codex: null, pi: null },
         sessions: { idle: session(MAIN), working: session(MAIN), busy: session(MAIN) },
       },
@@ -4178,7 +5183,9 @@ describe("changing the default account", () => {
       ],
     );
     // Off a limited account, alignment moves it once it's idle, its background work stops, or its turn ends.
-    const off = Object.fromEntries((await limited.service.view(limited.paseo)).agents.map((route) => [route.agentId, route.waiting]));
+    const off = Object.fromEntries(
+      (await limited.service.view(limited.paseo)).agents.map((route) => [route.agentId, route.waiting]),
+    );
     expect(off).toEqual({ idle: "idle", working: "background", busy: "turn" });
 
     // Off an account that still works, nothing moves it unasked: it moves when its session next starts.
@@ -4187,7 +5194,10 @@ describe("changing the default account", () => {
         accounts: [account(MAIN, "marketing", "main"), account(WORK, "work", "managed")] as never,
         defaults: { claude: MAIN, codex: null, pi: null },
         sessions: { picked: session(MAIN), busy: session(MAIN) },
-        bindings: { picked: { accountId: WORK, source: "user", at: openedAt }, busy: { accountId: WORK, source: "user", at: openedAt } },
+        bindings: {
+          picked: { accountId: WORK, source: "user", at: openedAt },
+          busy: { accountId: WORK, source: "user", at: openedAt },
+        },
       },
       [
         { id: "picked", status: "idle" },
@@ -4222,7 +5232,11 @@ describe("changing the default account", () => {
   it("keeps each open agent that follows the default on the account it runs on, and nothing else", async () => {
     const { service, store, paseo, reopened } = await setUpAgents(
       {
-        accounts: [account(MAIN, "marketing", "main"), account(WORK, "work", "managed"), account(HELLO, "hello", "managed")] as never,
+        accounts: [
+          account(MAIN, "marketing", "main"),
+          account(WORK, "work", "managed"),
+          account(HELLO, "hello", "managed"),
+        ] as never,
         defaults: { claude: WORK, codex: null, pi: null },
         bindings: { chosen: { accountId: MAIN, source: "user", at: openedAt } },
         sessions: {
@@ -4305,7 +5319,10 @@ describe("changing the default account", () => {
       {
         accounts: [
           account(MAIN, "marketing", "main"),
-          { ...account(WORK, "work", "managed"), modelLimits: { fable: { until: inFuture(), at: inPast(), source: "turn" as const } } },
+          {
+            ...account(WORK, "work", "managed"),
+            modelLimits: { fable: { until: inFuture(), at: inPast(), source: "turn" as const } },
+          },
           account(HELLO, "hello", "managed"),
         ] as never,
         defaults: { claude: MAIN, codex: null, pi: null },
@@ -4336,7 +5353,12 @@ describe("changing the default account", () => {
     ];
     for (const prefs of [KEEP, preferences.schema.parse({})]) {
       const { service, store, paseo, reopened } = await setUpAgents(
-        { accounts, defaults: { claude: WORK, codex: null, pi: null }, bindings: {}, sessions: { idle: session(WORK), busy: session(WORK) } },
+        {
+          accounts,
+          defaults: { claude: WORK, codex: null, pi: null },
+          bindings: {},
+          sessions: { idle: session(WORK), busy: session(WORK) },
+        },
         agents,
       );
       service.setPreferences(prefs);
@@ -4347,7 +5369,12 @@ describe("changing the default account", () => {
 
     // Until another account is chosen, the CLI login is the default.
     const { service, store, paseo, reopened } = await setUpAgents(
-      { accounts, defaults: { claude: null, codex: null, pi: null }, bindings: {}, sessions: { idle: session(MAIN), busy: session(MAIN) } },
+      {
+        accounts,
+        defaults: { claude: null, codex: null, pi: null },
+        bindings: {},
+        sessions: { idle: session(MAIN), busy: session(MAIN) },
+      },
       agents,
     );
     expect(await service.setDefault(paseo, MAIN)).toEqual(NOTHING_MOVED);
@@ -4363,7 +5390,11 @@ describe("changing the default account", () => {
     let preparing = false;
     const { service, store, paseo, context, reopened } = await setUpAgents(
       {
-        accounts: [account(MAIN, "marketing", "main"), account(WORK, "work", "managed"), account(HELLO, "hello", "managed")] as never,
+        accounts: [
+          account(MAIN, "marketing", "main"),
+          account(WORK, "work", "managed"),
+          account(HELLO, "hello", "managed"),
+        ] as never,
         defaults: { claude: WORK, codex: null, pi: null },
       },
       [{ id: "starting", status: "initializing" }],
@@ -4384,7 +5415,10 @@ describe("changing the default account", () => {
     );
     await vi.waitFor(() => expect(preparing).toBe(true));
     // A history session opened for the same agent meanwhile mustn't hide the one still being routed.
-    await service.onSessionOpen({ agentId: "starting", provider: "claude", reason: "resume", purpose: "history", env: {} } as never, context);
+    await service.onSessionOpen(
+      { agentId: "starting", provider: "claude", reason: "resume", purpose: "history", env: {} } as never,
+      context,
+    );
     const changing = service.setDefault(paseo, HELLO);
     await vi.waitFor(async () => expect((await store.read()).defaults.claude).toBe(HELLO));
     release();
@@ -4404,7 +5438,11 @@ describe("changing the default account", () => {
     let reloading: Promise<unknown> | undefined;
     const { service, store, paseo, reopened } = await setUpAgents(
       {
-        accounts: [account(MAIN, "marketing", "main"), account(WORK, "work", "managed"), account(HELLO, "hello", "managed")] as never,
+        accounts: [
+          account(MAIN, "marketing", "main"),
+          account(WORK, "work", "managed"),
+          account(HELLO, "hello", "managed"),
+        ] as never,
         defaults: { claude: WORK, codex: null, pi: null },
         bindings: {},
         sessions: { reloading: session(WORK) },
@@ -4473,7 +5511,11 @@ describe("changing the default account", () => {
   });
 
   it("moves a kept agent to the new default when asked to follow it", async () => {
-    const { service, store, reopened } = await setUp(stateWithLiveAgent(), () => ({ kind: "window", resetsAt: inFuture(), message: "" }));
+    const { service, store, reopened } = await setUp(stateWithLiveAgent(), () => ({
+      kind: "window",
+      resetsAt: inFuture(),
+      message: "",
+    }));
     service.setPreferences(KEEP);
     const paseo = fakePaseo().paseo as never;
     await service.setDefault(paseo, HELLO);
@@ -4487,7 +5529,10 @@ describe("changing the default account", () => {
   });
 
   it("pins ChatGPT threads as before, since they can't move either way", async () => {
-    const codex = (id: string, label: string, kind: "main" | "managed") => ({ ...account(id, label, kind), family: "codex" });
+    const codex = (id: string, label: string, kind: "main" | "managed") => ({
+      ...account(id, label, kind),
+      family: "codex",
+    });
     const { service, store, paseo, reopened } = await setUpAgents(
       {
         accounts: [codex(CODEX_MAIN, "chatgpt", "main"), codex("codex-work", "work", "managed")] as never,
@@ -4514,7 +5559,11 @@ describe("changing the default account", () => {
     let preparing = false;
     const { service, store, paseo, context, reopened } = await setUpAgents(
       {
-        accounts: [account(MAIN, "marketing", "main"), account(WORK, "work", "managed"), account(HELLO, "hello", "managed")] as never,
+        accounts: [
+          account(MAIN, "marketing", "main"),
+          account(WORK, "work", "managed"),
+          account(HELLO, "hello", "managed"),
+        ] as never,
         defaults: { claude: WORK, codex: null, pi: null },
         bindings: {},
         sessions: { idle: session(WORK) },
@@ -4559,7 +5608,8 @@ describe("a limit hit while the agent is being moved", () => {
     sessions: { [AGENT]: { accountId: MAIN, family: "claude" as const, openedAt } },
   });
   const hit = (): LimitHit => ({ kind: "window", resetsAt: inFuture(), message: "You've hit your session limit" });
-  const limitedUntil = async (store: StateStore, id: string) => (await store.read()).accounts.find((entry) => entry.id === id)?.limitedUntil ?? null;
+  const limitedUntil = async (store: StateStore, id: string) =>
+    (await store.read()).accounts.find((entry) => entry.id === id)?.limitedUntil ?? null;
 
   it("records the limit on the account the turn ran on, and leaves the agent where it went meanwhile", async () => {
     let moveAway = async () => {};
@@ -4608,13 +5658,22 @@ describe("a limit hit while the agent is being moved", () => {
 
   it("leaves the other idle agents on an account a reset refilled just before the limit came in", async () => {
     const { service, store, reopened, paseo, limitTurn } = await setUp(
-      { ...state(), sessions: { [AGENT]: { accountId: MAIN, family: "claude", openedAt }, [OTHER]: { accountId: MAIN, family: "claude", openedAt } } },
+      {
+        ...state(),
+        sessions: {
+          [AGENT]: { accountId: MAIN, family: "claude", openedAt },
+          [OTHER]: { accountId: MAIN, family: "claude", openedAt },
+        },
+      },
       hit,
       { claude: { redeemReset: async () => ({ outcome: "reset", message: "Limits reset", left: 0 }) } },
     );
     const agent = required((await paseo.agents.ref().refresh()).agent);
     const other = { ...agent, id: OTHER };
-    paseo.agents.list = async () => ({ entries: [{ agent }, { agent: other }], pageInfo: { hasMore: false, nextCursor: null } });
+    paseo.agents.list = async () => ({
+      entries: [{ agent }, { agent: other }],
+      pageInfo: { hasMore: false, nextCursor: null },
+    });
     const { ref } = paseo.agents;
     paseo.agents.ref = ((id: string) => {
       const handle = ref();
@@ -4651,7 +5710,9 @@ describe("using a reset for a stopped agent", () => {
     paseo.agents.ref = (id) => ({ ...ref(id), send });
     expect(await redeemNow(service, paseo, MAIN, AGENT)).toMatchObject({ outcome: "reset", continued: true });
     expect(sent).toHaveLength(1);
-    expect(send).toHaveBeenCalledExactlyOnceWith(preferences.schema.parse({}).continuePrompt, { activeTurnBehavior: "queue" });
+    expect(send).toHaveBeenCalledExactlyOnceWith(preferences.schema.parse({}).continuePrompt, {
+      activeTurnBehavior: "queue",
+    });
   });
 
   it("doesn't interrupt a turn that started while a manual reset checked the timeline", async () => {
@@ -4660,7 +5721,9 @@ describe("using a reset for a stopped agent", () => {
       claude: reset,
       recent: async () => {
         await startTurn();
-        return { entries: inTurn("t", { type: "assistant_message", text: "You've hit your session limit · resets 3pm" }) };
+        return {
+          entries: inTurn("t", { type: "assistant_message", text: "You've hit your session limit · resets 3pm" }),
+        };
       },
       detectLimit: detectClaudeLimit,
     });
@@ -4697,7 +5760,12 @@ describe("aligning agents with their accounts", () => {
     const target = draft.accounts.find((entry) => entry.id === accountId);
     if (target) target.limitedUntil = inFuture();
   };
-  const turnEnded = { agent: { id: AGENT, provider: "claude" }, turnId: "t", outcome: { kind: "completed" }, timeline: [] } as never;
+  const turnEnded = {
+    agent: { id: AGENT, provider: "claude" },
+    turnId: "t",
+    outcome: { kind: "completed" },
+    timeline: [],
+  } as never;
 
   it("leaves an agent on a working account when switching no longer skips the one picked for it", async () => {
     // hello was full when the user picked it, so the agent stayed on marketing while switching was
@@ -4737,7 +5805,9 @@ describe("aligning agents with their accounts", () => {
       usage: () => ({
         fetchedAt: new Date().toISOString(),
         windows: [{ id: "seven_day_opus", label: "Weekly · Opus", usedPercent: 81, resetsAt }],
-        error: null, cached: false, resets: null,
+        error: null,
+        cached: false,
+        resets: null,
       }),
     });
     service.attach(paseo as never);
@@ -4749,40 +5819,61 @@ describe("aligning agents with their accounts", () => {
     await vi.waitFor(() => expect(notes.at(-1)).toMatchObject({ reason: "limit", outcome: "switched", to: "hello" }));
     const state = await store.read();
     expect(state.sessions[AGENT]?.accountId).toBe(HELLO);
-    expect(state.accounts.find((entry) => entry.id === MAIN)).toMatchObject({ quotaCeilings: { seven_day_opus: 80 }, limitedUntil: null });
+    expect(state.accounts.find((entry) => entry.id === MAIN)).toMatchObject({
+      quotaCeilings: { seven_day_opus: 80 },
+      limitedUntil: null,
+    });
     expect((await service.view(paseo as never)).accounts.find((entry) => entry.id === MAIN)).toMatchObject({
-      status: "limited", limitedUntil: resetsAt, ceilingHit: true,
+      status: "limited",
+      limitedUntil: resetsAt,
+      ceilingHit: true,
     });
 
     await service.setQuotaCeiling(MAIN, "seven_day_opus", 100);
 
-    expect((await service.view(paseo as never)).accounts.find((entry) => entry.id === MAIN)).toMatchObject({ status: "ready", ceilingHit: false });
+    expect((await service.view(paseo as never)).accounts.find((entry) => entry.id === MAIN)).toMatchObject({
+      status: "ready",
+      ceilingHit: false,
+    });
   });
 
   it.skipIf(process.platform !== "linux" || spawnSync("sqlite3", ["-version"]).status !== 0)(
     "switches the native Antigravity conversation after its turn when a custom ceiling is reached",
     async () => {
-      const accountFor = (id: string) => ({ ...account(id, id, "managed"), family: "antigravity" as const, home: join(root, id) });
+      const accountFor = (id: string) => ({
+        ...account(id, id, "managed"),
+        family: "antigravity" as const,
+        home: join(root, id),
+      });
       const from = accountFor("agy-from");
       const to = accountFor("agy-to");
       const sessionId = "81318fea-3900-4805-8684-2febb454bdcd";
       const fromDir = join(from.home, ".gemini", "antigravity-cli", "conversations");
       const toDb = join(to.home, ".gemini", "antigravity-cli", "conversations", `${sessionId}.db`);
       await mkdir(fromDir, { recursive: true });
-      execFileSync("sqlite3", [join(fromDir, `${sessionId}.db`), "CREATE TABLE history (message); INSERT INTO history VALUES ('first');"]);
-      const { service, store, reopened, paseo, notes, agent } = await setUp({
-        accounts: [from, to] as never,
-        defaults: { claude: null, codex: null, pi: null, antigravity: from.id },
-        bindings: { [AGENT]: { accountId: from.id, source: "thread", at: openedAt } },
-        sessions: { [AGENT]: { accountId: from.id, family: "antigravity", openedAt } },
-      }, hit, {
-        antigravity: {},
-        usage: () => ({
-          fetchedAt: new Date().toISOString(),
-          windows: [{ id: "agy-gemini-5h", label: "5h · Gemini", usedPercent: 81, resetsAt: inFuture() }],
-          error: null, cached: false, resets: null,
-        }),
-      });
+      execFileSync("sqlite3", [
+        join(fromDir, `${sessionId}.db`),
+        "CREATE TABLE history (message); INSERT INTO history VALUES ('first');",
+      ]);
+      const { service, store, reopened, paseo, notes, agent } = await setUp(
+        {
+          accounts: [from, to] as never,
+          defaults: { claude: null, codex: null, pi: null, antigravity: from.id },
+          bindings: { [AGENT]: { accountId: from.id, source: "thread", at: openedAt } },
+          sessions: { [AGENT]: { accountId: from.id, family: "antigravity", openedAt } },
+        },
+        hit,
+        {
+          antigravity: {},
+          usage: () => ({
+            fetchedAt: new Date().toISOString(),
+            windows: [{ id: "agy-gemini-5h", label: "5h · Gemini", usedPercent: 81, resetsAt: inFuture() }],
+            error: null,
+            cached: false,
+            resets: null,
+          }),
+        },
+      );
       Object.assign(agent, { runtimeInfo: { sessionId } });
       const context = { paseo } as never;
       service.setPreferences(preferences.schema.parse({ autoSwitch: false }));
@@ -4800,7 +5891,10 @@ describe("aligning agents with their accounts", () => {
       expect(reopened).toEqual([]);
 
       agent.status = "idle";
-      await service.onTurnEnded({ agent: eventAgent, turnId: "t", outcome: { kind: "completed" }, timeline: [] } as never, context);
+      await service.onTurnEnded(
+        { agent: eventAgent, turnId: "t", outcome: { kind: "completed" }, timeline: [] } as never,
+        context,
+      );
 
       expect(reopened).toEqual([AGENT]);
       expect((await store.read()).sessions[AGENT]?.accountId).toBe(to.id);
@@ -4810,15 +5904,24 @@ describe("aligning agents with their accounts", () => {
   );
 
   it("queues a quota-cap switch when usage arrives after a ceiling saved during the read", async () => {
-    const redeemReset = vi.fn<FamilyAdapter["redeemReset"]>(async () => ({ outcome: "reset", message: "reset", left: 0 }));
+    const redeemReset = vi.fn<FamilyAdapter["redeemReset"]>(async () => ({
+      outcome: "reset",
+      message: "reset",
+      left: 0,
+    }));
     const reading = (usedPercent: number): UsageRead => ({
       fetchedAt: new Date().toISOString(),
       windows: [{ id: "five_hour", label: "5-hour", usedPercent, resetsAt: inFuture() }],
-      error: null, cached: false, resets: null,
+      error: null,
+      cached: false,
+      resets: null,
     });
     let finish!: (value: UsageRead) => void;
-    const later = new Promise<UsageRead>((resolve) => { finish = resolve; });
-    const usage = vi.fn<FamilyAdapter["usage"]>(async () => reading(70))
+    const later = new Promise<UsageRead>((resolve) => {
+      finish = resolve;
+    });
+    const usage = vi
+      .fn<FamilyAdapter["usage"]>(async () => reading(70))
       .mockImplementationOnce(async () => reading(70))
       .mockImplementationOnce(() => later);
     const { service, reopened, paseo, agent } = await setUp(onMarketing(), hit, { claude: { redeemReset, usage } });
@@ -4850,10 +5953,14 @@ describe("aligning agents with their accounts", () => {
       usage: () => ({
         fetchedAt: new Date().toISOString(),
         windows: [{ id: "five_hour", label: "5-hour", usedPercent: 81, resetsAt: inFuture() }],
-        error: null, cached: false, resets: null,
+        error: null,
+        cached: false,
+        resets: null,
       }),
     });
-    await store.update((draft) => { required(draft.accounts.find((entry) => entry.id === MAIN)).quotaCeilings = { five_hour: 80 }; });
+    await store.update((draft) => {
+      required(draft.accounts.find((entry) => entry.id === MAIN)).quotaCeilings = { five_hour: 80 };
+    });
     agent.lastUserMessageAt = new Date().toISOString();
     await service.refreshUsage(MAIN, true);
     expect((await service.alignSessions(paseo as never)).deferred).toEqual([AGENT]);
@@ -4937,11 +6044,17 @@ describe("aligning agents with their accounts", () => {
         const marketing = draft.accounts.find((entry) => entry.id === MAIN);
         if (marketing) marketing.limitedUntil = new Date(Date.now() + 24 * 60 * 60_000).toISOString();
       });
-      const waiting = async () => (await service.view(paseo as never)).agents.find((route) => route.agentId === AGENT)?.waiting;
+      const waiting = async () =>
+        (await service.view(paseo as never)).agents.find((route) => route.agentId === AGENT)?.waiting;
       expect(await waiting()).toBe("idle");
       // As alignment records a reload of it that didn't land (see `alignSessions`).
-      const target = required((await service.view(paseo as never)).agents.find((route) => route.agentId === AGENT)).accountId;
-      (service as unknown as { alignedAt: Map<string, { accountId: string; at: number }> }).alignedAt.set(AGENT, { accountId: target, at: Date.now() });
+      const target = required(
+        (await service.view(paseo as never)).agents.find((route) => route.agentId === AGENT),
+      ).accountId;
+      (service as unknown as { alignedAt: Map<string, { accountId: string; at: number }> }).alignedAt.set(AGENT, {
+        accountId: target,
+        at: Date.now(),
+      });
       // Alignment won't try again for a while, so the button doesn't say "once it's idle" meanwhile.
       expect(await waiting()).toBe("restart");
       expect((await service.alignSessions(paseo as never)).reopened).toEqual([]);
@@ -4957,7 +6070,8 @@ describe("aligning agents with their accounts", () => {
   it("doesn't promise a move the switch guard holds back", async () => {
     const { service, store, paseo } = await setUp(onMarketing(), hit);
     await store.update(full(MAIN));
-    const waiting = async () => (await service.view(paseo as never)).agents.find((route) => route.agentId === AGENT)?.waiting;
+    const waiting = async () =>
+      (await service.view(paseo as never)).agents.find((route) => route.agentId === AGENT)?.waiting;
     expect(await waiting()).toBe("idle");
     const guard = (service as unknown as { switchGuard: SwitchGuard }).switchGuard;
     for (let move = 0; move < guard.limit; move++) guard.note(AGENT, Date.now());
@@ -4978,7 +6092,9 @@ describe("aligning agents with their accounts", () => {
       await service.alignSessions(paseo as never);
       expect(reopened).toEqual([AGENT, AGENT]);
       expect(notes).toEqual([expect.objectContaining({ from: "marketing", to: "hello", outcome: "pending" })]);
-      expect(notes[0]?.detail).toMatch(/^Reloading it didn't work: Timed out closing previous session during refresh\.$/);
+      expect(notes[0]?.detail).toMatch(
+        /^Reloading it didn't work: Timed out closing previous session during refresh\.$/,
+      );
     } finally {
       vi.useRealTimers();
     }
@@ -4988,7 +6104,11 @@ describe("aligning agents with their accounts", () => {
     const WORK = "claude-work";
     const { service, store, reopened, paseo } = await setUp(
       {
-        accounts: [account(MAIN, "marketing", "main"), { ...account(HELLO, "hello", "managed"), disabled: true }, account(WORK, "work", "managed")] as never,
+        accounts: [
+          account(MAIN, "marketing", "main"),
+          { ...account(HELLO, "hello", "managed"), disabled: true },
+          account(WORK, "work", "managed"),
+        ] as never,
         defaults: { claude: MAIN, codex: null, pi: null },
         bindings: { [AGENT]: { accountId: HELLO, source: "user", at: openedAt } },
         sessions: { [AGENT]: { accountId: WORK, family: "claude", openedAt } },
@@ -4998,7 +6118,9 @@ describe("aligning agents with their accounts", () => {
     // Marketing, the default, ranks first among the stand-ins now, but work does just as well.
     expect((await service.alignSessions(paseo as never)).reopened).toEqual([]);
     expect(reopened).toEqual([]);
-    expect((await service.view(paseo as never)).agents).toEqual([expect.objectContaining({ accountId: WORK, pendingAccountId: null })]);
+    expect((await service.view(paseo as never)).agents).toEqual([
+      expect.objectContaining({ accountId: WORK, pendingAccountId: null }),
+    ]);
 
     // Once work can't stand in, the agent moves to one that can, and still returns when hello is back.
     await store.update(full(WORK));
@@ -5019,7 +6141,11 @@ describe("aligning agents with their accounts", () => {
     });
     const { service, store, paseo, agent } = await setUp(
       {
-        accounts: [account(MAIN, "marketing", "main"), account(HELLO, "hello", "managed"), account(WORK, "work", "managed")] as never,
+        accounts: [
+          account(MAIN, "marketing", "main"),
+          account(HELLO, "hello", "managed"),
+          account(WORK, "work", "managed"),
+        ] as never,
         defaults: { claude: HELLO, codex: null, pi: null },
         sessions: {},
       },
@@ -5079,7 +6205,9 @@ describe("aligning agents with their accounts", () => {
       };
     };
 
-    expect((await service.alignSessions(paseo as never)).failed).toEqual([{ agentId: AGENT, error: expect.stringContaining("Not connected") }]);
+    expect((await service.alignSessions(paseo as never)).failed).toEqual([
+      { agentId: AGENT, error: expect.stringContaining("Not connected") },
+    ]);
     expect(reopened).toEqual([]);
     expect(notes).toEqual([]);
     expect((await service.alignSessions(paseo as never)).reopened).toEqual([AGENT]);
@@ -5116,7 +6244,11 @@ describe("a move asked for during a turn", () => {
   const openedAt = "2026-09-23T07:00:00.000Z";
   const WORK = "claude-work";
   const threeAccounts = () => ({
-    accounts: [account(MAIN, "marketing", "main"), account(HELLO, "hello", "managed"), account(WORK, "work", "managed")] as never,
+    accounts: [
+      account(MAIN, "marketing", "main"),
+      account(HELLO, "hello", "managed"),
+      account(WORK, "work", "managed"),
+    ] as never,
     defaults: { claude: MAIN, codex: null, pi: null },
     sessions: { [AGENT]: { accountId: MAIN, family: "claude" as const, openedAt } },
   });
@@ -5134,7 +6266,9 @@ describe("a move asked for during a turn", () => {
     expect(state.accounts.find((entry) => entry.id === MAIN)?.limitedUntil).not.toBeNull();
     expect(state.sessions[AGENT]?.accountId).toBe(WORK);
     expect(reopened).toEqual([AGENT]);
-    expect(notes).toEqual([expect.objectContaining({ from: "marketing", to: "work", reason: "manual", outcome: "switched" })]);
+    expect(notes).toEqual([
+      expect.objectContaining({ from: "marketing", to: "work", reason: "manual", outcome: "switched" }),
+    ]);
   });
 
   it("goes where it was asked to when automatic switching moves the agent at that limit", async () => {
@@ -5149,14 +6283,20 @@ describe("a move asked for during a turn", () => {
     expect(state.sessions[AGENT]?.accountId).toBe(WORK);
     expect(state.bindings[AGENT]).toMatchObject({ accountId: WORK, source: "user" });
     expect(reopened).toEqual([AGENT]);
-    expect(notes).toEqual([expect.objectContaining({ from: "marketing", to: "work", reason: "limit", outcome: "switched" })]);
+    expect(notes).toEqual([
+      expect.objectContaining({ from: "marketing", to: "work", reason: "limit", outcome: "switched" }),
+    ]);
   });
 
   it("goes where it was asked to with allowLimited, though that account is at its limit", async () => {
     // A pin past the limit, asked for during a turn on another account: that turn's limit must not
     // pin the agent to whichever account has the most room.
     const state = threeAccounts();
-    (state.accounts as unknown as StoredAccount[])[2] = { ...account(WORK, "work", "managed"), limitedUntil: inFuture(), limitKind: "budget" } as never;
+    (state.accounts as unknown as StoredAccount[])[2] = {
+      ...account(WORK, "work", "managed"),
+      limitedUntil: inFuture(),
+      limitKind: "budget",
+    } as never;
     const { service, store, reopened, notes, sent, paseo, agent, limitTurn } = await setUp(state, limit);
     agent.status = "running";
     await service.setAgentAccount(paseo as never, AGENT, WORK, { allowLimited: true });
@@ -5167,7 +6307,9 @@ describe("a move asked for during a turn", () => {
     expect(after.sessions[AGENT]?.accountId).toBe(WORK);
     expect(after.bindings[AGENT]).toMatchObject({ accountId: WORK, source: "user", allowLimited: true });
     expect(reopened).toEqual([AGENT]);
-    expect(notes).toEqual([expect.objectContaining({ from: "marketing", to: "work", reason: "limit", outcome: "switched" })]);
+    expect(notes).toEqual([
+      expect.objectContaining({ from: "marketing", to: "work", reason: "limit", outcome: "switched" }),
+    ]);
     // The interrupted turn continues there, and stays there.
     expect(sent).toHaveLength(1);
     expect((await service.alignSessions(paseo as never)).reopened).toEqual([]);
@@ -5230,14 +6372,21 @@ describe("picking an account by hand", () => {
   const openedAt = "2026-09-23T07:00:00.000Z";
   const WORK = "claude-work";
   const threeAccounts = (hello: Partial<StoredAccount> = {}) => ({
-    accounts: [account(MAIN, "marketing", "main"), { ...account(HELLO, "hello", "managed"), ...hello }, account(WORK, "work", "managed")] as never,
+    accounts: [
+      account(MAIN, "marketing", "main"),
+      { ...account(HELLO, "hello", "managed"), ...hello },
+      account(WORK, "work", "managed"),
+    ] as never,
     defaults: { claude: MAIN, codex: null, pi: null },
     sessions: { [AGENT]: { accountId: MAIN, family: "claude" as const, openedAt } },
   });
   const limit = (): LimitHit => ({ kind: "window", resetsAt: inFuture(), message: "You've hit your session limit" });
 
   it("refuses an account at its limit while switching is on, rather than quietly using another", async () => {
-    const { service, store, reopened, paseo } = await setUp(threeAccounts({ limitedUntil: inFuture(), limitKind: "window" }), limit);
+    const { service, store, reopened, paseo } = await setUp(
+      threeAccounts({ limitedUntil: inFuture(), limitKind: "window" }),
+      limit,
+    );
     await expect(service.setAgentAccount(paseo as never, AGENT, HELLO)).rejects.toThrow(/hello is at its limit/);
     expect((await store.read()).bindings[AGENT]).toBeUndefined();
     expect(reopened).toEqual([]);
@@ -5292,7 +6441,9 @@ describe("telling the user how a move went", () => {
     const { service, notes, paseo } = await setUp(onMarketing(), hit, { reload: "fails" });
     const summary = await service.setAgentAccount(paseo as never, AGENT, HELLO);
     expect(summary.failed).toEqual([{ agentId: AGENT, error: "Timed out closing previous session during refresh" }]);
-    expect(notes).toEqual([expect.objectContaining({ from: "marketing", to: "hello", reason: "manual", outcome: "pending" })]);
+    expect(notes).toEqual([
+      expect.objectContaining({ from: "marketing", to: "hello", reason: "manual", outcome: "pending" }),
+    ]);
     expect(notes[0]?.detail).toBe("Reloading it didn't work: Timed out closing previous session during refresh.");
     expect((await service.view(paseo as never)).agents).toEqual([
       expect.objectContaining({ accountId: HELLO, pendingAccountId: MAIN, waiting: "restart" }),
@@ -5362,7 +6513,10 @@ describe("answering before Paseo gives up", () => {
     const answer = service.remove(paseo as never, HELLO);
     await reloading;
     await vi.advanceTimersByTimeAsync(20_000);
-    expect(await answer).toEqual({ affected: 1, moves: { reopened: [], deferred: [], failed: [], pending: [AGENT], continuedIn: null } });
+    expect(await answer).toEqual({
+      affected: 1,
+      moves: { reopened: [], deferred: [], failed: [], pending: [AGENT], continuedIn: null },
+    });
 
     release();
     await vi.waitFor(async () => expect((await store.read()).sessions[AGENT]?.accountId).toBe(MAIN));
@@ -5385,7 +6539,10 @@ describe("answering before Paseo gives up", () => {
     await vi.advanceTimersByTimeAsync(20_000);
     expect(await first).toMatchObject({ outcome: "pending" });
     // Paseo had given up on it, so the user tries again.
-    expect(await service.redeem(paseo as never, HELLO)).toMatchObject({ outcome: "pending", message: expect.stringMatching(/already being used/) });
+    expect(await service.redeem(paseo as never, HELLO)).toMatchObject({
+      outcome: "pending",
+      message: expect.stringMatching(/already being used/),
+    });
 
     release();
     await vi.waitFor(async () => expect((await service.redeem(paseo as never, HELLO)).outcome).toBe("already_used"));
@@ -5393,7 +6550,10 @@ describe("answering before Paseo gives up", () => {
   });
 
   it.each([
-    [true, "Still using the reset on marketing. Its limits show here once it's done, and the agent carries on; don't use another."],
+    [
+      true,
+      "Still using the reset on marketing. Its limits show here once it's done, and the agent carries on; don't use another.",
+    ],
     [false, "Still using the reset on marketing. Its limits show here once it's done; don't use another."],
   ])("says the agent carries on after a slow reset only when Keep going is on (%s)", async (autoContinue, message) => {
     let release = () => {};
@@ -5444,7 +6604,10 @@ describe("answering before Paseo gives up", () => {
     const { service, paseo } = await setUp(onMarketing(), hit, {
       claude: {
         identity: async (home) => ({
-          signedIn: true, email: null, organization: null, identity: null,
+          signedIn: true,
+          email: null,
+          organization: null,
+          identity: null,
           plan: home ? "max" : "ultra",
         }),
         usage: async (home: string | null) => {
@@ -5467,15 +6630,34 @@ describe("a reading past its reset", () => {
     try {
       vi.setSystemTime(NOW);
       const store = new StateStore(join(root, "state.json"));
-      await store.update((draft) => Object.assign(draft, { accounts: [account(MAIN, "main", "main")], defaults: { claude: MAIN, codex: null, pi: null } }));
-      const windows = (weekly: number) => [{ id: "seven_day", label: "Weekly", usedPercent: weekly, resetsAt: new Date(NOW + 72 * 3_600_000).toISOString() }];
+      await store.update((draft) =>
+        Object.assign(draft, {
+          accounts: [account(MAIN, "main", "main")],
+          defaults: { claude: MAIN, codex: null, pi: null },
+        }),
+      );
+      const windows = (weekly: number) => [
+        {
+          id: "seven_day",
+          label: "Weekly",
+          usedPercent: weekly,
+          resetsAt: new Date(NOW + 72 * 3_600_000).toISOString(),
+        },
+      ];
       // Like Claude with an expired sign-in: nothing is read unless the CLI renews it first.
       const renewals: boolean[] = [];
       let signedIn = true;
       const usage = async (_home: string | null, options: { renewLogin?: boolean } = {}): Promise<UsageRead> => {
         renewals.push(Boolean(options.renewLogin));
         const fetchedAt = new Date().toISOString();
-        if (!signedIn && !options.renewLogin) return { fetchedAt, windows: [], error: "Usage shows up after this account is next used.", cached: false, resets: null };
+        if (!signedIn && !options.renewLogin)
+          return {
+            fetchedAt,
+            windows: [],
+            error: "Usage shows up after this account is next used.",
+            cached: false,
+            resets: null,
+          };
         return { fetchedAt, windows: windows(signedIn ? 100 : 0), error: null, cached: false, resets: null };
       };
       const claude = { ...claudeAdapter(() => ({ kind: "window", resetsAt: null, message: "" })), usage };
@@ -5508,7 +6690,12 @@ describe("renewing an expired sign-in in the background", () => {
   const NOW = Date.parse("2026-10-24T12:00:00Z");
   const MINUTE = 60_000;
   const minutesIn = () => (Date.now() - NOW) / MINUTE;
-  const fiveHour = (usedPercent: number, resetsAt: number) => ({ id: "five_hour", label: "5-hour", usedPercent, resetsAt: new Date(resetsAt).toISOString() });
+  const fiveHour = (usedPercent: number, resetsAt: number) => ({
+    id: "five_hour",
+    label: "5-hour",
+    usedPercent,
+    resetsAt: new Date(resetsAt).toISOString(),
+  });
 
   beforeEach(() => {
     vi.useFakeTimers({ toFake: ["Date"] });
@@ -5522,7 +6709,10 @@ describe("renewing an expired sign-in in the background", () => {
   async function setUpAccount(usage: FamilyAdapter["usage"], patch: Partial<StoredAccount> = {}) {
     const store = new StateStore(join(root, "state.json"));
     await store.update((draft) =>
-      Object.assign(draft, { accounts: [{ ...account(MAIN, "main", "main"), ...patch }], defaults: { claude: MAIN, codex: null, pi: null } }),
+      Object.assign(draft, {
+        accounts: [{ ...account(MAIN, "main", "main"), ...patch }],
+        defaults: { claude: MAIN, codex: null, pi: null },
+      }),
     );
     const claude = { ...claudeAdapter(() => ({ kind: "window", resetsAt: null, message: "" })), usage };
     const service = new Service(
@@ -5548,10 +6738,17 @@ describe("renewing an expired sign-in in the background", () => {
     const asked: number[] = [];
     const { service, store } = await setUpAccount(async (_home, options = {}) => {
       const fetchedAt = new Date().toISOString();
-      if (!expired) return { fetchedAt, windows: [fiveHour(100, NOW - 60 * MINUTE)], error: null, cached: false, resets: null };
+      if (!expired)
+        return { fetchedAt, windows: [fiveHour(100, NOW - 60 * MINUTE)], error: null, cached: false, resets: null };
       reads.push(minutesIn());
       if (options.renewLogin) asked.push(minutesIn());
-      return { fetchedAt, windows: [], error: "Usage shows up after this account is next used.", cached: false, resets: null };
+      return {
+        fetchedAt,
+        windows: [],
+        error: "Usage shows up after this account is next used.",
+        cached: false,
+        resets: null,
+      };
     }, patch);
     vi.setSystemTime(NOW - 120 * MINUTE);
     await service.refreshUsage(MAIN);
@@ -5599,8 +6796,21 @@ describe("renewing an expired sign-in in the background", () => {
         asked.push(minutesIn());
         fresh = true;
       }
-      if (!fresh) return { fetchedAt: new Date(NOW - 15 * MINUTE).toISOString(), windows: [fiveHour(100, resetsAt)], error: null, cached: true, resets: null };
-      return { fetchedAt: new Date().toISOString(), windows: [fiveHour(used, resetsAt)], error: null, cached: false, resets: null };
+      if (!fresh)
+        return {
+          fetchedAt: new Date(NOW - 15 * MINUTE).toISOString(),
+          windows: [fiveHour(100, resetsAt)],
+          error: null,
+          cached: true,
+          resets: null,
+        };
+      return {
+        fetchedAt: new Date().toISOString(),
+        windows: [fiveHour(used, resetsAt)],
+        error: null,
+        cached: false,
+        resets: null,
+      };
     });
     const limitedUntil = async () => required((await store.read()).accounts[0]).limitedUntil;
 
@@ -5637,7 +6847,9 @@ describe("the account button's reason row", () => {
       {
         accounts: [account(MAIN, "marketing", "main"), account(HELLO, "hello", "managed")] as never,
         defaults: { claude: MAIN, codex: null, pi: null },
-        bindings: { [AGENT]: { accountId: HELLO, source: "balance", at: new Date().toISOString(), selectionReason: "headroom" } },
+        bindings: {
+          [AGENT]: { accountId: HELLO, source: "balance", at: new Date().toISOString(), selectionReason: "headroom" },
+        },
         sessions: {},
       },
       () => ({ kind: "window", resetsAt: inFuture(), message: "" }),
@@ -5681,7 +6893,10 @@ describe("pending placements", () => {
     );
     service.setPreferences(preferences.schema.parse({ balanceNewAgents: true }));
     const open = (agentId: string, extra: Record<string, unknown>) =>
-      service.onSessionOpen({ agentId, provider: "claude", reason: "create", purpose: "interactive", env: {}, ...extra } as never, { paseo } as never);
+      service.onSessionOpen(
+        { agentId, provider: "claude", reason: "create", purpose: "interactive", env: {}, ...extra } as never,
+        { paseo } as never,
+      );
     await open("commit-message", {});
     await open("hidden-helper", { workspaceId: "ws-1", background: true });
     expect(pendingOn(service, MAIN) + pendingOn(service, HELLO)).toBe(0);
@@ -5690,26 +6905,43 @@ describe("pending placements", () => {
   });
 
   it("uses a compatible backup for new agents only when the requested model has no route", async () => {
-    const { service, paseo, store } = await setUp({
-      accounts: [account(MAIN, "work", "main"), account(HELLO, "personal", "managed")] as never,
-      defaults: { claude: MAIN, codex: null, pi: null },
-    }, () => { throw new Error("unused"); });
+    const { service, paseo, store } = await setUp(
+      {
+        accounts: [account(MAIN, "work", "main"), account(HELLO, "personal", "managed")] as never,
+        defaults: { claude: MAIN, codex: null, pi: null },
+      },
+      () => {
+        throw new Error("unused");
+      },
+    );
     const listModels = vi.fn(async () => ({ models: [{ id: "sonnet", thinkingOptions: [{ id: "low" }] }] }));
     Object.assign(paseo, { providers: { listModels } });
     const create = async (thinkingOptionId = "low", metadata = {}) => {
       const request = { config: { provider: "claude", cwd: root, model: "opus", thinkingOptionId }, metadata };
-      return await service.onAgentCreate(request as never, { paseo } as never) ?? request;
+      return (await service.onAgentCreate(request as never, { paseo } as never)) ?? request;
     };
     await service.setPriority(MAIN, undefined, undefined, ["opus", "sonnet"]);
     await service.setPriority(HELLO, undefined, undefined, ["opus"]);
     expect((await create()).config.model).toBe("opus");
-    service.setPreferences(preferences.schema.parse({ modelFallback: { provider: "claude", from: "opus", to: "sonnet" } }));
+    service.setPreferences(
+      preferences.schema.parse({ modelFallback: { provider: "claude", from: "opus", to: "sonnet" } }),
+    );
     expect((await create("low", { "subscriptions.account": MAIN })).config.model).toBe("opus");
     expect(listModels).not.toHaveBeenCalled();
     expect((await create("high")).config.model).toBe("opus");
     const changed = await create();
     expect(changed.config.model).toBe("sonnet");
-    await service.onSessionOpen({ provider: "claude", agentId: "new", reason: "create", purpose: "interactive", metadata: changed.metadata, env: {} } as never, { paseo } as never);
+    await service.onSessionOpen(
+      {
+        provider: "claude",
+        agentId: "new",
+        reason: "create",
+        purpose: "interactive",
+        metadata: changed.metadata,
+        env: {},
+      } as never,
+      { paseo } as never,
+    );
     expect((await store.read()).sessions.new?.accountId).toBe(HELLO);
     await service.setNextAgent(HELLO, true);
     expect((await create()).config.model).toBe("opus");
@@ -5719,22 +6951,29 @@ describe("pending placements", () => {
   });
 
   it("previews an outage without consuming a one-time pick", async () => {
-    const { service, store } = await setUp({
-      accounts: [account(MAIN, "work", "main"), account(HELLO, "personal", "managed")] as never,
-      defaults: { claude: MAIN, codex: null, pi: null },
-    }, () => { throw new Error("unused"); });
+    const { service, store } = await setUp(
+      {
+        accounts: [account(MAIN, "work", "main"), account(HELLO, "personal", "managed")] as never,
+        defaults: { claude: MAIN, codex: null, pi: null },
+      },
+      () => {
+        throw new Error("unused");
+      },
+    );
     await service.setNextAgent(HELLO, true);
     await service.setPriority(HELLO, undefined, undefined, ["Opus", "opus", "gpt-5.4"]);
     const before = structuredClone(await store.read());
-    expect(before.accounts.find(a => a.id === HELLO)?.excludedModels).toEqual(["opus", "gpt-5.4"]);
+    expect(before.accounts.find((a) => a.id === HELLO)?.excludedModels).toEqual(["opus", "gpt-5.4"]);
     expect(await service.previewRoute("claude", "claude-opus-4")).toMatchObject({
-      selected: "work", reasons: expect.arrayContaining([{ label: "personal", reason: "model excluded" }]),
+      selected: "work",
+      reasons: expect.arrayContaining([{ label: "personal", reason: "model excluded" }]),
     });
     expect((await service.previewRoute("claude", "gpt-5.4-mini")).selected).toBe("personal");
     expect((await service.previewRoute("claude", "GPT-5.4")).selected).toBe("work");
     expect((await service.previewRoute("claude", "")).selected).toBe("personal");
     expect(await service.previewRoute("claude", "", HELLO)).toMatchObject({
-      selected: "work", reasons: expect.arrayContaining([{ label: "personal", reason: "simulated unavailable" }]),
+      selected: "work",
+      reasons: expect.arrayContaining([{ label: "personal", reason: "simulated unavailable" }]),
     });
     expect(await store.read()).toEqual(before);
     await service.setPriority(HELLO, undefined, undefined, []);
@@ -5742,23 +6981,37 @@ describe("pending placements", () => {
   });
 
   it("splits concurrent creates by weight within the first eligible priority", async () => {
-    const { service, store, paseo } = await setUp({
-      accounts: [account(MAIN, "work", "main"), account(HELLO, "personal", "managed")] as never,
-      defaults: { claude: MAIN, codex: null, pi: null },
-    }, () => { throw new Error("unused"); });
+    const { service, store, paseo } = await setUp(
+      {
+        accounts: [account(MAIN, "work", "main"), account(HELLO, "personal", "managed")] as never,
+        defaults: { claude: MAIN, codex: null, pi: null },
+      },
+      () => {
+        throw new Error("unused");
+      },
+    );
     service.setPreferences(preferences.schema.parse({ balanceNewAgents: true, routingStrategy: "weighted" }));
     await service.setPriority(HELLO, 1);
     await service.setPriority(HELLO, undefined, 2);
-    const create = (agentId: string) => service.onSessionOpen({
-      agentId, provider: "claude", reason: "create", purpose: "interactive", workspaceId: "ws-1", env: {},
-    } as never, { paseo } as never);
+    const create = (agentId: string) =>
+      service.onSessionOpen(
+        {
+          agentId,
+          provider: "claude",
+          reason: "create",
+          purpose: "interactive",
+          workspaceId: "ws-1",
+          env: {},
+        } as never,
+        { paseo } as never,
+      );
     await create("priority");
     expect((await store.read()).sessions.priority?.accountId).toBe(HELLO);
     await service.setPriority(MAIN, 1);
     const ids = ["one", "two", "three"];
     await Promise.all(ids.map(create));
     const { sessions } = await store.read();
-    expect(ids.map(id => sessions[id]?.accountId).sort()).toEqual([MAIN, HELLO, HELLO].sort());
+    expect(ids.map((id) => sessions[id]?.accountId).sort()).toEqual([MAIN, HELLO, HELLO].sort());
   });
 
   it("spreads concurrent new agents by pending placements", async () => {
@@ -5774,7 +7027,17 @@ describe("pending placements", () => {
     service.setPreferences(preferences.schema.parse({ balanceNewAgents: true }));
     const context = { paseo } as never;
     const create = (agentId: string) =>
-      service.onSessionOpen({ agentId, provider: "claude", reason: "create", purpose: "interactive", workspaceId: "ws-1", env: {} } as never, context);
+      service.onSessionOpen(
+        {
+          agentId,
+          provider: "claude",
+          reason: "create",
+          purpose: "interactive",
+          workspaceId: "ws-1",
+          env: {},
+        } as never,
+        context,
+      );
     await Promise.all([create("new-a"), create("new-b")]);
     const { sessions } = await store.read();
     expect(new Set([sessions["new-a"]?.accountId, sessions["new-b"]?.accountId])).toEqual(new Set([MAIN, HELLO]));
@@ -5792,7 +7055,17 @@ describe("pending placements", () => {
     );
     expect((await service.view(paseo as never)).pacedNext).toBeUndefined();
     service.setPreferences(preferences.schema.parse({ balanceNewAgents: true }));
-    await service.onSessionOpen({ agentId: "new-a", provider: "claude", reason: "create", purpose: "interactive", workspaceId: "ws-1", env: {} } as never, { paseo } as never);
+    await service.onSessionOpen(
+      {
+        agentId: "new-a",
+        provider: "claude",
+        reason: "create",
+        purpose: "interactive",
+        workspaceId: "ws-1",
+        env: {},
+      } as never,
+      { paseo } as never,
+    );
     const placed = (await service.view(paseo as never)).accounts.find((a) => a.pace && a.pace.pending > 0)?.id;
     expect(placed).toBeDefined();
     expect((await service.view(paseo as never)).pacedNext?.claude).toBe(placed === MAIN ? HELLO : MAIN);
@@ -5812,11 +7085,20 @@ describe("pending placements", () => {
     const logged = vi.spyOn(console, "log").mockImplementation(() => undefined);
     try {
       await service.onSessionOpen(
-        { agentId: "agent-new", provider: "claude", reason: "create", purpose: "interactive", workspaceId: "ws-1", env: {} } as never,
+        {
+          agentId: "agent-new",
+          provider: "claude",
+          reason: "create",
+          purpose: "interactive",
+          workspaceId: "ws-1",
+          env: {},
+        } as never,
         { paseo } as never,
       );
       expect(logged.mock.calls.map((call) => String(call[0]))).toContainEqual(
-        expect.stringMatching(/\[Paseo Subscriptions\] placed agent-new on .*5h .* wk .* score .* gated (yes|no) pending \d+ seen 5h \S+ week room /),
+        expect.stringMatching(
+          /\[Paseo Subscriptions\] placed agent-new on .*5h .* wk .* score .* gated (yes|no) pending \d+ seen 5h \S+ week room /,
+        ),
       );
     } finally {
       logged.mockRestore();
@@ -5873,14 +7155,31 @@ describe("forking to the other provider by hand", () => {
     const store = new StateStore(join(root, "state.json"));
     await store.update((draft) =>
       Object.assign(draft, {
-        accounts: [{ ...account(CODEX_MAIN, "hello", "main"), family: "codex", limitedUntil: inFuture(), limitKind: "window" }, ...claude],
+        accounts: [
+          { ...account(CODEX_MAIN, "hello", "main"), family: "codex", limitedUntil: inFuture(), limitKind: "window" },
+          ...claude,
+        ],
         defaults: { claude: MAIN, codex: CODEX_MAIN, pi: null },
       }),
     );
-    const agent = { id: AGENT, provider: "codex", status: "idle", title: "Fix the build", archivedAt: null, labels: {} };
+    const agent = {
+      id: AGENT,
+      provider: "codex",
+      status: "idle",
+      title: "Fix the build",
+      archivedAt: null,
+      labels: {},
+    };
     const paseo = {
       config: { get: async () => ({ config: { providers: {} } }) },
-      providers: { listAvailable: async () => ({ providers: [{ provider: "claude", available: true }, { provider: "codex", available: true }] }) },
+      providers: {
+        listAvailable: async () => ({
+          providers: [
+            { provider: "claude", available: true },
+            { provider: "codex", available: true },
+          ],
+        }),
+      },
       agents: {
         list: async () => ({ entries: [{ agent }], pageInfo: { hasMore: false, nextCursor: null } }),
         ref: () => ({ refresh: async () => ({ agent }) }),
@@ -5889,12 +7188,19 @@ describe("forking to the other provider by hand", () => {
     const service = new Service(
       {
         claude: claudeAdapter(() => ({ kind: "window", resetsAt: inFuture(), message: "" })),
-        codex: { ...claudeAdapter(() => ({ kind: "window", resetsAt: null, message: "" })), family: "codex", portable: false } as FamilyAdapter,
+        codex: {
+          ...claudeAdapter(() => ({ kind: "window", resetsAt: null, message: "" })),
+          family: "codex",
+          portable: false,
+        } as FamilyAdapter,
         pi: absentPi(),
       },
       store,
       { resolve: async () => ({ claude: "claude" as const, codex: "codex" as const }) } as unknown as FamilyResolver,
-      { locate: async () => "/usr/local/bin/paseo", reopen: async () => ({ ok: true as const }) } as unknown as Reopener,
+      {
+        locate: async () => "/usr/local/bin/paseo",
+        reopen: async () => ({ ok: true as const }),
+      } as unknown as Reopener,
     );
     return service.forkAgent(paseo as never, AGENT);
   }
@@ -5906,7 +7212,9 @@ describe("forking to the other provider by hand", () => {
     await expect(refusal([limited])).rejects.toThrow("Every Claude account is at its limit too.");
     // The setting is suggested only where it would let the key take over: one on Anthropic's API.
     const setting = /turn on "Use paid APIs as a last resort"/;
-    await expect(refusal([limited, { ...api, identity: "api|https://gw.example.com|0123456789abcdef" }])).rejects.toThrow(/pick it from the agent's account button\.$/);
+    await expect(
+      refusal([limited, { ...api, identity: "api|https://gw.example.com|0123456789abcdef" }]),
+    ).rejects.toThrow(/pick it from the agent's account button\.$/);
     await expect(refusal([limited, { ...api, identity: "api|anthropic|0123456789abcdef" }])).rejects.toThrow(setting);
   });
 });
@@ -5923,7 +7231,14 @@ describe("an API account at a limit with every other account out", () => {
         sessions: { [AGENT]: { accountId: "claude-api", family: "claude", openedAt: "2026-09-23T07:00:00.000Z" } },
       },
       () => ({ kind: "window", resetsAt: inFuture(), message: "429 from the gateway" }),
-      { claude: { redeemReset: async (home: string | null) => { redeemed.push(home); return { outcome: "reset", message: "Limits reset.", left: 0 }; } } },
+      {
+        claude: {
+          redeemReset: async (home: string | null) => {
+            redeemed.push(home);
+            return { outcome: "reset", message: "Limits reset.", left: 0 };
+          },
+        },
+      },
     );
     service.setPreferences(preferences.schema.parse({ autoRedeem: true }));
     await limitTurn();
@@ -5932,15 +7247,34 @@ describe("an API account at a limit with every other account out", () => {
 });
 
 /** What a Claude agent's create request comes out of Paseo Subscriptions as, created in `modeId`; `metadata` null is a Paseo before 0.16, which has none. */
-async function createdIn(service: Service, paseo: unknown, modeId: string | undefined, metadata: Record<string, unknown> | null = {}) {
-  const request = { config: { provider: "claude", cwd: root, ...(modeId ? { modeId } : {}) }, ...(metadata ? { metadata } : {}) };
-  return ((await service.onAgentCreate(request as never, { paseo } as never)) ?? request) as { metadata?: Record<string, unknown> };
+async function createdIn(
+  service: Service,
+  paseo: unknown,
+  modeId: string | undefined,
+  metadata: Record<string, unknown> | null = {},
+) {
+  const request = {
+    config: { provider: "claude", cwd: root, ...(modeId ? { modeId } : {}) },
+    ...(metadata ? { metadata } : {}),
+  };
+  return ((await service.onAgentCreate(request as never, { paseo } as never)) ?? request) as {
+    metadata?: Record<string, unknown>;
+  };
 }
 
 describe("AWS Bedrock as the last resort", () => {
   const window = () => ({ kind: "window" as const, resetsAt: inFuture(), message: "You've hit your session limit" });
-  const bedrock = { ...account("claude-bedrock", "bedrock", "managed"), auth: "api" as const, provider: "bedrock" as const, identity: "bedrock|eu-central-1|host" };
-  const onlyMain = { accounts: [account(MAIN, "main", "main"), bedrock] as never, defaults: { claude: MAIN, codex: null, pi: null }, sessions: {} };
+  const bedrock = {
+    ...account("claude-bedrock", "bedrock", "managed"),
+    auth: "api" as const,
+    provider: "bedrock" as const,
+    identity: "bedrock|eu-central-1|host",
+  };
+  const onlyMain = {
+    accounts: [account(MAIN, "main", "main"), bedrock] as never,
+    defaults: { claude: MAIN, codex: null, pi: null },
+    sessions: {},
+  };
 
   it("isn't used with paid API fallback off (the default): the agent stays at its limit", async () => {
     const { store, reopened, notes, limitTurn } = await setUp(onlyMain, window);
@@ -5986,7 +7320,10 @@ describe("AWS Bedrock as the last resort", () => {
     await chosen.service.setDefault(chosen.paseo as never, MAIN);
     expect((await chosen.store.read()).bindings[AGENT]).toMatchObject({ accountId: bedrock.id, source: "user" });
     // Bedrock was only standing in: kept for now, and let go once a subscription can take the agent.
-    const standing = await setUp({ accounts, defaults: { claude: MAIN, codex: null, pi: null }, sessions, bindings: {} }, window);
+    const standing = await setUp(
+      { accounts, defaults: { claude: MAIN, codex: null, pi: null }, sessions, bindings: {} },
+      window,
+    );
     standing.service.setPreferences(keep);
     await standing.service.setDefault(standing.paseo as never, HELLO);
     expect((await standing.store.read()).bindings[AGENT]).toMatchObject({ accountId: bedrock.id, source: "auto" });
@@ -5998,8 +7335,14 @@ describe("AWS Bedrock as the last resort", () => {
     const { service, store, reopened, notes, paseo } = await setUp(
       {
         ...onlyMain,
-        accounts: [{ ...account(MAIN, "main", "main"), limitedUntil: inFuture(), limitKind: "window", limitedAt: at }, bedrock] as never,
-        sessions: { [AGENT]: { accountId: bedrock.id, family: "claude", openedAt: at }, [OTHER]: { accountId: bedrock.id, family: "claude", openedAt: at } },
+        accounts: [
+          { ...account(MAIN, "main", "main"), limitedUntil: inFuture(), limitKind: "window", limitedAt: at },
+          bedrock,
+        ] as never,
+        sessions: {
+          [AGENT]: { accountId: bedrock.id, family: "claude", openedAt: at },
+          [OTHER]: { accountId: bedrock.id, family: "claude", openedAt: at },
+        },
       },
       window,
     );
@@ -6007,7 +7350,10 @@ describe("AWS Bedrock as the last resort", () => {
     // A second agent, idle on Bedrock, that moving idle agents off a throttled account looks at.
     const agent = required((await paseo.agents.ref().refresh()).agent);
     const other = { ...agent, id: OTHER };
-    paseo.agents.list = async () => ({ entries: [{ agent }, { agent: other }], pageInfo: { hasMore: false, nextCursor: null } });
+    paseo.agents.list = async () => ({
+      entries: [{ agent }, { agent: other }],
+      pageInfo: { hasMore: false, nextCursor: null },
+    });
     const { ref } = paseo.agents;
     paseo.agents.ref = ((id: string) => {
       const handle = ref();
@@ -6015,7 +7361,12 @@ describe("AWS Bedrock as the last resort", () => {
     }) as typeof ref;
     const idle = vi.spyOn(service as unknown as { moveIdleAgentsOff: () => Promise<void> }, "moveIdleAgentsOff");
     await service.onTurnEnded(
-      { agent: { id: AGENT, provider: "claude" }, turnId: null, outcome: { kind: "failed", error: { message: "ThrottlingException: Rate exceeded" } }, timeline: [] } as never,
+      {
+        agent: { id: AGENT, provider: "claude" },
+        turnId: null,
+        outcome: { kind: "failed", error: { message: "ThrottlingException: Rate exceeded" } },
+        timeline: [],
+      } as never,
       { paseo } as never,
     );
     expect(idle).toHaveBeenCalledTimes(1);
@@ -6077,7 +7428,14 @@ describe("AWS Bedrock as the last resort", () => {
 
   describe("with banked resets used automatically too", () => {
     const redeeming = (outcome: "reset" | "none", calls: Array<string | null>) => ({
-      claude: { redeemReset: async (home: string | null) => { calls.push(home); return outcome === "reset" ? { outcome, message: "Limits reset.", left: 0 } : { outcome, message: "No banked resets.", left: 0 }; } },
+      claude: {
+        redeemReset: async (home: string | null) => {
+          calls.push(home);
+          return outcome === "reset"
+            ? { outcome, message: "Limits reset.", left: 0 }
+            : { outcome, message: "No banked resets.", left: 0 };
+        },
+      },
     });
 
     it("spends the free reset first, and doesn't move the agent onto Bedrock", async () => {
@@ -6098,11 +7456,14 @@ describe("AWS Bedrock as the last resort", () => {
         usage: () => ({
           fetchedAt: new Date().toISOString(),
           windows: [{ id: "five_hour", label: "5-hour", usedPercent: 100, resetsAt: inFuture() }],
-          error: null, cached: false,
+          error: null,
+          cached: false,
           resets: { available: 1, usableNow: true, blockedReason: null, expiresAt: null, refills: [], label: null },
         }),
       });
-      await store.update((draft) => { required(draft.accounts.find((entry) => entry.id === MAIN)).quotaCeilings = { five_hour: 80 }; });
+      await store.update((draft) => {
+        required(draft.accounts.find((entry) => entry.id === MAIN)).quotaCeilings = { five_hour: 80 };
+      });
       service.setPreferences(preferences.schema.parse({ autoRedeem: true }));
       await limitTurn();
       expect(calls).toEqual([]);
@@ -6119,11 +7480,14 @@ describe("AWS Bedrock as the last resort", () => {
             { id: "five_hour", label: "5-hour", usedPercent: 100, resetsAt: inFuture() },
             { id: "seven_day_opus", label: "Weekly · Opus", usedPercent: 81, resetsAt: inFuture() },
           ],
-          error: null, cached: false,
+          error: null,
+          cached: false,
           resets: { available: 1, usableNow: true, blockedReason: null, expiresAt: null, refills: [], label: null },
         }),
       });
-      await store.update((draft) => { required(draft.accounts.find((entry) => entry.id === MAIN)).quotaCeilings = { seven_day_opus: 80 }; });
+      await store.update((draft) => {
+        required(draft.accounts.find((entry) => entry.id === MAIN)).quotaCeilings = { seven_day_opus: 80 };
+      });
       service.setPreferences(preferences.schema.parse({ autoRedeem: true }));
       await limitTurn();
       expect(calls).toEqual([]);
@@ -6142,15 +7506,27 @@ describe("AWS Bedrock as the last resort", () => {
     });
 
     /** `MAIN` at its 5-hour limit, whose latest reading shows a banked reset (`usableNow` says whether it can be spent now). */
-    async function limitedWithReset(usableNow: boolean, prefs: Record<string, unknown>, accounts: unknown[] = [account(MAIN, "main", "main"), bedrock]) {
+    async function limitedWithReset(
+      usableNow: boolean,
+      prefs: Record<string, unknown>,
+      accounts: unknown[] = [account(MAIN, "main", "main"), bedrock],
+    ) {
       const t = await setUp({ ...onlyMain, accounts: accounts as never }, window);
       t.service.setPreferences(preferences.schema.parse({ paidApiFallback: true, autoRedeem: true, ...prefs }));
       await t.store.update((draft) => {
-        Object.assign(required(draft.accounts.find((entry) => entry.id === MAIN)), { limitedUntil: inFuture(), limitKind: "window", limitedAt: new Date().toISOString() });
+        Object.assign(required(draft.accounts.find((entry) => entry.id === MAIN)), {
+          limitedUntil: inFuture(),
+          limitKind: "window",
+          limitedAt: new Date().toISOString(),
+        });
       });
       const reading: Usage = {
-        fetchedAt: new Date().toISOString(), windows: [{ id: "five_hour", label: "5-hour", usedPercent: 100, resetsAt: null }],
-        error: null, cached: false, credits: null, resets: { available: 1, usableNow, blockedReason: null, expiresAt: null, refills: [], label: null },
+        fetchedAt: new Date().toISOString(),
+        windows: [{ id: "five_hour", label: "5-hour", usedPercent: 100, resetsAt: null }],
+        error: null,
+        cached: false,
+        credits: null,
+        resets: { available: 1, usableNow, blockedReason: null, expiresAt: null, refills: [], label: null },
       };
       (t.service as unknown as { usage: Map<string, Usage> }).usage.set(MAIN, reading);
       // A new agent is created in Accept File Edits, as in Paseo 0.16: its create request goes
@@ -6158,7 +7534,16 @@ describe("AWS Bedrock as the last resort", () => {
       const open = async (agentId: string, reason: "create" | "resume" | "refresh") => {
         const created = reason === "create" ? await createdIn(t.service, t.paseo, "acceptEdits") : undefined;
         await t.service.onSessionOpen(
-          { agentId, provider: "claude", reason, purpose: "interactive", env: {}, workspaceId: "w", cwd: root, metadata: created?.metadata ?? {} } as never,
+          {
+            agentId,
+            provider: "claude",
+            reason,
+            purpose: "interactive",
+            env: {},
+            workspaceId: "w",
+            cwd: root,
+            metadata: created?.metadata ?? {},
+          } as never,
           { paseo: t.paseo } as never,
         );
       };
@@ -6171,14 +7556,18 @@ describe("AWS Bedrock as the last resort", () => {
       await t.open("fresh", "create");
       expect((await t.store.read()).sessions.fresh?.accountId).toBe(MAIN);
       // With "Spread new agents across accounts" on too.
-      t.service.setPreferences(preferences.schema.parse({ paidApiFallback: true, autoRedeem: true, balanceNewAgents: true }));
+      t.service.setPreferences(
+        preferences.schema.parse({ paidApiFallback: true, autoRedeem: true, balanceNewAgents: true }),
+      );
       await t.open("spread", "create");
       expect((await t.store.read()).sessions.spread?.accountId).toBe(MAIN);
     });
 
     it("does not route a new agent to a capped subscription for its banked reset", async () => {
       const t = await limitedWithReset(true, {});
-      await t.store.update((draft) => { required(draft.accounts.find((entry) => entry.id === MAIN)).quotaCeilings = { five_hour: 80 }; });
+      await t.store.update((draft) => {
+        required(draft.accounts.find((entry) => entry.id === MAIN)).quotaCeilings = { five_hour: 80 };
+      });
       await t.open("fresh", "create");
       expect((await t.store.read()).sessions.fresh?.accountId).toBe(bedrock.id);
     });
@@ -6217,7 +7606,10 @@ describe("AWS Bedrock as the last resort", () => {
 
     it("still uses Bedrock when the reset can't be spent now, or automatic resets are off", async () => {
       vi.spyOn(console, "log").mockImplementation(() => undefined);
-      for (const [usableNow, autoRedeem] of [[false, true], [true, false]] as const) {
+      for (const [usableNow, autoRedeem] of [
+        [false, true],
+        [true, false],
+      ] as const) {
         const t = await limitedWithReset(usableNow, { autoRedeem });
         await t.open("fresh", "create");
         expect((await t.store.read()).sessions.fresh?.accountId).toBe(bedrock.id);
@@ -6231,7 +7623,11 @@ describe("AWS Bedrock as the last resort", () => {
 
     it("prefers a subscription with room over one with a banked reset", async () => {
       vi.spyOn(console, "log").mockImplementation(() => undefined);
-      const t = await limitedWithReset(true, {}, [account(MAIN, "main", "main"), account(HELLO, "hello", "managed"), bedrock]);
+      const t = await limitedWithReset(true, {}, [
+        account(MAIN, "main", "main"),
+        account(HELLO, "hello", "managed"),
+        bedrock,
+      ]);
       await t.open("fresh", "create");
       expect((await t.store.read()).sessions.fresh?.accountId).toBe(HELLO);
     });
@@ -6239,7 +7635,11 @@ describe("AWS Bedrock as the last resort", () => {
     it("still moves to another Claude subscription with room before spending a reset", async () => {
       const calls: Array<string | null> = [];
       const { service, store, limitTurn } = await setUp(
-        { accounts: [account(MAIN, "main", "main"), account(HELLO, "hello", "managed"), bedrock] as never, defaults: { claude: MAIN, codex: null, pi: null }, sessions: {} },
+        {
+          accounts: [account(MAIN, "main", "main"), account(HELLO, "hello", "managed"), bedrock] as never,
+          defaults: { claude: MAIN, codex: null, pi: null },
+          sessions: {},
+        },
         window,
         redeeming("reset", calls),
       );
@@ -6251,10 +7651,20 @@ describe("AWS Bedrock as the last resort", () => {
   });
 
   describe("and Claude's Auto mode, which Bedrock can't run", () => {
-    const keyed = { ...account("claude-key", "key", "managed"), auth: "api" as const, identity: "api|anthropic|0123456789abcdef" };
-    const mixed = { ...onlyMain, accounts: [account(MAIN, "main", "main"), { ...bedrock, priority: 1 }, keyed] as never };
+    const keyed = {
+      ...account("claude-key", "key", "managed"),
+      auth: "api" as const,
+      identity: "api|anthropic|0123456789abcdef",
+    };
+    const mixed = {
+      ...onlyMain,
+      accounts: [account(MAIN, "main", "main"), { ...bedrock, priority: 1 }, keyed] as never,
+    };
 
-    for (const [what, mode] of [["in Auto mode", "auto"], ["whose mode Paseo doesn't say (Auto is its default)", null]] as const) {
+    for (const [what, mode] of [
+      ["in Auto mode", "auto"],
+      ["whose mode Paseo doesn't say (Auto is its default)", null],
+    ] as const) {
       it(`never moves an agent ${what} onto it by itself, and says why`, async () => {
         const { service, store, reopened, notes, limitTurn, agent } = await setUp(onlyMain, window);
         agent.currentModeId = mode;
@@ -6263,41 +7673,71 @@ describe("AWS Bedrock as the last resort", () => {
         expect((await store.read()).sessions[AGENT]?.accountId).not.toBe(bedrock.id);
         expect(reopened).toEqual([]);
         expect(notes.at(-1)).toMatchObject({ outcome: "stayed" });
-        expect(notes.at(-1)?.detail).toMatch(/bedrock \(AWS Bedrock\) wasn't used: Bedrock can't run Claude's Auto mode/);
+        expect(notes.at(-1)?.detail).toMatch(
+          /bedrock \(AWS Bedrock\) wasn't used: Bedrock can't run Claude's Auto mode/,
+        );
       });
     }
 
     it.each(["auto", null])("uses a direct key after a monthly spend cap when the mode is %s", async (mode) => {
-      const { service, store, reopened, notes, agent, paseo } = await setUp(mixed, window, { detectLimit: detectClaudeLimit });
+      const { service, store, reopened, notes, agent, paseo } = await setUp(mixed, window, {
+        detectLimit: detectClaudeLimit,
+      });
       agent.currentModeId = mode;
       service.setPreferences(preferences.schema.parse({ paidApiFallback: true }));
-      const message = "You've hit your monthly spend limit · raise it at https://claude.ai/settings/usage?from=cc_cli_limit_message · your weekly limit resets Dec 15, 12am (Asia/Singapore)";
+      const message =
+        "You've hit your monthly spend limit · raise it at https://claude.ai/settings/usage?from=cc_cli_limit_message · your weekly limit resets Dec 15, 12am (Asia/Singapore)";
       vi.useFakeTimers({ toFake: ["Date"], now: new Date("2026-12-12T10:00:00Z") });
       try {
         await service.onTurnEnded(
-          { agent: { id: AGENT, provider: "claude" }, turnId: "t", outcome: { kind: "failed", error: { message } }, timeline: [] } as never,
+          {
+            agent: { id: AGENT, provider: "claude" },
+            turnId: "t",
+            outcome: { kind: "failed", error: { message } },
+            timeline: [],
+          } as never,
           { paseo } as never,
         );
       } finally {
         vi.useRealTimers();
       }
       const state = await store.read();
-      expect(state.accounts.find((entry) => entry.id === MAIN)).toMatchObject({ limitKind: "budget", limitedUntil: "2026-12-14T16:00:00.000Z" });
+      expect(state.accounts.find((entry) => entry.id === MAIN)).toMatchObject({
+        limitKind: "budget",
+        limitedUntil: "2026-12-14T16:00:00.000Z",
+      });
       expect(state.sessions[AGENT]).toMatchObject({ accountId: keyed.id, standIn: true });
       expect(state.bindings[AGENT]).toBeUndefined();
       expect(reopened).toEqual([AGENT]);
-      expect(notes.at(-1)).toMatchObject({ to: "key", outcome: "switched", detail: expect.stringMatching(/billed per use/) });
+      expect(notes.at(-1)).toMatchObject({
+        to: "key",
+        outcome: "switched",
+        detail: expect.stringMatching(/billed per use/),
+      });
     });
 
     it("opens an Auto-mode session on the direct key when Bedrock ranks first", async () => {
       const { service, store, paseo } = await setUp(mixed, window);
       service.setPreferences(preferences.schema.parse({ paidApiFallback: true }));
       await store.update((draft) => {
-        Object.assign(required(draft.accounts.find((entry) => entry.id === MAIN)), { limitedUntil: inFuture(), limitKind: "window", limitedAt: inPast() });
+        Object.assign(required(draft.accounts.find((entry) => entry.id === MAIN)), {
+          limitedUntil: inFuture(),
+          limitKind: "window",
+          limitedAt: inPast(),
+        });
       });
       const { metadata } = await createdIn(service, paseo, "auto");
       await service.onSessionOpen(
-        { agentId: "fresh", provider: "claude", reason: "create", purpose: "interactive", env: {}, workspaceId: "w", cwd: root, metadata } as never,
+        {
+          agentId: "fresh",
+          provider: "claude",
+          reason: "create",
+          purpose: "interactive",
+          env: {},
+          workspaceId: "w",
+          cwd: root,
+          metadata,
+        } as never,
         { paseo } as never,
       );
       expect((await store.read()).sessions.fresh).toMatchObject({ accountId: keyed.id, standIn: true });
@@ -6308,10 +7748,25 @@ describe("AWS Bedrock as the last resort", () => {
       const { service, store, agent, paseo } = await setUp(onlyMain, window);
       service.setPreferences(preferences.schema.parse({ paidApiFallback: true }));
       await store.update((draft) => {
-        Object.assign(required(draft.accounts.find((entry) => entry.id === MAIN)), { limitedUntil: inFuture(), limitKind: "window", limitedAt: new Date().toISOString() });
+        Object.assign(required(draft.accounts.find((entry) => entry.id === MAIN)), {
+          limitedUntil: inFuture(),
+          limitKind: "window",
+          limitedAt: new Date().toISOString(),
+        });
       });
       const open = (agentId: string, reason: "create" | "resume") =>
-        service.onSessionOpen({ agentId, provider: "claude", reason, purpose: "interactive", env: {}, workspaceId: "w", cwd: root } as never, { paseo } as never);
+        service.onSessionOpen(
+          {
+            agentId,
+            provider: "claude",
+            reason,
+            purpose: "interactive",
+            env: {},
+            workspaceId: "w",
+            cwd: root,
+          } as never,
+          { paseo } as never,
+        );
       agent.currentModeId = "auto";
       await open("fresh", "create");
       await open(AGENT, "resume");
@@ -6327,11 +7782,24 @@ describe("AWS Bedrock as the last resort", () => {
       const { service, store, paseo } = await setUp(onlyMain, window);
       service.setPreferences(preferences.schema.parse({ paidApiFallback: true }));
       await store.update((draft) => {
-        Object.assign(required(draft.accounts.find((entry) => entry.id === MAIN)), { limitedUntil: inFuture(), limitKind: "window", limitedAt: new Date().toISOString() });
+        Object.assign(required(draft.accounts.find((entry) => entry.id === MAIN)), {
+          limitedUntil: inFuture(),
+          limitKind: "window",
+          limitedAt: new Date().toISOString(),
+        });
       });
       const open = (agentId: string, metadata: Record<string, unknown> | undefined) =>
         service.onSessionOpen(
-          { agentId, provider: "claude", reason: "create", purpose: "interactive", env: {}, workspaceId: "w", cwd: root, ...(metadata ? { metadata } : {}) } as never,
+          {
+            agentId,
+            provider: "claude",
+            reason: "create",
+            purpose: "interactive",
+            env: {},
+            workspaceId: "w",
+            cwd: root,
+            ...(metadata ? { metadata } : {}),
+          } as never,
           { paseo } as never,
         );
       const where = async (agentId: string) => (await store.read()).sessions[agentId]?.accountId;
@@ -6341,16 +7809,29 @@ describe("AWS Bedrock as the last resort", () => {
       await open("auto", (await createdIn(service, paseo, "auto")).metadata);
       await open("unnamed", (await createdIn(service, paseo, undefined)).metadata);
       await open("older", (await createdIn(service, paseo, "acceptEdits", null)).metadata);
-      expect({ auto: await where("auto"), unnamed: await where("unnamed"), older: await where("older") }).toEqual({ auto: MAIN, unnamed: MAIN, older: MAIN });
+      expect({ auto: await where("auto"), unnamed: await where("unnamed"), older: await where("older") }).toEqual({
+        auto: MAIN,
+        unnamed: MAIN,
+        older: MAIN,
+      });
     });
 
     it("notes a new agent's mode in its create request only for Claude, with paid fallback on and a Bedrock account", async () => {
       const { service, paseo } = await setUp(onlyMain, window);
-      const request = (provider: string) => ({ config: { provider, cwd: root, modeId: "acceptEdits" }, metadata: { "subscriptions.account": "x" } });
+      const request = (provider: string) => ({
+        config: { provider, cwd: root, modeId: "acceptEdits" },
+        metadata: { "subscriptions.account": "x" },
+      });
       expect(await service.onAgentCreate(request("claude") as never, { paseo } as never)).toBeUndefined();
       service.setPreferences(preferences.schema.parse({ paidApiFallback: true }));
       expect(await service.onAgentCreate(request("codex") as never, { paseo } as never)).toBeUndefined();
-      expect(((await service.onAgentCreate(request("claude") as never, { paseo } as never)) as { metadata?: unknown } | undefined)?.metadata).toEqual({ "subscriptions.account": "x", "subscriptions.created-mode": "acceptEdits" });
+      expect(
+        (
+          (await service.onAgentCreate(request("claude") as never, { paseo } as never)) as
+            | { metadata?: unknown }
+            | undefined
+        )?.metadata,
+      ).toEqual({ "subscriptions.account": "x", "subscriptions.created-mode": "acceptEdits" });
       const noBedrock = await setUp({ ...onlyMain, accounts: [account(MAIN, "main", "main")] as never }, window);
       noBedrock.service.setPreferences(preferences.schema.parse({ paidApiFallback: true }));
       expect(await noBedrock.service.onAgentCreate(request("claude") as never, { paseo } as never)).toBeUndefined();
@@ -6359,13 +7840,20 @@ describe("AWS Bedrock as the last resort", () => {
     it("aligns to Bedrock only for a compatible mode, and to the direct key otherwise", async () => {
       vi.spyOn(console, "log").mockImplementation(() => undefined);
       for (const [mode, testState, target] of [
-        ["auto", onlyMain, MAIN], ["acceptEdits", mixed, bedrock.id], ["auto", mixed, keyed.id], [null, mixed, keyed.id],
+        ["auto", onlyMain, MAIN],
+        ["acceptEdits", mixed, bedrock.id],
+        ["auto", mixed, keyed.id],
+        [null, mixed, keyed.id],
       ] as const) {
         const { service, store, reopened, agent, paseo } = await setUp(testState, window);
         service.setPreferences(preferences.schema.parse({ paidApiFallback: true }));
         agent.currentModeId = mode;
         await store.update((draft) => {
-          Object.assign(required(draft.accounts.find((entry) => entry.id === MAIN)), { limitedUntil: inFuture(), limitKind: "window", limitedAt: new Date().toISOString() });
+          Object.assign(required(draft.accounts.find((entry) => entry.id === MAIN)), {
+            limitedUntil: inFuture(),
+            limitKind: "window",
+            limitedAt: new Date().toISOString(),
+          });
           draft.sessions[AGENT] = { accountId: MAIN, family: "claude", openedAt: new Date().toISOString() };
         });
         vi.useFakeTimers({ toFake: ["Date"], now: Date.now() + 2 * 60_000 });
@@ -6379,34 +7867,61 @@ describe("AWS Bedrock as the last resort", () => {
       }
     });
 
-    it.each(["default", "binding"])("keeps an explicit Bedrock %s and distinguishes the Auto-mode refusal from a limit", async (choice) => {
-      const explicit = choice === "default"
-        ? { defaults: { claude: bedrock.id, codex: null, pi: null } }
-        : { bindings: { [AGENT]: { accountId: bedrock.id, source: "user" as const, at: inPast() } } };
-      const { service, store, notes, agent, paseo } = await setUp({ ...mixed, ...explicit }, window, {
-        detectLimit: () => null,
-      });
-      service.setPreferences(preferences.schema.parse({ paidApiFallback: true }));
-      agent.currentModeId = "auto";
-      const open = () =>
-        service.onSessionOpen({ agentId: AGENT, provider: "claude", reason: "resume", purpose: "interactive", env: {}, workspaceId: "w", cwd: root } as never, { paseo } as never);
-      await open();
-      expect((await store.read()).sessions[AGENT]?.accountId).toBe(bedrock.id);
-      await service.onTurnEnded(
-        { agent: { id: AGENT, provider: "claude" }, turnId: null, outcome: { kind: "failed", error: { message: "Claude Auto mode requires the Anthropic API. Choose another mode to use Bedrock." } }, timeline: [] } as never,
-        { paseo } as never,
-      );
-      const account = required((await store.read()).accounts.find((entry) => entry.id === bedrock.id));
-      expect(account).toMatchObject({ signedIn: true, limitedUntil: null });
-      expect((await store.read()).sessions[AGENT]?.accountId).toBe(bedrock.id);
-      expect(notes.at(-1)).toMatchObject({ outcome: "stayed", to: "bedrock" });
-      expect(notes.at(-1)?.detail).toMatch(/Auto mode can't run on bedrock.*Pick another mode/);
-    });
+    it.each(["default", "binding"])(
+      "keeps an explicit Bedrock %s and distinguishes the Auto-mode refusal from a limit",
+      async (choice) => {
+        const explicit =
+          choice === "default"
+            ? { defaults: { claude: bedrock.id, codex: null, pi: null } }
+            : { bindings: { [AGENT]: { accountId: bedrock.id, source: "user" as const, at: inPast() } } };
+        const { service, store, notes, agent, paseo } = await setUp({ ...mixed, ...explicit }, window, {
+          detectLimit: () => null,
+        });
+        service.setPreferences(preferences.schema.parse({ paidApiFallback: true }));
+        agent.currentModeId = "auto";
+        const open = () =>
+          service.onSessionOpen(
+            {
+              agentId: AGENT,
+              provider: "claude",
+              reason: "resume",
+              purpose: "interactive",
+              env: {},
+              workspaceId: "w",
+              cwd: root,
+            } as never,
+            { paseo } as never,
+          );
+        await open();
+        expect((await store.read()).sessions[AGENT]?.accountId).toBe(bedrock.id);
+        await service.onTurnEnded(
+          {
+            agent: { id: AGENT, provider: "claude" },
+            turnId: null,
+            outcome: {
+              kind: "failed",
+              error: { message: "Claude Auto mode requires the Anthropic API. Choose another mode to use Bedrock." },
+            },
+            timeline: [],
+          } as never,
+          { paseo } as never,
+        );
+        const account = required((await store.read()).accounts.find((entry) => entry.id === bedrock.id));
+        expect(account).toMatchObject({ signedIn: true, limitedUntil: null });
+        expect((await store.read()).sessions[AGENT]?.accountId).toBe(bedrock.id);
+        expect(notes.at(-1)).toMatchObject({ outcome: "stayed", to: "bedrock" });
+        expect(notes.at(-1)?.detail).toMatch(/Auto mode can't run on bedrock.*Pick another mode/);
+      },
+    );
   });
 
   it("isn't used while a subscription account has room, even with it on", async () => {
     const { service, store, notes, limitTurn } = await setUp(
-      { accounts: [account(MAIN, "main", "main"), account(HELLO, "hello", "managed"), bedrock] as never, defaults: { claude: MAIN, codex: null, pi: null }, sessions: {} },
+      {
+        accounts: [account(MAIN, "main", "main"), account(HELLO, "hello", "managed"), bedrock] as never,
+        defaults: { claude: MAIN, codex: null, pi: null },
+        sessions: {},
+      },
       window,
     );
     service.setPreferences(preferences.schema.parse({ paidApiFallback: true }));
@@ -6420,13 +7935,22 @@ describe("one model's limit", () => {
   const OPUS_AGENT = "agent-opus";
   const FABLE_AGENT = "agent-fable";
   const MODEL = { fable: "claude-fable-5-2", opus: "claude-opus-4-1" };
-  const fableHit = (): LimitHit => ({ kind: "window", resetsAt: inFuture(), message: "You've hit your Fable limit", scope: "fable" });
+  const fableHit = (): LimitHit => ({
+    kind: "window",
+    resetsAt: inFuture(),
+    message: "You've hit your Fable limit",
+    scope: "fable",
+  });
   const state = (sessions: StoredState["sessions"] = {}) => ({
     accounts: [account(MAIN, "marketing", "main"), account(HELLO, "hello", "managed")] as never,
     defaults: { claude: MAIN, codex: null, pi: null },
-    sessions: { [AGENT]: { accountId: MAIN, family: "claude" as const, openedAt: "2026-09-23T07:00:00.000Z" }, ...sessions },
+    sessions: {
+      [AGENT]: { accountId: MAIN, family: "claude" as const, openedAt: "2026-09-23T07:00:00.000Z" },
+      ...sessions,
+    },
   });
-  const accountOf = async (store: StateStore, id: string) => required((await store.read()).accounts.find((entry) => entry.id === id));
+  const accountOf = async (store: StateStore, id: string) =>
+    required((await store.read()).accounts.find((entry) => entry.id === id));
 
   it("notes the latest active reset covering the agent's model", async () => {
     const latest = new Date(Date.now() + 60 * 60_000).toISOString();
@@ -6467,7 +7991,10 @@ describe("one model's limit", () => {
 
   it("shares the limit with the other slots signed into the subscription", async () => {
     const { store, limitTurn } = await setUp(
-      { ...state(), accounts: [signedInAs(MAIN), { ...signedInAs(TWIN), identity: signedInAs(MAIN).identity }] as never },
+      {
+        ...state(),
+        accounts: [signedInAs(MAIN), { ...signedInAs(TWIN), identity: signedInAs(MAIN).identity }] as never,
+      },
       fableHit,
     );
     await limitTurn();
@@ -6477,7 +8004,12 @@ describe("one model's limit", () => {
 
   it("moves an idle agent of that model off the account, but not one on another model", async () => {
     const idle = (id: string, model: string) => ({
-      id, provider: "claude", status: "idle", archivedAt: null, lastUserMessageAt: "2026-09-23T07:00:00.000Z", model,
+      id,
+      provider: "claude",
+      status: "idle",
+      archivedAt: null,
+      lastUserMessageAt: "2026-09-23T07:00:00.000Z",
+      model,
     });
     const extra = [idle(OPUS_AGENT, MODEL.opus), idle(FABLE_AGENT, MODEL.fable)];
     const { store, paseo, agent, reopened, limitTurn } = await setUp(state(), fableHit);
@@ -6487,8 +8019,14 @@ describe("one model's limit", () => {
       ref: (id: string) => Record<string, unknown>;
     };
     const ref = api.ref;
-    api.list = async () => ({ entries: [agent, ...extra].map((entry) => ({ agent: entry })), pageInfo: { hasMore: false, nextCursor: null } });
-    api.ref = (id: string) => ({ ...ref(id), refresh: async () => ({ agent: extra.find((entry) => entry.id === id) ?? agent }) });
+    api.list = async () => ({
+      entries: [agent, ...extra].map((entry) => ({ agent: entry })),
+      pageInfo: { hasMore: false, nextCursor: null },
+    });
+    api.ref = (id: string) => ({
+      ...ref(id),
+      refresh: async () => ({ agent: extra.find((entry) => entry.id === id) ?? agent }),
+    });
     await limitTurn();
     await vi.waitFor(() => expect(reopened).toContain(FABLE_AGENT));
     expect(reopened).not.toContain(OPUS_AGENT);
@@ -6500,7 +8038,13 @@ describe("one model's limit", () => {
   describe("picking an account by hand", () => {
     const limited = () => ({
       ...state(),
-      accounts: [account(MAIN, "marketing", "main"), { ...account(HELLO, "hello", "managed"), modelLimits: { fable: { until: inFuture(), at: inPast(), source: "turn" } } }] as never,
+      accounts: [
+        account(MAIN, "marketing", "main"),
+        {
+          ...account(HELLO, "hello", "managed"),
+          modelLimits: { fable: { until: inFuture(), at: inPast(), source: "turn" } },
+        },
+      ] as never,
     });
 
     it("lets an agent on another model pick it, and refuses one on the limited model", async () => {
@@ -6513,7 +8057,9 @@ describe("one model's limit", () => {
     it("tells the user it is the model's limit", async () => {
       const { service, store, agent, paseo, reopened } = await setUp(limited(), fableHit);
       (agent as { model?: string }).model = MODEL.fable;
-      await expect(service.setAgentAccount(paseo as never, AGENT, HELLO)).rejects.toThrow(/hello has reached its Fable limit.*another model/);
+      await expect(service.setAgentAccount(paseo as never, AGENT, HELLO)).rejects.toThrow(
+        /hello has reached its Fable limit.*another model/,
+      );
       expect(reopened).toEqual([]);
       expect((await store.read()).bindings[AGENT]).toBeUndefined();
     });
@@ -6522,8 +8068,16 @@ describe("one model's limit", () => {
 
 describe("a Claude API key as the last resort", () => {
   const window = () => ({ kind: "window" as const, resetsAt: inFuture(), message: "You've hit your session limit" });
-  const keyed = { ...account("claude-key", "key", "managed"), auth: "api" as const, identity: "api|anthropic|0123456789abcdef" };
-  const onlyMain = { accounts: [account(MAIN, "main", "main"), keyed] as never, defaults: { claude: MAIN, codex: null, pi: null }, sessions: {} };
+  const keyed = {
+    ...account("claude-key", "key", "managed"),
+    auth: "api" as const,
+    identity: "api|anthropic|0123456789abcdef",
+  };
+  const onlyMain = {
+    accounts: [account(MAIN, "main", "main"), keyed] as never,
+    defaults: { claude: MAIN, codex: null, pi: null },
+    sessions: {},
+  };
 
   it("stays at its limit in Auto mode with paid fallback off and shows where to enable it", async () => {
     const { store, reopened, notes, limitTurn, agent } = await setUp(onlyMain, window);
@@ -6531,7 +8085,10 @@ describe("a Claude API key as the last resort", () => {
     await limitTurn();
     expect((await store.read()).sessions[AGENT]?.accountId).not.toBe(keyed.id);
     expect(reopened).toEqual([]);
-    expect(notes.at(-1)).toMatchObject({ outcome: "stayed", detail: expect.stringContaining("Accounts → Account settings → Limits → Paid fallback") });
+    expect(notes.at(-1)).toMatchObject({
+      outcome: "stayed",
+      detail: expect.stringContaining("Accounts → Account settings → Limits → Paid fallback"),
+    });
   });
 
   it("with it on, takes a limited agent over in place, says it's billed per use, doesn't pin it there, and leaves once the subscription has room", async () => {
@@ -6543,7 +8100,9 @@ describe("a Claude API key as the last resort", () => {
     expect(reopened).toEqual([AGENT]);
     expect(state.bindings[AGENT]?.accountId).not.toBe(keyed.id);
     expect(notes.at(-1)).toMatchObject({ to: "key", outcome: "switched" });
-    expect(notes.at(-1)?.detail).toMatch(/: an API key, billed per use\. It moves back to a Claude account once one has room\./);
+    expect(notes.at(-1)?.detail).toMatch(
+      /: an API key, billed per use\. It moves back to a Claude account once one has room\./,
+    );
 
     await service.clearLimit(MAIN);
     // Past alignment's one-minute grace period after a turn.
@@ -6558,7 +8117,10 @@ describe("a Claude API key as the last resort", () => {
 
   it("with it on, still isn't used when the key goes to another endpoint", async () => {
     const gateway = { ...keyed, identity: "api|https://gw.example.com|0123456789abcdef" };
-    const { service, store, reopened, notes, limitTurn } = await setUp({ ...onlyMain, accounts: [account(MAIN, "main", "main"), gateway] as never }, window);
+    const { service, store, reopened, notes, limitTurn } = await setUp(
+      { ...onlyMain, accounts: [account(MAIN, "main", "main"), gateway] as never },
+      window,
+    );
     service.setPreferences(preferences.schema.parse({ autoSwitch: true, paidApiFallback: true }));
     await limitTurn();
     expect((await store.read()).sessions[AGENT]?.accountId).not.toBe(gateway.id);
@@ -6569,7 +8131,11 @@ describe("a Claude API key as the last resort", () => {
   it("doesn't say it's there for want of a subscription when the key is where the agent routes anyway", async () => {
     // The key is the default; the agent ran on the CLI login (picked once, say) until that hit its limit.
     const { service, store, notes, limitTurn } = await setUp(
-      { ...onlyMain, defaults: { claude: keyed.id, codex: null, pi: null }, sessions: { [AGENT]: { accountId: MAIN, family: "claude", openedAt: "2026-09-23T07:00:00.000Z" } } },
+      {
+        ...onlyMain,
+        defaults: { claude: keyed.id, codex: null, pi: null },
+        sessions: { [AGENT]: { accountId: MAIN, family: "claude", openedAt: "2026-09-23T07:00:00.000Z" } },
+      },
       window,
     );
     service.setPreferences(preferences.schema.parse({ autoSwitch: true, paidApiFallback: true }));
@@ -6605,8 +8171,16 @@ describe("a Claude API key as the last resort", () => {
   it("still moves an agent kept on the key when the default changed back once the new default has room, after the setting is turned off", async () => {
     // Two subscriptions, both out: the limit puts the agent on the key, and the default then moves to
     // the other subscription with "move agents on default change" off, which keeps it on the key.
-    const work = { ...account("claude-work", "work", "managed"), limitedUntil: inFuture(), limitKind: "window" as const, limitedAt: new Date().toISOString() };
-    const { service, store, limitTurn, paseo } = await setUp({ ...onlyMain, accounts: [account(MAIN, "main", "main"), work, keyed] as never }, window);
+    const work = {
+      ...account("claude-work", "work", "managed"),
+      limitedUntil: inFuture(),
+      limitKind: "window" as const,
+      limitedAt: new Date().toISOString(),
+    };
+    const { service, store, limitTurn, paseo } = await setUp(
+      { ...onlyMain, accounts: [account(MAIN, "main", "main"), work, keyed] as never },
+      window,
+    );
     const keep = { autoSwitch: true, moveAgentsOnDefaultChange: false };
     service.setPreferences(preferences.schema.parse({ ...keep, paidApiFallback: true }));
     await limitTurn();
@@ -6628,8 +8202,16 @@ describe("a Claude API key as the last resort", () => {
   it("still moves an agent kept on the key when the default changed after the setting was turned off, once the new default has room", async () => {
     // As above, with the setting turned off before the default moves: the binding that keeps the agent
     // on the key is still the plugin's, because paid fallback opened its session there.
-    const work = { ...account("claude-work", "work", "managed"), limitedUntil: inFuture(), limitKind: "window" as const, limitedAt: new Date().toISOString() };
-    const { service, store, limitTurn, paseo } = await setUp({ ...onlyMain, accounts: [account(MAIN, "main", "main"), work, keyed] as never }, window);
+    const work = {
+      ...account("claude-work", "work", "managed"),
+      limitedUntil: inFuture(),
+      limitKind: "window" as const,
+      limitedAt: new Date().toISOString(),
+    };
+    const { service, store, limitTurn, paseo } = await setUp(
+      { ...onlyMain, accounts: [account(MAIN, "main", "main"), work, keyed] as never },
+      window,
+    );
     const keep = { autoSwitch: true, moveAgentsOnDefaultChange: false };
     service.setPreferences(preferences.schema.parse({ ...keep, paidApiFallback: true }));
     await limitTurn();
@@ -6651,18 +8233,28 @@ describe("a Claude API key as the last resort", () => {
   it("says why when an agent Paseo Subscriptions bound to the key goes back onto it, with the setting off", async () => {
     // Bound there by an earlier fallback (`standIn`), and every subscription is out again.
     const { service, store, notes, limitTurn } = await setUp(
-      { ...onlyMain, bindings: { [AGENT]: { accountId: keyed.id, source: "auto", at: "2026-09-23T07:00:00.000Z", standIn: true } } } as never,
+      {
+        ...onlyMain,
+        bindings: { [AGENT]: { accountId: keyed.id, source: "auto", at: "2026-09-23T07:00:00.000Z", standIn: true } },
+      } as never,
       window,
     );
     service.setPreferences(preferences.schema.parse({ autoSwitch: true }));
     await limitTurn();
     expect((await store.read()).sessions[AGENT]).toMatchObject({ accountId: keyed.id, standIn: true });
-    expect(notes.at(-1)?.detail).toMatch(/: an API key, billed per use\. It moves back to a Claude account once one has room\./);
+    expect(notes.at(-1)?.detail).toMatch(
+      /: an API key, billed per use\. It moves back to a Claude account once one has room\./,
+    );
   });
 
   it("with it on, moves an agent off Bedrock onto the key the user picked for it, as on main", async () => {
     // The key is the agent's own route, so it's where the agent belongs, not more of the bill.
-    const bedrock = { ...account("claude-bedrock", "bedrock", "managed"), auth: "api" as const, provider: "bedrock" as const, identity: "bedrock|eu-central-1|host" };
+    const bedrock = {
+      ...account("claude-bedrock", "bedrock", "managed"),
+      auth: "api" as const,
+      provider: "bedrock" as const,
+      identity: "bedrock|eu-central-1|host",
+    };
     const { service, store, paseo } = await setUp(
       {
         ...onlyMain,
@@ -6684,7 +8276,11 @@ describe("a Claude API key as the last resort", () => {
 
   it("leaves an agent the user put on the key there when the setting is turned off, as on main", async () => {
     const { service, store, paseo } = await setUp(
-      { ...onlyMain, bindings: { [AGENT]: { accountId: keyed.id, source: "user", at: "2026-09-23T07:00:00.000Z" } }, sessions: { [AGENT]: { accountId: keyed.id, family: "claude", openedAt: "2026-09-23T07:00:00.000Z" } } } as never,
+      {
+        ...onlyMain,
+        bindings: { [AGENT]: { accountId: keyed.id, source: "user", at: "2026-09-23T07:00:00.000Z" } },
+        sessions: { [AGENT]: { accountId: keyed.id, family: "claude", openedAt: "2026-09-23T07:00:00.000Z" } },
+      } as never,
       window,
     );
     service.setPreferences(preferences.schema.parse({ autoSwitch: true }));
@@ -6703,7 +8299,13 @@ describe("a Claude API key as the last resort", () => {
 // next identity check, 30 minutes later: no agent was routed to it, and its agents moved off.
 describe("a sign-out read while the token is being renewed", () => {
   const refused = () => "Failed to authenticate: OAuth session expired and could not be refreshed";
-  const signedIn: Identity = { signedIn: true, email: "hello@example.com", plan: "max", organization: null, identity: "personal|hello@example.com" };
+  const signedIn: Identity = {
+    signedIn: true,
+    email: "hello@example.com",
+    plan: "max",
+    organization: null,
+    identity: "personal|hello@example.com",
+  };
   const signedOut: Identity = { signedIn: false, email: null, plan: null, organization: null, identity: null };
   const onHello = () => ({
     accounts: [account(MAIN, "main", "main"), account(HELLO, "hello", "managed")] as never,
@@ -6741,7 +8343,11 @@ describe("a sign-out read while the token is being renewed", () => {
 });
 
 describe("the state contract", () => {
-  const oneAccount = () => ({ accounts: [account(MAIN, "marketing", "main")] as never, defaults: { claude: MAIN, codex: null, pi: null }, sessions: {} });
+  const oneAccount = () => ({
+    accounts: [account(MAIN, "marketing", "main")] as never,
+    defaults: { claude: MAIN, codex: null, pi: null },
+    sessions: {},
+  });
 
   it("serves version 1 of the state RPC, including unversioned responses", async () => {
     expect(getState.name).toBe("subscriptions.state");
@@ -6768,7 +8374,16 @@ describe("a move asked for before the limit", () => {
     ...extra,
   });
   const unused = () => ({ kind: "window" as const, resetsAt: inFuture(), message: "" });
-  const moved = { outcome: "moved", reason: null, retryable: false, accountId: HELLO, detail: null, waitingFor: null, backgroundWork: [], stopped: [] };
+  const moved = {
+    outcome: "moved",
+    reason: null,
+    retryable: false,
+    accountId: HELLO,
+    detail: null,
+    waitingFor: null,
+    backgroundWork: [],
+    stopped: [],
+  };
 
   it("moves an idle agent to the named account without pinning it there", async () => {
     const { service, store, reopened, notes, paseo } = await setUp(nearly(), unused);
@@ -6782,19 +8397,33 @@ describe("a move asked for before the limit", () => {
 
   it("says so when it's already there, and does nothing", async () => {
     const { service, reopened, paseo } = await setUp(nearly(), unused);
-    expect(await service.moveBeforeLimit(paseo as never, AGENT, MAIN)).toMatchObject({ outcome: "already", reason: null, accountId: MAIN });
+    expect(await service.moveBeforeLimit(paseo as never, AGENT, MAIN)).toMatchObject({
+      outcome: "already",
+      reason: null,
+      accountId: MAIN,
+    });
     expect(reopened).toEqual([]);
   });
 
   it("answers a busy agent with a retryable wait and writes nothing", async () => {
     const jobs = await setUp(nearly(), unused);
     (jobs.agent as Record<string, unknown>).backgroundWork = { count: 2 };
-    expect(await jobs.service.moveBeforeLimit(jobs.paseo as never, AGENT, HELLO)).toMatchObject({ outcome: "waiting", reason: "background_work", retryable: true, accountId: MAIN });
+    expect(await jobs.service.moveBeforeLimit(jobs.paseo as never, AGENT, HELLO)).toMatchObject({
+      outcome: "waiting",
+      reason: "background_work",
+      retryable: true,
+      accountId: MAIN,
+    });
     expect(jobs.reopened).toEqual([]);
     expect((await jobs.store.read()).bindings[AGENT]).toBeUndefined();
     const busy = await setUp(nearly(), unused);
     busy.agent.status = "running";
-    expect(await busy.service.moveBeforeLimit(busy.paseo as never, AGENT, HELLO)).toMatchObject({ outcome: "waiting", reason: "busy_turn", waitingFor: "turn", retryable: true });
+    expect(await busy.service.moveBeforeLimit(busy.paseo as never, AGENT, HELLO)).toMatchObject({
+      outcome: "waiting",
+      reason: "busy_turn",
+      waitingFor: "turn",
+      retryable: true,
+    });
     expect(busy.reopened).toEqual([]);
     expect((await busy.store.read()).bindings[AGENT]).toBeUndefined();
   });
@@ -6804,7 +8433,10 @@ describe("a move asked for before the limit", () => {
     agent.status = "running";
     expect((await service.moveBeforeLimit(paseo as never, AGENT, HELLO)).outcome).toBe("waiting");
     agent.status = "idle";
-    await service.onTurnEnded({ agent: { id: AGENT, provider: "claude" }, turnId: "t", outcome: { kind: "completed" }, timeline: [] } as never, { paseo } as never);
+    await service.onTurnEnded(
+      { agent: { id: AGENT, provider: "claude" }, turnId: "t", outcome: { kind: "completed" }, timeline: [] } as never,
+      { paseo } as never,
+    );
     await service.alignSessions(paseo as never);
     expect(reopened).toEqual([]);
     expect(notes).toEqual([]);
@@ -6816,9 +8448,14 @@ describe("a move asked for before the limit", () => {
   });
 
   it("doesn't spend the switch guard on asks that wait, so a real limit still moves the agent", async () => {
-    const { service, store, reopened, paseo, agent, limitTurn } = await setUp(nearly(), () => ({ kind: "window" as const, resetsAt: inFuture(), message: "You've hit your session limit" }));
+    const { service, store, reopened, paseo, agent, limitTurn } = await setUp(nearly(), () => ({
+      kind: "window" as const,
+      resetsAt: inFuture(),
+      message: "You've hit your session limit",
+    }));
     agent.status = "running";
-    for (let ask = 0; ask < 6; ask += 1) expect((await service.moveBeforeLimit(paseo as never, AGENT, HELLO)).outcome).toBe("waiting");
+    for (let ask = 0; ask < 6; ask += 1)
+      expect((await service.moveBeforeLimit(paseo as never, AGENT, HELLO)).outcome).toBe("waiting");
     agent.status = "idle";
     await limitTurn();
     expect(reopened).toEqual([AGENT]);
@@ -6828,7 +8465,9 @@ describe("a move asked for before the limit", () => {
   const withJobs = async () => {
     const run = await setUp(nearly(), unused);
     run.work.supported = true;
-    run.work.items = [{ id: "b1", kind: "shell", description: "Run the test suite", command: "bun run test", canStop: true }];
+    run.work.items = [
+      { id: "b1", kind: "shell", description: "Run the test suite", command: "bun run test", canStop: true },
+    ];
     (run.agent as Record<string, unknown>).backgroundWork = { count: 1 };
     return run;
   };
@@ -6836,19 +8475,34 @@ describe("a move asked for before the limit", () => {
   it("names background work and stops it before moving when asked", async () => {
     const { service, paseo, reopened, work, notes, store } = await withJobs();
     expect(await service.moveBeforeLimit(paseo as never, AGENT, HELLO)).toEqual({
-      outcome: "waiting", reason: "background_work", retryable: true, accountId: MAIN,
-      detail: "It has background work running. Ask again once it ends, or with stopBackgroundWork.", waitingFor: "background",
-      backgroundWork: [{ kind: "shell", description: "Run the test suite", command: "bun run test" }], stopped: [],
+      outcome: "waiting",
+      reason: "background_work",
+      retryable: true,
+      accountId: MAIN,
+      detail: "It has background work running. Ask again once it ends, or with stopBackgroundWork.",
+      waitingFor: "background",
+      backgroundWork: [{ kind: "shell", description: "Run the test suite", command: "bun run test" }],
+      stopped: [],
     });
     expect(reopened).toEqual([]);
     expect((await store.read()).bindings[AGENT]).toBeUndefined();
 
     const result = await service.moveBeforeLimit(paseo as never, AGENT, HELLO, { stopBackgroundWork: true });
-    expect(result).toMatchObject({ outcome: "moved", accountId: HELLO, waitingFor: null, stopped: [{ kind: "shell", description: "Run the test suite", command: "bun run test" }] });
+    expect(result).toMatchObject({
+      outcome: "moved",
+      accountId: HELLO,
+      waitingFor: null,
+      stopped: [{ kind: "shell", description: "Run the test suite", command: "bun run test" }],
+    });
     expect(work.stopped).toEqual(["b1"]);
     expect(reopened).toEqual([AGENT]);
     expect((await store.read()).sessions[AGENT]?.accountId).toBe(HELLO);
-    expect(notes.at(-1)).toMatchObject({ to: "seat", reason: "near_limit", outcome: "switched", detail: "Its background job was stopped to move it." });
+    expect(notes.at(-1)).toMatchObject({
+      to: "seat",
+      reason: "near_limit",
+      outcome: "switched",
+      detail: "Its background job was stopped to move it.",
+    });
   });
 
   it("isn't held back by heartbeats or the daemon's own jobs, which outlive the move", async () => {
@@ -6858,22 +8512,31 @@ describe("a move asked for before the limit", () => {
     ];
     const only = await withJobs();
     only.work.items = [...daemonWork];
-    expect(await only.service.moveBeforeLimit(only.paseo as never, AGENT, HELLO)).toMatchObject({ outcome: "moved", stopped: [] });
+    expect(await only.service.moveBeforeLimit(only.paseo as never, AGENT, HELLO)).toMatchObject({
+      outcome: "moved",
+      stopped: [],
+    });
     expect(only.work.stopped).toEqual([]);
     expect(only.reopened).toEqual([AGENT]);
     // Beside a provider shell, only the shell holds it back, and only the shell is stopped.
     const mixed = await withJobs();
     mixed.work.items = [...daemonWork, ...mixed.work.items];
     expect(await mixed.service.moveBeforeLimit(mixed.paseo as never, AGENT, HELLO)).toMatchObject({
-      outcome: "waiting", reason: "background_work", backgroundWork: [{ kind: "shell", description: "Run the test suite", command: "bun run test" }],
+      outcome: "waiting",
+      reason: "background_work",
+      backgroundWork: [{ kind: "shell", description: "Run the test suite", command: "bun run test" }],
     });
-    expect(await mixed.service.moveBeforeLimit(mixed.paseo as never, AGENT, HELLO, { stopBackgroundWork: true })).toMatchObject({ outcome: "moved" });
+    expect(
+      await mixed.service.moveBeforeLimit(mixed.paseo as never, AGENT, HELLO, { stopBackgroundWork: true }),
+    ).toMatchObject({ outcome: "moved" });
     expect(mixed.work.stopped).toEqual(["b1"]);
   });
 
   it("doesn't reload an agent whose turn started while its background work was being stopped", async () => {
     const { service, paseo, reopened, work, agent, store, notes } = await withJobs();
-    const backgroundWork = (paseo.agents.ref(AGENT) as unknown as { backgroundWork: { stop: (item: { id: string }) => Promise<void> } }).backgroundWork;
+    const backgroundWork = (
+      paseo.agents.ref(AGENT) as unknown as { backgroundWork: { stop: (item: { id: string }) => Promise<void> } }
+    ).backgroundWork;
     const stop = backgroundWork.stop;
     // The handle is rebuilt for each ref: patch the fake's shared stop through a new ref.
     const ref = paseo.agents.ref;
@@ -6891,7 +8554,10 @@ describe("a move asked for before the limit", () => {
       return handle;
     }) as typeof ref;
     expect(await service.moveBeforeLimit(paseo as never, AGENT, HELLO, { stopBackgroundWork: true })).toMatchObject({
-      outcome: "waiting", reason: "busy_turn", retryable: true, accountId: MAIN,
+      outcome: "waiting",
+      reason: "busy_turn",
+      retryable: true,
+      accountId: MAIN,
       stopped: [{ kind: "shell", description: "Run the test suite", command: "bun run test" }],
     });
     expect(work.stopped).toEqual(["b1"]);
@@ -6902,8 +8568,11 @@ describe("a move asked for before the limit", () => {
 
   it("asking again after a wait isn't counted by the switch guard", async () => {
     const { service, paseo, reopened } = await withJobs();
-    for (let ask = 0; ask < 6; ask += 1) expect((await service.moveBeforeLimit(paseo as never, AGENT, HELLO)).outcome).toBe("waiting");
-    expect((await service.moveBeforeLimit(paseo as never, AGENT, HELLO, { stopBackgroundWork: true })).outcome).toBe("moved");
+    for (let ask = 0; ask < 6; ask += 1)
+      expect((await service.moveBeforeLimit(paseo as never, AGENT, HELLO)).outcome).toBe("waiting");
+    expect((await service.moveBeforeLimit(paseo as never, AGENT, HELLO, { stopBackgroundWork: true })).outcome).toBe(
+      "moved",
+    );
     expect(reopened).toEqual([AGENT]);
   });
 
@@ -6911,13 +8580,20 @@ describe("a move asked for before the limit", () => {
     const WORK = "claude-work";
     let store!: StateStore;
     const run = await setUp(
-      nearly({ accounts: [account(MAIN, "main", "main"), account(HELLO, "seat", "managed"), account(WORK, "work", "managed")] as never }),
+      nearly({
+        accounts: [
+          account(MAIN, "main", "main"),
+          account(HELLO, "seat", "managed"),
+          account(WORK, "work", "managed"),
+        ] as never,
+      }),
       unused,
       {
         // Both the target and the account it's leaving reach their limits as it reloads: routing sends it to work.
         reloading: async () => {
           await store.update((draft) => {
-            for (const id of [HELLO, MAIN]) required(draft.accounts.find((entry) => entry.id === id)).limitedUntil = inFuture();
+            for (const id of [HELLO, MAIN])
+              required(draft.accounts.find((entry) => entry.id === id)).limitedUntil = inFuture();
           });
         },
       },
@@ -6927,7 +8603,9 @@ describe("a move asked for before the limit", () => {
     expect((await run.store.read()).sessions[AGENT]?.accountId).toBe(WORK);
     expect(result).toMatchObject({ outcome: "refused", reason: "landed_elsewhere", retryable: false, accountId: WORK });
     // The row names where it really went, never the account that couldn't take it.
-    expect(run.notes).toEqual([expect.objectContaining({ from: "main", to: "work", reason: "near_limit", outcome: "switched" })]);
+    expect(run.notes).toEqual([
+      expect.objectContaining({ from: "main", to: "work", reason: "near_limit", outcome: "switched" }),
+    ]);
   });
 
   it("says it stayed when the account hit its limit during the reload and routing kept it where it was", async () => {
@@ -6940,14 +8618,23 @@ describe("a move asked for before the limit", () => {
       },
     });
     store = run.store;
-    expect(await run.service.moveBeforeLimit(run.paseo as never, AGENT, HELLO)).toMatchObject({ outcome: "refused", reason: "ineligible_target", accountId: MAIN });
+    expect(await run.service.moveBeforeLimit(run.paseo as never, AGENT, HELLO)).toMatchObject({
+      outcome: "refused",
+      reason: "ineligible_target",
+      accountId: MAIN,
+    });
     expect((await run.store.read()).sessions[AGENT]?.accountId).toBe(MAIN);
     expect(run.notes).toEqual([]);
   });
 
   it("puts the agent's binding back when the reload fails, so the state and timeline don't show a move", async () => {
     const { service, store, paseo, notes } = await setUp(nearly(), unused, { reload: "fails" });
-    expect(await service.moveBeforeLimit(paseo as never, AGENT, HELLO)).toMatchObject({ outcome: "refused", reason: "reload_failed", retryable: true, accountId: MAIN });
+    expect(await service.moveBeforeLimit(paseo as never, AGENT, HELLO)).toMatchObject({
+      outcome: "refused",
+      reason: "reload_failed",
+      retryable: true,
+      accountId: MAIN,
+    });
     const state = await store.read();
     expect(state.bindings[AGENT]).toBeUndefined();
     expect(state.sessions[AGENT]?.accountId).toBe(MAIN);
@@ -6962,36 +8649,67 @@ describe("a move asked for before the limit", () => {
       { ...account(HELLO, "gateway", "managed"), auth: "api" },
     ]) {
       const run = await setUp(nearly({ accounts: [account(MAIN, "main", "main"), keyed] as never }), unused);
-      expect(await run.service.moveBeforeLimit(run.paseo as never, AGENT, HELLO)).toMatchObject({ outcome: "refused", reason: "ineligible_target", retryable: false });
+      expect(await run.service.moveBeforeLimit(run.paseo as never, AGENT, HELLO)).toMatchObject({
+        outcome: "refused",
+        reason: "ineligible_target",
+        retryable: false,
+      });
       expect(run.reopened).toEqual([]);
       expect((await run.store.read()).bindings[AGENT]).toBeUndefined();
     }
   });
 
   it("refuses an account that can't take it, a closed agent, one the user pinned, and automatic switching off", async () => {
-    const limited = await setUp(nearly({ accounts: [account(MAIN, "main", "main"), { ...account(HELLO, "seat", "managed"), limitedUntil: inFuture() }] as never }), unused);
-    expect(await limited.service.moveBeforeLimit(limited.paseo as never, AGENT, HELLO)).toMatchObject({ outcome: "refused", reason: "ineligible_target" });
+    const limited = await setUp(
+      nearly({
+        accounts: [
+          account(MAIN, "main", "main"),
+          { ...account(HELLO, "seat", "managed"), limitedUntil: inFuture() },
+        ] as never,
+      }),
+      unused,
+    );
+    expect(await limited.service.moveBeforeLimit(limited.paseo as never, AGENT, HELLO)).toMatchObject({
+      outcome: "refused",
+      reason: "ineligible_target",
+    });
     const closed = await setUp(nearly(), unused);
     closed.agent.status = "closed";
-    expect(await closed.service.moveBeforeLimit(closed.paseo as never, AGENT, HELLO)).toMatchObject({ outcome: "refused", reason: "not_open" });
-    const pinned = await setUp(nearly({ bindings: { [AGENT]: { accountId: MAIN, source: "user", at: new Date().toISOString() } } }), unused);
-    expect(await pinned.service.moveBeforeLimit(pinned.paseo as never, AGENT, HELLO, { stopBackgroundWork: true })).toMatchObject({ outcome: "refused", reason: "user_pinned", detail: "It stays on the account picked for it." });
+    expect(await closed.service.moveBeforeLimit(closed.paseo as never, AGENT, HELLO)).toMatchObject({
+      outcome: "refused",
+      reason: "not_open",
+    });
+    const pinned = await setUp(
+      nearly({ bindings: { [AGENT]: { accountId: MAIN, source: "user", at: new Date().toISOString() } } }),
+      unused,
+    );
+    expect(
+      await pinned.service.moveBeforeLimit(pinned.paseo as never, AGENT, HELLO, { stopBackgroundWork: true }),
+    ).toMatchObject({ outcome: "refused", reason: "user_pinned", detail: "It stays on the account picked for it." });
     const off = await setUp(nearly(), unused);
     off.service.setPreferences(preferences.schema.parse({ autoSwitch: false }));
-    expect(await off.service.moveBeforeLimit(off.paseo as never, AGENT, HELLO)).toMatchObject({ outcome: "refused", reason: "auto_switch_off" });
+    expect(await off.service.moveBeforeLimit(off.paseo as never, AGENT, HELLO)).toMatchObject({
+      outcome: "refused",
+      reason: "auto_switch_off",
+    });
     for (const run of [limited, closed, pinned, off]) expect(run.reopened).toEqual([]);
     expect((await pinned.store.read()).bindings[AGENT]).toMatchObject({ accountId: MAIN, source: "user" });
   });
 
   it("keeps the switch guard", async () => {
     const { service, store, paseo } = await setUp(nearly(), unused);
-    const back = async () => store.update((draft) => {
-      draft.sessions[AGENT] = { accountId: MAIN, family: "claude", openedAt: new Date().toISOString() };
-    });
+    const back = async () =>
+      store.update((draft) => {
+        draft.sessions[AGENT] = { accountId: MAIN, family: "claude", openedAt: new Date().toISOString() };
+      });
     for (let move = 0; move < 4; move += 1) {
       expect((await service.moveBeforeLimit(paseo as never, AGENT, HELLO)).outcome).toBe("moved");
       await back();
     }
-    expect(await service.moveBeforeLimit(paseo as never, AGENT, HELLO)).toMatchObject({ outcome: "refused", reason: "switch_guard", retryable: true });
+    expect(await service.moveBeforeLimit(paseo as never, AGENT, HELLO)).toMatchObject({
+      outcome: "refused",
+      reason: "switch_guard",
+      retryable: true,
+    });
   });
 });

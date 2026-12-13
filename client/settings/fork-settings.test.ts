@@ -11,13 +11,20 @@ vi.mock("@getpaseo/plugin/client/ui", () => ({
 }));
 
 const CATALOG = [
-  { id: "opencode/glm-5p3-flash", label: "GLM 5.3 Flash", isDefault: true, thinkingOptions: [{ id: "high", label: "High" }] },
+  {
+    id: "opencode/glm-5p3-flash",
+    label: "GLM 5.3 Flash",
+    isDefault: true,
+    thinkingOptions: [{ id: "high", label: "High" }],
+  },
   { id: "opencode/other", label: "Other" },
 ];
 let catalog: Array<Record<string, unknown>> = CATALOG;
 let catalogError: string | undefined;
 vi.mock("@getpaseo/plugin/client", () => ({
-  usePaseo: () => ({ providers: { listModels: async () => (catalogError ? { error: catalogError } : { models: catalog }) } }),
+  usePaseo: () => ({
+    providers: { listModels: async () => (catalogError ? { error: catalogError } : { models: catalog }) },
+  }),
 }));
 
 // Drive hooks manually across direct component calls, retaining state and running effects immediately.
@@ -26,14 +33,24 @@ let cursor: number;
 vi.mock("react", () => ({
   useState: (initial: unknown) => {
     const slot = cursor++;
-    return [state[slot] ?? initial, (next: unknown) => { state[slot] = next; }];
+    return [
+      state[slot] ?? initial,
+      (next: unknown) => {
+        state[slot] = next;
+      },
+    ];
   },
-  useEffect: (effect: () => unknown) => { effect(); },
+  useEffect: (effect: () => unknown) => {
+    effect();
+  },
 }));
 
 const { ForkDestinationRows, ModelFallback, OpenCodeForkRows } = await import("./fork-settings");
 
-const values = (overrides: Partial<Preferences> = {}): Preferences => ({ ...preferences.schema.parse({}), ...overrides });
+const values = (overrides: Partial<Preferences> = {}): Preferences => ({
+  ...preferences.schema.parse({}),
+  ...overrides,
+});
 
 interface Row {
   props: {
@@ -63,7 +80,11 @@ const render = async (overrides: Partial<Preferences> = {}) => {
   draw();
   for (let round = 0; round < 5; round += 1) await Promise.resolve();
   const rows = rowsOf(draw());
-  const destination = ForkDestinationRows({ values: values(overrides), saving: false, onSave: () => undefined }) as unknown as Row;
+  const destination = ForkDestinationRows({
+    values: values(overrides),
+    saving: false,
+    onSave: () => undefined,
+  }) as unknown as Row;
   const all = [destination, ...rows];
   return { byLabel: (label: string) => required(all.find((row) => row.props.label === label)), saved };
 };
@@ -77,11 +98,22 @@ beforeEach(() => {
 
 describe("Paseo 0.16 thinking catalog", () => {
   it("lists Model default once and normalizes a saved Default", async () => {
-    const withDefault = { id: "opencode/glm-5p3-flash", label: "GLM 5.3 Flash", isDefault: true, thinkingOptions: [{ id: "default", label: "Default", isDefault: true }, { id: "high", label: "High" }] };
+    const withDefault = {
+      id: "opencode/glm-5p3-flash",
+      label: "GLM 5.3 Flash",
+      isDefault: true,
+      thinkingOptions: [
+        { id: "default", label: "Default", isDefault: true },
+        { id: "high", label: "High" },
+      ],
+    };
     catalog = [withDefault, { ...withDefault, id: "opencode/kimi-k3", label: "Kimi K3", isDefault: false }];
     const view = await render({ forkOpenCodeThinking: "default" });
     const thinking = view.byLabel("OpenCode thinking");
-    expect(thinking.props.options).toEqual([{ label: "Model default", value: "" }, { label: "High", value: "high" }]);
+    expect(thinking.props.options).toEqual([
+      { label: "Model default", value: "" },
+      { label: "High", value: "high" },
+    ]);
     expect(thinking.props.value).toBe("");
     // Another model that also lists Default: the saved value becomes Model default rather than staying.
     required(view.byLabel("OpenCode model").props.onValueChange)("opencode/kimi-k3");
@@ -109,7 +141,9 @@ describe("OpenCodeForkRows and ForkDestinationRows", () => {
     const model = byLabel("OpenCode model");
     expect(destination.props.disabled).toBe(true);
     expect(model.props.disabled).toBe(false);
-    expect(model.props.hint).toBe("Used by Continue on OpenCode in the account menu, and by the automatic fork when its destination is OpenCode.");
+    expect(model.props.hint).toBe(
+      "Used by Continue on OpenCode in the account menu, and by the automatic fork when its destination is OpenCode.",
+    );
     expect(model.props.options).toContainEqual({ label: "Host default", value: "" });
     // The host marks a default, so its thinking options are listed and pickable.
     const thinking = byLabel("OpenCode thinking");
@@ -137,7 +171,9 @@ describe("OpenCodeForkRows and ForkDestinationRows", () => {
     catalog = CATALOG;
     state = [{ status: "loading" }];
     const rows = rowsOf(OpenCodeForkRows({ values: values(), saving: false, onSave: () => undefined }));
-    expect(rows.find((row) => row.props.label === "OpenCode model")?.props.hint).toBe("Loading this host's OpenCode catalog…");
+    expect(rows.find((row) => row.props.label === "OpenCode model")?.props.hint).toBe(
+      "Loading this host's OpenCode catalog…",
+    );
     expect(rows.every((row) => row.props.options === undefined || row.props.label !== "OpenCode thinking")).toBe(true);
   });
 
@@ -187,18 +223,20 @@ describe("ModelFallback", () => {
       cursor = 0;
       return rowsOf(ModelFallback({ rule, save, saving: false }));
     };
-    required(draw().find(row => row.props.label === "Backup provider")?.props.onValueChange)("codex");
+    required(draw().find((row) => row.props.label === "Backup provider")?.props.onValueChange)("codex");
     const rows = draw();
-    expect(required(rows.find(row => row.props.label === "Saved backup")).props.hint).toContain("old → backup");
+    expect(required(rows.find((row) => row.props.label === "Saved backup")).props.hint).toContain("old → backup");
     expect(save).not.toHaveBeenCalled();
-    required(rows.find(row => row.props.label === "Remove saved backup")?.props.onPress)();
+    required(rows.find((row) => row.props.label === "Remove saved backup")?.props.onPress)();
     expect(save).toHaveBeenCalledWith(null);
-    expect(required(draw().find(row => row.props.label === "Saved backup")).props.hint).toContain("old → backup");
+    expect(required(draw().find((row) => row.props.label === "Saved backup")).props.hint).toContain("old → backup");
   });
 
   const renderPair = async () => {
     const save = vi.fn();
-    const pair = rowsOf(ModelFallback({ rule, save, saving: false })).at(-1) as Row & { type(props: Row["props"]): unknown };
+    const pair = rowsOf(ModelFallback({ rule, save, saving: false })).at(-1) as Row & {
+      type(props: Row["props"]): unknown;
+    };
     const draw = () => {
       cursor = 1;
       return rowsOf(pair.type(pair.props));

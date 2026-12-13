@@ -4,7 +4,15 @@ import { once } from "node:events";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, expect, it, vi } from "vitest";
-import { AntigravityAdapter, AntigravityLogin, antigravityConversationId, antigravityEmail, copyAntigravityConversation, parseAgyCredits, parseAntigravityUsage } from "./antigravity";
+import {
+  AntigravityAdapter,
+  AntigravityLogin,
+  antigravityConversationId,
+  antigravityEmail,
+  copyAntigravityConversation,
+  parseAgyCredits,
+  parseAntigravityUsage,
+} from "./antigravity";
 import { detectAntigravityLimit } from "../usage/limits";
 import { antigravityBinary } from "./binaries";
 import { acpCommand, familiesFromConfig } from "./families";
@@ -12,7 +20,9 @@ import { acpCommand, familiesFromConfig } from "./families";
 describe("Antigravity accounts", () => {
   it("reads the native conversation ID from Paseo's versioned persistence token", () => {
     const id = "7747ca9c-b8f8-4d73-8a25-3276c9cc53a3";
-    expect(antigravityConversationId(`plugin:${JSON.stringify({ version: 1, data: { conversationId: id } })}`)).toBe(id);
+    expect(antigravityConversationId(`plugin:${JSON.stringify({ version: 1, data: { conversationId: id } })}`)).toBe(
+      id,
+    );
     expect(antigravityConversationId(`plugin:${JSON.stringify({ version: 1, data: { sessionId: id } })}`)).toBe(id);
     expect(antigravityConversationId("plugin:invalid")).toBeNull();
     expect(antigravityConversationId('plugin:{"version":2,"data":{"conversationId":"unknown"}}')).toBeNull();
@@ -46,7 +56,9 @@ describe("Antigravity accounts", () => {
           const stale = new Date(Date.now() - 10000);
           await utimes(db(from), stale, stale);
           expect(await copyAntigravityConversation(id, from, to)).toBe(true);
-          expect(execFileSync("sqlite3", [db(to), "SELECT message FROM history;"], { encoding: "utf8" })).toBe("first\nfrom WAL\n");
+          expect(execFileSync("sqlite3", [db(to), "SELECT message FROM history;"], { encoding: "utf8" })).toBe(
+            "first\nfrom WAL\n",
+          );
         } finally {
           writer.stdin.end();
           await exited;
@@ -65,15 +77,25 @@ describe("Antigravity accounts", () => {
   );
 
   it("recognizes the CLI's individual quota reply and reads its reset countdown", () => {
-    const hit = detectAntigravityLimit({
-      outcome: { kind: "completed" },
-      timeline: [{ type: "assistant_message", text: "\n⚠ Individual quota reached. Please upgrade your subscription to increase your limits. Resets in 40h32m16s." }],
-    }, new Date("2026-12-11T00:00:00Z"));
+    const hit = detectAntigravityLimit(
+      {
+        outcome: { kind: "completed" },
+        timeline: [
+          {
+            type: "assistant_message",
+            text: "\n⚠ Individual quota reached. Please upgrade your subscription to increase your limits. Resets in 40h32m16s.",
+          },
+        ],
+      },
+      new Date("2026-12-11T00:00:00Z"),
+    );
     expect(hit).toMatchObject({ kind: "window", resetsAt: "2026-12-12T16:32:16.000Z" });
-    expect(detectAntigravityLimit({
-      outcome: { kind: "completed" },
-      timeline: [{ type: "assistant_message", text: "The quota has been exceeded." }],
-    })).toBeNull();
+    expect(
+      detectAntigravityLimit({
+        outcome: { kind: "completed" },
+        timeline: [{ type: "assistant_message", text: "The quota has been exceeded." }],
+      }),
+    ).toBeNull();
   });
 
   it("routes the built-in provider and leaves independently configured homes and keys alone", () => {
@@ -87,13 +109,22 @@ describe("Antigravity accounts", () => {
     expect(families).not.toHaveProperty("separate");
     expect(families).not.toHaveProperty("key");
     expect(familiesFromConfig({ antigravity: { env: { HOME: "/other" } } }).antigravity).toBeUndefined();
-    expect(familiesFromConfig({ antigravity: { command: ["agy", "acp", "--app-data-dir=/other"] } }).antigravity).toBeUndefined();
+    expect(
+      familiesFromConfig({ antigravity: { command: ["agy", "acp", "--app-data-dir=/other"] } }).antigravity,
+    ).toBeUndefined();
   });
 
   it("recognises custom ACP Antigravity profiles and leaves independently configured ones alone", () => {
     const base = {
       extends: "acp",
-      command: ["/home/me/.local/bin/agy", "acp", "--disable-telemetry", "--include-default-customizations=false", "--agent", "custom-agent"],
+      command: [
+        "/home/me/.local/bin/agy",
+        "acp",
+        "--disable-telemetry",
+        "--include-default-customizations=false",
+        "--agent",
+        "custom-agent",
+      ],
       env: { SSH_CONNECTION: "paseo" },
     };
     const families = familiesFromConfig({
@@ -127,9 +158,25 @@ describe("Antigravity accounts", () => {
       blankHome: "antigravity",
     });
     const ignored = [
-      "disabled", "noExtends", "noAcp", "otherBinary",
-      "geminiDir", "geminiDirEq", "appDataDir", "appDataDirEq", "cliDirName", "endpoint", "stubby",
-      "ownHome", "ownProfile", "apiKey", "googleKey", "adcCreds", "adcAuth", "gcpProject", "gcpLocation",
+      "disabled",
+      "noExtends",
+      "noAcp",
+      "otherBinary",
+      "geminiDir",
+      "geminiDirEq",
+      "appDataDir",
+      "appDataDirEq",
+      "cliDirName",
+      "endpoint",
+      "stubby",
+      "ownHome",
+      "ownProfile",
+      "apiKey",
+      "googleKey",
+      "adcCreds",
+      "adcAuth",
+      "gcpProject",
+      "gcpLocation",
     ];
     for (const id of ignored) expect(families[id], id).toBeUndefined();
 
@@ -151,33 +198,42 @@ describe("Antigravity accounts", () => {
     try {
       expect(await antigravityBinary()).toBe("agy");
 
-      await writeFile(join(dir, "config.json"), JSON.stringify({
-        agents: {
-          providers: {
-            "antigravity-custom": { extends: "acp", command: ["/opt/local/bin/agy", "acp", "--agent", "custom"] },
+      await writeFile(
+        join(dir, "config.json"),
+        JSON.stringify({
+          agents: {
+            providers: {
+              "antigravity-custom": { extends: "acp", command: ["/opt/local/bin/agy", "acp", "--agent", "custom"] },
+            },
           },
-        },
-      }));
+        }),
+      );
       expect(await antigravityBinary()).toBe("/opt/local/bin/agy");
 
-      await writeFile(join(dir, "config.json"), JSON.stringify({
-        agents: {
-          providers: {
-            antigravity: { command: ["/usr/local/bin/agy", "acp"] },
-            "antigravity-custom": { extends: "acp", command: ["/opt/local/bin/agy", "acp", "--agent", "custom"] },
+      await writeFile(
+        join(dir, "config.json"),
+        JSON.stringify({
+          agents: {
+            providers: {
+              antigravity: { command: ["/usr/local/bin/agy", "acp"] },
+              "antigravity-custom": { extends: "acp", command: ["/opt/local/bin/agy", "acp", "--agent", "custom"] },
+            },
           },
-        },
-      }));
+        }),
+      );
       expect(await antigravityBinary()).toBe("/usr/local/bin/agy");
 
-      await writeFile(join(dir, "config.json"), JSON.stringify({
-        agents: {
-          providers: {
-            antigravity: { enabled: false, command: ["/disabled/agy", "acp"] },
-            "antigravity-custom": { extends: "acp", command: ["/opt/local/bin/agy", "acp", "--agent", "custom"] },
+      await writeFile(
+        join(dir, "config.json"),
+        JSON.stringify({
+          agents: {
+            providers: {
+              antigravity: { enabled: false, command: ["/disabled/agy", "acp"] },
+              "antigravity-custom": { extends: "acp", command: ["/opt/local/bin/agy", "acp", "--agent", "custom"] },
+            },
           },
-        },
-      }));
+        }),
+      );
       expect(await antigravityBinary()).toBe("/opt/local/bin/agy");
     } finally {
       if (prev === undefined) delete process.env.PASEO_HOME;
@@ -190,14 +246,21 @@ describe("Antigravity accounts", () => {
     const adapter = new AntigravityAdapter();
     expect(await adapter.env(null)).toEqual({});
     expect(await adapter.env("/isolated")).toMatchObject({
-      HOME: "/isolated", SSH_CONNECTION: "paseo", GEMINI_API_KEY: "", GOOGLE_APPLICATION_CREDENTIALS: "",
+      HOME: "/isolated",
+      SSH_CONNECTION: "paseo",
+      GEMINI_API_KEY: "",
+      GOOGLE_APPLICATION_CREDENTIALS: "",
     });
   });
 
   it.skipIf(process.platform !== "linux")("passes the pasted code to the official login process", async () => {
     const home = await mkdtemp(join(tmpdir(), "zerosub-agy-login-"));
     const command = join(home, "agy");
-    await writeFile(command, '#!/bin/sh\nprintf "https://accounts.google.com/sign-in\\n"\nread -r code\n[ "$code" = "test-code" ]\n', { mode: 0o700 });
+    await writeFile(
+      command,
+      '#!/bin/sh\nprintf "https://accounts.google.com/sign-in\\n"\nread -r code\n[ "$code" = "test-code" ]\n',
+      { mode: 0o700 },
+    );
     const login = new AntigravityLogin(command, { ...process.env, HOME: home });
     try {
       await vi.waitFor(
@@ -215,7 +278,9 @@ describe("Antigravity accounts", () => {
   });
 
   it("matches personal Google identities without retaining credential fields", () => {
-    expect(antigravityEmail('{"auth_method":"consumer","id_token_email":" Example@Google.com ","token":{}}')).toBe("example@google.com");
+    expect(antigravityEmail('{"auth_method":"consumer","id_token_email":" Example@Google.com ","token":{}}')).toBe(
+      "example@google.com",
+    );
     expect(antigravityEmail('{"auth_method":"enterprise","id_token_email":"example@google.com"}')).toBeNull();
     expect(antigravityEmail('{"auth_method":"consumer","id_token_email":"invalid"}')).toBeNull();
     expect(antigravityEmail("malformed JSON")).toBeNull();
@@ -224,20 +289,40 @@ describe("Antigravity accounts", () => {
   it("distinguishes an empty AI credit balance from an unavailable one", () => {
     const command = { name: "credits", data: { remaining_credits: 0 } };
     expect(parseAgyCredits(JSON.stringify({ status: "SUCCESS", command }))).toBe(0);
-    expect(parseAgyCredits(JSON.stringify({ status: "SUCCESS", command: { name: "credits" }, response: "Remaining credits\t125\n" }))).toBe(125);
+    expect(
+      parseAgyCredits(
+        JSON.stringify({ status: "SUCCESS", command: { name: "credits" }, response: "Remaining credits\t125\n" }),
+      ),
+    ).toBe(125);
     expect(parseAgyCredits("invalid")).toBeUndefined();
   });
 
   it("shows quota buckets as usage and ignores disabled and malformed windows", () => {
-    expect(parseAntigravityUsage(JSON.stringify({ response: [
-      "Gemini Models\tWeekly Limit Remaining\t25%\t2026-11-30T19:58:00Z",
-      "Claude and GPT models\tFive Hour Limit Remaining\t99.5%\t",
-      "Gemini Models\tFive Hour Limit Remaining\tdisabled\t",
-      "invalid",
-      "Other\tWeekly Limit Remaining\t101%",
-    ].join("\n") }))).toEqual([
-      { id: "agy-gemini-models-weekly", label: "Weekly · Gemini Models", usedPercent: 75, resetsAt: "2026-11-30T19:58:00.000Z" },
-      { id: "agy-claude-and-gpt-models-5-hour", label: "5-hour · Claude and GPT models", usedPercent: 0.5, resetsAt: null },
+    expect(
+      parseAntigravityUsage(
+        JSON.stringify({
+          response: [
+            "Gemini Models\tWeekly Limit Remaining\t25%\t2026-11-30T19:58:00Z",
+            "Claude and GPT models\tFive Hour Limit Remaining\t99.5%\t",
+            "Gemini Models\tFive Hour Limit Remaining\tdisabled\t",
+            "invalid",
+            "Other\tWeekly Limit Remaining\t101%",
+          ].join("\n"),
+        }),
+      ),
+    ).toEqual([
+      {
+        id: "agy-gemini-models-weekly",
+        label: "Weekly · Gemini Models",
+        usedPercent: 75,
+        resetsAt: "2026-11-30T19:58:00.000Z",
+      },
+      {
+        id: "agy-claude-and-gpt-models-5-hour",
+        label: "5-hour · Claude and GPT models",
+        usedPercent: 0.5,
+        resetsAt: null,
+      },
     ]);
     expect(parseAntigravityUsage("<error>")).toEqual([]);
   });

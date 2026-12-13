@@ -59,7 +59,11 @@ vi.mock("@getpaseo/plugin/client/ui", () => ({
   TextInput: "TextInput",
   useToast: () => ({ show: () => undefined, error: () => undefined }),
 }));
-vi.mock("../ui", () => ({ Button: "Button", IconButton: "IconButton", useText: () => new Proxy({}, { get: () => ({}) }) }));
+vi.mock("../ui", () => ({
+  Button: "Button",
+  IconButton: "IconButton",
+  useText: () => new Proxy({}, { get: () => ({}) }),
+}));
 
 type Element = ReactElement<Record<string, unknown> & { children?: ReactNode }>;
 
@@ -80,22 +84,39 @@ function setUp(rpc: (contract: unknown, input: unknown) => Promise<unknown>, acc
   const cells: unknown[] = [];
   const draw = () =>
     hooks.run(cells, () =>
-      BedrockAccountForm({ theme, store, account: account as AccountView | undefined, paidFallback: false, onDone: done, onCancel: () => undefined } as never),
+      BedrockAccountForm({
+        theme,
+        store,
+        account: account as AccountView | undefined,
+        paidFallback: false,
+        onDone: done,
+        onCancel: () => undefined,
+      } as never),
     ) as Element;
-  const input = (label: string) => required([...elements(draw())].find((element) => element.type === "TextInput" && element.props.accessibilityLabel === label));
-  const button = (label: string) => required([...elements(draw())].find((element) => element.type === "Button" && element.props.label === label));
+  const input = (label: string) =>
+    required(
+      [...elements(draw())].find(
+        (element) => element.type === "TextInput" && element.props.accessibilityLabel === label,
+      ),
+    );
+  const button = (label: string) =>
+    required([...elements(draw())].find((element) => element.type === "Button" && element.props.label === label));
   return { store, done, draw, input, button };
 }
 
 describe("the AWS Bedrock form", () => {
   it("looks up the host's region as it opens, and fills it in", async () => {
-    const { store, draw, input } = setUp(async (contract) => (contract === detectBedrockRegion ? { region: "eu-central-1", source: "config" } : null));
+    const { store, draw, input } = setUp(async (contract) =>
+      contract === detectBedrockRegion ? { region: "eu-central-1", source: "config" } : null,
+    );
     draw();
     expect(store.rpc).toHaveBeenCalledTimes(1);
     expect(required(store.rpc.mock.calls[0])[0]).toBe(detectBedrockRegion);
     await nextTurn();
     expect(input("AWS region").props.value).toBe("eu-central-1");
-    const text = [...elements(draw())].map((element) => element.props.children).filter((child) => typeof child === "string");
+    const text = [...elements(draw())]
+      .map((element) => element.props.children)
+      .filter((child) => typeof child === "string");
     expect(text).toContain("From the host's ~/.aws/config.");
     // Drawing again doesn't ask again.
     draw();
@@ -104,7 +125,9 @@ describe("the AWS Bedrock form", () => {
 
   it("leaves a region the user typed alone when the lookup answers late", async () => {
     let answer!: (value: unknown) => void;
-    const { draw, input } = setUp((contract) => (contract === detectBedrockRegion ? new Promise((resolve) => (answer = resolve)) : Promise.resolve(null)));
+    const { draw, input } = setUp((contract) =>
+      contract === detectBedrockRegion ? new Promise((resolve) => (answer = resolve)) : Promise.resolve(null),
+    );
     draw();
     (input("AWS region").props.onChangeText as (value: string) => void)("us-west-2");
     answer({ region: "eu-central-1", source: "instance" });
@@ -121,23 +144,42 @@ describe("the AWS Bedrock form", () => {
     (input("AWS region").props.onChangeText as (value: string) => void)("us-east-1");
     expect(button("Add account").props.disabled).toBe(false);
     const sources = [...elements(draw())].filter((element) => element.type === "Pressable");
-    (required(sources.find((element) => element.props.accessibilityLabel === "Access key")).props.onPress as () => void)();
+    (
+      required(sources.find((element) => element.props.accessibilityLabel === "Access key")).props.onPress as () => void
+    )();
     expect(button("Add account").props.disabled).toBe(true);
     (input("Access key ID").props.onChangeText as (value: string) => void)("AKIAIOSFODNN7EXAMPLE");
-    (input("Secret access key").props.onChangeText as (value: string) => void)("wJalrXUtnFEMI/K7MDENG/bPxRfiCYEXAMPLEKEY");
+    (input("Secret access key").props.onChangeText as (value: string) => void)(
+      "wJalrXUtnFEMI/K7MDENG/bPxRfiCYEXAMPLEKEY",
+    );
     expect(input("Secret access key").props.secureTextEntry).toBe(true);
     await (button("Add account").props.onPress as () => Promise<void>)();
     await nextTurn();
     expect(done).toHaveBeenCalledWith("claude-1", null);
     const [, sent] = required(store.rpc.mock.calls.find(([contract]) => contract === addBedrockAccount));
-    expect(sent).toMatchObject({ label: "Bedrock", region: "us-east-1", source: "keys", accessKeyId: "AKIAIOSFODNN7EXAMPLE", profile: undefined });
+    expect(sent).toMatchObject({
+      label: "Bedrock",
+      region: "us-east-1",
+      source: "keys",
+      accessKeyId: "AKIAIOSFODNN7EXAMPLE",
+      profile: undefined,
+    });
   });
 
   it("doesn't look the region up when editing, and keeps the stored secret unless one is typed", async () => {
     const account = {
       id: "claude-1",
       label: "Bedrock",
-      bedrock: { region: "eu-central-1", source: "keys", profile: null, keyHint: "MPLE", sessionToken: false, models: { model: "", opus: "", sonnet: "", haiku: "" }, prices: {}, usage: null },
+      bedrock: {
+        region: "eu-central-1",
+        source: "keys",
+        profile: null,
+        keyHint: "MPLE",
+        sessionToken: false,
+        models: { model: "", opus: "", sonnet: "", haiku: "" },
+        prices: {},
+        usage: null,
+      },
     } as unknown as AccountView;
     const { store, draw, button } = setUp(async () => ({ ok: true, warning: null }), account);
     draw();
@@ -146,7 +188,12 @@ describe("the AWS Bedrock form", () => {
     await (button("Save").props.onPress as () => Promise<void>)();
     const [contract, sent] = required(store.rpc.mock.calls[0]);
     expect(contract).toBe(updateBedrockAccount);
-    expect(sent).toMatchObject({ accountId: "claude-1", source: "keys", accessKeyId: undefined, secretAccessKey: undefined });
+    expect(sent).toMatchObject({
+      accountId: "claude-1",
+      source: "keys",
+      accessKeyId: undefined,
+      secretAccessKey: undefined,
+    });
     expect(bedrockCardDetails(account)).toBe("eu-central-1 · access key …MPLE");
   });
 });

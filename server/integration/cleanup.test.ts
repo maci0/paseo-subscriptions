@@ -35,7 +35,11 @@ afterEach(async () => {
 
 const homes = () => join(root, "paseo-subscriptions", "data", "homes");
 const home = (name: string) => join(homes(), name);
-const exists = (path: string) => stat(path).then(() => true, () => false);
+const exists = (path: string) =>
+  stat(path).then(
+    () => true,
+    () => false,
+  );
 
 /** A sign-in that ends however the test says. */
 class FakeLogin extends ProgressEmitter implements LoginHandle {
@@ -47,7 +51,14 @@ class FakeLogin extends ProgressEmitter implements LoginHandle {
   }
 }
 
-async function setUp(state: Partial<StoredState>, options: { signedIn?: (home: string | null) => boolean; apiKey?: (home: string) => boolean; signingOut?: (store: StateStore) => Promise<void> } = {}) {
+async function setUp(
+  state: Partial<StoredState>,
+  options: {
+    signedIn?: (home: string | null) => boolean;
+    apiKey?: (home: string) => boolean;
+    signingOut?: (store: StateStore) => Promise<void>;
+  } = {},
+) {
   const store = new StateStore(join(root, "paseo-subscriptions", "data", "state.json"));
   await store.update((draft) => Object.assign(draft, state));
   const loggedOut: string[] = [];
@@ -59,7 +70,13 @@ async function setUp(state: Partial<StoredState>, options: { signedIn?: (home: s
     available: async () => ({ ok: true, detail: null }),
     prepareHome: async (path: string) => void (await mkdir(path, { recursive: true })),
     env: async () => ({}),
-    identity: async (path: string | null) => ({ signedIn: options.signedIn?.(path) ?? false, email: null, plan: null, organization: null, identity: null }),
+    identity: async (path: string | null) => ({
+      signedIn: options.signedIn?.(path) ?? false,
+      email: null,
+      plan: null,
+      organization: null,
+      identity: null,
+    }),
     api: async (path: string | null) => (path && options.apiKey?.(path) ? { keyHint: "abcd", baseUrl: null } : null),
     usage: async () => ({ fetchedAt: new Date().toISOString(), windows: [], error: null, cached: false, resets: null }),
     redeemReset: async () => ({ outcome: "none", message: "none", left: 0 }),
@@ -91,7 +108,14 @@ async function setUp(state: Partial<StoredState>, options: { signedIn?: (home: s
   return { service, store, loggedOut, logins, adapter, paseo: paseo as never };
 }
 
-const account = (id: string) => ({ id, family: "claude" as const, label: id, kind: "managed" as const, home: home(id), createdAt: "2026-10-01T00:00:00Z" });
+const account = (id: string) => ({
+  id,
+  family: "claude" as const,
+  label: id,
+  kind: "managed" as const,
+  home: home(id),
+  createdAt: "2026-10-01T00:00:00Z",
+});
 
 describe("cleaning up homes", () => {
   it("never signs out or deletes a home just because the registry doesn't list its account", async () => {
@@ -117,12 +141,17 @@ describe("cleaning up homes", () => {
   });
 
   it.each([
-    ["an account uses it again", (draft: StoredState): void => void draft.accounts.push(account("claude-aaaaaaaaaaaa") as never)],
+    [
+      "an account uses it again",
+      (draft: StoredState): void => void draft.accounts.push(account("claude-aaaaaaaaaaaa") as never),
+    ],
     ["its entry is gone", (draft: StoredState): void => void delete draft.cleanup[home("claude-aaaaaaaaaaaa")]],
   ] as const)("never signs out or deletes a home when, while it waited, %s", async (_, change) => {
     await mkdir(home("claude-aaaaaaaaaaaa"), { recursive: true });
     const { service, store, loggedOut } = await setUp({
-      cleanup: { [home("claude-aaaaaaaaaaaa")]: { family: "claude", accountId: "claude-aaaaaaaaaaaa", why: "removed", at: "x" } },
+      cleanup: {
+        [home("claude-aaaaaaaaaaaa")]: { family: "claude", accountId: "claude-aaaaaaaaaaaa", why: "removed", at: "x" },
+      },
       sessions: { "agent-1": { accountId: "claude-aaaaaaaaaaaa", family: "claude", openedAt: "x" } } as never,
     });
     // The registry changes while Paseo checks whether the account's last agent still runs.
@@ -146,7 +175,16 @@ describe("cleaning up homes", () => {
   it("never deletes a home an account uses again by the time it's signed out", async () => {
     await mkdir(home("claude-aaaaaaaaaaaa"), { recursive: true });
     const { service, store, paseo } = await setUp(
-      { cleanup: { [home("claude-aaaaaaaaaaaa")]: { family: "claude", accountId: "claude-aaaaaaaaaaaa", why: "removed", at: "x" } } },
+      {
+        cleanup: {
+          [home("claude-aaaaaaaaaaaa")]: {
+            family: "claude",
+            accountId: "claude-aaaaaaaaaaaa",
+            why: "removed",
+            at: "x",
+          },
+        },
+      },
       {
         signingOut: async (store) => {
           await store.update((draft) => void draft.accounts.push(account("claude-aaaaaaaaaaaa") as never));
@@ -209,7 +247,10 @@ describe("cleaning up homes", () => {
 
     it("keeps its folder even once signing out keeps failing", async () => {
       await mkdir(outside(), { recursive: true });
-      const { service, store, paseo } = await setUp({ accounts: [kept()] as never }, { signingOut: async () => Promise.reject(new Error("no network")) });
+      const { service, store, paseo } = await setUp(
+        { accounts: [kept()] as never },
+        { signingOut: async () => Promise.reject(new Error("no network")) },
+      );
       vi.spyOn(console, "log").mockImplementation(() => undefined);
       vi.spyOn(console, "error").mockImplementation(() => undefined);
       await service.remove(paseo, "claude-aaaaaaaaaaaa", true);
@@ -221,7 +262,10 @@ describe("cleaning up homes", () => {
     it("gives up, keeping its folder, when it still reads as signed in after signing out", async () => {
       await mkdir(outside(), { recursive: true });
       // `claude auth logout` failing on Linux, say, without throwing.
-      const { service, store, loggedOut, paseo } = await setUp({ accounts: [kept()] as never }, { signedIn: () => true });
+      const { service, store, loggedOut, paseo } = await setUp(
+        { accounts: [kept()] as never },
+        { signedIn: () => true },
+      );
       const logs = vi.spyOn(console, "log").mockImplementation(() => undefined);
       vi.spyOn(console, "error").mockImplementation(() => undefined);
       await service.remove(paseo, "claude-aaaaaaaaaaaa", true);
@@ -230,7 +274,9 @@ describe("cleaning up homes", () => {
       expect(logs.mock.calls.flat().join("\n")).not.toContain(`signed out ${outside()}`);
       await service.cleanUpHomes(paseo);
       expect(loggedOut).toEqual([outside(), outside(), outside()]);
-      expect(logs.mock.calls.flat().join("\n")).toContain(`gave up signing out ${outside()}, so its sign-in may still be valid; its folder stays`);
+      expect(logs.mock.calls.flat().join("\n")).toContain(
+        `gave up signing out ${outside()}, so its sign-in may still be valid; its folder stays`,
+      );
       expect(await exists(outside())).toBe(true);
       expect((await store.read()).cleanup).toEqual({});
     });
@@ -288,7 +334,9 @@ describe("cleaning up homes", () => {
     await mkdir(home("claude-aaaaaaaaaaaa"), { recursive: true });
     const { service, store, loggedOut, paseo } = await setUp({
       accounts: [account("claude-aaaaaaaaaaaa")] as never,
-      cleanup: { [home("claude-aaaaaaaaaaaa")]: { family: "claude", accountId: "claude-aaaaaaaaaaaa", why: "removed", at: "x" } },
+      cleanup: {
+        [home("claude-aaaaaaaaaaaa")]: { family: "claude", accountId: "claude-aaaaaaaaaaaa", why: "removed", at: "x" },
+      },
     });
     await service.cleanUpHomes(paseo);
     expect(loggedOut).toEqual([]);
@@ -300,7 +348,12 @@ describe("cleaning up homes", () => {
     const signedIn = home("claude-bbbbbbbbbbbb");
     const apiKey = home("claude-cccccccccccc");
     await Promise.all([noSignIn, signedIn, apiKey].map((path) => mkdir(path, { recursive: true })));
-    const unfinished = (id: string) => ({ family: "claude" as const, accountId: id, why: "unfinished" as const, at: "x" });
+    const unfinished = (id: string) => ({
+      family: "claude" as const,
+      accountId: id,
+      why: "unfinished" as const,
+      at: "x",
+    });
     const { service, store, loggedOut, paseo } = await setUp(
       {
         cleanup: {
@@ -324,7 +377,9 @@ describe("cleaning up homes", () => {
     const id = "claude-aaaaaaaaaaaa";
     const { service } = await setUp({ accounts: [account(id) as never] });
     let release!: () => void;
-    const pending = new Promise<void>((resolve) => { release = resolve; });
+    const pending = new Promise<void>((resolve) => {
+      release = resolve;
+    });
     const save = vi.spyOn(readings, "saveReadings").mockResolvedValue().mockReturnValueOnce(pending);
     await service.refreshUsage(id, true);
     await vi.advanceTimersByTimeAsync(3_000);
@@ -378,7 +433,10 @@ describe("cleaning up homes", () => {
     service.attach(paseo);
     const first = await service.startLogin("claude", "browser");
     const firstHome = required(Object.keys((await store.read()).cleanup)[0]);
-    expect((await store.read()).cleanup[firstHome]).toMatchObject({ why: "unfinished", accountId: `claude-${first.id}` });
+    expect((await store.read()).cleanup[firstHome]).toMatchObject({
+      why: "unfinished",
+      accountId: `claude-${first.id}`,
+    });
     required(logins[0]).finish({ ok: false, message: "nope" });
     await vi.waitFor(async () => expect((await service.view(paseo)).logins[0]?.step).toBe("failed"));
     await service.cleanUpHomes(paseo);
@@ -393,7 +451,9 @@ describe("cleaning up homes", () => {
     signedIn = true;
     required(logins[1]).finish({ ok: true, message: null });
     // Signed in fine: the account is saved and its home is off the list.
-    await vi.waitFor(async () => expect((await store.read()).accounts.some((entry) => entry.home === secondHome)).toBe(true));
+    await vi.waitFor(async () =>
+      expect((await store.read()).accounts.some((entry) => entry.home === secondHome)).toBe(true),
+    );
     expect((await store.read()).cleanup).toEqual({});
   });
 });

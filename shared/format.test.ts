@@ -89,7 +89,12 @@ describe("formatCountdown", () => {
 
 describe("egressText", () => {
   const now = Date.parse("2026-10-28T12:00:00Z");
-  const egress = (checkedAt: string | null, ip: string | null = "203.0.113.7", error: string | null = null) => ({ ip, country: "US", checkedAt, error });
+  const egress = (checkedAt: string | null, ip: string | null = "203.0.113.7", error: string | null = null) => ({
+    ip,
+    country: "US",
+    checkedAt,
+    error,
+  });
 
   it("gives the address Anthropic sees and its country", () => {
     expect(egressText(egress("2026-10-28T11:55:00Z"), now)).toBe("IP: 203.0.113.7 (US)");
@@ -98,7 +103,9 @@ describe("egressText", () => {
 
   it("says how old the address is once it's been an hour, as when checks fail since", () => {
     expect(egressText(egress("2026-10-28T11:20:00Z", "203.0.113.7", "timed out"), now)).toBe("IP: 203.0.113.7 (US)");
-    expect(egressText(egress("2026-10-28T10:50:00Z", "203.0.113.7", "timed out"), now)).toBe("IP: 203.0.113.7 (US, 1h ago)");
+    expect(egressText(egress("2026-10-28T10:50:00Z", "203.0.113.7", "timed out"), now)).toBe(
+      "IP: 203.0.113.7 (US, 1h ago)",
+    );
   });
 
   it("says it couldn't check when it never could, and nothing before the first check", () => {
@@ -128,7 +135,9 @@ describe("accountSubtitle", () => {
   });
 
   it("keeps a real organization", () => {
-    expect(accountSubtitle({ email: "a@acme.dev", organization: "Acme Engineering" })).toBe("a@acme.dev · Acme Engineering");
+    expect(accountSubtitle({ email: "a@acme.dev", organization: "Acme Engineering" })).toBe(
+      "a@acme.dev · Acme Engineering",
+    );
     expect(accountSubtitle({ email: null, organization: null })).toBeNull();
   });
 });
@@ -231,7 +240,9 @@ describe("staleNotice", () => {
     expect(staleNotice(NOW - 3 * 60_000, "Plugin is not available", NOW)).toBe(
       "Showing data from 3m ago · couldn't refresh: Plugin is not available",
     );
-    expect(staleNotice(NOW - 5_000, "Plugin RPC timed out", NOW)).toBe("Showing data from a moment ago · couldn't refresh: Plugin RPC timed out");
+    expect(staleNotice(NOW - 5_000, "Plugin RPC timed out", NOW)).toBe(
+      "Showing data from a moment ago · couldn't refresh: Plugin RPC timed out",
+    );
     expect(staleNotice(null, "Plugin is not available", NOW)).toBe("Couldn't refresh: Plugin is not available");
   });
 });
@@ -282,7 +293,13 @@ describe("move outcomes", () => {
   it("sums up what moving agents came to, including moves still going on", () => {
     expect(describeReopen("work is now the default", nothing)).toBe("work is now the default");
     expect(
-      describeReopen("work is disabled", { ...nothing, reopened: ["a"], pending: ["b", "c"], deferred: ["d"], failed: [{ agentId: "e", error: "x" }] }),
+      describeReopen("work is disabled", {
+        ...nothing,
+        reopened: ["a"],
+        pending: ["b", "c"],
+        deferred: ["d"],
+        failed: [{ agentId: "e", error: "x" }],
+      }),
     ).toBe(
       "work is disabled · 1 agent(s) switched · 2 still switching (their timelines will say when) · 1 will switch after their current turn · 1 couldn't be reloaded and will switch when their session next starts",
     );
@@ -292,7 +309,12 @@ describe("move outcomes", () => {
     expect(moveProblem(nothing, "work")).toBeNull();
     expect(moveProblem({ ...nothing, deferred: ["a"] }, "work")).toBeNull();
     expect(moveProblem({ ...nothing, pending: ["a"] }, "work")).toBeNull();
-    expect(moveProblem({ ...nothing, failed: [{ agentId: "a", error: "Timed out closing previous session during refresh" }] }, "work")).toBe(
+    expect(
+      moveProblem(
+        { ...nothing, failed: [{ agentId: "a", error: "Timed out closing previous session during refresh" }] },
+        "work",
+      ),
+    ).toBe(
       "Couldn't reload this agent onto work (Timed out closing previous session during refresh), so it moves when its session next starts.",
     );
   });
@@ -315,12 +337,28 @@ describe("account state for the app", () => {
     // With paid API fallback, paid stand-ins (Azure, Bedrock) and Claude keys on Anthropic's API stand
     // in, as server isPaidStandIn; other API keys only when picked.
     const bedrock = { ...ready, auth: "api" as const, bedrock: {} as NonNullable<AccountView["bedrock"]> };
-    const azure = { ...ready, family: "codex" as const, auth: "api" as const, azure: {} as NonNullable<AccountView["azure"]> };
+    const azure = {
+      ...ready,
+      family: "codex" as const,
+      auth: "api" as const,
+      azure: {} as NonNullable<AccountView["azure"]>,
+    };
     expect(canStandIn(bedrock)).toBe(false);
     expect(canStandIn(bedrock, true)).toBe(true);
     expect(canStandIn(azure, true)).toBe(true);
     expect(canStandIn({ ...ready, auth: "api" }, true)).toBe(false);
-    const key = (baseUrl: string | null) => ({ ...ready, auth: "api" as const, api: { keyKind: "api_key" as const, keyHint: "abcd", baseUrl, disableTelemetry: false, disableErrorReporting: false, disableNonessentialTraffic: false } });
+    const key = (baseUrl: string | null) => ({
+      ...ready,
+      auth: "api" as const,
+      api: {
+        keyKind: "api_key" as const,
+        keyHint: "abcd",
+        baseUrl,
+        disableTelemetry: false,
+        disableErrorReporting: false,
+        disableNonessentialTraffic: false,
+      },
+    });
     expect(canStandIn(key(null))).toBe(false);
     expect(canStandIn(key(null), true)).toBe(true);
     expect(canStandIn(key("https://api.anthropic.com"), true)).toBe(true);
@@ -342,10 +380,18 @@ describe("account state for the app", () => {
 
 describe("formatExtraUsage", () => {
   it("shows spend and the monthly cap in the account's currency", () => {
-    expect(formatExtraUsage({ enabled: true, spend: 1234, limit: 5000, currency: "USD" })).toBe("Extra usage on · $37.66 left of $50.00 this month");
-    expect(formatExtraUsage({ enabled: true, spend: 123456, limit: null, currency: "EUR" })).toBe("Extra usage on · €1,234.56 spent this month");
-    expect(formatExtraUsage({ enabled: true, spend: 50, limit: 1000, currency: "cad" })).toBe("Extra usage on · 9.50 CAD left of 10.00 CAD this month");
-    expect(formatExtraUsage({ enabled: true, spend: 1e24, limit: null, currency: "usd" })).toBe("Extra usage on · $1e+22 spent this month");
+    expect(formatExtraUsage({ enabled: true, spend: 1234, limit: 5000, currency: "USD" })).toBe(
+      "Extra usage on · $37.66 left of $50.00 this month",
+    );
+    expect(formatExtraUsage({ enabled: true, spend: 123456, limit: null, currency: "EUR" })).toBe(
+      "Extra usage on · €1,234.56 spent this month",
+    );
+    expect(formatExtraUsage({ enabled: true, spend: 50, limit: 1000, currency: "cad" })).toBe(
+      "Extra usage on · 9.50 CAD left of 10.00 CAD this month",
+    );
+    expect(formatExtraUsage({ enabled: true, spend: 1e24, limit: null, currency: "usd" })).toBe(
+      "Extra usage on · $1e+22 spent this month",
+    );
   });
 
   it("says only that it's on when the spend isn't known, and nothing when it's off", () => {
@@ -358,7 +404,12 @@ describe("Azure usage on the card", () => {
   const NOW = Date.parse("2026-11-15T12:00:00Z");
   const azure = {
     prices: {},
-    usage: { month: "2026-11", models: { "gpt-5": { input: 2_500_000, cachedInput: 1_000_000, cacheWrite: 0, output: 42_000 } }, uncounted: 0, updatedAt: null },
+    usage: {
+      month: "2026-11",
+      models: { "gpt-5": { input: 2_500_000, cachedInput: 1_000_000, cacheWrite: 0, output: 42_000 } },
+      uncounted: 0,
+      updatedAt: null,
+    },
   };
 
   it("shows this month's tokens, and a cost only once there are prices", () => {
@@ -370,7 +421,10 @@ describe("Azure usage on the card", () => {
     const unpriced = apiUsageLines(azure, NOW);
     expect(unpriced.tokens).toBe("November: 2.50M input (1.00M cached) · 42.0K output tokens");
     expect(unpriced.cost).toMatch(/^Cost unknown/);
-    const priced = apiUsageLines({ ...azure, prices: { "gpt-5": { input: 1, cachedInput: 0.1, cacheWrite: null, output: 10 } } }, NOW);
+    const priced = apiUsageLines(
+      { ...azure, prices: { "gpt-5": { input: 1, cachedInput: 0.1, cacheWrite: null, output: 10 } } },
+      NOW,
+    );
     expect(priced.cost).toBe("≈ $2.02 this month");
     const inherited = Object.create({ "gpt-5": { input: 1, cachedInput: 0.1, cacheWrite: null, output: 10 } });
     expect(apiUsageLines({ ...azure, prices: inherited }, NOW).cost).toMatch(/^Cost unknown/);
@@ -378,12 +432,23 @@ describe("Azure usage on the card", () => {
   });
 
   it("says when some turns couldn't be counted", () => {
-    expect(apiUsageLines({ ...azure, usage: { ...azure.usage, uncounted: 2 } }, NOW).note).toMatch(/^2 turns couldn't be counted/);
+    expect(apiUsageLines({ ...azure, usage: { ...azure.usage, uncounted: 2 } }, NOW).note).toMatch(
+      /^2 turns couldn't be counted/,
+    );
   });
 });
 
 describe("paceVerdict", () => {
-  const pace = { fiveHourUsed: 41, fiveHourProjected: 54, pendingFiveHour: 0, weeklyUsed: 30, pendingWeekly: 0, weekElapsed: 50, pending: 0, gated: false };
+  const pace = {
+    fiveHourUsed: 41,
+    fiveHourProjected: 54,
+    pendingFiveHour: 0,
+    weeklyUsed: 30,
+    pendingWeekly: 0,
+    weekElapsed: 50,
+    pending: 0,
+    gated: false,
+  };
   it("gives each verdict", () => {
     expect(paceVerdict(pace, true)).toBe("Picks next");
     expect(paceVerdict({ ...pace, gated: true }, false)).toBe("Held back: busy hour");
@@ -408,16 +473,30 @@ describe("reportsUsage", () => {
       expect(reportsUsage({ family, auth: "api" })).toBe(false);
     }
     // Grok and Cursor never send windows, and Pi's CLI reports none.
-    for (const family of ["grok", "cursor", "pi"] as const) expect(reportsUsage({ family, auth: "subscription" })).toBe(false);
+    for (const family of ["grok", "cursor", "pi"] as const)
+      expect(reportsUsage({ family, auth: "subscription" })).toBe(false);
   });
 });
 
 describe("onAnthropicApi", () => {
   it("is a Claude key's base URL left empty or set to Anthropic's own API, and nothing else", () => {
-    for (const url of [null, undefined, "", "  ", "https://api.anthropic.com", "https://api.anthropic.com/", "HTTPS://API.ANTHROPIC.COM"]) {
+    for (const url of [
+      null,
+      undefined,
+      "",
+      "  ",
+      "https://api.anthropic.com",
+      "https://api.anthropic.com/",
+      "HTTPS://API.ANTHROPIC.COM",
+    ]) {
       expect(onAnthropicApi(url), String(url)).toBe(true);
     }
-    for (const url of ["https://gw.example.com", "http://api.anthropic.com", "https://api.anthropic.com.example.com", "https://api.anthropic.com/v2"]) {
+    for (const url of [
+      "https://gw.example.com",
+      "http://api.anthropic.com",
+      "https://api.anthropic.com.example.com",
+      "https://api.anthropic.com/v2",
+    ]) {
       expect(onAnthropicApi(url), url).toBe(false);
     }
   });

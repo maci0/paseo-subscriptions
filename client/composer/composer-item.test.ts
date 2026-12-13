@@ -2,13 +2,34 @@ import { required } from "../../shared/required.test-support";
 import type { PluginClientContext } from "@getpaseo/plugin/client";
 import type { ReactElement } from "react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { ACCOUNT_METADATA_KEY, AGENT_METADATA_KEY, type AccountView, type AgentRoute, type PaceView, type StateView } from "../../shared/model";
+import {
+  ACCOUNT_METADATA_KEY,
+  AGENT_METADATA_KEY,
+  type AccountView,
+  type AgentRoute,
+  type PaceView,
+  type StateView,
+} from "../../shared/model";
 import { setAgentAccount } from "../../shared/rpc";
-import { FOLLOW, MANAGE, accountChoices, agentChoices, contributeComposerItem, matching, type ComboboxEntry } from "./composer-item";
+import {
+  FOLLOW,
+  MANAGE,
+  accountChoices,
+  agentChoices,
+  contributeComposerItem,
+  matching,
+  type ComboboxEntry,
+} from "./composer-item";
 import type { ZeroSubStore } from "../store";
 
 // What the app hands a plugin: Paseo 0.16 has `useComposer` and `Select`, an older app has neither.
-const app = vi.hoisted(() => ({ useComposer: undefined as unknown, Select: undefined as unknown, Combobox: undefined as unknown, compact: true, platform: "web" }));
+const app = vi.hoisted(() => ({
+  useComposer: undefined as unknown,
+  Select: undefined as unknown,
+  Combobox: undefined as unknown,
+  compact: true,
+  platform: "web",
+}));
 vi.mock("@getpaseo/plugin/client", () => ({
   get useComposer() {
     return app.useComposer;
@@ -32,9 +53,9 @@ vi.mock("react", async (importOriginal) => ({
   ...(await importOriginal<typeof import("react")>()),
   useRef: () => ({ current: null }),
   useEffect: () => undefined,
-  useState: <T,>(initial: T) => [initial, () => undefined],
-  useMemo: <T,>(make: () => T) => make(),
-  useCallback: <T,>(callback: T) => callback,
+  useState: <T>(initial: T) => [initial, () => undefined],
+  useMemo: <T>(make: () => T) => make(),
+  useCallback: <T>(callback: T) => callback,
 }));
 vi.mock("../store", async (importOriginal) => ({
   ...(await importOriginal<typeof import("../store")>()),
@@ -170,8 +191,18 @@ describe("the accounts a composer without an agent offers", () => {
   });
 
   it("leaves out accounts that can't take a new agent", () => {
-    const state = view([main, work, account("out", { status: "signed_out" }), account("off", { status: "disabled" }), account("full", { status: "limited" })]);
-    expect(accountChoices(state, "claude", undefined)?.options.map((option) => option.value)).toEqual([FOLLOW, "main", "work"]);
+    const state = view([
+      main,
+      work,
+      account("out", { status: "signed_out" }),
+      account("off", { status: "disabled" }),
+      account("full", { status: "limited" }),
+    ]);
+    expect(accountChoices(state, "claude", undefined)?.options.map((option) => option.value)).toEqual([
+      FOLLOW,
+      "main",
+      "work",
+    ]);
     // With automatic switching off, an agent may start on an account at its limit.
     const manual = accountChoices({ ...state, autoSwitch: false }, "claude", "full");
     expect(manual?.value).toBe("full");
@@ -200,7 +231,10 @@ describe("the accounts a composer without an agent offers", () => {
     ["soonest", "Soonest reset"],
   ] as const)("names the %s routing strategy and its predicted account", (routingStrategy, label) => {
     const state = view([main, work], {
-      balanceNewAgents: true, routingStrategy, pacedNext: { claude: "main" }, nextAccount: { claude: "work" },
+      balanceNewAgents: true,
+      routingStrategy,
+      pacedNext: { claude: "main" },
+      nextAccount: { claude: "work" },
     });
     expect(accountChoices(state, "claude", undefined)?.options[0]?.description).toBe(`${label} · Next: work`);
   });
@@ -222,9 +256,19 @@ describe("the accounts a composer without an agent offers", () => {
 const pacedMain = account("main", {
   isDefault: true,
   usage: used(72),
-  pace: paced({ fiveHourUsed: 72, fiveHourProjected: 91, weeklyUsed: 60, pending: 1, pendingFiveHour: 10, gated: true }),
+  pace: paced({
+    fiveHourUsed: 72,
+    fiveHourProjected: 91,
+    weeklyUsed: 60,
+    pending: 1,
+    pendingFiveHour: 10,
+    gated: true,
+  }),
 });
-const pacedWork = account("work", { usage: used(7), pace: paced({ fiveHourUsed: 7, fiveHourProjected: 12, weeklyUsed: 20 }) });
+const pacedWork = account("work", {
+  usage: used(7),
+  pace: paced({ fiveHourUsed: 7, fiveHourProjected: 12, weeklyUsed: 20 }),
+});
 
 describe("pacing in the menu", () => {
   const spreading = (accounts: AccountView[], fields: Partial<StateView> = {}) =>
@@ -240,17 +284,26 @@ describe("pacing in the menu", () => {
 
   it("says Limit reached for a limited account even while spreading", () => {
     const full = account("work", { status: "limited" });
-    expect(accountChoices(spreading([pacedMain, full], { autoSwitch: false }), "claude", undefined)?.options.at(-1)?.description).toBe("Limit reached");
+    expect(
+      accountChoices(spreading([pacedMain, full], { autoSwitch: false }), "claude", undefined)?.options.at(-1)
+        ?.description,
+    ).toBe("Limit reached");
   });
 
   it("keeps Automatic's usual text when the paced account isn't offered", () => {
     const out = account("work", { status: "signed_out" });
     const third = account("home");
-    expect(accountChoices(spreading([pacedMain, out, third]), "claude", undefined)?.options[0]?.description).toBe("Available quota");
+    expect(accountChoices(spreading([pacedMain, out, third]), "claude", undefined)?.options[0]?.description).toBe(
+      "Available quota",
+    );
   });
 
   it("keeps the one-time pick first, as the pick, and doesn't say Picks next on another account", () => {
-    const picked = account("main", { isDefault: true, nextAgentUntil: "2026-11-09T12:10:00Z", pace: paced({ fiveHourUsed: 5, fiveHourProjected: 6 }) });
+    const picked = account("main", {
+      isDefault: true,
+      nextAgentUntil: "2026-11-09T12:10:00Z",
+      pace: paced({ fiveHourUsed: 5, fiveHourProjected: 6 }),
+    });
     const options = accountChoices(spreading([picked, pacedWork]), "claude", undefined)?.options;
     expect(options?.[0]).toMatchObject({ label: "Automatic", description: "One-time pick: main" });
     expect(options?.[2]?.description).toBe("Room to spare");
@@ -263,14 +316,21 @@ interface Item {
 }
 
 /** The app as `contributeComposerItem` sees it, and the composer its item sits in. */
-function setUp(state: StateView | null, composer: { context: string; provider?: string | null; metadata?: Record<string, unknown> }) {
+function setUp(
+  state: StateView | null,
+  composer: { context: string; provider?: string | null; metadata?: Record<string, unknown> },
+) {
   const items: Item[] = [];
   const removed: string[] = [];
   const setMetadata = vi.fn(async (_patch: Record<string, string | null>) => undefined);
   const moved = { reopened: ["agent-1"], deferred: [], failed: [], pending: [], continuedIn: null };
   const rpc = vi.fn(async (_contract: unknown, _input: unknown): Promise<unknown> => moved);
   const openScreen = vi.fn();
-  app.useComposer = () => ({ context: composer.context, agent: { provider: composer.provider ?? "claude", metadata: composer.metadata ?? {} }, setMetadata });
+  app.useComposer = () => ({
+    context: composer.context,
+    agent: { provider: composer.provider ?? "claude", metadata: composer.metadata ?? {} },
+    setMetadata,
+  });
   app.Select = "Select";
   const client = {
     openScreen,
@@ -280,7 +340,15 @@ function setUp(state: StateView | null, composer: { context: string; provider?: 
     },
   } as unknown as PluginClientContext;
   const control = contributeComposerItem(client, { state, rpc } as unknown as ZeroSubStore);
-  return { items, removed, setMetadata, rpc, openScreen, control, render: () => unwrap(required(items[0]).Component(host())) };
+  return {
+    items,
+    removed,
+    setMetadata,
+    rpc,
+    openScreen,
+    control,
+    render: () => unwrap(required(items[0]).Component(host())),
+  };
 }
 
 /** What Paseo hands a composer item: a phone's composer is compact. */
@@ -291,7 +359,8 @@ function host() {
 /** The Select a rendered control comes down to, past the components and the view around it. */
 function unwrap(element: ReactElement<Record<string, unknown>> | null): ReactElement<Record<string, unknown>> | null {
   let current = element;
-  while (current && typeof current.type === "function") current = (current.type as (props: unknown) => typeof current)(current.props);
+  while (current && typeof current.type === "function")
+    current = (current.type as (props: unknown) => typeof current)(current.props);
   if (current?.type === "View") current = [current.props.children].flat().find(Boolean) as typeof current;
   return current;
 }
@@ -310,9 +379,13 @@ describe("the account control for an agent that doesn't exist yet", () => {
     expect(older.added).toBe(false);
     expect(() => older.stop()).not.toThrow();
     // Whichever of the three is missing, nothing is added, and the account button is told so.
-    expect(contributeComposerItem({ addComposerItem: added } as unknown as PluginClientContext, store).added).toBe(false);
+    expect(contributeComposerItem({ addComposerItem: added } as unknown as PluginClientContext, store).added).toBe(
+      false,
+    );
     app.useComposer = () => ({});
-    expect(contributeComposerItem({ addComposerItem: added } as unknown as PluginClientContext, store).added).toBe(false);
+    expect(contributeComposerItem({ addComposerItem: added } as unknown as PluginClientContext, store).added).toBe(
+      false,
+    );
     expect(added).not.toHaveBeenCalled();
   });
 
@@ -344,16 +417,30 @@ describe("the account control for an agent that doesn't exist yet", () => {
     for (const context of ["draft", "new-workspace"]) {
       const element = setUp(view([main, work]), { context, metadata: { [ACCOUNT_METADATA_KEY]: "work" } }).render();
       expect(element?.type, context).toBe("Select");
-      expect(element?.props, context).toMatchObject({ title: "Claude account", icon: "CircleUserRound", value: "work" });
-      expect((required(element).props.options as { value: string }[]).map((option) => option.value), context).toEqual([FOLLOW, "main", "work"]);
+      expect(element?.props, context).toMatchObject({
+        title: "Claude account",
+        icon: "CircleUserRound",
+        value: "work",
+      });
+      expect(
+        (required(element).props.options as { value: string }[]).map((option) => option.value),
+        context,
+      ).toEqual([FOLLOW, "main", "work"]);
     }
     expect(setUp(view([main, work]), { context: "agent" }).render()).toBeNull();
   });
 
   it("is named for the provider whose accounts it lists, a profile of it included", () => {
-    const state = view([main, work, account("a", { family: "codex", isDefault: true }), account("b", { family: "codex" })]);
+    const state = view([
+      main,
+      work,
+      account("a", { family: "codex", isDefault: true }),
+      account("b", { family: "codex" }),
+    ]);
     expect(setUp(state, { context: "draft", provider: "codex" }).render()?.props.title).toBe("ChatGPT account");
-    expect(setUp(state, { context: "new-workspace", provider: "claude-team" }).render()?.props.title).toBe("Claude account");
+    expect(setUp(state, { context: "new-workspace", provider: "claude-team" }).render()?.props.title).toBe(
+      "Claude account",
+    );
   });
 
   it("shows nothing until the accounts are known, or when there's nothing to choose", () => {
@@ -390,7 +477,8 @@ const route = (fields: Partial<AgentRoute> = {}): AgentRoute => ({
   inComposer: true,
   ...fields,
 });
-const running = (accounts: AccountView[], fields: Partial<AgentRoute> = {}, more: Partial<StateView> = {}) => view(accounts, { agents: [route(fields)], ...more });
+const running = (accounts: AccountView[], fields: Partial<AgentRoute> = {}, more: Partial<StateView> = {}) =>
+  view(accounts, { agents: [route(fields)], ...more });
 
 describe("the accounts a running agent's composer offers", () => {
   it("lists the agent's account first, then the others, and the Accounts screen", () => {
@@ -412,60 +500,99 @@ describe("the accounts a running agent's composer offers", () => {
     expect(near.options[0]).toEqual({ value: "main", label: "main", description: "Weekly reset was near · 42% used" });
     // Only by its own account, and with no usage reading the note stands alone.
     expect(required(near.options[1]).description).toBe("7% used");
-    const unread = required(agentChoices(running([home, work], { accountId: "home", selectionReason: "weekly_reset" }), "agent-1"));
+    const unread = required(
+      agentChoices(running([home, work], { accountId: "home", selectionReason: "weekly_reset" }), "agent-1"),
+    );
     expect(required(unread.options[0]).description).toBe("Weekly reset was near");
     expect(required(agentChoices(running([main, work]), "agent-1")?.options[0]).description).toBe("42% used");
   });
 
   it("says by the agent's account when the agent started there because its week would reset unused", () => {
     const room = required(agentChoices(running([main, work], { selectionReason: "weekly_room" }), "agent-1"));
-    expect(room.options[0]).toEqual({ value: "main", label: "main", description: "Week would reset unused · 42% used" });
+    expect(room.options[0]).toEqual({
+      value: "main",
+      label: "main",
+      description: "Week would reset unused · 42% used",
+    });
     expect(required(room.options[1]).description).toBe("7% used");
   });
 
   it("says the weekly-reset note on the agent's own account while spreading, and pacing's verdict on the others", () => {
     const spreading = { balanceNewAgents: true, pacedNext: { claude: "work" } };
-    const options = required(agentChoices(running([pacedMain, pacedWork], { selectionReason: "weekly_reset" }, spreading), "agent-1")).options;
+    const options = required(
+      agentChoices(running([pacedMain, pacedWork], { selectionReason: "weekly_reset" }, spreading), "agent-1"),
+    ).options;
     expect(options.map((option) => option.description)).toEqual(["Weekly reset was near", "Picks next", undefined]);
     // On another account than the one it started on, the agent's account has pacing's verdict like the rest.
-    const moved = required(agentChoices(running([pacedMain, pacedWork], { accountId: "work" }, spreading), "agent-1")).options;
+    const moved = required(
+      agentChoices(running([pacedMain, pacedWork], { accountId: "work" }, spreading), "agent-1"),
+    ).options;
     expect(moved.map((option) => option.description)).toEqual(["Picks next", "Held back: busy hour", undefined]);
   });
 
   it("shows pacing's verdict on each account while spreading, as the account button does", () => {
-    const options = required(agentChoices(running([pacedMain, pacedWork], {}, { balanceNewAgents: true, pacedNext: { claude: "work" } }), "agent-1")).options;
+    const options = required(
+      agentChoices(
+        running([pacedMain, pacedWork], {}, { balanceNewAgents: true, pacedNext: { claude: "work" } }),
+        "agent-1",
+      ),
+    ).options;
     expect(options.map((option) => option.description)).toEqual(["Held back: busy hour", "Picks next", undefined]);
   });
 
   it("offers the way back to the default to an agent that was given an account", () => {
-    const options = required(agentChoices(running([main, work], { accountId: "work", pinned: true }), "agent-1")).options;
-    expect(options.map((option) => option.label)).toEqual(["work", "main", "Follow default (main)", "Manage accounts…"]);
+    const options = required(
+      agentChoices(running([main, work], { accountId: "work", pinned: true }), "agent-1"),
+    ).options;
+    expect(options.map((option) => option.label)).toEqual([
+      "work",
+      "main",
+      "Follow default (main)",
+      "Manage accounts…",
+    ]);
     expect(required(options[2]).value).toBe(FOLLOW);
   });
 
   it("names both accounts while a move is under way, as the account button does", () => {
-    const moving = required(agentChoices(running([main, work], { accountId: "work", pinned: true, pendingAccountId: "main", waiting: "turn" }), "agent-1"));
+    const moving = required(
+      agentChoices(
+        running([main, work], { accountId: "work", pinned: true, pendingAccountId: "main", waiting: "turn" }),
+        "agent-1",
+      ),
+    );
     expect(moving.value).toBe("work");
     expect(required(moving.options[0]).label).toBe("main → work");
   });
 
   it("leaves out accounts the agent can't move to, and marks its own at a limit", () => {
     const full = account("main", { isDefault: true, status: "limited" });
-    const state = running([full, work, account("out", { status: "signed_out" }), account("off", { status: "disabled" }), account("spent", { status: "limited" })]);
+    const state = running([
+      full,
+      work,
+      account("out", { status: "signed_out" }),
+      account("off", { status: "disabled" }),
+      account("spent", { status: "limited" }),
+    ]);
     const choices = required(agentChoices(state, "agent-1"));
     expect(choices.icon).toBe("CircleAlert");
     expect(choices.options.map((option) => option.value)).toEqual(["main", "work", MANAGE]);
     expect(required(choices.options[0]).description).toBe("Limit reached");
     // With automatic switching off, an agent can be put on an account at its limit.
-    expect(required(agentChoices({ ...state, autoSwitch: false }, "agent-1")).options.map((option) => option.value)).toEqual(["main", "work", "spent", MANAGE]);
+    expect(
+      required(agentChoices({ ...state, autoSwitch: false }, "agent-1")).options.map((option) => option.value),
+    ).toEqual(["main", "work", "spent", MANAGE]);
   });
 
   it("offers a ChatGPT thread its continuation on another account, and a Grok conversation no other", () => {
     const chatgpt = [account("a", { family: "codex", isDefault: true }), account("b", { family: "codex" })];
-    const thread = required(agentChoices(running(chatgpt, { family: "codex", accountId: "a", movable: false, pinned: true }), "agent-1"));
+    const thread = required(
+      agentChoices(running(chatgpt, { family: "codex", accountId: "a", movable: false, pinned: true }), "agent-1"),
+    );
     expect(thread.options.map((option) => option.label)).toEqual(["a", "Continue on b", "Manage accounts…"]);
     const grok = [account("x", { family: "grok", isDefault: true }), account("y", { family: "grok" })];
-    const conversation = required(agentChoices(running(grok, { family: "grok", accountId: "x", movable: false }), "agent-1"));
+    const conversation = required(
+      agentChoices(running(grok, { family: "grok", accountId: "x", movable: false }), "agent-1"),
+    );
     expect(conversation.options.map((option) => option.label)).toEqual(["x", "Manage accounts…"]);
   });
 
@@ -476,7 +603,6 @@ describe("the accounts a running agent's composer offers", () => {
     expect(agentChoices(running([main]), "agent-1")).toBeNull();
     expect(agentChoices(running([main, work], {}, { showComposerPill: false }), "agent-1")).toBeNull();
   });
-
 });
 
 describe("the account control of a running agent", () => {
@@ -492,12 +618,19 @@ describe("the account control of a running agent", () => {
     expect(element?.props).toMatchObject({ title: "Claude account", icon: "CircleUserRound", value: "main" });
     // Until the daemon has written the ID there, and for an agent it doesn't route, nothing shows.
     expect(setUp(running([main, work]), { context: "agent" }).render()).toBeNull();
-    expect(setUp(running([main, work]), { context: "agent", metadata: { [AGENT_METADATA_KEY]: "another-agent" } }).render()).toBeNull();
-    expect(setUp(running([main, work]), { context: "agent", metadata: { [AGENT_METADATA_KEY]: 7 } }).render()).toBeNull();
+    expect(
+      setUp(running([main, work]), { context: "agent", metadata: { [AGENT_METADATA_KEY]: "another-agent" } }).render(),
+    ).toBeNull();
+    expect(
+      setUp(running([main, work]), { context: "agent", metadata: { [AGENT_METADATA_KEY]: 7 } }).render(),
+    ).toBeNull();
   });
 
   it("moves the agent to the chosen account, and back to the default", async () => {
-    const { render, rpc, setMetadata } = setUp(running([main, work], { accountId: "work", pinned: true }), { context: "agent", metadata: named });
+    const { render, rpc, setMetadata } = setUp(running([main, work], { accountId: "work", pinned: true }), {
+      context: "agent",
+      metadata: named,
+    });
     const change = required(render()).props.onValueChange as (event: { value: string }) => Promise<void> | void;
     await change({ value: "main" });
     expect(rpc).toHaveBeenLastCalledWith(setAgentAccount, { agentId: "agent-1", accountId: "main" });
@@ -512,14 +645,22 @@ describe("the account control of a running agent", () => {
 
   it("opens the Accounts screen from its last choice", async () => {
     const { render, rpc, openScreen } = setUp(running([main, work]), { context: "agent", metadata: named });
-    await (required(render()).props.onValueChange as (event: { value: string }) => Promise<void> | void)({ value: MANAGE });
+    await (required(render()).props.onValueChange as (event: { value: string }) => Promise<void> | void)({
+      value: MANAGE,
+    });
     expect(openScreen).toHaveBeenCalledWith({ screenId: "accounts" });
     expect(rpc).not.toHaveBeenCalled();
   });
 
   it("hands Paseo a move that didn't work, to show", async () => {
     const { render, rpc } = setUp(running([main, work]), { context: "agent", metadata: named });
-    rpc.mockResolvedValueOnce({ reopened: [], deferred: [], failed: [{ agentId: "agent-1", error: "no session" }], pending: [], continuedIn: null });
+    rpc.mockResolvedValueOnce({
+      reopened: [],
+      deferred: [],
+      failed: [{ agentId: "agent-1", error: "no session" }],
+      pending: [],
+      continuedIn: null,
+    });
     const change = required(render()).props.onValueChange as (event: { value: string }) => Promise<void>;
     await expect(change({ value: "work" })).rejects.toThrow(/work/);
   });
@@ -565,7 +706,8 @@ describe("a running agent's control, as the account button shows it", () => {
       app.compact = compact;
       const { items } = setUp(running([main, work]), { context: "agent", metadata: named });
       let element = required(items[0]).Component(host());
-      while (element && typeof element.type === "function") element = (element.type as (props: unknown) => typeof element)(element.props);
+      while (element && typeof element.type === "function")
+        element = (element.type as (props: unknown) => typeof element)(element.props);
       expect(element?.type).toBe("View");
       expect(typeof element?.props.onLayout).toBe("function");
     }
@@ -591,16 +733,24 @@ describe("a running agent's control, as the account button shows it", () => {
       { id: MANAGE, label: "Manage accounts…" },
     ]);
     // Nothing where the plain control has nothing.
-    expect(setUp(running([main, work]), { context: "agent", metadata: { [AGENT_METADATA_KEY]: "another-agent" } }).render()).toBeNull();
+    expect(
+      setUp(running([main, work]), { context: "agent", metadata: { [AGENT_METADATA_KEY]: "another-agent" } }).render(),
+    ).toBeNull();
   });
 
   it("keeps the start reason in the usage list", async () => {
     const face = await combo(running([main, work], { selectionReason: "weekly_reset" }));
-    expect(face.entries.map((entry) => entry.description)).toEqual(["Weekly reset was near · 5h 42%", "5h 7%", undefined]);
+    expect(face.entries.map((entry) => entry.description)).toEqual([
+      "Weekly reset was near · 5h 42%",
+      "5h 7%",
+      undefined,
+    ]);
   });
 
   it("names both accounts while a move is under way, and says why an account can't be used", async () => {
-    const moving = await combo(running([main, work], { accountId: "work", pinned: true, pendingAccountId: "main", waiting: "turn" }));
+    const moving = await combo(
+      running([main, work], { accountId: "work", pinned: true, pendingAccountId: "main", waiting: "turn" }),
+    );
     expect(moving.value.label).toBe("Claude · main → work");
     expect(moving.entries[0]).toEqual({ id: "work", label: "main → work" });
     const full = account("main", { isDefault: true, status: "limited", usage: used(100) });
@@ -615,23 +765,30 @@ describe("a running agent's control, as the account button shows it", () => {
     const chatgpt = [account("a", { family: "codex", isDefault: true }), account("b", { family: "codex" })];
     const thread = await combo(running(chatgpt, { family: "codex", accountId: "a", movable: false, pinned: true }));
     expect(thread.entries.map((entry) => entry.label)).toEqual(["a", "Continue on b", "Manage accounts…"]);
-    const agy = running([account("a", { family: "antigravity" }), account("b", { family: "antigravity" })],
-      { family: "antigravity", accountId: "a", movable: false });
+    const agy = running([account("a", { family: "antigravity" }), account("b", { family: "antigravity" })], {
+      family: "antigravity",
+      accountId: "a",
+      movable: false,
+    });
     expect(agentChoices(agy, "agent-1")?.options.map((option) => option.label)).toContain("Switch to b");
     expect((await combo(agy)).entries.map((entry) => entry.label)).toContain("Switch to b");
-
   });
 
   it("names a ChatGPT agent's provider in the pill's tooltip and on the list, as the account button does", () => {
     app.Combobox = "Combobox";
     app.compact = false;
-    const state = running([account("a", { family: "codex", isDefault: true }), account("b", { family: "codex" })], { family: "codex", accountId: "a" });
+    const state = running([account("a", { family: "codex", isDefault: true }), account("b", { family: "codex" })], {
+      family: "codex",
+      accountId: "a",
+    });
     const pill = required(setUp(state, { context: "agent", provider: "codex", metadata: named }).render());
     expect(pill.type).toBe("AccountPillButton");
     // Its tooltip, also what a screen reader reads out for it.
     expect(pill.props).toMatchObject({ title: "ChatGPT account: a", icon: "CircleUserRound" });
     app.compact = true;
-    expect(setUp(state, { context: "agent", provider: "codex", metadata: named }).render()?.props).toMatchObject({ title: "ChatGPT account" });
+    expect(setUp(state, { context: "agent", provider: "codex", metadata: named }).render()?.props).toMatchObject({
+      title: "ChatGPT account",
+    });
   });
 
   it("shows as a list that can say the usage on the control, and moves the agent from it", async () => {
@@ -639,7 +796,11 @@ describe("a running agent's control, as the account button shows it", () => {
     const { render, rpc, openScreen } = setUp(running([main, work]), { context: "agent", metadata: named });
     const element = required(render());
     expect(element.type).toBe("Combobox");
-    expect(element.props).toMatchObject({ title: "Claude account", icon: "CircleUserRound", value: { id: "main", label: "Claude · 5h 42" } });
+    expect(element.props).toMatchObject({
+      title: "Claude account",
+      icon: "CircleUserRound",
+      value: { id: "main", label: "Claude · 5h 42" },
+    });
     const search = element.props.search as (input: { query: string }) => Promise<{ id: string }[]>;
     expect((await search({ query: "" })).map((entry) => entry.id)).toEqual(["main", "work", MANAGE]);
     expect((await search({ query: "WOR" })).map((entry) => entry.id)).toEqual(["work"]);
@@ -653,13 +814,19 @@ describe("a running agent's control, as the account button shows it", () => {
   it("stays a plain Select with the preference off, or in an app without the list", () => {
     app.Combobox = "Combobox";
     // With the preference off, as before.
-    expect(setUp(running([main, work], {}, { keepComposerPill: false }), { context: "agent", metadata: named }).render()?.type).toBe("Select");
+    expect(
+      setUp(running([main, work], {}, { keepComposerPill: false }), { context: "agent", metadata: named }).render()
+        ?.type,
+    ).toBe("Select");
     app.Combobox = undefined;
     expect(setUp(running([main, work]), { context: "agent", metadata: named }).render()?.type).toBe("Select");
   });
 
   it("matches a search against the name and the usage", () => {
-    const entries = [{ id: "a", label: "work", description: "5h 7%" }, { id: "b", label: "home" }];
+    const entries = [
+      { id: "a", label: "work", description: "5h 7%" },
+      { id: "b", label: "home" },
+    ];
     expect(matching(entries, "  ")).toEqual(entries);
     expect(matching(entries, "HOME").map((entry) => entry.id)).toEqual(["b"]);
     expect(matching(entries, "7%").map((entry) => entry.id)).toEqual(["a"]);

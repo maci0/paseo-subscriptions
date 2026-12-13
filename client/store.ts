@@ -72,7 +72,12 @@ export function createZeroSubStore(client: PluginClientContext): ZeroSubStore {
 
   /** Refresh state after mutations, including failures that may have partially applied. */
   const rpc: PluginClientContext["rpc"] = async (contract, input) => {
-    if (contract.name === previewRoute.name || contract.name === discoverVertex.name || contract.name === detectBedrockRegion.name) return client.rpc(contract, input);
+    if (
+      contract.name === previewRoute.name ||
+      contract.name === discoverVertex.name ||
+      contract.name === detectBedrockRegion.name
+    )
+      return client.rpc(contract, input);
     try {
       return await client.rpc(contract, input);
     } finally {
@@ -186,10 +191,13 @@ export function createZeroSubStore(client: PluginClientContext): ZeroSubStore {
       clearTimeout(timer);
     }
     dueAt = deadline;
-    timer = setTimeout(() => {
-      timer = null;
-      void refresh();
-    }, Math.max(0, Math.min(interval, deadline - Date.now())));
+    timer = setTimeout(
+      () => {
+        timer = null;
+        void refresh();
+      },
+      Math.max(0, Math.min(interval, deadline - Date.now())),
+    );
   }
 
   return {
@@ -279,9 +287,11 @@ function describeIssue(issue: Issue): string {
   const key = issue.path.at(-1);
   const field = typeof key === "string" ? (FIELD_NAMES[key] ?? key) : null;
   if (field && (issue.origin ?? issue.type) === "string") {
-    if (issue.code === "too_big" && issue.maximum !== undefined) return `${field} can be at most ${issue.maximum} characters.`;
+    if (issue.code === "too_big" && issue.maximum !== undefined)
+      return `${field} can be at most ${issue.maximum} characters.`;
     if (issue.code === "too_small" && Number(issue.minimum) <= 1) return `${field} can't be empty.`;
-    if (issue.code === "too_small" && issue.minimum !== undefined) return `${field} needs at least ${issue.minimum} characters.`;
+    if (issue.code === "too_small" && issue.minimum !== undefined)
+      return `${field} needs at least ${issue.minimum} characters.`;
   }
   return field ? `${field}: ${issue.message}` : issue.message;
 }

@@ -4,7 +4,15 @@ import { forgetSyncs } from "../storage/homes";
 import { Mutex, readJson, writeJsonAtomic } from "../storage/json-file";
 import { dataDir, mainClaudeDir, shownPath } from "../storage/paths";
 import { providerEnv } from "../providers/provider-env";
-import { NO_PROXY_KEYS, PROXY_KEYS, bypassesProxy, noProxyFromEnv, proxyFromEnv, withClaudeNoProxy, withoutClaudeDomains } from "./proxy";
+import {
+  NO_PROXY_KEYS,
+  PROXY_KEYS,
+  bypassesProxy,
+  noProxyFromEnv,
+  proxyFromEnv,
+  withClaudeNoProxy,
+  withoutClaudeDomains,
+} from "./proxy";
 
 /**
  * Where the CLI login's proxy set in Paseo Subscriptions is kept while `~/.claude/settings.json` sets
@@ -19,7 +27,8 @@ export function mainProxyPath(): string {
 
 async function readSavedProxy(): Promise<string | null> {
   const saved = await readJson(mainProxyPath());
-  const proxy = saved && typeof saved === "object" && "proxy" in saved && typeof saved.proxy === "string" ? saved.proxy.trim() : "";
+  const proxy =
+    saved && typeof saved === "object" && "proxy" in saved && typeof saved.proxy === "string" ? saved.proxy.trim() : "";
   return proxy || null;
 }
 
@@ -45,7 +54,10 @@ const SETTINGS_BACKUP = /^claude-settings-\d{4}-\d{2}-\d{2}T\d{2}-\d{2}-\d{2}-\d
 
 async function newestSettingsBackup(): Promise<Record<string, unknown> | null> {
   const backups = join(dataDir(), "backups");
-  const names = (await readdir(backups).catch(() => [] as string[])).filter((name) => SETTINGS_BACKUP.test(name)).sort().reverse();
+  const names = (await readdir(backups).catch(() => [] as string[]))
+    .filter((name) => SETTINGS_BACKUP.test(name))
+    .sort()
+    .reverse();
   for (const name of names) {
     const saved = await readJson(join(backups, name)).catch(() => undefined);
     if (isObject(saved)) return saved;
@@ -79,7 +91,8 @@ export async function mainSettingsEnv(): Promise<Record<string, string>> {
   unreadableSettings.delete(path);
   if (settings === undefined) return {};
   const strings: Record<string, string> = {};
-  if (isObject(settings.env)) for (const [key, value] of Object.entries(settings.env)) if (typeof value === "string") strings[key] = value;
+  if (isObject(settings.env))
+    for (const [key, value] of Object.entries(settings.env)) if (typeof value === "string") strings[key] = value;
   return strings;
 }
 
@@ -165,9 +178,13 @@ async function writeProxyToMainSettings(proxy: string | null): Promise<void> {
   }
   let noProxy: string | null = null;
   if (proxy) {
-    const stringEnv = Object.fromEntries(Object.entries(env).filter((entry): entry is [string, string] => typeof entry[1] === "string"));
+    const stringEnv = Object.fromEntries(
+      Object.entries(env).filter((entry): entry is [string, string] => typeof entry[1] === "string"),
+    );
     // Written here, it outranks inherited lists, so it includes them.
-    noProxy = withClaudeNoProxy(withoutClaudeDomains(noProxyFromEnv({ ...process.env, ...providerEnv("claude"), ...stringEnv })));
+    noProxy = withClaudeNoProxy(
+      withoutClaudeDomains(noProxyFromEnv({ ...process.env, ...providerEnv("claude"), ...stringEnv })),
+    );
     for (const key of NO_PROXY_KEYS) env[key] = noProxy;
   } else {
     for (const key of NO_PROXY_KEYS) {
@@ -177,7 +194,11 @@ async function writeProxyToMainSettings(proxy: string | null): Promise<void> {
   }
 
   const backups = join(dataDir(), "backups");
-  await writeJsonAtomic(join(backups, `claude-settings-${new Date().toISOString().replace(/[:.]/g, "-")}.json`), settings);
+  await writeJsonAtomic(
+    join(backups, `claude-settings-${new Date().toISOString().replace(/[:.]/g, "-")}.json`),
+    settings,
+    { durable: false },
+  );
   const kept = (await readdir(backups)).filter((name) => SETTINGS_BACKUP.test(name)).sort();
   for (const name of kept.slice(0, -SETTINGS_BACKUPS)) await rm(join(backups, name), { force: true });
 
@@ -224,7 +245,9 @@ export async function mainProxyEnv(env = mainSettingsEnv()): Promise<Record<stri
   const settings = await env;
   const proxy = proxyFromEnv(settings) ? null : await readSavedProxy();
   if (!proxy) return {};
-  const noProxy = withClaudeNoProxy(withoutClaudeDomains(noProxyFromEnv({ ...process.env, ...providerEnv("claude"), ...settings })));
+  const noProxy = withClaudeNoProxy(
+    withoutClaudeDomains(noProxyFromEnv({ ...process.env, ...providerEnv("claude"), ...settings })),
+  );
   const patch: Record<string, string> = {};
   for (const key of PROXY_KEYS) patch[key] = proxy;
   for (const key of NO_PROXY_KEYS) patch[key] = noProxy;
@@ -237,7 +260,10 @@ export async function mainProxyEnv(env = mainSettingsEnv()): Promise<Record<stri
  * provider's `env` in Paseo's config, over the daemon's environment. For the CLI login (`main`),
  * a proxy in main's settings is its own, so only the other two count. Null when it goes direct.
  */
-export async function inheritedClaudeProxy(main = false, settingsEnv = mainSettingsEnv()): Promise<{ proxy: string; from: string } | null> {
+export async function inheritedClaudeProxy(
+  main = false,
+  settingsEnv = mainSettingsEnv(),
+): Promise<{ proxy: string; from: string } | null> {
   const provider = providerEnv("claude");
   const source = await settingsEnv;
   const settings = main && proxyFromEnv(source) ? { ...source } : source;
@@ -248,6 +274,11 @@ export async function inheritedClaudeProxy(main = false, settingsEnv = mainSetti
   const key = PROXY_KEYS.find((name) => env[name]?.trim());
   const proxy = key && env[key]?.trim();
   if (!key || !proxy || bypassesProxy(noProxyFromEnv(env), "https://api.anthropic.com")) return null;
-  const from = key in settings ? mainSettingsName() : key in provider ? "the Claude provider's env in Paseo's config" : "the daemon's environment";
+  const from =
+    key in settings
+      ? mainSettingsName()
+      : key in provider
+        ? "the Claude provider's env in Paseo's config"
+        : "the daemon's environment";
   return { proxy, from };
 }

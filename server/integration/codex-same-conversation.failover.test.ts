@@ -24,10 +24,17 @@ const LIMIT = "You've hit your usage limit. Try again at 3:45 PM.";
 const CREDITS = "Your workspace is out of credits. Add credits to continue.";
 const SPEND_CAP = "You hit your spend cap. Try again later.";
 const DECRYPT = "invalid_encrypted_content: organization_id mismatch";
-const FAST_CONTROLS = [{
-  type: "select" as const, key: "service_tier", label: "Speed",
-  choices: [{ value: "default", label: "Standard" }, { value: "priority", label: "Fast" }],
-}];
+const FAST_CONTROLS = [
+  {
+    type: "select" as const,
+    key: "service_tier",
+    label: "Speed",
+    choices: [
+      { value: "default", label: "Standard" },
+      { value: "priority", label: "Fast" },
+    ],
+  },
+];
 
 let savedHome: string | undefined;
 let savedPaseo: string | undefined;
@@ -61,16 +68,18 @@ function account(id: string, identity: string, home: string | null, kind: "main"
   });
 }
 
-async function setup(options: {
-  sameConversation?: boolean;
-  identityA?: string;
-  identityB?: string;
-  linkSessions?: boolean;
-  reload?: "works" | "fails";
-  autoContinue?: boolean;
-  speed?: "managed" | "manual";
-  speedWriteFails?: boolean;
-} = {}) {
+async function setup(
+  options: {
+    sameConversation?: boolean;
+    identityA?: string;
+    identityB?: string;
+    linkSessions?: boolean;
+    reload?: "works" | "fails";
+    autoContinue?: boolean;
+    speed?: "managed" | "manual";
+    speedWriteFails?: boolean;
+  } = {},
+) {
   const dir = await mkdtemp(join(tmpdir(), "zerosub-same-conversation-"));
   dirs.push(dir);
   process.env.CODEX_HOME = join(dir, "codex");
@@ -102,10 +111,21 @@ async function setup(options: {
   let clock = 0;
   function addAgent(id: string, values: Partial<Snapshot & CodexSpeedState> = {}) {
     const agent = {
-      id, provider: "codex", model: "synthetic-model", title: "Fix the build", cwd: dir, workspaceId: "workspace-1",
-      status: "idle", currentModeId: "full-access", thinkingOptionId: "high", labels: {},
+      id,
+      provider: "codex",
+      model: "synthetic-model",
+      title: "Fix the build",
+      cwd: dir,
+      workspaceId: "workspace-1",
+      status: "idle",
+      currentModeId: "full-access",
+      thinkingOptionId: "high",
+      labels: {},
       features: [{ type: "toggle", id: "fast_mode", value: true, label: "Fast" }],
-      archivedAt: null, lastUserMessageAt: "2026-10-01T00:00:00.000Z", pendingPermissions: [], ...values,
+      archivedAt: null,
+      lastUserMessageAt: "2026-10-01T00:00:00.000Z",
+      pendingPermissions: [],
+      ...values,
     } as Snapshot & CodexSpeedState;
     agents.set(id, agent);
     timelines.set(id, []);
@@ -114,14 +134,25 @@ async function setup(options: {
   function add(id: string, item: AgentTimelineItem) {
     const entries = required(timelines.get(id));
     const seq = entries.length + 1;
-    entries.push({ item, timestamp: new Date(1_700_000_000_000 + clock++ * 1000).toISOString(), seqStart: seq, seqEnd: seq, turnId: "accepted-turn" });
+    entries.push({
+      item,
+      timestamp: new Date(1_700_000_000_000 + clock++ * 1000).toISOString(),
+      seqStart: seq,
+      seqEnd: seq,
+      turnId: "accepted-turn",
+    });
     if (item.type === "user_message") required(agents.get(id)).lastUserMessageAt = required(entries.at(-1)).timestamp;
   }
-  addAgent("root", options.speed ? {
-    controls: FAST_CONTROLS,
-    options: { service_tier: "priority" },
-    metadata: options.speed === "managed" ? { [CODEX_FAST_METADATA_KEY]: true } : {},
-  } : {});
+  addAgent(
+    "root",
+    options.speed
+      ? {
+          controls: FAST_CONTROLS,
+          options: { service_tier: "priority" },
+          metadata: options.speed === "managed" ? { [CODEX_FAST_METADATA_KEY]: true } : {},
+        }
+      : {},
+  );
   add("root", { type: "user_message", text: "Repair the build." });
   add("root", { type: "assistant_message", text: "The parser has been repaired." });
 
@@ -130,24 +161,44 @@ async function setup(options: {
   const speedEvents: Array<{ kind: "setOptions" | "send"; id: string; tier: unknown; accountId?: string }> = [];
   const notes: SwitchRow[] = [];
   let releaseSpeedScan = () => {};
-  const speedScan = new Promise<void>((resolve) => { releaseSpeedScan = resolve; });
+  const speedScan = new Promise<void>((resolve) => {
+    releaseSpeedScan = resolve;
+  });
   const create = vi.fn(async (request: Create) => {
     created.push(request);
-    addAgent(required(request.agentId), { labels: request.labels, title: request.title, currentModeId: request.config.modeId ?? null, lastUserMessageAt: null });
+    addAgent(required(request.agentId), {
+      labels: request.labels,
+      title: request.title,
+      currentModeId: request.config.modeId ?? null,
+      lastUserMessageAt: null,
+    });
     const binding = (await store.read()).bindings[required(request.agentId)];
     await store.update((draft) => {
-      draft.sessions[required(request.agentId)] = { accountId: binding?.accountId ?? "b", family: "codex", openedAt: "now" };
+      draft.sessions[required(request.agentId)] = {
+        accountId: binding?.accountId ?? "b",
+        family: "codex",
+        openedAt: "now",
+      };
     });
   });
-  const refetch = async (id: string, options: { direction?: string; cursor?: { epoch: string; seq: number }; limit?: number }) => {
+  const refetch = async (
+    id: string,
+    options: { direction?: string; cursor?: { epoch: string; seq: number }; limit?: number },
+  ) => {
     const all = timelines.get(id) ?? [];
-    const eligible = all.filter((entry) => options.direction !== "before" || entry.seqEnd < required(options.cursor).seq);
+    const eligible = all.filter(
+      (entry) => options.direction !== "before" || entry.seqEnd < required(options.cursor).seq,
+    );
     const entries = eligible.slice(-(options.limit ?? 500));
     return {
-      epoch: "epoch-1", window: { minSeq: 1, maxSeq: all.length, nextSeq: all.length + 1 }, entries,
+      epoch: "epoch-1",
+      window: { minSeq: 1, maxSeq: all.length, nextSeq: all.length + 1 },
+      entries,
       startCursor: entries.length ? { epoch: "epoch-1", seq: required(entries[0]).seqStart } : null,
       endCursor: entries.length ? { epoch: "epoch-1", seq: required(entries.at(-1)).seqEnd } : null,
-      hasOlder: eligible.length > entries.length, gap: false, staleCursor: false,
+      hasOlder: eligible.length > entries.length,
+      gap: false,
+      staleCursor: false,
     };
   };
   const paseo = {
@@ -161,12 +212,16 @@ async function setup(options: {
         return { entries: [...agents.values()].map((agent) => ({ agent })), pageInfo: { hasMore: false } };
       },
       ref: (id: string) => ({
-        refresh: async () => agents.has(id) ? { agent: structuredClone(agents.get(id)) } : null,
+        refresh: async () => (agents.has(id) ? { agent: structuredClone(agents.get(id)) } : null),
         setOptions: async (patch: { service_tier: "fast" | "default" }) => {
           if (options.speedWriteFails) throw new Error("speed unavailable");
           await new Promise<void>((resolve) => setImmediate(resolve));
           const agent = required(agents.get(id));
-          agent.options = { ...agent.options, ...patch, service_tier: patch.service_tier === "fast" ? "priority" : patch.service_tier };
+          agent.options = {
+            ...agent.options,
+            ...patch,
+            service_tier: patch.service_tier === "fast" ? "priority" : patch.service_tier,
+          };
           speedEvents.push({ kind: "setOptions", id, tier: agent.options.service_tier });
         },
         setMetadata: async (patch: Record<string, true | null>) => {
@@ -174,14 +229,21 @@ async function setup(options: {
           agent.metadata = { ...agent.metadata, ...patch };
         },
         send: async (text: string) => {
-          const event = { kind: "send" as const, id, tier: agents.get(id)?.options?.service_tier, accountId: undefined as string | undefined };
+          const event = {
+            kind: "send" as const,
+            id,
+            tier: agents.get(id)?.options?.service_tier,
+            accountId: undefined as string | undefined,
+          };
           speedEvents.push(event);
           event.accountId = (await store.read()).sessions[id]?.accountId;
           sent.push({ id, text });
         },
         timeline: {
           refetch: (refetchOptions: Parameters<typeof refetch>[1]) => refetch(id, refetchOptions),
-          append: async (item: { data: SwitchRow }) => { notes.push(item.data); },
+          append: async (item: { data: SwitchRow }) => {
+            notes.push(item.data);
+          },
         },
       }),
     },
@@ -193,7 +255,10 @@ async function setup(options: {
     locate: async () => "/usr/local/bin/paseo",
     reopen: async (id: string) => {
       reopened.push(id);
-      await service.onSessionOpen({ agentId: id, provider: "codex", reason: "refresh", purpose: "interactive", env: {} } as never, { paseo } as never);
+      await service.onSessionOpen(
+        { agentId: id, provider: "codex", reason: "refresh", purpose: "interactive", env: {} } as never,
+        { paseo } as never,
+      );
       if (options.reload === "fails") return { ok: false as const, error: "reload failed", timedOut: false };
       return { ok: true as const };
     },
@@ -209,11 +274,20 @@ async function setup(options: {
     identity: async () => null,
     usage: async () => ({
       fetchedAt: new Date().toISOString(),
-      windows: options.speed ? [{
-        id: "secondary", label: "Weekly", minutes: 10_080, usedPercent: 20,
-        resetsAt: new Date(Date.now() + 7 * 24 * 60 * 60_000).toISOString(),
-      }] : [],
-      error: null, cached: false, resets: null,
+      windows: options.speed
+        ? [
+            {
+              id: "secondary",
+              label: "Weekly",
+              minutes: 10_080,
+              usedPercent: 20,
+              resetsAt: new Date(Date.now() + 7 * 24 * 60 * 60_000).toISOString(),
+            },
+          ]
+        : [],
+      error: null,
+      cached: false,
+      resets: null,
     }),
     redeemReset: async () => ({ outcome: "none", message: "none", left: 0 }),
   } as unknown as FamilyAdapter;
@@ -224,15 +298,24 @@ async function setup(options: {
     reopener as unknown as Reopener,
   );
   services.push(service);
-  service.setPreferences(preferences.schema.parse({ codexSameConversation: options.sameConversation === true, autoContinue: options.autoContinue }));
+  service.setPreferences(
+    preferences.schema.parse({
+      codexSameConversation: options.sameConversation === true,
+      autoContinue: options.autoContinue,
+    }),
+  );
   if (options.speed) await service.refreshUsage(a.id);
 
-  const endTurn = (message: string, kind: "failed" | "completed" = "failed", timeline: AgentTimelineItem[] = []) => service.onTurnEnded({
-    agent: { id: "root", provider: "codex" },
-    turnId: `turn-${clock++}`,
-    outcome: kind === "failed" ? { kind, error: { message } } : { kind },
-    timeline,
-  } as never, { paseo } as never);
+  const endTurn = (message: string, kind: "failed" | "completed" = "failed", timeline: AgentTimelineItem[] = []) =>
+    service.onTurnEnded(
+      {
+        agent: { id: "root", provider: "codex" },
+        turnId: `turn-${clock++}`,
+        outcome: kind === "failed" ? { kind, error: { message } } : { kind },
+        timeline,
+      } as never,
+      { paseo } as never,
+    );
 
   return { service, store, paseo, created, sent, notes, reopened, endTurn, a, b, speedEvents, releaseSpeedScan };
 }
@@ -271,7 +354,10 @@ describe("Codex same-conversation failover", () => {
 
   it("keeps a manual switch in this tab and waits for the next message", async () => {
     const t = await setup({ sameConversation: true });
-    expect(await t.service.setAgentAccount(t.paseo, "root", "b")).toMatchObject({ reopened: ["root"], continuedIn: null });
+    expect(await t.service.setAgentAccount(t.paseo, "root", "b")).toMatchObject({
+      reopened: ["root"],
+      continuedIn: null,
+    });
     expect((await t.store.read()).sessions.root?.accountId).toBe("b");
     expect(t.notes.at(-1)).toMatchObject({ reason: "manual", sameConversation: true, continued: false });
     expect(t.sent).toEqual([]);
@@ -293,7 +379,8 @@ describe("Codex same-conversation failover", () => {
       expect(t.a.codexFastUntil).toBeDefined();
       expect(t.b.codexFastUntil).toBeUndefined();
       expect((await t.paseo.agents.ref("root").refresh())?.agent).toMatchObject({
-        options: { service_tier: "priority" }, metadata: { [CODEX_FAST_METADATA_KEY]: true },
+        options: { service_tier: "priority" },
+        metadata: { [CODEX_FAST_METADATA_KEY]: true },
       });
       await t.endTurn(SPEND_CAP);
       expect(t.reopened).toEqual(["root"]);
@@ -311,7 +398,8 @@ describe("Codex same-conversation failover", () => {
     const t = await setup({ sameConversation: true, speed: "manual" });
     try {
       expect((await t.paseo.agents.ref("root").refresh())?.agent).toMatchObject({
-        options: { service_tier: "priority" }, metadata: {},
+        options: { service_tier: "priority" },
+        metadata: {},
       });
       await t.endTurn(SPEND_CAP);
       expect(t.reopened).toEqual(["root"]);
@@ -425,21 +513,24 @@ describe("Codex same-conversation failover", () => {
   it.each([
     ["on", true, 1, { outcome: "continued", continued: true, detail: "B could not resume this thread." }],
     ["off", false, 0, { outcome: "stayed", continued: false, detail: "New ChatGPT agents will use B." }],
-  ])("pins the agent back and hands off as today when the resume fails, with Keep going after a switch %s", async (_name, autoContinue, tabs, row) => {
-    const t = await setup({ sameConversation: true, autoContinue });
-    await t.endTurn(LIMIT);
-    await t.endTurn(DECRYPT);
-    expect(t.reopened).toEqual(["root", "root"]);
-    expect(t.created).toHaveLength(tabs);
-    const state = await t.store.read();
-    expect(state.bindings.root).toMatchObject({ accountId: "a", source: "thread" });
-    expect(state.sessions.root?.accountId).toBe("a");
-    expect(state.continuations.root?.members.root).toMatchObject({ accountId: "a", email: "a@example.com" });
-    expect(t.notes.at(-1)).toMatchObject(row);
-    if (autoContinue) {
+  ])(
+    "pins the agent back and hands off as today when the resume fails, with Keep going after a switch %s",
+    async (_name, autoContinue, tabs, row) => {
+      const t = await setup({ sameConversation: true, autoContinue });
       await t.endTurn(LIMIT);
+      await t.endTurn(DECRYPT);
       expect(t.reopened).toEqual(["root", "root"]);
-      expect(t.created).toHaveLength(1);
-    }
-  });
+      expect(t.created).toHaveLength(tabs);
+      const state = await t.store.read();
+      expect(state.bindings.root).toMatchObject({ accountId: "a", source: "thread" });
+      expect(state.sessions.root?.accountId).toBe("a");
+      expect(state.continuations.root?.members.root).toMatchObject({ accountId: "a", email: "a@example.com" });
+      expect(t.notes.at(-1)).toMatchObject(row);
+      if (autoContinue) {
+        await t.endTurn(LIMIT);
+        expect(t.reopened).toEqual(["root", "root"]);
+        expect(t.created).toHaveLength(1);
+      }
+    },
+  );
 });

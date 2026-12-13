@@ -1,7 +1,15 @@
 import { readdir, rm } from "node:fs/promises";
 import { dirname, join } from "node:path";
 import { z } from "zod";
-import { ApiMonthSchema, ApiPriceSchema, TokenCountSchema, usageMonth, type ApiMonth, type ApiPrice, type TokenCount } from "../../shared/model";
+import {
+  ApiMonthSchema,
+  ApiPriceSchema,
+  TokenCountSchema,
+  usageMonth,
+  type ApiMonth,
+  type ApiPrice,
+  type TokenCount,
+} from "../../shared/model";
 import { Mutex, readJson, writeJsonAtomic } from "../storage/json-file";
 import { PlanSchema, type Plan } from "../../shared/planning";
 import { cycleKey } from "./planning";
@@ -137,8 +145,12 @@ function charge(entry: ReturnType<typeof budgetForCharge>, count: TokenCount | n
   }
   const rates = entry.plan;
   const input = Math.max(0, count.input - count.cachedInput - count.cacheWrite);
-  entry.spent += (input * rates.input + count.cachedInput * rates.cachedInput +
-    count.cacheWrite * rates.cacheWrite + count.output * rates.output) / 1_000_000;
+  entry.spent +=
+    (input * rates.input +
+      count.cachedInput * rates.cachedInput +
+      count.cacheWrite * rates.cacheWrite +
+      count.output * rates.output) /
+    1_000_000;
 }
 
 export function planView(file: ApiUsageFile, id: string, now: number) {
@@ -158,10 +170,18 @@ const API_USAGE_SNAPSHOT = /^api-usage-\d{4}-\d{2}-\d{2}T[\d-]+Z\.json$/;
 
 /** The newest snapshot that parses as a file, or `undefined`. */
 async function newestApiUsageSnapshot(backups: string): Promise<Partial<ApiUsageFile> | undefined> {
-  const names = (await readdir(backups).catch(() => [] as string[])).filter((name) => API_USAGE_SNAPSHOT.test(name)).sort().reverse();
+  const names = (await readdir(backups).catch(() => [] as string[]))
+    .filter((name) => API_USAGE_SNAPSHOT.test(name))
+    .sort()
+    .reverse();
   for (const name of names) {
     const raw = await readJson(join(backups, name)).catch(() => undefined);
-    if (raw && typeof raw === "object" && ("accounts" in raw || "threads" in raw || "plans" in raw || "messages" in raw)) return raw as Partial<ApiUsageFile>;
+    if (
+      raw &&
+      typeof raw === "object" &&
+      ("accounts" in raw || "threads" in raw || "plans" in raw || "messages" in raw)
+    )
+      return raw as Partial<ApiUsageFile>;
   }
   return undefined;
 }
@@ -177,7 +197,9 @@ export class ApiUsageStore {
     if (this.cached) return this.cached;
     // Single flight: concurrent first readers share one load. Without it, a reader still loading
     // can assign its stale file over a draft an `update` already saved meanwhile.
-    this.loading ??= this.load().finally(() => { this.loading = null; });
+    this.loading ??= this.load().finally(() => {
+      this.loading = null;
+    });
     return this.loading;
   }
 
@@ -194,10 +216,16 @@ export class ApiUsageStore {
     }
     // A missing/corrupt ledger restores from the newest snapshot rather than silently resetting
     // month totals (and re-counting old sessions from scratch).
-    if (!raw || typeof raw !== "object" || !("accounts" in raw || "threads" in raw || "plans" in raw || "messages" in raw)) {
+    if (
+      !raw ||
+      typeof raw !== "object" ||
+      !("accounts" in raw || "threads" in raw || "plans" in raw || "messages" in raw)
+    ) {
       const backups = join(dirname(this.path), "backups");
       const snapshot = await newestApiUsageSnapshot(backups);
-      if (snapshot) { raw = snapshot; }
+      if (snapshot) {
+        raw = snapshot;
+      }
     }
     const file: ApiUsageSnapshot = { accounts: {}, threads: {}, messages: {} };
     for (const [id, value] of Object.entries(raw?.plans ?? {})) {
@@ -231,7 +259,9 @@ export class ApiUsageStore {
 
   private async snapshot(draft: ApiUsageSnapshot): Promise<void> {
     const backups = join(dirname(this.path), "backups");
-    await writeJsonAtomic(join(backups, `api-usage-${new Date().toISOString().replace(/[:.]/g, "-")}.json`), draft, { durable: false });
+    await writeJsonAtomic(join(backups, `api-usage-${new Date().toISOString().replace(/[:.]/g, "-")}.json`), draft, {
+      durable: false,
+    });
     const names = (await readdir(backups)).filter((name) => API_USAGE_SNAPSHOT.test(name)).sort();
     for (const name of names.slice(0, -API_USAGE_SNAPSHOTS)) await rm(join(backups, name), { force: true });
   }
@@ -248,11 +278,18 @@ export class ApiUsageStore {
       };
       if (!change(draft)) return snapshot;
       const now = Date.now();
-      for (const [id, mark] of Object.entries(draft.threads)) if (now - Date.parse(mark.at) > MARK_KEEP_MS) delete draft.threads[id];
-      for (const [id, mark] of Object.entries(draft.messages)) if (now - Date.parse(mark.at) > MARK_KEEP_MS) delete draft.messages[id];
+      for (const [id, mark] of Object.entries(draft.threads))
+        if (now - Date.parse(mark.at) > MARK_KEEP_MS) delete draft.threads[id];
+      for (const [id, mark] of Object.entries(draft.messages))
+        if (now - Date.parse(mark.at) > MARK_KEEP_MS) delete draft.messages[id];
       await writeJsonAtomic(this.path, draft);
       // The ledger itself is saved; a snapshot that can't be written only costs a backup.
-      await this.snapshot(draft).catch((error: unknown) => console.error("[Paseo Subscriptions] could not back up api-usage.json", error instanceof Error ? error.message : String(error)));
+      await this.snapshot(draft).catch((error: unknown) =>
+        console.error(
+          "[Paseo Subscriptions] could not back up api-usage.json",
+          error instanceof Error ? error.message : String(error),
+        ),
+      );
       this.cached = draft;
       return draft;
     });
@@ -262,13 +299,20 @@ export class ApiUsageStore {
    * Counts what a Codex thread used since it was last counted, against `accountId`'s month. Each thread
    * runs on one account (Codex threads can't change accounts), so its whole growth is that account's.
    */
-  async countThread(accountId: string, threadId: string, reading: { model: string | null; total: TokenCount }, fallbackModel: string, now = Date.now()): Promise<TokenCount> {
+  async countThread(
+    accountId: string,
+    threadId: string,
+    reading: { model: string | null; total: TokenCount },
+    fallbackModel: string,
+    now = Date.now(),
+  ): Promise<TokenCount> {
     let delta: TokenCount = EMPTY_COUNT;
     await this.update((draft) => {
       delta = tokenDelta(draft.threads[threadId], reading.total);
       charge(budgetForCharge(draft, accountId, now), delta);
       draft.threads[threadId] = { ...reading.total, at: new Date(now).toISOString() };
-      if (delta.input + delta.output > 0) draft.accounts[accountId] = addApiTokens(draft.accounts[accountId], reading.model ?? fallbackModel, delta, now);
+      if (delta.input + delta.output > 0)
+        draft.accounts[accountId] = addApiTokens(draft.accounts[accountId], reading.model ?? fallbackModel, delta, now);
       return true;
     });
     return delta;
@@ -306,7 +350,7 @@ export class ApiUsageStore {
         charge(budget, message.count);
         added += 1;
       }
-      const ids = added ? [...seen] : previousIds ?? [];
+      const ids = added ? [...seen] : (previousIds ?? []);
       draft.messages[sessionId] = { ids: ids.length > MESSAGE_IDS_KEPT ? ids.slice(-MESSAGE_IDS_KEPT) : ids, at };
       return true;
     });

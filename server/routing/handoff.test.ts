@@ -4,7 +4,14 @@ import type { PluginHookContext } from "@getpaseo/plugin/server";
 import { describe, expect, it, vi } from "vitest";
 import type { AgentTimelineItem } from "../providers/adapter";
 import { CODEX_FAST_METADATA_KEY, HANDOFF_ACCOUNT_METADATA_KEY } from "../providers/codex-fast";
-import { buildTranscript, continuationPrompt, continueInNewAgent, keepEnds, shortenEarlierHandOff, updatePrompt } from "./handoff";
+import {
+  buildTranscript,
+  continuationPrompt,
+  continueInNewAgent,
+  keepEnds,
+  shortenEarlierHandOff,
+  updatePrompt,
+} from "./handoff";
 
 const OPEN = "<previous-session>";
 const CLOSE = "</previous-session>";
@@ -76,7 +83,10 @@ describe("quoting an earlier hand-off", () => {
   });
 
   it("keeps the earlier session's original request and where it left off", () => {
-    const earlier = continuationPrompt(buildTranscript([user("ORIGINAL: fix the build"), user(`${"x".repeat(30_000)} LEFT OFF HERE`)]), "limit");
+    const earlier = continuationPrompt(
+      buildTranscript([user("ORIGINAL: fix the build"), user(`${"x".repeat(30_000)} LEFT OFF HERE`)]),
+      "limit",
+    );
     const shortened = shortenEarlierHandOff(earlier);
     expect(shortened).toContain("ORIGINAL: fix the build");
     expect(shortened).toContain("LEFT OFF HERE");
@@ -85,9 +95,15 @@ describe("quoting an earlier hand-off", () => {
   });
 
   it("keeps the original request but not every earlier session nested inside the next", () => {
-    let prompt = continuationPrompt(buildTranscript([user("ORIGINAL: fix the build"), user("x".repeat(30_000))]), "limit");
+    let prompt = continuationPrompt(
+      buildTranscript([user("ORIGINAL: fix the build"), user("x".repeat(30_000))]),
+      "limit",
+    );
     for (let hop = 0; hop < 4; hop += 1) {
-      prompt = continuationPrompt(buildTranscript([user(prompt), user(`hop ${hop} ${"y".repeat(30_000)} end of hop ${hop}`)]), "limit");
+      prompt = continuationPrompt(
+        buildTranscript([user(prompt), user(`hop ${hop} ${"y".repeat(30_000)} end of hop ${hop}`)]),
+        "limit",
+      );
     }
     expect(prompt).toContain("ORIGINAL: fix the build");
     expect(prompt).toContain("hop 3");
@@ -216,7 +232,9 @@ describe("clipping a transcript", () => {
       user("STOP, DO NOT MODIFY ANYTHING"),
     ]);
     expect(transcript).toContain("User: CONTINUE EVERYTHING");
-    expect(transcript.indexOf("CONTINUE EVERYTHING")).toBeLessThan(transcript.indexOf("User (latest instruction): STOP"));
+    expect(transcript.indexOf("CONTINUE EVERYTHING")).toBeLessThan(
+      transcript.indexOf("User (latest instruction): STOP"),
+    );
     expect(transcript.indexOf("Task list at the time it stopped:")).toBeLessThan(
       transcript.indexOf("User (latest instruction): STOP"),
     );
@@ -230,7 +248,9 @@ describe("clipping a transcript", () => {
     ]);
     expect(transcript).toMatch(/User \(original request and latest instruction\):[\s\S]*STOP, DO NOT MODIFY ANYTHING$/);
     expect(transcript).toContain("[… omitted …]");
-    expect(transcript.indexOf("Task list at the time it stopped:")).toBeLessThan(transcript.indexOf("STOP, DO NOT MODIFY ANYTHING"));
+    expect(transcript.indexOf("Task list at the time it stopped:")).toBeLessThan(
+      transcript.indexOf("STOP, DO NOT MODIFY ANYTHING"),
+    );
     expect(required(transcript.match(/Please do the work\./g)).length).toBeLessThan(400);
   });
 });
@@ -248,7 +268,9 @@ describe("ordering and bounds", () => {
   });
 
   it("leaves a short transcript without todos in conversation order", () => {
-    expect(buildTranscript([user("Fix the build"), { type: "assistant_message", text: "Done." }])).toBe("User: Fix the build\n\nAssistant: Done.");
+    expect(buildTranscript([user("Fix the build"), { type: "assistant_message", text: "Done." }])).toBe(
+      "User: Fix the build\n\nAssistant: Done.",
+    );
   });
 
   it("tells the new agent to follow a stop or pause instruction instead of resuming", () => {
@@ -295,7 +317,12 @@ describe("ordering and bounds", () => {
 
 describe("an update for an existing fork", () => {
   it("puts the user's instructions after the older progress", () => {
-    const prompt = updatePrompt("User: STOP", "Assistant: Continuing.\n\nTask list at the time it stopped:\n- [ ] Ship it", "Claude Code", "zerosub transfer m1");
+    const prompt = updatePrompt(
+      "User: STOP",
+      "Assistant: Continuing.\n\nTask list at the time it stopped:\n- [ ] Ship it",
+      "Claude Code",
+      "zerosub transfer m1",
+    );
     expect(prompt.indexOf("<progress-updates>")).toBeLessThan(prompt.indexOf("<user-updates>"));
     expect(prompt.indexOf("- [ ] Ship it")).toBeLessThan(prompt.indexOf("User: STOP"));
     expect(prompt.endsWith("zerosub transfer m1")).toBe(true);
@@ -306,41 +333,59 @@ describe("prompts from other agents and schedules", () => {
   it("writes an agent's or schedule's prompt into the transcript, and keeps the opening one when trimming", () => {
     const longAgent: AgentTimelineItem[] = [
       agentPrompt("Write the parser for the new format.", { id: "lead", title: "Lead the release" }),
-      ...Array.from({ length: 120 }, (_, index): AgentTimelineItem => ({ type: "assistant_message", text: `step ${index} ${"x".repeat(100)}` })),
+      ...Array.from(
+        { length: 120 },
+        (_, index): AgentTimelineItem => ({ type: "assistant_message", text: `step ${index} ${"x".repeat(100)}` }),
+      ),
       agentPrompt("Only run the unit tests.", { legacy: true }),
     ];
     const trimmed = buildTranscript(longAgent, 4_000);
-    expect(trimmed.startsWith("From Lead the release (lead) (original request): Write the parser for the new format.")).toBe(true);
+    expect(
+      trimmed.startsWith("From Lead the release (lead) (original request): Write the parser for the new format."),
+    ).toBe(true);
     expect(trimmed).toContain("[… earlier conversation omitted …]");
     expect(trimmed).toMatch(/Agent \(latest instruction\): Only run the unit tests\.$/);
     expect(trimmed).not.toContain("[agent_message]");
 
     const scheduled: AgentTimelineItem[] = [
       heartbeatPrompt("Run the nightly verification suite."),
-      ...Array.from({ length: 80 }, (_, index): AgentTimelineItem => ({ type: "assistant_message", text: `check ${index} ${"y".repeat(100)}` })),
+      ...Array.from(
+        { length: 80 },
+        (_, index): AgentTimelineItem => ({ type: "assistant_message", text: `check ${index} ${"y".repeat(100)}` }),
+      ),
     ];
     const scheduledTranscript = buildTranscript(scheduled, 3_000);
     // The only instruction is both the original request and the latest one, so it goes last.
-    expect(scheduledTranscript).toMatch(/Scheduled \(original request and latest instruction\): Run the nightly verification suite\.$/);
+    expect(scheduledTranscript).toMatch(
+      /Scheduled \(original request and latest instruction\): Run the nightly verification suite\.$/,
+    );
     expect(scheduledTranscript).not.toContain("[heartbeat]");
   });
 
   it("keeps a child finish notification's body without mistaking it for the opening request", () => {
     const timeline: AgentTimelineItem[] = [
-      agentPrompt("Agent sub-1 (Write tests) finished.\n\n<agent-response>\nAdded 12 parser tests.\n</agent-response>", {
-        event: "finished",
-        id: "sub-1",
-        title: "Write tests",
-      }),
+      agentPrompt(
+        "Agent sub-1 (Write tests) finished.\n\n<agent-response>\nAdded 12 parser tests.\n</agent-response>",
+        {
+          event: "finished",
+          id: "sub-1",
+          title: "Write tests",
+        },
+      ),
       user("Ship the release once the parser tests are merged."),
-      ...Array.from({ length: 100 }, (_, index): AgentTimelineItem => ({ type: "assistant_message", text: `progress ${index} ${"z".repeat(100)}` })),
+      ...Array.from(
+        { length: 100 },
+        (_, index): AgentTimelineItem => ({ type: "assistant_message", text: `progress ${index} ${"z".repeat(100)}` }),
+      ),
     ];
     const full = buildTranscript(timeline.slice(0, 2));
     expect(full).toContain("[agent_message: finished from Write tests (sub-1)]\nAgent sub-1 (Write tests) finished.");
     expect(full).toContain("Added 12 parser tests.");
 
     const trimmed = buildTranscript(timeline, 3_500);
-    expect(trimmed).toMatch(/User \(original request and latest instruction\): Ship the release once the parser tests are merged\.$/);
+    expect(trimmed).toMatch(
+      /User \(original request and latest instruction\): Ship the release once the parser tests are merged\.$/,
+    );
     expect(trimmed).not.toContain("(original request): Agent sub-1");
   });
 
@@ -362,8 +407,14 @@ describe("starting the new agent", () => {
   /** A source agent, a sub-agent of `lead`, and the creates Paseo receives for its continuation. */
   function fake(workspaceId?: string) {
     const source = {
-      id: "sub", provider: "codex", model: "gpt-test", title: "Write the parser", cwd: "/repo/packages/parser",
-      ...(workspaceId ? { workspaceId } : {}), currentModeId: "auto", labels: { "paseo.parent-agent-id": "lead" },
+      id: "sub",
+      provider: "codex",
+      model: "gpt-test",
+      title: "Write the parser",
+      cwd: "/repo/packages/parser",
+      ...(workspaceId ? { workspaceId } : {}),
+      currentModeId: "auto",
+      labels: { "paseo.parent-agent-id": "lead" },
     };
     const created: Array<{ via: "workspace" | "folder"; request: Record<string, unknown> }> = [];
     let modelLookups = 0;
@@ -375,7 +426,13 @@ describe("starting the new agent", () => {
           return { models: [{ id: "gpt-test", isDefault: true }] };
         },
       },
-      workspaces: { ref: () => ({ agents: { create: async (request: Record<string, unknown>) => void created.push({ via: "workspace", request }) } }) },
+      workspaces: {
+        ref: () => ({
+          agents: {
+            create: async (request: Record<string, unknown>) => void created.push({ via: "workspace", request }),
+          },
+        }),
+      },
       agents: {
         create: async (request: Record<string, unknown>) => void created.push({ via: "folder", request }),
         ref: () => ({
@@ -389,10 +446,19 @@ describe("starting the new agent", () => {
 
   it("makes it a sub-agent of the given parent by label, and still hands over in its own prompt", async () => {
     const { paseo, created } = fake("ws-1");
-    await continueInNewAgent({ paseo, sourceAgentId: "sub", why: "its account reached its limit", parentId: "lead", bind: async () => {} });
+    await continueInNewAgent({
+      paseo,
+      sourceAgentId: "sub",
+      why: "its account reached its limit",
+      parentId: "lead",
+      bind: async () => {},
+    });
     expect(created).toHaveLength(1);
     expect(required(created[0]).via).toBe("workspace");
-    expect(required(created[0]).request.labels).toEqual({ "subscriptions.continued-from": "sub", "paseo.parent-agent-id": "lead" });
+    expect(required(created[0]).request.labels).toEqual({
+      "subscriptions.continued-from": "sub",
+      "paseo.parent-agent-id": "lead",
+    });
     // `parent` would send the prompt as a message from the lead agent instead.
     expect(required(created[0]).request).not.toHaveProperty("parent");
     expect(required(created[0]).request.prompt).toContain("Write the parser for the new format.");
@@ -400,11 +466,21 @@ describe("starting the new agent", () => {
 
   it("does the same for an agent outside a workspace, in its own folder", async () => {
     const { paseo, created } = fake();
-    await continueInNewAgent({ paseo, sourceAgentId: "sub", why: "a limit", deferPrompt: true, parentId: "lead", bind: async () => {} });
+    await continueInNewAgent({
+      paseo,
+      sourceAgentId: "sub",
+      why: "a limit",
+      deferPrompt: true,
+      parentId: "lead",
+      bind: async () => {},
+    });
     expect(created).toHaveLength(1);
     expect(required(created[0]).via).toBe("folder");
     expect(required(created[0]).request.cwd).toBe("/repo/packages/parser");
-    expect(required(created[0]).request.labels).toEqual({ "subscriptions.continued-from": "sub", "paseo.parent-agent-id": "lead" });
+    expect(required(created[0]).request.labels).toEqual({
+      "subscriptions.continued-from": "sub",
+      "paseo.parent-agent-id": "lead",
+    });
     expect(required(created[0]).request).not.toHaveProperty("parent");
     expect(required(created[0]).request).not.toHaveProperty("prompt");
   });
@@ -429,7 +505,13 @@ describe("starting the new agent", () => {
       sourceAgentId: "sub",
       why: "a limit",
       bind: async () => {},
-      target: { provider: "opencode", label: "OpenCode", modeId: "build", model: "opencode/glm-5p3-flash", thinkingOptionId: "high" },
+      target: {
+        provider: "opencode",
+        label: "OpenCode",
+        modeId: "build",
+        model: "opencode/glm-5p3-flash",
+        thinkingOptionId: "high",
+      },
     });
     expect(required(created[0]).request.config).toEqual({
       provider: "opencode/opencode/glm-5p3-flash",
@@ -473,24 +555,46 @@ describe("starting the new agent", () => {
         }),
       },
     })) as unknown as typeof paseo.agents.ref;
-    await continueInNewAgent({ paseo, sourceAgentId: "sub", why: "its account reached its limit", parentId: "lead", bind: async () => {} });
+    await continueInNewAgent({
+      paseo,
+      sourceAgentId: "sub",
+      why: "its account reached its limit",
+      parentId: "lead",
+      bind: async () => {},
+    });
     expect(required(created[0]).request.prompt).toContain("From Lead (lead): Write the parser for the new format.");
     expect(required(created[0]).request.prompt).not.toContain("[agent_message]");
   });
 
   it("leaves behind the Fast speed Paseo Subscriptions set, and names the account for the create hook", async () => {
     const { paseo, created } = fake("ws-1");
-    const fastSource = (metadata: Record<string, unknown>) => (() => ({
-      refresh: async () => ({
-        agent: {
-          id: "sub", provider: "codex", model: "gpt-test", title: "Write the parser", cwd: "/repo", workspaceId: "ws-1",
-          features: [{ id: "service_tier", value: "priority" }, { id: "plan_mode", value: true }], metadata,
-        },
-      }),
-    })) as unknown as typeof paseo.agents.ref;
+    const fastSource = (metadata: Record<string, unknown>) =>
+      (() => ({
+        refresh: async () => ({
+          agent: {
+            id: "sub",
+            provider: "codex",
+            model: "gpt-test",
+            title: "Write the parser",
+            cwd: "/repo",
+            workspaceId: "ws-1",
+            features: [
+              { id: "service_tier", value: "priority" },
+              { id: "plan_mode", value: true },
+            ],
+            metadata,
+          },
+        }),
+      })) as unknown as typeof paseo.agents.ref;
 
     paseo.agents.ref = fastSource({ [CODEX_FAST_METADATA_KEY]: true });
-    await continueInNewAgent({ paseo, sourceAgentId: "sub", deferPrompt: true, accountId: "codex-other", bind: async () => {} });
+    await continueInNewAgent({
+      paseo,
+      sourceAgentId: "sub",
+      deferPrompt: true,
+      accountId: "codex-other",
+      bind: async () => {},
+    });
     expect(required(created[0]).request.config).toMatchObject({ featureValues: { plan_mode: true } });
     expect(required(created[0]).request.config).not.toHaveProperty("featureValues.service_tier");
     expect(required(created[0]).request.metadata).toEqual({ [HANDOFF_ACCOUNT_METADATA_KEY]: "codex-other" });
@@ -498,7 +602,9 @@ describe("starting the new agent", () => {
     // Fast the user chose themselves goes with the work.
     paseo.agents.ref = fastSource({});
     await continueInNewAgent({ paseo, sourceAgentId: "sub", deferPrompt: true, bind: async () => {} });
-    expect(required(created[1]).request.config).toMatchObject({ featureValues: { service_tier: "priority", plan_mode: true } });
+    expect(required(created[1]).request.config).toMatchObject({
+      featureValues: { service_tier: "priority", plan_mode: true },
+    });
     expect(required(created[1]).request).not.toHaveProperty("metadata");
   });
 });

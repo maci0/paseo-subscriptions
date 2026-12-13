@@ -42,7 +42,10 @@ const hooks = vi.hoisted(() => {
 
 const paseo = vi.hoisted(() => ({
   settings: null as unknown,
-  toast: { show: (() => undefined) as (...args: unknown[]) => void, error: (() => undefined) as (...args: unknown[]) => void },
+  toast: {
+    show: (() => undefined) as (...args: unknown[]) => void,
+    error: (() => undefined) as (...args: unknown[]) => void,
+  },
 }));
 
 vi.mock("react", async (importOriginal) => ({
@@ -54,8 +57,18 @@ vi.mock("react", async (importOriginal) => ({
   useEffect: () => undefined,
   useSyncExternalStore: (_subscribe: unknown, read: () => unknown) => read(),
 }));
-vi.mock("react-native", () => ({ Platform: { OS: "web" }, ScrollView: "ScrollView", Text: "Text", View: "View", Pressable: "Pressable", ActivityIndicator: "ActivityIndicator" }));
-vi.mock("@getpaseo/plugin/client", () => ({ useHosts: () => [{ serverId: "host", status: "online" }], useSettings: () => paseo.settings }));
+vi.mock("react-native", () => ({
+  Platform: { OS: "web" },
+  ScrollView: "ScrollView",
+  Text: "Text",
+  View: "View",
+  Pressable: "Pressable",
+  ActivityIndicator: "ActivityIndicator",
+}));
+vi.mock("@getpaseo/plugin/client", () => ({
+  useHosts: () => [{ serverId: "host", status: "online" }],
+  useSettings: () => paseo.settings,
+}));
 vi.mock("@getpaseo/plugin/client/ui", () => ({
   SettingsAction: "SettingsAction",
   SettingsCard: "SettingsCard",
@@ -107,10 +120,17 @@ function find(tree: ReactNode, match: (element: Element) => boolean): Element {
 
 /** A card's button; one a wide card keeps under "…" is found once "…" is opened. */
 function cardButton(render: () => ReactNode, label: string): Element | undefined {
-  const look = () => [...elements(render())].find((element) => (element.type === "IconButton" || (element.type === "Button" && element.props.size === "menu")) && element.props.label === label);
+  const look = () =>
+    [...elements(render())].find(
+      (element) =>
+        (element.type === "IconButton" || (element.type === "Button" && element.props.size === "menu")) &&
+        element.props.label === label,
+    );
   const shown = look();
   if (shown) return shown;
-  const more = [...elements(render())].find((element) => element.type === "IconButton" && element.props.label === "More actions");
+  const more = [...elements(render())].find(
+    (element) => element.type === "IconButton" && element.props.label === "More actions",
+  );
   if (!more) return undefined;
   (more.props.onPress as () => void)();
   return look();
@@ -133,11 +153,19 @@ beforeEach(() => {
 
 it("locks Vertex coordinates during discovery and displays the submitted project and region", async () => {
   let finish!: (rows: unknown[]) => void;
-  const rpc = vi.fn(() => new Promise<unknown[]>((resolve) => { finish = resolve; }));
+  const rpc = vi.fn(
+    () =>
+      new Promise<unknown[]>((resolve) => {
+        finish = resolve;
+      }),
+  );
   const draw = mount(Planning, { theme, store: { rpc }, actions: [] } as never);
   const press = (label: string) => (find(draw(), named("Button", label)).props.onPress as () => void)();
   const input = (label: string) => {
-    const field = find(draw(), (element) => typeof element.type === "function" && element.type.name === "Field" && element.props.label === label);
+    const field = find(
+      draw(),
+      (element) => typeof element.type === "function" && element.type.name === "Field" && element.props.label === label,
+    );
     return find(mount(field.type as (props: unknown) => ReactNode, field.props)(), named("TextInput"));
   };
   const project = "Google Cloud project ID";
@@ -174,7 +202,11 @@ describe("the preferences screen", () => {
       reset: vi.fn(async () => false),
     };
     paseo.settings = settings;
-    const draw = mount(PreferencesScreen, { theme, host: { label: "This Mac" }, onOpenAccounts: sidebar ? undefined : () => undefined } as never);
+    const draw = mount(PreferencesScreen, {
+      theme,
+      host: { label: "This Mac" },
+      onOpenAccounts: sidebar ? undefined : () => undefined,
+    } as never);
     // Uncontrolled, as Paseo's is: shows its mount text, then what's typed. A key change between
     // renders (even back to an earlier key), or a render without the box, makes a new box.
     let mounted: { key: unknown; text: string } | null = null;
@@ -182,33 +214,44 @@ describe("the preferences screen", () => {
       const tree = draw();
       const input = [...elements(tree)].find(named("SettingsInput"));
       if (!input) mounted = null;
-      else if (!mounted || mounted.key !== input.key) mounted = { key: input.key, text: String(input.props.initialValue ?? "") };
+      else if (!mounted || mounted.key !== input.key)
+        mounted = { key: input.key, text: String(input.props.initialValue ?? "") };
       return tree;
     };
     /** The box in `tree`, which has to be the latest render. */
     const box = (tree: Element) => {
       const input = find(tree, named("SettingsInput"));
       const shown = required(mounted);
-      return { input, text: shown.text, type: (text: string) => { shown.text = text; (input.props.onChangeText as (text: string) => void)(text); } };
+      return {
+        input,
+        text: shown.text,
+        type: (text: string) => {
+          shown.text = text;
+          (input.props.onChangeText as (text: string) => void)(text);
+        },
+      };
     };
-    const press = (tree: Element, label: string) => (find(tree, named("SettingsAction", label)).props.onPress as () => void)();
-    const saveDisabled = (tree: Element) => find(tree, named("SettingsAction", "Save the follow-up message")).props.disabled;
+    const press = (tree: Element, label: string) =>
+      (find(tree, named("SettingsAction", label)).props.onPress as () => void)();
+    const saveDisabled = (tree: Element) =>
+      find(tree, named("SettingsAction", "Save the follow-up message")).props.disabled;
     return { settings, render, box, press, saveDisabled };
   }
 
   it("opens on limits, separates paid fallback from switching and preserves drafts between tabs", () => {
     const { settings, render, box } = setUp("Continue", true);
-    const select = (name: string) => (find(render(), (e) => e.props.accessibilityRole === "tab" && textOf(e) === name).props.onPress as () => void)();
-    const sections = () => [...elements(render())].filter(named("SettingsSection")).map(e => e.props.title);
+    const select = (name: string) =>
+      (find(render(), (e) => e.props.accessibilityRole === "tab" && textOf(e) === name).props.onPress as () => void)();
+    const sections = () => [...elements(render())].filter(named("SettingsSection")).map((e) => e.props.title);
     expect(sections()).toEqual(["Automatic switching", "Paid fallback"]);
     const paid = find(render(), named("SettingsSwitch", "Use paid APIs as a last resort"));
     expect(paid.props.value).toBe(false);
     (paid.props.onValueChange as (value: boolean) => void)(true);
     expect(settings.values).toMatchObject({ paidApiFallback: true, autoSwitch: true, useCredits: false });
-    const limits = find(render(), e => e.props.accessibilityRole === "tab" && e.props.tabIndex === 0);
+    const limits = find(render(), (e) => e.props.accessibilityRole === "tab" && e.props.tabIndex === 0);
     expect(textOf(limits)).toBe("Limits");
     (limits.props.onKeyDown as (event: unknown) => void)({ key: "ArrowRight", preventDefault: vi.fn() });
-    expect(textOf(find(render(), e => e.props.accessibilityRole === "tab" && e.props.tabIndex === 0))).toBe("Resume");
+    expect(textOf(find(render(), (e) => e.props.accessibilityRole === "tab" && e.props.tabIndex === 0))).toBe("Resume");
     box(render()).type("Unsaved");
     select("Handoffs");
     expect(sections()).toEqual(["Continue with another provider", "Continue on OpenCode"]);
@@ -338,13 +381,35 @@ describe("the accounts screen", () => {
       refresh: vi.fn(async () => undefined),
       rpc: vi.fn(),
     };
-    paseo.settings = { status: "ready", values: preferences.schema.parse({}), revision: "1", saving: false, saveError: null, save: vi.fn() };
-    const surface = mount(AccountsSurface, { theme, layout: { compact: false }, host: { id: "host", label: "This Mac" }, store } as never);
+    paseo.settings = {
+      status: "ready",
+      values: preferences.schema.parse({}),
+      revision: "1",
+      saving: false,
+      saveError: null,
+      save: vi.fn(),
+    };
+    const surface = mount(AccountsSurface, {
+      theme,
+      layout: { compact: false },
+      host: { id: "host", label: "This Mac" },
+      store,
+    } as never);
     /** The card of the account called `label`, mounted on its own. */
     const card = (label: string, family = "claude") => {
-      const section = find(surface(), (element) => typeof element.type === "function" && element.type.name === "FamilySection" && element.props.family === family);
+      const section = find(
+        surface(),
+        (element) =>
+          typeof element.type === "function" &&
+          element.type.name === "FamilySection" &&
+          element.props.family === family,
+      );
       const tree = mount(section.type as (props: unknown) => ReactNode, section.props)();
-      const entry = find(tree, (element) => typeof element.type === "function" && (element.props.account as AccountView | undefined)?.label === label);
+      const entry = find(
+        tree,
+        (element) =>
+          typeof element.type === "function" && (element.props.account as AccountView | undefined)?.label === label,
+      );
       return mount(entry.type as (props: unknown) => ReactNode, entry.props);
     };
     return { surface, card, store: store as typeof store & ZeroSubStore };
@@ -371,15 +436,31 @@ describe("the accounts screen", () => {
 
   it("shows one weekly peak per reporting account and lets the provider collapse", () => {
     const usage = (values: number[]) => ({
-      fetchedAt: new Date().toISOString(), cached: false, error: null, credits: null, resets: null,
-      windows: values.map((usedPercent, i) => ({ id: String(i), label: i ? "Weekly · Opus" : "5-hour", usedPercent, resetsAt: null })),
+      fetchedAt: new Date().toISOString(),
+      cached: false,
+      error: null,
+      credits: null,
+      resets: null,
+      windows: values.map((usedPercent, i) => ({
+        id: String(i),
+        label: i ? "Weekly · Opus" : "5-hour",
+        usedPercent,
+        resetsAt: null,
+      })),
     });
     const resets = { available: 3, usableNow: false, blockedReason: null, expiresAt: null, refills: [], label: null };
-    const accounts = [account("one", { usage: { ...usage([99, 40, 60]), resets, fableResets: 1 } }), account("two", { usage: usage([30, 80]) }), account("unknown"),
+    const accounts = [
+      account("one", { usage: { ...usage([99, 40, 60]), resets, fableResets: 1 } }),
+      account("two", { usage: usage([30, 80]) }),
+      account("unknown"),
       account("stale", { usage: { ...usage([20, 10]), cached: true } }),
       account("failed", { usage: { ...usage([20, 5]), error: "Offline" } }),
-      account("off", { disabled: true, usage: { ...usage([100, 90]), resets: { ...resets, available: 2 } } })];
-    const section = find(setUp({ accounts }).surface(), (element) => typeof element.type === "function" && element.type.name === "FamilySection");
+      account("off", { disabled: true, usage: { ...usage([100, 90]), resets: { ...resets, available: 2 } } }),
+    ];
+    const section = find(
+      setUp({ accounts }).surface(),
+      (element) => typeof element.type === "function" && element.type.name === "FamilySection",
+    );
     const draw = mount(section.type as (props: unknown) => ReactNode, section.props);
     expect(find(draw(), named("ProviderIcon")).props.provider).toBe("claude");
     expect(textOf(draw())).toContain("Weekly average · 77% used");
@@ -394,22 +475,23 @@ describe("the accounts screen", () => {
     expect(empty).not.toContain("0 of 0");
     const { surface } = setUp();
     (find(surface(), named("IconButton", "Account display")).props.onPress as () => void)();
-    const controls = find(surface(), e => typeof e.type === "function" && e.type.name === "DisplayControls");
+    const controls = find(surface(), (e) => typeof e.type === "function" && e.type.name === "DisplayControls");
     (controls.props.change as (value: unknown) => void)({ dense: false, sort: "priority", filter: "limited" });
     expect(textOf(surface())).toContain("No accounts match");
-    expect([...elements(surface())].some(e => e.props.family)).toBe(false);
+    expect([...elements(surface())].some((e) => e.props.family)).toBe(false);
   });
 
   it("hides only disabled CLI logins and keeps the switch available", async () => {
     const managed = account("work", { disabled: true });
     const only = account("only", { kind: "main", family: "codex" });
     const { surface, store } = setUp({
-      hideCliLogins: true, accounts: [account("cli", { kind: "main", disabled: true }), managed, only],
+      hideCliLogins: true,
+      accounts: [account("cli", { kind: "main", disabled: true }), managed, only],
     });
-    expect(find(surface(), e => e.props.family === "claude").props.accounts).toEqual([managed]);
-    expect(find(surface(), e => e.props.family === "codex").props.accounts).toEqual([only]);
+    expect(find(surface(), (e) => e.props.family === "claude").props.accounts).toEqual([managed]);
+    expect(find(surface(), (e) => e.props.family === "codex").props.accounts).toEqual([only]);
     (find(surface(), named("IconButton", "Account display")).props.onPress as () => void)();
-    const controls = find(surface(), e => typeof e.type === "function" && e.type.name === "DisplayControls");
+    const controls = find(surface(), (e) => typeof e.type === "function" && e.type.name === "DisplayControls");
     const draw = mount(controls.type as (props: unknown) => ReactNode, controls.props);
     const toggle = find(draw(), named("SettingsSwitch", "Hide and disable CLI logins"));
     expect(toggle.props.value).toBe(true);
@@ -421,7 +503,7 @@ describe("the accounts screen", () => {
   it("uses the compact table when the panel is narrower than the host", () => {
     const { surface } = setUp();
     const layout = surface().props.onLayout as (event: unknown) => void;
-    const section = () => find(surface(), e => e.props.family === "claude");
+    const section = () => find(surface(), (e) => e.props.family === "claude");
     layout({ nativeEvent: { layout: { width: 480 } } });
     expect(section().props.compact).toBe(true);
     layout({ nativeEvent: { layout: { width: 900 } } });
@@ -444,10 +526,11 @@ describe("the accounts screen", () => {
     const component = (name: string) => (e: Element) => typeof e.type === "function" && e.type.name === name;
     const section = find(setUp({ accounts }).surface(), component("FamilySection"));
     const draw = mount(section.type as (props: unknown) => ReactNode, {
-      ...section.props, display: { dense: true, sort: "room", filter: "limited" },
+      ...section.props,
+      display: { dense: true, sort: "room", filter: "limited" },
     });
     const rows = [...elements(draw())].filter(component("AccountRow"));
-    expect(rows.map(row => row.props.account)).toEqual([accounts[1]]);
+    expect(rows.map((row) => row.props.account)).toEqual([accounts[1]]);
     expect([...elements(draw())].some(component("AccountCard"))).toBe(false);
     (required(rows[0]).props.toggle as () => void)();
     expect(find(draw(), component("AccountCard")).props.account).toEqual(accounts[1]);
@@ -471,7 +554,10 @@ describe("the accounts screen", () => {
     edit("opus, claude-fable-5");
     expect(save().disabled).toBe(false);
     (save().onPress as () => void)();
-    expect(store.rpc).toHaveBeenCalledWith(expect.anything(), { accountId: expect.any(String), excludedModels: ["opus", "claude-fable-5"] });
+    expect(store.rpc).toHaveBeenCalledWith(expect.anything(), {
+      accountId: expect.any(String),
+      excludedModels: ["opus", "claude-fable-5"],
+    });
   });
 
   it("edits weight without changing priority", async () => {
@@ -484,15 +570,21 @@ describe("the accounts screen", () => {
   });
 
   it("says above Pi's accounts what a proxy on them reaches, and only there", () => {
-    const sections = (tree: Element) => [...elements(tree)]
-      .filter((element) => typeof element.type === "function" && element.type.name === "FamilySection")
-      .map((section) => {
-        const render = mount(section.type as (props: unknown) => ReactNode, section.props);
-        if (section.props.family === "pi") (find(render(), named("IconButton", "Provider setup")).props.onPress as () => void)();
-        return { family: section.props.family, tree: render() };
-      });
+    const sections = (tree: Element) =>
+      [...elements(tree)]
+        .filter((element) => typeof element.type === "function" && element.type.name === "FamilySection")
+        .map((section) => {
+          const render = mount(section.type as (props: unknown) => ReactNode, section.props);
+          if (section.props.family === "pi")
+            (find(render(), named("IconButton", "Provider setup")).props.onPress as () => void)();
+          return { family: section.props.family, tree: render() };
+        });
     const isPiNote = (element: Element) => typeof element.type === "function" && element.type.name === "PiSectionNotes";
-    const withPi = sections(setUp({ accounts: [account("work", { isDefault: true }), account("Pi (CLI login)", { family: "pi", kind: "main" })] }).surface());
+    const withPi = sections(
+      setUp({
+        accounts: [account("work", { isDefault: true }), account("Pi (CLI login)", { family: "pi", kind: "main" })],
+      }).surface(),
+    );
     expect(withPi.map((section) => [section.family, [...elements(section.tree)].some(isPiNote)])).toEqual([
       ["claude", false],
       ["codex", false],
@@ -500,7 +592,10 @@ describe("the accounts screen", () => {
     ]);
     // The notes are upstream's own (client/accounts/pi-accounts.tsx), its note about proxies among them.
     const notes = find(required(withPi[2]).tree, isPiNote);
-    const note = find(mount(notes.type as (props: unknown) => ReactNode, notes.props)(), (element) => typeof element.type === "function" && element.type.name === "PiProxyNote");
+    const note = find(
+      mount(notes.type as (props: unknown) => ReactNode, notes.props)(),
+      (element) => typeof element.type === "function" && element.type.name === "PiProxyNote",
+    );
     const text = textOf(mount(note.type as (props: unknown) => ReactNode, note.props)());
     expect(text).toContain("Agents already running keep the network they started with");
     expect(text).toContain("It's also written as httpProxy in Pi's settings");
@@ -511,13 +606,19 @@ describe("the accounts screen", () => {
   describe("proxy box", () => {
     /** The proxy box of the account called `home`, opened from its card. */
     function open(proxy: string | null, overrides: Partial<AccountView> = {}) {
-      const { card } = setUp({ accounts: [account("work", { isDefault: true }), account("home", { proxy, proxyEditable: true, ...overrides })] });
+      const { card } = setUp({
+        accounts: [account("work", { isDefault: true }), account("home", { proxy, proxyEditable: true, ...overrides })],
+      });
       const render = card("home");
       (required(cardButton(render, "Proxy")).props.onPress as () => void)();
-      const modal = find(render(), (element) => typeof element.type === "function" && element.type.name === "ProxyModal");
+      const modal = find(
+        render(),
+        (element) => typeof element.type === "function" && element.type.name === "ProxyModal",
+      );
       const draw = mount(modal.type as (props: unknown) => ReactNode, modal.props);
       const input = (tree: Element) => find(tree, named("TextInput"));
-      const saveDisabled = (tree: Element) => find(tree, (element) => element.type === "Button" && element.props.label === "Save").props.disabled;
+      const saveDisabled = (tree: Element) =>
+        find(tree, (element) => element.type === "Button" && element.props.label === "Save").props.disabled;
       const type = (text: string) => (input(draw()).props.onChangeText as (text: string) => void)(text);
       return { draw, input, saveDisabled, type };
     }
@@ -554,10 +655,15 @@ describe("the accounts screen", () => {
     });
 
     it("says why the proxy can't be set here, with nothing to type or save", () => {
-      const tree = open(null, { kind: "main", proxyBlocked: "~/.claude/settings.json sets HTTPS_PROXY in its env" }).draw();
+      const tree = open(null, {
+        kind: "main",
+        proxyBlocked: "~/.claude/settings.json sets HTTPS_PROXY in its env",
+      }).draw();
       expect(textOf(tree)).toContain("~/.claude/settings.json sets HTTPS_PROXY in its env");
       expect(textOf(tree)).not.toContain("Agents started after saving");
-      const buttons = [...elements(tree)].filter((element) => element.type === "Button").map((element) => element.props.label);
+      const buttons = [...elements(tree)]
+        .filter((element) => element.type === "Button")
+        .map((element) => element.props.label);
       expect(buttons).toEqual(["Close"]);
       expect([...elements(tree)].some(named("TextInput"))).toBe(false);
     });
@@ -574,7 +680,9 @@ describe("the accounts screen", () => {
       expect(shown).toContain(
         "Saving changes it there, so plain claude in a terminal uses it too, and so do Work, Personal, which have no proxy of their own.",
       );
-      expect(shown).toContain("Removing it takes it out of there, and they then go through http://127.0.0.1:2020, set in the daemon's environment.");
+      expect(shown).toContain(
+        "Removing it takes it out of there, and they then go through http://127.0.0.1:2020, set in the daemon's environment.",
+      );
       expect(input(draw()).props.value).toBe("http://127.0.0.1:1133");
       const remove = find(draw(), (element) => element.type === "Button" && element.props.label === "Remove proxy");
       expect(remove.props.tooltip).toBe("Take the proxy out of ~/.claude/settings.json");
@@ -586,13 +694,19 @@ describe("the accounts screen", () => {
   describe("fast mode box", () => {
     /** The Fast mode box of the ChatGPT subscription account called `home`, opened from its card. */
     function open(until?: string) {
-      const { card, store } = setUp({ accounts: [account("work", { isDefault: true }), account("home", { family: "codex", codexFastUntil: until })] });
+      const { card, store } = setUp({
+        accounts: [account("work", { isDefault: true }), account("home", { family: "codex", codexFastUntil: until })],
+      });
       const render = card("home", "codex");
       (required(cardButton(render, "Fast mode")).props.onPress as () => void)();
-      const modal = find(render(), (element) => typeof element.type === "function" && element.type.name === "CodexFastModal");
+      const modal = find(
+        render(),
+        (element) => typeof element.type === "function" && element.type.name === "CodexFastModal",
+      );
       const draw = mount(modal.type as (props: unknown) => ReactNode, modal.props);
       const input = (tree: Element) => find(tree, named("TextInput"));
-      const saveDisabled = (tree: Element) => find(tree, (element) => element.type === "Button" && element.props.label === "Save").props.disabled;
+      const saveDisabled = (tree: Element) =>
+        find(tree, (element) => element.type === "Button" && element.props.label === "Save").props.disabled;
       const type = (text: string) => (input(draw()).props.onChangeText as (text: string) => void)(text);
       return { draw, input, saveDisabled, type, store };
     }
@@ -603,7 +717,10 @@ describe("the accounts screen", () => {
       expect(saveDisabled(draw())).toBe(true);
       type("2027-01-15");
       expect(saveDisabled(draw())).toBe(false);
-      await (find(draw(), (element) => element.type === "Button" && element.props.label === "Save").props.onPress as () => Promise<void>)();
+      await (
+        find(draw(), (element) => element.type === "Button" && element.props.label === "Save").props
+          .onPress as () => Promise<void>
+      )();
       expect(store.rpc).toHaveBeenCalledWith(setCodexFastUntil, { accountId: "home", until: "2027-01-15" });
       expect(paseo.toast.show).toHaveBeenCalledWith("Fast mode date saved for home", expect.anything());
     });
@@ -621,9 +738,14 @@ describe("the accounts screen", () => {
 
     it("clears the date with Clear, and offers no Clear while off", async () => {
       const off = open();
-      expect([...elements(off.draw())].some((element) => element.type === "Button" && element.props.label === "Clear")).toBe(false);
+      expect(
+        [...elements(off.draw())].some((element) => element.type === "Button" && element.props.label === "Clear"),
+      ).toBe(false);
       const { draw, store } = open("2026-12-31");
-      await (find(draw(), (element) => element.type === "Button" && element.props.label === "Clear").props.onPress as () => Promise<void>)();
+      await (
+        find(draw(), (element) => element.type === "Button" && element.props.label === "Clear").props
+          .onPress as () => Promise<void>
+      )();
       expect(store.rpc).toHaveBeenCalledWith(setCodexFastUntil, { accountId: "home", until: "" });
       expect(paseo.toast.show).toHaveBeenCalledWith("Fast mode date cleared for home", expect.anything());
     });
@@ -643,7 +765,10 @@ describe("the accounts screen", () => {
       expect(cardButton(chat, "Fast mode")).toBeDefined();
       expect(cardButton(work, "Fast mode")).toBeUndefined();
       expect(cardButton(key, "Fast mode")).toBeUndefined();
-      const badge = (render: () => Element) => [...elements(render())].find((element) => element.type === "Badge" && element.props.label === "Fast until 2099-12-31");
+      const badge = (render: () => Element) =>
+        [...elements(render())].find(
+          (element) => element.type === "Badge" && element.props.label === "Fast until 2099-12-31",
+        );
       expect(badge(chat)).toBeDefined();
       expect(badge(work)).toBeUndefined();
     });
@@ -652,7 +777,10 @@ describe("the accounts screen", () => {
   describe("where accounts are kept", () => {
     it("offers script migration beside the current PATH and refreshes after success", async () => {
       const { surface, store } = setUp({ launchers: "/legacy", launcherMigration: "/paseo/bin" });
-      const section = find(surface(), (element) => typeof element.type === "function" && element.type.name === "FamilySection");
+      const section = find(
+        surface(),
+        (element) => typeof element.type === "function" && element.type.name === "FamilySection",
+      );
       const draw = mount(section.type as (props: unknown) => ReactNode, section.props);
       (find(draw(), named("IconButton", "Provider setup")).props.onPress as () => void)();
       const hint = find(draw(), (element) => typeof element.type === "function" && element.type.name === "ShellHint");
@@ -667,16 +795,31 @@ describe("the accounts screen", () => {
     /** The folder box, opened from under the Claude accounts. */
     function open(claudeHomes: StateView["claudeHomes"]) {
       const { surface, store } = setUp({ claudeHomes });
-      const section = find(surface(), (element) => typeof element.type === "function" && element.type.name === "FamilySection");
+      const section = find(
+        surface(),
+        (element) => typeof element.type === "function" && element.type.name === "FamilySection",
+      );
       const drawSection = mount(section.type as (props: unknown) => ReactNode, section.props);
       (find(drawSection(), named("IconButton", "Provider setup")).props.onPress as () => void)();
-      const hint = find(drawSection(), (element) => typeof element.type === "function" && element.type.name === "HomesHint");
+      const hint = find(
+        drawSection(),
+        (element) => typeof element.type === "function" && element.type.name === "HomesHint",
+      );
       const render = mount(hint.type as (props: unknown) => ReactNode, hint.props);
-      (find(render(), (element) => element.type === "IconButton" && element.props.label === "Change where accounts are kept").props.onPress as () => void)();
-      const modal = find(render(), (element) => typeof element.type === "function" && element.type.name === "HomesModal");
+      (
+        find(
+          render(),
+          (element) => element.type === "IconButton" && element.props.label === "Change where accounts are kept",
+        ).props.onPress as () => void
+      )();
+      const modal = find(
+        render(),
+        (element) => typeof element.type === "function" && element.type.name === "HomesModal",
+      );
       const draw = mount(modal.type as (props: unknown) => ReactNode, modal.props);
       const input = (tree: Element) => find(tree, named("TextInput"));
-      const saveDisabled = (tree: Element) => find(tree, (element) => element.type === "Button" && element.props.label === "Save").props.disabled;
+      const saveDisabled = (tree: Element) =>
+        find(tree, (element) => element.type === "Button" && element.props.label === "Save").props.disabled;
       const type = (text: string) => (input(draw()).props.onChangeText as (text: string) => void)(text);
       return { hint: render, draw, input, saveDisabled, type, store };
     }
@@ -685,9 +828,14 @@ describe("the accounts screen", () => {
       const { hint } = open({ dir: "~/.claude-config", isDefault: true });
       expect(textOf(hint())).toContain("~/.claude-config");
       // Older servers don't say, and keep accounts in the plugin's folder.
-      const section = find(setUp().surface(), (element) => typeof element.type === "function" && element.type.name === "FamilySection");
+      const section = find(
+        setUp().surface(),
+        (element) => typeof element.type === "function" && element.type.name === "FamilySection",
+      );
       const tree = mount(section.type as (props: unknown) => ReactNode, section.props)();
-      expect([...elements(tree)].some((element) => typeof element.type === "function" && element.type.name === "HomesHint")).toBe(false);
+      expect(
+        [...elements(tree)].some((element) => typeof element.type === "function" && element.type.name === "HomesHint"),
+      ).toBe(false);
     });
 
     it("saves another folder once one is typed, saying the accounts move there", async () => {
@@ -698,9 +846,15 @@ describe("the accounts screen", () => {
       type("~/accounts");
       expect(saveDisabled(draw())).toBe(false);
       store.rpc.mockResolvedValue({ ok: true, dir: "~/accounts", moving: 2 });
-      await (find(draw(), (element) => element.type === "Button" && element.props.label === "Save").props.onPress as () => Promise<void>)();
+      await (
+        find(draw(), (element) => element.type === "Button" && element.props.label === "Save").props
+          .onPress as () => Promise<void>
+      )();
       expect(store.rpc).toHaveBeenCalledWith(expect.anything(), { dir: "~/accounts" });
-      expect(paseo.toast.show).toHaveBeenCalledWith("Claude accounts are kept in ~/accounts now · 2 accounts move there once nothing runs on them", expect.anything());
+      expect(paseo.toast.show).toHaveBeenCalledWith(
+        "Claude accounts are kept in ~/accounts now · 2 accounts move there once nothing runs on them",
+        expect.anything(),
+      );
     });
 
     it("goes back to the default when emptied", () => {
@@ -712,8 +866,18 @@ describe("the accounts screen", () => {
     });
 
     it("says on a card where its folder is moving and what it waits for, or why it couldn't", () => {
-      const waiting = { to: "~/.claude-config", waiting: "Claude Code runs on it (an agent or a terminal); it moves once that stops", error: null, stays: null };
-      const failed = { to: "~/.claude-config/claude-home", waiting: null, error: "the Keychain entry is locked", stays: null };
+      const waiting = {
+        to: "~/.claude-config",
+        waiting: "Claude Code runs on it (an agent or a terminal); it moves once that stops",
+        error: null,
+        stays: null,
+      };
+      const failed = {
+        to: "~/.claude-config/claude-home",
+        waiting: null,
+        error: "the Keychain entry is locked",
+        stays: null,
+      };
       expect(textOf(setUp({ accounts: [account("home", { moving: waiting })] }).card("home")())).toContain(
         "Moving its folder to ~/.claude-config: Claude Code runs on it (an agent or a terminal); it moves once that stops",
       );
@@ -723,7 +887,12 @@ describe("the accounts screen", () => {
     });
 
     it("says on a card why its folder stays where it is, which isn't an error", () => {
-      const stays = { to: "~/.claude-config", waiting: null, error: null, stays: "its Keychain sign-in is too long to copy without showing it in the process list" };
+      const stays = {
+        to: "~/.claude-config",
+        waiting: null,
+        error: null,
+        stays: "its Keychain sign-in is too long to copy without showing it in the process list",
+      };
       const shown = textOf(setUp({ accounts: [account("home", { moving: stays })] }).card("home")());
       expect(shown).toContain(
         "Its folder stays where it is instead of moving to ~/.claude-config: its Keychain sign-in is too long to copy without showing it in the process list",
@@ -735,12 +904,18 @@ describe("the accounts screen", () => {
 
   it("saves the selected window on the selected account without opening details", async () => {
     const usage = {
-      fetchedAt: new Date().toISOString(), cached: false, error: null, resets: null, credits: null,
-      windows: ["five_hour", "weekly"].map(id => ({ id, label: id, usedPercent: 50, resetsAt: null })),
+      fetchedAt: new Date().toISOString(),
+      cached: false,
+      error: null,
+      resets: null,
+      credits: null,
+      windows: ["five_hour", "weekly"].map((id) => ({ id, label: id, usedPercent: 50, resetsAt: null })),
     };
-    const { card, store } = setUp({ accounts: [account("work", { usage }), account("home", { usage, quotaCeilings: { weekly: 80 } })] });
+    const { card, store } = setUp({
+      accounts: [account("work", { usage }), account("home", { usage, quotaCeilings: { weekly: 80 } })],
+    });
     const bars = [...elements(card("home")())].filter(named("UsageBar"));
-    expect(bars.map(bar => bar.props.ceiling)).toEqual([100, 80]);
+    expect(bars.map((bar) => bar.props.ceiling)).toEqual([100, 80]);
     const { windowId, onCeiling } = required(bars[1]).props;
     await (onCeiling as (id: string, percent: number) => Promise<void>)(windowId as string, 65);
     expect(store.rpc).toHaveBeenCalledWith(setQuotaCeiling, { accountId: "home", windowId: "weekly", percent: 65 });
@@ -748,9 +923,13 @@ describe("the accounts screen", () => {
   });
 
   it("refreshes one Claude subscription account's usage from its card", () => {
-    const { card, store } = setUp({ accounts: [account("work", { isDefault: true }), account("home"), account("metered", { auth: "api" })] });
+    const { card, store } = setUp({
+      accounts: [account("work", { isDefault: true }), account("home"), account("metered", { auth: "api" })],
+    });
     const button = (render: () => Element) =>
-      [...elements(render())].find((element) => element.type === "IconButton" && element.props.label === "Refresh usage");
+      [...elements(render())].find(
+        (element) => element.type === "IconButton" && element.props.label === "Refresh usage",
+      );
     (required(button(card("home"))).props.onPress as () => void)();
     expect(store.refresh).toHaveBeenCalledWith({ refreshUsage: true, accountId: "home" });
     // An API account has no usage to read.
@@ -758,10 +937,27 @@ describe("the accounts screen", () => {
   });
 
   it("distinguishes remaining API budget from overspend", () => {
-    const metered = account("metered", { auth: "api", spent: 3.25, planSettings: {
-      kind: "budget", usd: 10, day: 1, time: "00:00", zone: "UTC", input: 1, output: 2, cachedInput: 0, cacheWrite: 0,
-    } });
-    const render = mount(AccountPlan, { theme, store: setUp().store, account: metered, expanded: false } as unknown as Parameters<typeof AccountPlan>[0]);
+    const metered = account("metered", {
+      auth: "api",
+      spent: 3.25,
+      planSettings: {
+        kind: "budget",
+        usd: 10,
+        day: 1,
+        time: "00:00",
+        zone: "UTC",
+        input: 1,
+        output: 2,
+        cachedInput: 0,
+        cacheWrite: 0,
+      },
+    });
+    const render = mount(AccountPlan, {
+      theme,
+      store: setUp().store,
+      account: metered,
+      expanded: false,
+    } as unknown as Parameters<typeof AccountPlan>[0]);
     expect(textOf(render())).toContain("Est. $6.75 left in budget");
     metered.spent = 12;
     expect(textOf(render())).toContain("Est. $2.00 over budget");
@@ -774,19 +970,26 @@ describe("the accounts screen", () => {
     expect(find(render(), named("ApiAccountModal")).props.account).toMatchObject({ family: "codex", id: "metered" });
   });
 
-  it("keeps a few of a wide card's buttons beside the name, and opens the rest from \"…\" under it", () => {
+  it('keeps a few of a wide card\'s buttons beside the name, and opens the rest from "…" under it', () => {
     let detailReads = 0;
-    const home = Object.defineProperty(account("home", { status: "limited", proxyEditable: true, launcher: "claude-home.sh" }), "egress", {
-      get() {
-        detailReads++;
-        return null;
+    const home = Object.defineProperty(
+      account("home", { status: "limited", proxyEditable: true, launcher: "claude-home.sh" }),
+      "egress",
+      {
+        get() {
+          detailReads++;
+          return null;
+        },
       },
-    });
+    );
     const { card } = setUp({
       accounts: [account("work", { isDefault: true }), home],
     });
     const render = card("home");
-    const labels = (tree: Element) => [...elements(tree)].filter(element => element.type === "IconButton" || element.type === "Button").map((element) => element.props.label);
+    const labels = (tree: Element) =>
+      [...elements(tree)]
+        .filter((element) => element.type === "IconButton" || element.type === "Button")
+        .map((element) => element.props.label);
     const closed = labels(render());
     expect(closed).toContain("More actions");
     expect(closed).not.toContain("Remove");
@@ -806,11 +1009,16 @@ describe("the accounts screen", () => {
 
   it("shares an added Claude account's sessions from its card, or gives it its own again, once confirmed", async () => {
     const { card, store } = setUp({
-      accounts: [account("work", { isDefault: true }), account("home", { sessionsShared: false }), account("shared", { sessionsShared: true })],
+      accounts: [
+        account("work", { isDefault: true }),
+        account("home", { sessionsShared: false }),
+        account("shared", { sessionsShared: true }),
+      ],
     });
     store.rpc.mockResolvedValue({ ok: true, shared: true });
     const button = cardButton;
-    const confirm = (render: () => Element, label: string) => find(render(), (element) => element.type === "Button" && element.props.label === label);
+    const confirm = (render: () => Element, label: string) =>
+      find(render(), (element) => element.type === "Button" && element.props.label === label);
     const home = card("home");
     // The card's button only asks.
     (required(button(home, "Use the default sessions folder")).props.onPress as () => void)();
@@ -826,10 +1034,16 @@ describe("the accounts screen", () => {
   });
 
   it("asks whether to sign out an account whose folder stays, off each time the dialog opens", async () => {
-    const { card, store } = setUp({ accounts: [account("work", { isDefault: true }), account("home", { externalHome: true }), account("own")] });
+    const { card, store } = setUp({
+      accounts: [account("work", { isDefault: true }), account("home", { externalHome: true }), account("own")],
+    });
     store.rpc.mockResolvedValue({ ok: true, movedAgents: 0 });
-    const signOutSwitch = (render: () => Element) => [...elements(render())].find((element) => element.type === "SettingsSwitch" && element.props.label === "Also sign it out");
-    const removeButton = (render: () => Element) => find(render(), (element) => element.type === "Button" && element.props.label === "Remove");
+    const signOutSwitch = (render: () => Element) =>
+      [...elements(render())].find(
+        (element) => element.type === "SettingsSwitch" && element.props.label === "Also sign it out",
+      );
+    const removeButton = (render: () => Element) =>
+      find(render(), (element) => element.type === "Button" && element.props.label === "Remove");
     const render = card("home");
     (required(cardButton(render, "Remove")).props.onPress as () => void)();
     expect(required(signOutSwitch(render)).props.value).toBe(false);
@@ -856,7 +1070,10 @@ describe("the accounts screen", () => {
     const remove = find(render(), (element) => element.type === "Button" && element.props.label === "Remove");
     await (remove.props.onPress as () => Promise<void>)();
     expect(paseo.toast.error).not.toHaveBeenCalled();
-    expect(paseo.toast.show).toHaveBeenCalledWith(expect.stringMatching(/^Still removing home/), expect.objectContaining({ variant: "info" }));
+    expect(paseo.toast.show).toHaveBeenCalledWith(
+      expect.stringMatching(/^Still removing home/),
+      expect.objectContaining({ variant: "info" }),
+    );
   });
 });
 
@@ -870,25 +1087,45 @@ describe("an agent's account menu", () => {
   function setUp(entries: MenuEntry[]) {
     const close = vi.fn();
     const render = mount(accountMenu(store, () => entries) as (props: never) => ReactNode, { theme, close } as never);
-    const entry = (label: string) => find(render(), (element) => element.type === "Pressable" && element.props.accessibilityLabel === label);
+    const entry = (label: string) =>
+      find(render(), (element) => element.type === "Pressable" && element.props.accessibilityLabel === label);
     return { close, render, entry };
   }
 
   it("puts an entry's second line under its title", () => {
     const { entry } = setUp([
-      { kind: "item", id: "a", title: "david@example.com (limit reached ↻4h10m)", detail: "5h – · 7d –", icon: "Circle", behavior: { kind: "action", onPress: () => undefined } },
-      { kind: "item", id: "b", title: "Manage accounts…", icon: "Users", behavior: { kind: "action", onPress: () => undefined } },
+      {
+        kind: "item",
+        id: "a",
+        title: "david@example.com (limit reached ↻4h10m)",
+        detail: "5h – · 7d –",
+        icon: "Circle",
+        behavior: { kind: "action", onPress: () => undefined },
+      },
+      {
+        kind: "item",
+        id: "b",
+        title: "Manage accounts…",
+        icon: "Users",
+        behavior: { kind: "action", onPress: () => undefined },
+      },
     ]);
-    const lines = [...elements(entry("david@example.com (limit reached ↻4h10m), 5h – · 7d –").props.children)].filter((element) => element.type === "Text");
+    const lines = [...elements(entry("david@example.com (limit reached ↻4h10m), 5h – · 7d –").props.children)].filter(
+      (element) => element.type === "Text",
+    );
     expect(lines.map(textOf)).toEqual(["david@example.com (limit reached ↻4h10m)", "5h – · 7d –"]);
-    expect([...elements(entry("Manage accounts…").props.children)].filter((element) => element.type === "Text")).toHaveLength(1);
+    expect(
+      [...elements(entry("Manage accounts…").props.children)].filter((element) => element.type === "Text"),
+    ).toHaveLength(1);
   });
 
   it("closes as an action runs, and shows what the action throws", async () => {
     const onPress = vi.fn(async () => {
       throw new Error("Couldn't reload this agent onto home.");
     });
-    const { close, entry } = setUp([{ kind: "item", id: "a", title: "home", icon: "Circle", behavior: { kind: "action", onPress } }]);
+    const { close, entry } = setUp([
+      { kind: "item", id: "a", title: "home", icon: "Circle", behavior: { kind: "action", onPress } },
+    ]);
     (entry("home").props.onPress as () => void)();
     expect(close).toHaveBeenCalled();
     await nextTurn();
@@ -897,12 +1134,29 @@ describe("an agent's account menu", () => {
   });
 
   it("leaves an entry that can't be picked alone", () => {
-    const { entry } = setUp([{ kind: "item", id: "a", title: "work", icon: "CircleCheck", disabled: true, behavior: { kind: "action", onPress: () => undefined } }]);
+    const { entry } = setUp([
+      {
+        kind: "item",
+        id: "a",
+        title: "work",
+        icon: "CircleCheck",
+        disabled: true,
+        behavior: { kind: "action", onPress: () => undefined },
+      },
+    ]);
     expect(entry("work").props.disabled).toBe(true);
   });
 
   it("opens a confirmation in its place, the same one as it re-renders", () => {
-    const entries: MenuEntry[] = [{ kind: "item", id: "use-reset", title: "Use a banked reset…", icon: "TimerReset", behavior: { kind: "popover", Content: Confirm } }];
+    const entries: MenuEntry[] = [
+      {
+        kind: "item",
+        id: "use-reset",
+        title: "Use a banked reset…",
+        icon: "TimerReset",
+        behavior: { kind: "popover", Content: Confirm },
+      },
+    ];
     const { close, render, entry } = setUp(entries);
     (entry("Use a banked reset…").props.onPress as () => void)();
     expect(close).not.toHaveBeenCalled();

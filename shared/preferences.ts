@@ -14,11 +14,14 @@ export const preferences = defineSettings({
   schema: z.object({
     /** Move agents that hit usage limits to another account of the same provider. */
     autoSwitch: z.boolean().default(true),
-    modelFallback: z.object({
-      provider: z.enum(["claude", "codex", "antigravity"]),
-      from: z.string().trim().min(1).max(200),
-      to: z.string().trim().min(1).max(200),
-    }).nullable().default(null),
+    modelFallback: z
+      .object({
+        provider: z.enum(["claude", "codex", "antigravity"]),
+        from: z.string().trim().min(1).max(200),
+        to: z.string().trim().min(1).max(200),
+      })
+      .nullable()
+      .default(null),
     failoverRetries: z.number().int().min(0).max(MAX_FAILOVER_RETRIES).default(MAX_FAILOVER_RETRIES),
     /** Send a follow-up after automatic switching to resume the interrupted turn. */
     autoContinue: z.boolean().default(true),

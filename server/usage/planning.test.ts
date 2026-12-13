@@ -10,7 +10,17 @@ import { run } from "../runtime/run-command";
 
 vi.mock("../runtime/run-command", () => ({ run: vi.fn() }));
 
-const budget: Budget = { kind: "budget", usd: 10, day: 31, time: "08:15", zone: "Asia/Singapore", input: 2, cachedInput: 1, cacheWrite: 3, output: 4 };
+const budget: Budget = {
+  kind: "budget",
+  usd: 10,
+  day: 31,
+  time: "08:15",
+  zone: "Asia/Singapore",
+  input: 2,
+  cachedInput: 1,
+  cacheWrite: 3,
+  output: 4,
+};
 
 it("clamps a custom billing day in February and uses the configured local minute", () => {
   expect(cycleKey(budget, Date.parse("2027-02-28T00:14Z"))).toBe("2027-01");
@@ -61,10 +71,14 @@ it("persists per-key estimates once per message and resets at rollover", async (
 });
 
 it("warns before a reset expires and labels a manually estimated renewal", () => {
-  const a = { label: "Work", planSettings: { kind: "renewal", date: "2027-03-01", estimated: true },
-    usage: { resets: { available: 1, expiresAt: "2027-02-28" } } } as AccountView;
+  const a = {
+    label: "Work",
+    planSettings: { kind: "renewal", date: "2027-03-01", estimated: true },
+    usage: { resets: { available: 1, expiresAt: "2027-02-28" } },
+  } as AccountView;
   expect(nextActions([a], Date.parse("2027-02-26"))).toEqual([
-    "Work · Banked reset expires 2027-02-28", "Work · Review estimated renewal on 2027-03-01",
+    "Work · Banked reset expires 2027-02-28",
+    "Work · Review estimated renewal on 2027-03-01",
   ]);
   expect(nextActions([a], Date.parse("2027-02-26"), true)).toBe(2);
 });
@@ -72,13 +86,23 @@ it("warns before a reset expires and labels a manually estimated renewal", () =>
 it("only reminds about ready accounts with room in windows resetting within a day", () => {
   const at = Date.parse("2027-02-26T12:00:00Z");
   const resetsAt = "2027-02-26T15:00:00Z";
-  const ready = { label: "Work", status: "ready", usage: { windows: [
-    { label: "5-hour", usedPercent: 30, resetsAt },
-    { label: "Weekly", usedPercent: 80, resetsAt },
-    { label: "Opus", usedPercent: 50, resetsAt: null },
-    { label: "Sonnet", usedPercent: 30, resetsAt: "2027-02-28T15:00:00Z" },
-  ] } } as AccountView;
-  const accounts: AccountView[] = [ready, { ...ready, status: "disabled" }, { label: "API", planSettings: budget, spent: budget.usd } as AccountView];
+  const ready = {
+    label: "Work",
+    status: "ready",
+    usage: {
+      windows: [
+        { label: "5-hour", usedPercent: 30, resetsAt },
+        { label: "Weekly", usedPercent: 80, resetsAt },
+        { label: "Opus", usedPercent: 50, resetsAt: null },
+        { label: "Sonnet", usedPercent: 30, resetsAt: "2027-02-28T15:00:00Z" },
+      ],
+    },
+  } as AccountView;
+  const accounts: AccountView[] = [
+    ready,
+    { ...ready, status: "disabled" },
+    { label: "API", planSettings: budget, spent: budget.usd } as AccountView,
+  ];
   const formatDate = vi.spyOn(Date.prototype, "toLocaleString");
   try {
     expect(nextActions(accounts, at, true)).toBe(2);
@@ -93,9 +117,16 @@ it("only reminds about ready accounts with room in windows resetting within a da
 });
 
 it("discovers deployed Vertex models and traffic shares without inference", async () => {
-  vi.mocked(run).mockResolvedValue({ code: 0, timedOut: false, stderr: "", stdout: JSON.stringify([
-    { name: "endpoint", deployedModels: [{ id: "1", model: "test" }], trafficSplit: { "1": 100 } },
-  ]) });
-  expect(await vertexModels({ project: "demo-project", region: "us-central1" })).toEqual([{ name: "test", endpoint: "endpoint", traffic: 100 }]);
+  vi.mocked(run).mockResolvedValue({
+    code: 0,
+    timedOut: false,
+    stderr: "",
+    stdout: JSON.stringify([
+      { name: "endpoint", deployedModels: [{ id: "1", model: "test" }], trafficSplit: { "1": 100 } },
+    ]),
+  });
+  expect(await vertexModels({ project: "demo-project", region: "us-central1" })).toEqual([
+    { name: "test", endpoint: "endpoint", traffic: 100 },
+  ]);
   expect(vi.mocked(run).mock.calls[0]?.[1]).toContain("--project=demo-project");
 });

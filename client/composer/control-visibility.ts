@@ -127,6 +127,7 @@ export function inDialog(node: unknown): boolean {
   const closest = (node as { closest?: (selector: string) => unknown } | null)?.closest;
   if (typeof closest !== "function") return false;
   try {
+    // biome-ignore lint/security/noSecrets: CSS selector matched against host DOM, not a credential.
     return closest.call(node, '[role="dialog"], [aria-modal="true"]') != null;
   } catch {
     return false;

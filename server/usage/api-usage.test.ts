@@ -24,10 +24,21 @@ it("keeps the saved accounting snapshot when a message batch cannot be written",
     const store = new ApiUsageStore(path);
     const now = Date.now();
     await store.setPlan("a", {
-      kind: "budget", usd: 10, day: 1, time: "00:00", zone: "UTC",
-      input: 2, cachedInput: 1, cacheWrite: 3, output: 4,
+      kind: "budget",
+      usd: 10,
+      day: 1,
+      time: "00:00",
+      zone: "UTC",
+      input: 2,
+      cachedInput: 1,
+      cacheWrite: 3,
+      output: 4,
     });
-    const first = { id: "m1", model: "constructor", count: { input: 1e6, cachedInput: 5e5, cacheWrite: 0, output: 1e6 } };
+    const first = {
+      id: "m1",
+      model: "constructor",
+      count: { input: 1e6, cachedInput: 5e5, cacheWrite: 0, output: 1e6 },
+    };
     await store.countMessages("a", "s", [first], now);
     const original = await store.read();
     const saved = structuredClone(original);
@@ -44,7 +55,12 @@ it("keeps the saved accounting snapshot when a message batch cannot be written",
     expect(original).toEqual(saved);
     const updated = await new ApiUsageStore(path).read();
     expect(updated.messages?.s?.ids).toEqual(["m1", "m2", "m3"]);
-    expect(updated.accounts.a?.models.constructor).toEqual({ input: 2e6, cachedInput: 1e6, cacheWrite: 0, output: 2e6 });
+    expect(updated.accounts.a?.models.constructor).toEqual({
+      input: 2e6,
+      cachedInput: 1e6,
+      cacheWrite: 0,
+      output: 2e6,
+    });
     expect(updated.accounts.a?.models.other).toEqual(first.count);
     expect(updated.plans?.a?.spent).toBe(16.5);
   } finally {

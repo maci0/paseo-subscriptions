@@ -30,7 +30,13 @@ describe("equivalentMode", () => {
   });
 
   it("falls back to a more careful tier when the same one is missing", () => {
-    expect(equivalentMode(CODEX, "full-access", CLAUDE.filter((mode) => mode.colorTier !== "dangerous"))).toBe("acceptEdits");
+    expect(
+      equivalentMode(
+        CODEX,
+        "full-access",
+        CLAUDE.filter((mode) => mode.colorTier !== "dangerous"),
+      ),
+    ).toBe("acceptEdits");
   });
 
   it("refuses to guess an unknown mode", () => {

@@ -41,16 +41,43 @@ interface Listed {
   metadata?: Record<string, unknown>;
 }
 
-async function setUp(listed: Listed[] = [], setMetadata: ((agentId: string, patch: Record<string, string>) => Promise<undefined>) | null = vi.fn(async (_agentId: string, _patch: Record<string, string>) => undefined)) {
+async function setUp(
+  listed: Listed[] = [],
+  setMetadata: ((agentId: string, patch: Record<string, string>) => Promise<undefined>) | null = vi.fn(
+    async (_agentId: string, _patch: Record<string, string>) => undefined,
+  ),
+) {
   const store = new StateStore(join(await mkdtemp(join(root, "state-")), "state.json"));
-  const stored = (id: string, label: string, kind: "main" | "managed") =>
-    ({ id, family: "claude", label, kind, home: kind === "main" ? null : join(tmpdir(), id), createdAt: "2026-09-23T00:00:00.000Z" });
-  await store.update((draft) => Object.assign(draft, { accounts: [stored(MAIN, "marketing", "main"), stored(HELLO, "hello", "managed")], defaults: { claude: MAIN, codex: null, pi: null } }));
-  const snapshot = (agent: Listed) => ({ provider: "claude", status: "idle", archivedAt: null, lastUserMessageAt: null, title: null, labels: {}, ...agent });
+  const stored = (id: string, label: string, kind: "main" | "managed") => ({
+    id,
+    family: "claude",
+    label,
+    kind,
+    home: kind === "main" ? null : join(tmpdir(), id),
+    createdAt: "2026-09-23T00:00:00.000Z",
+  });
+  await store.update((draft) =>
+    Object.assign(draft, {
+      accounts: [stored(MAIN, "marketing", "main"), stored(HELLO, "hello", "managed")],
+      defaults: { claude: MAIN, codex: null, pi: null },
+    }),
+  );
+  const snapshot = (agent: Listed) => ({
+    provider: "claude",
+    status: "idle",
+    archivedAt: null,
+    lastUserMessageAt: null,
+    title: null,
+    labels: {},
+    ...agent,
+  });
   const paseo = {
     config: { get: async () => ({ config: { providers: {} } }) },
     agents: {
-      list: async () => ({ entries: listed.map((agent) => ({ agent: snapshot(agent) })), pageInfo: { hasMore: false, nextCursor: null } }),
+      list: async () => ({
+        entries: listed.map((agent) => ({ agent: snapshot(agent) })),
+        pageInfo: { hasMore: false, nextCursor: null },
+      }),
       ref: (agentId: string) => ({
         refresh: async () => ({ agent: null }),
         timeline: { append: async () => undefined, refetch: async () => ({ entries: [] }) },
@@ -86,9 +113,21 @@ async function setUp(listed: Listed[] = [], setMetadata: ((agentId: string, patc
   service.setPreferences(preferences.schema.parse({}));
   service.attach(paseo as never);
   const context = { paseo } as never;
-  const open = (agentId: string, request: { metadata?: Record<string, unknown>; purpose?: string; reason?: string } = {}) =>
+  const open = (
+    agentId: string,
+    request: { metadata?: Record<string, unknown>; purpose?: string; reason?: string } = {},
+  ) =>
     service.onSessionOpen(
-      { agentId, provider: "claude", cwd: "/repo", workspaceId: "workspace-1", reason: "create", purpose: "interactive", env: {}, ...request } as never,
+      {
+        agentId,
+        provider: "claude",
+        cwd: "/repo",
+        workspaceId: "workspace-1",
+        reason: "create",
+        purpose: "interactive",
+        env: {},
+        ...request,
+      } as never,
       context,
     );
   return { service, store, paseo: paseo as never, setMetadata, open };
@@ -96,10 +135,17 @@ async function setUp(listed: Listed[] = [], setMetadata: ((agentId: string, patc
 
 it("keeps model limits and explicit bindings separate when sharing routes within a view", async () => {
   const { service, store, paseo } = await setUp([
-    { id: "a", model: "opus" }, { id: "b", model: "fable" }, { id: "c", model: "opus" }, { id: "d", model: "opus" },
+    { id: "a", model: "opus" },
+    { id: "b", model: "fable" },
+    { id: "c", model: "opus" },
+    { id: "d", model: "opus" },
   ]);
   await store.update((draft) => {
-    required(draft.accounts[0]).modelLimits.fable = { until: new Date(Date.now() + 60_000).toISOString(), at: "now", source: "turn" };
+    required(draft.accounts[0]).modelLimits.fable = {
+      until: new Date(Date.now() + 60_000).toISOString(),
+      at: "now",
+      source: "turn",
+    };
     draft.bindings.c = { accountId: HELLO, source: "user", at: "now" };
   });
   expect((await service.view(paseo)).agents.map((route) => route.accountId)).toEqual([MAIN, HELLO, HELLO, MAIN]);
@@ -124,11 +170,17 @@ describe("an agent's ID in its own metadata", () => {
 
   it("isn't written for agents that are only listed, whose account button stays until their session opens", async () => {
     // Writing it counts as a change to the agent: all at once, every agent would look just used.
-    const { service, paseo, setMetadata, open } = await setUp([{ id: "old", metadata: {} }, { id: "named", metadata: { [AGENT_METADATA_KEY]: "named" } }]);
+    const { service, paseo, setMetadata, open } = await setUp([
+      { id: "old", metadata: {} },
+      { id: "named", metadata: { [AGENT_METADATA_KEY]: "named" } },
+    ]);
     const state = await service.view(paseo);
     expect(setMetadata).not.toHaveBeenCalled();
     expect(state.agentMetadata).toBe(true);
-    expect(state.agents.map((route) => [route.agentId, route.inComposer])).toEqual([["old", false], ["named", true]]);
+    expect(state.agents.map((route) => [route.agentId, route.inComposer])).toEqual([
+      ["old", false],
+      ["named", true],
+    ]);
 
     // Once its session opens it's being named, though the daemon's list may still be from before.
     await open("old", { metadata: {}, reason: "resume" });
@@ -154,7 +206,9 @@ describe("an agent's ID in its own metadata", () => {
     expect((await service.view(paseo)).agents).toEqual([]);
     listed.push({ id: "fresh", metadata: {} });
     await open("fresh", { metadata: {} });
-    expect((await service.view(paseo)).agents.map((route) => [route.agentId, route.inComposer])).toEqual([["fresh", true]]);
+    expect((await service.view(paseo)).agents.map((route) => [route.agentId, route.inComposer])).toEqual([
+      ["fresh", true],
+    ]);
   });
 
   it("isn't tried on a Paseo that keeps no agent metadata, where the account button stays", async () => {
@@ -174,6 +228,8 @@ describe("an agent's ID in its own metadata", () => {
     listed.push({ id: "fresh", metadata: {} });
     expect((await service.view(paseo)).agents).toEqual([]);
     service.onAgentCreated();
-    expect((await service.view(paseo)).agents.map((route) => [route.agentId, route.inComposer])).toEqual([["fresh", true]]);
+    expect((await service.view(paseo)).agents.map((route) => [route.agentId, route.inComposer])).toEqual([
+      ["fresh", true],
+    ]);
   });
 });

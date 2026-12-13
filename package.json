@@ -48,6 +48,8 @@
   "scripts": {
     "lint": "biome lint .",
     "format": "biome format --write .",
+    "format:check": "biome format .",
+    "check": "biome lint . && biome format . && tsc --noEmit -p tsconfig.json && tsc --noEmit -p tsconfig.server.json",
     "migrate": "bun scripts/migrate.ts",
     "sbom": "bun scripts/sbom.mjs",
     "typecheck": "tsc --noEmit -p tsconfig.json && tsc --noEmit -p tsconfig.server.json",

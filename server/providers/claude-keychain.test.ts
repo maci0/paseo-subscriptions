@@ -14,7 +14,8 @@ vi.mock("../runtime/run-command", async (original) => ({
     const done = (code: number, stdout = "") => ({ code, stdout, stderr: "", timedOut: false });
     const service = args[args.indexOf("-s") + 1] ?? "";
     commands.push(args[0] === "-i" ? `-i ${options.input?.split(" -X ")[0]}` : `${args[0]} ${service}`);
-    if (args[0] === "find-generic-password") return keychain.has(service) ? done(0, `${keychain.get(service)}\n`) : done(44);
+    if (args[0] === "find-generic-password")
+      return keychain.has(service) ? done(0, `${keychain.get(service)}\n`) : done(44);
     if (args[0] === "delete-generic-password") return done(keychain.delete(service) ? 0 : 44);
     const add = /^add-generic-password -U -a "[^"]+" -s "([^"]+)" -X "([0-9a-f]+)"\n$/.exec(options.input ?? "");
     if (args[0] === "-i" && add) {
@@ -107,11 +108,16 @@ describe("moving a home's Keychain entry", () => {
 
   /** Exactly `bytes` bytes in Claude Code order, its sign-in then MCP records. */
   const signIn = (bytes: number) => {
-    const [head, tail] = ['{"claudeAiOauth":{"accessToken":"sk-ant-oat-…"},"mcpOAuth":{"plugin:x":{"discoveryState":"', '"}}}'];
+    const [head, tail] = [
+      '{"claudeAiOauth":{"accessToken":"sk-ant-oat-…"},"mcpOAuth":{"plugin:x":{"discoveryState":"',
+      '"}}}',
+    ];
     return `${head}${"x".repeat(bytes - Buffer.byteLength(head + tail))}${tail}`;
   };
   // `security -i` takes 4,000 characters a line, and the sign-in goes on it as hex, with the entry's name.
-  const longest = Math.floor((4_000 - `add-generic-password -U -a "ada" -s "${keychainService(TO)}" -X ""\n`.length) / 2);
+  const longest = Math.floor(
+    (4_000 - `add-generic-password -U -a "ada" -s "${keychainService(TO)}" -X ""\n`.length) / 2,
+  );
 
   it("keeps the folder where it is by the rule the copy goes by, and never puts the sign-in in a command's arguments", async () => {
     const adapter = new ClaudeAdapter();
@@ -127,13 +133,20 @@ describe("moving a home's Keychain entry", () => {
     for (const bytes of [longest + 1, 9_100]) {
       keychain.delete(keychainService(TO));
       keychain.set(keychainService(FROM), signIn(bytes));
-      expect(await adapter.homeStays(FROM)).toBe("its Keychain sign-in is too long to copy without showing it in the process list");
+      expect(await adapter.homeStays(FROM)).toBe(
+        "its Keychain sign-in is too long to copy without showing it in the process list",
+      );
       await expect(adapter.copyCredentials(FROM, TO)).rejects.toThrow("too long to write");
       expect(keychain.has(keychainService(TO))).toBe(false);
     }
     // Neither the sign-in nor its hex was ever in a command's arguments, only in security's standard input.
     const marks = ["mcpOAuth", Buffer.from("mcpOAuth", "utf8").toString("hex")];
-    expect(vi.mocked(run).mock.calls.flatMap(([, args]) => args).filter((arg) => marks.some((mark) => arg.includes(mark)))).toEqual([]);
+    expect(
+      vi
+        .mocked(run)
+        .mock.calls.flatMap(([, args]) => args)
+        .filter((arg) => marks.some((mark) => arg.includes(mark))),
+    ).toEqual([]);
     expect(vi.mocked(run).mock.calls.filter(([, args]) => args[0] === "-i")).toHaveLength(1);
   });
 
@@ -161,7 +174,11 @@ describe("which homes Claude Code runs on", () => {
   it("isn't asked where processes can't be listed, so accounts stay in homes/ there", () => {
     const platform = required(Object.getOwnPropertyDescriptor(process, "platform"));
     try {
-      for (const [name, offered] of [["darwin", true], ["linux", true], ["win32", false]] as const) {
+      for (const [name, offered] of [
+        ["darwin", true],
+        ["linux", true],
+        ["win32", false],
+      ] as const) {
         Object.defineProperty(process, "platform", { ...platform, value: name });
         expect(typeof new ClaudeAdapter().homesInUse === "function").toBe(offered);
       }

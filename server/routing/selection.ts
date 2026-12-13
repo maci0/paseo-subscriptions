@@ -1,6 +1,17 @@
 import type { Preferences } from "../../shared/preferences";
 import { capsAccount, windowScope } from "../../shared/format";
-import { isAzureAccount, isBedrockAccount, onAnthropicApi, OPENAI_API_IDENTITY, PACE_GATE_PERCENT, WEEK_NEARLY_USED_PERCENT, type Family, type PaceView, type Usage, type UsageWindow } from "../../shared/model";
+import {
+  isAzureAccount,
+  isBedrockAccount,
+  onAnthropicApi,
+  OPENAI_API_IDENTITY,
+  PACE_GATE_PERCENT,
+  WEEK_NEARLY_USED_PERCENT,
+  type Family,
+  type PaceView,
+  type Usage,
+  type UsageWindow,
+} from "../../shared/model";
 import { FIVE_HOUR_MINUTES, WEEK_MINUTES } from "../providers/codex";
 import {
   accountsOf,
@@ -86,7 +97,11 @@ function matchesScope(scope: string, have: ReadonlySet<string>): boolean {
 }
 
 /** A user ceiling on any usage window caps the whole account. */
-export function quotaCeilingHit(account: StoredAccount, usage: Usage | null | undefined, now: number): UsageWindow | undefined {
+export function quotaCeilingHit(
+  account: StoredAccount,
+  usage: Usage | null | undefined,
+  now: number,
+): UsageWindow | undefined {
   const ceilings = account.quotaCeilings;
   if (!ceilings || !usage) return undefined;
   let hit: UsageWindow | undefined;
@@ -109,16 +124,19 @@ export function excludesModel(account: StoredAccount, model?: string | null): bo
   const id = model.toLowerCase();
   if (id === "default") return false;
   const words = tokens(id);
-  return account.excludedModels.some(rule => rule === id || words.includes(rule));
+  return account.excludedModels.some((rule) => rule === id || words.includes(rule));
 }
 
-export function isLimitedFor(account: StoredAccount, now: number, model?: string | null, usage?: Usage | null): boolean {
+export function isLimitedFor(
+  account: StoredAccount,
+  now: number,
+  model?: string | null,
+  usage?: Usage | null,
+): boolean {
   if (excludesModel(account, model) || isLimited(account, now) || quotaCeilingHit(account, usage, now)) return true;
   const limits = account.modelLimits;
   if (!model || !limits) return false;
-  for (const scope in limits) {
-    if (!Object.hasOwn(limits, scope)) continue;
-    const limit = limits[scope];
+  for (const [scope, limit] of Object.entries(limits)) {
     if (limit && Date.parse(limit.until) > now && scopeCoversModel(scope, model)) return true;
   }
   return false;
@@ -128,9 +146,19 @@ export function isLimitedFor(account: StoredAccount, now: number, model?: string
  * A pin to `account` with `allowLimited` (see `Binding`) survives provider limits only while signed
  * in, enabled and below every user quota maximum. `allowLimited` never overrides user ceilings.
  */
-export function keepsPastLimit(account: StoredAccount, binding: Binding | undefined, now: number, usage?: Usage | null): boolean {
-  return binding?.allowLimited === true && binding.accountId === account.id && account.signedIn && !account.disabled &&
-    !quotaCeilingHit(account, usage, now);
+export function keepsPastLimit(
+  account: StoredAccount,
+  binding: Binding | undefined,
+  now: number,
+  usage?: Usage | null,
+): boolean {
+  return (
+    binding?.allowLimited === true &&
+    binding.accountId === account.id &&
+    account.signedIn &&
+    !account.disabled &&
+    !quotaCeilingHit(account, usage, now)
+  );
 }
 
 export function isUsable(account: StoredAccount, now: number, model?: string | null, usage?: Usage | null): boolean {
@@ -169,7 +197,9 @@ export function isLastResort(account: StoredAccount): boolean {
 export function isPaidStandIn(account: StoredAccount, paidApi: boolean): boolean {
   if (isLastResort(account)) return true;
   if (!paidApi || account.auth !== "api") return false;
-  return account.family === "claude" ? keyOnAnthropicApi(account) : account.family === "codex" && keyOnOpenAiApi(account);
+  return account.family === "claude"
+    ? keyOnAnthropicApi(account)
+    : account.family === "codex" && keyOnOpenAiApi(account);
 }
 
 /**
@@ -207,8 +237,10 @@ export function headroomScore(usage: Usage | null | undefined, now = Date.now())
 
 /** The 5-hour window: Codex says how long its windows are, Claude's is known by id. */
 export function fiveHourWindow(usage: Usage): UsageWindow | undefined {
-  return usage.windows.find((window) => window.minutes === FIVE_HOUR_MINUTES) ??
-    usage.windows.find((window) => window.minutes == null && (window.id === "five_hour" || window.id === "primary"));
+  return (
+    usage.windows.find((window) => window.minutes === FIVE_HOUR_MINUTES) ??
+    usage.windows.find((window) => window.minutes == null && (window.id === "five_hour" || window.id === "primary"))
+  );
 }
 
 /**
@@ -254,8 +286,10 @@ interface PaceScore {
 }
 
 export function weeklyWindow(usage: Usage): UsageWindow | undefined {
-  return usage.windows.find((window) => window.minutes === WEEK_MINUTES) ??
-    usage.windows.find((window) => window.minutes == null && (window.id === "seven_day" || window.id === "secondary"));
+  return (
+    usage.windows.find((window) => window.minutes === WEEK_MINUTES) ??
+    usage.windows.find((window) => window.minutes == null && (window.id === "seven_day" || window.id === "secondary"))
+  );
 }
 
 /** Lower is better. Combines the 5-hour projection and the weekly pace; see `docs/routing.md`. */
@@ -378,7 +412,18 @@ export function mostAvailable(
   weeklyRoom = false,
   excludeBedrock = false,
 ): StoredAccount | undefined {
-  const picks = availablePicks(state, family, usageOf, now, exclude, paidFallback, pacing, model, weeklyRoom, excludeBedrock);
+  const picks = availablePicks(
+    state,
+    family,
+    usageOf,
+    now,
+    exclude,
+    paidFallback,
+    pacing,
+    model,
+    weeklyRoom,
+    excludeBedrock,
+  );
   return picks.weekly ?? picks.headroom;
 }
 
@@ -424,11 +469,17 @@ function availablePicks(
   excludeBedrock = false,
 ): { headroom?: StoredAccount; weekly?: StoredAccount } {
   const eligible = (account: StoredAccount) => account.family === family && !exclude?.has(account.id);
-  let candidates = state.accounts.filter((account) => eligible(account) && canStandIn(account, now, model, usageOf(account.id)));
+  let candidates = state.accounts.filter(
+    (account) => eligible(account) && canStandIn(account, now, model, usageOf(account.id)),
+  );
   if (!candidates.length && paidFallback) {
-    candidates = state.accounts.filter((account) =>
-      eligible(account) && (!excludeBedrock || !isBedrockAccount(account)) &&
-      isPaidStandIn(account, paidFallback) && isUsable(account, now, model, usageOf(account.id)));
+    candidates = state.accounts.filter(
+      (account) =>
+        eligible(account) &&
+        (!excludeBedrock || !isBedrockAccount(account)) &&
+        isPaidStandIn(account, paidFallback) &&
+        isUsable(account, now, model, usageOf(account.id)),
+    );
   }
   const first = candidates[0];
   if (!first || candidates.length < 2) return { headroom: first };
@@ -454,7 +505,7 @@ function availablePicks(
     if (pacing?.routingStrategy === "soonest") tier.push(...resetRank(usage, now));
     tier.push((pace ? pace.gated || pace.weekHeld : fiveHourGated(usage, now)) ? 1 : 0);
     const tail = [
-      groupScore === undefined ? pace?.score ?? score : score + pending * PENDING_FIVE_HOUR_PERCENT,
+      groupScore === undefined ? (pace?.score ?? score) : score + pending * PENDING_FIVE_HOUR_PERCENT,
       account.id === preferred ? 0 : 1,
       account.kind === "main" ? 0 : 1,
       Date.parse(account.createdAt) || 0,
@@ -467,12 +518,22 @@ function availablePicks(
   if (!headroom) return {};
   let weekly = headroom;
   for (const candidate of ranked.slice(1)) {
-    if ((compareRanks(candidate.tier, headroom.tier) || compareRanks(candidate.tail, headroom.tail)) < 0) headroom = candidate;
-    if (byRoom && weekly.room !== null && candidate.room !== null && (compareRanks(candidate.tier, weekly.tier) || weekly.room - candidate.room ||
-        compareRanks(candidate.tail, weekly.tail)) < 0) weekly = candidate;
+    if ((compareRanks(candidate.tier, headroom.tier) || compareRanks(candidate.tail, headroom.tail)) < 0)
+      headroom = candidate;
+    if (
+      byRoom &&
+      weekly.room !== null &&
+      candidate.room !== null &&
+      (compareRanks(candidate.tier, weekly.tier) ||
+        weekly.room - candidate.room ||
+        compareRanks(candidate.tail, weekly.tail)) < 0
+    )
+      weekly = candidate;
   }
   if (weightTurn !== undefined) {
-    const rotation = ranked.filter((candidate) => compareRanks(candidate.tier, headroom.tier) === 0).map((candidate) => candidate.account);
+    const rotation = ranked
+      .filter((candidate) => compareRanks(candidate.tier, headroom.tier) === 0)
+      .map((candidate) => candidate.account);
     return { headroom: weightedPick(rotation, weightTurn) };
   }
   return { headroom: headroom.account, weekly: byRoom ? weekly.account : undefined };
@@ -496,13 +557,23 @@ export function withBankedReset(
   let best: StoredAccount | undefined;
   let bestLeft = 0;
   for (const account of state.accounts) {
-    if (account.family !== family || account.auth === "api" || isLastResort(account) ||
-        !account.signedIn || account.disabled || account.limitKind !== "window" || !isLimited(account, now) || excludesModel(account, model)) continue;
+    if (
+      account.family !== family ||
+      account.auth === "api" ||
+      isLastResort(account) ||
+      !account.signedIn ||
+      account.disabled ||
+      account.limitKind !== "window" ||
+      !isLimited(account, now) ||
+      excludesModel(account, model)
+    )
+      continue;
     const usage = usageOf(account.id);
     const resets = usage?.resets;
     if (!resets?.usableNow || !(resets.available > 0) || quotaCeilingHit(account, usage, now)) continue;
     if (best) {
-      const order = (account.priority ?? UNRANKED) - (best.priority ?? UNRANKED) ||
+      const order =
+        (account.priority ?? UNRANKED) - (best.priority ?? UNRANKED) ||
         Number(best.id === preferred) - Number(account.id === preferred) ||
         Number(best.kind === "main") - Number(account.kind === "main") ||
         bestLeft - resets.available;
@@ -515,9 +586,18 @@ export function withBankedReset(
 }
 
 /** Prefer a weekly reset within a day only when every usable account has fresh, complete usage. */
-function soonestWeeklyReset(state: StoredState, usageOf: RouteInput["usageOf"], now: number, model?: string | null): StoredAccount | undefined {
+function soonestWeeklyReset(
+  state: StoredState,
+  usageOf: RouteInput["usageOf"],
+  now: number,
+  model?: string | null,
+): StoredAccount | undefined {
   const valid = (window: UsageWindow | undefined, reset: number) =>
-    !!window && Number.isFinite(window.usedPercent) && window.usedPercent >= 0 && window.usedPercent <= 100 && reset > now;
+    !!window &&
+    Number.isFinite(window.usedPercent) &&
+    window.usedPercent >= 0 &&
+    window.usedPercent <= 100 &&
+    reset > now;
   let soonest: StoredAccount | undefined;
   let earliest = Infinity;
   for (const account of state.accounts) {
@@ -532,8 +612,11 @@ function soonestWeeklyReset(state: StoredState, usageOf: RouteInput["usageOf"], 
     const weekly = usage.windows.find((window) => window.minutes === WEEK_MINUTES);
     const reset = Date.parse(weekly?.resetsAt ?? "");
     if (!valid(short, Date.parse(short?.resetsAt ?? "")) || !valid(weekly, reset)) return undefined;
-    if (reset < earliest && reset - now <= NEAR_RESET_MS &&
-        usage.windows.every((window) => window.usedPercent <= NEAR_RESET_MAX_USED_PERCENT)) {
+    if (
+      reset < earliest &&
+      reset - now <= NEAR_RESET_MS &&
+      usage.windows.every((window) => window.usedPercent <= NEAR_RESET_MAX_USED_PERCENT)
+    ) {
       soonest = account;
       earliest = reset;
     }
@@ -609,7 +692,11 @@ export interface RouteDecision {
  * for new agents and movable conversations. Always replace disabled choices, preserving bindings for
  * return on reactivation. Keep usable current substitutes (see `RouteInput.current`).
  */
-export function chooseAccount(state: StoredState, input: RouteInput, fallbacks?: Map<string, StoredAccount | null>): RouteDecision | null {
+export function chooseAccount(
+  state: StoredState,
+  input: RouteInput,
+  fallbacks?: Map<string, StoredAccount | null>,
+): RouteDecision | null {
   const fresh = input.reason === "create";
   const pacing: Pacing | undefined = input.balanceNewAgents
     ? { routingStrategy: input.routingStrategy, pendingOf: (id) => input.pendingOf?.(id) ?? 0 }
@@ -629,9 +716,14 @@ export function chooseAccount(state: StoredState, input: RouteInput, fallbacks?:
   // agent routes as unbound and alignment takes it off the bill. One the user put there stays. A
   // binding marked as a stand-in's is released the same way once the setting is off.
   if (
-    account && binding?.source === "auto" && input.portable && (standIn(account) || binding.standIn === true) &&
+    account &&
+    binding?.source === "auto" &&
+    input.portable &&
+    (standIn(account) || binding.standIn === true) &&
     ((input.excludeBedrock && isBedrockAccount(account)) ||
-      state.accounts.some((other) => other.family === input.family && canStandIn(other, input.now, input.model, input.usageOf(other.id))) ||
+      state.accounts.some(
+        (other) => other.family === input.family && canStandIn(other, input.now, input.model, input.usageOf(other.id)),
+      ) ||
       (input.autoRedeem && withBankedReset(state, input.family, input.usageOf, input.now, input.model)))
   ) {
     account = undefined;
@@ -642,7 +734,9 @@ export function chooseAccount(state: StoredState, input: RouteInput, fallbacks?:
   // A quota maximum refuses an explicit placement (requested account, next pick) with or without
   // automatic switching; provider/model limits only refuse while it is on.
   const takes = (candidate: StoredAccount | undefined): candidate is StoredAccount =>
-    candidate?.family === input.family && candidate.signedIn && !candidate.disabled &&
+    candidate?.family === input.family &&
+    candidate.signedIn &&
+    !candidate.disabled &&
     !quotaCeilingHit(candidate, input.usageOf(candidate.id), input.now) &&
     !(input.autoSwitch && isLimitedFor(candidate, input.now, input.model, input.usageOf(candidate.id)));
   const requested = !account && fresh ? findAccount(state, input.requested) : undefined;
@@ -654,7 +748,8 @@ export function chooseAccount(state: StoredState, input: RouteInput, fallbacks?:
   // A pick whose account can't take the agent (at its limit, signed out, disabled, removed) is spent
   // all the same, and the agent routes as usual: kept, it would send every new agent to whichever
   // account stands in for its own until it expires.
-  const nextPick = !account && fresh && input.allowNextPick ? (state.nextAgent?.[input.family] ?? undefined) : undefined;
+  const nextPick =
+    !account && fresh && input.allowNextPick ? (state.nextAgent?.[input.family] ?? undefined) : undefined;
   if (nextPick && Date.parse(nextPick.until) > input.now) {
     const picked = findAccount(state, nextPick.accountId);
     if (takes(picked)) {
@@ -665,11 +760,24 @@ export function chooseAccount(state: StoredState, input: RouteInput, fallbacks?:
   if (!account && fresh && input.balanceNewAgents && accountsOf(state, input.family).length > 1) {
     const usageBased = !input.routingStrategy || input.routingStrategy === "usage";
     if (pacing && input.routingStrategy === "weighted") pacing.weightTurn = input.weightTurn ?? 0;
-    const nearReset = usageBased && input.family === "codex" ? soonestWeeklyReset(state, input.usageOf, input.now, input.model) : undefined;
-    const picks = nearReset ? undefined : availablePicks(
-      state, input.family, input.usageOf, input.now, undefined, input.paidFallback, pacing, input.model,
-      usageBased && input.family === "claude", input.excludeBedrock,
-    );
+    const nearReset =
+      usageBased && input.family === "codex"
+        ? soonestWeeklyReset(state, input.usageOf, input.now, input.model)
+        : undefined;
+    const picks = nearReset
+      ? undefined
+      : availablePicks(
+          state,
+          input.family,
+          input.usageOf,
+          input.now,
+          undefined,
+          input.paidFallback,
+          pacing,
+          input.model,
+          usageBased && input.family === "claude",
+          input.excludeBedrock,
+        );
     account = nearReset ?? picks?.weekly ?? picks?.headroom;
     // A banked reset is free, so it goes before a paid stand-in, as it does when a turn hits a limit.
     if (account && standIn(account) && input.autoRedeem) {
@@ -678,8 +786,11 @@ export function chooseAccount(state: StoredState, input: RouteInput, fallbacks?:
     // An agent that can move isn't bound to a paid stand-in (Bedrock): it's only there until a
     // subscription account has room. A thread that can't move (Azure's) is, as it lives there.
     if (account && !(input.portable && standIn(account))) {
-      const selectionReason = nearReset ? "weekly_reset" :
-        account.id === picks?.weekly?.id && account.id !== picks.headroom?.id ? "weekly_room" : "headroom";
+      const selectionReason = nearReset
+        ? "weekly_reset"
+        : account.id === picks?.weekly?.id && account.id !== picks.headroom?.id
+          ? "weekly_room"
+          : "headroom";
       bind = { accountId: account.id, source: "balance", selectionReason };
     }
   }
@@ -687,7 +798,8 @@ export function chooseAccount(state: StoredState, input: RouteInput, fallbacks?:
     // An existing Codex thread Paseo Subscriptions never routed (imported from the user's own CLI, or started
     // while Paseo Subscriptions was off) ran on the CLI login, so it belongs to that login: on any other account
     // its encrypted reasoning can't be read. Only a brand-new agent follows the default.
-    const unrouted = !input.portable && !fresh && !state.sessions[input.agentId] ? mainAccount(state, input.family) : undefined;
+    const unrouted =
+      !input.portable && !fresh && !state.sessions[input.agentId] ? mainAccount(state, input.family) : undefined;
     account = unrouted ?? defaultAccount(state, input.family);
     // A thread that can't move is pinned to the account it first opened on.
     if (account && !input.portable) bind = { accountId: account.id, source: "thread" };
@@ -695,24 +807,45 @@ export function chooseAccount(state: StoredState, input: RouteInput, fallbacks?:
   if (!account) return null;
 
   let skipped: RouteDecision["skipped"] = null;
-  const why = !account.signedIn ? "signed_out" : account.disabled ? "disabled" : isLimitedFor(account, input.now, input.model, input.usageOf(account.id)) ? "limited" : null;
+  const why = !account.signedIn
+    ? "signed_out"
+    : account.disabled
+      ? "disabled"
+      : isLimitedFor(account, input.now, input.model, input.usageOf(account.id))
+        ? "limited"
+        : null;
   const mayMove = fresh || input.portable;
   // Pinned with `allowLimited`: the agent runs on this account past its limit on purpose.
-  const keepLimited = why === "limited" && account === bound && keepsPastLimit(account, binding, input.now, input.usageOf(account.id));
+  const keepLimited =
+    why === "limited" && account === bound && keepsPastLimit(account, binding, input.now, input.usageOf(account.id));
   if (why && mayMove && !keepLimited && (input.autoSwitch || why !== "limited")) {
     const staying = findAccount(state, input.current);
     const accountId = account.id;
     // A paid stand-in is only kept while no subscription account could take over from it.
     const keeps = (stand: StoredAccount) =>
-      !standIn(stand) || !state.accounts.some((other) => other.family === input.family && other.id !== accountId && canStandIn(other, input.now, input.model, input.usageOf(other.id)));
+      !standIn(stand) ||
+      !state.accounts.some(
+        (other) =>
+          other.family === input.family &&
+          other.id !== accountId &&
+          canStandIn(other, input.now, input.model, input.usageOf(other.id)),
+      );
     const stays = (stand: StoredAccount) => {
       const usage = input.usageOf(stand.id);
-      return canStandIn(stand, input.now, input.model, usage) ||
-        (standIn(stand) && isUsable(stand, input.now, input.model, usage));
+      return (
+        canStandIn(stand, input.now, input.model, usage) ||
+        (standIn(stand) && isUsable(stand, input.now, input.model, usage))
+      );
     };
     let alternative: StoredAccount | undefined;
-    if (staying && staying.family === input.family && staying.id !== account.id &&
-        (!input.excludeBedrock || !isBedrockAccount(staying)) && stays(staying) && keeps(staying)) {
+    if (
+      staying &&
+      staying.family === input.family &&
+      staying.id !== account.id &&
+      (!input.excludeBedrock || !isBedrockAccount(staying)) &&
+      stays(staying) &&
+      keeps(staying)
+    ) {
       alternative = staying;
     } else {
       // One view shares a fixed state, time and pacing. The skipped account already fails isUsable.
@@ -720,7 +853,18 @@ export function chooseAccount(state: StoredState, input: RouteInput, fallbacks?:
       const cached = key ? fallbacks?.get(key) : undefined;
       if (cached !== undefined) alternative = cached ?? undefined;
       else {
-        alternative = mostAvailable(state, input.family, input.usageOf, input.now, undefined, input.paidFallback, pacing, input.model, false, input.excludeBedrock);
+        alternative = mostAvailable(
+          state,
+          input.family,
+          input.usageOf,
+          input.now,
+          undefined,
+          input.paidFallback,
+          pacing,
+          input.model,
+          false,
+          input.excludeBedrock,
+        );
         if (key) fallbacks?.set(key, alternative ?? null);
       }
     }
@@ -736,12 +880,11 @@ export function chooseAccount(state: StoredState, input: RouteInput, fallbacks?:
       // A thread that can't move lives where it starts. Otherwise a disabled account keeps its
       // agents' bindings, so they return when it's enabled again; a limit re-pins them, except onto
       // a paid stand-in (Bedrock), which they leave again once a subscription account has room.
-      bind =
-        !input.portable
-          ? { accountId: alternative.id, source: "thread" }
-          : why === "disabled" || standIn(alternative)
-            ? null
-            : { accountId: alternative.id, source: "auto" };
+      bind = !input.portable
+        ? { accountId: alternative.id, source: "thread" }
+        : why === "disabled" || standIn(alternative)
+          ? null
+          : { accountId: alternative.id, source: "auto" };
     }
   }
   return { account, bind: bind && { ...bind, at: new Date(input.now).toISOString() }, skipped, nextPick };

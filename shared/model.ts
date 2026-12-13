@@ -30,14 +30,28 @@ export const OPENCODE_LABEL = "OpenCode";
  * ChatGPT); null for Pi, whose added accounts are billed per use and never take over automatically,
  * and for Grok, Cursor and Antigravity, whose chats don't fork to another provider.
  */
-export const OTHER_FAMILY: Record<Family, Family | null> = { claude: "codex", codex: "claude", pi: null, grok: null, cursor: null, antigravity: null };
+export const OTHER_FAMILY: Record<Family, Family | null> = {
+  claude: "codex",
+  codex: "claude",
+  pi: null,
+  grok: null,
+  cursor: null,
+  antigravity: null,
+};
 
 /**
  * Families not every Paseo user runs: one shows once its CLI login is registered (its CLI is there,
  * and for Grok and Cursor a Paseo provider runs it) or an account of it was added, and its CLI is only
  * missed once an account of it was added.
  */
-export const OPTIONAL: Record<Family, boolean> = { claude: false, codex: false, pi: true, grok: true, cursor: true, antigravity: true };
+export const OPTIONAL: Record<Family, boolean> = {
+  claude: false,
+  codex: false,
+  pi: true,
+  grok: true,
+  cursor: true,
+  antigravity: true,
+};
 
 /** Families the Accounts screen shows, given the accounts (registered CLI logins included). */
 export function shownFamilies(accounts: readonly { family: Family }[]): Family[] {
@@ -49,7 +63,14 @@ export function shownFamilies(accounts: readonly { family: Family }[]): Family[]
  * new agent on the account picked for it (Codex and Antigravity). False for Grok and Cursor, which stay on their
  * account until moving them is known to work; only new agents follow a pick or the default.
  */
-export const HAND_OFF: Record<Family, boolean> = { claude: true, codex: true, pi: true, grok: false, cursor: false, antigravity: true };
+export const HAND_OFF: Record<Family, boolean> = {
+  claude: true,
+  codex: true,
+  pi: true,
+  grok: false,
+  cursor: false,
+  antigravity: true,
+};
 
 /** Replaces a proxy's password (or a user name with none) wherever the proxy is shown. */
 export const HIDDEN = "•••";
@@ -255,7 +276,10 @@ export function usageMonth(at: number | Date = Date.now()): string {
  * when a model that used tokens has no price, or a price it needs is empty; `usd` then counts only
  * what has a price, and is null when nothing does.
  */
-export function estimateApiCost(month: ApiMonth | null, prices: Readonly<Record<string, ApiPrice>>): { usd: number | null; complete: boolean } {
+export function estimateApiCost(
+  month: ApiMonth | null,
+  prices: Readonly<Record<string, ApiPrice>>,
+): { usd: number | null; complete: boolean } {
   if (!month) return { usd: null, complete: true };
   let usd: number | null = null;
   let complete = true;
@@ -387,8 +411,16 @@ const PaceViewSchema = z.object({
 });
 export type PaceView = z.infer<typeof PaceViewSchema>;
 
-
-export const ExcludedModelsSchema = z.array(z.string().trim().min(1).max(200).regex(/^[a-z0-9][a-z0-9._:/+-]*$/i)).max(32);
+export const ExcludedModelsSchema = z
+  .array(
+    z
+      .string()
+      .trim()
+      .min(1)
+      .max(200)
+      .regex(/^[a-z0-9][a-z0-9._:/+-]*$/i),
+  )
+  .max(32);
 
 const AccountViewSchema = z.object({
   planSettings: PlanSchema.optional(),
@@ -469,7 +501,12 @@ const AccountViewSchema = z.object({
    * `stays`: why it stays put instead, which isn't an error (null from older servers).
    */
   moving: z
-    .object({ to: z.string(), waiting: z.string().nullable(), error: z.string().nullable(), stays: z.string().nullable().default(null) })
+    .object({
+      to: z.string(),
+      waiting: z.string().nullable(),
+      error: z.string().nullable(),
+      stays: z.string().nullable().default(null),
+    })
     .nullable()
     .default(null),
   /** How pacing reads this account; null unless spreading is on and it's one of two or more accounts that can stand in. */

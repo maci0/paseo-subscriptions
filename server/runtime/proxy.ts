@@ -164,7 +164,9 @@ export function openTunnel(proxy: string, host: string, port: number, signal?: A
     return Promise.reject(new Error("The account's proxy isn't a valid URL"));
   }
   if (url.protocol !== "http:" && url.protocol !== "https:") {
-    return Promise.reject(new Error(`Proxy scheme ${url.protocol} isn't supported here; use an http:// or https:// proxy`));
+    return Promise.reject(
+      new Error(`Proxy scheme ${url.protocol} isn't supported here; use an http:// or https:// proxy`),
+    );
   }
   const proxyPort = Number(url.port) || (url.protocol === "https:" ? 443 : 80);
   const authority = `${host}:${port}`;
@@ -214,7 +216,9 @@ export function openTunnel(proxy: string, host: string, port: number, signal?: A
     socket.on("data", onData);
     socket.on("error", onError);
     socket.on("close", onClose);
-    socket.once(url.protocol === "https:" ? "secureConnect" : "connect", () => socket.write(`${lines.join("\r\n")}\r\n\r\n`));
+    socket.once(url.protocol === "https:" ? "secureConnect" : "connect", () =>
+      socket.write(`${lines.join("\r\n")}\r\n\r\n`),
+    );
   });
 }
 
@@ -265,7 +269,9 @@ export async function proxiedFetch(proxy: string | null, target: string, init: P
             }
             const status = res.statusCode ?? 502;
             const empty = status === 204 || status === 205 || status === 304;
-            resolve(new Response(empty ? null : new Uint8Array(Buffer.concat(chunks)), { status, headers: responseHeaders }));
+            resolve(
+              new Response(empty ? null : new Uint8Array(Buffer.concat(chunks)), { status, headers: responseHeaders }),
+            );
           } catch (error) {
             reject(error);
           }

@@ -46,7 +46,12 @@ vi.mock("react", async (importOriginal) => ({
   useMemo: (make: () => unknown) => make(),
   useEffect: () => undefined,
 }));
-vi.mock("react-native", () => ({ Text: "Text", View: "View", Pressable: "Pressable", ActivityIndicator: "ActivityIndicator" }));
+vi.mock("react-native", () => ({
+  Text: "Text",
+  View: "View",
+  Pressable: "Pressable",
+  ActivityIndicator: "ActivityIndicator",
+}));
 vi.mock("@getpaseo/plugin/client", () => ({ openExternalUrl: async () => undefined }));
 vi.mock("@getpaseo/plugin/client/ui", () => ({
   copyText: () => undefined,
@@ -95,7 +100,13 @@ const theme = { colors: new Proxy({}, { get: () => "#000" }) };
 
 function setUpAccount(family: "claude" | "codex") {
   const store = {
-    state: { accounts: [] as Partial<AccountView>[], logins: [], autoSwitch: true, browserSignIn: true, paidApiFallback: false },
+    state: {
+      accounts: [] as Partial<AccountView>[],
+      logins: [],
+      autoSwitch: true,
+      browserSignIn: true,
+      paidApiFallback: false,
+    },
     rpc: vi.fn(),
     refresh: vi.fn(async () => undefined),
     watchClosely: () => () => undefined,
@@ -109,7 +120,8 @@ function setUpAccount(family: "claude" | "codex") {
     family,
     onClose: () => undefined,
   } as never);
-  const step = (name: string) => find(draw(), (element) => typeof element.type === "function" && element.type.name === name);
+  const step = (name: string) =>
+    find(draw(), (element) => typeof element.type === "function" && element.type.name === name);
   return { store, draw, step };
 }
 
@@ -119,7 +131,12 @@ describe("adding a Claude account", () => {
     const modes = step("ModeStep");
     const shown = [...elements(mount(modes.type as (props: unknown) => ReactNode, modes.props)())];
     const choices = shown.flatMap((element) => (typeof element.props.title === "string" ? [element.props.title] : []));
-    expect(choices).toEqual(["Claude subscription", "API key or token", "A folder that's signed in already", "AWS Bedrock"]);
+    expect(choices).toEqual([
+      "Claude subscription",
+      "API key or token",
+      "A folder that's signed in already",
+      "AWS Bedrock",
+    ]);
     // Off by default, Bedrock is only used when chosen, and the chooser says so.
     const bedrock = required(shown.find((element) => element.props.title === "AWS Bedrock"));
     expect(bedrock.props.detail).toMatch(/used only when you choose it/);
@@ -130,7 +147,11 @@ describe("adding a Claude account", () => {
     const { store, step } = setUpAccount("claude");
     store.state.paidApiFallback = true;
     const modes = step("ModeStep");
-    const bedrock = required([...elements(mount(modes.type as (props: unknown) => ReactNode, modes.props)())].find((element) => element.props.title === "AWS Bedrock"));
+    const bedrock = required(
+      [...elements(mount(modes.type as (props: unknown) => ReactNode, modes.props)())].find(
+        (element) => element.props.title === "AWS Bedrock",
+      ),
+    );
     expect(bedrock.props.detail).toMatch(/only when every Claude subscription account is out/);
   });
 
@@ -140,7 +161,9 @@ describe("adding a Claude account", () => {
     const tree = draw();
     expect(find(tree, (element) => element.type === "BedrockAccountForm")).toBeTruthy();
     expect([...elements(tree)].some((element) => element.type === "ApiAccountForm")).toBe(false);
-    expect([...elements(tree)].some((element) => typeof element.type === "function" && element.type.name === "ProxyStep")).toBe(false);
+    expect(
+      [...elements(tree)].some((element) => typeof element.type === "function" && element.type.name === "ProxyStep"),
+    ).toBe(false);
     expect(store.rpc).not.toHaveBeenCalled();
   });
 
@@ -165,7 +188,8 @@ describe("adding a folder that's signed in already", () => {
     (step("ModeStep").props.onImport as () => void)();
     const input = step("ImportStep");
     const fill = mount(input.type as (props: unknown) => ReactNode, input.props);
-    const type = (text: string) => (find(fill(), (element) => element.type === "TextInput").props.onChangeText as (text: string) => void)(text);
+    const type = (text: string) =>
+      (find(fill(), (element) => element.type === "TextInput").props.onChangeText as (text: string) => void)(text);
     const add = () => find(fill(), (element) => element.type === "Button" && element.props.label === "Add account");
     return { store, draw, fill, type, add };
   }
@@ -173,7 +197,9 @@ describe("adding a folder that's signed in already", () => {
   it("asks for the Claude folder, adds it and says who is signed in", async () => {
     const { fill, store, draw, type, add } = setUp();
     const empty = fill();
-    expect(find(empty, (element) => element.type === "TextInput").props.placeholder).toBe("~/.claude-config/claude-work");
+    expect(find(empty, (element) => element.type === "TextInput").props.placeholder).toBe(
+      "~/.claude-config/claude-work",
+    );
     expect(textOf(empty)).toContain("CLAUDE_CONFIG_DIR");
     expect(add().props.disabled).toBe(true);
     type(" ~/.claude-config/claude-work ");
@@ -183,7 +209,9 @@ describe("adding a folder that's signed in already", () => {
     (add().props.onPress as () => void)();
     await nextTurn();
     expect(textOf(draw())).toContain("work (work@acme.com) · Max is ready, signed in as it was.");
-    expect(store.rpc).toHaveBeenCalledWith(expect.objectContaining({ name: "subscriptions.accounts.import" }), { path: "~/.claude-config/claude-work" });
+    expect(store.rpc).toHaveBeenCalledWith(expect.objectContaining({ name: "subscriptions.accounts.import" }), {
+      path: "~/.claude-config/claude-work",
+    });
     expect(store.refresh).toHaveBeenCalled();
   });
 
@@ -191,7 +219,9 @@ describe("adding a folder that's signed in already", () => {
     const { store, fill, type, add } = setUp();
     type("~/somewhere");
     store.rpc.mockRejectedValue(
-      new Error("Request failed: Claude Code isn't signed in with ~/somewhere. requestType=plugin.rpc.invoke.request code=handler_error"),
+      new Error(
+        "Request failed: Claude Code isn't signed in with ~/somewhere. requestType=plugin.rpc.invoke.request code=handler_error",
+      ),
     );
     (add().props.onPress as () => void)();
     await nextTurn();
@@ -205,8 +235,8 @@ describe("adding a ChatGPT account", () => {
   it("asks first whether it's a subscription, an OpenAI API key or an Azure OpenAI key", () => {
     const { store, step } = setUpAccount("codex");
     const modes = step("ModeStep");
-    const choices = [...elements(mount(modes.type as (props: unknown) => ReactNode, modes.props)())].flatMap((element) =>
-      typeof element.props.title === "string" ? [element.props.title] : [],
+    const choices = [...elements(mount(modes.type as (props: unknown) => ReactNode, modes.props)())].flatMap(
+      (element) => (typeof element.props.title === "string" ? [element.props.title] : []),
     );
     expect(choices).toEqual(["ChatGPT subscription", "OpenAI API key", "Azure OpenAI (API key)"]);
     expect(store.rpc).not.toHaveBeenCalled();
@@ -260,7 +290,10 @@ describe("the sign-in link", () => {
   }
 
   it("shows a Claude link to copy into a private window first, and still offers to open it", () => {
-    const { tree, buttons, button } = draw("claude", { codeUrl: "https://claude.example/oauth?code=true", url: "http://localhost:5555/cb" });
+    const { tree, buttons, button } = draw("claude", {
+      codeUrl: "https://claude.example/oauth?code=true",
+      url: "http://localhost:5555/cb",
+    });
     expect(textOf(tree)).toContain("https://claude.example/oauth?code=true");
     expect(textOf(tree)).toContain("Open the link in a private window to keep your current browser sign-in.");
     expect(buttons.map((element) => element.props.label)).toEqual(["Copy link", "Open in browser", "Continue"]);
@@ -269,7 +302,11 @@ describe("the sign-in link", () => {
   });
 
   it("does the same for a Claude sign-in that finishes in the host's browser", () => {
-    const { tree, button } = draw("claude", { codeUrl: "https://claude.example/oauth?code=true", url: "https://claude.example/oauth" }, "browser");
+    const { tree, button } = draw(
+      "claude",
+      { codeUrl: "https://claude.example/oauth?code=true", url: "https://claude.example/oauth" },
+      "browser",
+    );
     expect(textOf(tree)).toContain("https://claude.example/oauth");
     expect(textOf(tree)).toContain("private window");
     expect(required(button("Copy link")).props.tone).toBe("primary");

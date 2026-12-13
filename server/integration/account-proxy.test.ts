@@ -61,8 +61,18 @@ function recordingAdapter(calls: string[], family: "claude" | "codex" = "claude"
     // An added account without a proxy goes through the CLI login's, kept in main's settings.
     adapter.proxyState = async (home: string | null) =>
       home
-        ? { own: null, file: null, inherited: { proxy: "http://me:secret@127.0.0.1:1133", from: "~/.claude/settings.json" }, blocked: null }
-        : { own: "http://me:secret@127.0.0.1:1133", file: "~/.claude/settings.json", inherited: null, blocked: "not now" };
+        ? {
+            own: null,
+            file: null,
+            inherited: { proxy: "http://me:secret@127.0.0.1:1133", from: "~/.claude/settings.json" },
+            blocked: null,
+          }
+        : {
+            own: "http://me:secret@127.0.0.1:1133",
+            file: "~/.claude/settings.json",
+            inherited: null,
+            blocked: "not now",
+          };
     adapter.setProxy = async (home: string | null, proxy: string | null) => void calls.push(`proxy ${home} ${proxy}`);
   }
   return adapter;
@@ -82,7 +92,14 @@ async function setUp(state: Partial<StoredState> = {}) {
 }
 
 function managed(id: string, label: string) {
-  return { id, family: "claude" as const, label, kind: "managed" as const, home: join(root, "paseo-subscriptions", "data", "homes", id), createdAt: "2026-10-27T00:00:00.000Z" };
+  return {
+    id,
+    family: "claude" as const,
+    label,
+    kind: "managed" as const,
+    home: join(root, "paseo-subscriptions", "data", "homes", id),
+    createdAt: "2026-10-27T00:00:00.000Z",
+  };
 }
 
 describe("a new account's proxy", () => {
@@ -109,7 +126,9 @@ describe("a new account's proxy", () => {
 
   it("can't be set for providers without per-account proxies", async () => {
     const { service, calls } = await setUp();
-    await expect(service.startLogin("codex", "code", undefined, "http://127.0.0.1:7890")).rejects.toThrow("can't be set");
+    await expect(service.startLogin("codex", "code", undefined, "http://127.0.0.1:7890")).rejects.toThrow(
+      "can't be set",
+    );
     expect(calls).toEqual([]);
   });
 });
@@ -124,7 +143,14 @@ describe("setProxy", () => {
   });
 
   it("sets the CLI's own login's too, remaking the added homes when it's kept in main's settings", async () => {
-    const main = { id: MAIN_ACCOUNT_ID.claude, family: "claude" as const, label: "CLI", kind: "main" as const, home: null, createdAt: "2026-10-27T00:00:00.000Z" };
+    const main = {
+      id: MAIN_ACCOUNT_ID.claude,
+      family: "claude" as const,
+      label: "CLI",
+      kind: "main" as const,
+      home: null,
+      createdAt: "2026-10-27T00:00:00.000Z",
+    };
     const work = managed("claude-work01", "Work");
     const { service, calls } = await setUp({ accounts: [main, work] as never });
     expect(await service.setProxy(main.id, "http://127.0.0.1:7890")).toBe("http://127.0.0.1:7890");
@@ -132,19 +158,37 @@ describe("setProxy", () => {
   });
 
   it("can't be set for providers without per-account proxies", async () => {
-    const main = { id: MAIN_ACCOUNT_ID.codex, family: "codex" as const, label: "CLI", kind: "main" as const, home: null, createdAt: "2026-10-27T00:00:00.000Z" };
+    const main = {
+      id: MAIN_ACCOUNT_ID.codex,
+      family: "codex" as const,
+      label: "CLI",
+      kind: "main" as const,
+      home: null,
+      createdAt: "2026-10-27T00:00:00.000Z",
+    };
     const { service, calls } = await setUp({ accounts: [main] as never });
-    await expect(service.setProxy(main.id, "http://127.0.0.1:7890")).rejects.toThrow("only be set for Claude and Pi accounts");
+    await expect(service.setProxy(main.id, "http://127.0.0.1:7890")).rejects.toThrow(
+      "only be set for Claude and Pi accounts",
+    );
     expect(calls).toEqual([]);
   });
 });
 
 describe("the accounts' proxies, as the app shows them", () => {
   it("give each its own, the one it goes through otherwise, and why one can't be set, passwords hidden", async () => {
-    const main = { id: MAIN_ACCOUNT_ID.claude, family: "claude" as const, label: "CLI", kind: "main" as const, home: null, createdAt: "2026-10-27T00:00:00.000Z" };
+    const main = {
+      id: MAIN_ACCOUNT_ID.claude,
+      family: "claude" as const,
+      label: "CLI",
+      kind: "main" as const,
+      home: null,
+      createdAt: "2026-10-27T00:00:00.000Z",
+    };
     const work = managed("claude-work01", "Work");
     const { service } = await setUp({ accounts: [main, work] as never });
-    const paseo = { agents: { list: async () => ({ entries: [], pageInfo: { hasMore: false, nextCursor: null } }) } } as never;
+    const paseo = {
+      agents: { list: async () => ({ entries: [], pageInfo: { hasMore: false, nextCursor: null } }) },
+    } as never;
     const accounts = (await service.view(paseo)).accounts;
     expect(accounts.find((account) => account.id === main.id)).toMatchObject({
       proxy: "http://me:•••@127.0.0.1:1133",
@@ -172,8 +216,14 @@ describe("shell launchers", () => {
     await service.rename(work.id, "Personal");
     const directory = join(root, "launchers");
     expect(await readdir(directory)).toEqual(["claude-personal.sh"]);
-    expect(await readFile(join(directory, "claude-personal.sh"), "utf8")).toContain(`export CLAUDE_CONFIG_DIR='${work.home}'`);
-    const paseo = { agents: { list: async () => ({ entries: [], pageInfo: { hasMore: false, nextCursor: null } }) } } as never;
-    expect((await service.view(paseo)).accounts.find((account) => account.id === work.id)?.launcher).toBe("claude-personal.sh");
+    expect(await readFile(join(directory, "claude-personal.sh"), "utf8")).toContain(
+      `export CLAUDE_CONFIG_DIR='${work.home}'`,
+    );
+    const paseo = {
+      agents: { list: async () => ({ entries: [], pageInfo: { hasMore: false, nextCursor: null } }) },
+    } as never;
+    expect((await service.view(paseo)).accounts.find((account) => account.id === work.id)?.launcher).toBe(
+      "claude-personal.sh",
+    );
   });
 });

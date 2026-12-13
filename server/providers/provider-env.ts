@@ -15,10 +15,14 @@ export function providerEnv(family: Family): Record<string, string> {
 }
 
 /** Remembers the built-in providers' `env` from the config's `providers`, given the families Paseo Subscriptions routes. */
-export function rememberProviderEnvs(routed: Readonly<Record<string, Family>>, providers: Record<string, unknown> | undefined): void {
+export function rememberProviderEnvs(
+  routed: Readonly<Record<string, Family>>,
+  providers: Record<string, unknown> | undefined,
+): void {
   for (const family of FAMILIES) {
     const entry = providers?.[family];
-    const env = entry && typeof entry === "object" && !Array.isArray(entry) ? (entry as { env?: unknown }).env : undefined;
+    const env =
+      entry && typeof entry === "object" && !Array.isArray(entry) ? (entry as { env?: unknown }).env : undefined;
     const strings: Record<string, string> = {};
     if (routed[family] === family && env && typeof env === "object" && !Array.isArray(env)) {
       for (const [key, value] of Object.entries(env)) if (typeof value === "string") strings[key] = value;

@@ -13,7 +13,13 @@ import type { Reopener } from "../routing/reopen";
 import { Service } from "../service";
 import { MAIN_ACCOUNT_ID, StateStore } from "../storage/state";
 
-const responses = vi.hoisted(() => ({ email: "first@example.com", workspace: "team-workspace", plan: "team", limitsFail: false, requests: [] as { method: string; params: unknown }[] }));
+const responses = vi.hoisted(() => ({
+  email: "first@example.com",
+  workspace: "team-workspace",
+  plan: "team",
+  limitsFail: false,
+  requests: [] as { method: string; params: unknown }[],
+}));
 
 vi.mock("./binaries", () => ({ providerCommand: async () => ({ command: "codex", prefix: [] }) }));
 // Replace only the external CLI transport; exercise the adapter's real snapshot/identity code.
@@ -30,16 +36,22 @@ vi.mock("node:child_process", () => ({
           responses.requests.push({ method: request.method, params: request.params });
           // What Codex 0.175 writes for an API-key login.
           if (request.method === "account/login/start" && request.params?.type === "apiKey") {
-            writeFileSync(join(required(options.env.CODEX_HOME), "auth.json"), JSON.stringify({ auth_mode: "apikey", OPENAI_API_KEY: request.params.apiKey }));
+            writeFileSync(
+              join(required(options.env.CODEX_HOME), "auth.json"),
+              JSON.stringify({ auth_mode: "apikey", OPENAI_API_KEY: request.params.apiKey }),
+            );
           }
           if (request.id !== undefined && request.method === "account/rateLimits/read" && responses.limitsFail) {
-            queueMicrotask(() => stdout.write(`${JSON.stringify({ id: request.id, error: { message: "rate limits unavailable" } })}\n`));
+            queueMicrotask(() =>
+              stdout.write(`${JSON.stringify({ id: request.id, error: { message: "rate limits unavailable" } })}\n`),
+            );
           } else if (request.id !== undefined) {
-            const result = request.method === "account/read"
-              ? { account: { type: "chatgpt", email: responses.email, planType: responses.plan } }
-              : request.method === "account/rateLimits/read"
-                ? { accountId: responses.workspace, rateLimits: null }
-                : {};
+            const result =
+              request.method === "account/read"
+                ? { account: { type: "chatgpt", email: responses.email, planType: responses.plan } }
+                : request.method === "account/rateLimits/read"
+                  ? { accountId: responses.workspace, rateLimits: null }
+                  : {};
             queueMicrotask(() => stdout.write(`${JSON.stringify({ id: request.id, result })}\n`));
           }
           callback();
@@ -50,7 +62,15 @@ vi.mock("node:child_process", () => ({
   },
 }));
 
-beforeEach(() => Object.assign(responses, { email: "first@example.com", workspace: "team-workspace", plan: "team", limitsFail: false, requests: [] }));
+beforeEach(() =>
+  Object.assign(responses, {
+    email: "first@example.com",
+    workspace: "team-workspace",
+    plan: "team",
+    limitsFail: false,
+    requests: [],
+  }),
+);
 
 describe("Codex account identity", () => {
   it("distinguishes different members of the same workspace", async () => {
@@ -76,7 +96,14 @@ describe("Codex account identity", () => {
 
 describe("an OpenAI API-key account", () => {
   const KEY = "sk-proj-cccccccccccccccccccc-3333";
-  const config = { keyKind: "api_key" as const, key: KEY, baseUrl: null, disableTelemetry: false, disableErrorReporting: false, disableNonessentialTraffic: false };
+  const config = {
+    keyKind: "api_key" as const,
+    key: KEY,
+    baseUrl: null,
+    disableTelemetry: false,
+    disableErrorReporting: false,
+    disableNonessentialTraffic: false,
+  };
 
   it("signs its home in through Codex's own API-key login, and shows only the key's hint", async () => {
     const home = await mkdtemp(join(tmpdir(), "zerosub-codex-key-"));
@@ -84,7 +111,10 @@ describe("an OpenAI API-key account", () => {
       const adapter = new CodexAdapter();
       expect(await adapter.api(home)).toBeNull();
       await adapter.setApi(home, config);
-      expect(responses.requests).toContainEqual({ method: "account/login/start", params: { type: "apiKey", apiKey: KEY } });
+      expect(responses.requests).toContainEqual({
+        method: "account/login/start",
+        params: { type: "apiKey", apiKey: KEY },
+      });
       expect(await adapter.api(home)).toEqual({ keyHint: "3333", baseUrl: null });
       // Keep the old key if no replacement is entered.
       responses.requests = [];
@@ -99,7 +129,9 @@ describe("an OpenAI API-key account", () => {
     const home = await mkdtemp(join(tmpdir(), "zerosub-codex-key-"));
     try {
       const adapter = new CodexAdapter();
-      await expect(adapter.setApi(home, { ...config, baseUrl: "https://gw.example.com" })).rejects.toThrow(/OpenAI's API/);
+      await expect(adapter.setApi(home, { ...config, baseUrl: "https://gw.example.com" })).rejects.toThrow(
+        /OpenAI's API/,
+      );
       await expect(adapter.setApi(home, { ...config, keyKind: "auth_token" })).rejects.toThrow(/not an auth token/);
       await expect(adapter.setApi(null, config)).rejects.toThrow(/CLI login/);
       await expect(adapter.setApi(home, config, async () => false)).rejects.toThrow(/no longer exists/);
@@ -119,10 +151,25 @@ describe("an identity check while Codex can't read the rate limits", () => {
     const limitedUntil = new Date(Date.now() + 60 * 60_000).toISOString();
     await store.update((draft) => {
       draft.accounts.push({
-        id: MAIN_ACCOUNT_ID.codex, family: "codex", label: "first", autoLabel: false,
-        kind: "main", auth: "subscription", home: null, email: "first@example.com", plan: "team", organization: null,
-        identity, signedIn: true, disabled: false, limitedUntil, limitKind: "window",
-        limitedAt: new Date().toISOString(), limitSource: "turn", modelLimits: {}, createdAt: new Date().toISOString(),
+        id: MAIN_ACCOUNT_ID.codex,
+        family: "codex",
+        label: "first",
+        autoLabel: false,
+        kind: "main",
+        auth: "subscription",
+        home: null,
+        email: "first@example.com",
+        plan: "team",
+        organization: null,
+        identity,
+        signedIn: true,
+        disabled: false,
+        limitedUntil,
+        limitKind: "window",
+        limitedAt: new Date().toISOString(),
+        limitSource: "turn",
+        modelLimits: {},
+        createdAt: new Date().toISOString(),
       });
     });
     responses.limitsFail = true;
@@ -134,7 +181,9 @@ describe("an identity check while Codex can't read the rate limits", () => {
       { locate: async () => null } as unknown as Reopener,
     );
     try {
-      await (service as unknown as { refreshIdentity(id: string): Promise<void> }).refreshIdentity(MAIN_ACCOUNT_ID.codex);
+      await (service as unknown as { refreshIdentity(id: string): Promise<void> }).refreshIdentity(
+        MAIN_ACCOUNT_ID.codex,
+      );
       // The key Codex gave then names no workspace.
       expect((await adapter.identity(null)).identity).toBe("chatgpt-email|first@example.com|team");
       expect((await store.read()).accounts[0]).toMatchObject({ identity, limitedUntil, limitKind: "window" });

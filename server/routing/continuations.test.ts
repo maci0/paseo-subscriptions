@@ -41,10 +41,18 @@ afterEach(async () => {
 async function setup(family: "codex" | "antigravity" = "codex") {
   const path = join(dir, "state.json");
   let store = new StateStore(path);
-  const accounts = ["a", "b", "c"].map((id) => StoredAccountSchema.parse({
-    id, family, label: id.toUpperCase(), kind: "managed", home: join(dir, id),
-    identity: `chatgpt|${id}`, email: `${id}@example.invalid`, createdAt: "2026-10-01T00:00:00Z",
-  }));
+  const accounts = ["a", "b", "c"].map((id) =>
+    StoredAccountSchema.parse({
+      id,
+      family,
+      label: id.toUpperCase(),
+      kind: "managed",
+      home: join(dir, id),
+      identity: `chatgpt|${id}`,
+      email: `${id}@example.invalid`,
+      createdAt: "2026-10-01T00:00:00Z",
+    }),
+  );
   await store.update((draft) => {
     draft.accounts = accounts;
     draft.defaults[family] = "a";
@@ -57,10 +65,21 @@ async function setup(family: "codex" | "antigravity" = "codex") {
   let clock = 0;
   function addAgent(id: string, values: Partial<Snapshot> = {}) {
     const agent = {
-      id, provider: family, model: "synthetic-model", title: "Fix the build", cwd: dir, workspaceId: "workspace-1",
-      status: "idle", currentModeId: "full-access", thinkingOptionId: "high", labels: {},
+      id,
+      provider: family,
+      model: "synthetic-model",
+      title: "Fix the build",
+      cwd: dir,
+      workspaceId: "workspace-1",
+      status: "idle",
+      currentModeId: "full-access",
+      thinkingOptionId: "high",
+      labels: {},
       features: [{ type: "toggle", id: "fast_mode", value: true, label: "Fast" }],
-      archivedAt: null, lastUserMessageAt: "2026-10-01T00:00:00Z", pendingPermissions: [], ...values,
+      archivedAt: null,
+      lastUserMessageAt: "2026-10-01T00:00:00Z",
+      pendingPermissions: [],
+      ...values,
     } as Snapshot;
     agents.set(id, agent);
     timelines.set(id, []);
@@ -70,7 +89,13 @@ async function setup(family: "codex" | "antigravity" = "codex") {
   function add(id: string, item: AgentTimelineItem) {
     const entries = required(timelines.get(id));
     const seq = entries.length + 1;
-    entries.push({ item, timestamp: new Date(1_700_000_000_000 + clock++ * 1000).toISOString(), seqStart: seq, seqEnd: seq, turnId: "accepted-turn" });
+    entries.push({
+      item,
+      timestamp: new Date(1_700_000_000_000 + clock++ * 1000).toISOString(),
+      seqStart: seq,
+      seqEnd: seq,
+      turnId: "accepted-turn",
+    });
     if (item.type === "user_message") required(agents.get(id)).lastUserMessageAt = required(entries.at(-1)).timestamp;
   }
   addAgent("root");
@@ -84,27 +109,47 @@ async function setup(family: "codex" | "antigravity" = "codex") {
     const binding = required((await store.read()).bindings[required(request.agentId)]);
     // Assert the real routing prerequisite: pre-binding exists before create can open a session.
     expect(binding.accountId).toBeTruthy();
-    addAgent(required(request.agentId), { labels: request.labels, title: request.title, currentModeId: request.config.modeId ?? null, lastUserMessageAt: null });
-    await store.update((draft) => { draft.sessions[required(request.agentId)] = { accountId: binding.accountId, family, openedAt: "now" }; });
-    if (request.prompt) add(required(request.agentId), { type: "user_message", text: request.prompt, clientMessageId: request.clientMessageId });
+    addAgent(required(request.agentId), {
+      labels: request.labels,
+      title: request.title,
+      currentModeId: request.config.modeId ?? null,
+      lastUserMessageAt: null,
+    });
+    await store.update((draft) => {
+      draft.sessions[required(request.agentId)] = { accountId: binding.accountId, family, openedAt: "now" };
+    });
+    if (request.prompt)
+      add(required(request.agentId), {
+        type: "user_message",
+        text: request.prompt,
+        clientMessageId: request.clientMessageId,
+      });
   });
   const send = vi.fn(async (id: string, text: string, options?: { messageId?: string }) => {
     sent.push({ id, text });
     add(id, { type: "user_message", text, clientMessageId: options?.messageId });
   });
-  const refetch = vi.fn(async (id: string, options: { direction?: string; cursor?: { epoch: string; seq: number }; limit?: number }) => {
-    const all = timelines.get(id);
-    if (!all) throw new Error("missing timeline");
-    const eligible = all.filter((entry) => options.direction !== "before" || entry.seqEnd < required(options.cursor).seq);
-    const entries = eligible.slice(-(options.limit ?? 500));
-    const epoch = required(epochs.get(id));
-    return {
-      epoch, window: { minSeq: 1, maxSeq: all.length, nextSeq: all.length + 1 }, entries,
-      startCursor: entries.length ? { epoch, seq: required(entries[0]).seqStart } : null,
-      endCursor: entries.length ? { epoch, seq: required(entries.at(-1)).seqEnd } : null,
-      hasOlder: eligible.length > entries.length, gap: false, staleCursor: false,
-    };
-  });
+  const refetch = vi.fn(
+    async (id: string, options: { direction?: string; cursor?: { epoch: string; seq: number }; limit?: number }) => {
+      const all = timelines.get(id);
+      if (!all) throw new Error("missing timeline");
+      const eligible = all.filter(
+        (entry) => options.direction !== "before" || entry.seqEnd < required(options.cursor).seq,
+      );
+      const entries = eligible.slice(-(options.limit ?? 500));
+      const epoch = required(epochs.get(id));
+      return {
+        epoch,
+        window: { minSeq: 1, maxSeq: all.length, nextSeq: all.length + 1 },
+        entries,
+        startCursor: entries.length ? { epoch, seq: required(entries[0]).seqStart } : null,
+        endCursor: entries.length ? { epoch, seq: required(entries.at(-1)).seqEnd } : null,
+        hasOlder: eligible.length > entries.length,
+        gap: false,
+        staleCursor: false,
+      };
+    },
+  );
   const paseo = {
     providers: { listModels: async () => ({ models: [{ id: "synthetic-model", isDefault: true }] }) },
     workspaces: { ref: () => ({ agents: { create } }) },
@@ -112,56 +157,131 @@ async function setup(family: "codex" | "antigravity" = "codex") {
       create,
       list: async () => ({ entries: [...agents.values()].map((agent) => ({ agent })), pageInfo: { hasMore: false } }),
       ref: (id: string) => ({
-        refresh: async () => agents.has(id) ? { agent: structuredClone(agents.get(id)) } : null,
+        refresh: async () => (agents.has(id) ? { agent: structuredClone(agents.get(id)) } : null),
         send: (text: string, options?: { messageId?: string }) => send(id, text, options),
-        timeline: { refetch: (options: Parameters<typeof refetch>[1]) => refetch(id, options), append: async (item: { data: SwitchRow }) => { notes.push({ agentId: id, row: item.data }); } },
+        timeline: {
+          refetch: (options: Parameters<typeof refetch>[1]) => refetch(id, options),
+          append: async (item: { data: SwitchRow }) => {
+            notes.push({ agentId: id, row: item.data });
+          },
+        },
       }),
     },
   } as unknown as PaseoApi;
   const manager = new CodexContinuations(store);
-  const switchTo = (id: string, account: string, runner = manager) => runner.continue(paseo, id, required(accounts.find((a) => a.id === account)), "you switched accounts", "user");
+  const switchTo = (id: string, account: string, runner = manager) =>
+    runner.continue(paseo, id, required(accounts.find((a) => a.id === account)), "you switched accounts", "user");
   const adapter = {
-    family: "codex", portable: false, usageSpacingMs: 0, detectLimit: () => ({ kind: "budget", resetsAt: new Date(Date.now() + 60_000).toISOString(), message: "limit" }),
-    detectSignOut: () => null, env: async (home: string) => ({ CODEX_HOME: home }), prepareHome: async () => {},
+    family: "codex",
+    portable: false,
+    usageSpacingMs: 0,
+    detectLimit: () => ({ kind: "budget", resetsAt: new Date(Date.now() + 60_000).toISOString(), message: "limit" }),
+    detectSignOut: () => null,
+    env: async (home: string) => ({ CODEX_HOME: home }),
+    prepareHome: async () => {},
     redeemReset: async () => ({ outcome: "reset", message: "Synthetic reset", left: 0 }),
   } as unknown as FamilyAdapter;
   const service = (antigravity = new AntigravityAdapter()) => {
-    const made = new Service({ codex: adapter, claude: adapter, pi: absentPi(), antigravity }, store, { resolve: async () => ({ [family]: family }) } as unknown as FamilyResolver);
+    const made = new Service({ codex: adapter, claude: adapter, pi: absentPi(), antigravity }, store, {
+      resolve: async () => ({ [family]: family }),
+    } as unknown as FamilyResolver);
     services.push(made);
     return made;
   };
-  const restart = () => { store = new StateStore(path); return new CodexContinuations(store); };
-  return { path, get store() { return store; }, accounts, agents, addAgent, timelines, epochs, add, created, sent, notes, create, send, refetch, paseo, switchTo, manager, service, restart };
+  const restart = () => {
+    store = new StateStore(path);
+    return new CodexContinuations(store);
+  };
+  return {
+    path,
+    get store() {
+      return store;
+    },
+    accounts,
+    agents,
+    addAgent,
+    timelines,
+    epochs,
+    add,
+    created,
+    sent,
+    notes,
+    create,
+    send,
+    refetch,
+    paseo,
+    switchTo,
+    manager,
+    service,
+    restart,
+  };
 }
 
 it.each(["manual", "automatic", "rollback"] as const)("handles an Antigravity same-tab %s switch", async (mode) => {
   const t = await setup("antigravity");
   const adapter = new AntigravityAdapter();
-  vi.spyOn(adapter, "usage").mockResolvedValue({ fetchedAt: new Date().toISOString(), windows: [], cached: false, resets: null, error: null });
+  vi.spyOn(adapter, "usage").mockResolvedValue({
+    fetchedAt: new Date().toISOString(),
+    windows: [],
+    cached: false,
+    resets: null,
+    error: null,
+  });
   const service = t.service(adapter);
   const root = required(t.agents.get("root"));
   const sessionId = "7747ca9c-b8f8-4d73-8a25-3276c9cc53a3";
   root.runtimeInfo = { provider: "antigravity", sessionId };
   const copy = vi.spyOn(antigravity, "copyAntigravityConversation").mockResolvedValue(true);
   const ref = t.paseo.agents.ref.bind(t.paseo.agents);
-  const refs = vi.spyOn(t.paseo.agents, "ref").mockImplementation((id) => ({
-    ...ref(id),
-    async reload() {
-      const agentId = typeof id === "string" ? id : id.id;
-      await service.onSessionOpen({ agentId, workspaceId: root.workspaceId ?? null, provider: "antigravity", cwd: dir, reason: "refresh", purpose: "interactive", env: {}, title: null, background: false, labels: {}, metadata: {}, tools: [], mcpServers: {}, capabilities: { tools: false, disabledTools: [], appendSystemPrompt: false, mcpServers: false } }, { paseo: t.paseo } as never);
-      const account = (await t.store.read()).sessions[agentId]?.accountId;
-      root.runtimeInfo = { provider: "antigravity", sessionId: mode === "rollback" && account === "b" ? "changed" : sessionId };
-      return null;
-    },
-  } as ReturnType<typeof ref>));
+  const refs = vi.spyOn(t.paseo.agents, "ref").mockImplementation(
+    (id) =>
+      ({
+        ...ref(id),
+        async reload() {
+          const agentId = typeof id === "string" ? id : id.id;
+          await service.onSessionOpen(
+            {
+              agentId,
+              workspaceId: root.workspaceId ?? null,
+              provider: "antigravity",
+              cwd: dir,
+              reason: "refresh",
+              purpose: "interactive",
+              env: {},
+              title: null,
+              background: false,
+              labels: {},
+              metadata: {},
+              tools: [],
+              mcpServers: {},
+              capabilities: { tools: false, disabledTools: [], appendSystemPrompt: false, mcpServers: false },
+            },
+            { paseo: t.paseo } as never,
+          );
+          const account = (await t.store.read()).sessions[agentId]?.accountId;
+          root.runtimeInfo = {
+            provider: "antigravity",
+            sessionId: mode === "rollback" && account === "b" ? "changed" : sessionId,
+          };
+          return null;
+        },
+      }) as ReturnType<typeof ref>,
+  );
   try {
     if (mode === "automatic") {
       root.status = "running";
-      setTimeout(() => { root.status = "idle"; }, 30);
-      await service.onTurnEnded({
-        agent: root, turnId: "quota-turn", timeline: [],
-        outcome: { kind: "failed", error: { message: "The quota has been exceeded." } },
-      } as never, { paseo: t.paseo } as never);
+      setTimeout(() => {
+        root.status = "idle";
+      }, 30);
+      await service.onTurnEnded(
+        {
+          agent: root,
+          turnId: "quota-turn",
+          timeline: [],
+          outcome: { kind: "failed", error: { message: "The quota has been exceeded." } },
+        } as never,
+        { paseo: t.paseo } as never,
+      );
       expect(t.sent.at(-1)?.id).toBe("root");
     } else {
       const result = await service.setAgentAccount(t.paseo, "root", "b");
@@ -228,12 +348,23 @@ it("does not send Antigravity history to a tab opened on the wrong account", asy
 it("automatically continues an Antigravity chat after its model hits a quota", async () => {
   const t = await setup("antigravity");
   const adapter = new AntigravityAdapter();
-  vi.spyOn(adapter, "usage").mockResolvedValue({ fetchedAt: new Date().toISOString(), windows: [], cached: false, resets: null, error: null });
+  vi.spyOn(adapter, "usage").mockResolvedValue({
+    fetchedAt: new Date().toISOString(),
+    windows: [],
+    cached: false,
+    resets: null,
+    error: null,
+  });
   const service = t.service(adapter);
-  await service.onTurnEnded({
-    agent: t.agents.get("root"), turnId: "quota-turn", timeline: [],
-    outcome: { kind: "failed", error: { message: "The quota has been exceeded." } },
-  } as never, { paseo: t.paseo } as never);
+  await service.onTurnEnded(
+    {
+      agent: t.agents.get("root"),
+      turnId: "quota-turn",
+      timeline: [],
+      outcome: { kind: "failed", error: { message: "The quota has been exceeded." } },
+    } as never,
+    { paseo: t.paseo } as never,
+  );
   expect(t.created).toHaveLength(1);
   expect(t.sent[0]?.text).toContain("its Antigravity account");
   const state = await t.store.read();
@@ -252,14 +383,24 @@ describe("Codex account continuations", () => {
       metadata: { [CODEX_FAST_METADATA_KEY]: true },
     });
     await t.switchTo("root", "b");
-    expect(required(t.created[0]).config).toEqual({ provider: "codex/synthetic-model", modeId: "full-access", thinkingOptionId: "high", featureValues: {} });
+    expect(required(t.created[0]).config).toEqual({
+      provider: "codex/synthetic-model",
+      modeId: "full-access",
+      thinkingOptionId: "high",
+      featureValues: {},
+    });
     expect((t.created[0] as { metadata?: unknown }).metadata).toEqual({ [HANDOFF_ACCOUNT_METADATA_KEY]: "b" });
   });
 
   it("reuses A/B/A/B tabs and sends current instructions and progress without recursive transcripts", async () => {
     const t = await setup();
     const b = await t.switchTo("root", "b");
-    expect(required(t.created[0]).config).toEqual({ provider: "codex/synthetic-model", modeId: "full-access", thinkingOptionId: "high", featureValues: { fast_mode: true } });
+    expect(required(t.created[0]).config).toEqual({
+      provider: "codex/synthetic-model",
+      modeId: "full-access",
+      thinkingOptionId: "high",
+      featureValues: { fast_mode: true },
+    });
     t.add(b.agentId, { type: "user_message", text: "Only change the test now. Keep the parser." });
     t.add(b.agentId, { type: "assistant_message", text: "Added the regression test; it passes." });
     expect((await t.switchTo(b.agentId, "a")).agentId).toBe("root");
@@ -320,7 +461,9 @@ describe("Codex account continuations", () => {
     const first = await t.switchTo("root", "b");
     t.addAgent("independent");
     t.add("independent", { type: "user_message", text: "A different task." });
-    await t.store.update((draft) => { draft.bindings.independent = { accountId: "a", source: "thread", at: "now" }; });
+    await t.store.update((draft) => {
+      draft.bindings.independent = { accountId: "a", source: "thread", at: "now" };
+    });
     const second = await t.switchTo("independent", "b");
     expect(second.agentId).not.toBe(first.agentId);
     expect(required(t.sent.at(-1)).text).not.toContain("Repair the build");
@@ -337,78 +480,116 @@ describe("Codex account continuations", () => {
     expect(t.created).toHaveLength(1);
     // As in the daemon, an accepted message starts a turn in its tab.
     const send = required(t.send.getMockImplementation());
-    t.send.mockImplementation(async (id, text, options) => { await send(id, text, options); required(t.agents.get(id)).status = "running"; });
+    t.send.mockImplementation(async (id, text, options) => {
+      await send(id, text, options);
+      required(t.agents.get(id)).status = "running";
+    });
     const results = await Promise.allSettled([t.switchTo(a.agentId, "a"), t.switchTo(a.agentId, "c")]);
     expect(results.filter((result) => result.status === "fulfilled")).toHaveLength(1);
     expect(t.sent).toHaveLength(2);
     expect(t.created).toHaveLength(1);
   });
 
-  it.each(["archived", "deleted", "workspace", "provider", "identity", "member", "binding"])("creates a replacement for a %s target without moving its old thread", async (reason) => {
-    const t = await setup();
-    const b = await t.switchTo("root", "b");
-    const original = required(t.agents.get("root"));
-    if (reason === "archived") original.archivedAt = "2026-10-01T00:00:00Z";
-    if (reason === "workspace") original.workspaceId = "another-workspace";
-    if (reason === "provider") original.provider = "another-codex-provider";
-    if (reason === "identity") await t.store.update((draft) => { required(draft.accounts[0]).identity = "chatgpt|replacement"; });
-    // Another member of the same ChatGPT workspace.
-    if (reason === "member") await t.store.update((draft) => { required(draft.accounts[0]).identity = "chatgpt|a|someone-else@example.invalid"; });
-    if (reason === "binding") await t.store.update((draft) => { required(draft.bindings.root).accountId = "c"; });
-    if (reason === "deleted") {
-      // History can still be read from the persisted timeline after the tab disappears.
-      t.agents.delete("root");
-    }
-    const result = await t.switchTo(b.agentId, "a");
-    expect(result.agentId).not.toBe("root");
-    expect(t.created).toHaveLength(2);
-    expect(t.agents.get("root")?.archivedAt).toBe(reason === "deleted" ? undefined : original.archivedAt);
-  });
+  it.each(["archived", "deleted", "workspace", "provider", "identity", "member", "binding"])(
+    "creates a replacement for a %s target without moving its old thread",
+    async (reason) => {
+      const t = await setup();
+      const b = await t.switchTo("root", "b");
+      const original = required(t.agents.get("root"));
+      if (reason === "archived") original.archivedAt = "2026-10-01T00:00:00Z";
+      if (reason === "workspace") original.workspaceId = "another-workspace";
+      if (reason === "provider") original.provider = "another-codex-provider";
+      if (reason === "identity")
+        await t.store.update((draft) => {
+          required(draft.accounts[0]).identity = "chatgpt|replacement";
+        });
+      // Another member of the same ChatGPT workspace.
+      if (reason === "member")
+        await t.store.update((draft) => {
+          required(draft.accounts[0]).identity = "chatgpt|a|someone-else@example.invalid";
+        });
+      if (reason === "binding")
+        await t.store.update((draft) => {
+          required(draft.bindings.root).accountId = "c";
+        });
+      if (reason === "deleted") {
+        // History can still be read from the persisted timeline after the tab disappears.
+        t.agents.delete("root");
+      }
+      const result = await t.switchTo(b.agentId, "a");
+      expect(result.agentId).not.toBe("root");
+      expect(t.created).toHaveLength(2);
+      expect(t.agents.get("root")?.archivedAt).toBe(reason === "deleted" ? undefined : original.archivedAt);
+    },
+  );
 
-  it.each(["before", "during"])("reuses a tab recorded under the workspace-only key when the account's key gains its email %s the switch", async (when) => {
-    const t = await setup();
-    // As on 1.4.0, the task's record keeps the workspace-only key chatgpt|a.
-    const b = await t.switchTo("root", "b");
-    const upgrade = () => t.store.update((draft) => { required(draft.accounts[0]).identity = "chatgpt|a|a@example.invalid"; });
-    if (when === "before") await upgrade();
-    else {
-      const read = required(t.refetch.getMockImplementation());
-      t.refetch.mockImplementationOnce(async (...args) => { await upgrade(); return read(...args); });
-    }
-    expect((await t.switchTo(b.agentId, "a")).agentId).toBe("root");
-    expect(t.created).toHaveLength(1);
-  });
+  it.each(["before", "during"])(
+    "reuses a tab recorded under the workspace-only key when the account's key gains its email %s the switch",
+    async (when) => {
+      const t = await setup();
+      // As on 1.4.0, the task's record keeps the workspace-only key chatgpt|a.
+      const b = await t.switchTo("root", "b");
+      const upgrade = () =>
+        t.store.update((draft) => {
+          required(draft.accounts[0]).identity = "chatgpt|a|a@example.invalid";
+        });
+      if (when === "before") await upgrade();
+      else {
+        const read = required(t.refetch.getMockImplementation());
+        t.refetch.mockImplementationOnce(async (...args) => {
+          await upgrade();
+          return read(...args);
+        });
+      }
+      expect((await t.switchTo(b.agentId, "a")).agentId).toBe("root");
+      expect(t.created).toHaveLength(1);
+    },
+  );
 
-  it.each(["running", "initializing", "permission"])("does not start another copy while the destination is %s", async (status) => {
-    const t = await setup();
-    const b = await t.switchTo("root", "b");
-    if (status === "permission") required(t.agents.get("root")).pendingPermissions = [{}] as never;
-    else required(t.agents.get("root")).status = status as Snapshot["status"];
-    await expect(t.switchTo(b.agentId, "a")).rejects.toThrow(/working|permission/);
-    expect(t.created).toHaveLength(1);
-    expect(t.sent).toHaveLength(1);
-  });
+  it.each(["running", "initializing", "permission"])(
+    "does not start another copy while the destination is %s",
+    async (status) => {
+      const t = await setup();
+      const b = await t.switchTo("root", "b");
+      if (status === "permission") required(t.agents.get("root")).pendingPermissions = [{}] as never;
+      else required(t.agents.get("root")).status = status as Snapshot["status"];
+      await expect(t.switchTo(b.agentId, "a")).rejects.toThrow(/working|permission/);
+      expect(t.created).toHaveLength(1);
+      expect(t.sent).toHaveLength(1);
+    },
+  );
 
-  it.each(["disabled", "signedOut", "limited", "removed"])("rejects a destination account that becomes %s", async (reason) => {
-    const t = await setup();
-    await t.store.update((draft) => {
-      if (reason === "disabled") required(draft.accounts[1]).disabled = true;
-      if (reason === "signedOut") required(draft.accounts[1]).signedIn = false;
-      if (reason === "limited") required(draft.accounts[1]).limitedUntil = new Date(Date.now() + 60_000).toISOString();
-      if (reason === "removed") draft.accounts.splice(1, 1);
-    });
-    await expect(t.switchTo("root", "b")).rejects.toThrow(/no longer available/);
-    expect(t.created).toHaveLength(0);
-  });
+  it.each(["disabled", "signedOut", "limited", "removed"])(
+    "rejects a destination account that becomes %s",
+    async (reason) => {
+      const t = await setup();
+      await t.store.update((draft) => {
+        if (reason === "disabled") required(draft.accounts[1]).disabled = true;
+        if (reason === "signedOut") required(draft.accounts[1]).signedIn = false;
+        if (reason === "limited")
+          required(draft.accounts[1]).limitedUntil = new Date(Date.now() + 60_000).toISOString();
+        if (reason === "removed") draft.accounts.splice(1, 1);
+      });
+      await expect(t.switchTo("root", "b")).rejects.toThrow(/no longer available/);
+      expect(t.created).toHaveLength(0);
+    },
+  );
 
   it("counts a limit hand-off when its tab opens, excluding canceled and disabled hand-offs", async () => {
     const pending = (service: Service) =>
-      ["a", "b", "c"].reduce((sum, id) => sum + (service as unknown as { pendingOn(id: string, now: number): number }).pendingOn(id, Date.now()), 0);
+      ["a", "b", "c"].reduce(
+        (sum, id) =>
+          sum + (service as unknown as { pendingOn(id: string, now: number): number }).pendingOn(id, Date.now()),
+        0,
+      );
     const t = await setup();
     const service = t.service();
     const limit = { agent: t.agents.get("root"), turnId: "limit-turn", outcome: { kind: "failed" }, timeline: [] };
     service.setPreferences(preferences.schema.parse({ balanceNewAgents: true }));
-    await service.onTurnEnded({ ...limit, turnId: "canceled-turn", outcome: { kind: "canceled" } } as never, { paseo: t.paseo } as never);
+    await service.onTurnEnded(
+      { ...limit, turnId: "canceled-turn", outcome: { kind: "canceled" } } as never,
+      { paseo: t.paseo } as never,
+    );
     expect(t.created).toHaveLength(0);
     expect(pending(service)).toBe(0);
     service.setPreferences(preferences.schema.parse({ balanceNewAgents: true, autoContinue: false }));
@@ -421,7 +602,14 @@ describe("Codex account continuations", () => {
     expect(pending(service)).toBe(0);
     const tab = required(t.created[0]?.agentId);
     await service.onSessionOpen(
-      { agentId: tab, provider: "codex", reason: "create", purpose: "interactive", workspaceId: "workspace-1", env: {} } as never,
+      {
+        agentId: tab,
+        provider: "codex",
+        reason: "create",
+        purpose: "interactive",
+        workspaceId: "workspace-1",
+        env: {},
+      } as never,
       { paseo: t.paseo } as never,
     );
     expect(pending(service)).toBe(1);
@@ -434,8 +622,14 @@ describe("Codex account continuations", () => {
     t.add(b.agentId, { type: "user_message", text: "Current user correction before the limit." });
     required(t.agents.get("root")).status = "error";
     required(t.agents.get(b.agentId)).status = "error";
-    await service.onTurnEnded({ agent: t.agents.get(b.agentId), turnId: "failed-turn", outcome: { kind: "failed" }, timeline: [] } as never, { paseo: t.paseo } as never);
-    expect(t.sent.at(-1)).toMatchObject({ id: "root", text: expect.stringContaining("Current user correction before the limit") });
+    await service.onTurnEnded(
+      { agent: t.agents.get(b.agentId), turnId: "failed-turn", outcome: { kind: "failed" }, timeline: [] } as never,
+      { paseo: t.paseo } as never,
+    );
+    expect(t.sent.at(-1)).toMatchObject({
+      id: "root",
+      text: expect.stringContaining("Current user correction before the limit"),
+    });
     expect(t.created).toHaveLength(1);
   });
 
@@ -444,16 +638,31 @@ describe("Codex account continuations", () => {
     const service = t.service();
     let release!: () => void;
     let started!: () => void;
-    const gate = new Promise<void>((resolve) => { release = resolve; });
-    const entered = new Promise<void>((resolve) => { started = resolve; });
+    const gate = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    const entered = new Promise<void>((resolve) => {
+      started = resolve;
+    });
     const create = required(t.create.getMockImplementation());
-    t.create.mockImplementationOnce(async (request) => { started(); await gate; await create(request); });
+    t.create.mockImplementationOnce(async (request) => {
+      started();
+      await gate;
+      await create(request);
+    });
     const switching = service.setAgentAccount(t.paseo, "root", "b");
     await entered;
     await expect(service.forkAgent(t.paseo, "root")).rejects.toThrow(/already switching/);
     // The limit waits for the switch, which continues the task once: failover then finds it continued.
-    const limited = service.onTurnEnded({ agent: t.agents.get("root"), turnId: "limit-turn", outcome: { kind: "failed" }, timeline: [] } as never, { paseo: t.paseo } as never);
-    await vi.waitFor(async () => expect(required((await t.store.read()).accounts.find((account) => account.id === "a")).limitedUntil).not.toBeNull());
+    const limited = service.onTurnEnded(
+      { agent: t.agents.get("root"), turnId: "limit-turn", outcome: { kind: "failed" }, timeline: [] } as never,
+      { paseo: t.paseo } as never,
+    );
+    await vi.waitFor(async () =>
+      expect(
+        required((await t.store.read()).accounts.find((account) => account.id === "a")).limitedUntil,
+      ).not.toBeNull(),
+    );
     release();
     await switching;
     await limited;
@@ -465,7 +674,11 @@ describe("Codex account continuations", () => {
 
   it.each([
     ["finishes it", null, { outcome: "continued", to: "B", continued: true }],
-    ["says so when it can't finish it", new Error("The workspace is gone"), { outcome: "stayed", to: "B", detail: "Couldn't continue on B: The workspace is gone" }],
+    [
+      "says so when it can't finish it",
+      new Error("The workspace is gone"),
+      { outcome: "stayed", to: "B", detail: "Couldn't continue on B: The workspace is gone" },
+    ],
   ])("answers a switch before Paseo gives up, and %s in the background", async (_, failure, row) => {
     vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
     try {
@@ -474,8 +687,12 @@ describe("Codex account continuations", () => {
       vi.spyOn(console, "error").mockImplementation(() => undefined);
       let release!: () => void;
       let started!: () => void;
-      const gate = new Promise<void>((resolve) => { release = resolve; });
-      const entered = new Promise<void>((resolve) => { started = resolve; });
+      const gate = new Promise<void>((resolve) => {
+        release = resolve;
+      });
+      const entered = new Promise<void>((resolve) => {
+        started = resolve;
+      });
       const create = required(t.create.getMockImplementation());
       t.create.mockImplementationOnce(async (request) => {
         started();
@@ -546,7 +763,9 @@ describe("Codex account continuations", () => {
     const b = await t.switchTo("root", "b");
     t.agents.delete("root");
     t.timelines.delete("root");
-    await t.store.update((draft) => { draft.continuations = {}; });
+    await t.store.update((draft) => {
+      draft.continuations = {};
+    });
     const restarted = t.restart();
     const a = await t.switchTo(b.agentId, "a", restarted);
     expect(required(t.sent.at(-1)).text).toContain("Repair the build");
@@ -656,7 +875,10 @@ describe("Codex account continuations", () => {
     const service = t.service();
     const b = required((await service.setAgentAccount(t.paseo, "root", "b")).continuedIn);
     t.add("root", { type: "user_message", text: "Also update the changelog." });
-    await service.onTurnEnded({ agent: t.agents.get("root"), turnId: "limit-turn", outcome: { kind: "failed" }, timeline: [] } as never, { paseo: t.paseo } as never);
+    await service.onTurnEnded(
+      { agent: t.agents.get("root"), turnId: "limit-turn", outcome: { kind: "failed" }, timeline: [] } as never,
+      { paseo: t.paseo } as never,
+    );
     expect(required(t.sent.at(-1)).text).toContain("Also update the changelog");
     expect([b.agentId, required(t.created.at(-1)).agentId]).toContain(required(t.sent.at(-1)).id);
     expect(await t.manager.continuesElsewhere(t.paseo, "root")).not.toBeNull();
@@ -670,7 +892,9 @@ describe("Codex account continuations", () => {
     expect(c.agentId).not.toBe(b.agentId);
     expect(required(t.sent.at(-1)).text).toContain("B finished the parser");
     expect(t.sent.map(({ id }) => id)).not.toContain("root");
-    await expect(t.manager.continue(t.paseo, b.agentId, required(t.accounts[0]), "a limit", "auto")).rejects.toThrow(/now continues in/);
+    await expect(t.manager.continue(t.paseo, b.agentId, required(t.accounts[0]), "a limit", "auto")).rejects.toThrow(
+      /now continues in/,
+    );
   });
 
   it("retries failed creation using its reserved ID, with no work dispatched before creation", async () => {
@@ -722,7 +946,10 @@ describe("Codex account continuations", () => {
   it("keeps a late unstarted creation available after retargeting", async () => {
     const t = await setup();
     const create = required(t.create.getMockImplementation());
-    t.create.mockImplementationOnce(async (request) => { await create(request); throw new Error("lost create reply"); });
+    t.create.mockImplementationOnce(async (request) => {
+      await create(request);
+      throw new Error("lost create reply");
+    });
     await expect(t.switchTo("root", "b")).rejects.toThrow(/lost create reply/);
     const earlierB = required(t.created[0]).agentId;
     const c = await t.switchTo("root", "c");
@@ -760,7 +987,11 @@ describe("Codex account continuations", () => {
     const skipped = t.notes.filter(({ agentId, row }) => agentId === "root" && row.outcome === "stayed");
     expect(skipped).toHaveLength(1);
     expect(required(skipped[0]).row.detail).toContain(`continues in “${required(t.agents.get(b)).title}”`);
-    expect(log.mock.calls.some(([line]) => String(line).includes(`not switching root automatically: its task continues in ${b}`))).toBe(true);
+    expect(
+      log.mock.calls.some(([line]) =>
+        String(line).includes(`not switching root automatically: its task continues in ${b}`),
+      ),
+    ).toBe(true);
     await service.onTurnEnded({ ...limit, turnId: "parked-limit-2" } as never, { paseo: t.paseo } as never);
     expect(t.notes.filter(({ agentId, row }) => agentId === "root" && row.outcome === "stayed")).toHaveLength(1);
     log.mockRestore();
@@ -779,7 +1010,10 @@ describe("Codex account continuations", () => {
     const service = t.service();
     await service.setAgentAccount(t.paseo, "root", "b");
     const b = required(t.created[0]?.agentId);
-    await service.onTurnEnded({ agent: t.agents.get("root"), turnId: "parked-limit", outcome: { kind: "failed" }, timeline: [] } as never, { paseo: t.paseo } as never);
+    await service.onTurnEnded(
+      { agent: t.agents.get("root"), turnId: "parked-limit", outcome: { kind: "failed" }, timeline: [] } as never,
+      { paseo: t.paseo } as never,
+    );
     required(t.agents.get(b)).archivedAt = "2026-10-02T00:00:00Z";
     expect(await t.manager.continuesElsewhere(t.paseo, "root")).toBeNull();
     const notes = t.notes.length;
@@ -799,7 +1033,10 @@ describe("Codex account continuations", () => {
     const service = t.service();
     const b = required((await service.setAgentAccount(t.paseo, "root", "b")).continuedIn);
     required(t.agents.get(b.agentId)).archivedAt = "2026-10-02T00:00:00Z";
-    await service.onTurnEnded({ agent: t.agents.get("root"), turnId: "limit-turn", outcome: { kind: "failed" }, timeline: [] } as never, { paseo: t.paseo } as never);
+    await service.onTurnEnded(
+      { agent: t.agents.get("root"), turnId: "limit-turn", outcome: { kind: "failed" }, timeline: [] } as never,
+      { paseo: t.paseo } as never,
+    );
     expect(required((await t.store.read()).accounts[0]).limitedUntil).not.toBeNull();
     expect(t.send).toHaveBeenCalledTimes(2);
     expect(["root", b.agentId]).not.toContain(required(t.sent.at(-1)).id);
@@ -810,9 +1047,14 @@ describe("Codex account continuations", () => {
     const t = await setup();
     const service = t.service();
     t.create.mockRejectedValueOnce(new Error("creation failed"));
-    await service.onTurnEnded({ agent: t.agents.get("root"), turnId: "limit-turn", outcome: { kind: "failed" }, timeline: [] } as never, { paseo: t.paseo } as never);
+    await service.onTurnEnded(
+      { agent: t.agents.get("root"), turnId: "limit-turn", outcome: { kind: "failed" }, timeline: [] } as never,
+      { paseo: t.paseo } as never,
+    );
     expect(required((await t.store.read()).continuations.root).pending?.stage).toBe("creating");
-    expect(t.notes.some(({ agentId, row }) => agentId === "root" && row.detail?.includes("creation failed"))).toBe(true);
+    expect(t.notes.some(({ agentId, row }) => agentId === "root" && row.detail?.includes("creation failed"))).toBe(
+      true,
+    );
     expect(await t.manager.continuesElsewhere(t.paseo, "root")).toBeNull();
     const notes = t.notes.length;
     vi.useFakeTimers();
@@ -826,30 +1068,35 @@ describe("Codex account continuations", () => {
     }
   });
 
-  it.each(["rejected", "checked"])("fails over again after an automatic hand-off's creation was %s", async (failure) => {
-    const t = await setup();
-    const service = t.service();
-    const create = required(t.create.getMockImplementation());
-    if (failure === "rejected") t.create.mockRejectedValueOnce(new Error("creation failed"));
-    else {
-      // The tab is made, but its account is disabled before the prompt can go.
-      t.create.mockImplementationOnce(async (request) => {
-        await create(request);
-        await t.store.update((draft) => { required(draft.accounts[1]).disabled = true; });
-      });
-    }
-    const limit = { agent: t.agents.get("root"), outcome: { kind: "failed" }, timeline: [] };
-    await service.onTurnEnded({ ...limit, turnId: "limit-1" } as never, { paseo: t.paseo } as never);
-    expect(t.send).not.toHaveBeenCalled();
-    expect(await t.manager.continuesElsewhere(t.paseo, "root")).toBeNull();
-    await service.onTurnEnded({ ...limit, turnId: "limit-2" } as never, { paseo: t.paseo } as never);
-    expect(t.send).toHaveBeenCalledTimes(1);
-    const next = required(t.created.at(-1)?.agentId);
-    expect(required(t.sent[0]).id).toBe(next);
-    expect(required((await t.store.read()).bindings[next]).accountId).toBe(failure === "rejected" ? "b" : "c");
-    expect(required((await t.store.read()).continuations.root).pending).toBeUndefined();
-    expect((await t.manager.continuesElsewhere(t.paseo, "root"))?.agentId).toBe(next);
-  });
+  it.each(["rejected", "checked"])(
+    "fails over again after an automatic hand-off's creation was %s",
+    async (failure) => {
+      const t = await setup();
+      const service = t.service();
+      const create = required(t.create.getMockImplementation());
+      if (failure === "rejected") t.create.mockRejectedValueOnce(new Error("creation failed"));
+      else {
+        // The tab is made, but its account is disabled before the prompt can go.
+        t.create.mockImplementationOnce(async (request) => {
+          await create(request);
+          await t.store.update((draft) => {
+            required(draft.accounts[1]).disabled = true;
+          });
+        });
+      }
+      const limit = { agent: t.agents.get("root"), outcome: { kind: "failed" }, timeline: [] };
+      await service.onTurnEnded({ ...limit, turnId: "limit-1" } as never, { paseo: t.paseo } as never);
+      expect(t.send).not.toHaveBeenCalled();
+      expect(await t.manager.continuesElsewhere(t.paseo, "root")).toBeNull();
+      await service.onTurnEnded({ ...limit, turnId: "limit-2" } as never, { paseo: t.paseo } as never);
+      expect(t.send).toHaveBeenCalledTimes(1);
+      const next = required(t.created.at(-1)?.agentId);
+      expect(required(t.sent[0]).id).toBe(next);
+      expect(required((await t.store.read()).bindings[next]).accountId).toBe(failure === "rejected" ? "b" : "c");
+      expect(required((await t.store.read()).continuations.root).pending).toBeUndefined();
+      expect((await t.manager.continuesElsewhere(t.paseo, "root"))?.agentId).toBe(next);
+    },
+  );
 
   it("doesn't let an archived destination of an unconfirmed send hold the task", async () => {
     const t = await setup();
@@ -860,7 +1107,10 @@ describe("Codex account continuations", () => {
     expect((await t.manager.continuesElsewhere(t.paseo, b.agentId))?.agentId).toBe("root");
     required(t.agents.get("root")).archivedAt = "2026-10-02T00:00:00Z";
     expect(await t.manager.continuesElsewhere(t.paseo, b.agentId)).toBeNull();
-    await service.onTurnEnded({ agent: t.agents.get(b.agentId), turnId: "limit-turn", outcome: { kind: "failed" }, timeline: [] } as never, { paseo: t.paseo } as never);
+    await service.onTurnEnded(
+      { agent: t.agents.get(b.agentId), turnId: "limit-turn", outcome: { kind: "failed" }, timeline: [] } as never,
+      { paseo: t.paseo } as never,
+    );
     expect(t.send).toHaveBeenCalledTimes(3);
     expect(["root", b.agentId]).not.toContain(required(t.sent.at(-1)).id);
     expect(required((await t.store.read()).continuations.root).pending).toBeUndefined();
@@ -881,12 +1131,25 @@ describe("Codex account continuations", () => {
     const service = t.service();
     const b = required((await service.setAgentAccount(t.paseo, "root", "b")).continuedIn);
     const ref = t.paseo.agents.ref;
-    t.paseo.agents.ref = ((id: string) => id === b.agentId ? { ...ref(id), refresh: async () => { throw new Error("daemon unreachable"); } } : ref(id)) as typeof ref;
+    t.paseo.agents.ref = ((id: string) =>
+      id === b.agentId
+        ? {
+            ...ref(id),
+            refresh: async () => {
+              throw new Error("daemon unreachable");
+            },
+          }
+        : ref(id)) as typeof ref;
     const error = vi.spyOn(console, "error").mockImplementation(() => {});
     try {
-      await service.onTurnEnded({ agent: t.agents.get("root"), turnId: "limit-turn", outcome: { kind: "failed" }, timeline: [] } as never, { paseo: t.paseo } as never);
+      await service.onTurnEnded(
+        { agent: t.agents.get("root"), turnId: "limit-turn", outcome: { kind: "failed" }, timeline: [] } as never,
+        { paseo: t.paseo } as never,
+      );
       expect(required((await t.store.read()).accounts[0]).limitedUntil).not.toBeNull();
-      expect(error.mock.calls.some(([line]) => String(line).includes("could not find where root's task continues"))).toBe(true);
+      expect(
+        error.mock.calls.some(([line]) => String(line).includes("could not find where root's task continues")),
+      ).toBe(true);
     } finally {
       error.mockRestore();
     }
@@ -906,7 +1169,7 @@ describe("Codex account continuations", () => {
   it("stops on a gap in the first timeline page even when older pages are available", async () => {
     const t = await setup();
     const read = required(t.refetch.getMockImplementation());
-    t.refetch.mockImplementationOnce(async (...args) => ({ ...await read(...args), gap: true, hasOlder: true }));
+    t.refetch.mockImplementationOnce(async (...args) => ({ ...(await read(...args)), gap: true, hasOlder: true }));
     await expect(t.switchTo("root", "b")).rejects.toThrow(/history has a gap/);
     expect(t.send).not.toHaveBeenCalled();
   });
@@ -916,7 +1179,9 @@ describe("Codex account continuations", () => {
     const b = await t.switchTo("root", "b");
     const read = required(t.refetch.getMockImplementation());
     t.refetch.mockImplementationOnce(async (...args) => {
-      await t.store.update((draft) => { required(draft.bindings.root).accountId = "c"; });
+      await t.store.update((draft) => {
+        required(draft.bindings.root).accountId = "c";
+      });
       return read(...args);
     });
     await expect(t.switchTo(b.agentId, "a")).rejects.toThrow(/changed during the handoff/);
@@ -928,12 +1193,16 @@ describe("Codex account continuations", () => {
     const create = required(t.create.getMockImplementation());
     t.create.mockImplementationOnce(async (request) => {
       await create(request);
-      await t.store.update((draft) => { required(draft.accounts[1]).disabled = true; });
+      await t.store.update((draft) => {
+        required(draft.accounts[1]).disabled = true;
+      });
     });
     await expect(t.switchTo("root", "b")).rejects.toThrow(/changed while its tab was being created/);
     expect(t.send).not.toHaveBeenCalled();
     const reserved = required(t.created[0]).agentId;
-    await t.store.update((draft) => { required(draft.accounts[1]).disabled = false; });
+    await t.store.update((draft) => {
+      required(draft.accounts[1]).disabled = false;
+    });
     expect((await t.switchTo("root", "b")).agentId).toBe(reserved);
     expect(t.created).toHaveLength(1);
   });
@@ -941,7 +1210,9 @@ describe("Codex account continuations", () => {
   it("waits for a new tab that is still initializing after creation", async () => {
     const t = await setup();
     let initializing!: () => void;
-    const observed = new Promise<void>((resolve) => { initializing = resolve; });
+    const observed = new Promise<void>((resolve) => {
+      initializing = resolve;
+    });
     const ref = t.paseo.agents.ref.bind(t.paseo.agents);
     const mock = vi.spyOn(t.paseo.agents, "ref").mockImplementation((id) => {
       const handle = ref(id);
@@ -961,7 +1232,9 @@ describe("Codex account continuations", () => {
         await create(request);
         const agent = required(t.agents.get(required(request.agentId)));
         agent.status = "initializing";
-        setTimeout(() => { agent.status = "idle"; }, 400);
+        setTimeout(() => {
+          agent.status = "idle";
+        }, 400);
       });
       const switching = t.switchTo("root", "b");
       await observed;
@@ -982,7 +1255,9 @@ describe("Codex account continuations", () => {
     const create = required(t.create.getMockImplementation());
     t.create.mockImplementationOnce(async (request) => {
       await create(request);
-      await t.store.update((draft) => { required(draft.sessions[required(request.agentId)]).accountId = "c"; });
+      await t.store.update((draft) => {
+        required(draft.sessions[required(request.agentId)]).accountId = "c";
+      });
     });
     await expect(t.switchTo("root", "b")).rejects.toThrow(/changed while its tab was being created/);
     expect(t.send).not.toHaveBeenCalled();
@@ -991,7 +1266,10 @@ describe("Codex account continuations", () => {
   it.each(["message", "workspace"])("doesn't take over a reserved tab changed by a %s before retry", async (change) => {
     const t = await setup();
     const create = required(t.create.getMockImplementation());
-    t.create.mockImplementationOnce(async (request) => { await create(request); throw new Error("lost create reply"); });
+    t.create.mockImplementationOnce(async (request) => {
+      await create(request);
+      throw new Error("lost create reply");
+    });
     await expect(t.switchTo("root", "b")).rejects.toThrow(/lost create reply/);
     const id = required(t.created[0]?.agentId);
     if (change === "message") t.add(id, { type: "user_message", text: "A new task in this tab." });
@@ -1005,10 +1283,14 @@ describe("Codex account continuations", () => {
     const t = await setup();
     const list = vi.spyOn(t.paseo.agents, "list");
     t.addAgent("legacy-b", { labels: { "zerosub.continued-from": "root" } });
-    await t.store.update((draft) => { draft.bindings["legacy-b"] = { accountId: "b", source: "thread", at: "now" }; });
+    await t.store.update((draft) => {
+      draft.bindings["legacy-b"] = { accountId: "b", source: "thread", at: "now" };
+    });
     expect((await t.switchTo("root", "b")).agentId).toBe("legacy-b");
     expect(t.created).toHaveLength(0);
-    expect(list).toHaveBeenCalledWith(expect.objectContaining({ filter: { includeArchived: true, workspaceId: "workspace-1" } }));
+    expect(list).toHaveBeenCalledWith(
+      expect.objectContaining({ filter: { includeArchived: true, workspaceId: "workspace-1" } }),
+    );
   });
 
   it("paginates updates so early user corrections in a busy interval are not lost", async () => {
@@ -1043,9 +1325,14 @@ describe("Codex account continuations", () => {
   it("adopts the existing continuation label on older state without merging unrelated tasks", async () => {
     const t = await setup();
     t.addAgent("legacy-b", { labels: { "zerosub.continued-from": "root" } });
-    t.add("legacy-b", { type: "user_message", text: "This task is continuing from an earlier Codex session that stopped because a limit. OLD FULL COPY" });
+    t.add("legacy-b", {
+      type: "user_message",
+      text: "This task is continuing from an earlier Codex session that stopped because a limit. OLD FULL COPY",
+    });
     t.add("legacy-b", { type: "assistant_message", text: "Work since the legacy handoff." });
-    await t.store.update((draft) => { draft.bindings["legacy-b"] = { accountId: "b", source: "user", at: "now" }; });
+    await t.store.update((draft) => {
+      draft.bindings["legacy-b"] = { accountId: "b", source: "user", at: "now" };
+    });
     expect((await t.switchTo("legacy-b", "a")).agentId).toBe("root");
     expect(t.created).toHaveLength(0);
     expect(required(t.sent.at(-1)).text).toContain("Work since the legacy handoff");
@@ -1130,7 +1417,10 @@ describe("Codex continuations of a sub-agent", () => {
     t.addAgent("lead-on-claude", { provider: "claude", labels: { [FROM]: "lead" } });
     // Lookups wait on the daemon like real ones, so an endless walk times out instead of starving the test's timer.
     const ref = t.paseo.agents.ref;
-    t.paseo.agents.ref = ((id: string) => ({ ...ref(id), refresh: () => new Promise((resolve) => setImmediate(resolve)).then(() => ref(id).refresh()) })) as typeof ref;
+    t.paseo.agents.ref = ((id: string) => ({
+      ...ref(id),
+      refresh: () => new Promise((resolve) => setImmediate(resolve)).then(() => ref(id).refresh()),
+    })) as typeof ref;
     await t.switchTo("root", "b");
     expect(required(t.created[0]).labels).toEqual({ [FROM]: "root", [PARENT]: "lead" });
   });
@@ -1139,44 +1429,67 @@ describe("Codex continuations of a sub-agent", () => {
     const t = await setup();
     await withLead(t);
     const ref = t.paseo.agents.ref;
-    t.paseo.agents.ref = ((id: string) => id === "lead" ? { ...ref(id), refresh: async () => { throw new Error("daemon unreachable"); } } : ref(id)) as typeof ref;
+    t.paseo.agents.ref = ((id: string) =>
+      id === "lead"
+        ? {
+            ...ref(id),
+            refresh: async () => {
+              throw new Error("daemon unreachable");
+            },
+          }
+        : ref(id)) as typeof ref;
     const error = vi.spyOn(console, "error").mockImplementation(() => {});
     try {
       const b = await t.switchTo("root", "b");
       expect(required(t.created[0]).labels).toEqual({ [FROM]: "root" });
       expect(required(t.sent.at(-1)).id).toBe(b.agentId);
-      expect(error.mock.calls.some(([line]) => String(line).includes("couldn't look up the parent of root"))).toBe(true);
+      expect(error.mock.calls.some(([line]) => String(line).includes("couldn't look up the parent of root"))).toBe(
+        true,
+      );
     } finally {
       error.mockRestore();
     }
   });
 
-  it.each(["archived", "continued in another tab"])("keeps the parent a failed creation reserved when the parent is %s before the retry", async (change) => {
-    const t = await setup();
-    await withLead(t);
-    // As in Paseo, a creation is recorded under its key before it runs, and a retry must repeat it exactly.
-    const create = required(t.create.getMockImplementation());
-    const recorded = new Map<string, string>();
-    let failNext = true;
-    t.create.mockImplementation(async (request) => {
-      const fingerprint = JSON.stringify(request);
-      if (recorded.has(required(request.idempotencyKey)) && recorded.get(required(request.idempotencyKey)) !== fingerprint) throw new Error("agent_request_key_conflict");
-      recorded.set(required(request.idempotencyKey), fingerprint);
-      if (failNext && request.labels?.[FROM] === "root") {
-        failNext = false;
-        throw new Error("creation failed");
-      }
-      await create(request);
-    });
-    await expect(t.switchTo("root", "b")).rejects.toThrow(/creation failed/);
-    expect(required((await t.store.read()).continuations.root).pending).toMatchObject({ stage: "creating", parent: "lead" });
-    // A new creation wouldn't use the lead now, but this one already has.
-    if (change === "archived") required(t.agents.get("lead")).archivedAt = "2026-10-02T00:00:00Z";
-    else await t.switchTo("lead", "c");
-    const b = await t.switchTo("root", "b");
-    expect(required(t.created.find((request) => request.agentId === b.agentId)).labels).toEqual({ [FROM]: "root", [PARENT]: "lead" });
-    expect(required((await t.store.read()).continuations.root).pending).toBeUndefined();
-  });
+  it.each(["archived", "continued in another tab"])(
+    "keeps the parent a failed creation reserved when the parent is %s before the retry",
+    async (change) => {
+      const t = await setup();
+      await withLead(t);
+      // As in Paseo, a creation is recorded under its key before it runs, and a retry must repeat it exactly.
+      const create = required(t.create.getMockImplementation());
+      const recorded = new Map<string, string>();
+      let failNext = true;
+      t.create.mockImplementation(async (request) => {
+        const fingerprint = JSON.stringify(request);
+        if (
+          recorded.has(required(request.idempotencyKey)) &&
+          recorded.get(required(request.idempotencyKey)) !== fingerprint
+        )
+          throw new Error("agent_request_key_conflict");
+        recorded.set(required(request.idempotencyKey), fingerprint);
+        if (failNext && request.labels?.[FROM] === "root") {
+          failNext = false;
+          throw new Error("creation failed");
+        }
+        await create(request);
+      });
+      await expect(t.switchTo("root", "b")).rejects.toThrow(/creation failed/);
+      expect(required((await t.store.read()).continuations.root).pending).toMatchObject({
+        stage: "creating",
+        parent: "lead",
+      });
+      // A new creation wouldn't use the lead now, but this one already has.
+      if (change === "archived") required(t.agents.get("lead")).archivedAt = "2026-10-02T00:00:00Z";
+      else await t.switchTo("lead", "c");
+      const b = await t.switchTo("root", "b");
+      expect(required(t.created.find((request) => request.agentId === b.agentId)).labels).toEqual({
+        [FROM]: "root",
+        [PARENT]: "lead",
+      });
+      expect(required((await t.store.read()).continuations.root).pending).toBeUndefined();
+    },
+  );
 
   let nextMessage = 0;
   function agentMessage(
@@ -1225,15 +1538,21 @@ describe("Codex continuations of a sub-agent", () => {
 
     const b = await t.switchTo("root", "b");
     const firstHandoff = required(t.sent.at(-1)).text;
-    expect(firstHandoff).toContain("<user-updates>\nFrom Lead the release (lead):\nImplement the parser for the new wire format.\n</user-updates>");
-    expect(firstHandoff).toContain("<progress-updates>\nAssistant: Lexer is done; parser AST next.\n</progress-updates>");
+    expect(firstHandoff).toContain(
+      "<user-updates>\nFrom Lead the release (lead):\nImplement the parser for the new wire format.\n</user-updates>",
+    );
+    expect(firstHandoff).toContain(
+      "<progress-updates>\nAssistant: Lexer is done; parser AST next.\n</progress-updates>",
+    );
     expect(firstHandoff).not.toContain("[agent_message]");
 
     t.add(b.agentId, agentMessage("Skip benchmarks; only unit tests."));
     t.add(b.agentId, { type: "assistant_message", text: "Unit tests added." });
     expect((await t.switchTo(b.agentId, "a")).agentId).toBe("root");
     const returnHandoff = required(t.sent.at(-1)).text;
-    expect(returnHandoff).toContain("<user-updates>\nFrom Lead the release (lead):\nSkip benchmarks; only unit tests.\n</user-updates>");
+    expect(returnHandoff).toContain(
+      "<user-updates>\nFrom Lead the release (lead):\nSkip benchmarks; only unit tests.\n</user-updates>",
+    );
     expect(returnHandoff).toContain("<progress-updates>\nAssistant: Unit tests added.\n</progress-updates>");
     expect(returnHandoff).not.toContain("Implement the parser for the new wire format.");
 
@@ -1262,7 +1581,9 @@ describe("Codex continuations of a sub-agent", () => {
     t.add("scheduled", heartbeat("Run the nightly regression check and open a summary."));
     t.add("scheduled", { type: "assistant_message", text: "Suite started." });
     await t.switchTo("scheduled", "b");
-    expect(required(t.sent.at(-1)).text).toContain("<user-updates>\nRun the nightly regression check and open a summary.\n</user-updates>");
+    expect(required(t.sent.at(-1)).text).toContain(
+      "<user-updates>\nRun the nightly regression check and open a summary.\n</user-updates>",
+    );
   });
 
   it("keeps child finish notifications in progress updates, and still refuses a fresh switch with no task instructions", async () => {
@@ -1316,14 +1637,22 @@ describe("reading a source's updates", () => {
   it("returns pages in ascending order, skipping the watermark and stopping at a receipt", async () => {
     const epoch = "e1";
     const entry = (seq: number, clientMessageId?: string) => ({
-      seqStart: seq, seqEnd: seq, turnId: "turn",
+      seqStart: seq,
+      seqEnd: seq,
+      turnId: "turn",
       item: { type: "user_message", text: `Message ${seq}`, clientMessageId },
     });
     const page = (seq: number, ...entries: ReturnType<typeof entry>[]) => ({
-      epoch, window: { maxSeq: 10 }, entries, startCursor: { epoch, seq },
-      hasOlder: true, gap: false, staleCursor: false,
+      epoch,
+      window: { maxSeq: 10 },
+      entries,
+      startCursor: { epoch, seq },
+      hasOlder: true,
+      gap: false,
+      staleCursor: false,
     });
-    const refetch = vi.fn()
+    const refetch = vi
+      .fn()
       .mockResolvedValueOnce(page(9, entry(9), entry(10)))
       .mockResolvedValueOnce(page(6, entry(6), entry(7, "receipt"), entry(8)));
     const paseo = { agents: { ref: () => ({ timeline: { refetch } }) } } as unknown as PaseoApi;
@@ -1336,7 +1665,12 @@ describe("reading a source's updates", () => {
   it("refuses older history it can't page instead of treating the scan as complete", async () => {
     // Older rows exist past the watermark, but the page gives no cursor to reach them.
     const page = {
-      epoch: "e1", window: { maxSeq: 900 }, hasOlder: true, startCursor: null, gap: false, staleCursor: false,
+      epoch: "e1",
+      window: { maxSeq: 900 },
+      hasOlder: true,
+      startCursor: null,
+      gap: false,
+      staleCursor: false,
       entries: [{ item: { type: "user_message", text: "STOP" }, seqStart: 400, seqEnd: 900 }],
     };
     const paseo = { agents: { ref: () => ({ timeline: { refetch: async () => page } }) } } as unknown as PaseoApi;

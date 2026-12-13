@@ -37,7 +37,9 @@ describe("showLimit", () => {
   it("ignores a malformed window reset time", () => {
     const original = reading();
     required(original.windows[0]).resetsAt = "unknown";
-    expect(showLimit(original, "2026-09-29T20:00:00.000Z").windows.map((window) => window.usedPercent)).toEqual([92, 100, 0]);
+    expect(showLimit(original, "2026-09-29T20:00:00.000Z").windows.map((window) => window.usedPercent)).toEqual([
+      92, 100, 0,
+    ]);
   });
 });
 
@@ -49,21 +51,29 @@ describe("extra usage in usage.json", () => {
     const cachedNewer = reading({ fetchedAt: "2026-09-23T08:05:00.000Z", cached: true });
     expect(mergeUsage(live, cachedNewer).extraUsage).toEqual(extra);
     const off = { ...extra, enabled: false };
-    expect(mergeUsage(live, reading({ fetchedAt: "2026-09-23T08:05:00.000Z", extraUsage: off })).extraUsage).toEqual(off);
+    expect(mergeUsage(live, reading({ fetchedAt: "2026-09-23T08:05:00.000Z", extraUsage: off })).extraUsage).toEqual(
+      off,
+    );
   });
 
   it("round-trips through the saved shape, and readings saved before it still load", () => {
     expect(UsageSchema.parse(JSON.parse(JSON.stringify(reading({ extraUsage: extra })))).extraUsage).toEqual(extra);
     expect(UsageSchema.parse(JSON.parse(JSON.stringify(reading()))).extraUsage).toBeUndefined();
     expect(UsageSchema.parse({ ...reading(), extraUsage: { enabled: false } }).extraUsage).toEqual({
-      enabled: false, spend: null, limit: null, currency: null,
+      enabled: false,
+      spend: null,
+      limit: null,
+      currency: null,
     });
   });
 });
 
 describe("mergeUsage", () => {
   it("keeps the last windows through a failed or rate-limited refresh", () => {
-    const merged = mergeUsage(reading({ agyCredits: 20, agyCreditsCached: true }), reading({ fetchedAt: "2026-09-23T08:05:00.000Z", windows: [], error: "offline", agyCredits: 0 }));
+    const merged = mergeUsage(
+      reading({ agyCredits: 20, agyCreditsCached: true }),
+      reading({ fetchedAt: "2026-09-23T08:05:00.000Z", windows: [], error: "offline", agyCredits: 0 }),
+    );
     expect(merged.agyCredits).toBe(0);
     expect(merged.agyCreditsCached).toBeUndefined();
     expect(merged.windows).toHaveLength(3);

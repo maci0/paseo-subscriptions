@@ -1,5 +1,20 @@
 import { required } from "../../shared/required.test-support";
-import { chmod, lstat, mkdir, mkdtemp, readFile, readdir, readlink, realpath, rm, rmdir, stat, symlink, utimes, writeFile } from "node:fs/promises";
+import {
+  chmod,
+  lstat,
+  mkdir,
+  mkdtemp,
+  readFile,
+  readdir,
+  readlink,
+  realpath,
+  rm,
+  rmdir,
+  stat,
+  symlink,
+  utimes,
+  writeFile,
+} from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join, sep } from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -41,7 +56,10 @@ const saved = {
 };
 
 /** What the generated `env` of an account with its own proxy adds when nothing inherited has a no-proxy list. */
-const NO_PROXY_PINNED = { no_proxy: "localhost,127.0.0.1,::1,downloads.claude.ai", NO_PROXY: "localhost,127.0.0.1,::1,downloads.claude.ai" };
+const NO_PROXY_PINNED = {
+  no_proxy: "localhost,127.0.0.1,::1,downloads.claude.ai",
+  NO_PROXY: "localhost,127.0.0.1,::1,downloads.claude.ai",
+};
 
 beforeEach(async () => {
   root = await realpath(await mkdtemp(join(tmpdir(), "zerosub-homes-")));
@@ -137,9 +155,16 @@ describe("prepareClaudeHome", () => {
     await mkdir(main, { recursive: true });
     await writeFile(
       join(main, "settings.json"),
-      JSON.stringify({ env: { DISABLE_TELEMETRY: "1", HTTPS_PROXY: "http://main:1" }, permissions: { allow: ["Bash(ls)"] }, model: "opus" }),
+      JSON.stringify({
+        env: { DISABLE_TELEMETRY: "1", HTTPS_PROXY: "http://main:1" },
+        permissions: { allow: ["Bash(ls)"] },
+        model: "opus",
+      }),
     );
-    await writeFile(join(home, "settings.account.json"), JSON.stringify({ env: { HTTPS_PROXY: "http://account:2" }, model: "sonnet" }));
+    await writeFile(
+      join(home, "settings.account.json"),
+      JSON.stringify({ env: { HTTPS_PROXY: "http://account:2" }, model: "sonnet" }),
+    );
     await prepareClaudeHome(home, true);
     expect(JSON.parse(await readFile(join(home, "settings.json"), "utf8"))).toEqual({
       env: { DISABLE_TELEMETRY: "1", HTTPS_PROXY: "http://account:2", ...NO_PROXY_PINNED },
@@ -147,7 +172,10 @@ describe("prepareClaudeHome", () => {
       model: "sonnet",
     });
 
-    await writeFile(join(main, "settings.json"), JSON.stringify({ env: { HTTPS_PROXY: "http://main:1" }, hooks: { Stop: [] } }));
+    await writeFile(
+      join(main, "settings.json"),
+      JSON.stringify({ env: { HTTPS_PROXY: "http://main:1" }, hooks: { Stop: [] } }),
+    );
     await prepareClaudeHome(home, true);
     expect(JSON.parse(await readFile(join(home, "settings.json"), "utf8"))).toEqual({
       env: { HTTPS_PROXY: "http://account:2", ...NO_PROXY_PINNED },
@@ -167,7 +195,10 @@ describe("prepareClaudeHome", () => {
     await writeFile(join(home, "settings.account.json"), '{"env":{"HTTPS_PROXY":"http://account:2"}}');
     await prepareClaudeHome(home, true);
     expect((await lstat(join(home, "settings.json"))).isSymbolicLink()).toBe(false);
-    expect(JSON.parse(await readFile(join(home, "settings.json"), "utf8"))).toEqual({ model: "opus", env: { HTTPS_PROXY: "http://account:2", ...NO_PROXY_PINNED } });
+    expect(JSON.parse(await readFile(join(home, "settings.json"), "utf8"))).toEqual({
+      model: "opus",
+      env: { HTTPS_PROXY: "http://account:2", ...NO_PROXY_PINNED },
+    });
     expect(await readFile(join(main, "settings.json"), "utf8")).toBe('{"model":"opus"}');
   });
 
@@ -187,7 +218,9 @@ describe("prepareClaudeHome", () => {
     expect(await isLinkTo(join(home, "settings.json"), join(dotfiles, "work.json"))).toBe(true);
     expect(await lstat(join(home, "settings.account.json")).catch(() => null)).toBeNull();
     // A proxy kept beside the link would never be used, so it isn't taken.
-    await expect(writeAccountProxy(home, "http://127.0.0.1:7890")).rejects.toThrow(`links to ${join(dotfiles, "work.json")}`);
+    await expect(writeAccountProxy(home, "http://127.0.0.1:7890")).rejects.toThrow(
+      `links to ${join(dotfiles, "work.json")}`,
+    );
     expect(await lstat(join(home, "settings.account.json")).catch(() => null)).toBeNull();
     expect(await isLinkTo(join(home, "settings.json"), join(dotfiles, "work.json"))).toBe(true);
     expect(await readFile(join(dotfiles, "work.json"), "utf8")).toBe('{"model":"haiku"}');
@@ -272,7 +305,10 @@ describe("prepareClaudeHome", () => {
       linear: { url: "https://mcp.linear.app" },
       mine: { command: "mine-mcp" },
     });
-    expect(synced.projects["/work"]).toEqual({ allowedTools: ["Bash(bun run test)", "Bash(ls)"], hasTrustDialogAccepted: true });
+    expect(synced.projects["/work"]).toEqual({
+      allowedTools: ["Bash(bun run test)", "Bash(ls)"],
+      hasTrustDialogAccepted: true,
+    });
     expect(await lstat(join(home, ".claude.json.lock")).catch(() => null)).toBeNull();
   });
 
@@ -446,8 +482,6 @@ describe("prepareClaudeHome", () => {
       expect(await lstat(home).catch(() => null)).toBeNull();
     });
   });
-
-
 });
 
 describe.skipIf(process.platform === "darwin")("MCP sign-ins shared between accounts", () => {
@@ -461,7 +495,12 @@ describe.skipIf(process.platform === "darwin")("MCP sign-ins shared between acco
     expiresAt,
     clientId: "client",
   });
-  const signedOut = (serverName: string) => ({ serverName, serverUrl: `https://${serverName}.example/mcp`, accessToken: "", discoveryState: {} });
+  const signedOut = (serverName: string) => ({
+    serverName,
+    serverUrl: `https://${serverName}.example/mcp`,
+    accessToken: "",
+    discoveryState: {},
+  });
 
   let main: string;
   let home: string;
@@ -479,20 +518,35 @@ describe.skipIf(process.platform === "darwin")("MCP sign-ins shared between acco
   it("copies nothing while the preference is off, as it is by default", async () => {
     expect(preferences.schema.parse({}).shareMcpSignIns).toBe(false);
     setShareMcpSignIns(false);
-    await store(main, { claudeAiOauth: {}, mcpOAuth: { [LINEAR]: signedIn("plugin:linear:linear", "main-linear", 2_000) } });
+    await store(main, {
+      claudeAiOauth: {},
+      mcpOAuth: { [LINEAR]: signedIn("plugin:linear:linear", "main-linear", 2_000) },
+    });
     await store(home, { claudeAiOauth: {}, mcpOAuth: { [NOTION]: signedIn("plugin:Notion:notion", "notion", 3_000) } });
     await prepareClaudeHome(home, true);
     expect((await credentials(home)).mcpOAuth).toEqual({ [NOTION]: signedIn("plugin:Notion:notion", "notion", 3_000) });
-    expect((await credentials(main)).mcpOAuth).toEqual({ [LINEAR]: signedIn("plugin:linear:linear", "main-linear", 2_000) });
+    expect((await credentials(main)).mcpOAuth).toEqual({
+      [LINEAR]: signedIn("plugin:linear:linear", "main-linear", 2_000),
+    });
   });
 
   const credentials = async (dir: string) => JSON.parse(await readFile(join(dir, ".credentials.json"), "utf8"));
-  const store = (dir: string, value: unknown) => writeFile(join(dir, ".credentials.json"), JSON.stringify(value), { mode: 0o600 });
+  const store = (dir: string, value: unknown) =>
+    writeFile(join(dir, ".credentials.json"), JSON.stringify(value), { mode: 0o600 });
 
   it("gives an account main's sign-ins without touching its own Claude sign-in", async () => {
-    await store(main, { claudeAiOauth: { accessToken: "main-claude" }, mcpOAuth: { [LINEAR]: signedIn("plugin:linear:linear", "main-linear", 2_000) } });
-    await store(home, { claudeAiOauth: { accessToken: "home-claude" }, mcpOAuth: { [LINEAR]: signedOut("plugin:linear:linear") } });
-    await writeFile(join(home, "mcp-needs-auth-cache.json"), JSON.stringify({ "plugin:linear:linear": { timestamp: Date.now() }, "plugin:figma:figma": { timestamp: 1 } }));
+    await store(main, {
+      claudeAiOauth: { accessToken: "main-claude" },
+      mcpOAuth: { [LINEAR]: signedIn("plugin:linear:linear", "main-linear", 2_000) },
+    });
+    await store(home, {
+      claudeAiOauth: { accessToken: "home-claude" },
+      mcpOAuth: { [LINEAR]: signedOut("plugin:linear:linear") },
+    });
+    await writeFile(
+      join(home, "mcp-needs-auth-cache.json"),
+      JSON.stringify({ "plugin:linear:linear": { timestamp: Date.now() }, "plugin:figma:figma": { timestamp: 1 } }),
+    );
     await prepareClaudeHome(home, true);
 
     const own = await credentials(home);
@@ -500,7 +554,9 @@ describe.skipIf(process.platform === "darwin")("MCP sign-ins shared between acco
     expect(own.mcpOAuth[LINEAR]).toEqual(signedIn("plugin:linear:linear", "main-linear", 2_000));
     expect((await stat(join(home, ".credentials.json"))).mode & 0o777).toBe(0o600);
     // Only the server whose sign-in arrived stops being skipped as needing one.
-    expect(JSON.parse(await readFile(join(home, "mcp-needs-auth-cache.json"), "utf8"))).toEqual({ "plugin:figma:figma": { timestamp: 1 } });
+    expect(JSON.parse(await readFile(join(home, "mcp-needs-auth-cache.json"), "utf8"))).toEqual({
+      "plugin:figma:figma": { timestamp: 1 },
+    });
     expect((await credentials(main)).claudeAiOauth).toEqual({ accessToken: "main-claude" });
   });
 
@@ -508,7 +564,13 @@ describe.skipIf(process.platform === "darwin")("MCP sign-ins shared between acco
     const other = join(root, "homes", "claude-o");
     await mkdir(other, { recursive: true });
     await store(main, { claudeAiOauth: {}, mcpOAuth: { [LINEAR]: signedIn("plugin:linear:linear", "old", 1_000) } });
-    await store(home, { claudeAiOauth: {}, mcpOAuth: { [LINEAR]: signedIn("plugin:linear:linear", "rotated", 5_000), [NOTION]: signedIn("plugin:Notion:notion", "notion", 3_000) } });
+    await store(home, {
+      claudeAiOauth: {},
+      mcpOAuth: {
+        [LINEAR]: signedIn("plugin:linear:linear", "rotated", 5_000),
+        [NOTION]: signedIn("plugin:Notion:notion", "notion", 3_000),
+      },
+    });
     await store(other, { claudeAiOauth: {}, mcpOAuth: { [LINEAR]: signedIn("plugin:linear:linear", "old", 1_000) } });
     await prepareClaudeHome(home, true);
     await prepareClaudeHome(other, true);
@@ -521,13 +583,19 @@ describe.skipIf(process.platform === "darwin")("MCP sign-ins shared between acco
   });
 
   it("leaves an account that isn't signed in without a credential store", async () => {
-    await store(main, { claudeAiOauth: {}, mcpOAuth: { [LINEAR]: signedIn("plugin:linear:linear", "main-linear", 2_000) } });
+    await store(main, {
+      claudeAiOauth: {},
+      mcpOAuth: { [LINEAR]: signedIn("plugin:linear:linear", "main-linear", 2_000) },
+    });
     await prepareClaudeHome(home, true);
     expect(await lstat(join(home, ".credentials.json")).catch(() => null)).toBeNull();
   });
 
   it("waits while Claude Code is writing an account's credential store", async () => {
-    await store(main, { claudeAiOauth: {}, mcpOAuth: { [LINEAR]: signedIn("plugin:linear:linear", "main-linear", 2_000) } });
+    await store(main, {
+      claudeAiOauth: {},
+      mcpOAuth: { [LINEAR]: signedIn("plugin:linear:linear", "main-linear", 2_000) },
+    });
     await store(home, { claudeAiOauth: {} });
     await mkdir(join(home, ".storage-write.lock"));
     await prepareClaudeHome(home, true);
@@ -542,7 +610,10 @@ describe.skipIf(process.platform === "darwin")("MCP sign-ins shared between acco
     const secure = join(root, "secure");
     await mkdir(secure, { recursive: true });
     process.env.CLAUDE_SECURESTORAGE_CONFIG_DIR = secure;
-    await store(secure, { claudeAiOauth: {}, mcpOAuth: { [LINEAR]: signedIn("plugin:linear:linear", "secure-linear", 2_000) } });
+    await store(secure, {
+      claudeAiOauth: {},
+      mcpOAuth: { [LINEAR]: signedIn("plugin:linear:linear", "secure-linear", 2_000) },
+    });
     await store(home, { claudeAiOauth: {} });
     await prepareClaudeHome(home, true);
     expect((await credentials(home)).mcpOAuth[LINEAR].accessToken).toBe("secure-linear");
@@ -590,7 +661,14 @@ describe("prepareCodexHome", () => {
     const home = join(root, "homes", "codex-a");
     process.env.CODEX_HOME = main;
     await mkdir(join(main, "skills"), { recursive: true });
-    for (const name of ["auth.json", "config.toml", "models_cache.json", "state_5.sqlite", "state_5.sqlite-wal", "..codex-global-state.json.tmp-1"]) {
+    for (const name of [
+      "auth.json",
+      "config.toml",
+      "models_cache.json",
+      "state_5.sqlite",
+      "state_5.sqlite-wal",
+      "..codex-global-state.json.tmp-1",
+    ]) {
       await writeFile(join(main, name), "");
     }
     await prepareCodexHome(home, true);
@@ -599,7 +677,13 @@ describe("prepareCodexHome", () => {
     expect(await isLinkTo(join(home, "sessions"), join(main, "sessions"))).toBe(true);
     expect(await codexSessionsShared(home, null)).toBe(true);
     expect(await isLinkTo(join(home, "archived_sessions"), join(main, "archived_sessions"))).toBe(true);
-    for (const name of ["auth.json", "models_cache.json", "state_5.sqlite", "state_5.sqlite-wal", "..codex-global-state.json.tmp-1"]) {
+    for (const name of [
+      "auth.json",
+      "models_cache.json",
+      "state_5.sqlite",
+      "state_5.sqlite-wal",
+      "..codex-global-state.json.tmp-1",
+    ]) {
       expect(await lstat(join(home, name)).catch(() => null)).toBeNull();
     }
   });
@@ -617,7 +701,11 @@ describe("prepareCodexHome", () => {
     expect(await isLinkTo(join(subscription, "config.toml"), join(main, "config.toml"))).toBe(true);
 
     const azure = join(root, "homes", "codex-azure");
-    await writeAzureAccount(azure, { endpoint: "https://example-resource.openai.azure.com/openai/v1", key: "own-key-0123456789", prices: {} });
+    await writeAzureAccount(azure, {
+      endpoint: "https://example-resource.openai.azure.com/openai/v1",
+      key: "own-key-0123456789",
+      prices: {},
+    });
     await prepareCodexHome(azure, true);
     expect(JSON.parse(await readFile(join(azure, "azure.json"), "utf8"))).toMatchObject({ key: "own-key-0123456789" });
     expect((await lstat(join(azure, "config.toml"))).isSymbolicLink()).toBe(false);
@@ -731,7 +819,9 @@ describe("removeHome", () => {
     const outside = join(root, "paseo-subscriptions", "data", "elsewhere");
     await mkdir(outside, { recursive: true });
     await mkdir(join(root, "paseo-subscriptions", "data", "homes", "claude-x"), { recursive: true });
-    await removeHome([join(root, "paseo-subscriptions", "data", "homes", "claude-x"), "..", "..", "elsewhere"].join(sep));
+    await removeHome(
+      [join(root, "paseo-subscriptions", "data", "homes", "claude-x"), "..", "..", "elsewhere"].join(sep),
+    );
     expect((await lstat(outside)).isDirectory()).toBe(true);
   });
 
@@ -780,12 +870,23 @@ describe("account proxy", () => {
     process.env.CLAUDE_CONFIG_DIR = main;
     await mkdir(home, { recursive: true });
     await mkdir(main, { recursive: true });
-    await writeFile(join(main, "settings.json"), JSON.stringify({ env: { https_proxy: "http://main:1", DISABLE_TELEMETRY: "1" } }));
+    await writeFile(
+      join(main, "settings.json"),
+      JSON.stringify({ env: { https_proxy: "http://main:1", DISABLE_TELEMETRY: "1" } }),
+    );
     await writeFile(join(home, "settings.account.json"), JSON.stringify({ model: "sonnet", env: { MY_VAR: "x" } }));
 
     await writeAccountProxy(home, "http://127.0.0.1:7890");
-    const proxy = { https_proxy: "http://127.0.0.1:7890", HTTPS_PROXY: "http://127.0.0.1:7890", http_proxy: "http://127.0.0.1:7890", HTTP_PROXY: "http://127.0.0.1:7890" };
-    expect(JSON.parse(await readFile(join(home, "settings.account.json"), "utf8"))).toEqual({ model: "sonnet", env: { MY_VAR: "x", ...proxy } });
+    const proxy = {
+      https_proxy: "http://127.0.0.1:7890",
+      HTTPS_PROXY: "http://127.0.0.1:7890",
+      http_proxy: "http://127.0.0.1:7890",
+      HTTP_PROXY: "http://127.0.0.1:7890",
+    };
+    expect(JSON.parse(await readFile(join(home, "settings.account.json"), "utf8"))).toEqual({
+      model: "sonnet",
+      env: { MY_VAR: "x", ...proxy },
+    });
     // Generated straight away, with the account's proxy winning over main's lower-case one.
     expect(JSON.parse(await readFile(join(home, "settings.json"), "utf8"))).toEqual({
       env: { DISABLE_TELEMETRY: "1", MY_VAR: "x", ...proxy, ...NO_PROXY_PINNED },
@@ -794,8 +895,15 @@ describe("account proxy", () => {
     expect(await readAccountProxy(home)).toBe("http://127.0.0.1:7890");
 
     await writeAccountProxy(home, null);
-    expect(JSON.parse(await readFile(join(home, "settings.account.json"), "utf8"))).toEqual({ model: "sonnet", env: { MY_VAR: "x" } });
-    expect(JSON.parse(await readFile(join(home, "settings.json"), "utf8")).env).toEqual({ https_proxy: "http://main:1", DISABLE_TELEMETRY: "1", MY_VAR: "x" });
+    expect(JSON.parse(await readFile(join(home, "settings.account.json"), "utf8"))).toEqual({
+      model: "sonnet",
+      env: { MY_VAR: "x" },
+    });
+    expect(JSON.parse(await readFile(join(home, "settings.json"), "utf8")).env).toEqual({
+      https_proxy: "http://main:1",
+      DISABLE_TELEMETRY: "1",
+      MY_VAR: "x",
+    });
     expect(await readAccountProxy(home)).toBeNull();
   });
 
@@ -805,15 +913,26 @@ describe("account proxy", () => {
     process.env.CLAUDE_CONFIG_DIR = main;
     await mkdir(main, { recursive: true });
     await writeAccountProxy(home, "http://127.0.0.1:7890");
-    expect(JSON.parse(await readFile(join(home, "settings.json"), "utf8")).env.HTTPS_PROXY).toBe("http://127.0.0.1:7890");
+    expect(JSON.parse(await readFile(join(home, "settings.json"), "utf8")).env.HTTPS_PROXY).toBe(
+      "http://127.0.0.1:7890",
+    );
   });
 
   it("writes nothing, nor makes the home again, for an account removed meanwhile", async () => {
     const home = join(root, "homes", "claude-gone");
     process.env.CLAUDE_CONFIG_DIR = join(root, "main");
     const gone = async () => false;
-    await expect(writeAccountProxy(home, "http://127.0.0.1:7890", gone)).rejects.toThrow("That account no longer exists.");
-    const api = { keyKind: "auth_token" as const, key: "secret-token", baseUrl: null, disableTelemetry: false, disableErrorReporting: false, disableNonessentialTraffic: false };
+    await expect(writeAccountProxy(home, "http://127.0.0.1:7890", gone)).rejects.toThrow(
+      "That account no longer exists.",
+    );
+    const api = {
+      keyKind: "auth_token" as const,
+      key: "secret-token",
+      baseUrl: null,
+      disableTelemetry: false,
+      disableErrorReporting: false,
+      disableNonessentialTraffic: false,
+    };
     await expect(writeAccountApi(home, api, gone)).rejects.toThrow("That account no longer exists.");
     expect(await lstat(home).catch(() => null)).toBeNull();
   });
@@ -841,7 +960,10 @@ describe("account proxy", () => {
     const path = join(home, "settings.account.json");
     const malformed = '{"env":{"ANTHROPIC_API_KEY":sk-ant-api03-secret}}';
     await writeFile(path, malformed);
-    await expect(writeAccountProxy(home, "http://127.0.0.1:7890")).rejects.toHaveProperty("message", `${path} isn't valid JSON`);
+    await expect(writeAccountProxy(home, "http://127.0.0.1:7890")).rejects.toHaveProperty(
+      "message",
+      `${path} isn't valid JSON`,
+    );
     expect(await readFile(path, "utf8")).toBe(malformed);
   });
 
@@ -856,7 +978,9 @@ describe("account proxy", () => {
 
     // A trailing comma is enough: the account's settings.json can't be made again until it's fixed.
     await writeFile(join(main, "settings.json"), '{"model":"opus",}');
-    await expect(writeAccountProxy(home, "http://127.0.0.1:7890")).rejects.toThrow(`${join(main, "settings.json")} isn't valid JSON`);
+    await expect(writeAccountProxy(home, "http://127.0.0.1:7890")).rejects.toThrow(
+      `${join(main, "settings.json")} isn't valid JSON`,
+    );
     expect(await readAccountProxy(home)).toBeNull();
     expect(JSON.parse(await readFile(join(home, "settings.account.json"), "utf8"))).toEqual({});
     expect(await readFile(join(home, "settings.json"), "utf8")).toBe(before);
@@ -882,7 +1006,9 @@ describe("account proxy", () => {
 
 describe("mergeSettings", () => {
   it("lets the account win and merges objects one level deep", () => {
-    expect(mergeSettings({ env: { A: "1", B: "2" }, model: "opus", list: ["x"] }, { env: { B: "3" }, list: ["y"] })).toEqual({
+    expect(
+      mergeSettings({ env: { A: "1", B: "2" }, model: "opus", list: ["x"] }, { env: { B: "3" }, list: ["y"] }),
+    ).toEqual({
       env: { A: "1", B: "3" },
       model: "opus",
       list: ["y"],
@@ -903,7 +1029,10 @@ describe("a home's settings.account.json marker", () => {
     await writeFile(join(home, "settings.json"), '{"model":"haiku"}');
     await writeFile(join(main, "settings.json"), JSON.stringify({ env: { SHARED: "1" } }));
     await prepareClaudeHome(home, true);
-    expect(JSON.parse(await readFile(join(home, "settings.json"), "utf8"))).toEqual({ env: { SHARED: "1" }, model: "haiku" });
+    expect(JSON.parse(await readFile(join(home, "settings.json"), "utf8"))).toEqual({
+      env: { SHARED: "1" },
+      model: "haiku",
+    });
   });
 
   it("keeps what Claude Code saves in an added account's settings.json as the account's own, and main's later changes still reach it", async () => {
@@ -911,23 +1040,44 @@ describe("a home's settings.account.json marker", () => {
     const home = join(root, "homes", "claude-own");
     process.env.CLAUDE_CONFIG_DIR = main;
     await mkdir(main, { recursive: true });
-    await writeFile(join(main, "settings.json"), JSON.stringify({ model: "opus", enabledPlugins: { a: true }, theme: "dark" }));
+    await writeFile(
+      join(main, "settings.json"),
+      JSON.stringify({ model: "opus", enabledPlugins: { a: true }, theme: "dark" }),
+    );
     await prepareClaudeHome(home, true);
     await writeAccountProxy(home, "http://127.0.0.1:7890");
 
     // /model and enabling a plugin there: Claude Code rewrites the whole file, everything else as it was.
     const generated = JSON.parse(await readFile(join(home, "settings.json"), "utf8"));
-    await writeFile(join(home, "settings.json"), JSON.stringify({ ...generated, model: "haiku", enabledPlugins: { a: true, b: true } }));
+    await writeFile(
+      join(home, "settings.json"),
+      JSON.stringify({ ...generated, model: "haiku", enabledPlugins: { a: true, b: true } }),
+    );
     await prepareClaudeHome(home, true);
     const own = JSON.parse(await readFile(join(home, "settings.account.json"), "utf8"));
-    expect(own).toEqual({ env: expect.objectContaining({ HTTPS_PROXY: "http://127.0.0.1:7890" }), model: "haiku", enabledPlugins: { b: true } });
-    expect(JSON.parse(await readFile(join(home, "settings.json"), "utf8"))).toMatchObject({ model: "haiku", enabledPlugins: { a: true, b: true }, theme: "dark" });
+    expect(own).toEqual({
+      env: expect.objectContaining({ HTTPS_PROXY: "http://127.0.0.1:7890" }),
+      model: "haiku",
+      enabledPlugins: { b: true },
+    });
+    expect(JSON.parse(await readFile(join(home, "settings.json"), "utf8"))).toMatchObject({
+      model: "haiku",
+      enabledPlugins: { a: true, b: true },
+      theme: "dark",
+    });
 
     // Main's own changes still come through underneath, and a sync with nothing new changes nothing.
-    await writeFile(join(main, "settings.json"), JSON.stringify({ model: "sonnet", enabledPlugins: { a: false, c: true }, theme: "light" }));
+    await writeFile(
+      join(main, "settings.json"),
+      JSON.stringify({ model: "sonnet", enabledPlugins: { a: false, c: true }, theme: "light" }),
+    );
     await prepareClaudeHome(home, true);
     await prepareClaudeHome(home, true);
-    expect(JSON.parse(await readFile(join(home, "settings.json"), "utf8"))).toMatchObject({ model: "haiku", enabledPlugins: { a: false, b: true, c: true }, theme: "light" });
+    expect(JSON.parse(await readFile(join(home, "settings.json"), "utf8"))).toMatchObject({
+      model: "haiku",
+      enabledPlugins: { a: false, b: true, c: true },
+      theme: "light",
+    });
     expect(JSON.parse(await readFile(join(home, "settings.account.json"), "utf8"))).toEqual(own);
 
     // A setting of the account's own that Claude Code takes out goes from its overrides too.
@@ -945,7 +1095,13 @@ describe("a home's settings.account.json marker", () => {
     process.env.CLAUDE_CONFIG_DIR = main;
     await mkdir(main, { recursive: true });
     const hook = (command: string) => ({ type: "command", command });
-    await writeFile(join(main, "settings.json"), JSON.stringify({ permissions: { allow: ["Bash(rm:*)"], deny: ["WebFetch"] }, hooks: { Stop: [{ hooks: [hook("old")] }] } }));
+    await writeFile(
+      join(main, "settings.json"),
+      JSON.stringify({
+        permissions: { allow: ["Bash(rm:*)"], deny: ["WebFetch"] },
+        hooks: { Stop: [{ hooks: [hook("old")] }] },
+      }),
+    );
     await prepareClaudeHome(home, true);
 
     // A rule and a hook added there in user settings: Claude Code puts the hook in the group already there for its matcher,
@@ -961,7 +1117,10 @@ describe("a home's settings.account.json marker", () => {
     });
 
     // Main takes its rule out and changes its hook: so does the account, which keeps its own.
-    await writeFile(join(main, "settings.json"), JSON.stringify({ permissions: { allow: [], deny: ["WebFetch"] }, hooks: { Stop: [{ hooks: [hook("new")] }] } }));
+    await writeFile(
+      join(main, "settings.json"),
+      JSON.stringify({ permissions: { allow: [], deny: ["WebFetch"] }, hooks: { Stop: [{ hooks: [hook("new")] }] } }),
+    );
     await prepareClaudeHome(home, true);
     expect(JSON.parse(await readFile(join(home, "settings.json"), "utf8"))).toEqual({
       permissions: { allow: ["Bash(ls)"], deny: ["WebFetch"] },
@@ -975,19 +1134,32 @@ describe("a home's settings.account.json marker", () => {
     process.env.CLAUDE_CONFIG_DIR = main;
     await mkdir(home, { recursive: true });
     await mkdir(main, { recursive: true });
-    await writeFile(join(main, "settings.json"), JSON.stringify({ permissions: { allow: ["Bash(rm:*)", "Bash(ls)"] } }));
+    await writeFile(
+      join(main, "settings.json"),
+      JSON.stringify({ permissions: { allow: ["Bash(rm:*)", "Bash(ls)"] } }),
+    );
     await writeFile(join(home, "settings.account.json"), JSON.stringify({ permissions: { allow: ["Bash(ls)"] } }));
     await prepareClaudeHome(home, true);
 
     // Before the next sync, main takes a rule out and gains one, and the account saves that one and one more.
-    await writeFile(join(main, "settings.json"), JSON.stringify({ permissions: { allow: ["Bash(ls)", "Bash(git:*)"] } }));
-    await writeFile(join(home, "settings.json"), JSON.stringify({ permissions: { allow: ["Bash(rm:*)", "Bash(ls)", "Bash(git:*)", "Bash(pwd)"] } }));
+    await writeFile(
+      join(main, "settings.json"),
+      JSON.stringify({ permissions: { allow: ["Bash(ls)", "Bash(git:*)"] } }),
+    );
+    await writeFile(
+      join(home, "settings.json"),
+      JSON.stringify({ permissions: { allow: ["Bash(rm:*)", "Bash(ls)", "Bash(git:*)", "Bash(pwd)"] } }),
+    );
     await prepareClaudeHome(home, true);
-    expect(JSON.parse(await readFile(join(home, "settings.account.json"), "utf8"))).toEqual({ permissions: { allow: ["Bash(ls)", "Bash(pwd)"] } });
+    expect(JSON.parse(await readFile(join(home, "settings.account.json"), "utf8"))).toEqual({
+      permissions: { allow: ["Bash(ls)", "Bash(pwd)"] },
+    });
 
     await writeFile(join(main, "settings.json"), "{}");
     await prepareClaudeHome(home, true);
-    expect(JSON.parse(await readFile(join(home, "settings.json"), "utf8"))).toEqual({ permissions: { allow: ["Bash(ls)", "Bash(pwd)"] } });
+    expect(JSON.parse(await readFile(join(home, "settings.json"), "utf8"))).toEqual({
+      permissions: { allow: ["Bash(ls)", "Bash(pwd)"] },
+    });
   });
 
   it("is added to a home of Paseo Subscriptions's own left without one, keeping what Claude Code wrote there as its overrides", async () => {
@@ -1001,7 +1173,10 @@ describe("a home's settings.account.json marker", () => {
     await writeFile(join(main, "settings.json"), JSON.stringify({ env: { SHARED: "1" }, model: "opus" }));
     await prepareClaudeHome(home, true);
     expect(JSON.parse(await readFile(join(home, "settings.account.json"), "utf8"))).toEqual({ model: "haiku" });
-    expect(JSON.parse(await readFile(join(home, "settings.json"), "utf8"))).toEqual({ env: { SHARED: "1" }, model: "haiku" });
+    expect(JSON.parse(await readFile(join(home, "settings.json"), "utf8"))).toEqual({
+      env: { SHARED: "1" },
+      model: "haiku",
+    });
   });
 });
 
@@ -1018,11 +1193,18 @@ describe("merged settings lists", () => {
     const account = {
       permissions: { deny: ["Read(.env)", "WebFetch"], ask: ["Bash(git push:*)"], defaultMode: "plan" },
       // Main's group again, its hook's keys in another order: still there once.
-      hooks: { Stop: [{ hooks: [{ command: "notify", type: "command" }] }, { hooks: [{ type: "command", command: "beep" }] }] },
+      hooks: {
+        Stop: [{ hooks: [{ command: "notify", type: "command" }] }, { hooks: [{ type: "command", command: "beep" }] }],
+      },
       enabledMcpjsonServers: ["mine"],
     };
     expect(mergeSettings(main, account)).toEqual({
-      permissions: { allow: ["Bash(ls)"], deny: ["Read(.env)", "WebFetch"], ask: ["Bash(git push:*)"], defaultMode: "plan" },
+      permissions: {
+        allow: ["Bash(ls)"],
+        deny: ["Read(.env)", "WebFetch"],
+        ask: ["Bash(git push:*)"],
+        defaultMode: "plan",
+      },
       hooks: { Stop: [stop, { hooks: [{ type: "command", command: "beep" }] }], PreToolUse: [lint] },
       env: { ANTHROPIC_API_KEY: "sk-main", SHARED: "1" },
       enabledMcpjsonServers: ["mine"],
@@ -1030,7 +1212,12 @@ describe("merged settings lists", () => {
 
     const api = accountSettings(main, { ...account, env: { ANTHROPIC_AUTH_TOKEN: "token" } });
     expect(api.permissions).toEqual(mergeSettings(main, account).permissions);
-    expect(api.env).toMatchObject({ ANTHROPIC_AUTH_TOKEN: "token", ANTHROPIC_API_KEY: "", ANTHROPIC_BASE_URL: "https://api.anthropic.com", SHARED: "1" });
+    expect(api.env).toMatchObject({
+      ANTHROPIC_AUTH_TOKEN: "token",
+      ANTHROPIC_API_KEY: "",
+      ANTHROPIC_BASE_URL: "https://api.anthropic.com",
+      SHARED: "1",
+    });
   });
 });
 
@@ -1115,7 +1302,10 @@ describe("account API settings", () => {
     CLAUDE_CODE_USE_MANTLE: "",
   };
 
-  async function setUpHome(id: string, mainSettings: Record<string, unknown> = { env: { DISABLE_TELEMETRY: "0", SHARED: "1" } }) {
+  async function setUpHome(
+    id: string,
+    mainSettings: Record<string, unknown> = { env: { DISABLE_TELEMETRY: "0", SHARED: "1" } },
+  ) {
     const main = join(root, "main");
     const home = join(root, "homes", id);
     process.env.CLAUDE_CONFIG_DIR = main;
@@ -1134,13 +1324,29 @@ describe("account API settings", () => {
 
   it("stores the key, base URL and switches, and approves the key in a seeded .claude.json", async () => {
     const { home, overrides, global } = await setUpHome("claude-api");
-    await writeAccountApi(home, { keyKind: "api_key", key: ` ${KEY} `, baseUrl: "https://gw.example.com/v1/", ...OFF, disableTelemetry: true });
+    await writeAccountApi(home, {
+      keyKind: "api_key",
+      key: ` ${KEY} `,
+      baseUrl: "https://gw.example.com/v1/",
+      ...OFF,
+      disableTelemetry: true,
+    });
 
-    expect(await overrides()).toEqual({ ANTHROPIC_API_KEY: KEY, ANTHROPIC_BASE_URL: "https://gw.example.com/v1", DISABLE_TELEMETRY: "1" });
+    expect(await overrides()).toEqual({
+      ANTHROPIC_API_KEY: KEY,
+      ANTHROPIC_BASE_URL: "https://gw.example.com/v1",
+      DISABLE_TELEMETRY: "1",
+    });
     // The account's switch beats main's "0"; main's other variables still apply.
-    expect(JSON.parse(await readFile(join(home, "settings.json"), "utf8")).env).toMatchObject({ DISABLE_TELEMETRY: "1", SHARED: "1" });
+    expect(JSON.parse(await readFile(join(home, "settings.json"), "utf8")).env).toMatchObject({
+      DISABLE_TELEMETRY: "1",
+      SHARED: "1",
+    });
     // Seeded from main (preferences, not main's own key approvals), then this key approved.
-    expect(await global()).toMatchObject({ theme: "dark", customApiKeyResponses: { approved: [KEY.slice(-20)], rejected: [] } });
+    expect(await global()).toMatchObject({
+      theme: "dark",
+      customApiKeyResponses: { approved: [KEY.slice(-20)], rejected: [] },
+    });
     expect(await readAccountApi(home)).toEqual({
       keyKind: "api_key",
       keyHint: "1111",
@@ -1157,10 +1363,26 @@ describe("account API settings", () => {
 
   it("keeps the key when none is typed, and retires the old approval when it's replaced", async () => {
     const { home, overrides, global } = await setUpHome("claude-keep");
-    await writeAccountApi(home, { keyKind: "api_key", key: KEY, baseUrl: "https://gw.example.com", ...OFF, disableNonessentialTraffic: true });
+    await writeAccountApi(home, {
+      keyKind: "api_key",
+      key: KEY,
+      baseUrl: "https://gw.example.com",
+      ...OFF,
+      disableNonessentialTraffic: true,
+    });
 
-    await writeAccountApi(home, { keyKind: "api_key", key: null, baseUrl: "https://gw.example.com", ...OFF, disableErrorReporting: true });
-    expect(await overrides()).toEqual({ ANTHROPIC_API_KEY: KEY, ANTHROPIC_BASE_URL: "https://gw.example.com", DISABLE_ERROR_REPORTING: "1" });
+    await writeAccountApi(home, {
+      keyKind: "api_key",
+      key: null,
+      baseUrl: "https://gw.example.com",
+      ...OFF,
+      disableErrorReporting: true,
+    });
+    expect(await overrides()).toEqual({
+      ANTHROPIC_API_KEY: KEY,
+      ANTHROPIC_BASE_URL: "https://gw.example.com",
+      DISABLE_ERROR_REPORTING: "1",
+    });
 
     await writeAccountApi(home, { keyKind: "api_key", key: NEXT, baseUrl: null, ...OFF });
     expect(await overrides()).toEqual({ ANTHROPIC_API_KEY: NEXT });
@@ -1171,11 +1393,19 @@ describe("account API settings", () => {
     const { home, overrides } = await setUpHome("claude-move");
     await writeAccountApi(home, { keyKind: "api_key", key: KEY, baseUrl: "https://gw.example.com", ...OFF });
     for (const baseUrl of ["https://evil.example.com", null]) {
-      await expect(writeAccountApi(home, { keyKind: "api_key", key: null, baseUrl, ...OFF })).rejects.toThrow(/key again/);
+      await expect(writeAccountApi(home, { keyKind: "api_key", key: null, baseUrl, ...OFF })).rejects.toThrow(
+        /key again/,
+      );
     }
     expect(await overrides()).toEqual({ ANTHROPIC_API_KEY: KEY, ANTHROPIC_BASE_URL: "https://gw.example.com" });
     // The same address written differently is still the same place, and a typed key may go anywhere.
-    await writeAccountApi(home, { keyKind: "api_key", key: null, baseUrl: "https://GW.example.com/", ...OFF, disableTelemetry: true });
+    await writeAccountApi(home, {
+      keyKind: "api_key",
+      key: null,
+      baseUrl: "https://GW.example.com/",
+      ...OFF,
+      disableTelemetry: true,
+    });
     await writeAccountApi(home, { keyKind: "api_key", key: KEY, baseUrl: "https://other.example.com", ...OFF });
     expect(await overrides()).toEqual({ ANTHROPIC_API_KEY: KEY, ANTHROPIC_BASE_URL: "https://other.example.com" });
   });
@@ -1201,7 +1431,12 @@ describe("account API settings", () => {
     await writeAccountApi(home, { keyKind: "api_key", key: KEY, baseUrl: null, ...OFF });
 
     const settings = await generated();
-    expect(settings.env).toEqual({ SHARED: "1", ...BLANKED, ANTHROPIC_BASE_URL: "https://api.anthropic.com", ANTHROPIC_API_KEY: KEY });
+    expect(settings.env).toEqual({
+      SHARED: "1",
+      ...BLANKED,
+      ANTHROPIC_BASE_URL: "https://api.anthropic.com",
+      ANTHROPIC_API_KEY: KEY,
+    });
     expect(settings.apiKeyHelper).toBeUndefined();
     expect(settings.model).toBe("opus");
     // Only the generated file spells the endpoint out: the card still shows no base URL.
@@ -1214,7 +1449,12 @@ describe("account API settings", () => {
     await writeAccountApi(home, { keyKind: "auth_token", key: KEY, baseUrl: "https://gw.example.com", ...OFF });
 
     const settings = await generated();
-    expect(settings.env).toEqual({ SHARED: "1", ...BLANKED, ANTHROPIC_BASE_URL: "https://gw.example.com", ANTHROPIC_AUTH_TOKEN: KEY });
+    expect(settings.env).toEqual({
+      SHARED: "1",
+      ...BLANKED,
+      ANTHROPIC_BASE_URL: "https://gw.example.com",
+      ANTHROPIC_AUTH_TOKEN: KEY,
+    });
     expect(settings.apiKeyHelper).toBeUndefined();
   });
 
@@ -1227,13 +1467,24 @@ describe("account API settings", () => {
     await setMain(CORPORATE);
     await prepareClaudeHome(home, true);
     await prepareClaudeHome(gateway, true);
-    expect((await generated()).env).toMatchObject({ ANTHROPIC_BASE_URL: "https://api.anthropic.com", ANTHROPIC_API_KEY: KEY, ANTHROPIC_AUTH_TOKEN: "" });
+    expect((await generated()).env).toMatchObject({
+      ANTHROPIC_BASE_URL: "https://api.anthropic.com",
+      ANTHROPIC_API_KEY: KEY,
+      ANTHROPIC_AUTH_TOKEN: "",
+    });
     const other = JSON.parse(await readFile(join(gateway, "settings.json"), "utf8"));
-    expect(other.env).toMatchObject({ ANTHROPIC_BASE_URL: "https://gw.example.com", ANTHROPIC_AUTH_TOKEN: NEXT, ANTHROPIC_API_KEY: "" });
+    expect(other.env).toMatchObject({
+      ANTHROPIC_BASE_URL: "https://gw.example.com",
+      ANTHROPIC_AUTH_TOKEN: NEXT,
+      ANTHROPIC_API_KEY: "",
+    });
 
     // Saving without retyping the key is still the same place, so it's allowed and stays put.
     await writeAccountApi(home, { keyKind: "api_key", key: null, baseUrl: null, ...OFF, disableTelemetry: true });
-    expect((await generated()).env).toMatchObject({ ANTHROPIC_BASE_URL: "https://api.anthropic.com", ANTHROPIC_API_KEY: KEY });
+    expect((await generated()).env).toMatchObject({
+      ANTHROPIC_BASE_URL: "https://api.anthropic.com",
+      ANTHROPIC_API_KEY: KEY,
+    });
   });
 
   it("writes out every variable the daemon or a shell could otherwise slip in", async () => {
@@ -1264,7 +1515,13 @@ describe("account API settings", () => {
 
     await prepareClaudeHome(home, true);
     const settings = await generated();
-    expect(settings.env).toEqual({ SHARED: "1", ...BLANKED, ANTHROPIC_BASE_URL: "https://api.anthropic.com", ANTHROPIC_API_KEY: KEY, DISABLE_TELEMETRY: "1" });
+    expect(settings.env).toEqual({
+      SHARED: "1",
+      ...BLANKED,
+      ANTHROPIC_BASE_URL: "https://api.anthropic.com",
+      ANTHROPIC_API_KEY: KEY,
+      DISABLE_TELEMETRY: "1",
+    });
     expect(settings.apiKeyHelper).toBeUndefined();
     expect(await overrides()).toEqual(entered.env);
   });
@@ -1281,7 +1538,9 @@ describe("account API settings", () => {
   it("refuses a missing key or a bad base URL without writing anything", async () => {
     const { home } = await setUpHome("claude-bad-api");
     await expect(writeAccountApi(home, { keyKind: "api_key", key: " ", baseUrl: null, ...OFF })).rejects.toThrow(/key/);
-    await expect(writeAccountApi(home, { keyKind: "api_key", key: KEY, baseUrl: "ftp://gw", ...OFF })).rejects.toThrow(/http/);
+    await expect(writeAccountApi(home, { keyKind: "api_key", key: KEY, baseUrl: "ftp://gw", ...OFF })).rejects.toThrow(
+      /http/,
+    );
     await expect(lstat(join(home, "settings.account.json"))).rejects.toThrow();
     expect(await readAccountApi(home)).toBeNull();
   });
@@ -1299,13 +1558,24 @@ describe("accountSettings", () => {
   it("pins an API account's endpoint under its own overrides and leaves other accounts to the plain merge", () => {
     const main = { apiKeyHelper: "main-helper", env: { A: "1", ANTHROPIC_BASE_URL: "https://corp.example" } };
     const proxy = { env: { HTTPS_PROXY: "http://127.0.0.1:7890" } };
-    expect(accountSettings(main, { env: { DISABLE_TELEMETRY: "1" } })).toEqual(mergeSettings(main, { env: { DISABLE_TELEMETRY: "1" } }));
+    expect(accountSettings(main, { env: { DISABLE_TELEMETRY: "1" } })).toEqual(
+      mergeSettings(main, { env: { DISABLE_TELEMETRY: "1" } }),
+    );
     expect(accountSettings(main, proxy)).toEqual({ ...main, env: { ...main.env, ...proxy.env, ...NO_PROXY_PINNED } });
 
     // The account's own values win, its own helper included; an empty base URL means Anthropic's.
-    const own = accountSettings(main, { apiKeyHelper: "own-helper", env: { ANTHROPIC_API_KEY: "k", ANTHROPIC_BASE_URL: " ", ANTHROPIC_CUSTOM_HEADERS: "x-own: 1" } });
+    const own = accountSettings(main, {
+      apiKeyHelper: "own-helper",
+      env: { ANTHROPIC_API_KEY: "k", ANTHROPIC_BASE_URL: " ", ANTHROPIC_CUSTOM_HEADERS: "x-own: 1" },
+    });
     expect(own.apiKeyHelper).toBe("own-helper");
-    expect(own.env).toMatchObject({ A: "1", ANTHROPIC_API_KEY: "k", ANTHROPIC_AUTH_TOKEN: "", ANTHROPIC_BASE_URL: "https://api.anthropic.com", ANTHROPIC_CUSTOM_HEADERS: "x-own: 1" });
+    expect(own.env).toMatchObject({
+      A: "1",
+      ANTHROPIC_API_KEY: "k",
+      ANTHROPIC_AUTH_TOKEN: "",
+      ANTHROPIC_BASE_URL: "https://api.anthropic.com",
+      ANTHROPIC_CUSTOM_HEADERS: "x-own: 1",
+    });
   });
 });
 
@@ -1316,7 +1586,10 @@ describe("an API key's hint", () => {
     await mkdir(home, { recursive: true });
     await writeFile(join(home, "settings.account.json"), JSON.stringify({ env: { ANTHROPIC_API_KEY: "sk-12345678" } }));
     expect((await readAccountApi(home))?.keyHint).toBe("");
-    await writeFile(join(home, "settings.account.json"), JSON.stringify({ env: { ANTHROPIC_API_KEY: "sk-ant-api03-abcdefgh" } }));
+    await writeFile(
+      join(home, "settings.account.json"),
+      JSON.stringify({ env: { ANTHROPIC_API_KEY: "sk-ant-api03-abcdefgh" } }),
+    );
     expect((await readAccountApi(home))?.keyHint).toBe("efgh");
   });
 });

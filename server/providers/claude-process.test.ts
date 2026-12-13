@@ -70,7 +70,10 @@ describe("Claude sign-in process cleanup", () => {
     child.stderr.write(failure.subarray(0, cut));
     child.stderr.write(failure.subarray(cut));
     child.emit("close", 1);
-    await expect(login.finished).resolves.toEqual({ ok: false, message: "Sign-in failed: no account for zoë@example.com" });
+    await expect(login.finished).resolves.toEqual({
+      ok: false,
+      message: "Sign-in failed: no account for zoë@example.com",
+    });
   });
 });
 
@@ -114,7 +117,9 @@ describe("signing a home out on macOS", () => {
 
   it("fails after a logout the CLI calls done whose keychain entry is left behind", async () => {
     exitWith(0, 51);
-    await expect(new ClaudeAdapter().logout("/tmp/zerosub-home")).rejects.toThrow("Signed /tmp/zerosub-home out, but couldn't remove its keychain entry");
+    await expect(new ClaudeAdapter().logout("/tmp/zerosub-home")).rejects.toThrow(
+      "Signed /tmp/zerosub-home out, but couldn't remove its keychain entry",
+    );
   });
 });
 
@@ -156,12 +161,17 @@ describe("reading whether a home is signed in, on macOS", () => {
     ["still holds a sign-in", { stdout: signIn, code: 0 }],
   ])("can't tell, rather than call it signed out, when its keychain entry %s", async (_, entry) => {
     answer(noSignIn, entry);
-    await expect(new ClaudeAdapter().identity("/tmp/zerosub-home")).rejects.toThrow("couldn't be read or still holds one");
+    await expect(new ClaudeAdapter().identity("/tmp/zerosub-home")).rejects.toThrow(
+      "couldn't be read or still holds one",
+    );
   });
 
   it("doesn't look at the keychain for a home the CLI says is signed in", async () => {
     answer({ stdout: JSON.stringify({ loggedIn: true, email: "work@example.com" }), code: 0 });
-    await expect(new ClaudeAdapter().identity("/tmp/zerosub-home")).resolves.toMatchObject({ signedIn: true, email: "work@example.com" });
+    await expect(new ClaudeAdapter().identity("/tmp/zerosub-home")).resolves.toMatchObject({
+      signedIn: true,
+      email: "work@example.com",
+    });
     expect(spawn).toHaveBeenCalledTimes(1);
   });
 });

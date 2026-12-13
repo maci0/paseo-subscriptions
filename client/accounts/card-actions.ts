@@ -1,11 +1,40 @@
 import { FAMILY_LABEL, type AccountView } from "../../shared/model";
 import { egressText, isDisabled } from "../../shared/format";
 
-export type CardActionKey = "clear" | "next" | "default" | "priority" | "toggle" | "fast" | "usage" | "api" | "azure" | "bedrock" | "proxy" | "sessions" | "login" | "rename" | "remove";
+export type CardActionKey =
+  | "clear"
+  | "next"
+  | "default"
+  | "priority"
+  | "toggle"
+  | "fast"
+  | "usage"
+  | "api"
+  | "azure"
+  | "bedrock"
+  | "proxy"
+  | "sessions"
+  | "login"
+  | "rename"
+  | "remove";
 
 /** Which buttons an account's card shows, in order. The card gives each its icon, label and handler. */
 export function cardActions(
-  account: Pick<AccountView, "family" | "kind" | "auth" | "plan" | "status" | "disabled" | "isDefault" | "nextAgentUntil" | "apiEditable" | "proxyEditable" | "azure" | "bedrock"> &
+  account: Pick<
+    AccountView,
+    | "family"
+    | "kind"
+    | "auth"
+    | "plan"
+    | "status"
+    | "disabled"
+    | "isDefault"
+    | "nextAgentUntil"
+    | "apiEditable"
+    | "proxyEditable"
+    | "azure"
+    | "bedrock"
+  > &
     Partial<Pick<AccountView, "sessionsShared" | "ceilingHit">>,
 ): CardActionKey[] {
   const disabled = isDisabled(account);
@@ -21,7 +50,8 @@ export function cardActions(
   // `setAccountEnabled`). One disabled before can still be enabled.
   if (account.family !== "pi" || disabled) keys.push("toggle");
   // Only a ChatGPT subscription account runs Fast mode: API accounts are billed per use instead.
-  if (account.family === "codex" && account.auth === "subscription" && account.plan !== "API key" && !account.azure) keys.push("fast");
+  if (account.family === "codex" && account.auth === "subscription" && account.plan !== "API key" && !account.azure)
+    keys.push("fast");
   if (account.family === "claude" && account.auth !== "api") keys.push("usage");
   // An Azure OpenAI account's endpoint, key and prices have their own form, as do an AWS
   // Bedrock account's region, credentials, models and prices.
@@ -46,7 +76,10 @@ export function inOrder<T extends Pick<AccountView, "priority">>(accounts: reado
 const INLINE_FIRST: readonly CardActionKey[] = ["clear", "usage", "default", "next"];
 
 /** Keep both rows in order. One extra action fits in the overflow button’s place. */
-export function splitCardActions(keys: readonly CardActionKey[], limit = 3): { inline: readonly CardActionKey[]; more: readonly CardActionKey[] } {
+export function splitCardActions(
+  keys: readonly CardActionKey[],
+  limit = 3,
+): { inline: readonly CardActionKey[]; more: readonly CardActionKey[] } {
   if (keys.length <= limit + 1) return { inline: keys, more: [] };
   const kept = new Set(INLINE_FIRST.filter((key) => keys.includes(key)).slice(0, limit));
   for (const key of keys) if (kept.size < limit) kept.add(key);
@@ -76,16 +109,16 @@ export function removeText(
         account.launcher ? ` and its terminal script ${account.launcher}` : ""
       } stay.`
     : account.externalHome
-    ? `This only removes the account from Paseo Subscriptions. ${folder}, so its sign-in${
-        account.launcher ? `, its files and its terminal script ${account.launcher}` : " and its files"
-      } stay as they are, and you can add it back by hand.`
-    : account.bedrock
-      ? "This deletes the account's folder on this machine, with its AWS settings (and access key, if it has one) and its token counts."
-      : account.azure
-      ? "This deletes the account's saved key and endpoint on this machine, and its token counts."
-      : keyed
-        ? "This deletes the account's folder and saved key on this machine."
-        : "This signs the account out on this machine and deletes its saved login.";
+      ? `This only removes the account from Paseo Subscriptions. ${folder}, so its sign-in${
+          account.launcher ? `, its files and its terminal script ${account.launcher}` : " and its files"
+        } stay as they are, and you can add it back by hand.`
+      : account.bedrock
+        ? "This deletes the account's folder on this machine, with its AWS settings (and access key, if it has one) and its token counts."
+        : account.azure
+          ? "This deletes the account's saved key and endpoint on this machine, and its token counts."
+          : keyed
+            ? "This deletes the account's folder and saved key on this machine."
+            : "This signs the account out on this machine and deletes its saved login.";
   const agents = moves
     ? "Agents using it move to the default account; their conversations are kept."
     : `New agents use the default account. Existing ${FAMILY_LABEL[account.family]} conversations on it can't move, so start new agents for them.`;
@@ -98,7 +131,10 @@ export function removeText(
         : keyed
           ? "Delete its saved key"
           : "Sign it out and delete its saved login";
-  return { body: `${what} ${agents}`, tooltip: `${action}; ${moves ? "its agents move to the default" : "new agents use the default"}` };
+  return {
+    body: `${what} ${agents}`,
+    tooltip: `${action}; ${moves ? "its agents move to the default" : "new agents use the default"}`,
+  };
 }
 
 /** The line under a ChatGPT API-key card's name: its key hint and OpenAI's API, where it always goes. */
@@ -108,11 +144,15 @@ export function openAiCardDetails(account: Pick<AccountView, "family" | "auth" |
 }
 
 /** The line under a Claude card's name: its key or token and where it goes, its proxy, the address Anthropic sees, its script. */
-export function claudeCardDetails(account: Pick<AccountView, "family" | "api" | "proxy" | "egress" | "launcher">): string | null {
+export function claudeCardDetails(
+  account: Pick<AccountView, "family" | "api" | "proxy" | "egress" | "launcher">,
+): string | null {
   if (account.family !== "claude") return null;
   const api = account.api;
   const parts = [
-    api ? `${api.keyKind === "api_key" ? "Key" : "Token"}${api.keyHint ? ` …${api.keyHint}` : ""} · ${api.baseUrl ?? "Anthropic API"}` : null,
+    api
+      ? `${api.keyKind === "api_key" ? "Key" : "Token"}${api.keyHint ? ` …${api.keyHint}` : ""} · ${api.baseUrl ?? "Anthropic API"}`
+      : null,
     account.proxy ? `Via ${account.proxy}` : null,
     egressText(account.egress),
     account.launcher ? `Terminal: ${account.launcher}` : null,

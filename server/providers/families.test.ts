@@ -38,9 +38,12 @@ it("shares a provider config read and preserves its routing exclusions if a refr
   vi.useFakeTimers({ toFake: ["Date"] });
   const warn = vi.spyOn(console, "warn").mockImplementation(() => undefined);
   try {
-    const get = vi.fn().mockResolvedValueOnce({
-      config: { providers: { claude: { env: { ANTHROPIC_API_KEY: "key" } }, work: { extends: "codex" } } },
-    }).mockRejectedValueOnce(new Error("unavailable"));
+    const get = vi
+      .fn()
+      .mockResolvedValueOnce({
+        config: { providers: { claude: { env: { ANTHROPIC_API_KEY: "key" } }, work: { extends: "codex" } } },
+      })
+      .mockRejectedValueOnce(new Error("unavailable"));
     const paseo = { config: { get } } as unknown as Parameters<FamilyResolver["resolve"]>[0];
     const resolver = new FamilyResolver();
     const [first, concurrent] = await Promise.all([resolver.resolve(paseo), resolver.resolve(paseo)]);

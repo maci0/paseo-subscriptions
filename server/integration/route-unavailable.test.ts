@@ -18,7 +18,14 @@ import { type Binding, StateStore, type StoredAccount } from "../storage/state";
 // routed as before.
 
 let root: string;
-const KEYS = ["HOME", "XDG_CONFIG_HOME", "CURSOR_CONFIG_DIR", "CURSOR_API_KEY", "CURSOR_AUTH_TOKEN", "PASEO_HOME"] as const;
+const KEYS = [
+  "HOME",
+  "XDG_CONFIG_HOME",
+  "CURSOR_CONFIG_DIR",
+  "CURSOR_API_KEY",
+  "CURSOR_AUTH_TOKEN",
+  "PASEO_HOME",
+] as const;
 const saved = Object.fromEntries(KEYS.map((key) => [key, process.env[key]]));
 
 beforeEach(async () => {
@@ -74,7 +81,9 @@ async function fakeCursor(): Promise<void> {
   await mkdir(join(root, "paseo"), { recursive: true });
   await writeFile(
     join(root, "paseo", "config.json"),
-    JSON.stringify({ agents: { providers: { cursor: { extends: "acp", label: "Cursor", command: [path, "acp"], env: {} } } } }),
+    JSON.stringify({
+      agents: { providers: { cursor: { extends: "acp", label: "Cursor", command: [path, "acp"], env: {} } } },
+    }),
   );
 }
 
@@ -93,7 +102,11 @@ function fakeAdapter(family: "claude" | "codex", availability: { ok: boolean }):
  * A service with the CLI login and an added account of `family`, and agent 1 bound to the added
  * account, whose last session was recorded there (the registry was last used where it worked).
  */
-async function setUp(family: Family, adapters: Partial<Record<Family, FamilyAdapter>>, reopener = { locate: async () => null } as unknown as Reopener) {
+async function setUp(
+  family: Family,
+  adapters: Partial<Record<Family, FamilyAdapter>>,
+  reopener = { locate: async () => null } as unknown as Reopener,
+) {
   const store = new StateStore(join(root, "paseo", "paseo-subscriptions", "data", "state.json"));
   const binding: Binding = { accountId: `${family}-a`, source: "user", at: EARLIER };
   await store.update((draft) => {
@@ -102,14 +115,26 @@ async function setUp(family: Family, adapters: Partial<Record<Family, FamilyAdap
     draft.sessions[AGENT] = { accountId: `${family}-a`, family, openedAt: EARLIER };
   });
   const service = new Service(
-    { claude: fakeAdapter("claude", { ok: false }), codex: fakeAdapter("codex", { ok: false }), pi: absentPi(), ...adapters },
+    {
+      claude: fakeAdapter("claude", { ok: false }),
+      codex: fakeAdapter("codex", { ok: false }),
+      pi: absentPi(),
+      ...adapters,
+    },
     store,
     { resolve: async () => ({ [family]: family }) } as unknown as FamilyResolver,
     reopener,
   );
-  const paseo = { agents: { ref: () => ({ refresh: async () => ({ agent: { id: AGENT, provider: family, status: "idle", labels: {} } }) }) } };
+  const paseo = {
+    agents: {
+      ref: () => ({ refresh: async () => ({ agent: { id: AGENT, provider: family, status: "idle", labels: {} } }) }),
+    },
+  };
   const open = (purpose: "interactive" | "title" = "interactive") =>
-    service.onSessionOpen({ agentId: AGENT, provider: family, reason: "resume", purpose, env: { KEEP: "1" } } as never, { paseo } as never);
+    service.onSessionOpen(
+      { agentId: AGENT, provider: family, reason: "resume", purpose, env: { KEEP: "1" } } as never,
+      { paseo } as never,
+    );
   /** Checks availability, as startup and upkeep do. */
   const check = () => (service as unknown as { ensureFamily(family: Family): Promise<void> }).ensureFamily(family);
   return { service, store, binding, open, check };
@@ -137,7 +162,10 @@ describe("routing a session of a family that isn't available", () => {
     const { service, store, binding, open, check } = await setUp("cursor", { cursor: new CursorAdapter("linux") });
     await check();
     const routed = await open();
-    expect(routed?.env).toMatchObject({ XDG_CONFIG_HOME: join(root, "paseo", "paseo-subscriptions", "data", "homes", "cursor-a"), KEEP: "1" });
+    expect(routed?.env).toMatchObject({
+      XDG_CONFIG_HOME: join(root, "paseo", "paseo-subscriptions", "data", "homes", "cursor-a"),
+      KEEP: "1",
+    });
     const state = await store.read();
     expect(state.sessions[AGENT]).toMatchObject({ accountId: "cursor-a", family: "cursor" });
     expect(Date.parse(required(state.sessions[AGENT]).openedAt)).toBeGreaterThan(Date.parse(EARLIER));
@@ -149,7 +177,9 @@ describe("routing a session of a family that isn't available", () => {
     it(`routes an available ${family} session to its added account, as before`, async () => {
       const { service, store, open, check } = await setUp(family, { [family]: fakeAdapter(family, { ok: true }) });
       await check();
-      expect((await open())?.env).toMatchObject({ HOME_VAR: join(root, "paseo", "paseo-subscriptions", "data", "homes", `${family}-a`) });
+      expect((await open())?.env).toMatchObject({
+        HOME_VAR: join(root, "paseo", "paseo-subscriptions", "data", "homes", `${family}-a`),
+      });
       expect((await store.read()).sessions[AGENT]).toMatchObject({ accountId: `${family}-a` });
       await service.stop();
     });
@@ -157,7 +187,9 @@ describe("routing a session of a family that isn't available", () => {
     it(`routes a ${family} session as before while availability hasn't been checked yet`, async () => {
       // Its check would say it isn't there, but a session can open before startup has checked.
       const { service, store, open } = await setUp(family, { [family]: fakeAdapter(family, { ok: false }) });
-      expect((await open())?.env).toMatchObject({ HOME_VAR: join(root, "paseo", "paseo-subscriptions", "data", "homes", `${family}-a`) });
+      expect((await open())?.env).toMatchObject({
+        HOME_VAR: join(root, "paseo", "paseo-subscriptions", "data", "homes", `${family}-a`),
+      });
       expect((await store.read()).sessions[AGENT]).toMatchObject({ accountId: `${family}-a` });
       await service.stop();
     });
@@ -165,13 +197,17 @@ describe("routing a session of a family that isn't available", () => {
 
   it("routes to the bound account again once the family is available again", async () => {
     const availability = { ok: false };
-    const { service, store, binding, open, check } = await setUp("claude", { claude: fakeAdapter("claude", availability) });
+    const { service, store, binding, open, check } = await setUp("claude", {
+      claude: fakeAdapter("claude", availability),
+    });
     await check();
     expect(await open()).toBeUndefined();
     expect((await store.read()).sessions[AGENT]).toBeUndefined();
     availability.ok = true;
     await check();
-    expect((await open())?.env).toMatchObject({ HOME_VAR: join(root, "paseo", "paseo-subscriptions", "data", "homes", "claude-a") });
+    expect((await open())?.env).toMatchObject({
+      HOME_VAR: join(root, "paseo", "paseo-subscriptions", "data", "homes", "claude-a"),
+    });
     const state = await store.read();
     expect(state.sessions[AGENT]).toMatchObject({ accountId: "claude-a" });
     expect(state.bindings[AGENT]).toEqual(binding);
@@ -184,11 +220,21 @@ describe("aligning agents of a family that isn't available", () => {
     vi.useFakeTimers({ toFake: ["Date"] });
     try {
       const { service, open, check } = await setUp("cursor", { cursor: new CursorAdapter("darwin") }, new Reopener());
-      const agent = { id: AGENT, provider: "cursor", status: "idle", archivedAt: null, lastUserMessageAt: EARLIER, labels: {} };
+      const agent = {
+        id: AGENT,
+        provider: "cursor",
+        status: "idle",
+        archivedAt: null,
+        lastUserMessageAt: EARLIER,
+        labels: {},
+      };
       const reloads: string[] = [];
       // Paseo 0.16's own reload, which opens the session again through the session-open hook.
       const reopen = (agentId: string) =>
-        service.onSessionOpen({ agentId, provider: "cursor", reason: "refresh", purpose: "interactive", env: {} } as never, { paseo } as never);
+        service.onSessionOpen(
+          { agentId, provider: "cursor", reason: "refresh", purpose: "interactive", env: {} } as never,
+          { paseo } as never,
+        );
       const paseo = {
         agents: {
           list: async () => ({ entries: [{ agent }], pageInfo: { hasMore: false, nextCursor: null } }),
@@ -206,7 +252,8 @@ describe("aligning agents of a family that isn't available", () => {
       expect(await open()).toBeUndefined();
       // It runs on the CLI login, bound to an account a reload can't open it on, so its account button
       // doesn't say it moves once it's idle…
-      const waiting = async () => (await service.view(paseo as never)).agents.find((route) => route.agentId === AGENT)?.waiting;
+      const waiting = async () =>
+        (await service.view(paseo as never)).agents.find((route) => route.agentId === AGENT)?.waiting;
       expect(await waiting()).toBe("restart");
       // …and the 30-second check doesn't reload it, now or 30 minutes on, when it would retry a move
       // that didn't land.

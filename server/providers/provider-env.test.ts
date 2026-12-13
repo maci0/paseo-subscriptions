@@ -12,7 +12,16 @@ import { writeAccountProxy } from "../storage/homes";
 import { providerEnv, rememberProviderEnvs } from "./provider-env";
 
 const USAGE = "https://api.anthropic.com/api/oauth/usage";
-const VARIABLES = ["CLAUDE_CONFIG_DIR", "HTTPS_PROXY", "https_proxy", "HTTP_PROXY", "http_proxy", "NO_PROXY", "no_proxy", "ANTHROPIC_BASE_URL"];
+const VARIABLES = [
+  "CLAUDE_CONFIG_DIR",
+  "HTTPS_PROXY",
+  "https_proxy",
+  "HTTP_PROXY",
+  "http_proxy",
+  "NO_PROXY",
+  "no_proxy",
+  "ANTHROPIC_BASE_URL",
+];
 let root: string;
 let saved: Record<string, string | undefined>;
 
@@ -49,7 +58,10 @@ function paseoWith(providers: Record<string, unknown> | Error) {
 describe("a provider's env from Paseo's config", () => {
   it("is read with the providers, except for one that brings its own credentials, and kept when the config can't be read", async () => {
     await new FamilyResolver().resolve(
-      paseoWith({ claude: { env: { HTTPS_PROXY: "http://provider:1", NODE_EXTRA_CA_CERTS: "/ca.pem" } }, codex: { env: { OPENAI_API_KEY: "sk-own" } } }),
+      paseoWith({
+        claude: { env: { HTTPS_PROXY: "http://provider:1", NODE_EXTRA_CA_CERTS: "/ca.pem" } },
+        codex: { env: { OPENAI_API_KEY: "sk-own" } },
+      }),
     );
     expect(providerEnv("claude")).toEqual({ HTTPS_PROXY: "http://provider:1", NODE_EXTRA_CA_CERTS: "/ca.pem" });
     expect(providerEnv("codex")).toEqual({});
@@ -63,7 +75,12 @@ describe("a provider's env from Paseo's config", () => {
     process.env.CLAUDE_CONFIG_DIR = "/daemon";
     rememberProviderEnvs({ claude: "claude" }, { claude: { env: { HTTPS_PROXY: "http://provider:2", EXTRA: "1" } } });
     const managed = spawnEnv({ CLAUDE_CONFIG_DIR: "/home", ANTHROPIC_API_KEY: "" }, "claude");
-    expect(managed).toMatchObject({ HTTPS_PROXY: "http://provider:2", EXTRA: "1", CLAUDE_CONFIG_DIR: "/home", ANTHROPIC_API_KEY: "" });
+    expect(managed).toMatchObject({
+      HTTPS_PROXY: "http://provider:2",
+      EXTRA: "1",
+      CLAUDE_CONFIG_DIR: "/home",
+      ANTHROPIC_API_KEY: "",
+    });
     expect(spawnEnv({ CLAUDE_CONFIG_DIR: null }, "claude").CLAUDE_CONFIG_DIR).toBe("/daemon");
     expect(spawnEnv({}, "codex").HTTPS_PROXY).toBe("http://daemon:1");
   });
@@ -79,16 +96,26 @@ describe("a provider's env from Paseo's config", () => {
     expect(await accountProxy(home, USAGE)).toBe("http://account:3");
 
     // Claude Code goes direct here, so the usage read does too.
-    rememberProviderEnvs({ claude: "claude" }, { claude: { env: { HTTPS_PROXY: "http://provider:2", NO_PROXY: "localhost,.anthropic.com" } } });
+    rememberProviderEnvs(
+      { claude: "claude" },
+      { claude: { env: { HTTPS_PROXY: "http://provider:2", NO_PROXY: "localhost,.anthropic.com" } } },
+    );
     expect(await accountProxy(home, USAGE)).toBeNull();
   });
 
   it("has its no-proxy list pinned without Claude's domains for an account with a proxy of its own", async () => {
     const home = join(root, "homes", "claude-b");
-    rememberProviderEnvs({ claude: "claude" }, { claude: { env: { HTTPS_PROXY: "http://provider:2", NO_PROXY: "corp.example,.anthropic.com" } } });
+    rememberProviderEnvs(
+      { claude: "claude" },
+      { claude: { env: { HTTPS_PROXY: "http://provider:2", NO_PROXY: "corp.example,.anthropic.com" } } },
+    );
     await writeAccountProxy(home, "http://127.0.0.1:7890");
     const env = JSON.parse(await readFile(join(home, "settings.json"), "utf8")).env;
-    expect(env).toMatchObject({ HTTPS_PROXY: "http://127.0.0.1:7890", NO_PROXY: "localhost,127.0.0.1,::1,downloads.claude.ai,corp.example", no_proxy: "localhost,127.0.0.1,::1,downloads.claude.ai,corp.example" });
+    expect(env).toMatchObject({
+      HTTPS_PROXY: "http://127.0.0.1:7890",
+      NO_PROXY: "localhost,127.0.0.1,::1,downloads.claude.ai,corp.example",
+      no_proxy: "localhost,127.0.0.1,::1,downloads.claude.ai,corp.example",
+    });
     expect(await accountProxy(home, USAGE)).toBe("http://127.0.0.1:7890");
   });
 });
@@ -104,8 +131,13 @@ describe("the address Anthropic sees an account's requests come from", () => {
     const seen: string[] = [];
     proxy = createServer();
     // Refuse the tunnel to test requests offline.
-    proxy.on("connect", (req, socket) => { seen.push(req.url ?? ""); socket.end("HTTP/1.1 407 Nope\r\n\r\n"); });
-    const port = await new Promise<number>((resolve) => required(proxy).listen(0, "127.0.0.1", () => resolve((required(proxy).address() as AddressInfo).port)));
+    proxy.on("connect", (req, socket) => {
+      seen.push(req.url ?? "");
+      socket.end("HTTP/1.1 407 Nope\r\n\r\n");
+    });
+    const port = await new Promise<number>((resolve) =>
+      required(proxy).listen(0, "127.0.0.1", () => resolve((required(proxy).address() as AddressInfo).port)),
+    );
     const home = join(root, "homes", "claude-c");
     await writeAccountProxy(home, `http://127.0.0.1:${port}`);
     await expect(claudeEgress(home)).rejects.toThrow("HTTP 407");
@@ -115,7 +147,10 @@ describe("the address Anthropic sees an account's requests come from", () => {
   it("isn't asked for an account whose requests go to another base URL: that reaches Anthropic from its own address", async () => {
     const home = join(root, "homes", "claude-d");
     await mkdir(home, { recursive: true });
-    await writeFile(join(home, "settings.json"), JSON.stringify({ env: { ANTHROPIC_BASE_URL: "https://relay.example/v1", HTTPS_PROXY: "http://127.0.0.1:1" } }));
+    await writeFile(
+      join(home, "settings.json"),
+      JSON.stringify({ env: { ANTHROPIC_BASE_URL: "https://relay.example/v1", HTTPS_PROXY: "http://127.0.0.1:1" } }),
+    );
     expect(await claudeEgress(home)).toBeNull();
   });
 });

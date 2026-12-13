@@ -51,7 +51,13 @@ describe("launcherNames", () => {
       { id: "claude-dddddd444", label: "工作", home: "/h/4" },
       { id: "claude-eeeeee555", label: "work@example.com", home: "/h/5" },
     ]);
-    expect([...names.values()]).toEqual(["claude-work.sh", "claude-work-bbbbbb.sh", "claude-unicode-spaces.sh", "claude-dddddd.sh", "claude-work-example-com.sh"]);
+    expect([...names.values()]).toEqual([
+      "claude-work.sh",
+      "claude-work-bbbbbb.sh",
+      "claude-unicode-spaces.sh",
+      "claude-dddddd.sh",
+      "claude-work-example-com.sh",
+    ]);
   });
 });
 
@@ -66,7 +72,13 @@ async function launch(shell: "sh" | "bash" | "zsh", directory: string, call: str
   );
   const program = `${call}; printf "after=%s\\n" "\${CLAUDE_CONFIG_DIR-unset}"`;
   const { stdout } = await exec(shell, ["-c", program], {
-    env: { PATH: `${directory}:${bin}:/usr/bin:/bin`, HOME: root, CLAUDE_CODE_OAUTH_TOKEN: "leak", ANTHROPIC_API_KEY: "leak", ...env },
+    env: {
+      PATH: `${directory}:${bin}:/usr/bin:/bin`,
+      HOME: root,
+      CLAUDE_CODE_OAUTH_TOKEN: "leak",
+      ANTHROPIC_API_KEY: "leak",
+      ...env,
+    },
   });
   return stdout;
 }
@@ -86,7 +98,9 @@ describe("generated scripts", () => {
 
   it("writes one executable script per account, quoted safely, only rewritten when it changes", async () => {
     const directory = join(root, "launchers");
-    expect(renderLauncher({ ...work(), home: "/tmp/zero sub/homes/claude-it's" })).toContain(`export CLAUDE_CONFIG_DIR='/tmp/zero sub/homes/claude-it'\\''s'`);
+    expect(renderLauncher({ ...work(), home: "/tmp/zero sub/homes/claude-it's" })).toContain(
+      `export CLAUDE_CONFIG_DIR='/tmp/zero sub/homes/claude-it'\\''s'`,
+    );
     await writeLaunchers([work(), personal()], directory);
     expect((await readdir(directory)).sort()).toEqual(["claude-personal.sh", "claude-work.sh"]);
     const path = join(directory, "claude-work.sh");
@@ -126,7 +140,10 @@ describe("generated scripts", () => {
   it("leaves a copy of one of its scripts under another name to the user", async () => {
     const directory = join(root, "launchers");
     await writeLaunchers([work()], directory);
-    const copy = (await readFile(join(directory, "claude-work.sh"), "utf8")).replace('exec claude "$@"', 'exec claude --verbose "$@"');
+    const copy = (await readFile(join(directory, "claude-work.sh"), "utf8")).replace(
+      'exec claude "$@"',
+      'exec claude --verbose "$@"',
+    );
     await writeFile(join(directory, "claude-work-yolo.sh"), copy);
     await writeLaunchers([work()], directory);
     await writeLaunchers([{ ...work(), label: "Office" }], directory);
@@ -145,14 +162,29 @@ describe("generated scripts", () => {
   // Run where the scripts' PATH finds them; a shell that isn't installed (zsh on many Linux boxes) is skipped.
   const installed = (shell: string) => ["/usr/bin", "/bin"].some((dir) => existsSync(join(dir, shell)));
   for (const shell of ["sh", "bash", "zsh"] as const) {
-    it.skipIf(process.platform === "win32" || !installed(shell))(`starts the CLI on the account from ${shell}, leaving the caller's shell alone`, async () => {
-      const directory = join(root, "launchers");
-      await writeLaunchers([work()], directory);
-      const out = await launch(shell, directory, `claude-work.sh -p "two words" --flag`, { CLAUDE_CONFIG_DIR: "/caller" });
-      expect(out).toBe(
-        [`dir=${home()}`, `secure=${home()}`, "token=unset", "key=unset", "arg=-p", "arg=two words", "arg=--flag", "after=/caller", ""].join("\n"),
-      );
-    });
+    it.skipIf(process.platform === "win32" || !installed(shell))(
+      `starts the CLI on the account from ${shell}, leaving the caller's shell alone`,
+      async () => {
+        const directory = join(root, "launchers");
+        await writeLaunchers([work()], directory);
+        const out = await launch(shell, directory, `claude-work.sh -p "two words" --flag`, {
+          CLAUDE_CONFIG_DIR: "/caller",
+        });
+        expect(out).toBe(
+          [
+            `dir=${home()}`,
+            `secure=${home()}`,
+            "token=unset",
+            "key=unset",
+            "arg=-p",
+            "arg=two words",
+            "arg=--flag",
+            "after=/caller",
+            "",
+          ].join("\n"),
+        );
+      },
+    );
   }
 });
 
@@ -199,7 +231,9 @@ describe("scripts for homes outside homes/", () => {
     const kept = await readFile(path, "utf8");
     expect(kept.split("\n")[1]).toMatch(/^# No longer managed by Paseo Subscriptions/);
     // Only the marker line changed, so it starts the same account as before.
-    expect(kept.split("\n").filter((_, index) => index !== 1)).toEqual(generated.split("\n").filter((_, index) => index !== 1));
+    expect(kept.split("\n").filter((_, index) => index !== 1)).toEqual(
+      generated.split("\n").filter((_, index) => index !== 1),
+    );
     expect((await stat(path)).mode & 0o111).not.toBe(0);
     const out = await launch("sh", directory, "claude-mine.sh auth status");
     expect(out).toContain(`dir=${external()}\nsecure=${external()}\n`);
@@ -216,7 +250,9 @@ describe("scripts for homes outside homes/", () => {
     await writeLaunchers([mine()], directory);
     await writeLaunchers([{ ...mine(), label: "Office" }], directory);
     expect((await readdir(directory)).sort()).toEqual(["claude-mine.sh", "claude-office.sh"]);
-    expect((await readFile(join(directory, "claude-mine.sh"), "utf8")).split("\n")[1]).toMatch(/^# No longer managed by Paseo Subscriptions/);
+    expect((await readFile(join(directory, "claude-mine.sh"), "utf8")).split("\n")[1]).toMatch(
+      /^# No longer managed by Paseo Subscriptions/,
+    );
   });
 
   it("aren't taken over by another account with the same name, but are by the same home added back", async () => {
@@ -271,7 +307,9 @@ describe("what isn't a plain script of Paseo Subscriptions's", () => {
   it("is never taken over, even when it starts the account's own home", async () => {
     const directory = join(root, "launchers");
     await mkdir(directory, { recursive: true });
-    const handmade = renderLauncher(work()).replace(/^# Generated by Paseo Subscriptions.*$/m, "# My own copy").replace('exec claude "$@"', 'exec claude --verbose "$@"');
+    const handmade = renderLauncher(work())
+      .replace(/^# Generated by Paseo Subscriptions.*$/m, "# My own copy")
+      .replace('exec claude "$@"', 'exec claude --verbose "$@"');
     await writeFile(join(directory, "claude-work.sh"), handmade);
     expect((await writeLaunchers([work()], directory)).get(work().id)).toBe("claude-work-abc123.sh");
     expect(await readFile(join(directory, "claude-work.sh"), "utf8")).toBe(handmade);
@@ -299,7 +337,9 @@ describe("daemons sharing the directory", () => {
     const play = { id: "claude-bbb222", label: "Play", home: home(second(), "claude-bbb222") };
     const twin = { id: "claude-ccc333", label: "Work", home: home(second(), "claude-ccc333") };
     await as(first(), () => writeLaunchers([work], directory));
-    expect((await as(second(), () => writeLaunchers([play, twin], directory))).get(twin.id)).toBe("claude-work-ccc333.sh");
+    expect((await as(second(), () => writeLaunchers([play, twin], directory))).get(twin.id)).toBe(
+      "claude-work-ccc333.sh",
+    );
     const playPath = join(directory, "claude-play.sh");
     const written = await readFile(playPath, "utf8");
 
@@ -331,14 +371,25 @@ describe("piLauncherDir", () => {
 describe("Pi scripts", () => {
   it("start pi on the account's folder with its proxy file, and share a directory with Claude's untouched", async () => {
     const dir = join(root, "scripts");
-    const claude = await writeLaunchers([{ id: "claude-aaaaaaaaaaaa", label: "Work", home: own("claude-aaaaaaaaaaaa") }], dir);
+    const claude = await writeLaunchers(
+      [{ id: "claude-aaaaaaaaaaaa", label: "Work", home: own("claude-aaaaaaaaaaaa") }],
+      dir,
+    );
     await mkdir(own("pi-bbbbbbbbbbbb"), { recursive: true });
-    const pi = await writeLaunchers([{ id: "pi-bbbbbbbbbbbb", label: "Pi-Work", home: own("pi-bbbbbbbbbbbb") }], dir, [], new Map(), "pi");
+    const pi = await writeLaunchers(
+      [{ id: "pi-bbbbbbbbbbbb", label: "Pi-Work", home: own("pi-bbbbbbbbbbbb") }],
+      dir,
+      [],
+      new Map(),
+      "pi",
+    );
     expect(claude.get("claude-aaaaaaaaaaaa")).toBe("claude-work.sh");
     // A label already starting with "pi-" isn't doubled.
     expect(pi.get("pi-bbbbbbbbbbbb")).toBe("pi-work.sh");
     const script = await readFile(join(dir, "pi-work.sh"), "utf8");
-    expect(script).toBe(renderLauncher({ id: "pi-bbbbbbbbbbbb", label: "Pi-Work", home: own("pi-bbbbbbbbbbbb") }, "pi"));
+    expect(script).toBe(
+      renderLauncher({ id: "pi-bbbbbbbbbbbb", label: "Pi-Work", home: own("pi-bbbbbbbbbbbb") }, "pi"),
+    );
     expect(script).toContain(`export PI_CODING_AGENT_DIR='${own("pi-bbbbbbbbbbbb")}'`);
     expect((await stat(join(dir, "pi-work.sh"))).mode & 0o777).toBe(0o755);
 
@@ -359,16 +410,22 @@ describe("Pi scripts", () => {
     await writeFile(join(bin, "pi"), '#!/bin/sh\necho "$PI_CODING_AGENT_DIR|$HTTPS_PROXY|$*"\n', { mode: 0o755 });
     const dir = join(root, "scripts");
     await writeLaunchers([{ id: "pi-cccccccccccc", label: "Gateway", home }], dir, [], new Map(), "pi");
-    const { stdout } = await exec(join(dir, "pi-gateway.sh"), ["--version"], { env: { PATH: `${bin}:/usr/bin:/bin`, HTTPS_PROXY: "http://shell:1" } });
+    const { stdout } = await exec(join(dir, "pi-gateway.sh"), ["--version"], {
+      env: { PATH: `${bin}:/usr/bin:/bin`, HTTPS_PROXY: "http://shell:1" },
+    });
     expect(stdout.trim()).toBe(`${home}|http://127.0.0.1:7890|--version`);
   });
 
   it("are named after their accounts, once with pi-, and fall back to the account's ID", () => {
-    const names = launcherNames([
-      { id: "pi-aaaaaaaaaaaa", label: "Work", home: "/a" },
-      { id: "pi-bbbbbbbbbbbb", label: "Pi-Work", home: "/b" },
-      { id: "pi-cccccccccccc", label: "日本", home: "/c" },
-    ], new Map(), "pi");
+    const names = launcherNames(
+      [
+        { id: "pi-aaaaaaaaaaaa", label: "Work", home: "/a" },
+        { id: "pi-bbbbbbbbbbbb", label: "Pi-Work", home: "/b" },
+        { id: "pi-cccccccccccc", label: "日本", home: "/c" },
+      ],
+      new Map(),
+      "pi",
+    );
     expect([...names.values()]).toEqual(["pi-work.sh", "pi-work-bbbbbb.sh", "pi-cccccc.sh"]);
   });
 
@@ -394,17 +451,28 @@ describe("Pi scripts", () => {
     expect(released.split("\n")[1]).toMatch(/^# No longer managed by Paseo Subscriptions/);
     // Added back, it gets its script back.
     await writeLaunchers([{ id: "pi-dddddddddddd", label: "Kept", home: kept }], dir, [], new Map(), "pi");
-    expect(await readFile(join(dir, "pi-kept.sh"), "utf8")).toBe(renderLauncher({ id: "pi-dddddddddddd", label: "Kept", home: kept }, "pi"));
+    expect(await readFile(join(dir, "pi-kept.sh"), "utf8")).toBe(
+      renderLauncher({ id: "pi-dddddddddddd", label: "Kept", home: kept }, "pi"),
+    );
   });
 
   it("never touch hand-written scripts, other daemons' scripts or links", async () => {
     const dir = join(root, "scripts");
     await mkdir(dir, { recursive: true });
     await writeFile(join(dir, "pi-work.sh"), "#!/bin/sh\nexec pi\n");
-    const other = renderLauncher({ id: "pi-eeeeeeeeeeee", label: "Other", home: "/elsewhere" }, "pi").replace(paseoHomeTag(), "00000000");
+    const other = renderLauncher({ id: "pi-eeeeeeeeeeee", label: "Other", home: "/elsewhere" }, "pi").replace(
+      paseoHomeTag(),
+      "00000000",
+    );
     await writeFile(join(dir, "pi-other.sh"), other);
     await symlink("/dev/null", join(dir, "pi-link.sh"));
-    const names = await writeLaunchers([{ id: "pi-ffffffffffff", label: "Work", home: join(root, "work") }], dir, [], new Map(), "pi");
+    const names = await writeLaunchers(
+      [{ id: "pi-ffffffffffff", label: "Work", home: join(root, "work") }],
+      dir,
+      [],
+      new Map(),
+      "pi",
+    );
     expect(names.get("pi-ffffffffffff")).toBe("pi-work-ffffff.sh");
     expect(await readFile(join(dir, "pi-work.sh"), "utf8")).toBe("#!/bin/sh\nexec pi\n");
     expect(await readFile(join(dir, "pi-other.sh"), "utf8")).toBe(other);

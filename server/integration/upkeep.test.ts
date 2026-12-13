@@ -38,7 +38,14 @@ afterEach(async () => {
 });
 
 function account(id: string, label: string, kind: "main" | "managed") {
-  return { id, family: "claude" as const, label, kind, home: kind === "main" ? null : join(tmpdir(), id), createdAt: "2026-09-23T00:00:00.000Z" };
+  return {
+    id,
+    family: "claude" as const,
+    label,
+    kind,
+    home: kind === "main" ? null : join(tmpdir(), id),
+    createdAt: "2026-09-23T00:00:00.000Z",
+  };
 }
 
 const inHours = (hours: number) => new Date(Date.now() + hours * 60 * 60_000).toISOString();
@@ -51,7 +58,12 @@ type Seen = { ip: string; country: string | null } | null;
  */
 async function setUp(
   state: Partial<StoredState>,
-  options: { spacing?: number; windows?: () => UsageWindow[]; hit?: () => LimitHit; egress?: (home: string | null) => Promise<Seen> } = {},
+  options: {
+    spacing?: number;
+    windows?: () => UsageWindow[];
+    hit?: () => LimitHit;
+    egress?: (home: string | null) => Promise<Seen>;
+  } = {},
 ) {
   const store = new StateStore(join(root, "state.json"));
   await store.update((draft) => Object.assign(draft, state));
@@ -64,15 +76,24 @@ async function setUp(
       prepareHome: async () => undefined,
       env: async () => ({}),
       identity: async () => null,
-      usage: async () => ({ fetchedAt: new Date().toISOString(), windows: options.windows?.() ?? [], error: null, cached: false, resets: null }),
+      usage: async () => ({
+        fetchedAt: new Date().toISOString(),
+        windows: options.windows?.() ?? [],
+        error: null,
+        cached: false,
+        resets: null,
+      }),
       redeemReset: async () => ({ outcome: "none", message: "none", left: 0 }),
       login: async () => {
         throw new Error("not in tests");
       },
       logout: async () => undefined,
-      detectLimit: (event: { outcome: { kind: string } }) => (event.outcome.kind === "failed" ? (options.hit?.() ?? null) : null),
+      detectLimit: (event: { outcome: { kind: string } }) =>
+        event.outcome.kind === "failed" ? (options.hit?.() ?? null) : null,
       detectSignOut: () => null,
-      ...(family === "claude" && options.egress ? { egress: options.egress, proxy: async () => null, setProxy: async () => undefined } : {}),
+      ...(family === "claude" && options.egress
+        ? { egress: options.egress, proxy: async () => null, setProxy: async () => undefined }
+        : {}),
     }) as unknown as FamilyAdapter;
   const paseo = {
     config: { get: async () => ({ config: { providers: {} } }) },
@@ -98,7 +119,10 @@ it("waits for active upkeep before shutdown returns", async () => {
   const { service } = await setUp({}, {});
   const worker = service as unknown as { tick(): Promise<void>; runUpkeep(): Promise<void> };
   let release!: () => void;
-  worker.runUpkeep = () => new Promise<void>((resolve) => { release = resolve; });
+  worker.runUpkeep = () =>
+    new Promise<void>((resolve) => {
+      release = resolve;
+    });
   const running = worker.tick();
   const stopped = vi.fn();
   const shutdown = service.stop().then(stopped);
@@ -111,8 +135,14 @@ it("waits for active upkeep before shutdown returns", async () => {
 
 describe("usage readings", () => {
   const accounts = () => [account(MAIN, "marketing", "main"), account(HELLO, "hello", "managed")] as never;
-  const window = (id: string, label: string, usedPercent: number, resetsAt: string): UsageWindow => ({ id, label, usedPercent, resetsAt });
-  const limitedUntil = async (store: StateStore) => (await store.read()).accounts.find((entry) => entry.id === HELLO)?.limitedUntil ?? null;
+  const window = (id: string, label: string, usedPercent: number, resetsAt: string): UsageWindow => ({
+    id,
+    label,
+    usedPercent,
+    resetsAt,
+  });
+  const limitedUntil = async (store: StateStore) =>
+    (await store.read()).accounts.find((entry) => entry.id === HELLO)?.limitedUntil ?? null;
 
   it("waits for provider spacing and the account's refresh interval before scheduling another read", async () => {
     vi.useFakeTimers({ toFake: ["Date"] });
@@ -138,10 +168,13 @@ describe("usage readings", () => {
     const start = Date.now();
     const egress = vi.fn(async (_home: string | null) => null);
     const windows = vi.fn(() => []);
-    const { service, store, context } = await setUp({
-      accounts: accounts(),
-      sessions: { [AGENT]: { accountId: HELLO, family: "claude", openedAt: new Date(start).toISOString() } },
-    }, { egress, windows });
+    const { service, store, context } = await setUp(
+      {
+        accounts: accounts(),
+        sessions: { [AGENT]: { accountId: HELLO, family: "claude", openedAt: new Date(start).toISOString() } },
+      },
+      { egress, windows },
+    );
     const tick = () => (service as unknown as { tick(): Promise<void> }).tick();
     const refresh = vi.spyOn(service, "refreshUsage");
     const home = account(HELLO, "hello", "managed").home;
@@ -187,7 +220,9 @@ describe("usage readings", () => {
     const resetsAt = inHours(2);
     const { service, store } = await setUp(
       { accounts: accounts() },
-      { windows: () => [window("five_hour", "5-hour", 100, resetsAt), window("seven_day", "Weekly", 70, inHours(100))] },
+      {
+        windows: () => [window("five_hour", "5-hour", 100, resetsAt), window("seven_day", "Weekly", 70, inHours(100))],
+      },
     );
     await service.refreshUsage(HELLO, true);
     expect(await limitedUntil(store)).toBe(resetsAt);
@@ -202,12 +237,20 @@ describe("usage readings", () => {
         sessions: { [AGENT]: { accountId: HELLO, family: "claude", openedAt: "2026-09-23T07:00:00.000Z" } },
       },
       {
-        windows: () => [window("five_hour", "5-hour", 100, resetsAt), window("seven_day_opus", "Weekly · Opus", 100, inHours(100))],
+        windows: () => [
+          window("five_hour", "5-hour", 100, resetsAt),
+          window("seven_day_opus", "Weekly · Opus", 100, inHours(100)),
+        ],
         hit: () => ({ kind: "window", resetsAt: null, message: "You've hit your session limit" }),
       },
     );
     await service.onTurnEnded(
-      { agent: { id: AGENT, provider: "claude" }, turnId: "t", outcome: { kind: "failed", error: { message: "limit" } }, timeline: [] } as never,
+      {
+        agent: { id: AGENT, provider: "claude" },
+        turnId: "t",
+        outcome: { kind: "failed", error: { message: "limit" } },
+        timeline: [],
+      } as never,
       context,
     );
     expect(await limitedUntil(store)).toBe(resetsAt);
@@ -224,12 +267,20 @@ describe("the address Anthropic sees an account's requests come from", () => {
     const egress = vi.fn((_home: string | null) => answer());
     const { service, context } = await setUp({ accounts: accounts() }, { egress });
     const tick = () => (service as unknown as { tick(): Promise<void> }).tick();
-    const seen = async () => (await service.view((context as { paseo: never }).paseo)).accounts.find((entry) => entry.id === HELLO)?.egress;
+    const seen = async () =>
+      (await service.view((context as { paseo: never }).paseo)).accounts.find((entry) => entry.id === HELLO)?.egress;
     try {
       const first = tick();
       expect(tick()).toBe(first);
       await first;
-      await vi.waitFor(async () => expect(await seen()).toEqual({ ip: "203.0.113.7", country: "US", checkedAt: "2026-10-28T12:00:00.000Z", error: null }));
+      await vi.waitFor(async () =>
+        expect(await seen()).toEqual({
+          ip: "203.0.113.7",
+          country: "US",
+          checkedAt: "2026-10-28T12:00:00.000Z",
+          error: null,
+        }),
+      );
       expect(egress).toHaveBeenCalledTimes(2);
 
       vi.setSystemTime(new Date("2026-10-28T12:29:00Z"));
@@ -242,7 +293,12 @@ describe("the address Anthropic sees an account's requests come from", () => {
       vi.setSystemTime(new Date("2026-10-28T12:30:00Z"));
       await tick();
       await vi.waitFor(async () =>
-        expect(await seen()).toEqual({ ip: "203.0.113.7", country: "US", checkedAt: "2026-10-28T12:00:00.000Z", error: "Proxy connection failed: connect ECONNREFUSED 127.0.0.1:7897" }),
+        expect(await seen()).toEqual({
+          ip: "203.0.113.7",
+          country: "US",
+          checkedAt: "2026-10-28T12:00:00.000Z",
+          error: "Proxy connection failed: connect ECONNREFUSED 127.0.0.1:7897",
+        }),
       );
     } finally {
       await service.stop();
@@ -253,7 +309,9 @@ describe("the address Anthropic sees an account's requests come from", () => {
     let answer: Seen = { ip: "203.0.113.7", country: "US" };
     const egress = vi.fn(async (_home: string | null) => answer);
     const { service, context } = await setUp({ accounts: accounts() }, { egress });
-    const seen = async () => (await service.view((context as { paseo: never }).paseo)).accounts.find((entry) => entry.id === HELLO)?.egress ?? null;
+    const seen = async () =>
+      (await service.view((context as { paseo: never }).paseo)).accounts.find((entry) => entry.id === HELLO)?.egress ??
+      null;
     try {
       await (service as unknown as { tick(): Promise<void> }).tick();
       await vi.waitFor(async () => expect((await seen())?.ip).toBe("203.0.113.7"));

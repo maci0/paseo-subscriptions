@@ -16,7 +16,15 @@ import { Service } from "../service";
 import { StateStore, type StoredAccount } from "../storage/state";
 
 let root: string;
-const KEYS = ["HOME", "XDG_CONFIG_HOME", "CURSOR_CONFIG_DIR", "CURSOR_API_KEY", "CURSOR_AUTH_TOKEN", "CURSOR_API_ENDPOINT", "PASEO_HOME"] as const;
+const KEYS = [
+  "HOME",
+  "XDG_CONFIG_HOME",
+  "CURSOR_CONFIG_DIR",
+  "CURSOR_API_KEY",
+  "CURSOR_AUTH_TOKEN",
+  "CURSOR_API_ENDPOINT",
+  "PASEO_HOME",
+] as const;
 const saved = Object.fromEntries(KEYS.map((key) => [key, process.env[key]]));
 
 beforeEach(async () => {
@@ -40,7 +48,12 @@ const CATALOG = { extends: "acp", label: "Cursor", command: ["cursor-agent", "ac
 
 describe("recognising Cursor providers", () => {
   it("maps Paseo's Cursor entry, and cursor-agent run by path or with options, to the cursor family", () => {
-    expect(familiesFromConfig({ cursor: CATALOG })).toMatchObject({ cursor: "cursor", claude: "claude", codex: "codex", pi: "pi" });
+    expect(familiesFromConfig({ cursor: CATALOG })).toMatchObject({
+      cursor: "cursor",
+      claude: "claude",
+      codex: "codex",
+      pi: "pi",
+    });
     expect(
       familiesFromConfig({
         "cursor-local": { extends: "acp", command: ["/home/me/.local/bin/cursor-agent", "--trust", "acp"] },
@@ -72,7 +85,23 @@ describe("recognising Cursor providers", () => {
       config: { ...CATALOG, env: { CURSOR_CONFIG_DIR: "/srv/cursor" } },
       blank: { ...CATALOG, env: { CURSOR_API_KEY: "" } },
     });
-    const left = ["alias", "aliasPath", "windows", "cursor", "tui", "plain", "off", "flagKey", "flagEndpoint", "flagEndpointEq", "keyed", "token", "endpoint", "xdg", "config"];
+    const left = [
+      "alias",
+      "aliasPath",
+      "windows",
+      "cursor",
+      "tui",
+      "plain",
+      "off",
+      "flagKey",
+      "flagEndpoint",
+      "flagEndpointEq",
+      "keyed",
+      "token",
+      "endpoint",
+      "xdg",
+      "config",
+    ];
     for (const id of left) expect(families[id], id).toBeUndefined();
     expect(families.grokish).toBe("grok");
     expect(families.blank).toBe("cursor");
@@ -87,7 +116,14 @@ describe("recognising Cursor providers", () => {
     await mkdir(join(root, "paseo"), { recursive: true });
     await writeFile(
       join(root, "paseo", "config.json"),
-      JSON.stringify({ agents: { providers: { other: { ...CATALOG, command: ["/opt/other/cursor-agent", "acp"] }, cursor: { ...CATALOG, command: ["/opt/cursor-agent", "acp"] } } } }),
+      JSON.stringify({
+        agents: {
+          providers: {
+            other: { ...CATALOG, command: ["/opt/other/cursor-agent", "acp"] },
+            cursor: { ...CATALOG, command: ["/opt/cursor-agent", "acp"] },
+          },
+        },
+      }),
     );
     expect(await cursorBinary()).toBe("/opt/cursor-agent");
   });
@@ -107,7 +143,10 @@ async function mainFolders(): Promise<{ config: string; dotCursor: string }> {
   await mkdir(join(config, "gh"), { recursive: true });
   await writeFile(join(config, "mimeapps.list"), "x");
   await mkdir(join(config, "cursor"), { recursive: true });
-  await writeFile(join(config, "cursor", "auth.json"), JSON.stringify({ accessToken: "synthetic-main", refreshToken: "synthetic-main" }));
+  await writeFile(
+    join(config, "cursor", "auth.json"),
+    JSON.stringify({ accessToken: "synthetic-main", refreshToken: "synthetic-main" }),
+  );
   for (const name of ["projects", "skills-cursor"]) await mkdir(join(dotCursor, name), { recursive: true });
   await writeFile(
     join(dotCursor, "cli-config.json"),
@@ -120,7 +159,8 @@ async function mainFolders(): Promise<{ config: string; dotCursor: string }> {
       privacyCache: { ghostMode: true, privacyMode: 2, updatedAt: 1 },
     }),
   );
-  for (const name of ["statsig-cache.json", "acp-config.json", "hooks.json", "cli-config.json.123.abc.tmp"]) await writeFile(join(dotCursor, name), "{}");
+  for (const name of ["statsig-cache.json", "acp-config.json", "hooks.json", "cli-config.json.123.abc.tmp"])
+    await writeFile(join(dotCursor, name), "{}");
   return { config, dotCursor };
 }
 
@@ -138,7 +178,8 @@ describe("prepareCursorHome", () => {
     await prepareCursorHome(home, true);
 
     // The account's XDG_CONFIG_HOME: other tools' settings are the real ones.
-    for (const name of ["git", "gh", "mimeapps.list"]) expect(await linkedTo(join(home, name), join(config, name)), name).toBe(true);
+    for (const name of ["git", "gh", "mimeapps.list"])
+      expect(await linkedTo(join(home, name), join(config, name)), name).toBe(true);
     // Its `cursor/` is its own folder, without the CLI login's auth.json…
     const own = await lstat(join(home, "cursor"));
     expect(own.isDirectory() && !own.isSymbolicLink()).toBe(true);
@@ -148,14 +189,25 @@ describe("prepareCursorHome", () => {
       expect(await linkedTo(join(home, "cursor", name), join(dotCursor, name)), name).toBe(true);
     }
     // …except what's the account's.
-    for (const name of ["statsig-cache.json", "cli-config.json.123.abc.tmp"]) expect(await missing(join(home, "cursor", name)), name).toBe(true);
+    for (const name of ["statsig-cache.json", "cli-config.json.123.abc.tmp"])
+      expect(await missing(join(home, "cursor", name)), name).toBe(true);
     const settings = await lstat(join(home, "cursor", "cli-config.json"));
     expect(settings.isFile() && !settings.isSymbolicLink()).toBe(true);
-    const seeded = JSON.parse(await readFile(join(home, "cursor", "cli-config.json"), "utf8")) as Record<string, unknown>;
-    expect(seeded).toEqual({ version: 1, permissions: { allow: ["Shell(ls)"], deny: [] }, model: { modelId: "auto" }, approvalMode: "allowlist" });
+    const seeded = JSON.parse(await readFile(join(home, "cursor", "cli-config.json"), "utf8")) as Record<
+      string,
+      unknown
+    >;
+    expect(seeded).toEqual({
+      version: 1,
+      permissions: { allow: ["Shell(ls)"], deny: [] },
+      model: { modelId: "auto" },
+      approvalMode: "allowlist",
+    });
 
     // Nothing of the CLI login's was changed, and ~/.config got nothing new.
-    expect(JSON.parse(await readFile(join(config, "cursor", "auth.json"), "utf8"))).toMatchObject({ accessToken: "synthetic-main" });
+    expect(JSON.parse(await readFile(join(config, "cursor", "auth.json"), "utf8"))).toMatchObject({
+      accessToken: "synthetic-main",
+    });
     expect((await readdir(config)).sort()).toEqual(["cursor", "gh", "git", "mimeapps.list"]);
     expect((await readdir(join(config, "cursor"))).sort()).toEqual(["auth.json"]);
 
@@ -172,15 +224,22 @@ describe("prepareCursorHome", () => {
     await mkdir(join(xdg, "cursor", "acp-sessions"), { recursive: true });
     await mkdir(join(xdg, "git"), { recursive: true });
     await writeFile(join(xdg, "cursor", "auth.json"), "{}");
-    await writeFile(join(xdg, "cursor", "cli-config.json"), JSON.stringify({ model: { modelId: "auto" }, authInfo: { userId: 1 } }));
+    await writeFile(
+      join(xdg, "cursor", "cli-config.json"),
+      JSON.stringify({ model: { modelId: "auto" }, authInfo: { userId: 1 } }),
+    );
     await writeFile(join(xdg, "cursor", "permissions.json"), "{}");
     const home = join(root, "paseo", "paseo-subscriptions", "data", "homes", "cursor-a");
     await prepareCursorHome(home, true);
     expect(await linkedTo(join(home, "git"), join(xdg, "git"))).toBe(true);
-    expect(await linkedTo(join(home, "cursor", "permissions.json"), join(xdg, "cursor", "permissions.json"))).toBe(true);
+    expect(await linkedTo(join(home, "cursor", "permissions.json"), join(xdg, "cursor", "permissions.json"))).toBe(
+      true,
+    );
     expect(await linkedTo(join(home, "cursor", "acp-sessions"), join(xdg, "cursor", "acp-sessions"))).toBe(true);
     expect(await missing(join(home, "cursor", "auth.json"))).toBe(true);
-    expect(JSON.parse(await readFile(join(home, "cursor", "cli-config.json"), "utf8"))).toEqual({ model: { modelId: "auto" } });
+    expect(JSON.parse(await readFile(join(home, "cursor", "cli-config.json"), "utf8"))).toEqual({
+      model: { modelId: "auto" },
+    });
     // The home folder's ~/.config and ~/.cursor play no part.
     expect(await missing(join(root, "me"))).toBe(true);
   });
@@ -203,12 +262,22 @@ describe("prepareCursorHome", () => {
     await writeFile(join(home, "cursor", "cli-config.json"), JSON.stringify({ model: { modelId: "mine" } }));
     await mainFolders();
     await prepareCursorHome(home, true);
-    expect(JSON.parse(await readFile(join(home, "cursor", "cli-config.json"), "utf8"))).toEqual({ model: { modelId: "mine" } });
+    expect(JSON.parse(await readFile(join(home, "cursor", "cli-config.json"), "utf8"))).toEqual({
+      model: { modelId: "mine" },
+    });
     expect(await linkedTo(join(home, "git"), join(root, "me", ".config", "git"))).toBe(true);
   });
 
   it("never lets a folder holding what Cursor accounts mirror be deleted as an account's", async () => {
-    process.env.CURSOR_CONFIG_DIR = join(root, "paseo", "paseo-subscriptions", "data", "homes", "cursor-main", "settings");
+    process.env.CURSOR_CONFIG_DIR = join(
+      root,
+      "paseo",
+      "paseo-subscriptions",
+      "data",
+      "homes",
+      "cursor-main",
+      "settings",
+    );
     await mkdir(process.env.CURSOR_CONFIG_DIR, { recursive: true });
     expect(await isOwnHome(join(root, "paseo", "paseo-subscriptions", "data", "homes", "cursor-main"))).toBe(false);
     expect(await isOwnHome(join(root, "paseo", "paseo-subscriptions", "data", "homes", "cursor-other"))).toBe(true);
@@ -233,7 +302,12 @@ describe("CursorAdapter.env", () => {
     process.env.CURSOR_CONFIG_DIR = "/srv/cursor";
     process.env.CURSOR_API_ENDPOINT = "https://api.example";
     const patch = await new CursorAdapter("linux").env("/z/homes/cursor-a");
-    expect(patch).toEqual({ XDG_CONFIG_HOME: "/z/homes/cursor-a", CURSOR_API_KEY: "", CURSOR_AUTH_TOKEN: "", CURSOR_CONFIG_DIR: "" });
+    expect(patch).toEqual({
+      XDG_CONFIG_HOME: "/z/homes/cursor-a",
+      CURSOR_API_KEY: "",
+      CURSOR_AUTH_TOKEN: "",
+      CURSOR_CONFIG_DIR: "",
+    });
     // Another endpoint is where every account signs in, not a login.
     expect(await new CursorAdapter("linux").env(null)).toEqual({ XDG_CONFIG_HOME: null });
   });
@@ -280,8 +354,20 @@ describe("Cursor outside Linux", () => {
 function statusJson(userInfo: Record<string, unknown> | undefined, isAuthenticated = true): string {
   return JSON.stringify(
     isAuthenticated
-      ? { status: "authenticated", isAuthenticated, hasAccessToken: true, hasRefreshToken: true, ...(userInfo ? { userInfo } : { message: "Logged in (unable to fetch user details)" }) }
-      : { status: "unauthenticated", isAuthenticated, hasAccessToken: false, hasRefreshToken: false, message: "Not logged in" },
+      ? {
+          status: "authenticated",
+          isAuthenticated,
+          hasAccessToken: true,
+          hasRefreshToken: true,
+          ...(userInfo ? { userInfo } : { message: "Logged in (unable to fetch user details)" }),
+        }
+      : {
+          status: "unauthenticated",
+          isAuthenticated,
+          hasAccessToken: false,
+          hasRefreshToken: false,
+          message: "Not logged in",
+        },
     null,
     2,
   );
@@ -289,7 +375,9 @@ function statusJson(userInfo: Record<string, unknown> | undefined, isAuthenticat
 
 describe("Cursor identity", () => {
   it("reads who is signed in from `status --format json`", () => {
-    expect(parseCursorStatus(statusJson({ email: "Me@Example.com", userId: 123, teamId: 456, teamName: "Team" }))).toEqual({
+    expect(
+      parseCursorStatus(statusJson({ email: "Me@Example.com", userId: 123, teamId: 456, teamName: "Team" })),
+    ).toEqual({
       signedIn: true,
       email: "Me@Example.com",
       plan: null,
@@ -302,8 +390,16 @@ describe("Cursor identity", () => {
 
   it("is signed in without knowing as whom when Cursor couldn't say, and signed out when it says so", () => {
     expect(parseCursorStatus(statusJson(undefined))).toMatchObject({ signedIn: true, identity: null });
-    expect(parseCursorStatus(statusJson(undefined, false))).toEqual({ signedIn: false, email: null, plan: null, organization: null, identity: null });
-    expect(parseCursorStatus(JSON.stringify({ status: "partially-authenticated", isAuthenticated: false }))).toMatchObject({ signedIn: false });
+    expect(parseCursorStatus(statusJson(undefined, false))).toEqual({
+      signedIn: false,
+      email: null,
+      plan: null,
+      organization: null,
+      identity: null,
+    });
+    expect(
+      parseCursorStatus(JSON.stringify({ status: "partially-authenticated", isAuthenticated: false })),
+    ).toMatchObject({ signedIn: false });
   });
 
   it("refuses to call output it can't read signed out", () => {
@@ -328,12 +424,16 @@ async function fakeCursor(script: string): Promise<string> {
   await writeFile(path, `#!/bin/sh\n${script}\n`);
   await chmod(path, 0o755);
   await mkdir(join(root, "paseo"), { recursive: true });
-  await writeFile(join(root, "paseo", "config.json"), JSON.stringify({ agents: { providers: { cursor: { ...CATALOG, command: [path, "acp"] } } } }));
+  await writeFile(
+    join(root, "paseo", "config.json"),
+    JSON.stringify({ agents: { providers: { cursor: { ...CATALOG, command: [path, "acp"] } } } }),
+  );
   return path;
 }
 
 /** What `cursor-agent login` 2026.11.13 prints with NO_OPEN_BROWSER (the link's values are synthetic). */
-const LINK = "https://cursor.com/loginDeepControl?challenge=synthetic&uuid=00000000-0000-4000-8000-000000000000&mode=login&redirectTarget=cli&supportsSelectedTeamLogin=true";
+const LINK =
+  "https://cursor.com/loginDeepControl?challenge=synthetic&uuid=00000000-0000-4000-8000-000000000000&mode=login&redirectTarget=cli&supportsSelectedTeamLogin=true";
 const PRINTED = `Starting login process...\nAuthenticating with Cursor...\nWaiting for browser authentication...\nOpen a browser and navigate to this link: ${LINK}\n`;
 
 describe("Cursor sign-in", () => {
@@ -345,14 +445,20 @@ describe("Cursor sign-in", () => {
 
   it("runs `cursor-agent login` without opening a browser, shows the link, and finishes when it exits", async () => {
     const seen = join(root, "seen");
-    await fakeCursor(`echo "$* $NO_OPEN_BROWSER $XDG_CONFIG_HOME" > ${seen}\nprintf '${PRINTED.replace(/\n/g, "\\n")}'`);
+    await fakeCursor(
+      `echo "$* $NO_OPEN_BROWSER $XDG_CONFIG_HOME" > ${seen}\nprintf '${PRINTED.replace(/\n/g, "\\n")}'`,
+    );
     const login = await new CursorAdapter("linux").login("/z/homes/cursor-a");
     expect(await login.finished).toEqual({ ok: true, message: null });
     expect(login.progress).toMatchObject({ step: "waiting", url: LINK, userCode: null });
     expect((await readFile(seen, "utf8")).trim()).toBe("login 1 /z/homes/cursor-a");
     await expect(login.submitCode("x")).rejects.toThrow(/pasted code/);
 
-    const failed = new CursorLogin(await fakeCursor("echo 'Error: login timed out' >&2; exit 1"), ["login"], process.env);
+    const failed = new CursorLogin(
+      await fakeCursor("echo 'Error: login timed out' >&2; exit 1"),
+      ["login"],
+      process.env,
+    );
     expect(await failed.finished).toEqual({ ok: false, message: "Error: login timed out" });
   });
 });
@@ -362,7 +468,11 @@ describe("Cursor usage", () => {
     const ran = join(root, "ran");
     await fakeCursor(`touch ${ran}`);
     const usage = await new CursorAdapter("linux").usage();
-    expect(usage).toMatchObject({ windows: [], resets: null, error: expect.stringMatching(/no command that shows plan usage/) });
+    expect(usage).toMatchObject({
+      windows: [],
+      resets: null,
+      error: expect.stringMatching(/no command that shows plan usage/),
+    });
     expect(await lstat(ran).catch(() => null)).toBeNull();
     expect((await new CursorAdapter("linux").redeemReset()).outcome).toBe("none");
   });
@@ -400,7 +510,13 @@ function missingCursor(): FamilyAdapter {
 
 /** Paseo with one idle Cursor agent; `history`: it has a conversation already. */
 function paseoWith(history: boolean) {
-  const agent = { id: "agent-1", provider: "cursor", status: "idle", lastUserMessageAt: history ? new Date().toISOString() : null, labels: {} };
+  const agent = {
+    id: "agent-1",
+    provider: "cursor",
+    status: "idle",
+    lastUserMessageAt: history ? new Date().toISOString() : null,
+    labels: {},
+  };
   return {
     agents: {
       ref: () => ({ refresh: async () => ({ agent }) }),
@@ -409,13 +525,21 @@ function paseoWith(history: boolean) {
   };
 }
 
-async function cursorService(accounts: StoredAccount[], cursor?: FamilyAdapter): Promise<{ service: Service; store: StateStore }> {
+async function cursorService(
+  accounts: StoredAccount[],
+  cursor?: FamilyAdapter,
+): Promise<{ service: Service; store: StateStore }> {
   const store = new StateStore(join(root, "paseo", "paseo-subscriptions", "data", "state.json"));
   await store.update((draft) => {
     draft.accounts.push(...accounts);
   });
   const service = new Service(
-    { claude: { ...absentPi(), family: "claude" }, codex: { ...absentPi(), family: "codex" }, pi: absentPi(), ...(cursor ? { cursor } : {}) },
+    {
+      claude: { ...absentPi(), family: "claude" },
+      codex: { ...absentPi(), family: "codex" },
+      pi: absentPi(),
+      ...(cursor ? { cursor } : {}),
+    },
     store,
     { resolve: async () => ({ cursor: "cursor" as const }) } as unknown as FamilyResolver,
     { locate: async () => null } as unknown as Reopener,
@@ -448,7 +572,14 @@ describe("Cursor is optional", () => {
 
   it("loads a registry written before Cursor as it is", async () => {
     const path = join(root, "state.json");
-    await writeFile(path, JSON.stringify({ version: 1, defaults: { claude: null, codex: null, pi: null, grok: null }, nextAgent: { claude: null, codex: null, pi: null } }));
+    await writeFile(
+      path,
+      JSON.stringify({
+        version: 1,
+        defaults: { claude: null, codex: null, pi: null, grok: null },
+        nextAgent: { claude: null, codex: null, pi: null },
+      }),
+    );
     const state = await new StateStore(path).read();
     expect(state.defaults).toEqual({ claude: null, codex: null, pi: null, grok: null });
   });
@@ -499,14 +630,28 @@ describe("Cursor on macOS and Windows", () => {
       for (const home of [removed, unfinished]) await prepareCursorHome(home, true);
       const { service, store } = await cursorService([], new CursorAdapter(platform));
       await store.update((draft) => {
-        draft.cleanup[removed] = { family: "cursor", accountId: "cursor-a", why: "removed", at: new Date().toISOString() };
-        draft.cleanup[unfinished] = { family: "cursor", accountId: "cursor-b", why: "unfinished", at: new Date().toISOString() };
+        draft.cleanup[removed] = {
+          family: "cursor",
+          accountId: "cursor-a",
+          why: "removed",
+          at: new Date().toISOString(),
+        };
+        draft.cleanup[unfinished] = {
+          family: "cursor",
+          accountId: "cursor-b",
+          why: "unfinished",
+          at: new Date().toISOString(),
+        };
       });
       await service.cleanUpHomes(paseoWith(false) as never);
       // Both stay listed, and in place, for a later pass…
       expect(Object.keys((await store.read()).cleanup).sort()).toEqual([removed, unfinished]);
       expect(await missing(removed)).toBe(false);
-      for (const home of [removed, unfinished]) expect(errors).toHaveBeenCalledWith(`[Paseo Subscriptions] cleaning up ${home} failed`, CURSOR_UNSUPPORTED[platform]);
+      for (const home of [removed, unfinished])
+        expect(errors).toHaveBeenCalledWith(
+          `[Paseo Subscriptions] cleaning up ${home} failed`,
+          CURSOR_UNSUPPORTED[platform],
+        );
       // …until cleanup gives up, as on a sign-out that keeps failing: the removed account's home goes, the other stays.
       await service.cleanUpHomes(paseoWith(false) as never);
       await service.cleanUpHomes(paseoWith(false) as never);
@@ -518,7 +663,9 @@ describe("Cursor on macOS and Windows", () => {
     }
     // cursor-agent never ran, and the CLI login's folders are as they were.
     expect(await missing(ran)).toBe(true);
-    expect(JSON.parse(await readFile(join(config, "cursor", "auth.json"), "utf8"))).toMatchObject({ accessToken: "synthetic-main" });
+    expect(JSON.parse(await readFile(join(config, "cursor", "auth.json"), "utf8"))).toMatchObject({
+      accessToken: "synthetic-main",
+    });
     expect((await readdir(config)).sort()).toEqual(["cursor", "gh", "git", "mimeapps.list"]);
     expect(await readdir(dotCursor)).toContain("chats");
     errors.mockRestore();
@@ -528,11 +675,16 @@ describe("Cursor on macOS and Windows", () => {
 
 describe("a Cursor conversation stays on its account", () => {
   it("refuses another account for an agent with history, without starting a new agent", async () => {
-    const { service, store } = await cursorService([cursorAccount("cursor-main", "main"), cursorAccount("cursor-a", "managed")], {
-      ...missingCursor(),
-      available: async () => ({ ok: true, detail: null }),
-    });
-    await expect(service.setAgentAccount(paseoWith(true) as never, "agent-1", "cursor-a")).rejects.toThrow(/stay on the account they started on \(cursor-main\)/);
+    const { service, store } = await cursorService(
+      [cursorAccount("cursor-main", "main"), cursorAccount("cursor-a", "managed")],
+      {
+        ...missingCursor(),
+        available: async () => ({ ok: true, detail: null }),
+      },
+    );
+    await expect(service.setAgentAccount(paseoWith(true) as never, "agent-1", "cursor-a")).rejects.toThrow(
+      /stay on the account they started on \(cursor-main\)/,
+    );
     expect((await store.read()).bindings).toEqual({});
     await expect(service.remove(paseoWith(true) as never, "cursor-main")).rejects.toThrow(/`cursor-agent logout`/);
   });

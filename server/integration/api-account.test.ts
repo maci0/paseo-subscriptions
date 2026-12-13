@@ -38,7 +38,10 @@ afterEach(async () => {
  * A Claude adapter that records what the service asks of it; `failApi` makes storing the key fail,
  * after `before` (given the home) when it's set.
  */
-function recordingAdapter(calls: string[], failApi: { now: boolean; before?: (home: string) => Promise<void> }): FamilyAdapter {
+function recordingAdapter(
+  calls: string[],
+  failApi: { now: boolean; before?: (home: string) => Promise<void> },
+): FamilyAdapter {
   return {
     family: "claude",
     portable: true,
@@ -69,7 +72,8 @@ function recordingAdapter(calls: string[], failApi: { now: boolean; before?: (ho
       // The real one creates the home's overrides before it can fail.
       await mkdir(home, { recursive: true });
       if (failApi.now) await failApi.before?.(home);
-      if (failApi.now) throw new Error("Claude Code is writing this account's settings right now. Try again in a moment.");
+      if (failApi.now)
+        throw new Error("Claude Code is writing this account's settings right now. Try again in a moment.");
       calls.push(`api ${home} ${JSON.stringify(config)}`);
     },
   } as unknown as FamilyAdapter;
@@ -113,18 +117,27 @@ describe("adding a ChatGPT API account", () => {
     const id = await service.addApiAccount({ family: "codex", label: "OpenAI", key: ` ${OPENAI_KEY} ` });
     expect(id).toMatch(/^codex-/);
     const home = join(root, "paseo-subscriptions", "data", "homes", id);
-    expect(calls).toEqual([`api ${home} ${JSON.stringify({ ...OFF, keyKind: "api_key", key: OPENAI_KEY, baseUrl: null })}`, `prepare ${home}`]);
+    expect(calls).toEqual([
+      `api ${home} ${JSON.stringify({ ...OFF, keyKind: "api_key", key: OPENAI_KEY, baseUrl: null })}`,
+      `prepare ${home}`,
+    ]);
     const account = (await store.read()).accounts.find((entry) => entry.id === id);
     expect(account).toMatchObject({ family: "codex", auth: "api", label: "OpenAI", kind: "managed", home });
     expect(account?.identity).toMatch(/^api\|openai\|[0-9a-f]{16}$/);
     expect(JSON.stringify(await store.read())).not.toContain(OPENAI_KEY);
-    await expect(service.addApiAccount({ family: "codex", label: "Again", key: OPENAI_KEY })).rejects.toThrow(/already added as "OpenAI"/);
+    await expect(service.addApiAccount({ family: "codex", label: "Again", key: OPENAI_KEY })).rejects.toThrow(
+      /already added as "OpenAI"/,
+    );
   });
 
   it("refuses an auth token or a proxy before creating anything", async () => {
     const { service, store, calls } = await codexSetUp();
-    await expect(service.addApiAccount({ family: "codex", label: "T", key: OPENAI_KEY, keyKind: "auth_token" })).rejects.toThrow(/use an API key, not an auth token/);
-    await expect(service.addApiAccount({ family: "codex", label: "P", key: OPENAI_KEY, proxy: "http://127.0.0.1:7890" })).rejects.toThrow(/can't have a proxy/);
+    await expect(
+      service.addApiAccount({ family: "codex", label: "T", key: OPENAI_KEY, keyKind: "auth_token" }),
+    ).rejects.toThrow(/use an API key, not an auth token/);
+    await expect(
+      service.addApiAccount({ family: "codex", label: "P", key: OPENAI_KEY, proxy: "http://127.0.0.1:7890" }),
+    ).rejects.toThrow(/can't have a proxy/);
     expect(calls).toEqual([]);
     expect((await store.read()).accounts.filter((entry) => entry.auth === "api")).toEqual([]);
   });
@@ -148,7 +161,14 @@ describe("adding an API account", () => {
       `prepare ${home}`,
     ]);
     const account = (await store.read()).accounts.find((entry) => entry.id === id);
-    expect(account).toMatchObject({ auth: "api", label: "Gateway", autoLabel: false, kind: "managed", home, signedIn: true });
+    expect(account).toMatchObject({
+      auth: "api",
+      label: "Gateway",
+      autoLabel: false,
+      kind: "managed",
+      home,
+      signedIn: true,
+    });
     // The key is never kept in the plugin's state; the saved account is off the cleanup list.
     expect(JSON.stringify(await store.read())).not.toContain(KEY);
     expect((await store.read()).cleanup).toEqual({});
@@ -157,19 +177,25 @@ describe("adding an API account", () => {
   it("refuses the same key twice for the same endpoint, but not for another one", async () => {
     const { service } = await setUp();
     await service.addApiAccount({ label: "One", keyKind: "api_key", key: KEY });
-    await expect(service.addApiAccount({ label: "Two", keyKind: "api_key", key: KEY })).rejects.toThrow(/already added as "One"/);
-    await expect(service.addApiAccount({ label: "Two", keyKind: "api_key", key: KEY, baseUrl: "https://api.anthropic.com/" })).rejects.toThrow(
-      'already added as "One"',
+    await expect(service.addApiAccount({ label: "Two", keyKind: "api_key", key: KEY })).rejects.toThrow(
+      /already added as "One"/,
     );
-    await expect(service.addApiAccount({ label: "Two", keyKind: "api_key", key: KEY, baseUrl: "https://gw.example.com" })).resolves.toMatch(
-      /^claude-/,
-    );
+    await expect(
+      service.addApiAccount({ label: "Two", keyKind: "api_key", key: KEY, baseUrl: "https://api.anthropic.com/" }),
+    ).rejects.toThrow('already added as "One"');
+    await expect(
+      service.addApiAccount({ label: "Two", keyKind: "api_key", key: KEY, baseUrl: "https://gw.example.com" }),
+    ).resolves.toMatch(/^claude-/);
   });
 
   it("checks the base URL and proxy before creating anything", async () => {
     const { service, store, calls } = await setUp();
-    await expect(service.addApiAccount({ label: "x", keyKind: "api_key", key: KEY, baseUrl: "gw.example.com" })).rejects.toThrow();
-    await expect(service.addApiAccount({ label: "x", keyKind: "api_key", key: KEY, proxy: "socks5://127.0.0.1:7891" })).rejects.toThrow(/socks5/);
+    await expect(
+      service.addApiAccount({ label: "x", keyKind: "api_key", key: KEY, baseUrl: "gw.example.com" }),
+    ).rejects.toThrow();
+    await expect(
+      service.addApiAccount({ label: "x", keyKind: "api_key", key: KEY, proxy: "socks5://127.0.0.1:7891" }),
+    ).rejects.toThrow(/socks5/);
     expect(calls).toEqual([]);
     expect((await store.read()).accounts.filter((entry) => entry.auth === "api")).toEqual([]);
   });
@@ -219,11 +245,21 @@ describe("an API account", () => {
 
   it("takes a new key, and spots a duplicate when it moves to another account's endpoint", async () => {
     const { service, store, calls } = await setUp();
-    const first = await service.addApiAccount({ label: "One", keyKind: "api_key", key: KEY, baseUrl: "https://a.example.com" });
-    const second = await service.addApiAccount({ label: "Two", keyKind: "api_key", key: KEY, baseUrl: "https://b.example.com" });
-    await expect(service.updateApiAccount(second, { keyKind: "api_key", key: KEY, baseUrl: "https://a.example.com/" })).rejects.toThrow(
-      /already added as "One"/,
-    );
+    const first = await service.addApiAccount({
+      label: "One",
+      keyKind: "api_key",
+      key: KEY,
+      baseUrl: "https://a.example.com",
+    });
+    const second = await service.addApiAccount({
+      label: "Two",
+      keyKind: "api_key",
+      key: KEY,
+      baseUrl: "https://b.example.com",
+    });
+    await expect(
+      service.updateApiAccount(second, { keyKind: "api_key", key: KEY, baseUrl: "https://a.example.com/" }),
+    ).rejects.toThrow(/already added as "One"/);
 
     await store.update((draft) => {
       const target = draft.accounts.find((entry) => entry.id === first);
@@ -231,14 +267,20 @@ describe("an API account", () => {
     });
     calls.length = 0;
     // Saving without a key keeps it, and tries the account again.
-    await service.updateApiAccount(first, { keyKind: "api_key", baseUrl: "https://a.example.com", disableNonessentialTraffic: true });
+    await service.updateApiAccount(first, {
+      keyKind: "api_key",
+      baseUrl: "https://a.example.com",
+      disableNonessentialTraffic: true,
+    });
     expect(calls).toEqual([
       `api ${join(root, "paseo-subscriptions", "data", "homes", first)} ${JSON.stringify({ ...OFF, disableNonessentialTraffic: true, keyKind: "api_key", key: null, baseUrl: "https://a.example.com" })}`,
     ]);
     expect((await store.read()).accounts.find((entry) => entry.id === first)?.signedIn).toBe(true);
     // Once the first one has a new key, the second may take its old one there.
     await service.updateApiAccount(first, { keyKind: "api_key", key: `${KEY}-new`, baseUrl: "https://a.example.com" });
-    await expect(service.updateApiAccount(second, { keyKind: "api_key", key: KEY, baseUrl: "https://a.example.com" })).resolves.toBeUndefined();
+    await expect(
+      service.updateApiAccount(second, { keyKind: "api_key", key: KEY, baseUrl: "https://a.example.com" }),
+    ).resolves.toBeUndefined();
   });
 
   it("stays marked as refused through the background check-ups, which can't tell a working key", async () => {
@@ -285,6 +327,8 @@ describe("an API account", () => {
         createdAt: new Date().toISOString(),
       });
     });
-    await expect(service.updateApiAccount("claude-sub", { keyKind: "api_key", key: KEY })).rejects.toThrow(/subscription/);
+    await expect(service.updateApiAccount("claude-sub", { keyKind: "api_key", key: KEY })).rejects.toThrow(
+      /subscription/,
+    );
   });
 });

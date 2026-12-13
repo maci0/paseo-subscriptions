@@ -15,11 +15,36 @@
   },
   "linter": {
     "rules": {
-      "preset": "none",
+      "preset": "recommended",
       "correctness": {
-        "preset": "recommended",
-        "noComponentHookFactories": "error"
+        "noComponentHookFactories": "error",
+        "noGlobalDirnameFilename": "error"
+      },
+      "suspicious": {
+        "noExplicitAny": "error",
+        "noEvolvingTypes": "error",
+        "noForIn": "error"
+      },
+      "performance": {
+        "noBarrelFile": "error",
+        "noNamespaceImport": "warn",
+        "noReExportAll": "error"
+      },
+      "security": {
+        "noSecrets": "error"
       }
     }
-  }
+  },
+  "overrides": [
+    {
+      "includes": ["**/*.test.{ts,tsx}", "**/test-support.ts", "**/*.test-support.ts"],
+      "linter": {
+        "rules": {
+          "security": {
+            "noSecrets": "off"
+          }
+        }
+      }
+    }
+  ]
 }

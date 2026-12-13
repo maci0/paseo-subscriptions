@@ -69,7 +69,8 @@ function TooltipBubble({
   width?: number;
   align: TooltipAlign;
 }) {
-  const vertical = placement === "top" ? { bottom: "100%" as const, marginBottom: 6 } : { top: "100%" as const, marginTop: 6 };
+  const vertical =
+    placement === "top" ? { bottom: "100%" as const, marginBottom: 6 } : { top: "100%" as const, marginTop: 6 };
   const horizontal =
     align === "end"
       ? { right: 0, alignItems: "flex-end" as const }
@@ -78,7 +79,9 @@ function TooltipBubble({
         : { left: "50%" as const, marginLeft: -width / 2, alignItems: "center" as const };
   return (
     <View pointerEvents="none" style={{ position: "absolute", width, zIndex: 1000, ...vertical, ...horizontal }}>
-      <View style={{ paddingHorizontal: 8, paddingVertical: 5, borderRadius: 6, backgroundColor: theme.colors.foreground }}>
+      <View
+        style={{ paddingHorizontal: 8, paddingVertical: 5, borderRadius: 6, backgroundColor: theme.colors.foreground }}
+      >
         <Text style={{ color: theme.colors.surface0, fontSize: 12, lineHeight: 16 }}>{text}</Text>
       </View>
     </View>
@@ -86,10 +89,24 @@ function TooltipBubble({
 }
 
 /** A hover tip over any content (a long press shows it on touch), for what a bar can't say. */
-export function Hint({ theme, text, align = "center", children }: { theme: Theme; text: string; align?: TooltipAlign; children: ReactNode }) {
+export function Hint({
+  theme,
+  text,
+  align = "center",
+  children,
+}: {
+  theme: Theme;
+  text: string;
+  align?: TooltipAlign;
+  children: ReactNode;
+}) {
   const tip = useTooltip(text);
   return (
-    <Pressable accessible={false} {...tip.handlers} style={{ position: "relative", zIndex: tip.visible ? 1000 : undefined }}>
+    <Pressable
+      accessible={false}
+      {...tip.handlers}
+      style={{ position: "relative", zIndex: tip.visible ? 1000 : undefined }}
+    >
       {children}
       {tip.visible ? <TooltipBubble theme={theme} text={text} placement="top" align={align} /> : null}
     </Pressable>
@@ -129,11 +146,16 @@ export function Button({
   const small = size !== "regular";
   const tip = useTooltip(tooltip);
   const colors = theme.colors;
-  const palette = tone === "primary"
-    ? { background: colors.accent, foreground: colors.accentForeground, border: colors.accent }
-    : tone === "ghost"
-      ? { background: "transparent", foreground: colors.foregroundMuted, border: "transparent" }
-      : { background: colors.surface2, foreground: tone === "danger" ? colors.statusDanger : colors.foreground, border: colors.border };
+  const palette =
+    tone === "primary"
+      ? { background: colors.accent, foreground: colors.accentForeground, border: colors.accent }
+      : tone === "ghost"
+        ? { background: "transparent", foreground: colors.foregroundMuted, border: "transparent" }
+        : {
+            background: colors.surface2,
+            foreground: tone === "danger" ? colors.statusDanger : colors.foreground,
+            border: colors.border,
+          };
   const inactive = disabled || busy;
   return (
     <View style={{ position: "relative", zIndex: tip.visible ? 1000 : undefined, ...(menu && { width: "50%" }) }}>
@@ -165,9 +187,13 @@ export function Button({
         ) : icon ? (
           <Icon name={icon} size={small ? 13 : 15} color={palette.foreground} />
         ) : null}
-        <Text style={{ color: palette.foreground, flexShrink: 1, fontSize: small ? 12 : 13, fontWeight: "600" }}>{label}</Text>
+        <Text style={{ color: palette.foreground, flexShrink: 1, fontSize: small ? 12 : 13, fontWeight: "600" }}>
+          {label}
+        </Text>
       </Pressable>
-      {tip.visible && tooltip ? <TooltipBubble theme={theme} text={tooltip} placement={tooltipPlacement} align={tooltipAlign} /> : null}
+      {tip.visible && tooltip ? (
+        <TooltipBubble theme={theme} text={tooltip} placement={tooltipPlacement} align={tooltipAlign} />
+      ) : null}
     </View>
   );
 }
@@ -189,7 +215,9 @@ type IconButtonProps = {
 // Polls replace action closures even when the button looks identical.
 export function IconButton({ onPress, ...props }: IconButtonProps) {
   const press = useRef(onPress);
-  useLayoutEffect(() => { press.current = onPress; }, [onPress]);
+  useLayoutEffect(() => {
+    press.current = onPress;
+  }, [onPress]);
   const invoke = useCallback(() => press.current(), []);
   return <IconControl {...props} onPress={invoke} />;
 }
@@ -241,14 +269,14 @@ const IconControl = memo(function IconControl({
             <Icon
               name={icon}
               size={15}
-              color={
-                tone === "danger" && (pressed || hovered) ? colors.statusDanger : colors.foregroundMuted
-              }
+              color={tone === "danger" && (pressed || hovered) ? colors.statusDanger : colors.foregroundMuted}
             />
           )
         }
       </Pressable>
-      {tip.visible ? <TooltipBubble theme={theme} text={hint} width={176} placement={tooltipPlacement} align={tooltipAlign} /> : null}
+      {tip.visible ? (
+        <TooltipBubble theme={theme} text={hint} width={176} placement={tooltipPlacement} align={tooltipAlign} />
+      ) : null}
     </View>
   );
 });
@@ -284,12 +312,24 @@ export const Badge = memo(function Badge({
         backgroundColor: tone === "inverse" ? color : undefined,
       }}
     >
-      <Text style={{ color: tone === "inverse" ? colors.surface0 : color, fontSize: 11, fontWeight: "600" }}>{label}</Text>
+      <Text style={{ color: tone === "inverse" ? colors.surface0 : color, fontSize: 11, fontWeight: "600" }}>
+        {label}
+      </Text>
     </View>
   );
 });
 
-export const UsageBar = memo(function UsageBar({ theme, muted, compact, label, usedPercent, reset, ceiling, windowId, onCeiling }: {
+export const UsageBar = memo(function UsageBar({
+  theme,
+  muted,
+  compact,
+  label,
+  usedPercent,
+  reset,
+  ceiling,
+  windowId,
+  onCeiling,
+}: {
   muted?: boolean;
   theme: Theme;
   label: string;
@@ -334,51 +374,79 @@ export const UsageBar = memo(function UsageBar({ theme, muted, compact, label, u
   const updateDrag = () => {
     const point = drag.current;
     if (!point || !trackWidth.current) return;
-    const value = Math.round(Math.min(100, Math.max(1, point.x / trackWidth.current * 100)));
+    const value = Math.round(Math.min(100, Math.max(1, (point.x / trackWidth.current) * 100)));
     if (point.released) void save(value);
     else setDraft(value);
   };
-  const value = <Text accessibilityLabel={`${used} used`} style={{ color: fill, fontSize: 12, minWidth: 34, textAlign: "right", fontWeight: "700" }}>{used}</Text>;
+  const value = (
+    <Text
+      accessibilityLabel={`${used} used`}
+      style={{ color: fill, fontSize: 12, minWidth: 34, textAlign: "right", fontWeight: "700" }}
+    >
+      {used}
+    </Text>
+  );
   const resetText = reset ? <Text style={{ color: colors.foregroundMuted, fontSize: 12 }}>Resets {reset}</Text> : null;
-  const maximum = max < 100 || draft !== null || !reset ? <Text style={{ color: colors.foreground, fontSize: 12, fontWeight: "600" }}>Max {max}%</Text> : null;
+  const maximum =
+    max < 100 || draft !== null || !reset ? (
+      <Text style={{ color: colors.foreground, fontSize: 12, fontWeight: "600" }}>Max {max}%</Text>
+    ) : null;
   return (
     <View style={compact ? {} : { flexDirection: "row", alignItems: "center", gap: 7 }}>
       {compact ? (
         <View style={{ flexDirection: "row", alignItems: "center", gap: 6, flexWrap: "wrap" }}>
           <Text style={{ color: colors.foregroundMuted, fontSize: 12, flexGrow: 1 }}>{label}</Text>
-          {value}{maximum}{resetText}
+          {value}
+          {maximum}
+          {resetText}
         </View>
-      ) : <>
-        <Text style={{ color: colors.foregroundMuted, fontSize: 12, width: 48 }}>{label.replace(" · ", "\n")}</Text>
-        {value}
-      </>}
+      ) : (
+        <>
+          <Text style={{ color: colors.foregroundMuted, fontSize: 12, width: 48 }}>{label.replace(" · ", "\n")}</Text>
+          {value}
+        </>
+      )}
       <View
         accessible
         accessibilityRole="adjustable"
         accessibilityLabel={`${label} quota maximum, ${used} used`}
-        aria-valuemin={1} aria-valuemax={100} aria-valuenow={max} aria-valuetext={`${max}%`}
+        aria-valuemin={1}
+        aria-valuemax={100}
+        aria-valuenow={max}
+        aria-valuetext={`${max}%`}
         accessibilityActions={[{ name: "increment" }, { name: "decrement" }]}
         onAccessibilityAction={(event) => {
           const step = event.nativeEvent.actionName === "increment" ? 1 : -1;
           void save(Math.min(100, Math.max(1, max + step)));
         }}
-        {...(Platform.OS === "web" ? {
-          tabIndex: 0,
-          onKeyDown: (event: { key: string; preventDefault(): void }) => {
-            let next: number;
-            switch (event.key) {
-              case "ArrowLeft":
-              case "ArrowDown": next = Math.max(1, max - 1); break;
-              case "ArrowRight":
-              case "ArrowUp": next = Math.min(100, max + 1); break;
-              case "Home": next = 1; break;
-              case "End": next = 100; break;
-              default: return;
+        {...(Platform.OS === "web"
+          ? {
+              tabIndex: 0,
+              onKeyDown: (event: { key: string; preventDefault(): void }) => {
+                let next: number;
+                switch (event.key) {
+                  case "ArrowLeft":
+                  case "ArrowDown":
+                    next = Math.max(1, max - 1);
+                    break;
+                  case "ArrowRight":
+                  case "ArrowUp":
+                    next = Math.min(100, max + 1);
+                    break;
+                  case "Home":
+                    next = 1;
+                    break;
+                  case "End":
+                    next = 100;
+                    break;
+                  default:
+                    return;
+                }
+                event.preventDefault();
+                void save(next);
+              },
             }
-            event.preventDefault();
-            void save(next);
-          },
-        } : {})}
+          : {})}
         onLayout={(event) => {
           trackWidth.current = event.nativeEvent.layout.width;
           updateDrag();
@@ -399,22 +467,41 @@ export const UsageBar = memo(function UsageBar({ theme, muted, compact, label, u
           drag.current.released = true;
           updateDrag();
         }}
-        onResponderTerminate={() => { drag.current = null; setDraft(null); }}
+        onResponderTerminate={() => {
+          drag.current = null;
+          setDraft(null);
+        }}
         style={{ flex: compact ? undefined : 1, minWidth: 0, minHeight: targetSize(32), justifyContent: "center" }}
       >
-        <View pointerEvents="none" style={{ height: 4, borderRadius: 2, backgroundColor: muted ? colors.surface1 : colors.surface2 }}>
+        <View
+          pointerEvents="none"
+          style={{ height: 4, borderRadius: 2, backgroundColor: muted ? colors.surface1 : colors.surface2 }}
+        >
           <View style={{ width: `${percent}%`, height: 4, borderRadius: 2, backgroundColor: fill }} />
         </View>
         <View
           pointerEvents="none"
           style={{
-            position: "absolute", left: `${max}%`, top: "50%",
-            marginLeft: -4, marginTop: -9, width: 8, height: 18, borderRadius: 4,
-            backgroundColor: colors.foreground, borderWidth: 1, borderColor: colors.surface1,
+            position: "absolute",
+            left: `${max}%`,
+            top: "50%",
+            marginLeft: -4,
+            marginTop: -9,
+            width: 8,
+            height: 18,
+            borderRadius: 4,
+            backgroundColor: colors.foreground,
+            borderWidth: 1,
+            borderColor: colors.surface1,
           }}
         />
       </View>
-      {!compact ? <View style={{ minWidth: 98, alignItems: "flex-end", gap: 1 }}>{resetText}{maximum}</View> : null}
+      {!compact ? (
+        <View style={{ minWidth: 98, alignItems: "flex-end", gap: 1 }}>
+          {resetText}
+          {maximum}
+        </View>
+      ) : null}
     </View>
   );
 });

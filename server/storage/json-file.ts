@@ -43,7 +43,11 @@ export async function writeJsonAtomic(path: string, value: unknown, options?: At
  * rename and the directory after it, so a crash leaves the old or new file. Spare copies can skip
  * these flushes, which take milliseconds on macOS.
  */
-export async function writeTextAtomic(path: string, text: string, { mode = 0o600, durable = true, createParent = true }: AtomicWriteOptions = {}): Promise<void> {
+export async function writeTextAtomic(
+  path: string,
+  text: string,
+  { mode = 0o600, durable = true, createParent = true }: AtomicWriteOptions = {},
+): Promise<void> {
   const directory = dirname(path);
   if (createParent) await mkdir(directory, { recursive: true, mode: 0o700 });
   const temporary = join(directory, `.${randomBytes(6).toString("hex")}.tmp`);

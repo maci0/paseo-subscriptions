@@ -42,7 +42,9 @@ function limitTypes(value: unknown): string[] {
 }
 
 function labels(types: readonly string[]): string[] {
-  return [...new Set(types.map((type) => (Object.hasOwn(LIMIT_LABELS, type) ? LIMIT_LABELS[type] : undefined) ?? "weekly"))];
+  return [
+    ...new Set(types.map((type) => (Object.hasOwn(LIMIT_LABELS, type) ? LIMIT_LABELS[type] : undefined) ?? "weekly")),
+  ];
 }
 
 function ineligibleMessage(reason: unknown): string | undefined {
@@ -108,8 +110,12 @@ function isFableOnly(grant: Grant): boolean {
 export function parseClaudeResets(block: unknown, now: number = Date.now()): ClaudeResetStatus {
   if (!isObject(block)) return { offer: null, nextGrantId: null, atLimit: false };
   const atLimit = block.at_limit === true;
-  const grants = (Array.isArray(block.grants) ? block.grants : []).map(parseGrant)
-    .filter((grant): grant is Grant => grant !== null && grant.resetsLeft > 0 && (!grant.endsAt || Date.parse(grant.endsAt) > now));
+  const grants = (Array.isArray(block.grants) ? block.grants : [])
+    .map(parseGrant)
+    .filter(
+      (grant): grant is Grant =>
+        grant !== null && grant.resetsLeft > 0 && (!grant.endsAt || Date.parse(grant.endsAt) > now),
+    );
   const available = grants.reduce((sum, grant) => sum + grant.resetsLeft, 0);
   let fableResets: number | undefined;
   if (block.eligible === true && Array.isArray(block.grants)) {
@@ -169,7 +175,8 @@ export function describeResetBlock(block: unknown): string {
   if (!isObject(block)) return "unreadable reset status";
   const grants: unknown[] = Array.isArray(block.grants) ? block.grants : [];
   const left = grants.reduce<number>((sum, grant) => sum + (parseGrant(grant)?.resetsLeft ?? 0), 0);
-  const eligibility = block.eligible === true ? "eligible" : `not eligible (${String(block.ineligible_reason ?? "unknown")})`;
+  const eligibility =
+    block.eligible === true ? "eligible" : `not eligible (${String(block.ineligible_reason ?? "unknown")})`;
   const props = isObject(block.event_props) ? block.event_props : {};
   const seenAs = [props.surface, props.tier].filter((value) => typeof value === "string").join("/");
   return `${eligibility}, ${grants.length} grant(s), ${left} reset(s) left${block.at_limit === true ? ", at a limit" : ""}${
@@ -180,21 +187,30 @@ export function describeResetBlock(block: unknown): string {
 /** Turns the claim endpoint's reply into an outcome and a sentence for the user. */
 export function readClaimReply(body: unknown): RedeemReply {
   if (!isObject(body) || typeof body.result !== "string") {
-    return { outcome: "error", message: "Claude sent an unreadable reply. Check the account's usage before trying again.", left: null };
+    return {
+      outcome: "error",
+      message: "Claude sent an unreadable reply. Check the account's usage before trying again.",
+      left: null,
+    };
   }
   const left = typeof body.resets_left === "number" ? body.resets_left : null;
   const leftText = left === null ? "" : ` · ${left} left`;
   switch (body.result) {
     case "reset": {
       const cleared = limitTypes(body.cleared);
-      return { outcome: "reset", message: `Limits reset${cleared.length ? ` (${joinLabels(cleared)})` : ""}${leftText}.`, left };
+      return {
+        outcome: "reset",
+        message: `Limits reset${cleared.length ? ` (${joinLabels(cleared)})` : ""}${leftText}.`,
+        left,
+      };
     }
     case "already_used":
       return { outcome: "already_used", message: `That reset was already used${leftText}.`, left };
     case "not_limited":
       return {
         outcome: "not_limited",
-        message: "This account isn't at a usage limit right now, so the reset was kept. Use it once the account hits a limit.",
+        message:
+          "This account isn't at a usage limit right now, so the reset was kept. Use it once the account hits a limit.",
         left,
       };
     case "cooldown": {
@@ -206,7 +222,11 @@ export function readClaimReply(body: unknown): RedeemReply {
       };
     }
     case "ineligible": {
-      return { outcome: "unavailable", message: ineligibleMessage(body.reason) ?? "This account can't use a reset right now. The reset was kept.", left };
+      return {
+        outcome: "unavailable",
+        message: ineligibleMessage(body.reason) ?? "This account can't use a reset right now. The reset was kept.",
+        left,
+      };
     }
     default:
       return { outcome: "unavailable", message: "Limit resets aren't available right now. The reset was kept.", left };

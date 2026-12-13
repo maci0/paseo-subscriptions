@@ -14,7 +14,11 @@ export function homesInEnvironment(line: string, homes: readonly string[], varia
   const has = (needle: string) => {
     for (let at = line.indexOf(needle); at >= 0; at = line.indexOf(needle, at + 1)) {
       const end = at + needle.length;
-      if ((at === 0 || separator.test(line.charAt(at - 1))) && (end === line.length || separator.test(line.charAt(end)))) return true;
+      if (
+        (at === 0 || separator.test(line.charAt(at - 1))) &&
+        (end === line.length || separator.test(line.charAt(end)))
+      )
+        return true;
     }
     return false;
   };
@@ -33,12 +37,15 @@ export async function eachProcessEnvironment(visit: (line: string) => void): Pro
     const CONCURRENCY = 32;
     for (let at = 0; at < pids.length; at += CONCURRENCY) {
       const batch = pids.slice(at, at + CONCURRENCY);
-      const environs = await Promise.all(batch.map((pid) => readFile(join("/proc", pid, "environ"), "utf8").catch(() => null)));
+      const environs = await Promise.all(
+        batch.map((pid) => readFile(join("/proc", pid, "environ"), "utf8").catch(() => null)),
+      );
       for (const environ of environs) if (environ) visit(environ);
     }
     return;
   }
-  if (process.platform !== "darwin") throw new Error(`Paseo Subscriptions can't tell which processes use a home on ${process.platform}`);
+  if (process.platform !== "darwin")
+    throw new Error(`Paseo Subscriptions can't tell which processes use a home on ${process.platform}`);
   await new Promise<void>((resolve, reject) => {
     const child = spawn("/bin/ps", ["-xEww", "-o", "command="], { stdio: ["ignore", "pipe", "pipe"] });
     const timer = setTimeout(() => child.kill("SIGKILL"), 15_000);
@@ -55,7 +62,12 @@ export async function eachProcessEnvironment(visit: (line: string) => void): Pro
     child.on("close", (code, signal) => {
       clearTimeout(timer);
       if (code === 0) resolve();
-      else reject(new Error(`couldn't list running processes (${signal === "SIGKILL" ? "timed out" : stderr.trim() || `exit ${code}`})`));
+      else
+        reject(
+          new Error(
+            `couldn't list running processes (${signal === "SIGKILL" ? "timed out" : stderr.trim() || `exit ${code}`})`,
+          ),
+        );
     });
   });
 }
@@ -69,4 +81,3 @@ export function parseTrace(text: string): { ip: string; country: string | null }
   }
   return ip ? { ip, country } : null;
 }
-

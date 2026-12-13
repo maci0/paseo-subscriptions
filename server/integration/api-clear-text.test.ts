@@ -16,7 +16,20 @@ import { absentPi } from "../testing/fakes.test-support";
 // proxy on the way reads it, so Paseo Subscriptions never sends one through a proxy it wasn't typed in with.
 // The real adapter writes the account's files here; nothing is started and nothing goes out.
 
-const VARIABLES = ["PASEO_HOME", "CLAUDE_CONFIG_DIR", "ZEROSUB_LAUNCHER_DIR", "ZEROSUB_PI_DIR", "HTTPS_PROXY", "https_proxy", "HTTP_PROXY", "http_proxy", "ALL_PROXY", "all_proxy", "NO_PROXY", "no_proxy"];
+const VARIABLES = [
+  "PASEO_HOME",
+  "CLAUDE_CONFIG_DIR",
+  "ZEROSUB_LAUNCHER_DIR",
+  "ZEROSUB_PI_DIR",
+  "HTTPS_PROXY",
+  "https_proxy",
+  "HTTP_PROXY",
+  "http_proxy",
+  "ALL_PROXY",
+  "all_proxy",
+  "NO_PROXY",
+  "no_proxy",
+];
 const saved: Record<string, string | undefined> = {};
 let root: string;
 
@@ -67,7 +80,8 @@ afterEach(async () => {
   await rm(root, { recursive: true, force: true, maxRetries: 5 });
 });
 
-const mainSettings = (env: Record<string, string>) => writeFile(join(root, "main", "settings.json"), JSON.stringify({ env }));
+const mainSettings = (env: Record<string, string>) =>
+  writeFile(join(root, "main", "settings.json"), JSON.stringify({ env }));
 const homes = async () => [
   ...(await readdir(join(root, "paseo-subscriptions", "data", "homes")).catch(() => [] as string[])),
   ...(await readdir(join(root, "launchers")).catch(() => [] as string[])),
@@ -91,12 +105,19 @@ describe("an API account with a plain http:// base URL", () => {
   it("isn't added behind the proxy it would inherit, unless the no-proxy list keeps its gateway direct", async () => {
     const { service, store } = setUp();
     await mainSettings({ HTTPS_PROXY: "http://10.0.0.1:3128" });
-    await expect(service.addApiAccount({ label: "Gateway", key: KEY, keyKind: "api_key", baseUrl: GATEWAY })).rejects.toThrow(/plain http:\/\/.*10\.0\.0\.1:3128/);
+    await expect(
+      service.addApiAccount({ label: "Gateway", key: KEY, keyKind: "api_key", baseUrl: GATEWAY }),
+    ).rejects.toThrow(/plain http:\/\/.*10\.0\.0\.1:3128/);
     expect((await store.read()).accounts).toEqual([]);
     expect(await homes()).toEqual([]);
 
     // https:// is read by nobody on the way.
-    await service.addApiAccount({ label: "Secure", key: KEY, keyKind: "api_key", baseUrl: "https://gw.example.com:4443" });
+    await service.addApiAccount({
+      label: "Secure",
+      key: KEY,
+      keyKind: "api_key",
+      baseUrl: "https://gw.example.com:4443",
+    });
     // Kept direct, it doesn't cross the proxy.
     await mainSettings({ HTTPS_PROXY: "http://10.0.0.1:3128", NO_PROXY: "gw.example.com" });
     await service.addApiAccount({ label: "Direct", key: `${KEY}-2`, keyKind: "api_key", baseUrl: GATEWAY });
@@ -105,7 +126,13 @@ describe("an API account with a plain http:// base URL", () => {
 
   it("is added with a proxy typed in along with its key, and then keeps that one", async () => {
     const { service, store } = setUp();
-    const id = await service.addApiAccount({ label: "Gateway", key: KEY, keyKind: "api_key", baseUrl: GATEWAY, proxy: "http://127.0.0.1:7890" });
+    const id = await service.addApiAccount({
+      label: "Gateway",
+      key: KEY,
+      keyKind: "api_key",
+      baseUrl: GATEWAY,
+      proxy: "http://127.0.0.1:7890",
+    });
     const home = required((await store.read()).accounts.find((account) => account.id === id)?.home);
 
     // A new proxy would read a key it was never typed in for; with none, the main one would.
@@ -113,7 +140,9 @@ describe("an API account with a plain http:// base URL", () => {
     await mainSettings({ HTTPS_PROXY: "http://10.0.0.1:3128" });
     await expect(service.setProxy(id, "")).rejects.toThrow(/plain http:\/\/.*10\.0\.0\.1:3128/);
     expect(await readAccountProxy(home)).toBe("http://127.0.0.1:7890");
-    expect(JSON.parse(await readFile(join(home, "settings.json"), "utf8")).env.HTTPS_PROXY).toBe("http://127.0.0.1:7890");
+    expect(JSON.parse(await readFile(join(home, "settings.json"), "utf8")).env.HTTPS_PROXY).toBe(
+      "http://127.0.0.1:7890",
+    );
 
     // With nothing to inherit, it can go direct.
     await mainSettings({});
@@ -124,35 +153,87 @@ describe("an API account with a plain http:// base URL", () => {
   it("isn't moved to plain http:// behind the proxy it inherits", async () => {
     const { service, store } = setUp();
     await mainSettings({ HTTPS_PROXY: "http://10.0.0.1:3128" });
-    const id = await service.addApiAccount({ label: "Gateway", key: KEY, keyKind: "api_key", baseUrl: "https://gw.example.com:4443" });
-    await expect(service.updateApiAccount(id, { key: KEY, keyKind: "api_key", baseUrl: GATEWAY })).rejects.toThrow(/plain http:\/\//);
+    const id = await service.addApiAccount({
+      label: "Gateway",
+      key: KEY,
+      keyKind: "api_key",
+      baseUrl: "https://gw.example.com:4443",
+    });
+    await expect(service.updateApiAccount(id, { key: KEY, keyKind: "api_key", baseUrl: GATEWAY })).rejects.toThrow(
+      /plain http:\/\//,
+    );
     const home = required((await store.read()).accounts.find((account) => account.id === id)?.home);
-    expect(JSON.parse(await readFile(join(home, "settings.json"), "utf8")).env.ANTHROPIC_BASE_URL).toBe("https://gw.example.com:4443");
+    expect(JSON.parse(await readFile(join(home, "settings.json"), "utf8")).env.ANTHROPIC_BASE_URL).toBe(
+      "https://gw.example.com:4443",
+    );
   });
 
   it("keeps the CLI login from getting a proxy it would follow it through", async () => {
     const { service, store } = setUp();
-    await store.update((draft) => void draft.accounts.push({ id: MAIN_ACCOUNT_ID.claude, family: "claude", label: "CLI", kind: "main", home: null, createdAt: "2026-11-15T00:00:00.000Z" } as never));
+    await store.update(
+      (draft) =>
+        void draft.accounts.push({
+          id: MAIN_ACCOUNT_ID.claude,
+          family: "claude",
+          label: "CLI",
+          kind: "main",
+          home: null,
+          createdAt: "2026-11-15T00:00:00.000Z",
+        } as never),
+    );
     await mainSettings({});
     await service.addApiAccount({ label: "Gateway", key: KEY, keyKind: "api_key", baseUrl: GATEWAY });
-    await expect(service.setProxy(MAIN_ACCOUNT_ID.claude, "http://10.0.0.1:3128")).rejects.toThrow(/Gateway .*plain http:\/\//);
+    await expect(service.setProxy(MAIN_ACCOUNT_ID.claude, "http://10.0.0.1:3128")).rejects.toThrow(
+      /Gateway .*plain http:\/\//,
+    );
     expect(JSON.parse(await readFile(join(root, "main", "settings.json"), "utf8"))).toEqual({ env: {} });
   });
 
   it("lets the CLI login take a proxy no API account would send its key through", async () => {
     const { service, store } = setUp();
-    await store.update((draft) => void draft.accounts.push({ id: MAIN_ACCOUNT_ID.claude, family: "claude", label: "CLI", kind: "main", home: null, createdAt: "2026-11-15T00:00:00.000Z" } as never));
+    await store.update(
+      (draft) =>
+        void draft.accounts.push({
+          id: MAIN_ACCOUNT_ID.claude,
+          family: "claude",
+          label: "CLI",
+          kind: "main",
+          home: null,
+          createdAt: "2026-11-15T00:00:00.000Z",
+        } as never),
+    );
     await mainSettings({});
     // Its own proxy is the one it goes through; https:// is read by nobody on the way.
-    await service.addApiAccount({ label: "Own", key: KEY, keyKind: "api_key", baseUrl: GATEWAY, proxy: "http://127.0.0.1:7890" });
-    await service.addApiAccount({ label: "Secure", key: `${KEY}-2`, keyKind: "api_key", baseUrl: "https://gw.example.com:4443" });
+    await service.addApiAccount({
+      label: "Own",
+      key: KEY,
+      keyKind: "api_key",
+      baseUrl: GATEWAY,
+      proxy: "http://127.0.0.1:7890",
+    });
+    await service.addApiAccount({
+      label: "Secure",
+      key: `${KEY}-2`,
+      keyKind: "api_key",
+      baseUrl: "https://gw.example.com:4443",
+    });
     await service.setProxy(MAIN_ACCOUNT_ID.claude, "http://10.0.0.1:3128");
     expect((await readMainProxy()).proxy).toBe("http://10.0.0.1:3128");
   });
 
   it("lets the CLI login keep the proxy it has, though an API account already follows it", async () => {
     const { service, store } = setUp();
-    await store.update((draft) => void draft.accounts.push({ id: MAIN_ACCOUNT_ID.claude, family: "claude", label: "CLI", kind: "main", home: null, createdAt: "2026-11-15T00:00:00.000Z" } as never));
+    await store.update(
+      (draft) =>
+        void draft.accounts.push({
+          id: MAIN_ACCOUNT_ID.claude,
+          family: "claude",
+          label: "CLI",
+          kind: "main",
+          home: null,
+          createdAt: "2026-11-15T00:00:00.000Z",
+        } as never),
+    );
     await mainSettings({});
     await service.addApiAccount({ label: "Gateway", key: KEY, keyKind: "api_key", baseUrl: GATEWAY });
     // Set in the file manually afterwards: saving it again sends the key nowhere it doesn't go already.
@@ -163,15 +244,29 @@ describe("an API account with a plain http:// base URL", () => {
 
   it("saves the proxy it was added with again, unchanged", async () => {
     const { service, store } = setUp();
-    const id = await service.addApiAccount({ label: "Gateway", key: KEY, keyKind: "api_key", baseUrl: GATEWAY, proxy: "http://127.0.0.1:7890" });
+    const id = await service.addApiAccount({
+      label: "Gateway",
+      key: KEY,
+      keyKind: "api_key",
+      baseUrl: GATEWAY,
+      proxy: "http://127.0.0.1:7890",
+    });
     await service.setProxy(id, "http://127.0.0.1:7890");
-    expect(await readAccountProxy(required((await store.read()).accounts.find((account) => account.id === id)?.home))).toBe("http://127.0.0.1:7890");
+    expect(
+      await readAccountProxy(required((await store.read()).accounts.find((account) => account.id === id)?.home)),
+    ).toBe("http://127.0.0.1:7890");
   });
 
   it("is moved to plain http:// with a proxy of its own, whatever the CLI login's", async () => {
     const { service, store } = setUp();
     await mainSettings({ HTTPS_PROXY: "http://10.0.0.1:3128" });
-    const id = await service.addApiAccount({ label: "Gateway", key: KEY, keyKind: "api_key", baseUrl: "https://gw.example.com:4443", proxy: "http://127.0.0.1:7890" });
+    const id = await service.addApiAccount({
+      label: "Gateway",
+      key: KEY,
+      keyKind: "api_key",
+      baseUrl: "https://gw.example.com:4443",
+      proxy: "http://127.0.0.1:7890",
+    });
     await service.updateApiAccount(id, { key: KEY, keyKind: "api_key", baseUrl: GATEWAY });
     const home = required((await store.read()).accounts.find((account) => account.id === id)?.home);
     expect(JSON.parse(await readFile(join(home, "settings.json"), "utf8")).env.ANTHROPIC_BASE_URL).toBe(GATEWAY);
@@ -187,8 +282,12 @@ describe("a key saved with Anthropic's API typed out", () => {
       const account = required(draft.accounts.find((entry) => entry.id === id));
       account.identity = required(account.identity).replace("api|anthropic|", "api|https://api.anthropic.com|");
     });
-    await expect(service.addApiAccount({ label: "Again", key: KEY, keyKind: "api_key" })).rejects.toThrow(/already added/);
-    await expect(service.addApiAccount({ label: "Typed", key: KEY, keyKind: "api_key", baseUrl: "https://api.anthropic.com" })).rejects.toThrow(/already added/);
+    await expect(service.addApiAccount({ label: "Again", key: KEY, keyKind: "api_key" })).rejects.toThrow(
+      /already added/,
+    );
+    await expect(
+      service.addApiAccount({ label: "Typed", key: KEY, keyKind: "api_key", baseUrl: "https://api.anthropic.com" }),
+    ).rejects.toThrow(/already added/);
 
     const other = await service.addApiAccount({ label: "Other", key: `${KEY}-2`, keyKind: "api_key" });
     await expect(service.updateApiAccount(other, { key: KEY, keyKind: "api_key" })).rejects.toThrow(/already added/);

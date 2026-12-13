@@ -3,7 +3,17 @@ import { chmod, link, lstat, mkdir, mkdtemp, readFile, rename, rm, utimes } from
 import { homedir } from "node:os";
 import { join } from "node:path";
 import type { UsageWindow } from "../../shared/model";
-import { ProgressEmitter, spawnEnv, type EnvPatch, type FamilyAdapter, type Identity, type LoginHandle, type TurnEvent, type RedeemReply, type UsageRead } from "./adapter";
+import {
+  ProgressEmitter,
+  spawnEnv,
+  type EnvPatch,
+  type FamilyAdapter,
+  type Identity,
+  type LoginHandle,
+  type TurnEvent,
+  type RedeemReply,
+  type UsageRead,
+} from "./adapter";
 import { antigravityBinary } from "./binaries";
 import { ANTIGRAVITY_AUTH_ENV } from "./families";
 import { detectAntigravityLimit } from "../usage/limits";
@@ -39,10 +49,21 @@ async function signInStoreIsEmpty(env: NodeJS.ProcessEnv, isolated: boolean): Pr
   if (isolated || forcesTokenFile(env)) return true;
   // The CLI login can fall back between the file and desktop keyring.
   // SearchItems reports locked entries too, without unlocking the keyring or reading secrets.
-  const result = await run("gdbus", [
-    "call", "--session", "--dest", "org.freedesktop.secrets", "--object-path", "/org/freedesktop/secrets",
-    "--method", "org.freedesktop.Secret.Service.SearchItems", "{'service': 'gemini', 'username': 'antigravity'}",
-  ], { env, timeoutMs: 3_000 });
+  const result = await run(
+    "gdbus",
+    [
+      "call",
+      "--session",
+      "--dest",
+      "org.freedesktop.secrets",
+      "--object-path",
+      "/org/freedesktop/secrets",
+      "--method",
+      "org.freedesktop.Secret.Service.SearchItems",
+      "{'service': 'gemini', 'username': 'antigravity'}",
+    ],
+    { env, timeoutMs: 3_000 },
+  );
   return result.code === 0 && !result.timedOut && result.stdout.trim() === "(@ao [], @ao [])";
 }
 
@@ -60,13 +81,19 @@ export function antigravityEmail(raw: string): string | null {
 async function signedInEmail(env: NodeJS.ProcessEnv): Promise<string | null> {
   if (ANTIGRAVITY_AUTH_ENV.some((key) => env[key])) return null;
   const configDir = join(env.HOME || homedir(), ".gemini", "antigravity-cli");
-  const settings = await readJson(join(configDir, "settings.json")) as { auth?: { type?: unknown }; modelProvider?: unknown } | null | undefined;
+  const settings = (await readJson(join(configDir, "settings.json"))) as
+    | { auth?: { type?: unknown }; modelProvider?: unknown }
+    | null
+    | undefined;
   if (settings?.modelProvider || (settings?.auth?.type && settings.auth.type !== "oauth-personal")) return null;
   // Use agy's current store. An SSH login and the desktop login can belong to different accounts.
   if (usesTokenFile(env)) {
     return antigravityEmail(await readFile(tokenFile(env), "utf8"));
   }
-  const secret = await run("secret-tool", ["lookup", "service", "gemini", "username", "antigravity"], { env, timeoutMs: 3_000 });
+  const secret = await run("secret-tool", ["lookup", "service", "gemini", "username", "antigravity"], {
+    env,
+    timeoutMs: 3_000,
+  });
   return secret.code === 0 ? antigravityEmail(secret.stdout) : null;
 }
 
@@ -79,8 +106,9 @@ export function parseAgyCredits(output: string): number | undefined {
     const match = /^Remaining credits\t(\d+)$/m.exec(body.response);
     if (match && Number.isSafeInteger(Number(match[1]))) return Number(match[1]);
   } catch {
-    return;
+    // No usable balance parsed.
   }
+  return undefined;
 }
 
 export function parseAntigravityUsage(output: string): UsageWindow[] {
@@ -94,15 +122,29 @@ export function parseAntigravityUsage(output: string): UsageWindow[] {
   const windows = new Map<string, UsageWindow>();
   for (const line of body.response.split("\n")) {
     const [group, period, remaining, reset] = line.trim().split("\t");
-    if (!group || !/^(Weekly|Five Hour) Limit Remaining$/.test(period ?? "") || !remaining || !/^\d{1,3}(?:\.\d+)?%$/.test(remaining)) continue;
+    if (
+      !group ||
+      !/^(Weekly|Five Hour) Limit Remaining$/.test(period ?? "") ||
+      !remaining ||
+      !/^\d{1,3}(?:\.\d+)?%$/.test(remaining)
+    )
+      continue;
     const left = Number(remaining.slice(0, -1));
     if (left > 100) continue;
     const span = period === "Weekly Limit Remaining" ? "Weekly" : "5-hour";
-    const key = group.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "");
+    const key = group
+      .toLowerCase()
+      .replace(/[^a-z0-9]+/g, "-")
+      .replace(/^-|-$/g, "");
     if (!key) continue;
     const id = `agy-${key}-${span.toLowerCase()}`;
     const resets = Date.parse(reset ?? "");
-    windows.set(id, { id, label: `${span} · ${group}`, usedPercent: 100 - left, resetsAt: Number.isFinite(resets) ? new Date(resets).toISOString() : null });
+    windows.set(id, {
+      id,
+      label: `${span} · ${group}`,
+      usedPercent: 100 - left,
+      resetsAt: Number.isFinite(resets) ? new Date(resets).toISOString() : null,
+    });
   }
   return [...windows.values()];
 }
@@ -111,7 +153,10 @@ export function parseAntigravityUsage(output: string): UsageWindow[] {
 export function antigravityConversationId(sessionId: string): string | null {
   if (!sessionId.startsWith("plugin:")) return sessionId;
   try {
-    const value = JSON.parse(sessionId.slice("plugin:".length)) as { version?: number; data?: { conversationId?: unknown; sessionId?: unknown } } | null;
+    const value = JSON.parse(sessionId.slice("plugin:".length)) as {
+      version?: number;
+      data?: { conversationId?: unknown; sessionId?: unknown };
+    } | null;
     const id = value?.data?.conversationId ?? value?.data?.sessionId;
     return value?.version === 1 && typeof id === "string" ? id : null;
   } catch {
@@ -120,7 +165,11 @@ export function antigravityConversationId(sessionId: string): string | null {
 }
 
 /** Snapshot a single conversation without sharing either login's profile. */
-export async function copyAntigravityConversation(id: string, from: string | null, to: string | null): Promise<boolean> {
+export async function copyAntigravityConversation(
+  id: string,
+  from: string | null,
+  to: string | null,
+): Promise<boolean> {
   if (process.platform !== "linux" || !/^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i.test(id)) return false;
   if ((from ?? homedir()) === (to ?? homedir())) return false;
   const directory = join(to ?? homedir(), ".gemini", "antigravity-cli", "conversations");
@@ -131,22 +180,43 @@ export async function copyAntigravityConversation(id: string, from: string | nul
   const existing = await conversationFile(dest);
   const wal = await conversationFile(`${src}-wal`);
   const freshness = Math.max(source.mtimeMs, wal?.mtimeMs ?? 0);
-  if (existing && (!existing.isFile() || existing.mtimeMs > freshness ||
-      (existing.dev === source.dev && existing.ino === source.ino))) return false;
+  if (
+    existing &&
+    (!existing.isFile() || existing.mtimeMs > freshness || (existing.dev === source.dev && existing.ino === source.ino))
+  )
+    return false;
   if (await conversationInUse(dest)) return false;
   await mkdir(directory, { recursive: true, mode: 0o700 });
   const temporary = await mkdtemp(join(directory, ".zerosub-"));
   try {
     const backup = join(temporary, "conversation.db");
-    const result = await run("sqlite3", ["-batch", "-init", "/dev/null", "-readonly", "-cmd", ".timeout 5000", src, `VACUUM INTO '${backup.replaceAll("'", "''")}'`], { timeoutMs: 8_000 });
+    const result = await run(
+      "sqlite3",
+      [
+        "-batch",
+        "-init",
+        "/dev/null",
+        "-readonly",
+        "-cmd",
+        ".timeout 5000",
+        src,
+        `VACUUM INTO '${backup.replaceAll("'", "''")}'`,
+      ],
+      { timeoutMs: 8_000 },
+    );
     if (result.code !== 0 || result.timedOut) return false;
     await chmod(backup, 0o600);
     await utimes(backup, source.atime, new Date(Math.floor(freshness)));
     if (await conversationInUse(dest)) return false;
     if (existing) {
       const latest = await lstat(dest);
-      if (latest.dev !== existing.dev || latest.ino !== existing.ino ||
-          latest.mtimeMs !== existing.mtimeMs || latest.ctimeMs !== existing.ctimeMs) return false;
+      if (
+        latest.dev !== existing.dev ||
+        latest.ino !== existing.ino ||
+        latest.mtimeMs !== existing.mtimeMs ||
+        latest.ctimeMs !== existing.ctimeMs
+      )
+        return false;
       await rename(backup, dest);
     } else {
       await link(backup, dest);
@@ -205,13 +275,22 @@ export class AntigravityAdapter implements FamilyAdapter {
     if (result.code !== 0 || result.timedOut) {
       // agy can print the sign-in prompt when it cannot refresh an existing token offline.
       const output = stripAnsi(`${result.stdout}\n${result.stderr}`);
-      if (result.timedOut || result.code === null ||
-          (!invalidGrant.test(output) && !(signInPrompt.test(output) && await signInStoreIsEmpty(env, home !== null)))) {
+      if (
+        result.timedOut ||
+        result.code === null ||
+        (!invalidGrant.test(output) && !(signInPrompt.test(output) && (await signInStoreIsEmpty(env, home !== null))))
+      ) {
         throw new Error("Antigravity could not check the sign-in.");
       }
     }
     const email = result.code === 0 ? await signedInEmail(env).catch(() => null) : null;
-    return { signedIn: result.code === 0, email, plan: null, organization: null, identity: email && `antigravity|${email}` };
+    return {
+      signedIn: result.code === 0,
+      email,
+      plan: null,
+      organization: null,
+      identity: email && `antigravity|${email}`,
+    };
   }
 
   async usage(home: string | null): Promise<UsageRead> {
@@ -221,7 +300,10 @@ export class AntigravityAdapter implements FamilyAdapter {
     const [result, credits] = await Promise.all([read("/usage"), read("/credits").catch(() => null)]);
     const windows = result.code === 0 && !result.timedOut ? parseAntigravityUsage(result.stdout) : [];
     return {
-      fetchedAt: new Date().toISOString(), windows, cached: false, resets: null,
+      fetchedAt: new Date().toISOString(),
+      windows,
+      cached: false,
+      resets: null,
       agyCredits: credits?.code === 0 && !credits.timedOut ? parseAgyCredits(credits.stdout) : undefined,
       error: windows.length ? null : "Antigravity did not report usage. Check /usage inside agy.",
     };
@@ -239,8 +321,12 @@ export class AntigravityAdapter implements FamilyAdapter {
     return { outcome: "none", message: "Antigravity has no banked resets in Paseo Subscriptions.", left: null };
   }
 
-  detectLimit(event: TurnEvent) { return detectAntigravityLimit(event); }
-  detectSignOut(): null { return null; }
+  detectLimit(event: TurnEvent) {
+    return detectAntigravityLimit(event);
+  }
+  detectSignOut(): null {
+    return null;
+  }
 }
 
 export class AntigravityLogin extends ProgressEmitter implements LoginHandle {
@@ -265,13 +351,17 @@ export class AntigravityLogin extends ProgressEmitter implements LoginHandle {
       this.child.once("error", () => resolve({ ok: false, message: "Could not start Antigravity sign-in." }));
       this.child.once("close", (code) => {
         this.ended = true;
-        resolve({ ok: code === 0, message: code === 0 ? null : "Antigravity sign-in did not finish. Start again for a fresh link." });
+        resolve({
+          ok: code === 0,
+          message: code === 0 ? null : "Antigravity sign-in did not finish. Start again for a fresh link.",
+        });
       });
     });
   }
 
   async submitCode(code: string): Promise<void> {
-    if (this.ended || this.submitted || !this.progress.codeUrl) throw new Error("Start Antigravity sign-in again for a fresh link.");
+    if (this.ended || this.submitted || !this.progress.codeUrl)
+      throw new Error("Start Antigravity sign-in again for a fresh link.");
     if (!code.trim() || /[\r\n]/.test(code)) throw new Error("Paste a single authorization code or redirect URL.");
     this.submitted = true;
     this.child.stdin.end(`${code.trim()}\n`);

@@ -4,7 +4,11 @@ import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 /** Block the next read of `path` until `release` to inspect mid-sync state. */
-const gate = vi.hoisted((): { path: string | null; reached: () => void; release: () => void } => ({ path: null, reached: () => {}, release: () => {} }));
+const gate = vi.hoisted((): { path: string | null; reached: () => void; release: () => void } => ({
+  path: null,
+  reached: () => {},
+  release: () => {},
+}));
 
 vi.mock("node:fs/promises", async (importOriginal) => {
   const actual = await importOriginal<typeof import("node:fs/promises")>();

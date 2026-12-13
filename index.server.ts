@@ -56,18 +56,35 @@ export default function contribute(server: PluginServerContext) {
   const old = join(paseoHome(), "zerosub");
   const entry = lstatSync(old, { throwIfNoEntry: false });
   if (entry && (!entry.isSymbolicLink() || realpathSync(old) !== realpathSync(dataDir()))) {
-    throw new Error("Existing ZeroSub data found. Run the Paseo Subscriptions migration before starting this plugin. See docs/migration.md.");
+    throw new Error(
+      "Existing ZeroSub data found. Run the Paseo Subscriptions migration before starting this plugin. See docs/migration.md.",
+    );
   }
-  const service = new Service({ claude: new ClaudeAdapter(), codex: new CodexAdapter(), pi: new PiAdapter(), grok: new GrokAdapter(), cursor: new CursorAdapter(), antigravity: new AntigravityAdapter() });
+  const service = new Service({
+    claude: new ClaudeAdapter(),
+    codex: new CodexAdapter(),
+    pi: new PiAdapter(),
+    grok: new GrokAdapter(),
+    cursor: new CursorAdapter(),
+    antigravity: new AntigravityAdapter(),
+  });
 
   const settings = server.registerSettings(preferences);
   const applySettings = (state: PluginSettingsState<typeof preferences.schema>) => {
     if (state.status === "ready") service.setPreferences(state.values);
   };
-  void settings.read().then(applySettings, (error: unknown) => console.error("[Paseo Subscriptions] could not read preferences", describe(error)));
+  void settings
+    .read()
+    .then(applySettings, (error: unknown) =>
+      console.error("[Paseo Subscriptions] could not read preferences", describe(error)),
+    );
   const stopSettings = settings.subscribe(applySettings);
 
-  void service.start().catch((error: unknown) => console.error("[Paseo Subscriptions] startup failed; trying again in 30 s", describe(error)));
+  void service
+    .start()
+    .catch((error: unknown) =>
+      console.error("[Paseo Subscriptions] startup failed; trying again in 30 s", describe(error)),
+    );
 
   // Routing must never break or stall an agent: on error or timeout (Paseo fails a hook after 30s)
   // the session opens on its usual login, and routing is told so it records no account it never used.
@@ -84,7 +101,10 @@ export default function contribute(server: PluginServerContext) {
     try {
       return await Promise.race([service.onSessionOpen(request, context, late.signal), deadline]);
     } catch (error) {
-      console.error(`[Paseo Subscriptions] could not route ${request.agentId}; using the default login`, describe(error));
+      console.error(
+        `[Paseo Subscriptions] could not route ${request.agentId}; using the default login`,
+        describe(error),
+      );
       return undefined;
     } finally {
       clearTimeout(timer);
@@ -136,20 +156,30 @@ export default function contribute(server: PluginServerContext) {
   });
   const usageAccountId = z.string();
   server.registerUsageSource({
-    id: "subscriptions", label: "Paseo Subscriptions", input: usageAccountId,
-    discover: async (scope) => scope.kind === "global" ? service.managedUsageAccounts() : [],
+    id: "subscriptions",
+    label: "Paseo Subscriptions",
+    input: usageAccountId,
+    discover: async (scope) => (scope.kind === "global" ? service.managedUsageAccounts() : []),
     async fetch(input) {
       const usage = service.cachedUsage(usageAccountId.parse(input));
       if (!usage?.windows.length) return { status: "error", error: usage?.error ?? "Waiting for a usage reading." };
       return {
-        status: "available", observedAt: usage.fetchedAt,
-        windows: usage.windows.map(({ id, label, usedPercent, resetsAt }) => ({ id, label, usedPct: usedPercent, resetsAt })),
+        status: "available",
+        observedAt: usage.fetchedAt,
+        windows: usage.windows.map(({ id, label, usedPercent, resetsAt }) => ({
+          id,
+          label,
+          usedPct: usedPercent,
+          resetsAt,
+        })),
       };
     },
   });
   server.handle(previewRoute, ({ family, model, unavailable }) => service.previewRoute(family, model, unavailable));
   server.handle(getState, ({ refreshUsage, accountId }, { paseo }) => service.view(paseo, refreshUsage, accountId));
-  server.handle(startLogin, ({ family, method, accountId, proxy, shareSessions }) => service.startLogin(family, method, accountId, proxy, shareSessions));
+  server.handle(startLogin, ({ family, method, accountId, proxy, shareSessions }) =>
+    service.startLogin(family, method, accountId, proxy, shareSessions),
+  );
   server.handle(submitLoginCode, ({ loginId, code }) => service.submitCode(loginId, code));
   server.handle(cancelLogin, ({ loginId }) => service.cancelLogin(loginId));
   server.handle(setQuotaCeiling, async ({ accountId, windowId, percent }) => {
@@ -182,28 +212,47 @@ export default function contribute(server: PluginServerContext) {
   server.handle(setAgentAccount, ({ agentId, accountId, allowLimited }, { paseo }) =>
     service.setAgentAccount(paseo, agentId, accountId, { allowLimited: allowLimited === true }),
   );
-  server.handle(moveBeforeLimit, ({ agentId, accountId, stopBackgroundWork }, { paseo }) => service.moveBeforeLimit(paseo, agentId, accountId, { stopBackgroundWork }));
+  server.handle(moveBeforeLimit, ({ agentId, accountId, stopBackgroundWork }, { paseo }) =>
+    service.moveBeforeLimit(paseo, agentId, accountId, { stopBackgroundWork }),
+  );
   server.handle(forkAgent, ({ agentId, destination }, { paseo }) => service.forkAgent(paseo, agentId, destination));
   server.handle(setCliLoginsHidden, ({ hidden }, { paseo }) => service.setCliLoginsHidden(paseo, hidden));
-  server.handle(setAccountEnabled, ({ accountId, enabled }, { paseo }) => service.setAccountEnabled(paseo, accountId, enabled));
+  server.handle(setAccountEnabled, ({ accountId, enabled }, { paseo }) =>
+    service.setAccountEnabled(paseo, accountId, enabled),
+  );
   server.handle(addApiAccount, async (input) => ({ accountId: await service.addApiAccount(input) }));
   server.handle(updateApiAccount, async ({ accountId, ...input }) => {
     await service.updateApiAccount(accountId, input);
     return { ok: true as const };
   });
   server.handle(addAzureAccount, (input) => service.addAzureAccount(input));
-  server.handle(updateAzureAccount, async ({ accountId, ...input }) => ({ ok: true as const, ...(await service.updateAzureAccount(accountId, input)) }));
+  server.handle(updateAzureAccount, async ({ accountId, ...input }) => ({
+    ok: true as const,
+    ...(await service.updateAzureAccount(accountId, input)),
+  }));
   server.handle(addBedrockAccount, (input) => service.addBedrockAccount(input));
-  server.handle(updateBedrockAccount, async ({ accountId, ...input }) => ({ ok: true as const, ...(await service.updateBedrockAccount(accountId, input)) }));
+  server.handle(updateBedrockAccount, async ({ accountId, ...input }) => ({
+    ok: true as const,
+    ...(await service.updateBedrockAccount(accountId, input)),
+  }));
   server.handle(detectBedrockRegion, () => service.detectBedrockRegion());
-  server.handle(setAccountProxy, async ({ accountId, proxy }) => ({ ok: true as const, proxy: await service.setProxy(accountId, proxy) }));
-  server.handle(setAccountSessionsShared, async ({ accountId, shared }) => ({ ok: true as const, shared: await service.setSessionsShared(accountId, shared) }));
+  server.handle(setAccountProxy, async ({ accountId, proxy }) => ({
+    ok: true as const,
+    proxy: await service.setProxy(accountId, proxy),
+  }));
+  server.handle(setAccountSessionsShared, async ({ accountId, shared }) => ({
+    ok: true as const,
+    shared: await service.setSessionsShared(accountId, shared),
+  }));
   server.handle(migrateClaudeLaunchers, async () => {
     await service.migrateClaudeLaunchers();
     return { ok: true as const };
   });
 
-  server.handle(setClaudeHomesDir, async ({ dir }) => ({ ok: true as const, ...(await service.setClaudeHomesDir(dir)) }));
+  server.handle(setClaudeHomesDir, async ({ dir }) => ({
+    ok: true as const,
+    ...(await service.setClaudeHomesDir(dir)),
+  }));
   server.handle(importAccount, async ({ path }) => ({ accountId: await service.importAccount(path) }));
   server.handle(setPiHomesDir, async ({ dir }) => ({ ok: true as const, ...(await service.setPiHomesDir(dir)) }));
   server.handle(importPiAccount, async ({ path }) => ({ accountId: await service.importPiAccount(path) }));

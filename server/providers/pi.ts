@@ -1,9 +1,35 @@
 import { mkdir, readdir, readFile, realpath, rm, rmdir, stat } from "node:fs/promises";
 import { basename, dirname, join, resolve } from "node:path";
 import type { ApiSummary, LoginMethod } from "../../shared/model";
-import type { EnvPatch, FamilyAdapter, Identity, LoginHandle, ProxyState, RedeemReply, TurnEvent, UsageRead } from "./adapter";
+import type {
+  EnvPatch,
+  FamilyAdapter,
+  Identity,
+  LoginHandle,
+  ProxyState,
+  RedeemReply,
+  TurnEvent,
+  UsageRead,
+} from "./adapter";
 import { providerCommand } from "./binaries";
-import { clearTextProviders, crossesInheritedProxy, forgetSyncs, normalizeBaseUrl, piAccountApi, piAgentNoProxy, piHomeHoldsAccount, piKeepsDirect, piLiteral, preparePiHome, readPiAccount, readPiOwnJson, readPiAccountApi, readPiAccountForAgents, writePiAccountApi, writePiAccountProxy } from "../storage/homes";
+import {
+  clearTextProviders,
+  crossesInheritedProxy,
+  forgetSyncs,
+  normalizeBaseUrl,
+  piAccountApi,
+  piAgentNoProxy,
+  piHomeHoldsAccount,
+  piKeepsDirect,
+  piLiteral,
+  preparePiHome,
+  readPiAccount,
+  readPiOwnJson,
+  readPiAccountApi,
+  readPiAccountForAgents,
+  writePiAccountApi,
+  writePiAccountProxy,
+} from "../storage/homes";
 import { PI_LAUNCH_ENV, shellQuote } from "../storage/launchers";
 import { Mutex, readJson, writeJsonAtomic, writeTextAtomic } from "../storage/json-file";
 import { eachProcessEnvironment, homesInEnvironment, parseTrace } from "../runtime/home-processes";
@@ -41,7 +67,9 @@ function mainSettingsPath(): string {
  */
 async function settingsProxy(): Promise<string | null> {
   const settings = await readPiOwnJson(mainSettingsPath()).catch(() => undefined);
-  return isObject(settings) && typeof settings.httpProxy === "string" && settings.httpProxy.trim() ? settings.httpProxy.trim() : null;
+  return isObject(settings) && typeof settings.httpProxy === "string" && settings.httpProxy.trim()
+    ? settings.httpProxy.trim()
+    : null;
 }
 
 /**
@@ -82,7 +110,8 @@ export async function piSessionDir(cwd: string): Promise<string> {
 
 /** Whether Pi's sessions directory is set somewhere other than its default under the agent directory. */
 async function sessionDirConfigured(): Promise<boolean> {
-  if (process.env.PI_CODING_AGENT_SESSION_DIR?.trim() || providerEnv("pi").PI_CODING_AGENT_SESSION_DIR?.trim()) return true;
+  if (process.env.PI_CODING_AGENT_SESSION_DIR?.trim() || providerEnv("pi").PI_CODING_AGENT_SESSION_DIR?.trim())
+    return true;
   const settings = await readPiOwnJson(mainSettingsPath()).catch(() => undefined);
   return isObject(settings) && typeof settings.sessionDir === "string" && settings.sessionDir.trim() !== "";
 }
@@ -124,14 +153,18 @@ async function inheritedPiProxy(
   // `account` is an added account's (null for the CLI login, whose own proxy doesn't count here).
   if (account) {
     const given = await loginProxyForAgents(account, lookups?.allowed);
-    if (given) return piKeepsDirect(target, env) ? null : { proxy: given, from: `the CLI login (httpProxy in ${shownPath(mainSettingsPath())})` };
+    if (given)
+      return piKeepsDirect(target, env)
+        ? null
+        : { proxy: given, from: `the CLI login (httpProxy in ${shownPath(mainSettingsPath())})` };
   }
   // Otherwise Pi goes as without Paseo Subscriptions: the environment's proxy, else `httpProxy`, past
   // the environment's no-proxy list.
   if (bypassesProxy(env.no_proxy ?? env.NO_PROXY ?? null, target)) return null;
   for (const key of PROXY_KEYS) {
     const proxy = env[key]?.trim();
-    if (proxy) return { proxy, from: key in provider ? "the Pi provider's env in Paseo's config" : "the daemon's environment" };
+    if (proxy)
+      return { proxy, from: key in provider ? "the Pi provider's env in Paseo's config" : "the daemon's environment" };
   }
   if (!account) return null;
   const own = await (lookups ? lookups.settings() : settingsProxy());
@@ -175,7 +208,9 @@ const KEY_HINT_MIN_LENGTH = 12;
 async function mainAnthropicKey(): Promise<string | null> {
   const auth = await readPiOwnJson(mainAuthPath()).catch(() => undefined);
   const entry = isObject(auth) ? auth.anthropic : undefined;
-  return isObject(entry) && entry.type === "api_key" && typeof entry.key === "string" && entry.key.trim() ? entry.key.trim() : null;
+  return isObject(entry) && entry.type === "api_key" && typeof entry.key === "string" && entry.key.trim()
+    ? entry.key.trim()
+    : null;
 }
 
 /** Pi's own login's Anthropic key (reduced to a hint) and base URL; null without an Anthropic API key. */
@@ -233,7 +268,8 @@ async function withPiLock<T>(file: string, action: () => Promise<T>): Promise<T>
       } catch (error) {
         if ((error as NodeJS.ErrnoException).code !== "EEXIST") throw error;
         const age = Date.now() - ((await stat(lock).catch(() => null))?.mtimeMs ?? 0);
-        if (age < PI_LOCK_STALE_MS) throw new Error(`Pi is writing ${shownPath(file)} right now. Try again in a moment.`);
+        if (age < PI_LOCK_STALE_MS)
+          throw new Error(`Pi is writing ${shownPath(file)} right now. Try again in a moment.`);
         await rmdir(lock).catch(() => undefined);
         await mkdir(lock);
       }
@@ -295,7 +331,8 @@ async function writePiMainProxy(proxy: string | null): Promise<void> {
     }
     await withPiLock(mainSettingsPath(), async () => {
       const settings = await readPiOwnJson(await realpath(mainSettingsPath()).catch(() => mainSettingsPath()));
-      if (settings !== undefined && !isObject(settings)) throw new Error(`${shownPath(mainSettingsPath())} isn't a JSON object`);
+      if (settings !== undefined && !isObject(settings))
+        throw new Error(`${shownPath(mainSettingsPath())} isn't a JSON object`);
       if (settings === undefined && !proxy) return;
       const next: Record<string, unknown> = { ...(settings ?? {}) };
       if (proxy) next.httpProxy = proxy;
@@ -327,22 +364,33 @@ async function writeMainPiApi(config: { key: string | null; baseUrl: string | nu
       previousBase === baseUrl
         ? undefined
         : await readJson(await realpath(mainModelsPath()).catch(() => mainModelsPath())).catch(() => {
-            throw new Error(`${shownPath(mainModelsPath())} isn't plain JSON (it may have comments), so Paseo Subscriptions leaves it as it is. Change the Anthropic base URL there by hand.`);
+            throw new Error(
+              `${shownPath(mainModelsPath())} isn't plain JSON (it may have comments), so Paseo Subscriptions leaves it as it is. Change the Anthropic base URL there by hand.`,
+            );
           });
-    if (models !== undefined && !isObject(models)) throw new Error(`${shownPath(mainModelsPath())} isn't a JSON object`);
+    if (models !== undefined && !isObject(models))
+      throw new Error(`${shownPath(mainModelsPath())} isn't a JSON object`);
     await withPiLock(mainAuthPath(), async () => {
       const auth = await readPiOwnJson(await realpath(mainAuthPath()).catch(() => mainAuthPath()));
       if (auth !== undefined && !isObject(auth)) throw new Error(`${shownPath(mainAuthPath())} isn't a JSON object`);
       const current = auth?.anthropic;
-      const kept = isObject(current) && current.type === "api_key" && typeof current.key === "string" && current.key.trim() ? current.key.trim() : null;
+      const kept =
+        isObject(current) && current.type === "api_key" && typeof current.key === "string" && current.key.trim()
+          ? current.key.trim()
+          : null;
       const key = typed ?? kept;
       if (!key) throw new Error("Enter the API key");
-      if (!typed && previousBase !== baseUrl) throw new Error("Enter the key again to use it with a different base URL");
+      if (!typed && previousBase !== baseUrl)
+        throw new Error("Enter the key again to use it with a different base URL");
       // Stored escaped, as an added account's is (see `piLiteral`), so Pi reads it as typed.
       if (typed && piLiteral(typed) !== kept) {
         if (auth) await backUp("auth", auth);
         const entry = isObject(current) && current.type === "api_key" ? { ...current } : {};
-        await writePiFile(mainAuthPath(), { ...(auth ?? {}), anthropic: { ...entry, type: "api_key", key: piLiteral(typed) } }, true);
+        await writePiFile(
+          mainAuthPath(),
+          { ...(auth ?? {}), anthropic: { ...entry, type: "api_key", key: piLiteral(typed) } },
+          true,
+        );
       }
     });
     if (previousBase !== baseUrl) {
@@ -371,7 +419,9 @@ async function writeMainPiApi(config: { key: string | null; baseUrl: string | nu
  * can hold a password); written only on change.
  */
 async function writeLaunchEnv(home: string, variables: Record<string, string>): Promise<void> {
-  const lines = ["# Written by Paseo Subscriptions: the proxy and environment this account's Pi agents get in Paseo. Don't edit: it's rewritten when that changes."];
+  const lines = [
+    "# Written by Paseo Subscriptions: the proxy and environment this account's Pi agents get in Paseo. Don't edit: it's rewritten when that changes.",
+  ];
   for (const [key, value] of Object.entries(variables)) lines.push(`export ${key}=${shellQuote(value)}`);
   const content = `${lines.join("\n")}\n`;
   const path = join(home, PI_LAUNCH_ENV);
@@ -494,7 +544,6 @@ export class PiAdapter implements FamilyAdapter {
     return piHomeHoldsAccount(home);
   }
 
-
   /**
    * The CLI login always counts as signed in: Pi picks a sign-in per model from everything it has.
    * An added account is signed in while it holds a key; a refused key is learned from a failed turn.
@@ -505,7 +554,13 @@ export class PiAdapter implements FamilyAdapter {
   }
 
   async usage(): Promise<UsageRead> {
-    return { fetchedAt: new Date().toISOString(), windows: [], error: "Pi doesn't report usage.", cached: false, resets: null };
+    return {
+      fetchedAt: new Date().toISOString(),
+      windows: [],
+      error: "Pi doesn't report usage.",
+      cached: false,
+      resets: null,
+    };
   }
 
   async redeemReset(): Promise<RedeemReply> {
@@ -516,7 +571,11 @@ export class PiAdapter implements FamilyAdapter {
     return home ? readPiAccountApi(home) : readMainPiApi();
   }
 
-  setApi(home: string | null, config: { key: string | null; baseUrl: string | null }, wanted?: () => Promise<boolean>): Promise<void> {
+  setApi(
+    home: string | null,
+    config: { key: string | null; baseUrl: string | null },
+    wanted?: () => Promise<boolean>,
+  ): Promise<void> {
     if (!home) return writeMainPiApi({ key: config.key, baseUrl: config.baseUrl });
     return writePiAccountApi(home, { key: config.key, baseUrl: config.baseUrl }, wanted);
   }
@@ -529,8 +588,8 @@ export class PiAdapter implements FamilyAdapter {
     let settings: ReturnType<typeof settingsProxy> | undefined;
     let allowed: ReturnType<typeof allowedLoginProxy> | undefined;
     const lookups = {
-      settings: () => settings ??= settingsProxy(),
-      allowed: () => allowed ??= allowedLoginProxy(lookups.settings()),
+      settings: () => (settings ??= settingsProxy()),
+      allowed: () => (allowed ??= allowedLoginProxy(lookups.settings())),
     };
     const accounts = new Map<string, ReturnType<typeof readPiAccount>>();
     const accountSettings = (home: string) => {
@@ -544,19 +603,29 @@ export class PiAdapter implements FamilyAdapter {
       proxyState: async (home: string | null): Promise<ProxyState> => {
         if (!home) {
           const own = await lookups.settings();
-          return { own, file: own ? shownPath(mainSettingsPath()) : null, inherited: own ? null : await inheritedPiProxy() };
+          return {
+            own,
+            file: own ? shownPath(mainSettingsPath()) : null,
+            inherited: own ? null : await inheritedPiProxy(),
+          };
         }
         const account = await accountSettings(home);
-        return { own: account.proxy, file: null, inherited: account.proxy ? null : await inheritedPiProxy(account.baseUrl ?? ANTHROPIC_API, account, lookups) };
+        return {
+          own: account.proxy,
+          file: null,
+          inherited: account.proxy ? null : await inheritedPiProxy(account.baseUrl ?? ANTHROPIC_API, account, lookups),
+        };
       },
-      api: async (home: string | null) => home ? piAccountApi(await accountSettings(home)) : readMainPiApi(),
+      api: async (home: string | null) => (home ? piAccountApi(await accountSettings(home)) : readMainPiApi()),
     };
   }
 
   async setProxy(home: string | null, proxy: string | null, wanted?: () => Promise<boolean>): Promise<void> {
     if (!home) return writePiMainProxy(proxy);
     // What it would go through once its own is cleared: read now, as the account has it.
-    await writePiAccountProxy(home, proxy, wanted, async (baseUrl) => inheritedPiProxy(baseUrl ?? ANTHROPIC_API, await readPiAccount(home)));
+    await writePiAccountProxy(home, proxy, wanted, async (baseUrl) =>
+      inheritedPiProxy(baseUrl ?? ANTHROPIC_API, await readPiAccount(home)),
+    );
     await this.writeLaunchEnv(home);
   }
 

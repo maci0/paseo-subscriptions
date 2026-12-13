@@ -14,7 +14,19 @@ export function contributeCommands(client: PluginClientContext, store: ZeroSubSt
       id: "open-accounts",
       title: "Manage subscription accounts (Paseo Subscriptions)",
       icon: "Users",
-      keywords: ["paseo-subscriptions", "claude", "chatgpt", "codex", "pi", "grok", "cursor", "account", "subscription", "login", "switch"],
+      keywords: [
+        "paseo-subscriptions",
+        "claude",
+        "chatgpt",
+        "codex",
+        "pi",
+        "grok",
+        "cursor",
+        "account",
+        "subscription",
+        "login",
+        "switch",
+      ],
       context: "global",
       onSelect({ openScreen }) {
         openScreen({ screenId: "accounts" });
@@ -31,14 +43,16 @@ export function contributeCommands(client: PluginClientContext, store: ZeroSubSt
       async onSubmit({ args, agent, openScreen }) {
         const state = await currentState(store);
         const family = state.providers[agent.provider];
-        if (!family) throw new Error(`${agent.provider} agents don't use Claude, ChatGPT, Grok or Cursor subscription accounts.`);
+        if (!family)
+          throw new Error(`${agent.provider} agents don't use Claude, ChatGPT, Grok or Cursor subscription accounts.`);
         const query = args.trim();
         if (!query) {
           openScreen({ screenId: "accounts" });
           return;
         }
         const accounts = state.accounts.filter((account) => account.family === family);
-        const move = (accountId: string | null, to: string) => finishAccountMove(store.rpc(setAgentAccount, { agentId: agent.id, accountId }), to);
+        const move = (accountId: string | null, to: string) =>
+          finishAccountMove(store.rpc(setAgentAccount, { agentId: agent.id, accountId }), to);
         if (/^default$/i.test(query)) {
           await move(null, accounts.find((account) => account.isDefault)?.label ?? "the default account");
           return;
@@ -65,14 +79,27 @@ export function contributeCommands(client: PluginClientContext, store: ZeroSubSt
   // Command callbacks need current account usage, prices and settings.
   const canSelect = (a: AccountView) => a.status !== "signed_out" && !isDisabled(a);
   const fields = (a: AccountView) => ({
-    id: a.id, family: a.family, label: a.label, email: a.email, isDefault: a.isDefault,
-    pending: Boolean(a.nextAgentUntil), available: canSelect(a),
+    id: a.id,
+    family: a.family,
+    label: a.label,
+    email: a.email,
+    isDefault: a.isDefault,
+    pending: Boolean(a.nextAgentUntil),
+    available: canSelect(a),
   });
   let previous: ReturnType<typeof fields>[] = [];
   const unchanged = (a: AccountView, i: number) => {
     const old = previous[i];
-    return old !== undefined && a.id === old.id && a.family === old.family && a.label === old.label && a.email === old.email &&
-      a.isDefault === old.isDefault && Boolean(a.nextAgentUntil) === old.pending && canSelect(a) === old.available;
+    return (
+      old !== undefined &&
+      a.id === old.id &&
+      a.family === old.family &&
+      a.label === old.label &&
+      a.email === old.email &&
+      a.isDefault === old.isDefault &&
+      Boolean(a.nextAgentUntil) === old.pending &&
+      canSelect(a) === old.available
+    );
   };
   const dynamic: Array<() => void> = [];
   const syncDynamic = () => {

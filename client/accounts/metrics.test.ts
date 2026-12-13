@@ -7,14 +7,15 @@ const now = Date.parse("2026-12-12T12:00:00Z");
 const iso = (hours: number) => new Date(now + hours * 3_600_000).toISOString();
 const short: UsageWindow = { id: "five_hour", label: "5-hour", usedPercent: 60, resetsAt: iso(3) };
 const week: UsageWindow = { id: "seven_day", label: "Weekly", usedPercent: 20, resetsAt: iso(12) };
-const account = (windows: UsageWindow[], fields: Partial<AccountView> = {}) => ({
-  id: "work",
-  family: "claude",
-  auth: "subscription",
-  status: "ready",
-  usage: { fetchedAt: iso(0), cached: false, error: null, windows },
-  ...fields,
-}) as AccountView;
+const account = (windows: UsageWindow[], fields: Partial<AccountView> = {}) =>
+  ({
+    id: "work",
+    family: "claude",
+    auth: "subscription",
+    status: "ready",
+    usage: { fetchedAt: iso(0), cached: false, error: null, windows },
+    ...fields,
+  }) as AccountView;
 
 describe("account metrics", () => {
   it("projects a configured ceiling and unused weekly quota independently", () => {
@@ -39,7 +40,12 @@ describe("account metrics", () => {
       { ...reading, windows: [short, { ...week, resetsAt: iso(-1) }] },
     ]) {
       expect(metrics({ ...current, usage }, now)).toMatchObject({
-        stale: true, room: null, reset: null, forecast: null, waste: null, weekly: null,
+        stale: true,
+        room: null,
+        reset: null,
+        forecast: null,
+        waste: null,
+        weekly: null,
       });
     }
   });
@@ -58,7 +64,8 @@ describe("account metrics", () => {
       account([], { id: "unknown" }),
       account([short], { id: "first", priority: 1, spent: 3 }),
     ];
-    const ids = (sort: Parameters<typeof sortedAccounts>[1]) => sortedAccounts(accounts, sort, a => metrics(a, now)).map(({ id }) => id);
+    const ids = (sort: Parameters<typeof sortedAccounts>[1]) =>
+      sortedAccounts(accounts, sort, (a) => metrics(a, now)).map(({ id }) => id);
     expect(ids("priority")).toEqual(["first", "later", "weekly", "unknown"]);
     expect(ids("reset")).toEqual(["first", "later", "weekly", "unknown"]);
     expect(ids("room")).toEqual(["weekly", "first", "later", "unknown"]);

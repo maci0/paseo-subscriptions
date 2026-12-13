@@ -29,10 +29,16 @@ function row(patch: Partial<SwitchRow>): SwitchRow {
 
 describe("describing a switch row", () => {
   it("names the Antigravity account and tab after a quota handoff", () => {
-    expect(describeRow(row({
-      family: "antigravity", reason: "limit", outcome: "continued",
-      continuedIn: { agentId: "agy-next", title: "Fix the build (continued)" },
-    }))).toBe("marketing hit its usage limit. This task continues in “Fix the build (continued)” on hello.");
+    expect(
+      describeRow(
+        row({
+          family: "antigravity",
+          reason: "limit",
+          outcome: "continued",
+          continuedIn: { agentId: "agy-next", title: "Fix the build (continued)" },
+        }),
+      ),
+    ).toBe("marketing hit its usage limit. This task continues in “Fix the build (continued)” on hello.");
   });
 
   it("names the ChatGPT account a fork moved to, as before", () => {
@@ -117,7 +123,8 @@ describe("describing a switch row", () => {
         reason: "exhausted",
         to: "marketing",
         outcome: "stayed",
-        detail: "The saved OpenCode model is no longer in this host's catalog. Pick one in Paseo Subscriptions's settings.",
+        detail:
+          "The saved OpenCode model is no longer in this host's catalog. Pick one in Paseo Subscriptions's settings.",
       }),
     );
     expect(note).toBe(

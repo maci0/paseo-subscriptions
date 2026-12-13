@@ -15,7 +15,14 @@ import {
 } from "./model";
 
 /** A user label: NFC-normalized before the 40-code-unit limit, so NFD and NFC spellings count alike; no control characters. */
-const LabelSchema = NfcStringSchema.pipe(z.string().trim().min(1).max(40).refine((value) => !/[\u0000-\u001f\u007f]/.test(value), "no control characters"));
+const LabelSchema = NfcStringSchema.pipe(
+  z
+    .string()
+    .trim()
+    .min(1)
+    .max(40)
+    .refine((value) => !/[\u0000-\u001f\u007f]/.test(value), "no control characters"),
+);
 
 const OkSchema = z.object({ ok: z.literal(true) });
 const AccountIdSchema = z.object({ accountId: z.string() });
@@ -68,13 +75,22 @@ export const cancelLogin = defineRpc({
 
 export const setQuotaCeiling = defineRpc({
   name: "subscriptions.accounts.quota-ceiling",
-  input: z.object({ accountId: z.string(), windowId: z.string().min(1).max(128), percent: z.number().int().min(1).max(100) }),
+  input: z.object({
+    accountId: z.string(),
+    windowId: z.string().min(1).max(128),
+    percent: z.number().int().min(1).max(100),
+  }),
   output: OkSchema,
 });
 
 export const setAccountPriority = defineRpc({
   name: "subscriptions.accounts.priority",
-  input: z.object({ accountId: z.string(), priority: z.number().int().min(1).max(9).nullable().optional(), weight: z.number().int().min(1).max(9).optional(), excludedModels: ExcludedModelsSchema.optional() }),
+  input: z.object({
+    accountId: z.string(),
+    priority: z.number().int().min(1).max(9).nullable().optional(),
+    weight: z.number().int().min(1).max(9).optional(),
+    excludedModels: ExcludedModelsSchema.optional(),
+  }),
   output: OkSchema,
 });
 
@@ -151,7 +167,12 @@ export const updateAzureAccount = defineRpc({
 
 const BedrockFields = {
   /** An AWS region code, like `eu-central-1`. */
-  region: z.string().trim().min(1).max(40).refine((value) => !/[\u0000-\u001f\u007f]/.test(value), "no control characters"),
+  region: z
+    .string()
+    .trim()
+    .min(1)
+    .max(40)
+    .refine((value) => !/[\u0000-\u001f\u007f]/.test(value), "no control characters"),
   source: BedrockSourceSchema,
   /** For `profile`: store only the profile name from the host's ~/.aws config. */
   profile: z.string().trim().max(128).optional(),

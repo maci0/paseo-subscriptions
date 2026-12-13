@@ -12,7 +12,17 @@ import { Button, useText } from "../ui";
 type Theme = PluginSurfaceProps["theme"];
 
 /** Sets or clears a ChatGPT subscription account's Fast mode end date. */
-export function CodexFastModal({ theme, account, store, onClose }: { theme: Theme; account: AccountView; store: ZeroSubStore; onClose(): void }) {
+export function CodexFastModal({
+  theme,
+  account,
+  store,
+  onClose,
+}: {
+  theme: Theme;
+  account: AccountView;
+  store: ZeroSubStore;
+  onClose(): void;
+}) {
   const text = useText(theme);
   const toast = useToast();
   const inputStyle = useInputStyle(theme);
@@ -29,7 +39,10 @@ export function CodexFastModal({ theme, account, store, onClose }: { theme: Them
       setError(null);
       try {
         await store.rpc(setCodexFastUntil, { accountId: account.id, until: value });
-        toast.show(value ? `Fast mode date saved for ${account.label}` : `Fast mode date cleared for ${account.label}`, { variant: "success" });
+        toast.show(
+          value ? `Fast mode date saved for ${account.label}` : `Fast mode date cleared for ${account.label}`,
+          { variant: "success" },
+        );
         onClose();
       } catch (failure) {
         setError(describe(failure));
@@ -42,8 +55,13 @@ export function CodexFastModal({ theme, account, store, onClose }: { theme: Them
   return (
     <Modal title={`Fast mode for ${account.label}`} open onOpenChange={(open) => (open ? undefined : onClose())}>
       <Modal.Content>
-        <Text style={text.muted}>Eligible agents on this account use Fast through the end of that day in UTC when usage allows. Fast typically uses more of the account’s included usage.</Text>
-        {current && Date.now() >= codexFastExpiresAt(current) ? <Text style={text.muted}>The saved date has passed.</Text> : null}
+        <Text style={text.muted}>
+          Eligible agents on this account use Fast through the end of that day in UTC when usage allows. Fast typically
+          uses more of the account’s included usage.
+        </Text>
+        {current && Date.now() >= codexFastExpiresAt(current) ? (
+          <Text style={text.muted}>The saved date has passed.</Text>
+        ) : null}
         <TextInput
           value={date}
           onChangeText={setDate}
@@ -58,10 +76,18 @@ export function CodexFastModal({ theme, account, store, onClose }: { theme: Them
           style={inputStyle}
           accessibilityLabel="Fast mode until"
         />
-        {typed !== "" && !valid ? <Text style={text.danger}>Use a real date as YYYY-MM-DD, e.g. 2026-12-31.</Text> : null}
+        {typed !== "" && !valid ? (
+          <Text style={text.danger}>Use a real date as YYYY-MM-DD, e.g. 2026-12-31.</Text>
+        ) : null}
         {error ? <Text style={text.danger}>{error}</Text> : null}
         <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 8, justifyContent: "flex-end" }}>
-          <Button theme={theme} label="Cancel" tooltip="Keep the current Fast mode date" tooltipAlign="end" onPress={onClose} />
+          <Button
+            theme={theme}
+            label="Cancel"
+            tooltip="Keep the current Fast mode date"
+            tooltipAlign="end"
+            onPress={onClose}
+          />
           {current ? (
             <Button
               theme={theme}

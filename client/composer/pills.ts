@@ -16,7 +16,14 @@ import {
   shortLabel,
   shortWindowLabel,
 } from "../../shared/format";
-import { FAMILY_LABEL, HAND_OFF, OTHER_FAMILY, type AccountView, type Family, type StateView } from "../../shared/model";
+import {
+  FAMILY_LABEL,
+  HAND_OFF,
+  OTHER_FAMILY,
+  type AccountView,
+  type Family,
+  type StateView,
+} from "../../shared/model";
 import { setAgentAccount } from "../../shared/rpc";
 import { accountMenu, type MenuEntry } from "./account-menu";
 import { forkPopover, openCodeForkPopover } from "./fork-confirm";
@@ -158,7 +165,10 @@ export function contributePills(client: PluginClientContext, store: ZeroSubStore
         id: "account",
         workspaceId: agent.workspaceId,
         agentId,
-        button: { ...face, behavior: { kind: "popover", Content: pillMenu(client, store, agent, moveStarted(agentId), inComposer) } },
+        button: {
+          ...face,
+          behavior: { kind: "popover", Content: pillMenu(client, store, agent, moveStarted(agentId), inComposer) },
+        },
       });
       pills.set(agentId, { agent, registration, face });
     } catch (error) {
@@ -228,11 +238,13 @@ export function contributePills(client: PluginClientContext, store: ZeroSubStore
           if (next) {
             const updated = new Set<string>();
             updatedDuringPaging = updated;
-            void loadOlder(next, generation, updated).catch((error: unknown) => {
-              if (!stopped) console.warn("[Paseo Subscriptions] could not list older agents", error);
-            }).finally(() => {
-              if (updatedDuringPaging === updated) updatedDuringPaging = null;
-            });
+            void loadOlder(next, generation, updated)
+              .catch((error: unknown) => {
+                if (!stopped) console.warn("[Paseo Subscriptions] could not list older agents", error);
+              })
+              .finally(() => {
+                if (updatedDuringPaging === updated) updatedDuringPaging = null;
+              });
           }
         },
         update: (message) => {
@@ -287,7 +299,13 @@ export function contributePills(client: PluginClientContext, store: ZeroSubStore
  * Build `agent`'s menu outside the `sync` loop. Phone Hermes function-scopes `let` and `const`, so
  * loop closures would capture the last agent.
  */
-function pillMenu(client: PluginClientContext, store: ZeroSubStore, agent: TrackedAgent, moveStarted: MoveStarted, inComposer: boolean) {
+function pillMenu(
+  client: PluginClientContext,
+  store: ZeroSubStore,
+  agent: TrackedAgent,
+  moveStarted: MoveStarted,
+  inComposer: boolean,
+) {
   return accountMenu(store, (state) => {
     const standing = standingOf(state, agent, inComposer);
     return standing ? menuEntries(client, store, state, standing, agent, moveStarted) : [];
@@ -314,12 +332,18 @@ function standingOf(state: StateView, agent: TrackedAgent, inComposer: boolean, 
   const first = accounts?.[0];
   if (!accounts || !first) return null;
   const route = index ? index.routes.get(agent.id) : state.agents.find((entry) => entry.agentId === agent.id);
-  const routed = index && route ? index.byId.get(route.accountId) : accounts.find((account) => account.id === route?.accountId);
-  const current = (routed?.family === family ? routed : undefined) ?? accounts.find((account) => account.isDefault) ?? first;
+  const routed =
+    index && route ? index.byId.get(route.accountId) : accounts.find((account) => account.id === route?.accountId);
+  const current =
+    (routed?.family === family ? routed : undefined) ?? accounts.find((account) => account.isDefault) ?? first;
   // A banked reset is worth offering where the agent stopped, even with a single account. A
   // signed-out account can't spend one (the server refuses), though its usage still lists them.
   const resets = current.usage?.resets ?? null;
-  const offerReset = !current.ceilingHit && resets !== null && current.status !== "signed_out" && (current.status === "limited" || resets.usableNow);
+  const offerReset =
+    !current.ceilingHit &&
+    resets !== null &&
+    current.status !== "signed_out" &&
+    (current.status === "limited" || resets.usableNow);
   // With no account of this provider to move to, work can carry on with the other provider on an
   // account the server picks. API accounts count only when they may stand in: otherwise the server
   // never moves work onto one.
@@ -329,12 +353,15 @@ function standingOf(state: StateView, agent: TrackedAgent, inComposer: boolean, 
     other !== null &&
     current.status === "limited" &&
     !accounts.some(standsIn) &&
-    (index ? index.byFamily.get(other)?.some(standsIn) === true : state.accounts.some((account) => account.family === other && standsIn(account)));
+    (index
+      ? index.byFamily.get(other)?.some(standsIn) === true
+      : state.accounts.some((account) => account.family === other && standsIn(account)));
   // OpenCode is a harness, not an account: once this host has it, any Claude agent can continue there
   // manually, regardless of account state or automatic forking. Even a single ready account gets the
   // pill for that entry; Codex still needs two accounts or a way out of a limit.
   const offerOpenCode = family === "claude" && state.openCodeAvailable;
-  if (accounts.length < 2 && !(offerOpenCode || (current.status === "limited" && (offerReset || offerFork)))) return null;
+  if (accounts.length < 2 && !(offerOpenCode || (current.status === "limited" && (offerReset || offerFork))))
+    return null;
   // Where the composer has the Account control (see composer-item.tsx), a running agent's account
   // stays there. The button then offers only what needs confirmation (continuing on OpenCode, the
   // way out of a limit), or stands in for an agent the control can't show. With `keepComposerPill`
@@ -343,7 +370,17 @@ function standingOf(state: StateView, agent: TrackedAgent, inComposer: boolean, 
   const stepsBack = control && (!state.keepComposerPill || controlShown(agent.id));
   if (stepsBack && !(offerOpenCode || (current.status === "limited" && (offerReset || offerFork)))) return null;
 
-  return { family, accounts, route, current, offerReset, other, offerFork, offerOpenCode, autoSwitch: state.autoSwitch };
+  return {
+    family,
+    accounts,
+    route,
+    current,
+    offerReset,
+    other,
+    offerFork,
+    offerOpenCode,
+    autoSwitch: state.autoSwitch,
+  };
 }
 
 /**
@@ -355,11 +392,21 @@ function standingOf(state: StateView, agent: TrackedAgent, inComposer: boolean, 
  * Paseo updates the pill and tooltip in place as the store polls. During local (`moving`) or daemon
  * moves show both accounts on the pill. All providers share an icon (see `accountTitle`).
  */
-function faceFor(state: StateView, { family, accounts, route, current }: Standing, moving: Move | undefined, running: AccountView | undefined, now: number): PillFace {
+function faceFor(
+  state: StateView,
+  { family, accounts, route, current }: Standing,
+  moving: Move | undefined,
+  running: AccountView | undefined,
+  now: number,
+): PillFace {
   const icon = current.status === "limited" ? "CircleAlert" : "CircleUserRound";
   const target = moving && (moving.accountId ?? accounts.find((account) => account.isDefault)?.id);
   if (moving && target !== current.id && !route?.pendingAccountId) {
-    return { label: `${FAMILY_LABEL[family]} · ${shortLabel(current, 12)} → ${shortLabel(moving, 12)}`, title: `${accountTitle(family)}: moving to ${moving.label}…`, icon };
+    return {
+      label: `${FAMILY_LABEL[family]} · ${shortLabel(current, 12)} → ${shortLabel(moving, 12)}`,
+      title: `${accountTitle(family)}: moving to ${moving.label}…`,
+      icon,
+    };
   }
   return { ...pillFace(current, running, route?.waiting ?? (state.canReopen ? "idle" : "restart"), now), icon };
 }
@@ -368,10 +415,18 @@ function faceFor(state: StateView, { family, accounts, route, current }: Standin
  * Show usage without percent signs (`5h 17 · 7d 37`), falling back to the account name. Show both
  * names during moves. The running agent's Account control matches (see composer-item.tsx).
  */
-export function pillFace(current: AccountView, running: AccountView | undefined, waiting: StateView["agents"][number]["waiting"], now: number): { label: string; title: string } {
+export function pillFace(
+  current: AccountView,
+  running: AccountView | undefined,
+  waiting: StateView["agents"][number]["waiting"],
+  now: number,
+): { label: string; title: string } {
   const text = pillText(current, running ?? null, waiting);
   const windows = running ? [] : shownWindows(current, now);
-  const label = windows.length > 0 ? windows.map(({ name, percent }) => `${name} ${formatPercent(percent).slice(0, -1)}`).join(" · ") : text.label;
+  const label =
+    windows.length > 0
+      ? windows.map(({ name, percent }) => `${name} ${formatPercent(percent).slice(0, -1)}`).join(" · ")
+      : text.label;
   return {
     label: `${FAMILY_LABEL[current.family]} · ${label}`,
     get title() {
@@ -413,7 +468,12 @@ function menuEntries(
   const items: MenuEntry[] = accounts.map((account, index) => ({
     kind: "item",
     id: `account-${index}`,
-    title: account.id === current.id || movable || stays ? accountName(state, account, now) : family === "antigravity" ? `Switch to ${account.label}` : `Continue on ${account.label}`,
+    title:
+      account.id === current.id || movable || stays
+        ? accountName(state, account, now)
+        : family === "antigravity"
+          ? `Switch to ${account.label}`
+          : `Continue on ${account.label}`,
     detail: usageLine(account, now),
     icon: account.id === current.id ? "CircleCheck" : movable || stays ? "Circle" : "ArrowRightLeft",
     // With automatic switching on, an account at its limit would only pass the agent on (the server refuses it too).
@@ -461,16 +521,22 @@ function menuEntries(
   const note = selectionNote(route?.selectionReason);
   if (note) {
     items.push({
-      kind: "item", id: "selection-reason",
+      kind: "item",
+      id: "selection-reason",
       title: `Started here: ${note.toLowerCase()}`,
-      icon: "Info", disabled: true, behavior: { kind: "action", onPress() {} },
+      icon: "Info",
+      disabled: true,
+      behavior: { kind: "action", onPress() {} },
     });
   }
   if (stays) {
     items.push({
-      kind: "item", id: "stays",
+      kind: "item",
+      id: "stays",
       title: `${FAMILY_LABEL[family]} conversations stay on their account; new agents follow your pick`,
-      icon: "Info", disabled: true, behavior: { kind: "action", onPress() {} },
+      icon: "Info",
+      disabled: true,
+      behavior: { kind: "action", onPress() {} },
     });
   }
   items.push({ kind: "separator", id: "manage-divider" });

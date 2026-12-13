@@ -57,11 +57,14 @@ function str(value: unknown): string | null {
 export function parseGrokAuth(value: unknown): Identity | null {
   if (!value || typeof value !== "object" || Array.isArray(value)) return null;
   const entries = Object.entries(value as Record<string, unknown>).filter(
-    (entry): entry is [string, Record<string, unknown>] => Boolean(entry[1]) && typeof entry[1] === "object" && !Array.isArray(entry[1]),
+    (entry): entry is [string, Record<string, unknown>] =>
+      Boolean(entry[1]) && typeof entry[1] === "object" && !Array.isArray(entry[1]),
   );
   const grokScope = (key: string) => key.startsWith("https://auth.x.ai::");
   const hasGrokScope = entries.some(([key]) => grokScope(key));
-  const login = entries.find(([key, entry]) => (!hasGrokScope || grokScope(key)) && (str(entry.key) || str(entry.refresh_token)))?.[1];
+  const login = entries.find(
+    ([key, entry]) => (!hasGrokScope || grokScope(key)) && (str(entry.key) || str(entry.refresh_token)),
+  )?.[1];
   if (!login) return null;
   const email = str(login.email);
   const who = str(login.user_id) ?? (email ? fold(email) : null);
@@ -75,10 +78,16 @@ export function parseGrokAuth(value: unknown): Identity | null {
 }
 
 /** Why `grok usage --json` gave no reading, in a few words. */
-export function grokUsageProblem(result: { code: number | null; stdout: string; stderr: string; timedOut: boolean }): string {
+export function grokUsageProblem(result: {
+  code: number | null;
+  stdout: string;
+  stderr: string;
+  timedOut: boolean;
+}): string {
   if (result.timedOut) return "`grok usage` didn't answer in time.";
   const said = stripAnsi(`${result.stderr}\n${result.stdout}`);
-  if (/can't show your plan's usage here/i.test(said)) return "Grok can't show plan usage on this machine yet. Run /usage inside Grok instead.";
+  if (/can't show your plan's usage here/i.test(said))
+    return "Grok can't show plan usage on this machine yet. Run /usage inside Grok instead.";
   if (/managed by your team/i.test(said)) return "Usage limits are managed by your team.";
   if (result.code !== 0) {
     const line = said
@@ -134,16 +143,29 @@ export class GrokAdapter implements FamilyAdapter {
   async usage(home: string | null): Promise<UsageRead> {
     const fetchedAt = new Date().toISOString();
     const command = (await grokBinary()) ?? "grok";
-    const result = await run(command, ["usage", "--json"], { env: spawnEnv(await this.env(home), "grok"), timeoutMs: 30_000 });
+    const result = await run(command, ["usage", "--json"], {
+      env: spawnEnv(await this.env(home), "grok"),
+      timeoutMs: 30_000,
+    });
     const reading: UsageRead = { fetchedAt, windows: [], error: null, cached: false, resets: null };
     if (result.code === 0 && !result.timedOut) {
       let value: unknown;
-      try { value = JSON.parse(result.stdout); } catch { /* Some versions print an explanation instead. */ }
+      try {
+        value = JSON.parse(result.stdout);
+      } catch {
+        /* Some versions print an explanation instead. */
+      }
       if (value && typeof value === "object" && !Array.isArray(value)) {
         const { status, period, usedPercent, resetsAt } = value as Record<string, unknown>;
-        if (status === "ok" && period === "weekly" && typeof usedPercent === "number" &&
-            usedPercent >= 0 && usedPercent <= 100 && typeof resetsAt === "string" &&
-            Number.isFinite(Date.parse(resetsAt))) {
+        if (
+          status === "ok" &&
+          period === "weekly" &&
+          typeof usedPercent === "number" &&
+          usedPercent >= 0 &&
+          usedPercent <= 100 &&
+          typeof resetsAt === "string" &&
+          Number.isFinite(Date.parse(resetsAt))
+        ) {
           reading.windows.push({ id: "seven_day", label: "Weekly", usedPercent, resetsAt });
           return reading;
         }
@@ -168,7 +190,8 @@ export class GrokAdapter implements FamilyAdapter {
   async logout(home: string): Promise<void> {
     const command = (await grokBinary()) ?? "grok";
     const result = await run(command, ["logout"], { env: spawnEnv(await this.env(home), "grok"), timeoutMs: 30_000 });
-    if (result.code !== 0) throw new Error((result.stderr || result.stdout).trim().split("\n")[0] || "grok logout failed");
+    if (result.code !== 0)
+      throw new Error((result.stderr || result.stdout).trim().split("\n")[0] || "grok logout failed");
   }
 
   /** Failover is for a follow-up: how Grok's limit and sign-out notices reach Paseo isn't known yet. */
@@ -193,11 +216,17 @@ export function readGrokLogin(output: string): { url: string; userCode: string |
   if (device) {
     try {
       const url = new URL(device);
-      const code = output.slice(output.indexOf(device) + device.length).match(DEVICE_CODE)?.[1] ?? url.searchParams.get("user_code");
+      const code =
+        output.slice(output.indexOf(device) + device.length).match(DEVICE_CODE)?.[1] ??
+        url.searchParams.get("user_code");
       return { url: device, userCode: code };
-    } catch { /* Malformed terminal output cannot supply a sign-in link. */ }
+    } catch {
+      /* Malformed terminal output cannot supply a sign-in link. */
+    }
   }
-  const browser = urlFromOutput(output, GROK_LOGIN_HOSTS, true, "/oauth2/authorize") ?? urlFromOutput(output, ["cursor.com"], false, "/api/auth/login");
+  const browser =
+    urlFromOutput(output, GROK_LOGIN_HOSTS, true, "/oauth2/authorize") ??
+    urlFromOutput(output, ["cursor.com"], false, "/api/auth/login");
   return browser ? { url: browser, userCode: null } : null;
 }
 
@@ -221,15 +250,25 @@ export class GrokLogin extends ProgressEmitter implements LoginHandle {
         this.exited = true;
         if (this.canceled) return settle({ ok: false, message: "Sign-in was canceled." });
         if (code === 0) return settle({ ok: true, message: null });
-        const lines = this.output.split("\n").map((line) => line.trim()).filter(Boolean);
+        const lines = this.output
+          .split("\n")
+          .map((line) => line.trim())
+          .filter(Boolean);
         const cause = lines.find((line) => /sandbox profile resolve failed:/i.test(line));
-        settle({ ok: false, message: cause ?? lines.reverse().find((line) => /error|fail|denied|expired/i.test(line)) ?? "Sign-in did not finish." });
+        settle({
+          ok: false,
+          message:
+            cause ??
+            lines.reverse().find((line) => /error|fail|denied|expired/i.test(line)) ??
+            "Sign-in did not finish.",
+        });
       });
     });
     const read = (chunk: string) => {
       this.output = truncateTail(this.output + stripAnsi(chunk), 16_384);
       const link = readGrokLogin(this.output);
-      if (link && (link.url !== this.progress.url || link.userCode !== this.progress.userCode)) this.update({ step: "waiting", ...link });
+      if (link && (link.url !== this.progress.url || link.userCode !== this.progress.userCode))
+        this.update({ step: "waiting", ...link });
     };
     this.child.stdout.setEncoding("utf8");
     this.child.stderr.setEncoding("utf8");

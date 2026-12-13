@@ -24,10 +24,22 @@ const SOURCES: ReadonlyArray<{ value: BedrockSource; label: string }> = [
 ];
 
 const MODEL_FIELDS: ReadonlyArray<{ field: keyof BedrockModels; title: string; placeholder: string }> = [
-  { field: "model", title: "Default model (ANTHROPIC_MODEL)", placeholder: "e.g. global.anthropic.claude-sonnet-4-5-20250929-v1:0" },
+  {
+    field: "model",
+    title: "Default model (ANTHROPIC_MODEL)",
+    placeholder: "e.g. global.anthropic.claude-sonnet-4-5-20250929-v1:0",
+  },
   { field: "opus", title: "Opus (ANTHROPIC_DEFAULT_OPUS_MODEL)", placeholder: "Opus model or inference-profile ID" },
-  { field: "sonnet", title: "Sonnet (ANTHROPIC_DEFAULT_SONNET_MODEL)", placeholder: "Sonnet model or inference-profile ID" },
-  { field: "haiku", title: "Haiku (ANTHROPIC_DEFAULT_HAIKU_MODEL)", placeholder: "Haiku model or inference-profile ID" },
+  {
+    field: "sonnet",
+    title: "Sonnet (ANTHROPIC_DEFAULT_SONNET_MODEL)",
+    placeholder: "Sonnet model or inference-profile ID",
+  },
+  {
+    field: "haiku",
+    title: "Haiku (ANTHROPIC_DEFAULT_HAIKU_MODEL)",
+    placeholder: "Haiku model or inference-profile ID",
+  },
 ];
 
 const REGION_FROM: Record<"environment" | "config" | "instance", string> = {
@@ -83,7 +95,9 @@ export function BedrockAccountForm({
   const [accessKeyId, setAccessKeyId] = useState("");
   const [secret, setSecret] = useState("");
   const [sessionToken, setSessionToken] = useState("");
-  const [models, setModels] = useState<BedrockModels>(current?.models ?? { model: "", opus: "", sonnet: "", haiku: "" });
+  const [models, setModels] = useState<BedrockModels>(
+    current?.models ?? { model: "", opus: "", sonnet: "", haiku: "" },
+  );
   const [rows, setRows] = useState<BedrockPriceRow[]>(() => toBedrockPriceRows(current?.prices ?? {}));
   const nextRowId = useRef(rows.length);
   const [saving, setSaving] = useState(false);
@@ -115,7 +129,8 @@ export function BedrockAccountForm({
   // Editing an access key: the stored ID is only shown by its hint, so a new ID needs its secret too.
   const keepsKey = editing && current?.source === "keys" && source === "keys" && !accessKeyId.trim();
   const credentialsReady =
-    source === "host" || (source === "profile" ? Boolean(profile.trim()) : keepsKey || Boolean(accessKeyId.trim() && secret.trim()));
+    source === "host" ||
+    (source === "profile" ? Boolean(profile.trim()) : keepsKey || Boolean(accessKeyId.trim() && secret.trim()));
   const ready = Boolean(region.trim()) && credentialsReady && (editing || Boolean(label.trim()));
 
   const submit = useCallback(async () => {
@@ -140,7 +155,11 @@ export function BedrockAccountForm({
         await store.refresh();
         onDone(account.id, result.warning);
       } else {
-        const result = await store.rpc(addBedrockAccount, { label: label.trim(), ...fields, shareSessions: shareSessions || undefined });
+        const result = await store.rpc(addBedrockAccount, {
+          label: label.trim(),
+          ...fields,
+          shareSessions: shareSessions || undefined,
+        });
         await store.refresh();
         onDone(result.accountId, result.warning);
       }
@@ -149,13 +168,29 @@ export function BedrockAccountForm({
     } finally {
       setSaving(false);
     }
-  }, [ready, region, source, profile, accessKeyId, secret, sessionToken, models, account, rows, store, label, shareSessions, onDone]);
+  }, [
+    ready,
+    region,
+    source,
+    profile,
+    accessKeyId,
+    secret,
+    sessionToken,
+    models,
+    account,
+    rows,
+    store,
+    label,
+    shareSessions,
+    onDone,
+  ]);
 
   const input = useTextInput(theme);
   const cell = (row: BedrockPriceRow, field: Exclude<keyof BedrockPriceRow, "id">, placeholder: string, flex: number) =>
     input({
       value: row[field],
-      onChangeText: (value) => setRows((all) => all.map((current) => (current.id === row.id ? { ...current, [field]: value } : current))),
+      onChangeText: (value) =>
+        setRows((all) => all.map((current) => (current.id === row.id ? { ...current, [field]: value } : current))),
       placeholder,
       label: field === "model" ? "Model" : `${placeholder} price of ${row.model}`,
       maxLength: field === "model" ? 200 : 12,
@@ -167,7 +202,14 @@ export function BedrockAccountForm({
     <View style={{ gap: 12 }}>
       {editing ? null : (
         <Field theme={theme} title="Name">
-          {input({ value: label, onChangeText: setLabel, placeholder: "e.g. Bedrock", label: "Account name", maxLength: 40, autoFocus: true })}
+          {input({
+            value: label,
+            onChangeText: setLabel,
+            placeholder: "e.g. Bedrock",
+            label: "Account name",
+            maxLength: 40,
+            autoFocus: true,
+          })}
         </Field>
       )}
       <Field theme={theme} title="AWS region">
@@ -201,17 +243,32 @@ export function BedrockAccountForm({
                 backgroundColor: source === option.value ? theme.colors.surface2 : "transparent",
               }}
             >
-              <Text style={{ color: theme.colors.foreground, fontSize: 13, fontWeight: source === option.value ? "600" : "400" }}>{option.label}</Text>
+              <Text
+                style={{
+                  color: theme.colors.foreground,
+                  fontSize: 13,
+                  fontWeight: source === option.value ? "600" : "400",
+                }}
+              >
+                {option.label}
+              </Text>
             </Pressable>
           ))}
         </View>
         {source === "host" ? (
           <Text style={text.small}>
-            The AWS default chain on the host: the daemon's environment, ~/.aws, or an EC2 instance or ECS task role. Nothing is stored.
+            The AWS default chain on the host: the daemon's environment, ~/.aws, or an EC2 instance or ECS task role.
+            Nothing is stored.
           </Text>
         ) : source === "profile" ? (
           <>
-            {input({ value: profile, onChangeText: setProfile, placeholder: "Profile name in the host's ~/.aws config", label: "AWS profile", maxLength: 128 })}
+            {input({
+              value: profile,
+              onChangeText: setProfile,
+              placeholder: "Profile name in the host's ~/.aws config",
+              label: "AWS profile",
+              maxLength: 128,
+            })}
             <Text style={text.small}>Only the profile's name is stored; its credentials stay in ~/.aws.</Text>
           </>
         ) : (
@@ -219,7 +276,9 @@ export function BedrockAccountForm({
             {input({
               value: accessKeyId,
               onChangeText: setAccessKeyId,
-              placeholder: current?.keyHint ? `Leave empty to keep …${current.keyHint}` : "Access key ID (AKIA… or ASIA…)",
+              placeholder: current?.keyHint
+                ? `Leave empty to keep …${current.keyHint}`
+                : "Access key ID (AKIA… or ASIA…)",
               label: "Access key ID",
               maxLength: 128,
             })}
@@ -234,7 +293,10 @@ export function BedrockAccountForm({
             {input({
               value: sessionToken,
               onChangeText: setSessionToken,
-              placeholder: keepsKey && current?.sessionToken ? "Leave empty to keep the current session token" : "Session token (optional, for temporary credentials)",
+              placeholder:
+                keepsKey && current?.sessionToken
+                  ? "Leave empty to keep the current session token"
+                  : "Session token (optional, for temporary credentials)",
               label: "Session token",
               maxLength: 4096,
               secure: true,
@@ -245,20 +307,27 @@ export function BedrockAccountForm({
       </Field>
       <Field theme={theme} title="Models (optional)">
         <Text style={text.small}>
-          Bedrock model or inference-profile IDs, as enabled in your AWS account. Empty uses Claude Code's own Bedrock defaults.
+          Bedrock model or inference-profile IDs, as enabled in your AWS account. Empty uses Claude Code's own Bedrock
+          defaults.
         </Text>
         {MODEL_FIELDS.map(({ field, title, placeholder }) => (
           <View key={field} style={{ gap: 4 }}>
             <Text style={text.small}>{title}</Text>
-            {input({ value: models[field], onChangeText: (value) => setModels((all) => ({ ...all, [field]: value })), placeholder, label: title, maxLength: 200 })}
+            {input({
+              value: models[field],
+              onChangeText: (value) => setModels((all) => ({ ...all, [field]: value })),
+              placeholder,
+              label: title,
+              maxLength: 200,
+            })}
           </View>
         ))}
       </Field>
       {editing ? (
         <Field theme={theme} title="Prices (optional, USD per 1M tokens)">
           <Text style={text.small}>
-            Per model, as Claude Code names it in its session files, for the cost estimate on the card. Without prices the card shows tokens only.
-            Cache reads or writes without a price count at the input price.
+            Per model, as Claude Code names it in its session files, for the cost estimate on the card. Without prices
+            the card shows tokens only. Cache reads or writes without a price count at the input price.
           </Text>
           {rows.map((row) => (
             <View key={row.id} style={{ flexDirection: "row", alignItems: "center", gap: 6 }}>
@@ -288,8 +357,15 @@ export function BedrockAccountForm({
                 const id = nextRowId.current++;
                 setRows((all) => [
                   ...all,
-                  { id, model: used.find((model) => !all.some((row) => row.model === model)) ?? "", input: "", cachedInput: "", cacheWrite: "", output: "" },
-                ])
+                  {
+                    id,
+                    model: used.find((model) => !all.some((row) => row.model === model)) ?? "",
+                    input: "",
+                    cachedInput: "",
+                    cacheWrite: "",
+                    output: "",
+                  },
+                ]);
               }}
             />
           </View>
@@ -303,9 +379,25 @@ export function BedrockAccountForm({
         The credentials are checked with the host's aws command when it has one.
       </Text>
       {error ? <Text style={text.danger}>{error}</Text> : null}
-      {!ready && !error ? <Text style={text.small}>{!region.trim() ? "Add the AWS region to add this account." : !editing && !label.trim() ? "Add a name to add this account." : source === "profile" ? "Add the AWS profile name to add this account." : "Add the access key ID and secret to add this account."}</Text> : null}
+      {!ready && !error ? (
+        <Text style={text.small}>
+          {!region.trim()
+            ? "Add the AWS region to add this account."
+            : !editing && !label.trim()
+              ? "Add a name to add this account."
+              : source === "profile"
+                ? "Add the AWS profile name to add this account."
+                : "Add the access key ID and secret to add this account."}
+        </Text>
+      ) : null}
       <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 8, justifyContent: "flex-end" }}>
-        <Button theme={theme} label="Cancel" tooltip={editing ? "Keep the current settings" : "Close without adding an account"} tooltipAlign="end" onPress={onCancel} />
+        <Button
+          theme={theme}
+          label="Cancel"
+          tooltip={editing ? "Keep the current settings" : "Close without adding an account"}
+          tooltipAlign="end"
+          onPress={onCancel}
+        />
         <Button
           theme={theme}
           tone="primary"
@@ -355,4 +447,3 @@ export function BedrockAccountModal({
     </Modal>
   );
 }
-

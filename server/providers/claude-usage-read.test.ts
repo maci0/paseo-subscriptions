@@ -24,7 +24,9 @@ vi.mock("../runtime/run-command", async (original) => {
   return {
     ...actual,
     run: (...args: Parameters<typeof actual.run>) =>
-      args[0].endsWith("security") ? Promise.resolve({ code: 44, stdout: "", stderr: "", timedOut: false }) : actual.run(...args),
+      args[0].endsWith("security")
+        ? Promise.resolve({ code: 44, stdout: "", stderr: "", timedOut: false })
+        : actual.run(...args),
   };
 });
 
@@ -42,12 +44,15 @@ const body = {
 };
 
 function answer(responses: Array<() => Response>) {
-  vi.stubGlobal("fetch", vi.fn(async (url: string) => {
-    calls.push(url);
-    const next = responses.shift();
-    if (!next) throw new Error(`unexpected request ${url}`);
-    return next();
-  }));
+  vi.stubGlobal(
+    "fetch",
+    vi.fn(async (url: string) => {
+      calls.push(url);
+      const next = responses.shift();
+      if (!next) throw new Error(`unexpected request ${url}`);
+      return next();
+    }),
+  );
 }
 
 beforeEach(async () => {
@@ -57,7 +62,9 @@ beforeEach(async () => {
   home = await mkdtemp(join(tmpdir(), "zerosub-usage-read-"));
   await writeFile(
     join(home, ".credentials.json"),
-    JSON.stringify({ claudeAiOauth: { accessToken: "synthetic", expiresAt: Date.now() + 3_600_000, scopes: ["user:profile"] } }),
+    JSON.stringify({
+      claudeAiOauth: { accessToken: "synthetic", expiresAt: Date.now() + 3_600_000, scopes: ["user:profile"] },
+    }),
   );
 });
 
@@ -75,19 +82,24 @@ afterEach(async () => {
 describe("Claude usage read", () => {
   it("ignores a cached reading with an invalid timestamp", async () => {
     await writeFile(join(home, ".credentials.json"), "{}");
-    await writeFile(join(home, ".claude.json"), JSON.stringify({
-      cachedUsageUtilization: { fetchedAtMs: 1e25, utilization: body },
-    }));
+    await writeFile(
+      join(home, ".claude.json"),
+      JSON.stringify({
+        cachedUsageUtilization: { fetchedAtMs: 1e25, utilization: body },
+      }),
+    );
     expect(await new ClaudeAdapter().usage(home)).toMatchObject({ cached: false, windows: [] });
     expect(calls).toEqual([]);
   });
 
   it("ignores nonfinite window values while keeping valid windows", () => {
-    expect(parseUsage({
-      five_hour: { utilization: 12 },
-      seven_day: { utilization: Infinity },
-      limits: [{ kind: "weekly_scoped", percent: Infinity, scope: { model: { display_name: "Opus" } } }],
-    })).toEqual([{ id: "five_hour", label: "5-hour", usedPercent: 12, resetsAt: null }]);
+    expect(
+      parseUsage({
+        five_hour: { utilization: 12 },
+        seven_day: { utilization: Infinity },
+        limits: [{ kind: "weekly_scoped", percent: Infinity, scope: { model: { display_name: "Opus" } } }],
+      }),
+    ).toEqual([{ id: "five_hour", label: "5-hour", usedPercent: 12, resetsAt: null }]);
   });
 
   it("asks for spend, so extra usage is recorded", async () => {
@@ -100,17 +112,33 @@ describe("Claude usage read", () => {
   });
 
   it("shows live Fable-only counts from the normal usage response", async () => {
-    answer([() => Response.json({ ...body, cedar_ember: { eligible: true, grants: [
-      { id: "weekly", resets_left: 3, clears: ["seven_day", "seven_day_overage_included"] },
-      { id: "fable", resets_left: 2, clears: ["seven_day_overage_included"] },
-      { id: "expired", resets_left: 1, clears: ["seven_day_overage_included"], ends_at: "2000-01-01T00:00:00Z" },
-    ] } })]);
+    answer([
+      () =>
+        Response.json({
+          ...body,
+          cedar_ember: {
+            eligible: true,
+            grants: [
+              { id: "weekly", resets_left: 3, clears: ["seven_day", "seven_day_overage_included"] },
+              { id: "fable", resets_left: 2, clears: ["seven_day_overage_included"] },
+              {
+                id: "expired",
+                resets_left: 1,
+                clears: ["seven_day_overage_included"],
+                ends_at: "2000-01-01T00:00:00Z",
+              },
+            ],
+          },
+        }),
+    ]);
     expect(await new ClaudeAdapter().usage(home)).toMatchObject({ fableResets: 2, resets: { available: 5 } });
     expect(calls).toHaveLength(1);
   });
 
   it("keeps usage and the check-in-Claude hint when the response hides the count", async () => {
-    answer([() => Response.json({ ...body, cedar_ember: { eligible: false, ineligible_reason: "surface", grants: [] } })]);
+    answer([
+      () => Response.json({ ...body, cedar_ember: { eligible: false, ineligible_reason: "surface", grants: [] } }),
+    ]);
     const usage = await new ClaudeAdapter().usage(home);
     expect(usage.windows[0]?.usedPercent).toBe(12);
     expect(usage.checkResetsInClaude).toBe(true);
@@ -120,7 +148,9 @@ describe("Claude usage read", () => {
   });
 
   it("shows zero when the normal usage response confirms there are no grants", async () => {
-    answer([() => Response.json({ ...body, cedar_ember: { eligible: false, ineligible_reason: "no_grant", grants: [] } })]);
+    answer([
+      () => Response.json({ ...body, cedar_ember: { eligible: false, ineligible_reason: "no_grant", grants: [] } }),
+    ]);
     expect((await new ClaudeAdapter().usage(home)).fableResets).toBe(0);
     expect(calls).toHaveLength(1);
   });
@@ -177,11 +207,21 @@ describe("Claude's calls with an account's token", () => {
   });
 
   it("keeps a banked Fable reset when an automatic check finds the account has room", async () => {
-    answer([() => Response.json({ cedar_ember: {
-      eligible: true, at_limit: false, next_grant_id: "grant_1",
-      grants: [{ id: "grant_1", resets_left: 1, clears: ["seven_day_overage_included"], usable_now: true }],
-    } })]);
-    expect(await new ClaudeAdapter().redeemReset(home, { onlyAtLimit: true })).toMatchObject({ outcome: "not_limited", left: 1 });
+    answer([
+      () =>
+        Response.json({
+          cedar_ember: {
+            eligible: true,
+            at_limit: false,
+            next_grant_id: "grant_1",
+            grants: [{ id: "grant_1", resets_left: 1, clears: ["seven_day_overage_included"], usable_now: true }],
+          },
+        }),
+    ]);
+    expect(await new ClaudeAdapter().redeemReset(home, { onlyAtLimit: true })).toMatchObject({
+      outcome: "not_limited",
+      left: 1,
+    });
     expect(calls).toEqual(["https://api.anthropic.com/api/oauth/usage?cedar_ember=1&skip_spend=1"]);
   });
 
@@ -193,7 +233,9 @@ describe("Claude's calls with an account's token", () => {
       seen.push(request.url ?? "");
       socket.end("HTTP/1.1 403 Nope\r\n\r\n");
     });
-    const port = await new Promise<number>((resolve) => required(proxy).listen(0, "127.0.0.1", () => resolve((required(proxy).address() as AddressInfo).port)));
+    const port = await new Promise<number>((resolve) =>
+      required(proxy).listen(0, "127.0.0.1", () => resolve((required(proxy).address() as AddressInfo).port)),
+    );
     await writeFile(join(home, "settings.json"), JSON.stringify({ env: { HTTPS_PROXY: `http://127.0.0.1:${port}` } }));
     answer([]);
 
@@ -211,17 +253,26 @@ describe("Claude's calls with an account's token", () => {
     const organization = "00000000-0000-4000-8000-000000000000";
     await writeFile(join(home, "settings.json"), JSON.stringify({ env: { HTTPS_PROXY: through } }));
     await writeFile(join(home, ".claude.json"), JSON.stringify({ oauthAccount: { organizationUuid: organization } }));
-    const resets = { eligible: true, at_limit: true, next_grant_id: "grant_1", grants: [{ id: "grant_1", resets_left: 1, usable_now: true }] };
+    const resets = {
+      eligible: true,
+      at_limit: true,
+      next_grant_id: "grant_1",
+      grants: [{ id: "grant_1", resets_left: 1, usable_now: true }],
+    };
     // Answered in the proxy's place: the reads find a reset to use, and using it works.
     vi.mocked(proxiedFetch).mockImplementation(async (_proxy, target) =>
-      target.endsWith("/reset_rate_limits") ? Response.json({ result: "reset", resets_left: 0 }) : Response.json({ ...body, cedar_ember: resets }),
+      target.endsWith("/reset_rate_limits")
+        ? Response.json({ result: "reset", resets_left: 0 })
+        : Response.json({ ...body, cedar_ember: resets }),
     );
     answer([]);
 
     const adapter = new ClaudeAdapter();
     expect((await adapter.usage(home)).error).toBeNull();
     expect((await adapter.redeemReset(home)).outcome).toBe("reset");
-    expect(vi.mocked(proxiedFetch).mock.calls.map(([proxy, target, init]) => [proxy, target, init?.method ?? "GET"])).toEqual([
+    expect(
+      vi.mocked(proxiedFetch).mock.calls.map(([proxy, target, init]) => [proxy, target, init?.method ?? "GET"]),
+    ).toEqual([
       [through, "https://api.anthropic.com/api/oauth/usage?cedar_ember=1", "GET"],
       [through, "https://api.anthropic.com/api/oauth/usage?cedar_ember=1&skip_spend=1", "GET"],
       [through, `https://api.anthropic.com/api/organizations/${organization}/reset_rate_limits`, "POST"],

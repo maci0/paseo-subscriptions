@@ -7,24 +7,56 @@ import type { FamilyResolver } from "../providers/families";
 import type { Reopener } from "../routing/reopen";
 import { chooseAccount } from "../routing/selection";
 import { Service } from "../service";
-import { MAIN_ACCOUNT_ID, StateStore, emptyState, findAccount, type StoredAccount, type StoredState } from "../storage/state";
+import {
+  MAIN_ACCOUNT_ID,
+  StateStore,
+  emptyState,
+  findAccount,
+  type StoredAccount,
+  type StoredState,
+} from "../storage/state";
 import { ACCOUNT_METADATA_KEY } from "../../shared/model";
 import { preferences } from "../../shared/preferences";
 
 const NOW = Date.parse("2026-11-09T12:00:00Z");
 const later = (ms: number) => new Date(NOW + ms).toISOString();
 
-function account(id: string, family: "claude" | "codex" = "claude", kind: "main" | "managed" = "managed"): StoredAccount {
+function account(
+  id: string,
+  family: "claude" | "codex" = "claude",
+  kind: "main" | "managed" = "managed",
+): StoredAccount {
   return {
-    id, family, label: id, autoLabel: false, kind, home: kind === "main" ? null : `/homes/${id}`, email: null, plan: null,
-    organization: null, identity: null, signedIn: true, disabled: false, limitedUntil: null, limitKind: null,
-    limitedAt: null, createdAt: "2026-09-01T00:00:00Z",
+    id,
+    family,
+    label: id,
+    autoLabel: false,
+    kind,
+    home: kind === "main" ? null : `/homes/${id}`,
+    email: null,
+    plan: null,
+    organization: null,
+    identity: null,
+    signedIn: true,
+    disabled: false,
+    limitedUntil: null,
+    limitKind: null,
+    limitedAt: null,
+    createdAt: "2026-09-01T00:00:00Z",
   } as StoredAccount;
 }
 
 const main = account("claude-main", "claude", "main");
 const work = account("work");
-const base = { agentId: "a1", family: "claude" as const, now: NOW, autoSwitch: true, balanceNewAgents: false, portable: true, usageOf: () => null };
+const base = {
+  agentId: "a1",
+  family: "claude" as const,
+  now: NOW,
+  autoSwitch: true,
+  balanceNewAgents: false,
+  portable: true,
+  usageOf: () => null,
+};
 const pick = { accountId: "work", until: later(60_000) };
 const withPick = (next: StoredState["nextAgent"]["claude"], accounts = [main, work]): StoredState => ({
   ...emptyState(),
@@ -49,7 +81,10 @@ describe("next new agent pick", () => {
     expect(helper?.account.id).toBe("claude-main");
     expect(helper?.nextPick).toBeUndefined();
     expect(chooseAccount(state, { ...base, reason: "resume", allowNextPick: true })?.nextPick).toBeUndefined();
-    const bound = { ...state, bindings: { a1: { accountId: "claude-main", source: "user" as const, at: "2026-11-09T11:00:00Z" } } };
+    const bound = {
+      ...state,
+      bindings: { a1: { accountId: "claude-main", source: "user" as const, at: "2026-11-09T11:00:00Z" } },
+    };
     const own = chooseAccount(bound, { ...base, reason: "create", allowNextPick: true });
     expect(own?.account.id).toBe("claude-main");
     expect(own?.nextPick).toBeUndefined();
@@ -70,12 +105,22 @@ describe("next new agent pick", () => {
       expect(d?.skipped, why).toBeNull();
       expect(d?.nextPick, why).toEqual(state.nextAgent.claude);
     }
-    const spread = chooseAccount(withPick(pick, [main, limited]), { ...base, balanceNewAgents: true, reason: "create", allowNextPick: true });
+    const spread = chooseAccount(withPick(pick, [main, limited]), {
+      ...base,
+      balanceNewAgents: true,
+      reason: "create",
+      allowNextPick: true,
+    });
     expect(spread?.bind).toMatchObject({ accountId: "claude-main", source: "balance" });
   });
 
   it("with automatic switching off, still starts the agent on a picked account at its limit", () => {
-    const d = chooseAccount(withPick(pick, [main, limited]), { ...base, autoSwitch: false, reason: "create", allowNextPick: true });
+    const d = chooseAccount(withPick(pick, [main, limited]), {
+      ...base,
+      autoSwitch: false,
+      reason: "create",
+      allowNextPick: true,
+    });
     expect(d?.account.id).toBe("work");
     expect(d?.bind).toMatchObject({ accountId: "work", source: "user" });
   });
@@ -100,7 +145,13 @@ describe("an account named for a new agent", () => {
 
   it("starts the agent there, even when spreading, and leaves the pick for an agent that names none", () => {
     for (const balanceNewAgents of [false, true]) {
-      const d = chooseAccount(three(pick), { ...base, balanceNewAgents, reason: "create", allowNextPick: true, requested: "home" });
+      const d = chooseAccount(three(pick), {
+        ...base,
+        balanceNewAgents,
+        reason: "create",
+        allowNextPick: true,
+        requested: "home",
+      });
       expect(d?.account.id).toBe("home");
       expect(d?.bind).toMatchObject({ accountId: "home", source: "user" });
       expect(d?.nextPick).toBeUndefined();
@@ -109,7 +160,10 @@ describe("an account named for a new agent", () => {
 
   it("is passed over for a resumed agent and for an agent that has an account", () => {
     expect(chooseAccount(three(), { ...base, reason: "resume", requested: "home" })?.account.id).toBe("claude-main");
-    const bound = { ...three(), bindings: { a1: { accountId: "work", source: "user" as const, at: "2026-11-09T11:00:00Z" } } };
+    const bound = {
+      ...three(),
+      bindings: { a1: { accountId: "work", source: "user" as const, at: "2026-11-09T11:00:00Z" } },
+    };
     const own = chooseAccount(bound, { ...base, reason: "create", requested: "home" });
     expect(own?.account.id).toBe("work");
     expect(own?.bind).toBeNull();
@@ -124,12 +178,22 @@ describe("an account named for a new agent", () => {
       ["another provider's", [main, work, account("home", "codex")]],
     ];
     for (const [why, accounts] of cases) {
-      const usual = chooseAccount(withPick(null, accounts), { ...base, reason: "create", allowNextPick: true, requested: "home" });
+      const usual = chooseAccount(withPick(null, accounts), {
+        ...base,
+        reason: "create",
+        allowNextPick: true,
+        requested: "home",
+      });
       expect(usual?.account.id, why).toBe("claude-main");
       expect(usual?.bind, why).toBeNull();
       expect(usual?.skipped, why).toBeNull();
       // The pick is next in line, as for any new agent.
-      const picked = chooseAccount(withPick(pick, accounts), { ...base, reason: "create", allowNextPick: true, requested: "home" });
+      const picked = chooseAccount(withPick(pick, accounts), {
+        ...base,
+        reason: "create",
+        allowNextPick: true,
+        requested: "home",
+      });
       expect(picked?.account.id, why).toBe("work");
       expect(picked?.nextPick, why).toEqual(pick);
     }
@@ -181,7 +245,15 @@ afterEach(async () => {
 });
 
 function stored(id: string, label: string, kind: "main" | "managed", fields: Partial<StoredAccount> = {}) {
-  return { id, family: "claude", label, kind, home: kind === "main" ? null : join(tmpdir(), id), createdAt: "2026-09-23T00:00:00.000Z", ...fields };
+  return {
+    id,
+    family: "claude",
+    label,
+    kind,
+    home: kind === "main" ? null : join(tmpdir(), id),
+    createdAt: "2026-09-23T00:00:00.000Z",
+    ...fields,
+  };
 }
 
 const reading = (usedPercent: number): UsageRead => ({
@@ -231,7 +303,13 @@ function setUp(store: StateStore, options: Options = {}) {
     env: async (home: string | null) => (home ? { CLAUDE_CONFIG_DIR: home } : {}),
     identity: async (home: string | null) => options.identity?.(home) ?? null,
     usage: async (home: string | null) =>
-      options.usage?.(home) ?? { fetchedAt: new Date().toISOString(), windows: [], error: null, cached: false, resets: null },
+      options.usage?.(home) ?? {
+        fetchedAt: new Date().toISOString(),
+        windows: [],
+        error: null,
+        cached: false,
+        resets: null,
+      },
     redeemReset: async () => ({ outcome: "none", message: "none", left: 0 }),
     login: async () => {
       throw new Error("not in tests");
@@ -252,9 +330,21 @@ function setUp(store: StateStore, options: Options = {}) {
   service.attach(paseo as never);
   const context = { paseo } as never;
   /** A new agent's first session, by default one the user starts in a workspace. Returns the account it opened on. */
-  const open = async (agentId: string, request: { workspaceId?: string | null; background?: boolean; metadata?: Record<string, unknown> } = {}) => {
+  const open = async (
+    agentId: string,
+    request: { workspaceId?: string | null; background?: boolean; metadata?: Record<string, unknown> } = {},
+  ) => {
     await service.onSessionOpen(
-      { agentId, provider: "claude", cwd: "/repo", workspaceId: WORKSPACE, reason: "create", purpose: "interactive", env: {}, ...request } as never,
+      {
+        agentId,
+        provider: "claude",
+        cwd: "/repo",
+        workspaceId: WORKSPACE,
+        reason: "create",
+        purpose: "interactive",
+        env: {},
+        ...request,
+      } as never,
       context,
     );
     return (await store.read()).sessions[agentId]?.accountId;
@@ -264,7 +354,9 @@ function setUp(store: StateStore, options: Options = {}) {
 
 describe("the next new agent pick, as sessions open", () => {
   it("starts one new agent on the picked account, then is gone", async () => {
-    const { service, store, paseo, open } = setUp(await storeWith({ accounts: accounts(), defaults: { claude: MAIN, codex: null, pi: null } }));
+    const { service, store, paseo, open } = setUp(
+      await storeWith({ accounts: accounts(), defaults: { claude: MAIN, codex: null, pi: null } }),
+    );
     const { until } = await service.setNextAgent(HELLO, true);
     expect((await service.view(paseo)).accounts.find((entry) => entry.id === HELLO)?.nextAgentUntil).toBe(until);
 
@@ -314,14 +406,17 @@ describe("the next new agent pick, as sessions open", () => {
     let arrived = 0;
     let bothDecided = () => {};
     const together = new Promise<void>((resolve) => (bothDecided = resolve));
-    const { service, store, open } = setUp(await storeWith({ accounts: accounts(), defaults: { claude: MAIN, codex: null, pi: null } }), {
-      // Both have chosen where to open before either records it.
-      prepareHome: async () => {
-        arrived += 1;
-        if (arrived === 2) bothDecided();
-        await together;
+    const { service, store, open } = setUp(
+      await storeWith({ accounts: accounts(), defaults: { claude: MAIN, codex: null, pi: null } }),
+      {
+        // Both have chosen where to open before either records it.
+        prepareHome: async () => {
+          arrived += 1;
+          if (arrived === 2) bothDecided();
+          await together;
+        },
       },
-    });
+    );
     await service.setNextAgent(HELLO, true);
 
     const [first, second] = await Promise.all([open("first"), open("second")]);
@@ -337,7 +432,9 @@ describe("the next new agent pick, as sessions open", () => {
   });
 
   it("is left for the user's own agent by sessions with no workspace and by background agents", async () => {
-    const { service, store, open } = setUp(await storeWith({ accounts: accounts(), defaults: { claude: MAIN, codex: null, pi: null } }));
+    const { service, store, open } = setUp(
+      await storeWith({ accounts: accounts(), defaults: { claude: MAIN, codex: null, pi: null } }),
+    );
     const { until } = await service.setNextAgent(HELLO, true);
     // Paseo's branch-name generator starts as a new worktree workspace gets its first prompt, and
     // opens in no workspace, as its commit and PR text helpers do.
@@ -376,12 +473,16 @@ describe("the next new agent pick, as sessions open", () => {
     const { service, store, paseo } = setUp(await storeWith({ accounts: accounts() }));
     const results = await Promise.allSettled([MAIN, HELLO].map((id) => service.setAccountEnabled(paseo, id, false)));
     const rejected = results.find((result) => result.status === "rejected");
-    expect(rejected?.reason).toEqual(new Error("hello is the only Claude account in use. Add or enable another one first."));
+    expect(rejected?.reason).toEqual(
+      new Error("hello is the only Claude account in use. Add or enable another one first."),
+    );
     expect((await store.read()).accounts.filter((account) => !account.disabled).map(({ id }) => id)).toEqual([HELLO]);
   });
 
   it("rejects a default or pick queued after the account's removal", async () => {
-    const { service, store, paseo } = setUp(await storeWith({ accounts: accounts(), defaults: { claude: MAIN, codex: null, pi: null } }));
+    const { service, store, paseo } = setUp(
+      await storeWith({ accounts: accounts(), defaults: { claude: MAIN, codex: null, pi: null } }),
+    );
     const remove = store.update((draft) => {
       draft.accounts = draft.accounts.filter(({ id }) => id !== HELLO);
     });
@@ -397,9 +498,18 @@ describe("the next new agent pick, as sessions open", () => {
 
   it("is canceled when its account is removed, disabled or signed out", async () => {
     for (const how of ["removed", "disabled", "signed out"] as const) {
-      const { service, store, paseo } = setUp(await storeWith({ accounts: accounts(), defaults: { claude: MAIN, codex: null, pi: null } }), {
-        identity: async (home) => ({ signedIn: home === null, email: null, plan: null, organization: null, identity: null }),
-      });
+      const { service, store, paseo } = setUp(
+        await storeWith({ accounts: accounts(), defaults: { claude: MAIN, codex: null, pi: null } }),
+        {
+          identity: async (home) => ({
+            signedIn: home === null,
+            email: null,
+            plan: null,
+            organization: null,
+            identity: null,
+          }),
+        },
+      );
       await service.setNextAgent(HELLO, true);
       if (how === "removed") {
         await service.remove(paseo, HELLO);
@@ -417,7 +527,9 @@ describe("the next new agent pick, as sessions open", () => {
 
   it("waits while a new agent starts on the account its composer named, and goes to the next one that names none", async () => {
     const three = [...(accounts() as never[]), stored(WORK, "work", "managed") as never] as never;
-    const { service, store, open } = setUp(await storeWith({ accounts: three, defaults: { claude: MAIN, codex: null, pi: null } }));
+    const { service, store, open } = setUp(
+      await storeWith({ accounts: three, defaults: { claude: MAIN, codex: null, pi: null } }),
+    );
     await service.setNextAgent(WORK, true);
 
     expect(await open("named", { metadata: { [ACCOUNT_METADATA_KEY]: HELLO } })).toBe(HELLO);
@@ -432,8 +544,13 @@ describe("the next new agent pick, as sessions open", () => {
   });
 
   it("starts a new agent as usual when its metadata names no account that can take it", async () => {
-    const signedOut = [stored(MAIN, "marketing", "main"), stored(HELLO, "hello", "managed", { signedIn: false })] as never;
-    const { store, open } = setUp(await storeWith({ accounts: signedOut, defaults: { claude: MAIN, codex: null, pi: null } }));
+    const signedOut = [
+      stored(MAIN, "marketing", "main"),
+      stored(HELLO, "hello", "managed", { signedIn: false }),
+    ] as never;
+    const { store, open } = setUp(
+      await storeWith({ accounts: signedOut, defaults: { claude: MAIN, codex: null, pi: null } }),
+    );
     const named: unknown[] = [HELLO, "claude-gone", "", 7, null, { id: HELLO }];
     for (const [index, value] of named.entries()) {
       expect(await open(`agent-${index}`, { metadata: { [ACCOUNT_METADATA_KEY]: value } }), String(value)).toBe(MAIN);
@@ -442,10 +559,21 @@ describe("the next new agent pick, as sessions open", () => {
   });
 
   it("names an account only as the agent is created: a later session of it opens where the agent is", async () => {
-    const { service, store, paseo } = setUp(await storeWith({ accounts: accounts(), defaults: { claude: MAIN, codex: null, pi: null } }));
+    const { service, store, paseo } = setUp(
+      await storeWith({ accounts: accounts(), defaults: { claude: MAIN, codex: null, pi: null } }),
+    );
     const context = { paseo } as never;
     const session = (reason: string) =>
-      ({ agentId: "kept", provider: "claude", cwd: "/repo", workspaceId: WORKSPACE, reason, purpose: "interactive", env: {}, metadata: { [ACCOUNT_METADATA_KEY]: HELLO } }) as never;
+      ({
+        agentId: "kept",
+        provider: "claude",
+        cwd: "/repo",
+        workspaceId: WORKSPACE,
+        reason,
+        purpose: "interactive",
+        env: {},
+        metadata: { [ACCOUNT_METADATA_KEY]: HELLO },
+      }) as never;
     await service.onSessionOpen(session("resume"), context);
     expect((await store.read()).sessions.kept?.accountId).toBe(MAIN);
     expect((await store.read()).bindings.kept).toBeUndefined();

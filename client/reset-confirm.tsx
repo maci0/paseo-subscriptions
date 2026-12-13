@@ -91,13 +91,21 @@ export function ResetConfirm({
   return (
     <View style={{ gap: 12 }}>
       <Text style={text.body}>
-        Refills {refills} on {account.label} now{carriesOn ? ", then this agent carries on" : ""}. A reset can't be undone.
+        Refills {refills} on {account.label} now{carriesOn ? ", then this agent carries on" : ""}. A reset can't be
+        undone.
       </Text>
       <Text style={text.muted}>{resetDetail(resets)}</Text>
       {resets.blockedReason ? <Text style={text.warning}>{resets.blockedReason}</Text> : null}
       {error ? <Text style={text.danger}>{error}</Text> : null}
       <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 8, justifyContent: "flex-end" }}>
-        <Button theme={theme} label="No, keep it" tooltip="Keep the reset for later" tooltipAlign="end" onPress={onCancel} disabled={busy} />
+        <Button
+          theme={theme}
+          label="No, keep it"
+          tooltip="Keep the reset for later"
+          tooltipAlign="end"
+          onPress={onCancel}
+          disabled={busy}
+        />
         <Button
           theme={theme}
           tone="primary"
@@ -159,9 +167,15 @@ export function resetPopover(
 }
 
 /** Toast wording and tone for a redeem result. */
-export function redeemToast(label: string, result: RedeemResult): { message: string; variant: "success" | "info" | "warning" | "error" } {
+export function redeemToast(
+  label: string,
+  result: RedeemResult,
+): { message: string; variant: "success" | "info" | "warning" | "error" } {
   if (result.outcome === "reset") {
-    return { message: `${label}: ${result.message}${result.continued ? " The agent is carrying on." : ""}`, variant: "success" };
+    return {
+      message: `${label}: ${result.message}${result.continued ? " The agent is carrying on." : ""}`,
+      variant: "success",
+    };
   }
   if (result.outcome === "error") return { message: result.message, variant: "error" };
   if (result.outcome === "pending") return { message: result.message, variant: "info" };
