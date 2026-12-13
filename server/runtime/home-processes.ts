@@ -110,7 +110,10 @@ const ANTHROPIC_TRACE_URL = "https://api.anthropic.com/cdn-cgi/trace";
 /** Ask Anthropic's host, through `proxy`, what address requests come from. */
 export async function anthropicEgress(proxy: string | null): Promise<{ ip: string; country: string | null }> {
   const response = await proxiedFetch(proxy, ANTHROPIC_TRACE_URL, { signal: AbortSignal.timeout(10_000) });
-  if (!response.ok) throw new Error(`HTTP ${response.status}`);
+  if (!response.ok) {
+    await response.body?.cancel().catch(() => undefined);
+    throw new Error(`HTTP ${response.status}`);
+  }
   const seen = parseTrace(await response.text());
   if (!seen) throw new Error("The answer didn't say");
   return seen;

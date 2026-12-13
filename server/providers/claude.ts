@@ -125,6 +125,12 @@ function describe(error: unknown): string {
 /** Variables that would make a routed session use something other than its account's own login. */
 const OVERRIDING_AUTH = ["CLAUDE_CODE_OAUTH_TOKEN", "ANTHROPIC_AUTH_TOKEN", "ANTHROPIC_API_KEY"];
 
+/* Cancels an unread reply body so its connection releases now, not at undici's idle timeout;
+   only for paths returning on status alone (JSON-read replies are already consumed). */
+async function discardBody(response: Response): Promise<void> {
+  await response.body?.cancel().catch(() => undefined);
+}
+
 export class ClaudeAdapter implements FamilyAdapter {
   readonly family = "claude" as const;
   readonly portable = true;
@@ -318,7 +324,10 @@ export class ClaudeAdapter implements FamilyAdapter {
       headers: apiHeaders(token),
       signal: AbortSignal.timeout(5_000),
     });
-    if (!response.ok) return null;
+    if (!response.ok) {
+      await discardBody(response);
+      return null;
+    }
     const profile = (await response.json()) as {
       account?: { email?: unknown };
       organization?: { uuid?: unknown; plan_display_name?: unknown; rate_limit_tier?: unknown };
@@ -346,7 +355,10 @@ export class ClaudeAdapter implements FamilyAdapter {
           apiFetch(home, url, { headers: apiHeaders(token), signal: AbortSignal.timeout(15_000) });
         let response = await read(USAGE_WITH_SPEND);
         const withSpend = response.ok || [401, 403, 429].includes(response.status);
-        if (!withSpend) response = await read(USAGE_WITHOUT_SPEND);
+        if (!withSpend) {
+          await discardBody(response);
+          response = await read(USAGE_WITHOUT_SPEND);
+        }
         if (response.ok) {
           const body = (await response.json()) as { cedar_ember?: unknown; extra_usage?: unknown };
           const windows = parseUsage(body);
@@ -367,6 +379,7 @@ export class ClaudeAdapter implements FamilyAdapter {
         // Anthropic rate-limits this endpoint (Claude Code and Paseo read it too). Wait as asked; meanwhile
         // the last reading stays up, or Claude Code's cached copy if newer.
         if (response.status === 429) {
+          await discardBody(response);
           const retryAt = Date.now() + retryDelayMs(response.headers.get("retry-after"));
           const cached = await cachedUsage(home);
           return {
@@ -375,6 +388,7 @@ export class ClaudeAdapter implements FamilyAdapter {
           };
         }
         if (response.status !== 401 && response.status !== 403) {
+          await discardBody(response);
           return {
             fetchedAt,
             windows: [],
@@ -384,6 +398,7 @@ export class ClaudeAdapter implements FamilyAdapter {
             credits: null,
           };
         }
+        await discardBody(response);
       } catch (error) {
         return {
           fetchedAt,
@@ -478,7 +493,10 @@ export class ClaudeAdapter implements FamilyAdapter {
         headers: apiHeaders(token),
         signal: AbortSignal.timeout(15_000),
       });
-      if (!response.ok) return statusFailure(response.status);
+      if (!response.ok) {
+        await discardBody(response);
+        return statusFailure(response.status);
+      }
       status = parseClaudeResets(((await response.json()) as { cedar_ember?: unknown }).cedar_ember);
     } catch (error) {
       return { outcome: "error", message: `Couldn't check the account's resets: ${describe(error)}`, left: null };
@@ -539,7 +557,10 @@ export class ClaudeAdapter implements FamilyAdapter {
       // spent it, so its id stays for the retry.
       if (response.ok || (response.status >= 400 && response.status < 500 && response.status !== 429))
         this.resetClaims.delete(claimKey);
-      if (!response.ok) return statusFailure(response.status);
+      if (!response.ok) {
+        await discardBody(response);
+        return statusFailure(response.status);
+      }
       return readClaimReply(await response.json().catch(() => null));
     } catch (error) {
       return {

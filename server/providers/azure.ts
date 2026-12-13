@@ -109,7 +109,7 @@ type AzureCheck = { ok: true } | { ok: false; fatal: boolean; message: string };
 type Fetcher = (
   url: string,
   init: { headers: Record<string, string>; signal: AbortSignal },
-) => Promise<{ status: number }>;
+) => Promise<{ status: number; body?: { cancel(): Promise<unknown> } | null }>;
 
 const defaultFetcher: Fetcher = (url, init) => {
   const env = { ...process.env, ...providerEnv("codex") };
@@ -135,6 +135,7 @@ export async function checkAzureKey(
       headers: { "api-key": key, accept: "application/json" },
       signal: AbortSignal.timeout(timeoutMs),
     });
+    await response.body?.cancel().catch(() => undefined);
     if (response.status >= 200 && response.status < 300) return { ok: true };
     if (response.status === 401 || response.status === 403) {
       return {
@@ -222,6 +223,9 @@ async function* rolloutLines(file: Awaited<ReturnType<typeof open>>): AsyncGener
       const part = buffer.subarray(left + 1, right);
       if (left < 0 && start > 0) {
         if (part.length) fragments.push(Buffer.from(part));
+        // A line longer than the kept tail can never parse as the JSON we look for: drop
+        // older fragments so an unterminated line does not grow this list without bound.
+        while (fragments.reduce((bytes, part) => bytes + part.length, 0) > 1_048_576) fragments.shift();
         break;
       }
       yield (fragments.length ? Buffer.concat([part, ...fragments.reverse()]) : part).toString("utf8");

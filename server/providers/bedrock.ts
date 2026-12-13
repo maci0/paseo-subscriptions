@@ -312,20 +312,48 @@ async function configRegion(env: NodeJS.ProcessEnv): Promise<string | null> {
   return null;
 }
 
+/** Largest IMDS reply kept: a token or a region code is a few dozen bytes, never a stream. */
+const IMDS_MAX_BYTES = 4096;
+
 /** The EC2 instance's region, from its metadata service (IMDSv2), when the host is one. */
 function instanceRegion(timeoutMs: number): Promise<string | null> {
+  const deadline = Date.now() + timeoutMs;
   const call = (method: string, path: string, headers: Record<string, string>) =>
     new Promise<string | null>((resolve) => {
+      let settled = false;
+      let timer: ReturnType<typeof setTimeout> | undefined;
+      const done = (value: string | null) => {
+        if (settled) return;
+        settled = true;
+        clearTimeout(timer);
+        resolve(value);
+      };
       const req = request({ host: "169.254.169.254", path, method, headers, timeout: timeoutMs }, (res) => {
         let body = "";
         res.setEncoding("utf8");
-        res.on("data", (chunk: string) => (body += chunk));
-        res.on("end", () => resolve(res.statusCode === 200 ? body : null));
-        res.on("error", () => resolve(null));
+        res.on("data", (chunk: string) => {
+          body += chunk;
+          if (body.length > IMDS_MAX_BYTES) {
+            res.destroy();
+            req.destroy();
+            done(null);
+          }
+        });
+        res.on("end", () => done(res.statusCode === 200 ? body : null));
+        res.on("error", () => done(null));
       });
       req.on("timeout", () => req.destroy());
-      req.on("error", () => resolve(null));
+      req.on("error", () => done(null));
       req.end();
+      // The per-request socket timeout does not bound the whole lookup: two sequential calls
+      // could each wait `timeoutMs`. Abandoning at the deadline must also destroy the socket,
+      // or it outlives the caller that gave up waiting for it.
+      const remaining = Math.max(0, deadline - Date.now());
+      timer = setTimeout(() => {
+        req.destroy();
+        done(null);
+      }, remaining);
+      timer.unref?.();
     });
   return (async () => {
     const token = await call("PUT", "/latest/api/token", { "X-aws-ec2-metadata-token-ttl-seconds": "60" });
@@ -424,7 +452,9 @@ export async function readClaudeSession(
   for await (const chunk of createReadStream(path, { encoding: "utf8" }) as AsyncIterable<string>) {
     const lines = chunk.split("\n");
     if (lines.length === 1) {
-      pending += chunk;
+      // A line with no newline so far: keep only its tail. A usable assistant line is far
+      // smaller than this; without the bound a newline-free file grows `pending` without limit.
+      pending = (pending + chunk).slice(-1_048_576);
       continue;
     }
     lines[0] = pending + lines[0];
