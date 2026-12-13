@@ -70,6 +70,16 @@ export const StoredAccountSchema = z
      */
     lastResetAt: z.string().optional(),
     /**
+     * A reset claim whose reply was lost, kept with its grant so a retry (even after a restart)
+     * reuses the same dedup id instead of spending a second credit. Cleared on a definitive reply.
+     */
+    pendingReset: z
+      .object({ key: z.string(), claimId: z.string(), at: z.string() })
+      .transform((claim) =>
+        claim.key && claim.claimId && Number.isFinite(Date.parse(claim.at)) ? claim : { key: "", claimId: "", at: "" },
+      )
+      .optional(),
+    /**
      * Limits of one model's own window ("Weekly · Fable"), keyed by the lowercase scope name. They keep
      * agents on that model off the account; the account itself stays usable for every other model.
      */
@@ -96,8 +106,14 @@ export const StoredAccountSchema = z
       account.lastResetAt && Number.isFinite(Date.parse(account.lastResetAt)) ? account.lastResetAt : undefined;
     const withReset = <T extends object>(value: T): T & { lastResetAt?: string } =>
       resetAt === undefined ? value : { ...value, lastResetAt: resetAt };
-    if (account.limitedUntil && Number.isFinite(Date.parse(account.limitedUntil))) return withReset(account);
-    return withReset({ ...account, limitedUntil: null, limitKind: null, limitedAt: null, limitSource: undefined });
+    const pendingReset = account.pendingReset?.key && account.pendingReset.claimId ? account.pendingReset : undefined;
+    const withPending = <T extends object>(value: T): T & { pendingReset?: typeof pendingReset } =>
+      pendingReset === undefined ? value : { ...value, pendingReset };
+    if (account.limitedUntil && Number.isFinite(Date.parse(account.limitedUntil)))
+      return withPending(withReset(account));
+    return withPending(
+      withReset({ ...account, limitedUntil: null, limitKind: null, limitedAt: null, limitSource: undefined }),
+    );
   });
 export type StoredAccount = z.infer<typeof StoredAccountSchema>;
 

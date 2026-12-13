@@ -122,7 +122,10 @@ export interface FamilyAdapter {
    * Spends one banked reset on request or with automatic resets enabled. Automatic use requires
    * the provider to still see the limit, so two hosts sharing an account can't reset it twice.
    */
-  redeemReset(home: string | null, options?: { onlyAtLimit?: boolean }): Promise<RedeemReply>;
+  redeemReset(
+    home: string | null,
+    options?: { onlyAtLimit?: boolean; claimKey?: string; claimId?: string },
+  ): Promise<RedeemReply>;
   login(home: string | null, method: LoginMethod): Promise<LoginHandle>;
   logout(home: string): Promise<void>;
   /**

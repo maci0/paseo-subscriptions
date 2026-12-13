@@ -424,7 +424,10 @@ export class ClaudeAdapter implements FamilyAdapter {
     return pending;
   }
 
-  async redeemReset(home: string | null, options: { onlyAtLimit?: boolean } = {}): Promise<RedeemReply> {
+  async redeemReset(
+    home: string | null,
+    options: { onlyAtLimit?: boolean; claimKey?: string; claimId?: string } = {},
+  ): Promise<RedeemReply> {
     if (isBedrockHome(home))
       return { outcome: "none", message: "AWS Bedrock accounts have no banked resets.", left: 0 };
     let credentials = await readCredentials(home).catch(() => null);
@@ -479,11 +482,14 @@ export class ClaudeAdapter implements FamilyAdapter {
         left: null,
       };
     // One `request_id` per logical claim, reused until Anthropic answers definitively, so a retry
-    // after a lost response dedups server-side instead of spending a second credit.
+    // after a lost response dedups server-side instead of spending a second credit. The service
+    // persists its claim across a restart (`claimId`); the in-memory map covers direct callers.
     const claimKey = `${organization}|${status.nextGrantId}`;
     const pending = this.resetClaims.get(claimKey);
+    const persisted = options.claimId && options.claimKey === claimKey ? options.claimId : undefined;
     const requestId =
-      pending && withinTtl(pending.at, Date.now(), RESET_CLAIM_KEEP_MS) ? pending.requestId : this.nextId();
+      persisted ??
+      (pending && withinTtl(pending.at, Date.now(), RESET_CLAIM_KEEP_MS) ? pending.requestId : this.nextId());
     this.resetClaims.set(claimKey, { requestId, at: Date.now() });
     try {
       const response = await apiFetch(home, `${API}/api/organizations/${organization}/reset_rate_limits`, {

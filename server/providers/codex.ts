@@ -492,17 +492,22 @@ export class CodexAdapter implements FamilyAdapter {
    * Codex's own reset-credit API (what `/usage` → reset in the Codex CLI uses). It never spends a
    * credit while nothing is used up (`nothingToReset`), so automatic use needs no extra check.
    */
-  async redeemReset(home: string | null): Promise<RedeemReply> {
+  async redeemReset(
+    home: string | null,
+    options: { onlyAtLimit?: boolean; claimKey?: string; claimId?: string } = {},
+  ): Promise<RedeemReply> {
     if (isAzureHome(home)) return { outcome: "none", message: "Azure OpenAI accounts have no banked resets.", left: 0 };
     this.snapshots.delete(home ?? "");
     const server = await AppServer.open(spawnEnv(await this.env(home), "codex"));
     try {
       // One idempotency key per logical claim, reused until Codex answers, so a retry after a lost
-      // reply dedups instead of spending a second credit.
+      // reply dedups instead of spending a second credit. The service persists its claim across a
+      // restart (`claimId`); the in-memory map covers direct callers.
       const claimKey = home ?? "";
       const pending = this.resetClaims.get(claimKey);
       const idempotencyKey =
-        pending && withinTtl(pending.at, Date.now(), RESET_CLAIM_KEEP_MS) ? pending.key : this.nextId();
+        options.claimId ??
+        (pending && withinTtl(pending.at, Date.now(), RESET_CLAIM_KEEP_MS) ? pending.key : this.nextId());
       this.resetClaims.set(claimKey, { key: idempotencyKey, at: Date.now() });
       const reply = (await server.request("account/rateLimitResetCredit/consume", { idempotencyKey }, 60_000)) as {
         outcome?: unknown;

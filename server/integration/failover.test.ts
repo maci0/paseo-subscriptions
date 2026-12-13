@@ -6694,6 +6694,42 @@ describe("answering before Paseo gives up", () => {
     expect(redeemReset).toHaveBeenCalledTimes(1);
   });
 
+  it("reuses the persisted claim id after a restart when the first reply was lost", async () => {
+    const seen: Array<{ claimKey?: string; claimId?: string }> = [];
+    let attempts = 0;
+    const redeemReset = vi.fn<FamilyAdapter["redeemReset"]>(async (_home, options) => {
+      attempts += 1;
+      seen.push({ claimKey: options?.claimKey, claimId: options?.claimId });
+      // First attempt: the reply is lost, so the credit may have been spent server-side.
+      if (attempts === 1) return { outcome: "error", message: "lost", left: null };
+      return { outcome: "already_used", message: "used", left: 0 };
+    });
+    const { service, store, paseo } = await setUp(onMarketing(), hit, { claude: { redeemReset } });
+    expect((await redeemNow(service, paseo, HELLO)).outcome).toBe("error");
+    const pending = (await store.read()).accounts.find((a) => a.id === HELLO)?.pendingReset;
+    expect(pending?.claimId).toBeTruthy();
+
+    const restarted = new Service(
+      {
+        claude: { ...claudeAdapter(hit), redeemReset },
+        codex: claudeAdapter(hit),
+        pi: absentPi(),
+      },
+      new StateStore(join(root, "state.json")),
+      { resolve: async () => ({ claude: "claude" }) } as unknown as FamilyResolver,
+      { locate: async () => "/usr/local/bin/paseo", reopen: async () => ({ ok: true }) } as unknown as Reopener,
+    );
+    services.push(restarted);
+    expect((await redeemNow(restarted, paseo, HELLO)).outcome).toBe("already_used");
+    expect(seen).toHaveLength(2);
+    expect(seen[1]?.claimId).toBe(seen[0]?.claimId);
+    expect(seen[1]?.claimId).toBe(pending?.claimId);
+    // A definitive reply ends the claim.
+    expect(
+      (await new StateStore(join(root, "state.json")).read()).accounts.find((a) => a.id === HELLO)?.pendingReset,
+    ).toBeUndefined();
+  });
+
   it.each([
     [
       true,

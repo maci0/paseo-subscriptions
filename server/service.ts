@@ -3353,8 +3353,33 @@ export class Service {
         left: null,
       };
     }
+    // A lost reply may have spent the credit: persist one dedup id per logical claim before
+    // calling, so a retry after a restart reuses it (the adapter echoes Claude's grant in its
+    // key; Codex keys by home). The string travels in `claimId` for adapters that keep no key.
+    const stored = findAccount(current, account.id) ?? account;
+    const inherited = stored.pendingReset?.claimId ? stored.pendingReset : undefined;
+    if (!inherited) {
+      const minted = this.mintedId() + this.mintedId();
+      await this.store
+        .update((draft) => {
+          const target = findAccount(draft, account.id);
+          if (target && !target.pendingReset?.claimId)
+            target.pendingReset = {
+              key: `${account.family}|${account.id}`,
+              claimId: minted,
+              at: new Date().toISOString(),
+            };
+        })
+        .catch((error: unknown) => log(`could not persist the pending reset claim for ${account.label}`, error));
+    }
+    const pending =
+      (findAccount(await this.store.read(), account.id)?.pendingReset?.claimId ?? inherited?.claimId) || undefined;
     const reply = await this.adapters[account.family]
-      .redeemReset(account.home, { onlyAtLimit: automatic })
+      .redeemReset(account.home, {
+        onlyAtLimit: automatic,
+        claimKey: pending ? (inherited?.key ?? `${account.family}|${account.id}`) : undefined,
+        claimId: pending,
+      })
       .catch((error: unknown): RedeemReply => ({ outcome: "error", message: describe(error), left: null }));
     console.log(logLine(`[Paseo Subscriptions] banked reset on ${account.label}: ${reply.outcome}`));
     if (reply.outcome === "reset") {
@@ -3366,7 +3391,19 @@ export class Service {
     } else if (reply.left !== null) {
       this.updateResetCount(account.id, reply.left);
     }
+    // Any definitive reply (success or refusal) ends the claim; an error keeps it for the retry.
+    // Claude keeps a 5xx/429 claim in its own map too, so its next call reuses the same id either way.
+    if (reply.outcome !== "error") await this.clearPendingReset(account.id, pending);
     return reply;
+  }
+
+  private async clearPendingReset(accountId: string, claimId: string | undefined): Promise<void> {
+    await this.store
+      .update((draft) => {
+        const target = findAccount(draft, accountId);
+        if (target?.pendingReset?.claimId && target.pendingReset.claimId === claimId) delete target.pendingReset;
+      })
+      .catch((error: unknown) => log(`could not clear the pending reset claim for ${accountId}`, error));
   }
 
   private async afterReset(accountId: string, left: number | null): Promise<void> {
