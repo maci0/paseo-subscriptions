@@ -323,6 +323,9 @@ async function writePiMainProxy(proxy: string | null): Promise<void> {
       const next: Record<string, unknown> = { ...(settings ?? {}) };
       if (proxy) next.httpProxy = proxy;
       else delete next.httpProxy;
+      // Already as wanted (a retried set, or clearing an unset proxy): leave the file and its
+      // backups alone, so running the same ask twice changes nothing the second time.
+      if (settings && next.httpProxy === settings.httpProxy) return;
       if (settings) await backUp("settings", settings);
       await writePiFile(mainSettingsPath(), next, proxy !== null && hasCredentials(proxy));
     });

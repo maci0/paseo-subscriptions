@@ -757,6 +757,11 @@ export class Service {
   /** Current or last turn start per agent for counting Bedrock messages (see `countBedrockTurn`). */
   private readonly turnStartedAt = new Map<string, number>();
   /**
+   * Turn id last noted started per agent: a redelivered start for a handled turn must not re-arm
+   * its ended hook (see `onTurnStarted`). Cleared when the agent leaves.
+   */
+  private readonly turnStartedId = new Map<string, string>();
+  /**
    * The account a Codex agent reloaded off, until the first turn after that reload ends. A decrypt
    * or resume failure pins it back and opens today's new tab. Any other ending drops the record.
    */
@@ -1187,6 +1192,7 @@ export class Service {
       this.turnAt.delete(agentId);
       this.continuedTurns.delete(agentId);
       this.turnStartedAt.delete(agentId);
+      this.turnStartedId.delete(agentId);
       this.endedTurns.delete(agentId);
       this.switchGuard.forget(agentId);
       this.guardNoticeAt.delete(agentId);
@@ -1248,6 +1254,7 @@ export class Service {
       this.turnAt.delete(id);
       this.continuedTurns.delete(id);
       this.turnStartedAt.delete(id);
+      this.turnStartedId.delete(id);
       this.endedTurns.delete(id);
       this.switchGuard.forget(id);
       this.guardNoticeAt.delete(id);
@@ -2174,7 +2181,15 @@ export class Service {
   }
 
   /** A turn uses the account from its first token, so a long one keeps its usage fresh too. */
-  async onTurnStarted(agent: { id: string; provider: string }, context: PluginHookContext): Promise<void> {
+  async onTurnStarted(
+    agent: { id: string; provider: string; turnId?: string | null },
+    context: PluginHookContext,
+  ): Promise<void> {
+    // A redelivered start for the turn already noted (and whose end may already be handled) must not
+    // mint a fresh stamp: `endedTurns` keys on that stamp, so a new one would let the redelivered
+    // end fail over and note a second time. A start with no id, or a different id, is a new turn.
+    if (agent.turnId && this.turnStartedId.get(agent.id) === agent.turnId) return;
+    if (agent.turnId) this.turnStartedId.set(agent.id, agent.turnId);
     this.turnStartedAt.set(agent.id, this.noteTurn(agent.id));
     this.attach(context.paseo);
     const family = (await this.families.resolve(context.paseo))[agent.provider];
@@ -2408,6 +2423,7 @@ export class Service {
     this.turnAt.delete(agentId);
     this.continuedTurns.delete(agentId);
     this.turnStartedAt.delete(agentId);
+    this.turnStartedId.delete(agentId);
     this.endedTurns.delete(agentId);
     this.switchGuard.forget(agentId);
     this.guardNoticeAt.delete(agentId);

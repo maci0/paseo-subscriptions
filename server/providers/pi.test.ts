@@ -589,6 +589,21 @@ describe("PiAdapter", () => {
     expect((await adapter.env(null)).NO_PROXY?.split(",")).toContain("gw.example.com");
   });
 
+  it("does not rewrite Pi's own settings or back it up again when the proxy is already set", async () => {
+    const adapter = new PiAdapter();
+    const settingsPath = join(main, "settings.json");
+    await adapter.setProxy(null, "http://10.0.0.1:3128");
+    await adapter.setProxy(null, "http://10.0.0.1:3128");
+    await adapter.setProxy(null, null);
+    await adapter.setProxy(null, null);
+    expect(JSON.parse(await readFile(settingsPath, "utf8")).httpProxy).toBeUndefined();
+    const names = await readdir(join(root, "paseo", "paseo-subscriptions", "data", "backups")).catch(
+      () => [] as string[],
+    );
+    // One backup for the real change, one for clearing it; the repeats add none.
+    expect(names.filter((name) => name.startsWith("pi-settings-"))).toHaveLength(2);
+  });
+
   it("counts this machine's addresses as crossing a proxy Pi takes itself unless the no-proxy list, read as undici reads it, keeps them direct", () => {
     for (const base of ["http://127.0.0.1:4000", "http://localhost:4000", "http://[::1]:4000"])
       expect(crossesInheritedProxy(base, {}), base).toBe(true);

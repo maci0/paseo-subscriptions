@@ -978,6 +978,34 @@ describe("failover", () => {
     expect((await store.read()).accounts.find((entry) => entry.id === HELLO)?.limitedUntil).not.toBeNull();
   });
 
+  it("ignores a redelivered turn start for a turn already handled", async () => {
+    const { service, paseo, store, reopened, sent, notes } = await setUp(
+      {
+        accounts: [account(MAIN, "marketing", "main"), account(HELLO, "hello", "managed")] as never,
+        defaults: { claude: MAIN, codex: null, pi: null },
+        sessions: {},
+      },
+      () => ({ kind: "window", resetsAt: inFuture(), message: "You've hit your session limit" }),
+    );
+    const context = { paseo } as never;
+    const started = { id: AGENT, provider: "claude", turnId: "t1" } as never;
+    const ended = {
+      agent: { id: AGENT, provider: "claude" },
+      turnId: "t1",
+      outcome: { kind: "failed", error: { message: "limit" } },
+      timeline: [],
+    } as never;
+    await service.onTurnStarted(started, context);
+    await service.onTurnEnded(ended, context);
+    // The pair redelivered: the start must not re-arm the ended hook for a second failover.
+    await service.onTurnStarted(started, context);
+    await service.onTurnEnded(ended, context);
+    expect(reopened).toEqual([AGENT]);
+    expect(sent).toHaveLength(1);
+    expect(notes).toHaveLength(1);
+    expect((await store.read()).sessions[AGENT]?.accountId).toBe(HELLO);
+  });
+
   it("explains in the timeline when it stops switching an agent that keeps bouncing", async () => {
     const { reopened, notes, limitTurn } = await setUp(
       {
