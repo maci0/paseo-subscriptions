@@ -4352,6 +4352,38 @@ describe("usage readings", () => {
     }
   });
 
+  it("extends a reading to the last full account window, ignoring expired and model-only windows", async () => {
+    const short = inFuture();
+    const week = new Date(Date.now() + 86_400_000).toISOString();
+    const windows = [
+      { id: "five_hour", label: "5-hour", usedPercent: 100, resetsAt: short },
+      { id: "seven_day", label: "Weekly", usedPercent: 99, resetsAt: week },
+      {
+        id: "weekly_example",
+        label: "Weekly · Example",
+        usedPercent: 100,
+        resetsAt: new Date(Date.now() + 172_800_000).toISOString(),
+      },
+    ];
+    const usage = (): UsageRead => ({
+      fetchedAt: new Date().toISOString(),
+      windows,
+      error: null,
+      cached: false,
+      resets: null,
+    });
+    const { service, store } = await setUp(state(), unused, { usage });
+    await service.refreshUsage(MAIN, true);
+    expect(await limitedUntil(store)).toBe(short);
+    required(windows[1]).usedPercent = 100;
+    await service.refreshUsage(MAIN, true);
+    expect(await limitedUntil(store)).toBe(week);
+    required(windows[0]).resetsAt = inPast();
+    const second = await setUp(state(), unused, { usage });
+    await second.service.refreshUsage(MAIN, true);
+    expect(await limitedUntil(second.store)).toBe(week);
+  });
+
   it("doesn't take one model's full window for the whole account's limit", async () => {
     const opusFull = (): UsageRead => ({
       fetchedAt: new Date().toISOString(),
@@ -7157,7 +7189,16 @@ describe("answering before Paseo gives up", () => {
       spent += 1;
       return { outcome: "reset", message: "Limits reset.", left: 0 };
     });
-    const { service, store, paseo } = await setUp(onMarketing(), hit, { claude: { redeemReset } });
+    const reading: UsageRead = {
+      fetchedAt: new Date().toISOString(),
+      windows: [{ id: "five_hour", label: "5-hour", usedPercent: 100, resetsAt: inFuture() }],
+      cached: true,
+      error: null,
+      resets: { available: 1, usableNow: true, blockedReason: null, expiresAt: null, refills: [], label: null },
+    };
+    const { service, store, paseo } = await setUp(onMarketing(), hit, {
+      claude: { redeemReset, usage: async () => ({ ...reading }) },
+    });
     // A claim whose reply was lost long ago: the provider no longer dedups its id, so spending
     // under it again could take a second credit if the first attempt landed.
     await store.update((draft) => {
@@ -7172,6 +7213,15 @@ describe("answering before Paseo gives up", () => {
     expect((await redeemNow(service, paseo, HELLO)).message).toMatch(/didn't get an answer a while ago/);
     expect(redeemReset).not.toHaveBeenCalled();
     expect(spent).toBe(0);
+    const pending = async () => (await store.read()).accounts.find((a) => a.id === HELLO)?.pendingReset;
+    await service.refreshUsage(HELLO, true, true);
+    expect((await pending())?.claimId).toBe("stale-claim");
+    reading.cached = false;
+    await service.refreshUsage(HELLO, true, true);
+    expect(await pending()).toBeUndefined();
+    expect(redeemReset).not.toHaveBeenCalled();
+    expect((await redeemNow(service, paseo, HELLO)).outcome).toBe("reset");
+    expect(redeemReset).toHaveBeenCalledOnce();
   });
 
   it.each([
@@ -8073,6 +8123,27 @@ describe("AWS Bedrock as the last resort", () => {
       expect((await store.read()).sessions[AGENT]?.accountId).not.toBe(bedrock.id);
       expect(reopened).toEqual([]);
       expect(notes.at(-1)).toMatchObject({ outcome: "reset" });
+    });
+
+    it("cancels a queued automatic reset if the user turns it off before the request", async () => {
+      const calls: Array<string | null> = [];
+      const { service, store, notes, limitTurn } = await setUp(onlyMain, window, redeeming("reset", calls));
+      service.setPreferences(preferences.schema.parse({ autoRedeem: true }));
+      const update = store.update.bind(store);
+      let canceled = false;
+      vi.spyOn(store, "update").mockImplementation(async (change) => {
+        const state = await update(change);
+        if (!canceled && state.accounts.some((entry) => entry.pendingReset)) {
+          canceled = true;
+          service.setPreferences(preferences.schema.parse({ autoRedeem: false }));
+        }
+        return state;
+      });
+      await limitTurn();
+      expect(canceled).toBe(true);
+      expect(calls).toEqual([]);
+      expect((await store.read()).accounts.some((entry) => entry.pendingReset)).toBe(false);
+      expect(notes.at(-1)).toMatchObject({ outcome: "stayed" });
     });
 
     it("does not redeem a banked reset when a capped account also hits a provider limit", async () => {

@@ -507,7 +507,7 @@ interface Opening {
   pin?: { wrote: Binding; replaced: Binding | undefined };
   nextPick?: { family: Family; value: NextAgentPick };
   placement?: Placement;
-  /** Routing left the session alone: its family isn't available here (see `route`). */
+  /** The family is unavailable or no account can take the session. */
   unavailable?: boolean;
 }
 /** Ignore a late turn or reading after a login or API profile changed in the same slot. */
@@ -516,6 +516,29 @@ function matchingAccount(state: StoredState, seen: StoredAccount): StoredAccount
   return account && (account.identity === seen.identity || sameAccountIdentity(account.family, account, seen))
     ? account
     : undefined;
+}
+
+function latestReset(windows: readonly UsageWindow[], now: number): string | null {
+  let latest: string | null = null;
+  let end = now;
+  for (const window of windows) {
+    if (!window.resetsAt) continue;
+    const at = Date.parse(window.resetsAt);
+    if (at > end) {
+      latest = window.resetsAt;
+      end = at;
+    }
+  }
+  return latest;
+}
+
+function extendsReading(account: StoredAccount, until: string, now: number): boolean {
+  return (
+    !isLimited(account, now) ||
+    (account.limitSource === "reading" &&
+      account.limitKind === "window" &&
+      Date.parse(until) > Date.parse(account.limitedUntil ?? ""))
+  );
 }
 
 type Problem = { kind: "limit"; hit: LimitHit } | { kind: "signed_out" };
@@ -2102,10 +2125,8 @@ export class Service {
   }
 
   /**
-   * A session of a family that isn't available here runs on the CLI login, like any session Paseo Subscriptions
-   * didn't route: so the account recorded for the session before goes, unless a session opened since
-   * replaced it, and a Paseo Subscriptions reload counts as not landed. Bindings stay, so the agent goes back to
-   * its account once the family is available again.
+   * An unrouted session uses the CLI login. Forget the previous session without overwriting a
+   * concurrent open. Keep bindings for reactivation and count the reload as unsuccessful.
    */
   private async openedUnavailable(request: PluginSessionOpenRequest, opening: Opening): Promise<void> {
     const { agentId } = request;
@@ -2234,7 +2255,10 @@ export class Service {
         }
       }
     }
-    if (!first) return undefined;
+    if (!first) {
+      if (opening) opening.unavailable = true;
+      return undefined;
+    }
     if (first.bind?.source === "balance")
       this.logPlacement(
         state,
@@ -2257,6 +2281,8 @@ export class Service {
     const assertRegistered = (latest: StoredState) => {
       const current = findAccount(latest, decision.account.id);
       if (!current) throw new Error(`${decision.account.label} was removed while its session was opening.`);
+      if (current.disabled && !decision.account.disabled && (input.portable || request.reason === "create"))
+        throw new Error(`${current.label} was disabled while its session was opening.`);
       if (
         decision.account.vertex &&
         (!isDeepStrictEqual(current.vertex, decision.account.vertex) ||
@@ -2296,7 +2322,9 @@ export class Service {
         // The pick is claimed here, with the binding it brings, so only one session gets it: one that
         // finds it taken or changed since it decided decides again on what's there now.
         if (decision.nextPick && !samePick(draft.nextAgent[family], decision.nextPick)) {
-          decision = chooseAccount(draft, input) ?? { ...first, nextPick: undefined };
+          const replacement = chooseAccount(draft, input);
+          if (!replacement) throw new Error("The next-agent pick changed and no account can replace it.");
+          decision = replacement;
         }
         assertRegistered(draft);
         if (decision.nextPick) {
@@ -3473,7 +3501,7 @@ export class Service {
       const account = matchingAccount(draft, seen);
       if (!account || (validReading && !validReading())) return;
       const now = Date.now();
-      if (source === "reading" && isLimited(account, now)) return;
+      if (source === "reading" && !extendsReading(account, until, now)) return;
       const limit: Limit = {
         limitedUntil: until,
         limitKind: kind,
@@ -3483,6 +3511,8 @@ export class Service {
       // A quota belongs to the subscription, so every slot signed into it is out of room.
       for (const slot of [account, ...sameSubscription(draft, account)]) {
         if (source === "turn" || !isLimited(slot, now)) Object.assign(slot, limit);
+        // A later reset extends the same limit, without restarting its trust period.
+        else if (extendsReading(slot, until, now)) slot.limitedUntil = until;
       }
     });
   }
@@ -3581,21 +3611,19 @@ export class Service {
     // key; Codex keys by home). The string travels in `claimId` for adapters that keep no key.
     // A claim past its retention window dedups nothing provider-side any more, and its reply may
     // still have landed: refuse to spend under it, and ask for a refresh (which reads the true
-    // remaining count) first. An automatic spend just carries on as if the reset landed.
+    // remaining count) first.
     if (
       stored.pendingReset?.claimId &&
       !withinTtl(Date.parse(stored.pendingReset.at), Date.now(), PENDING_RESET_CLAIM_MS)
     ) {
-      if (automatic) return { outcome: "reset", message: "A reset was just used on this account.", left: null };
       return {
-        outcome: "already_used",
+        outcome: automatic ? "unavailable" : "already_used",
         message: `A reset attempt on ${account.label} didn't get an answer a while ago, so another one wasn't spent. Refresh usage to see whether it went through before trying again.`,
         left: null,
       };
     }
-    const inherited = stored.pendingReset?.claimId ? stored.pendingReset : undefined;
-    if (!inherited) {
-      const minted = this.mintedId() + this.mintedId();
+    const minted = stored.pendingReset?.claimId ? undefined : this.mintedId() + this.mintedId();
+    if (minted) {
       await this.store
         .update((draft) => {
           const target = findAccount(draft, account.id);
@@ -3614,13 +3642,23 @@ export class Service {
         .catch((error: unknown) => log(`could not persist the pending reset claim for ${account.label}`, error));
     }
     const latest = findAccount(await this.store.read(), account.id);
+    const usage = this.usage.get(account.id);
+    const now = Date.now();
     if (
       !latest?.signedIn ||
       latest.identity !== account.identity ||
       latest.home !== account.home ||
-      (automatic && latest.disabled)
-    )
+      (automatic &&
+        (!this.prefs.autoRedeem ||
+          latest.disabled ||
+          excludesModel(latest, model) ||
+          modelQuotaLimit(latest, now, model, usage) ||
+          quotaCeilingHit(latest, usage, now)))
+    ) {
+      // Only this attempt's unsent claim is safe to discard. An earlier request may have landed.
+      if (minted) await this.clearPendingReset(account.id, minted);
       return changed;
+    }
     const pending = latest.pendingReset?.claimId;
     if (!pending)
       return { outcome: "error", message: "Could not save the reset request. No reset was used.", left: null };
@@ -3801,17 +3839,16 @@ export class Service {
   private resetFromUsage(accountId: string, scope?: string): string | null {
     const usage = this.usage.get(accountId);
     if (!usage || usage.cached || usage.error) return null;
-    const full = usage.windows.filter((window) => window.usedPercent >= 99 && window.resetsAt);
+    const now = Date.now();
+    const full = usage.windows.filter((window) => window.usedPercent >= 99);
     // A limit of one model's own window is lifted by that window alone.
     if (scope) {
       const own = full.filter((window) => !capsAccount(window) && scopeCoversModel(windowScope(window), scope));
-      return own.sort((a, b) => Date.parse(b.resetsAt ?? "") - Date.parse(a.resetsAt ?? ""))[0]?.resetsAt ?? null;
+      return latestReset(own, now);
     }
     // A full window of one model's only is what the turn hit when none of the account's own is full,
     // so a later-resetting model window doesn't stretch a 5-hour limit to days.
-    const hit = full.some(capsAccount) ? full.filter(capsAccount) : full;
-    hit.sort((a, b) => Date.parse(b.resetsAt ?? "") - Date.parse(a.resetsAt ?? ""));
-    return hit[0]?.resetsAt ?? null;
+    return latestReset(full.filter(capsAccount), now) ?? latestReset(full, now);
   }
 
   /**
@@ -6310,11 +6347,23 @@ export class Service {
         return;
       }
       this.usageLive.add(accountId);
+      const now = Date.now();
+      // Only an explicit live refresh can resolve an unanswered claim after deduplication expires.
+      const pendingReset = account.pendingReset;
+      if (
+        renewLogin &&
+        pendingReset &&
+        usage.resets &&
+        now - Date.parse(pendingReset.at) >= PENDING_RESET_CLAIM_MS &&
+        !this.pendingReset(account)
+      ) {
+        await this.clearPendingReset(accountId, pendingReset.claimId);
+        if (!current()) return;
+      }
       const history = this.usageHistory.get(accountId) ?? [];
       while (history.length >= 4) history.shift();
       history.push(fiveHourWindow(usage)?.usedPercent ?? "?");
       this.usageHistory.set(accountId, history);
-      const now = Date.now();
       if (this.prefs.autoSwitch && this.paseo) {
         const latest = await this.store.read();
         if (!current()) return;
@@ -6329,17 +6378,14 @@ export class Service {
       // it limits only that model (see `noteModelWindows`), never the account.
       const cutOff =
         !creditsCover &&
-        usage.windows.find((window) => window.usedPercent >= 100 && window.resetsAt && capsAccount(window));
+        latestReset(
+          usage.windows.filter((window) => window.usedPercent >= 100 && capsAccount(window)),
+          now,
+        );
       await this.noteModelWindows(account, usage.windows, now);
       if (!current()) return;
-      if (cutOff && !isLimited(account, now)) {
-        await this.markLimited(
-          account,
-          cutOff.resetsAt ?? new Date(now + WINDOW_LIMIT_MS).toISOString(),
-          "window",
-          "reading",
-          current,
-        );
+      if (cutOff && extendsReading(account, cutOff, now)) {
+        await this.markLimited(account, cutOff, "window", "reading", current);
         return;
       }
       // A window limit clears once usage shows room again, or once credits cover it if a reading set
@@ -8178,6 +8224,7 @@ export class Service {
       }
       if (!(await this.stillHas(stored)())) throw new Error("That account no longer exists.");
       await writeBedrockAccount(home, account);
+      if (!credentialsChanged && isDeepStrictEqual(account.models, current.models)) return { warning };
       console.log(
         logLine(
           `[Paseo Subscriptions] updated ${stored.label}'s Bedrock settings (region ${account.region}, source ${account.source})`,

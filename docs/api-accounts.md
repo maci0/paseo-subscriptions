@@ -7,7 +7,7 @@
 - [Azure OpenAI accounts](#azure-openai-accounts)
 - [AWS Bedrock accounts](#aws-bedrock-accounts)
 
-Paid requests can exceed credits. Select an account per agent or make it the default. [Automatic fallback](failover.md#when-every-account-of-a-provider-is-out) requires opt-in, exhausted or unavailable subscriptions and no usable enabled banked reset.
+Paid requests can exceed credits. Select an account per agent or make it the default. A paid account never becomes the default just because the CLI login is missing. [Automatic fallback](failover.md#when-every-account-of-a-provider-is-out) requires opt-in, exhausted or unavailable subscriptions and no usable enabled banked reset.
 
 ## Anthropic API accounts
 
@@ -111,7 +111,7 @@ Bedrock has no 5-hour or weekly limits. Check failed turns, error rows and Claud
 
 - Throttling (`ThrottlingException`, HTTP 429, "Too many tokens") sets a one-minute cooldown. `ServiceQuotaExceededException` sets five minutes. While every subscription is exhausted, agents stay on Bedrock during failover, idle moves and the 30-second check. The refused agent reports that every account is limited.
 - For `AccessDeniedException`, HTTP 401/403, invalid or expired security tokens or missing credentials, recheck with `aws sts get-caller-identity`, then `aws bedrock list-inference-profiles`. Mark signed out until settings change only if AWS also refuses, and show its reply on the card. If the check passes or cannot run (missing CLI or unreachable AWS), keep the account usable and log the result.
-- Bedrock-specific model refusals ("You don't have access to the model with the specified model ID", "The provided model identifier is invalid", or a required inference profile) mark the account signed out without rechecking valid credentials. Update its model overrides.
+- Bedrock-specific model refusals ("You don't have access to the model with the specified model ID", "The provided model identifier is invalid", or a required inference profile) mark the account signed out without rechecking valid credentials. Update its model overrides. Editing prices alone leaves the refusal in place.
 - Claude Code's regional model refusal ("The model … is not available on your bedrock deployment") leaves the account available for other models. The timeline names the model and suggests configuring model overrides (see **Models**) or choosing another agent model.
 
 ### Credential storage

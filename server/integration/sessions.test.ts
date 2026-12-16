@@ -210,6 +210,56 @@ const live = (id: string, provider: "claude" | "codex" = "claude"): Agent => ({
 });
 
 describe("a session that opens without Paseo Subscriptions's answer", () => {
+  it("forgets a disabled session when there is no replacement but keeps the binding for reactivation", async () => {
+    const { store, open } = await setUp(
+      {
+        accounts: [{ ...account(HELLO, "claude", "hello", "managed"), disabled: true }] as never,
+        bindings: { [AGENT]: { accountId: HELLO, source: "user", at: EARLIER } },
+        sessions: { [AGENT]: { accountId: HELLO, family: "claude", openedAt: EARLIER } },
+      },
+      [],
+    );
+    expect(await open(AGENT, "resume")).toBeUndefined();
+    const state = await store.read();
+    expect(state.sessions[AGENT]).toBeUndefined();
+    expect(state.bindings[AGENT]?.accountId).toBe(HELLO);
+  });
+
+  it("does not reuse a canceled paid pick when there is no implicit default", async () => {
+    const held = gate();
+    const pick = { accountId: HELLO, until: new Date(Date.now() + 60_000).toISOString() };
+    const { service, store, open } = await setUp(
+      {
+        accounts: [{ ...account(HELLO, "claude", "hello", "managed"), auth: "api" }] as never,
+        nextAgent: { claude: pick, codex: null, pi: null },
+      },
+      [],
+      { prepare: held.wait },
+    );
+    const opening = open(AGENT, "create");
+    await held.reached;
+    await service.setNextAgent(HELLO, false);
+    held.release();
+    await expect(opening).rejects.toThrow("pick changed");
+    const state = await store.read();
+    expect(state.sessions[AGENT]).toBeUndefined();
+    expect(state.bindings[AGENT]).toBeUndefined();
+    expect(state.nextAgent.claude).toBeNull();
+  });
+
+  it("drops the prepared environment when the selected login is disabled before launch", async () => {
+    const held = gate();
+    const { store, open } = await setUp({ accounts: claudeAccounts() }, [], { env: held.wait });
+    const opening = open(AGENT, "create", undefined, HELLO);
+    await held.reached;
+    await store.update((draft) => {
+      required(draft.accounts.find((a) => a.id === HELLO)).disabled = true;
+    });
+    held.release();
+    await expect(opening).rejects.toThrow("disabled");
+    expect((await store.read()).sessions[AGENT]).toBeUndefined();
+  });
+
   it.each(["during home preparation", "during environment setup"])(
     "does not route to an account removed %s",
     async (phase) => {

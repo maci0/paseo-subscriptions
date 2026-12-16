@@ -40,10 +40,10 @@ Notes:
 - Dependencies are exact-pinned in `package.json` (direct and `overrides`) with
   sha512 integrity in `bun.lock`; install scripts are allowlisted to `esbuild`
   only (`trustedDependencies`). `scripts/package.test.ts` fails if a pin floats
-  or the allowlist widens. `bun audit` is clean: the former glob advisory
-  (GHSA-c6wh-w8c3-cv3g, transitive via react-native) is fixed by the exact
-  `glob` 14.0.9 `overrides` pin, and CI fails on any advisory with no
-  allowlist. `@getpaseo/*` stays at 0.21.1 (the daemon minimum in
+  or the allowlist widens. CI fails on any `bun audit` advisory. Overrides pin
+  `glob` 14.0.9 for React Native (GHSA-c6wh-w8c3-cv3g) and replace only
+  `semver@7.8.5` with 7.8.6 (GHSA-rfgr-cjwv-66j6), preserving 6.x consumers.
+  `@getpaseo/*` stays at 0.21.1 (the daemon minimum in
   `paseo-plugin.json`); typescript/vitest/react majors are migration work.
 - `bun run test` runs `guard:context` and the install preflight (`scripts/preflight.mjs`) first, then the full suite. For a single file use `bun run test:one -- path/to/file.test.ts` (add `-t 'test name'` for one case). `test:one` skips both guards on purpose for a fast loop; run `bun run test` before pushing. If `test:one` fails with `no license found` (SBOM/CLI suites), your install is stale — run `bun install --frozen-lockfile`, or `bun run preflight` to name the drift directly.
 - `bun run verify` mirrors the CI checks exactly (toolchain guard, guards, preflight, lint, format check, typecheck, mobile audit, tests, SBOM generation into `sbom.cdx.json`, removed again on success), so a green local run matches CI except the online advisory `bun audit` gate (run `bun audit` manually; it needs network). `bun run guard:toolchain` alone re-checks the pins without the suite. Run `bun run format` to fix format failures; `bun run check` covers lint + format + typecheck for a faster subset.

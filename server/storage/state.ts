@@ -883,7 +883,7 @@ export function accountsOf(state: StoredState, family: Family): StoredAccount[] 
   return state.accounts.filter((account) => account.family === family);
 }
 
-/** The explicit default, else the CLI login, else the first account. */
+/** Only an explicit default may put a paid account ahead of the CLI login or a subscription. */
 export function defaultAccount(state: StoredState, family: Family): StoredAccount | undefined {
   const chosen = findAccount(state, state.defaults[family]);
   if (chosen && chosen.family === family) return chosen;
@@ -891,7 +891,7 @@ export function defaultAccount(state: StoredState, family: Family): StoredAccoun
   for (const account of state.accounts) {
     if (account.family !== family) continue;
     if (account.kind === "main") return account;
-    first ??= account;
+    if (account.auth !== "api") first ??= account;
   }
   return first;
 }

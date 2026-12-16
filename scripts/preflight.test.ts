@@ -28,6 +28,7 @@ async function fakeRepo(opts: {
   installedGlob?: string;
   lockGlob?: string;
   workspaceGlob?: string;
+  qualified?: boolean;
   withModules?: boolean;
 }): Promise<string> {
   const repo = join(dir, "repo");
@@ -39,16 +40,16 @@ async function fakeRepo(opts: {
       name: "x",
       version: "0.0.0",
       dependencies: { glob: "14.0.9" },
-      overrides: { glob: "14.0.9" },
+      overrides: opts.qualified ? { "glob@14.0.8": "14.0.9" } : { glob: "14.0.9" },
     }),
   );
   const lockGlob = opts.lockGlob ?? "14.0.9";
   await writeFile(
     join(repo, "bun.lock"),
     JSON.stringify({
-      lockfileVersion: 2,
+      lockfileVersion: opts.qualified ? 3 : 2,
       workspaces: { "": { dependencies: { glob: opts.workspaceGlob ?? lockGlob } } },
-      overrides: { glob: "14.0.9" },
+      overrides: opts.qualified ? { "glob@14.0.8": { ".": "14.0.9" } } : { glob: "14.0.9" },
       packages: { glob: [`glob@${lockGlob}`, "", {}, "sha512-x"] },
     }),
   );
@@ -67,6 +68,12 @@ function run(script: string, args: string[] = []) {
 }
 
 describe("preflight", () => {
+  it("resolves a version-specific override to the installed package name", async () => {
+    const script = await fakeRepo({ qualified: true });
+    const result = run(script);
+    expect(result.status, result.stderr).toBe(0);
+  });
+
   it("passes when the install matches the pins", async () => {
     const script = await fakeRepo({});
     const result = run(script);

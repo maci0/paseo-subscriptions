@@ -17,6 +17,12 @@ receives security fixes ([SECURITY.md](SECURITY.md)).
 
 ## [Unreleased]
 
+### Fixed
+
+- Prevent accidental paid defaults and stale routing after a login is disabled or a one-time pick is canceled. Editing prices preserves provider refusals.
+- Honor the last full account window, skip expired resets and recheck automatic reset settings before spending. A live usage refresh can resolve a lost reset reply after ten minutes.
+- Update semver to 7.8.6 and verify version-specific overrides during install checks.
+
 ## [2.25.0] - 2026-12-13
 
 ### Added

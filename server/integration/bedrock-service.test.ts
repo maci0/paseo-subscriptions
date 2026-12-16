@@ -289,6 +289,10 @@ describe("AWS Bedrock accounts in the service", () => {
     const card = required((await service.view(paseo as never)).accounts.find((entry) => entry.id === accountId));
     expect(card.status).toBe("signed_out");
     expect(card.apiError).toMatch(/AccessDeniedException/);
+    await service.updateBedrockAccount(accountId, {
+      prices: { example: { input: 5, cachedInput: null, cacheWrite: null, output: 25 } },
+    });
+    expect(findAccount(await store.read(), accountId)).toMatchObject({ signedIn: false, apiError: card.apiError });
     await service.updateBedrockAccount(accountId, { models: { model: "eu.anthropic.claude-sonnet-example-v1:0" } });
     expect(findAccount(await store.read(), accountId)).toMatchObject({ signedIn: true, apiError: null });
   });

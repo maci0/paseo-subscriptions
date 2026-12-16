@@ -419,6 +419,7 @@ export function withBankedReset(
     if (
       !resets?.usableNow ||
       !(resets.available > 0) ||
+      (resets.available === 1 && resets.expiresAt && Date.parse(resets.expiresAt) <= now) ||
       quotaCeilingHit(account, usage, now) ||
       modelQuotaLimit(account, now, model, usage)
     )
@@ -612,7 +613,12 @@ export function chooseAccount(
       bind = { accountId: picked.id, source: "user" };
     }
   }
-  if (!account && fresh && input.balanceNewAgents && accountsOf(state, input.family).length > 1) {
+  if (
+    !account &&
+    fresh &&
+    ((input.balanceNewAgents && accountsOf(state, input.family).length > 1) ||
+      (input.paidFallback && !defaultAccount(state, input.family)))
+  ) {
     const usageBased = !input.routingStrategy || input.routingStrategy === "usage";
     if (pacing && input.routingStrategy === "weighted") pacing.weightTurn = input.weightTurn ?? 0;
     const nearReset =
@@ -691,7 +697,7 @@ export function chooseAccount(
       const usage = input.usageOf(stand.id);
       return (
         canStandIn(stand, input.now, input.model, usage) ||
-        (standIn(stand) && isUsable(stand, input.now, input.model, usage))
+        (paidApi && standIn(stand) && isUsable(stand, input.now, input.model, usage))
       );
     };
     let alternative: StoredAccount | undefined;
@@ -744,5 +750,6 @@ export function chooseAccount(
           : { accountId: alternative.id, source: "auto" };
     }
   }
+  if (mayMove && account.disabled) return null;
   return { account, bind: bind && { ...bind, at: new Date(input.now).toISOString() }, skipped, nextPick };
 }

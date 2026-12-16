@@ -543,6 +543,15 @@ describe("chooseAccount", () => {
   it("returns null when the family has no accounts", () => {
     expect(chooseAccount(emptyState(), { ...base, reason: "create", usageOf: () => null })).toBeNull();
   });
+
+  it("never makes a paid account the implicit default while the CLI login is absent", () => {
+    const paid = account({ id: "paid", auth: "api", identity: "api|anthropic|fixture" });
+    const input = { ...base, reason: "create" as const, usageOf: () => null };
+    expect(chooseAccount(stateWith([paid]), input)).toBeNull();
+    expect(chooseAccount(stateWith([paid, work]), input)?.account.id).toBe(work.id);
+    expect(chooseAccount(stateWith([paid]), { ...input, paidFallback: true })?.account.id).toBe(paid.id);
+    expect(chooseAccount(stateWith([paid]), { ...input, requested: paid.id })?.account.id).toBe(paid.id);
+  });
 });
 
 describe("weekly room (new Claude agents while spreading)", () => {
@@ -848,6 +857,15 @@ describe("disabled accounts", () => {
     expect(decision?.bind).toBeNull();
   });
 
+  it("does not launch a new agent on a disabled managed default when its replacement runs out", () => {
+    const state = stateWith([
+      { ...work, disabled: true },
+      { ...main, limitedUntil: new Date(NOW + 60_000).toISOString() },
+    ]);
+    state.defaults.claude = work.id;
+    expect(chooseAccount(state, { ...base, reason: "create", usageOf: () => null })).toBeNull();
+  });
+
   it("pins a new ChatGPT thread where it actually starts", () => {
     const codexMain = account({ id: "codex-main", family: "codex", kind: "main", home: null, ...off });
     const codexWork = account({ id: "codex-work", family: "codex" });
@@ -1147,13 +1165,13 @@ describe("Azure OpenAI accounts", () => {
 
     describe("and a banked reset with automatic resets on", () => {
       const banked =
-        (available: number, usableNow: boolean) =>
+        (available: number, usableNow: boolean, expiresAt: string | null = null) =>
         (id: string): Usage | null =>
           id === azure.id
             ? null
             : {
                 ...usage(100),
-                resets: { available, usableNow, blockedReason: null, expiresAt: null, refills: [], label: null },
+                resets: { available, usableNow, blockedReason: null, expiresAt, refills: [], label: null },
               };
       const redeem = { ...on, reason: "create" as const, autoRedeem: true };
 
@@ -1173,6 +1191,9 @@ describe("Azure OpenAI accounts", () => {
         const state = stateWith([out(cli), azure]);
         expect(chooseAccount(state, { ...redeem, usageOf: banked(1, false) })?.account.id).toBe(azure.id);
         expect(chooseAccount(state, { ...redeem, usageOf: banked(0, true) })?.account.id).toBe(azure.id);
+        const expired = new Date(NOW - 1).toISOString();
+        expect(chooseAccount(state, { ...redeem, usageOf: banked(1, true, expired) })?.account.id).toBe(azure.id);
+        expect(chooseAccount(state, { ...redeem, usageOf: banked(2, true, expired) })?.account.id).toBe(cli.id);
         expect(chooseAccount(state, { ...redeem, autoRedeem: false, usageOf: banked(1, true) })?.account.id).toBe(
           azure.id,
         );
@@ -1273,6 +1294,7 @@ describe("AWS Bedrock accounts", () => {
 
   it("are never picked by routing with paid API fallback off, only by hand", () => {
     const state = stateWith([out(cli), { ...sub, disabled: true }, bedrock]);
+    expect(chooseAccount(state, { ...base, reason: "resume", current: bedrock.id, usageOf })?.account.id).toBe(cli.id);
     expect(mostAvailable(state, "claude", usageOf, NOW)).toBeUndefined();
     expect(chooseAccount(state, { ...base, reason: "create", balanceNewAgents: true, usageOf })?.account.id).toBe(
       cli.id,

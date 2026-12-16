@@ -141,7 +141,15 @@ try {
 const pkg = /** @type {DependencyGroups & Overrides} */ (readJson("package.json"));
 
 const direct = { ...pkg.dependencies, ...pkg.devDependencies };
-const pinned = Object.entries({ ...direct, ...pkg.optionalDependencies, ...pkg.overrides });
+const pinned = Object.entries({ ...direct, ...pkg.optionalDependencies });
+// Bun lockfile v3 stores version-specific overrides as { ".": version }.
+/** @type {Record<string, string | { ".": string }>} */
+const overrides = {};
+for (const [selector, version] of Object.entries(pkg.overrides ?? {})) {
+  const split = selector.lastIndexOf("@");
+  overrides[selector] = split > 0 ? { ".": version } : version;
+  pinned.push([split > 0 ? selector.slice(0, split) : selector, version]);
+}
 const lockIdents = new Set();
 for (const entry of Object.values(lock.packages ?? {})) {
   if (Array.isArray(entry) && typeof entry[0] === "string") lockIdents.add(entry[0]);
@@ -159,7 +167,8 @@ for (const [name, version] of pinned) {
 const lockedRoot = lock.workspaces?.[""];
 for (const group of /** @type {const} */ (["dependencies", "devDependencies", "optionalDependencies", "overrides"])) {
   const locked = group === "overrides" ? lock.overrides : lockedRoot?.[group];
-  if (!isDeepStrictEqual(pkg[group] ?? {}, locked ?? {})) {
+  const expected = group === "overrides" ? overrides : pkg[group];
+  if (!isDeepStrictEqual(expected ?? {}, locked ?? {})) {
     console.error(`preflight: ${group} differ between package.json and bun.lock (stale lockfile). ${FIX}`);
     process.exit(1);
   }
