@@ -17,11 +17,17 @@ receives security fixes ([SECURITY.md](SECURITY.md)).
 
 ## [Unreleased]
 
+## [2.26.0] - 2026-12-16
+
 ### Fixed
 
 - Prevent accidental paid defaults and stale routing after a login is disabled or a one-time pick is canceled. Editing prices preserves provider refusals.
 - Honor the last full account window, skip expired resets and recheck automatic reset settings before spending. A live usage refresh can resolve a lost reset reply after ten minutes.
 - Update semver to 7.8.6 and verify version-specific overrides during install checks.
+
+### Compatibility notes
+
+- Minimum Paseo is still 0.21.1. Desktop and mobile clients require 0.20.2 or newer.
 
 ## [2.25.0] - 2026-12-13
 
