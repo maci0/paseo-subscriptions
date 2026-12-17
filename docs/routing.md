@@ -11,7 +11,7 @@ Choose **Account settings → Setup → New agents → Account selection**. Expl
 - **Default account** keeps the default when usable.
 - **Soonest reset** prefers the earliest future weekly reset, then the earliest 5-hour reset if no weekly reset is known. Ties and unknown resets use pacing.
 - **Weighted rotation** spreads new agents among eligible accounts of equal priority per provider. With weights 2× and 1×, the first gets two of every three starts while both remain eligible. Rotation restarts on plugin reload. Failover uses pacing.
-- **Available quota** uses [pacing](#how-pacing-works). Without ranked candidates, ChatGPT prefers an account whose weekly reset is within one day and both windows have at least 20% left, provided every available account has complete readings less than 30 minutes old. Otherwise, and always for Claude, pacing applies.
+- **Available quota** uses [pacing](#how-pacing-works). ChatGPT prefers an account whose weekly reset is within one day and both windows have at least 20% left, provided every available account has complete readings less than 30 minutes old. Otherwise, and always for Claude, pacing applies.
 
 ## How pacing works
 
@@ -42,5 +42,7 @@ Automatic routing at a limit or when a new agent cannot use the default normally
 - The lowest eligible number wins regardless of remaining room. With Team 1, Work 2 and Personal 3, Personal waits until Team and Work reach their limits.
 - Unnumbered accounts come last. The selected strategy breaks ties.
 - Full windows rank last regardless of number. Limits, quota maximums and disabled status still apply.
+- The default still comes first for new agents, and explicit or next-agent picks still win.
+- A near ChatGPT weekly reset only chooses among accounts with the same number as the first eligible one. Idle-agent moves skip numbered accounts that would pass the gate and take the next number.
 - Priority also determines which account spends a banked reset when all are exhausted.
 - Existing agents stay put. Moves raise next-turn costs because the destination lacks the conversation cache.
