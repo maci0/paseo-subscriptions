@@ -1265,6 +1265,41 @@ describe("the accounts screen", () => {
     expect(store.rpc).toHaveBeenLastCalledWith(expect.anything(), { accountId: "own" });
   });
 
+  it("shows why a removal was refused in the Remove dialog, which stays open", async () => {
+    const { card, store } = setUp();
+    const refusal = [
+      "2 ChatGPT conversations still run on home and can't move to another account:",
+      "• “Fix the build” (3f9c2a4e-1b7d-4c55-9a0e-2d8f6b1c7e90)",
+      "• Untitled agent (b81e7d0c-55a2-4f3e-8c19-6a7d2e4f0b13)",
+      "Archive them (the work stays in your files) or continue them on another account from the account button, then remove home.",
+    ].join("\n");
+    store.rpc.mockRejectedValue(new Error(refusal));
+    const render = card("home");
+    const dialog = () => find(render(), (element) => element.props.title === "Remove home?");
+    const isOpen = () => [...elements(render())].some((element) => element.props.title === "Remove home?");
+    // Selectable, so an agent's ID can be copied.
+    const said = () =>
+      [...elements(dialog())].find((element) => element.type === "Text" && element.props.selectable === true);
+    const press = (label: string) => (find(dialog(), named("Button", label)).props.onPress as () => void)();
+    (required(cardButton(render, "Remove")).props.onPress as () => void)();
+    expect(said()).toBeUndefined();
+    press("Remove");
+    await vi.waitFor(() => expect(textOf(said())).toBe(refusal));
+    expect(isOpen()).toBe(true);
+    expect(paseo.toast.error).not.toHaveBeenCalled();
+    expect(paseo.toast.show).not.toHaveBeenCalled();
+    // Closed and opened again, it starts without it.
+    press("Cancel");
+    expect(isOpen()).toBe(false);
+    (required(cardButton(render, "Remove")).props.onPress as () => void)();
+    expect(said()).toBeUndefined();
+    // Once nothing holds the account, removing it closes the dialog.
+    store.rpc.mockResolvedValue({ ok: true, movedAgents: 0 });
+    press("Remove");
+    await vi.waitFor(() => expect(isOpen()).toBe(false));
+    expect(paseo.toast.show).toHaveBeenCalledWith("Removed home", expect.objectContaining({ variant: "success" }));
+  });
+
   it("says a removal Paseo stopped waiting for goes on, rather than that it failed", async () => {
     const { card, store } = setUp();
     store.rpc.mockRejectedValue(new Error("Plugin RPC timed out after 30000ms"));

@@ -17,6 +17,10 @@ receives security fixes ([SECURITY.md](SECURITY.md)).
 
 ## [Unreleased]
 
+### Changed
+
+- A refused account removal stays in the Remove dialog and lists each conversation blocking it on its own line, by title (or as untitled) with its agent ID, up to 10.
+
 ### Fixed
 
 - Stop paging through every archived agent on each prune and at startup. Only open agents are listed; recorded others are looked up by ID, at most 200 a pass, each at most once a day while Paseo still has it.

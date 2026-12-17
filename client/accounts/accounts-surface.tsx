@@ -808,7 +808,8 @@ function AccountCard({
   const bedrock = account.bedrock !== null;
   const directApi = api && !azure && !bedrock && paidStandIn(account);
   const [editingBedrock, setEditingBedrock] = useState(false);
-  const [confirmRemove, setConfirmRemove] = useState(false);
+  // Open Remove dialog; a string is why the server refused, shown there until it reopens.
+  const [confirmRemove, setConfirmRemove] = useState<boolean | string>(false);
   // A wide card's buttons past the first few, shown under the name (see `splitCardActions`).
   const [routing, setRouting] = useState(dense);
   const [expanded, setExpanded] = useState(false);
@@ -1002,8 +1003,10 @@ function AccountCard({
             ? `${removed}; ${result.movedAgents} agent(s) move off it`
             : removed;
         toast.show(message, { variant: result.moves?.failed.length ? "warning" : "success" });
+        setConfirmRemove(false);
         await store.refresh();
       },
+      // A refusal stays in the open dialog, naming what still holds the account.
       (error) => {
         if (stoppedWaiting(error)) {
           toast.show(`Still removing ${account.label}; agents move off it. Timelines say when switched.`, {
@@ -1011,12 +1014,10 @@ function AccountCard({
             durationMs: 5_000,
           });
           void store.refresh();
-        } else {
-          toast.error(describe(error));
-        }
+          setConfirmRemove(false);
+        } else setConfirmRemove(describe(error) || true);
       },
     );
-    setConfirmRemove(false);
   }
 
   function act(
@@ -1657,6 +1658,11 @@ function AccountCard({
                   onValueChange={setSignOut}
                 />
               </SettingsCard>
+            ) : null}
+            {confirmRemove !== true ? (
+              <Text selectable style={text.danger}>
+                {confirmRemove}
+              </Text>
             ) : null}
             <View style={{ flexDirection: "row", gap: 8, justifyContent: "flex-end" }}>
               <Button
