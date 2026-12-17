@@ -432,6 +432,20 @@ const uncertainDetail = (title: string, messageId: string): string =>
   `The last handoff to “${title}” couldn't be confirmed (transfer ${messageId}). Open that chat before retrying; Paseo Subscriptions won't send it a second copy. To continue in a new chat instead, archive that one.`;
 const alreadyContinued = (title: string): string =>
   `This agent was already continued in “${title}”. Nothing was started; carry on in that chat.`;
+/** Longest title, and most agents, a removal refusal names. */
+const AGENT_TITLE_MAX = 80;
+const AGENT_LINES_MAX = 10;
+/** An agent on a line of its own: its title on one line, bounded (or as untitled), and its full ID. */
+const agentLine = (agent: Pick<AgentInfo, "id" | "title">): string => {
+  const title = agent.title?.replace(/\s+/g, " ").trim() ?? "";
+  const shown = title.length > AGENT_TITLE_MAX ? `${title.slice(0, AGENT_TITLE_MAX - 1).trimEnd()}…` : title;
+  return `• ${shown ? `“${shown}”` : "Untitled agent"} (${agent.id})`;
+};
+const agentLines = (agents: readonly Pick<AgentInfo, "id" | "title">[]): string => {
+  const lines = agents.slice(0, AGENT_LINES_MAX).map(agentLine);
+  if (agents.length > AGENT_LINES_MAX) lines.push(`• and ${agents.length - AGENT_LINES_MAX} more`);
+  return lines.join("\n");
+};
 const MOVED_REFUSAL =
   "The existing OpenCode continuation moved, is working or is waiting for permission. Check that chat before retrying.";
 const MODE_REFUSAL =
@@ -7815,9 +7829,9 @@ export class Service {
           ? ""
           : ` or continue ${one ? "it" : "them"} on another account from the account button`;
         throw new Error(
-          `${stranded.length} ${FAMILY_LABEL[account.family]} conversation${one ? "" : "s"} still ${one ? "runs" : "run"} on ${account.label} and can't move to another account. Archive ${
+          `${stranded.length} ${FAMILY_LABEL[account.family]} conversation${one ? "" : "s"} still ${one ? "runs" : "run"} on ${account.label} and can't move to another account:\n${agentLines(stranded)}\nArchive ${
             one ? "it" : "them"
-          } (the work stays in your files)${elsewhere}, then remove ${account.label}. Blocking agents: ${stranded.map((agent) => (agent.title ? `${agent.title} (${agent.id})` : agent.id)).join(", ")}.`,
+          } (the work stays in your files)${elsewhere}, then remove ${account.label}.`,
         );
       }
     }

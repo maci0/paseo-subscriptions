@@ -17,6 +17,10 @@ receives security fixes ([SECURITY.md](SECURITY.md)).
 
 ## [Unreleased]
 
+### Changed
+
+- A refused account removal stays in the Remove dialog and lists each conversation blocking it on its own line, by title (or as untitled) with its agent ID, up to 10.
+
 ## [2.26.0] - 2026-12-16
 
 ### Fixed
