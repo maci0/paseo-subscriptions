@@ -3,7 +3,13 @@ import { Modal, useToast } from "@getpaseo/plugin/client/ui";
 import { SettingsCard, SettingsSelect, SettingsSwitch } from "@getpaseo/plugin/client/ui";
 import { useCallback, useState } from "react";
 import { Text, View } from "react-native";
-import { onAnthropicApi, type AccountView, type ApiKeyKind, type TrafficSwitches } from "../../shared/model";
+import {
+  onAnthropicApi,
+  type AccountView,
+  type ApiKeyKind,
+  type Family,
+  type TrafficSwitches,
+} from "../../shared/model";
 import { addApiAccount, updateApiAccount } from "../../shared/rpc";
 import { Field, useTextInput } from "./api-price-form";
 import { SessionsSwitch } from "./sessions-switch";
@@ -25,7 +31,7 @@ export function ApiAccountForm({
   theme,
   store,
   account,
-  family = account?.family === "codex" ? "codex" : "claude",
+  family = account?.family ?? "claude",
   onDone,
   onCancel,
 }: {
@@ -33,13 +39,18 @@ export function ApiAccountForm({
   store: ZeroSubStore;
   /** Account being edited, absent on add. */
   account?: AccountView;
-  /** A ChatGPT account takes an OpenAI API key only: no key type, base URL, proxy or traffic switches. */
-  family?: "claude" | "codex";
+  /**
+   * Claude, ChatGPT or Antigravity; Pi's use `ApiKeyModal`. A ChatGPT account takes an OpenAI API key
+   * only: no key type, base URL, proxy or traffic switches. An Antigravity gateway takes a key, a
+   * required base URL and a proxy.
+   */
+  family?: Family;
   onDone(accountId: string): void;
   onCancel(): void;
 }) {
   const text = useText(theme);
   const claude = family === "claude";
+  const gateway = family === "antigravity";
   const paidFallback = useStore(store).state?.paidApiFallback ?? false;
   const editing = Boolean(account);
   const current = account?.api ?? null;
@@ -80,7 +91,7 @@ export function ApiAccountForm({
       } else {
         const result = await store.rpc(addApiAccount, {
           ...fields,
-          family,
+          family: family as "claude" | "codex" | "antigravity",
           label: label.trim(),
           key: key.trim(),
           proxy: proxy.trim() || undefined,
@@ -137,13 +148,13 @@ export function ApiAccountForm({
           secure: true,
         })}
       </Field>
-      {claude ? (
+      {claude || gateway ? (
         <>
-          <Field theme={theme} title="Base URL (optional)">
+          <Field theme={theme} title={gateway ? "Base URL" : "Base URL (optional)"}>
             {input({
               value: baseUrl,
               onChangeText: setBaseUrl,
-              placeholder: "Empty: Anthropic's API · for example https://gateway.example.com",
+              placeholder: `${gateway ? "" : "Empty: Anthropic's API · for example "}https://gateway.example.com`,
               label: "Base URL",
               maxLength: 2048,
               hint: insecureUrl ? INSECURE_HTTP_HINT : undefined,
@@ -166,46 +177,48 @@ export function ApiAccountForm({
               })}
             </Field>
           )}
-          {editing ? null : <SessionsSwitch value={shareSessions} onValueChange={setShareSessions} />}
-          <View style={{ gap: 6 }}>
-            <Text style={text.strong}>Traffic to Anthropic</Text>
-            <Text style={text.small}>
-              Each is off unless you turn it on. With a base URL, model requests go there either way; these decide what
-              else Claude Code sends to Anthropic directly.
-            </Text>
-            <SettingsCard>
-              <SettingsSwitch
-                label="Turn off telemetry"
-                hint="DISABLE_TELEMETRY: no usage analytics or feature-flag fetches."
-                value={switches.disableTelemetry}
-                onValueChange={toggle("disableTelemetry")}
-              />
-              <SettingsSwitch
-                label="Turn off error reporting"
-                hint="DISABLE_ERROR_REPORTING: no crash reports."
-                value={switches.disableErrorReporting}
-                onValueChange={toggle("disableErrorReporting")}
-              />
-              <SettingsSwitch
-                label="Turn off all nonessential traffic"
-                hint="CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC: only model requests go out. Also stops telemetry, error reports, auto-updates, plugin downloads and similar extras."
-                value={switches.disableNonessentialTraffic}
-                onValueChange={toggle("disableNonessentialTraffic")}
-              />
-            </SettingsCard>
-          </View>
+          {editing || gateway ? null : <SessionsSwitch value={shareSessions} onValueChange={setShareSessions} />}
+          {gateway ? null : (
+            <View style={{ gap: 6 }}>
+              <Text style={text.strong}>Traffic to Anthropic</Text>
+              <Text style={text.small}>
+                Each is off unless you turn it on. With a base URL, model requests go there either way; these decide
+                what else Claude Code sends to Anthropic directly.
+              </Text>
+              <SettingsCard>
+                <SettingsSwitch
+                  label="Turn off telemetry"
+                  hint="DISABLE_TELEMETRY: no usage analytics or feature-flag fetches."
+                  value={switches.disableTelemetry}
+                  onValueChange={toggle("disableTelemetry")}
+                />
+                <SettingsSwitch
+                  label="Turn off error reporting"
+                  hint="DISABLE_ERROR_REPORTING: no crash reports."
+                  value={switches.disableErrorReporting}
+                  onValueChange={toggle("disableErrorReporting")}
+                />
+                <SettingsSwitch
+                  label="Turn off all nonessential traffic"
+                  hint="CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC: only model requests go out. Also stops telemetry, error reports, auto-updates, plugin downloads and similar extras."
+                  value={switches.disableNonessentialTraffic}
+                  onValueChange={toggle("disableNonessentialTraffic")}
+                />
+              </SettingsCard>
+            </View>
+          )}
         </>
       ) : null}
       <Text style={text.small}>
-        {!claude
-          ? paidFallback
-            ? "Billed per use. With paid API accounts turned on, Paseo Subscriptions moves ChatGPT agents onto it by itself only when every ChatGPT subscription account is out; new agents go back to one once it has room. You can always pick it for an agent, or make it the default."
-            : "Billed per use, so Paseo Subscriptions never moves agents onto it by itself: it's used only as the default or when you pick it for an agent."
-          : paidFallback && onAnthropicApi(baseUrl)
+        {paidFallback && !gateway && (!claude || onAnthropicApi(baseUrl))
+          ? claude
             ? "Billed per use. With paid API accounts turned on, Paseo Subscriptions moves Claude agents onto it by itself only when every Claude subscription account is out, and back once one has room; you can always pick it for an agent, or make it the default."
-            : `Billed per use, so Paseo Subscriptions never moves agents onto it by itself${
-                paidFallback ? " (with paid API accounts turned on, only a key on Anthropic's own API stands in)" : ""
-              }: it's used only as the default or when you pick it for an agent.`}{" "}
+            : "Billed per use. With paid API accounts turned on, Paseo Subscriptions moves ChatGPT agents onto it by itself only when every ChatGPT subscription account is out; new agents go back to one once it has room. You can always pick it for an agent, or make it the default."
+          : `Billed per use, so Paseo Subscriptions never moves agents onto it by itself${
+              claude && paidFallback
+                ? " (with paid API accounts turned on, only a key on Anthropic's own API stands in)"
+                : ""
+            }: it's used only as the default or when you pick it for an agent.`}{" "}
         The key stays on this host.
       </Text>
       <ErrorText theme={theme} error={error} />

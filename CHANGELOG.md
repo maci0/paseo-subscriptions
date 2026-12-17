@@ -17,6 +17,10 @@ receives security fixes ([SECURITY.md](SECURITY.md)).
 
 ## [Unreleased]
 
+### Added
+
+- Antigravity gateway API accounts: a Gemini-compatible gateway's base URL, API key and optional proxy, kept in the account's `gateway.json` (`0600`). A remote gateway needs `https://`. An explicit gateway default takes priority over balancing new agents ([docs](docs/api-accounts.md#antigravity-gateway-accounts)).
+
 ## [2.26.0] - 2026-12-16
 
 ### Fixed

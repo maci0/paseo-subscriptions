@@ -176,7 +176,7 @@ export function AddAccountModal({
           : mode === "api"
             ? azure
               ? "Add Azure OpenAI account"
-              : "Add Claude API account"
+              : `Add ${FAMILY_LABEL[family]} API account`
             : mode === "import"
               ? "Add a signed-in folder"
               : `Add ${FAMILY_LABEL[family]} account`;
@@ -304,7 +304,8 @@ export function AddAccountModal({
     ) : (
       <>
         {backRow}
-        <ApiAccountForm theme={theme} store={store} onDone={setApiAdded} onCancel={close} />
+        {/* Claude or an Antigravity gateway: Azure and OpenAI keys have their own branches. */}
+        <ApiAccountForm theme={theme} store={store} family={family} onDone={setApiAdded} onCancel={close} />
       </>
     );
   } else if (!proxyDone) {
@@ -716,7 +717,8 @@ function describeAccount(account: AccountView): string {
 
 /**
  * How a new account connects. Claude: subscription sign-in, API key or token, an already signed-in
- * folder, or AWS Bedrock. ChatGPT: subscription sign-in or Azure OpenAI key.
+ * folder, or AWS Bedrock. ChatGPT: subscription sign-in or Azure OpenAI key. Antigravity: Google
+ * sign-in or gateway API key. Vertex AI for all but ChatGPT.
  */
 function ModeStep({
   theme,
@@ -826,6 +828,14 @@ function ModeStep({
           )}
         </>
       )}
+      {family === "antigravity" ? (
+        <Choice
+          theme={theme}
+          title="Gateway API key"
+          detail="A Gemini-compatible gateway's URL and key."
+          onPress={onApi}
+        />
+      ) : null}
       {family !== "codex" ? (
         <Choice
           theme={theme}

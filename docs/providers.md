@@ -89,9 +89,9 @@ Second-account resume and plan limits remain unverified.
 
 ## Antigravity accounts
 
-On Linux, use Paseo's built-in Antigravity provider with `agy` 1.5.1+, or a custom profile (`extends: "acp"`) that runs `agy` by name or path, or `agy-<version>`, with `acp`. Leave profiles as configured if disabled, passing directory or endpoint flags (`--gemini-dir`, `--gemini_dir`, `--app-data-dir`, `--app_data_dir`, `--cli_dir_name`, `--cloud_code_endpoint`, `--use_stubby_auth`) or setting `HOME`, `USERPROFILE` or Antigravity auth variables in `env`. The CLI login uses Paseo's environment. For a separate sign-in, select **Antigravity → Add**, open Google's sign-in page and paste the returned code.
+On Linux, use Paseo's built-in Antigravity provider with `agy` 1.5.1+, or a custom profile (`extends: "acp"`) that runs `agy` by name or path, or `agy-<version>`, with `acp`. Leave profiles as configured if disabled, passing directory or endpoint flags (`--gemini-dir`, `--gemini_dir`, `--app-data-dir`, `--app_data_dir`, `--cli_dir_name`, `--cloud_code_endpoint`, `--use_stubby_auth`) or setting `HOME`, `USERPROFILE` or Antigravity auth variables in `env`. The CLI login uses Paseo's environment. For a separate sign-in, select **Antigravity → Add → Google sign-in**, open Google's sign-in page and paste the returned code.
 
-For a billed Google Cloud service account, see [Vertex AI setup](usage.md#vertex-ai-discovery).
+For a billed Google Cloud service account, see [Vertex AI setup](usage.md#vertex-ai-discovery). For a Gemini-compatible gateway, see [Antigravity gateway accounts](api-accounts.md#antigravity-gateway-accounts).
 
 Added subscription accounts run `agy` with a private home and file-backed sign-in. Agent tools inherit that home. When renewing a known personal account, the plugin verifies the new sign-in in a temporary home before replacing the old one.
 

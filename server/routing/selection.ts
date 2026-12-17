@@ -613,10 +613,15 @@ export function chooseAccount(
       bind = { accountId: picked.id, source: "user" };
     }
   }
+  // An explicitly chosen Antigravity gateway default goes before balancing: a gateway-only model
+  // may be missing on the Google sign-ins.
+  const chosenDefault = findAccount(state, state.defaults[input.family]);
+  const gatewayDefault =
+    input.family === "antigravity" && chosenDefault?.family === "antigravity" && chosenDefault.auth === "api";
   if (
     !account &&
     fresh &&
-    ((input.balanceNewAgents && accountsOf(state, input.family).length > 1) ||
+    ((input.balanceNewAgents && accountsOf(state, input.family).length > 1 && !gatewayDefault) ||
       (input.paidFallback && !defaultAccount(state, input.family)))
   ) {
     const usageBased = !input.routingStrategy || input.routingStrategy === "usage";

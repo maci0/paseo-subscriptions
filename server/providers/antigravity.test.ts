@@ -10,6 +10,7 @@ import {
   antigravityConversationId,
   antigravityEmail,
   copyAntigravityConversation,
+  normalizeAntigravityGatewayUrl,
   parseAgyCredits,
   parseAntigravityUsage,
 } from "./antigravity";
@@ -295,6 +296,78 @@ describe("Antigravity accounts", () => {
       GOOGLE_APPLICATION_CREDENTIALS: "",
     });
   });
+
+  it("accepts an https:// gateway, or http:// only on this machine", () => {
+    expect(normalizeAntigravityGatewayUrl("https://gateway.example.com/v1beta/")).toBe("https://gateway.example.com");
+    expect(normalizeAntigravityGatewayUrl("http://127.0.0.1:8080")).toBe("http://127.0.0.1:8080");
+    expect(normalizeAntigravityGatewayUrl("http://localhost:8080/api")).toBe("http://localhost:8080/api");
+    expect(normalizeAntigravityGatewayUrl("http://[::1]:8080")).toBe("http://[::1]:8080");
+    expect(() => normalizeAntigravityGatewayUrl("http://gateway.example.com")).toThrow(/https:\/\//);
+    expect(() => normalizeAntigravityGatewayUrl("http://127.example.com")).toThrow(/https:\/\//);
+    expect(() => normalizeAntigravityGatewayUrl("https://user:pass@gateway.example.com")).toThrow(/credentials/);
+    expect(() => normalizeAntigravityGatewayUrl("")).toThrow(/base URL/);
+    expect(() => normalizeAntigravityGatewayUrl(undefined)).toThrow(/base URL/);
+  });
+
+  it.skipIf(process.platform !== "linux")(
+    "keeps a gateway key in a private file and sends it only to its base URL",
+    async () => {
+      const root = await mkdtemp(join(tmpdir(), "zerosub-agy-gateway-"));
+      const home = join(root, "account");
+      const key = "fake-gateway-key-0000wxyz";
+      const switches = { disableTelemetry: false, disableErrorReporting: false, disableNonessentialTraffic: false };
+      try {
+        const adapter = new AntigravityAdapter();
+        expect(await adapter.api(home)).toBeNull();
+        expect((await adapter.proxyState(home)).blocked).toMatch(/gateway account/);
+        await expect(adapter.setProxy(home, "http://127.0.0.1:7890")).rejects.toThrow(/gateway account/);
+
+        await adapter.setApi(home, { ...switches, keyKind: "api_key", key, baseUrl: "https://gateway.example.com" });
+        expect((await stat(home)).mode & 0o777).toBe(0o700);
+        expect((await stat(join(home, "gateway.json"))).mode & 0o777).toBe(0o600);
+        const summary = await adapter.api(home);
+        expect(summary).toEqual({ baseUrl: "https://gateway.example.com", keyHint: "wxyz" });
+        expect(JSON.stringify(summary)).not.toContain(key);
+
+        // A kept key never moves to another base URL.
+        await expect(
+          adapter.setApi(home, { ...switches, keyKind: "api_key", key: null, baseUrl: "https://other.example.com" }),
+        ).rejects.toThrow(/key again/);
+        await expect(
+          adapter.setApi(home, { ...switches, keyKind: "auth_token", key, baseUrl: "https://gateway.example.com" }),
+        ).rejects.toThrow(/API key/);
+
+        await adapter.setProxy(home, "http://user:secret@127.0.0.1:7890");
+        expect((await adapter.proxyState(home)).own).toBe("http://user:secret@127.0.0.1:7890");
+        const env = await adapter.env(home);
+        expect(env).toMatchObject({
+          HOME: home,
+          AGY_LLM_GATEWAY_URL: "https://gateway.example.com",
+          AGY_LLM_GATEWAY_API_KEY: key,
+          AGY_LLM_GATEWAY_WIRE_PROTOCOL: "genai",
+          AGY_LLM_GATEWAY_MODELS: "",
+          AGY_LLM_GATEWAY_HEADERS: "",
+          GOOGLE_GEMINI_BASE_URL: "",
+          GEMINI_API_KEY: "",
+          HTTPS_PROXY: "http://user:secret@127.0.0.1:7890",
+        });
+        expect(env.NO_PROXY).not.toContain("gateway.example.com");
+
+        // A new key on a loopback http:// gateway keeps the proxy but bypasses it.
+        await adapter.setApi(home, {
+          ...switches,
+          keyKind: "api_key",
+          key: "fake-local-key-1234",
+          baseUrl: "http://127.0.0.1:8080",
+        });
+        const local = await adapter.env(home);
+        expect(local.AGY_LLM_GATEWAY_URL).toBe("http://127.0.0.1:8080");
+        expect(local.NO_PROXY?.split(",")).toContain("127.0.0.1");
+      } finally {
+        await rm(root, { recursive: true, force: true });
+      }
+    },
+  );
 
   it.skipIf(process.platform !== "linux")("passes the pasted code to the official login process", async () => {
     const home = await mkdtemp(join(tmpdir(), "zerosub-agy-login-"));

@@ -149,13 +149,14 @@ const ApiFieldsSchema = z.strictObject({
 
 /**
  * Adds an API key/token account, not a subscription: Claude or Pi (Anthropic key, optional base URL
- * and proxy), or ChatGPT (OpenAI key, `family: "codex"`, no base URL/proxy).
+ * and proxy), ChatGPT (OpenAI key, `family: "codex"`, no base URL/proxy), or an Antigravity gateway
+ * (key, required Gemini-compatible base URL, optional proxy).
  */
 export const addApiAccount = defineRpc({
   name: "subscriptions.accounts.api.add",
   input: ApiFieldsSchema.extend({
     /** Left out, it's a Claude one when `keyKind` is given and a Pi one otherwise. */
-    family: z.enum(["claude", "codex", "pi"]).optional(),
+    family: z.enum(["claude", "codex", "pi", "antigravity"]).optional(),
     label: LabelSchema,
     key: z.string().trim().min(1).max(4096),
     proxy: z.string().trim().max(2048).optional(),

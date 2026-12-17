@@ -8,14 +8,25 @@ import { withinTtl } from "../usage/readings";
 
 type PaseoApi = PluginHandlerContext["paseo"];
 
+/** agy's model gateway settings; set per session for a gateway account, blanked for every other account. */
+export const ANTIGRAVITY_GATEWAY_ENV = [
+  "AGY_LLM_GATEWAY_URL",
+  "AGY_LLM_GATEWAY_API_KEY",
+  "AGY_LLM_GATEWAY_WIRE_PROTOCOL",
+  "AGY_LLM_GATEWAY_MODELS",
+  "AGY_LLM_GATEWAY_HEADERS",
+] as const;
+
 export const ANTIGRAVITY_AUTH_ENV = [
   "GEMINI_API_KEY",
+  "GOOGLE_GEMINI_BASE_URL",
   "GOOGLE_API_KEY",
   "GOOGLE_APPLICATION_CREDENTIALS",
   "AGY_ADC_AUTH",
   "GOOGLE_CLOUD_PROJECT",
   "GOOGLE_CLOUD_QUOTA_PROJECT",
   "GOOGLE_CLOUD_LOCATION",
+  ...ANTIGRAVITY_GATEWAY_ENV,
 ] as const;
 
 /**
