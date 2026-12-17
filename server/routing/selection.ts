@@ -349,7 +349,8 @@ function availablePicks(
     const pending = pacing?.pendingOf(account.id) ?? 0;
     const pace = pacing && groupScore === undefined ? paceScore(usage, pending, now) : undefined;
     if (pacing?.routingStrategy === "soonest") tier.push(...resetRank(usage, now, group));
-    tier.push((pace ? pace.gated || pace.weekHeld : fiveHourGated(usage, now)) ? 1 : 0);
+    // Only accounts without a full window rank by the gate: full ones go by the room left, gate or not.
+    tier.push(score >= 100 ? 0 : (pace ? pace.gated || pace.weekHeld : fiveHourGated(usage, now)) ? 1 : 0);
     const tail = [
       groupScore === undefined ? (pace?.score ?? score) : score + pending * PENDING_FIVE_HOUR_PERCENT,
       account.id === preferred ? 0 : 1,
@@ -438,7 +439,10 @@ export function withBankedReset(
   return best;
 }
 
-/** Prefer a weekly reset within a day only when every usable account has fresh, complete usage. */
+/**
+ * Prefer a weekly reset within a day only when every usable account has fresh, complete usage. Of
+ * those, user order (`priority`) first, then the soonest reset.
+ */
 function soonestWeeklyReset(
   state: StoredState,
   usageOf: RouteInput["usageOf"],
@@ -453,11 +457,11 @@ function soonestWeeklyReset(
     reset > now;
   let soonest: StoredAccount | undefined;
   let earliest = Infinity;
+  let rank = UNRANKED + 1;
   for (const account of state.accounts) {
     if (account.family !== "codex" || account.auth === "api") continue;
     const usage = usageOf(account.id);
     if (!isUsable(account, now, model, usage)) continue;
-    if (account.priority) return undefined;
     if (!usage || usage.error || usage.cached) return undefined;
     const age = now - Date.parse(usage.fetchedAt);
     if (!Number.isFinite(age) || age < 0 || age > FRESH_READING_MS) return undefined;
@@ -465,13 +469,15 @@ function soonestWeeklyReset(
     const weekly = usage.windows.find((window) => window.minutes === WEEK_MINUTES);
     const reset = Date.parse(weekly?.resetsAt ?? "");
     if (!valid(short, Date.parse(short?.resetsAt ?? "")) || !valid(weekly, reset)) return undefined;
+    const order = account.priority ?? UNRANKED;
     if (
-      reset < earliest &&
+      (order < rank || (order === rank && reset < earliest)) &&
       reset - now <= NEAR_RESET_MS &&
       usage.windows.every((window) => window.usedPercent <= NEAR_RESET_MAX_USED_PERCENT)
     ) {
       soonest = account;
       earliest = reset;
+      rank = order;
     }
   }
   return soonest;
@@ -621,25 +627,26 @@ export function chooseAccount(
   ) {
     const usageBased = !input.routingStrategy || input.routingStrategy === "usage";
     if (pacing && input.routingStrategy === "weighted") pacing.weightTurn = input.weightTurn ?? 0;
-    const nearReset =
+    const picks = availablePicks(
+      state,
+      input.family,
+      input.usageOf,
+      input.now,
+      undefined,
+      input.paidFallback,
+      pacing,
+      input.model,
+      usageBased && input.family === "claude",
+      input.excludeBedrock,
+    );
+    const ranked = picks.weekly ?? picks.headroom;
+    const near =
       usageBased && input.family === "codex"
         ? soonestWeeklyReset(state, input.usageOf, input.now, input.model)
         : undefined;
-    const picks = nearReset
-      ? undefined
-      : availablePicks(
-          state,
-          input.family,
-          input.usageOf,
-          input.now,
-          undefined,
-          input.paidFallback,
-          pacing,
-          input.model,
-          usageBased && input.family === "claude",
-          input.excludeBedrock,
-        );
-    account = nearReset ?? picks?.weekly ?? picks?.headroom;
+    // User order comes first: a near reset only chooses among accounts with the same number.
+    const nearReset = near && (near.priority ?? UNRANKED) <= (ranked?.priority ?? UNRANKED) ? near : undefined;
+    account = nearReset ?? ranked;
     // A banked reset is free, so it goes before a paid stand-in, as it does when a turn hits a limit.
     if (account && standIn(account) && input.autoRedeem) {
       account = withBankedReset(state, input.family, input.usageOf, input.now, input.model) ?? account;
@@ -649,7 +656,7 @@ export function chooseAccount(
     if (account && !(input.portable && standIn(account))) {
       const selectionReason = nearReset
         ? "weekly_reset"
-        : account.id === picks?.weekly?.id && account.id !== picks.headroom?.id
+        : account.id === picks.weekly?.id && account.id !== picks.headroom?.id
           ? "weekly_room"
           : "headroom";
       bind = { accountId: account.id, source: "balance", selectionReason };
