@@ -344,6 +344,25 @@ describe("chooseAccount", () => {
     expect(decision?.bind?.source).toBe("balance");
   });
 
+  it("opens new Antigravity agents on a chosen gateway default ahead of balancing, and never on an unchosen one", () => {
+    const google = account({ id: "antigravity-google", family: "antigravity" });
+    const other = account({ id: "antigravity-other", family: "antigravity" });
+    const gateway = account({ id: "antigravity-gateway", family: "antigravity", auth: "api" });
+    const agy = {
+      ...base,
+      family: "antigravity" as const,
+      portable: false,
+      balanceNewAgents: true,
+      usageOf: () => null,
+    };
+    const chosen = stateWith([google, other, gateway], {
+      defaults: { ...emptyState().defaults, antigravity: gateway.id },
+    });
+    expect(chooseAccount(chosen, { ...agy, reason: "create" })?.account.id).toBe(gateway.id);
+    const unchosen = stateWith([google, other, gateway]);
+    expect(chooseAccount(unchosen, { ...agy, reason: "create" })?.account.id).not.toBe(gateway.id);
+  });
+
   it("never stands a Pi account in for another, so new Pi agents follow the default even when balancing", () => {
     const cli = account({ id: "pi", family: "pi", kind: "main", home: null });
     const key = account({ id: "pi-key", family: "pi", auth: "api" });

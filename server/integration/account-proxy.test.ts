@@ -168,7 +168,7 @@ describe("setProxy", () => {
     };
     const { service, calls } = await setUp({ accounts: [main] as never });
     await expect(service.setProxy(main.id, "http://127.0.0.1:7890")).rejects.toThrow(
-      "only be set for Claude and Pi accounts",
+      "only be set for Claude, Pi and Antigravity gateway accounts",
     );
     expect(calls).toEqual([]);
   });

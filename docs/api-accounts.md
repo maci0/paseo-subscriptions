@@ -6,6 +6,7 @@
 - [OpenAI API-key accounts](#openai-api-key-accounts)
 - [Azure OpenAI accounts](#azure-openai-accounts)
 - [AWS Bedrock accounts](#aws-bedrock-accounts)
+- [Antigravity gateway accounts](#antigravity-gateway-accounts)
 
 Paid requests can exceed credits. Select an account per agent or make it the default. A paid account never becomes the default just because the CLI login is missing. [Automatic fallback](failover.md#when-every-account-of-a-provider-is-out) requires opt-in, exhausted or unavailable subscriptions and no usable enabled banked reset.
 
@@ -20,6 +21,16 @@ ChatGPT (Codex) agents can use an OpenAI API key. OpenAI bills API requests per 
 Under ChatGPT (Codex), choose **Add → OpenAI API key** and enter a name and key. Codex uses its own API-key login (`account/login/start` with `type: "apiKey"`, as in `codex login --with-api-key`) to write the key to the account's `auth.json`. The first turn reveals a refused key and the card asks for a replacement. The key goes only to OpenAI's API. For another endpoint, add an [Azure OpenAI account](#azure-openai-accounts). Use the card's key button to change it. An empty field keeps the key. The registry keeps only a short hash (`api|openai|<hash>`) and the app shows only the last four characters.
 
 See **Routing** under [Azure OpenAI accounts](#azure-openai-accounts) for the same rules. The timeline reports moves to a pay-per-use OpenAI API key. The account has no usage windows, banked resets or Fast mode.
+
+## Antigravity gateway accounts
+
+On Linux, Antigravity agents can use a Gemini-compatible model gateway. Choose **Antigravity → Add → Gateway API key** and enter a name, the gateway's base URL, its API key and an optional HTTP or HTTPS proxy. A remote gateway needs `https://`; plain `http://` is accepted only for `localhost`, `127.x.x.x` or `[::1]`, which bypass the proxy. A trailing `/v1beta` is dropped.
+
+The home's `gateway.json` (`0600`) holds the base URL, key and proxy. Each session gets them as `AGY_LLM_GATEWAY_URL`, `AGY_LLM_GATEWAY_API_KEY` (sent by `agy` as a bearer token) and `AGY_LLM_GATEWAY_WIRE_PROTOCOL=genai`; other Antigravity credential and gateway variables are cleared. The registry keeps only a short hash and the app shows only the last four characters. The card's key button changes the URL or key; a kept key can't move to another URL. The card's proxy button changes the proxy.
+
+The gateway manages usage and billing, so the account has no usage windows and never takes agents by itself. Pick it for an agent or make it the default; an explicit gateway default takes priority over balancing new agents. Tested with `agy` 1.5.18.
+
+Paseo reads its provider catalog before Paseo Subscriptions routes a session. On Paseo 0.17.4, keep the CLI login signed in so this probe succeeds. If a gateway model is missing from the new-agent picker, add its exact gateway model ID to `agents.providers.antigravity.additionalModels` in [Paseo's provider configuration](https://paseo.sh/docs/custom-providers#adding-or-relabeling-models).
 
 ## Azure OpenAI accounts
 

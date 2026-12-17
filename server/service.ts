@@ -69,7 +69,11 @@ import {
   type RedeemReply,
   type UsageRead,
 } from "./providers/adapter";
-import { antigravityConversationId, copyAntigravityConversation } from "./providers/antigravity";
+import {
+  antigravityConversationId,
+  copyAntigravityConversation,
+  normalizeAntigravityGatewayUrl,
+} from "./providers/antigravity";
 import {
   azureIdentity,
   azureSummary,
@@ -6732,8 +6736,12 @@ export class Service {
           reader = adapter.accountViewReader?.() ?? adapter;
           readers.set(account.family, reader);
         }
-        // Null: the CLI login, whose files are only read here.
-        if (reader.proxyState && (account.kind === "main" || account.home)) {
+        // Null: the CLI login, whose files are only read here. Of Antigravity's, only gateways take a proxy.
+        if (
+          reader.proxyState &&
+          (account.kind === "main" || account.home) &&
+          (account.family !== "antigravity" || account.auth === "api")
+        ) {
           const unknown = (error: unknown): ProxyState => ({
             own: null,
             file: null,
@@ -8530,7 +8538,7 @@ export class Service {
         if (account.vertex) throw new Error("Vertex AI uses the host network.");
         const main = account.kind === "main";
         if (!adapter.setProxy || !(main || (account.kind === "managed" && account.home)))
-          throw new Error("A proxy can only be set for Claude and Pi accounts.");
+          throw new Error("A proxy can only be set for Claude, Pi and Antigravity gateway accounts.");
         const proxy = input.trim() ? normalizeProxy(input) : null;
         const kept = main ? await adapter.proxyState?.(null).catch(() => null) : null;
         // Fail closed as for a managed API account below: an unreadable main proxy state must not
@@ -8773,7 +8781,7 @@ export class Service {
       label: string;
       key: string;
       proxy?: string;
-      family?: "claude" | "codex" | "pi";
+      family?: "claude" | "codex" | "pi" | "antigravity";
       shareSessions?: boolean;
     },
   ): Promise<string> {
@@ -8785,7 +8793,7 @@ export class Service {
     if (family !== "claude" && keyKind !== "api_key")
       throw new Error(`${FAMILY_LABEL[family]} accounts use an API key, not an auth token.`);
     this.canShareSessions(family, input.shareSessions === true);
-    const baseUrl = input.baseUrl?.trim() ? normalizeBaseUrl(input.baseUrl) : null;
+    const baseUrl = apiBaseUrl(family, input.baseUrl);
     const proxy = input.proxy?.trim() ? normalizeProxy(input.proxy) : null;
     if (proxy && !adapter.setProxy)
       throw new Error(`${FAMILY_LABEL[family]} accounts can't have a proxy of their own.`);
@@ -8807,8 +8815,10 @@ export class Service {
       await this.store.update((draft) => {
         draft.cleanup[home] = { family, accountId: id, why: "unfinished", at: new Date().toISOString() };
       });
-      if (proxy) await adapter.setProxy?.(home, proxy);
+      // An Antigravity proxy is kept beside the gateway settings, so they go first.
+      if (proxy && family !== "antigravity") await adapter.setProxy?.(home, proxy);
       await adapter.setApi(home, { ...trafficSwitches(input), keyKind, key, baseUrl });
+      if (proxy && family === "antigravity") await adapter.setProxy?.(home, proxy);
       await adapter.prepareHome(home);
       if (input.shareSessions) await adapter.shareSessions?.(home, true);
       await this.accountSettings.run(async () => {
@@ -8858,7 +8868,7 @@ export class Service {
         const adapter = this.adapters[account.family];
         if (account.vertex) throw new Error("Use Vertex AI settings to change the service account.");
         const key = input.key?.trim() || null;
-        const baseUrl = input.baseUrl?.trim() ? normalizeBaseUrl(input.baseUrl) : null;
+        const baseUrl = apiBaseUrl(account.family, input.baseUrl);
         // Pi's own login keeps its key in Pi's own files, which the adapter changes in place.
         if (account.kind === "main" && adapter.mainApi && adapter.setApi) {
           await adapter.setApi(null, { ...trafficSwitches(input), keyKind: "api_key", key, baseUrl });
@@ -9867,6 +9877,12 @@ function apiIdentity(family: Family, baseUrl: string | null, digest: string): st
 /** Whether `identity`, as an account was saved with, is `wanted`: one saved with Anthropic's API typed out is the same as one without. */
 function sameApiIdentity(identity: string | null, wanted: string): boolean {
   return identity !== null && identity.replace(`api|${ANTHROPIC_API}|`, "api|anthropic|") === wanted;
+}
+
+/** An API account's base URL as typed: required (and https:// unless loopback) for an Antigravity gateway. */
+function apiBaseUrl(family: Family, input: string | undefined): string | null {
+  if (family === "antigravity") return normalizeAntigravityGatewayUrl(input);
+  return input?.trim() ? normalizeBaseUrl(input) : null;
 }
 
 function keyDigest(key: string): string {

@@ -3,10 +3,22 @@ import { chmod, link, lstat, mkdir, mkdtemp, readFile, rename, rm, utimes } from
 import { homedir } from "node:os";
 import { dirname, join } from "node:path";
 import { pathToFileURL } from "node:url";
-import type { LoginMethod, UsageWindow } from "../../shared/model";
-import { fold, truncateTail } from "../../shared/text";
+import { isIPv4 } from "node:net";
+import type { ApiSummary, LoginMethod, UsageWindow } from "../../shared/model";
+import { fold, keyHint, truncateTail } from "../../shared/text";
 import { armLoginTimeout, cancelChild, run, stripAnsi, urlFromOutput } from "../runtime/run-command";
-import { readJson } from "../storage/json-file";
+import { ANTIGRAVITY_GATEWAY_FILE } from "../storage/account-files";
+import type { ApiConfig } from "../storage/api-config";
+import { normalizeBaseUrl, withHome } from "../storage/homes";
+import { readJson, writeJsonAtomic } from "../storage/json-file";
+import {
+  NO_PROXY_KEYS,
+  noProxyFromEnv,
+  normalizeProxy,
+  PROXY_KEYS,
+  withoutDomains,
+  withRequiredNoProxy,
+} from "../storage/proxy-env";
 import { describeError } from "../storage/redact";
 import { parseProviderTime } from "../usage/readings";
 import {
@@ -15,6 +27,7 @@ import {
   type Identity,
   type LoginHandle,
   ProgressEmitter,
+  type ProxyState,
   type RedeemReply,
   spawnEnv,
   type TurnEvent,
@@ -27,6 +40,50 @@ import { detectAntigravityLimit, detectAntigravitySignOut } from "./limits";
 const unsupported = "Isolated Antigravity accounts are supported on Linux.";
 const signInPrompt = /please sign in|authentication required|not signed in/i;
 const invalidGrant = /oauth2:\s*["']invalid_grant["']/i;
+const gatewayOnly = "Set a proxy on an Antigravity gateway account.";
+
+/** A gateway account's settings (mode 600 in its 0700 home). The key goes only to `baseUrl`. */
+interface GatewayAccount {
+  baseUrl: string;
+  key: string;
+  proxy: string | null;
+}
+
+/** The home's gateway settings; null when it has none. Throws on an unreadable or invalid file. */
+async function readGateway(home: string): Promise<GatewayAccount | null> {
+  const raw = await readJson(join(home, ANTIGRAVITY_GATEWAY_FILE));
+  if (raw === undefined) return null;
+  const value = raw && typeof raw === "object" ? (raw as Record<string, unknown>) : null;
+  const key = typeof value?.key === "string" ? value.key.trim() : "";
+  const stored = typeof value?.baseUrl === "string" ? value.baseUrl : "";
+  const proxy = typeof value?.proxy === "string" && value.proxy ? normalizeProxy(value.proxy) : null;
+  let baseUrl: string;
+  try {
+    baseUrl = normalizeAntigravityGatewayUrl(stored);
+  } catch {
+    throw new Error(`${home} has no readable ${ANTIGRAVITY_GATEWAY_FILE}`);
+  }
+  if (!key || /[\r\n]/.test(key)) throw new Error(`${home} has no readable ${ANTIGRAVITY_GATEWAY_FILE}`);
+  return { baseUrl, key, proxy };
+}
+
+function writeGateway(home: string, gateway: GatewayAccount): Promise<void> {
+  return writeJsonAtomic(join(home, ANTIGRAVITY_GATEWAY_FILE), gateway, { mode: 0o600 });
+}
+
+function isLoopback(hostname: string): boolean {
+  return hostname === "localhost" || hostname === "[::1]" || (isIPv4(hostname) && hostname.startsWith("127."));
+}
+
+/** A Gemini-compatible gateway's base URL: https://, or http:// on this machine only. Drops a trailing `/v1beta`. */
+export function normalizeAntigravityGatewayUrl(input: string | null | undefined): string {
+  if (!input?.trim()) throw new Error("Enter the Gemini-compatible gateway's base URL.");
+  const value = normalizeBaseUrl(input);
+  const { protocol, hostname } = new URL(value);
+  if (protocol === "http:" && !isLoopback(hostname))
+    throw new Error("Use https:// for a gateway outside this machine.");
+  return value.replace(/\/v1beta$/, "");
+}
 
 function forcesTokenFile(env: NodeJS.ProcessEnv): boolean {
   const flag = env.AGY_CLI_FORCE_FILE_TOKEN_STORAGE?.trim().toLowerCase();
@@ -273,7 +330,69 @@ export class AntigravityAdapter implements FamilyAdapter {
     if (!home) return {};
     if (process.platform !== "linux") throw new Error(unsupported);
     // Linux agy uses an account-specific token file in SSH mode instead of the shared desktop keyring.
-    return { HOME: home, SSH_CONNECTION: "paseo", ...Object.fromEntries(ANTIGRAVITY_AUTH_ENV.map((key) => [key, ""])) };
+    const env: EnvPatch = {
+      HOME: home,
+      SSH_CONNECTION: "paseo",
+      ...Object.fromEntries(ANTIGRAVITY_AUTH_ENV.map((key) => [key, ""])),
+    };
+    const gateway = await readGateway(home);
+    if (!gateway) return env;
+    env.AGY_LLM_GATEWAY_URL = gateway.baseUrl;
+    env.AGY_LLM_GATEWAY_API_KEY = gateway.key;
+    env.AGY_LLM_GATEWAY_WIRE_PROTOCOL = "genai";
+    const { hostname, protocol } = new URL(gateway.baseUrl);
+    if (gateway.proxy || protocol === "http:") {
+      const inherited = noProxyFromEnv(spawnEnv({}, this.family));
+      // A loopback http:// gateway stays direct; an https:// one goes through the account's proxy.
+      const noProxy =
+        protocol === "http:"
+          ? withRequiredNoProxy(inherited, [hostname.replace(/^\[|\]$/g, "")])
+          : withRequiredNoProxy(withoutDomains(inherited, [hostname]));
+      if (gateway.proxy) for (const key of PROXY_KEYS) env[key] = gateway.proxy;
+      for (const key of NO_PROXY_KEYS) env[key] = noProxy;
+    }
+    return env;
+  }
+
+  /** A gateway account's base URL and key hint; null for a Google sign-in. */
+  async api(home: string | null): Promise<ApiSummary | null> {
+    const gateway = home ? await readGateway(home) : null;
+    return gateway ? { baseUrl: gateway.baseUrl, keyHint: keyHint(gateway.key) } : null;
+  }
+
+  /** Stores a gateway's base URL and key. A kept key (`key: null`) stays on its base URL. */
+  async setApi(home: string | null, config: ApiConfig, wanted?: () => Promise<boolean>): Promise<void> {
+    if (process.platform !== "linux") throw new Error(unsupported);
+    if (!home) throw new Error("Add a separate Antigravity account to use a gateway.");
+    if (config.keyKind !== "api_key") throw new Error("Enter a gateway API key.");
+    const baseUrl = normalizeAntigravityGatewayUrl(config.baseUrl);
+    await withHome(home, async () => {
+      if (wanted && !(await wanted())) throw new Error("That account no longer exists.");
+      await mkdir(home, { recursive: true, mode: 0o700 });
+      const previous = await readGateway(home);
+      const key = config.key ?? previous?.key;
+      if (!key) throw new Error("Enter the gateway API key.");
+      if (!config.key && previous?.baseUrl !== baseUrl)
+        throw new Error("Enter the key again to use it with a different base URL.");
+      await writeGateway(home, { baseUrl, key, proxy: previous?.proxy ?? null });
+    });
+  }
+
+  /** Only gateway accounts take a proxy of their own. */
+  async proxyState(home: string | null): Promise<ProxyState> {
+    const gateway = home ? await readGateway(home) : null;
+    return { own: gateway?.proxy ?? null, file: null, inherited: null, blocked: gateway ? null : gatewayOnly };
+  }
+
+  async setProxy(home: string | null, proxy: string | null, wanted?: () => Promise<boolean>): Promise<void> {
+    if (process.platform !== "linux") throw new Error(unsupported);
+    if (!home) throw new Error(gatewayOnly);
+    await withHome(home, async () => {
+      if (wanted && !(await wanted())) throw new Error("That account no longer exists.");
+      const gateway = await readGateway(home);
+      if (!gateway) throw new Error(gatewayOnly);
+      await writeGateway(home, { ...gateway, proxy });
+    });
   }
 
   async available(): Promise<{ ok: boolean; detail: string | null }> {

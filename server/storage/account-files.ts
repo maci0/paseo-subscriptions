@@ -18,6 +18,8 @@ import { mainCodexHome } from "./paths";
 export const AZURE_FILE = "azure.json";
 /** An AWS Bedrock account's settings file, in its home. */
 export const BEDROCK_FILE = "bedrock.json";
+/** An Antigravity gateway account's base URL, key and proxy, in its home. */
+export const ANTIGRAVITY_GATEWAY_FILE = "gateway.json";
 
 /**
  * Whether `home` is an Azure OpenAI account's (it has `azure.json`), for code that only sees
