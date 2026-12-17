@@ -44,6 +44,7 @@ Unrouted sessions run and count on the CLI login after routing failures or timeo
 - The button shows the pending move. It runs at the next session start or when the 30-second check finds the CLI login unusable.
 - Existing ChatGPT history stays on the pinned account, so threads return there. New threads and first-open hand-offs pin to the CLI login and write history there. This fallback during reload counts as a failed plugin-initiated move.
 - Paseo Subscriptions forgets session accounts on agent close and, at startup, for agents closed during downtime. Agents closed and reopened during downtime show the earlier account until their next session opens.
+- Neither that startup check nor pruning (every 6 hours) lists archived agents: both list open agents and look up recorded others by ID. Pruning asks about at most 200 a pass, stops at the first Paseo can't answer, and skips for a day an agent Paseo still has. The startup check asks about unanswered agents last and keeps their records after three upkeeps. Records go only once Paseo says the agent is gone.
 
 Paseo waits up to 30 seconds for plugins. Move and reset buttons answer within about 20 seconds and let unfinished work continue; the usage refresh answers within 15 seconds. Timelines record completed switches. Account cards show limits refilled by completed resets.
 
