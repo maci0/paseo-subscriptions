@@ -17,6 +17,10 @@ receives security fixes ([SECURITY.md](SECURITY.md)).
 
 ## [Unreleased]
 
+### Fixed
+
+- Stop paging through every archived agent on each prune and at startup. Only open agents are listed; recorded others are looked up by ID, at most 200 a pass, each at most once a day while Paseo still has it.
+
 ## [2.26.0] - 2026-12-16
 
 ### Fixed
