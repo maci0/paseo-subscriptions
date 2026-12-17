@@ -214,9 +214,12 @@ it("finds closures that use a loop's let or const, and nothing else", () => {
  * instead of UTC midnight, so a client east of UTC no longer shows Fast live past its picked
  * day; the midnight-gap fix rides along) measured 420,379 raw / 90,786 gzipped; the budget
  * rises to that measure with headroom.
+ * Upstream ports measured 439,609 raw / 95,570 gzipped at 2026-12-18: the Remove dialog lists
+ * the conversations blocking removal, and Antigravity gains a gateway API key form. Each fit
+ * the old budget on its own branch; together they don't.
  */
-const CLIENT_BUDGET_BYTES = 439_300;
-const CLIENT_BUDGET_GZIP_BYTES = 95_500;
+const CLIENT_BUDGET_BYTES = 439_700;
+const CLIENT_BUDGET_GZIP_BYTES = 95_700;
 
 it("keeps the client bundle within its load budget", async () => {
   const code = await clientBundle();

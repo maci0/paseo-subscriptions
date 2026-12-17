@@ -1004,7 +1004,8 @@ function AccountCard({
             : removed;
         toast.show(message, { variant: result.moves?.failed.length ? "warning" : "success" });
         setConfirmRemove(false);
-        await store.refresh();
+        // Kept out of the refusal path: the account is already gone.
+        store.refresh().catch((error) => toast.error(describe(error)));
       },
       // A refusal stays in the open dialog, naming what still holds the account.
       (error) => {
