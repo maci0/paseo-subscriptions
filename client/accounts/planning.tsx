@@ -309,6 +309,7 @@ export function AccountPlan({ theme, store, account, expanded }: Props & { accou
       ) : renewal ? (
         <Text style={text.small}>
           {renewal.estimated ? "Estimated renewal" : "Renewal"} · {renewal.date}
+          {account.billing?.note ? ` · ${account.billing.note}` : ""}
         </Text>
       ) : null}
       {!expanded ? null : !editing ? (

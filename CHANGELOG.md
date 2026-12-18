@@ -20,6 +20,11 @@ receives security fixes ([SECURITY.md](SECURITY.md)).
 ### Added
 
 - Show an estimated Claude renewal date, read from the profile Paseo Subscriptions already fetches, on cards without a user-entered renewal and in **Plan → Next actions**. A date you enter takes precedence.
+- Read ChatGPT and Grok renewal dates, the plan at renewal or a cancellation, and the ChatGPT monthly list price from the providers' billing endpoints with each account's own sign-in, shown compactly on the card.
+
+### Changed
+
+- Raise the client bundle budget to 439,500 bytes raw (measured 439,411) for the billing reads; gzip stays at 95,500.
 
 ## [2.26.0] - 2026-12-16
 

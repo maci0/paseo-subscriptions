@@ -3,7 +3,7 @@ import { randomUUID } from "node:crypto";
 import { mkdir } from "node:fs/promises";
 import { join } from "node:path";
 import { WEEK_MINUTES } from "../../shared/model";
-import type { ApiSummary, Credits, LoginMethod, ResetOffer, Usage, UsageWindow } from "../../shared/model";
+import type { ApiSummary, Billing, Credits, LoginMethod, ResetOffer, Usage, UsageWindow } from "../../shared/model";
 import { isRecord } from "../../shared/record";
 import { clampPercent, fold, keyHint, nfc, truncateTail } from "../../shared/text";
 import { describeError } from "../storage/redact";
@@ -24,6 +24,8 @@ import {
 import { azureIdentity, readAzureAccount } from "./azure";
 import { azureKeyEnv, isAzureHome, syncAzureConfig } from "../storage/account-files";
 import { providerCommand } from "./binaries";
+import { billingProxy, CODEX_SUBSCRIPTION_URL, codexBilling } from "./billing";
+import { mainCodexHome } from "../storage/paths";
 
 /** The originator Codex's own CLI logs in with; the sign-in service knows it. */
 const CLIENT_NAME = "codex_cli_rs";
@@ -298,7 +300,7 @@ export class CodexAdapter implements FamilyAdapter {
     return prepareCodexHome(home, false, wanted);
   }
 
-  async identity(home: string | null): Promise<Identity> {
+  async identity(home: string | null, options: { livePlan?: boolean } = {}): Promise<Identity> {
     if (isAzureHome(home)) {
       // Nothing signs in: the key is checked when it's saved, and a refused one is learned from a turn.
       const { endpoint, key } = await readAzureAccount(home);
@@ -310,7 +312,16 @@ export class CodexAdapter implements FamilyAdapter {
         identity: azureIdentity(endpoint, key),
       };
     }
-    return (await this.snapshot(home)).identity;
+    const identity = (await this.snapshot(home)).identity;
+    if (!options.livePlan || !identity.signedIn) return identity;
+    return { ...identity, billing: await this.billing(home).catch(() => null) };
+  }
+
+  /** ChatGPT billing with the sign-in in the home's own `auth.json`, through the proxy Codex would use. */
+  private async billing(home: string | null): Promise<Billing | null> {
+    const auth = await readJson(join(home ?? mainCodexHome(), "auth.json"));
+    const proxy = billingProxy(spawnEnv(await this.env(home), "codex"), CODEX_SUBSCRIPTION_URL);
+    return codexBilling(proxy, auth);
   }
 
   async usage(home: string | null): Promise<Usage> {

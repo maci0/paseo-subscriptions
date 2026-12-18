@@ -1,7 +1,7 @@
 import { chmod, lstat, mkdir, mkdtemp, readFile, readlink, realpath, rm, symlink, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { shownFamilies } from "../../shared/model";
 import type { FamilyAdapter } from "./adapter";
 import { absentPi } from "../testing/fakes.test-support";
@@ -257,6 +257,45 @@ describe("Grok identity", () => {
       identity: "grok|team-1|user-1",
     });
     expect(JSON.stringify(identity)).not.toContain("synthetic");
+  });
+
+  it("reads billing from grok.com with the home's own token only on a live read", async () => {
+    const home = join(root, "grok-bill");
+    await mkdir(home, { recursive: true });
+    await writeFile(join(home, "auth.json"), JSON.stringify(authFile({})));
+    const fetch = vi.fn(async () =>
+      Response.json({
+        subscriptions: [
+          {
+            status: "SUBSCRIPTION_STATUS_ACTIVE",
+            plan: "p",
+            billingPeriodEnd: "2027-01-02T00:00:00Z",
+            cancelAtPeriodEnd: true,
+          },
+        ],
+        dominantPlan: { plan: "p" },
+      }),
+    );
+    vi.stubGlobal("fetch", fetch);
+    vi.stubEnv("HTTPS_PROXY", "");
+    vi.stubEnv("https_proxy", "");
+    try {
+      const adapter = new GrokAdapter();
+      expect((await adapter.identity(home)).billing).toBeUndefined();
+      expect(fetch).not.toHaveBeenCalled();
+      const live = await adapter.identity(home, { livePlan: true });
+      expect(live.billing).toEqual({ date: "2027-01-02", estimated: false, note: "ends" });
+      expect(fetch).toHaveBeenCalledExactlyOnceWith(
+        "https://grok.com/rest/subscriptions",
+        expect.objectContaining({ headers: expect.objectContaining({ Authorization: "Bearer synthetic-access" }) }),
+      );
+      expect(JSON.stringify(live)).not.toContain("synthetic");
+      fetch.mockRejectedValueOnce(new Error("offline"));
+      expect((await adapter.identity(home, { livePlan: true })).billing).toBeNull();
+    } finally {
+      vi.unstubAllGlobals();
+      vi.unstubAllEnvs();
+    }
   });
 
   it("reads the CLI login from GROK_HOME, or the file GROK_AUTH_PATH names", async () => {

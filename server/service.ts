@@ -1051,7 +1051,7 @@ export class Service {
     const availability = await adapter.available().catch((error: unknown) => ({ ok: false, detail: describe(error) }));
     this.availability.set(family, { ...availability, at: Date.now() });
     if (!availability.ok || this.stopped) return;
-    const identity = await adapter.identity(null, { livePlan: family === "claude" }).catch((error: unknown) => {
+    const identity = await adapter.identity(null, { livePlan: true }).catch((error: unknown) => {
       log(`could not read the CLI login's identity for ${family}`, error);
       return null;
     });
@@ -1203,12 +1203,10 @@ export class Service {
     if (!account || account.auth === "api") return;
     // A check that can't tell (Claude's keychain unreadable just now, say) changes nothing; the next one may.
     const read = () =>
-      this.adapters[account.family]
-        .identity(account.home, { livePlan: livePlan && account.family === "claude" })
-        .catch((error: unknown) => {
-          log(`could not check whether ${account.label} is signed in`, error);
-          return null;
-        });
+      this.adapters[account.family].identity(account.home, { livePlan }).catch((error: unknown) => {
+        log(`could not check whether ${account.label} is signed in`, error);
+        return null;
+      });
     let identity = await read();
     if (identity && !identity.signedIn && account.signedIn) {
       // One reading taken while another process renews the token can say signed out (see `SIGN_OUT_RECHECK_MS`).

@@ -153,7 +153,7 @@ it("finds closures that use a loop's let or const, and nothing else", () => {
 });
 
 /**
- * Budget for what every client downloads and parses on load: 439,300 bytes raw / 95,500 gzipped
+ * Budget for what every client downloads and parses on load: 439,500 bytes raw / 95,500 gzipped
  * (esbuild cjs, same options as above). Raise only with a measured reason; a failure here means
  * new code reached the bundle without a matching trim. The daemon builds one cjs file with no
  * splitting, so there is no lazy chunk to hide growth in.
@@ -214,8 +214,11 @@ it("finds closures that use a loop's let or const, and nothing else", () => {
  * instead of UTC midnight, so a client east of UTC no longer shows Fast live past its picked
  * day; the midnight-gap fix rides along) measured 420,379 raw / 90,786 gzipped; the budget
  * rises to that measure with headroom.
+ * Provider billing reads (read renewal date plus one server-formatted `note` in
+ * `AccountView.billing`, shown on the card and in Next actions) measured 439,411 raw / 95,496
+ * gzipped from 439,001 / 95,400 at 2.26.0; the raw budget rises to 439,500, gzip unchanged.
  */
-const CLIENT_BUDGET_BYTES = 439_300;
+const CLIENT_BUDGET_BYTES = 439_500;
 const CLIENT_BUDGET_GZIP_BYTES = 95_500;
 
 it("keeps the client bundle within its load budget", async () => {

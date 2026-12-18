@@ -477,6 +477,7 @@ export const ExcludedModelsSchema = z
 export const BillingSchema = z.object({
   date: z.iso.date(),
   estimated: z.boolean(),
+  note: z.string().max(80).optional(),
 });
 export type Billing = z.infer<typeof BillingSchema>;
 
