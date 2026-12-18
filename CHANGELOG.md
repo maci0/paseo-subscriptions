@@ -17,6 +17,10 @@ receives security fixes ([SECURITY.md](SECURITY.md)).
 
 ## [Unreleased]
 
+### Added
+
+- Copy account routing settings to another host without secrets: `bun run routing:settings -- export`, then `import` to preview and `import --apply` to update matching accounts. See [Backup and restore](docs/backup-restore.md#copy-routing-settings-to-another-host).
+
 ## [2.26.0] - 2026-12-16
 
 ### Fixed

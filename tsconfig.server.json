@@ -8,6 +8,8 @@
   "include": [
     "index.server.ts",
     "scripts/migrate.ts",
+    "scripts/routing-settings.ts",
+    "scripts/routing-settings.test.ts",
     "scripts/cli.test.ts",
     "server/**/*.ts",
     "shared/**/*.ts",
