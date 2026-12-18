@@ -30,7 +30,7 @@ Drag a quota slider on an account card or use the arrow keys to set **Max** for 
 
 ## Renewals and reminders
 
-Expand a subscription card to set its **Renewal date** and flag an estimate. **Plan → Next actions** lists upcoming renewals, banked resets expiring within seven days, usage windows with room in their final day and budgets at 80% or more. Reminders leave plans unchanged.
+Expand a subscription card to set its **Renewal date** and flag an estimate. Without one, the card shows the renewal read from the provider: for Claude, an **Estimated renewal** on the next monthly anniversary of an active subscription's start (from the profile Anthropic already returns for the plan name; Claude states no renewal date, and a start on the 29th to 31st lands on a shorter month's last day). A date you enter always takes precedence. **Plan → Next actions** lists upcoming renewals, banked resets expiring within seven days, usage windows with room in their final day and budgets at 80% or more. Reminders leave plans unchanged.
 
 **Settings → Limits → Alerts** sends Paseo notifications. **Usage alert** (85% by default, **Off** to stop) notifies once per window period when any reported window reaches it; an expanded subscription card's **Usage alert** overrides it for that account. Cached or failed readings raise no usage alerts. **Reset and renewal alerts** notifies once when a banked reset expires within a day and once on the day before a renewal date. The daemon checks every five minutes after a client has loaded accounts or an agent has opened since the plugin started. Sent alerts are recorded in `data/alerts.json` for 60 days, so restarts do not repeat them; a notification Paseo rate-limits is retried at the next check.
 

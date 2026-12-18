@@ -1402,7 +1402,7 @@ function AccountCard({
             }
           />
         ) : null}
-        {expanded || account.planSettings ? (
+        {expanded || account.planSettings || account.billing ? (
           <AccountPlan theme={theme} store={store} account={account} expanded={expanded} />
         ) : null}
         {expanded && account.pace ? (

@@ -476,8 +476,15 @@ export const ExcludedModelsSchema = z
   )
   .max(32);
 
+export const BillingSchema = z.object({
+  date: z.iso.date(),
+  estimated: z.boolean(),
+});
+export type Billing = z.infer<typeof BillingSchema>;
+
 const AccountViewSchema = z.object({
   planSettings: PlanSchema.optional(),
+  billing: BillingSchema.optional(),
   // Finite: a non-finite spend (overflowed float charges) must not reach the dashboard as "$Infinity".
   spent: z.number().finite().nullable().optional(),
   uncounted: z.number().optional(),

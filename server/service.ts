@@ -30,6 +30,7 @@ import {
   type BedrockModels,
   type BedrockSource,
   type BedrockSummary,
+  type Billing,
   CODEX_FAST_METADATA_KEY,
   type Egress,
   FAMILIES,
@@ -790,6 +791,8 @@ export class Service {
   private readonly codexReloads = new Set<string>();
   private readonly codexReloadRescans = new Set<string>();
   private readonly usage = new Map<string, Usage>();
+  /** Billing read with each account's live identity (`Identity.billing`); in memory only. */
+  private readonly billing = new Map<string, Billing>();
   /** Agents whose metadata was asked to hold their ID, so each is asked once. */
   private readonly naming = new Set<string>();
   /** Those for which that failed: their composer can't show the Account control. */
@@ -1111,6 +1114,14 @@ export class Service {
       if (this.stopped) this.clearReadings(MAIN_ACCOUNT_ID[family]);
       else this.forgetReading(MAIN_ACCOUNT_ID[family]);
     }
+    if (identity) this.noteBilling(MAIN_ACCOUNT_ID[family], identity);
+  }
+
+  /** Keeps a live read's billing; a failed or empty read drops the previous one. */
+  private noteBilling(accountId: string, identity: Identity): void {
+    if (identity.billing === undefined) return;
+    if (identity.billing) this.billing.set(accountId, identity.billing);
+    else this.billing.delete(accountId);
   }
 
   private tick(): Promise<void> {
@@ -1250,6 +1261,7 @@ export class Service {
       }
     });
     if (handedOver) this.forgetReading(accountId, true);
+    this.noteBilling(accountId, identity);
   }
 
   /** The CLI login now belongs to someone else, so the last reading, its refresh timing and a reset just spent were the previous person's. */
@@ -1267,6 +1279,7 @@ export class Service {
 
   private clearReadings(accountId: string): void {
     this.setUsage(accountId, null);
+    this.billing.delete(accountId);
     this.usageInFlight.delete(accountId);
     this.usageHistory.delete(accountId);
     this.usageLive.delete(accountId);
@@ -6843,6 +6856,9 @@ export class Service {
         nextAgentUntil: nextPickUntil(state, account.id, account.family, now),
         limitedUntil: accountLimitEnd(limited ? account.limitedUntil : null, ceiling, modelLimit?.until),
         ...planView(apiMonths, account.id, now),
+        ...(this.billing.has(account.id) && account.auth === "subscription"
+          ? { billing: this.billing.get(account.id) }
+          : {}),
         excludedModels: account.excludedModels,
         quotaCeilings: account.quotaCeilings,
         ...(account.priority ? { priority: account.priority } : {}),

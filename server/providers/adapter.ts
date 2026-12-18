@@ -1,6 +1,6 @@
 import { spawn } from "node:child_process";
 import type { PluginHookContext, PluginTurnOutcome } from "@getpaseo/plugin/server";
-import type { ApiSummary, Family, LoginMethod, LoginStep, Usage } from "../../shared/model";
+import type { ApiSummary, Billing, Family, LoginMethod, LoginStep, Usage } from "../../shared/model";
 import type { RedeemOutcome } from "../../shared/rpc";
 import { nfc, truncateTail } from "../../shared/text";
 import type { ApiConfig } from "../storage/api-config";
@@ -26,6 +26,11 @@ export interface Identity {
   organization: string | null;
   /** Key for spotting the same account twice (org + email, or ChatGPT workspace + member email). */
   identity: string | null;
+  /**
+   * Billing read from the provider on a live read (`livePlan`): null when read and none was stated
+   * or the read failed; absent when not read.
+   */
+  billing?: Billing | null;
 }
 
 /**

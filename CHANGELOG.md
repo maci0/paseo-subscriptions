@@ -23,6 +23,7 @@ receives security fixes ([SECURITY.md](SECURITY.md)).
 - Copy account routing settings to another host without secrets: `bun run routing:settings -- export`, then `import` to preview and `import --apply` to update matching accounts. See [Backup and restore](docs/backup-restore.md#copy-routing-settings-to-another-host).
 - Per-window usage history: account cards forecast the limit from the recent burn rate (`%/h`), and the account view model carries `burnPerHour` and `runsOutAt`.
 - Notify once per usage window when an account reaches its alert threshold (85% by default, set per host and per account, or off), and once when a banked reset expires within a day or a renewal is tomorrow. Sent alerts are kept in `data/alerts.json`, so restarts do not repeat them.
+- Show an estimated Claude renewal date, read from the profile Paseo Subscriptions already fetches, on cards without a user-entered renewal and in **Plan → Next actions**. A date you enter takes precedence.
 
 ### Changed
 
