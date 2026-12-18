@@ -8,6 +8,7 @@ import { CodexAdapter } from "./server/providers/codex";
 import { CursorAdapter } from "./server/providers/cursor";
 import { GrokAdapter } from "./server/providers/grok";
 import { PiAdapter } from "./server/providers/pi";
+import { AlertSender, ALERT_INTERVAL_MS, dueAlerts } from "./server/alerts";
 import { Service, describe, logLine } from "./server/service";
 import { z } from "zod";
 import { discoverVertex, setPlan } from "./shared/planning";
@@ -261,7 +262,20 @@ export default function contribute(server: PluginServerContext) {
   server.handle(setPiHomesDir, async ({ dir }) => ({ ok: true as const, ...(await service.setPiHomesDir(dir)) }));
   server.handle(importPiAccount, async ({ path }) => ({ accountId: await service.importPiAccount(path) }));
 
+  // Proactive alerts: checked every five minutes once a client or hook has attached Paseo.
+  const alerts = new AlertSender(server.notifications);
+  const checkAlerts = async () => {
+    const inputs = await service.alertInputs();
+    if (inputs) await alerts.send(dueAlerts(inputs.accounts, inputs.prefs, Date.now()), Date.now());
+  };
+  const alertTimer = setInterval(() => {
+    void checkAlerts().catch((error: unknown) =>
+      console.error("[Paseo Subscriptions] usage alerts failed", describe(error)),
+    );
+  }, ALERT_INTERVAL_MS);
+
   return async () => {
+    clearInterval(alertTimer);
     await stopSettings();
     await service.stop();
   };

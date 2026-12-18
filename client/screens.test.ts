@@ -270,7 +270,11 @@ describe("the preferences screen", () => {
     const select = (name: string) =>
       (find(render(), (e) => e.props.accessibilityRole === "tab" && textOf(e) === name).props.onPress as () => void)();
     const sections = () => [...elements(render())].filter(named("SettingsSection")).map((e) => e.props.title);
-    expect(sections()).toEqual(["Automatic switching", "Paid fallback"]);
+    expect(sections()).toEqual(["Automatic switching", "Alerts", "Paid fallback"]);
+    const alert = find(render(), named("SettingsSelect", "Usage alert"));
+    expect(alert.props.value).toBe("85");
+    (alert.props.onValueChange as (value: string) => void)("0");
+    expect(settings.values).toMatchObject({ usageAlert: 0 });
     const paid = find(render(), named("SettingsSwitch", "Use paid APIs as a last resort"));
     expect(paid.props.value).toBe(false);
     (paid.props.onValueChange as (value: boolean) => void)(true);

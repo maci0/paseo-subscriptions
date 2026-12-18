@@ -1,10 +1,12 @@
-import type { PluginScreenProps } from "@getpaseo/plugin/client";
+import { type PluginScreenProps, useSettings } from "@getpaseo/plugin/client";
 import { SettingsSelect, SettingsSwitch, TextInput, useToast } from "@getpaseo/plugin/client/ui";
 import { useState } from "react";
 import { Text, View } from "react-native";
 import { formatUsd } from "../../shared/format";
 import { type AccountView, type Plan, PlanSchema, CloudProjectSchema, CloudRegionSchema } from "../../shared/model";
 import { discoverVertex, setPlan } from "../../shared/planning";
+import { preferences } from "../../shared/preferences";
+import { alertOptions } from "../settings/settings-screen";
 import { MONO, quotaColor, quotaPalette } from "../colors";
 import { describe, type ZeroSubStore } from "../store";
 import { AlertText, Button, Card, RADIUS, useText } from "../ui";
@@ -214,6 +216,7 @@ export function AccountPlan({ theme, store, account, expanded }: Props & { accou
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [values, setValues] = useState<Record<string, string>>({});
+  const settings = useSettings(preferences);
   const plan = account.planSettings;
   const palette = quotaPalette(theme.colors.surface1);
   const spent = account.spent ?? 0;
@@ -309,6 +312,20 @@ export function AccountPlan({ theme, store, account, expanded }: Props & { accou
         <Text style={text.small}>
           {plan.estimated ? "Estimated renewal" : "Renewal"} · {plan.date}
         </Text>
+      ) : null}
+      {expanded && !api && settings.status === "ready" ? (
+        <SettingsSelect
+          label="Usage alert"
+          options={[{ value: "", label: "Default" }, ...alertOptions]}
+          value={String(settings.values.usageAlerts[account.id] ?? "")}
+          disabled={settings.saving}
+          onValueChange={(value) => {
+            const usageAlerts = { ...settings.values.usageAlerts };
+            if (value) usageAlerts[account.id] = Number(value);
+            else delete usageAlerts[account.id];
+            void settings.save({ ...settings.values, usageAlerts }, settings.revision);
+          }}
+        />
       ) : null}
       {!expanded ? null : !editing ? (
         <Button

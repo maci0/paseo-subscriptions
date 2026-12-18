@@ -1,0 +1,130 @@
+import { join } from "node:path";
+import type { PluginNotifications } from "@getpaseo/plugin/server";
+import { z } from "zod";
+import type { AccountView } from "../shared/model";
+import type { Preferences } from "../shared/preferences";
+import { describeError } from "./storage/redact";
+import { readJson, writeJsonAtomic } from "./storage/json-file";
+import { dataDir } from "./storage/paths";
+
+const DAY_MS = 86_400_000;
+export const ALERT_INTERVAL_MS = 5 * 60_000;
+/** Sent keys older than this are dropped; every alert's window, reset or renewal has passed by then. */
+const KEEP_MS = 60 * DAY_MS;
+
+export type Alert = { key: string; title: string; body: string };
+
+/** Local calendar day as YYYY-MM-DD. */
+function localDay(at: number): string {
+  return new Date(at).toLocaleDateString("en-CA");
+}
+
+/**
+ * Alerts due now. Each key names one window period, reset or renewal, so a sent key never repeats
+ * for it. Cached or failed readings raise no usage alerts.
+ */
+export function dueAlerts(
+  accounts: readonly AccountView[],
+  prefs: Pick<Preferences, "usageAlert" | "usageAlerts" | "reminderAlerts">,
+  now: number,
+): Alert[] {
+  const alerts: Alert[] = [];
+  const tomorrow = localDay(now + DAY_MS);
+  for (const account of accounts) {
+    const threshold = prefs.usageAlerts[account.id] ?? prefs.usageAlert;
+    const usage = account.usage;
+    if (threshold > 0 && account.status === "ready" && usage && !usage.error && !usage.cached) {
+      for (const window of usage.windows) {
+        if (window.usedPercent < threshold) continue;
+        alerts.push({
+          key: `usage:${account.id}:${window.id}:${window.resetsAt ?? ""}`,
+          title: `${account.label} · ${window.label} at ${Math.round(window.usedPercent)}%`,
+          body: window.resetsAt
+            ? `Resets ${new Date(window.resetsAt).toLocaleString()}.`
+            : `Alert threshold ${threshold}%.`,
+        });
+      }
+    }
+    if (!prefs.reminderAlerts) continue;
+    const reset = usage?.resets;
+    if (reset?.available && reset.expiresAt) {
+      const at = Date.parse(reset.expiresAt);
+      if (at > now && at - now <= DAY_MS)
+        alerts.push({
+          key: `reset:${account.id}:${reset.expiresAt}`,
+          title: `${account.label} · Banked reset expires soon`,
+          body: `Use it before ${new Date(at).toLocaleString()}.`,
+        });
+    }
+    const plan = account.planSettings;
+    if (plan?.kind === "renewal" && plan.date === tomorrow)
+      alerts.push({
+        key: `renewal:${account.id}:${plan.date}`,
+        title: `${account.label} · ${plan.estimated ? "Estimated renewal" : "Renewal"} tomorrow`,
+        body: `Review the subscription before ${plan.date}.`,
+      });
+  }
+  return alerts;
+}
+
+const SentFileSchema = z.object({ sent: z.record(z.string(), z.number()) });
+
+export function alertsPath(): string {
+  return join(dataDir(), "alerts.json");
+}
+
+/**
+ * Sends due alerts once each. Sent keys persist in `alerts.json` (0600, atomic) across restarts;
+ * a missing or unreadable file starts empty. Suppressed and rate-limited sends retry next pass.
+ */
+export class AlertSender {
+  private sent: Record<string, number> | null = null;
+  private running = false;
+
+  constructor(
+    private readonly notifications: PluginNotifications,
+    private readonly path: string = alertsPath(),
+  ) {}
+
+  async send(alerts: readonly Alert[], now: number): Promise<void> {
+    if (this.running) return;
+    this.running = true;
+    try {
+      const sent = await this.load();
+      let changed = false;
+      for (const [key, at] of Object.entries(sent))
+        if (now - at > KEEP_MS) {
+          delete sent[key];
+          changed = true;
+        }
+      for (const alert of alerts) {
+        if (sent[alert.key] !== undefined) continue;
+        const result = await this.notifications.send({
+          ...alert,
+          key: alert.key,
+          open: { type: "screen", screenId: "accounts" },
+        });
+        if (result.status === "sent" || result.status === "deduplicated") {
+          sent[alert.key] = now;
+          changed = true;
+        }
+      }
+      if (changed) await writeJsonAtomic(this.path, { sent });
+    } finally {
+      this.running = false;
+    }
+  }
+
+  private async load(): Promise<Record<string, number>> {
+    if (this.sent) return this.sent;
+    let sent: Record<string, number> = {};
+    try {
+      const parsed = SentFileSchema.safeParse(await readJson(this.path));
+      if (parsed.success) sent = parsed.data.sent;
+    } catch (error) {
+      console.error("[Paseo Subscriptions] could not read alert history; starting empty", describeError(error));
+    }
+    this.sent = sent;
+    return sent;
+  }
+}
