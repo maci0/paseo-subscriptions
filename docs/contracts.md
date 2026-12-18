@@ -24,7 +24,7 @@ Stable `accounts[]` fields
 | `family` | Provider family, such as `claude` or `codex`. |
 | `status` | The server reports `ready`, `signed_out`, `limited` or `disabled`. A signed-out account reports `signed_out` even when disabled. A provider limit or a quota ceiling can make an account `limited`. The schema also accepts `checking`, but the server never sends it; treat it like `ready` if a future server does. |
 | `limitedUntil` | ISO 8601 timestamp when the limit lifts, or `null` when there is no known limit end. |
-| `usage` | Latest reading, or `null` when unavailable. Each `usage.windows[]` entry has an `id` (a stable key such as `five_hour`), a display `label`, `usedPercent` (100 means full), and `resetsAt` (an ISO 8601 timestamp or `null` when unknown). |
+| `usage` | Latest reading, or `null` when unavailable. Each `usage.windows[]` entry has an `id` (a stable key such as `five_hour`), a display `label`, `usedPercent` (100 means full), `resetsAt` (an ISO 8601 timestamp or `null` when unknown), and optionally `burnPerHour` (recent percentage points per hour) and `runsOutAt` (ISO 8601 time the window fills at that pace, or `null`; see [usage.md](usage.md#usage-windows)). |
 
 Optional account fields include `priority` (1–9, unranked if absent), `weight` (1–9, default 1) and `quotaCeilings` by window ID.
 

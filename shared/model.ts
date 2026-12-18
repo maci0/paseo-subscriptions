@@ -76,7 +76,7 @@ export const ModelFallbackFamilySchema = z.enum(MODEL_FALLBACK_FAMILIES);
 /** Replaces a proxy's password (or a user name with none) wherever the proxy is shown. */
 export const HIDDEN = "•••";
 
-const UsageWindowSchema = z.object({
+export const UsageWindowSchema = z.object({
   /** Stable key (`five_hour`, `seven_day`, …). */
   id: z.string(),
   label: z.string(),
@@ -85,6 +85,8 @@ const UsageWindowSchema = z.object({
   resetsAt: z.string().nullable(),
   /** Window length in minutes; Codex only. */
   minutes: z.number().finite().positive().nullable().optional(),
+  burnPerHour: z.number().finite().nonnegative().optional(),
+  runsOutAt: z.string().nullable().optional(),
 });
 export type UsageWindow = z.infer<typeof UsageWindowSchema>;
 

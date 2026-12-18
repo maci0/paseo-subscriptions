@@ -84,13 +84,16 @@ export function metrics(account: AccountView, now: number) {
       if (elapsed <= 0 || elapsed >= duration) continue;
 
       // Use a minimum observation period to keep a burst at the start of a window from dominating.
-      const rate = used / Math.max(elapsed, duration / 7, 30 * MINUTE);
+      const burn = limit.burnPerHour;
+      const rate = burn != null ? burn / 60 / MINUTE : used / Math.max(elapsed, duration / 7, 30 * MINUTE);
       const reaches = remaining > 0 && rate > 0 ? fetched + remaining / rate : Infinity;
       if (reaches < Math.min(at, earliestLimit)) {
         earliestLimit = reaches;
         const when = formatResetIn(new Date(reaches).toISOString(), now);
         forecast =
-          when === "now" ? `${limit.label} · near limit` : `${limit.label} · limit ${when?.replace("in ", "in ~")}`;
+          when === "now"
+            ? `${limit.label} · near limit`
+            : `${limit.label} · limit ${when?.replace("in ", "in ~")}${burn ? ` at ${burn}%/h` : ""}`;
       }
 
       const unused = Math.round(ceiling - used - rate * (at - fetched));

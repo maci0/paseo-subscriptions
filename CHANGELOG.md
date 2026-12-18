@@ -17,6 +17,10 @@ receives security fixes ([SECURITY.md](SECURITY.md)).
 
 ## [Unreleased]
 
+### Added
+
+- Per-window usage history: account cards forecast the limit from the recent burn rate (`%/h`), and the account view model carries `burnPerHour` and `runsOutAt`.
+
 ## [2.26.0] - 2026-12-16
 
 ### Fixed
