@@ -153,7 +153,7 @@ it("finds closures that use a loop's let or const, and nothing else", () => {
 });
 
 /**
- * Budget for what every client downloads and parses on load: 440,800 bytes raw / 96,500 gzipped
+ * Budget for what every client downloads and parses on load: 441,200 bytes raw / 96,500 gzipped
  * (esbuild cjs, same options as above). Raise only with a measured reason; a failure here means
  * new code reached the bundle without a matching trim. The daemon builds one cjs file with no
  * splitting, so there is no lazy chunk to hide growth in.
@@ -220,8 +220,10 @@ it("finds closures that use a loop's let or const, and nothing else", () => {
  * Usage, reset and renewal alerts (an Alerts settings section plus a per-account select) and the
  * burn-rate forecast, with the shared Azure/Bedrock price editor trimming 1,765 raw, measured
  * 440,634 raw / 96,366 gzipped at 2026-12-18.
+ * Read renewals (Claude estimate, ChatGPT and Grok plan change and price note) measured 441,044 raw
+ * / 96,466 gzipped.
  */
-const CLIENT_BUDGET_BYTES = 440_800;
+const CLIENT_BUDGET_BYTES = 441_200;
 const CLIENT_BUDGET_GZIP_BYTES = 96_500;
 
 it("keeps the client bundle within its load budget", async () => {
