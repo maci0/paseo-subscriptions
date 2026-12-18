@@ -7,6 +7,7 @@ import { addBedrockAccount, detectBedrockRegion, updateBedrockAccount } from "..
 import {
   Field,
   fromPriceRows,
+  PriceFields,
   priceRowsChanged,
   toBedrockPriceRows,
   useTextInput,
@@ -14,7 +15,7 @@ import {
 } from "./api-price-form";
 import { SessionsSwitch } from "./sessions-switch";
 import { describe, type ZeroSubStore } from "../store";
-import { ACTIONS, Button, IconButton, RADIUS, targetSize, useText, ErrorText, CANCEL_TIP, KEEP_TIP } from "../ui";
+import { ACTIONS, Button, RADIUS, targetSize, useText, ErrorText, CANCEL_TIP, KEEP_TIP } from "../ui";
 
 type Theme = PluginSurfaceProps["theme"];
 
@@ -102,7 +103,6 @@ export function BedrockAccountForm({
     current?.models ?? { model: "", opus: "", sonnet: "", haiku: "" },
   );
   const [rows, setRows] = useState<BedrockPriceRow[]>(() => toBedrockPriceRows(current?.prices ?? {}));
-  const nextRowId = useRef(rows.length);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
   /** The region was typed in, so a lookup answering late leaves it alone. */
@@ -201,17 +201,6 @@ export function BedrockAccountForm({
   ]);
 
   const input = useTextInput(theme);
-  const cell = (row: BedrockPriceRow, field: Exclude<keyof BedrockPriceRow, "id">, placeholder: string, flex: number) =>
-    input({
-      value: row[field],
-      onChangeText: (value) =>
-        setRows((all) => all.map((current) => (current.id === row.id ? { ...current, [field]: value } : current))),
-      placeholder,
-      label: field === "model" ? "Model" : `${placeholder} price of ${row.model}`,
-      maxLength: field === "model" ? 200 : 12,
-      numeric: field !== "model",
-      flex,
-    });
   const used = Object.keys(current?.usage?.models ?? {});
 
   return (
@@ -378,52 +367,14 @@ export function BedrockAccountForm({
         ))}
       </Field>
       {editing ? (
-        <Field theme={theme} title="Prices (optional, USD per 1M tokens)">
-          <Text style={text.small}>
-            Per model, as Claude Code names it in its session files, for the cost estimate on the card. Without prices
-            the card shows tokens only. Cache reads or writes without a price count at the input price.
-          </Text>
-          {rows.map((row) => (
-            <View key={row.id} style={{ flexDirection: "row", alignItems: "center", gap: 6 }}>
-              {cell(row, "model", "Model", 2)}
-              {cell(row, "input", "Input", 1)}
-              {cell(row, "cachedInput", "Cache read", 1)}
-              {cell(row, "cacheWrite", "Cache write", 1)}
-              {cell(row, "output", "Output", 1)}
-              <IconButton
-                theme={theme}
-                icon="Trash2"
-                label={row.model ? `Remove prices for ${row.model}` : "Remove price"}
-                tooltip="Remove this model's prices"
-                onPress={() => setRows((all) => all.filter((current) => current.id !== row.id))}
-              />
-            </View>
-          ))}
-          <View style={{ flexDirection: "row" }}>
-            <Button
-              theme={theme}
-              size="small"
-              icon="Plus"
-              label="Add model"
-              tooltip="Add prices for another model"
-              tooltipAlign="start"
-              onPress={() => {
-                const id = nextRowId.current++;
-                setRows((all) => [
-                  ...all,
-                  {
-                    id,
-                    model: used.find((model) => !all.some((row) => row.model === model)) ?? "",
-                    input: "",
-                    cachedInput: "",
-                    cacheWrite: "",
-                    output: "",
-                  },
-                ]);
-              }}
-            />
-          </View>
-        </Field>
+        <PriceFields
+          theme={theme}
+          note="Per model, as Claude Code names it in its session files, for the cost estimate on the card. Without prices the card shows tokens only. Cache reads or writes without a price count at the input price."
+          rows={rows}
+          setRows={setRows}
+          used={used}
+          bedrock
+        />
       ) : null}
       {editing ? null : <SessionsSwitch value={shareSessions} onValueChange={setShareSessions} />}
       <Text style={text.small}>
