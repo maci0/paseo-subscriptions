@@ -24,7 +24,7 @@ receives security fixes ([SECURITY.md](SECURITY.md)).
 - Per-window usage history: account cards forecast the limit from the recent burn rate (`%/h`), and the account view model carries `burnPerHour` and `runsOutAt`.
 - Notify once per usage window when an account reaches its alert threshold (85% by default, set per host and per account, or off), and once when a banked reset expires within a day or a renewal is tomorrow. Sent alerts are kept in `data/alerts.json`, so restarts do not repeat them.
 - Show an estimated Claude renewal date, read from the profile Paseo Subscriptions already fetches, on cards without a user-entered renewal and in **Plan → Next actions**. A date you enter takes precedence.
-- Read ChatGPT and Grok renewal dates, the plan at renewal or a cancellation, and the ChatGPT monthly list price from the providers' billing endpoints with each account's own sign-in, shown compactly on the card.
+- Read ChatGPT and Grok renewal dates, the plan at renewal or a cancellation, and the ChatGPT monthly list price from the providers' billing endpoints with each account's own sign-in, shown compactly on the card. Grok Build logins (unified binary) read the billing cycle end from `api2.cursor.sh` plan info, the call the binary makes itself.
 
 ### Changed
 

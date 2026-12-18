@@ -101,7 +101,7 @@ export function billingProxy(env: Record<string, string | undefined>, target: st
 }
 
 /** The only hosts a billing read sends a provider token to. */
-const BILLING_HOSTS: ReadonlySet<string> = new Set(["chatgpt.com", "grok.com"]);
+const BILLING_HOSTS: ReadonlySet<string> = new Set(["chatgpt.com", "grok.com", "api2.cursor.sh"]);
 const BILLING_TIMEOUT_MS = 10_000;
 
 /**
@@ -114,11 +114,13 @@ export async function billingGet(
   url: string,
   token: string,
   headers: Record<string, string> = {},
+  body?: string,
 ): Promise<unknown> {
   const target = new URL(url);
   if (target.protocol !== "https:" || !BILLING_HOSTS.has(target.hostname) || target.port || target.username)
     throw new Error("Billing reads go only to their provider's host");
   const response = await proxiedFetch(proxy, target.href, {
+    ...(body === undefined ? {} : { method: "POST", body }),
     headers: { ...headers, Accept: "application/json", Authorization: `Bearer ${token}` },
     signal: AbortSignal.timeout(BILLING_TIMEOUT_MS),
   });
@@ -277,9 +279,49 @@ export async function codexBilling(proxy: string | null, auth: unknown): Promise
   return billingView(read.billing);
 }
 
-/** Grok billing from grok.com's subscription list. */
-export async function grokBilling(proxy: string | null, auth: unknown): Promise<Billing | null> {
+/** The plan the unified Grok Build binary reads with its Cursor session (`grok usage` shows the same plan). */
+export const GROK_PLAN_INFO_URL = "https://api2.cursor.sh/aiserver.v1.DashboardService/GetPlanInfo";
+
+/** The `cursor::session` key the unified binary writes to `auth.json`; null without one. */
+export function grokSessionToken(value: unknown): string | null {
+  const entry = isRecord(value) ? value["cursor::session"] : null;
+  const key = isRecord(entry) && typeof entry.key === "string" ? entry.key.trim() : "";
+  return key && key.length <= 8192 && !/\s/.test(key) ? key : null;
+}
+
+/** `GetPlanInfo`'s reply: `planInfo.billingCycleEnd` (Unix milliseconds as a string) is the renewal. */
+export function parseGrokPlanInfo(value: unknown): BillingRead | null {
+  const info = isRecord(value) && isRecord(value.planInfo) ? value.planInfo : null;
+  const end =
+    info && typeof info.billingCycleEnd === "string" && /^\d{12,14}$/.test(info.billingCycleEnd)
+      ? billingInstant(Number(info.billingCycleEnd) / 1000)
+      : null;
+  return end === null ? null : { date: utcDate(end), estimated: false };
+}
+
+/**
+ * Grok billing: with the unified binary's Cursor session, its plan info; else grok.com's
+ * subscription list with Grok's own sign-in. `proxyFor` gives the proxy for each URL.
+ */
+export async function grokBilling(proxyFor: (url: string) => string | null, auth: unknown): Promise<Billing | null> {
+  const session = grokSessionToken(auth);
+  if (session) {
+    const reply = await billingGet(
+      proxyFor(GROK_PLAN_INFO_URL),
+      GROK_PLAN_INFO_URL,
+      session,
+      {
+        "Content-Type": "application/json",
+        "Connect-Protocol-Version": "1",
+      },
+      "{}",
+    );
+    const read = parseGrokPlanInfo(reply);
+    return read ? billingView(read) : null;
+  }
   const token = grokAccessToken(auth);
-  const read = token ? parseGrokSubscription(await billingGet(proxy, GROK_SUBSCRIPTIONS_URL, token)) : null;
+  const read = token
+    ? parseGrokSubscription(await billingGet(proxyFor(GROK_SUBSCRIPTIONS_URL), GROK_SUBSCRIPTIONS_URL, token))
+    : null;
   return read ? billingView(read) : null;
 }

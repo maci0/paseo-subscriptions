@@ -8,13 +8,16 @@ import {
   claudeBilling,
   codexAccessToken,
   codexBilling,
+  GROK_PLAN_INFO_URL,
   GROK_SUBSCRIPTIONS_URL,
   grokAccessToken,
   grokBilling,
   nextMonthly,
   parseCodexPrice,
   parseCodexSubscription,
+  parseGrokPlanInfo,
   parseGrokSubscription,
+  grokSessionToken,
 } from "./billing";
 
 const at = (iso: string) => Date.parse(iso);
@@ -253,8 +256,44 @@ describe("billingGet", () => {
       url.startsWith(CODEX_SUBSCRIPTION_URL) ? Response.json(codexReply()) : new Response("x", { status: 500 }),
     );
     expect(await codexBilling(null, auth)).toEqual({ date: "2027-01-15", estimated: false });
-    expect(await grokBilling(null, {})).toBeNull();
+    expect(await grokBilling(() => null, {})).toBeNull();
   });
+});
+
+it("reads the unified binary's plan info with its Cursor session, not grok.com", async () => {
+  const fetch = vi.fn(async () =>
+    Response.json({ planInfo: { planName: "Ultra", price: "", billingCycleEnd: "1799663944766" }, isMerged: true }),
+  );
+  vi.stubGlobal("fetch", fetch);
+  const proxyFor = vi.fn(() => null);
+  const auth = { "cursor::session": { key: "fake-session", expires_at: "2027-01-01T00:00:00Z" } };
+  expect(await grokBilling(proxyFor, auth)).toEqual({ date: "2027-01-11", estimated: false });
+  expect(proxyFor).toHaveBeenCalledWith(GROK_PLAN_INFO_URL);
+  expect(fetch).toHaveBeenCalledWith(
+    GROK_PLAN_INFO_URL,
+    expect.objectContaining({
+      method: "POST",
+      body: "{}",
+      redirect: "error",
+      headers: expect.objectContaining({ Authorization: "Bearer fake-session" }),
+    }),
+  );
+  vi.unstubAllGlobals();
+});
+
+it("refuses plan info without a valid billing cycle end", () => {
+  for (const bad of [
+    null,
+    {},
+    { planInfo: {} },
+    { planInfo: { billingCycleEnd: 1799663944766 } },
+    { planInfo: { billingCycleEnd: "9" } },
+    { planInfo: { billingCycleEnd: "99999999999999" } },
+    { planInfo: { billingCycleEnd: "1e12" } },
+  ])
+    expect(parseGrokPlanInfo(bad)).toBeNull();
+  expect(grokSessionToken({ "cursor::session": { key: "has space" } })).toBeNull();
+  expect(grokSessionToken({ "cursor::session": { key: "fake-session" } })).toBe("fake-session");
 });
 
 it("uses the proxy the account's CLI environment names, minus its no-proxy hosts", () => {

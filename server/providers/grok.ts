@@ -21,7 +21,7 @@ import {
   type UsageRead,
 } from "./adapter";
 import { browserCaptureScript, grokBinary } from "./binaries";
-import { billingProxy, GROK_SUBSCRIPTIONS_URL, grokBilling } from "./billing";
+import { billingProxy, grokBilling } from "./billing";
 import { parseProviderTime } from "../usage/readings";
 
 /**
@@ -148,9 +148,9 @@ export class GrokAdapter implements FamilyAdapter {
     const identity = auth ? parseGrokAuth(auth) : null;
     if (!identity) return { signedIn: false, email: null, plan: null, organization: null, identity: null };
     if (!options.livePlan) return identity;
-    // The token stays in this call: billing goes only to grok.com, through the proxy Grok would use.
-    const proxy = billingProxy(spawnEnv(await this.env(home), "grok"), GROK_SUBSCRIPTIONS_URL);
-    return { ...identity, billing: await grokBilling(proxy, auth).catch(() => null) };
+    // The token stays in this call: billing goes only to its pinned host, through the proxy Grok would use.
+    const env = spawnEnv(await this.env(home), "grok");
+    return { ...identity, billing: await grokBilling((url) => billingProxy(env, url), auth).catch(() => null) };
   }
 
   async usage(home: string | null): Promise<UsageRead> {
