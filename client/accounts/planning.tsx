@@ -215,6 +215,7 @@ export function AccountPlan({ theme, store, account, expanded }: Props & { accou
   const [error, setError] = useState("");
   const [values, setValues] = useState<Record<string, string>>({});
   const plan = account.planSettings;
+  const renewal = plan?.kind === "renewal" ? plan : account.billing;
   const palette = quotaPalette(theme.colors.surface1);
   const spent = account.spent ?? 0;
   // Money is compared in whole cents: accumulated float charges can sit a hair over the budget
@@ -305,9 +306,9 @@ export function AccountPlan({ theme, store, account, expanded }: Props & { accou
           ) : null}
           {account.uncounted ? <Text style={text.warning}>{account.uncounted} unmeasured turns</Text> : null}
         </View>
-      ) : plan?.kind === "renewal" ? (
+      ) : renewal ? (
         <Text style={text.small}>
-          {plan.estimated ? "Estimated renewal" : "Renewal"} · {plan.date}
+          {renewal.estimated ? "Estimated renewal" : "Renewal"} · {renewal.date}
         </Text>
       ) : null}
       {!expanded ? null : !editing ? (

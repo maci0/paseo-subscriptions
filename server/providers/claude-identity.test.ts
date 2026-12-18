@@ -77,7 +77,12 @@ describe("Claude identity", () => {
     const fetchProfile = vi.fn(async () =>
       Response.json({
         account: { email: "ada@example.com" },
-        organization: { uuid: "org-1", plan_display_name: "Ultra" },
+        organization: {
+          uuid: "org-1",
+          plan_display_name: "Ultra",
+          subscription_status: "active",
+          subscription_created_at: "2020-01-31T00:00:00Z",
+        },
       }),
     );
     vi.stubGlobal("fetch", fetchProfile);
@@ -96,7 +101,10 @@ describe("Claude identity", () => {
       );
       const adapter = new ClaudeAdapter();
       expect((await adapter.identity(home)).plan).toBe("max");
-      expect((await adapter.identity(home, { livePlan: true })).plan).toBe("Ultra");
+      expect((await adapter.identity(home)).billing).toBeUndefined();
+      const live = await adapter.identity(home, { livePlan: true });
+      expect(live.plan).toBe("Ultra");
+      expect(live.billing).toMatchObject({ estimated: true, date: expect.stringMatching(/^\d{4}-\d{2}-\d{2}$/) });
       expect(fetchProfile).toHaveBeenCalledExactlyOnceWith(
         "https://api.anthropic.com/api/oauth/profile",
         expect.any(Object),
@@ -107,7 +115,10 @@ describe("Claude identity", () => {
           organization: { uuid: "other-org", plan_display_name: "Ultra" },
         }),
       );
-      expect((await adapter.identity(home, { livePlan: true })).plan).toBe("max");
+      // Another organization's profile gives neither its plan nor its renewal.
+      const other = await adapter.identity(home, { livePlan: true });
+      expect(other.plan).toBe("max");
+      expect(other.billing).toBeNull();
     } finally {
       vi.unstubAllGlobals();
       vi.unstubAllEnvs();

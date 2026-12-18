@@ -26,11 +26,12 @@ export function nextActions(accounts: AccountView[], now: number, countOnly = fa
   let count = 0;
   for (const account of accounts) {
     const plan = account.planSettings;
-    if (plan?.kind === "renewal") {
+    const renewal = plan?.kind === "renewal" ? plan : account.billing;
+    if (renewal) {
       if (actions)
         actions.push({
-          at: Date.parse(plan.date),
-          text: `${account.label} · Review ${plan.estimated ? "estimated " : ""}renewal on ${plan.date}`,
+          at: Date.parse(renewal.date),
+          text: `${account.label} · Review ${renewal.estimated ? "estimated " : ""}renewal on ${renewal.date}`,
         });
       else count++;
     }

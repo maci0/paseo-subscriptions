@@ -3,7 +3,7 @@ import { createHash, randomUUID } from "node:crypto";
 import { lstat, mkdtemp, readFile, rm, stat } from "node:fs/promises";
 import { homedir, tmpdir, userInfo } from "node:os";
 import { dirname, join } from "node:path";
-import type { ApiSummary, ExtraUsage, LoginMethod, Usage, UsageWindow } from "../../shared/model";
+import type { ApiSummary, Billing, ExtraUsage, LoginMethod, Usage, UsageWindow } from "../../shared/model";
 import { isRecord } from "../../shared/record";
 import { clampPercent, fold, sameText, truncateTail } from "../../shared/text";
 import { anthropicEgress, eachProcessEnvironment, homesInEnvironment } from "../runtime/home-processes";
@@ -56,6 +56,7 @@ import {
   str,
   type UsageRead,
 } from "./adapter";
+import { claudeBilling } from "./billing";
 import { bedrockEnv, bedrockIdentity, readBedrockAccount } from "./bedrock";
 import { isBedrockHome } from "../storage/account-files";
 import { browserCaptureScript, providerCommand } from "./binaries";
@@ -281,6 +282,7 @@ export class ClaudeAdapter implements FamilyAdapter {
     const email = str(status.email);
     const orgId = str(status.orgId);
     let plan = str(status.subscriptionType);
+    let billing: Billing | null | undefined;
     if (signedIn && (email || plan === "max")) {
       const config = email
         ? await readFile(home ? join(home, ".claude.json") : mainClaudeGlobalConfig(), "utf8").catch(() => "")
@@ -296,9 +298,10 @@ export class ClaudeAdapter implements FamilyAdapter {
       const credentials =
         livePlan || (!name && !tier && plan === "max") ? await readCredentials(home).catch(() => null) : null;
       const live = livePlan ? await this.livePlan(home, credentials, livePlan, orgId).catch(() => null) : null;
+      if (livePlan) billing = live?.billing ?? null;
       // A live profile can reflect a plan change before either of Claude's local files updates.
       plan =
-        live ??
+        live?.plan ??
         name ??
         planFromTier(tier) ??
         (!tier && plan === "max" ? planFromTier(credentials?.rateLimitTier) : null) ??
@@ -311,6 +314,7 @@ export class ClaudeAdapter implements FamilyAdapter {
       organization: str(status.orgName),
       // Fold the org id like the email: stored spelling must not depend on printed case.
       identity: email ? `${fold(orgId ?? "personal")}|${fold(email)}` : null,
+      ...(billing !== undefined ? { billing } : {}),
     };
   }
 
@@ -319,7 +323,7 @@ export class ClaudeAdapter implements FamilyAdapter {
     credentials: Credentials | null,
     email: string,
     orgId: string | null,
-  ): Promise<string | null> {
+  ): Promise<{ plan: string | null; billing: Billing | null } | null> {
     const token = isFresh(credentials) ? credentials.accessToken : null;
     if (!token) return null;
     const response = await apiFetch(home, `${API}/api/oauth/profile`, {
@@ -337,7 +341,10 @@ export class ClaudeAdapter implements FamilyAdapter {
     const organization = profile?.organization;
     if (!sameText(str(profile?.account?.email), email) || (orgId && !sameText(str(organization?.uuid), orgId)))
       return null;
-    return str(organization?.plan_display_name) ?? planFromTier(str(organization?.rate_limit_tier));
+    return {
+      plan: str(organization?.plan_display_name) ?? planFromTier(str(organization?.rate_limit_tier)),
+      billing: claudeBilling(organization, Date.now()),
+    };
   }
 
   async usage(home: string | null, options: { renewLogin?: boolean } = {}): Promise<UsageRead> {

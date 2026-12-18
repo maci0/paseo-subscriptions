@@ -103,6 +103,13 @@ it("warns before a reset expires and labels a manually estimated renewal", () =>
   expect(nextActions([a], Date.parse("2027-02-26"), true)).toBe(2);
 });
 
+it("lists a read renewal, but a user-entered renewal takes precedence", () => {
+  const read = { label: "Work", billing: { date: "2027-04-01", estimated: true } } as AccountView;
+  expect(nextActions([read], Date.parse("2027-02-26"))).toEqual(["Work · Review estimated renewal on 2027-04-01"]);
+  const both = { ...read, planSettings: { kind: "renewal", date: "2027-03-01", estimated: false } } as AccountView;
+  expect(nextActions([both], Date.parse("2027-02-26"))).toEqual(["Work · Review renewal on 2027-03-01"]);
+});
+
 it("only reminds about ready accounts with room in windows resetting within a day", () => {
   const at = Date.parse("2027-02-26T12:00:00Z");
   const resetsAt = "2027-02-26T15:00:00Z";

@@ -17,6 +17,10 @@ receives security fixes ([SECURITY.md](SECURITY.md)).
 
 ## [Unreleased]
 
+### Added
+
+- Show an estimated Claude renewal date, read from the profile Paseo Subscriptions already fetches, on cards without a user-entered renewal and in **Plan → Next actions**. A date you enter takes precedence.
+
 ## [2.26.0] - 2026-12-16
 
 ### Fixed
