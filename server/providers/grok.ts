@@ -21,6 +21,7 @@ import {
   type UsageRead,
 } from "./adapter";
 import { browserCaptureScript, grokBinary } from "./binaries";
+import { billingProxy, GROK_SUBSCRIPTIONS_URL, grokBilling } from "./billing";
 import { parseProviderTime } from "../usage/readings";
 
 /**
@@ -131,7 +132,7 @@ export class GrokAdapter implements FamilyAdapter {
     return prepareGrokHome(home);
   }
 
-  async identity(home: string | null): Promise<Identity> {
+  async identity(home: string | null, options: { livePlan?: boolean } = {}): Promise<Identity> {
     let text = "";
     try {
       text = await readFile(grokAuthPath(home), "utf8");
@@ -139,8 +140,13 @@ export class GrokAdapter implements FamilyAdapter {
       if ((error as NodeJS.ErrnoException).code !== "ENOENT") throw error;
     }
     // `parseJson` drops a UTF-8 BOM a Windows editor may have added; invalid JSON still throws.
-    const identity = text.trim() ? parseGrokAuth(parseJson(text, grokAuthPath(home))) : null;
-    return identity ?? { signedIn: false, email: null, plan: null, organization: null, identity: null };
+    const auth = text.trim() ? parseJson(text, grokAuthPath(home)) : null;
+    const identity = auth ? parseGrokAuth(auth) : null;
+    if (!identity) return { signedIn: false, email: null, plan: null, organization: null, identity: null };
+    if (!options.livePlan) return identity;
+    // The token stays in this call: billing goes only to grok.com, through the proxy Grok would use.
+    const proxy = billingProxy(spawnEnv(await this.env(home), "grok"), GROK_SUBSCRIPTIONS_URL);
+    return { ...identity, billing: await grokBilling(proxy, auth).catch(() => null) };
   }
 
   async usage(home: string | null): Promise<UsageRead> {

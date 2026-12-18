@@ -1,5 +1,21 @@
-import { expect, it } from "vitest";
-import { billingInstant, claudeBilling, nextMonthly } from "./billing";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import {
+  billingGet,
+  billingProxy,
+  billingInstant,
+  billingView,
+  CODEX_SUBSCRIPTION_URL,
+  claudeBilling,
+  codexAccessToken,
+  codexBilling,
+  GROK_SUBSCRIPTIONS_URL,
+  grokAccessToken,
+  grokBilling,
+  nextMonthly,
+  parseCodexPrice,
+  parseCodexSubscription,
+  parseGrokSubscription,
+} from "./billing";
 
 const at = (iso: string) => Date.parse(iso);
 
@@ -55,4 +71,196 @@ it("estimates Claude's renewal only for an active subscription", () => {
   expect(claudeBilling({ ...organization, subscription_created_at: "2027-01-01T00:00:00Z" }, now)).toBeNull();
   expect(claudeBilling(null, now)).toBeNull();
   expect(claudeBilling("active", now)).toBeNull();
+});
+
+const codexReply = (patch: Record<string, unknown> = {}, entitlement: Record<string, unknown> = {}) => ({
+  plan_type: "pro",
+  is_active: true,
+  billing_period: "monthly",
+  billing_currency: "EUR",
+  entitlement: { renews_at: "2027-01-15T10:00:00Z", discount: null, applied_discounts: [], ...entitlement },
+  ...patch,
+});
+
+it("reads a ChatGPT subscription's renewal, change and currency", () => {
+  expect(parseCodexSubscription(codexReply())).toEqual({
+    billing: { date: "2027-01-15", estimated: false },
+    planType: "pro",
+    currency: "EUR",
+  });
+  expect(
+    parseCodexSubscription(
+      codexReply({}, { scheduled_plan_change: { plan_type: "plus", changes_at: "2027-01-15T10:00:00Z" } }),
+    )?.billing,
+  ).toEqual({ date: "2027-01-15", estimated: false, next: "Plus" });
+  // A cancellation wins over a scheduled change and dates the end.
+  expect(
+    parseCodexSubscription(
+      codexReply(
+        {},
+        { cancels_at: "2027-01-20T00:00:00Z", scheduled_plan_change: { plan_type: "plus", changes_at: 1 } },
+      ),
+    )?.billing,
+  ).toEqual({ date: "2027-01-20", estimated: false, ends: true });
+  // No price for yearly, discounted or odd currencies.
+  expect(parseCodexSubscription(codexReply({ billing_period: "yearly" }))?.currency).toBeNull();
+  expect(parseCodexSubscription(codexReply({}, { discount: { percent: 50 } }))?.currency).toBeNull();
+  expect(parseCodexSubscription(codexReply({}, { applied_discounts: [{}] }))?.currency).toBeNull();
+  expect(parseCodexSubscription(codexReply({ billing_currency: "eur" }))?.currency).toBeNull();
+  expect(parseCodexSubscription(codexReply({ billing_currency: "EUR/../x" }))?.currency).toBeNull();
+});
+
+it("refuses hostile or inactive ChatGPT subscription replies", () => {
+  expect(parseCodexSubscription(codexReply({ is_active: false }))).toBeNull();
+  expect(parseCodexSubscription(codexReply({ is_active: "true" }))).toBeNull();
+  expect(parseCodexSubscription(codexReply({}, { renews_at: "2027-02-30T00:00:00Z" }))).toBeNull();
+  expect(parseCodexSubscription(codexReply({}, { renews_at: 1e300 }))).toBeNull();
+  expect(parseCodexSubscription(codexReply({ entitlement: [] }))).toBeNull();
+  for (const bad of [null, "x", 1, [], { __proto__: { is_active: true } }])
+    expect(parseCodexSubscription(bad)).toBeNull();
+  // A plan name with control or bidi characters, or too long a code, is dropped.
+  for (const plan_type of ["pro‮", "a".repeat(41), "../x", ""])
+    expect(
+      parseCodexSubscription(
+        codexReply({}, { scheduled_plan_change: { plan_type, changes_at: "2027-01-15T10:00:00Z" } }),
+      )?.billing.next,
+    ).toBeUndefined();
+  expect(parseCodexSubscription(codexReply({ plan_type: "__proto__x\n" }))?.planType).toBeNull();
+});
+
+it("reads a ChatGPT plan's monthly tax-inclusive price only", () => {
+  const prices = (month: unknown) => ({ currency_config: { pro: { month } } });
+  expect(parseCodexPrice(prices({ amount: 229, tax: "inclusive" }), "pro", "EUR")).toEqual({
+    amount: 229,
+    currency: "EUR",
+  });
+  expect(parseCodexPrice(prices({ amount: 22.999, tax: "inclusive" }), "pro", "EUR")?.amount).toBe(23);
+  for (const month of [
+    { amount: 229, tax: "exclusive" },
+    { amount: "229", tax: "inclusive" },
+    { amount: -1, tax: "inclusive" },
+    { amount: 1e12, tax: "inclusive" },
+    null,
+  ])
+    expect(parseCodexPrice(prices(month), "pro", "EUR")).toBeNull();
+  expect(parseCodexPrice(prices({ amount: 1, tax: "inclusive" }), "plus", "EUR")).toBeNull();
+  expect(parseCodexPrice({ currency_config: {} }, "constructor", "EUR")).toBeNull();
+  expect(parseCodexPrice({ currency_config: {} }, "toString", "EUR")).toBeNull();
+});
+
+it("reads the active Grok subscription of the dominant plan", () => {
+  const reply = (entry: Record<string, unknown>, extra: unknown[] = []) => ({
+    subscriptions: [
+      { status: "SUBSCRIPTION_STATUS_EXPIRED", plan: "supergrok", billingPeriodEnd: "2026-01-01T00:00:00Z" },
+      { status: "SUBSCRIPTION_STATUS_ACTIVE", plan: "x-premium" },
+      ...extra,
+      { status: "SUBSCRIPTION_STATUS_ACTIVE", plan: "supergrok", billingPeriodEnd: "2027-01-02T03:00:00Z", ...entry },
+    ],
+    dominantPlan: { plan: "supergrok", surfaceNames: { SURFACE_DISPLAY: "SuperGrok" } },
+  });
+  expect(parseGrokSubscription(reply({}))).toEqual({ date: "2027-01-02", estimated: false });
+  expect(parseGrokSubscription(reply({ cancelAtPeriodEnd: true }))?.ends).toBe(true);
+  expect(parseGrokSubscription(reply({ scheduledChange: { targetPlan: "supergrok.lite" } }))?.next).toBe("Plus");
+  expect(parseGrokSubscription(reply({ scheduledChange: { targetPlan: "x\u0000" } }))?.next).toBeUndefined();
+  // Another plan's active subscription is skipped.
+  expect(
+    parseGrokSubscription(
+      reply({}, [{ status: "SUBSCRIPTION_STATUS_ACTIVE", plan: "other", billingPeriodEnd: "2027-05-01T00:00:00Z" }]),
+    )?.date,
+  ).toBe("2027-01-02");
+  for (const bad of [null, {}, { subscriptions: "x" }, { subscriptions: [null, 1, "x"] }])
+    expect(parseGrokSubscription(bad)).toBeNull();
+});
+
+it("formats a read as a date and a short note", () => {
+  expect(billingView({ date: "2027-01-15", estimated: false })).toEqual({ date: "2027-01-15", estimated: false });
+  expect(
+    billingView({ date: "2027-01-15", estimated: false, next: "Plus", price: { amount: 22.5, currency: "EUR" } }),
+  ).toEqual({ date: "2027-01-15", estimated: false, note: "then Plus · EUR 22.50/mo" });
+  expect(billingView({ date: "2027-01-15", estimated: false, ends: true, next: "Plus" }).note).toBe("ends");
+});
+
+it("takes tokens only from the login file's own fields", () => {
+  expect(codexAccessToken({ tokens: { access_token: "fake-token", account_id: "acct-1" } })).toEqual({
+    token: "fake-token",
+    accountId: "acct-1",
+  });
+  expect(codexAccessToken({ tokens: { access_token: "fake-token", account_id: "a&b=c" } })).toBeNull();
+  expect(codexAccessToken({ tokens: { access_token: "fake token", account_id: "acct-1" } })).toBeNull();
+  expect(codexAccessToken({ OPENAI_API_KEY: "fake-key" })).toBeNull();
+  expect(
+    grokAccessToken({
+      other: { key: "other-key", expires_at: "2099-01-01" },
+      "https://auth.x.ai::a": { key: "old", expires_at: "2027-01-01" },
+      "https://auth.x.ai::b": { key: "new", expires_at: "2027-02-01" },
+    }),
+  ).toBe("new");
+  expect(grokAccessToken({ only: { key: "fake-key" } })).toBe("fake-key");
+  expect(grokAccessToken({ only: { refresh_token: "r" } })).toBeNull();
+  expect(grokAccessToken([])).toBeNull();
+});
+
+describe("billingGet", () => {
+  afterEach(() => vi.unstubAllGlobals());
+
+  it("sends the token only to the pinned hosts over https and follows no redirect", async () => {
+    const fetch = vi.fn(async () => Response.json({ ok: true }));
+    vi.stubGlobal("fetch", fetch);
+    for (const url of [
+      "http://chatgpt.com/backend-api/subscriptions",
+      "https://chatgpt.com.evil.test/x",
+      "https://evil.test/?https://chatgpt.com/",
+      "https://chatgpt.com:8443/x",
+      "https://user@chatgpt.com/x",
+      "https://api.anthropic.com/x",
+    ])
+      await expect(billingGet(null, url, "fake-token")).rejects.toThrow("provider's host");
+    expect(fetch).not.toHaveBeenCalled();
+    await expect(billingGet(null, `${GROK_SUBSCRIPTIONS_URL}`, "fake-token")).resolves.toEqual({ ok: true });
+    expect(fetch).toHaveBeenCalledWith(
+      GROK_SUBSCRIPTIONS_URL,
+      expect.objectContaining({
+        redirect: "error",
+        headers: expect.objectContaining({ Authorization: "Bearer fake-token" }),
+      }),
+    );
+  });
+
+  it("fails without the token in the error", async () => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async () => new Response("no", { status: 302, headers: { location: "https://evil.test/" } })),
+    );
+    const error = await billingGet(null, `${CODEX_SUBSCRIPTION_URL}acct-1`, "fake-secret").catch((e: Error) => e);
+    expect(String(error)).toContain("HTTP 302");
+    expect(String(error)).not.toContain("fake-secret");
+  });
+
+  it("reads Codex billing end to end and degrades to no price when prices fail", async () => {
+    const fetch = vi.fn(async (url: string) =>
+      url.startsWith(CODEX_SUBSCRIPTION_URL)
+        ? Response.json(codexReply())
+        : Response.json({ currency_config: { pro: { month: { amount: 229, tax: "inclusive" } } } }),
+    );
+    vi.stubGlobal("fetch", fetch);
+    const auth = { tokens: { access_token: "fake-token", account_id: "acct-1" } };
+    expect(await codexBilling(null, auth)).toEqual({ date: "2027-01-15", estimated: false, note: "EUR 229/mo" });
+    expect(fetch.mock.calls.map(([url]) => url)).toEqual([
+      `${CODEX_SUBSCRIPTION_URL}acct-1`,
+      "https://chatgpt.com/backend-api/checkout_pricing_config/configs/EUR",
+    ]);
+    fetch.mockImplementation(async (url: string) =>
+      url.startsWith(CODEX_SUBSCRIPTION_URL) ? Response.json(codexReply()) : new Response("x", { status: 500 }),
+    );
+    expect(await codexBilling(null, auth)).toEqual({ date: "2027-01-15", estimated: false });
+    expect(await grokBilling(null, {})).toBeNull();
+  });
+});
+
+it("uses the proxy the account's CLI environment names, minus its no-proxy hosts", () => {
+  expect(billingProxy({ HTTPS_PROXY: "http://127.0.0.1:3128" }, GROK_SUBSCRIPTIONS_URL)).toBe("http://127.0.0.1:3128");
+  expect(
+    billingProxy({ HTTPS_PROXY: "http://127.0.0.1:3128", NO_PROXY: "grok.com" }, GROK_SUBSCRIPTIONS_URL),
+  ).toBeNull();
+  expect(billingProxy({}, CODEX_SUBSCRIPTION_URL)).toBeNull();
 });
