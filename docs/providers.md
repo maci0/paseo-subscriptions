@@ -53,7 +53,8 @@ Grok supports SuperGrok and X Premium+. The section appears when a Paseo provide
 - **Add** under Grok runs `grok login`. A browser on the host completes sign-in automatically. Elsewhere, select **Use a code instead**, open the page on any device and confirm the code shown.
 - **Conversations stay on their starting account.** Use the account button, `/account`, next-agent pick or default for new Grok agents. Existing conversations stay put when the default changes and have no hand-off. Start a new agent to use another account.
 - **Weekly usage.** The plugin reads `grok usage --json` in the account home. It accepts weekly reports with status `ok`, usage from 0–100% and a valid reset time. For unknown formats, check `/usage` inside Grok. The card explains timeouts and known CLI errors.
-- **No automatic switching, banked resets or cross-provider forks.** The plugin does not monitor Grok turns for limits or sign-outs.
+- **New agents avoid a full account.** With **Switch at the limit** on, a weekly report at 100% marks the account limited until its reset, and new Grok agents (default, next-agent pick or balancing) go to another signed-in Grok account with room. The limit lifts once a later reading is below 90%. Existing Grok conversations stay on their account, limited or not.
+- **No turn-limit switching, banked resets or cross-provider forks.** The plugin does not monitor Grok turns for limit notices or sign-outs.
 - Archive all Grok conversations on an account before you can remove it.
 
 How it works:

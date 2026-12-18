@@ -42,6 +42,7 @@ receives security fixes ([SECURITY.md](SECURITY.md)).
   other Cursor account becomes a signed-out Grok account with a new home, and its
   card asks for a Grok sign-in. Old Cursor homes enter cleanup. Saved timeline rows
   and tile order read `cursor` as `grok`.
+- A full Grok weekly report (`grok usage --json`) limits the account until its reset, so new Grok agents go to another Grok account with room. Existing Grok conversations stay on their account.
 - A provider running `cursor-agent`, `agent` or `grok` with `acp` (Paseo's `cursor`
   catalog entry) routes as Grok once `--version` reports `[unified]`, so its
   sessions get the chosen account's `GROK_HOME` and `GROK_AUTH_PATH`.
