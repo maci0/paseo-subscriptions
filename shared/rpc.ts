@@ -22,7 +22,7 @@ import {
 import { ForkDeliverySchema } from "./timeline";
 
 /** User label: NFC before the 40-unit limit (NFC/NFD count alike); no control characters. */
-const LabelSchema = NfcStringSchema.pipe(
+export const LabelSchema = NfcStringSchema.pipe(
   z
     .string()
     .trim()

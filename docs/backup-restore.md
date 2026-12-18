@@ -46,6 +46,20 @@ Keep both plugins off while restoring (`paseo plugin disable paseo-subscriptions
 
 **Migration rollback:** the pre-migration registry is `$PASEO_HOME/paseo-subscriptions-pre-migration-state.json` (beside `data/`). See [Migration](migration.md).
 
+## Copy routing settings to another host
+
+Account routing settings move between hosts without secrets or homes. Disable the plugin on the target first, as for a restore.
+
+```bash
+bun run routing:settings -- export --out routing.json            # on the source host
+bun run routing:settings -- import routing.json                  # on the target: preview
+bun run routing:settings -- import routing.json --apply          # write it
+```
+
+Both take `--data-dir <path>` (default `$PASEO_HOME/paseo-subscriptions/data`). Per account the file holds provider, stored identity (email-based id, or the truncated key digest for API keys), label, priority, weight, model exclusions, quota maximums, disabled flag, renewal date or budget (not the amount spent), and whether it is the provider's default. It never holds keys, tokens, homes, proxies, account ids or Azure/Bedrock/Vertex settings. It does hold email addresses, so `--out` writes it `0600`; keep it that way.
+
+Import validates the whole file first (`server/storage/routing-settings.ts`: at most 1 MiB and 500 accounts, no unknown fields, no `__proto__`/`constructor`/`prototype` keys; refused values are not echoed). It only updates accounts already on the target, matched by provider and identity: it never creates accounts or signs in. The JSON output lists `changes` (each field's `from`/`to`), `refused` fields the account can't take (budgets on non-API accounts, renewal dates on non-subscriptions, disabling a Pi account or the provider's last usable one, clearing a default without naming another), and `skipped` entries with no single matching account. Accounts with no identity yet (never signed in) are left out of the export. A renamed Pi account's launcher keeps its old name until the plugin next writes launchers.
+
 ## Verify restore actually works
 
 Automated (runs in `bun run test`): registry snapshot restore on missing/empty/invalid files, tiered rotation, and migration resume are covered in `server/storage/state.test.ts`; API ledger snapshot/restore in `server/usage/api-usage.test.ts`; the end-to-end drill in `scripts/restore-drill.test.ts`. Run the drill by hand against the live data directory (it copies to a temp folder, skips symbolic links, and changes nothing live):
