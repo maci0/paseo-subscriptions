@@ -4,7 +4,6 @@
 
 - [Pi accounts](#pi-accounts)
 - [Grok accounts](#grok-accounts)
-- [Cursor accounts](#cursor-accounts)
 - [Antigravity accounts](#antigravity-accounts)
 - [Other harnesses and host usage](#other-harnesses-and-host-usage)
 
@@ -64,28 +63,15 @@ How it works:
 - The home isolates `auth.json`, MCP `mcp_credentials.json`, fetched account data (`settings_cache.json`, `models_cache.json`, `experiments_remote_opt_out`, team `managed_config.toml` and `requirements.toml`), and process locks, sockets, leader and logs. Linux sandbox policy requires real paths, so the plugin copies `hooks/`, `hooks-paths`, `config.toml`, `trusted_folders.toml`, `sandbox.toml`, `bundled/` and `bundles/` per account. Sync updates changed sources only where the destination still matches the previous copy. Sessions, memory, skills and plugins link to the CLI home.
 - Read identity (email, user and team) from the home's `auth.json` without reading the login itself.
 
+### Cursor's agent is Grok
+
+Since grok 2.0, `cursor-agent`, `agent` and `grok` are one binary (`--version` reports `[unified]`) with one login in `GROK_HOME`. It ignores `XDG_CONFIG_HOME`, which the plugin used to isolate Cursor accounts, so Cursor accounts are now Grok accounts.
+
+- A provider that extends `acp` and runs `cursor-agent`, `agent` or `grok` with `acp`, such as Paseo's `cursor` catalog entry, routes as Grok once its binary reports `[unified]`. The plugin runs `--version` on it at most every 10 minutes (5-second timeout). Until then, or for a standalone `cursor-agent`, the provider runs on its own login. The same exclusions apply as for Grok, plus `--api-key`, `-e`/`--endpoint`, `CURSOR_API_KEY`, `CURSOR_AUTH_TOKEN`, `CURSOR_API_ENDPOINT` or `AGENT_CLI_CREDENTIAL_STORE=memory`. Added accounts' sessions also get `CURSOR_API_KEY`, `CURSOR_AUTH_TOKEN` and `CURSOR_CONFIG_DIR` blanked.
+- On load, the registry converts Cursor accounts once. The Cursor CLI login merges into Grok's. An added Cursor account whose user and team (or email within the team) match a Grok account merges into it: the Grok account keeps its settings and takes the Cursor account's priority, weight, quota maximums and plan only where it has none. Its agents, default and next-agent pick follow. Any other Cursor account becomes a signed-out Grok account with a new `grok-<id>` home; its card says to sign in with Grok. The old `cursor-<id>` homes held only the Cursor login and enter cleanup (moved to `data/trash/` once no agent uses them). The log names each converted account by ID.
+- `cursor-agent acp` is not a recognized subcommand of grok 2.0.15 (`grok help acp`), so whether Paseo's `cursor` provider still starts an agent with it is unverified.
+
 Live plan reporting, quota exhaustion and removal after archival remain unverified.
-
-## Cursor accounts
-
-Cursor account management requires Linux. Its section appears when a Paseo provider runs `cursor-agent acp` (as the Cursor catalog entry does) and `cursor-agent` runs on the daemon host, or when you add a Cursor account. The first card uses Cursor's CLI login and Paseo's normal launch behavior.
-
-- **Add** under Cursor runs `cursor-agent login`. Follow the link from any device, including a phone, and sign in without a code.
-- **Linux only.** On macOS, Cursor uses the Keychain or `~/.cursor/auth.json`. On Windows, it uses `%APPDATA%`. Isolation would move `HOME` or `APPDATA` for the agent and all its tools, so the plugin reports Cursor unavailable there and Paseo starts agents normally. A Cursor variable that isolates only the login would unblock both.
-- **Conversations stay on their starting account**, as with [Grok](#grok-accounts).
-- **Usage unavailable in Paseo Subscriptions.** The plugin uses `cursor-agent`, which exposes no plan usage command. Check Paseo’s **Host → Usage** or Cursor’s dashboard.
-- **No automatic switching or cross-provider forks.** The plugin does not monitor Cursor turns for limits or sign-outs.
-- Archive all Cursor conversations on an account before you can remove it.
-
-How it works:
-
-- Cursor providers extend `acp` and run `cursor-agent`, by name or path, with `acp`. The `agent` alias is excluded. Leave providers as configured if disabled, passing `--api-key` or `--endpoint`, or setting `CURSOR_API_KEY`, `CURSOR_AUTH_TOKEN`, `CURSOR_API_ENDPOINT`, `XDG_CONFIG_HOME`, `CURSOR_CONFIG_DIR` or `AGENT_CLI_CREDENTIAL_STORE=memory` in `env`.
-- Cursor stores its login in `cursor/auth.json` under `XDG_CONFIG_HOME` (`~/.config`). Added agents, their tools (git, gh, etc.) and Paseo terminals get `$PASEO_HOME/paseo-subscriptions/data/homes/cursor-<id>` as `XDG_CONFIG_HOME`. The home mirrors entries from the original `$XDG_CONFIG_HOME` or `~/.config` via links so tools use their usual settings. Only `cursor/` is private to the account.
-- With `XDG_CONFIG_HOME` set, Cursor keeps settings, chats and ACP sessions in the account's `cursor/` rather than `~/.cursor`. It links everything from `~/.cursor` or the daemon's `CURSOR_CONFIG_DIR` except the login, `cli-config.json` (identity, request team and team privacy mode) and `statsig-cache.json` (user-ID-scoped feature flags). Chats, ACP sessions and projects stay shared. New accounts copy `cli-config.json` without identity-related entries, retaining model, permissions and sandbox settings.
-- Added accounts set `AGENT_CLI_CREDENTIAL_STORE=file` so the isolated login persists. Blank daemon `CURSOR_API_KEY` and `CURSOR_AUTH_TOKEN` for added accounts because either would override and replace the stored login. The CLI login still uses them and the plugin warns. Blank `CURSOR_CONFIG_DIR` for added accounts to preserve their own `cli-config.json`.
-- Read identity (email, user and team) from `cursor-agent status --format json` in the account home without reading the login file.
-
-Second-account resume and plan limits remain unverified.
 
 ## Antigravity accounts
 

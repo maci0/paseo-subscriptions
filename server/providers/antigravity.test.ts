@@ -231,7 +231,6 @@ describe("Antigravity accounts", () => {
 
     expect(acpCommand("antigravity", base)).toBe("/home/me/.local/bin/agy");
     expect(acpCommand("antigravity", { extends: "acp", command: ["cursor-agent", "acp"] })).toBeNull();
-    expect(acpCommand("cursor", base)).toBeNull();
     expect(acpCommand("grok", base)).toBeNull();
   });
 

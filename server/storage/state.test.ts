@@ -303,7 +303,7 @@ describe("salvageState", () => {
 
   it("drops orphan defaults, picks, bindings, sessions, moves and paused ids in a file that otherwise parses", () => {
     const at = "2026-09-01T00:00:00Z";
-    const families = ["claude", "codex", "pi", "grok", "cursor", "antigravity"] as const;
+    const families = ["claude", "codex", "pi", "grok", "antigravity"] as const;
     const mains = families.map((family) => ({
       id: `${family}-main`,
       family,
@@ -340,13 +340,13 @@ describe("salvageState", () => {
     // One broken sibling field does not wipe the valid defaults beside it.
     const salvaged = salvageState({
       accounts: [...mains, { id: "broken" }],
-      defaults: { claude: "claude-main", codex: null, pi: null, grok: 7, cursor: "cursor-main" },
+      defaults: { claude: "claude-main", codex: null, pi: null, grok: 7, antigravity: "antigravity-main" },
       nextAgent: {
         claude: null,
         codex: null,
         pi: null,
         grok: pick("ghost"),
-        cursor: pick("cursor-main"),
+        antigravity: pick("antigravity-main"),
       },
     });
     expect(salvaged.dropped).toBe(true);
@@ -355,10 +355,10 @@ describe("salvageState", () => {
       codex: null,
       pi: null,
       grok: null,
-      cursor: "cursor-main",
+      antigravity: "antigravity-main",
     });
     expect(salvaged.state.nextAgent.grok).toBeNull();
-    expect(salvaged.state.nextAgent.cursor).toEqual(pick("cursor-main"));
+    expect(salvaged.state.nextAgent.antigravity).toEqual(pick("antigravity-main"));
     // Later families stay absent when the file has no entry for them.
     const absent = salvageState({
       accounts: [...mains, { id: "broken" }],

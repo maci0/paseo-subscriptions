@@ -76,8 +76,8 @@ export function codexSqliteHomeFromEnv(): string | null {
 }
 
 /**
- * `cursor-agent`'s settings folder (`cli-config.json` and more), resolved as it does:
- * `CURSOR_CONFIG_DIR`, else `$XDG_CONFIG_HOME/cursor`, else `~/.cursor`.
+ * The settings folder of `cursor-agent` before it became Grok Build's binary, resolved as it did:
+ * `CURSOR_CONFIG_DIR`, else `$XDG_CONFIG_HOME/cursor`, else `~/.cursor`. Kept off limits like `mainConfigHome`.
  */
 export function mainCursorConfigDir(): string {
   const configured = process.env.CURSOR_CONFIG_DIR?.trim();
@@ -87,8 +87,8 @@ export function mainCursorConfigDir(): string {
 }
 
 /**
- * The daemon's XDG config folder, which an added Cursor account's mirrors (see `prepareCursorHome`):
- * `$XDG_CONFIG_HOME`, else `~/.config`. `cursor-agent` keeps its Linux login in `cursor/auth.json` there.
+ * The daemon's XDG config folder: `$XDG_CONFIG_HOME`, else `~/.config`. Kept off limits for cleanup
+ * and account folders, as Cursor accounts' homes once mirrored it.
  */
 export function mainConfigHome(): string {
   return resolve(process.env.XDG_CONFIG_HOME?.trim() || join(homedir(), ".config"));

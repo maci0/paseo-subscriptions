@@ -4214,7 +4214,7 @@ describe("disabling an account", () => {
           account(HELLO, "work", "managed"),
           { ...account(MAIN_ACCOUNT_ID.codex, "personal", "main"), family: "codex", disabled: true },
           { ...account(MAIN_ACCOUNT_ID.pi, "Pi", "main"), family: "pi" },
-          { ...account(MAIN_ACCOUNT_ID.cursor, "Cursor", "main"), family: "cursor" },
+          { ...account(MAIN_ACCOUNT_ID.grok, "Grok", "main"), family: "grok" },
         ] as never,
       },
       () => ({ kind: "window", resetsAt: inFuture(), message: "" }),

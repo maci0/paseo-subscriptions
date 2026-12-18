@@ -17,17 +17,29 @@ export const ReopenSummarySchema = z.object({
 });
 export type ReopenSummary = z.infer<typeof ReopenSummarySchema>;
 
-/** Provider families: subscription CLIs (Claude, Codex, Grok, Cursor, Antigravity) and Pi (added accounts are Anthropic API keys). Custom profiles map onto one. */
-export const FamilySchema = z.enum(["claude", "codex", "pi", "grok", "cursor", "antigravity"]);
+/**
+ * Provider families: subscription CLIs (Claude, Codex, Grok, Antigravity) and Pi (added accounts are
+ * Anthropic API keys). Custom profiles map onto one. Cursor's agent is the same CLI as Grok Build
+ * since grok 2.0 ("[unified]"), so it runs as Grok.
+ */
+export const FamilySchema = z.enum(["claude", "codex", "pi", "grok", "antigravity"]);
 export type Family = z.infer<typeof FamilySchema>;
 export const FAMILIES: readonly Family[] = FamilySchema.options;
+
+/** `family` in records saved before Cursor merged into Grok: `cursor` reads as `grok`. */
+export const SavedFamilySchema = z.preprocess((v) => (v === "cursor" ? "grok" : v), FamilySchema);
+
+/** A family-keyed record saved before the merge: a `cursor` entry is kept as `grok` unless that is already set. */
+export function withoutCursorKey(value: unknown): unknown {
+  const { cursor, ...rest } = (value ?? {}) as Record<string, unknown>;
+  return cursor === undefined ? value : { grok: cursor, ...rest };
+}
 
 export const FAMILY_LABEL: Record<Family, string> = {
   claude: "Claude",
   codex: "ChatGPT",
   pi: "Pi",
   grok: "Grok",
-  cursor: "Cursor",
   antigravity: "Antigravity",
 };
 
@@ -40,7 +52,6 @@ export const OTHER_FAMILY: Record<Family, Family | null> = {
   codex: "claude",
   pi: null,
   grok: null,
-  cursor: null,
   antigravity: null,
 };
 
@@ -50,7 +61,6 @@ export const OPTIONAL: Record<Family, boolean> = {
   codex: false,
   pi: true,
   grok: true,
-  cursor: true,
   antigravity: true,
 };
 
@@ -59,13 +69,12 @@ export function shownFamilies(accounts: readonly { family: Family }[]): Family[]
   return FAMILIES.filter((family) => !OPTIONAL[family] || accounts.some((account) => account.family === family));
 }
 
-/** True where history continues in a new agent on the picked account; false (Grok, Cursor) keeps the current account. */
+/** True where history continues in a new agent on the picked account; false (Grok) keeps the current account. */
 export const HAND_OFF: Record<Family, boolean> = {
   claude: true,
   codex: true,
   pi: true,
   grok: false,
-  cursor: false,
   antigravity: true,
 };
 
@@ -545,7 +554,7 @@ const AccountViewSchema = z.object({
   vertex: VertexSchema.optional(),
   /** Set for a Bedrock account (Claude on AWS); null otherwise. */
   bedrock: BedrockSummarySchema.nullable().default(null),
-  /** Provider's last refusal reason for an Azure/Bedrock account. */
+  /** Azure/Bedrock refusal, or a sign-in note. */
   apiError: z.string().nullable().default(null),
   /** True when sharing the CLI's sessions folder; null where no such choice exists. */
   sessionsShared: z.boolean().nullable().default(null),

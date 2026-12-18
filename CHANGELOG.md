@@ -32,11 +32,32 @@ receives security fixes ([SECURITY.md](SECURITY.md)).
 
 ### Changed
 
+- **Breaking: Cursor accounts are Grok accounts.** grok 2.0 installs `cursor-agent`,
+  `agent` and `grok` as one binary (`--version` reports `[unified]`) whose login
+  lives in `GROK_HOME`. The `cursor` family is gone from the registry,
+  `subscriptions.*` RPC inputs and `subscriptions.state`. On load, the registry
+  merges the Cursor CLI login into Grok's, and an added Cursor account into the
+  Grok account with the same user and team (keeping the Grok account's settings,
+  taking priority, weight, quota maximums and plan only where it has none). Any
+  other Cursor account becomes a signed-out Grok account with a new home, and its
+  card asks for a Grok sign-in. Old Cursor homes enter cleanup. Saved timeline rows
+  and tile order read `cursor` as `grok`.
+- A provider running `cursor-agent`, `agent` or `grok` with `acp` (Paseo's `cursor`
+  catalog entry) routes as Grok once `--version` reports `[unified]`, so its
+  sessions get the chosen account's `GROK_HOME` and `GROK_AUTH_PATH`.
+- Raise the client gzip budget to 96,600 bytes (measured 96,543; raw 441,193 stays under 441,200) for reading saved Cursor timeline rows and tile order as Grok's.
 - A refused account removal stays in the Remove dialog and lists each conversation blocking it on its own line, by title (or as untitled) with its agent ID, up to 10.
 
 ### Fixed
 
 - Stop paging through every archived agent on each prune and at startup. Only open agents are listed; recorded others are looked up by ID, at most 200 a pass, each at most once a day while Paseo still has it.
+
+### Security
+
+- With grok 2.0's unified binary, added Cursor accounts were not isolated: their
+  `XDG_CONFIG_HOME` is ignored, so their status and sessions used the daemon's
+  `~/.grok/auth.json` login. Fixed by the merge above; added Grok accounts also blank
+  `CURSOR_API_KEY`, `CURSOR_AUTH_TOKEN` and `CURSOR_CONFIG_DIR`.
 
 ## [2.26.0] - 2026-12-16
 

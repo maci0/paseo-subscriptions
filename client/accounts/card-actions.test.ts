@@ -105,11 +105,10 @@ describe("a ChatGPT account's Fast mode button", () => {
     expect(cardActions(claude)).not.toContain("fast");
     expect(cardActions(pi)).not.toContain("fast");
     expect(cardActions({ ...codex, family: "grok" })).not.toContain("fast");
-    expect(cardActions({ ...codex, family: "cursor" })).not.toContain("fast");
   });
 });
 
-describe("a card's details and Remove dialog with Grok and Cursor", () => {
+describe("a card's details and Remove dialog with Grok", () => {
   const removable = (family: AccountView["family"], extra: Partial<AccountView> = {}) =>
     ({
       family,
@@ -122,8 +121,8 @@ describe("a card's details and Remove dialog with Grok and Cursor", () => {
       ...extra,
     }) as AccountView;
 
-  it("offers Grok and Cursor accounts no usage, key or proxy button", () => {
-    for (const family of ["grok", "cursor"] as const) {
+  it("offers Grok accounts no usage, key or proxy button", () => {
+    for (const family of ["grok"] as const) {
       const keys = cardActions({ ...claude, family, proxyEditable: false });
       expect(keys).toEqual(expect.arrayContaining(["next", "default", "toggle", "rename", "remove"]));
       expect(keys).not.toContain("usage");
@@ -137,13 +136,13 @@ describe("a card's details and Remove dialog with Grok and Cursor", () => {
       expect(removeText(removable(family)).body).toContain("their conversations are kept");
       expect(removeText(removable(family)).tooltip).toContain("its agents move to the default");
     }
-    for (const family of ["codex", "grok", "cursor"] as const) {
+    for (const family of ["codex", "grok"] as const) {
       const { body, tooltip } = removeText(removable(family));
       expect(body).not.toContain("their conversations are kept");
       expect(body).toContain("conversations on it can't move");
       expect(tooltip).not.toContain("agents move");
     }
-    expect(removeText(removable("cursor")).body).toContain("Existing Cursor conversations");
+    expect(removeText(removable("grok")).body).toContain("Existing Grok conversations");
   });
 
   it("asks about signing out only where the folder stays, and says what happens either way", () => {
@@ -205,7 +204,7 @@ describe("a card's details and Remove dialog with Grok and Cursor", () => {
       } as unknown as AccountView),
     ).toBeNull();
     expect(
-      claudeCardDetails({ family: "cursor", api: null, proxy: null, egress, launcher: null } as unknown as AccountView),
+      claudeCardDetails({ family: "grok", api: null, proxy: null, egress, launcher: null } as unknown as AccountView),
     ).toBeNull();
   });
 });

@@ -1,6 +1,6 @@
 # Paseo Subscriptions
 
-Manage Claude, ChatGPT (Codex), Antigravity, Grok, Cursor and Pi accounts in [Paseo](https://paseo.sh). Check quotas, pick an account per agent and switch at limits where supported.
+Manage Claude, ChatGPT (Codex), Antigravity, Grok (Cursor's agent included) and Pi accounts in [Paseo](https://paseo.sh). Check quotas, pick an account per agent and switch at limits where supported.
 
 <img src="images/dashboard.png" alt="Accounts with sample usage and reset times" width="920" height="670" decoding="async">
 
@@ -33,7 +33,7 @@ Paid API fallback is off by default. Charges can exceed credits. Switching or co
 | Manage accounts | [Sign-in, defaults and CLI scripts](docs/accounts.md) · [Multiple hosts](docs/accounts.md#several-hosts) |
 | Route agents | [Priority, weights and resets](docs/routing.md) · [Failover and conversation handoffs](docs/failover.md) |
 | Track spend | [Quota windows, resets, renewals and API budgets](docs/usage.md) |
-| Add providers | [Pi](docs/providers.md#pi-accounts) · [Grok](docs/providers.md#grok-accounts) · [Cursor](docs/providers.md#cursor-accounts) · [Antigravity](docs/providers.md#antigravity-accounts) |
+| Add providers | [Pi](docs/providers.md#pi-accounts) · [Grok](docs/providers.md#grok-accounts) · [Antigravity](docs/providers.md#antigravity-accounts) |
 | Connect paid APIs | [Anthropic](docs/api-accounts.md#anthropic-api-accounts) · [OpenAI](docs/api-accounts.md#openai-api-key-accounts) · [Azure OpenAI](docs/api-accounts.md#azure-openai-accounts) · [AWS Bedrock](docs/api-accounts.md#aws-bedrock-accounts) |
 | Recover data | [Backups, restore and objectives](docs/backup-restore.md) · [Migrate from ZeroSub](docs/migration.md) |
 | Troubleshoot | [Known limitations](docs/limitations.md) · [Account storage and session routing](docs/architecture.md) · [Uninstall](docs/privacy.md#uninstall) |

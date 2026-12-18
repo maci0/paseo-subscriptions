@@ -888,11 +888,11 @@ describe("the account button's reason row", () => {
   });
 });
 
-describe("the account button on a Grok or Cursor conversation", () => {
+describe("the account button on a Grok conversation", () => {
   beforeEach(() => void vi.useFakeTimers());
   afterEach(() => vi.useRealTimers());
 
-  function staying(family: "grok" | "cursor" | "codex"): StateView {
+  function staying(family: "grok" | "codex"): StateView {
     const state = view([account("work", { family, isDefault: true }), account("home", { family })]);
     return {
       ...state,
@@ -911,10 +911,7 @@ describe("the account button on a Grok or Cursor conversation", () => {
     };
   }
 
-  for (const [family, label] of [
-    ["grok", "Grok"],
-    ["cursor", "Cursor"],
-  ] as const) {
+  for (const [family, label] of [["grok", "Grok"]] as const) {
     it(`lists ${label}'s other accounts without offering them, and says why`, async () => {
       const pill = await harness(staying(family), family);
       const items = pill.items();

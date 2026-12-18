@@ -4,6 +4,7 @@ import { FAMILIES, type Family } from "../../shared/model";
 import { asRecord } from "../../shared/record";
 import { rememberProviderEnvs } from "../storage/provider-config";
 import { describeError } from "../storage/redact";
+import { run } from "../runtime/run-command";
 import { withinTtl } from "../usage/readings";
 
 type PaseoApi = PluginHandlerContext["paseo"];
@@ -65,15 +66,16 @@ const OWN_AUTH_KEYS: Record<Family, readonly string[]> = {
     "GROK_OIDC_AUDIENCE",
     "GROK_OIDC_SCOPES",
     "GROK_CLI_CHAT_PROXY_BASE_URL",
+    // Cursor's key, token or endpoint, for the same binary run as `cursor-agent`.
+    "CURSOR_API_KEY",
+    "CURSOR_AUTH_TOKEN",
+    "CURSOR_API_ENDPOINT",
   ],
-  // An API key or session token (cursor-agent saves either as its login), another endpoint, or a
-  // login or settings folder of the entry's own: any of them means it isn't the usual Cursor login.
   antigravity: ANTIGRAVITY_AUTH_ENV,
-  cursor: ["CURSOR_API_KEY", "CURSOR_AUTH_TOKEN", "CURSOR_API_ENDPOINT", "XDG_CONFIG_HOME", "CURSOR_CONFIG_DIR"],
 };
 
 /**
- * Families Paseo has a provider of its own for. Grok and Cursor only run as custom ACP providers (see
+ * Families Paseo has a provider of its own for. Grok only runs as custom ACP providers (see
  * `ACP_COMMANDS`).
  */
 const BUILT_IN: readonly Family[] = ["claude", "codex", "pi", "antigravity"];
@@ -85,24 +87,27 @@ const BUILT_IN: readonly Family[] = ["claude", "codex", "pi", "antigravity"];
  * - Grok Build: `grok` or `grok-<version>`, with `agent` then `stdio` (options between), as in Paseo's
  *   catalog entry `["grok", "agent", "stdio"]`. Not one that joins a shared leader (`--leader`): the
  *   leader's sessions run on whichever login started it.
- * - Cursor: `cursor-agent` (never the generic `agent` alias; Linux only, so no `.exe` or `.cmd`), with
- *   `acp`, as in Paseo's catalog entry `["cursor-agent", "acp"]`. Not one given its own API key or
- *   endpoint (`--api-key`, `-e`/`--endpoint`).
+ * - Cursor's agent, once it is Grok Build's binary: `cursor-agent`, `agent` or `grok` with `acp`, as in
+ *   Paseo's catalog entry `["cursor-agent", "acp"]`, only when `--version` reports `[unified]` (see
+ *   `probeUnifiedBinaries`). Not one given its own API key or endpoint (`--api-key`, `-e`/`--endpoint`).
  * - Antigravity: `agy` or `agy-<version>`, with `acp`, as in `["agy", "acp", ...]`. Not one given its
  *   own directories or endpoint (`--gemini-dir`, `--gemini_dir`, `--app-data-dir`, `--app_data_dir`,
  *   `--cli_dir_name`, `--cloud_code_endpoint`, `--use_stubby_auth`).
  */
-const ACP_COMMANDS: Partial<Record<Family, { binary: RegExp; args(args: readonly string[]): boolean }>> = {
+const ACP_COMMANDS: Partial<
+  Record<Family, { binary: RegExp; args(args: readonly string[], binary: string): boolean }>
+> = {
   grok: {
-    binary: /^grok(?:-\d[\w.]*)?(?:\.exe)?$/i,
-    args: (args) => {
+    binary: /^(?:grok(?:-\d[\w.]*)?(?:\.exe)?|cursor-agent|agent)$/i,
+    args: (args, binary) => {
+      if (args.includes("acp"))
+        return (
+          unified.get(binary)?.value === true && !args.some((arg) => /^(?:--api-key|-e|--endpoint)(?:=|$)/.test(arg))
+        );
+      if (!/^grok/i.test(basename(binary))) return false;
       const agent = args.indexOf("agent");
       return agent >= 0 && args.indexOf("stdio", agent + 1) >= 0 && !args.includes("--leader");
     },
-  },
-  cursor: {
-    binary: /^cursor-agent$/,
-    args: (args) => args.includes("acp") && !args.some((arg) => /^(?:--api-key|-e|--endpoint)(?:=|$)/.test(arg)),
   },
   antigravity: {
     binary: /^agy(?:-\d[\w.]*)?(?:\.exe)?$/i,
@@ -119,7 +124,7 @@ function matchesAcpCommand(family: Family, command: unknown): string | null {
   if (!spec || !Array.isArray(command) || command.length === 0 || !command.every((part) => typeof part === "string"))
     return null;
   const [binary, ...args] = command as string[];
-  if (!binary || !spec.binary.test(basename(binary)) || !spec.args(args)) return null;
+  if (!binary || !spec.binary.test(basename(binary)) || !spec.args(args, binary)) return null;
   return binary;
 }
 
@@ -134,7 +139,7 @@ const isFamily = (id: unknown): id is Family => typeof id === "string" && (FAMIL
 function bringsOwnAuth(family: Family, env: Record<string, unknown> | undefined): boolean {
   if (!env) return false;
   return (
-    (family === "cursor" && env.AGENT_CLI_CREDENTIAL_STORE === "memory") ||
+    (family === "grok" && env.AGENT_CLI_CREDENTIAL_STORE === "memory") ||
     ["HOME", "USERPROFILE", ...OWN_AUTH_KEYS[family]].some((key) => typeof env[key] === "string" && env[key] !== "")
   );
 }
@@ -165,7 +170,7 @@ function runsInSandbox(command: unknown): boolean {
 /**
  * Maps Paseo provider IDs to the family they run on: the built-in `claude`, `codex`, `pi` and
  * `antigravity` providers, plus custom profiles extending them and custom ACP providers running Grok
- * Build, Cursor's agent or Antigravity (see `ACP_COMMANDS`), when those bring no credentials of their own.
+ * Build (Cursor's agent included, see `ACP_COMMANDS`) or Antigravity (see `ACP_COMMANDS`), when those bring no credentials of their own.
  */
 export function familiesFromConfig(providers: Record<string, unknown> | undefined): Record<string, Family> {
   const result: Record<string, Family> = Object.create(null);
@@ -201,6 +206,43 @@ export function familiesFromConfig(providers: Record<string, unknown> | undefine
 }
 
 const CACHE_MS = 30_000;
+const UNIFIED_TTL_MS = 10 * 60_000;
+const UNIFIED_TIMEOUT_MS = 5_000;
+
+/**
+ * Whether a binary is Grok Build's unified CLI (`--version` ends in `[unified]`), which also installs
+ * as `cursor-agent` and keeps its login in `GROK_HOME`. Unknown binaries count as not unified, so an
+ * entry runs on its own login until a probe says otherwise.
+ */
+const unified = new Map<string, { at: number; value: boolean }>();
+
+/** Runs `--version` on ACP entries' `cursor-agent`/`agent`/`grok` binaries with `acp`, at most every `UNIFIED_TTL_MS`. */
+export async function probeUnifiedBinaries(providers: Record<string, unknown> | undefined): Promise<void> {
+  const binaries = new Set<string>();
+  for (const value of Object.values(providers ?? {})) {
+    const entry = asRecord(value);
+    const command = entry?.command;
+    if (entry?.extends !== "acp" || !Array.isArray(command) || !command.every((part) => typeof part === "string"))
+      continue;
+    const [binary, ...args] = command as string[];
+    if (binary && args.includes("acp") && /^(?:cursor-agent|agent|grok)$/i.test(basename(binary))) binaries.add(binary);
+  }
+  await Promise.all(
+    [...binaries].map(async (binary) => {
+      const known = unified.get(binary);
+      if (known && withinTtl(known.at, Date.now(), UNIFIED_TTL_MS)) return;
+      const result = await run(binary, ["--version"], { timeoutMs: UNIFIED_TIMEOUT_MS }).catch(() => null);
+      const value = Boolean(result && result.code === 0 && /^grok \S+.*\[unified\]\s*$/m.test(result.stdout));
+      unified.set(binary, { at: Date.now(), value });
+    }),
+  );
+}
+
+/** Test support: forgets probe results, or records one. */
+export function setUnifiedBinary(binary: string | null, value = true): void {
+  if (binary === null) unified.clear();
+  else unified.set(binary, { at: Date.now(), value });
+}
 
 /** Reads provider profiles from the daemon config, cached briefly because session opens are hot. */
 export class FamilyResolver {
@@ -220,6 +262,7 @@ export class FamilyResolver {
     try {
       const { config } = await paseo.config.get();
       const providers = asRecord(config.providers);
+      await probeUnifiedBinaries(providers);
       value = familiesFromConfig(providers);
       rememberProviderEnvs(value, providers);
     } catch (error) {

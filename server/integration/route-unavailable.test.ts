@@ -1,11 +1,9 @@
-import { required } from "../../shared/required.test-support";
-import { chmod, mkdir, mkdtemp, realpath, rm, writeFile } from "node:fs/promises";
+import { mkdir, mkdtemp, realpath, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { Family } from "../../shared/model";
 import type { FamilyAdapter } from "../providers/adapter";
-import { CursorAdapter } from "../providers/cursor";
 import { absentPi } from "../testing/fakes.test-support";
 import type { FamilyResolver } from "../providers/families";
 import { Reopener } from "../routing/reopen";
@@ -13,19 +11,12 @@ import { Service } from "../service";
 import { type Binding, StateStore, type StoredAccount } from "../storage/state";
 
 // A session of a family that isn't available here runs on the CLI login whatever the agent is bound
-// to (Cursor off Linux gives an added account no env of its own), so routing leaves it alone and
+// to (an added account gets no env of its own), so routing leaves it alone and
 // doesn't record it under the added account. Families that are available, or not checked yet, are
 // routed as before.
 
 let root: string;
-const KEYS = [
-  "HOME",
-  "XDG_CONFIG_HOME",
-  "CURSOR_CONFIG_DIR",
-  "CURSOR_API_KEY",
-  "CURSOR_AUTH_TOKEN",
-  "PASEO_HOME",
-] as const;
+const KEYS = ["HOME", "XDG_CONFIG_HOME", "PASEO_HOME"] as const;
 const saved = Object.fromEntries(KEYS.map((key) => [key, process.env[key]]));
 
 beforeEach(async () => {
@@ -70,21 +61,6 @@ function account(family: Family, id: string, kind: "main" | "managed"): StoredAc
     modelLimits: {},
     createdAt: EARLIER,
   };
-}
-
-/** A stand-in `cursor-agent` a Paseo provider in the daemon's config runs. */
-async function fakeCursor(): Promise<void> {
-  const path = join(root, "bin", "cursor-agent");
-  await mkdir(join(root, "bin"), { recursive: true });
-  await writeFile(path, "#!/bin/sh\necho 2026.11.13\n");
-  await chmod(path, 0o755);
-  await mkdir(join(root, "paseo"), { recursive: true });
-  await writeFile(
-    join(root, "paseo", "config.json"),
-    JSON.stringify({
-      agents: { providers: { cursor: { extends: "acp", label: "Cursor", command: [path, "acp"], env: {} } } },
-    }),
-  );
 }
 
 /** A Claude/Codex stand-in whose availability the test sets; an account's home goes into `HOME_VAR`. */
@@ -141,38 +117,6 @@ async function setUp(
 }
 
 describe("routing a session of a family that isn't available", () => {
-  for (const platform of ["darwin", "win32"] as const) {
-    it(`leaves a Cursor session bound to an added account on the CLI login on ${platform}, and doesn't record it there`, async () => {
-      const { service, store, binding, open, check } = await setUp("cursor", { cursor: new CursorAdapter(platform) });
-      await check();
-      // Paseo opens it as it asked: with the daemon's environment, so on the CLI login.
-      expect(await open()).toBeUndefined();
-      expect(await open("title")).toBeUndefined();
-      const state = await store.read();
-      // Nothing records it under the added account, so it counts as the CLI login's…
-      expect(state.sessions[AGENT]).toBeUndefined();
-      // …and its binding stays, for when Cursor works here again.
-      expect(state.bindings[AGENT]).toEqual(binding);
-      await service.stop();
-    });
-  }
-
-  it("routes a Cursor session to its added account on Linux, as before", async () => {
-    await fakeCursor();
-    const { service, store, binding, open, check } = await setUp("cursor", { cursor: new CursorAdapter("linux") });
-    await check();
-    const routed = await open();
-    expect(routed?.env).toMatchObject({
-      XDG_CONFIG_HOME: join(root, "paseo", "paseo-subscriptions", "data", "homes", "cursor-a"),
-      KEEP: "1",
-    });
-    const state = await store.read();
-    expect(state.sessions[AGENT]).toMatchObject({ accountId: "cursor-a", family: "cursor" });
-    expect(Date.parse(required(state.sessions[AGENT]).openedAt)).toBeGreaterThan(Date.parse(EARLIER));
-    expect(state.bindings[AGENT]).toEqual(binding);
-    await service.stop();
-  });
-
   for (const family of ["claude", "codex"] as const) {
     it(`routes an available ${family} session to its added account, as before`, async () => {
       const { service, store, open, check } = await setUp(family, { [family]: fakeAdapter(family, { ok: true }) });
@@ -216,13 +160,17 @@ describe("routing a session of a family that isn't available", () => {
 });
 
 describe("aligning agents of a family that isn't available", () => {
-  it("doesn't reload a Cursor agent with history bound to an added account after its session opens on darwin, nor 30 minutes later", async () => {
+  it("doesn't reload an agent with history bound to an added account after its session opens, nor 30 minutes later", async () => {
     vi.useFakeTimers({ toFake: ["Date"] });
     try {
-      const { service, open, check } = await setUp("cursor", { cursor: new CursorAdapter("darwin") }, new Reopener());
+      const { service, open, check } = await setUp(
+        "codex",
+        { codex: { ...fakeAdapter("codex", { ok: false }), portable: false } },
+        new Reopener(),
+      );
       const agent = {
         id: AGENT,
-        provider: "cursor",
+        provider: "codex",
         status: "idle",
         archivedAt: null,
         lastUserMessageAt: EARLIER,
@@ -232,7 +180,7 @@ describe("aligning agents of a family that isn't available", () => {
       // Paseo 0.16's own reload, which opens the session again through the session-open hook.
       const reopen = (agentId: string) =>
         service.onSessionOpen(
-          { agentId, provider: "cursor", reason: "refresh", purpose: "interactive", env: {} } as never,
+          { agentId, provider: "codex", reason: "refresh", purpose: "interactive", env: {} } as never,
           { paseo } as never,
         );
       const paseo = {

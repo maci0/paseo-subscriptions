@@ -5,7 +5,6 @@ import type { PluginServerContext, PluginSettingsState } from "@getpaseo/plugin/
 import { AntigravityAdapter } from "./server/providers/antigravity";
 import { ClaudeAdapter } from "./server/providers/claude";
 import { CodexAdapter } from "./server/providers/codex";
-import { CursorAdapter } from "./server/providers/cursor";
 import { GrokAdapter } from "./server/providers/grok";
 import { PiAdapter } from "./server/providers/pi";
 import { AlertSender, ALERT_INTERVAL_MS, dueAlerts } from "./server/alerts";
@@ -66,7 +65,6 @@ export default function contribute(server: PluginServerContext) {
     codex: new CodexAdapter(),
     pi: new PiAdapter(),
     grok: new GrokAdapter(),
-    cursor: new CursorAdapter(),
     antigravity: new AntigravityAdapter(),
   });
 

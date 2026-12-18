@@ -78,7 +78,8 @@ describe("recognising Grok providers", () => {
     });
     for (const id of ["grok", "leader", "tui", "off", "keyed", "homed", "authed", "oidc", "external"])
       expect(families[id]).toBeUndefined();
-    expect(families.cursor).not.toBe("grok");
+    // Not probed as Grok Build's unified binary (see families.test.ts).
+    expect(families.cursor).toBeUndefined();
     expect(families.blank).toBe("grok");
     expect(acpCommand("grok", CATALOG)).toBe("grok");
     expect(acpCommand("grok", { ...CATALOG, extends: undefined })).toBeNull();
@@ -198,7 +199,19 @@ describe("GrokAdapter.env", () => {
       GROK_OIDC_SCOPES: "",
       GROK_DEPLOYMENT_KEY: "",
       GROK_CLI_CHAT_PROXY_BASE_URL: "",
+      CURSOR_API_KEY: "",
+      CURSOR_AUTH_TOKEN: "",
+      CURSOR_CONFIG_DIR: "",
     });
+  });
+
+  // grok 2.0.15 "[unified]" installs `cursor-agent` as a link to Grok's `agent-host`, which reads its
+  // login from `GROK_HOME`/`GROK_AUTH_PATH` (else `~/.grok/auth.json`) and ignores `XDG_CONFIG_HOME`:
+  // a session Paseo's `cursor` provider opens on an added account must get both.
+  it("keeps an added account's login in its own home under the unified Grok/Cursor binary", async () => {
+    const patch = await new GrokAdapter().env("/z/homes/cursor-a");
+    expect(patch.GROK_HOME).toBe("/z/homes/cursor-a");
+    expect(patch.GROK_AUTH_PATH ?? "").toMatch(/^\/z\/homes\/cursor-a\//);
   });
 
   it("blanks a login or API key the daemon's environment sets, so an added account never uses it", async () => {

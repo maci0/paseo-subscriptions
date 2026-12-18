@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { FamilySchema } from "./model";
+import { FamilySchema, SavedFamilySchema } from "./model";
 
 export const SWITCH_ROW_KIND = "zerosub-switch";
 export const SWITCH_ROW_VERSION = 1;
@@ -10,7 +10,7 @@ export const ForkDeliverySchema = z.enum(["sent", "up-to-date", "found", "uncert
 export type ForkDelivery = z.infer<typeof ForkDeliverySchema>;
 
 export const SwitchRowSchema = z.object({
-  family: FamilySchema,
+  family: SavedFamilySchema,
   from: z.string().nullable(),
   to: z.string(),
   reason: z.enum([

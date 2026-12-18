@@ -131,7 +131,7 @@ export function AddAccountModal({
     onClose();
   }, [loginId, finished, store, onClose]);
 
-  // Claude's flow serves both links at once; ChatGPT and Grok need a fresh flow to switch (Cursor has one link).
+  // Claude's flow serves both links at once; ChatGPT and Grok need a fresh flow to switch.
   const switchMethod = useCallback(
     (next: LoginMethod) => {
       setMethod(next);
@@ -471,9 +471,6 @@ export function SignInSteps({
   const [submitting, setSubmitting] = useState(false);
   const [codeError, setCodeError] = useState<string | null>(null);
 
-  // Claude: the browser link completes by itself; the code link works from any device. Cursor's one
-  // link works from any device too: cursor-agent asks Cursor whether it was used.
-  const anywhere = family === "cursor";
   const pasteFlow =
     (family === "claude" || family === "antigravity") && (method === "code" || !login.url) && Boolean(login.codeUrl);
   const link = pasteFlow ? login.codeUrl : (login.url ?? login.codeUrl);
@@ -515,13 +512,12 @@ export function SignInSteps({
   const canSwitch =
     family !== "antigravity" &&
     browserUsable &&
-    !anywhere &&
     (family !== "claude" || (Boolean(login.url) && Boolean(login.codeUrl)));
   return (
     <View style={{ gap: 16 }}>
       <Step theme={theme} number={1} title={`Open the ${service} sign-in page`}>
         <Text style={text.muted}>
-          {pasteFlow || login.userCode || anywhere
+          {pasteFlow || login.userCode
             ? "Sign in on any device, including your phone."
             : "Use a browser on the computer running Paseo. Sign-in finishes automatically."}
         </Text>

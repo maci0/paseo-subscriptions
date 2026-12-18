@@ -197,7 +197,6 @@ it("adds a new Claude sign-in in its own home even if the CLI already uses that 
 
 it.each([
   ["codex", "chatgpt|workspace|new@example.com"],
-  ["cursor", "cursor|team|member"],
   ["grok", "grok|team|member"],
   ["antigravity", "antigravity|new@example.com"],
 ] as const)("adds a matching %s login without moving its existing conversations", async (family, identity) => {

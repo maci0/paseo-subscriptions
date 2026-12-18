@@ -321,7 +321,7 @@ export function isDisabled(account: Pick<AccountView, "status" | "disabled">): b
 }
 
 /** Provider reports windows (5-hour, weekly): Claude/ChatGPT subscriptions only. Not API accounts
- * (billed per use), Grok/Cursor (never send windows), or Pi (CLI reports none). */
+ * (billed per use), Grok (never send windows), or Pi (CLI reports none). */
 export function reportsUsage(account: Pick<AccountView, "auth" | "family">): boolean {
   return account.auth !== "api" && (account.family === "claude" || account.family === "codex");
 }

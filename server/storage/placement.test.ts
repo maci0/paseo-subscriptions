@@ -341,37 +341,32 @@ describe("moving an account's home", () => {
     ).toBeNull();
   });
 
-  it("leaves Grok and Cursor accounts in homes/, with no move, script or outside folder", async () => {
+  it("leaves Grok accounts in homes/, with no move, script or outside folder", async () => {
     const { service, store } = start();
     const home = join(homes(), "claude-aaaaaaaaaaaa");
     const grok = join(homes(), "grok-bbbbbbbbbbbb");
-    const cursor = join(homes(), "cursor-cccccccccccc");
+    const cursor = join(homes(), "grok-cccccccccccc");
     await makeHome(home);
     for (const other of [grok, cursor]) await mkdir(other, { recursive: true });
-    const other = (id: string, family: "grok" | "cursor", at: string) => ({
-      ...managed(id, family === "grok" ? "Grok work" : "Cursor work", at),
-      family,
-    });
+    const other = (id: string, label: string, at: string) => ({ ...managed(id, label, at), family: "grok" as const });
     await seed({
       accounts: [
         main,
         managed("claude-aaaaaaaaaaaa", "Work", home),
-        other("grok-bbbbbbbbbbbb", "grok", grok),
-        other("cursor-cccccccccccc", "cursor", cursor),
+        other("grok-bbbbbbbbbbbb", "Grok work", grok),
+        other("grok-cccccccccccc", "Grok home", cursor),
       ],
     });
 
     await service.placeHomes();
     expect(await homeOf(store, "claude-aaaaaaaaaaaa")).toBe(join(kept(), "claude-work"));
     expect(await homeOf(store, "grok-bbbbbbbbbbbb")).toBe(grok);
-    expect(await homeOf(store, "cursor-cccccccccccc")).toBe(cursor);
+    expect(await homeOf(store, "grok-cccccccccccc")).toBe(cursor);
     expect(await there(grok)).toBe(true);
     expect(await there(cursor)).toBe(true);
     expect((await store.read()).moves).toEqual({});
     expect((await readdir(kept())).filter((name) => name.endsWith(".sh"))).toEqual(["claude-work.sh"]);
-    const others = (await service.view(paseo)).accounts.filter(
-      (account) => account.family === "grok" || account.family === "cursor",
-    );
+    const others = (await service.view(paseo)).accounts.filter((account) => account.family === "grok");
     expect(others).toHaveLength(2);
     for (const view of others)
       expect(view).toMatchObject({ moving: null, launcher: null, externalHome: false, proxyEditable: false });
@@ -851,7 +846,7 @@ describe("changing where accounts are kept", () => {
   });
 
   it("refuses Grok's and Cursor's own folders, which their accounts mirror or share", async () => {
-    // Claude accounts kept in ~/.config would be linked into every Cursor account's XDG_CONFIG_HOME, sign-ins and all.
+    // ~/.config and Cursor's settings folder stay off limits too (Cursor accounts' homes once mirrored them).
     for (const dir of [
       join(root, "grok", "accounts"),
       join(root, "xdg", "claude-accounts"),

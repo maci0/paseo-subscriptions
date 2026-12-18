@@ -1,5 +1,8 @@
-import { describe, expect, it, vi } from "vitest";
-import { familiesFromConfig, FamilyResolver } from "./families";
+import { chmod, mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { acpCommand, familiesFromConfig, FamilyResolver, probeUnifiedBinaries, setUnifiedBinary } from "./families";
 
 /** A derived provider as the Workspace Sandbox plugin writes it into Paseo's config. */
 const sandboxed = (base: string) => ({
@@ -70,6 +73,7 @@ describe("familiesFromConfig and sandboxed providers", () => {
   });
 
   it("leaves a profile's own home or credential store alone", () => {
+    setUnifiedBinary("cursor-agent");
     const cursor = { extends: "acp", command: ["cursor-agent", "acp"] };
     const grok = { extends: "acp", command: ["grok", "agent", "stdio"] };
     const families = familiesFromConfig({
@@ -82,7 +86,8 @@ describe("familiesFromConfig and sandboxed providers", () => {
       "cursor-file": { ...cursor, env: { AGENT_CLI_CREDENTIAL_STORE: "file" } },
       "grok-home": { ...grok, env: { USERPROFILE: "/own/grok" } },
     });
-    expect(families).toHaveProperty("cursor-file", "cursor");
+    setUnifiedBinary(null);
+    expect(families).toHaveProperty("cursor-file", "grok");
     for (const id of ["pi-inherited", "codex-inherited", "cursor-home", "cursor-memory", "grok-home"])
       expect(families).not.toHaveProperty(id);
   });
@@ -118,4 +123,60 @@ it("shares a provider config read and preserves its routing exclusions if a refr
     warn.mockRestore();
     vi.useRealTimers();
   }
+});
+
+describe("Cursor's agent as Grok Build's unified binary", () => {
+  const cursor = { extends: "acp", command: ["/opt/bin/cursor-agent", "acp"] };
+  let dir: string | null = null;
+  afterEach(async () => {
+    setUnifiedBinary(null);
+    if (dir) await rm(dir, { recursive: true, force: true });
+    dir = null;
+  });
+
+  it("routes `cursor-agent acp` as Grok only once its binary reports [unified]", () => {
+    expect(familiesFromConfig({ cursor }).cursor).toBeUndefined();
+    setUnifiedBinary("/opt/bin/cursor-agent", false);
+    expect(familiesFromConfig({ cursor }).cursor).toBeUndefined();
+    setUnifiedBinary("/opt/bin/cursor-agent");
+    expect(familiesFromConfig({ cursor }).cursor).toBe("grok");
+    expect(acpCommand("grok", cursor)).toBe("/opt/bin/cursor-agent");
+  });
+
+  it("routes the unified `agent` and `grok` aliases with `acp`, but not one with its own key or endpoint", () => {
+    for (const binary of ["agent", "grok", "cursor-agent"]) setUnifiedBinary(binary);
+    const families = familiesFromConfig({
+      plain: { extends: "acp", command: ["agent", "acp"] },
+      grokAcp: { extends: "acp", command: ["grok", "acp"] },
+      keyed: { extends: "acp", command: ["cursor-agent", "--api-key=k", "acp"] },
+      endpoint: { extends: "acp", command: ["cursor-agent", "-e", "https://example.test", "acp"] },
+      envKey: { extends: "acp", command: ["cursor-agent", "acp"], env: { CURSOR_API_KEY: "synthetic" } },
+      memory: { extends: "acp", command: ["cursor-agent", "acp"], env: { AGENT_CLI_CREDENTIAL_STORE: "memory" } },
+      other: { extends: "acp", command: ["hermes", "acp"] },
+    });
+    expect(families).toMatchObject({ plain: "grok", grokAcp: "grok" });
+    for (const id of ["keyed", "endpoint", "envKey", "memory", "other"]) expect(families[id]).toBeUndefined();
+  });
+
+  it("probes `--version` and counts only a `grok … [unified]` answer", async () => {
+    dir = await mkdtemp(join(tmpdir(), "zerosub-unified-"));
+    const write = async (name: string, version: string) => {
+      const path = join(dir as string, name, "cursor-agent");
+      await mkdir(join(dir as string, name));
+      await writeFile(path, `#!/bin/sh\necho '${version}'\n`);
+      await chmod(path, 0o755);
+      return path;
+    };
+    const unified = await write("u", "grok 2.0.15 (f5c6f2a85b5a, public 1.0.106) [unified]");
+    const standalone = await write("s", "2026.11.13-abcdef");
+    const providers = {
+      a: { extends: "acp", command: [unified, "acp"] },
+      b: { extends: "acp", command: [standalone, "acp"] },
+      c: { extends: "acp", command: [join(dir, "missing", "cursor-agent"), "acp"] },
+    };
+    await probeUnifiedBinaries(providers);
+    expect(familiesFromConfig(providers)).toEqual(expect.objectContaining({ a: "grok" }));
+    expect(familiesFromConfig(providers).b).toBeUndefined();
+    expect(familiesFromConfig(providers).c).toBeUndefined();
+  });
 });

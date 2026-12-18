@@ -153,7 +153,7 @@ it("finds closures that use a loop's let or const, and nothing else", () => {
 });
 
 /**
- * Budget for what every client downloads and parses on load: 441,200 bytes raw / 96,500 gzipped
+ * Budget for what every client downloads and parses on load: 441,200 bytes raw / 96,600 gzipped
  * (esbuild cjs, same options as above). Raise only with a measured reason; a failure here means
  * new code reached the bundle without a matching trim. The daemon builds one cjs file with no
  * splitting, so there is no lazy chunk to hide growth in.
@@ -222,9 +222,11 @@ it("finds closures that use a loop's let or const, and nothing else", () => {
  * 440,634 raw / 96,366 gzipped at 2026-12-18.
  * Read renewals (Claude estimate, ChatGPT and Grok plan change and price note) measured 441,044 raw
  * / 96,466 gzipped.
+ * Merging Cursor into Grok (reading saved `cursor` timeline rows and tile order as `grok`, net of the
+ * removed Cursor sign-in step) measured 441,193 raw / 96,543 gzipped.
  */
 const CLIENT_BUDGET_BYTES = 441_200;
-const CLIENT_BUDGET_GZIP_BYTES = 96_500;
+const CLIENT_BUDGET_GZIP_BYTES = 96_600;
 
 it("keeps the client bundle within its load budget", async () => {
   const code = await clientBundle();

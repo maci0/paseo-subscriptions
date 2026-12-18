@@ -1187,7 +1187,7 @@ describe("Azure OpenAI accounts", () => {
 
     it("can still be chosen by hand, as the default or an agent's own account", () => {
       const asDefault = stateWith([cli, azure], {
-        defaults: { claude: null, codex: azure.id, pi: null, grok: null, cursor: null },
+        defaults: { claude: null, codex: azure.id, pi: null, grok: null },
       });
       expect(chooseAccount(asDefault, { ...codex, reason: "create", usageOf })?.account.id).toBe(azure.id);
       const bound = stateWith([cli, azure], {
@@ -1378,7 +1378,7 @@ describe("AWS Bedrock accounts", () => {
     });
     expect(chooseAccount(bound, { ...base, reason: "resume", usageOf })?.account.id).toBe(bedrock.id);
     const asDefault = stateWith([cli, bedrock], {
-      defaults: { claude: bedrock.id, codex: null, pi: null, grok: null, cursor: null },
+      defaults: { claude: bedrock.id, codex: null, pi: null, grok: null },
     });
     expect(chooseAccount(asDefault, { ...base, reason: "create", usageOf })?.account.id).toBe(bedrock.id);
   });

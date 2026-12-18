@@ -1288,7 +1288,7 @@ function AccountCard({
                   ? `Azure refused the key: ${account.apiError} Enter a working one to use this account.`
                   : api
                     ? "The key was refused. Enter a working one to use this account."
-                    : "Sign in again to use this account."}
+                    : (account.apiError ?? "Sign in again to use this account.")}
           </Text>
         ) : azure ? (
           <ApiUsage theme={theme} account={account} paidFallback={paidFallback} familyLabel="ChatGPT" />

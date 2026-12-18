@@ -1,6 +1,6 @@
 import { defineSettings } from "@getpaseo/plugin";
 import { z } from "zod";
-import { FamilySchema, ModelFallbackFamilySchema, RoutingStrategySchema } from "./model";
+import { FamilySchema, ModelFallbackFamilySchema, withoutCursorKey, RoutingStrategySchema } from "./model";
 import { hasLoneSurrogate, nfc } from "./text";
 
 /**
@@ -32,7 +32,7 @@ export const tileOrder = defineSettings({
   id: "tile-order",
   scope: "host",
   version: 1,
-  schema: z.partialRecord(FamilySchema, z.array(z.string())),
+  schema: z.preprocess(withoutCursorKey, z.partialRecord(FamilySchema, z.array(z.string()))),
 });
 
 export const preferences = defineSettings({

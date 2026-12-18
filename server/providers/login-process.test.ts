@@ -2,7 +2,6 @@ import { EventEmitter } from "node:events";
 import { PassThrough } from "node:stream";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { AntigravityLogin } from "./antigravity";
-import { CursorLogin } from "./cursor";
 import { GrokLogin } from "./grok";
 import type { LoginHandle } from "./adapter";
 
@@ -21,7 +20,6 @@ function childProcess() {
 
 function logins(): Array<[string, () => LoginHandle, { ok: boolean; message: string | null }]> {
   return [
-    ["Cursor", () => new CursorLogin("fake-cursor", ["login"], {}), { ok: false, message: "Sign-in was canceled." }],
     ["Grok", () => new GrokLogin("fake-grok", ["login"], {}), { ok: false, message: "Sign-in was canceled." }],
     [
       "Antigravity",

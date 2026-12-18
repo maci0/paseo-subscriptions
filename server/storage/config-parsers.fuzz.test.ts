@@ -1,6 +1,6 @@
-import { describe, expect, it } from "vitest";
+import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { azureConfigToml } from "./account-files";
-import { familiesFromConfig } from "../providers/families";
+import { familiesFromConfig, setUnifiedBinary } from "../providers/families";
 import { FAMILIES, type Family } from "../../shared/model";
 import { asRecord } from "../../shared/record";
 import { intEnv, mulberry32 } from "../testing/fuzz.test-support";
@@ -193,7 +193,6 @@ const OWN_AUTH: Partial<Record<Family, string>> = {
   codex: "OPENAI_API_KEY",
   pi: "PI_CODING_AGENT_DIR",
   grok: "XAI_API_KEY",
-  cursor: "CURSOR_API_KEY",
   antigravity: "GEMINI_API_KEY",
 };
 const BINARIES: Record<string, string[][]> = {
@@ -253,6 +252,9 @@ function hostileProviders(rng: () => number): Record<string, unknown> | undefine
 }
 
 describe("provider families routing fuzz (seeded)", () => {
+  // `cursor-agent` as Grok Build's unified binary, so its `acp` entries route as Grok; `agent` stays unprobed.
+  beforeAll(() => setUnifiedBinary("cursor-agent"));
+  afterAll(() => setUnifiedBinary(null));
   it("never throws and only routes known families, sandbox-free customs and own-auth-free entries", () => {
     const rng = mulberry32(BASE_SEED ^ 0xf00d);
     for (let i = 0; i < ITERATIONS; i++) {

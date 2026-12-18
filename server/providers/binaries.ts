@@ -7,7 +7,7 @@ import { readJson, writeTextAtomic } from "../storage/json-file";
 import { dataDir, paseoHome } from "../storage/paths";
 import { rememberProviderEnvs } from "../storage/provider-config";
 import { withinTtl } from "../usage/readings";
-import { acpCommand, familiesFromConfig } from "./families";
+import { acpCommand, familiesFromConfig, probeUnifiedBinaries } from "./families";
 
 interface Command {
   command: string;
@@ -41,6 +41,7 @@ function readProviders(): Promise<Record<string, unknown> | undefined> {
       | { agents?: { providers?: Record<string, unknown> } }
       | undefined;
     const providers = config?.agents?.providers;
+    await probeUnifiedBinaries(providers);
     rememberProviderEnvs(familiesFromConfig(providers), providers, true);
     return providers;
   })();
@@ -144,16 +145,11 @@ export async function providerCommand(provider: Family): Promise<Command> {
 }
 
 /**
- * The binary of the Paseo provider running Grok Build (see `ACP_COMMANDS` in families.ts), preferring
- * id `grok` (Paseo's catalog name); null when none runs Grok or the config can't be read.
+ * The binary of the Paseo provider running Grok Build (see `ACP_COMMANDS` in families.ts; Cursor's
+ * unified `cursor-agent` included), preferring id `grok` (Paseo's catalog name); null when none runs Grok or the config can't be read.
  */
 export function grokBinary(): Promise<string | null> {
   return acpBinary("grok");
-}
-
-/** The same for Cursor's agent (`cursor-agent acp`), preferring the provider with the id `cursor`. */
-export function cursorBinary(): Promise<string | null> {
-  return acpBinary("cursor");
 }
 
 /**

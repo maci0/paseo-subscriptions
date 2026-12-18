@@ -313,7 +313,6 @@ describe("accountTitle", () => {
       codex: "ChatGPT account",
       pi: "Pi account",
       grok: "Grok account",
-      cursor: "Cursor account",
       antigravity: "Antigravity account",
     });
   });
@@ -536,9 +535,8 @@ describe("reportsUsage", () => {
       expect(reportsUsage({ family, auth: "subscription" })).toBe(true);
       expect(reportsUsage({ family, auth: "api" })).toBe(false);
     }
-    // Grok and Cursor never send windows, and Pi's CLI reports none.
-    for (const family of ["grok", "cursor", "pi"] as const)
-      expect(reportsUsage({ family, auth: "subscription" })).toBe(false);
+    // Grok never sends windows, and Pi's CLI reports none.
+    for (const family of ["grok", "pi"] as const) expect(reportsUsage({ family, auth: "subscription" })).toBe(false);
   });
 });
 

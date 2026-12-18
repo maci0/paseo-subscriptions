@@ -15,6 +15,7 @@ import {
 } from "../../shared/model";
 import { isRecord } from "../../shared/record";
 import { CodexFastZoneSchema } from "../../shared/codex-fast-date";
+import { mergeCursorAccounts } from "./cursor-merge";
 import { describeError } from "./redact";
 import {
   copyFileSecret,
@@ -61,6 +62,8 @@ export const StoredAccountSchema = z
     /** The paired login that paused this one. A manual disable has no partner. */
     pausedFor: z.string().optional(),
     limitedUntil: z.string().nullable().default(null),
+    /** A Cursor account that became a Grok account and has not signed in to Grok yet (see `mergeCursorAccounts`). */
+    mergedFromCursor: z.literal(true).optional(),
     /** Limit type for `limitedUntil`. Usage readings clear only `window` limits. */
     limitKind: z.enum(["window", "budget"]).nullable().default(null),
     /** When the current limit was recorded. */
@@ -347,7 +350,6 @@ export const StoredStateSchema = z
         pi: z.string().nullable().default(null),
         // Families added later than Pi may be absent (none chosen), so registries and fixtures written before them load as they are.
         grok: z.string().nullable().optional(),
-        cursor: z.string().nullable().optional(),
         antigravity: z.string().nullable().optional(),
       })
       .default({ claude: null, codex: null, pi: null }),
@@ -370,7 +372,6 @@ export const StoredStateSchema = z
         codex: NextAgentPickSchema.nullable().default(null),
         pi: NextAgentPickSchema.nullable().default(null),
         grok: NextAgentPickSchema.nullable().optional(),
-        cursor: NextAgentPickSchema.nullable().optional(),
         antigravity: NextAgentPickSchema.nullable().optional(),
       })
       .default({ claude: null, codex: null, pi: null }),
@@ -470,7 +471,6 @@ export const MAIN_ACCOUNT_ID: Record<Family, string> = {
   codex: "codex-main",
   pi: "pi-main",
   grok: "grok-main",
-  cursor: "cursor-main",
   antigravity: "antigravity-main",
 };
 
@@ -482,7 +482,8 @@ export function emptyState(): StoredState {
  * Keeps every valid entry, so one bad record (say, after a downgrade) can't wipe
  * the accounts and every Codex thread's pin. Reports whether anything had to be dropped.
  */
-export function salvageState(raw: unknown): { state: StoredState; dropped: boolean } {
+export function salvageState(saved: unknown): { state: StoredState; dropped: boolean } {
+  const raw = mergeCursorAccounts(saved).raw;
   const whole = StoredStateSchema.safeParse(raw);
   const source = raw && typeof raw === "object" ? (raw as Record<string, unknown>) : {};
   const keep = <T>(schema: z.ZodType<T>, value: unknown): T | undefined => {
@@ -520,7 +521,6 @@ export function salvageState(raw: unknown): { state: StoredState; dropped: boole
     codex: keep(defaultsShape.codex, rawDefaults.codex) ?? null,
     pi: keep(defaultsShape.pi, rawDefaults.pi) ?? null,
     ...(Object.hasOwn(rawDefaults, "grok") ? { grok: keep(defaultsShape.grok, rawDefaults.grok) ?? null } : {}),
-    ...(Object.hasOwn(rawDefaults, "cursor") ? { cursor: keep(defaultsShape.cursor, rawDefaults.cursor) ?? null } : {}),
     ...(Object.hasOwn(rawDefaults, "antigravity")
       ? { antigravity: keep(defaultsShape.antigravity, rawDefaults.antigravity) ?? null }
       : {}),
@@ -585,7 +585,6 @@ export function salvageState(raw: unknown): { state: StoredState; dropped: boole
         codex: pick("codex"),
         pi: pick("pi"),
         ...(Object.hasOwn(picks, "grok") ? { grok: pick("grok") } : {}),
-        ...(Object.hasOwn(picks, "cursor") ? { cursor: pick("cursor") } : {}),
         ...(Object.hasOwn(picks, "antigravity") ? { antigravity: pick("antigravity") } : {}),
       };
     })(),
@@ -686,7 +685,7 @@ export class StateStore {
     if (!text?.trim()) return;
     let raw: unknown;
     try {
-      raw = parseJson(text, this.path);
+      raw = mergeCursorAccounts(parseJson(text, this.path)).raw;
     } catch {
       // The file changed under us and no longer parses: writing from the stale cache would
       // destroy the only copy of whatever is there, with none of `load`'s keep-aside. Fail
@@ -758,7 +757,7 @@ export class StateStore {
     let best: { path: string; raw: unknown; salvaged: StoredState } | null = null;
     for (const name of (await this.snapshotNames()).sort().reverse()) {
       const path = join(this.backups, name);
-      const raw = await readRecoverableJson(path);
+      const raw = mergeCursorAccounts(await readRecoverableJson(path)).raw;
       if (raw === undefined) continue;
       const whole = StoredStateSchema.safeParse(raw);
       if (whole.success) return { path, raw, whole: whole.data };
@@ -784,16 +783,24 @@ export class StateStore {
     const text = await readText(this.path);
     this.cachedText = text;
     let raw: unknown;
+    let parsed: unknown;
     if (text?.trim()) {
       try {
-        raw = parseJson(text, this.path);
+        parsed = parseJson(text, this.path);
+        const merged = mergeCursorAccounts(parsed);
+        raw = merged.raw;
+        for (const line of merged.report) console.log(`[Paseo Subscriptions] ${line}`);
       } catch {
         // Recovered below.
       }
     }
     if (raw !== undefined && text !== undefined) {
       const whole = StoredStateSchema.safeParse(raw);
-      if (whole.success) return whole.data;
+      if (whole.success) {
+        // Saved at once, so the old Cursor homes' cleanup entries are on disk before anything acts on them.
+        if (raw !== parsed) await this.saveLoaded(whole.data);
+        return whole.data;
+      }
     }
     const snapshot = await this.newestSnapshot();
     if (text === undefined && !snapshot) return { ...emptyState(), claudeLaunchers: "paseo" };
@@ -826,15 +833,19 @@ export class StateStore {
         `[Paseo Subscriptions] ${shownPath(this.path)} was ${problem}${kept ? `; kept it as ${shownPath(kept)}` : ""}; ${outcome}`,
       ),
     );
-    const recoveredText = await this.write(state).catch((error: unknown) => {
+    await this.saveLoaded(state);
+    return state;
+  }
+
+  private async saveLoaded(state: StoredState): Promise<void> {
+    const savedText = await this.write(state).catch((error: unknown) => {
       console.error("[Paseo Subscriptions] could not save the recovered state file", describeError(error));
       return null;
     });
-    if (recoveredText !== null) {
-      this.cachedText = recoveredText;
+    if (savedText !== null) {
+      this.cachedText = savedText;
       this.cachedVersion = null;
     }
-    return state;
   }
 
   /** Copies a damaged registry aside before it's replaced, so a hand edit isn't lost. */

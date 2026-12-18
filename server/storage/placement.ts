@@ -85,7 +85,7 @@ export async function chooseHomesDir(
     throw new Error(
       `${shownPath(dir)} is inside Paseo Subscriptions's own folder (${shownPath(dataDir())}). Pick one outside it.`,
     );
-  // ~/.config and Cursor's folder are mirrored into every Cursor account's home: accounts kept there would be too.
+  // ~/.config and Cursor's folder stay off limits (Cursor accounts' homes once mirrored them).
   for (const main of [
     mainClaudeDir(),
     mainCodexHome(),

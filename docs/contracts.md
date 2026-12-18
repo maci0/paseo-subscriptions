@@ -65,7 +65,7 @@ The call throws, and changes nothing, when:
 - The agent is gone, or its provider uses no Paseo Subscriptions accounts.
 - The account is missing, of another family, signed out or disabled.
 - The account is at its quota maximum, or at a live model limit or model exclusion for the agent's model, or (without the flag, with automatic switching on) at its limit.
-- `allowLimited` is set for Codex, Grok, Cursor or Antigravity. Only Claude and Pi support this flag.
+- `allowLimited` is set for Codex, Grok or Antigravity. Only Claude and Pi support this flag.
 
 `ReopenSummary` lists the agent in `reopened` once its session moves. `deferred` means it moves after its busy turn. `pending` means it was still moving when Paseo Subscriptions answered (after about 20 seconds); its timeline says how that went. `failed` carries an `error` for a reload that didn't land, and the agent moves when its session next opens. `continuedIn` is only set when a conversation that can't move in place carried on in a new agent; it's always `null` for a pin with `allowLimited`. An empty summary means the agent had no live session to move. The pin is saved in every case except a throw.
 
@@ -108,7 +108,7 @@ Use `subscriptions.agents.move_before_limit` on the `paseo-subscriptions` plugin
 | `reload_failed` | yes | Reload failed. The agent stays put and its binding is restored. |
 | `auto_switch_off` | no | Automatic switching is off in Paseo Subscriptions. |
 | `not_open` | no | The agent is closed, archived or gone. |
-| `unsupported_provider` | no | This RPC supports only Claude and Pi. It excludes Codex, Grok, Cursor and Antigravity even when `subscriptions.state` reports a new agent as `movable`. For Antigravity, use the Account menu. |
+| `unsupported_provider` | no | This RPC supports only Claude and Pi. It excludes Codex, Grok and Antigravity even when `subscriptions.state` reports a new agent as `movable`. For Antigravity, use the Account menu. |
 | `ineligible_target` | no | The account is missing, of another provider, an API key or paid stand-in (with or without paid API fallback), signed out, disabled, at its limit, at a quota maximum, or at a live model limit or model exclusion for the agent's model. Also returned when the account reached its limit while the agent reloaded, so routing kept the agent where it was. |
 | `user_pinned` | no | The agent is pinned by the user, by `subscriptions.agents.account`, or by `metadata["subscriptions.account"]` at creation (that request binds a portable agent as `user` too, but only when the named account can take it; otherwise ignored). Release it with `subscriptions.agents.account` and `accountId: null` first. |
 | `landed_elsewhere` | no | Reload succeeded, but routing opened the agent on a different account identified by `accountId`. |

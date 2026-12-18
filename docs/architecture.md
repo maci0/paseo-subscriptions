@@ -12,8 +12,8 @@
 
 Managed sign-ins start in separate credential homes under `$PASEO_HOME/paseo-subscriptions/data/homes/`. Added Claude and Pi accounts can move to the **Provider setup** folder. Imported homes can stay in place.
 
-- Sessions receive the account folder as `CLAUDE_CONFIG_DIR` for Claude, `CODEX_HOME` for Codex, `PI_CODING_AGENT_DIR` for Pi, `GROK_HOME` for Grok, `XDG_CONFIG_HOME` for Cursor or `HOME` for Antigravity.
-- Each home isolates logins. Claude uses a separate keychain entry (`.credentials.json` on Linux). Codex, Grok and Cursor each use their own `auth.json`.
+- Sessions receive the account folder as `CLAUDE_CONFIG_DIR` for Claude, `CODEX_HOME` for Codex, `PI_CODING_AGENT_DIR` for Pi, `GROK_HOME` and `GROK_AUTH_PATH` for Grok (Cursor's unified agent included) or `HOME` for Antigravity.
+- Each home isolates logins. Claude uses a separate keychain entry (`.credentials.json` on Linux). Codex and Grok each use their own `auth.json`.
 - Shared files symlink to `~/.claude`, `~/.codex` or `~/.grok`, including `skills/`, `plugins/` and `projects/` for Claude, and `config.toml`, `sessions/` and other files for Codex and Grok. Codex also shares its thread database through `CODEX_SQLITE_HOME`.
 - Claude registers running sessions in per-account `sessions/` folders. The CLI and accounts sharing `~/.claude/sessions` see each other's sessions. Select **Use the default sessions folder** at creation (sign-in proxy step, API key form or AWS Bedrock form) or confirm via the card's link button later. Switching copies entries without overwriting and keeps the old folder beside the link as `sessions.bak-<time>`. Switching back creates an empty folder. Adding a signed-in folder preserves its contents.
 - Claude generates `settings.json` by layering `settings.account.json` over `~/.claude/settings.json`. The account overlay stores Claude Code changes (for example `/model`) and the proxy, set at creation or with the card's globe button.
@@ -39,7 +39,7 @@ Plugins stopping sessions below 100% (for example 95% weekly) can move them to a
 
 ## Session recovery
 
-Unrouted sessions run and count on the CLI login after routing failures or timeouts over 15 seconds, when opened with the plugin off or when the host lacks an available CLI (for example Cursor on macOS or Windows with a Linux registry).
+Unrouted sessions run and count on the CLI login after routing failures or timeouts over 15 seconds, when opened with the plugin off or when the host lacks an available CLI (for example Antigravity on macOS with a Linux registry).
 
 - The button shows the pending move. It runs at the next session start or when the 30-second check finds the CLI login unusable.
 - Existing ChatGPT history stays on the pinned account, so threads return there. New threads and first-open hand-offs pin to the CLI login and write history there. This fallback during reload counts as a failed plugin-initiated move.
@@ -55,6 +55,5 @@ Sign-in runs the official CLIs:
 - Claude: `claude auth login`.
 - Codex: `codex app-server`'s account API.
 - Grok: `grok login --oauth`, or `grok login --device-auth` for the code.
-- Cursor: `cursor-agent login`.
 
 Paseo Subscriptions delegates OAuth to the CLIs and never copies provider sign-ins between accounts. It can optionally copy MCP OAuth sign-ins. See [Share MCP sign-ins between Claude accounts](accounts.md#share-mcp-sign-ins-between-claude-accounts-optional).

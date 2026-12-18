@@ -267,7 +267,6 @@ const PROVIDER_NAME: Record<Family, string> = {
   codex: "Codex",
   pi: "Pi",
   grok: "Grok",
-  cursor: "Cursor",
   antigravity: "Antigravity",
 };
 /** Usage polling intervals for active, default and other accounts. Adapters space reads further. */
@@ -571,6 +570,9 @@ function extendsReading(account: StoredAccount, until: string, now: number): boo
 }
 
 type Problem = { kind: "limit"; hit: LimitHit } | { kind: "signed_out" };
+
+/** Shown on a former Cursor account's card until it signs in to Grok (see `mergeCursorAccounts`). */
+const CURSOR_MERGED_NOTE = "Cursor accounts are Grok accounts now. Sign in with Grok to use this account.";
 
 /** Why providers without handoff (Grok, Cursor) cannot move conversations between accounts. */
 function stays(family: Family, on: string | null): string {
@@ -6899,7 +6901,13 @@ export class Service {
             : null,
         azure: azures.get(account.id) ?? null,
         bedrock: bedrocks.get(account.id) ?? null,
-        apiError: !account.signedIn && isLastResort(account) ? (account.apiError ?? null) : null,
+        apiError: account.signedIn
+          ? null
+          : isLastResort(account)
+            ? (account.apiError ?? null)
+            : account.mergedFromCursor
+              ? CURSOR_MERGED_NOTE
+              : null,
       };
     });
 
@@ -7091,12 +7099,12 @@ export class Service {
         "Your Grok environment sets a sign-in (GROK_AUTH_PROVIDER_COMMAND, or GROK_OIDC_ISSUER and GROK_OIDC_CLIENT_ID). Grok agents on your CLI login use it; added Grok accounts don't, so one that can only sign in that way may fail to sign in or stay signed in.",
       );
     }
-    // Only once Cursor is on the Accounts screen (CLI login registered or an account added), like `shownFamilies`.
-    const cursorLogin = ["CURSOR_API_KEY", "CURSOR_AUTH_TOKEN"].filter((key) => setting("cursor", key));
-    if (cursorLogin.length > 0 && state.accounts.some((account) => account.family === "cursor")) {
+    // Cursor's key or token, which the unified binary may read when run as `cursor-agent`.
+    const cursorLogin = ["CURSOR_API_KEY", "CURSOR_AUTH_TOKEN"].filter((key) => setting("grok", key));
+    if (cursorLogin.length > 0 && state.accounts.some((account) => account.family === "grok")) {
       const it = cursorLogin.length > 1 ? "them" : "it";
       warnings.push(
-        `Your Cursor environment sets ${cursorLogin.join(" and ")}. Cursor agents on your CLI login use ${it}, and cursor-agent saves ${it} as that login; added Cursor accounts don't.`,
+        `Your Grok environment sets ${cursorLogin.join(" and ")}. Agents on your CLI login may use ${it}; added Grok accounts don't.`,
       );
     }
     if (!canReopen) {
@@ -7912,7 +7920,7 @@ export class Service {
     if (!account) throw new Error("That account no longer exists.");
     if (account.kind === "main") {
       throw new Error(
-        "Your CLI login can't be removed here. Sign out with `claude auth logout`, `codex logout`, `grok logout`, `cursor-agent logout`, Antigravity's /logout, or Pi's /logout instead.",
+        "Your CLI login can't be removed here. Sign out with `claude auth logout`, `codex logout`, `grok logout`, Antigravity's /logout, or Pi's /logout instead.",
       );
     }
     const portable = this.adapters[account.family].portable;
@@ -10104,6 +10112,7 @@ function enforceSubscriptionLoginPair(state: StoredState, account: StoredAccount
 
 function applyIdentityFields(account: StoredAccount, identity: Identity, state: StoredState): void {
   account.signedIn = identity.signedIn;
+  if (identity.signedIn) delete account.mergedFromCursor;
   if (!identity.signedIn) {
     dropNextPick(state, account);
     return;

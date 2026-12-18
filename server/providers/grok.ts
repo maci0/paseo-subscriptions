@@ -41,6 +41,10 @@ const OVERRIDING_AUTH = [
   "GROK_OIDC_SCOPES",
   "GROK_DEPLOYMENT_KEY",
   "GROK_CLI_CHAT_PROXY_BASE_URL",
+  // Cursor's, which the same binary may read when run as `cursor-agent`.
+  "CURSOR_API_KEY",
+  "CURSOR_AUTH_TOKEN",
+  "CURSOR_CONFIG_DIR",
 ] as const;
 
 /** The login file of a home (`home === null`: the CLI login, which may name another with `GROK_AUTH_PATH`). */

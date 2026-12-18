@@ -369,7 +369,7 @@ describe("the sign-in link", () => {
   });
 
   it("leaves the other providers' sign-in step as it was", () => {
-    const { tree, buttons, button } = draw("cursor", { url: "https://cursor.example/login" });
+    const { tree, buttons, button } = draw("antigravity", { url: "https://antigravity.example/login" });
     expect(textOf(tree)).not.toContain("private window");
     expect(buttons.map((element) => element.props.label)).toEqual(["Open sign-in page", "Copy link"]);
     expect(required(button("Open sign-in page")).props.tone).toBe("primary");

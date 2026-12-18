@@ -1,7 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { antigravityConversationId, antigravityEmail, parseAgyCredits, parseAntigravityUsage } from "./antigravity";
 import { parseClaudeResets, readClaimReply } from "./claude-resets";
-import { parseCursorStatus, readCursorLogin } from "./cursor";
 import { parseGrokAuth, readGrokLogin } from "./grok";
 import {
   detectAntigravityLimit,
@@ -29,14 +28,13 @@ import { intEnv, mulberry32 } from "../testing/fuzz.test-support";
  * Seeded structure-aware fuzz harness for the remaining untrusted-input parsers not covered by
  * `parsers.fuzz.test.ts` (Claude/Codex usage readers) or `state.fuzz.test.ts` (registry):
  * Claude banked resets (`cedar_ember` block + claim reply — integer counts that flow into
- * the persisted usage reading and redeem replies), the Cursor/Antigravity/Grok CLI-stdout
+ * the persisted usage reading and redeem replies), the Antigravity/Grok CLI-stdout
  * parsers (status JSON, quota/credit text, `auth.json`, login links), turn-notice detectors
  * and reset-time readers (regexes over provider-controlled timeline text), and the shared
  * URL/ANSI/trace text helpers. Generation is a deterministic PRNG (mulberry32) over
  * schema-shaped seeds mutated per iteration, plus raw-text mutation for string parsers; no
  * fast-check/jsfuzz dependency exists in this repo. Invariants on every input: parsers never
- * throw (except `parseCursorStatus`, whose contract is to throw on unreadable output — only
- * its fixed message may surface, never parser text), outputs hold only finite/bounded
+ * throw, outputs hold only finite/bounded
  * numbers and parseable dates, login URLs stay on their allowlisted hosts, identities carry
  * no control characters, and parsing the JSON round-trip (for object inputs) gives the same
  * output (persistence-boundary pair assertion). Set FUZZ_SEED to replay a case.
@@ -341,30 +339,10 @@ function expectIdentity(
 }
 
 describe("CLI stdout parser fuzz (seeded)", () => {
-  it("cursor status, antigravity usage/credits/email and grok auth never leak or break invariants", () => {
+  it("antigravity usage/credits/email and grok auth never leak or break invariants", () => {
     const rng = mulberry32(BASE_SEED ^ 0xf00d);
     for (let i = 0; i < ITERATIONS; i++) {
       const text = hostileText(rng);
-
-      // Cursor: unreadable output must throw with only the fixed wording — never parser text.
-      try {
-        const status = parseCursorStatus(rng() < 0.5 ? stripAnsi(text) : text);
-        expect(typeof status.signedIn, `iteration ${i}`).toBe("boolean");
-        expectIdentity(status, i);
-        if (!status.signedIn) {
-          expect(status, `iteration ${i}`).toEqual({
-            signedIn: false,
-            email: null,
-            plan: null,
-            organization: null,
-            identity: null,
-          });
-        }
-      } catch (error) {
-        // Unreadable output throws the fixed wording only; the JSON parser's message quotes
-        // the text (which may hold credentials) and must never surface.
-        expect((error as Error).message, `iteration ${i}`).toBe("cursor-agent status gave no sign-in status.");
-      }
 
       const windows = parseAntigravityUsage(text);
       const ids = new Set<string>();
@@ -427,10 +405,7 @@ describe("CLI stdout parser fuzz (seeded)", () => {
     const rng = mulberry32(BASE_SEED ^ 0xabcd);
     for (let i = 0; i < ITERATIONS; i++) {
       const text = hostileText(rng);
-      for (const [found, hosts] of [
-        [readCursorLogin(text)?.url, ["cursor.com", "cursor.sh"]],
-        [readGrokLogin(text)?.url, ["x.ai", "cursor.com"]],
-      ] as const) {
+      for (const [found, hosts] of [[readGrokLogin(text)?.url, ["x.ai", "cursor.com"]]] as const) {
         if (found === undefined) continue;
         const url = new URL(found);
         expect(url.protocol, `iteration ${i}`).toBe("https:");
