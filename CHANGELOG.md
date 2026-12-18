@@ -21,6 +21,7 @@ receives security fixes ([SECURITY.md](SECURITY.md)).
 
 - Antigravity gateway API accounts: a Gemini-compatible gateway's base URL, API key and optional proxy, kept in the account's `gateway.json` (`0600`). A remote gateway needs `https://`. An explicit gateway default takes priority over balancing new agents ([docs](docs/api-accounts.md#antigravity-gateway-accounts)).
 - Copy account routing settings to another host without secrets: `bun run routing:settings -- export`, then `import` to preview and `import --apply` to update matching accounts. See [Backup and restore](docs/backup-restore.md#copy-routing-settings-to-another-host).
+- Per-window usage history: account cards forecast the limit from the recent burn rate (`%/h`), and the account view model carries `burnPerHour` and `runsOutAt`.
 
 ### Changed
 

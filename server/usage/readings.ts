@@ -1,6 +1,6 @@
 import { rm } from "node:fs/promises";
 import { dirname, join } from "node:path";
-import { type Usage, UsageSchema } from "../../shared/model";
+import type { Usage } from "../../shared/model";
 import { isRecord } from "../../shared/record";
 import { describeError } from "../storage/redact";
 import {
@@ -13,6 +13,7 @@ import {
   writeJsonAtomic,
 } from "../storage/json-file";
 import { dataDir } from "../storage/paths";
+import { StoredUsageSchema } from "./history";
 
 /**
  * Parse a provider timestamp as an instant (epoch ms), reading a zone-less ISO date-time as UTC.
@@ -243,7 +244,7 @@ function parseReadings(saved: unknown): Map<string, Usage> {
   const readings = new Map<string, Usage>();
   if (!saved || typeof saved !== "object") return readings;
   for (const [accountId, value] of Object.entries(saved)) {
-    const parsed = UsageSchema.safeParse(value);
+    const parsed = StoredUsageSchema.safeParse(value);
     if (parsed.success) readings.set(accountId, parsed.data);
     // A reading saved before a window's percent was bounded (or hand-edited) can carry a
     // value outside 0–100 once the schema rejects the whole record. Keep its in-range
@@ -260,7 +261,7 @@ function parseReadings(saved: unknown): Map<string, Usage> {
           (window as { usedPercent: number }).usedPercent >= 0 &&
           (window as { usedPercent: number }).usedPercent <= 100,
       );
-      const salvaged = UsageSchema.safeParse({ ...record, windows });
+      const salvaged = StoredUsageSchema.safeParse({ ...record, windows });
       if (salvaged.success) readings.set(accountId, salvaged.data);
     }
   }

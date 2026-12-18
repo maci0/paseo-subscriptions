@@ -256,6 +256,7 @@ import {
   showLimit,
   withinTtl,
 } from "./usage/readings";
+import { recordHistory, usageView } from "./usage/history";
 
 type PaseoApi = PluginHookContext["paseo"];
 type TurnEnded = PluginHookEvents["agent.turn.after"] & { timeline?: readonly AgentTimelineItem[] };
@@ -6599,7 +6600,7 @@ export class Service {
 
   /** Records a reading and saves the readings shortly after, so a restart shows them straight away. */
   private setUsage(accountId: string, usage: Usage | null): void {
-    if (usage) this.usage.set(accountId, usage);
+    if (usage) this.usage.set(accountId, recordHistory(this.usage.get(accountId), usage));
     else if (!this.usage.delete(accountId)) return;
     this.usageDirty = true;
     if (this.stopped || this.usageSave) return;
@@ -6844,7 +6845,7 @@ export class Service {
         codexFastUntil: account.codexFastUntil,
         ...(account.codexFastZone ? { codexFastZone: account.codexFastZone } : {}),
         ceilingHit: !!ceiling,
-        usage: this.usage.get(account.id) ?? null,
+        usage: usageView(this.usage.get(account.id)),
         agentCount: counts.get(account.id) ?? 0,
         home: account.home,
         auth: account.auth,
