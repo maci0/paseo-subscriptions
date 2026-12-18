@@ -1,11 +1,11 @@
 import type { PluginSurfaceProps } from "@getpaseo/plugin/client";
 import { TextInput } from "@getpaseo/plugin/client/ui";
-import { type ReactNode, useMemo } from "react";
+import { type Dispatch, type ReactNode, type SetStateAction, useMemo, useRef } from "react";
 import { Text, View } from "react-native";
 import { apiUsageLines } from "../../shared/format";
 import type { AccountView, ApiPrice } from "../../shared/model";
 import { nfc } from "../../shared/text";
-import { RADIUS, useText } from "../ui";
+import { Button, IconButton, RADIUS, useText } from "../ui";
 
 type Theme = PluginSurfaceProps["theme"];
 
@@ -117,6 +117,84 @@ export interface PriceRow {
 
 export interface BedrockPriceRow extends PriceRow {
   cacheWrite: string;
+}
+
+/** Per-model price editor; Bedrock adds a cache-write column and names cached input "Cache read". */
+export function PriceFields<Row extends PriceRow>({
+  theme,
+  note,
+  rows,
+  setRows,
+  used,
+  bedrock = false,
+}: {
+  theme: Theme;
+  note: string;
+  rows: Row[];
+  setRows: Dispatch<SetStateAction<Row[]>>;
+  /** Models seen in usage; "Add model" prefills the first one without a row. */
+  used: readonly string[];
+  bedrock?: boolean;
+}) {
+  const text = useText(theme);
+  const input = useTextInput(theme);
+  const nextRowId = useRef(rows.length);
+  const cell = (row: Row, field: Exclude<keyof BedrockPriceRow, "id">, placeholder: string, flex: number) =>
+    input({
+      value: (row as unknown as BedrockPriceRow)[field],
+      onChangeText: (value) =>
+        setRows((all) => all.map((current) => (current.id === row.id ? { ...current, [field]: value } : current))),
+      placeholder,
+      label: field === "model" ? "Model" : `${placeholder} price of ${row.model}`,
+      maxLength: field === "model" ? 200 : 12,
+      numeric: field !== "model",
+      flex,
+    });
+  return (
+    <Field theme={theme} title="Prices (optional, USD per 1M tokens)">
+      <Text style={text.small}>{note}</Text>
+      {rows.map((row) => (
+        <View key={row.id} style={{ flexDirection: "row", alignItems: "center", gap: 6 }}>
+          {cell(row, "model", "Model", 2)}
+          {cell(row, "input", "Input", 1)}
+          {cell(row, "cachedInput", bedrock ? "Cache read" : "Cached", 1)}
+          {bedrock ? cell(row, "cacheWrite", "Cache write", 1) : null}
+          {cell(row, "output", "Output", 1)}
+          <IconButton
+            theme={theme}
+            icon="Trash2"
+            label={row.model ? `Remove prices for ${row.model}` : "Remove price"}
+            tooltip="Remove this model's prices"
+            onPress={() => setRows((all) => all.filter((current) => current.id !== row.id))}
+          />
+        </View>
+      ))}
+      <View style={{ flexDirection: "row" }}>
+        <Button
+          theme={theme}
+          size="small"
+          icon="Plus"
+          label="Add model"
+          tooltip="Add prices for another model"
+          tooltipAlign="start"
+          onPress={() => {
+            const id = nextRowId.current++;
+            setRows((all) => [
+              ...all,
+              {
+                id,
+                model: used.find((model) => !all.some((row) => row.model === model)) ?? "",
+                input: "",
+                cachedInput: "",
+                ...(bedrock ? { cacheWrite: "" } : {}),
+                output: "",
+              } as Row,
+            ]);
+          }}
+        />
+      </View>
+    </Field>
+  );
 }
 
 /** Whether typed price rows differ from the saved prices, for enabling Save only on a real change. */

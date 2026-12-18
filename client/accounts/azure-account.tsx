@@ -1,12 +1,20 @@
 import type { PluginSurfaceProps } from "@getpaseo/plugin/client";
 import { Modal, useToast } from "@getpaseo/plugin/client/ui";
-import { useCallback, useRef, useState } from "react";
+import { useCallback, useState } from "react";
 import { Text, View } from "react-native";
 import type { AccountView } from "../../shared/model";
 import { addAzureAccount, updateAzureAccount } from "../../shared/rpc";
-import { Field, fromPriceRows, priceRowsChanged, toPriceRows, useTextInput, type PriceRow } from "./api-price-form";
+import {
+  Field,
+  fromPriceRows,
+  PriceFields,
+  priceRowsChanged,
+  toPriceRows,
+  useTextInput,
+  type PriceRow,
+} from "./api-price-form";
 import { describe, type ZeroSubStore } from "../store";
-import { ACTIONS, Button, IconButton, useText, ErrorText, CANCEL_TIP, KEEP_TIP } from "../ui";
+import { ACTIONS, Button, useText, ErrorText, CANCEL_TIP, KEEP_TIP } from "../ui";
 
 type Theme = PluginSurfaceProps["theme"];
 
@@ -54,7 +62,6 @@ export function AzureAccountForm({
   const [endpoint, setEndpoint] = useState(current?.endpoint ?? "");
   const [key, setKey] = useState("");
   const [rows, setRows] = useState<PriceRow[]>(() => toPriceRows(current?.prices ?? {}));
-  const nextRowId = useRef(rows.length);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const ready = editing
@@ -96,17 +103,6 @@ export function AzureAccountForm({
   }, [ready, account, rows, store, endpoint, key, label, onDone]);
 
   const input = useTextInput(theme);
-  const cell = (row: PriceRow, field: Exclude<keyof PriceRow, "id">, placeholder: string, flex: number) =>
-    input({
-      value: row[field],
-      onChangeText: (value) =>
-        setRows((all) => all.map((current) => (current.id === row.id ? { ...current, [field]: value } : current))),
-      placeholder,
-      label: field === "model" ? "Model" : `${placeholder} price of ${row.model}`,
-      maxLength: field === "model" ? 200 : 12,
-      numeric: field !== "model",
-      flex,
-    });
   const used = Object.keys(current?.usage?.models ?? {});
 
   return (
@@ -148,50 +144,13 @@ export function AzureAccountForm({
         })}
       </Field>
       {editing ? (
-        <Field theme={theme} title="Prices (optional, USD per 1M tokens)">
-          <Text style={text.small}>
-            Per model (deployment name), for the cost estimate on the card. Without prices the card shows tokens only.
-            Cached input without a price counts at the input price.
-          </Text>
-          {rows.map((row) => (
-            <View key={row.id} style={{ flexDirection: "row", alignItems: "center", gap: 6 }}>
-              {cell(row, "model", "Model", 2)}
-              {cell(row, "input", "Input", 1)}
-              {cell(row, "cachedInput", "Cached", 1)}
-              {cell(row, "output", "Output", 1)}
-              <IconButton
-                theme={theme}
-                icon="Trash2"
-                label={row.model ? `Remove prices for ${row.model}` : "Remove price"}
-                tooltip="Remove this model's prices"
-                onPress={() => setRows((all) => all.filter((current) => current.id !== row.id))}
-              />
-            </View>
-          ))}
-          <View style={{ flexDirection: "row" }}>
-            <Button
-              theme={theme}
-              size="small"
-              icon="Plus"
-              label="Add model"
-              tooltip="Add prices for another model"
-              tooltipAlign="start"
-              onPress={() => {
-                const id = nextRowId.current++;
-                setRows((all) => [
-                  ...all,
-                  {
-                    id,
-                    model: used.find((model) => !all.some((row) => row.model === model)) ?? "",
-                    input: "",
-                    cachedInput: "",
-                    output: "",
-                  },
-                ]);
-              }}
-            />
-          </View>
-        </Field>
+        <PriceFields
+          theme={theme}
+          note="Per model (deployment name), for the cost estimate on the card. Without prices the card shows tokens only. Cached input without a price counts at the input price."
+          rows={rows}
+          setRows={setRows}
+          used={used}
+        />
       ) : null}
       <Text style={text.small}>
         {paidFallback
