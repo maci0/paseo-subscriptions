@@ -478,6 +478,49 @@ describe("Cursor identity", () => {
   });
 });
 
+describe("Cursor billing", () => {
+  afterEach(() => {
+    vi.unstubAllGlobals();
+    vi.unstubAllEnvs();
+  });
+
+  const grokAuth = (email: string) => ({
+    "https://auth.x.ai::client": { key: "synthetic-access", email, user_id: "u-1" },
+  });
+  const reply = {
+    subscriptions: [{ status: "SUBSCRIPTION_STATUS_ACTIVE", plan: "p", billingPeriodEnd: "2027-01-02T00:00:00Z" }],
+    dominantPlan: { plan: "p" },
+  };
+
+  it("reads grok.com billing for the CLI login only when cursor-agent is the unified Grok binary of the same login", async () => {
+    const auth = join(root, "grok-auth.json");
+    await writeFile(auth, JSON.stringify(grokAuth("a@b.c")));
+    vi.stubEnv("GROK_AUTH_PATH", auth);
+    vi.stubEnv("HTTPS_PROXY", "");
+    vi.stubEnv("https_proxy", "");
+    const fetch = vi.fn(async () => Response.json(reply));
+    vi.stubGlobal("fetch", fetch);
+    const status = statusJson({ email: "a@b.c", userId: 9 });
+    await fakeCursor(`[ "$1" = --version ] && { echo 'grok 2.0.15 (abc) [unified]'; exit 0; }\necho '${status}'`);
+    const adapter = new CursorAdapter("linux");
+    expect((await adapter.identity(null)).billing).toBeUndefined();
+    expect((await adapter.identity(null, { livePlan: true })).billing).toEqual({
+      date: "2027-01-02",
+      estimated: false,
+    });
+    expect(fetch).toHaveBeenCalledExactlyOnceWith("https://grok.com/rest/subscriptions", expect.any(Object));
+    // An added account's home isn't the file that binary reads.
+    expect((await adapter.identity("/z/homes/cursor-a", { livePlan: true })).billing).toBeUndefined();
+    // Another login in Grok's file, or a Cursor binary that isn't Grok's, reads nothing.
+    await writeFile(auth, JSON.stringify(grokAuth("other@b.c")));
+    expect((await adapter.identity(null, { livePlan: true })).billing).toBeNull();
+    await writeFile(auth, JSON.stringify(grokAuth("a@b.c")));
+    await fakeCursor(`[ "$1" = --version ] && { echo '2026.11.13'; exit 0; }\necho '${status}'`);
+    expect((await adapter.identity(null, { livePlan: true })).billing).toBeNull();
+    expect(fetch).toHaveBeenCalledTimes(1);
+  });
+});
+
 /** A stand-in `cursor-agent`, run by a Paseo provider the daemon's config names. */
 async function fakeCursor(script: string): Promise<string> {
   const path = join(root, "bin", "cursor-agent");

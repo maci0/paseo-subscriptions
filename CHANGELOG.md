@@ -21,6 +21,7 @@ receives security fixes ([SECURITY.md](SECURITY.md)).
 
 - Show an estimated Claude renewal date, read from the profile Paseo Subscriptions already fetches, on cards without a user-entered renewal and in **Plan → Next actions**. A date you enter takes precedence.
 - Read ChatGPT and Grok renewal dates, the plan at renewal or a cancellation, and the ChatGPT monthly list price from the providers' billing endpoints with each account's own sign-in, shown compactly on the card.
+- Read the Cursor CLI login's renewal from grok.com where `cursor-agent` is the unified Grok Build binary signed in as the same email.
 
 ### Changed
 

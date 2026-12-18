@@ -1,4 +1,6 @@
 import { homedir } from "node:os";
+import { join, resolve } from "node:path";
+import type { Billing } from "../../shared/model";
 import {
   CliLogin,
   spawnEnv,
@@ -13,7 +15,10 @@ import { cursorBinary } from "./binaries";
 import { prepareCursorHome } from "../storage/homes";
 import { availability, firstLine, run, stripAnsi, urlFromOutput } from "../runtime/run-command";
 import { describeError } from "../storage/redact";
-import { fold, nfc } from "../../shared/text";
+import { fold, nfc, sameText } from "../../shared/text";
+import { readJson } from "../storage/json-file";
+import { billingProxy, GROK_SUBSCRIPTIONS_URL, grokBilling } from "./billing";
+import { parseGrokAuth } from "./grok";
 
 /**
  * Cursor uses and saves environment logins over the account's file login. Blank daemon overrides
@@ -136,7 +141,7 @@ export class CursorAdapter implements FamilyAdapter {
    * Runs `cursor-agent status --format json` with the account's folders; never reads its login file.
    * Off Linux only for the CLI login: `env` leaves an added account on the CLI login's folders there.
    */
-  async identity(home: string | null): Promise<Identity> {
+  async identity(home: string | null, options: { livePlan?: boolean } = {}): Promise<Identity> {
     if (home && this.platform !== "linux") throw new Error(CURSOR_UNSUPPORTED[this.platform] ?? OTHER_PLATFORM);
     const command = (await cursorBinary()) ?? "cursor-agent";
     const result = await run(command, ["status", "--format", "json"], {
@@ -150,7 +155,27 @@ export class CursorAdapter implements FamilyAdapter {
           `cursor-agent status failed (exit ${result.code ?? "signal"})`,
       );
     }
-    return parseCursorStatus(stripAnsi(result.stdout));
+    const identity = parseCursorStatus(stripAnsi(result.stdout));
+    if (!options.livePlan || home !== null || !identity.signedIn || !identity.email) return identity;
+    return { ...identity, billing: await this.unifiedGrokBilling(command, identity.email).catch(() => null) };
+  }
+
+  /**
+   * Where `cursor-agent` is the unified Grok Build binary (`--version` prints `grok …`), the CLI
+   * login is Grok's: billing comes from grok.com with the token in the Grok login file that binary
+   * reads (`GROK_AUTH_PATH`, else `$GROK_HOME/auth.json`, else `~/.grok/auth.json`), and only when that
+   * file is signed in as the same email. Added accounts are skipped: that binary doesn't read
+   * their home's login.
+   */
+  private async unifiedGrokBilling(command: string, email: string): Promise<Billing | null> {
+    const env = spawnEnv(await this.env(null), "cursor");
+    const version = await run(command, ["--version"], { env, timeoutMs: 10_000 });
+    if (version.code !== 0 || !/^grok\s/i.test(stripAnsi(version.stdout).trim())) return null;
+    const grokHome = env.GROK_HOME?.trim() ? resolve(env.GROK_HOME.trim()) : join(homedir(), ".grok");
+    const path = env.GROK_AUTH_PATH?.trim() ? resolve(env.GROK_AUTH_PATH.trim()) : join(grokHome, "auth.json");
+    const auth = await readJson(path);
+    if (!sameText(parseGrokAuth(auth)?.email, email)) return null;
+    return grokBilling(billingProxy(env, GROK_SUBSCRIPTIONS_URL), auth);
   }
 
   /**
