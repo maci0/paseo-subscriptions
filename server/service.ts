@@ -6538,6 +6538,11 @@ export class Service {
   // ------------------------------------------------------------------ RPC: state
 
   /** With `refreshUsage`, reads usage now first: `accountId`'s only, or every account's. */
+  /** Accounts and preferences for alerts, or `null` before Paseo attaches. */
+  async alertInputs(): Promise<{ accounts: AccountView[]; prefs: Preferences } | null> {
+    return this.paseo ? { accounts: (await this.view(this.paseo)).accounts, prefs: this.prefs } : null;
+  }
+
   async view(paseo: PaseoApi, refreshUsage = false, accountId?: string): Promise<StateView> {
     this.attach(paseo);
     if (refreshUsage) {

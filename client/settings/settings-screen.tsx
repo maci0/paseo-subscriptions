@@ -14,6 +14,11 @@ import { DEFAULT_CONTINUE_PROMPT, MAX_FAILOVER_RETRIES, preferences, type Prefer
 import { ComposerPillRows } from "./composer-settings";
 import { ForkDestinationRows, ModelFallback, OpenCodeForkRows } from "./fork-settings";
 
+export const alertOptions = [0, 50, 70, 80, 85, 90, 95].map((percent) => ({
+  value: String(percent),
+  label: percent ? `${percent}%` : "Off",
+}));
+
 const failoverRetryOptions = Array.from({ length: MAX_FAILOVER_RETRIES + 1 }, (_, count) => ({
   value: String(count),
   label: String(count),
@@ -182,6 +187,25 @@ export function PreferencesScreen({
                 value={settings.values.autoRedeem}
                 disabled={settings.saving || !settings.values.autoSwitch}
                 onValueChange={(autoRedeem) => save({ autoRedeem })}
+              />
+            </SettingsCard>
+          </SettingsSection>
+          <SettingsSection title="Alerts">
+            <SettingsCard>
+              <SettingsSelect
+                label="Usage alert"
+                hint="Notify once per window when usage reaches this level. Accounts can override it."
+                options={alertOptions}
+                value={String(settings.values.usageAlert)}
+                disabled={settings.saving}
+                onValueChange={(value) => save({ usageAlert: Number(value) })}
+              />
+              <SettingsSwitch
+                label="Reset and renewal alerts"
+                hint="Notify once when a banked reset expires within a day or a renewal is tomorrow."
+                value={settings.values.reminderAlerts}
+                disabled={settings.saving}
+                onValueChange={(reminderAlerts) => save({ reminderAlerts })}
               />
             </SettingsCard>
           </SettingsSection>

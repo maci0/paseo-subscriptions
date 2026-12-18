@@ -17,6 +17,10 @@ receives security fixes ([SECURITY.md](SECURITY.md)).
 
 ## [Unreleased]
 
+### Added
+
+- Notify once per usage window when an account reaches its alert threshold (85% by default, set per host and per account, or off), and once when a banked reset expires within a day or a renewal is tomorrow. Sent alerts are kept in `data/alerts.json`, so restarts do not repeat them.
+
 ## [2.26.0] - 2026-12-16
 
 ### Fixed

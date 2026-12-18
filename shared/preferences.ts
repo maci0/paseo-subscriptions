@@ -26,6 +26,8 @@ export const DEFAULT_CONTINUE_PROMPT = "Continue exactly where you left off.";
 
 export const MAX_FAILOVER_RETRIES = 3;
 
+export const DEFAULT_USAGE_ALERT = 85;
+
 export const tileOrder = defineSettings({
   id: "tile-order",
   scope: "host",
@@ -95,6 +97,12 @@ export const preferences = defineSettings({
     showComposerPill: z.boolean().default(true),
     /** Show the pill for running agents when the Account control is off-screen. */
     keepComposerPill: z.boolean().default(true),
+    /** Notify once per usage window at this percent used; 0 is off. */
+    usageAlert: z.number().int().min(0).max(100).default(DEFAULT_USAGE_ALERT),
+    /** Per-account `usageAlert` overrides by account id; 0 is off. */
+    usageAlerts: z.record(z.string().max(200), z.number().int().min(0).max(100)).default({}),
+    /** Notify once when a banked reset expires within a day or a renewal is tomorrow. */
+    reminderAlerts: z.boolean().default(true),
   }),
 });
 
