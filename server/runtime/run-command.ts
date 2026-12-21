@@ -57,7 +57,14 @@ export function armLoginTimeout(onTimeout: () => void): ReturnType<typeof setTim
 export function run(
   command: string,
   args: readonly string[],
-  options: { env?: NodeJS.ProcessEnv; timeoutMs?: number; input?: string; cwd?: string } = {},
+  options: {
+    env?: NodeJS.ProcessEnv;
+    timeoutMs?: number;
+    input?: string;
+    cwd?: string;
+    /** Keep stdin open for a line protocol. Return the next input, undefined to wait, or null for EOF. */
+    reply?: (line: string) => string | null | undefined;
+  } = {},
 ): Promise<RunResult> {
   return new Promise((resolve) => {
     let stdout = "";
@@ -93,6 +100,7 @@ export function run(
       timedOut = true;
       terminate();
     }, options.timeoutMs ?? 30_000);
+    let lineStart = 0;
     const collect = (chunk: Buffer, stream: "stdout" | "stderr") => {
       if (outputExceeded) return;
       const remaining = MAX_OUTPUT_BYTES - outputBytes;
@@ -103,6 +111,22 @@ export function run(
       if (outputBytes > MAX_OUTPUT_BYTES) {
         outputExceeded = true;
         terminate();
+      } else if (stream === "stdout" && options.reply && !killTimer && text.includes("\n")) {
+        try {
+          while (child.stdin?.writable) {
+            const end = stdout.indexOf("\n", lineStart);
+            if (end < 0) break;
+            const reply = options.reply(stdout.slice(lineStart, end));
+            lineStart = end + 1;
+            if (reply === null) {
+              child.stdin.end();
+              break;
+            }
+            if (reply !== undefined) child.stdin.write(reply);
+          }
+        } catch {
+          terminate();
+        }
       }
     };
     // A child exiting early makes our stdin write EPIPE; unhandled, that kills the plugin.
@@ -149,7 +173,8 @@ export function run(
       }, EXIT_DRAIN_MS);
     });
     child.on("close", finish);
-    child.stdin?.end(options.input);
+    if (options.reply) child.stdin?.write(options.input ?? "");
+    else child.stdin?.end(options.input);
   });
 }
 

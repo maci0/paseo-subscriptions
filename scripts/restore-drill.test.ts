@@ -115,9 +115,8 @@ it("fails when a snapshot is missing, naming the file it could not restore", asy
     await rm(join(dir, "backups", "api-usage-2026-01-01T00-00-00-000Z.json"));
     await expect(execFileAsync("bun", [DRILL, "--data-dir", dir], { encoding: "utf8" })).rejects.toMatchObject({
       code: 1,
+      stdout: expect.stringContaining("FAIL api-usage.json"),
     });
-    const err = await execFileAsync("bun", [DRILL, "--data-dir", dir], { encoding: "utf8" }).catch((e) => e);
-    expect(String(err.stdout ?? "")).toContain("FAIL api-usage.json");
   } finally {
     await rm(dir, { recursive: true, force: true });
   }

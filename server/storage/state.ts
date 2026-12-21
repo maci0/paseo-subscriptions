@@ -53,6 +53,8 @@ export const StoredAccountSchema = z
     home: z.string().nullable(),
     email: z.string().nullable().default(null),
     plan: z.string().nullable().default(null),
+    /** Even a confirmed absence of a plan outranks stale local credentials. */
+    planVerified: z.boolean().optional(),
     organization: z.string().nullable().default(null),
     /** Stable identity for duplicate account detection. */
     identity: z.string().nullable().default(null),

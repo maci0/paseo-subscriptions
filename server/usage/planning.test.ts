@@ -108,6 +108,13 @@ it("lists a read renewal, but a user-entered renewal takes precedence", () => {
   expect(nextActions([read], Date.parse("2027-02-26"))).toEqual(["Work · Review estimated renewal on 2027-04-01"]);
   const both = { ...read, planSettings: { kind: "renewal", date: "2027-03-01", estimated: false } } as AccountView;
   expect(nextActions([both], Date.parse("2027-02-26"))).toEqual(["Work · Review renewal on 2027-03-01"]);
+  const end = { date: "2027-04-01", estimated: false, title: "Subscription ends" as const };
+  expect(nextActions([{ ...read, billing: end }], Date.parse("2027-02-26"))).toEqual([
+    "Work · Subscription ends on 2027-04-01",
+  ]);
+  expect(nextActions([{ ...both, billing: end }], Date.parse("2027-02-26"))).toEqual([
+    "Work · Review renewal on 2027-03-01",
+  ]);
 });
 
 it("only reminds about ready accounts with room in windows resetting within a day", () => {

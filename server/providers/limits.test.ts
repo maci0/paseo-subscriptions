@@ -101,6 +101,8 @@ describe("detectClaudeLimit", () => {
       "You've used 92% of your 5-hour limit · resets 7pm (America/Sao_Paulo)",
       "You're close to your usage credit limit",
       "API Error: Server is temporarily limiting requests (not your usage limit) · Retrying",
+      "This request would exceed your account's monthly spend limit.",
+      "API Error: Request rejected (503) · This request would exceed your account's monthly spend limit.",
       // Fast mode's cooldown: Claude Code continues at standard speed.
       "You've hit your fast limit · resets in 12m",
       `I added a rate limiter. ${"x".repeat(700)}\nYou've hit your session limit is what users will see.`,
@@ -180,6 +182,7 @@ describe("detectClaudeLimit", () => {
       "You've hit your usage credit limit · resets Oct 1, 12am (UTC)",
       "You've hit your team's shared budget",
       "Your org is out of usage · add funds to continue",
+      "API Error: Request rejected (429) · This request would exceed your account's monthly spend limit. Please try again later.",
       "Your seat type doesn't include usage credits",
     ];
     for (const text of budgets) {

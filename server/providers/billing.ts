@@ -18,15 +18,21 @@ export interface BillingRead {
   price?: { amount: number; currency: string };
 }
 
-/** The view of a read: the date, and the rest as one short `note` (`ends` or `then Plus`, `USD 20/mo`). */
+/** Give an end or change its own title so reminders never call it a renewal. */
 export function billingView(read: BillingRead): Billing {
+  const title = read.ends ? "Subscription ends" : read.next ? "Plan change" : undefined;
   const note = [
-    read.ends ? "ends" : read.next ? `then ${read.next}` : null,
+    !read.ends && read.next ? `then ${read.next}` : null,
     read.price
       ? `${read.price.currency} ${Number.isInteger(read.price.amount) ? read.price.amount : read.price.amount.toFixed(2)}/mo`
       : null,
   ].filter(Boolean);
-  return { date: read.date, estimated: read.estimated, ...(note.length ? { note: note.join(" · ") } : {}) };
+  return {
+    date: read.date,
+    estimated: read.estimated,
+    ...(title && { title }),
+    ...(note.length ? { note: note.join(" · ") } : {}),
+  };
 }
 
 /** Earliest and latest instants accepted from a provider's billing fields. */
@@ -132,7 +138,7 @@ export async function billingGet(
 }
 
 /** A provider-named label: control and format characters refused, NFC, at most 40 units. */
-function label(value: unknown): string | null {
+export function planLabel(value: unknown): string | null {
   if (typeof value !== "string" || value.length > 200 || hasControlCharacter(value)) return null;
   const text = truncate(wellFormed(nfc(value)).trim(), 40).trim();
   return text || null;
@@ -144,7 +150,7 @@ const CODEX_PLAN_NAMES: Record<string, string> = { plus: "Plus", pro: "Pro", pro
 
 /** A ChatGPT plan type's name, else the type itself. */
 function codexPlanName(planType: string): string | null {
-  return Object.hasOwn(CODEX_PLAN_NAMES, planType) ? (CODEX_PLAN_NAMES[planType] ?? null) : label(planType);
+  return Object.hasOwn(CODEX_PLAN_NAMES, planType) ? (CODEX_PLAN_NAMES[planType] ?? null) : planLabel(planType);
 }
 
 /**
@@ -159,16 +165,15 @@ export function parseCodexSubscription(
   const entitlement = isRecord(value.entitlement) ? value.entitlement : {};
   const renews = billingInstant(entitlement.renews_at);
   const cancels = billingInstant(entitlement.cancels_at);
-  const at = cancels ?? renews;
+  const change = isRecord(entitlement.scheduled_plan_change) ? entitlement.scheduled_plan_change : null;
+  const next =
+    typeof change?.plan_type === "string" && PLAN_CODE.test(change.plan_type) ? codexPlanName(change.plan_type) : null;
+  const changes = next ? billingInstant(change?.changes_at) : null;
+  const at = cancels ?? changes ?? renews;
   if (at === null) return null;
   const billing: BillingRead = { date: utcDate(at), estimated: false };
   if (cancels !== null) billing.ends = true;
-  else if (isRecord(entitlement.scheduled_plan_change)) {
-    const change = entitlement.scheduled_plan_change;
-    const next =
-      typeof change.plan_type === "string" && PLAN_CODE.test(change.plan_type) ? codexPlanName(change.plan_type) : null;
-    if (next && billingInstant(change.changes_at) !== null) billing.next = next;
-  }
+  else if (changes !== null && next) billing.next = next;
   const planType = typeof value.plan_type === "string" && PLAN_CODE.test(value.plan_type) ? value.plan_type : null;
   const applied = entitlement.applied_discounts;
   const undiscounted =
@@ -203,15 +208,17 @@ const GROK_PLAN_NAMES: Record<string, string> = { "supergrok.lite": "Plus", "sup
  * grok.com's `/rest/subscriptions` reply: the active paid subscription of the dominant plan, its
  * period end as the renewal, and a cancellation or scheduled change. Grok states no price.
  */
-export function parseGrokSubscription(value: unknown): BillingRead | null {
+export function parseGrokSubscription(value: unknown, now = 0): BillingRead | null {
   if (!isRecord(value) || !Array.isArray(value.subscriptions)) return null;
   const dominant =
     isRecord(value.dominantPlan) && typeof value.dominantPlan.plan === "string" ? value.dominantPlan.plan : "";
+  let legacy: BillingRead | null = null;
   for (const entry of value.subscriptions.slice(0, 100)) {
     if (!isRecord(entry) || entry.status !== "SUBSCRIPTION_STATUS_ACTIVE") continue;
     const end = billingInstant(entry.billingPeriodEnd);
     // The list keeps past periods; an X subscription has no period end, a legacy one no plan code.
-    if (end === null || (typeof entry.plan === "string" && entry.plan !== "" && entry.plan !== dominant)) continue;
+    if (end === null || end <= now || (typeof entry.plan === "string" && entry.plan !== "" && entry.plan !== dominant))
+      continue;
     const billing: BillingRead = { date: utcDate(end), estimated: false };
     if (entry.cancelAtPeriodEnd === true) billing.ends = true;
     else if (isRecord(entry.scheduledChange) && typeof entry.scheduledChange.targetPlan === "string") {
@@ -219,34 +226,38 @@ export function parseGrokSubscription(value: unknown): BillingRead | null {
       const next = Object.hasOwn(GROK_PLAN_NAMES, code)
         ? GROK_PLAN_NAMES[code]
         : PLAN_CODE.test(code)
-          ? label(code)
+          ? planLabel(code)
           : null;
       if (next) billing.next = next;
     }
-    return billing;
+    if (entry.plan) return billing;
+    legacy ??= billing;
   }
-  return null;
+  return legacy;
 }
 
-/**
- * The access token of a Grok `auth.json`: among Grok's own sign-in entries (`https://auth.x.ai::…`,
- * else any entry), the `key` with the latest `expires_at`, ties to the lower entry name.
- */
-export function grokAccessToken(value: unknown): string | null {
+/** Match identity and billing to one login, preferring the unified binary's session. */
+export function grokLogin(value: unknown): { scope: string; entry: Record<string, unknown> } | null {
   if (!isRecord(value)) return null;
+  const session = value["cursor::session"];
+  if (isRecord(session) && grokSessionToken(value)) return { scope: "cursor::session", entry: session };
   const entries = Object.entries(value).filter((entry): entry is [string, Record<string, unknown>] =>
     isRecord(entry[1]),
   );
   const own = entries.filter(([name]) => name.startsWith("https://auth.x.ai::"));
-  let best: { name: string; key: string; expires: string } | null = null;
-  for (const [name, entry] of own.length ? own : entries) {
-    const key = typeof entry.key === "string" ? entry.key.trim() : "";
-    if (!key || key.length > 8192 || /\s/.test(key)) continue;
+  let best: { scope: string; entry: Record<string, unknown>; expires: string } | null = null;
+  for (const [scope, entry] of own.length ? own : entries) {
+    if (![entry.key, entry.refresh_token].some((key) => typeof key === "string" && key.trim())) continue;
     const expires = typeof entry.expires_at === "string" ? entry.expires_at : "";
-    if (!best || expires > best.expires || (expires === best.expires && name < best.name))
-      best = { name, key, expires };
+    if (!best || expires > best.expires || (expires === best.expires && scope < best.scope))
+      best = { scope, entry, expires };
   }
-  return best?.key ?? null;
+  return best;
+}
+
+export function grokAccessToken(value: unknown): string | null {
+  const key = grokLogin(value)?.entry.key;
+  return typeof key === "string" && key.trim() && key.length <= 8192 && !/\s/.test(key.trim()) ? key.trim() : null;
 }
 
 /** The ChatGPT access token and account id of a Codex `auth.json`; null without both. */
@@ -262,21 +273,34 @@ export const CODEX_SUBSCRIPTION_URL = "https://chatgpt.com/backend-api/subscript
 export const CODEX_PRICES_URL = "https://chatgpt.com/backend-api/checkout_pricing_config/configs/";
 export const GROK_SUBSCRIPTIONS_URL = "https://grok.com/rest/subscriptions";
 
+interface PlanRead {
+  plan?: string | null;
+  billing: Billing | null;
+}
+
 /** ChatGPT billing: the subscription, then its plan's price when one applies. */
-export async function codexBilling(proxy: string | null, auth: unknown): Promise<Billing | null> {
+export async function codexBilling(proxy: string | null, auth: unknown, workspace?: string): Promise<PlanRead | null> {
   const login = codexAccessToken(auth);
-  if (!login) return null;
+  if (!login || (workspace && login.accountId.toLowerCase() !== workspace.toLowerCase())) return null;
   const headers = { "ChatGPT-Account-Id": login.accountId };
-  const read = parseCodexSubscription(
-    await billingGet(proxy, CODEX_SUBSCRIPTION_URL + encodeURIComponent(login.accountId), login.token, headers),
+  const reply = await billingGet(
+    proxy,
+    CODEX_SUBSCRIPTION_URL + encodeURIComponent(login.accountId),
+    login.token,
+    headers,
   );
-  if (!read) return null;
+  if (!isRecord(reply)) return null;
+  if (reply.is_active === false) return { billing: null, plan: null };
+  if (reply.is_active !== true) return null;
+  const plan = typeof reply.plan_type === "string" && PLAN_CODE.test(reply.plan_type) ? reply.plan_type : undefined;
+  const read = parseCodexSubscription(reply);
+  if (!read || read.billing.date < utcDate(Date.now())) return { billing: null, plan };
   if (read.planType && read.currency) {
     const prices = await billingGet(proxy, CODEX_PRICES_URL + read.currency, login.token, headers).catch(() => null);
     const price = parseCodexPrice(prices, read.planType, read.currency);
     if (price) read.billing.price = price;
   }
-  return billingView(read.billing);
+  return { plan, billing: billingView(read.billing) };
 }
 
 /** The plan the unified Grok Build binary reads with its Cursor session (`grok usage` shows the same plan). */
@@ -303,7 +327,7 @@ export function parseGrokPlanInfo(value: unknown): BillingRead | null {
  * Grok billing: with the unified binary's Cursor session, its plan info; else grok.com's
  * subscription list with Grok's own sign-in. `proxyFor` gives the proxy for each URL.
  */
-export async function grokBilling(proxyFor: (url: string) => string | null, auth: unknown): Promise<Billing | null> {
+export async function grokBilling(proxyFor: (url: string) => string | null, auth: unknown): Promise<PlanRead | null> {
   const session = grokSessionToken(auth);
   if (session) {
     const reply = await billingGet(
@@ -317,11 +341,28 @@ export async function grokBilling(proxyFor: (url: string) => string | null, auth
       "{}",
     );
     const read = parseGrokPlanInfo(reply);
-    return read ? billingView(read) : null;
+    if (!isRecord(reply) || !isRecord(reply.planInfo)) return null;
+    const plan = planLabel(reply.planInfo.planName);
+    return { plan: plan ?? undefined, billing: read && read.date >= utcDate(Date.now()) ? billingView(read) : null };
   }
+  if (!grokLogin(auth)?.scope.startsWith("https://auth.x.ai::")) return null;
   const token = grokAccessToken(auth);
-  const read = token
-    ? parseGrokSubscription(await billingGet(proxyFor(GROK_SUBSCRIPTIONS_URL), GROK_SUBSCRIPTIONS_URL, token))
-    : null;
-  return read ? billingView(read) : null;
+  if (!token) return null;
+  const reply = await billingGet(proxyFor(GROK_SUBSCRIPTIONS_URL), GROK_SUBSCRIPTIONS_URL, token);
+  if (!isRecord(reply)) return null;
+  const read = parseGrokSubscription(reply, Date.now());
+  const dominant = isRecord(reply.dominantPlan) ? reply.dominantPlan : null;
+  const names = isRecord(dominant?.surfaceNames) ? dominant.surfaceNames : null;
+  const code = dominant?.plan;
+  const plan =
+    planLabel(names?.SURFACE_DISPLAY) ??
+    (typeof code === "string" && PLAN_CODE.test(code)
+      ? Object.hasOwn(GROK_PLAN_NAMES, code)
+        ? GROK_PLAN_NAMES[code]
+        : code
+      : undefined);
+  return {
+    plan: plan ?? (Array.isArray(reply.subscriptions) && !reply.subscriptions.length ? null : undefined),
+    billing: read ? billingView(read) : null,
+  };
 }

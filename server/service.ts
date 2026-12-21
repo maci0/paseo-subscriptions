@@ -803,7 +803,7 @@ export class Service {
   private readonly usageInFlight = new Map<string, Promise<void>>();
   private readonly identityCheckedAt = new Map<string, number>();
   /** Latest identity check started per account; a slower earlier check must not commit over a newer one. */
-  private readonly identitySeq = new Map<string, number>();
+  private readonly identitySeq = new Map<string, symbol>();
   private readonly availability = new Map<Family, { ok: boolean; detail: string | null; at: number }>();
   private readonly logins = new Map<string, LoginSession>();
   private readonly loginLocks = new KeyedMutex();
@@ -1087,24 +1087,29 @@ export class Service {
     const availability = await adapter.available().catch((error: unknown) => ({ ok: false, detail: describe(error) }));
     this.availability.set(family, { ...availability, at: Date.now() });
     if (!availability.ok || this.stopped) return;
+    const id = MAIN_ACCOUNT_ID[family];
+    const seq = Symbol();
+    this.identitySeq.set(id, seq);
     const identity = await adapter.identity(null, { livePlan: true }).catch((error: unknown) => {
       log(`could not read the CLI login's identity for ${family}`, error);
       return null;
     });
-    if (this.stopped) return;
-    this.identityCheckedAt.set(MAIN_ACCOUNT_ID[family], Date.now());
+    if (this.stopped || this.identitySeq.get(id) !== seq) return;
+    this.identityCheckedAt.set(id, Date.now());
     let handedOver = false;
+    const changedPlans: string[] = [];
     await this.store.update((draft) => {
-      let main = findAccount(draft, MAIN_ACCOUNT_ID[family]);
+      if (this.identitySeq.get(id) !== seq) return;
+      let main = findAccount(draft, id);
       if (!main) {
-        main = newAccount({ id: MAIN_ACCOUNT_ID[family], family, kind: "main", home: null });
+        main = newAccount({ id, family, kind: "main", home: null });
         main.signedIn = false;
         // Kept until a sign-in names it: Pi's never does.
         main.label = `${FAMILY_LABEL[family]} (CLI login)`;
         draft.accounts.unshift(main);
       }
       if (identity) {
-        handedOver = applyIdentity(main, identity, draft);
+        handedOver = applyIdentity(main, identity, draft, changedPlans);
         if (family === "codex") enforceSubscriptionLoginPair(draft, main, false);
       }
       if (!main.label) main.label = `${FAMILY_LABEL[family]} (CLI login)`;
@@ -1113,16 +1118,17 @@ export class Service {
       // A stop that began while this committed must not leave the previous person's cleared reading
       // only in memory: `stop()` drains this store and flushes the map it seeded from disk, so its
       // own flush (below) would resurrect the reading `forgetReading` just dropped.
-      if (this.stopped) this.clearReadings(MAIN_ACCOUNT_ID[family]);
-      else this.forgetReading(MAIN_ACCOUNT_ID[family]);
+      if (this.stopped) this.clearReadings(id);
+      else this.forgetReading(id);
     }
-    if (identity) this.noteBilling(MAIN_ACCOUNT_ID[family], identity);
+    this.invalidatePlans(changedPlans);
+    if (identity && this.identitySeq.get(id) === seq) this.noteBilling(id, identity);
   }
 
   /** Keeps a live read's billing; a failed or empty read drops the previous one. */
   private noteBilling(accountId: string, identity: Identity): void {
-    if (identity.billing === undefined) return;
-    if (identity.billing) this.billing.set(accountId, identity.billing);
+    if (identity.signedIn && identity.billing === undefined) return;
+    if (identity.signedIn && identity.billing) this.billing.set(accountId, identity.billing);
     else this.billing.delete(accountId);
   }
 
@@ -1176,12 +1182,9 @@ export class Service {
           ? elapsed > (account.family === "claude" ? 180_000 : USAGE_BUSY_MS)
           : elapsed > USAGE_IDLE_MS ||
             (elapsed > USAGE_DEFAULT_MS && defaultAccount(state, account.family)?.id === account.id);
-        if (due) {
-          // A first identity arriving mid-read would discard the managed account's model limits.
-          const refresh =
-            checking && account.family === "antigravity" && !account.identity
-              ? checking.then(() => this.refreshUsage(account.id))
-              : this.refreshUsage(account.id);
+        if (due || !this.usage.has(account.id)) {
+          // Apply any plan change before evaluating the new windows.
+          const refresh = checking ? checking.then(() => this.refreshUsage(account.id)) : this.refreshUsage(account.id);
           void refresh.catch((error: unknown) => log(`usage refresh for ${account.label} failed`, error));
         }
       }
@@ -1230,8 +1233,8 @@ export class Service {
     }
   }
 
-  private async refreshIdentity(accountId: string, livePlan = false): Promise<void> {
-    const seq = (this.identitySeq.get(accountId) ?? 0) + 1;
+  private async refreshIdentity(accountId: string, livePlan = false, pendingUsage?: Promise<void>): Promise<void> {
+    const seq = Symbol();
     this.identitySeq.set(accountId, seq);
     this.identityCheckedAt.set(accountId, Date.now());
     const account = findAccount(await this.store.read(), accountId);
@@ -1252,25 +1255,39 @@ export class Service {
     const current = () => !this.stopped && this.identitySeq.get(accountId) === seq;
     if (!identity || !current()) return;
     let handedOver = false;
+    let applied = false;
+    const changedPlans: string[] = [];
     await this.store.update((draft) => {
       const target = findAccount(draft, accountId);
       // Another check or home move can start while this write waits for the registry.
       if (target?.home === account.home && current()) {
-        handedOver = applyIdentity(target, identity, draft);
+        applied = true;
+        handedOver = applyIdentity(target, identity, draft, changedPlans);
         if (target.family === "codex") enforceSubscriptionLoginPair(draft, target, false);
       }
     });
-    if (handedOver) this.forgetReading(accountId, true);
-    this.noteBilling(accountId, identity);
+    if (handedOver) this.forgetReading(accountId);
+    this.invalidatePlans(changedPlans, pendingUsage);
+    if (applied && current()) this.noteBilling(accountId, identity);
+  }
+
+  /** A plan change invalidates quota data, never a reset claim, provider backoff or turn refusal. */
+  private invalidatePlans(ids: string[], pendingUsage?: Promise<void>): void {
+    for (const id of ids) {
+      this.setUsage(id, null);
+      this.billing.delete(id);
+      this.usageHistory.delete(id);
+      this.usageLive.delete(id);
+      if (pendingUsage && this.usageInFlight.get(id) === pendingUsage) continue;
+      this.usageInFlight.delete(id);
+    }
   }
 
   /** The CLI login now belongs to someone else, so the last reading, its refresh timing and a reset just spent were the previous person's. */
-  private forgetReading(accountId: string, sequenced = false): void {
+  private forgetReading(accountId: string): void {
     console.log(
       logLine(`[Paseo Subscriptions] the CLI login for ${accountId} changed hands; dropping its old usage and limit`),
     );
-    // A handover outside refreshIdentity invalidates pending checks. Within it, newer checks stand.
-    if (!sequenced) this.identitySeq.set(accountId, (this.identitySeq.get(accountId) ?? 0) + 1);
     this.clearReadings(accountId);
     void this.refreshUsage(accountId, true).catch((error: unknown) =>
       log(`usage refresh for ${accountId} failed`, error),
@@ -6413,22 +6430,29 @@ export class Service {
    * `renewLogin` lets the CLI refresh an expired sign-in first (explicit refreshes: it's slow). Other
    * reads may renew it too, at most every RENEW_LOGIN_MS (see `renewsInBackground`).
    */
-  refreshUsage(accountId: string, force = false, renewLogin = false): Promise<void> {
+  refreshUsage(accountId: string, force = false, renewLogin = false, refreshPlan = false): Promise<void> {
     if (this.stopped) return Promise.resolve();
+    const check = (pending?: Promise<void>) =>
+      this.refreshIdentity(accountId, true, pending).catch((error: unknown) =>
+        log(`identity refresh for ${accountId} failed`, error),
+      );
     const pending = this.usageInFlight.get(accountId);
-    if (pending) return pending;
+    if (pending) return refreshPlan ? pending.then(() => check()) : pending;
     const now = Date.now();
     const retry = this.usageRetryAt.get(accountId);
-    if (retry && now < retry.at && (retry.provider || !renewLogin)) return Promise.resolve();
+    if (retry && now < retry.at && (retry.provider || !renewLogin)) return refreshPlan ? check() : Promise.resolve();
     const since = elapsedMs(this.usageAttemptAt.get(accountId) ?? 0, now);
     const current = (): boolean => !this.stopped && this.usageInFlight.get(accountId) === task;
     const task: Promise<void> = (async () => {
-      const account = findAccount(await this.store.read(), accountId);
+      let account = findAccount(await this.store.read(), accountId);
       if (!current()) return;
       // An API account (an added Pi account) has no subscription windows to read.
       if (!account || account.auth === "api") return;
       const spacing = this.adapters[account.family].usageSpacingMs;
-      if (since < (force ? spacing : Math.max(spacing, 60_000))) return;
+      if (since < (force ? spacing : Math.max(spacing, 60_000))) {
+        if (refreshPlan) await check();
+        return;
+      }
       this.usageAttemptAt.set(accountId, Date.now());
       const renew = renewLogin || this.renewsInBackground(account, Date.now());
       if (renew) this.renewAttemptAt.set(accountId, Date.now());
@@ -6445,6 +6469,14 @@ export class Service {
       if (retryAt) this.usageRetryAt.set(accountId, { at: retryAt, provider: true });
       else if (read.error) this.usageRetryAt.set(accountId, { at: Date.now() + retryDelayMs(null), provider: false });
       else this.usageRetryAt.delete(accountId);
+      if (refreshPlan) {
+        // Usage may renew an expired login. Check its plan before merging any old windows or credits.
+        const previousPlan = account.plan;
+        await check(this.usageInFlight.get(accountId));
+        account = findAccount(await this.store.read(), accountId);
+        if (!current() || !account) return;
+        if (read.cached && fold(previousPlan) !== fold(account.plan)) return;
+      }
       const usage: Usage = { ...read, credits: read.credits ?? null };
       this.setUsage(accountId, mergeUsage(this.usage.get(accountId), usage, Boolean(retryAt)));
       if (account.codexFastUntil) this.checkCodexSpeed(true);
@@ -6489,7 +6521,7 @@ export class Service {
           usage.windows.filter((window) => window.usedPercent >= 100 && capsAccount(window)),
           now,
         );
-      await this.noteModelWindows(account, usage.windows, now);
+      await this.noteModelWindows(account, usage.windows, now, current);
       if (!current()) return;
       if (cutOff && extendsReading(account, cutOff, now)) {
         await this.markLimited(account, cutOff, "window", "reading", current);
@@ -6541,7 +6573,12 @@ export class Service {
    * window at 100% limits that model until its reset, unless a limit still stands; one with room
    * again (under 90%) lifts a limit a reading set, or a turn's once it has settled. Past ones are dropped.
    */
-  private async noteModelWindows(seen: StoredAccount, windows: readonly UsageWindow[], now: number): Promise<void> {
+  private async noteModelWindows(
+    seen: StoredAccount,
+    windows: readonly UsageWindow[],
+    now: number,
+    current: () => boolean,
+  ): Promise<void> {
     if (
       !Object.keys(seen.modelLimits).length &&
       !windows.some((window) => window.usedPercent >= 100 && window.resetsAt && !capsAccount(window))
@@ -6589,6 +6626,7 @@ export class Service {
       if (!sameSubscription(probe, seen).some((account) => apply({ ...account.modelLimits }))) return;
     }
     await this.store.update((draft) => {
+      if (!current()) return;
       // A model limit is a fact about the subscription, not the slot: spread it, and its lifting,
       // to the same subscription's other slots, as `markModelLimited` does for a turn's limit.
       // `sameSubscription` excludes the account itself, so it is applied first.
@@ -6659,13 +6697,10 @@ export class Service {
       await settles(
         Promise.allSettled(
           accounts.map(async (account) => {
-            await this.refreshUsage(account.id, true, true).catch((error: unknown) =>
+            const refreshPlan = account.auth === "subscription" && account.family !== "pi";
+            await this.refreshUsage(account.id, true, true, refreshPlan).catch((error: unknown) =>
               log(`usage refresh for ${account.label} failed`, error),
             );
-            if (account.family === "claude" || account.family === "antigravity")
-              await this.refreshIdentity(account.id, true).catch((error: unknown) =>
-                log(`identity refresh for ${account.label} failed`, error),
-              );
           }),
         ),
         USAGE_REPLY_MS,
@@ -6830,7 +6865,9 @@ export class Service {
         }
       }
     }
+    const today = new Date(now).toISOString().slice(0, 10);
     const accounts: AccountView[] = state.accounts.map((account) => {
+      const billing = this.billing.get(account.id);
       const usage = this.usage.get(account.id);
       const ceiling = quotaCeilingHit(account, usage, now);
       const limited = isLimited(account, now);
@@ -6842,7 +6879,7 @@ export class Service {
         label: account.label,
         kind: account.kind,
         email: account.email,
-        plan: account.plan,
+        plan: account.signedIn ? account.plan : null,
         organization: account.organization,
         status: !account.signedIn
           ? "signed_out"
@@ -6856,9 +6893,7 @@ export class Service {
         nextAgentUntil: nextPickUntil(state, account.id, account.family, now),
         limitedUntil: accountLimitEnd(limited ? account.limitedUntil : null, ceiling, modelLimit?.until),
         ...planView(apiMonths, account.id, now),
-        ...(this.billing.has(account.id) && account.auth === "subscription"
-          ? { billing: this.billing.get(account.id) }
-          : {}),
+        ...(account.signedIn && account.auth === "subscription" && billing && billing.date >= today ? { billing } : {}),
         excludedModels: account.excludedModels,
         quotaCeilings: account.quotaCeilings,
         ...(account.priority ? { priority: account.priority } : {}),
@@ -8977,7 +9012,7 @@ export class Service {
       throw new Error(
         `${shown} is an AWS Bedrock account's folder, not one signed in with a Claude subscription. Add it again with "AWS Bedrock" instead.`,
       );
-    const identity = await this.adapters.claude.identity(home).catch((error: unknown) => {
+    const identity = await this.adapters.claude.identity(home, { livePlan: true }).catch((error: unknown) => {
       throw new Error(`Paseo Subscriptions couldn't tell whether ${shown} is signed in: ${describe(error)}`);
     });
     if (!identity.signedIn) {
@@ -9020,6 +9055,7 @@ export class Service {
     const added = state.accounts.find((account) => account.home === home);
     if (!added) throw new Error(`Could not find the imported account in ${shown}.`);
     this.identityCheckedAt.set(added.id, Date.now());
+    this.noteBilling(added.id, identity);
     console.log(logLine(`[Paseo Subscriptions] added ${shownPath(home)}, signed in already, as ${added.label}`));
     await this.placeHomes().catch((error: unknown) => log("moving accounts' homes failed", error));
     await this.refreshLaunchers().catch((error: unknown) => log("could not write the shell launchers", error));
@@ -9644,7 +9680,7 @@ export class Service {
     if (!result.ok) return this.failLogin(session, result.message ?? "Sign-in did not finish.");
     session.view = { ...session.view, step: "verifying", message: null };
     const adapter = this.adapters[session.family];
-    const identity = await adapter.identity(session.home).catch((error: unknown) => {
+    const identity = await adapter.identity(session.home, { livePlan: true }).catch((error: unknown) => {
       log(`could not verify the ${session.family} sign-in`, error);
       return null;
     });
@@ -9706,6 +9742,7 @@ export class Service {
     let accountId = session.accountId;
     let removed = false;
     let handedOver = false;
+    const changedPlans: string[] = [];
     session.saving = true;
     try {
       await this.store.update((draft) => {
@@ -9731,7 +9768,8 @@ export class Service {
           account.limitKind = null;
           account.modelLimits = {};
         }
-        handedOver = applyIdentity(account, identity, draft);
+        this.identitySeq.delete(account.id);
+        handedOver = applyIdentity(account, identity, draft, changedPlans);
         enforceSubscriptionLoginPair(draft, account, this.adapters[account.family].portable);
       });
     } catch (error) {
@@ -9755,6 +9793,8 @@ export class Service {
     if (accountId) this.identityCheckedAt.set(accountId, Date.now());
     if (accountId && handedOver) this.forgetReading(accountId);
     else if (accountId && !this.usageRetryAt.get(accountId)?.provider) this.usageRetryAt.delete(accountId);
+    this.invalidatePlans(changedPlans);
+    if (accountId) this.noteBilling(accountId, identity);
     session.accountId = accountId;
     // A new account's script is there by the time the app says it's added; its home then moves out
     // of `homes/` to where accounts are kept.
@@ -10068,15 +10108,49 @@ function preferSubscriptionLogin(
 }
 
 /** Returns true when the CLI login's account was replaced by a different one, which drops what the slot knew of the old one's limit. */
-function applyIdentity(account: StoredAccount, identity: Identity, state: StoredState): boolean {
+function applyIdentity(
+  account: StoredAccount,
+  identity: Identity,
+  state: StoredState,
+  changedPlans: string[] = [],
+): boolean {
   const handedOver =
     account.kind === "main" &&
     identity.signedIn &&
     !!account.identity &&
     !!identity.identity &&
     !sameAccountIdentity(account.family, account, identity);
+  const previous = account.plan;
+  const previousKnown = account.planVerified || !!previous;
+  if (handedOver) {
+    account.email = null;
+    account.plan = null;
+    delete account.planVerified;
+    account.organization = null;
+  }
   applyIdentityFields(account, identity, state);
-  if (!handedOver) return false;
+  if (!handedOver) {
+    if (previousKnown && fold(previous) !== fold(account.plan)) {
+      const twins = sameSubscription(state, account).filter((peer) =>
+        canPairSubscription(account.family, account, peer),
+      );
+      for (const slot of [account, ...twins]) {
+        slot.plan = account.plan;
+        slot.planVerified = account.planVerified;
+        changedPlans.push(slot.id);
+        if (slot.limitSource === "reading" && slot.limitKind === "window") {
+          slot.limitedUntil = null;
+          slot.limitKind = null;
+          slot.limitedAt = null;
+          slot.limitSource = undefined;
+        }
+        for (const [scope, limit] of Object.entries(slot.modelLimits)) {
+          if (limit.source === "reading") delete slot.modelLimits[scope];
+        }
+      }
+    }
+    return false;
+  }
   delete account.codexFastUntil;
   delete account.codexFastZone;
   // A reset the previous login spent says nothing about the new one's credits.
@@ -10124,7 +10198,17 @@ function applyIdentityFields(account: StoredAccount, identity: Identity, state: 
     !withoutWorkspace(account.identity) &&
     sameAccountIdentity(account.family, account, identity);
   account.email = account.family === "antigravity" ? accountEmail(identity) : (accountEmail(identity) ?? account.email);
-  account.plan = identity.plan ?? account.plan;
+  if (
+    identity.planSource === "live" ||
+    (identity.plan !== null && (!account.planVerified || identity.planSource !== "fallback"))
+  ) {
+    account.plan = identity.plan;
+    account.planVerified = identity.planSource === "live" || undefined;
+  }
+  if (account.family === "antigravity" && !identity.identity) {
+    account.plan = null;
+    delete account.planVerified;
+  }
   account.organization = identity.organization ?? account.organization;
   if (!vaguer)
     account.identity = account.family === "antigravity" ? identity.identity : (identity.identity ?? account.identity);

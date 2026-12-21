@@ -56,7 +56,7 @@ import {
   str,
   type UsageRead,
 } from "./adapter";
-import { claudeBilling } from "./billing";
+import { claudeBilling, planLabel } from "./billing";
 import { bedrockEnv, bedrockIdentity, readBedrockAccount } from "./bedrock";
 import { isBedrockHome } from "../storage/account-files";
 import { browserCaptureScript, providerCommand } from "./binaries";
@@ -86,6 +86,8 @@ function apiHeaders(token: string): Record<string, string> {
 }
 
 function planFromTier(tier: string | null | undefined): string | null {
+  if (tier === "default_claude_pro") return "pro";
+  if (tier === "default_claude_free") return "free";
   if (tier === "default_claude_max_5x") return "max";
   if (tier === "default_claude_max_20x") return "ultra";
   return null;
@@ -281,7 +283,8 @@ export class ClaudeAdapter implements FamilyAdapter {
     }
     const email = str(status.email);
     const orgId = str(status.orgId);
-    let plan = str(status.subscriptionType);
+    let plan = planLabel(status.subscriptionType);
+    let planSource: Identity["planSource"];
     let billing: Billing | null | undefined;
     if (signedIn && (email || plan === "max")) {
       const config = email
@@ -292,25 +295,29 @@ export class ClaudeAdapter implements FamilyAdapter {
         email &&
         fold(str(profile?.emailAddress)) === fold(email) &&
         (!orgId || fold(str(profile?.organizationUuid)) === fold(orgId));
-      const name = matches ? str(profile?.planDisplayName) : null;
+      const name = matches ? planLabel(profile?.planDisplayName) : null;
       const tier = matches ? str(profile?.organizationRateLimitTier) : null;
       const livePlan = options.livePlan && email;
       const credentials =
         livePlan || (!name && !tier && plan === "max") ? await readCredentials(home).catch(() => null) : null;
       const live = livePlan ? await this.livePlan(home, credentials, livePlan, orgId).catch(() => null) : null;
       if (livePlan) billing = live?.billing ?? null;
-      // A live profile can reflect a plan change before either of Claude's local files updates.
-      plan =
-        live?.plan ??
-        name ??
-        planFromTier(tier) ??
-        (!tier && plan === "max" ? planFromTier(credentials?.rateLimitTier) : null) ??
-        plan;
+      // A matching live result can explicitly end a plan. Never fill that gap from stale files.
+      if (live) {
+        planSource = "live";
+        plan = live.plan;
+      } else {
+        planSource = "fallback";
+        if (!plan || fold(plan) === "max")
+          plan =
+            name ?? planFromTier(tier) ?? (!tier && plan ? planFromTier(credentials?.rateLimitTier) : null) ?? plan;
+      }
     }
     return {
       signedIn,
       email,
       plan,
+      ...(planSource && { planSource }),
       organization: str(status.orgName),
       // Fold the org id like the email: stored spelling must not depend on printed case.
       identity: email ? `${fold(orgId ?? "personal")}|${fold(email)}` : null,
@@ -335,16 +342,29 @@ export class ClaudeAdapter implements FamilyAdapter {
       return null;
     }
     const profile = (await response.json()) as {
-      account?: { email?: unknown };
-      organization?: { uuid?: unknown; plan_display_name?: unknown; rate_limit_tier?: unknown };
+      account?: { email?: unknown; has_claude_pro?: unknown; has_claude_max?: unknown };
+      organization?: {
+        uuid?: unknown;
+        plan_display_name?: unknown;
+        rate_limit_tier?: unknown;
+        subscription_status?: unknown;
+      };
     } | null;
     const organization = profile?.organization;
     if (!sameText(str(profile?.account?.email), email) || (orgId && !sameText(str(organization?.uuid), orgId)))
       return null;
-    return {
-      plan: str(organization?.plan_display_name) ?? planFromTier(str(organization?.rate_limit_tier)),
-      billing: claudeBilling(organization, Date.now()),
-    };
+    if (!isRecord(organization)) return null;
+    const status = fold(str(organization.subscription_status));
+    const tier = planFromTier(str(organization.rate_limit_tier));
+    const name = planLabel(organization.plan_display_name);
+    const { has_claude_pro: pro, has_claude_max: max } = profile?.account ?? {};
+    const free = tier === "free" || fold(name) === "free";
+    const ended = ["expired", "inactive", "disabled"].includes(status);
+    if (free || ended) return { plan: free ? "free" : null, billing: null };
+    const plan = tier === "pro" ? tier : (name ?? tier ?? (max === true ? "max" : pro === true ? "pro" : null));
+    if (!plan && pro === false && max === false && status !== "active") return { plan: "free", billing: null };
+    if (!plan && !status && !("plan_display_name" in organization || "rate_limit_tier" in organization)) return null;
+    return { plan, billing: claudeBilling(organization, Date.now()) };
   }
 
   async usage(home: string | null, options: { renewLogin?: boolean } = {}): Promise<UsageRead> {

@@ -494,6 +494,27 @@ describe("the accounts screen", () => {
     expect(find(tree, named("Button", "Enable")).props).toMatchObject({ label: "Enable" });
   });
 
+  it("shows the consumer tier on an Antigravity card", () => {
+    const { card } = setUp({ accounts: [account("home", { family: "antigravity", plan: "Google AI Ultra" })] });
+    expect(find(card("home", "antigravity")(), named("Badge", "Google AI Ultra")).props.label).toBe("Google AI Ultra");
+  });
+
+  it("replaces a provider change and price with a manual renewal", () => {
+    const work = account("work", {
+      billing: { date: "2027-02-02", estimated: false, title: "Plan change", note: "then Plus · EUR 20/mo" },
+    });
+    const render = mount(AccountPlan, {
+      theme,
+      store: setUp().store,
+      account: work,
+      expanded: true,
+    } as unknown as Parameters<typeof AccountPlan>[0]);
+    expect(textOf(render())).toContain("Plan change · 2027-02-02 · then Plus · EUR 20/mo");
+    work.planSettings = { kind: "renewal", date: "2027-03-03", estimated: true };
+    expect(textOf(render())).toContain("Estimated renewal · 2027-03-03");
+    expect(textOf(render())).not.toMatch(/then Plus|EUR|2027-02-02|Plan change/);
+  });
+
   it("says agents wait at a switch when they don't keep going by themselves", () => {
     expect(textOf(setUp().surface())).toContain("Auto-switch and resume");
     expect(textOf(setUp({ autoContinue: false }).surface())).toContain("Pause after switching");

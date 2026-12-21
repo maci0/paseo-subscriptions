@@ -23,6 +23,8 @@ export interface Identity {
   identityUnavailable?: boolean;
   email: string | null;
   plan: string | null;
+  /** A provider confirmed the plan (including no plan), or only a local fallback was available. */
+  planSource?: "live" | "fallback";
   organization: string | null;
   /** Key for spotting the same account twice (org + email, or ChatGPT workspace + member email). */
   identity: string | null;

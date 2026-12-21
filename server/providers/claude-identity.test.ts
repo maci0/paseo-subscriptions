@@ -62,6 +62,10 @@ describe("Claude identity", () => {
       expect((await adapter.identity(home)).plan).toBe("max");
       await writeFile(file, JSON.stringify({ oauthAccount: { ...profile, planDisplayName: "Ultra" } }));
       expect((await adapter.identity(home)).plan).toBe("Ultra");
+      status.subscriptionType = "pro";
+      expect((await adapter.identity(home)).plan).toBe("pro");
+      status.subscriptionType = "free";
+      expect((await adapter.identity(home)).plan).toBe("free");
     } finally {
       await rm(home, { recursive: true, force: true });
     }
@@ -119,6 +123,42 @@ describe("Claude identity", () => {
       const other = await adapter.identity(home, { livePlan: true });
       expect(other.plan).toBe("max");
       expect(other.billing).toBeNull();
+      // A Pro downgrade can omit the display name and use the generic rate tier.
+      fetchProfile.mockResolvedValueOnce(
+        Response.json({
+          account: { email: status.email, has_claude_pro: true, has_claude_max: false },
+          organization: {
+            uuid: status.orgId,
+            subscription_status: "active",
+            subscription_created_at: "2020-01-31T00:00:00Z",
+            rate_limit_tier: "default_claude_ai",
+          },
+        }),
+      );
+      expect(await adapter.identity(home, { livePlan: true })).toMatchObject({
+        plan: "pro",
+        planSource: "live",
+        billing: { estimated: true },
+      });
+      for (const [fields, plan] of [
+        [{ subscription_status: "active", rate_limit_tier: "default_claude_pro" }, "pro"],
+        [{ subscription_status: "expired", plan_display_name: "Ultra" }, null],
+        [{ subscription_status: "inactive", rate_limit_tier: "default_claude_free" }, "free"],
+        [{ subscription_status: "canceled", plan_display_name: null }, null],
+        [{ plan_display_name: null, rate_limit_tier: null }, null],
+      ] as const) {
+        fetchProfile.mockResolvedValueOnce(
+          Response.json({
+            account: { email: status.email },
+            organization: { uuid: status.orgId, ...fields },
+          }),
+        );
+        expect(await adapter.identity(home, { livePlan: true })).toMatchObject({
+          plan,
+          planSource: "live",
+          billing: null,
+        });
+      }
     } finally {
       vi.unstubAllGlobals();
       vi.unstubAllEnvs();

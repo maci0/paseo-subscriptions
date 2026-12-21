@@ -30,7 +30,15 @@ Drag a quota slider on an account card or use the arrow keys to set **Max** for 
 
 ## Renewals and reminders
 
-Expand a subscription card to set its **Renewal date** and flag an estimate. Without one, the card shows the renewal read from the provider: for Claude, an **Estimated renewal** on the next monthly anniversary of an active subscription's start (from the profile Anthropic already returns for the plan name; Claude states no renewal date, and a start on the 29th to 31st lands on a shorter month's last day). For ChatGPT, the renewal date from ChatGPT's billing, the plan it changes to (**then Plus**) or **ends** if canceled, and the monthly list price with currency (none for yearly or discounted plans). For Grok, the billing cycle end the unified binary's plan info states (older Grok sign-ins: the period end of the active grok.com subscription and its change or end); Grok states no price. A date you enter always takes precedence; an account whose billing can't be read (a Codex login in the system keyring, a failed request) shows none. **Plan → Next actions** lists upcoming renewals, banked resets expiring within seven days, usage windows with room in their final day and budgets at 80% or more. Reminders leave plans unchanged.
+Plan names refresh at sign-in, every 30 minutes and when you select **Refresh**. A confirmed change drops the previous plan's quota readings. Your sliders, pending reset claims and limits reported by turns stay in place. Antigravity shows the consumer tier when the installed CLI exposes it through ACP.
+
+Expand a subscription card to set a **Renewal date** and mark it as estimated. Your date replaces the provider's date and note on the card, in **Plan → Next actions** and in reminders. Clear it to use provider data again. A failed billing read or a Codex login held only in the system keyring supplies no date.
+
+- **Claude** estimates the next monthly anniversary of an active subscription's start, using the month's last day if needed. Anthropic supplies no renewal date.
+- **ChatGPT** shows the renewal, scheduled plan change or subscription end and the monthly list price with currency when available. Yearly and discounted plans omit the price.
+- **Grok** shows the billing cycle end. Older sign-ins use the active grok.com subscription's period end and any change or cancellation. Grok supplies no price.
+
+**Plan → Next actions** lists billing dates, banked resets expiring within seven days, usage windows with room in their final day and budgets at 80% or more. Reminders leave plans unchanged.
 
 **Settings → Limits → Alerts** sends Paseo notifications. **Usage alert** (85% by default, **Off** to stop) notifies once per window period when any reported window reaches it; an expanded subscription card's **Usage alert** overrides it for that account. Cached or failed readings raise no usage alerts. **Reset and renewal alerts** notifies once when a banked reset expires within a day and once on the day before a renewal date. The daemon checks every five minutes after a client has loaded accounts or an agent has opened since the plugin started. Sent alerts are recorded in `data/alerts.json` for 60 days, so restarts do not repeat them; a notification Paseo rate-limits is retried at the next check.
 

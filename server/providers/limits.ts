@@ -39,6 +39,13 @@ const CLAUDE_LIMITS: ReadonlyArray<{ pattern: RegExp; kind: LimitKind }> = [
   { pattern: new RegExp(`^You${APOSTROPHE}re out of (?:usage credits|extra usage)${END}`, "i"), kind: "budget" },
   { pattern: /^Your org is out of usage\s*·/i, kind: "budget" },
   {
+    pattern: new RegExp(
+      `^Request rejected \\(429\\)\\s*·\\s*This request would exceed your account${APOSTROPHE}s monthly spend limit${END}`,
+      "i",
+    ),
+    kind: "budget",
+  },
+  {
     pattern: new RegExp(`^Your seat type doesn${APOSTROPHE}t include (?:usage credits|extra usage|usage)\\b`, "i"),
     kind: "budget",
   },

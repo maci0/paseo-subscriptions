@@ -1,6 +1,6 @@
 import { spawn } from "node:child_process";
-import { chmod, link, lstat, mkdir, mkdtemp, readFile, rename, rm, utimes } from "node:fs/promises";
-import { homedir } from "node:os";
+import { chmod, link, lstat, mkdir, mkdtemp, readFile, rename, rm, symlink, utimes } from "node:fs/promises";
+import { homedir, tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { pathToFileURL } from "node:url";
 import { isIPv4 } from "node:net";
@@ -164,6 +164,54 @@ async function signedInEmail(env: NodeJS.ProcessEnv): Promise<string | null | un
     timeoutMs: 3_000,
   });
   return secret.code === 0 && !secret.timedOut ? readEmail(secret.stdout) : undefined;
+}
+
+/** Only ACP reports the consumer tier. Keep its empty session and project files out of the user's history. */
+async function readTier(command: string, env: NodeJS.ProcessEnv): Promise<string | null> {
+  const cwd = await mkdtemp(join(tmpdir(), "paseo-agy-tier-"));
+  try {
+    const isolated = { ...env, HOME: cwd };
+    if (usesTokenFile(env)) {
+      const file = tokenFile(isolated);
+      await mkdir(dirname(file), { recursive: true, mode: 0o700 });
+      await symlink(tokenFile(env), file);
+    }
+    const request = (id: number, method: string, params: object) =>
+      `${JSON.stringify({ jsonrpc: "2.0", id, method, params })}\n`;
+    let step = 1;
+    let plan: string | null = null;
+    const result = await run(command, ["acp", "--disable-telemetry", "--include-default-customizations=false"], {
+      cwd,
+      env: isolated,
+      timeoutMs: 12_000,
+      input: request(1, "initialize", {
+        protocolVersion: 1,
+        clientCapabilities: { _meta: { antigravity: { tier: true } } },
+      }),
+      reply(line) {
+        if (!line.trim()) return;
+        const message = JSON.parse(line);
+        if (message.id !== step || message.method) return;
+        const reply = message.result;
+        const { _meta: meta } = (step === 1 ? reply?.agentCapabilities : reply) ?? {};
+        const tier = meta?.antigravity?.tier;
+        if (step === 1 && tier === true) {
+          step++;
+          return request(2, "session/new", { cwd, mcpServers: [] });
+        }
+        if (step === 2 && typeof reply?.sessionId === "string") {
+          const name = tier?.name;
+          if (typeof name === "string" && /^[\p{L}\p{N} .+()-]{1,50}$/u.test(name)) plan = name.trim() || null;
+          step++;
+          return request(3, "session/close", { sessionId: reply.sessionId });
+        }
+        return null;
+      },
+    });
+    return result.code === 0 ? plan : null;
+  } finally {
+    await rm(cwd, { recursive: true, force: true });
+  }
 }
 
 export function parseAgyCredits(output: string): number | undefined {
@@ -408,7 +456,7 @@ export class AntigravityAdapter implements FamilyAdapter {
     await mkdir(home, { recursive: true, mode: 0o700 });
   }
 
-  async identity(home: string | null): Promise<Identity> {
+  async identity(home: string | null, options: { livePlan?: boolean } = {}): Promise<Identity> {
     const command = await antigravityBinary();
     const env = spawnEnv(await this.env(home), this.family);
     const result = await run(command, ["models"], { env, timeoutMs: 20_000 });
@@ -430,11 +478,15 @@ export class AntigravityAdapter implements FamilyAdapter {
             return undefined;
           })
         : null;
+    const plan = options.livePlan && email ? await readTier(command, env).catch(() => null) : null;
+    if (plan && (await signedInEmail(env)) !== email)
+      throw new Error("Antigravity sign-in changed during the tier check.");
     return {
       signedIn: result.code === 0,
       ...(email === undefined && { identityUnavailable: true }),
       email: email ?? null,
-      plan: null,
+      plan,
+      ...(plan && { planSource: "live" }),
       organization: null,
       identity: email ? `antigravity|${email}` : null,
     };

@@ -17,6 +17,7 @@ const responses = vi.hoisted(() => ({
   email: "first@example.com",
   workspace: "team-workspace",
   plan: "team",
+  ratePlan: "",
   limitsFail: false,
   requests: [] as { method: string; params: unknown }[],
 }));
@@ -50,7 +51,10 @@ vi.mock("node:child_process", () => ({
               request.method === "account/read"
                 ? { account: { type: "chatgpt", email: responses.email, planType: responses.plan } }
                 : request.method === "account/rateLimits/read"
-                  ? { accountId: responses.workspace, rateLimits: null }
+                  ? {
+                      accountId: responses.workspace,
+                      rateLimits: responses.ratePlan ? { planType: responses.ratePlan } : null,
+                    }
                   : {};
             queueMicrotask(() => stdout.write(`${JSON.stringify({ id: request.id, result })}\n`));
           }
@@ -67,12 +71,44 @@ beforeEach(() =>
     email: "first@example.com",
     workspace: "team-workspace",
     plan: "team",
+    ratePlan: "",
     limitsFail: false,
     requests: [],
   }),
 );
 
 describe("Codex account identity", () => {
+  it("prefers the current quota tier and refuses another workspace's billing", async () => {
+    vi.useFakeTimers({ toFake: ["Date"], now: Date.parse("2030-01-01") });
+    const home = await mkdtemp(join(tmpdir(), "codex-plan-"));
+    const fetch = vi.fn(async () =>
+      Response.json({ is_active: true, plan_type: "pro", entitlement: { renews_at: "2030-02-01T00:00:00Z" } }),
+    );
+    vi.stubGlobal("fetch", fetch);
+    vi.stubEnv("NO_PROXY", "chatgpt.com");
+    vi.stubEnv("no_proxy", "chatgpt.com");
+    try {
+      const auth = (account_id: string) =>
+        writeFileSync(join(home, "auth.json"), JSON.stringify({ tokens: { account_id, access_token: "fake" } }));
+      auth("another-workspace");
+      const identity = () => new CodexAdapter().identity(home, { livePlan: true });
+      expect((await identity()).billing).toBeNull();
+      expect(fetch).not.toHaveBeenCalled();
+      auth(responses.workspace);
+      expect(await identity()).toMatchObject({ plan: "pro", billing: { date: "2030-02-01" } });
+      responses.ratePlan = "free";
+      expect(await identity()).toMatchObject({ plan: "free", billing: null });
+      responses.ratePlan = "";
+      fetch.mockResolvedValueOnce(Response.json({ is_active: false, plan_type: "pro" }));
+      expect(await identity()).toMatchObject({ plan: null, planSource: "live", billing: null });
+    } finally {
+      vi.useRealTimers();
+      vi.unstubAllGlobals();
+      vi.unstubAllEnvs();
+      await rm(home, { recursive: true });
+    }
+  });
+
   it("reports the package version in the app-server handshake", async () => {
     const { version } = JSON.parse(readFileSync(new URL("../../package.json", import.meta.url), "utf8"));
     await new CodexAdapter().identity(null);

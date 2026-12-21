@@ -21,7 +21,7 @@ import {
   type UsageRead,
 } from "./adapter";
 import { browserCaptureScript, grokBinary } from "./binaries";
-import { billingProxy, grokBilling } from "./billing";
+import { billingProxy, grokBilling, grokLogin } from "./billing";
 import { parseProviderTime } from "../usage/readings";
 
 /**
@@ -53,23 +53,9 @@ function grokAuthPath(home: string | null): string {
   return mainGrokAuthPath();
 }
 
-/**
- * Who a Grok `auth.json` is signed in as. One entry per sign-in scope, keyed
- * `https://auth.x.ai::<client id>` for Grok's own sign-in (preferred), with `email`, `user_id` and
- * `team_id` beside the login. Reads only those and whether a login (`key` or `refresh_token`) exists,
- * never its value. Null when no entry holds a login.
- */
+/** Identity of the selected sign-in scope, without its credentials. */
 export function parseGrokAuth(value: unknown): Identity | null {
-  if (!value || typeof value !== "object" || Array.isArray(value)) return null;
-  const entries = Object.entries(value as Record<string, unknown>).filter(
-    (entry): entry is [string, Record<string, unknown>] =>
-      Boolean(entry[1]) && typeof entry[1] === "object" && !Array.isArray(entry[1]),
-  );
-  const grokScope = (key: string) => key.startsWith("https://auth.x.ai::");
-  const hasGrokScope = entries.some(([key]) => grokScope(key));
-  const login = entries.find(
-    ([key, entry]) => (!hasGrokScope || grokScope(key)) && (str(entry.key) || str(entry.refresh_token)),
-  )?.[1];
+  const login = grokLogin(value)?.entry;
   if (!login) return null;
   const email = str(login.email);
   const who = str(login.user_id) ?? (email ? fold(email) : null);
@@ -150,7 +136,13 @@ export class GrokAdapter implements FamilyAdapter {
     if (!options.livePlan) return identity;
     // The token stays in this call: billing goes only to its pinned host, through the proxy Grok would use.
     const env = spawnEnv(await this.env(home), "grok");
-    return { ...identity, billing: await grokBilling((url) => billingProxy(env, url), auth).catch(() => null) };
+    const live = await grokBilling((url) => billingProxy(env, url), auth).catch(() => null);
+    return {
+      ...identity,
+      plan: live?.plan ?? null,
+      ...(live?.plan !== undefined && { planSource: "live" }),
+      billing: live?.billing ?? null,
+    };
   }
 
   async usage(home: string | null): Promise<UsageRead> {

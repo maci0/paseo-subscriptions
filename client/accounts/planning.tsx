@@ -3,8 +3,8 @@ import { SettingsSelect, SettingsSwitch, TextInput, useToast } from "@getpaseo/p
 import { useState } from "react";
 import { Text, View } from "react-native";
 import { formatUsd } from "../../shared/format";
-import { type AccountView, type Plan, PlanSchema, CloudProjectSchema, CloudRegionSchema } from "../../shared/model";
-import { discoverVertex, setPlan } from "../../shared/planning";
+import { type AccountView, PlanSchema, CloudProjectSchema, CloudRegionSchema } from "../../shared/model";
+import { billingFor, discoverVertex, setPlan } from "../../shared/planning";
 import { preferences } from "../../shared/preferences";
 import { alertOptions } from "../settings/settings-screen";
 import { MONO, quotaColor, quotaPalette } from "../colors";
@@ -195,18 +195,14 @@ function planHint(error: { issues: Array<{ path: readonly PropertyKey[] }> }, ap
     output: "output rate",
     date: "renewal date (YYYY-MM-DD)",
   };
-  const shown = new Set<string>();
-  const missing: string[] = [];
+  const missing = new Set<string>();
   for (const issue of error.issues) {
     const key = String(issue.path[0] ?? "");
     const name = names[key];
-    if (name && !shown.has(name)) {
-      shown.add(name);
-      missing.push(name);
-    }
+    if (name) missing.add(name);
   }
-  if (!missing.length) return api ? "Check every field." : "Enter a renewal date as YYYY-MM-DD.";
-  return `Enter: ${missing.join("; ")}.`;
+  if (!missing.size) return api ? "Check every field." : "Enter a renewal date as YYYY-MM-DD.";
+  return `Enter ${[...missing].join(", ")}.`;
 }
 
 export function AccountPlan({ theme, store, account, expanded }: Props & { account: AccountView; expanded: boolean }) {
@@ -218,7 +214,7 @@ export function AccountPlan({ theme, store, account, expanded }: Props & { accou
   const [values, setValues] = useState<Record<string, string>>({});
   const settings = useSettings(preferences);
   const plan = account.planSettings;
-  const renewal = plan?.kind === "renewal" ? plan : account.billing;
+  const renewal = billingFor(account);
   const palette = quotaPalette(theme.colors.surface1);
   const spent = account.spent ?? 0;
   // Money is compared in whole cents: accumulated float charges can sit a hair over the budget
@@ -264,13 +260,7 @@ export function AccountPlan({ theme, store, account, expanded }: Props & { accou
     setBusy(true);
     setError("");
     try {
-      let next: Plan | null = null;
-      if (!clear) {
-        const parsed = parsedPlan;
-        if (!parsed.success) throw new Error(api ? "Enter budget, cycle, rates." : "Enter YYYY-MM-DD.");
-        next = parsed.data;
-      }
-      await store.rpc(setPlan, { accountId: account.id, plan: next });
+      await store.rpc(setPlan, { accountId: account.id, plan: !clear && parsedPlan.success ? parsedPlan.data : null });
       await store.refresh();
       toast.show(`${account.label}: ${clear ? "cleared" : "saved"}`, { variant: "success" });
       setEditing(false);
@@ -311,15 +301,15 @@ export function AccountPlan({ theme, store, account, expanded }: Props & { accou
         </View>
       ) : renewal ? (
         <Text style={text.small}>
-          {renewal.estimated ? "Estimated renewal" : "Renewal"} · {renewal.date}
-          {account.billing?.note ? ` · ${account.billing.note}` : ""}
+          {renewal.title ?? (renewal.estimated ? "Estimated renewal" : "Renewal")} · {renewal.date}
+          {renewal.note ? ` · ${renewal.note}` : ""}
         </Text>
       ) : null}
       {expanded && !api && settings.status === "ready" ? (
         <SettingsSelect
           label="Usage alert"
           options={[{ value: "", label: "Default" }, ...alertOptions]}
-          value={String(settings.values.usageAlerts[account.id] ?? "")}
+          value={String(settings.values.usageAlerts?.[account.id] ?? "")}
           disabled={settings.saving}
           onValueChange={(value) => {
             const usageAlerts = { ...settings.values.usageAlerts };

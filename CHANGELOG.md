@@ -19,6 +19,7 @@ receives security fixes ([SECURITY.md](SECURITY.md)).
 
 ### Added
 
+- Show Antigravity consumer tiers when the CLI reports them. Refresh subscription plans and billing on sign-in, on manual refresh and during regular checks.
 - Antigravity gateway API accounts: a Gemini-compatible gateway's base URL, API key and optional proxy, kept in the account's `gateway.json` (`0600`). A remote gateway needs `https://`. An explicit gateway default takes priority over balancing new agents ([docs](docs/api-accounts.md#antigravity-gateway-accounts)).
 - Copy account routing settings to another host without secrets: `bun run routing:settings -- export`, then `import` to preview and `import --apply` to update matching accounts. See [Backup and restore](docs/backup-restore.md#copy-routing-settings-to-another-host).
 - Per-window usage history: account cards forecast the limit from the recent burn rate (`%/h`), and the account view model carries `burnPerHour` and `runsOutAt`.
@@ -28,10 +29,7 @@ receives security fixes ([SECURITY.md](SECURITY.md)).
 
 ### Changed
 
-- Raise the client bundle budget to 439,500 bytes raw (measured 439,411) for the billing reads; gzip stays at 95,500.
-
-### Changed
-
+- Billing reads initially raised the raw client budget to 439,500 bytes (439,411 measured) with gzip at 95,500.
 - **Breaking: Cursor accounts are Grok accounts.** grok 2.0 installs `cursor-agent`,
   `agent` and `grok` as one binary (`--version` reports `[unified]`) whose login
   lives in `GROK_HOME`. The `cursor` family is gone from the registry,
@@ -51,6 +49,9 @@ receives security fixes ([SECURITY.md](SECURITY.md)).
 
 ### Fixed
 
+- Detect Claude downgrades when the profile omits the plan name. Discard old quota readings on plan changes while preserving user limits, reset claims and turn refusals.
+- Match billing to the current workspace or sign-in. Distinguish plan changes and cancellations from renewals on cards and in reminders. A manual renewal replaces the provider date and note.
+- Recognize monthly spend refusals returned as HTTP 429 errors.
 - Stop paging through every archived agent on each prune and at startup. Only open agents are listed; recorded others are looked up by ID, at most 200 a pass, each at most once a day while Paseo still has it.
 
 ### Security

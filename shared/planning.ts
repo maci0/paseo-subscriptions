@@ -1,7 +1,7 @@
 import { defineRpc } from "@getpaseo/plugin";
 import { z } from "zod";
 import { formatUsd } from "./format";
-import { type AccountView, PlanSchema, CloudProjectSchema, CloudRegionSchema } from "./model";
+import { type AccountView, type Billing, PlanSchema, CloudProjectSchema, CloudRegionSchema } from "./model";
 
 export const setPlan = defineRpc({
   name: "subscriptions.plan",
@@ -19,6 +19,11 @@ export const discoverVertex = defineRpc({
   output: z.array(z.object({ name: z.string(), endpoint: z.string(), traffic: z.number() })),
 });
 
+/** A manual date replaces the provider's entire billing event, including its note. */
+export function billingFor({ planSettings: plan, billing }: AccountView): Billing | undefined {
+  return plan?.kind === "renewal" ? plan : billing;
+}
+
 export function nextActions(accounts: AccountView[], now: number): string[];
 export function nextActions(accounts: AccountView[], now: number, countOnly: true): number;
 export function nextActions(accounts: AccountView[], now: number, countOnly = false): string[] | number {
@@ -26,12 +31,12 @@ export function nextActions(accounts: AccountView[], now: number, countOnly = fa
   let count = 0;
   for (const account of accounts) {
     const plan = account.planSettings;
-    const renewal = plan?.kind === "renewal" ? plan : account.billing;
+    const renewal = billingFor(account);
     if (renewal) {
       if (actions)
         actions.push({
           at: Date.parse(renewal.date),
-          text: `${account.label} · Review ${renewal.estimated ? "estimated " : ""}renewal on ${renewal.date}`,
+          text: `${account.label} · ${renewal.title ?? (renewal.estimated ? "Review estimated renewal" : "Review renewal")} on ${renewal.date}`,
         });
       else count++;
     }

@@ -69,6 +69,19 @@ it("warns about a reset expiring within a day and a renewal tomorrow", () => {
   expect(dueAlerts([far], prefs, NOW)).toEqual([]);
 });
 
+it("uses provider change and end dates unless a manual renewal replaces them", () => {
+  const date = new Date(NOW + 86_400_000).toLocaleDateString("en-CA");
+  const billing = { date, estimated: false, title: "Subscription ends" as const };
+  const read = account({ usage: null, planSettings: undefined, billing });
+  expect(dueAlerts([read], prefs, NOW)).toMatchObject([{ title: "Personal · Subscription ends tomorrow" }]);
+  expect(dueAlerts([{ ...read, billing: { ...billing, title: "Plan change" } }], prefs, NOW)).toMatchObject([
+    { title: "Personal · Plan change tomorrow" },
+  ]);
+  expect(
+    dueAlerts([{ ...read, planSettings: { kind: "renewal", date: "2027-01-01", estimated: false } }], prefs, NOW),
+  ).toEqual([]);
+});
+
 let dir = "";
 beforeEach(() => {
   dir = mkdtempSync(join(tmpdir(), "alerts-"));

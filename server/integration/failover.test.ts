@@ -174,6 +174,8 @@ interface SetUpOptions {
   opened?: (agentId: string) => Promise<void>;
   /** Replaces parts of the Claude adapter. */
   claude?: Partial<FamilyAdapter>;
+  codex?: Partial<FamilyAdapter>;
+  grok?: Partial<FamilyAdapter>;
   antigravity?: Partial<FamilyAdapter>;
   /** Reads turns with a real detector instead of taking every failed turn for a limit. */
   detectLimit?: FamilyAdapter["detectLimit"];
@@ -235,7 +237,8 @@ async function setUp(state: Partial<StoredState>, hit: () => LimitHit, options: 
   const service = new Service(
     {
       claude,
-      codex: claudeAdapter(hit),
+      codex: { ...claudeAdapter(hit), family: "codex", ...options.codex },
+      ...(options.grok && { grok: { ...claudeAdapter(hit), family: "grok", ...options.grok } }),
       pi: absentPi(),
       ...(options.antigravity && {
         antigravity: { ...claude, family: "antigravity", portable: false, ...options.antigravity },
@@ -685,6 +688,162 @@ describe("when the CLI login changes hands", () => {
   const hit = () => ({ kind: "window" as const, resetsAt: inFuture(), message: "" });
   const checkIdentity = (service: Service) =>
     (service as unknown as { refreshIdentity(id: string): Promise<void> }).refreshIdentity(MAIN);
+
+  it("drops a prior plan's windows and renewal without losing user controls or reset safety", async () => {
+    const at = new Date().toISOString();
+    const held = { at, until: inFuture(), source: "turn" };
+    const pendingReset = { at, key: "grant", claimId: "claim" };
+    let identity: Identity = {
+      ...as("old"),
+      plan: "Ultra",
+      planSource: "live",
+      billing: { date: inFuture().slice(0, 10), estimated: true },
+    };
+    let usage = reading(100)();
+    const { service, store, paseo } = await setUp(
+      {
+        accounts: [
+          {
+            ...stale,
+            plan: "Ultra",
+            limitSource: "reading",
+            quotaCeilings: { five_hour: 80 },
+            modelLimits: { alpha: { ...held, source: "reading" }, beta: held },
+            lastResetAt: at,
+            pendingReset,
+          } as never,
+        ],
+      },
+      hit,
+      { identity: () => identity, usage: () => usage },
+    );
+    const refresh = async () => required((await service.view(paseo as never, true, MAIN)).accounts[0]);
+    expect(await refresh()).toMatchObject({
+      billing: identity.billing,
+      plan: "Ultra",
+      usage: { windows: [{ usedPercent: 100 }] },
+    });
+    identity = { ...as("old"), planSource: "live", billing: null };
+    usage = { ...usage, windows: [] };
+    const updated = await refresh();
+    expect(updated.plan).toBeNull();
+    expect(updated.billing).toBeUndefined();
+    expect(updated.usage?.windows).toEqual([]);
+    const saved = required((await store.read()).accounts[0]);
+    expect(saved).toMatchObject({
+      plan: null,
+      limitedUntil: null,
+      quotaCeilings: { five_hour: 80 },
+      lastResetAt: at,
+      pendingReset,
+    });
+    expect(saved.modelLimits).toEqual({ beta: held });
+    expect((await new StateStore(join(root, "state.json")).read()).accounts[0]?.planVerified).toBe(true);
+    identity = { ...as("old"), planSource: "fallback", plan: "Ultra" };
+    expect((await refresh()).plan).toBeNull();
+  });
+
+  it("clears a paired login's stale limits and ignores cached quota after a downgrade", async () => {
+    const { service, store, paseo } = await setUp(
+      {
+        accounts: [
+          { ...stale, plan: "max", limitSource: "reading" } as never,
+          {
+            ...signedInAs("old"),
+            plan: "max",
+            limitedUntil: inFuture(),
+            limitKind: "window",
+            limitSource: "reading",
+          } as never,
+          {
+            ...signedInAs("other"),
+            plan: "max",
+            limitedUntil: inFuture(),
+            limitKind: "window",
+            limitSource: "reading",
+          } as never,
+        ],
+      },
+      hit,
+      {
+        identity: () => ({ ...as("old"), plan: "pro", planSource: "live" }),
+        usage: () => ({ ...reading(100)(), cached: true }),
+      },
+    );
+    await service.refreshUsage("old", true);
+    const result = await service.view(paseo as never, true, MAIN);
+    for (const id of [MAIN, "old"]) {
+      const slot = required(result.accounts.find((entry) => entry.id === id));
+      expect(slot.plan).toBe("pro");
+      expect(slot.usage).toBeFalsy();
+      expect(slot.limitedUntil).toBeNull();
+    }
+    expect((await store.read()).accounts.find((entry) => entry.id === "other")).toMatchObject({
+      plan: "max",
+      limitKind: "window",
+    });
+  });
+
+  it("updates the plan while the provider blocks another usage read", async () => {
+    const usage = vi.fn(async () => ({ ...reading(100)(), retryAt: Date.now() + 90_000 }));
+    const { service, paseo } = await setUp(
+      { accounts: [{ ...stale, plan: "max", limitSource: "reading" } as never] },
+      hit,
+      {
+        identity: () => ({ ...as("old"), plan: "pro", planSource: "live" }),
+        claude: { usage },
+      },
+    );
+    await service.refreshUsage(MAIN, true);
+    const view = await service.view(paseo as never, true, MAIN);
+    expect(view.accounts[0]).toMatchObject({ plan: "pro", status: "ready", limitedUntil: null });
+    expect(view.accounts[0]?.usage).toBeFalsy();
+    await service.refreshUsage(MAIN, true, true);
+    expect(usage).toHaveBeenCalledOnce();
+  });
+
+  it.each(["codex", "grok", "antigravity"] as const)("refreshes %s plans alongside fresh limits", async (family) => {
+    const identity = vi.fn(
+      async (): Promise<Identity> => ({ ...as("old"), plan: "Free", planSource: "live", billing: null }),
+    );
+    const { service, paseo } = await setUp(
+      {
+        accounts: [{ ...signedInAs("old"), family, plan: "Pro" } as never],
+      },
+      hit,
+      { [family]: { identity, usage: async () => reading(100)() } },
+    );
+    const view = await service.view(paseo as never, true, "old");
+    expect(identity).toHaveBeenCalledWith(join(tmpdir(), "old"), { livePlan: true });
+    expect(view.accounts[0]).toMatchObject({
+      plan: "Free",
+      status: "limited",
+      usage: { windows: [{ usedPercent: 100 }] },
+    });
+  });
+
+  it("rejects a late reading from before a downgrade and preserves a turn's budget limit", async () => {
+    const old = slowReading(100);
+    const usage = vi.fn(old.read);
+    const { service, store, paseo } = await setUp(
+      {
+        accounts: [{ ...stale, limitKind: "budget", plan: "Ultra" } as never],
+      },
+      hit,
+      { identity: () => ({ ...as("old"), plan: "Pro", planSource: "live" }), claude: { usage } },
+    );
+    const pending = service.refreshUsage(MAIN, true);
+    await vi.waitFor(() => expect(usage).toHaveBeenCalledOnce());
+    await checkIdentity(service);
+    old.land();
+    await pending;
+    expect((await store.read()).accounts[0]).toMatchObject({
+      plan: "Pro",
+      limitKind: "budget",
+      limitedUntil: stale.limitedUntil,
+    });
+    expect((await card(service, paseo))?.usage).toBeFalsy();
+  });
   const card = async (service: Service, paseo: unknown) =>
     (await service.view(paseo as never)).accounts.find((a) => a.id === MAIN);
   /** The new person's reading, which lands once `land` is called. */

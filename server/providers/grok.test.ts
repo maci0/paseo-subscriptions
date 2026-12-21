@@ -273,6 +273,7 @@ describe("Grok identity", () => {
   });
 
   it("reads billing from grok.com with the home's own token only on a live read", async () => {
+    vi.useFakeTimers({ toFake: ["Date"], now: Date.parse("2027-01-01") });
     const home = join(root, "grok-bill");
     await mkdir(home, { recursive: true });
     await writeFile(join(home, "auth.json"), JSON.stringify(authFile({})));
@@ -286,7 +287,7 @@ describe("Grok identity", () => {
             cancelAtPeriodEnd: true,
           },
         ],
-        dominantPlan: { plan: "p" },
+        dominantPlan: { plan: "p", surfaceNames: { SURFACE_DISPLAY: "Premium" } },
       }),
     );
     vi.stubGlobal("fetch", fetch);
@@ -297,7 +298,8 @@ describe("Grok identity", () => {
       expect((await adapter.identity(home)).billing).toBeUndefined();
       expect(fetch).not.toHaveBeenCalled();
       const live = await adapter.identity(home, { livePlan: true });
-      expect(live.billing).toEqual({ date: "2027-01-02", estimated: false, note: "ends" });
+      expect(live.plan).toBe("Premium");
+      expect(live.billing).toEqual({ date: "2027-01-02", estimated: false, title: "Subscription ends" });
       expect(fetch).toHaveBeenCalledExactlyOnceWith(
         "https://grok.com/rest/subscriptions",
         expect.objectContaining({ headers: expect.objectContaining({ Authorization: "Bearer synthetic-access" }) }),
@@ -306,6 +308,7 @@ describe("Grok identity", () => {
       fetch.mockRejectedValueOnce(new Error("offline"));
       expect((await adapter.identity(home, { livePlan: true })).billing).toBeNull();
     } finally {
+      vi.useRealTimers();
       vi.unstubAllGlobals();
       vi.unstubAllEnvs();
     }
@@ -322,6 +325,15 @@ describe("Grok identity", () => {
   });
 
   it("prefers Grok's own sign-in and needs a login in the entry", () => {
+    expect(parseGrokAuth({ ...authFile({}), "cursor::session": { key: "fake", user_id: "current" } })?.identity).toBe(
+      "grok|personal|current",
+    );
+    expect(
+      parseGrokAuth({
+        ...authFile({}),
+        "https://auth.x.ai::other": { key: "new", user_id: "latest", expires_at: "2040-01-01" },
+      })?.identity,
+    ).toBe("grok|personal|latest");
     expect(
       parseGrokAuth({ "https://idp.example::x": { key: "sso", user_id: "sso" }, ...authFile({ user_id: "grok" }) })
         ?.identity,

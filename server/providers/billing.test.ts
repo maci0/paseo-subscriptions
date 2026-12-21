@@ -96,6 +96,14 @@ it("reads a ChatGPT subscription's renewal, change and currency", () => {
       codexReply({}, { scheduled_plan_change: { plan_type: "plus", changes_at: "2027-01-15T10:00:00Z" } }),
     )?.billing,
   ).toEqual({ date: "2027-01-15", estimated: false, next: "Plus" });
+  for (const renews_at of [null, "2027-02-15T10:00:00Z"]) {
+    const change = { plan_type: "plus", changes_at: "2027-01-20T00:00:00Z" };
+    expect(parseCodexSubscription(codexReply({}, { renews_at, scheduled_plan_change: change }))?.billing).toEqual({
+      date: "2027-01-20",
+      estimated: false,
+      next: "Plus",
+    });
+  }
   // A cancellation wins over a scheduled change and dates the end.
   expect(
     parseCodexSubscription(
@@ -165,6 +173,9 @@ it("reads the active Grok subscription of the dominant plan", () => {
   expect(parseGrokSubscription(reply({ cancelAtPeriodEnd: true }))?.ends).toBe(true);
   expect(parseGrokSubscription(reply({ scheduledChange: { targetPlan: "supergrok.lite" } }))?.next).toBe("Plus");
   expect(parseGrokSubscription(reply({ scheduledChange: { targetPlan: "x\u0000" } }))?.next).toBeUndefined();
+  const stale = { status: "SUBSCRIPTION_STATUS_ACTIVE", plan: "supergrok", billingPeriodEnd: "2026-12-01T00:00:00Z" };
+  expect(parseGrokSubscription(reply({}, [stale]), at("2026-12-24"))?.date).toBe("2027-01-02");
+  expect(parseGrokSubscription(reply({}, [{ ...stale, plan: "" }]))?.date).toBe("2027-01-02");
   // Another plan's active subscription is skipped.
   expect(
     parseGrokSubscription(
@@ -179,8 +190,12 @@ it("formats a read as a date and a short note", () => {
   expect(billingView({ date: "2027-01-15", estimated: false })).toEqual({ date: "2027-01-15", estimated: false });
   expect(
     billingView({ date: "2027-01-15", estimated: false, next: "Plus", price: { amount: 22.5, currency: "EUR" } }),
-  ).toEqual({ date: "2027-01-15", estimated: false, note: "then Plus · EUR 22.50/mo" });
-  expect(billingView({ date: "2027-01-15", estimated: false, ends: true, next: "Plus" }).note).toBe("ends");
+  ).toEqual({ date: "2027-01-15", estimated: false, title: "Plan change", note: "then Plus · EUR 22.50/mo" });
+  expect(billingView({ date: "2027-01-15", estimated: false, ends: true, next: "Plus" })).toEqual({
+    date: "2027-01-15",
+    estimated: false,
+    title: "Subscription ends",
+  });
 });
 
 it("takes tokens only from the login file's own fields", () => {
@@ -203,9 +218,12 @@ it("takes tokens only from the login file's own fields", () => {
   expect(grokAccessToken([])).toBeNull();
 });
 
-describe("billingGet", () => {
-  afterEach(() => vi.unstubAllGlobals());
+afterEach(() => {
+  vi.unstubAllGlobals();
+  vi.useRealTimers();
+});
 
+describe("billingGet", () => {
   it("sends the token only to the pinned hosts over https and follows no redirect", async () => {
     const fetch = vi.fn(async () => Response.json({ ok: true }));
     vi.stubGlobal("fetch", fetch);
@@ -240,6 +258,7 @@ describe("billingGet", () => {
   });
 
   it("reads Codex billing end to end and degrades to no price when prices fail", async () => {
+    vi.useFakeTimers({ toFake: ["Date"], now: at("2027-01-01") });
     const fetch = vi.fn(async (url: string) =>
       url.startsWith(CODEX_SUBSCRIPTION_URL)
         ? Response.json(codexReply())
@@ -247,7 +266,10 @@ describe("billingGet", () => {
     );
     vi.stubGlobal("fetch", fetch);
     const auth = { tokens: { access_token: "fake-token", account_id: "acct-1" } };
-    expect(await codexBilling(null, auth)).toEqual({ date: "2027-01-15", estimated: false, note: "EUR 229/mo" });
+    expect(await codexBilling(null, auth)).toEqual({
+      plan: "pro",
+      billing: { date: "2027-01-15", estimated: false, note: "EUR 229/mo" },
+    });
     expect(fetch.mock.calls.map(([url]) => url)).toEqual([
       `${CODEX_SUBSCRIPTION_URL}acct-1`,
       "https://chatgpt.com/backend-api/checkout_pricing_config/configs/EUR",
@@ -255,19 +277,25 @@ describe("billingGet", () => {
     fetch.mockImplementation(async (url: string) =>
       url.startsWith(CODEX_SUBSCRIPTION_URL) ? Response.json(codexReply()) : new Response("x", { status: 500 }),
     );
-    expect(await codexBilling(null, auth)).toEqual({ date: "2027-01-15", estimated: false });
+    expect(await codexBilling(null, auth)).toEqual({ plan: "pro", billing: { date: "2027-01-15", estimated: false } });
     expect(await grokBilling(() => null, {})).toBeNull();
   });
 });
 
 it("reads the unified binary's plan info with its Cursor session, not grok.com", async () => {
+  vi.useFakeTimers({ toFake: ["Date"], now: at("2027-01-01") });
   const fetch = vi.fn(async () =>
     Response.json({ planInfo: { planName: "Ultra", price: "", billingCycleEnd: "1799663944766" }, isMerged: true }),
   );
   vi.stubGlobal("fetch", fetch);
   const proxyFor = vi.fn(() => null);
   const auth = { "cursor::session": { key: "fake-session", expires_at: "2027-01-01T00:00:00Z" } };
-  expect(await grokBilling(proxyFor, auth)).toEqual({ date: "2027-01-11", estimated: false });
+  expect(await grokBilling(proxyFor, { "https://unrelated.test::x": { key: "fake" } })).toBeNull();
+  expect(fetch).not.toHaveBeenCalled();
+  expect(await grokBilling(proxyFor, auth)).toEqual({
+    plan: "Ultra",
+    billing: { date: "2027-01-11", estimated: false },
+  });
   expect(proxyFor).toHaveBeenCalledWith(GROK_PLAN_INFO_URL);
   expect(fetch).toHaveBeenCalledWith(
     GROK_PLAN_INFO_URL,
@@ -278,7 +306,8 @@ it("reads the unified binary's plan info with its Cursor session, not grok.com",
       headers: expect.objectContaining({ Authorization: "Bearer fake-session" }),
     }),
   );
-  vi.unstubAllGlobals();
+  vi.setSystemTime(at("2027-01-12"));
+  expect(await grokBilling(proxyFor, auth)).toEqual({ plan: "Ultra", billing: null });
 });
 
 it("refuses plan info without a valid billing cycle end", () => {

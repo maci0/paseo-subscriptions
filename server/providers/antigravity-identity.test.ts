@@ -1,4 +1,4 @@
-import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
+import { access, mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, expect, it, vi } from "vitest";
@@ -15,6 +15,53 @@ vi.mock("../runtime/run-command", async (importOriginal) => ({
 describe.skipIf(process.platform !== "linux")("Antigravity identity checks", () => {
   const prompt = "Error: Please sign in to view available models. Launch the CLI without arguments to sign in.";
   const failure = { code: 1, stdout: "", stderr: prompt, timedOut: false };
+
+  it("reads the tier without a prompt or persistent session and tolerates older CLIs", async () => {
+    const home = await mkdtemp(join(tmpdir(), "agy-plan-"));
+    const cli = join(home, "fake-agy");
+    const token = ".gemini/antigravity-cli/antigravity-oauth-token";
+    const adapter = new AntigravityAdapter();
+    const actual = await vi.importActual<typeof import("../runtime/run-command")>("../runtime/run-command");
+    vi.mocked(antigravityBinary).mockResolvedValue(cli);
+    vi.mocked(run).mockImplementation(actual.run);
+    try {
+      await mkdir(join(home, ".gemini", "antigravity-cli"), { recursive: true });
+      await writeFile(join(home, token), JSON.stringify({ auth_method: "consumer", id_token_email: "a@example.com" }));
+      const script = `#!/bin/sh
+set -eu
+[ "$1" = models ] && exit 0
+[ "$1" = acp ] && [ "$HOME" = "$PWD" ] && [ -L "$HOME/${token}" ] || exit 1
+echo "$HOME" > "$0.home"
+read -r line
+case "$line" in *initialize*) ;; *) exit 1 ;; esac
+echo '{"id":1,"result":{"agentCapabilities":{"_meta":{"antigravity":{"tier":true}}}}}'
+read -r line
+case "$line" in *session/new*) ;; *) exit 1 ;; esac
+echo '{"method":"session/update"}'
+echo '{"id":2,"result":{"sessionId":"test","_meta":{"antigravity":{"tier":{"name":"Google AI Pro"}}}}}'
+read -r line
+case "$line" in *session/close*) ;; *) exit 1 ;; esac
+echo '{"id":3,"result":{}}'
+`;
+      await writeFile(cli, script, { mode: 0o700 });
+      expect((await adapter.identity(home)).plan).toBeNull();
+      await expect(access(`${cli}.home`)).rejects.toMatchObject({ code: "ENOENT" });
+      expect(await adapter.identity(home, { livePlan: true })).toMatchObject({ signedIn: true, plan: "Google AI Pro" });
+      for (const fixture of [
+        script.replace('"tier":true', '"tier":false'),
+        script.replace("Google AI Pro", "bad@example.com"),
+      ]) {
+        const dir = (await readFile(`${cli}.home`, "utf8")).trim();
+        expect(dir).not.toBe(home);
+        await expect(access(dir)).rejects.toMatchObject({ code: "ENOENT" });
+        await writeFile(cli, fixture);
+        expect(await adapter.identity(home, { livePlan: true })).toMatchObject({ signedIn: true, plan: null });
+      }
+      await access(join(home, token));
+    } finally {
+      await rm(home, { recursive: true, force: true });
+    }
+  });
 
   it("distinguishes an unreadable consumer login from a switch to enterprise", async () => {
     const home = await mkdtemp(join(tmpdir(), "agy-identity-"));

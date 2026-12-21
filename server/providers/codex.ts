@@ -3,7 +3,7 @@ import { randomUUID } from "node:crypto";
 import { mkdir } from "node:fs/promises";
 import { join } from "node:path";
 import { WEEK_MINUTES } from "../../shared/model";
-import type { ApiSummary, Billing, Credits, LoginMethod, ResetOffer, Usage, UsageWindow } from "../../shared/model";
+import type { ApiSummary, Credits, LoginMethod, ResetOffer, Usage, UsageWindow } from "../../shared/model";
 import { isRecord } from "../../shared/record";
 import { clampPercent, fold, keyHint, nfc, truncateTail } from "../../shared/text";
 import { describeError } from "../storage/redact";
@@ -24,7 +24,7 @@ import {
 import { azureIdentity, readAzureAccount } from "./azure";
 import { azureKeyEnv, isAzureHome, syncAzureConfig } from "../storage/account-files";
 import { providerCommand } from "./binaries";
-import { billingProxy, CODEX_SUBSCRIPTION_URL, codexBilling } from "./billing";
+import { billingProxy, CODEX_SUBSCRIPTION_URL, codexBilling, planLabel } from "./billing";
 import { mainCodexHome } from "../storage/paths";
 
 /** The originator Codex's own CLI logs in with; the sign-in service knows it. */
@@ -313,15 +313,26 @@ export class CodexAdapter implements FamilyAdapter {
       };
     }
     const identity = (await this.snapshot(home)).identity;
-    if (!options.livePlan || !identity.signedIn) return identity;
-    return { ...identity, billing: await this.billing(home).catch(() => null) };
+    if (!options.livePlan || !identity.signedIn || identity.plan === "API key") return identity;
+    const workspace = /^chatgpt\|([^|]+)/.exec(identity.identity ?? "")?.[1];
+    const live = workspace ? await this.billing(home, workspace).catch(() => null) : null;
+    // The rate-limit response can already show a free tier while billing still describes the old plan.
+    if (identity.planSource === "live") {
+      const mismatch = live?.plan && fold(live.plan) !== fold(identity.plan);
+      return { ...identity, billing: mismatch ? null : (live?.billing ?? null) };
+    }
+    return {
+      ...identity,
+      ...(live?.plan !== undefined && { plan: live.plan, planSource: "live" }),
+      billing: live?.billing ?? null,
+    };
   }
 
   /** ChatGPT billing with the sign-in in the home's own `auth.json`, through the proxy Codex would use. */
-  private async billing(home: string | null): Promise<Billing | null> {
+  private async billing(home: string | null, workspace: string) {
     const auth = await readJson(join(home ?? mainCodexHome(), "auth.json"));
     const proxy = billingProxy(spawnEnv(await this.env(home), "codex"), CODEX_SUBSCRIPTION_URL);
-    return codexBilling(proxy, auth);
+    return codexBilling(proxy, auth, workspace);
   }
 
   async usage(home: string | null): Promise<Usage> {
@@ -399,7 +410,8 @@ export class CodexAdapter implements FamilyAdapter {
       // Trim like every other adapter's `str()`: the identity folds this email, and `fold` does not trim,
       // so surrounding spaces would mint a different account identity for the same member.
       const email = typeof details.email === "string" ? nfc(details.email.trim()) || null : null;
-      const plan = typeof details.planType === "string" ? details.planType : null;
+      let plan = planLabel(details.planType);
+      let planSource: Identity["planSource"] = "fallback";
       let usage: Usage;
       let accountId: string | null = null;
       let workspace: string | null = null;
@@ -413,6 +425,11 @@ export class CodexAdapter implements FamilyAdapter {
         // Fold the workspace id like the member email below: stored spelling must not
         // depend on the case the server printed.
         workspace = accountId ? fold(accountId) : null;
+        const current = isRecord(limits.rateLimits) ? planLabel(limits.rateLimits.planType) : null;
+        if (current && fold(current) !== "unknown") {
+          plan = current;
+          planSource = "live";
+        }
         usage = {
           fetchedAt,
           windows: parseRateLimits(limits.rateLimits),
@@ -436,6 +453,7 @@ export class CodexAdapter implements FamilyAdapter {
           signedIn: true,
           email,
           plan,
+          planSource,
           organization: null,
           // A workspace can have several members. Include the email returned by account/read so
           // each member is distinct while one email's personal and Team workspaces stay separate.

@@ -2,6 +2,7 @@ import { join } from "node:path";
 import type { PluginNotifications } from "@getpaseo/plugin/server";
 import { z } from "zod";
 import type { AccountView } from "../shared/model";
+import { billingFor } from "../shared/planning";
 import type { Preferences } from "../shared/preferences";
 import { describeError } from "./storage/redact";
 import { readJson, writeJsonAtomic } from "./storage/json-file";
@@ -29,7 +30,8 @@ export function dueAlerts(
   now: number,
 ): Alert[] {
   const alerts: Alert[] = [];
-  const tomorrow = localDay(now + DAY_MS);
+  const day = new Date(now);
+  const tomorrow = localDay(day.setDate(day.getDate() + 1));
   for (const account of accounts) {
     const threshold = prefs.usageAlerts[account.id] ?? prefs.usageAlert;
     const usage = account.usage;
@@ -56,11 +58,11 @@ export function dueAlerts(
           body: `Use it before ${new Date(at).toLocaleString()}.`,
         });
     }
-    const plan = account.planSettings;
-    if (plan?.kind === "renewal" && plan.date === tomorrow)
+    const plan = billingFor(account);
+    if (plan?.date === tomorrow)
       alerts.push({
         key: `renewal:${account.id}:${plan.date}`,
-        title: `${account.label} · ${plan.estimated ? "Estimated renewal" : "Renewal"} tomorrow`,
+        title: `${account.label} · ${plan.title ?? (plan.estimated ? "Estimated renewal" : "Renewal")} tomorrow`,
         body: `Review the subscription before ${plan.date}.`,
       });
   }
