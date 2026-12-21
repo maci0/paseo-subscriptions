@@ -17,6 +17,8 @@ receives security fixes ([SECURITY.md](SECURITY.md)).
 
 ## [Unreleased]
 
+## [2.27.0] - 2026-12-21
+
 ### Added
 
 - Show Antigravity consumer tiers when the CLI reports them. Refresh subscription plans and billing on sign-in, on manual refresh and during regular checks.
@@ -49,6 +51,7 @@ receives security fixes ([SECURITY.md](SECURITY.md)).
 
 ### Fixed
 
+- Run registry, ledger and usage recovery in one isolated process and verify the restored counts on disk.
 - Detect Claude downgrades when the profile omits the plan name. Discard old quota readings on plan changes while preserving user limits, reset claims and turn refusals.
 - Match billing to the current workspace or sign-in. Distinguish plan changes and cancellations from renewals on cards and in reminders. A manual renewal replaces the provider date and note.
 - Recognize monthly spend refusals returned as HTTP 429 errors.
@@ -60,6 +63,10 @@ receives security fixes ([SECURITY.md](SECURITY.md)).
   `XDG_CONFIG_HOME` is ignored, so their status and sessions used the daemon's
   `~/.grok/auth.json` login. Fixed by the merge above; added Grok accounts also blank
   `CURSOR_API_KEY`, `CURSOR_AUTH_TOKEN` and `CURSOR_CONFIG_DIR`.
+
+### Compatibility notes
+
+- Minimum Paseo is still 0.21.1. Desktop and mobile clients require 0.20.2 or newer.
 
 ## [2.26.0] - 2026-12-16
 

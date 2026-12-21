@@ -15,7 +15,7 @@ Use Paseo 0.21.1+ on the daemon and 0.20.2+ on desktop and mobile clients. Enabl
 In **Install from source**, paste `https://github.com/maci0/paseo-subscriptions` for the latest commit. To install this release from the host terminal, run
 
 ```bash
-paseo plugin install git:maci0/paseo-subscriptions --ref v2.26.0
+paseo plugin install git:maci0/paseo-subscriptions --ref v2.27.0
 ```
 
 ## First account
