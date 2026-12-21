@@ -109,7 +109,7 @@ describe.concurrent("run", () => {
     "escalates to SIGKILL when the child ignores SIGTERM",
     async () => {
       const started = Date.now();
-      const result = await run(NODE, ["-e", 'process.on("SIGTERM", () => {}); setTimeout(() => {}, 30_000)'], {
+      const result = await run("/bin/sh", ["-c", "trap '' TERM; exec sleep 30"], {
         timeoutMs: 200,
       });
       expect(result.timedOut).toBe(true);
@@ -195,20 +195,16 @@ describe.concurrent("run", () => {
   it.skipIf(process.platform === "win32")(
     "reports the output limit, not a timeout, when a spewing child ignores SIGTERM",
     async () => {
+      // Install the trap and fill the pipe without racing runtime startup against the deadline.
       const result = await run(
-        NODE,
-        [
-          "-e",
-          'process.on("SIGTERM", () => {}); const s = "z".repeat(65536); ' +
-            "for (let i = 0; i < 40; i++) process.stdout.write(s); " +
-            "setInterval(() => process.stdout.write(s), 100); setTimeout(() => {}, 30_000);",
-        ],
+        "/bin/sh",
+        ["-c", "trap '' TERM; printf '%2097152s' ''; while sleep 1; do printf '%65536s' ''; done"],
         { timeoutMs: 300 },
       );
       expect(result.code).toBeNull();
       expect(result.timedOut).toBe(false);
       expect(result.stderr.split("\n")[0]).toBe("Command output exceeded the 1 MiB limit.");
-      expect(Buffer.byteLength(result.stdout, "utf8")).toBeLessThanOrEqual(MIB);
+      expect(Buffer.byteLength(result.stdout, "utf8")).toBe(MIB);
     },
     15_000,
   );

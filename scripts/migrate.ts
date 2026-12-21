@@ -1,7 +1,6 @@
 import { execFileSync } from "node:child_process";
 import { readFileSync } from "node:fs";
 import { pathToFileURL } from "node:url";
-import { migrate } from "../server/storage/migrate";
 import { paseoHome } from "../server/storage/paths";
 
 /**
@@ -132,6 +131,7 @@ if (process.argv[1] && pathToFileURL(process.argv[1]).href === import.meta.url) 
           throw new Error("Disable zerosub and migrate before installing paseo-subscriptions.");
         }
       }
+      const { migrate } = await import("../server/storage/migrate");
       const result = await migrate(args.includes("--resume"));
       // One JSON document on stdout (declared default). Bun's console.log would print
       // util.inspect ({ accounts: 1, ... } unquoted), which scripts cannot parse.

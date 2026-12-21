@@ -37,28 +37,23 @@ describe("migrate CLI", () => {
     expect(r.stderr).toBe("");
   });
 
-  it("rejects unknown and duplicate arguments with usage error 2 on stderr", () => {
-    for (const args of [["--bogus"], ["--resum"], ["--resume", "--resume"], ["--help", "foo"]]) {
-      const r = run(MIGRATE, args, { PASEO_CLI: "/nonexistent/paseo-xyz" });
-      expect(r.status, args.join(" ")).toBe(2);
-      expect(r.stdout).toBe("");
-      expect(r.stderr).toContain("Usage:");
-    }
-    expect(run(MIGRATE, ["--resume", "--resume"]).stderr).toContain("duplicate argument '--resume'");
-    expect(run(MIGRATE, ["--help", "foo"]).stderr).toContain("unexpected argument 'foo'");
-    expect(run(MIGRATE, ["--version", "x"]).stderr).toContain("unexpected argument 'x'");
-    // Help/version defined alone: a preceding flag is the unexpected token,
-    // never the help/version flag itself (no `Did you mean '--help'?` self-suggestion).
-    for (const args of [
-      ["--resume", "--help"],
-      ["--json", "--version"],
-    ]) {
-      const r = run(MIGRATE, args);
-      expect(r.status, args.join(" ")).toBe(2);
-      expect(r.stderr).not.toContain("Did you mean '--help'?");
-      expect(r.stderr).not.toContain("Did you mean '--version'?");
-    }
-    expect(run(MIGRATE, ["--resume", "--help"]).stderr).toContain("unexpected argument '--resume'");
+  it.each([
+    { args: ["--bogus"], message: "unknown argument '--bogus'" },
+    { args: ["--resum"], message: "Did you mean '--resume'?" },
+    { args: ["--resume", "--resume"], message: "duplicate argument '--resume'" },
+    { args: ["--help", "foo"], message: "unexpected argument 'foo'" },
+    { args: ["--version", "x"], message: "unexpected argument 'x'" },
+    { args: ["--resume", "--help"], message: "unexpected argument '--resume'" },
+    { args: ["--json", "--version"], message: "unexpected argument '--json'" },
+  ])("rejects $args with usage error 2 on stderr", ({ args, message }) => {
+    const r = run(MIGRATE, args, { PASEO_CLI: "/nonexistent/paseo-xyz" });
+    expect(r.status).toBe(2);
+    expect(r.stdout).toBe("");
+    expect(r.stderr).toContain("Usage:");
+    expect(r.stderr).toContain(message);
+    expect(r.stderr).not.toContain("Did you mean '--help'?");
+    expect(r.stderr).not.toContain("Did you mean '--version'?");
+    if (!args.includes("--json")) expect(() => JSON.parse(r.stderr.trim())).toThrow();
   });
 
   it("emits an error object with kind/message/hint on stderr for --json runtime failures", () => {
@@ -86,9 +81,6 @@ describe("migrate CLI", () => {
       expect(typeof err.message).toBe("string");
       expect(err.hint).toBe("see --help");
     }
-    const plain = run(MIGRATE, ["--bogus"], { PASEO_CLI: "/nonexistent/paseo-xyz" });
-    expect(plain.status).toBe(2);
-    expect(() => JSON.parse(plain.stderr.trim())).toThrow();
   });
 
   it("reports a missing paseo CLI on stderr with exit 1 and empty stdout", () => {

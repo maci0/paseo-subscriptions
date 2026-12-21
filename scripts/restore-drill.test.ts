@@ -79,12 +79,15 @@ it("keeps linked files and the ambient Claude settings outside the drill", async
     await symlink(target, proxyFile);
     const host = join(dir, "host");
     await mkdir(host);
-    await writeFile(join(host, "settings.json"), JSON.stringify({ env: { HTTPS_PROXY: "http://127.0.0.1:7999" } }));
+    const settings = JSON.stringify({ env: { HTTPS_PROXY: "http://127.0.0.1:7999" } });
+    await writeFile(join(host, "settings.json"), settings);
 
-    const result = run(["--data-dir", dir], { CLAUDE_CONFIG_DIR: host });
+    const result = run(["--data-dir", dir], { CLAUDE_CONFIG_DIR: host, PASEO_HOME: host });
     expect(result.status, result.stderr).toBe(0);
     expect(result.stdout).toContain("PASS cli-login.json");
     expect(await readFile(target, "utf8")).toBe(saved);
+    expect(await readFile(join(host, "settings.json"), "utf8")).toBe(settings);
+    expect(readdirSync(host)).toEqual(["settings.json"]);
   } finally {
     await rm(dir, { recursive: true, force: true });
   }
@@ -113,10 +116,11 @@ it("fails when a snapshot is missing, naming the file it could not restore", asy
   const dir = await fixture();
   try {
     await rm(join(dir, "backups", "api-usage-2026-01-01T00-00-00-000Z.json"));
-    await expect(execFileAsync("bun", [DRILL, "--data-dir", dir], { encoding: "utf8" })).rejects.toMatchObject({
-      code: 1,
-      stdout: expect.stringContaining("FAIL api-usage.json"),
-    });
+    const result = run(["--data-dir", dir]);
+    expect(result.status).toBe(1);
+    expect(result.stdout).toContain("FAIL api-usage.json");
+    expect(result.stdout).toContain("PASS state.json");
+    expect(result.stdout).toContain("PASS usage.json");
   } finally {
     await rm(dir, { recursive: true, force: true });
   }
@@ -171,35 +175,26 @@ it("prints help and version to stdout, exit 0, matching the sibling scripts", ()
   expect(ver.stderr).toBe("");
 });
 
-it("rejects unknown, duplicate, empty, and flag-like arguments with exit 2 plus usage on stderr", () => {
-  for (const args of [
-    ["--bogus"],
-    ["--hel"],
-    ["--datadir", "x"],
-    ["--help", "extra"],
-    ["--version", "extra"],
-    ["--data-dir"],
-    ["--data-dir", "--keep"],
-    ["--data-dir="],
-    ["--data-dir", "a", "--data-dir", "b"],
-    ["--keep", "--keep"],
-  ]) {
-    const r = run(args);
-    expect(r.status, args.join(" ")).toBe(2);
-    expect(r.stdout).toBe("");
-    expect(r.stderr).toContain("Usage:");
-  }
-  expect(run(["--hel"]).stderr).toContain("Did you mean '--help'?");
-  expect(run(["--datadir", "x"]).stderr).toContain("Did you mean '--data-dir'?");
-  expect(run(["--help", "extra"]).stderr).toContain("unexpected argument 'extra'");
-  expect(run(["--version", "extra"]).stderr).toContain("unexpected argument 'extra'");
-  // Help after another flag names that flag, never itself (no self-suggestion).
-  expect(run(["--keep", "--help"]).stderr).toContain("unexpected argument '--keep'");
-  expect(run(["--keep", "--help"]).stderr).not.toContain("Did you mean '--help'?");
-  expect(run(["--data-dir", "x", "--help"]).stderr).toContain("unexpected argument '--data-dir'");
-  expect(run(["--data-dir", "--keep"]).stderr).toContain("must not start with '-'");
-  expect(run(["--data-dir", "a", "--data-dir", "b"]).stderr).toContain("duplicate '--data-dir'");
-  expect(run(["--keep", "--keep"]).stderr).toContain("duplicate argument '--keep'");
+it.each([
+  { args: ["--bogus"], message: "unknown argument '--bogus'" },
+  { args: ["--hel"], message: "Did you mean '--help'?" },
+  { args: ["--datadir", "x"], message: "Did you mean '--data-dir'?" },
+  { args: ["--help", "extra"], message: "unexpected argument 'extra'" },
+  { args: ["--version", "extra"], message: "unexpected argument 'extra'" },
+  { args: ["--keep", "--help"], message: "unexpected argument '--keep'" },
+  { args: ["--data-dir", "x", "--help"], message: "unexpected argument '--data-dir'" },
+  { args: ["--data-dir"], message: "'--data-dir' requires a path" },
+  { args: ["--data-dir", "--keep"], message: "must not start with '-'" },
+  { args: ["--data-dir="], message: "'--data-dir=' requires a path" },
+  { args: ["--data-dir", "a", "--data-dir", "b"], message: "duplicate '--data-dir'" },
+  { args: ["--keep", "--keep"], message: "duplicate argument '--keep'" },
+])("rejects $args with exit 2 and usage on stderr", ({ args, message }) => {
+  const r = run(args);
+  expect(r.status).toBe(2);
+  expect(r.stdout).toBe("");
+  expect(r.stderr).toContain("Usage:");
+  expect(r.stderr).toContain(message);
+  if (args.includes("--help")) expect(r.stderr).not.toContain("Did you mean '--help'?");
 });
 
 it("accepts --data-dir=<path> and keeps the drill copy path on stderr with --keep", async () => {

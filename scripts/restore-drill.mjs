@@ -150,7 +150,7 @@ const paseoHome = process.env.PASEO_HOME?.trim() ? resolve(process.env.PASEO_HOM
 dataDir = dataDir ? resolve(dataDir) : join(paseoHome, "paseo-subscriptions", "data");
 let drill;
 try {
-  drill = mkdtempSync(join(tmpdir(), "zerosub-restore-drill-"));
+  drill = mkdtempSync(resolve(tmpdir(), "zerosub-restore-drill-"));
 } catch (error) {
   const why = error instanceof Error ? error.message.split("\n")[0] : String(error);
   console.error(`restore-drill: could not create drill copy in '${tmpdir()}': ${why}`);
@@ -380,6 +380,7 @@ try {
       ["api-usage.json", "api-usage-"],
       ["usage.json", "usage-"],
     ];
+    const pending = [];
     for (const [file, snapshot] of files) {
       const path = join(liveCopy, file);
       const backups = join(liveCopy, "backups");
@@ -404,55 +405,70 @@ try {
         continue;
       }
       rmSync(path, { force: true });
-      const restore = `
+      pending.push({ file, path, snapName: snapPath.split("/").pop() });
+    }
+
+    // Load the stores once in an isolated process. Only counts cross the boundary.
+    const restore = `
+      const { dataDir } = await import(${JSON.stringify(new URL("../server/storage/paths.ts", import.meta.url).href)});
+      if (dataDir() !== ${JSON.stringify(liveCopy)}) throw new Error("Unexpected restore directory");
       const { StateStore } = await import(${JSON.stringify(STATE_TS)});
       const { loadReadings, saveReadings } = await import(${JSON.stringify(READINGS_TS)});
       const { ApiUsageStore } = await import(${JSON.stringify(API_USAGE_TS)});
       const { writeJsonAtomic } = await import(${JSON.stringify(JSON_FILE_TS)});
-      const file = ${JSON.stringify(path)};
-      if (file.endsWith("state.json")) {
-        const state = await new StateStore(file).read();
-        console.log(JSON.stringify({ accounts: state.accounts.length }));
-      } else if (file.endsWith("api-usage.json")) {
-        const ledger = await new ApiUsageStore(file).read();
-        await writeJsonAtomic(file, ledger);
-        console.log(JSON.stringify({ accounts: Object.keys(ledger.accounts).length }));
-      } else {
-        const readings = await loadReadings(file);
-        await saveReadings(readings);
-        console.log(JSON.stringify({ readings: readings.size }));
+      const counts = {};
+      for (const { file, path } of ${JSON.stringify(pending)}) {
+        try {
+          if (file === "state.json") {
+            counts[file] = (await new StateStore(path).read()).accounts.length;
+          } else if (file === "api-usage.json") {
+            const ledger = await new ApiUsageStore(path).read();
+            await writeJsonAtomic(path, ledger);
+            counts[file] = Object.keys(ledger.accounts).length;
+          } else {
+            const readings = await loadReadings(path);
+            await saveReadings(readings);
+            counts[file] = readings.size;
+          }
+        } catch {
+          counts[file] = null;
+        }
       }
+      console.log(JSON.stringify(counts));
     `;
-      let out;
+    /** @type {Record<string, number | null>} */
+    let counts = {};
+    if (pending.length) {
       try {
-        out = execFileSync(process.execPath, ["-e", restore], {
+        const out = execFileSync(process.execPath, ["-e", restore], {
           encoding: "utf8",
           stdio: ["ignore", "pipe", "pipe"],
           env: childEnv,
         });
-      } catch (error) {
-        const message = error instanceof Error ? error.message : String(error);
-        report(file, false, `restore crashed: ${message.split("\n")[0]}`);
+        counts = JSON.parse(out);
+      } catch {
+        // The child may have logged private data. Report missing results per file below.
+      }
+    }
+    for (const { file, path, snapName } of pending) {
+      const count = counts[file];
+      if (typeof count !== "number") {
+        report(file, false, `could not restore from ${snapName}`);
         continue;
       }
       const restored = readJson(path);
-      const got = JSON.parse(out.trim());
-      const snapName = snapPath.split("/").pop();
       if (file === "state.json") {
-        const ok = restored && got.accounts === liveAccounts && liveAccounts >= 0;
-        report(file, ok, `restored ${got.accounts} accounts (live: ${liveAccounts}), snapshot ${snapName}`);
+        const ok = Array.isArray(restored?.accounts) && restored.accounts.length === count && count === liveAccounts;
+        report(file, ok, `restored ${count} accounts (live: ${liveAccounts}), snapshot ${snapName}`);
       } else if (file === "api-usage.json") {
         // Against the live count, not the snapshot's: an empty newest snapshot restored over a
         // deleted live file would pass against itself while losing every account's totals.
-        const ok = restored && liveLedgerAccounts >= 0 && got.accounts === liveLedgerAccounts;
-        report(
-          file,
-          ok,
-          `restored ${got.accounts} ledger accounts (live: ${liveLedgerAccounts}), snapshot ${snapName}`,
-        );
+        const ok =
+          restored?.accounts && Object.keys(restored.accounts).length === count && count === liveLedgerAccounts;
+        report(file, ok, `restored ${count} ledger accounts (live: ${liveLedgerAccounts}), snapshot ${snapName}`);
       } else {
-        const ok = restored && liveReadingCount >= 0 && got.readings === liveReadingCount;
-        report(file, ok, `restored ${got.readings} readings (live: ${liveReadingCount}), snapshot ${snapName}`);
+        const ok = restored && Object.keys(restored).length === count && count === liveReadingCount;
+        report(file, ok, `restored ${count} readings (live: ${liveReadingCount}), snapshot ${snapName}`);
       }
     }
     if (!(checks.length > 0 && checks.every(Boolean))) exitCode = 1;
