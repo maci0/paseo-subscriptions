@@ -3,11 +3,10 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import type { FamilyAdapter, UsageRead } from "../providers/adapter";
-import { absentPi } from "../testing/fakes.test-support";
 import type { FamilyResolver } from "../providers/families";
-import { Reopener } from "../routing/reopen";
 import { Service } from "../service";
 import { MAIN_ACCOUNT_ID, StateStore } from "../storage/state";
+import { absentPi } from "../testing/fakes.test-support";
 
 // Paseo leaves background agents (`background: true`, e.g. a helper another plugin starts) out of its
 // agent lists unless asked. `paseo agent reload` resolves the id from such a list, so it can't find
@@ -66,7 +65,7 @@ function adapter(): FamilyAdapter {
 }
 
 /**
- * A host like Paseo 0.16: background agents left out of its list, and a reload of its own. Given
+ * A host with background agents, which Paseo leaves out of its list, and a reload. Given
  * `refusal`, the reload fails with it once Paseo has asked where the new session opens.
  */
 async function setUp(refusal?: string) {
@@ -113,7 +112,6 @@ async function setUp(refusal?: string) {
     { claude: adapter(), codex: { ...adapter(), family: "codex", portable: false } as FamilyAdapter, pi: absentPi() },
     store,
     { resolve: async () => ({ claude: "claude" as const }) } as unknown as FamilyResolver,
-    new Reopener(),
   );
   return { service, store, paseo: paseo as never, reloads };
 }

@@ -1,6 +1,6 @@
 import { createHash } from "node:crypto";
 import { createReadStream } from "node:fs";
-import { access, readdir, readFile } from "node:fs/promises";
+import { access, readdir, readFile, stat } from "node:fs/promises";
 import { request } from "node:http";
 import { homedir } from "node:os";
 import { join } from "node:path";
@@ -15,13 +15,13 @@ import {
   type TokenCount,
 } from "../../shared/model";
 import { keyHint, truncate } from "../../shared/text";
-import { providerEnv } from "../storage/provider-config";
-import { describeError } from "../storage/redact";
 import { type RunResult, run } from "../runtime/run-command";
 import { AWS_BEARER_ENV, AWS_KEY_ENV, BEDROCK_FILE, MODEL_ENV, OTHER_PROVIDER_ENV } from "../storage/account-files";
 import { withHome } from "../storage/homes";
-import { keepPreviousCopyLogged, readRecoverableRequiredJson, writeJsonAtomic } from "../storage/json-file";
+import { keepPreviousCopyLogged, readJsonOrKeptCopy, writeJsonAtomic } from "../storage/json-file";
 import { mainClaudeDir } from "../storage/paths";
+import { providerEnv } from "../storage/provider-config";
+import { describeError } from "../storage/redact";
 import { cleanPrices, tokenCount } from "../usage/api-usage";
 import { parseProviderTime } from "../usage/readings";
 import type { EnvPatch } from "./adapter";
@@ -81,7 +81,7 @@ function validStaticKeys({ accessKeyId, secretAccessKey, sessionToken }: Bedrock
  */
 export async function readBedrockAccount(home: string): Promise<BedrockAccount> {
   const path = join(home, BEDROCK_FILE);
-  const raw = await readRecoverableRequiredJson(path);
+  const raw = await readJsonOrKeptCopy(path);
   const value = raw && typeof raw === "object" ? (raw as Record<string, unknown>) : null;
   const region = text(value?.region);
   const source = BedrockSourceSchema.safeParse(value?.source);
@@ -495,6 +495,29 @@ export async function readClaudeSession(
     for (const line of lines) record(line);
   }
   if (pending) record(pending);
+  return [...messages.values()];
+}
+
+/**
+ * `readClaudeSession` for a session and its subagents, whose messages Claude Code keeps in
+ * `<session id>/subagents/` beside the session's own file.
+ */
+export async function readClaudeSessionAndSubagents(
+  path: string,
+  since: number,
+): Promise<Array<{ id: string; model: string; count: TokenCount }>> {
+  const folder = join(path.replace(/\.jsonl$/, ""), "subagents");
+  const names = await readdir(folder, { recursive: true }).catch((error: NodeJS.ErrnoException) => {
+    if (error.code !== "ENOENT") throw error;
+    return [] as string[];
+  });
+  const messages = new Map((await readClaudeSession(path, since)).map((message) => [message.id, message]));
+  for (const name of names.filter((entry) => entry.endsWith(".jsonl")).sort()) {
+    const file = join(folder, name);
+    // One not written since holds nothing new.
+    if ((await stat(file)).mtimeMs < since) continue;
+    for (const message of await readClaudeSession(file, since)) messages.set(message.id, message);
+  }
   return [...messages.values()];
 }
 

@@ -1,20 +1,19 @@
 import type { PluginSurfaceProps } from "@getpaseo/plugin/client";
-import { Modal, useToast } from "@getpaseo/plugin/client/ui";
-import { SettingsCard, SettingsSelect, SettingsSwitch } from "@getpaseo/plugin/client/ui";
-import { useCallback, useState } from "react";
+import { Modal, SettingsCard, SettingsSelect, SettingsSwitch, useToast } from "@getpaseo/plugin/client/ui";
+import { useState } from "react";
 import { Text, View } from "react-native";
 import {
-  onAnthropicApi,
   type AccountView,
   type ApiKeyKind,
   type Family,
+  onAnthropicApi,
   type TrafficSwitches,
 } from "../../shared/model";
 import { addApiAccount, updateApiAccount } from "../../shared/rpc";
-import { Field, useTextInput } from "./api-price-form";
+import { useStore, type ZeroSubStore } from "../store";
+import { INSECURE_HTTP_HINT, insecureHttpUrl, useText } from "../ui";
+import { Field, FormFooter, useSave, useTextInput } from "./form";
 import { SessionsSwitch } from "./sessions-switch";
-import { describe, useStore, type ZeroSubStore } from "../store";
-import { ACTIONS, Button, useText, ErrorText, CANCEL_TIP, KEEP_TIP, INSECURE_HTTP_HINT, insecureHttpUrl } from "../ui";
 
 type Theme = PluginSurfaceProps["theme"];
 
@@ -23,9 +22,29 @@ const KEY_KINDS: readonly { label: string; value: ApiKeyKind }[] = [
   { label: "Auth token (Authorization: Bearer)", value: "auth_token" },
 ];
 
+const TRAFFIC: readonly { field: keyof TrafficSwitches; label: string; hint: string }[] = [
+  {
+    field: "disableTelemetry",
+    label: "Turn off telemetry",
+    hint: "DISABLE_TELEMETRY: no usage analytics or feature-flag fetches.",
+  },
+  {
+    field: "disableErrorReporting",
+    label: "Turn off error reporting",
+    hint: "DISABLE_ERROR_REPORTING: no crash reports.",
+  },
+  {
+    field: "disableNonessentialTraffic",
+    label: "Turn off all nonessential traffic",
+    hint: "CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC: only model requests go out. Also stops telemetry, error reports, auto-updates, plugin downloads and similar extras.",
+  },
+];
+
 /**
- * Add with name, key and optional proxy; edits keep the key unless replaced. A card button edits
- * the proxy. Pi: Anthropic key and base URL only (Claude Code traffic switches don't apply).
+ * An API key account. Adding asks for a name and optional proxy; editing keeps the key unless
+ * replaced, and the proxy has its own button on the card. Every family takes a key; a base URL is
+ * required for an Antigravity gateway, optional for Claude and Pi, and not offered for ChatGPT. Only
+ * Claude has key types, the sessions folder and traffic switches.
  */
 export function ApiAccountForm({
   theme,
@@ -39,17 +58,13 @@ export function ApiAccountForm({
   store: ZeroSubStore;
   /** Account being edited, absent on add. */
   account?: AccountView;
-  /**
-   * Claude, ChatGPT or Antigravity; Pi's use `ApiKeyModal`. A ChatGPT account takes an OpenAI API key
-   * only: no key type, base URL, proxy or traffic switches. An Antigravity gateway takes a key, a
-   * required base URL and a proxy.
-   */
   family?: Family;
   onDone(accountId: string): void;
   onCancel(): void;
 }) {
   const text = useText(theme);
   const claude = family === "claude";
+  const pi = family === "pi";
   const gateway = family === "antigravity";
   const paidFallback = useStore(store).state?.paidApiFallback ?? false;
   const editing = Boolean(account);
@@ -65,50 +80,29 @@ export function ApiAccountForm({
     disableErrorReporting: current?.disableErrorReporting ?? false,
     disableNonessentialTraffic: current?.disableNonessentialTraffic ?? false,
   });
-  const [saving, setSaving] = useState(false);
-  const [error, setError] = useState<string | null>(null);
-  const toggle = (field: keyof TrafficSwitches) => (value: boolean) =>
-    setSwitches((previous) => ({ ...previous, [field]: value }));
+  const { saving, error, save } = useSave(store);
+  const input = useTextInput(theme, !saving);
 
-  const ready = editing
-    ? Boolean(key.trim()) ||
-      keyKind !== (current?.keyKind ?? "api_key") ||
-      baseUrl.trim() !== (current?.baseUrl ?? "") ||
-      (Object.keys(switches) as Array<keyof TrafficSwitches>).some(
-        (field) => switches[field] !== Boolean(current?.[field]),
-      )
-    : Boolean(label.trim() && key.trim());
-  const submit = useCallback(async () => {
-    if (!ready) return;
-    setSaving(true);
-    setError(null);
-    try {
-      const fields = { keyKind, baseUrl: baseUrl.trim(), ...switches };
-      if (account) {
-        await store.rpc(updateApiAccount, { accountId: account.id, ...fields, key: key.trim() || undefined });
-        await store.refresh();
-        onDone(account.id);
-      } else {
-        const result = await store.rpc(addApiAccount, {
-          ...fields,
-          family: family as "claude" | "codex" | "antigravity",
-          label: label.trim(),
-          key: key.trim(),
-          proxy: proxy.trim() || undefined,
-          shareSessions: shareSessions || undefined,
-        });
-        await store.refresh();
-        onDone(result.accountId);
-      }
-    } catch (failure) {
-      setError(describe(failure));
-    } finally {
-      setSaving(false);
+  async function submit() {
+    const fields = { baseUrl: baseUrl.trim(), ...(claude ? { keyKind, ...switches } : {}) };
+    if (account) {
+      await store.rpc(updateApiAccount, { accountId: account.id, ...fields, key: key.trim() || undefined });
+      return account.id;
     }
-  }, [ready, family, keyKind, baseUrl, switches, account, store, key, label, proxy, shareSessions, onDone]);
+    const added = await store.rpc(addApiAccount, {
+      ...fields,
+      family: family as "claude" | "codex" | "pi" | "antigravity",
+      label: label.trim(),
+      key: key.trim(),
+      proxy: proxy.trim() || undefined,
+      shareSessions: shareSessions || undefined,
+    });
+    return added.accountId;
+  }
 
-  const input = useTextInput(theme);
-  const insecureUrl = insecureHttpUrl(baseUrl);
+  const keyName = keyKind === "api_key" ? "API key" : "Auth token";
+  const insecure = insecureHttpUrl(baseUrl);
+  const insecureHint = gateway ? "Use https:// for a gateway outside this machine." : INSECURE_HTTP_HINT;
 
   return (
     <View style={{ gap: 12 }}>
@@ -130,25 +124,26 @@ export function ApiAccountForm({
             label="Key type"
             value={keyKind}
             options={KEY_KINDS}
+            disabled={saving}
             onValueChange={(value) => setKeyKind(value)}
           />
         </SettingsCard>
       ) : null}
-      <Field theme={theme} title={keyKind === "api_key" ? "API key" : "Auth token"}>
+      <Field theme={theme} title={pi ? "Anthropic API key" : keyName}>
         {input({
           value: key,
           onChangeText: setKey,
           placeholder: current
-            ? `Leave empty to keep the current one${current.keyHint ? ` (…${current.keyHint})` : ""}${claude ? "; needed again for a new base URL" : ""}`
-            : claude
+            ? `Leave empty to keep the current one${current.keyHint ? ` (…${current.keyHint})` : ""}${family === "codex" ? "" : "; needed again for a new base URL"}`
+            : claude || pi
               ? "sk-ant-…"
               : "sk-…",
-          label: keyKind === "api_key" ? "API key" : "Auth token",
+          label: keyName,
           maxLength: 4096,
           secure: true,
         })}
       </Field>
-      {claude || gateway ? (
+      {family === "codex" ? null : (
         <>
           <Field theme={theme} title={gateway ? "Base URL" : "Base URL (optional)"}>
             {input({
@@ -157,12 +152,12 @@ export function ApiAccountForm({
               placeholder: `${gateway ? "" : "Empty: Anthropic's API · for example "}https://gateway.example.com`,
               label: "Base URL",
               maxLength: 2048,
-              hint: insecureUrl ? INSECURE_HTTP_HINT : undefined,
-              invalid: insecureUrl,
+              hint: insecure ? insecureHint : undefined,
+              invalid: insecure,
             })}
-            {insecureUrl ? (
+            {insecure ? (
               <Text style={text.small} accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
-                {INSECURE_HTTP_HINT}
+                {insecureHint}
               </Text>
             ) : null}
           </Field>
@@ -175,86 +170,79 @@ export function ApiAccountForm({
                 label: "Proxy URL",
                 maxLength: 2048,
               })}
+              {pi ? (
+                <Text style={text.small}>
+                  Every request its Pi agents make goes through it, Anthropic's and other providers' alike.
+                </Text>
+              ) : null}
             </Field>
           )}
-          {editing || gateway ? null : <SessionsSwitch value={shareSessions} onValueChange={setShareSessions} />}
-          {gateway ? null : (
-            <View style={{ gap: 6 }}>
-              <Text style={text.strong}>Traffic to Anthropic</Text>
-              <Text style={text.small}>
-                Each is off unless you turn it on. With a base URL, model requests go there either way; these decide
-                what else Claude Code sends to Anthropic directly.
-              </Text>
-              <SettingsCard>
+        </>
+      )}
+      {claude ? (
+        <>
+          {editing ? null : <SessionsSwitch value={shareSessions} disabled={saving} onValueChange={setShareSessions} />}
+          <View style={{ gap: 6 }}>
+            <Text style={text.strong}>Traffic to Anthropic</Text>
+            <Text style={text.small}>
+              Each is off unless you turn it on. With a base URL, model requests go there either way; these decide what
+              else Claude Code sends to Anthropic directly.
+            </Text>
+            <SettingsCard>
+              {TRAFFIC.map(({ field, label, hint }) => (
                 <SettingsSwitch
-                  label="Turn off telemetry"
-                  hint="DISABLE_TELEMETRY: no usage analytics or feature-flag fetches."
-                  value={switches.disableTelemetry}
-                  onValueChange={toggle("disableTelemetry")}
+                  key={field}
+                  label={label}
+                  hint={hint}
+                  value={switches[field]}
+                  disabled={saving}
+                  onValueChange={(value) => setSwitches((previous) => ({ ...previous, [field]: value }))}
                 />
-                <SettingsSwitch
-                  label="Turn off error reporting"
-                  hint="DISABLE_ERROR_REPORTING: no crash reports."
-                  value={switches.disableErrorReporting}
-                  onValueChange={toggle("disableErrorReporting")}
-                />
-                <SettingsSwitch
-                  label="Turn off all nonessential traffic"
-                  hint="CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC: only model requests go out. Also stops telemetry, error reports, auto-updates, plugin downloads and similar extras."
-                  value={switches.disableNonessentialTraffic}
-                  onValueChange={toggle("disableNonessentialTraffic")}
-                />
-              </SettingsCard>
-            </View>
-          )}
+              ))}
+            </SettingsCard>
+          </View>
         </>
       ) : null}
       <Text style={text.small}>
-        {paidFallback && !gateway && (!claude || onAnthropicApi(baseUrl))
-          ? claude
-            ? "Billed per use. With paid API accounts turned on, Paseo Subscriptions moves Claude agents onto it by itself only when every Claude subscription account is out, and back once one has room; you can always pick it for an agent, or make it the default."
-            : "Billed per use. With paid API accounts turned on, Paseo Subscriptions moves ChatGPT agents onto it by itself only when every ChatGPT subscription account is out; new agents go back to one once it has room. You can always pick it for an agent, or make it the default."
-          : `Billed per use, so Paseo Subscriptions never moves agents onto it by itself${
-              claude && paidFallback
-                ? " (with paid API accounts turned on, only a key on Anthropic's own API stands in)"
-                : ""
-            }: it's used only as the default or when you pick it for an agent.`}{" "}
-        The key stays on this host.
+        {pi && account?.kind === "main"
+          ? "This changes Pi's own ~/.pi/agent/auth.json and models.json, which pi in a terminal uses too (a copy of each as it was is kept in Paseo Subscriptions's backups). An Anthropic sign-in made with /login there is replaced by the key. Pi agents started afterwards use it; running ones keep theirs until they reopen."
+          : `${
+              paidFallback && (family === "codex" || (claude && onAnthropicApi(baseUrl)))
+                ? claude
+                  ? "Billed per use. With paid API accounts turned on, Paseo Subscriptions moves Claude agents onto it by itself only when every Claude subscription account is out, and back once one has room; you can always pick it for an agent, or make it the default."
+                  : "Billed per use. With paid API accounts turned on, Paseo Subscriptions moves ChatGPT agents onto it by itself only when every ChatGPT subscription account is out; new agents go back to one once it has room. You can always pick it for an agent, or make it the default."
+                : `Billed per use, so Paseo Subscriptions never moves agents onto it by itself${
+                    claude && paidFallback
+                      ? " (with paid API accounts turned on, only a key on Anthropic's own API stands in)"
+                      : ""
+                  }: it's used only as the default or when you pick it for an agent.`
+            } The key stays on this host.`}
       </Text>
-      <ErrorText theme={theme} error={error} />
-      {!ready && !error ? (
-        <Text style={text.small}>
-          {editing
-            ? "Change something."
-            : !label.trim()
-              ? "Add a name and key to add this account."
-              : "Add the key to add this account."}
-        </Text>
-      ) : null}
-      <View style={ACTIONS}>
-        <Button
-          theme={theme}
-          label="Cancel"
-          tooltip={editing ? KEEP_TIP : CANCEL_TIP}
-          tooltipAlign="end"
-          onPress={onCancel}
-        />
-        <Button
-          theme={theme}
-          tone="primary"
-          label={editing ? "Save API settings" : "Add account"}
-          tooltip={editing ? "Save these API settings" : "Add this API account"}
-          tooltipAlign="end"
-          busy={saving}
-          disabled={!ready}
-          onPress={() => void submit()}
-        />
-      </View>
+      <FormFooter
+        theme={theme}
+        editing={editing}
+        missing={[
+          !editing && !label.trim() && "name",
+          !editing && !key.trim() && "key",
+          gateway && !baseUrl.trim() && "base URL",
+        ]}
+        changed={
+          Boolean(key.trim()) ||
+          keyKind !== (current?.keyKind ?? "api_key") ||
+          baseUrl.trim() !== (current?.baseUrl ?? "") ||
+          TRAFFIC.some(({ field }) => switches[field] !== Boolean(current?.[field]))
+        }
+        error={error}
+        saving={saving}
+        tooltip={editing ? "Save these settings" : "Add this API account"}
+        onCancel={onCancel}
+        onSubmit={() => void save(submit, onDone)}
+      />
     </View>
   );
 }
 
-/** Edits an API account from its card. */
+/** Edits an API account from its card (Pi's own login's key too). */
 export function ApiAccountModal({
   theme,
   store,

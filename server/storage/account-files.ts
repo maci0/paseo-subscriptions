@@ -2,8 +2,8 @@ import { createHash } from "node:crypto";
 import { existsSync } from "node:fs";
 import { lstat, readFile } from "node:fs/promises";
 import { join } from "node:path";
-import { BedrockModelsSchema, BedrockSourceSchema, type BedrockModels, type BedrockSource } from "../../shared/model";
-import { readRecoverableRequiredJson, readText, writeTextAtomic, KeyedMutex } from "./json-file";
+import { type BedrockModels, BedrockModelsSchema, type BedrockSource, BedrockSourceSchema } from "../../shared/model";
+import { KeyedMutex, readJsonOrKeptCopy, readText, writeTextAtomic } from "./json-file";
 import { mainCodexHome } from "./paths";
 
 /**
@@ -185,7 +185,7 @@ const configLocks = new KeyedMutex();
 /** Reads just the endpoint from an Azure home's settings file, without importing the provider's reader. */
 async function readAzureEndpoint(home: string): Promise<string> {
   const path = join(home, AZURE_FILE);
-  const raw = await readRecoverableRequiredJson(path);
+  const raw = await readJsonOrKeptCopy(path);
   const value = raw && typeof raw === "object" ? (raw as Record<string, unknown>) : null;
   const endpoint = typeof value?.endpoint === "string" ? value.endpoint.trim() : "";
   if (!endpoint) throw new Error(`${home} has no readable ${AZURE_FILE}`);
@@ -257,7 +257,7 @@ type Json = Record<string, unknown>;
  */
 export async function bedrockSettingsForHome(home: string, generatedSettings: Json): Promise<Json | null> {
   const path = join(home, BEDROCK_FILE);
-  const raw = await readRecoverableRequiredJson(path).catch(() => null);
+  const raw = await readJsonOrKeptCopy(path).catch(() => null);
   const value = raw && typeof raw === "object" && !Array.isArray(raw) ? (raw as Record<string, unknown>) : null;
   if (!value) return null;
   const region = typeof value.region === "string" ? value.region.trim() : "";

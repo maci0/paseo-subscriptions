@@ -1,16 +1,16 @@
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { azureConfigToml } from "./account-files";
-import { familiesFromConfig, setUnifiedBinary } from "../providers/families";
 import { FAMILIES, type Family } from "../../shared/model";
 import { asRecord } from "../../shared/record";
+import { familiesFromConfig, setUnifiedBinary } from "../providers/families";
 import { intEnv, mulberry32 } from "../testing/fuzz.test-support";
+import { azureConfigToml } from "./account-files";
 
 /**
  * Seeded structure-aware fuzz harnesses for the two config-file parsers not covered by
  * `parsers.fuzz.test.ts` / `cli-parsers.fuzz.test.ts` / `state.fuzz.test.ts`: the shared
- * Codex `config.toml` rewritten per Azure account (`azureConfigToml` — a line scanner whose
+ * Codex `config.toml` rewritten per Azure account (`azureConfigToml`, a line scanner whose
  * scrub must leave exactly one `zerosub_azure` provider definition) and Paseo's
- * `config.json` providers map (`familiesFromConfig` — decides which provider entries route
+ * `config.json` providers map (`familiesFromConfig`, which decides which provider entries route
  * to an account home). Both read files another program owns and may hand-edit. Generation
  * is a deterministic PRNG (mulberry32) over schema-shaped seeds mutated per iteration; no
  * fast-check/jsfuzz dependency exists in this repo. Invariants on every input: never throws,

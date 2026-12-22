@@ -5,10 +5,12 @@ import type { LoginMethod } from "../../shared/model";
 import { isRecord } from "../../shared/record";
 import { fold, truncate } from "../../shared/text";
 import { allowedUrl, availability, firstLine, run, stripAnsi, urlFromOutput } from "../runtime/run-command";
-import { describeError } from "../storage/redact";
 import { prepareGrokHome } from "../storage/homes";
 import { parseJson } from "../storage/json-file";
 import { mainGrokAuthPath } from "../storage/paths";
+import { proxyFor } from "../storage/proxy-env";
+import { describeError } from "../storage/redact";
+import { parseProviderTime } from "../usage/readings";
 import {
   CliLogin,
   type EnvPatch,
@@ -20,9 +22,8 @@ import {
   str,
   type UsageRead,
 } from "./adapter";
+import { grokBilling, grokLogin } from "./billing";
 import { browserCaptureScript, grokBinary } from "./binaries";
-import { billingProxy, grokBilling, grokLogin } from "./billing";
-import { parseProviderTime } from "../usage/readings";
 
 /**
  * Logins Grok would use instead of the home's `auth.json`, or fall back to once its sign-in lapses.
@@ -118,8 +119,8 @@ export class GrokAdapter implements FamilyAdapter {
     return availability(command, ["--version"], `${command} not found`, spawnEnv({}, this.family));
   }
 
-  prepareHome(home: string): Promise<void> {
-    return prepareGrokHome(home);
+  prepareHome(home: string, wanted?: () => Promise<boolean>): Promise<void> {
+    return prepareGrokHome(home, false, wanted);
   }
 
   async identity(home: string | null, options: { livePlan?: boolean } = {}): Promise<Identity> {
@@ -136,7 +137,7 @@ export class GrokAdapter implements FamilyAdapter {
     if (!options.livePlan) return identity;
     // The token stays in this call: billing goes only to its pinned host, through the proxy Grok would use.
     const env = spawnEnv(await this.env(home), "grok");
-    const live = await grokBilling((url) => billingProxy(env, url), auth).catch(() => null);
+    const live = await grokBilling((url) => proxyFor(env, url), auth).catch(() => null);
     return {
       ...identity,
       plan: live?.plan ?? null,
@@ -153,7 +154,7 @@ export class GrokAdapter implements FamilyAdapter {
       timeoutMs: 30_000,
     });
     const reading: UsageRead = { fetchedAt, windows: [], error: null, cached: false, resets: null };
-    if (result.code === 0 && !result.timedOut) {
+    if (result.code === 0) {
       let value: unknown;
       try {
         value = JSON.parse(result.stdout);

@@ -1,10 +1,7 @@
-/**
- * Per-home sync records for `homes.ts`: when each home last synced, so a sync
- * within the TTL is skipped. Kept apart from `homes.ts` so `runtime/main-proxy.ts`
- * (which asks for every sync to re-run when main's settings change) can clear
- * them without importing the whole homes module — storage must not depend on
- * runtime in a cycle.
- */
+// When each home last synced. Apart from `homes.ts` so `runtime/main-proxy.ts` can clear the records
+// when main's settings change, without an import cycle.
+
+/** A home synced this recently isn't synced again. */
 const SYNC_TTL_MS = 30_000;
 /** Sync records for homes that no longer exist would otherwise accumulate for the daemon's lifetime. */
 export const SYNC_STATE_MAX = 512;

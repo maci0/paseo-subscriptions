@@ -2,6 +2,8 @@ import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { tileOrder } from "../../shared/preferences";
+import { SwitchRowSchema } from "../../shared/timeline";
 import { mergeCursorAccounts } from "./cursor-merge";
 import { StateStore, StoredStateSchema, salvageState } from "./state";
 
@@ -187,8 +189,6 @@ describe("StateStore and a registry saved before the merge", () => {
 
 describe("records Paseo keeps for the plugin from before the merge", () => {
   it("reads a Cursor timeline row and tile order as Grok's", async () => {
-    const { SwitchRowSchema } = await import("../../shared/timeline");
-    const { tileOrder } = await import("../../shared/preferences");
     const row = SwitchRowSchema.parse({
       family: "cursor",
       from: "a",

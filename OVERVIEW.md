@@ -1,8 +1,8 @@
-Manage Claude, Codex, Antigravity, Grok, Cursor and Pi accounts in the Paseo sidebar. Pick accounts in the composer, track reported usage and switch at quota limits where supported.
+Manage Claude, Codex, Antigravity, Grok (Cursor's agent included) and Pi accounts in the Paseo sidebar. Pick accounts in the composer, track reported usage and switch at quota limits where supported.
 
 ## Getting started
 
-Use Paseo 0.21.1+ on the daemon and 0.20.2+ on desktop and mobile clients. Install the provider CLI on the host, enable the provider in Paseo, then use its login or add accounts in the sidebar. Added Antigravity and Cursor accounts currently require Linux; Antigravity on Linux also needs `sqlite3`, `secret-tool` and `gdbus` on the daemon host (Debian/Ubuntu: `sqlite3 libsecret-tools libglib2.0-bin`). On macOS, home-process checks spawn `/bin/ps` (stock macOS; no install needed). Install `aws` for Bedrock credential checks or `gcloud` for Vertex AI setup and discovery.
+Use Paseo 0.21.1+ on the daemon and 0.20.2+ on desktop and mobile clients. Install the provider CLI on the host, enable the provider in Paseo, then use its login or add accounts in the sidebar. Added Antigravity accounts require Linux with `sqlite3`, `secret-tool` and `gdbus` on the daemon host (Debian/Ubuntu: `sqlite3 libsecret-tools libglib2.0-bin`). On macOS, home-process checks spawn `/bin/ps` (stock macOS; no install needed). Install `aws` for Bedrock credential checks or `gcloud` for Vertex AI setup and discovery.
 
 ## Usage and billing
 

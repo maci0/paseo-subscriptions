@@ -2,21 +2,20 @@ import { mkdir, mkdtemp, readdir, readFile, rm, writeFile } from "node:fs/promis
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { ACCOUNT_METADATA_KEY } from "../../shared/model";
+import { preferences } from "../../shared/preferences";
 import type { FamilyAdapter, Identity, UsageRead } from "../providers/adapter";
 import type { FamilyResolver } from "../providers/families";
-import type { Reopener } from "../routing/reopen";
 import { chooseAccount } from "../routing/selection";
 import { Service } from "../service";
 import {
-  MAIN_ACCOUNT_ID,
-  StateStore,
   emptyState,
   findAccount,
+  MAIN_ACCOUNT_ID,
+  StateStore,
   type StoredAccount,
   type StoredState,
 } from "../storage/state";
-import { ACCOUNT_METADATA_KEY } from "../../shared/model";
-import { preferences } from "../../shared/preferences";
 
 const NOW = Date.parse("2026-11-09T12:00:00Z");
 const later = (ms: number) => new Date(NOW + ms).toISOString();
@@ -319,6 +318,7 @@ function setUp(store: StateStore, options: Options = {}) {
       ref: () => ({
         refresh: async () => ({ agent: null }),
         timeline: { append: async () => undefined, refetch: async () => ({ entries: [] }) },
+        setMetadata: async () => undefined,
       }),
     },
   };
@@ -346,12 +346,9 @@ function setUp(store: StateStore, options: Options = {}) {
     detectLimit: () => null,
     detectSignOut: () => null,
   } as unknown as FamilyAdapter;
-  const service = new Service(
-    { claude, codex: claude, pi: claude },
-    store,
-    { resolve: async () => ({ claude: "claude" as const }) } as unknown as FamilyResolver,
-    { locate: async () => null } as unknown as Reopener,
-  );
+  const service = new Service({ claude, codex: claude, pi: claude }, store, {
+    resolve: async () => ({ claude: "claude" as const }),
+  } as unknown as FamilyResolver);
   services.push(service);
   service.signOutRecheckMs = 0;
   service.setPreferences(preferences.schema.parse({}));
@@ -467,14 +464,14 @@ describe("the next new agent pick, as sessions open", () => {
     // Paseo's branch-name generator starts as a new worktree workspace gets its first prompt, and
     // opens in no workspace, as its commit and PR text helpers do.
     expect(await open("branch-name-generator", { workspaceId: null })).toBe(MAIN);
-    // A helper hidden from tabs and lists (Paseo 0.16 and later).
+    // A helper hidden from tabs and lists.
     expect(await open("background-helper", { background: true })).toBe(MAIN);
     let state = await store.read();
     expect(state.nextAgent.claude).toEqual({ accountId: HELLO, until });
     expect(state.bindings["branch-name-generator"]).toBeUndefined();
     expect(state.bindings["background-helper"]).toBeUndefined();
 
-    // The user's agent, as Paseo 0.16 describes it (older versions don't say `background` at all).
+    // The user's own agent.
     expect(await open("mine", { background: false })).toBe(HELLO);
     state = await store.read();
     expect(state.nextAgent.claude).toBeNull();

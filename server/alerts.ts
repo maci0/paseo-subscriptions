@@ -2,22 +2,41 @@ import { join } from "node:path";
 import type { PluginNotifications } from "@getpaseo/plugin/server";
 import { z } from "zod";
 import type { AccountView } from "../shared/model";
-import { billingFor } from "../shared/planning";
+import { billingFor, localDay } from "../shared/planning";
 import type { Preferences } from "../shared/preferences";
-import { describeError } from "./storage/redact";
 import { readJson, writeJsonAtomic } from "./storage/json-file";
 import { dataDir } from "./storage/paths";
+import { describeError } from "./storage/redact";
+import { SAME_PERIOD_MS } from "./usage/history";
 
 const DAY_MS = 86_400_000;
 export const ALERT_INTERVAL_MS = 5 * 60_000;
 /** Sent keys older than this are dropped; every alert's window, reset or renewal has passed by then. */
 const KEEP_MS = 60 * DAY_MS;
 
-export type Alert = { key: string; title: string; body: string };
+type Alert = { key: string; title: string; body: string };
 
-/** Local calendar day as YYYY-MM-DD. */
-function localDay(at: number): string {
-  return new Date(at).toLocaleDateString("en-CA");
+/** An instant in this computer's time zone, which is named: the notification may show in another one. */
+function localTime(at: string): string {
+  return new Date(at).toLocaleString(undefined, {
+    month: "short",
+    day: "numeric",
+    hour: "numeric",
+    minute: "2-digit",
+    timeZoneName: "short",
+  });
+}
+
+/** Whether an alert for this key's window period was sent. Providers jitter a period's reset time between readings. */
+function wasSent(sent: Readonly<Record<string, number>>, key: string): boolean {
+  if (sent[key] !== undefined) return true;
+  const resetsAt = key.startsWith("usage:") ? /:(\d{4}-\d{2}-\d{2}T.*)$/.exec(key)?.[1] : undefined;
+  if (!resetsAt) return false;
+  const prefix = key.slice(0, -resetsAt.length);
+  const at = Date.parse(resetsAt);
+  return Object.keys(sent).some(
+    (other) => other.startsWith(prefix) && Math.abs(Date.parse(other.slice(prefix.length)) - at) <= SAME_PERIOD_MS,
+  );
 }
 
 /**
@@ -35,15 +54,14 @@ export function dueAlerts(
   for (const account of accounts) {
     const threshold = prefs.usageAlerts[account.id] ?? prefs.usageAlert;
     const usage = account.usage;
-    if (threshold > 0 && account.status === "ready" && usage && !usage.error && !usage.cached) {
+    const inUse = account.status === "ready" || account.status === "limited";
+    if (threshold > 0 && inUse && usage && !usage.error && !usage.cached) {
       for (const window of usage.windows) {
         if (window.usedPercent < threshold) continue;
         alerts.push({
           key: `usage:${account.id}:${window.id}:${window.resetsAt ?? ""}`,
           title: `${account.label} · ${window.label} at ${Math.round(window.usedPercent)}%`,
-          body: window.resetsAt
-            ? `Resets ${new Date(window.resetsAt).toLocaleString()}.`
-            : `Alert threshold ${threshold}%.`,
+          body: window.resetsAt ? `Resets ${localTime(window.resetsAt)}.` : `Alert threshold ${threshold}%.`,
         });
       }
     }
@@ -55,7 +73,7 @@ export function dueAlerts(
         alerts.push({
           key: `reset:${account.id}:${reset.expiresAt}`,
           title: `${account.label} · Banked reset expires soon`,
-          body: `Use it before ${new Date(at).toLocaleString()}.`,
+          body: `Use it before ${localTime(reset.expiresAt)}.`,
         });
     }
     const plan = billingFor(account);
@@ -71,7 +89,7 @@ export function dueAlerts(
 
 const SentFileSchema = z.object({ sent: z.record(z.string(), z.number()) });
 
-export function alertsPath(): string {
+function alertsPath(): string {
   return join(dataDir(), "alerts.json");
 }
 
@@ -81,6 +99,8 @@ export function alertsPath(): string {
  */
 export class AlertSender {
   private sent: Record<string, number> | null = null;
+  /** `sent` holds changes the file doesn't. */
+  private unsaved = false;
   private running = false;
 
   constructor(
@@ -93,25 +113,29 @@ export class AlertSender {
     this.running = true;
     try {
       const sent = await this.load();
-      let changed = false;
       for (const [key, at] of Object.entries(sent))
         if (now - at > KEEP_MS) {
           delete sent[key];
-          changed = true;
+          this.unsaved = true;
         }
-      for (const alert of alerts) {
-        if (sent[alert.key] !== undefined) continue;
-        const result = await this.notifications.send({
-          ...alert,
-          key: alert.key,
-          open: { type: "screen", screenId: "accounts" },
-        });
-        if (result.status === "sent" || result.status === "deduplicated") {
-          sent[alert.key] = now;
-          changed = true;
+      try {
+        for (const alert of alerts) {
+          if (wasSent(sent, alert.key)) continue;
+          const result = await this.notifications.send({
+            ...alert,
+            open: { type: "screen", screenId: "accounts" },
+          });
+          if (result.status === "sent" || result.status === "deduplicated") {
+            sent[alert.key] = now;
+            this.unsaved = true;
+          }
+        }
+      } finally {
+        if (this.unsaved) {
+          await writeJsonAtomic(this.path, { sent });
+          this.unsaved = false;
         }
       }
-      if (changed) await writeJsonAtomic(this.path, { sent });
     } finally {
       this.running = false;
     }

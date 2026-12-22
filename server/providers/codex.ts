@@ -2,16 +2,26 @@ import { type ChildProcessWithoutNullStreams, spawn } from "node:child_process";
 import { randomUUID } from "node:crypto";
 import { mkdir } from "node:fs/promises";
 import { join } from "node:path";
-import { WEEK_MINUTES } from "../../shared/model";
-import type { ApiSummary, Credits, LoginMethod, ResetOffer, Usage, UsageWindow } from "../../shared/model";
+import {
+  type ApiSummary,
+  type Credits,
+  type LoginMethod,
+  type ResetOffer,
+  type Usage,
+  type UsageWindow,
+  WEEK_MINUTES,
+} from "../../shared/model";
 import { isRecord } from "../../shared/record";
-import { clampPercent, fold, keyHint, nfc, truncateTail } from "../../shared/text";
-import { describeError } from "../storage/redact";
+import { fold, keyHint, nfc, truncateTail } from "../../shared/text";
 import { allowedUrl, armLoginTimeout, availability, cancelChild } from "../runtime/run-command";
-import { type ApiConfig, codexSqliteHome, prepareCodexHome } from "../storage/homes";
+import { azureKeyEnv, isAzureHome, syncAzureConfig } from "../storage/account-files";
+import type { ApiConfig } from "../storage/api-config";
+import { codexSqliteHome, prepareCodexHome } from "../storage/homes";
 import { readJson } from "../storage/json-file";
-import { detectCodexLimit, detectCodexSignOut } from "./limits";
-import { withinTtl } from "../usage/readings";
+import { mainCodexHome } from "../storage/paths";
+import { proxyFor } from "../storage/proxy-env";
+import { describeError } from "../storage/redact";
+import { epochMs, withinTtl } from "../usage/readings";
 import {
   type EnvPatch,
   type FamilyAdapter,
@@ -22,10 +32,9 @@ import {
   spawnEnv,
 } from "./adapter";
 import { azureIdentity, readAzureAccount } from "./azure";
-import { azureKeyEnv, isAzureHome, syncAzureConfig } from "../storage/account-files";
+import { CODEX_SUBSCRIPTION_URL, codexBilling, planLabel } from "./billing";
 import { providerCommand } from "./binaries";
-import { billingProxy, CODEX_SUBSCRIPTION_URL, codexBilling, planLabel } from "./billing";
-import { mainCodexHome } from "../storage/paths";
+import { detectCodexLimit, detectCodexSignOut } from "./limits";
 
 /** The originator Codex's own CLI logs in with; the sign-in service knows it. */
 const CLIENT_NAME = "codex_cli_rs";
@@ -331,7 +340,7 @@ export class CodexAdapter implements FamilyAdapter {
   /** ChatGPT billing with the sign-in in the home's own `auth.json`, through the proxy Codex would use. */
   private async billing(home: string | null, workspace: string) {
     const auth = await readJson(join(home ?? mainCodexHome(), "auth.json"));
-    const proxy = billingProxy(spawnEnv(await this.env(home), "codex"), CODEX_SUBSCRIPTION_URL);
+    const proxy = proxyFor(spawnEnv(await this.env(home), "codex"), CODEX_SUBSCRIPTION_URL);
     return codexBilling(proxy, auth, workspace);
   }
 
@@ -532,7 +541,7 @@ export class CodexAdapter implements FamilyAdapter {
    */
   async redeemReset(
     home: string | null,
-    options: { onlyAtLimit?: boolean; claimKey?: string; claimId?: string } = {},
+    options: { onlyAtLimit?: boolean; claimId?: string } = {},
   ): Promise<RedeemReply> {
     if (isAzureHome(home)) return { outcome: "none", message: "Azure OpenAI accounts have no banked resets.", left: 0 };
     this.snapshots.delete(home ?? "");
@@ -644,7 +653,7 @@ class CodexLogin extends ProgressEmitter implements LoginHandle {
     if (this.done) return;
     const loginId = this.loginId;
     // The settle below closes the app-server after 300 ms; if the cancel request outlives that
-    // it is rejected by close() and reads as "Codex was stopped" — expected, not a failure to log.
+    // it is rejected by close() and reads as "Codex was stopped": expected, so not logged.
     // A rejection before the settle is the server refusing the cancel, and until the settle fires
     // nothing else reports it, so it is logged here once.
     if (loginId)
@@ -676,19 +685,6 @@ function windowLabel(minutes: number | null): string {
   return `${minutes}-minute`;
 }
 
-/**
- * Codex epoch timestamps to epoch ms. The wire unit is seconds, but a value already in
- * milliseconds (or any implausible date) must not scale into a far-future year: the
- * `Date` range alone would accept it, pinning the window/credit "reset" millennia ahead.
- */
-function timestampMs(seconds: unknown): number | null {
-  if (typeof seconds !== "number" || !Number.isFinite(seconds)) return null;
-  // Milliseconds since epoch for any plausible date (2000–2100) exceed 1e12; seconds stay below it.
-  const ms = Math.abs(seconds) >= 1e12 ? seconds : seconds * 1000;
-  const at = new Date(ms);
-  return Number.isFinite(at.getTime()) && at.getUTCFullYear() >= 2000 && at.getUTCFullYear() <= 2100 ? ms : null;
-}
-
 export function parseRateLimits(snapshot: unknown): UsageWindow[] {
   if (!snapshot || typeof snapshot !== "object") return [];
   const record = snapshot as Json;
@@ -712,11 +708,11 @@ export function parseRateLimits(snapshot: unknown): UsageWindow[] {
       window.windowDurationMins > 0
         ? window.windowDurationMins
         : null;
-    const resetAt = timestampMs(window.resetsAt);
+    const resetAt = epochMs(window.resetsAt);
     windows.push({
       id: key,
       label: windowLabel(minutes),
-      usedPercent: clampPercent(window.usedPercent),
+      usedPercent: window.usedPercent,
       resetsAt: resetAt === null ? null : new Date(resetAt).toISOString(),
       minutes,
     });
@@ -766,7 +762,7 @@ export function parseResetCredits(summary: unknown): ResetOffer | null {
   if (Array.isArray(credits)) {
     for (const credit of credits) {
       if (credit?.status !== "available") continue;
-      const at = timestampMs(credit.expiresAt);
+      const at = epochMs(credit.expiresAt);
       if (at !== null && at < earliest) earliest = at;
       if (label === null && typeof credit.title === "string") label = credit.title.trim() || null;
     }

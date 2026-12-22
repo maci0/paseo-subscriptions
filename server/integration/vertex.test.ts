@@ -5,10 +5,11 @@ import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { ACCOUNT_METADATA_KEY } from "../../shared/model";
 import { required } from "../../shared/required.test-support";
 import { saveVertex } from "../../shared/rpc";
+import { run } from "../runtime/run-command";
 import { Service } from "../service";
 import { StateStore } from "../storage/state";
 import { absentPi } from "../testing/fakes.test-support";
-import { run } from "../runtime/run-command";
+
 vi.mock("../runtime/run-command", { spy: true });
 
 let root: string;

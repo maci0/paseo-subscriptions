@@ -1,5 +1,5 @@
-import { SidebarRow } from "@getpaseo/plugin/client/ui";
 import type { PluginClientContext, PluginSidebarItemProps } from "@getpaseo/plugin/client";
+import { SidebarRow } from "@getpaseo/plugin/client/ui";
 import { AccountsSurface } from "./client/accounts/accounts-surface";
 import { contributeCommands } from "./client/commands";
 import { contributeComposerItem } from "./client/composer/composer-item";

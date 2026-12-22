@@ -3,13 +3,13 @@ import { access, open, readdir } from "node:fs/promises";
 import { join } from "node:path";
 import type { ApiMonth, ApiPrice, AzureSummary, TokenCount } from "../../shared/model";
 import { keyHint } from "../../shared/text";
-import { providerEnv } from "../storage/provider-config";
 import { proxiedFetch } from "../runtime/proxy";
-import { bypassesProxy, proxyFromEnv } from "../storage/proxy-env";
 import { AZURE_FILE } from "../storage/account-files";
 import { withHome } from "../storage/homes";
-import { keepPreviousCopyLogged, readRecoverableRequiredJson, writeJsonAtomic } from "../storage/json-file";
+import { keepPreviousCopyLogged, readJsonOrKeptCopy, writeJsonAtomic } from "../storage/json-file";
 import { mainCodexHome } from "../storage/paths";
+import { providerEnv } from "../storage/provider-config";
+import { proxyFor } from "../storage/proxy-env";
 import { cleanPrices, tokenCount } from "../usage/api-usage";
 
 /**
@@ -55,7 +55,7 @@ function validAzureKey(key: string): boolean {
   return key.length > 0 && !/[^\u0020-\u007e\u0080-\u00ff]/.test(key);
 }
 
-/** A short hash of the key, to tell two accounts with the same key apart from the registry without storing it. */
+/** Holds a short hash of the key, so the registry shows two accounts with the same key without storing it. */
 export function azureIdentity(endpoint: string, key: string): string {
   // NFC on both parts: `endpoint` from a hand-edited `azure.json` may be NFD where the saved
   // identity (from `normalizeAzureEndpoint`) is NFC, and the key is hashed over its bytes.
@@ -69,7 +69,7 @@ export function azureIdentity(endpoint: string, key: string): string {
  */
 export async function readAzureAccount(home: string): Promise<AzureAccount> {
   const path = join(home, AZURE_FILE);
-  const raw = await readRecoverableRequiredJson(path);
+  const raw = await readJsonOrKeptCopy(path);
   const value = raw && typeof raw === "object" ? (raw as Record<string, unknown>) : null;
   const endpoint = typeof value?.endpoint === "string" ? value.endpoint.trim() : "";
   const key = typeof value?.key === "string" ? value.key.trim() : "";
@@ -119,10 +119,7 @@ type Fetcher = (
 ) => Promise<{ status: number; body?: { cancel(): Promise<unknown> } | null }>;
 
 const defaultFetcher: Fetcher = (url, init) => {
-  const env = { ...process.env, ...providerEnv("codex") };
-  const proxy = proxyFromEnv(env);
-  const direct = !proxy || bypassesProxy(env.no_proxy ?? env.NO_PROXY ?? null, url);
-  return proxiedFetch(direct ? null : proxy, url, init);
+  return proxiedFetch(proxyFor({ ...process.env, ...providerEnv("codex") }, url), url, init);
 };
 
 /**

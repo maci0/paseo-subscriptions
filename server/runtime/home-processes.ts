@@ -3,7 +3,6 @@ import { readdir, readFile } from "node:fs/promises";
 import { join } from "node:path";
 import { createInterface } from "node:readline";
 import { StringDecoder } from "node:string_decoder";
-import { proxiedFetch } from "./proxy";
 import { truncateTail } from "../../shared/text";
 
 /**
@@ -26,15 +25,14 @@ export function homesInEnvironment(line: string, homes: readonly string[], varia
   return homes.filter((home) => variables.some((variable) => has(`${variable}=${home}`)));
 }
 
+/** How long listing process environments may take before the scan is given up for lost. */
+const PS_TIMEOUT_MS = 15_000;
+
 /**
  * Stream readable environments to `visit` because their combined size can reach megabytes.
  * Linux reads `/proc`. macOS `ps -E` lists commands and shows environments only for our processes,
  * which are all this check needs.
  */
-
-/** How long listing process environments may take before the scan is given up for lost. */
-const PS_TIMEOUT_MS = 15_000;
-
 export async function eachProcessEnvironment(visit: (line: string) => void): Promise<void> {
   if (process.platform === "linux") {
     const pids = (await readdir("/proc")).filter((pid) => /^\d+$/.test(pid));
@@ -82,39 +80,4 @@ export async function eachProcessEnvironment(visit: (line: string) => void): Pro
         );
     });
   });
-}
-/** `ip=` and `loc=` from a `/cdn-cgi/trace` answer (one `key=value` a line). */
-export function parseTrace(text: string): { ip: string; country: string | null } | null {
-  let ip: string | undefined;
-  let country: string | null = null;
-  for (const line of text.split("\n")) {
-    if (line.startsWith("ip=")) ip = line.slice(3).trim();
-    else if (line.startsWith("loc=")) country = line.slice(4).trim() || null;
-  }
-  return ip ? { ip, country } : null;
-}
-
-/** Host of `url` (lowercase, no port), or null when unparseable. */
-export function hostOf(url: string | null | undefined): string | null {
-  if (!url) return null;
-  try {
-    return new URL(url).hostname.toLowerCase();
-  } catch {
-    return null;
-  }
-}
-
-/** Anthropic's edge (Cloudflare) answers this with the address it sees the request come from. */
-const ANTHROPIC_TRACE_URL = "https://api.anthropic.com/cdn-cgi/trace";
-
-/** Ask Anthropic's host, through `proxy`, what address requests come from. */
-export async function anthropicEgress(proxy: string | null): Promise<{ ip: string; country: string | null }> {
-  const response = await proxiedFetch(proxy, ANTHROPIC_TRACE_URL, { signal: AbortSignal.timeout(10_000) });
-  if (!response.ok) {
-    await response.body?.cancel().catch(() => undefined);
-    throw new Error(`HTTP ${response.status}`);
-  }
-  const seen = parseTrace(await response.text());
-  if (!seen) throw new Error("The answer didn't say");
-  return seen;
 }

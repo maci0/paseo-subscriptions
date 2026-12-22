@@ -1,7 +1,7 @@
-import { mkdtemp, readdir, readFile, writeFile } from "node:fs/promises";
+import { mkdir, mkdtemp, readdir, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, onTestFinished } from "vitest";
 import { type Usage, UsageSchema } from "../../shared/model";
 import { required } from "../../shared/required.test-support";
 import { SwitchGuard } from "../routing/switch-guard";
@@ -125,6 +125,7 @@ describe("extra usage in usage.json", () => {
 
   it("keeps in-range windows from a saved reading carrying an out-of-range percent", async () => {
     const dir = await mkdtemp(join(tmpdir(), "readings-"));
+    onTestFinished(() => rm(dir, { recursive: true, force: true }));
     const path = join(dir, "usage.json");
     const base = reading();
     const saved = {
@@ -327,9 +328,6 @@ describe("SwitchGuard", () => {
 });
 describe("saved readings backup", () => {
   it("restores a corrupt usage.json from its newest snapshot", async () => {
-    const { mkdtemp, rm, writeFile } = await import("node:fs/promises");
-    const { tmpdir } = await import("node:os");
-    const { join } = await import("node:path");
     const home = await mkdtemp(join(tmpdir(), "paseo-readings-"));
     const previous = process.env.PASEO_HOME;
     process.env.PASEO_HOME = home;
@@ -353,7 +351,6 @@ describe("saved readings backup", () => {
 
 describe("loadReadings", () => {
   it("keeps a corrupt readings file aside before restoring from a snapshot", async () => {
-    const { rm } = await import("node:fs/promises");
     const home = await mkdtemp(join(tmpdir(), "paseo-readings-"));
     const previous = process.env.PASEO_HOME;
     process.env.PASEO_HOME = home;
@@ -373,9 +370,6 @@ describe("loadReadings", () => {
   });
 
   it("treats a valid empty file as cleared readings, not as a missing file to restore", async () => {
-    const { mkdtemp, rm, writeFile } = await import("node:fs/promises");
-    const { tmpdir } = await import("node:os");
-    const { join } = await import("node:path");
     const home = await mkdtemp(join(tmpdir(), "paseo-readings-"));
     const previous = process.env.PASEO_HOME;
     process.env.PASEO_HOME = home;
@@ -392,10 +386,6 @@ describe("loadReadings", () => {
   });
 
   it("throws instead of restoring nothing when the backups folder can't be listed", async () => {
-    const { loadReadings } = await import("./readings");
-    const { mkdtemp, mkdir, rm, writeFile } = await import("node:fs/promises");
-    const { tmpdir } = await import("node:os");
-    const { join } = await import("node:path");
     const root = await mkdtemp(join(tmpdir(), "paseo-readings-"));
     const previous = process.env.PASEO_HOME;
     process.env.PASEO_HOME = root;
@@ -413,10 +403,6 @@ describe("loadReadings", () => {
   });
 
   it("throws on a broken readings file instead of returning empty", async () => {
-    const { loadReadings } = await import("./readings");
-    const { mkdtemp, mkdir, rm } = await import("node:fs/promises");
-    const { tmpdir } = await import("node:os");
-    const { join } = await import("node:path");
     const root = await mkdtemp(join(tmpdir(), "paseo-readings-"));
     try {
       const blocked = join(root, "usage.json");

@@ -25,7 +25,7 @@ export function ComposerPillRows({
       />
       <SettingsSwitch
         label="Keep usage visible"
-        hint="Paseo 0.16+ shows account and usage in the composer or, if the control moves under the model, above it. Phones always show the pill. Off shows only the name except for banked resets, provider handoffs and Continue on OpenCode."
+        hint="Shows account and usage in the composer or, if the control moves under the model, above it. Phones always show the pill. Off shows only the name except for banked resets, provider handoffs and Continue on OpenCode."
         value={values.keepComposerPill}
         disabled={saving || !values.showComposerPill}
         onValueChange={(keepComposerPill) => onSave({ keepComposerPill })}

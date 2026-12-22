@@ -1,7 +1,8 @@
 import { randomBytes } from "node:crypto";
 import { mkdir, open, readdir, readFile, rename, rm, stat } from "node:fs/promises";
 import { basename, dirname, join } from "node:path";
-import { describeError, logLineText } from "./redact";
+import { shownPath } from "./paths";
+import { describeError } from "./redact";
 
 /** The file's text, or `undefined` when there is no file. */
 export async function readText(path: string): Promise<string | undefined> {
@@ -65,19 +66,19 @@ export async function readPreviousCopyJson(path: string): Promise<unknown | unde
 }
 
 /**
- * The file's JSON, required, with recovery: an unparseable file whose newest kept copy parses is
- * restored from it (and logged, file path only), as for readings and the ledger, and a missing
- * file reads as `undefined` through `readJson`. Any other failure is named as couldn't be read.
+ * The file's JSON, or `undefined` without a file. One that doesn't parse reads as its newest kept copy
+ * (logged by path), and throws when it has none.
  */
-export async function readRecoverableRequiredJson(path: string): Promise<unknown> {
+export async function readJsonOrKeptCopy(path: string): Promise<unknown | undefined> {
   try {
     return await readJson(path);
   } catch (error) {
-    if ((error as NodeJS.ErrnoException).code !== undefined)
-      throw new Error(`${path} couldn't be read`, { cause: error });
+    if ((error as NodeJS.ErrnoException).code !== undefined) throw error;
     const kept = await readPreviousCopyJson(path);
-    if (kept === undefined) throw new Error(`${path} couldn't be read`, { cause: error });
-    console.error(`[Paseo Subscriptions] ${logLineText(path)} was not valid JSON; restored from its newest kept copy`);
+    if (kept === undefined) throw error;
+    console.error(
+      describeError(`[Paseo Subscriptions] ${shownPath(path)} isn't valid JSON; using its newest kept copy`),
+    );
     return kept;
   }
 }
@@ -129,12 +130,12 @@ export async function writeTextAtomic(
     await rm(temporary, { force: true }).catch(() => undefined);
     throw error;
   }
-  if (durable) await syncDirectory(directory);
+  if (durable) await syncPath(directory);
 }
 
-/** Makes a rename in `directory` durable. A failure is reported, not hidden: a rename that reached disk but cannot be made durable is exactly what a later crash can undo. */
-async function syncDirectory(directory: string): Promise<void> {
-  const handle = await open(directory, "r");
+/** Flushes a file, or the renames in a directory, to disk. Throws when that fails: a crash could undo them. */
+export async function syncPath(path: string): Promise<void> {
+  const handle = await open(path, "r");
   try {
     await handle.sync();
   } finally {
@@ -192,14 +193,8 @@ export async function copyFileSecret(from: string, to: string): Promise<void> {
     if (!(await source.stat()).isFile()) throw new Error(`${from} isn't a file`);
     const dest = await open(to, "wx", 0o600);
     try {
-      let position = 0;
-      for (;;) {
-        const chunk = Buffer.allocUnsafe(64 * 1024);
-        const { bytesRead } = await source.read(chunk, 0, chunk.length, position);
-        if (!bytesRead) break;
-        await dest.write(chunk.subarray(0, bytesRead));
-        position += bytesRead;
-      }
+      // `writeFile` writes everything or throws; `write` can stop short on a full disk.
+      await dest.writeFile(await source.readFile());
       await dest.sync();
     } catch (error) {
       await dest.close();
@@ -231,12 +226,9 @@ export async function keepPreviousCopy(
     if ((error as NodeJS.ErrnoException).code === "ENOENT") return;
     throw error;
   }
-  // The copy above is what protects the write that follows; pruning the copies before it is
-  // housekeeping. A failure there must not be read downstream as "the copy failed".
+  // The copy exists now. Failing to flush or prune must not read as "no copy was kept" and stop the write.
   const directory = dirname(path);
-  await syncDirectory(directory).catch(() => undefined);
-  // Pruning is housekeeping after the protecting copy exists; a failure here (a copy replaced
-  // concurrently, say) must not be read downstream as "no copy was kept" and stop the write.
+  await syncPath(directory).catch(() => undefined);
   const names = (await listDirectoryNames(directory).catch(() => [] as string[]))
     .filter((name) => name.startsWith(`${basename(path)}.before-`))
     .sort();
@@ -304,7 +296,7 @@ export async function keepPreviousCopyLogged(path: string, now: () => number = (
     await keepPreviousCopy(path, now);
   } catch (error) {
     console.error(
-      logLineText(
+      describeError(
         `[Paseo Subscriptions] could not keep a copy of ${basename(path)} before replacing it: ${describeError(error)}`,
       ),
     );

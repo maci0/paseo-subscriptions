@@ -4,7 +4,8 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { PiAdapter } from "../providers/pi";
-import { homesInEnvironment, parseTrace } from "./home-processes";
+import { parseTrace } from "./egress";
+import { homesInEnvironment } from "./home-processes";
 
 describe("which homes a process runs on", () => {
   const homes = ["/Users/me/.pi-config/pi-work", "/Users/me/.pi-config/pi work"];

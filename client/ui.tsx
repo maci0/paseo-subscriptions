@@ -23,14 +23,16 @@ type TooltipAlign = "start" | "center" | "end";
 
 export const RADIUS = { field: 4, control: 4, card: 6, bar: 0, pill: 4 } as const;
 
-/** Right-aligned wrap row for a form's Cancel/primary buttons; one copy serves every modal. */
-export const ACTIONS = { flexDirection: "row", flexWrap: "wrap", gap: 8, justifyContent: "flex-end" } as const;
+/** Wrapping row of buttons. */
+export const ROW = { flexDirection: "row", flexWrap: "wrap", gap: 8 } as const;
+/** `ROW` for a form's Cancel and primary buttons, on the right. */
+export const ACTIONS = { ...ROW, justifyContent: "flex-end" } as const;
 
 /** Cancel-button tips shared by the add/edit-account forms. */
 export const CANCEL_TIP = "Close without adding an account";
 export const KEEP_TIP = "Keep the current settings";
 
-/** Plain-http base-URL warning, shown beside the field in the API and Pi forms. */
+/** Plain-http base URL warning. */
 export const INSECURE_HTTP_HINT =
   "Over http:// the key travels unencrypted. Use https:// unless the gateway is on a network you trust.";
 
@@ -315,8 +317,6 @@ const IconControl = memo(function IconControl({
           return {
             width: targetSize(30),
             height: targetSize(30),
-            minWidth: Platform.OS === "web" ? undefined : 44,
-            minHeight: Platform.OS === "web" ? undefined : 44,
             borderRadius: RADIUS.control,
             alignItems: "center",
             justifyContent: "center",
@@ -459,7 +459,6 @@ export const UsageBar = memo(function UsageBar({
       }}
     >
       {used}
-      {used.endsWith("%") ? null : "%"}
     </Text>
   );
   const resetText = reset ? <Text style={{ color: colors.foregroundMuted, fontSize: 12 }}>Resets {reset}</Text> : null;
@@ -486,7 +485,7 @@ export const UsageBar = memo(function UsageBar({
         accessible
         accessibilityRole="adjustable"
         accessibilityLabel={`${label} quota maximum, ${used} used`}
-        accessibilityValue={{ min: 1, max: 100, now: max, text: `${max}% of ${used} used` }}
+        accessibilityValue={{ min: 1, max: 100, now: max, text: `${max}%` }}
         aria-valuemin={1}
         aria-valuemax={100}
         aria-valuenow={max}

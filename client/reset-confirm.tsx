@@ -1,9 +1,9 @@
 import type { PluginButtonContentProps, PluginHostProps } from "@getpaseo/plugin/client";
 import { useToast } from "@getpaseo/plugin/client/ui";
-import { useCallback, useState, type ComponentType } from "react";
+import { type ComponentType, useCallback, useState } from "react";
 import { Text, View } from "react-native";
 import type { AccountView, ResetOffer } from "../shared/model";
-import { redeemReset, type RedeemResult } from "../shared/rpc";
+import { type RedeemResult, redeemReset } from "../shared/rpc";
 import { describe, stoppedWaiting, useStore, type ZeroSubStore } from "./store";
 import { ACTIONS, AlertText, Button, useText } from "./ui";
 

@@ -20,6 +20,7 @@ import {
   OPENCODE_PROVIDER,
   type StateView,
 } from "../../shared/model";
+import { STRATEGY_LABEL } from "../../shared/preferences";
 import { setAgentAccount } from "../../shared/rpc";
 import { fold } from "../../shared/text";
 import { describe, finishAccountMove, useStore, type ZeroSubStore } from "../store";
@@ -45,7 +46,7 @@ export const MANAGE = "manage";
 
 /** A lone Pi account can also supply a model missing from the host catalog. */
 export function accountChoices(state: StateView, provider: string | null, chosen: unknown): AccountChoices | null {
-  if (!state.showComposerPill || state.agentMetadata !== true || !provider) return null;
+  if (!state.showComposerPill || !provider) return null;
   const family = state.providers[provider];
   if (!family) return null;
   const accounts = state.accounts.filter((account) => account.family === family);
@@ -64,11 +65,7 @@ export function accountChoices(state: StateView, provider: string | null, chosen
     ? predicted && !predicted.isDefault
       ? "Default unavailable"
       : "Default account"
-    : state.routingStrategy === "weighted"
-      ? "Weighted rotation"
-      : state.routingStrategy === "soonest"
-        ? "Soonest reset"
-        : "Available quota";
+    : STRATEGY_LABEL[state.routingStrategy ?? "usage"];
   const description = picked
     ? `One-time pick: ${predicted.label}`
     : predicted
@@ -105,7 +102,7 @@ function agentContext(state: StateView, agentId: string) {
   const running = route.pendingAccountId
     ? state.accounts.find((account) => account.id === route.pendingAccountId)
     : undefined;
-  const waiting = route.waiting ?? (state.canReopen ? "idle" : "restart");
+  const waiting = route.waiting ?? "idle";
   return { route, accounts, current, running, waiting } as const;
 }
 
@@ -214,9 +211,6 @@ export function contributeComposerItem(
   client: PluginClientContext,
   store: ZeroSubStore,
 ): { added: boolean; stop(): void } {
-  const none = { added: false, stop() {} };
-  if (typeof client.addComposerItem !== "function" || typeof useComposer !== "function" || !Select) return none;
-
   const move = (state: StateView, agentId: string, current: string, value: string): void | Promise<void> => {
     if (value === MANAGE) return client.openScreen({ screenId: "accounts" });
     if (value === current) return;
@@ -269,7 +263,7 @@ export function contributeComposerItem(
           Menu={Menu}
         />
       );
-    } else if (state.keepComposerPill && Combobox) {
+    } else if (state.keepComposerPill) {
       const now = Date.now();
       const { label } = pillFace(current, running, waiting, now);
       let entries: ComboboxEntry[] | undefined;
@@ -354,7 +348,7 @@ export function contributeComposerItem(
     return { added: true, stop: client.addComposerItem({ id: "account", Component: AccountItem }) };
   } catch (error) {
     console.warn("[Paseo Subscriptions] could not add the account control to composers", describe(error));
-    return none;
+    return { added: false, stop() {} };
   }
 }
 

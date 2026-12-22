@@ -2,12 +2,12 @@
 const shown = new Map<string, Set<object>>();
 const listeners = new Set<(agentId: string) => void>();
 
-/** One shared timer for every mount, so kept tabs don't each wake twice a second. Ceiling: all mounts share the first watcher's interval; they all pass 500 ms today. */
 interface Watcher {
   check(): void;
   everyMs: number;
 }
 const watchers = new Set<Watcher>();
+/** One timer for every mount, at the first one's interval, so kept tabs don't each wake up. */
 let sharedTimer: ReturnType<typeof setInterval> | null = null;
 
 function addSharedWatcher(watcher: Watcher): void {

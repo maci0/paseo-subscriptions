@@ -1,10 +1,9 @@
-// Decimal digits only: Number("") is 0, Number("0x10") is 16, Number("1e3") is 1000 — a pasted
-// value must not change meaning, and blank must fail fast instead of silently using fallback/0.
+// Decimal digits only: `Number` reads "" as 0, "0x10" as 16 and "1e3" as 1000.
 export function intEnv(name: string, fallback: number): number {
   const raw = process.env[name];
   if (raw === undefined) return fallback;
   if (!/^\d+$/.test(raw)) throw new Error(`${name} must be a non-negative integer, got ${JSON.stringify(raw)}`);
-  return Math.floor(Number(raw));
+  return Number(raw);
 }
 
 export function mulberry32(seed: number): () => number {

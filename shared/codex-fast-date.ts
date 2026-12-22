@@ -3,22 +3,19 @@ import { z } from "zod";
 /** A ChatGPT account's Fast mode end date: a real YYYY-MM-DD, or empty to clear it. */
 export const CodexFastUntilSchema = z.union([z.iso.date(), z.literal("")]);
 
-/** Named zone a client picked the date in; fixed offsets freeze across DST. */
-export const CodexFastZoneSchema = z
-  .string()
-  .trim()
-  .min(1)
-  .max(80)
-  .refine((zone) => {
-    if (/^[+-]\d{2}/.test(zone)) return false;
-    try {
-      Intl.DateTimeFormat(undefined, { timeZone: zone });
-      return true;
-    } catch {
-      return false;
-    }
-  })
-  .optional();
+/** True for a named zone; fixed offsets would freeze across DST. */
+export function namedZone(zone: string): boolean {
+  if (/^[+-]\d{2}/.test(zone)) return false;
+  try {
+    Intl.DateTimeFormat(undefined, { timeZone: zone });
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+/** Named zone a client picked the date in. */
+export const CodexFastZoneSchema = z.string().trim().min(1).max(80).refine(namedZone).optional();
 
 /** `[year, month, day]` of a real `YYYY-MM-DD`; null when it does not exist (never rolled over). */
 function calendarDay(until: string | undefined): [number, number, number] | null {

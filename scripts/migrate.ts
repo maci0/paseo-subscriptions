@@ -1,7 +1,7 @@
 import { execFileSync } from "node:child_process";
-import { readFileSync } from "node:fs";
 import { pathToFileURL } from "node:url";
 import { paseoHome } from "../server/storage/paths";
+import { answerInfoFlag, argumentProblem, cliArgs, reason } from "./cli.mjs";
 
 /**
  * CLI declaration (clispec): exit 0 success, 1 runtime failure (including the paseo
@@ -35,113 +35,56 @@ Effects: non_idempotent. A second run without --resume fails; rerun with
 --resume only to finish an interrupted move. See docs/migration.md.`;
 
 if (process.argv[1] && pathToFileURL(process.argv[1]).href === import.meta.url) {
-  const args = process.argv.slice(2);
-  // Drop a surviving `--` separator (see sbom.mjs); bun strips a leading one.
-  const sep = args.indexOf("--");
-  if (sep !== -1) args.splice(sep, 1);
+  const args = cliArgs();
+  // Help, version and usage errors never touch paseo or the filesystem.
+  answerInfoFlag("migrate", MIGRATE_USAGE, args);
   const json = args.includes("--json");
-  const usageError = (message: string): never => {
+  const flags = ["--resume", "--json"];
+  const duplicate = args.find((arg, i) => args.indexOf(arg) !== i);
+  const unknown = args.findIndex((arg) => !flags.includes(arg));
+  if (duplicate !== undefined || unknown !== -1) {
+    const message =
+      duplicate !== undefined ? `duplicate argument '${duplicate}'` : argumentProblem(args, unknown, flags);
     console.error(`migrate: ${message}`);
     console.error(MIGRATE_USAGE);
     if (json) console.error(JSON.stringify({ kind: "usage", message, hint: "see --help" }));
     process.exit(2);
-  };
-  const near = (bad: string) => {
-    if (!bad.startsWith("--") || bad.length <= 2) return undefined;
-    let best: string | undefined;
-    let bestDist = Infinity;
-    for (const flag of ["--resume", "--json", "--help", "--version"]) {
-      let prev = Array.from({ length: flag.length + 1 }, (_, i) => i);
-      for (let j = 1; j <= bad.length; j++) {
-        const cur = [j];
-        for (let i = 1; i <= flag.length; i++) {
-          cur[i] = Math.min(
-            (prev[i] ?? Infinity) + 1,
-            (cur[i - 1] ?? Infinity) + 1,
-            (prev[i - 1] ?? Infinity) + (bad[j - 1] === flag[i - 1] ? 0 : 1),
-          );
-        }
-        prev = cur;
-      }
-      const dist = prev[flag.length] ?? Infinity;
-      if (dist < bestDist) {
-        bestDist = dist;
-        best = flag;
-      }
-    }
-    if (bestDist <= 2 && best !== bad) return best;
-    return ["--resume", "--json", "--help", "--version"].find(
-      (f) => f !== bad && (f.startsWith(bad) || bad.startsWith(f)),
-    );
-  };
-  // Help/version/usage never touch paseo or the filesystem.
-  if (args.length === 1 && (args[0] === "--help" || args[0] === "-h")) {
-    console.log(MIGRATE_USAGE);
-  } else if (args.length === 1 && args[0] === "--version") {
+  }
+  try {
+    // Blank is a set-but-empty mistake, not unset: silently using `paseo` would preflight
+    // against the wrong CLI. Unset alone defaults (see docs/development.md env table).
+    if (process.env.PASEO_CLI !== undefined && !process.env.PASEO_CLI.trim())
+      throw new Error("PASEO_CLI is set but blank; unset it or set it to the paseo CLI path.");
+    const cli = process.env.PASEO_CLI?.trim() || "paseo";
+    let plugins: unknown;
     try {
-      const { version } = JSON.parse(readFileSync(new URL("../package.json", import.meta.url), "utf8")) as {
-        version: string;
-      };
-      console.log(`migrate ${version} (paseo-subscriptions)`);
+      plugins = JSON.parse(
+        execFileSync(cli, ["plugin", "ls", "--home", paseoHome(), "--json"], {
+          encoding: "utf8",
+          stdio: ["ignore", "pipe", "pipe"],
+        }),
+      );
     } catch (error) {
-      const why = error instanceof Error ? error.message.split("\n")[0] : String(error);
-      console.error(`migrate: could not read '../package.json': ${why}`);
-      process.exit(1);
+      throw new Error(`Could not list plugins with '${cli} plugin ls': ${reason(error)}`, { cause: error });
     }
-  } else {
-    const allowed = new Set(["--resume", "--json"]);
-    const unknown = args.filter((arg) => !allowed.has(arg));
-    const dupes = args.filter((arg, i) => args.indexOf(arg) !== i);
-    if (dupes.length) usageError(`duplicate argument '${dupes[0]}'`);
-    const helpAt = args.findIndex((a) => a === "--help" || a === "-h" || a === "--version");
-    if (helpAt !== -1 && args.length > 1) {
-      // Help/version are defined alone: name the first other token, never the
-      // help/version flag itself (which also self-suggested as unknown below).
-      usageError(`unexpected argument '${args[helpAt === 0 ? 1 : 0]}'`);
-    }
-    if (unknown.length) {
-      const bad = unknown[0] ?? "";
-      const suggestion = near(bad);
-      usageError(`unknown argument '${bad}'${suggestion ? `. Did you mean '${suggestion}'?` : ""}`);
-    }
-    try {
-      // Blank is a set-but-empty mistake, not unset: silently using `paseo` would preflight
-      // against the wrong CLI. Unset alone defaults (see docs/development.md env table).
-      if (process.env.PASEO_CLI !== undefined && !process.env.PASEO_CLI.trim())
-        throw new Error("PASEO_CLI is set but blank; unset it or set it to the paseo CLI path.");
-      const cli = process.env.PASEO_CLI?.trim() || "paseo";
-      let plugins: unknown;
-      try {
-        plugins = JSON.parse(
-          execFileSync(cli, ["plugin", "ls", "--home", paseoHome(), "--json"], {
-            encoding: "utf8",
-            stdio: ["ignore", "pipe", "pipe"],
-          }),
-        );
-      } catch (error) {
-        const why = error instanceof Error ? error.message.split("\n")[0] : String(error);
-        throw new Error(`Could not list plugins with '${cli} plugin ls': ${why}`, { cause: error });
+    if (!Array.isArray(plugins)) throw new Error(`'${cli} plugin ls --json' did not return a plugin list.`);
+    for (const plugin of plugins as Array<{ id?: unknown; enabled?: unknown; status?: unknown }>) {
+      if (
+        plugin.id === "paseo-subscriptions" ||
+        (plugin.id === "zerosub" && (plugin.enabled || plugin.status === "running"))
+      ) {
+        throw new Error("Disable zerosub and migrate before installing paseo-subscriptions.");
       }
-      if (!Array.isArray(plugins)) throw new Error(`'${cli} plugin ls --json' did not return a plugin list.`);
-      for (const plugin of plugins as Array<{ id?: unknown; enabled?: unknown; status?: unknown }>) {
-        if (
-          plugin.id === "paseo-subscriptions" ||
-          (plugin.id === "zerosub" && (plugin.enabled || plugin.status === "running"))
-        ) {
-          throw new Error("Disable zerosub and migrate before installing paseo-subscriptions.");
-        }
-      }
-      const { migrate } = await import("../server/storage/migrate");
-      const result = await migrate(args.includes("--resume"));
-      // One JSON document on stdout (declared default). Bun's console.log would print
-      // util.inspect ({ accounts: 1, ... } unquoted), which scripts cannot parse.
-      console.log(JSON.stringify(result));
-      void json;
-    } catch (error) {
-      const message = error instanceof Error ? error.message : String(error);
-      if (json) console.error(JSON.stringify({ kind: "error", message, hint: "see docs/migration.md" }));
-      else console.error(`migrate: ${message}`);
-      process.exit(1);
     }
+    const { migrate } = await import("../server/storage/migrate");
+    const result = await migrate(args.includes("--resume"));
+    // One JSON document on stdout (declared default). Bun's console.log would print
+    // util.inspect ({ accounts: 1, ... } unquoted), which scripts cannot parse.
+    console.log(JSON.stringify(result));
+  } catch (error) {
+    const message = error instanceof Error ? error.message : String(error);
+    if (json) console.error(JSON.stringify({ kind: "error", message, hint: "see docs/migration.md" }));
+    else console.error(`migrate: ${message}`);
+    process.exit(1);
   }
 }

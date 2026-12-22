@@ -1,16 +1,16 @@
-import { required } from "../../shared/required.test-support";
 import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { PluginBeforeRequests, PluginHookContext } from "@getpaseo/plugin/server";
-import { setCodexFastUntil } from "../../shared/rpc";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { Usage } from "../../shared/model";
-import type { FamilyAdapter } from "./adapter";
 import { CODEX_FAST_METADATA_KEY, HANDOFF_ACCOUNT_METADATA_KEY, WEEK_MINUTES } from "../../shared/model";
-import type { CodexSpeedState } from "./codex-fast";
+import { required } from "../../shared/required.test-support";
+import { setCodexFastUntil } from "../../shared/rpc";
 import { Service } from "../service";
 import { MAIN_ACCOUNT_ID, StateStore, StoredAccountSchema } from "../storage/state";
+import type { FamilyAdapter } from "./adapter";
+import type { CodexSpeedState } from "./codex-fast";
 
 const MAIN = MAIN_ACCOUNT_ID.codex;
 const OTHER = "codex-other";
@@ -160,7 +160,7 @@ describe("temporary Fast mode for one ChatGPT account", () => {
       live("supported"),
     ]);
     listControls.mockResolvedValue({
-      controls: [{ type: "select", key: "service_tier", choices: [{ value: "flex", label: "Flex" }] }],
+      controls: [{ type: "select", key: "service_tier", label: "Speed", choices: [{ value: "flex", label: "Flex" }] }],
     });
     await expect(service.onAgentCreate(request, context)).resolves.toBeUndefined();
     await service.setCodexFastUntil(context.paseo, MAIN, UNTIL);

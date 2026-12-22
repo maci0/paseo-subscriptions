@@ -1,15 +1,15 @@
-import { mkdir, mkdtemp, readFile, readdir, rm, stat, writeFile } from "node:fs/promises";
+import { mkdir, mkdtemp, readdir, readFile, rm, stat, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import {
   KeyedMutex,
-  Mutex,
   keepPreviousCopy,
   keepPreviousCopyLogged,
+  Mutex,
   parseJson,
+  readJsonOrKeptCopy,
   readPreviousCopyJson,
-  readRecoverableRequiredJson,
   snapshotsToKeep,
   writeJsonAtomic,
 } from "./json-file";
@@ -158,6 +158,15 @@ describe("keepPreviousCopy", () => {
     expect(newest).toEqual({ key: "v8" });
   });
 
+  it("copies a file larger than one read whole", async () => {
+    const path = join(root, "large.json");
+    const text = JSON.stringify("x".repeat(300_000));
+    await writeFile(path, text);
+    await keepPreviousCopy(path);
+    const [copy] = (await readdir(root)).filter((name) => name.startsWith("large.json.before-"));
+    expect(await readFile(join(root, copy as string), "utf8")).toBe(text);
+  });
+
   it("keeps the copy owner-only even when the source was left world-readable", async () => {
     const path = join(root, "azure.json");
     await writeFile(path, JSON.stringify({ key: "one" }), { mode: 0o644 });
@@ -189,14 +198,14 @@ describe("keepPreviousCopy", () => {
     await writeJsonAtomic(path, { key: "one" });
     await keepPreviousCopy(path);
     await writeJsonAtomic(path, { key: "two" });
-    expect(await readRecoverableRequiredJson(path)).toEqual({ key: "two" });
+    expect(await readJsonOrKeptCopy(path)).toEqual({ key: "two" });
     await writeFile(path, "{ not json");
     expect(await readPreviousCopyJson(path)).toEqual({ key: "one" });
-    await expect(readRecoverableRequiredJson(path)).resolves.toEqual({ key: "one" });
+    await expect(readJsonOrKeptCopy(path)).resolves.toEqual({ key: "one" });
     // No kept copy: the parse failure is thrown, not a silent empty value.
     const bare = join(root, "bare.json");
     await writeFile(bare, "{ not json");
-    await expect(readRecoverableRequiredJson(bare)).rejects.toThrow("couldn't be read");
+    await expect(readJsonOrKeptCopy(bare)).rejects.toThrow("isn't valid JSON");
     await expect(readPreviousCopyJson(bare)).resolves.toBeUndefined();
   });
 

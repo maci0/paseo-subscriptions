@@ -32,12 +32,21 @@ it("alerts at the default threshold and not below it", () => {
   const [alert] = dueAlerts([withWindow(85)], prefs, NOW);
   expect(alert?.key).toBe("usage:claude-main:seven_day:2026-11-30T00:00:00.000Z");
   expect(alert?.title).toBe("Personal · Weekly at 85%");
+  // The time is this computer's, and a phone may be elsewhere: the zone is named.
+  const zone = new Date(NOW).toLocaleTimeString("en-US", { timeZoneName: "short" }).split(" ").at(-1);
+  expect(alert?.body).toMatch(/^Resets .+\.$/);
+  expect(alert?.body).toContain(required(zone));
 });
 
 it("uses per-account overrides, and 0 turns alerts off", () => {
   expect(dueAlerts([withWindow(60)], { ...prefs, usageAlerts: { "claude-main": 50 } }, NOW)).toHaveLength(1);
   expect(dueAlerts([withWindow(99)], { ...prefs, usageAlerts: { "claude-main": 0 } }, NOW)).toEqual([]);
   expect(dueAlerts([withWindow(99)], { ...prefs, usageAlert: 0 }, NOW)).toEqual([]);
+});
+
+it("alerts for an account that went straight to its limit, not for a signed-out one", () => {
+  expect(dueAlerts([{ ...withWindow(100), status: "limited" }], prefs, NOW)).toHaveLength(1);
+  expect(dueAlerts([{ ...withWindow(100), status: "signed_out" }], prefs, NOW)).toEqual([]);
 });
 
 it("ignores cached or failed readings", () => {
@@ -117,6 +126,45 @@ it("sends each alert once, across restarts, in a private file", async () => {
   expect(statSync(path).mode & 0o777).toBe(0o600);
   expect(statSync(join(dir, "data")).mode & 0o777).toBe(0o700);
   expect(Object.keys(JSON.parse(readFileSync(path, "utf8")).sent)).toEqual([required(alerts[0]).key]);
+});
+
+it("sends one alert per window period although its reset time jitters between readings", async () => {
+  const sender = (fake: ReturnType<typeof fakeNotifications>) =>
+    new AlertSender(fake.notifications, join(dir, "alerts.json"));
+  const reading = (resetsAt: string) =>
+    dueAlerts(
+      [
+        account({
+          usage: {
+            ...required(base.usage),
+            windows: [{ id: "five_hour", label: "5-hour", usedPercent: 90, resetsAt }],
+          },
+        }),
+      ],
+      prefs,
+      NOW,
+    );
+  const fake = fakeNotifications();
+  await sender(fake).send(reading("2026-11-24T20:00:00.599Z"), NOW);
+  await sender(fake).send(reading("2026-11-24T19:59:59.870Z"), NOW);
+  expect(fake.sent).toHaveLength(1);
+  await sender(fake).send(reading("2026-11-25T01:00:00.120Z"), NOW);
+  expect(fake.sent).toHaveLength(2);
+});
+
+it("keeps what was sent when a later send throws", async () => {
+  const path = join(dir, "alerts.json");
+  const fake = fakeNotifications();
+  const failing = {
+    async send(input: PluginNotificationSendInput) {
+      if (fake.sent.length) throw new Error("daemon closed");
+      return fake.notifications.send(input);
+    },
+  };
+  const alerts = dueAlerts([withWindow(90), { ...withWindow(90), id: "second" }], prefs, NOW);
+  await expect(new AlertSender(failing, path).send(alerts, NOW)).rejects.toThrow("daemon closed");
+  await new AlertSender(fake.notifications, path).send(alerts, NOW);
+  expect(fake.sent.map((sent) => sent.key)).toEqual(alerts.map((alert) => alert.key));
 });
 
 it("retries rate-limited sends and drops history after 60 days", async () => {

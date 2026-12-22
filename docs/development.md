@@ -4,11 +4,9 @@
 
 ## Prerequisites
 
-- [Bun](https://bun.sh) 1.4.5 (see `.bun-version`; `bun install` needs it, `packageManager` pins it for Corepack users)
-- Node 22.20.0 for `tsc`/`vitest` tooling (see `.nvmrc`; `nvm install && nvm use` reads it, same pin as `.tool-versions` and `@types/node`). No native build tools, services, or system headers, `bun` + `node` only. Two test suites additionally shell out when their host tool exists and skip silently without it (so a green run on a bare machine proves less than CI): `sqlite3` (Antigravity copy tests in `server/providers/antigravity.test.ts` / `server/integration/failover.test.ts`; Debian/Ubuntu: `sqlite3`) and real `ps` (`server/runtime/home-processes.test.ts`, opt-in via `ZEROSUB_REAL_PS=1`). Install `sqlite3` to exercise the copy path locally; CI's ubuntu image already carries it.
-- Paseo 0.21.1+ daemon and 0.20.2+ clients, only to run the plugin live (`paseo plugin install`). Tests and typecheck need no Paseo install.
-
-Preflight (from repo root, no install needed): `bun run guard:toolchain` (asserts `bun`/`node` on PATH match `.bun-version`/`.nvmrc` exactly, as CI does) or `bun --version && node --version` must print `1.4.5` / `v22.20.0`; `bun install --frozen-lockfile` fails with a lockfile-mismatch message if Bun differs, fix the version, do not edit `bun.lock` by hand. The pin is exact, not a floor: a Node patch bump (e.g. 22.20.0 → 22.23.4) fails the guard by design, so run `nvm install && nvm use` before `bun run verify` (a bare `nvm use` fails until the pinned patch is installed). After install, `bun run preflight` (`scripts/preflight.mjs`, also the first step of `bun run test`) fails in under a second when `node_modules` is missing or stale against `package.json`/`bun.lock`, naming `bun install --frozen-lockfile`, without it a stale tree surfaces only as minutes-later SBOM/CLI test failures (`no license found for …`). Tests pin `TZ=UTC` / `LC_ALL=C.UTF-8` (CI values) in `vitest.config.mts` + `vitest.global-setup.ts`, so host timezone/locale cannot change results; a test needing another zone sets it explicitly.
+- [Bun](https://bun.sh) 1.4.5 (`.bun-version`) and Node 22.20.0 (`.nvmrc`, run `nvm install && nvm use`). The pins are exact: a patch bump fails `bun run guard:toolchain`. `.tool-versions`, `packageManager`, `engines` and `@types/node` repeat them, and `scripts/toolchain-pins.test.ts` keeps them equal.
+- `sqlite3` for the Antigravity copy tests, which skip silently without it. CI requires it.
+- A Paseo 0.21.1+ daemon and 0.20.2+ client, only to run the plugin live.
 
 ## Build and test
 
@@ -16,49 +14,51 @@ Preflight (from repo root, no install needed): `bun run guard:toolchain` (assert
 git clone https://github.com/maci0/paseo-subscriptions.git
 cd paseo-subscriptions
 bun install --frozen-lockfile
-paseo plugin install "$(pwd)"   # run the working copy (needs a Paseo daemon; skip for tests)
 
-bun run lint           # Biome linter (recommended preset plus explicit-any, secret, and hook-factory gates)
-bun run format         # Biome formatter (write); `bun run format:check` verifies without writing
-bun run check          # lint + format check + typecheck, as CI runs them (fast subset of verify)
-bun run test           # .context guard + install preflight first, then vitest run (all tests)
-bun run test:one -- server/usage/readings.test.ts   # single file; add -t 'name' for one test
-bun run test:watch -- server/usage/readings.test.ts  # watch mode (vitest; Ctrl-C to exit)
-bun run typecheck      # client and server bundles, separately
-bun run verify         # toolchain guard + guards + preflight + lint + format check + typecheck + audit:mobile + full tests + SBOM generation (exactly CI, minus the online audit gate), in order
-bun run audit:mobile   # no DOM/HTML in client code
-bun run sbom -- --out sbom.cdx.json  # CycloneDX inventory from bun.lock (offline, no extra dependency); reproducible with SOURCE_DATE_EPOCH
-bun audit                  # advisory check (online); see CI allowlist note below
+bun run check        # lint, format check and typecheck
+bun run test         # .context guard and install preflight, then every test
+bun run test:one -- server/usage/readings.test.ts    # one file; add -t 'name' for one test
+bun run test:watch -- server/usage/readings.test.ts
+bun run format       # Biome, writes
+bun run verify       # everything CI runs except the online `bun audit`
+
+paseo plugin install "$(pwd)"             # run the working copy
 paseo plugin reload paseo-subscriptions
 paseo plugin logs paseo-subscriptions
 ```
 
-Toolchain is pinned in `packageManager`/`engines` (`package.json`) and `.tool-versions`: Bun 1.4.5, Node 22.20.0 (for `@types/node`). `bun.lock` is honored, not drifted: `bunfig.toml` sets `frozenLockfile = true`, so even a bare `bun install` fails closed on drift (CI also passes `--frozen-lockfile`). To regenerate after a deliberate dependency change, flip that line to `false`, run `bun install`, flip it back, and commit both files.
+- `verify` runs, in order: toolchain guard, `.context` guard, install preflight, lint, format check, typecheck, mobile audit, tests and SBOM generation. Run it before a pull request.
+- `test:one` skips the `.context` guard and preflight. If it reports `no license found`, the install is stale: run `bun run preflight` to see what differs.
+- Tests run with `TZ=UTC` and `LC_ALL=C.UTF-8`, as in CI. A test that needs another zone sets it.
+- `ZEROSUB_REAL_PS=1` enables the test that reads the real process list.
+- `guard:context` rejects tracked or staged paths under `.context/`. `guard:history` rejects them in any commit since `origin/main`. Keep scratch files in `.context/` or `.scratch/`, which Git ignores.
+- `audit:mobile` rejects DOM and HTML in `client/`.
 
-Notes:
+CI runs `bun run verify`, then generates the SBOM again as its own step and fails on any `bun audit` advisory. `SOURCE_DATE_EPOCH` defaults to `0` in both, so the same source gives the same SBOM bytes.
 
-- Dependencies are exact-pinned in `package.json` (direct and `overrides`) with
-  sha512 integrity in `bun.lock`; install scripts are allowlisted to `esbuild`
-  only (`trustedDependencies`). `scripts/package.test.ts` fails if a pin floats
-  or the allowlist widens. CI fails on any `bun audit` advisory. Overrides pin
-  `glob` 14.0.9 for React Native (GHSA-c6wh-w8c3-cv3g) and replace only
-  `semver@7.8.5` with 7.8.6 (GHSA-rfgr-cjwv-66j6), preserving 6.x consumers.
-  `@getpaseo/*` stays at 0.21.1 (the daemon minimum in
-  `paseo-plugin.json`); typescript/vitest/react majors are migration work.
-- `bun run test` runs `guard:context` and the install preflight (`scripts/preflight.mjs`) first, then the full suite. For a single file use `bun run test:one -- path/to/file.test.ts` (add `-t 'test name'` for one case). `test:one` skips both guards on purpose for a fast loop; run `bun run test` before pushing. If `test:one` fails with `no license found` (SBOM/CLI suites), your install is stale — run `bun install --frozen-lockfile`, or `bun run preflight` to name the drift directly.
-- `bun run verify` mirrors the CI checks exactly (toolchain guard, guards, preflight, lint, format check, typecheck, mobile audit, tests, SBOM generation into `sbom.cdx.json`, removed again on success), so a green local run matches CI except the online advisory `bun audit` gate (run `bun audit` manually; it needs network). `bun run guard:toolchain` alone re-checks the pins without the suite. Run `bun run format` to fix format failures; `bun run check` covers lint + format + typecheck for a faster subset.
-- If `bun install --frozen-lockfile` fails with a lockfile mismatch, your Bun version differs from `.bun-version` (1.4.5) — upgrade/downgrade Bun rather than editing `bun.lock` by hand. If `bun install` fails with "lockfile is frozen", the manifest drifted from `bun.lock`: either the change is deliberate (flip `frozenLockfile` in `bunfig.toml` to `false`, `bun install`, flip back, commit both) or the Bun version mismatch above applies. Regenerate only via `bun install` after a deliberate dependency change. Never use `bunx`/`npx` for build/test tools — they fetch unpinned code from the network; use the locked local binaries via `bun run`.
-- `scripts/cli.test.ts` and `scripts/guard-context.test.ts` spawn real `git`/`bun` subprocesses and are slow under the full parallel suite by design; run them singly with `test:one` when iterating on them.
+### Dependencies
 
-`bun run guard:context` runs first in `bun run test` and rejects tracked or staged paths under `.context/`. `bun run guard:history` rejects such paths in any commit since `origin/main`. Keep local scratch out of the repository. The guard works everywhere without local hooks.
+Direct dependencies and `overrides` are pinned exactly in `package.json`, with sha512 integrity in `bun.lock`. Only `esbuild` may run an install script (`trustedDependencies`). `scripts/package.test.ts` enforces both.
 
-Client bundle budget: `client/bundle.test.ts` fails if the daemon's cjs client bundle exceeds 441,200 bytes raw / 96,600 gzipped (measured 441,193 / 96,543 after merging Cursor into Grok; 441,044 / 96,466 after read renewals; 440,634 / 96,366 at 2026-12-18 after usage alerts and the burn-rate forecast; 439,609 / 95,570 at 2026-12-18 after the removal-blocker list and Antigravity gateway form; strict RPC inputs measured 417,679 raw for `z.strictObject` in `shared/rpc.ts`, `shared/planning.ts` and `server/rpc-move.ts`, numerics formatting 89,652 gzipped on its own branch, union measured 418,202 / 89,931; was 417,384 / 89,610 merging the focus-ring accessibility pass with the shared `MONO` token, was 416,832 / 89,413 after focus-ring and keyboard-handling accessibility changes, was 414,950 / 89,600 at 2026-12-13 after refresh-error/save-feedback features minus dedup trims, was 407,285 / 87,663 at 2.22.0, and 395,395 / 84,879 at 2.21.0; earlier measures are recorded in the budget comment there). The daemon builds one file with no splitting, so that bundle is what every client downloads and parses on load. Raise the budget only with a measured reason.
+- `glob` 14.0.9 (GHSA-c6wh-w8c3-cv3g) and `semver@7.8.5` → 7.8.6 (GHSA-rfgr-cjwv-66j6) are security overrides. The second leaves 6.x consumers alone.
+- `@getpaseo/*` stays at 0.21.1, the daemon minimum in `paseo-plugin.json`.
+- `bunfig.toml` freezes the lockfile. To change a dependency, set `frozenLockfile = false`, run `bun install`, set it back and commit both files. Never edit `bun.lock` by hand.
+- A lockfile mismatch on a clean checkout means your Bun differs from `.bun-version`.
+- Never use `bunx` or `npx` for build and test tools. They fetch unpinned code.
 
-CI (`.github/workflows/ci.yml`) runs `bun run verify` plus SBOM generation (with `SOURCE_DATE_EPOCH=0`, so the SBOM is reproducible) and the `bun audit` advisory gate on every push and pull request; all are blocking. `bun run verify` reproduces every step locally except `bun audit` (online), which stays a manual/CI-only check; like CI it pins `TZ=UTC`/`LC_ALL=C.UTF-8` for the mobile audit and tests and defaults `SOURCE_DATE_EPOCH` to `0` for its SBOM step (an explicit `SOURCE_DATE_EPOCH` still wins), so a local SBOM matches CI bytes for the same source.
+### Client bundle budget
+
+`client/bundle.test.ts` fails if the client bundle exceeds 441,200 bytes raw / 96,600 gzipped. The daemon builds one file with no splitting, so every client downloads and parses all of it on load. Raise the budget only with a measured reason, and update the test, this line and `AGENTS.md` together.
 
 ## Releasing
 
-Scripts read `package.json`. Paseo cannot import it in the server bundle, so the handshake test checks the embedded version. To release, bump `package.json` and `PLUGIN_VERSION` in `server/providers/codex.ts`, move the [CHANGELOG](../CHANGELOG.md) `[Unreleased]` entries under a new `## [X.Y.Z] - YYYY-MM-DD` heading, update the current-release line in [SECURITY.md](../SECURITY.md), then run `bun run release:check`, `bun run check`, and `bun run test`. Tag the result `vX.Y.Z` (for example `git tag v2.22.0`); the tag, `package.json`, SECURITY.md, CHANGELOG.md, and `paseo-plugin.json`'s Paseo floor (pinned in the release's Compatibility notes) must all agree or `release:check` fails. Never republish or mutate an already-published version; a bad release is fixed by a new patch, not by editing the tag. A rollback is reinstalling the previous tag (`paseo plugin install git:maci0/paseo-subscriptions --ref v<prev>`) - persisted `data/` from the newer release is read by the older one unless a changelog entry says otherwise (see Compatibility notes).
+1. Set the version in `package.json` and `PLUGIN_VERSION` in `server/providers/codex.ts`. Paseo cannot import `package.json` in the server bundle, so a test compares the two.
+2. Move the [CHANGELOG](../CHANGELOG.md) `[Unreleased]` entries under `## [X.Y.Z] - YYYY-MM-DD`, with the Paseo minimum in its Compatibility notes.
+3. Update the current release in [SECURITY.md](../SECURITY.md) and the install command in `README.md` and `SECURITY.md`.
+4. Run `bun run verify`, commit and tag `vX.Y.Z`.
+5. Run `bun run release:check`, which compares the tag, `package.json`, `SECURITY.md`, `CHANGELOG.md` and `paseo-plugin.json`. Then push.
+
+Never change a published version. Fix a bad release with a new patch. To roll back, reinstall the previous tag: `paseo plugin install git:maci0/paseo-subscriptions --ref v<previous>`. The older release reads the newer one's `data/` unless the changelog says otherwise.
 
 ## Code layout
 
@@ -85,8 +85,8 @@ Daemon environment variables the plugin reads:
 | `CURSOR_CONFIG_DIR` | `$XDG_CONFIG_HOME/cursor`, else `~/.cursor` | Former Cursor settings folder; kept off limits for account folders and cleanup |
 | `XDG_CONFIG_HOME` | `~/.config` | Kept off limits for account folders and cleanup |
 | `PI_CODING_AGENT_DIR` | `~/.pi/agent` | Main Pi agent directory (`~` expands to home) |
-| `PI_CODING_AGENT_SESSION_DIR` | — | Pi sessions dir from provider `env`/daemon env; a custom one refuses the Pi handover (Pi owns those sessions) |
-| `AWS_REGION`, `AWS_DEFAULT_REGION`, `AWS_PROFILE`, `AWS_CONFIG_FILE` | — | Bedrock host login only: prefilled region/profile for added accounts (never startup) |
+| `PI_CODING_AGENT_SESSION_DIR` | unset | Pi sessions dir from provider `env`/daemon env; a custom one refuses the Pi handover (Pi owns those sessions) |
+| `AWS_REGION`, `AWS_DEFAULT_REGION`, `AWS_PROFILE`, `AWS_CONFIG_FILE` | unset | Bedrock host login only: prefilled region/profile for added accounts (never startup) |
 | `FUZZ_SEED`, `FUZZ_ITERATIONS` | `0x5eed`, per-harness default | Dev/test only: fuzz replay; must be decimal digits (blank, hex, or negative fails fast) |
 | `SOURCE_DATE_EPOCH` | unset (timestamp omitted) | Dev/test only: reproducible SBOM timestamp (seconds); blank means unset, other non-decimal/negative values fail fast |
 | `ZEROSUB_REAL_PS` | unset | Dev/test only: real-`ps` integration test; any non-blank value enables it |
@@ -94,9 +94,9 @@ Daemon environment variables the plugin reads:
 | `ZEROSUB_LAUNCHER_DIR` | `~/.claude-config` | Claude launcher/home parent (`launcherDir()`); when set, `paseoBin()` returns null and scripts are written only there, never to `$PASEO_HOME/paseo-subscriptions/bin` |
 | `ZEROSUB_PI_DIR` | `~/.pi-config` | Pi launcher/home parent |
 | `PASEO_CLI` | `paseo` | Migration script only: CLI for the plugin preflight; set-but-blank fails fast instead of silently using `paseo` |
-| `ANTHROPIC_API_KEY`, `ANTHROPIC_AUTH_TOKEN`, `CLAUDE_CODE_OAUTH_TOKEN` | — | Claude CLI-login auth override: sessions on the CLI login use it; added accounts blank all three; the Accounts screen warns when any is set |
-| `CODEX_ACCESS_TOKEN` | — | Codex CLI-login auth override: agents on the CLI login use it instead of a ChatGPT sign-in; added accounts blank it; the Accounts screen warns when set |
-| `GROK_AUTH_PROVIDER_COMMAND`, `GROK_OIDC_ISSUER`, `GROK_OIDC_CLIENT_ID`, `GROK_OIDC_AUDIENCE`, `GROK_OIDC_SCOPES` | — | Grok CLI-login sign-in (the command, or the issuer/client pair, with audience/scopes): applies to the CLI login only; added Grok accounts blank the whole set; the Accounts screen warns when a sign-in is set |
+| `ANTHROPIC_API_KEY`, `ANTHROPIC_AUTH_TOKEN`, `CLAUDE_CODE_OAUTH_TOKEN` | unset | Claude CLI-login auth override: sessions on the CLI login use it; added accounts blank all three; the Accounts screen warns when any is set |
+| `CODEX_ACCESS_TOKEN` | unset | Codex CLI-login auth override: agents on the CLI login use it instead of a ChatGPT sign-in; added accounts blank it; the Accounts screen warns when set |
+| `GROK_AUTH_PROVIDER_COMMAND`, `GROK_OIDC_ISSUER`, `GROK_OIDC_CLIENT_ID`, `GROK_OIDC_AUDIENCE`, `GROK_OIDC_SCOPES` | unset | Grok CLI-login sign-in (the command, or the issuer/client pair, with audience/scopes): applies to the CLI login only; added Grok accounts blank the whole set; the Accounts screen warns when a sign-in is set |
 | `AGY_CLI_FORCE_FILE_TOKEN_STORAGE` | unset | Antigravity CLI-login only: `1`/`true` (case-insensitive, trimmed) forces file-backed token storage; any other value means unset. Added accounts already use file-backed sign-in |
 
 Provider sessions also inherit the daemon environment (`HTTPS_PROXY`/`https_proxy`, `HTTP_PROXY`/`http_proxy`, `NO_PROXY`/`no_proxy`, `PATH`, `HOME`, and each provider's own auth variables such as `ANTHROPIC_API_KEY`, `OPENAI_API_KEY`, `XAI_API_KEY`, `CURSOR_API_KEY`). Added accounts blank the overriding auth variables listed per adapter (`server/providers/families.ts`) so the daemon login cannot leak into them. No secret is read only from a plugin-specific variable: API keys for added accounts are entered in the UI and stored owner-only in the account home (`azure.json`, `bedrock.json`, Claude/Pi settings), never in `config.json` or the registry.

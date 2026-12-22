@@ -1,9 +1,9 @@
 import { spawn } from "node:child_process";
 import { chmod, link, lstat, mkdir, mkdtemp, readFile, rename, rm, symlink, utimes } from "node:fs/promises";
+import { isIPv4 } from "node:net";
 import { homedir, tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { pathToFileURL } from "node:url";
-import { isIPv4 } from "node:net";
 import type { ApiSummary, LoginMethod, UsageWindow } from "../../shared/model";
 import { fold, keyHint, truncateTail } from "../../shared/text";
 import { armLoginTimeout, cancelChild, run, stripAnsi, urlFromOutput } from "../runtime/run-command";
@@ -124,15 +124,14 @@ async function signInStoreIsEmpty(env: NodeJS.ProcessEnv, isolated: boolean): Pr
     ],
     { env, timeoutMs: 3_000 },
   );
-  return result.code === 0 && !result.timedOut && result.stdout.trim() === "(@ao [], @ao [])";
+  return result.code === 0 && result.stdout.trim() === "(@ao [], @ao [])";
 }
 
-/** Only consumer OAuth establishes a match; an enterprise identity can cover several organizations. */
-export function antigravityEmail(raw: string): string | null {
-  return readEmail(raw) ?? null;
-}
-
-function readEmail(raw: string): string | null | undefined {
+/**
+ * The email in agy's stored sign-in; null for an enterprise one, which can cover several organizations
+ * and so matches nothing. Undefined when it can't be read.
+ */
+export function antigravityEmail(raw: string): string | null | undefined {
   try {
     // A UTF-8 BOM (token file edited on Windows) is not part of the JSON text, as in `parseJson`.
     const auth = JSON.parse(raw.startsWith("\uFEFF") ? raw.slice(1) : raw) as {
@@ -157,13 +156,13 @@ async function signedInEmail(env: NodeJS.ProcessEnv): Promise<string | null | un
   if (settings?.modelProvider || (settings?.auth?.type && settings.auth.type !== "oauth-personal")) return null;
   // Use agy's current store. An SSH login and the desktop login can belong to different accounts.
   if (usesTokenFile(env)) {
-    return readEmail(await readFile(tokenFile(env), "utf8"));
+    return antigravityEmail(await readFile(tokenFile(env), "utf8"));
   }
   const secret = await run("secret-tool", ["lookup", "service", "gemini", "username", "antigravity"], {
     env,
     timeoutMs: 3_000,
   });
-  return secret.code === 0 && !secret.timedOut ? readEmail(secret.stdout) : undefined;
+  return secret.code === 0 ? antigravityEmail(secret.stdout) : undefined;
 }
 
 /** Only ACP reports the consumer tier. Keep its empty session and project files out of the user's history. */
@@ -330,7 +329,7 @@ export async function copyAntigravityConversation(
       { timeoutMs: 8_000 },
     );
     // SQLite accepts zero-byte and schema-less files. Keep the existing conversation in that case.
-    if (result.code !== 0 || result.timedOut || result.stdout.trim() !== "1") return false;
+    if (result.code !== 0 || result.stdout.trim() !== "1") return false;
     await chmod(backup, 0o600);
     await utimes(backup, source.atime, new Date(Math.floor(freshness)));
     if (await conversationInUse(dest)) return false;
@@ -446,21 +445,23 @@ export class AntigravityAdapter implements FamilyAdapter {
   async available(): Promise<{ ok: boolean; detail: string | null }> {
     if (process.platform !== "linux") return { ok: false, detail: unsupported };
     const command = await antigravityBinary();
-    const result = await run(command, ["acp", "--help"], { timeoutMs: 10_000 }).catch(() => null);
-    const ok = result?.code === 0 && /--login\b/.test(`${result.stdout}\n${result.stderr}`);
+    const result = await run(command, ["acp", "--help"], { timeoutMs: 10_000 });
+    const ok = result.code === 0 && /--login\b/.test(`${result.stdout}\n${result.stderr}`);
     return { ok, detail: ok ? null : "Install an agy version with ACP terminal sign-in (1.5.1 or later)." };
   }
 
-  async prepareHome(home: string): Promise<void> {
+  async prepareHome(home: string, wanted?: () => Promise<boolean>): Promise<void> {
     if (process.platform !== "linux") throw new Error(unsupported);
-    await mkdir(home, { recursive: true, mode: 0o700 });
+    await withHome(home, async () => {
+      if (!wanted || (await wanted())) await mkdir(home, { recursive: true, mode: 0o700 });
+    });
   }
 
   async identity(home: string | null, options: { livePlan?: boolean } = {}): Promise<Identity> {
     const command = await antigravityBinary();
     const env = spawnEnv(await this.env(home), this.family);
     const result = await run(command, ["models"], { env, timeoutMs: 20_000 });
-    if (result.code !== 0 || result.timedOut) {
+    if (result.code !== 0) {
       // agy can print the sign-in prompt when it cannot refresh an existing token offline.
       const output = stripAnsi(`${result.stdout}\n${result.stderr}`);
       if (
@@ -496,20 +497,14 @@ export class AntigravityAdapter implements FamilyAdapter {
     const command = await antigravityBinary();
     const env = spawnEnv(await this.env(home), this.family);
     const read = (name: string) => run(command, ["-p", name, "--output-format", "json"], { env, timeoutMs: 20_000 });
-    const [result, credits] = await Promise.all([
-      read("/usage"),
-      read("/credits").catch((error: unknown) => {
-        console.warn("[Paseo Subscriptions] could not read Antigravity credits", describeError(error));
-        return null;
-      }),
-    ]);
-    const windows = result.code === 0 && !result.timedOut ? parseAntigravityUsage(result.stdout) : [];
+    const [result, credits] = await Promise.all([read("/usage"), read("/credits")]);
+    const windows = result.code === 0 ? parseAntigravityUsage(result.stdout) : [];
     return {
       fetchedAt: new Date().toISOString(),
       windows,
       cached: false,
       resets: null,
-      agyCredits: credits?.code === 0 && !credits.timedOut ? parseAgyCredits(credits.stdout) : undefined,
+      agyCredits: credits.code === 0 ? parseAgyCredits(credits.stdout) : undefined,
       error: windows.length ? null : "Antigravity did not report usage. Check /usage inside agy.",
     };
   }
@@ -538,7 +533,8 @@ export class AntigravityAdapter implements FamilyAdapter {
         },
         finished: login.finished
           .then(async (result) => {
-            if (!result.ok || canceled) return result;
+            if (!result.ok) return result;
+            if (canceled) return { ok: false, message: CANCELED };
             const identity = await this.identity(staged);
             if (!identity.signedIn || !identity.identity || fold(expectedIdentity) !== identity.identity)
               return {
@@ -548,7 +544,7 @@ export class AntigravityAdapter implements FamilyAdapter {
             const destination = tokenFile(env);
             await mkdir(dirname(destination), { recursive: true, mode: 0o700 });
             await chmod(tokenFile(pending), 0o600);
-            if (canceled) return { ok: false, message: "Sign-in was canceled." };
+            if (canceled) return { ok: false, message: CANCELED };
             await rename(tokenFile(pending), destination);
             return result;
           })
@@ -574,6 +570,8 @@ export class AntigravityAdapter implements FamilyAdapter {
     return detectAntigravitySignOut(event);
   }
 }
+
+const CANCELED = "Sign-in was canceled.";
 
 export class AntigravityLogin extends ProgressEmitter implements LoginHandle {
   readonly finished: Promise<{ ok: boolean; message: string | null }>;
@@ -618,10 +616,8 @@ export class AntigravityLogin extends ProgressEmitter implements LoginHandle {
       this.child.once("close", (code) => {
         this.ended = true;
         clearTimeout(this.killTimer);
-        settle({
-          ok: code === 0,
-          message: code === 0 ? null : "Antigravity sign-in did not finish. Start again for a fresh link.",
-        });
+        const failure = this.canceled ? CANCELED : "Antigravity sign-in did not finish. Start again for a fresh link.";
+        settle({ ok: code === 0 && !this.canceled, message: code === 0 && !this.canceled ? null : failure });
       });
     });
   }

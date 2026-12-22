@@ -2,6 +2,7 @@ import { rm } from "node:fs/promises";
 import { basename, dirname, join } from "node:path";
 import { isDeepStrictEqual } from "node:util";
 import { z } from "zod";
+import { CodexFastZoneSchema } from "../../shared/codex-fast-date";
 import {
   AccountKindSchema,
   ApiProviderSchema,
@@ -10,13 +11,11 @@ import {
   type Family,
   FamilySchema,
   SelectionReasonSchema,
-  VertexSchema,
   VertexPathSchema,
+  VertexSchema,
 } from "../../shared/model";
 import { isRecord } from "../../shared/record";
-import { CodexFastZoneSchema } from "../../shared/codex-fast-date";
 import { mergeCursorAccounts } from "./cursor-merge";
-import { describeError } from "./redact";
 import {
   copyFileSecret,
   fileVersion,
@@ -31,6 +30,7 @@ import {
   writeTextAtomic,
 } from "./json-file";
 import { shownPath, statePath } from "./paths";
+import { describeError } from "./redact";
 
 export const StoredAccountSchema = z
   .object({
@@ -118,45 +118,25 @@ export const StoredAccountSchema = z
     codexFastZone: z.string().trim().min(1).max(80).optional(),
     createdAt: z.string(),
   })
-  .transform((account) => {
-    // The limit fields move together. A missing or unparsable `limitedUntil` is no limit, so a stale
-    // `limitKind`/`limitedAt`/`limitSource` beside it must not make readings trust or clear a phantom
-    // limit (see `Service` usage handling and `isLimited`).
-    const resetAt =
-      account.lastResetAt && Number.isFinite(Date.parse(account.lastResetAt)) ? account.lastResetAt : undefined;
-    const withReset = <T extends object>(value: T): T & { lastResetAt?: string } =>
-      resetAt === undefined ? value : { ...value, lastResetAt: resetAt };
-    const pendingReset = account.pendingReset?.key && account.pendingReset.claimId ? account.pendingReset : undefined;
-    const withPending = <T extends object>(value: T): T & { pendingReset?: typeof pendingReset } =>
-      pendingReset === undefined ? value : { ...value, pendingReset };
-    // A model limit whose `until`/`at` cannot be read bounds nothing and settles nothing: drop it
-    // (as an unparsable `limitedUntil` above drops the account limit) instead of exposing a
-    // phantom limit that reading code would trust forever.
-    const modelLimits = Object.fromEntries(
-      Object.entries(account.modelLimits).filter(
-        ([, limit]) => Number.isFinite(Date.parse(limit.until)) && Number.isFinite(Date.parse(limit.at)),
+  .transform(({ lastResetAt, pendingReset, codexFastZone, modelLimits, limitSource, ...account }) => {
+    const valid = (at: string | null | undefined): at is string => Boolean(at) && Number.isFinite(Date.parse(at ?? ""));
+    // The limit fields go together: without a readable `limitedUntil` there is no limit, and an unreadable
+    // `limitedAt` goes with its source, leaving the limit as one with no recorded time.
+    const limited = valid(account.limitedUntil);
+    const limitedAt = limited && valid(account.limitedAt) ? account.limitedAt : null;
+    return {
+      ...account,
+      limitedUntil: limited ? account.limitedUntil : null,
+      limitKind: limited ? account.limitKind : null,
+      limitedAt,
+      ...(limitSource && limited && limitedAt === account.limitedAt && { limitSource }),
+      modelLimits: Object.fromEntries(
+        Object.entries(modelLimits).filter(([, limit]) => valid(limit.until) && valid(limit.at)),
       ),
-    );
-    const timed = account.modelLimits === modelLimits ? account : { ...account, modelLimits };
-    // A stored Fast zone this runtime cannot use (a fixed offset from an older client, a renamed
-    // zone) bounds the picked day wrongly, so drop it beside its date's UTC reading instead of
-    // failing the load. Validated with the same schema the pick path uses.
-    const fastZone =
-      timed.codexFastZone && CodexFastZoneSchema.safeParse(timed.codexFastZone).success
-        ? timed.codexFastZone
-        : undefined;
-    const zoned = timed.codexFastZone === fastZone ? timed : { ...timed, codexFastZone: fastZone };
-    if (zoned.limitedUntil && Number.isFinite(Date.parse(zoned.limitedUntil))) {
-      // An unparsable `limitedAt` settles nothing (`now - NaN` never passes the trust window), so
-      // drop it with its source beside it: the limit stands, unsettled, as a missing stamp reads.
-      const limitedAt = zoned.limitedAt && Number.isFinite(Date.parse(zoned.limitedAt)) ? zoned.limitedAt : null;
-      return withPending(
-        withReset(limitedAt === zoned.limitedAt ? zoned : { ...zoned, limitedAt, limitSource: undefined }),
-      );
-    }
-    return withPending(
-      withReset({ ...zoned, limitedUntil: null, limitKind: null, limitedAt: null, limitSource: undefined }),
-    );
+      ...(valid(lastResetAt) && { lastResetAt }),
+      ...(pendingReset?.key && pendingReset.claimId && { pendingReset }),
+      ...(codexFastZone && CodexFastZoneSchema.safeParse(codexFastZone).success && { codexFastZone }),
+    };
   });
 export type StoredAccount = z.infer<typeof StoredAccountSchema>;
 
@@ -251,7 +231,7 @@ const OpenCodeForkSchema = z.object({
        * reserved request may be sent again.
        */
       createFailed: z.boolean().optional(),
-      /** Paseo answered the create's key with outcome unknown, which it keeps for good: that key can never land. */
+      /** The create's key can never land: Paseo lost that create mid-run, or holds another request under the key. */
       createOutcomeUnknown: z.boolean().optional(),
     })
     .optional(),
@@ -533,8 +513,6 @@ export function salvageState(saved: unknown): { state: StoredState; dropped: boo
   // account whose home still has to go), and continuations keep theirs (a chain's members stay
   // meaningful after the account they ran on was removed).
   const known = new Set(accounts.map((entry) => entry.id));
-  // A `pausedFor` naming an account that wasn't kept is dropped, not carried as an orphan.
-  for (const account of accounts) if (account.pausedFor && !known.has(account.pausedFor)) delete account.pausedFor;
   // A default or pick of another family can never be followed (see the schema check on load):
   // drop it like an unknown one, or `isDefault` would still name it.
   const familyOf = new Map(accounts.map((entry) => [entry.id, entry.family]));
@@ -749,10 +727,8 @@ export class StateStore {
   }
 
   /**
-   * The newest snapshot that validates whole, and the newest parseable one when none does.
-   * A schema-invalid snapshot (a downgrade wrote it, say) must not shadow an older valid one:
-   * restoring it would salvage a registry written by a version this one can't fully read while
-   * a complete earlier state sits unused.
+   * The newest snapshot that validates whole. Without one (a downgrade, say), the one that keeps the most
+   * accounts, the newest of those.
    */
   private async newestSnapshot(): Promise<{ path: string; raw: unknown; whole: StoredState | null } | null> {
     let parseable: { path: string; raw: unknown; whole: null } | null = null;
@@ -764,10 +740,6 @@ export class StateStore {
       const whole = StoredStateSchema.safeParse(raw);
       if (whole.success) return { path, raw, whole: whole.data };
       parseable ??= { path, raw, whole: null };
-      // A newer parseable-but-invalid snapshot must not shadow an older one that salvages to
-      // more accounts: an empty newer snapshot (a downgrade wrote it, say) would otherwise
-      // restore as an empty registry while a complete earlier state sits unused. `salvageState`
-      // is defined below `StateStore`; call it through the module namespace at runtime.
       const salvaged = salvageState(raw).state;
       if (!best || salvaged.accounts.length > best.salvaged.accounts.length) best = { path, raw, salvaged };
     }

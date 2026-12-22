@@ -1,10 +1,10 @@
 import { formatResetIn } from "../../shared/format";
 import {
-  FIVE_HOUR_MINUTES,
-  WEEK_MINUTES,
-  estimateApiCost,
   type AccountView,
+  estimateApiCost,
+  FIVE_HOUR_MINUTES,
   type UsageWindow,
+  WEEK_MINUTES,
 } from "../../shared/model";
 import { inOrder } from "./card-actions";
 
@@ -44,8 +44,8 @@ export function metrics(account: AccountView, now: number) {
   const cost = accountCost(account);
   const fetched = Date.parse(usage?.fetchedAt ?? "");
   const age = now - fetched;
-  const unusable =
-    !usage || !!usage.error || usage.cached || !Number.isFinite(age) || age < 0 || age > FRESH_READING_MS;
+  // A negative age is this device's clock running behind the host's, not an old reading.
+  const unusable = !usage || !!usage.error || usage.cached || !Number.isFinite(age) || age > FRESH_READING_MS;
   let stale = !!usage && unusable;
   let room: number | null = null;
   let reset: number | null = null;

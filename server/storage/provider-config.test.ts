@@ -1,16 +1,17 @@
-import { required } from "../../shared/required.test-support";
 import { mkdir, mkdtemp, readFile, realpath, rm, writeFile } from "node:fs/promises";
 import { createServer, type Server } from "node:http";
 import type { AddressInfo } from "node:net";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { required } from "../../shared/required.test-support";
 import { spawnEnv } from "../providers/adapter";
-import { ClaudeAdapter, accountProxy, claudeEgress } from "../providers/claude";
+import { accountProxy, ClaudeAdapter, claudeEgress } from "../providers/claude";
 import { CodexAdapter } from "../providers/codex";
 import { FamilyResolver } from "../providers/families";
 import { writeAccountProxy } from "./homes";
 import { providerEnv, rememberProviderEnvs } from "./provider-config";
+import { bypassesProxy, proxyFor } from "./proxy-env";
 
 const USAGE = "https://api.anthropic.com/api/oauth/usage";
 const VARIABLES = [
@@ -99,6 +100,9 @@ describe("a provider's env from Paseo's config", () => {
       expect(text).toContain("agents.providers.claude.env.BAD");
       expect(text).toContain("agents.providers.claude.env.SECRETISH");
       expect(text).not.toContain("nested");
+      // Read again every 30 seconds, reported once.
+      rememberProviderEnvs({ claude: "claude" }, { claude: { env: { GOOD: "1", BAD: 42 } } });
+      expect(warn).toHaveBeenCalledTimes(2);
     } finally {
       warn.mockRestore();
     }
@@ -129,6 +133,16 @@ describe("a provider's env from Paseo's config", () => {
     );
     expect(spawnEnv(await new ClaudeAdapter().env(join(root, "claude-a")), "claude").ANTHROPIC_API_KEY).toBe("");
     expect(spawnEnv(await new CodexAdapter().env(join(root, "codex-a")), "codex").CODEX_ACCESS_TOKEN).toBe("");
+  });
+
+  it("goes direct for a host on either no-proxy variable, also when the other is blank", () => {
+    const env = { HTTPS_PROXY: "http://127.0.0.1:3128", no_proxy: "", NO_PROXY: "team.openai.azure.com" };
+    expect(proxyFor(env, "https://team.openai.azure.com/openai/v1/models")).toBeNull();
+    expect(proxyFor(env, "https://other.example/")).toBe("http://127.0.0.1:3128");
+  });
+
+  it("counts an unparsable base URL as not on the no-proxy list", () => {
+    expect(bypassesProxy("localhost", "http://gateway:PORT/v1")).toBe(false);
   });
 
   it("decides the proxy for Paseo Subscriptions's own calls under the account's settings, and its no-proxy list too", async () => {

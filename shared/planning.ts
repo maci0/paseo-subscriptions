@@ -1,7 +1,7 @@
 import { defineRpc } from "@getpaseo/plugin";
 import { z } from "zod";
 import { formatUsd } from "./format";
-import { type AccountView, type Billing, PlanSchema, CloudProjectSchema, CloudRegionSchema } from "./model";
+import { type AccountView, type Billing, CloudProjectSchema, CloudRegionSchema, PlanSchema } from "./model";
 
 export const setPlan = defineRpc({
   name: "subscriptions.plan",
@@ -18,6 +18,13 @@ export const discoverVertex = defineRpc({
   }),
   output: z.array(z.object({ name: z.string(), endpoint: z.string(), traffic: z.number() })),
 });
+
+/** The local calendar day of an instant, as YYYY-MM-DD. */
+export function localDay(at: number): string {
+  const day = new Date(at);
+  const two = (value: number) => String(value).padStart(2, "0");
+  return `${day.getFullYear()}-${two(day.getMonth() + 1)}-${two(day.getDate())}`;
+}
 
 /** A manual date replaces the provider's entire billing event, including its note. */
 export function billingFor({ planSettings: plan, billing }: AccountView): Billing | undefined {
@@ -47,7 +54,7 @@ export function nextActions(accounts: AccountView[], now: number, countOnly = fa
         if (actions) {
           // An instant's day is its UTC date only at UTC: a 02:00Z expiry is the previous
           // evening west of UTC. A date-only value is already a day, so it stays verbatim.
-          const day = reset.expiresAt.length === 10 ? reset.expiresAt : new Date(at).toLocaleDateString("en-CA");
+          const day = reset.expiresAt.length === 10 ? reset.expiresAt : localDay(at);
           actions.push({ at, text: `${account.label} · Banked reset expires ${day}` });
         } else count++;
       }

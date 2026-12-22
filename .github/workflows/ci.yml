@@ -30,21 +30,14 @@ jobs:
       - name: Require sqlite3
         run: sqlite3 --version
       - run: bun install --frozen-lockfile
-      # One canonical command, same as local: toolchain guard + guard +
-      # lint + format + typecheck + mobile audit + tests. CI adds only the
-      # SBOM and audit steps below, so local/CI logic cannot diverge.
+      # Same command as local. CI adds only the SBOM and audit steps below.
       - run: bun run verify
-      # Per-release inventory: downstream scanners read this SBOM, so CI
-      # generates it (and fails if generation fails) instead of relying on
-      # a manual local run. Offline: reads bun.lock + installed tree only.
+      # `verify` deletes the SBOM it generates; this one stays in the workspace.
+      # Offline: reads bun.lock and the installed tree only.
       - name: Generate SBOM
         run: bun scripts/sbom.mjs --out sbom.cdx.json
-      # Advisory gate: fail on any vulnerability. No allowlist: the former
-      # glob GHSA-c6wh-w8c3-cv3g is fixed by the exact `glob` override
-      # (14.0.9) in package.json, so any line here is a new finding.
-      # `bun audit` exits 0 even with findings, so severity is checked in
-      # its text; but a nonzero exit (tool/network failure) must fail the
-      # step, not be masked into a clean result by `|| true`.
+      # Fail on any vulnerability, with no allowlist. A nonzero exit fails the
+      # step, and so does a severity in the text of a run that exits 0.
       - name: Audit dependencies
         run: |
           code=0; out="$(bun audit 2>&1)" || code=$?

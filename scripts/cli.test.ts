@@ -1,10 +1,16 @@
 import { spawnSync } from "node:child_process";
 import { readFileSync } from "node:fs";
-import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
+import { copyFile, mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { nearestFlag } from "./cli.mjs";
 
+// Each test starts several bun processes; the limit bounds a hang, not the work (5.2 s measured on a
+// host at load 70, past the 5 s default).
+vi.setConfig({ testTimeout: 60_000 });
+
+const CLI = resolve(import.meta.dirname, "cli.mjs");
 const MIGRATE = resolve(import.meta.dirname, "migrate.ts");
 const GUARD = resolve(import.meta.dirname, "guard-context.mjs");
 const RELEASE = resolve(import.meta.dirname, "release-check.mjs");
@@ -19,6 +25,15 @@ let scratch: string | undefined;
 afterEach(async () => {
   if (scratch) await rm(scratch, { recursive: true, force: true });
   scratch = undefined;
+});
+
+it("suggests the closest flag, then a shared prefix, else nothing", () => {
+  const flags = ["--history", "--help", "--version"];
+  expect(nearestFlag("--hel", flags)).toBe("--help");
+  expect(nearestFlag("--histroy", flags)).toBe("--history");
+  expect(nearestFlag("--hist", flags)).toBe("--history");
+  expect(nearestFlag("--versions-please", flags)).toBe("--version");
+  for (const arg of ["--bogus", "--", "-h", "help", ""]) expect(nearestFlag(arg, flags), arg).toBeUndefined();
 });
 
 describe("migrate CLI", () => {
@@ -198,8 +213,8 @@ describe("release-check CLI", () => {
     scratch = root;
     const scriptsDir = join(root, "scripts");
     await mkdir(scriptsDir, { recursive: true });
-    const { copyFile } = await import("node:fs/promises");
     await copyFile(RELEASE, join(scriptsDir, "release-check.mjs"));
+    await copyFile(CLI, join(scriptsDir, "cli.mjs"));
     for (const name of ["package.json", "SECURITY.md", "CHANGELOG.md", "paseo-plugin.json"]) {
       await copyFile(resolve(import.meta.dirname, "..", name), join(root, name));
     }
@@ -253,7 +268,7 @@ describe("release-check CLI", () => {
     expect(corrupt.stderr).toContain("could not parse '../paseo-plugin.json'");
     expect(corrupt.stderr).not.toContain("at ");
     expect(corrupt.stderr).not.toContain("Bun v");
-  }, 30_000);
+  });
 });
 
 describe("sbom CLI", () => {
@@ -350,7 +365,7 @@ describe("sbom CLI", () => {
 
   it("reports missing checkout files without a stack dump", async () => {
     scratch = await mkdtemp(join(tmpdir(), "zerosub-cli-bare-"));
-    const { copyFile } = await import("node:fs/promises");
+    await copyFile(CLI, join(scratch, "cli.mjs"));
     for (const [src, name] of [
       [SBOM, "sbom.mjs"],
       [GUARD, "guard-context.mjs"],

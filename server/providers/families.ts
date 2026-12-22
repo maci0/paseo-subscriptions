@@ -2,9 +2,9 @@ import { basename } from "node:path";
 import type { PluginHandlerContext } from "@getpaseo/plugin/server";
 import { FAMILIES, type Family } from "../../shared/model";
 import { asRecord } from "../../shared/record";
+import { run } from "../runtime/run-command";
 import { rememberProviderEnvs } from "../storage/provider-config";
 import { describeError } from "../storage/redact";
-import { run } from "../runtime/run-command";
 import { withinTtl } from "../usage/readings";
 
 type PaseoApi = PluginHandlerContext["paseo"];
@@ -45,6 +45,9 @@ const OWN_AUTH_KEYS: Record<Family, readonly string[]> = {
     "CLAUDE_CODE_USE_BEDROCK",
     "CLAUDE_CODE_USE_VERTEX",
     "CLAUDE_CODE_USE_FOUNDRY",
+    "CLAUDE_CODE_USE_ANTHROPIC_AWS",
+    "CLAUDE_CODE_USE_ANTHROPIC_GOOGLE_CLOUD",
+    "CLAUDE_CODE_USE_MANTLE",
   ],
   codex: ["OPENAI_API_KEY", "CODEX_API_KEY", "CODEX_HOME", "OPENAI_BASE_URL"],
   // Pi keeps every sign-in in its agent directory, and a key stored there outranks one in the
@@ -231,8 +234,8 @@ export async function probeUnifiedBinaries(providers: Record<string, unknown> | 
     [...binaries].map(async (binary) => {
       const known = unified.get(binary);
       if (known && withinTtl(known.at, Date.now(), UNIFIED_TTL_MS)) return;
-      const result = await run(binary, ["--version"], { timeoutMs: UNIFIED_TIMEOUT_MS }).catch(() => null);
-      const value = Boolean(result && result.code === 0 && /^grok \S+.*\[unified\]\s*$/m.test(result.stdout));
+      const result = await run(binary, ["--version"], { timeoutMs: UNIFIED_TIMEOUT_MS });
+      const value = result.code === 0 && /^grok \S+.*\[unified\]\s*$/m.test(result.stdout);
       unified.set(binary, { at: Date.now(), value });
     }),
   );

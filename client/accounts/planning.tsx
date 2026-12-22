@@ -1,56 +1,19 @@
 import { type PluginScreenProps, useSettings } from "@getpaseo/plugin/client";
-import { SettingsSelect, SettingsSwitch, TextInput, useToast } from "@getpaseo/plugin/client/ui";
+import { SettingsSelect, SettingsSwitch, useToast } from "@getpaseo/plugin/client/ui";
 import { useState } from "react";
 import { Text, View } from "react-native";
 import { formatUsd } from "../../shared/format";
-import { type AccountView, PlanSchema, CloudProjectSchema, CloudRegionSchema } from "../../shared/model";
+import { type AccountView, CloudProjectSchema, CloudRegionSchema, PlanSchema } from "../../shared/model";
 import { billingFor, discoverVertex, setPlan } from "../../shared/planning";
 import { preferences } from "../../shared/preferences";
-import { alertOptions } from "../settings/settings-screen";
 import { MONO, quotaColor, quotaPalette } from "../colors";
+import { alertOptions } from "../settings/settings-screen";
 import { describe, type ZeroSubStore } from "../store";
-import { AlertText, Button, Card, RADIUS, useText } from "../ui";
+import { Button, Card, ErrorText, RADIUS, ROW, useText } from "../ui";
+import { Field, useSave, useTextInput } from "./form";
 import { keyedTextRows } from "./text-rows";
 
 type Props = { theme: PluginScreenProps["theme"]; store: ZeroSubStore };
-
-function Field({
-  theme,
-  label,
-  value,
-  change,
-  editable,
-  numeric,
-}: Pick<Props, "theme"> & {
-  label: string;
-  value: string;
-  change(value: string): void;
-  editable?: boolean;
-  numeric?: boolean;
-}) {
-  const text = useText(theme);
-  return (
-    <View style={{ gap: 4 }}>
-      <Text style={text.muted}>{label}</Text>
-      <TextInput
-        accessibilityLabel={label}
-        value={value}
-        onChangeText={change}
-        editable={editable}
-        autoCapitalize="none"
-        autoCorrect={false}
-        keyboardType={numeric ? "numbers-and-punctuation" : undefined}
-        style={{
-          color: theme.colors.foreground,
-          borderWidth: 1,
-          borderColor: theme.colors.border,
-          borderRadius: RADIUS.field,
-          padding: 8,
-        }}
-      />
-    </View>
-  );
-}
 
 export function Planning({
   theme,
@@ -67,7 +30,7 @@ export function Planning({
   const choices = accounts.filter((a) => a.vertex && !a.disabled && a.status !== "signed_out");
   const [accountId, select] = useState("");
   const selected = choices.find((a) => a.id === accountId);
-  const input = {
+  const target = {
     project: selected?.vertex?.project ?? project.trim(),
     region: region.trim(),
     ...(accountId && { accountId }),
@@ -75,21 +38,22 @@ export function Planning({
   const invalid =
     accountId && !selected
       ? "Choose an available account."
-      : input.project && !CloudProjectSchema.safeParse(input.project).success
+      : target.project && !CloudProjectSchema.safeParse(target.project).success
         ? "Enter a Google Cloud project ID or number."
-        : input.region && !CloudRegionSchema.safeParse(input.region).success
+        : target.region && !CloudRegionSchema.safeParse(target.region).success
           ? "Choose a region such as us-central1."
           : null;
   const [error, setError] = useState<string | null>(null);
+  const input = useTextInput(theme, !busy);
   async function discover() {
-    if (invalid || busy || !input.project || !input.region) return;
+    if (invalid || busy || !target.project || !target.region) return;
     setError(null);
     setBusy(true);
     setResult("");
     try {
-      const rows = await store.rpc(discoverVertex, input);
+      const rows = await store.rpc(discoverVertex, target);
       setResult(
-        `${input.project} · ${input.region}\n${rows.map((row) => `${row.name} · ${row.endpoint} · ${row.traffic}% traffic`).join("\n") || "No deployments in this region. Publisher models can still be available."}`,
+        `${target.project} · ${target.region}\n${rows.map((row) => `${row.name} · ${row.endpoint} · ${row.traffic}% traffic`).join("\n") || "No deployments in this region. Publisher models can still be available."}`,
       );
     } catch (error) {
       setError(describe(error));
@@ -133,42 +97,43 @@ export function Planning({
               }}
             />
           ) : (
-            <Text style={text.small}>Uses the host’s active gcloud login.</Text>
+            <Text style={text.small}>Uses the host's active gcloud login.</Text>
           )}
-          <Field
-            theme={theme}
-            label="Google Cloud project ID"
-            value={selected?.vertex?.project ?? project}
-            editable={!busy && !selected}
-            change={(value) => {
-              setProject(value);
-              setError(null);
-              setResult("");
-            }}
-          />
-          <Field
-            theme={theme}
-            label="Region"
-            value={region}
-            editable={!busy}
-            change={(value) => {
-              setRegion(value);
-              setError(null);
-              setResult("");
-            }}
-          />
+          <Field theme={theme} title="Google Cloud project ID">
+            {input({
+              value: selected?.vertex?.project ?? project,
+              onChangeText: (value) => {
+                setProject(value);
+                setError(null);
+                setResult("");
+              },
+              placeholder: "my-project",
+              label: "Google Cloud project ID",
+              maxLength: 30,
+              locked: Boolean(selected),
+            })}
+          </Field>
+          <Field theme={theme} title="Region">
+            {input({
+              value: region,
+              onChangeText: (value) => {
+                setRegion(value);
+                setError(null);
+                setResult("");
+              },
+              placeholder: "us-central1",
+              label: "Region",
+              maxLength: 40,
+            })}
+          </Field>
           <Button
             theme={theme}
             label="List deployments"
             busy={busy}
-            disabled={!!invalid || !input.project || !input.region}
+            disabled={!!invalid || !target.project || !target.region}
             onPress={() => void discover()}
           />
-          {invalid || error ? (
-            <AlertText theme={theme} tone="danger">
-              {invalid || error}
-            </AlertText>
-          ) : null}
+          <ErrorText theme={theme} error={invalid || error} />
           {result ? (
             <Text selectable accessibilityLiveRegion="polite" style={text.body}>
               {result}
@@ -182,7 +147,7 @@ export function Planning({
 
 const rates = { input: "Input", cachedInput: "Cached input", cacheWrite: "Cache writes", output: "Output" } as const;
 
-/** Which fields to fix, in the form's own wording, instead of a bare "Fill fields." */
+/** Which fields to fix, in the form's own wording. */
 function planHint(error: { issues: Array<{ path: readonly PropertyKey[] }> }, api: boolean): string {
   const names: Record<string, string> = {
     usd: "monthly budget",
@@ -209,8 +174,8 @@ export function AccountPlan({ theme, store, account, expanded }: Props & { accou
   const text = useText(theme);
   const toast = useToast();
   const [editing, setEditing] = useState(false);
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState("");
+  const { saving, error, setError, save } = useSave(store);
+  const input = useTextInput(theme, !saving);
   const [values, setValues] = useState<Record<string, string>>({});
   const settings = useSettings(preferences);
   const plan = account.planSettings;
@@ -223,18 +188,19 @@ export function AccountPlan({ theme, store, account, expanded }: Props & { accou
   const api = account.auth === "api";
   if (account.family === "pi" || (api && account.family !== "codex" && account.family !== "claude")) return null;
   const field = (key: string, label: string, numeric = true) => (
-    <Field
-      key={key}
-      theme={theme}
-      label={label}
-      value={values[key] ?? ""}
-      editable={!busy}
-      numeric={numeric}
-      change={(value) => {
-        setValues((old) => ({ ...old, [key]: value }));
-        setError("");
-      }}
-    />
+    <Field key={key} theme={theme} title={label}>
+      {input({
+        value: values[key] ?? "",
+        onChangeText: (value) => {
+          setValues((old) => ({ ...old, [key]: value }));
+          setError(null);
+        },
+        placeholder: "",
+        label,
+        maxLength: 64,
+        numeric,
+      })}
+    </Field>
   );
   function number(key: string) {
     return values[key]?.trim() ? Number(values[key]) : NaN;
@@ -255,27 +221,22 @@ export function AccountPlan({ theme, store, account, expanded }: Props & { accou
       : { kind: "renewal", date: values.date?.trim(), estimated: values.estimated === "true" },
   );
   const canSave = parsedPlan.success && JSON.stringify(parsedPlan.data) !== JSON.stringify(plan ?? null);
-  async function save(clear: boolean) {
+  const submit = (clear: boolean) => {
     if (!clear && !canSave) return;
-    setBusy(true);
-    setError("");
-    try {
-      await store.rpc(setPlan, { accountId: account.id, plan: !clear && parsedPlan.success ? parsedPlan.data : null });
-      await store.refresh();
-      toast.show(`${account.label}: ${clear ? "cleared" : "saved"}`, { variant: "success" });
-      setEditing(false);
-    } catch (cause) {
-      setError(describe(cause));
-    } finally {
-      setBusy(false);
-    }
-  }
+    void save(
+      () => store.rpc(setPlan, { accountId: account.id, plan: !clear && parsedPlan.success ? parsedPlan.data : null }),
+      () => {
+        toast.show(`${account.label}: ${clear ? "cleared" : "saved"}`, { variant: "success" });
+        setEditing(false);
+      },
+    );
+  };
   return (
     <View style={{ gap: 8 }}>
       {plan?.kind === "budget" ? (
         <View style={{ gap: 4 }}>
           <Text style={[text.small, { fontFamily: MONO }]}>
-            Est. ${(Math.abs(Math.round(plan.usd * 100) - spentCents) / 100).toFixed(2)}{" "}
+            Est. {formatUsd(Math.abs(Math.round(plan.usd * 100) - spentCents) / 100)}{" "}
             {spentCents > Math.round(plan.usd * 100) ? "over budget" : "left in budget"}
             {expanded ? ` · ${formatUsd(spent)} of ${formatUsd(plan.usd)} spent` : ""}
           </Text>
@@ -311,6 +272,7 @@ export function AccountPlan({ theme, store, account, expanded }: Props & { accou
           options={[{ value: "", label: "Default" }, ...alertOptions]}
           value={String(settings.values.usageAlerts?.[account.id] ?? "")}
           disabled={settings.saving}
+          error={settings.saveError}
           onValueChange={(value) => {
             const usageAlerts = { ...settings.values.usageAlerts };
             if (value) usageAlerts[account.id] = Number(value);
@@ -331,7 +293,7 @@ export function AccountPlan({ theme, store, account, expanded }: Props & { accou
               zone: "UTC",
               ...Object.fromEntries(Object.entries(plan ?? {}).map(([key, value]) => [key, String(value)])),
             });
-            setError("");
+            setError(null);
             setEditing(true);
           }}
         />
@@ -354,36 +316,32 @@ export function AccountPlan({ theme, store, account, expanded }: Props & { accou
               {field("date", "Renewal (YYYY-MM-DD)")}
               <SettingsSwitch
                 label="Estimated date"
-                disabled={busy}
+                disabled={saving}
                 value={values.estimated === "true"}
                 onValueChange={(value) => setValues({ ...values, estimated: String(value) })}
               />
             </>
           )}
-          {error ? (
-            <AlertText theme={theme} tone="danger">
-              {error}
-            </AlertText>
-          ) : null}
-          <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 6 }}>
+          <ErrorText theme={theme} error={error} />
+          <View style={ROW}>
             <Button
               theme={theme}
               label={api ? "Save budget and estimate" : "Save renewal date"}
               disabled={!canSave}
-              busy={busy}
-              onPress={() => void save(false)}
+              busy={saving}
+              onPress={() => submit(false)}
             />
-            <Button theme={theme} label="Cancel" disabled={busy} onPress={() => setEditing(false)} />
+            <Button theme={theme} label="Cancel" disabled={saving} onPress={() => setEditing(false)} />
             {plan ? (
               <Button
                 theme={theme}
                 label={api ? "Clear budget and estimate" : "Clear renewal date"}
-                disabled={busy}
-                onPress={() => void save(true)}
+                disabled={saving}
+                onPress={() => submit(true)}
               />
             ) : null}
           </View>
-          {!error && !busy && !canSave ? (
+          {!error && !saving && !canSave ? (
             <Text style={text.small}>{parsedPlan.success ? "No changes." : planHint(parsedPlan.error, api)}</Text>
           ) : null}
         </>

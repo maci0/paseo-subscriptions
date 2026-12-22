@@ -2,12 +2,18 @@ import { chmod, mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { acpCommand, familiesFromConfig, FamilyResolver, probeUnifiedBinaries, setUnifiedBinary } from "./families";
+import { OTHER_PROVIDER_ENV } from "../storage/account-files";
+import { acpCommand, FamilyResolver, familiesFromConfig, probeUnifiedBinaries, setUnifiedBinary } from "./families";
 
 /** A derived provider as the Workspace Sandbox plugin writes it into Paseo's config. */
 const sandboxed = (base: string) => ({
   extends: base,
   command: ["/home/me/.paseo/plugin-data/workspace-sandbox/bin/sandbox-run", "agent", base],
+});
+
+it("leaves a Claude entry that uses another Claude provider as configured", () => {
+  for (const key of OTHER_PROVIDER_ENV.filter((name) => name.startsWith("CLAUDE_CODE_USE_")))
+    expect(familiesFromConfig({ other: { extends: "claude", env: { [key]: "1" } } }).other, key).toBeUndefined();
 });
 
 describe("familiesFromConfig and sandboxed providers", () => {

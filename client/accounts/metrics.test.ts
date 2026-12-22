@@ -1,6 +1,6 @@
-import { required } from "../../shared/required.test-support";
 import { describe, expect, it } from "vitest";
 import type { AccountView, UsageWindow } from "../../shared/model";
+import { required } from "../../shared/required.test-support";
 import { metrics, sortedAccounts } from "./metrics";
 
 const now = Date.parse("2026-12-12T12:00:00Z");
@@ -55,6 +55,10 @@ describe("account metrics", () => {
     expect(metrics(account([modelOnly]), now).weekly).toBeNull();
     expect(metrics(account([week], { status: "limited" }), now).weekly).toBeNull();
     expect(metrics(account([{ ...week, id: "secondary", minutes: 10_080 }], { family: "codex" }), now).weekly).toBe(80);
+  });
+
+  it("reads usage dated just ahead of this device's clock as fresh", () => {
+    expect(metrics(account([week]), now - 5_000)).toMatchObject({ stale: false, room: 80 });
   });
 
   it("reads a non-finite spend as unknown cost and rounds extra-usage cents like the label does", () => {

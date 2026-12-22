@@ -2,9 +2,8 @@ import { strict as assert } from "node:assert";
 import { createHash, randomBytes } from "node:crypto";
 import { lstat, mkdir, open, readdir, readFile, rename, rm } from "node:fs/promises";
 import { join, resolve } from "node:path";
-import { truncate } from "../../shared/text";
-import { describeError, logLineText } from "./redact";
 import { isOwnHome, launcherDir, paseoHome, shownPath } from "./paths";
+import { describeError } from "./redact";
 
 /**
  * Add the script directory shown in Provider setup to PATH once, then run `claude-work.sh`.
@@ -112,9 +111,7 @@ export function slug(label: string): string {
     .toLowerCase()
     .replace(/[^a-z0-9]+/g, "-")
     .replace(/^-+|-+$/g, "");
-  // Cut on a grapheme boundary, not mid-code-unit: a raw `.slice(0, 32)` could leave half a
-  // surrogate pair in a launcher filename when a wide char straddles the limit.
-  return truncate(dashed, 32).replace(/-+$/, "");
+  return dashed.slice(0, 32).replace(/-+$/, "");
 }
 
 /** The name part of a `kind` script or home for `label`: `claude-work`, `pi-work` (a label already starting `pi-` keeps it once). */
@@ -261,15 +258,16 @@ async function readEntry(path: string): Promise<string | null | undefined> {
   });
   if (!entry) return undefined;
   if (!entry.isFile()) return null;
-  unreadableScripts.delete(path);
   try {
-    return await readFile(path, "utf8");
+    const content = await readFile(path, "utf8");
+    unreadableScripts.delete(path);
+    return content;
   } catch (error) {
     // Still never replaced, but why must be visible: an unreadable script that used to be ours
     // is kept forever with no trace (see the `null` arm above).
     if (!unreadableScripts.has(path)) {
       console.warn(
-        logLineText(`[Paseo Subscriptions] could not read launcher script ${shownPath(path)}; it won't be replaced`),
+        describeError(`[Paseo Subscriptions] could not read launcher script ${shownPath(path)}; it won't be replaced`),
         describeError(error),
       );
       unreadableScripts.add(path);

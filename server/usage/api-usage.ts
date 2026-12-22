@@ -75,7 +75,10 @@ export interface ApiUsageFile {
 
 type ApiUsageSnapshot = ApiUsageFile & Required<Pick<ApiUsageFile, "messages" | "uncountedTurns">>;
 
-/** A thread or session not counted for this long is forgotten (a Codex thread's next turn counts from what it had then). */
+/**
+ * How long a session's counted messages are kept. Codex threads' totals are kept for good: a thread
+ * resumed without one would be charged for everything it ever used.
+ */
 const MARK_KEEP_MS = 62 * 24 * 60 * 60_000;
 /** Message ids kept per Claude Code session: far more than one turn writes. */
 const MESSAGE_IDS_KEPT = 2_000;
@@ -382,8 +385,6 @@ export class ApiUsageStore {
       };
       if (!change(draft)) return snapshot;
       const now = this.now();
-      for (const [id, mark] of Object.entries(draft.threads))
-        if (now - Date.parse(mark.at) > MARK_KEEP_MS) delete draft.threads[id];
       for (const [id, mark] of Object.entries(draft.messages))
         if (now - Date.parse(mark.at) > MARK_KEEP_MS) delete draft.messages[id];
       for (const [id, mark] of Object.entries(draft.uncountedTurns))

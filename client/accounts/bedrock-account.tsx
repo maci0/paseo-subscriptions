@@ -1,21 +1,20 @@
 import type { PluginSurfaceProps } from "@getpaseo/plugin/client";
 import { Modal, useToast } from "@getpaseo/plugin/client/ui";
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Platform, Pressable, Text, View } from "react-native";
 import type { AccountView, BedrockModels, BedrockSource } from "../../shared/model";
 import { addBedrockAccount, detectBedrockRegion, updateBedrockAccount } from "../../shared/rpc";
+import type { ZeroSubStore } from "../store";
+import { RADIUS, ROW, targetSize, useText } from "../ui";
 import {
-  Field,
+  type BedrockPriceRow,
   fromPriceRows,
   PriceFields,
   priceRowsChanged,
   toBedrockPriceRows,
-  useTextInput,
-  type BedrockPriceRow,
 } from "./api-price-form";
+import { Field, FormFooter, useSave, useTextInput } from "./form";
 import { SessionsSwitch } from "./sessions-switch";
-import { describe, type ZeroSubStore } from "../store";
-import { ACTIONS, Button, RADIUS, targetSize, useText, ErrorText, CANCEL_TIP, KEEP_TIP } from "../ui";
 
 type Theme = PluginSurfaceProps["theme"];
 
@@ -103,8 +102,8 @@ export function BedrockAccountForm({
     current?.models ?? { model: "", opus: "", sonnet: "", haiku: "" },
   );
   const [rows, setRows] = useState<BedrockPriceRow[]>(() => toBedrockPriceRows(current?.prices ?? {}));
-  const [saving, setSaving] = useState(false);
-  const [error, setError] = useState<string | null>(null);
+  const { saving, error, save } = useSave(store);
+  const input = useTextInput(theme, !saving);
   /** The region was typed in, so a lookup answering late leaves it alone. */
   const regionTyped = useRef(editing);
   const sourceRefs = useRef<(View | null)[]>([]);
@@ -132,75 +131,46 @@ export function BedrockAccountForm({
 
   // Editing an access key: the stored ID is only shown by its hint, so a new ID needs its secret too.
   const keepsKey = editing && current?.source === "keys" && source === "keys" && !accessKeyId.trim();
-  const credentialsReady =
-    source === "host" ||
-    (source === "profile" ? Boolean(profile.trim()) : keepsKey || Boolean(accessKeyId.trim() && secret.trim()));
-  const ready = editing
-    ? Boolean(
-        region.trim() &&
-          credentialsReady &&
-          (region.trim() !== (current?.region ?? "") ||
-            source !== (current?.source ?? "host") ||
-            (source === "profile" && profile.trim() !== (current?.profile ?? "")) ||
-            (source === "keys" && (accessKeyId.trim() || secret.trim() || sessionToken.trim())) ||
-            MODEL_FIELDS.some(({ field }) => models[field].trim() !== (current?.models[field] ?? "")) ||
-            priceRowsChanged(rows, current?.prices ?? {}, true)),
-      )
-    : Boolean(region.trim()) && credentialsReady && Boolean(label.trim());
+  const missing = [
+    !editing && !label.trim() && "name",
+    !region.trim() && "AWS region",
+    source === "profile" && !profile.trim() && "AWS profile name",
+    source === "keys" && !keepsKey && !accessKeyId.trim() && "access key ID",
+    source === "keys" && !keepsKey && !secret.trim() && "secret access key",
+  ];
+  const changed =
+    // Credentials AWS refused can work once they're fixed on its side: check them again as they are.
+    account?.status === "signed_out" ||
+    region.trim() !== current?.region ||
+    source !== current.source ||
+    (source === "profile" && profile.trim() !== (current.profile ?? "")) ||
+    (source === "keys" && Boolean(accessKeyId.trim() || secret.trim() || sessionToken.trim())) ||
+    MODEL_FIELDS.some(({ field }) => models[field].trim() !== current.models[field]) ||
+    priceRowsChanged(rows, current.prices, true);
 
-  const submit = useCallback(async () => {
-    if (!ready) return;
-    setSaving(true);
-    setError(null);
-    try {
-      const keys = source === "keys";
-      const fields = {
-        region: region.trim(),
-        source,
-        profile: source === "profile" ? profile.trim() : undefined,
-        accessKeyId: keys && accessKeyId.trim() ? accessKeyId.trim() : undefined,
-        secretAccessKey: keys && secret.trim() ? secret.trim() : undefined,
-        sessionToken: keys && sessionToken.trim() ? sessionToken.trim() : undefined,
-        models,
-      };
-      if (account) {
-        const prices = fromPriceRows(rows, true);
-        if (typeof prices === "string") throw new Error(prices);
-        const result = await store.rpc(updateBedrockAccount, { accountId: account.id, ...fields, prices });
-        await store.refresh();
-        onDone(account.id, result.warning);
-      } else {
-        const result = await store.rpc(addBedrockAccount, {
-          label: label.trim(),
-          ...fields,
-          shareSessions: shareSessions || undefined,
-        });
-        await store.refresh();
-        onDone(result.accountId, result.warning);
-      }
-    } catch (failure) {
-      setError(describe(failure));
-    } finally {
-      setSaving(false);
-    }
-  }, [
-    ready,
-    region,
-    source,
-    profile,
-    accessKeyId,
-    secret,
-    sessionToken,
-    models,
-    account,
-    rows,
-    store,
-    label,
-    shareSessions,
-    onDone,
-  ]);
+  async function submit() {
+    const keys = source === "keys";
+    const fields = {
+      region: region.trim(),
+      source,
+      profile: source === "profile" ? profile.trim() : undefined,
+      accessKeyId: (keys && accessKeyId.trim()) || undefined,
+      secretAccessKey: (keys && secret.trim()) || undefined,
+      sessionToken: (keys && sessionToken.trim()) || undefined,
+      models,
+    };
+    if (!account)
+      return store.rpc(addBedrockAccount, {
+        label: label.trim(),
+        ...fields,
+        shareSessions: shareSessions || undefined,
+      });
+    const prices = fromPriceRows(rows, true);
+    if (typeof prices === "string") throw new Error(prices);
+    const { warning } = await store.rpc(updateBedrockAccount, { accountId: account.id, ...fields, prices });
+    return { accountId: account.id, warning };
+  }
 
-  const input = useTextInput(theme);
   const used = Object.keys(current?.usage?.models ?? {});
 
   return (
@@ -222,6 +192,7 @@ export function BedrockAccountForm({
           value: region,
           onChangeText: (value) => {
             regionTyped.current = true;
+            setRegionNote(null);
             setRegion(value);
           },
           placeholder: "For example: us-east-1",
@@ -231,11 +202,7 @@ export function BedrockAccountForm({
         {regionNote ? <Text style={text.small}>{regionNote}</Text> : null}
       </Field>
       <Field theme={theme} title="Credentials">
-        <View
-          accessibilityRole="radiogroup"
-          accessibilityLabel="Credentials"
-          style={{ flexDirection: "row", flexWrap: "wrap", gap: 6 }}
-        >
+        <View accessibilityRole="radiogroup" accessibilityLabel="Credentials" style={ROW}>
           {SOURCES.map((option, radioIndex) => (
             <Pressable
               key={option.value}
@@ -373,49 +340,30 @@ export function BedrockAccountForm({
           rows={rows}
           setRows={setRows}
           used={used}
+          saving={saving}
           bedrock
         />
       ) : null}
-      {editing ? null : <SessionsSwitch value={shareSessions} onValueChange={setShareSessions} />}
+      {editing ? null : <SessionsSwitch value={shareSessions} disabled={saving} onValueChange={setShareSessions} />}
       <Text style={text.small}>
         {paidFallback
           ? "Billed per token by AWS. With paid API accounts turned on, Paseo Subscriptions moves Claude agents onto it by itself only when every Claude subscription account is out, and back once one has room; you can always pick it for an agent or make it the default."
           : "Billed per token by AWS, so Paseo Subscriptions never moves agents onto it by itself: it's used only as the default or when you pick it for an agent."}{" "}
         The credentials are checked with the host's aws command when it has one.
       </Text>
-      <ErrorText theme={theme} error={error} />
-      {!ready && !error ? (
-        <Text style={text.small}>
-          {editing
-            ? "Change something."
-            : !region.trim()
-              ? "Add the AWS region to add this account."
-              : !editing && !label.trim()
-                ? "Add a name to add this account."
-                : source === "profile"
-                  ? "Add the AWS profile name to add this account."
-                  : "Add the access key ID and secret to add this account."}
-        </Text>
-      ) : null}
-      <View style={ACTIONS}>
-        <Button
-          theme={theme}
-          label="Cancel"
-          tooltip={editing ? KEEP_TIP : CANCEL_TIP}
-          tooltipAlign="end"
-          onPress={onCancel}
-        />
-        <Button
-          theme={theme}
-          tone="primary"
-          label={editing ? "Save" : "Add account"}
-          tooltip={editing ? "Save these settings" : "Check the credentials and add this account"}
-          tooltipAlign="end"
-          busy={saving}
-          disabled={!ready}
-          onPress={() => void submit()}
-        />
-      </View>
+      <FormFooter
+        theme={theme}
+        editing={editing}
+        missing={missing}
+        changed={changed}
+        error={error}
+        saving={saving}
+        tooltip={
+          editing ? "Check the credentials and save these settings" : "Check the credentials and add this account"
+        }
+        onCancel={onCancel}
+        onSubmit={() => void save(submit, ({ accountId, warning }) => onDone(accountId, warning))}
+      />
     </View>
   );
 }

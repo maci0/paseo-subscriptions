@@ -61,7 +61,7 @@ describe("CodexFastUntilSchema", () => {
     );
     expect(Number.isNaN(codexFastDeadline("2026-02-30", "America/New_York"))).toBe(true);
     // Santiago springs forward at midnight: 2026-09-06 00:00 never happens (23:59 -04 is
-    // followed by 01:00 -03), so the end of Sep 5 is that first instant of Sep 6, 04:00Z —
+    // followed by 01:00 -03), so the end of Sep 5 is that first instant of Sep 6, 04:00Z,
     // not an hour earlier, inside Sep 5, where naive offset iteration oscillates.
     expect(new Date(codexFastDeadline("2026-09-05", "America/Santiago")).toISOString()).toBe(
       "2026-09-06T04:00:00.000Z",
@@ -72,8 +72,8 @@ describe("CodexFastUntilSchema", () => {
     // Havana falls back at midnight: Nov 1 00:00 happens twice; the end of Oct 31 is the first.
     expect(new Date(codexFastDeadline("2026-10-31", "America/Havana")).toISOString()).toBe("2026-11-01T04:00:00.000Z");
     // A stored zone this runtime no longer knows reads as UTC (the zone-less meaning) instead
-    // of throwing out of every Fast check; a fixed offset is not a named zone, so it does too
-    // only when it reaches here unvalidated — the schema refuses it on pick.
+    // of throwing out of every Fast check. So does a fixed offset, which is no named zone: the
+    // schema refuses it on pick, so it only gets here from a hand-edited registry.
     expect(codexFastDeadline("2026-11-24", "Not/AZone")).toBe(codexFastExpiresAt("2026-11-24"));
     expect(codexFastLive("2026-11-24", "Not/AZone", Date.parse("2026-11-24T20:00:00Z"))).toBe(true);
     // East of UTC the picked day ends before UTC midnight: 20:00Z on the 24th is already the

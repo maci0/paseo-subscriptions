@@ -51,6 +51,25 @@ it("counts cache token deltas when the thread's other counters are unchanged", a
   }
 });
 
+it("charges a Codex thread resumed after months only for what it used since", async () => {
+  const root = await mkdtemp(join(tmpdir(), "paseo-usage-resumed-"));
+  try {
+    const store = new ApiUsageStore(join(root, "usage.json"));
+    const day = 24 * 60 * 60_000;
+    const start = Date.parse("2026-01-10T00:00:00Z");
+    const total = (input: number) => ({ model: "m", total: { input, cachedInput: 0, cacheWrite: 0, output: 0 } });
+    let now = start;
+    vi.spyOn(Date, "now").mockImplementation(() => now);
+    await store.countThread("a", "old", total(50_000_000), "m");
+    now = start + 100 * day;
+    await store.countThread("a", "other", total(10), "m");
+    expect(await store.countThread("a", "old", total(50_001_000), "m")).toMatchObject({ input: 1_000 });
+  } finally {
+    vi.restoreAllMocks();
+    await rm(root, { recursive: true, force: true });
+  }
+});
+
 it("loads each counted message and uncounted turn key once, however often a damaged file repeats it", async () => {
   const root = await mkdtemp(join(tmpdir(), "paseo-usage-dupes-"));
   try {
@@ -372,7 +391,6 @@ it("restores a corrupt ledger from its newest snapshot", async () => {
       { model: "m", total: { input: 10, cachedInput: 0, cacheWrite: 0, output: 5 } },
       "m",
     );
-    const { writeFile } = await import("node:fs/promises");
     await writeFile(path, "{ not json");
     const restored = await new ApiUsageStore(path).read();
     expect(restored.threads.t1).toMatchObject({ input: 10, output: 5 });

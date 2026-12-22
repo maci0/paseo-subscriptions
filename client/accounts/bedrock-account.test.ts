@@ -1,66 +1,26 @@
-import { required } from "../../shared/required.test-support";
 import { setImmediate as nextTurn } from "node:timers/promises";
-import type { ReactElement, ReactNode } from "react";
 import { describe, expect, it, vi } from "vitest";
 import type { AccountView } from "../../shared/model";
+import { required } from "../../shared/required.test-support";
 import { addBedrockAccount, detectBedrockRegion, updateBedrockAccount } from "../../shared/rpc";
+import { drawn as elements, mount, theme } from "../render.test-support";
 import { BedrockAccountForm, bedrockCardDetails } from "./bedrock-account";
-
-// As in add-account.test.ts: no React Native renderer, so the form is called as the function it is,
-// hooks kept between calls. Effects run once, when the form first draws.
-const hooks = vi.hoisted(() => {
-  let cells: unknown[] = [];
-  let index = 0;
-  return {
-    run<T>(own: unknown[], render: () => T): T {
-      const outer = { cells, index };
-      cells = own;
-      index = 0;
-      try {
-        return render();
-      } finally {
-        ({ cells, index } = outer);
-      }
-    },
-    useState(initial: unknown) {
-      const at = index++;
-      const own = cells;
-      if (!(at in own)) own[at] = typeof initial === "function" ? (initial as () => unknown)() : initial;
-      const set = (next: unknown) => {
-        own[at] = typeof next === "function" ? (next as (value: unknown) => unknown)(own[at]) : next;
-      };
-      return [own[at], set];
-    },
-    useRef(initial: unknown) {
-      const at = index++;
-      if (!(at in cells)) cells[at] = { current: initial };
-      return cells[at];
-    },
-    useEffect(effect: () => unknown) {
-      const at = index++;
-      if (at in cells) return;
-      cells[at] = true;
-      effect();
-    },
-  };
-});
 
 vi.mock("react", async (importOriginal) => ({
   ...(await importOriginal<typeof import("react")>()),
-  useState: hooks.useState,
-  useRef: hooks.useRef,
-  useCallback: (callback: unknown) => callback,
-  useMemo: (make: () => unknown) => make(),
-  useEffect: hooks.useEffect,
+  ...(await import("../render.test-support")).hooks,
 }));
 vi.mock("react-native", () => ({ Platform: { OS: "web" }, Text: "Text", View: "View", Pressable: "Pressable" }));
 vi.mock("@getpaseo/plugin/client/ui", () => ({
+  SettingsCard: "SettingsCard",
+  SettingsSwitch: "SettingsSwitch",
   Modal: Object.assign(() => null, { Content: "ModalContent" }),
   TextInput: "TextInput",
   useToast: () => ({ show: () => undefined, error: () => undefined }),
 }));
 vi.mock("../ui", () => ({
-  ACTIONS: { flexDirection: "row", flexWrap: "wrap", gap: 8, justifyContent: "flex-end" },
+  ACTIONS: {},
+  ROW: {},
   CANCEL_TIP: "Close without adding an account",
   KEEP_TIP: "Keep the current settings",
   RADIUS: { field: 6, control: 8, card: 12, pill: 999 },
@@ -71,34 +31,17 @@ vi.mock("../ui", () => ({
   useText: () => new Proxy({}, { get: () => ({}) }),
 }));
 
-type Element = ReactElement<Record<string, unknown> & { children?: ReactNode }>;
-
-function* elements(node: ReactNode): Generator<Element> {
-  if (Array.isArray(node)) {
-    for (const child of node) yield* elements(child);
-  } else if (node && typeof node === "object" && "props" in node) {
-    yield node as Element;
-    yield* elements((node as Element).props.children);
-  }
-}
-
-const theme = { colors: new Proxy({}, { get: () => "#000" }) };
-
 function setUp(rpc: (contract: unknown, input: unknown) => Promise<unknown>, account?: Partial<AccountView>) {
   const store = { rpc: vi.fn(rpc), refresh: vi.fn(async () => undefined) };
   const done = vi.fn();
-  const cells: unknown[] = [];
-  const draw = () =>
-    hooks.run(cells, () =>
-      BedrockAccountForm({
-        theme,
-        store,
-        account: account as AccountView | undefined,
-        paidFallback: false,
-        onDone: done,
-        onCancel: () => undefined,
-      } as never),
-    ) as Element;
+  const draw = mount(BedrockAccountForm, {
+    theme,
+    store,
+    account: account as AccountView | undefined,
+    paidFallback: false,
+    onDone: done,
+    onCancel: () => undefined,
+  } as never);
   const input = (label: string) =>
     required(
       [...elements(draw())].find(
@@ -110,7 +53,37 @@ function setUp(rpc: (contract: unknown, input: unknown) => Promise<unknown>, acc
   return { store, done, draw, input, button };
 }
 
+const account = {
+  id: "claude-1",
+  label: "Bedrock",
+  status: "ready",
+  bedrock: {
+    region: "eu-central-1",
+    source: "keys",
+    profile: null,
+    keyHint: "MPLE",
+    sessionToken: false,
+    models: { model: "", opus: "", sonnet: "", haiku: "" },
+    prices: {},
+    usage: null,
+  },
+} as unknown as AccountView;
+
 describe("the AWS Bedrock form", () => {
+  it("names the field an edit left empty, instead of asking for a change", () => {
+    const { draw, input, button } = setUp(async () => null, account);
+    const shows = (text: string) => [...elements(draw())].some((element) => element.props.children === text);
+    expect(shows("Change something.")).toBe(true);
+    (input("AWS region").props.onChangeText as (value: string) => void)("");
+    expect(button("Save").props.disabled).toBe(true);
+    expect(shows("Add the AWS region to save.")).toBe(true);
+  });
+
+  it("lets credentials AWS refused be checked again unchanged", () => {
+    const { button } = setUp(async () => null, { ...account, status: "signed_out" });
+    expect(button("Save").props.disabled).toBe(false);
+  });
+
   it("looks up the host's region as it opens, and fills it in", async () => {
     const { store, draw, input } = setUp(async (contract) =>
       contract === detectBedrockRegion ? { region: "eu-central-1", source: "config" } : null,
@@ -135,7 +108,11 @@ describe("the AWS Bedrock form", () => {
       contract === detectBedrockRegion ? new Promise((resolve) => (answer = resolve)) : Promise.resolve(null),
     );
     draw();
+    const lookingUp = () =>
+      [...elements(draw())].some((element) => element.props.children === "Looking up the host's AWS region…");
+    expect(lookingUp()).toBe(true);
     (input("AWS region").props.onChangeText as (value: string) => void)("us-west-2");
+    expect(lookingUp()).toBe(false);
     answer({ region: "eu-central-1", source: "instance" });
     await nextTurn();
     expect(input("AWS region").props.value).toBe("us-west-2");
@@ -180,20 +157,6 @@ describe("the AWS Bedrock form", () => {
       expected: { models: { model: "global.anthropic.claude-example-v1:0" } },
     },
   ])("saves a change to $field alone without a region lookup or a new secret", async ({ field, value, expected }) => {
-    const account = {
-      id: "claude-1",
-      label: "Bedrock",
-      bedrock: {
-        region: "eu-central-1",
-        source: "keys",
-        profile: null,
-        keyHint: "MPLE",
-        sessionToken: false,
-        models: { model: "", opus: "", sonnet: "", haiku: "" },
-        prices: {},
-        usage: null,
-      },
-    } as unknown as AccountView;
     const { store, draw, button, input } = setUp(async () => ({ ok: true, warning: null }), account);
     draw();
     expect(store.rpc).not.toHaveBeenCalled();

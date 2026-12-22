@@ -11,6 +11,7 @@ import {
   stripAnsi,
   urlFromOutput,
 } from "./run-command";
+
 const NODE = process.execPath;
 const MIB = 1024 * 1024;
 
@@ -67,14 +68,7 @@ describe.concurrent("run", () => {
   it.skipIf(process.platform === "win32")(
     "reports failure when a timed-out child exits cleanly on SIGTERM",
     async () => {
-      const result = await run(
-        NODE,
-        [
-          "-e",
-          'process.on("SIGTERM", () => process.exit(0)); process.stdout.write("ready"); setTimeout(() => {}, 30_000)',
-        ],
-        { timeoutMs: 1_000 },
-      );
+      const result = await run("/bin/sh", ["-c", "trap 'exit 0' TERM; printf ready; sleep 30"], { timeoutMs: 1_000 });
       expect(result).toMatchObject({ timedOut: true, code: null, stdout: "ready" });
     },
   );
@@ -83,20 +77,15 @@ describe.concurrent("run", () => {
     "kills a descendant that ignores SIGTERM after its parent exits",
     async () => {
       const marker = join(tmpdir(), `zerosub-term-grandchild-${process.pid}-${Date.now()}`);
-      const descendant =
-        `process.on("SIGTERM", () => setTimeout(() => require("node:fs").writeFileSync(${JSON.stringify(marker)}, "alive"), 200));` +
-        'process.stdout.write("ready"); setTimeout(() => {}, 3000);';
+      // Survives SIGTERM and says so 500 ms later. A shell is ready well inside the timeout.
+      const descendant = `trap 'sleep 0.5; echo alive > "$MARKER"' TERM; printf ready; sleep 3`;
       try {
-        const result = await run(
-          NODE,
-          [
-            "-e",
-            `require("node:child_process").spawn(process.execPath, ["-e", ${JSON.stringify(descendant)}], { stdio: "inherit" });`,
-          ],
-          { timeoutMs: 1_000 },
-        );
+        const result = await run("/bin/sh", ["-c", `(${descendant}) & wait`], {
+          env: { ...process.env, MARKER: marker },
+          timeoutMs: 1_000,
+        });
         expect(result).toMatchObject({ timedOut: true, stdout: "ready" });
-        await new Promise((resolve) => setTimeout(resolve, 500));
+        await new Promise((resolve) => setTimeout(resolve, 800));
         expect(existsSync(marker)).toBe(false);
       } finally {
         rmSync(marker, { force: true });

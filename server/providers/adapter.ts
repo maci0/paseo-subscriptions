@@ -3,9 +3,9 @@ import type { PluginHookContext, PluginTurnOutcome } from "@getpaseo/plugin/serv
 import type { ApiSummary, Billing, Family, LoginMethod, LoginStep, Usage } from "../../shared/model";
 import type { RedeemOutcome } from "../../shared/rpc";
 import { nfc, truncateTail } from "../../shared/text";
+import { armLoginTimeout, cancelChild, stripAnsi } from "../runtime/run-command";
 import type { ApiConfig } from "../storage/api-config";
 import { providerEnv } from "../storage/provider-config";
-import { armLoginTimeout, cancelChild, stripAnsi } from "../runtime/run-command";
 
 type AgentRef = ReturnType<PluginHookContext["paseo"]["agents"]["ref"]>;
 export type AgentTimelineItem = Awaited<ReturnType<AgentRef["timeline"]["refetch"]>>["entries"][number]["item"];
@@ -133,10 +133,7 @@ export interface FamilyAdapter {
    * Spends one banked reset on request or with automatic resets enabled. Automatic use requires
    * the provider to still see the limit, so two hosts sharing an account can't reset it twice.
    */
-  redeemReset(
-    home: string | null,
-    options?: { onlyAtLimit?: boolean; claimKey?: string; claimId?: string },
-  ): Promise<RedeemReply>;
+  redeemReset(home: string | null, options?: { onlyAtLimit?: boolean; claimId?: string }): Promise<RedeemReply>;
   login(home: string | null, method: LoginMethod, expectedIdentity?: string | null): Promise<LoginHandle>;
   logout(home: string): Promise<void>;
   /**
@@ -280,7 +277,7 @@ export class ProgressEmitter {
 }
 
 /**
- * A CLI sign-in that prints its link (and maybe a code) and exits 0 once signed in (Cursor's, Grok's):
+ * A CLI sign-in that prints its link (and maybe a code) and exits 0 once signed in (Grok's):
  * progress from `readLink` over the accumulated output, `failure` words the non-zero exit. No pasted code.
  */
 export class CliLogin extends ProgressEmitter implements LoginHandle {
@@ -359,5 +356,3 @@ export class CliLogin extends ProgressEmitter implements LoginHandle {
     this.killTimer = cancelChild(this.child, () => !this.exited);
   }
 }
-
-/** Shared helper for login handles: progress state plus listeners. */

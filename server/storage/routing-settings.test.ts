@@ -85,6 +85,18 @@ describe("exportRoutingSettings", () => {
   });
 });
 
+describe("accounts sharing an identity", () => {
+  it("are left out and counted, as an import couldn't tell them apart", () => {
+    const shared = state();
+    const [first] = shared.accounts;
+    if (!first) throw new Error("no account");
+    shared.accounts.push({ ...first, id: "claude-main", kind: "main", home: null, label: "CLI login" });
+    const exported = exportRoutingSettings(shared, ledger(), new Date("2026-01-02T00:00:00Z"));
+    expect(exported).toMatchObject({ unmatched: 1, shared: 2 });
+    expect(exported.file.accounts.map((entry) => entry.identity)).toEqual(["api|anthropic|0123456789abcdef"]);
+  });
+});
+
 describe("RoutingSettingsFileSchema", () => {
   const entry = {
     family: "claude",

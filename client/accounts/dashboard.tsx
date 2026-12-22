@@ -1,31 +1,31 @@
-import { useState } from "react";
 import type { PluginSurfaceProps } from "@getpaseo/plugin/client";
-import { SettingsCard, SettingsSelect, SettingsSwitch, TextInput, useToast } from "@getpaseo/plugin/client/ui";
+import { SettingsCard, SettingsSelect, SettingsSwitch, useToast } from "@getpaseo/plugin/client/ui";
+import { useState } from "react";
 import { Pressable, Text, View } from "react-native";
 import { describeReopen, formatResetIn, formatUsd, isDisabled } from "../../shared/format";
 import type { AccountView, Family, StateView } from "../../shared/model";
+import { STRATEGY_LABEL } from "../../shared/preferences";
 import { previewRoute, setCliLoginsHidden } from "../../shared/rpc";
 import { MONO, quotaPalette } from "../colors";
-import { AlertText, Badge, Button, Card, focusRing, Icon, RADIUS, targetSize, useText } from "../ui";
-import { describe, type ZeroSubStore } from "../store";
-import type { metrics, AccountSort } from "./metrics";
+import { describe, stoppedWaiting, type ZeroSubStore } from "../store";
+import { AlertText, Badge, Button, Card, focusRing, Icon, targetSize, useText } from "../ui";
+import { useTextInput } from "./form";
+import type { AccountSort, metrics } from "./metrics";
 import { keyedTextRows } from "./text-rows";
 
 type Theme = PluginSurfaceProps["theme"];
-type Filter = "all" | AccountView["status"];
+type Filter = "all" | Exclude<AccountView["status"], "checking">;
 export const filterLabels: Record<Filter, string> = {
   all: "All accounts",
   ready: "Ready",
   limited: "Limit reached",
   disabled: "Disabled",
   signed_out: "Signed out",
-  checking: "Checking",
 };
 
 const FILTER_EMPTY: Partial<Record<Filter, string>> = {
   all: "No accounts to show.",
   limited: "None have reached their limit right now.",
-  checking: "None are being checked right now.",
 };
 
 /** Empty-filter sentence for a status; the filter labels ("Limit reached") are not state phrases. */
@@ -36,9 +36,9 @@ const filters = (Object.keys(filterLabels) as Filter[]).map((value) => ({ value,
 
 /** Per-status counts for the Show filter, so a status with no accounts can be skipped before picking it. */
 function filterOptions(accounts: readonly AccountView[]) {
-  const counts = new Map<Filter, number>();
+  const counts = new Map<string, number>();
   for (const account of accounts) {
-    const key: Filter = isDisabled(account) ? "disabled" : account.status;
+    const key = isDisabled(account) ? "disabled" : account.status;
     counts.set(key, (counts.get(key) ?? 0) + 1);
   }
   return filters.map(({ value, label }) => ({
@@ -54,11 +54,14 @@ export function DisplayControls({
   change,
   store,
   state,
+  accounts,
 }: {
   display: Display;
   change(value: Display): void;
   store: ZeroSubStore;
   state: StateView | null;
+  /** The accounts the screen lists, before the filter. */
+  accounts: readonly AccountView[];
 }) {
   const toast = useToast();
   const [saving, setSaving] = useState(false);
@@ -70,7 +73,9 @@ export function DisplayControls({
         variant: result.failed.length ? "warning" : "success",
       });
     } catch (error) {
-      toast.error(describe(error));
+      if (stoppedWaiting(error))
+        toast.show("Moving agents off the CLI logins. Timelines say when each switched.", { variant: "info" });
+      else toast.error(describe(error));
     } finally {
       setSaving(false);
     }
@@ -101,11 +106,7 @@ export function DisplayControls({
       <SettingsSelect<Filter>
         label="Show"
         value={display.filter}
-        options={filterOptions(
-          state?.hideCliLogins
-            ? (state.accounts ?? []).filter((a) => a.kind !== "main" || !isDisabled(a))
-            : (state?.accounts ?? []),
-        )}
+        options={filterOptions(accounts)}
         onValueChange={(filter) => change({ ...display, filter })}
       />
       <SettingsSwitch
@@ -123,11 +124,7 @@ export function selectionLabel(state: StateView, account: AccountView) {
   if (account.nextAgentUntil) return "One-time pick";
   if (account.auth === "api") return account.isDefault ? "Paid default" : "Paid fallback";
   if (!state.balanceNewAgents) return account.isDefault ? "Default" : "Fallback";
-  return state.routingStrategy === "weighted"
-    ? "Weighted rotation"
-    : state.routingStrategy === "soonest"
-      ? "Soonest reset"
-      : "Available quota";
+  return STRATEGY_LABEL[state.routingStrategy ?? "usage"];
 }
 
 export function RoutePreview({
@@ -145,6 +142,7 @@ export function RoutePreview({
   const [model, setModel] = useState("");
   const [unavailable, setUnavailable] = useState("");
   const [busy, setBusy] = useState(false);
+  const input = useTextInput(theme, !busy);
   const [result, setResult] = useState<
     { selected: string | null; reasons: { label: string; reason: string }[] } | string | null
   >(null);
@@ -176,34 +174,23 @@ export function RoutePreview({
           }}
         />
       </SettingsCard>
-      <TextInput
-        accessibilityLabel="Optional model"
-        placeholder="Model ID (optional)"
-        placeholderTextColor={theme.colors.foregroundMuted}
-        maxLength={200}
-        value={model}
-        editable={!busy}
-        onChangeText={(value) => {
+      {input({
+        value: model,
+        onChangeText: (value) => {
           setModel(value);
           setResult(null);
-        }}
-        autoCapitalize="none"
-        autoCorrect={false}
-        style={{
-          color: theme.colors.foreground,
-          borderWidth: 1,
-          borderColor: theme.colors.border,
-          borderRadius: RADIUS.field,
-          padding: 8,
-        }}
-      />
+        },
+        placeholder: "Model ID (optional)",
+        label: "Optional model",
+        maxLength: 200,
+      })}
       <View style={{ alignSelf: "flex-start" }}>
         <Button theme={theme} size="small" label="Check routing" busy={busy} onPress={run} />
       </View>
       {!busy && result ? (
         <View accessibilityLiveRegion="polite" style={{ gap: 6 }}>
           {typeof result === "string" ? (
-            <AlertText theme={theme} selectable tone="danger">
+            <AlertText theme={theme} selectable>
               {result}
             </AlertText>
           ) : (
@@ -288,9 +275,9 @@ export function AccountRow({
   const palette = quotaPalette(theme.colors.surface1);
   const [focused, setFocused] = useState(false);
   const statusColor =
-    account.status === "limited" || account.status === "signed_out"
+    account.status === "limited"
       ? (palette?.critical ?? theme.colors.foreground)
-      : stats.stale
+      : stats.stale || account.status === "signed_out"
         ? (palette?.warn ?? theme.colors.foreground)
         : next
           ? theme.colors.accent

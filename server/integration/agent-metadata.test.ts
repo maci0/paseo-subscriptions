@@ -1,15 +1,14 @@
-import { required } from "../../shared/required.test-support";
 import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import type { FamilyAdapter } from "../providers/adapter";
-import type { FamilyResolver } from "../providers/families";
-import type { Reopener } from "../routing/reopen";
-import { Service } from "../service";
-import { MAIN_ACCOUNT_ID, StateStore } from "../storage/state";
 import { AGENT_METADATA_KEY } from "../../shared/model";
 import { preferences } from "../../shared/preferences";
+import { required } from "../../shared/required.test-support";
+import type { FamilyAdapter } from "../providers/adapter";
+import type { FamilyResolver } from "../providers/families";
+import { Service } from "../service";
+import { MAIN_ACCOUNT_ID, StateStore } from "../storage/state";
 
 // Paseo gives a composer item only its agent's metadata, so the daemon keeps each agent's ID there
 // for the Account control to read.
@@ -43,7 +42,7 @@ interface Listed {
 
 async function setUp(
   listed: Listed[] = [],
-  setMetadata: ((agentId: string, patch: Record<string, string>) => Promise<undefined>) | null = vi.fn(
+  setMetadata: (agentId: string, patch: Record<string, string>) => Promise<undefined> = vi.fn(
     async (_agentId: string, _patch: Record<string, string>) => undefined,
   ),
 ) {
@@ -81,8 +80,7 @@ async function setUp(
       ref: (agentId: string) => ({
         refresh: async () => ({ agent: null }),
         timeline: { append: async () => undefined, refetch: async () => ({ entries: [] }) },
-        // A Paseo before 0.16 has no agent metadata, and its SDK no way to write it.
-        ...(setMetadata ? { setMetadata: (patch: Record<string, string>) => setMetadata(agentId, patch) } : {}),
+        setMetadata: (patch: Record<string, string>) => setMetadata(agentId, patch),
       }),
     },
   };
@@ -103,12 +101,9 @@ async function setUp(
     detectLimit: () => null,
     detectSignOut: () => null,
   } as unknown as FamilyAdapter;
-  const service = new Service(
-    { claude, codex: claude, pi: claude },
-    store,
-    { resolve: async () => ({ claude: "claude" as const }) } as unknown as FamilyResolver,
-    { locate: async () => null } as unknown as Reopener,
-  );
+  const service = new Service({ claude, codex: claude, pi: claude }, store, {
+    resolve: async () => ({ claude: "claude" as const }),
+  } as unknown as FamilyResolver);
   services.push(service);
   service.setPreferences(preferences.schema.parse({}));
   service.attach(paseo as never);
@@ -209,14 +204,6 @@ describe("an agent's ID in its own metadata", () => {
     expect((await service.view(paseo)).agents.map((route) => [route.agentId, route.inComposer])).toEqual([
       ["fresh", true],
     ]);
-  });
-
-  it("isn't tried on a Paseo that keeps no agent metadata, where the account button stays", async () => {
-    const { service, paseo, open } = await setUp([{ id: "older" }], null);
-    await open("older");
-    const state = await service.view(paseo);
-    expect(state.agentMetadata).toBe(false);
-    expect(state.agents[0]?.inComposer).toBe(false);
   });
 
   it("drops the list it read before Paseo listed a new agent, once Paseo says it has", async () => {

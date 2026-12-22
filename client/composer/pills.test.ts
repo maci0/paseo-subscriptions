@@ -93,7 +93,6 @@ function view(accounts: AccountView[], overrides: Partial<StateView> = {}, provi
       : [],
     logins: [],
     providers: { claude: "claude", codex: "codex", pi: "pi" },
-    canReopen: true,
     browserSignIn: true,
     launchers: null,
     claudeHomes: null,
@@ -650,7 +649,6 @@ describe("account pills", () => {
 async function buttons(options: {
   inComposer: boolean;
   keep?: boolean;
-  agentMetadata?: boolean;
   route?: Partial<StateView["agents"][number]> | null;
   work?: Partial<AccountView>;
   openCodeAvailable?: boolean;
@@ -658,7 +656,6 @@ async function buttons(options: {
   const state = view([account("work", { isDefault: true, ...options.work }), account("home")], {
     openCodeAvailable: options.openCodeAvailable ?? false,
     autoSwitch: true,
-    agentMetadata: options.agentMetadata,
     keepComposerPill: options.keep ?? false,
   });
   const agents = options.route === null ? [] : state.agents.map((route) => ({ ...route, ...options.route }));
@@ -675,19 +672,17 @@ describe("the account button, where the composer has the Account control", () =>
   });
 
   it("steps back for a running agent once its route is available to the control", async () => {
-    expect((await buttons({ inComposer: true, agentMetadata: true, route: { inComposer: true } })).count).toBe(0);
-    expect((await buttons({ inComposer: true, agentMetadata: true, route: null })).count).toBe(1);
-    expect((await buttons({ inComposer: true, agentMetadata: true, route: { accountId: "missing" } })).count).toBe(1);
+    expect((await buttons({ inComposer: true, route: { inComposer: true } })).count).toBe(0);
+    expect((await buttons({ inComposer: true, route: null })).count).toBe(1);
+    expect((await buttons({ inComposer: true, route: { accountId: "missing" } })).count).toBe(1);
   });
 
-  it("stays without the control: an older app, or a Paseo that keeps no agent metadata", async () => {
-    expect((await buttons({ inComposer: false, agentMetadata: true, route: { inComposer: true } })).count).toBe(1);
-    expect((await buttons({ inComposer: true, agentMetadata: false })).count).toBe(1);
-    expect((await buttons({ inComposer: true })).count).toBe(1);
+  it("stays without the control, as when the app refused it", async () => {
+    expect((await buttons({ inComposer: false, route: { inComposer: true } })).count).toBe(1);
   });
 
   it("stands in for an agent the control can't show for", async () => {
-    expect((await buttons({ inComposer: true, agentMetadata: true, route: { inComposer: false } })).count).toBe(1);
+    expect((await buttons({ inComposer: true, route: { inComposer: false } })).count).toBe(1);
   });
 
   it("still offers the way out of a limit, which the control can't", async () => {
@@ -702,7 +697,6 @@ describe("the account button, where the composer has the Account control", () =>
     } as unknown as AccountView["usage"];
     const stuck = await buttons({
       inComposer: true,
-      agentMetadata: true,
       route: { inComposer: true },
       work: { status: "limited", usage },
     });
@@ -713,7 +707,6 @@ describe("the account button, where the composer has the Account control", () =>
       (
         await buttons({
           inComposer: true,
-          agentMetadata: true,
           route: { inComposer: true },
           work: { status: "limited" },
         })
@@ -725,31 +718,25 @@ describe("the account button, where the composer has the Account control", () =>
     // The entry opens a confirmation the control can't, so it lives on the button alone.
     const kept = await buttons({
       inComposer: true,
-      agentMetadata: true,
       route: { inComposer: true },
       openCodeAvailable: true,
     });
     expect(kept.count).toBe(1);
     expect(kept.ids).toContain("fork-opencode");
     // Also for an agent the daemon hasn't listed yet.
-    expect((await buttons({ inComposer: true, agentMetadata: true, route: null, openCodeAvailable: true })).count).toBe(
-      1,
-    );
+    expect((await buttons({ inComposer: true, route: null, openCodeAvailable: true })).count).toBe(1);
   });
 
   // The control shows only the account's name, and on a phone it sits in a sheet.
   // With keepComposerPill on, the button steps back only while the control is on screen.
   it("stays for a running agent while keepComposerPill is on and its control isn't on screen", async () => {
-    expect(
-      (await buttons({ inComposer: true, keep: true, agentMetadata: true, route: { inComposer: true } })).count,
-    ).toBe(1);
-    expect((await buttons({ inComposer: true, keep: true, agentMetadata: true, route: null })).count).toBe(1);
+    expect((await buttons({ inComposer: true, keep: true, route: { inComposer: true } })).count).toBe(1);
+    expect((await buttons({ inComposer: true, keep: true, route: null })).count).toBe(1);
     expect(
       (
         await buttons({
           inComposer: true,
           keep: true,
-          agentMetadata: true,
           route: { inComposer: true },
           work: { status: "limited" },
         })
@@ -760,7 +747,6 @@ describe("the account button, where the composer has the Account control", () =>
   it("steps back while the control is on screen, and comes back when it goes off", async () => {
     const state = view([account("work", { isDefault: true }), account("home")], {
       autoSwitch: true,
-      agentMetadata: true,
       keepComposerPill: true,
     });
     const pill = await harness(state, "claude", true);
@@ -798,15 +784,12 @@ describe("the account button, where the composer has the Account control", () =>
         await buttons({
           inComposer: true,
           keep: true,
-          agentMetadata: true,
           route: { inComposer: true },
           work: { status: "limited", usage },
         })
       ).count,
     ).toBe(1);
-    expect(
-      (await buttons({ inComposer: true, keep: true, agentMetadata: true, route: { inComposer: true } })).count,
-    ).toBe(0);
+    expect((await buttons({ inComposer: true, keep: true, route: { inComposer: true } })).count).toBe(0);
   });
 });
 
@@ -995,7 +978,6 @@ describe("the account button's menu, opened from the Account control", () => {
 
   it("lists the accounts as the button does, whole while the control is on screen, and moves the agent", async () => {
     const state = view([account("work", { isDefault: true, usage: used(20) }), account("home", { usage: used(31) })], {
-      agentMetadata: true,
       keepComposerPill: true,
     });
     setControlShown(AGENT, {}, true);

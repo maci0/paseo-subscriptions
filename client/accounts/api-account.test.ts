@@ -1,49 +1,13 @@
 import { setImmediate as nextTurn } from "node:timers/promises";
-import type { ReactElement, ReactNode } from "react";
+import type { ReactNode } from "react";
 import { describe, expect, it, vi } from "vitest";
 import { addApiAccount, updateApiAccount } from "../../shared/rpc";
+import { drawn, type Element, find as findIn, mount, theme } from "../render.test-support";
 import { ApiAccountForm } from "./api-account";
-
-// As in screens.test.ts, call steps directly without a React Native renderer.
-// Keep hooks per mounted step and find Paseo views in the result.
-const hooks = vi.hoisted(() => {
-  let cells: unknown[] = [];
-  let index = 0;
-  return {
-    run<T>(own: unknown[], render: () => T): T {
-      const outer = { cells, index };
-      cells = own;
-      index = 0;
-      try {
-        return render();
-      } finally {
-        ({ cells, index } = outer);
-      }
-    },
-    useState(initial: unknown) {
-      const at = index++;
-      const own = cells;
-      if (!(at in own)) own[at] = typeof initial === "function" ? (initial as () => unknown)() : initial;
-      const set = (next: unknown) => {
-        own[at] = typeof next === "function" ? (next as (value: unknown) => unknown)(own[at]) : next;
-      };
-      return [own[at], set];
-    },
-    useRef(initial: unknown) {
-      const at = index++;
-      if (!(at in cells)) cells[at] = { current: initial };
-      return cells[at];
-    },
-  };
-});
 
 vi.mock("react", async (importOriginal) => ({
   ...(await importOriginal<typeof import("react")>()),
-  useState: hooks.useState,
-  useRef: hooks.useRef,
-  useCallback: (callback: unknown) => callback,
-  useMemo: (make: () => unknown) => make(),
-  useEffect: () => undefined,
+  ...(await import("../render.test-support")).hooks,
 }));
 vi.mock("react-native", () => ({
   Text: "Text",
@@ -62,7 +26,7 @@ vi.mock("@getpaseo/plugin/client/ui", () => ({
   useToast: () => ({ show: () => undefined, error: () => undefined }),
 }));
 vi.mock("../ui", () => ({
-  ACTIONS: { flexDirection: "row", flexWrap: "wrap", gap: 8, justifyContent: "flex-end" },
+  ACTIONS: {},
   CANCEL_TIP: "Close without adding an account",
   KEEP_TIP: "Keep the current settings",
   RADIUS: { field: 6, control: 8, card: 12, pill: 999 },
@@ -81,29 +45,7 @@ vi.mock("../store", async (importOriginal) => ({
   useStore: (store: { state: unknown }) => ({ state: store.state }),
 }));
 
-type Element = ReactElement<Record<string, unknown> & { children?: ReactNode }>;
-
-function mount<Props>(component: (props: Props) => ReactNode, props: Props): () => Element {
-  const cells: unknown[] = [];
-  return () => hooks.run(cells, () => component(props)) as Element;
-}
-
-function* elements(node: ReactNode): Generator<Element> {
-  if (Array.isArray(node)) {
-    for (const child of node) yield* elements(child);
-  } else if (node && typeof node === "object" && "props" in node) {
-    yield node as Element;
-    yield* elements((node as Element).props.children);
-  }
-}
-
-function find(tree: ReactNode, match: (element: Element) => boolean): Element {
-  const found = [...elements(tree)].find(match);
-  if (!found) throw new Error("no such element");
-  return found;
-}
-
-const theme = { colors: new Proxy({}, { get: () => "#000" }) };
+const find = (tree: ReactNode, match: (element: Element) => boolean) => findIn(tree, match, drawn);
 
 it.each(["claude", "codex"])("lets a %s API account replace just its key", async (family) => {
   const store = { rpc: vi.fn(async () => ({ ok: true })), refresh: vi.fn(async () => undefined) };
@@ -114,8 +56,7 @@ it.each(["claude", "codex"])("lets a %s API account replace just its key", async
     draw(),
     (element) => element.type === "TextInput" && element.props.accessibilityLabel === "API key",
   );
-  const save = () =>
-    find(draw(), (element) => element.type === "Button" && element.props.label === "Save API settings");
+  const save = () => find(draw(), (element) => element.type === "Button" && element.props.label === "Save");
   expect(save().props.disabled).toBe(true);
   (field.props.onChangeText as (text: string) => void)(" replacement-key ");
   expect(save().props.disabled).toBe(false);
@@ -126,6 +67,91 @@ it.each(["claude", "codex"])("lets a %s API account replace just its key", async
     expect.objectContaining({ accountId: "existing", key: "replacement-key" }),
   );
   expect(onDone).toHaveBeenCalledWith("existing");
+});
+
+describe("saving", () => {
+  function setUp(fields: Record<string, unknown> = {}) {
+    let answer!: (value: unknown) => void;
+    const store = {
+      rpc: vi.fn(() => new Promise((resolve) => (answer = resolve))),
+      refresh: vi.fn(async () => undefined),
+    };
+    const onDone = vi.fn();
+    const draw = mount(ApiAccountForm, { theme, store, onDone, onCancel: () => undefined, ...fields } as never);
+    const input = (label: string) =>
+      find(draw(), (element) => element.type === "TextInput" && element.props.accessibilityLabel === label);
+    const type = (label: string, text: string) => (input(label).props.onChangeText as (text: string) => void)(text);
+    const button = (label: string) =>
+      find(draw(), (element) => element.type === "Button" && element.props.label === label);
+    const press = (label: string) => (button(label).props.onPress as () => void)();
+    const shows = (text: string) =>
+      [...drawn(draw())].some((element) => element.type === "Text" && element.props.children === text);
+    return { store, onDone, draw, input, type, button, press, shows, answer: (value: unknown) => answer(value) };
+  }
+
+  it("locks the fields until the host answers, and saves once", async () => {
+    const { store, onDone, input, type, press, answer } = setUp();
+    type("Account name", "Gateway");
+    type("API key", "sk-ant-example");
+    expect(input("API key").props.editable).toBe(true);
+    press("Add account");
+    expect(input("Account name").props.editable).toBe(false);
+    expect(input("API key").props.editable).toBe(false);
+    press("Add account");
+    expect(store.rpc).toHaveBeenCalledTimes(1);
+    answer({ accountId: "claude-new" });
+    await nextTurn();
+    expect(onDone).toHaveBeenCalledWith("claude-new");
+  });
+
+  it("doesn't report to the dialog once Back or another tab replaced the form", async () => {
+    const { onDone, draw, type, press, answer } = setUp();
+    type("Account name", "Gateway");
+    type("API key", "sk-ant-example");
+    press("Add account");
+    draw.unmount();
+    answer({ accountId: "claude-new" });
+    await nextTurn();
+    expect(onDone).not.toHaveBeenCalled();
+  });
+
+  it("asks for a gateway's base URL, adding or editing", () => {
+    const adding = setUp({ family: "antigravity" });
+    expect(adding.shows("Add the name, key and base URL to add this account.")).toBe(true);
+    adding.type("Account name", "Gateway");
+    adding.type("API key", "example-key");
+    expect(adding.button("Add account").props.disabled).toBe(true);
+    expect(adding.shows("Add the base URL to add this account.")).toBe(true);
+    adding.type("Base URL", "https://gateway.example.com");
+    expect(adding.button("Add account").props.disabled).toBe(false);
+
+    const editing = setUp({
+      account: {
+        id: "agy-1",
+        family: "antigravity",
+        api: { keyKind: "api_key", baseUrl: "https://gateway.example.com" },
+      },
+    });
+    expect(editing.shows("Change something.")).toBe(true);
+    editing.type("Base URL", "");
+    expect(editing.button("Save").props.disabled).toBe(true);
+    expect(editing.shows("Add the base URL to save.")).toBe(true);
+  });
+
+  it("sends a Pi key without Claude's key type and traffic switches", () => {
+    const { store, type, press } = setUp({ family: "pi" });
+    type("Account name", "Work key");
+    type("API key", "sk-ant-example");
+    press("Add account");
+    expect(store.rpc).toHaveBeenCalledWith(addApiAccount, {
+      family: "pi",
+      label: "Work key",
+      key: "sk-ant-example",
+      baseUrl: "",
+      proxy: undefined,
+      shareSessions: undefined,
+    });
+  });
 });
 
 describe("a new Claude API account's form", () => {

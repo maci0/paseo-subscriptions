@@ -3,15 +3,14 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { shownFamilies } from "../../shared/model";
-import type { FamilyAdapter } from "./adapter";
-import { absentPi } from "../testing/fakes.test-support";
-import { acpCommand, familiesFromConfig, type FamilyResolver } from "./families";
-import { GrokAdapter, GrokLogin, grokUsageProblem, parseGrokAuth, readGrokLogin } from "./grok";
+import { Service } from "../service";
 import { grokPrivate, prepareGrokHome } from "../storage/homes";
 import { isOwnHome } from "../storage/paths";
-import type { Reopener } from "../routing/reopen";
-import { Service } from "../service";
 import { StateStore, type StoredAccount } from "../storage/state";
+import { absentPi } from "../testing/fakes.test-support";
+import type { FamilyAdapter } from "./adapter";
+import { acpCommand, type FamilyResolver, familiesFromConfig } from "./families";
+import { GrokAdapter, GrokLogin, grokUsageProblem, parseGrokAuth, readGrokLogin } from "./grok";
 
 let root: string;
 const KEYS = [
@@ -158,6 +157,35 @@ describe("prepareGrokHome", () => {
       expect((await lstat(join(home, "hooks", "run"))).mode & 0o100).toBe(0o100);
     },
   );
+
+  it.skipIf(process.platform !== "linux")(
+    "drops its copies of hooks and trusted folders deleted from the CLI login, but not ones changed in the account",
+    async () => {
+      const main = join(root, "grok");
+      const home = join(root, "paseo", "paseo-subscriptions", "data", "homes", "grok-a");
+      process.env.GROK_HOME = main;
+      await mkdir(join(main, "hooks"), { recursive: true });
+      await writeFile(join(main, "hooks", "run"), "fixture", { mode: 0o700 });
+      for (const name of ["trusted_folders.toml", "sandbox.toml"]) await writeFile(join(main, name), name);
+      await prepareGrokHome(home, true);
+      await writeFile(join(home, "sandbox.toml"), "account settings");
+      for (const name of ["hooks", "trusted_folders.toml", "sandbox.toml"])
+        await rm(join(main, name), { recursive: true });
+
+      await prepareGrokHome(home, true);
+
+      for (const name of ["hooks", "trusted_folders.toml"])
+        expect(await lstat(join(home, name)).catch(() => null), name).toBeNull();
+      expect(await readFile(join(home, "sandbox.toml"), "utf8")).toBe("account settings");
+    },
+  );
+
+  it("leaves a home alone once its account has gone", async () => {
+    const home = join(root, "paseo", "paseo-subscriptions", "data", "homes", "grok-gone");
+    process.env.GROK_HOME = join(root, "grok");
+    await prepareGrokHome(home, true, async () => false);
+    expect(await lstat(home).catch(() => null)).toBeNull();
+  });
 
   it("keeps anything that looks like a login private, whatever Grok calls it later", () => {
     for (const name of ["auth-v2.json", "oauth_tokens.json", "client_secret", "leader.log", "x.pid", "a.tmp"])
@@ -591,7 +619,6 @@ async function grokService(
     },
     store,
     { resolve: async () => ({ grok: "grok" as const }) } as unknown as FamilyResolver,
-    { locate: async () => null } as unknown as Reopener,
   );
   return { service, store };
 }

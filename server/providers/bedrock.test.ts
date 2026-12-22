@@ -1,12 +1,19 @@
-import { required } from "../../shared/required.test-support";
 import { lstat, mkdir, mkdtemp, readFile, rm, stat, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { estimateApiCost, isBedrockAccount, type Usage } from "../../shared/model";
-import type { TurnEvent } from "./adapter";
+import { required } from "../../shared/required.test-support";
+import { mostAvailable } from "../routing/selection";
+import type { RunResult } from "../runtime/run-command";
+import { bedrockSettings, isBedrockHome } from "../storage/account-files";
+import { canStandIn, isLastResort, isPaidStandIn } from "../storage/eligibility";
+import { accountSettings, prepareClaudeHome, writeAccountProxy } from "../storage/homes";
+import { emptyState, type StoredAccount, StoredAccountSchema } from "../storage/state";
 import { ApiUsageStore } from "../usage/api-usage";
+import type { TurnEvent } from "./adapter";
 import {
+  type BedrockAccount,
   bedrockEnv,
   bedrockIdentity,
   bedrockSummary,
@@ -15,15 +22,12 @@ import {
   detectHostRegion,
   findClaudeSession,
   normalizeRegion,
-  readClaudeSession,
   readBedrockAccount,
+  readClaudeSession,
+  readClaudeSessionAndSubagents,
   writeBedrockAccount,
-  type BedrockAccount,
 } from "./bedrock";
-import { isBedrockHome } from "../storage/account-files";
-import { bedrockSettings } from "../storage/account-files";
 import { ClaudeAdapter } from "./claude";
-import { accountSettings, prepareClaudeHome, writeAccountProxy } from "../storage/homes";
 import {
   BEDROCK_QUOTA_MS,
   BEDROCK_THROTTLE_MS,
@@ -32,10 +36,6 @@ import {
   detectBedrockModelUnavailable,
   detectBedrockRefusal,
 } from "./limits";
-import type { RunResult } from "../runtime/run-command";
-import { canStandIn, isLastResort, isPaidStandIn } from "../storage/eligibility";
-import { mostAvailable } from "../routing/selection";
-import { emptyState, StoredAccountSchema, type StoredAccount } from "../storage/state";
 
 // Dummy credentials from AWS documentation.
 const KEY_ID = "AKIAIOSFODNN7EXAMPLE";
@@ -346,6 +346,33 @@ describe("Bedrock account files", () => {
   });
 });
 
+it("counts a turn's subagents, which Claude Code writes to files of their own", async () => {
+  const root = await mkdtemp(join(tmpdir(), "bedrock-subagents-"));
+  try {
+    const line = (id: string, at: string) =>
+      JSON.stringify({
+        type: "assistant",
+        timestamp: at,
+        message: { id, model: OPUS, usage: { input_tokens: 1, output_tokens: 2 } },
+      });
+    const path = join(root, "session-1.jsonl");
+    const subagents = join(root, "session-1", "subagents");
+    await mkdir(join(subagents, "workflows", "wf_1"), { recursive: true });
+    await writeFile(path, line("main", "2026-11-15T10:00:01Z"));
+    await writeFile(
+      join(subagents, "agent-a.jsonl"),
+      [line("before", "2026-11-15T09:00:00Z"), line("a", "2026-11-15T10:00:02Z")].join("\n"),
+    );
+    await writeFile(join(subagents, "workflows", "wf_1", "agent-b.jsonl"), line("b", "2026-11-15T10:00:03Z"));
+    const since = Date.parse("2026-11-15T10:00:00Z");
+    expect((await readClaudeSessionAndSubagents(path, since)).map(({ id }) => id)).toEqual(["main", "a", "b"]);
+    await rm(join(root, "session-1"), { recursive: true });
+    expect((await readClaudeSessionAndSubagents(path, since)).map(({ id }) => id)).toEqual(["main"]);
+  } finally {
+    await rm(root, { recursive: true, force: true });
+  }
+});
+
 describe("checkBedrock", () => {
   const ok = (stdout = ""): RunResult => ({ code: 0, stdout, stderr: "", timedOut: false });
   const fail = (stderr: string, code: number | null = 255): RunResult => ({
@@ -557,8 +584,30 @@ describe("Bedrock errors", () => {
     ).toBeNull();
   });
 
-  it("reads Claude Code's API Error replies in a completed turn too, as Paseo before 0.16 reports them, but never its warnings or error rows", () => {
-    const completed = (reply: string): TurnEvent => ({
+  it("reads Claude Code's API Error replies in a failed turn, and nothing in a completed one", () => {
+    const ended = (kind: "completed" | "failed", ...replies: string[]): TurnEvent => ({
+      outcome: kind === "failed" ? { kind, error: { message: "Claude Code stopped." } } : { kind },
+      timeline: [
+        { type: "user_message", text: "Fix the build." },
+        ...replies.map((text) => ({ type: "assistant_message", text })),
+      ] as never,
+      turnId: "t1",
+    });
+    const throttled = "API Error: 429 Too many tokens, please wait before trying again.";
+    const refused = "API Error: 403 The security token included in the request is expired";
+    const wrongModel = `API Error (${OPUS}): 400 The provided model identifier is invalid.`;
+    expect(detectBedrockLimit(ended("failed", throttled), now)).toMatchObject({ kind: "window" });
+    expect(detectBedrockRefusal(ended("failed", refused))).toMatchObject({ model: false });
+    expect(detectBedrockRefusal(ended("failed", wrongModel))).toMatchObject({ model: true });
+    // Only the last reply or two: an API Error earlier in the turn was retried past.
+    expect(detectBedrockLimit(ended("failed", throttled, "Retrying.", "The build passes now."), now)).toBeNull();
+    expect(detectBedrockLimit(ended("completed", throttled), now)).toBeNull();
+    expect(detectBedrockRefusal(ended("completed", refused))).toBeNull();
+    expect(detectBedrockRefusal(ended("completed", wrongModel))).toBeNull();
+  });
+
+  it("ignores another service's refusal in a completed turn's warnings and error rows", () => {
+    const completed: TurnEvent = {
       outcome: { kind: "completed" },
       timeline: [
         { type: "user_message", text: "Fix the build." },
@@ -571,40 +620,12 @@ describe("Bedrock errors", () => {
           type: "error",
           message: "An error occurred (AccessDeniedException) when calling the ListBuckets operation: Access Denied",
         },
-        { type: "assistant_message", text: reply },
-      ] as never,
-      turnId: "t1",
-    });
-    expect(
-      detectBedrockLimit(completed("API Error: 429 Too many tokens, please wait before trying again."), now),
-    ).toMatchObject({ kind: "window" });
-    expect(
-      detectBedrockRefusal(completed("API Error: 403 The security token included in the request is expired")),
-    ).toMatchObject({ model: false });
-    expect(
-      detectBedrockRefusal(completed(`API Error (${OPUS}): 400 The provided model identifier is invalid.`)),
-    ).toMatchObject({ model: true });
-    expect(
-      detectBedrockRefusal(
-        turn("API Error: 403 AccessDeniedException: You don't have access to the model with the specified model ID."),
-      ),
-    ).toMatchObject({ model: true });
-    // The warning and the tool's AccessDenied are other services': with an ordinary reply, nothing counts.
-    const ordinary = completed("The bucket listing was refused, so I used the cached list.");
-    expect(detectBedrockLimit(ordinary, now)).toBeNull();
-    expect(detectBedrockRefusal(ordinary)).toBeNull();
-    // Only the last reply or two: an API Error earlier in the turn was retried past.
-    const earlier: TurnEvent = {
-      outcome: { kind: "completed" },
-      timeline: [
-        { type: "user_message", text: "Fix the build." },
-        { type: "assistant_message", text: "API Error: 429 Too many tokens, please wait before trying again." },
-        { type: "assistant_message", text: "Retrying." },
-        { type: "assistant_message", text: "The build passes now." },
+        { type: "assistant_message", text: "The bucket listing was refused, so I used the cached list." },
       ] as never,
       turnId: "t1",
     };
-    expect(detectBedrockLimit(earlier, now)).toBeNull();
+    expect(detectBedrockLimit(completed, now)).toBeNull();
+    expect(detectBedrockRefusal(completed)).toBeNull();
   });
 
   it("tells a model the region doesn't offer, in a failed or completed turn, and names it", () => {

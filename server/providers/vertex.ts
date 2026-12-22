@@ -1,11 +1,11 @@
-import { lstat, readFile, mkdtemp, realpath, rm } from "node:fs/promises";
+import { lstat, mkdtemp, readFile, realpath, rm } from "node:fs/promises";
 import { homedir, tmpdir } from "node:os";
-import { resolve, join, isAbsolute } from "node:path";
+import { isAbsolute, join, resolve } from "node:path";
 import { z } from "zod";
 import { CloudProjectSchema, VertexPathSchema } from "../../shared/model";
-import type { StoredAccount } from "../storage/state";
 import { run } from "../runtime/run-command";
 import { homesDir, within } from "../storage/paths";
+import type { StoredAccount } from "../storage/state";
 import { piHomeEnv } from "./pi";
 import { vertexAntigravityEnv } from "./vertex-agy";
 import { vertexClientEnv } from "./vertex-clients";
@@ -100,6 +100,7 @@ export async function vertexEnv(account: StoredAccount, home: string, cwd?: stri
         CLAUDE_CODE_USE_FOUNDRY: "",
         CLAUDE_CODE_USE_ANTHROPIC_AWS: "",
         CLAUDE_CODE_USE_ANTHROPIC_GOOGLE_CLOUD: "",
+        CLAUDE_CODE_USE_MANTLE: "",
         CLAUDE_CODE_SKIP_VERTEX_AUTH: "",
         CLAUDE_CODE_USE_VERTEX: "1",
         ANTHROPIC_VERTEX_PROJECT_ID: settings.project,
@@ -109,4 +110,41 @@ export async function vertexEnv(account: StoredAccount, home: string, cwd?: stri
     default:
       throw new Error("This provider cannot use Vertex AI.");
   }
+}
+
+/** `gcloud ai endpoints list`, the fields used. */
+const EndpointsSchema = z.array(
+  z.object({
+    displayName: z.string().optional(),
+    name: z.string(),
+    trafficSplit: z.record(z.string(), z.number()).default({}),
+    deployedModels: z
+      .array(z.object({ id: z.string(), displayName: z.string().optional(), model: z.string() }))
+      .default([]),
+  }),
+);
+
+/** The models deployed in a Vertex region with the share of their endpoint's traffic each gets, read with gcloud. */
+export async function vertexModels({ project, region }: { project: string; region: string }, credentialsPath?: string) {
+  const result = await runVertexCloud(
+    [
+      "ai",
+      "endpoints",
+      "list",
+      `--project=${project}`,
+      `--region=${region}`,
+      "--quiet",
+      "--format=json(name,displayName,deployedModels,trafficSplit)",
+    ],
+    credentialsPath,
+  );
+  if (result.code !== 0)
+    throw new Error("Check gcloud, the region and the account’s permission to list Vertex AI endpoints.");
+  return EndpointsSchema.parse(JSON.parse(result.stdout)).flatMap((endpoint) =>
+    endpoint.deployedModels.map((model) => ({
+      name: model.displayName || model.model,
+      endpoint: endpoint.displayName || endpoint.name,
+      traffic: endpoint.trafficSplit[model.id] ?? 0,
+    })),
+  );
 }

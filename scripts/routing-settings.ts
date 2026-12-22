@@ -1,8 +1,8 @@
 import { existsSync, readFileSync, statSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
-import { dataDir } from "../server/storage/paths";
 import { writeTextAtomic } from "../server/storage/json-file";
+import { dataDir } from "../server/storage/paths";
 import {
   applyRoutingImport,
   exportRoutingSettings,
@@ -13,6 +13,7 @@ import {
 import { StateStore } from "../server/storage/state";
 import { ApiUsageStore } from "../server/usage/api-usage";
 import type { Plan } from "../shared/model";
+import { answerInfoFlag, cliArgs, usageError } from "./cli.mjs";
 
 /**
  * CLI declaration (clispec): exit 0 success, 1 runtime failure, 2 usage error. stdout carries one
@@ -21,7 +22,7 @@ import type { Plan } from "../shared/model";
  */
 const USAGE = `Usage: bun scripts/routing-settings.ts export [--data-dir <path>] [--out <file>]
        bun scripts/routing-settings.ts import <file> [--data-dir <path>] [--apply]
-       bun scripts/routing-settings.ts --help
+       bun scripts/routing-settings.ts --help | --version
 
 Copies account routing settings between hosts without secrets: label, priority, weight,
 model exclusions, quota maximums, disabled flag, renewal date or budget, and default
@@ -35,14 +36,13 @@ Options:
   --data-dir <path>  Data directory (default: $PASEO_HOME/paseo-subscriptions/data)
   --out <file>       Write the export to <file> (0600) instead of stdout
   --apply            Write the import instead of previewing it
-  --help, -h         Print this help and exit 0
+  --help, -h         Print this help to stdout and exit 0
+  --version          Print the routing-settings script version to stdout and exit 0
 
 Exit codes: 0 success, 1 failure, 2 usage error.`;
 
-function usageError(message: string): never {
-  console.error(`routing-settings: ${message}`);
-  console.error(USAGE);
-  process.exit(2);
+function refuse(message: string): never {
+  return usageError("routing-settings", USAGE, message);
 }
 
 interface Options {
@@ -55,22 +55,22 @@ interface Options {
 
 function parseArgs(args: string[]): Options {
   const [command, ...rest] = args;
-  if (command !== "export" && command !== "import") usageError("expected 'export' or 'import'");
+  if (command !== "export" && command !== "import") refuse("expected 'export' or 'import'");
   const options: Options = { command, apply: false };
   for (let i = 0; i < rest.length; i++) {
     const arg = rest[i] ?? "";
     const value = () => {
       const next = rest[++i];
-      if (!next || next.startsWith("-")) usageError(`'${arg}' requires a path`);
+      if (!next || next.startsWith("-")) refuse(`'${arg}' requires a path`);
       return next;
     };
     if (arg === "--data-dir" && options.dataDir === undefined) options.dataDir = value();
     else if (arg === "--out" && command === "export" && options.out === undefined) options.out = value();
     else if (arg === "--apply" && command === "import" && !options.apply) options.apply = true;
     else if (command === "import" && !arg.startsWith("-") && options.file === undefined) options.file = arg;
-    else usageError(`unexpected argument '${arg}'`);
+    else refuse(`unexpected argument '${arg}'`);
   }
-  if (command === "import" && !options.file) usageError("import needs a file");
+  if (command === "import" && !options.file) refuse("import needs a file");
   return options;
 }
 
@@ -91,8 +91,9 @@ export async function run(options: Options): Promise<unknown> {
   const store = new StateStore(statePath);
   const ledger = new ApiUsageStore(join(dir, "api-usage.json"));
   if (options.command === "export") {
-    const { file, unmatched } = exportRoutingSettings(await store.read(), await ledger.read(), new Date());
-    if (unmatched) console.error(`routing-settings: left out ${unmatched} account(s) with no identity yet`);
+    const { file, unmatched, shared } = exportRoutingSettings(await store.read(), await ledger.read(), new Date());
+    if (unmatched) console.error(`routing-settings: left out accounts with no identity yet: ${unmatched}`);
+    if (shared) console.error(`routing-settings: left out accounts that share a sign-in with another: ${shared}`);
     if (!options.out) return file;
     await writeTextAtomic(resolve(options.out), `${JSON.stringify(file, null, 2)}\n`);
     return { written: resolve(options.out), accounts: file.accounts.length };
@@ -116,13 +117,8 @@ export async function run(options: Options): Promise<unknown> {
 }
 
 if (process.argv[1] && pathToFileURL(process.argv[1]).href === import.meta.url) {
-  const args = process.argv.slice(2);
-  const sep = args.indexOf("--");
-  if (sep !== -1) args.splice(sep, 1);
-  if (args.length === 1 && (args[0] === "--help" || args[0] === "-h")) {
-    console.log(USAGE);
-    process.exit(0);
-  }
+  const args = cliArgs();
+  answerInfoFlag("routing-settings", USAGE, args);
   const options = parseArgs(args);
   try {
     console.log(JSON.stringify(await run(options), null, 2));

@@ -1,12 +1,14 @@
 // The nesting, tag-pairing and cut-off cases are adapted from liloli's tests in #14.
-import { required } from "../../shared/required.test-support";
+
 import type { PluginHookContext } from "@getpaseo/plugin/server";
 import { describe, expect, it, vi } from "vitest";
-import type { AgentTimelineItem } from "../providers/adapter";
 import { CODEX_FAST_METADATA_KEY, HANDOFF_ACCOUNT_METADATA_KEY } from "../../shared/model";
+import { required } from "../../shared/required.test-support";
+import type { AgentTimelineItem } from "../providers/adapter";
 import {
   buildTranscript,
   continuationPrompt,
+  continuedTitle,
   continueInNewAgent,
   keepEnds,
   promptInstruction,
@@ -161,6 +163,11 @@ describe("quoting an earlier hand-off", () => {
     expect(shortened).toContain("LAST");
     expect(shortened).toContain(CLOSE);
     expect(shortened.length).toBeLessThan(6_200);
+  });
+
+  it("collapses runs of tags anywhere in the text", () => {
+    const shortened = shortenEarlierHandOff(`Before ${OPEN.repeat(5)}Original request${CLOSE.repeat(5)} after`);
+    expect(shortened).toBe(`Before ${OPEN}\nOriginal request\n${CLOSE} after`);
   });
 
   it("bounds deeply nested hand-offs without exhausting the call stack", () => {
@@ -781,6 +788,13 @@ describe("starting the new agent", () => {
     });
     expect(modelLookups()).toBe(0); // a catalog model was picked: no default lookup
     expect(required(created[0]).request.title).toBe("Write the parser (continued on OpenCode)");
+  });
+
+  it("replaces the suffixes of earlier hand-offs in the title instead of stacking them", () => {
+    expect(continuedTitle("Fix login (continued) (continued on ChatGPT)", "Task")).toBe("Fix login (continued)");
+    expect(continuedTitle("Fix login (continued)", "Task", "OpenCode")).toBe("Fix login (continued on OpenCode)");
+    expect(continuedTitle(" (continued) ", "Task", "OpenCode")).toBe("(continued) (continued on OpenCode)");
+    expect(continuedTitle(null, "Codex task")).toBe("Codex task (continued)");
   });
 
   it("falls back to the provider's default model when the target picks none", async () => {

@@ -17,6 +17,65 @@ receives security fixes ([SECURITY.md](SECURITY.md)).
 
 ## [Unreleased]
 
+### Changed
+
+- Usage alerts also fire when an account goes straight to its limit, name the time zone and skip hidden CLI logins.
+- Saving a signed-out Bedrock account checks AWS again even when nothing changed, for example after `aws sso login`.
+- The routing-settings export leaves out accounts that share a sign-in and prints how many, instead of failing.
+- Command-line scripts share one argument parser, so `--help`, unknown options and exit codes behave the same in each.
+- A Bedrock account can start sharing the default sessions folder after creation, from its card's link button.
+
+### Removed
+
+- Workarounds for Paseo before 0.21.1, which the plugin already required: reloading agents through the `paseo` CLI, reading Bedrock errors from completed turns, and hiding the account button without agent metadata.
+
+### Fixed
+
+Switching and routing:
+
+- Keep the account picked while an agent's session is still opening.
+- Read the saved preferences before starting or routing, so automatic switching that is turned off stays off after a restart.
+- Stop moving idle agents, and stop reloading agents, once their account has room again or the plugin stops.
+- Don't fork a stopped agent to another provider after it was archived or used again, and don't continue one by hand while it waits for permission or has a queued turn.
+- Continue the agent after a banked reset when Paseo delivers the end of its turn twice.
+- Keep a waiting move when its agent reopens during the check for ended sessions.
+- Retry a Codex hand-off whose first attempt failed, also when the agent was renamed since. Titles no longer stack "(continued …)".
+- Read a limit notice within a minute of the reset it names as that reset. It kept the account limited for another day.
+- Read dated Codex resets such as "Sep 29th, 2026 3:45 PM". A Codex limit on one model no longer takes out the whole account.
+- Leave Claude provider entries for AWS, Google Cloud and Mantle endpoints on their own sign-in.
+
+Accounts and usage:
+
+- A new key or region clears the old one's limit, for Anthropic, OpenAI, Azure and Bedrock accounts.
+- Bedrock accounts accept a proxy, and one sharing the default sessions folder can stop.
+- Count what subagents use in Bedrock totals. Don't charge a Codex thread's lifetime tokens again when it resumes after two months.
+- Bring a CLI login back when the last account standing in for it is removed, or when it signs in to another subscription than the one it was paused for.
+- Refuse an unknown Bedrock model field instead of clearing every model override.
+- Send each usage alert once per window although providers shift its reset time by a few minutes, and keep the record when sending or saving fails.
+- Save Pi's own key or proxy before Pi has ever run, and with a base URL stored with a trailing slash.
+- Honor `NO_PROXY` when `no_proxy` is blank.
+
+Files on disk:
+
+- Keep a new proxy or key when a settings sync stops halfway.
+- Rewrite `.claude.json` only when it changed, so its five kept copies stay useful.
+- Remove Grok hooks and trusted folders from added accounts once they are gone from `~/.grok`.
+- Copy large files whole and flush them before a home moved to another disk loses its original.
+- Don't bring back the home of an account removed during a sync. Refuse line breaks in a homes folder.
+
+Accounts screen:
+
+- A sign-in keeps showing its result after the host forgets it, and a failed one offers **Change proxy**.
+- Add, key and rename forms lock until the host answers and save once. Going back during an add no longer replaces the next form.
+- Show why a per-account usage alert couldn't be saved. A finished action no longer clears another action's progress on the same card.
+- Fast mode's end date follows your time zone in the button's label. Usage read slightly ahead of the device clock counts as fresh.
+
+### Security
+
+- Never link the CLI login's kept `.credentials.json` copies into added accounts, where a damaged file could be restored as the wrong sign-in.
+- Remove secrets inside JSON text, and xAI, GitHub and temporary AWS keys, from logs and errors. A broken Pi `auth.json` is no longer quoted in the error.
+- Bound the redaction patterns, which could stall the plugin for seconds on long unbroken output.
+
 ## [2.27.0] - 2026-12-21
 
 ### Added

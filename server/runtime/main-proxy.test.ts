@@ -1,10 +1,11 @@
-import { required } from "../../shared/required.test-support";
 import { lstat, mkdir, mkdtemp, readdir, readFile, realpath, rm, stat, symlink, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { required } from "../../shared/required.test-support";
 import { spawnEnv } from "../providers/adapter";
-import { ClaudeAdapter, accountProxy } from "../providers/claude";
+import { accountProxy, ClaudeAdapter } from "../providers/claude";
+import { rememberProviderEnvs } from "../storage/provider-config";
 import {
   inheritedClaudeProxy,
   mainProxyBlock,
@@ -14,7 +15,6 @@ import {
   readMainProxy,
   writeMainProxy,
 } from "./main-proxy";
-import { rememberProviderEnvs } from "../storage/provider-config";
 
 const USAGE = "https://api.anthropic.com/api/oauth/usage";
 const VARIABLES = [

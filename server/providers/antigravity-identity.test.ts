@@ -2,9 +2,9 @@ import { access, mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promise
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, expect, it, vi } from "vitest";
+import { run } from "../runtime/run-command";
 import { AntigravityAdapter } from "./antigravity";
 import { antigravityBinary } from "./binaries";
-import { run } from "../runtime/run-command";
 
 vi.mock("./binaries", () => ({ antigravityBinary: vi.fn() }));
 vi.mock("../runtime/run-command", async (importOriginal) => ({

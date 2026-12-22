@@ -1,9 +1,9 @@
 import { EventEmitter } from "node:events";
 import { PassThrough } from "node:stream";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import type { LoginHandle } from "./adapter";
 import { AntigravityLogin } from "./antigravity";
 import { GrokLogin } from "./grok";
-import type { LoginHandle } from "./adapter";
 
 const { spawn } = vi.hoisted(() => ({ spawn: vi.fn() }));
 vi.mock("node:child_process", () => ({ spawn }));
@@ -21,11 +21,7 @@ function childProcess() {
 function logins(): Array<[string, () => LoginHandle, { ok: boolean; message: string | null }]> {
   return [
     ["Grok", () => new GrokLogin("fake-grok", ["login"], {}), { ok: false, message: "Sign-in was canceled." }],
-    [
-      "Antigravity",
-      () => new AntigravityLogin("fake-agy", {}),
-      { ok: false, message: "Antigravity sign-in did not finish. Start again for a fresh link." },
-    ],
+    ["Antigravity", () => new AntigravityLogin("fake-agy", {}), { ok: false, message: "Sign-in was canceled." }],
   ];
 }
 

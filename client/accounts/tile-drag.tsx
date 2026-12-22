@@ -1,10 +1,10 @@
 import { useRef, useState } from "react";
 import {
   Animated,
-  Platform,
-  View,
   type GestureResponderEvent,
   type LayoutRectangle,
+  Platform,
+  View,
   type ViewStyle,
 } from "react-native";
 import type { AccountView } from "../../shared/model";

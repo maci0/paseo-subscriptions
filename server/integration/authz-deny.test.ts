@@ -9,8 +9,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { FamilyAdapter } from "../providers/adapter";
 import { Service } from "../service";
 import { StateStore } from "../storage/state";
-import { ApiUsageStore } from "../usage/api-usage";
 import { absentPi } from "../testing/fakes.test-support";
+import { ApiUsageStore } from "../usage/api-usage";
 
 let root: string;
 let store: StateStore;
@@ -197,22 +197,6 @@ describe("deny side: key and credential handlers on the wrong kind of account", 
     await expect(service.updateBedrockAccount("codex-sub", { region: "us-east-1" })).rejects.toThrow(
       /isn't an AWS Bedrock account/,
     );
-  });
-
-  it("refuses to share sessions for a Bedrock account", async () => {
-    await store.update((draft) => {
-      draft.accounts.push({
-        id: "claude-bedrock",
-        family: "claude",
-        label: "Bedrock",
-        kind: "managed",
-        auth: "api",
-        provider: "bedrock",
-        home: join(root, "claude-bedrock-home"),
-        createdAt: "2026-10-01T00:00:00.000Z",
-      } as never);
-    });
-    await expect(service.setSessionsShared("claude-bedrock", true)).rejects.toThrow(/can't be shared for AWS Bedrock/);
   });
 
   it("refuses an API-key update on a subscription account, leaving its home untouched", async () => {

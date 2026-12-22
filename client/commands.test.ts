@@ -60,7 +60,6 @@ function commandCenter(accounts: AccountView[]) {
     agents: [],
     logins: [],
     providers: { claude: "claude" },
-    canReopen: false,
     browserSignIn: true,
     showComposerPill: false,
     keepComposerPill: true,

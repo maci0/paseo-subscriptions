@@ -35,7 +35,7 @@
  * request timeouts are fixed at 60s or more (and creation has none), so a dropped socket is
  * the fast and realistic way to lose an acknowledgement.
  */
-import { required } from "../../shared/required.test-support";
+
 import { randomUUID } from "node:crypto";
 import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
@@ -48,15 +48,16 @@ import {
   type AgentTimelineEntryPayloadSchema,
   type AgentTimelineItemPayloadSchema,
   type CreationSnapshotSchema,
+  type SessionInboundMessage,
   type SessionOutboundMessageSchema,
   WSInboundMessageSchema,
   WSOutboundMessageSchema,
-  type SessionInboundMessage,
 } from "@getpaseo/protocol/messages";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import type { input, output } from "zod";
+import { required } from "../../shared/required.test-support";
 import { CodexContinuations } from "../routing/continuations";
-import { StateStore, StoredAccountSchema, type StoredAccount } from "../storage/state";
+import { StateStore, type StoredAccount, StoredAccountSchema } from "../storage/state";
 
 type Outbound = input<typeof SessionOutboundMessageSchema>;
 type Snapshot = input<typeof AgentSnapshotPayloadSchema>;

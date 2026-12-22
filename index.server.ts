@@ -1,53 +1,57 @@
 import { lstatSync, realpathSync } from "node:fs";
 import { join } from "node:path";
-import { dataDir, paseoHome } from "./server/storage/paths";
 import type { PluginServerContext, PluginSettingsState } from "@getpaseo/plugin/server";
+import { z } from "zod";
+import { ALERT_INTERVAL_MS, AlertSender, dueAlerts } from "./server/alerts";
 import { AntigravityAdapter } from "./server/providers/antigravity";
 import { ClaudeAdapter } from "./server/providers/claude";
 import { CodexAdapter } from "./server/providers/codex";
 import { GrokAdapter } from "./server/providers/grok";
 import { PiAdapter } from "./server/providers/pi";
-import { AlertSender, ALERT_INTERVAL_MS, dueAlerts } from "./server/alerts";
-import { Service, describe, logLine } from "./server/service";
-import { z } from "zod";
+import { moveBeforeLimit } from "./server/rpc-move";
+import { deadline } from "./server/runtime/deadline";
+import { describe, logLine, Service } from "./server/service";
+import { dataDir, paseoHome } from "./server/storage/paths";
 import { discoverVertex, setPlan } from "./shared/planning";
 import { preferences, tileOrder } from "./shared/preferences";
 import {
   addApiAccount,
-  saveVertex,
   addAzureAccount,
   addBedrockAccount,
   cancelLogin,
   clearAccountLimit,
+  detectBedrockRegion,
+  forkAgent,
   getState,
+  importAccount,
+  importPiAccount,
+  migrateClaudeLaunchers,
   previewRoute,
   redeemReset,
   removeAccount,
   renameAccount,
-  setCodexFastUntil,
-  setQuotaCeiling,
-  setAccountPriority,
-  setAgentAccount,
-  setDefaultAccount,
-  setNextAgentAccount,
+  saveVertex,
   setAccountEnabled,
-  setCliLoginsHidden,
-  forkAgent,
-  importAccount,
-  importPiAccount,
+  setAccountPriority,
   setAccountProxy,
   setAccountSessionsShared,
-  migrateClaudeLaunchers,
+  setAgentAccount,
   setClaudeHomesDir,
+  setCliLoginsHidden,
+  setCodexFastUntil,
+  setDefaultAccount,
+  setNextAgentAccount,
   setPiHomesDir,
+  setQuotaCeiling,
   startLogin,
   submitLoginCode,
   updateApiAccount,
   updateAzureAccount,
   updateBedrockAccount,
-  detectBedrockRegion,
 } from "./shared/rpc";
-import { moveBeforeLimit } from "./server/rpc-move";
+
+/** How long startup and hooks wait for the saved preferences. */
+const PREFERENCES_MS = 5_000;
 
 export default function contribute(server: PluginServerContext) {
   if (lstatSync(join(paseoHome(), "paseo-subscriptions", ".migrating"), { throwIfNoEntry: false })) {
@@ -73,15 +77,15 @@ export default function contribute(server: PluginServerContext) {
   const applySettings = (state: PluginSettingsState<typeof preferences.schema>) => {
     if (state.status === "ready") service.setPreferences(state.values);
   };
-  void settings
-    .read()
-    .then(applySettings, (error: unknown) =>
-      console.error("[Paseo Subscriptions] could not read preferences", describe(error)),
-    );
+  // The defaults switch accounts on their own, so nothing acts before the saved preferences are read.
+  // Paseo waits for hooks: past the deadline the defaults apply until the read finishes.
+  const ready = deadline(settings.read().then(applySettings), PREFERENCES_MS, "Paseo took too long").catch(
+    (error: unknown) => console.error("[Paseo Subscriptions] could not read preferences", describe(error)),
+  );
   const stopSettings = settings.subscribe(applySettings);
 
-  void service
-    .start()
+  void ready
+    .then(() => service.start())
     .catch((error: unknown) =>
       console.error("[Paseo Subscriptions] startup failed; trying again in 30 s", describe(error)),
     );
@@ -91,7 +95,7 @@ export default function contribute(server: PluginServerContext) {
   server.addHook("agent.open.before", async ({ request }, context) => {
     const late = new AbortController();
     let timer: ReturnType<typeof setTimeout> | undefined;
-    const deadline = new Promise<undefined>((resolve) => {
+    const tooLong = new Promise<undefined>((resolve) => {
       timer = setTimeout(() => {
         console.error(
           logLine(`[Paseo Subscriptions] routing ${request.agentId} took too long; using the default login`),
@@ -101,7 +105,7 @@ export default function contribute(server: PluginServerContext) {
       }, 15_000);
     });
     try {
-      return await Promise.race([service.onSessionOpen(request, context, late.signal), deadline]);
+      return await Promise.race([ready.then(() => service.onSessionOpen(request, context, late.signal)), tooLong]);
     } catch (error) {
       console.error(
         logLine(`[Paseo Subscriptions] could not route ${request.agentId}; using the default login`),
@@ -117,6 +121,7 @@ export default function contribute(server: PluginServerContext) {
   // On error the request goes on unchanged.
   server.addHook("agent.create.before", async ({ request }, context) => {
     try {
+      await ready;
       return await service.onAgentCreate(request, context);
     } catch (error) {
       console.error("[Paseo Subscriptions] could not prepare a new agent's options", describe(error));
@@ -132,9 +137,11 @@ export default function contribute(server: PluginServerContext) {
 
   // Failover can outlast a hook invocation, so it runs in the background.
   server.addHook("agent.turn.after", async (event, context) => {
-    void service.onTurnEnded(event, context).catch((error: unknown) => {
-      console.error(logLine(`[Paseo Subscriptions] failover for ${event.agent.id} failed`), describe(error));
-    });
+    void ready
+      .then(() => service.onTurnEnded(event, context))
+      .catch((error: unknown) => {
+        console.error(logLine(`[Paseo Subscriptions] failover for ${event.agent.id} failed`), describe(error));
+      });
   });
   // A new agent is in the next state the app reads, so its composer shows its account at once.
   server.addHook("agent.create.after", async (_event, context) => {
@@ -179,7 +186,10 @@ export default function contribute(server: PluginServerContext) {
     },
   });
   server.handle(previewRoute, ({ family, model, unavailable }) => service.previewRoute(family, model, unavailable));
-  server.handle(getState, ({ refreshUsage, accountId }, { paseo }) => service.view(paseo, refreshUsage, accountId));
+  server.handle(getState, async ({ refreshUsage, accountId }, { paseo }) => {
+    await ready;
+    return service.view(paseo, refreshUsage, accountId);
+  });
   server.handle(startLogin, ({ family, method, accountId, proxy, shareSessions }) =>
     service.startLogin(family, method, accountId, proxy, shareSessions),
   );

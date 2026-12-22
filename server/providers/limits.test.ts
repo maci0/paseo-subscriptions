@@ -82,7 +82,7 @@ describe("detectClaudeLimit", () => {
     expect(
       detectClaudeLimit({ outcome: completed, timeline: turn("You've hit your Opus limit · resets 4:30am (UTC)") }, NOW)
         ?.resetsAt,
-    ).toBe("2026-09-24T04:30:00.000Z");
+    ).toBe("2026-09-23T04:30:00.000Z");
   });
 
   it("recognises the legacy epoch form and failed turns", () => {
@@ -318,6 +318,19 @@ describe("reset parsing", () => {
     );
   });
 
+  it("reads a time in the minute it names as the reset happening now", () => {
+    const at = (time: string) => new Date(`2026-09-23T${time}Z`);
+    for (const time of ["15:00:00", "15:00:42", "15:01:00"])
+      expect(parseClaudeReset("resets 3pm (UTC)", at(time)), time).toBe("2026-09-23T15:00:00.000Z");
+    expect(parseClaudeReset("resets 3pm (UTC)", at("15:01:01"))).toBe("2026-09-24T15:00:00.000Z");
+    expect(parseCodexReset("try again at 3:45 PM.", new Date(2026, 8, 23, 15, 45, 42))).toBe(
+      new Date(2026, 8, 23, 15, 45).toISOString(),
+    );
+    expect(parseCodexReset("try again at 3:45 PM.", new Date(2026, 8, 23, 15, 47))).toBe(
+      new Date(2026, 8, 24, 15, 45).toISOString(),
+    );
+  });
+
   it("advances by the local calendar day across a short night", () => {
     expect(parseClaudeReset("resets 9am (America/New_York)", new Date("2026-03-08T04:30Z"))).toBe(
       "2026-03-08T13:00:00.000Z",
@@ -327,7 +340,7 @@ describe("reset parsing", () => {
   it("uses the next occurrence in a repeated hour and moves forward through a skipped hour", () => {
     const repeated = "resets 1:30am (America/New_York)";
     expect(parseClaudeReset(repeated, new Date("2026-11-01T05:15Z"))).toBe("2026-11-01T05:30:00.000Z");
-    expect(parseClaudeReset(repeated, new Date("2026-11-01T05:30Z"))).toBe("2026-11-01T06:30:00.000Z");
+    expect(parseClaudeReset(repeated, new Date("2026-11-01T05:30:42Z"))).toBe("2026-11-01T05:30:00.000Z");
     expect(parseClaudeReset(repeated, new Date("2026-11-01T05:45Z"))).toBe("2026-11-01T06:30:00.000Z");
     expect(parseClaudeReset("resets 2:30am (America/New_York)", new Date("2026-03-08T06:00Z"))).toBe(
       "2026-03-08T07:30:00.000Z",
@@ -348,6 +361,24 @@ describe("reset parsing", () => {
     expect(parseCodexReset("try again at Sep 29, 2026 3:45 PM.", NOW)).toBe(
       new Date(2026, 8, 29, 15, 45).toISOString(),
     );
+    // As codex-cli prints it, with an ordinal day.
+    for (const [text, day] of [
+      ["Oct 1st, 2026 3:45 PM", 1],
+      ["Oct 2nd, 2026 3:45 PM", 2],
+      ["Oct 3rd, 2026 3:45 PM", 3],
+      ["Oct 29th, 2026 3:45 PM", 29],
+    ] as const)
+      expect(parseCodexReset(`try again at ${text}.`, NOW), text).toBe(new Date(2026, 9, day, 15, 45).toISOString());
+  });
+
+  it("limits only the model when Codex says another one still works", () => {
+    const limit = (message: string) => detectCodexLimit({ outcome: failed(message), timeline: [], turnId: null }, NOW);
+    expect(
+      limit(
+        "You\u2019ve hit your usage limit for GPT-5.3-Codex-Spark. Switch to another model now, or try again at 3:45 PM.",
+      ),
+    ).toMatchObject({ kind: "window", scope: "gpt-5.3-codex-spark" });
+    expect(limit("You\u2019ve hit your usage limit. Try again at 3:45 PM.")).toMatchObject({ scope: null });
   });
 
   it("returns null when there is no time", () => {

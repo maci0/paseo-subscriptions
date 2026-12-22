@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { type Usage, type UsageWindow, UsageSchema, UsageWindowSchema } from "../../shared/model";
+import { type Usage, UsageSchema, type UsageWindow, UsageWindowSchema } from "../../shared/model";
 
 /** Points kept per window: two days of 1-hour spacing, or the last stretch of minute polls. */
 export const HISTORY_POINTS = 48;
@@ -8,7 +8,7 @@ const RECENT_MS = 3 * 60 * 60_000;
 /** A pace needs at least this much observed time, so two close polls cannot extrapolate noise. */
 const MIN_SPAN_MS = 15 * 60_000;
 /** Reset times within this of each other are the same period (providers jitter them). */
-const SAME_PERIOD_MS = 20 * 60_000;
+export const SAME_PERIOD_MS = 20 * 60_000;
 /** Points older than this are dropped for windows whose length is unknown. */
 const MAX_AGE_MS = 31 * 24 * 60 * 60_000;
 const HOUR = 60 * 60_000;

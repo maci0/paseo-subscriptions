@@ -47,9 +47,10 @@ function shippedFiles(): string[] {
       else if (includes.some((re) => re.test(rel)) && !excludes.some((re) => re.test(rel))) found.add(rel);
     }
   };
-  // `includes` match full paths; walk the repo once, skipping node_modules/.git.
+  // `includes` match full paths; walk the repo once. No dot folder ships, and scratch ones change under the walk.
+  expect(entries.filter((entry) => /^!?\.[^/]*\//.test(entry))).toEqual([]);
   for (const name of readdirSync(ROOT, { withFileTypes: true })) {
-    if (name.name === "node_modules" || name.name === ".git") continue;
+    if (name.isDirectory() && (name.name === "node_modules" || name.name.startsWith("."))) continue;
     if (name.isDirectory()) walk(name.name);
     else if (includes.some((re) => re.test(name.name)) && !excludes.some((re) => re.test(name.name)))
       found.add(name.name);
@@ -57,7 +58,7 @@ function shippedFiles(): string[] {
   return [...found].sort();
 }
 
-const SOURCE = /\.(?:ts|tsx)$/;
+const SOURCE = /\.(?:ts|tsx|mjs)$/;
 const SPECIFIER = /(?:from\s+|import\s+|import\s*\(\s*|require\s*\(\s*)["'](\.[^"']+)["']/g;
 
 it("ships the Paseo manifest and every file it names", () => {
@@ -215,7 +216,7 @@ it("pins the README install to the released tag and declares host tools the ship
   expect(providers).toContain("libglib2.0-bin");
   // Optional host CLIs spawned for opt-in features only: `aws` for Bedrock
   // credential checks (absent = save with a warning, server/providers/bedrock.ts)
-  // and `gcloud` for Vertex discovery (server/usage/planning.ts). Declare
+  // and `gcloud` for Vertex discovery (server/providers/vertex.ts). Declare
   // them at install so hosts using those features expect that path.
   const apiAccounts = readFileSync(join(ROOT, "docs/api-accounts.md"), "utf8");
   const usageDocs = readFileSync(join(ROOT, "docs/usage.md"), "utf8");

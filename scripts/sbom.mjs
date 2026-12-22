@@ -2,13 +2,14 @@
 // Emit a CycloneDX 1.5 SBOM from bun.lock and installed package.json files.
 // No network, no extra dependency: the lockfile already pins sha512 integrity.
 // Deterministic: honours SOURCE_DATE_EPOCH; serial derives from content, never random/time (when unset, timestamp omitted).
-// Hermetic: requires `bun install --frozen-lockfile` first and fails closed without it —
+// Hermetic: requires `bun install --frozen-lockfile` first and fails closed without it:
 // licenses come from the installed tree, so an uninstalled checkout would emit a
 // different document for the same lockfile.
 import { createHash } from "node:crypto";
 import { existsSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
+import { answerInfoFlag, argumentProblem, reason, usageError } from "./cli.mjs";
 
 /**
  * CLI declaration (clispec): exit 0 success, 1 runtime failure (bad
@@ -47,107 +48,47 @@ const args = process.argv.slice(2);
 const sep = args.indexOf("--");
 const optArgs = sep === -1 ? args : args.slice(0, sep);
 const rest = sep === -1 ? [] : args.slice(sep + 1);
-if (optArgs.length === 1 && rest.length === 0 && (optArgs[0] === "--help" || optArgs[0] === "-h")) {
-  console.log(USAGE);
-  process.exit(0);
-}
-if (optArgs.length === 1 && rest.length === 0 && optArgs[0] === "--version") {
-  try {
-    const { version } = JSON.parse(readFileSync(new URL("../package.json", import.meta.url), "utf8"));
-    console.log(`sbom ${version} (paseo-subscriptions)`);
-  } catch (error) {
-    const why = error instanceof Error ? error.message.split("\n")[0] : String(error);
-    console.error(`sbom: could not read '../package.json': ${why}`);
-    process.exit(1);
-  }
-  process.exit(0);
-}
+if (rest.length === 0) answerInfoFlag("sbom", USAGE, optArgs);
 
 /** @param {string} message @returns {never} */
-const usageError = (message) => {
-  console.error(`sbom: ${message}`);
-  console.error(USAGE);
-  process.exit(2);
-};
-/** @param {string} bad */
-const near = (bad) => {
-  if (!bad.startsWith("--") || bad.length <= 2) return undefined;
-  const flags = ["--out", "--help", "--version"];
-  /** @type {string | undefined} */
-  let best;
-  let bestDist = Infinity;
-  for (const flag of flags) {
-    let prev = Array.from({ length: flag.length + 1 }, (_, i) => i);
-    for (let j = 1; j <= bad.length; j++) {
-      const cur = [j];
-      for (let i = 1; i <= flag.length; i++) {
-        cur[i] = Math.min(
-          (prev[i] ?? Infinity) + 1,
-          (cur[i - 1] ?? Infinity) + 1,
-          (prev[i - 1] ?? Infinity) + (bad[j - 1] === flag[i - 1] ? 0 : 1),
-        );
-      }
-      prev = cur;
-    }
-    const dist = prev[flag.length] ?? Infinity;
-    if (dist < bestDist) {
-      bestDist = dist;
-      best = flag;
-    }
-  }
-  if (bestDist <= 2) return best;
-  return flags.find((f) => f.startsWith(bad) || bad.startsWith(f));
-};
+const refuse = (message) => usageError("sbom", USAGE, message);
 
 let out = "-";
 let outSeen = false;
 /** @param {string} value @param {string} [what] */
 const setOut = (value, what = "--out") => {
-  if (!value) usageError(`'${what}' requires a path`);
-  if (outSeen) usageError(`duplicate --out '${value}'`);
+  if (!value) refuse(`'${what}' requires a path`);
+  if (outSeen) refuse(`duplicate --out '${value}'`);
   outSeen = true;
   out = value;
+};
+/** @param {string} value @param {string} flag */
+const refuseFlagLike = (value, flag) => {
+  if (value.startsWith("-") && value !== "-") refuse(`'${flag}' path must not start with '-': '${value}'`);
 };
 for (let i = 0; i < optArgs.length; i++) {
   const arg = optArgs[i] ?? "";
   if (arg === "--out" || arg === "-o") {
-    // The value may itself be past `--` only when attached (--out=<path>).
-    const value = optArgs[i + 1];
-    if (value === undefined) usageError(`'${arg}' requires a path`);
-    if (!value) usageError(`'${arg}' requires a path`);
-    if (value.startsWith("-") && value !== "-")
-      usageError(`'${arg}' path must not start with '-': '${value}' (use '${arg}=${value}')`);
+    const value = optArgs[++i] ?? "";
+    refuseFlagLike(value, arg);
     setOut(value, arg);
-    i++;
   } else if (arg.startsWith("--out=")) {
     const value = arg.slice("--out=".length);
-    if (!value) usageError("'--out=' requires a path");
-    if (value.startsWith("-") && value !== "-") usageError(`'--out=' path must not start with '-': '${value}'`);
-    setOut(value);
+    refuseFlagLike(value, "--out=");
+    setOut(value, "--out=");
   } else if (arg.startsWith("-o") && arg.length > 2) {
     const value = arg.slice(2);
-    if (value.startsWith("-") && value !== "-") usageError(`'-o' path must not start with '-': '${value}'`);
+    refuseFlagLike(value, "-o");
     setOut(value, "-o");
-  } else if (arg === "-") {
-    setOut(arg); // bare '-' is the stdout sentinel, not a filename
-  } else if (!arg.startsWith("-")) {
-    if (outSeen) usageError(`unexpected argument '${arg}'`);
+  } else if (arg === "-" || !arg.startsWith("-")) {
+    if (outSeen) refuse(`unexpected argument '${arg}'`);
     setOut(arg);
   } else {
-    // `--help extra` / `--version extra` are defined alone; name the first
-    // other token, never a value already consumed or the flag itself.
-    if (arg === "--help" || arg === "-h" || arg === "--version") {
-      // Name the extra token next to the flag; values consumed by an earlier
-      // `--out <path>` are not extras, but `--out` itself offends the alone rule.
-      const other = optArgs[i === 0 ? 1 : 0] ?? rest[0];
-      if (other !== undefined) usageError(`unexpected argument '${other}'`);
-    }
-    const suggestion = near(arg);
-    usageError(`unknown argument '${arg}'${suggestion && suggestion !== arg ? `. Did you mean '${suggestion}'?` : ""}`);
+    refuse(argumentProblem([...optArgs, ...rest], i, ["--out"]));
   }
 }
 for (const arg of rest) {
-  if (outSeen) usageError(`unexpected argument '${arg}'`);
+  if (outSeen) refuse(`unexpected argument '${arg}'`);
   setOut(arg);
 }
 
@@ -156,8 +97,7 @@ function loadLockfile() {
   try {
     text = readFileSync(new URL("../bun.lock", import.meta.url), "utf8");
   } catch (error) {
-    const why = error instanceof Error ? error.message.split("\n")[0] : String(error);
-    console.error(`sbom: could not read '../bun.lock': ${why} (run from a full checkout)`);
+    console.error(`sbom: could not read '../bun.lock': ${reason(error)} (run from a full checkout)`);
     process.exit(1);
   }
   // bun.lock is JSONC: tolerate trailing commas.
@@ -165,8 +105,7 @@ function loadLockfile() {
   try {
     return JSON.parse(json);
   } catch (error) {
-    const why = error instanceof Error ? error.message.split("\n")[0] : String(error);
-    console.error(`sbom: could not parse '../bun.lock': ${why}`);
+    console.error(`sbom: could not parse '../bun.lock': ${reason(error)}`);
     process.exit(1);
   }
 }
@@ -271,8 +210,7 @@ let manifest;
 try {
   manifest = JSON.parse(readFileSync(new URL("../package.json", import.meta.url), "utf8"));
 } catch (error) {
-  const why = error instanceof Error ? error.message.split("\n")[0] : String(error);
-  console.error(`sbom: could not read '../package.json': ${why} (run from a full checkout)`);
+  console.error(`sbom: could not read '../package.json': ${reason(error)} (run from a full checkout)`);
   process.exit(1);
 }
 // Fail closed: without the installed tree every license silently drops out, so the
@@ -385,9 +323,7 @@ const rendered = `${JSON.stringify(bom, null, 2)}\n`;
 process.stdout.on("error", (error) => {
   // A closed pipe (`| head`) is not a failure: the consumer asked to stop.
   if (error instanceof Error && "code" in error && error.code === "EPIPE") process.exit(0);
-  console.error(
-    `sbom: could not write stdout: ${error instanceof Error ? error.message.split("\n")[0] : String(error)}`,
-  );
+  console.error(`sbom: could not write stdout: ${reason(error)}`);
   process.exit(1);
 });
 try {
@@ -395,8 +331,7 @@ try {
   else writeFileSync(out, rendered);
 } catch (error) {
   if (out === "-" && error instanceof Error && "code" in error && error.code === "EPIPE") process.exit(0);
-  const why = error instanceof Error ? error.message.split("\n")[0] : String(error);
-  console.error(`sbom: could not write ${out === "-" ? "stdout" : `'${out}'`}: ${why}`);
+  console.error(`sbom: could not write ${out === "-" ? "stdout" : `'${out}'`}: ${reason(error)}`);
   process.exit(1);
 }
 console.error(`sbom: ${components.length} components -> ${out === "-" ? "stdout" : out}`);

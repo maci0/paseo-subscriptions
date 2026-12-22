@@ -5,9 +5,7 @@ import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { type ApiMonth, estimateApiCost, totalTokens } from "../../shared/model";
 import { required } from "../../shared/required.test-support";
 import { azureConfigToml, azureKeyEnv, syncAzureConfig } from "../storage/account-files";
-import { CodexAdapter } from "./codex";
 import { ApiUsageStore, addApiTokens, currentMonth, tokenDelta } from "../usage/api-usage";
-import { AZURE_QUOTA_MS, AZURE_RATE_LIMIT_MS, detectAzureLimit, detectAzureSignOut } from "./limits";
 import type { TurnEvent } from "./adapter";
 import {
   azureIdentity,
@@ -17,6 +15,8 @@ import {
   readRollout,
   writeAzureAccount,
 } from "./azure";
+import { CodexAdapter } from "./codex";
+import { AZURE_QUOTA_MS, AZURE_RATE_LIMIT_MS, detectAzureLimit, detectAzureSignOut } from "./limits";
 
 const ENDPOINT = "https://example-resource.openai.azure.com/openai/v1";
 const KEY = "azure-test-key-0123456789abcdef";

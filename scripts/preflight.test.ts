@@ -34,6 +34,7 @@ async function fakeRepo(opts: {
   const repo = join(dir, "repo");
   await mkdir(join(repo, "scripts"), { recursive: true });
   await cp(SCRIPT, join(repo, "scripts", "preflight.mjs"));
+  await cp(resolve(import.meta.dirname, "cli.mjs"), join(repo, "scripts", "cli.mjs"));
   await writeFile(
     join(repo, "package.json"),
     JSON.stringify({

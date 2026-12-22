@@ -1,26 +1,25 @@
 import { required } from "../../shared/required.test-support";
 import "../testing/atomic-writes.test-support";
-import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { execFileSync, spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
+import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { StateViewSchema, type Usage } from "../../shared/model";
+import { preferences } from "../../shared/preferences";
+import { getState } from "../../shared/rpc";
 import type { AgentTimelineItem, FamilyAdapter, Identity, LimitHit, UsageRead } from "../providers/adapter";
-import type { FamilyResolver } from "../providers/families";
 import { AntigravityAdapter, parseAntigravityUsage } from "../providers/antigravity";
+import type { FamilyResolver } from "../providers/families";
 import { detectClaudeLimit } from "../providers/limits";
-import type { Reopener } from "../routing/reopen";
-import type { SwitchGuard } from "../routing/switch-guard";
-import { Service } from "../service";
-import { MAIN_ACCOUNT_ID, StateStore, type OpenCodeFork, type StoredAccount, type StoredState } from "../storage/state";
 import { buildTranscript, continuationPrompt } from "../routing/handoff";
 import { paceScore } from "../routing/selection";
-import { loadReadings, saveReadings } from "../usage/readings";
-import { StateViewSchema, type Usage } from "../../shared/model";
-import { getState } from "../../shared/rpc";
-import { preferences } from "../../shared/preferences";
+import type { SwitchGuard } from "../routing/switch-guard";
+import { Service } from "../service";
+import { MAIN_ACCOUNT_ID, type OpenCodeFork, StateStore, type StoredAccount, type StoredState } from "../storage/state";
 import { absentPi } from "../testing/fakes.test-support";
+import { loadReadings, saveReadings } from "../usage/readings";
 
 const MAIN = MAIN_ACCOUNT_ID.claude;
 const HELLO = "claude-hello";
@@ -120,14 +119,17 @@ function fakePaseo(recent: readonly Row[] | (() => Promise<{ entries: readonly R
     // Not Auto mode, which Bedrock can't run (see "Claude's Auto mode and Bedrock").
     currentModeId: "acceptEdits",
   };
-  /** Paseo's background-work handle: off (a Paseo without one) until a test turns it on. */
+  /** Paseo's background-work list, which can't be read until a test turns it on. */
   const work = {
-    supported: false,
+    readable: false,
     items: [] as Array<{ id: string; kind: string; description: string | null; command?: string; canStop?: boolean }>,
     stopped: [] as string[],
   };
   const backgroundWork = {
-    list: async () => work.items,
+    list: async () => {
+      if (!work.readable) throw new Error("not readable (test)");
+      return work.items;
+    },
     stop: async (item: { id: string }) => {
       work.stopped.push(item.id);
       work.items = work.items.filter((entry) => entry.id !== item.id);
@@ -139,7 +141,8 @@ function fakePaseo(recent: readonly Row[] | (() => Promise<{ entries: readonly R
       list: async () => ({ entries: [{ agent }], pageInfo: { hasMore: false, nextCursor: null } }),
       // Only the agent Paseo has: a new one's session opens before Paseo can say anything about it.
       ref: (id: string = AGENT) => ({
-        ...(work.supported ? { backgroundWork } : {}),
+        backgroundWork,
+        setMetadata: async () => undefined,
         refresh: async () => ({ agent: id === agent.id ? agent : null }),
         send: async (text: string) => void sent.push(text),
         timeline: {
@@ -203,27 +206,23 @@ async function setUp(state: Partial<StoredState>, hit: () => LimitHit, options: 
       { agentId: id, provider: fake.agent.provider, reason: "refresh", purpose: "interactive", env: {} } as never,
       context,
     );
-  const reopener = {
-    locate: async () => "/usr/local/bin/paseo",
-    reopen: async (id: string) => {
-      reopened.push(id);
-      const end = typeof options.reload === "function" ? options.reload(id) : options.reload;
-      if (end === "no session") return { ok: true as const };
-      await options.reloading?.(id);
+  const reopen = async (_paseo: unknown, id: string) => {
+    reopened.push(id);
+    const end = typeof options.reload === "function" ? options.reload(id) : options.reload;
+    if (end === "no session") return { ok: true as const };
+    await options.reloading?.(id);
+    await reopenedSession(id);
+    await options.opened?.(id);
+    if (end === "fails after another") {
+      // Paseo runs one reload of an agent at a time, so the other one opened its session after this one.
       await reopenedSession(id);
-      await options.opened?.(id);
-      if (end === "fails after another") {
-        // Paseo runs one reload of an agent at a time, so the other one opened its session after this one.
-        await reopenedSession(id);
-        return { ok: false as const, error: "Timed out closing previous session during refresh", timedOut: false };
-      }
-      if (end === "fails") {
-        return { ok: false as const, error: "Timed out closing previous session during refresh", timedOut: false };
-      }
-      if (end === "times out")
-        return { ok: false as const, error: "Command failed: paseo agent reload", timedOut: true };
-      return { ok: true as const };
-    },
+      return { ok: false as const, error: "Timed out closing previous session during refresh", timedOut: false };
+    }
+    if (end === "fails") {
+      return { ok: false as const, error: "Timed out closing previous session during refresh", timedOut: false };
+    }
+    if (end === "times out") return { ok: false as const, error: "Command failed: paseo agent reload", timedOut: true };
+    return { ok: true as const };
   };
   const families = { resolve: async () => ({ claude: "claude" as const, antigravity: "antigravity" as const }) };
   const claude = {
@@ -246,7 +245,7 @@ async function setUp(state: Partial<StoredState>, hit: () => LimitHit, options: 
     },
     store,
     families as unknown as FamilyResolver,
-    reopener as unknown as Reopener,
+    reopen,
   );
   services.push(service);
   // A reload failover tries again goes at once (see "a reload that doesn't land", which times it).
@@ -259,7 +258,6 @@ async function setUp(state: Partial<StoredState>, hit: () => LimitHit, options: 
         agent: { id: AGENT, provider: "claude" },
         turnId: "t",
         outcome: { kind: "failed", error: { message: "limit" } },
-        timeline: [],
       } as never,
       context,
     );
@@ -669,6 +667,23 @@ describe("when the CLI login changes hands", () => {
     const { main, shown } = await handOver([]);
     expect(main).toMatchObject({ identity: "new", limitedUntil: null, limitKind: null, limitedAt: null });
     expect(shown?.usage?.windows.map((w) => w.usedPercent)).toEqual([40]);
+  });
+
+  it("brings back a login that was paused for the subscription it shared", async () => {
+    const paused = { ...stale, disabled: true, pausedFor: HELLO };
+    const { service, store } = await setUp(
+      {
+        accounts: [paused as never, { ...signedInAs("old"), id: HELLO } as never],
+        defaults: { claude: HELLO, codex: null, pi: null } as never,
+        sessions: {},
+      },
+      hit,
+      { identity: () => as("new") },
+    );
+    await checkIdentity(service);
+    const main = required((await store.read()).accounts.find((a) => a.id === MAIN));
+    expect(main).toMatchObject({ identity: "new", disabled: false });
+    expect(main.pausedFor).toBeUndefined();
   });
 
   it("takes over the limit of another slot already signed into the new account", async () => {
@@ -1185,7 +1200,6 @@ describe("failover", () => {
       agent: { id: AGENT, provider: "claude" },
       turnId: "t1",
       outcome: { kind: "failed", error: { message: "limit" } },
-      timeline: [],
     } as never;
     // No start noted (plugin restarted mid-turn): a redelivered ended hook must still count once.
     await service.onTurnEnded(ended, context);
@@ -1217,7 +1231,6 @@ describe("failover", () => {
       agent: { id: AGENT, provider: "claude" },
       turnId: "t1",
       outcome: { kind: "failed", error: { message: "limit" } },
-      timeline: [],
     } as never;
     await service.onTurnStarted(started, context);
     await service.onTurnEnded(ended, context);
@@ -1249,6 +1262,11 @@ describe("failover", () => {
     // A real incident: marketing's weekly limit moved the agent to hello, then a message hit a closed
     // session. Paseo never started that turn, so the timeline still ended with marketing's notice.
     const notice = "You've hit your weekly limit · resets Sep 25 at 3:30pm (Asia/Calcutta)";
+    const rows = inTurn(
+      "t1",
+      { type: "user_message", text: "fix the bug" },
+      { type: "assistant_message", text: notice },
+    );
     const { service, store, reopened, notes, paseo } = await setUp(
       {
         accounts: [account(MAIN, "marketing", "main"), account(HELLO, "hello", "managed")] as never,
@@ -1258,28 +1276,17 @@ describe("failover", () => {
       () => {
         throw new Error("unused: the real detector reads the turns");
       },
-      { detectLimit: detectClaudeLimit },
+      { detectLimit: detectClaudeLimit, recent: rows },
     );
     const context = { paseo } as never;
     const agent = { id: AGENT, provider: "claude" };
-    const earlier: AgentTimelineItem[] = [
-      { type: "user_message", text: "fix the bug" },
-      { type: "assistant_message", text: notice },
-    ];
-    await service.onTurnEnded(
-      { agent, turnId: "t1", outcome: { kind: "completed" }, timeline: earlier } as never,
-      context,
-    );
+    await service.onTurnEnded({ agent, turnId: "t1", outcome: { kind: "completed" } } as never, context);
     expect((await store.read()).sessions[AGENT]?.accountId).toBe(HELLO);
 
     const closed = "Claude session is closed";
+    rows.push({ item: { type: "assistant_message", text: `[System Error] ${closed}` } });
     await service.onTurnEnded(
-      {
-        agent,
-        turnId: null,
-        outcome: { kind: "failed", error: { message: closed } },
-        timeline: [...earlier, { type: "assistant_message", text: `[System Error] ${closed}` }],
-      } as never,
+      { agent, turnId: null, outcome: { kind: "failed", error: { message: closed } } } as never,
       context,
     );
     expect((await store.read()).accounts.find((a) => a.id === HELLO)?.limitedUntil).toBeNull();
@@ -1287,64 +1294,56 @@ describe("failover", () => {
     expect(notes).toHaveLength(1);
   });
 
-  it.each([true, false])(
-    "switches and continues on Claude Code's 5-hour limit notice (timeline sent: %s)",
-    async (hookSendsTurn) => {
-      // Paseo 0.12 sends the turn with its hook. Later versions require a timeline read.
-      const saoPaulo = new Intl.DateTimeFormat("en-GB", {
-        timeZone: "America/Sao_Paulo",
-        hour: "2-digit",
-        minute: "2-digit",
-        hourCycle: "h23",
-      });
-      const turn: AgentTimelineItem[] = [
-        { type: "user_message", text: "fix the bug" },
-        { type: "assistant_message", text: `You've hit your 5-hour limit · resets 7pm (America/Sao_Paulo)` },
-      ];
-      const { service, store, reopened, sent, notes, paseo, refetches } = await setUp(
-        {
-          accounts: [account(MAIN, "marketing", "main"), account(HELLO, "hello", "managed")] as never,
-          defaults: { claude: MAIN, codex: null, pi: null },
-          bindings: {},
-          sessions: {},
-        },
-        () => {
-          throw new Error("unused: the real detector reads the turns");
-        },
-        { detectLimit: detectClaudeLimit, recent: inTurn("t1", ...turn) },
-      );
-      const before = Date.now();
-      const event = {
-        agent: { id: AGENT, provider: "claude" },
-        turnId: "t1",
-        outcome: { kind: "completed" },
-        ...(hookSendsTurn ? { timeline: turn } : {}),
-      };
-      await service.onTurnEnded(event as never, { paseo } as never);
-      expect(refetches).toHaveLength(hookSendsTurn ? 0 : 1);
-      if (!hookSendsTurn) {
-        expect(refetches[0]).toMatchObject({ direction: "tail" });
-        expect(refetches[0]?.limit).toBeGreaterThan(0);
-      }
-      const state = await store.read();
-      expect(state.sessions[AGENT]?.accountId).toBe(HELLO);
-      expect(reopened).toEqual([AGENT]);
-      expect(notes.at(-1)).toMatchObject({ from: "marketing", to: "hello", outcome: "switched", continued: true });
-      expect(sent).toEqual([preferences.schema.parse({}).continuePrompt]);
-      // marketing is out until the next 7pm in São Paulo, whatever the daemon's own zone.
-      const marketing = state.accounts.find((a) => a.id === MAIN);
-      expect(marketing?.limitKind).toBe("window");
-      const until = Date.parse(marketing?.limitedUntil ?? "");
-      expect(saoPaulo.format(until)).toBe("19:00");
-      expect(until).toBeGreaterThan(before);
-      expect(until).toBeLessThanOrEqual(Date.now() + 24 * 3_600_000);
-    },
-  );
+  it("switches and continues on Claude Code's 5-hour limit notice", async () => {
+    const saoPaulo = new Intl.DateTimeFormat("en-GB", {
+      timeZone: "America/Sao_Paulo",
+      hour: "2-digit",
+      minute: "2-digit",
+      hourCycle: "h23",
+    });
+    const turn: AgentTimelineItem[] = [
+      { type: "user_message", text: "fix the bug" },
+      { type: "assistant_message", text: `You've hit your 5-hour limit · resets 7pm (America/Sao_Paulo)` },
+    ];
+    const { service, store, reopened, sent, notes, paseo, refetches } = await setUp(
+      {
+        accounts: [account(MAIN, "marketing", "main"), account(HELLO, "hello", "managed")] as never,
+        defaults: { claude: MAIN, codex: null, pi: null },
+        bindings: {},
+        sessions: {},
+      },
+      () => {
+        throw new Error("unused: the real detector reads the turns");
+      },
+      { detectLimit: detectClaudeLimit, recent: inTurn("t1", ...turn) },
+    );
+    const before = Date.now();
+    const event = {
+      agent: { id: AGENT, provider: "claude" },
+      turnId: "t1",
+      outcome: { kind: "completed" },
+    };
+    await service.onTurnEnded(event as never, { paseo } as never);
+    expect(refetches).toHaveLength(1);
+    expect(refetches[0]).toMatchObject({ direction: "tail" });
+    expect(refetches[0]?.limit).toBeGreaterThan(0);
+    const state = await store.read();
+    expect(state.sessions[AGENT]?.accountId).toBe(HELLO);
+    expect(reopened).toEqual([AGENT]);
+    expect(notes.at(-1)).toMatchObject({ from: "marketing", to: "hello", outcome: "switched", continued: true });
+    expect(sent).toEqual([preferences.schema.parse({}).continuePrompt]);
+    // marketing is out until the next 7pm in São Paulo, whatever the daemon's own zone.
+    const marketing = state.accounts.find((a) => a.id === MAIN);
+    expect(marketing?.limitKind).toBe("window");
+    const until = Date.parse(marketing?.limitedUntil ?? "");
+    expect(saoPaulo.format(until)).toBe("19:00");
+    expect(until).toBeGreaterThan(before);
+    expect(until).toBeLessThanOrEqual(Date.now() + 24 * 3_600_000);
+  });
 
-  // Paseo 0.13 (getpaseo/paseo#7477) stopped copying the conversation into turn-ended hooks: `timeline`
-  // is always `[]`. Claude reports its limits as an ordinary reply, so the plugin must page the
-  // timeline's tail itself to see them.
-  describe("when the hook arrives without the turn's timeline", () => {
+  // The turn-ended hook carries no rows, and Claude reports its limits as an ordinary reply, so the
+  // plugin pages the timeline's tail to see them.
+  describe("reading the ended turn's rows", () => {
     const notice = "You've hit your session limit · resets 3pm (UTC)";
     const twoAccounts = () => ({
       accounts: [account(MAIN, "marketing", "main"), account(HELLO, "hello", "managed")] as never,
@@ -1355,25 +1354,6 @@ describe("failover", () => {
       throw new Error("unused: the real detector reads the turns");
     };
     const agent = { id: AGENT, provider: "claude" };
-
-    it("trusts a timeline the hook did send instead of reading it again", async () => {
-      // Paseo 0.12 still sends the turn; a second read would see older rows and could blame the account twice.
-      const recent = inTurn("t1", { type: "assistant_message", text: notice });
-      const { service, store, refetches, paseo } = await setUp(twoAccounts(), unused, {
-        detectLimit: detectClaudeLimit,
-        recent,
-      });
-      const sent: AgentTimelineItem[] = [
-        { type: "user_message", text: "fix the bug" },
-        { type: "assistant_message", text: "Done, all tests pass." },
-      ];
-      await service.onTurnEnded(
-        { agent, turnId: "t1", outcome: { kind: "completed" }, timeline: sent } as never,
-        { paseo } as never,
-      );
-      expect(refetches).toHaveLength(0);
-      expect((await store.read()).sessions[AGENT]?.accountId ?? MAIN).toBe(MAIN);
-    });
 
     it("leaves Paseo alone for turns that never started, have no id, or were canceled", async () => {
       const recent = inTurn("t2", { type: "assistant_message", text: notice });
@@ -1387,13 +1367,12 @@ describe("failover", () => {
           agent,
           turnId: null,
           outcome: { kind: "failed", error: { message: "Claude session is closed" } },
-          timeline: [],
         } as never,
         context,
       );
       // Without an id there's nothing to tell this turn's rows by: untagged rows include replayed history.
-      await service.onTurnEnded({ agent, outcome: { kind: "completed" }, timeline: [] } as never, context);
-      await service.onTurnEnded({ agent, turnId: "t2", outcome: { kind: "canceled" }, timeline: [] } as never, context);
+      await service.onTurnEnded({ agent, outcome: { kind: "completed" } } as never, context);
+      await service.onTurnEnded({ agent, turnId: "t2", outcome: { kind: "canceled" } } as never, context);
       expect(refetches).toHaveLength(0);
       expect((await store.read()).sessions[AGENT]?.accountId ?? MAIN).toBe(MAIN);
     });
@@ -1416,10 +1395,7 @@ describe("failover", () => {
           detectLimit: detectClaudeLimit,
           recent,
         });
-        await service.onTurnEnded(
-          { agent, turnId: "t2", outcome: { kind: "completed" }, timeline: [] } as never,
-          { paseo } as never,
-        );
+        await service.onTurnEnded({ agent, turnId: "t2", outcome: { kind: "completed" } } as never, { paseo } as never);
         expect((await store.read()).accounts.find((a) => a.id === MAIN)?.limitedUntil).toBeNull();
         expect(reopened).toEqual([]);
         expect(notes).toEqual([]);
@@ -1442,7 +1418,7 @@ describe("failover", () => {
         detectLimit: detectClaudeLimit,
         recent,
       });
-      const turn = { agent, turnId: "autonomous-turn-2", outcome: { kind: "completed" }, timeline: [] };
+      const turn = { agent, turnId: "autonomous-turn-2", outcome: { kind: "completed" } };
       await service.onTurnEnded(turn as never, { paseo } as never);
       expect((await store.read()).accounts.find((a) => a.id === MAIN)?.limitedUntil).toBeNull();
       expect(reopened).toEqual([]);
@@ -1458,10 +1434,7 @@ describe("failover", () => {
         detectLimit: detectClaudeLimit,
         recent,
       });
-      await service.onTurnEnded(
-        { agent, turnId: "t1", outcome: { kind: "completed" }, timeline: [] } as never,
-        { paseo } as never,
-      );
+      await service.onTurnEnded({ agent, turnId: "t1", outcome: { kind: "completed" } } as never, { paseo } as never);
       expect((await store.read()).sessions[AGENT]?.accountId).toBe(HELLO);
       expect(reopened).toEqual([AGENT]);
     });
@@ -1470,7 +1443,7 @@ describe("failover", () => {
       const failed = { kind: "failed", error: { message: notice } };
       const recent = () => Promise.reject(new Error("The daemon went away"));
       const { service, store, paseo } = await setUp(twoAccounts(), unused, { detectLimit: detectClaudeLimit, recent });
-      await service.onTurnEnded({ agent, turnId: "t1", outcome: failed, timeline: [] } as never, { paseo } as never);
+      await service.onTurnEnded({ agent, turnId: "t1", outcome: failed } as never, { paseo } as never);
       expect((await store.read()).sessions[AGENT]?.accountId).toBe(HELLO);
     });
 
@@ -1489,10 +1462,7 @@ describe("failover", () => {
           detectLimit: detectClaudeLimit,
           recent,
         });
-        const ended = service.onTurnEnded(
-          { agent, turnId: "t1", outcome: failed, timeline: [] } as never,
-          { paseo } as never,
-        );
+        const ended = service.onTurnEnded({ agent, turnId: "t1", outcome: failed } as never, { paseo } as never);
         await Promise.race([reading, ended]); // the page is asked for, or the turn needed none
         await vi.advanceTimersByTimeAsync(10_000);
         await ended;
@@ -1668,7 +1638,6 @@ describe("a failover reload that doesn't land", () => {
             agent: { id: AGENT, provider: "claude" },
             turnId: "t2",
             outcome: { kind: "completed" },
-            timeline: [],
           } as never,
           context,
         );
@@ -1716,7 +1685,6 @@ describe("a failover reload that doesn't land", () => {
           agent: { id, provider: "claude" },
           turnId: "t",
           outcome: { kind: "failed", error: { message: "limit" } },
-          timeline: [],
         } as never,
         { paseo } as never,
       );
@@ -1793,8 +1761,6 @@ describe("forking to the other provider", () => {
       onModes?: (provider: string) => void;
       send?: (id: string, text: string, messageId: string | undefined) => void;
       createdStatus?: string;
-      /** Paseo 0.9.1 to 0.10.3: refreshing an agent it doesn't know throws instead of answering null. */
-      unknownThrows?: boolean;
       /** Makes every create fail with this message, after Paseo has recorded its request. */
       createError?: string;
       /** Makes every create throw this client-side error, without a Paseo response. */
@@ -1973,7 +1939,6 @@ describe("forking to the other provider", () => {
         ref: (id: string) => ({
           refresh: async () => {
             hooks.onRefresh?.(id);
-            if (hooks.unknownThrows && !byId.has(id)) throw new Error(`Agent not found: ${id}`);
             return { agent: byId.get(id) ?? null };
           },
           send: async (text: string, options: { messageId?: string } = {}) => {
@@ -2045,10 +2010,7 @@ describe("forking to the other provider", () => {
       },
       store,
       { resolve: async () => ({ claude: "claude" as const, codex: "codex" as const }) } as unknown as FamilyResolver,
-      {
-        locate: async () => "/usr/local/bin/paseo",
-        reopen: async () => ({ ok: true as const }),
-      } as unknown as Reopener,
+      async () => ({ ok: true as const }),
       undefined,
       undefined,
       options.nextId,
@@ -2064,7 +2026,6 @@ describe("forking to the other provider", () => {
           agent: { id: AGENT, provider: "claude" },
           turnId: "t",
           outcome: { kind: "failed", error: { message: "limit" } },
-          timeline: [],
         } as never,
         context,
       );
@@ -2195,7 +2156,6 @@ describe("forking to the other provider", () => {
             agent: { id: AGENT, provider: "codex" },
             turnId: "t",
             outcome: { kind: "failed", error: { message: "limit" } },
-            timeline: [],
           } as never,
           { paseo: t.paseo } as never,
         );
@@ -2226,9 +2186,8 @@ describe("forking to the other provider", () => {
     async function alignWithRoom(t: Awaited<ReturnType<typeof forkOntoBedrock>>) {
       await t.service.clearLimit(MAIN);
       // Paseo's reload opens the agent's next session, which routing places.
-      const reopener = (t.service as unknown as { reopener: { reopen: (id: string) => Promise<{ ok: true }> } })
-        .reopener;
-      reopener.reopen = async (id: string) => {
+      const service = t.service as unknown as { reopen(paseo: unknown, id: string): Promise<{ ok: true }> };
+      service.reopen = async (_paseo, id) => {
         await t.service.onSessionOpen(
           {
             agentId: id,
@@ -2391,9 +2350,8 @@ describe("forking to the other provider", () => {
     expect(notes.at(-1)?.detail).toMatch(/no mode as careful as this agent's \(“Always Ask”\)/);
   });
 
-  it("hands the fork the whole conversation when the hook sends none", async () => {
-    // Paseo 0.13 sends turn-ended hooks no timeline. The fork pages the conversation itself instead
-    // of taking the rows the limit was read from, so it still gets the request from 48 rows back.
+  it("hands the fork the whole conversation, not the rows the limit was read from", async () => {
+    // The fork pages the conversation itself, so it still gets the request from 48 rows back.
     const steps = Array.from(
       { length: 45 },
       (_, step): AgentTimelineItem => ({ type: "assistant_message", text: `Step ${step + 1} done.` }),
@@ -2466,7 +2424,7 @@ describe("forking to the other provider", () => {
       forkOpenCodeThinking: "high",
     };
 
-    it("treats a saved Paseo 0.16 Default thinking option as the model default", async () => {
+    it("treats a saved Paseo Default thinking option as the model default", async () => {
       const catalog = [
         {
           id: "opencode/glm-5p3-flash",
@@ -2813,18 +2771,6 @@ describe("forking to the other provider", () => {
       expect(setup.sends).toHaveLength(1);
       expect(required(setup.sends[0]).messageId).toBe(RESERVED.messageId);
       expect(required((await setup.store.read()).opencodeForks[AGENT]).pending).toBeUndefined();
-    });
-
-    it("retries a lost create on Paseo 0.9.1 to 0.10.3, where refreshing the absent target throws", async () => {
-      const setup = await setUpFork("bypassPermissions", [], {}, [], { prefs: PREFS });
-      setup.hooks.unknownThrows = true;
-      await setup.store.update((draft) => {
-        draft.opencodeForks[AGENT] = reservedCreation();
-      });
-      const done = await setup.service.forkAgent(setup.paseo, AGENT, "opencode");
-      expect(done.agentId).toBe(RESERVED.targetId);
-      expect(setup.created).toHaveLength(1);
-      expect(setup.sends.map((send) => send.messageId)).toEqual([RESERVED.messageId]);
     });
 
     const KIMI_CATALOG = [
@@ -3594,26 +3540,6 @@ describe("forking to the other provider", () => {
       expect(record.pending).toBeUndefined();
     });
 
-    it("continues on OpenCode again once the fork of an unconfirmed send is gone on Paseo 0.9.1 to 0.10.3", async () => {
-      const sent = "The reserved initial handoff.\nzerosub transfer zerosub-handoff-m1";
-      const setup = await setUpReuse(
-        {},
-        seededPending({
-          stage: "sending",
-          targetId: RESERVED.targetId,
-          messageId: "zerosub-handoff-m1",
-          seen: MARK,
-          sentDigest: digestOf(sent),
-        }),
-      );
-      setup.hooks.unknownThrows = true;
-      setup.byId.delete(RESERVED.targetId);
-      const done = await setup.service.forkAgent(setup.paseo, AGENT, "opencode");
-      expect(done.delivery).toBe("sent");
-      expect(done.agentId).not.toBe(RESERVED.targetId);
-      expect(setup.created).toHaveLength(1);
-    });
-
     it("reuses the same message ID when an update's acknowledgement was lost", async () => {
       const sent = "The update text.\nzerosub transfer zerosub-handoff-u1";
       const setup = await setUpReuse(
@@ -4061,7 +3987,7 @@ describe("forking to the other provider", () => {
     });
 
     it("never picks an OpenCode mode whose colorTier is an agent's color", async () => {
-      // Paseo 0.16 reports a colored OpenCode agent's hex color as its colorTier, in place of the tier.
+      // Paseo reports a colored OpenCode agent's hex color as its colorTier, in place of the tier.
       const { created, notes, limitTurn } = await setUpFork("bypassPermissions", [], {}, [], {
         prefs: PREFS,
         opencodeModes: [
@@ -4146,17 +4072,6 @@ describe("forking to the other provider", () => {
       );
       expect(setup.created).toHaveLength(1);
       expect(setup.sends).toHaveLength(0);
-    });
-
-    it("forks to ChatGPT after a failed OpenCode create on Paseo 0.9.1 to 0.10.3, where refreshing the absent target throws", async () => {
-      const setup = await setUpFork("bypassPermissions", [], {}, [], { prefs: { autoSwitch: false } });
-      setup.hooks.unknownThrows = true;
-      setup.hooks.createError = "OpenCode couldn't start";
-      await expect(setup.service.forkAgent(setup.paseo, AGENT, "opencode")).rejects.toThrow(/couldn't start/);
-      delete setup.hooks.createError;
-      await setup.service.forkAgent(setup.paseo, AGENT);
-      expect(setup.created.map((agent) => agent.config.provider.split("/")[0])).toEqual(["codex"]);
-      expect((await setup.store.read()).opencodeForks[AGENT]).toBeUndefined();
     });
 
     it("keeps an OpenCode reservation when a later ChatGPT fork is refused before it starts", async () => {
@@ -4362,6 +4277,38 @@ describe("forking to the other provider", () => {
       expect(created).toHaveLength(0);
     });
   });
+
+  it.each(["archived", "used again"])("doesn't start a copy of an agent %s after its limit", async (what) => {
+    const t = await setUpFork("bypassPermissions", inTurn("t", { type: "user_message", text: "Fix it" } as never));
+    const agent = required(t.byId.get(AGENT)) as Record<string, unknown>;
+    const { claude } = (t.service as unknown as { adapters: { claude: FamilyAdapter } }).adapters;
+    const usage = claude.usage.bind(claude);
+    let acted = false;
+    claude.usage = async (...args) => {
+      if (!acted) {
+        acted = true;
+        if (what === "archived") {
+          agent.archivedAt = new Date().toISOString();
+          await t.service.onAgentArchived(AGENT);
+        } else {
+          agent.lastUserMessageAt = new Date().toISOString();
+          agent.status = "running";
+          await t.service.onTurnStarted({ id: AGENT, provider: "claude", turnId: "t2" }, t.context);
+        }
+      }
+      return usage(...args);
+    };
+    await t.limitTurn();
+    expect(acted).toBe(true);
+    expect(t.created).toHaveLength(0);
+  });
+
+  it("doesn't continue an agent by hand while it waits for permission", async () => {
+    const t = await setUpFork("bypassPermissions", inTurn("t", { type: "user_message", text: "Fix it" } as never));
+    (required(t.byId.get(AGENT)) as Record<string, unknown>).pendingPermissions = [{ id: "p1" }];
+    await expect(t.service.forkAgent(t.paseo, AGENT)).rejects.toThrow(/working right now/);
+    expect(t.created).toHaveLength(0);
+  });
 });
 
 describe("disabling an account", () => {
@@ -4385,10 +4332,27 @@ describe("disabling an account", () => {
     expect(state.pausedCliLogins).toEqual([MAIN]);
     expect(state.accounts.filter((a) => a.disabled).map((a) => a.id)).toEqual([MAIN, MAIN_ACCOUNT_ID.codex]);
     await expect(service.setAccountEnabled(paseo, MAIN, true)).rejects.toThrow("Account display");
+    // No alerts about logins the user doesn't see.
+    const alerted = required(await service.alertInputs()).accounts.map((a) => a.id);
+    expect(alerted).toEqual([HELLO, MAIN_ACCOUNT_ID.pi, MAIN_ACCOUNT_ID.grok]);
     await service.setCliLoginsHidden(paseo, false);
     const restored = await store.read();
     expect(restored.pausedCliLogins).toBeUndefined();
     expect(restored.accounts.filter((a) => a.disabled).map((a) => a.id)).toEqual([MAIN_ACCOUNT_ID.codex]);
+  });
+
+  it("shows a hidden CLI login again once the last account standing in for it is removed", async () => {
+    const { service, store } = await setUp(
+      { accounts: [account(MAIN, "CLI", "main"), account(HELLO, "work", "managed")] as never },
+      () => ({ kind: "window", resetsAt: inFuture(), message: "" }),
+    );
+    const paseo = fakePaseo().paseo as never;
+    await service.setCliLoginsHidden(paseo, true);
+    await service.remove(paseo, HELLO);
+    const state = await store.read();
+    expect(state.accounts).toMatchObject([{ id: MAIN, disabled: false }]);
+    // The switch stays on, for the next account that can stand in.
+    expect(state.pausedCliLogins).toEqual([]);
   });
 
   it("moves its agents off and back, and won't disable the last usable account", async () => {
@@ -4912,18 +4876,15 @@ describe("changing the default account", () => {
       },
       store,
       { resolve: async () => ({ claude: "claude" as const, codex: "codex" as const }) } as unknown as FamilyResolver,
-      {
-        locate: async () => "/usr/local/bin/paseo",
-        reopen: async (id: string) => {
-          reopened.push(id);
-          const provider = agents.find((agent) => agent.id === id)?.provider;
-          await service.onSessionOpen(
-            { agentId: id, provider, reason: "refresh", purpose: "interactive", env: {} } as never,
-            context,
-          );
-          return { ok: true as const };
-        },
-      } as unknown as Reopener,
+      async (_paseo: unknown, id: string) => {
+        reopened.push(id);
+        const provider = agents.find((agent) => agent.id === id)?.provider;
+        await service.onSessionOpen(
+          { agentId: id, provider, reason: "refresh", purpose: "interactive", env: {} } as never,
+          context,
+        );
+        return { ok: true as const };
+      },
     );
     services.push(service);
     service.setPreferences(KEEP);
@@ -5327,7 +5288,6 @@ describe("changing the default account", () => {
         agent: { id: "failing", provider: "claude" },
         turnId: null,
         outcome: { kind: "failed", error: { message: "limit" } },
-        timeline: [],
       } as never,
       context,
     );
@@ -5353,7 +5313,6 @@ describe("changing the default account", () => {
         agent: { id: "failing", provider: "claude" },
         turnId: null,
         outcome: { kind: "failed", error: { message: "limit" } },
-        timeline: [],
       } as never,
       context,
     );
@@ -5444,7 +5403,6 @@ describe("changing the default account", () => {
         agent: { id: "failing", provider: "claude" },
         turnId: null,
         outcome: { kind: "failed", error: { message: "limit" } },
-        timeline: [],
       } as never,
       context,
     );
@@ -5478,7 +5436,6 @@ describe("changing the default account", () => {
         agent: { id: "failing", provider: "claude" },
         turnId: null,
         outcome: { kind: "failed", error: { message: "limit" } },
-        timeline: [],
       } as never,
       context,
     );
@@ -5520,7 +5477,6 @@ describe("changing the default account", () => {
         agent: { id: "failing", provider: "claude" },
         turnId: null,
         outcome: { kind: "failed", error: { message: "limit" } },
-        timeline: [],
       } as never,
       context,
     );
@@ -5555,7 +5511,6 @@ describe("changing the default account", () => {
         agent: { id: "drifted", provider: "claude" },
         turnId: null,
         outcome: { kind: "completed" },
-        timeline: [],
       } as never,
       context,
     );
@@ -5865,7 +5820,9 @@ describe("changing the default account", () => {
       {
         claude: { prepareHome: () => gate },
         // Paseo reloads this one after the default changed, while the open agents are being listed.
-        onList: (service, context) => {
+        onList: async (service, context) => {
+          // The service also lists agents as it attaches, before the default changes.
+          if ((await store.read()).defaults.claude !== HELLO) return;
           reloading ??= service.onSessionOpen(
             { agentId: "reloading", provider: "claude", reason: "refresh", purpose: "interactive", env: {} } as never,
             context,
@@ -6274,7 +6231,6 @@ describe("aligning agents with their accounts", () => {
     agent: { id: AGENT, provider: "claude" },
     turnId: "t",
     outcome: { kind: "completed" },
-    timeline: [],
   } as never;
 
   it("leaves an agent on a working account when switching no longer skips the one picked for it", async () => {
@@ -6496,7 +6452,6 @@ describe("aligning agents with their accounts", () => {
         agent: eventAgent,
         turnId: "t",
         outcome: { kind: "failed", error: { message: "quota" } },
-        timeline: [],
       } as never,
       context,
     );
@@ -6585,7 +6540,6 @@ describe("aligning agents with their accounts", () => {
           agent: eventAgent,
           turnId: "t",
           outcome: { kind: "failed", error: { message } },
-          timeline: [],
         } as never;
         await service.onTurnEnded(event, context);
         await service.onTurnEnded(event, context);
@@ -6621,10 +6575,7 @@ describe("aligning agents with their accounts", () => {
         expect(reopened).toEqual([]);
 
         agent.status = "idle";
-        await service.onTurnEnded(
-          { agent: eventAgent, turnId: "t", outcome: { kind: "completed" }, timeline: [] } as never,
-          context,
-        );
+        await service.onTurnEnded({ agent: eventAgent, turnId: "t", outcome: { kind: "completed" } } as never, context);
       }
       expect(reopened).toEqual([AGENT]);
       expect((await store.read()).sessions[AGENT]?.accountId).toBe(to.id);
@@ -7310,7 +7261,7 @@ describe("answering before Paseo gives up", () => {
       },
       new StateStore(join(root, "state.json")),
       { resolve: async () => ({ claude: "claude" }) } as unknown as FamilyResolver,
-      { locate: async () => "/usr/local/bin/paseo", reopen: async () => ({ ok: true }) } as unknown as Reopener,
+      async () => ({ ok: true as const }),
     );
     services.push(restarted);
     expect((await redeemNow(restarted, paseo, HELLO)).outcome).toBe("already_used");
@@ -7318,11 +7269,11 @@ describe("answering before Paseo gives up", () => {
   });
 
   it("reuses the persisted claim id after a restart when the first reply was lost", async () => {
-    const seen: Array<{ claimKey?: string; claimId?: string }> = [];
+    const seen: Array<string | undefined> = [];
     let attempts = 0;
     const redeemReset = vi.fn<FamilyAdapter["redeemReset"]>(async (_home, options) => {
       attempts += 1;
-      seen.push({ claimKey: options?.claimKey, claimId: options?.claimId });
+      seen.push(options?.claimId);
       // First attempt: the reply is lost, so the credit may have been spent server-side.
       if (attempts === 1) return { outcome: "error", message: "lost", left: null };
       return { outcome: "already_used", message: "used", left: 0 };
@@ -7340,13 +7291,11 @@ describe("answering before Paseo gives up", () => {
       },
       new StateStore(join(root, "state.json")),
       { resolve: async () => ({ claude: "claude" }) } as unknown as FamilyResolver,
-      { locate: async () => "/usr/local/bin/paseo", reopen: async () => ({ ok: true }) } as unknown as Reopener,
+      async () => ({ ok: true as const }),
     );
     services.push(restarted);
     expect((await redeemNow(restarted, paseo, HELLO)).outcome).toBe("already_used");
-    expect(seen).toHaveLength(2);
-    expect(seen[1]?.claimId).toBe(seen[0]?.claimId);
-    expect(seen[1]?.claimId).toBe(pending?.claimId);
+    expect(seen).toEqual([pending?.claimId, pending?.claimId]);
     // A definitive reply ends the claim.
     expect(
       (await new StateStore(join(root, "state.json")).read()).accounts.find((a) => a.id === HELLO)?.pendingReset,
@@ -7522,7 +7471,6 @@ describe("a reading past its reset", () => {
         { claude, codex: { ...claude, family: "codex", portable: false } as FamilyAdapter, pi: absentPi() },
         store,
         { resolve: async () => ({ claude: "claude" as const }) } as unknown as FamilyResolver,
-        { locate: async () => "/usr/local/bin/paseo" } as unknown as Reopener,
       );
       services.push(service);
       service.setPreferences(preferences.schema.parse({}));
@@ -7576,7 +7524,6 @@ describe("renewing an expired sign-in in the background", () => {
       { claude, codex: { ...claude, family: "codex", portable: false } as FamilyAdapter, pi: absentPi() },
       store,
       { resolve: async () => ({ claude: "claude" as const }) } as unknown as FamilyResolver,
-      { locate: async () => "/usr/local/bin/paseo" } as unknown as Reopener,
     );
     services.push(service);
     service.setPreferences(preferences.schema.parse({}));
@@ -8055,10 +8002,7 @@ describe("forking to the other provider by hand", () => {
       },
       store,
       { resolve: async () => ({ claude: "claude" as const, codex: "codex" as const }) } as unknown as FamilyResolver,
-      {
-        locate: async () => "/usr/local/bin/paseo",
-        reopen: async () => ({ ok: true as const }),
-      } as unknown as Reopener,
+      async () => ({ ok: true as const }),
     );
     return service.forkAgent(paseo as never, AGENT);
   }
@@ -8105,18 +8049,10 @@ describe("an API account at a limit with every other account out", () => {
 });
 
 /** What a Claude agent's create request comes out of Paseo Subscriptions as, created in `modeId`; `metadata` null is a Paseo before 0.16, which has none. */
-async function createdIn(
-  service: Service,
-  paseo: unknown,
-  modeId: string | undefined,
-  metadata: Record<string, unknown> | null = {},
-) {
-  const request = {
-    config: { provider: "claude", cwd: root, ...(modeId ? { modeId } : {}) },
-    ...(metadata ? { metadata } : {}),
-  };
+async function createdIn(service: Service, paseo: unknown, modeId: string | undefined) {
+  const request = { config: { provider: "claude", cwd: root, ...(modeId ? { modeId } : {}) }, metadata: {} };
   return ((await service.onAgentCreate(request as never, { paseo } as never)) ?? request) as {
-    metadata?: Record<string, unknown>;
+    metadata: Record<string, unknown>;
   };
 }
 
@@ -8223,7 +8159,6 @@ describe("AWS Bedrock as the last resort", () => {
         agent: { id: AGENT, provider: "claude" },
         turnId: null,
         outcome: { kind: "failed", error: { message: "ThrottlingException: Rate exceeded" } },
-        timeline: [],
       } as never,
       { paseo } as never,
     );
@@ -8424,7 +8359,7 @@ describe("AWS Bedrock as the last resort", () => {
         resets: { available: 1, usableNow, blockedReason: null, expiresAt: null, refills: [], label: null },
       };
       (t.service as unknown as { usage: Map<string, Usage> }).usage.set(MAIN, reading);
-      // A new agent is created in Accept File Edits, as in Paseo 0.16: its create request goes
+      // A new agent is created in Accept File Edits: its create request goes
       // through Paseo Subscriptions first, and the session opens with the metadata it came out with.
       const open = async (agentId: string, reason: "create" | "resume" | "refresh") => {
         const created = reason === "create" ? await createdIn(t.service, t.paseo, "acceptEdits") : undefined;
@@ -8589,7 +8524,6 @@ describe("AWS Bedrock as the last resort", () => {
             agent: { id: AGENT, provider: "claude" },
             turnId: "t",
             outcome: { kind: "failed", error: { message } },
-            timeline: [],
           } as never,
           { paseo } as never,
         );
@@ -8683,7 +8617,7 @@ describe("AWS Bedrock as the last resort", () => {
           limitedAt: new Date().toISOString(),
         });
       });
-      const open = (agentId: string, metadata: Record<string, unknown> | undefined) =>
+      const open = (agentId: string, metadata: Record<string, unknown>) =>
         service.onSessionOpen(
           {
             agentId,
@@ -8693,22 +8627,17 @@ describe("AWS Bedrock as the last resort", () => {
             env: {},
             workspaceId: "w",
             cwd: root,
-            ...(metadata ? { metadata } : {}),
+            metadata,
           } as never,
           { paseo } as never,
         );
       const where = async (agentId: string) => (await store.read()).sessions[agentId]?.accountId;
       await open("edits", (await createdIn(service, paseo, "acceptEdits")).metadata);
       expect(await where("edits")).toBe(bedrock.id);
-      // Auto mode, no mode named (Paseo's default is Auto), or a Paseo before 0.16 with no metadata to carry it in.
+      // Auto mode, or no mode named (Paseo's default is Auto).
       await open("auto", (await createdIn(service, paseo, "auto")).metadata);
       await open("unnamed", (await createdIn(service, paseo, undefined)).metadata);
-      await open("older", (await createdIn(service, paseo, "acceptEdits", null)).metadata);
-      expect({ auto: await where("auto"), unnamed: await where("unnamed"), older: await where("older") }).toEqual({
-        auto: MAIN,
-        unnamed: MAIN,
-        older: MAIN,
-      });
+      expect({ auto: await where("auto"), unnamed: await where("unnamed") }).toEqual({ auto: MAIN, unnamed: MAIN });
     });
 
     it("notes a new agent's mode in its create request only for Claude, with paid fallback on and a Bedrock account", async () => {
@@ -8797,7 +8726,6 @@ describe("AWS Bedrock as the last resort", () => {
               kind: "failed",
               error: { message: "Claude Auto mode requires the Anthropic API. Choose another mode to use Bedrock." },
             },
-            timeline: [],
           } as never,
           { paseo } as never,
         );
@@ -9264,6 +9192,225 @@ describe("the state contract", () => {
 // before Paseo Subscriptions does, which sees the account as not out yet, so nothing moves the
 // session and it stays stopped while another account has room. `moveBeforeLimit` lets that plugin move this one agent,
 // between turns, with the plugin's guards.
+describe("what the user or a reset changes while an agent is being moved", () => {
+  const session = (accountId: string, openedAt = new Date().toISOString()) => ({
+    accountId,
+    family: "claude" as const,
+    openedAt,
+  });
+  const windowLimit = () => ({ kind: "window" as const, resetsAt: inFuture(), message: "limit" });
+
+  it("continues the agent after a banked reset although Paseo delivers the turn's end twice", async () => {
+    let finish: () => void = () => {};
+    const gate = new Promise<void>((resolve) => (finish = resolve));
+    let asked = 0;
+    const { service, sent, paseo } = await setUp(
+      {
+        accounts: [account(MAIN, "marketing", "main")] as never,
+        defaults: { claude: MAIN, codex: null, pi: null } as never,
+        sessions: { [AGENT]: session(MAIN) },
+      },
+      windowLimit,
+      {
+        claude: {
+          redeemReset: async () => {
+            asked += 1;
+            await gate;
+            return { outcome: "reset", message: "Reset used", left: 0 };
+          },
+        } as never,
+      },
+    );
+    service.setPreferences(preferences.schema.parse({ autoRedeem: true }));
+    const context = { paseo } as never;
+    const ended = {
+      agent: { id: AGENT, provider: "claude" },
+      turnId: "t1",
+      outcome: { kind: "failed", error: { message: "limit" } },
+    } as never;
+    await service.onTurnStarted({ id: AGENT, provider: "claude", turnId: "t1" }, context);
+    const first = service.onTurnEnded(ended, context);
+    await vi.waitFor(() => expect(asked).toBe(1));
+    await service.onTurnEnded(ended, context);
+    finish();
+    await first;
+    expect(asked).toBe(1);
+    expect(sent).toHaveLength(1);
+  });
+
+  it.each(["prepareHome", "env"] as const)(
+    "keeps the account the user picks while the session is opening (during %s)",
+    async (stage) => {
+      let open: () => void = () => {};
+      const gate = new Promise<void>((resolve) => (open = resolve));
+      let waiting = 0;
+      let gated = true;
+      const hold = async () => {
+        if (!gated) return;
+        waiting += 1;
+        await gate;
+      };
+      const { service, store, paseo, agent } = await setUp(
+        {
+          accounts: [account(MAIN, "main", "main"), account(HELLO, "hello", "managed")] as never,
+          defaults: { claude: HELLO, codex: null, pi: null } as never,
+          sessions: {},
+        },
+        windowLimit,
+        {
+          detectLimit: () => null,
+          claude: {
+            prepareHome: async () => {
+              if (stage === "prepareHome") await hold();
+            },
+            env: async (home: string | null) => {
+              if (stage === "env") await hold();
+              return home ? { CLAUDE_CONFIG_DIR: home } : {};
+            },
+          } as never,
+        },
+      );
+      const context = { paseo } as never;
+      agent.status = "initializing";
+      const opening = service.onSessionOpen(
+        { agentId: AGENT, provider: "claude", reason: "resume", purpose: "interactive", env: {} } as never,
+        context,
+      );
+      await vi.waitFor(() => expect(waiting).toBe(1));
+      await service.setAgentAccount(paseo as never, AGENT, MAIN);
+      gated = false;
+      open();
+      await opening;
+      agent.status = "idle";
+      await service.onTurnStarted({ id: AGENT, provider: "claude", turnId: "t1" }, context);
+      await service.onTurnEnded(
+        {
+          agent: { id: AGENT, provider: "claude" },
+          turnId: "t1",
+          outcome: { kind: "completed" },
+        } as never,
+        context,
+      );
+      expect((await store.read()).sessions[AGENT]?.accountId).toBe(MAIN);
+    },
+  );
+
+  /** Three idle agents beside the one that hits the limit; `during` runs as each reloads. */
+  async function withIdleAgents(during: (id: string, service: Service) => Promise<void>) {
+    const ids = [AGENT, "idle-1", "idle-2", "idle-3"];
+    const t = await setUp(
+      {
+        accounts: [account(MAIN, "main", "main"), account(HELLO, "hello", "managed")] as never,
+        defaults: { claude: MAIN, codex: null, pi: null } as never,
+        sessions: Object.fromEntries(ids.map((id) => [id, session(MAIN)])),
+      },
+      windowLimit,
+      { opened: (id) => during(id, t.service) },
+    );
+    const agents = ids.map((id) => ({
+      id,
+      provider: "claude",
+      status: "idle",
+      archivedAt: null,
+      lastUserMessageAt: "2026-09-23T07:00:00.000Z",
+      updatedAt: "2026-09-23T07:00:00.000Z",
+      currentModeId: "acceptEdits",
+    }));
+    const base = t.paseo.agents.ref;
+    t.paseo.agents.list = (async () => ({
+      entries: agents.map((agent) => ({ agent })),
+      pageInfo: { hasMore: false, nextCursor: null },
+    })) as never;
+    t.paseo.agents.ref = ((id: string) => ({
+      ...base(id),
+      refresh: async () => ({ agent: agents.find((agent) => agent.id === id) ?? null }),
+    })) as never;
+    const pass = vi.spyOn(t.service as unknown as { moveIdleAgentsOff: () => Promise<void> }, "moveIdleAgentsOff");
+    await t.limitTurn();
+    await required(pass.mock.results[0]).value;
+    return t;
+  }
+
+  it("leaves the other idle agents where they are once their account has room again", async () => {
+    const { reopened } = await withIdleAgents(async (id, service) => {
+      if (id === "idle-1") await service.clearLimit(MAIN);
+    });
+    expect(reopened).toEqual([AGENT, "idle-1"]);
+  });
+
+  it("reloads no more agents once the plugin stops", async () => {
+    let stopped: Promise<void> | undefined;
+    const { reopened } = await withIdleAgents(async (id, service) => {
+      if (id === "idle-1") stopped = service.stop();
+    });
+    await stopped;
+    expect(reopened).toEqual([AGENT, "idle-1"]);
+  });
+
+  it("keeps a move waiting on an agent that reopens while ended sessions are being looked up", async () => {
+    const old = new Date(Date.now() - 60 * 60_000).toISOString();
+    const { service, store, paseo } = await setUp(
+      {
+        accounts: [account(MAIN, "main", "main"), account(HELLO, "hello", "managed")] as never,
+        defaults: { claude: HELLO, codex: null, pi: null } as never,
+        sessions: { [AGENT]: session(HELLO, old), other: session(HELLO, old) },
+      },
+      windowLimit,
+      { detectLimit: () => null },
+    );
+    const context = { paseo } as never;
+    const status: Record<string, string> = { [AGENT]: "closed", other: "closed" };
+    let answer: () => void = () => {};
+    const gate = new Promise<void>((resolve) => (answer = resolve));
+    let askedOther = 0;
+    const base = paseo.agents.ref;
+    paseo.agents.list = (async () => ({ entries: [], pageInfo: { hasMore: false, nextCursor: null } })) as never;
+    paseo.agents.ref = ((id: string) => ({
+      ...base(id),
+      refresh: async () => {
+        if (id === "other") {
+          askedOther += 1;
+          await gate;
+        }
+        return {
+          agent: {
+            id,
+            provider: "claude",
+            archivedAt: null,
+            lastUserMessageAt: old,
+            updatedAt: old,
+            currentModeId: "acceptEdits",
+            status: status[id],
+          },
+        };
+      },
+    })) as never;
+    const check = (service as unknown as { forgetEndedSessions(p: unknown): Promise<void> }).forgetEndedSessions(paseo);
+    await vi.waitFor(() => expect(askedOther).toBe(1));
+    await service.onSessionOpen(
+      { agentId: AGENT, provider: "claude", reason: "resume", purpose: "interactive", env: {} } as never,
+      context,
+    );
+    status[AGENT] = "running";
+    await service.onTurnStarted({ id: AGENT, provider: "claude", turnId: "t1" }, context);
+    await service.setAgentAccount(paseo as never, AGENT, MAIN);
+    answer();
+    await check;
+    status[AGENT] = "idle";
+    await service.onTurnEnded(
+      {
+        agent: { id: AGENT, provider: "claude" },
+        turnId: "t1",
+        outcome: { kind: "completed" },
+      } as never,
+      context,
+    );
+    const { sessions } = await store.read();
+    expect(sessions[AGENT]?.accountId).toBe(MAIN);
+    expect(sessions.other).toBeUndefined();
+  });
+});
+
 describe("a move asked for before the limit", () => {
   const nearly = (extra: Partial<StoredState> = {}) => ({
     accounts: [account(MAIN, "main", "main"), account(HELLO, "seat", "managed")] as never,
@@ -9332,7 +9479,7 @@ describe("a move asked for before the limit", () => {
     expect((await service.moveBeforeLimit(paseo as never, AGENT, HELLO)).outcome).toBe("waiting");
     agent.status = "idle";
     await service.onTurnEnded(
-      { agent: { id: AGENT, provider: "claude" }, turnId: "t", outcome: { kind: "completed" }, timeline: [] } as never,
+      { agent: { id: AGENT, provider: "claude" }, turnId: "t", outcome: { kind: "completed" } } as never,
       { paseo } as never,
     );
     await service.alignSessions(paseo as never);
@@ -9362,7 +9509,7 @@ describe("a move asked for before the limit", () => {
 
   const withJobs = async () => {
     const run = await setUp(nearly(), unused);
-    run.work.supported = true;
+    run.work.readable = true;
     run.work.items = [
       { id: "b1", kind: "shell", description: "Run the test suite", command: "bun run test", canStop: true },
     ];

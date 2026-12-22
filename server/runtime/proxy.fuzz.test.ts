@@ -1,13 +1,13 @@
 import { describe, expect, it } from "vitest";
 import { HIDDEN } from "../../shared/model";
+import { bypassesProxy, maskProxy, normalizeProxy, withoutClaudeDomains } from "../storage/proxy-env";
 import { describeError } from "../storage/redact";
 import { intEnv, mulberry32 } from "../testing/fuzz.test-support";
-import { bypassesProxy, maskProxy, normalizeProxy, withoutClaudeDomains } from "../storage/proxy-env";
 
 /**
  * Seeded structure-aware fuzz harness for the proxy/no-proxy text parsers: `normalizeProxy`
  * (user-typed proxy, whose canonical form is stored and later dialled), `maskProxy`
- * (display form — a leak here puts a proxy password in the UI/logs), `bypassesProxy` /
+ * (display form: a leak here puts a proxy password in the UI/logs), `bypassesProxy` /
  * `withoutClaudeDomains` (host-pattern matching over `no_proxy` text from the environment,
  * settings files and other programs), and `describeError` (the log/timeline funnel CLI
  * stderr passes through). Sibling suites fuzz the provider CLI parsers, registry, readings
@@ -169,7 +169,7 @@ describe("proxy text parser fuzz (seeded)", () => {
       if (masked === undefined) throw new Error(`iteration ${i}: no output`);
       // Masking an already-masked valid proxy is a fixed point. (Arbitrary hostile text that
       // `URL` cannot parse takes the `•••@tail` fallback, which is not idempotent as a string
-      // and is not a proxy value — the credential-shaped assertions below are the contract.)
+      // and is not a proxy value. The credential-shaped assertions below cover it.)
       // Credential-shaped embeddings: a password (or lone token) in credential position must
       // never survive, whatever scheme/host/suffix surrounds it. A bare fragment with no
       // credential shape is ordinary text, not a credential, so it is not asserted here.
@@ -258,10 +258,7 @@ describe("proxy text parser fuzz (seeded)", () => {
         false,
       );
     }
-    // One very long hostile line must finish inside the test budget: describeError is the log
-    // funnel for CLI stderr. (The email/home-path redaction inside it is quadratic on a
-    // repeated no-newline mega-line — pre-existing in `shared/text.ts`, not this harness —
-    // so the bound here is a repeat that completes, not a wall-clock assertion.)
+    // describeError also gets very long lines from CLI stderr.
     const long = hostileProxyText(rng).repeat(20);
     expect(() => describeError(long)).not.toThrow();
   });

@@ -11,6 +11,8 @@ import { describeError } from "./redact";
  */
 const envs = new Map<Family, Record<string, string>>();
 let readFromDaemon = false;
+/** Entries already reported unusable: the config is read again every 30 seconds. */
+const reported = new Set<string>();
 
 export function providerEnv(family: Family): Record<string, string> {
   return envs.get(family) ?? {};
@@ -32,20 +34,18 @@ export function rememberProviderEnvs(
     const strings: Record<string, string> = {};
     if (routed[family] === family && env && typeof env === "object" && !Array.isArray(env)) {
       for (const [key, value] of Object.entries(env)) {
-        if (typeof value === "string" && /^[A-Za-z_][A-Za-z0-9_]*$/.test(key)) strings[key] = value;
-        else if (typeof value === "string")
-          console.warn(
-            describeError(
-              `[Paseo Subscriptions] ignoring agents.providers.${family}.env entry with an invalid name in config.json`,
-            ),
-          );
-        // Names only: a non-string value is silently unusable as an env var, and its value may be a secret.
-        else
-          console.warn(
-            describeError(
-              `[Paseo Subscriptions] ignoring non-string agents.providers.${family}.env.${key} in config.json`,
-            ),
-          );
+        if (typeof value === "string" && /^[A-Za-z_][A-Za-z0-9_]*$/.test(key)) {
+          strings[key] = value;
+          continue;
+        }
+        const problem =
+          typeof value === "string"
+            ? `agents.providers.${family}.env entry with an invalid name`
+            : `non-string agents.providers.${family}.env.${key}`;
+        if (reported.has(problem)) continue;
+        reported.add(problem);
+        // The name only: the value may be a secret.
+        console.warn(describeError(`[Paseo Subscriptions] ignoring ${problem} in config.json`));
       }
     }
     envs.set(family, strings);

@@ -1,6 +1,6 @@
-import { required } from "../../shared/required.test-support";
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { preferences, type Preferences } from "../../shared/preferences";
+import { type Preferences, preferences } from "../../shared/preferences";
+import { required } from "../../shared/required.test-support";
 
 // The row components are React Native views that don't load here; pass their props straight through
 // so the test can assert on labels, hints, disabled flags and options.
@@ -97,7 +97,7 @@ beforeEach(() => {
   cursor = 0;
 });
 
-describe("Paseo 0.16 thinking catalog", () => {
+describe("Paseo thinking catalog", () => {
   it("lists Model default once and normalizes a saved Default", async () => {
     const withDefault = {
       id: "opencode/glm-5p3-flash",

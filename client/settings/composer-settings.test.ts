@@ -1,6 +1,6 @@
-import { required } from "../../shared/required.test-support";
 import { describe, expect, it, vi } from "vitest";
-import { preferences, type Preferences } from "../../shared/preferences";
+import { type Preferences, preferences } from "../../shared/preferences";
+import { required } from "../../shared/required.test-support";
 
 vi.mock("@getpaseo/plugin/client/ui", () => ({ SettingsSwitch: "SettingsSwitch" }));
 

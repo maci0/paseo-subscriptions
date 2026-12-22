@@ -2,10 +2,10 @@ import { mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
-import { ApiMonthSchema, ApiPriceSchema, PlanSchema } from "../../shared/model";
-import { ApiUsageStore, cleanPrices } from "./api-usage";
 import { z } from "zod";
+import { ApiMonthSchema, ApiPriceSchema, PlanSchema } from "../../shared/model";
 import { intEnv, mulberry32 } from "../testing/fuzz.test-support";
+import { ApiUsageStore, cleanPrices } from "./api-usage";
 
 // The ledger's per-plan row as `ApiUsageStore.load` validates it (plan + spent/uncounted counters).
 const LedgerSchema = z.object({
@@ -18,7 +18,7 @@ const LedgerSchema = z.object({
 /**
  * Seeded structure-aware fuzz harness for the paid-API ledger's untrusted-input boundary:
  * `api-usage.json` (hand-edited, downgraded, or torn) reaches `ApiUsageStore.read()` on every
- * load — `plans`/`accounts`/`threads`/`messages`/`uncountedTurns` are sanitized per section,
+ * load: `plans`/`accounts`/`threads`/`messages`/`uncountedTurns` are sanitized per section,
  * and a hostile key (`__proto__`, `constructor`) must never replace a record's prototype or
  * swallow a valid sibling. Generation is a deterministic PRNG (mulberry32) over ledger-shaped
  * seeds mutated per iteration; no fast-check/jsfuzz dependency exists in this repo. Invariants

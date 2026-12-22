@@ -4,11 +4,10 @@ import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { Family } from "../../shared/model";
 import type { FamilyAdapter } from "../providers/adapter";
-import { absentPi } from "../testing/fakes.test-support";
 import type { FamilyResolver } from "../providers/families";
-import { Reopener } from "../routing/reopen";
 import { Service } from "../service";
 import { type Binding, StateStore, type StoredAccount } from "../storage/state";
+import { absentPi } from "../testing/fakes.test-support";
 
 // A session of a family that isn't available here runs on the CLI login whatever the agent is bound
 // to (an added account gets no env of its own), so routing leaves it alone and
@@ -78,11 +77,7 @@ function fakeAdapter(family: "claude" | "codex", availability: { ok: boolean }):
  * A service with the CLI login and an added account of `family`, and agent 1 bound to the added
  * account, whose last session was recorded there (the registry was last used where it worked).
  */
-async function setUp(
-  family: Family,
-  adapters: Partial<Record<Family, FamilyAdapter>>,
-  reopener = { locate: async () => null } as unknown as Reopener,
-) {
+async function setUp(family: Family, adapters: Partial<Record<Family, FamilyAdapter>>) {
   const store = new StateStore(join(root, "paseo", "paseo-subscriptions", "data", "state.json"));
   const binding: Binding = { accountId: `${family}-a`, source: "user", at: EARLIER };
   await store.update((draft) => {
@@ -99,7 +94,6 @@ async function setUp(
     },
     store,
     { resolve: async () => ({ [family]: family }) } as unknown as FamilyResolver,
-    reopener,
   );
   const paseo = {
     agents: {
@@ -163,11 +157,9 @@ describe("aligning agents of a family that isn't available", () => {
   it("doesn't reload an agent with history bound to an added account after its session opens, nor 30 minutes later", async () => {
     vi.useFakeTimers({ toFake: ["Date"] });
     try {
-      const { service, open, check } = await setUp(
-        "codex",
-        { codex: { ...fakeAdapter("codex", { ok: false }), portable: false } },
-        new Reopener(),
-      );
+      const { service, open, check } = await setUp("codex", {
+        codex: { ...fakeAdapter("codex", { ok: false }), portable: false },
+      });
       const agent = {
         id: AGENT,
         provider: "codex",
@@ -177,7 +169,7 @@ describe("aligning agents of a family that isn't available", () => {
         labels: {},
       };
       const reloads: string[] = [];
-      // Paseo 0.16's own reload, which opens the session again through the session-open hook.
+      // Paseo's reload, which opens the session again through the session-open hook.
       const reopen = (agentId: string) =>
         service.onSessionOpen(
           { agentId, provider: "codex", reason: "refresh", purpose: "interactive", env: {} } as never,

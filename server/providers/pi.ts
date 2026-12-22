@@ -1,6 +1,35 @@
 import { mkdir, readdir, readFile, realpath, rm, rmdir, stat } from "node:fs/promises";
 import { basename, dirname, join, resolve } from "node:path";
 import { ANTHROPIC_API, type ApiSummary, type LoginMethod } from "../../shared/model";
+import { isRecord } from "../../shared/record";
+import { keyHint } from "../../shared/text";
+import { anthropicEgress, hostOf, TRACE_URL } from "../runtime/egress";
+import { eachProcessEnvironment, homesInEnvironment } from "../runtime/home-processes";
+import { availability } from "../runtime/run-command";
+import {
+  clearTextProviders,
+  crossesInheritedProxy,
+  normalizeBaseUrl,
+  piAccountApi,
+  piAgentNoProxy,
+  piHomeHoldsAccount,
+  piKeepsDirect,
+  piLiteral,
+  preparePiHome,
+  readPiAccount,
+  readPiAccountApi,
+  readPiAccountForAgents,
+  readPiOwnJson,
+  writePiAccountApi,
+  writePiAccountProxy,
+} from "../storage/homes";
+import { Mutex, readJson, timestampStamp, writeJsonAtomic, writeTextAtomic } from "../storage/json-file";
+import { PI_LAUNCH_ENV, shellQuote } from "../storage/launchers";
+import { dataDir, mainPiDir, shownPath } from "../storage/paths";
+import { providerEnv } from "../storage/provider-config";
+import { bypassesProxy, NO_PROXY_KEYS, PROXY_KEYS, proxyFromEnv } from "../storage/proxy-env";
+import { describeError } from "../storage/redact";
+import { forgetSyncs } from "../storage/sync-state";
 import {
   type EnvPatch,
   type FamilyAdapter,
@@ -13,39 +42,7 @@ import {
   type UsageRead,
 } from "./adapter";
 import { providerCommand } from "./binaries";
-import {
-  clearTextProviders,
-  crossesInheritedProxy,
-  normalizeBaseUrl,
-  piAccountApi,
-  piAgentNoProxy,
-  piHomeHoldsAccount,
-  piKeepsDirect,
-  piLiteral,
-  preparePiHome,
-  readPiAccount,
-  readPiOwnJson,
-  readPiAccountApi,
-  readPiAccountForAgents,
-  writePiAccountApi,
-  writePiAccountProxy,
-} from "../storage/homes";
-import { forgetSyncs } from "../storage/sync-state";
-import { PI_LAUNCH_ENV, shellQuote } from "../storage/launchers";
-import { Mutex, readJson, timestampStamp, writeJsonAtomic, writeTextAtomic } from "../storage/json-file";
-import { eachProcessEnvironment, homesInEnvironment } from "../runtime/home-processes";
 import { detectPiSignOut } from "./limits";
-import { dataDir, mainPiDir, shownPath } from "../storage/paths";
-import { availability } from "../runtime/run-command";
-import { keyHint } from "../../shared/text";
-import { isRecord } from "../../shared/record";
-import { providerEnv } from "../storage/provider-config";
-import { anthropicEgress, hostOf } from "../runtime/home-processes";
-import { NO_PROXY_KEYS, PROXY_KEYS, bypassesProxy, proxyFromEnv } from "../storage/proxy-env";
-import { describeError, logLineText } from "../storage/redact";
-
-/** Anthropic's edge answers this with the address it sees the request come from (see `PiAdapter.egress`). */
-const TRACE = `${ANTHROPIC_API}/cdn-cgi/trace`;
 
 function mainSettingsPath(): string {
   return join(mainPiDir(), "settings.json");
@@ -63,7 +60,7 @@ async function settingsProxy(): Promise<string | null> {
 }
 
 /**
- * Paseo Subscriptions: the CLI login's proxy as its agents may get it as launch variables, or null.
+ * The CLI login's proxy as its agents may get it as launch variables, or null.
  * Setting it is refused while a key would cross it over plain http:// (see `writePiMainProxy`,
  * `Service.refuseClearTextFollowers`), but those inputs can change later: `models.json` edited, the
  * no-proxy list narrowed to `*`, an account added, or a proxy set before Paseo Subscriptions gave it
@@ -140,7 +137,7 @@ async function inheritedPiProxy(
 ): Promise<{ proxy: string; from: string } | null> {
   const provider = providerEnv("pi");
   const env: Record<string, string | undefined> = { ...process.env, ...provider };
-  // Paseo Subscriptions: where its agents are given the CLI login's proxy as variables (see `PiAdapter.env`), it
+  // Where its agents are given the CLI login's proxy as variables (see `PiAdapter.env`), it
   // outranks what they inherit, and `target` goes past it only where both lists keep it direct: the
   // environment's, which a `pi` started elsewhere applies to `httpProxy` in the account's settings,
   // and the one the agents get (see `proxyVariables`), which leaves out `*` and entries like `.com`.
@@ -240,7 +237,7 @@ async function backUp(kind: "auth" | "models" | "settings", value: unknown): Pro
       .map((name) =>
         rm(join(backups, name), { force: true }).catch((error: unknown) =>
           console.error(
-            logLineText(`[Paseo Subscriptions] could not prune an old Pi ${kind} backup: ${describeError(error)}`),
+            describeError(`[Paseo Subscriptions] could not prune an old Pi ${kind} backup: ${describeError(error)}`),
           ),
         ),
       ),
@@ -262,6 +259,8 @@ const PI_LOCK_STALE_MS = 30_000;
  * so both are held: whichever Pi runs is kept out.
  */
 async function withPiLock<T>(file: string, action: () => Promise<T>): Promise<T> {
+  // Not there yet when Pi has never run.
+  await mkdir(dirname(file), { recursive: true, mode: 0o700 });
   // Both named through the real folder, so a folder reached through a link isn't taken for two.
   const beside = join(await realpath(dirname(file)).catch(() => dirname(file)), basename(file));
   const real = await realpath(file).catch(() => beside);
@@ -281,7 +280,7 @@ async function withPiLock<T>(file: string, action: () => Promise<T>): Promise<T>
         await rmdir(lock).catch((error: unknown) => {
           if ((error as NodeJS.ErrnoException).code !== "ENOENT")
             console.warn(
-              logLineText(`[Paseo Subscriptions] could not remove Pi's stale lock for ${shownPath(file)}`),
+              describeError(`[Paseo Subscriptions] could not remove Pi's stale lock for ${shownPath(file)}`),
               describeError(error),
             );
         });
@@ -295,7 +294,7 @@ async function withPiLock<T>(file: string, action: () => Promise<T>): Promise<T>
       await rmdir(lock).catch((error: unknown) => {
         if ((error as NodeJS.ErrnoException).code !== "ENOENT")
           console.warn(
-            logLineText(`[Paseo Subscriptions] could not release Pi's lock for ${shownPath(file)}`),
+            describeError(`[Paseo Subscriptions] could not release Pi's lock for ${shownPath(file)}`),
             describeError(error),
           );
       });
@@ -369,6 +368,15 @@ async function writePiMainProxy(proxy: string | null): Promise<void> {
   });
 }
 
+/** A base URL from `models.json` as `normalizeBaseUrl` spells it, to compare with a typed one; as it is when that refuses it. */
+function sameSpelling(baseUrl: string | null): string | null {
+  try {
+    return baseUrl && normalizeBaseUrl(baseUrl);
+  } catch {
+    return baseUrl;
+  }
+}
+
 /**
  * Sets the Anthropic API key (`null` keeps the current one) and base URL of Pi's own login, in Pi's
  * own files, which `pi` in a terminal reads too: `anthropic` in `auth.json` (an OAuth sign-in to
@@ -384,7 +392,7 @@ async function writeMainPiApi(config: { key: string | null; baseUrl: string | nu
     const previous = await readPiOwnJson(modelsPath, true).catch(() => null);
     if (previous !== undefined && !isRecord(previous))
       throw new Error(`${shownPath(modelsPath)} can't be read. Check the Anthropic base URL there by hand.`);
-    const previousBase = anthropicBaseUrl(previous);
+    const previousBase = sameSpelling(anthropicBaseUrl(previous));
     // Rewriting as plain JSON would lose the comments Pi allows.
     const models =
       previousBase === baseUrl
@@ -526,7 +534,7 @@ export class PiAdapter implements FamilyAdapter {
   readonly mainApi = true;
 
   async env(home: string | null, session?: { cwd: string }): Promise<EnvPatch> {
-    // Paseo Subscriptions: the CLI login's `httpProxy` is also given as variables, this machine kept
+    // The CLI login's `httpProxy` is also given as variables, this machine kept
     // direct (Pi applies the setting only while its environment names no proxy, and adds no no-proxy
     // list), only while the clear-text checks pass (see `loginProxyForAgents`). The directory is
     // cleared so an agent moved back from an added account doesn't keep running on its directory.
@@ -539,7 +547,7 @@ export class PiAdapter implements FamilyAdapter {
     const account = await readPiAccountForAgents(home);
     const patch = await piHomeEnv(home, session?.cwd);
     // Variables, so nothing inherited outranks the account's own proxy.
-    // Paseo Subscriptions: without one it goes through the CLI login's, given the same way, while the
+    // Without one it goes through the CLI login's, given the same way, while the
     // clear-text checks pass (see `loginProxyForAgents`), with its base URL's host kept in the no-proxy
     // list: the checks treat a host that list keeps direct as direct (see `crossesInheritedProxy`), so
     // its agents must go direct to it too. Otherwise it inherits what the daemon and Pi's settings give.
@@ -697,14 +705,14 @@ export class PiAdapter implements FamilyAdapter {
    * reaches Anthropic from its own address); for the CLI login that's an Anthropic base URL in its `models.json`.
    */
   async egress(home: string | null): Promise<{ ip: string; country: string | null } | null> {
-    // Paseo Subscriptions: the CLI login's is checked too, but only while a proxy is set on it (`httpProxy`), and
+    // The CLI login's is checked too, but only while a proxy is set on it (`httpProxy`), and
     // not while its `models.json` sends Anthropic's requests elsewhere. Without one nothing is sent.
     if (!home && !(await settingsProxy())) return null;
     const baseUrl = home ? (await readPiAccount(home)).baseUrl : await mainAnthropicBaseUrl();
     if (baseUrl && hostOf(baseUrl) !== hostOf(ANTHROPIC_API)) return null;
     const env: Record<string, string | undefined> = { ...process.env, ...providerEnv("pi") };
     for (const [key, value] of Object.entries(await this.env(home))) if (value !== null) env[key] = value;
-    return await anthropicEgress(await piProxyFor(env, TRACE));
+    return await anthropicEgress(await piProxyFor(env, TRACE_URL));
   }
 
   async login(_home: string | null, _method: LoginMethod): Promise<LoginHandle> {

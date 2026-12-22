@@ -1,5 +1,5 @@
-import { FAMILY_LABEL, type AccountView } from "../../shared/model";
 import { egressText, isDisabled } from "../../shared/format";
+import { type AccountView, FAMILY_LABEL } from "../../shared/model";
 
 export type CardActionKey =
   | "clear"
@@ -60,7 +60,7 @@ export function cardActions(
   else if (account.bedrock) keys.push("bedrock");
   else if (account.auth === "api" || account.apiEditable) keys.push("api");
   if (account.proxyEditable) keys.push("proxy");
-  // Only an added Claude account's can be shared, and an older server doesn't say.
+  // Absent or null where the folder can't be shared.
   if (typeof account.sessionsShared === "boolean") keys.push("sessions");
   if (!signedOut && account.family !== "pi" && account.auth === "subscription") keys.push("login");
   keys.push("rename");
@@ -76,7 +76,7 @@ export function inOrder<T extends Pick<AccountView, "priority">>(accounts: reado
 /** Prefer common actions beside the account name. */
 const INLINE_FIRST: readonly CardActionKey[] = ["clear", "usage", "default", "next"];
 
-/** Keep both rows in order. One extra action fits in the overflow button’s place. */
+/** Keep both rows in order. One extra action fits in the overflow button's place. */
 export function splitCardActions(
   keys: readonly CardActionKey[],
   limit = 3,

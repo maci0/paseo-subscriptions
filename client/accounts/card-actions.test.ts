@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { AccountView } from "../../shared/model";
-import { cardActions, inOrder, claudeCardDetails, offersSignOut, removeText, splitCardActions } from "./card-actions";
+import { cardActions, claudeCardDetails, inOrder, offersSignOut, removeText, splitCardActions } from "./card-actions";
 
 type CardAccount = Parameters<typeof cardActions>[0];
 

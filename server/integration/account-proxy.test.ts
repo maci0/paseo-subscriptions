@@ -4,7 +4,6 @@ import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { FamilyAdapter, LoginHandle } from "../providers/adapter";
 import type { FamilyResolver } from "../providers/families";
-import type { Reopener } from "../routing/reopen";
 import { Service } from "../service";
 import { MAIN_ACCOUNT_ID, StateStore, type StoredState } from "../storage/state";
 import { absentPi } from "../testing/fakes.test-support";
@@ -86,7 +85,6 @@ async function setUp(state: Partial<StoredState> = {}) {
     { claude: recordingAdapter(calls), codex: recordingAdapter(calls, "codex"), pi: absentPi() },
     store,
     { resolve: async () => ({ claude: "claude" as const }) } as unknown as FamilyResolver,
-    { locate: async () => null } as unknown as Reopener,
   );
   return { service, store, calls };
 }

@@ -1,50 +1,15 @@
-import { required } from "../../shared/required.test-support";
 import { setImmediate as nextTurn } from "node:timers/promises";
-import type { ReactElement, ReactNode } from "react";
+import type { ReactNode } from "react";
 import { describe, expect, it, vi } from "vitest";
-import type { AccountView } from "../../shared/model";
+import type { AccountView, LoginView } from "../../shared/model";
+import { required } from "../../shared/required.test-support";
+import { startLogin } from "../../shared/rpc";
+import { elements, find, mount, textOf, theme } from "../render.test-support";
 import { AddAccountModal, SignInSteps } from "./add-account";
-
-// As in screens.test.ts, call steps directly without a React Native renderer.
-// Keep hooks per mounted step and find Paseo views in the result.
-const hooks = vi.hoisted(() => {
-  let cells: unknown[] = [];
-  let index = 0;
-  return {
-    run<T>(own: unknown[], render: () => T): T {
-      const outer = { cells, index };
-      cells = own;
-      index = 0;
-      try {
-        return render();
-      } finally {
-        ({ cells, index } = outer);
-      }
-    },
-    useState(initial: unknown) {
-      const at = index++;
-      const own = cells;
-      if (!(at in own)) own[at] = typeof initial === "function" ? (initial as () => unknown)() : initial;
-      const set = (next: unknown) => {
-        own[at] = typeof next === "function" ? (next as (value: unknown) => unknown)(own[at]) : next;
-      };
-      return [own[at], set];
-    },
-    useRef(initial: unknown) {
-      const at = index++;
-      if (!(at in cells)) cells[at] = { current: initial };
-      return cells[at];
-    },
-  };
-});
 
 vi.mock("react", async (importOriginal) => ({
   ...(await importOriginal<typeof import("react")>()),
-  useState: hooks.useState,
-  useRef: hooks.useRef,
-  useCallback: (callback: unknown) => callback,
-  useMemo: (make: () => unknown) => make(),
-  useEffect: () => undefined,
+  ...(await import("../render.test-support")).hooks,
 }));
 vi.mock("react-native", () => ({
   Text: "Text",
@@ -60,63 +25,29 @@ vi.mock("@getpaseo/plugin/client/ui", () => ({
   useToast: () => ({ show: () => undefined, error: () => undefined }),
 }));
 vi.mock("../ui", () => ({
+  ACTIONS: {},
+  ROW: {},
   CANCEL_TIP: "Close without adding an account",
   RADIUS: { field: 6, control: 8, card: 12, pill: 999 },
+  targetSize: (web: number) => web,
+  AlertText: "Text",
   Button: "Button",
-  ErrorText: ({ error }: { error: string | null }) => error,
-
+  ErrorText: "ErrorText",
   useText: () => new Proxy({}, { get: () => ({}) }),
 }));
 vi.mock("./api-account", () => ({ ApiAccountForm: "ApiAccountForm" }));
 vi.mock("./azure-account", () => ({ AzureAccountForm: "AzureAccountForm" }));
 vi.mock("./bedrock-account", () => ({ BedrockAccountForm: "BedrockAccountForm" }));
-vi.mock("./api-price-form", () => ({ useInputStyle: () => ({}) }));
 vi.mock("../store", async (importOriginal) => ({
   ...(await importOriginal<typeof import("../store")>()),
   useStore: (store: { state: unknown }) => ({ state: store.state }),
 }));
 
-type Element = ReactElement<Record<string, unknown> & { children?: ReactNode }>;
-
-function mount<Props>(component: (props: Props) => ReactNode, props: Props): () => Element {
-  const cells: unknown[] = [];
-  return () => hooks.run(cells, () => component(props)) as Element;
-}
-
-function* elements(node: ReactNode): Generator<Element> {
-  if (Array.isArray(node)) {
-    for (const child of node) yield* elements(child);
-  } else if (node && typeof node === "object" && "props" in node) {
-    yield node as Element;
-    yield* elements((node as Element).props.children);
-  }
-}
-
-function find(tree: ReactNode, match: (element: Element) => boolean): Element {
-  for (const element of elements(tree)) if (match(element)) return element;
-  throw new Error("no such element");
-}
-
-function textOf(node: ReactNode): string {
-  if (typeof node === "string" || typeof node === "number") return String(node);
-  if (Array.isArray(node)) return node.map(textOf).join("");
-  if (node && typeof node === "object" && "props" in node) {
-    const element = node as Element;
-    // A mocked function component (e.g. ErrorText) contributes its rendered text.
-    if (typeof element.type === "function" && "error" in element.props)
-      return textOf((element.type as (props: unknown) => ReactNode)(element.props));
-    return textOf(element.props.children);
-  }
-  return "";
-}
-
-const theme = { colors: new Proxy({}, { get: () => "#000" }) };
-
-function setUpAccount(family: "claude" | "codex" | "antigravity") {
+function setUpAccount(family: "claude" | "codex" | "antigravity", accountId?: string) {
   const store = {
     state: {
       accounts: [] as Partial<AccountView>[],
-      logins: [],
+      logins: [] as LoginView[],
       autoSwitch: true,
       browserSignIn: true,
       paidApiFallback: false,
@@ -132,11 +63,16 @@ function setUpAccount(family: "claude" | "codex" | "antigravity") {
     multiHost: false,
     store,
     family,
+    accountId,
     onClose: () => undefined,
   } as never);
   const step = (name: string) =>
     find(draw(), (element) => typeof element.type === "function" && element.type.name === name);
-  return { store, draw, step };
+  const choose = (mode: string) => (step("ModeStep").props.onChoose as (mode: string) => void)(mode);
+  const button = (label: string) =>
+    [...elements(draw())].find((element) => element.type === "Button" && element.props.label === label);
+  const press = (label: string) => (required(button(label)).props.onPress as () => void)();
+  return { store, draw, step, choose, button, press };
 }
 
 describe("adding a Claude account", () => {
@@ -171,15 +107,15 @@ describe("adding a Claude account", () => {
   });
 
   it.each(["claude", "antigravity"] as const)("offers Vertex AI for %s before starting sign-in", (family) => {
-    const { step, store } = setUpAccount(family);
-    (step("ModeStep").props.onVertex as () => void)();
+    const { step, store, choose } = setUpAccount(family);
+    choose("vertex");
     expect(step("VertexAccountForm").props.family).toBe(family);
     expect(store.rpc).not.toHaveBeenCalled();
   });
 
   it("takes AWS Bedrock in its own form, without starting a sign-in or asking for a proxy", () => {
-    const { store, draw, step } = setUpAccount("claude");
-    (step("ModeStep").props.onBedrock as () => void)();
+    const { store, draw, choose } = setUpAccount("claude");
+    choose("bedrock");
     const tree = draw();
     expect(find(tree, (element) => element.type === "BedrockAccountForm")).toBeTruthy();
     expect([...elements(tree)].some((element) => element.type === "ApiAccountForm")).toBe(false);
@@ -190,8 +126,8 @@ describe("adding a Claude account", () => {
   });
 
   it("offers Back to the connection choice from the import step, and Back returns there", () => {
-    const { step } = setUpAccount("claude");
-    (step("ModeStep").props.onImport as () => void)();
+    const { step, choose } = setUpAccount("claude");
+    choose("import");
     const imp = step("ImportStep");
     expect(imp.props.onBack).toBeTypeOf("function");
     const fill = mount(imp.type as (props: unknown) => ReactNode, imp.props);
@@ -202,29 +138,29 @@ describe("adding a Claude account", () => {
   });
 
   it("offers Back to the connection choice from the API form, and Back returns there", () => {
-    const { draw, step } = setUpAccount("claude");
-    (step("ModeStep").props.onApi as () => void)();
+    const { draw, step, choose } = setUpAccount("claude");
+    choose("api");
     const tree = draw();
     const back = [...elements(tree)].find((e) => e.type === "Button" && e.props.label === "Back");
     expect(back).toBeTruthy();
     (required(back).props.onPress as () => void)();
     expect(step("ModeStep")).toBeTruthy();
     // The API form's own Cancel still just closes (its onCancel is the modal close, not Back).
-    (step("ModeStep").props.onApi as () => void)();
+    choose("api");
     const form = find(draw(), (e) => e.type === "ApiAccountForm");
     expect(form.props.onCancel).toBeTypeOf("function");
   });
 
   it("takes an API key in its own form, without starting a sign-in", () => {
-    const { store, draw, step } = setUpAccount("claude");
-    (step("ModeStep").props.onApi as () => void)();
+    const { store, draw, choose } = setUpAccount("claude");
+    choose("api");
     expect(find(draw(), (element) => element.type === "ApiAccountForm")).toBeTruthy();
     expect(store.rpc).not.toHaveBeenCalled();
   });
 
   it("goes on to the proxy, then the sign-in, for a subscription", () => {
-    const { store, step } = setUpAccount("claude");
-    (step("ModeStep").props.onSubscription as () => void)();
+    const { store, step, choose } = setUpAccount("claude");
+    choose("subscription");
     expect(step("ProxyStep")).toBeTruthy();
     expect(store.rpc).not.toHaveBeenCalled();
   });
@@ -232,8 +168,8 @@ describe("adding a Claude account", () => {
 
 describe("adding a folder that's signed in already", () => {
   function setUp() {
-    const { store, draw, step } = setUpAccount("claude");
-    (step("ModeStep").props.onImport as () => void)();
+    const { store, draw, step, choose } = setUpAccount("claude");
+    choose("import");
     const input = step("ImportStep");
     const fill = mount(input.type as (props: unknown) => ReactNode, input.props);
     const type = (text: string) =>
@@ -273,8 +209,9 @@ describe("adding a folder that's signed in already", () => {
     );
     (add().props.onPress as () => void)();
     await nextTurn();
-    expect(textOf(fill())).toContain("Claude Code isn't signed in with ~/somewhere.");
-    expect(textOf(fill())).not.toContain("requestType");
+    expect(find(fill(), (element) => element.type === "ErrorText").props.error).toBe(
+      "Claude Code isn't signed in with ~/somewhere.",
+    );
     expect(find(fill(), (element) => element.type === "TextInput").props.value).toBe("~/somewhere");
   });
 });
@@ -291,21 +228,88 @@ describe("adding a ChatGPT account", () => {
   });
 
   it("takes an OpenAI API key in the API key form, as a ChatGPT account", () => {
-    const { store, draw, step } = setUpAccount("codex");
-    (step("ModeStep").props.onOpenAi as () => void)();
+    const { store, draw, choose } = setUpAccount("codex");
+    choose("openai");
     const form = find(draw(), (element) => element.type === "ApiAccountForm");
     expect(form.props.family).toBe("codex");
     expect(store.rpc).not.toHaveBeenCalled();
   });
 
   it("takes an Azure OpenAI key in its own form, without starting a sign-in", () => {
-    const { store, draw, step } = setUpAccount("codex");
-    (step("ModeStep").props.onApi as () => void)();
+    const { store, draw, choose } = setUpAccount("codex");
+    choose("api");
     const tree = draw();
     expect(find(tree, (element) => element.type === "AzureAccountForm")).toBeTruthy();
     expect([...elements(tree)].some((element) => element.type === "ApiAccountForm")).toBe(false);
     expect([...elements(tree)].some((element) => element.type === "BedrockAccountForm")).toBe(false);
     expect(store.rpc).not.toHaveBeenCalled();
+  });
+});
+
+describe("a sign-in in the dialog", () => {
+  const login = (step: LoginView["step"], fields: Partial<LoginView> = {}): LoginView => ({
+    id: "login-1",
+    family: "claude",
+    method: "browser",
+    accountId: "claude-aaaaaaaaaaaa",
+    step,
+    url: null,
+    codeUrl: null,
+    userCode: null,
+    message: null,
+    startedAt: "2026-01-01T00:00:00.000Z",
+    ...fields,
+  });
+  /** The dialog with its sign-in started and at `first`. */
+  async function signIn(first: LoginView, accountId?: string) {
+    const dialog = setUpAccount("claude", accountId);
+    dialog.store.rpc.mockResolvedValue(first);
+    if (!accountId) {
+      dialog.choose("subscription");
+      (dialog.step("ProxyStep").props.onContinue as () => void)();
+    }
+    dialog.draw();
+    await nextTurn();
+    dialog.store.state.logins = [first];
+    return dialog;
+  }
+
+  it("heads a renewed sign-in as signed in, and a new account's as added", async () => {
+    const renewed = await signIn(login("done"), "claude-aaaaaaaaaaaa");
+    expect(textOf(renewed.draw())).toContain("Signed in");
+    expect(textOf(renewed.draw())).not.toContain("Account added");
+    const added = await signIn(login("done"));
+    expect(textOf(added.draw())).toContain("Account added");
+  });
+
+  it("keeps showing how a sign-in ended once the host forgets it", async () => {
+    const { store, draw, button } = await signIn(login("done"));
+    expect(textOf(draw())).toContain("Account added");
+    store.state.logins = [];
+    expect(textOf(draw())).toContain("Account added");
+    expect(button("Cancel sign-in")).toBeUndefined();
+  });
+
+  it("offers to start again when the host drops a sign-in still under way", async () => {
+    const { store, draw, button } = await signIn(login("verifying"));
+    expect(button("Cancel sign-in")).toBeTruthy();
+    store.state.logins = [];
+    expect(find(draw(), (element) => element.type === "ErrorText").props.error).toBe(
+      "The host ended this sign-in. Start it again.",
+    );
+    expect(button("Restart sign-in")).toBeTruthy();
+  });
+
+  it("offers to change the proxy after a sign-in that failed, and starts over with the new one", async () => {
+    const { store, step, press, draw } = await signIn(login("failed", { message: "Couldn't reach the proxy." }));
+    press("Change proxy");
+    (step("ProxyStep").props.onChange as (proxy: string) => void)("http://127.0.0.1:7890");
+    (step("ProxyStep").props.onContinue as () => void)();
+    draw();
+    expect(store.rpc).toHaveBeenLastCalledWith(
+      startLogin,
+      expect.objectContaining({ family: "claude", proxy: "http://127.0.0.1:7890" }),
+    );
   });
 });
 

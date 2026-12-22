@@ -1,5 +1,6 @@
 import type { PluginClientContext } from "@getpaseo/plugin/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { z } from "zod";
 import type { LoginView, StateView } from "../shared/model";
 import { discoverVertex } from "../shared/planning";
 import { detectBedrockRegion, getState, setAgentAccount } from "../shared/rpc";
@@ -12,7 +13,6 @@ function view(overrides: Partial<StateView> = {}): StateView {
     agents: [],
     logins: [],
     providers: {},
-    canReopen: false,
     browserSignIn: true,
     launchers: null,
     piLaunchers: null,
@@ -346,7 +346,6 @@ describe("createZeroSubStore with a usage refresh under way", () => {
 
 describe("describe", () => {
   it("words Zod's input errors for the user", async () => {
-    const { z } = await import("zod");
     const schema = z.object({ label: z.string().trim().min(1).max(40), key: z.string().trim().min(1) });
     const failure = schema.safeParse({ label: "x".repeat(41), key: " " }).error;
     expect(describeError(failure)).toBe("Name can be at most 40 characters. Key can't be empty.");

@@ -48,9 +48,8 @@ export function encryptedResumeFailure(text: string): boolean {
 }
 
 /**
- * The failure notices of one turn, not its ordinary replies. Paseo 0.12 and earlier send the whole
- * conversation, so like `notices` in limits.ts the timeline is read back to this turn's prompt, and
- * a turn that failed before it started has only its failure.
+ * The failure notices of one turn, not its ordinary replies. Like `notices` in limits.ts, it stops at
+ * the turn's prompt, and a turn that failed before it started has only its failure.
  */
 export function turnFailedText(event: {
   outcome: { kind: string; error?: { message?: string } | null };

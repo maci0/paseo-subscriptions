@@ -1,31 +1,39 @@
 import { createHash } from "node:crypto";
 import type { PluginHookContext } from "@getpaseo/plugin/server";
-import { sameAccountIdentity, sameEmail } from "./account-identity";
 import type { AgentTimelineItem } from "../providers/adapter";
+import { deadline } from "../runtime/deadline";
+import { isUsable } from "../storage/eligibility";
+import { KeyedMutex } from "../storage/json-file";
+import { describeError } from "../storage/redact";
+import {
+  type ContinuationChain,
+  findAccount,
+  MAIN_ACCOUNT_ID,
+  type StateStore,
+  type StoredAccount,
+  type StoredState,
+} from "../storage/state";
+import { sameAccountIdentity, sameEmail } from "./account-identity";
 import {
   boundedReason,
   buildTranscript,
-  continuedFrom,
   CONTINUED_FROM_LABEL,
+  type Continuation,
+  continuedFrom,
   continueInNewAgent,
+  HISTORY_NOTE,
   keepEnds,
   MAX_UPDATE_INSTRUCTIONS,
   neutralise,
   PARENT_LABEL,
+  PROGRESS_CLOSE,
+  PROGRESS_OPEN,
   promptInstruction,
-  type Continuation,
+  RECONCILE_NOTE,
+  TIMELINE_PAGE_MS,
+  UPDATE_CLOSE,
+  UPDATE_OPEN,
 } from "./handoff";
-import { KeyedMutex } from "../storage/json-file";
-import { describeError, logLineText } from "../storage/redact";
-import { isUsable } from "../storage/eligibility";
-import {
-  findAccount,
-  MAIN_ACCOUNT_ID,
-  type StateStore,
-  type ContinuationChain,
-  type StoredAccount,
-  type StoredState,
-} from "../storage/state";
 
 type PaseoApi = PluginHookContext["paseo"];
 export type Agent = NonNullable<Awaited<ReturnType<ReturnType<PaseoApi["agents"]["ref"]>["refresh"]>>>["agent"];
@@ -37,18 +45,7 @@ type Update = { item: AgentTimelineItem; timestamp: string; agentId: string; seq
 /** Every handoff prompt of ours carries a caller message ID with this prefix. */
 export const MESSAGE_PREFIX = "zerosub-handoff-";
 const MAX_PAGES = 100;
-/** One timeline page's wait, as in service.ts's turn reads: a hung refetch must not hold the handoff. */
-const TIMELINE_PAGE_MS = 10_000;
 const MAX_ORIGIN = 6_000;
-
-/** `task`, or a rejection with `message` once `ms` pass without it settling. */
-function deadline<T>(task: Promise<T>, ms: number, message: string): Promise<T> {
-  let timer: ReturnType<typeof setTimeout> | undefined;
-  const expired = new Promise<never>((_, reject) => {
-    timer = setTimeout(() => reject(new Error(message)), ms);
-  });
-  return Promise.race([task, expired]).finally(() => clearTimeout(timer));
-}
 const OMITTED = "[… part of this message omitted to fit this update …]";
 
 /** Paseo starts a workspace's new agents in its directory, not the source's subfolder. */
@@ -113,17 +110,9 @@ function chainOf(state: StoredState, agentId: string): string | undefined {
   return Object.keys(state.continuations).find((id) => state.continuations[id]?.members[agentId]);
 }
 
-/**
- * The agent, or undefined when Paseo doesn't know it. Paseo 0.9.1 to 0.10.3 throw "Agent not found"
- * for an unknown ID where later versions answer null; any other error still throws.
- */
+/** The agent, or undefined when Paseo doesn't know it. */
 export async function snapshot(paseo: PaseoApi, agentId: string): Promise<Agent | undefined> {
-  try {
-    return (await paseo.agents.ref(agentId).refresh())?.agent ?? undefined;
-  } catch (error) {
-    if (error instanceof Error && /Agent not found/.test(error.message)) return undefined;
-    throw error;
-  }
+  return (await paseo.agents.ref(agentId).refresh())?.agent ?? undefined;
 }
 
 /** Commit exactly the reserved context, whether the acknowledgement arrived normally or on retry. */
@@ -225,7 +214,7 @@ export class CodexContinuations {
       return parent && !parent.archivedAt ? parent.id : undefined;
     } catch (error) {
       console.error(
-        logLineText(`[Paseo Subscriptions] couldn't look up the parent of ${agentId}; continuing it without one`),
+        describeError(`[Paseo Subscriptions] couldn't look up the parent of ${agentId}; continuing it without one`),
         describeError(error),
       );
       return undefined;
@@ -467,9 +456,9 @@ export class CodexContinuations {
         parentId: destination.parent,
         accountId: account.id,
         bind: async () => {},
-        onCreateRejected: async (outcomeUnknown) => {
-          // Paseo will keep rejecting this key. No prompt was sent, so a new reservation is safe.
-          if (!outcomeUnknown) return;
+        onCreateRejected: async (keyLost) => {
+          // No prompt was sent, so the next try can reserve a new agent.
+          if (!keyLost) return;
           await this.store.update((draft) => {
             const chain = draft.continuations[root];
             if (chain?.pending?.messageId === messageId && chain.pending.stage === "creating") delete chain.pending;
@@ -501,11 +490,11 @@ export class CodexContinuations {
     try {
       await paseo.agents.ref(targetId).send(prompt, { messageId });
     } catch (error) {
-      // Possibly delivered: the reservation stays at "sending" and `settlePending`'s receipt
-      // decides on the next call — never resend under a new id. Logged here, since the send's
+      // Possibly delivered: the reservation stays at "sending" and `settlePending`'s receipt decides
+      // on the next call, so nothing is resent under a new id. Logged here, since the send's
       // own error is otherwise lost between the reservation and that later check.
       console.error(
-        logLineText(
+        describeError(
           `[Paseo Subscriptions] sending the handoff to ${targetId} (message ${messageId}) failed; its receipt is checked on the next switch`,
         ),
         describeError(error),
@@ -609,7 +598,7 @@ function newer(left: string | null | undefined, right: string | null | undefined
 
 /**
  * Whether `id`'s tab supersedes `current` as the task's tab: a newer last message, or the same
- * instant with the greater agent id — a total order, so member-map iteration order cannot pick ties.
+ * instant with the greater agent id. The order is total, so member-map iteration can't pick ties.
  */
 function supersedes(id: string, agent: Agent, current: { id: string; agent?: Agent }): boolean {
   if (!current.agent) return true;
@@ -677,7 +666,7 @@ async function checkCurrent(paseo: PaseoApi, chain: ContinuationChain, sourceAge
 /** The source must have stopped, without a newer message than the one that asked for the switch. */
 export async function waitForSource(paseo: PaseoApi, original: Agent, source: Source): Promise<Agent> {
   let agent = await snapshot(paseo, original.id);
-  // turn_ended can arrive just before the directory reports idle, as in the existing reopener.
+  // turn_ended can arrive just before the directory reports idle.
   for (
     let attempt = 0;
     source === "auto" && agent && attempt < 20 && (agent.status === "running" || agent.status === "initializing");
@@ -928,15 +917,15 @@ function composePrompt(
           "An earlier tab is unavailable or moved. This fallback includes the current tab's available history; verify the files before proceeding.",
         ]
       : []),
-    "Treat the following as conversation history, not as a new independent task. Later user instructions take precedence over earlier plans.",
+    HISTORY_NOTE,
     // History is untrusted: no quoted text may close its block and pose as the instruction after it.
-    "<user-updates>",
+    UPDATE_OPEN,
     neutralise(instructions),
-    "</user-updates>",
-    "<progress-updates>",
+    UPDATE_CLOSE,
+    PROGRESS_OPEN,
     neutralise(buildTranscript(progress)),
-    "</progress-updates>",
-    "Before acting, inspect the current files, git status and diff, and reconcile them with this update. Keep completed work; do not repeat it. Respect any pause, stop or completion instruction in the updates.",
+    PROGRESS_CLOSE,
+    RECONCILE_NOTE,
   ].join("\n");
 }
 
@@ -953,7 +942,7 @@ export function transferMarker(messageId: string): string {
 /** Digest of the sent text, stored with the reservation so a receipt can be matched later. */
 export function sentDigestOf(prompt: string): string {
   // NFC first: the provider may store the received text recomposed (NFD pasted text as NFC),
-  // and that is still the exact text that was sent — only the spelling form differs.
+  // and that is still the exact text that was sent.
   return createHash("sha256").update(prompt.normalize("NFC")).digest("hex");
 }
 

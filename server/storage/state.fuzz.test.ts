@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
+import { intEnv, mulberry32 } from "../testing/fuzz.test-support";
 import { parseJson } from "./json-file";
 import { StoredStateSchema, salvageState } from "./state";
-import { intEnv, mulberry32 } from "../testing/fuzz.test-support";
 
 /**
  * Seeded structure-aware fuzz harness for the registry's untrusted-input boundary:
@@ -159,7 +159,7 @@ describe("registry salvage fuzz (seeded)", () => {
       try {
         parseJson(raw, "/x/state.json");
       } catch (error) {
-        // The error must not quote file contents (they may hold keys) — only the fixed wording.
+        // The error must not quote file contents (they may hold keys), only use the fixed wording.
         expect((error as Error).message, `iteration ${i}`).toBe("/x/state.json isn't valid JSON");
       }
       // Salvage of whatever JSON survives stays valid.

@@ -1,4 +1,3 @@
-import { required } from "../../shared/required.test-support";
 import { EventEmitter } from "node:events";
 import { readFileSync, writeFileSync } from "node:fs";
 import { mkdtemp, rm } from "node:fs/promises";
@@ -6,12 +5,12 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { PassThrough, Writable } from "node:stream";
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { CodexAdapter } from "./codex";
-import { absentPi } from "../testing/fakes.test-support";
-import type { FamilyResolver } from "./families";
-import type { Reopener } from "../routing/reopen";
+import { required } from "../../shared/required.test-support";
 import { Service } from "../service";
 import { MAIN_ACCOUNT_ID, StateStore } from "../storage/state";
+import { absentPi } from "../testing/fakes.test-support";
+import { CodexAdapter } from "./codex";
+import type { FamilyResolver } from "./families";
 
 const responses = vi.hoisted(() => ({
   email: "first@example.com",
@@ -148,7 +147,7 @@ describe("Codex account identity", () => {
       { claude: claude as never, codex: adapter },
       new StateStore(join(root, "state.json")),
       { resolve: async () => ({ codex: "codex" as const }) } as unknown as FamilyResolver,
-      { locate: async () => null } as unknown as Reopener,
+      undefined,
       undefined,
       undefined,
       () => `seeded-${n++}`,
@@ -242,12 +241,9 @@ describe("an identity check while Codex can't read the rate limits", () => {
     });
     responses.limitsFail = true;
     const adapter = new CodexAdapter();
-    const service = new Service(
-      { claude: adapter as never, codex: adapter, pi: absentPi() },
-      store,
-      { resolve: async () => ({ codex: "codex" as const }) } as unknown as FamilyResolver,
-      { locate: async () => null } as unknown as Reopener,
-    );
+    const service = new Service({ claude: adapter as never, codex: adapter, pi: absentPi() }, store, {
+      resolve: async () => ({ codex: "codex" as const }),
+    } as unknown as FamilyResolver);
     try {
       await (service as unknown as { refreshIdentity(id: string): Promise<void> }).refreshIdentity(
         MAIN_ACCOUNT_ID.codex,

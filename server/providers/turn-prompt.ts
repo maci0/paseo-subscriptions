@@ -38,7 +38,7 @@ export function agentSpeaker(sender: string | null): string {
 }
 
 /**
- * Since Paseo 0.11.1, a prompt or finish notification from another agent is projected as an
+ * Paseo projects a prompt or finish notification from another agent as an
  * `agent_message` tool call (`paseo-agent-message:…`), not a `user_message`.
  */
 export function readAgentMessage(item: ToolCallItem): ParsedAgentMessage | null {

@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { redactEmail, redactHomePaths, redactPersonalData } from "../../shared/text";
-import { describeError, logLineText, maskProxyInText, redactSecrets } from "./redact";
+import { logLine } from "../service";
+import { describeError, maskProxyInText, redactSecrets } from "./redact";
 
 describe("maskProxyInText", () => {
   it("hides passwords embedded in free text, leaving credential-free URLs alone", () => {
@@ -52,12 +53,37 @@ describe("redactHomePaths", () => {
     expect(redactHomePaths("at C:\\Users\\ada done", "")).toBe("at C:\\~ done");
   });
 
+  it("replaces the given home only where its path ends, and never a home of /", () => {
+    expect(redactHomePaths("/srv/al/x, /srv/alice/x and /srv/al", "/srv/al")).toBe("~/x, /srv/alice/x and ~");
+    expect(redactHomePaths("at /srv/al/x", "/srv/al/")).toBe("at ~/x");
+    expect(redactHomePaths("at /var/log/paseo.log", "/")).toBe("at /var/log/paseo.log");
+  });
+
   it("leaves non-home paths alone", () => {
     expect(redactHomePaths("at /var/log/paseo.log", "")).toBe("at /var/log/paseo.log");
   });
 });
 
 describe("describeError", () => {
+  // Unbounded patterns take quadratic time on these: seconds to minutes, against 0.3 s here. It's CPU
+  // time that's limited, and the timeout is long, so a busy host doesn't fail it.
+  it.each([
+    ["letters", "ab"],
+    ["base64", "aGVsbG8gd29ybGQh/+"],
+    ["dashes", "a-"],
+    ["names", "token-"],
+    ["identity separators", "ab|"],
+    ["addresses", "a@"],
+    ["dotted", "a."],
+    ["ARNs", "arn:aws:iam::"],
+  ])("stays fast on a long run of %s", { timeout: 60_000 }, (_name, unit) => {
+    const text = unit.repeat(300_000 / unit.length);
+    const before = process.cpuUsage();
+    describeError(text);
+    const { user, system } = process.cpuUsage(before);
+    expect((user + system) / 1000).toBeLessThan(2_000);
+  });
+
   it("is one line with personal data removed", () => {
     expect(describeError(new Error("line one\nada@example.com at /Users/ada/f"), "/Users/ada")).toBe(
       "line one ••• at ~/f",
@@ -84,6 +110,29 @@ describe("redactSecrets", () => {
     expect(redactSecrets("failed token=ghp_1234567890abcdefghij")).not.toContain("ghp_");
     expect(redactSecrets("key AKIAIOSFODNN7EXAMPLE refused")).not.toContain("AKIAIOSFODNN7EXAMPLE");
     expect(redactSecrets('password="hunter2secret" rejected')).not.toContain("hunter2");
+  });
+
+  it("drops secrets in JSON, also JSON quoted inside a string", () => {
+    for (const [text, secret] of [
+      ['{"access_token":"fake-jwt-value","expires_in":3600}', "fake-jwt-value"],
+      ['{"api_key": "fake \\"quoted\\" key"}', "quoted"],
+      ["{'password': 'hunter22'}", "hunter22"],
+      ['"body": "{\\"refresh_token\\":\\"fake-refresh\\"}"', "fake-refresh"],
+      ['{"account_id":"acc_1234567890abcdef"}', "acc_1234567890abcdef"],
+    ] as const)
+      expect(describeError(text), text).not.toContain(secret);
+    expect(describeError('{"access_token":"fake-jwt-value","expires_in":3600}')).toContain('"expires_in":3600');
+  });
+
+  it("drops the key shapes of every provider it routes", () => {
+    for (const key of [
+      `xai-${"a".repeat(40)}`,
+      `ghs_${"a".repeat(36)}`,
+      `ASIA${"A".repeat(16)}`,
+      `AIza${"a".repeat(35)}`,
+      `ya29.${"a".repeat(40)}`,
+    ])
+      expect(redactSecrets(`refused ${key} here`)).toBe("refused ••• here");
   });
 
   it("drops a separator-less secret echo a CLI or fetch error can produce", () => {
@@ -117,7 +166,7 @@ describe("redactSecrets", () => {
     expect(masked).not.toContain("secret");
     expect(masked).toContain("•••");
     expect(describeError("through http://127.0.0.1:7890 refused")).toBe("through http://127.0.0.1:7890 refused");
-    expect(logLineText("could not reach http://token:s3cr3t@proxy.example")).not.toContain("s3cr3t");
+    expect(describeError("could not reach http://token:s3cr3t@proxy.example")).not.toContain("s3cr3t");
   });
 
   it("drops identity ids a CLI error can echo, without touching ordinary text", () => {
@@ -145,14 +194,13 @@ describe("redactSecrets", () => {
     const forged = describeError("ok\u001b]8;;http://evil.example\u0007link\u001b]8;;\u0007 done");
     expect(forged).not.toContain("\u001b");
     expect(forged).not.toContain("\u0007");
-    expect(logLineText("first\u0000second\u007fthird")).toBe("first second third");
-    expect(logLineText("kept\ttab")).toBe("kept\ttab");
+    expect(describeError("first\u0000second\u007fthird")).toBe("first second third");
+    expect(describeError("kept\ttab")).toBe("kept\ttab");
   });
 });
 
 describe("log lines (service logLine)", () => {
-  it("redacts a full-email account label interpolated into a log message", async () => {
-    const { logLine } = await import("../service");
+  it("redacts a full-email account label interpolated into a log message", () => {
     expect(logLine("[Paseo Subscriptions] usage refresh for ada@example.com failed")).not.toContain("ada@example.com");
     expect(logLine("[Paseo Subscriptions] placed a1 on ada@example.com (x)")).toContain("•••");
     expect(logLine("signed in as ada@example.com at /Users/ada/x")).not.toContain("ada");

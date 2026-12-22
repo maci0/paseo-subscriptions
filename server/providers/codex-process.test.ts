@@ -1,7 +1,7 @@
-import { required } from "../../shared/required.test-support";
 import { EventEmitter } from "node:events";
 import { PassThrough } from "node:stream";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { required } from "../../shared/required.test-support";
 import { CodexAdapter } from "./codex";
 
 const { spawn } = vi.hoisted(() => ({ spawn: vi.fn() }));

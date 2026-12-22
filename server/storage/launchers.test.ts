@@ -1,10 +1,22 @@
 import { execFile } from "node:child_process";
 import { existsSync } from "node:fs";
-import { lstat, mkdir, mkdtemp, readdir, readFile, readlink, rm, stat, symlink, writeFile } from "node:fs/promises";
+import {
+  chmod,
+  lstat,
+  mkdir,
+  mkdtemp,
+  readdir,
+  readFile,
+  readlink,
+  rm,
+  stat,
+  symlink,
+  writeFile,
+} from "node:fs/promises";
 import { homedir, tmpdir } from "node:os";
 import { join } from "node:path";
 import { promisify } from "node:util";
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { launcherNames, paseoHomeTag, renderLauncher, slug, writeLaunchers } from "./launchers";
 import { launcherDir, piLauncherDir } from "./paths";
 
@@ -144,6 +156,27 @@ describe("generated scripts", () => {
     await writeLaunchers([work(), personal()], directory);
     expect((await stat(path)).mtimeMs).toBe(before.mtimeMs);
   });
+
+  it.skipIf(process.getuid?.() === 0)(
+    "reports a script it can't read once, and again only after it was readable",
+    async () => {
+      const path = join(root, "claude-work.sh");
+      await writeLaunchers([work()], root);
+      const warn = vi.spyOn(console, "warn").mockImplementation(() => undefined);
+      try {
+        await chmod(path, 0);
+        for (let pass = 0; pass < 3; pass++) await writeLaunchers([work()], root);
+        expect(warn).toHaveBeenCalledTimes(1);
+        await chmod(path, 0o700);
+        await writeLaunchers([work()], root);
+        await chmod(path, 0);
+        await writeLaunchers([work()], root);
+        expect(warn).toHaveBeenCalledTimes(2);
+      } finally {
+        warn.mockRestore();
+      }
+    },
+  );
 
   it("removes its scripts for accounts in homes/ that are gone or renamed, and nothing else", async () => {
     const directory = join(root, "launchers");

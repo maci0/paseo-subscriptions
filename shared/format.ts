@@ -1,19 +1,20 @@
 import {
-  estimateApiCost,
-  FAMILY_LABEL,
-  onAnthropicApi,
-  totalTokens,
   type AccountView,
-  type PaceView,
-  WEEK_NEARLY_USED_PERCENT,
   type AgentRoute,
   type AzureSummary,
   type Credits,
   type Egress,
   type ExtraUsage,
+  estimateApiCost,
+  FAMILY_LABEL,
   type Family,
+  onAnthropicApi,
+  type PaceView,
   type ReopenSummary,
+  type StateView,
+  totalTokens,
   type UsageWindow,
+  WEEK_NEARLY_USED_PERCENT,
 } from "./model";
 import { capitalizeFirst, fold, truncate } from "./text";
 
@@ -231,11 +232,12 @@ export function pillText(
   };
 }
 
-/** Move outcome after `prefix`: "work is now the default · 2 agent(s) switched · …". */
+/** Move outcome after `prefix`: "work is now the default · 2 agents switched · …". */
 export function describeReopen(prefix: string, summary: ReopenSummary): string {
   const parts = [prefix];
   if (summary.continuedIn) parts.push(`continuing in “${summary.continuedIn.title}”`);
-  if (summary.reopened.length > 0) parts.push(`${summary.reopened.length} agent(s) switched`);
+  if (summary.reopened.length > 0)
+    parts.push(`${summary.reopened.length} agent${summary.reopened.length === 1 ? "" : "s"} switched`);
   if (summary.pending.length > 0)
     parts.push(`${summary.pending.length} still switching (their timelines will say when)`);
   if (summary.deferred.length > 0) parts.push(`${summary.deferred.length} will switch after their current turn`);
@@ -318,6 +320,11 @@ export function usageSummary(account: AccountView, now: number = Date.now()): st
 /** User-disabled regardless of `status`. Older servers report this only via `status`. */
 export function isDisabled(account: Pick<AccountView, "status" | "disabled">): boolean {
   return account.disabled || account.status === "disabled";
+}
+
+/** The accounts a client lists: disabled CLI logins are left out while the user hides them. */
+export function shownAccounts({ accounts, hideCliLogins }: Pick<StateView, "accounts" | "hideCliLogins">) {
+  return hideCliLogins ? accounts.filter((account) => account.kind !== "main" || !isDisabled(account)) : accounts;
 }
 
 /** Provider reports windows (5-hour, weekly): Claude/ChatGPT subscriptions only. Not API accounts

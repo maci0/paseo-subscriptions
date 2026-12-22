@@ -13,7 +13,7 @@ interface CatalogModel {
   thinkingOptions?: Array<{ id: string; label: string; isDefault?: boolean }>;
 }
 
-// Paseo 0.16 lists its own "Default" thinking option, which sends no variant: the same as "Model default".
+// Paseo lists its own "Default" thinking option, which sends no variant: the same as "Model default".
 const pickable = (options: CatalogModel["thinkingOptions"]) =>
   (options ?? []).filter((option) => !(option.isDefault && option.id === "default"));
 
@@ -84,7 +84,7 @@ export function OpenCodeForkRows({
     : undefined;
   // Use the saved model or the host's marked default. Never guess.
   const model = values.forkOpenCodeModel ? saved : hostDefault;
-  // A "default" saved from Paseo 0.16's own Default option means Model default.
+  // A "default" saved from Paseo's own Default option means Model default.
   const thinking = values.forkOpenCodeThinking === "default" ? "" : values.forkOpenCodeThinking;
   return (
     <>
@@ -116,8 +116,8 @@ export function OpenCodeForkRows({
           !model
             ? "Pick a model above to choose its thinking option."
             : values.forkOpenCodeModel
-              ? "How hard the model thinks on the fork. Empty uses the model's default."
-              : `How hard the host default, “${model.label}”, thinks on the fork. Empty uses the model's default.`
+              ? "How hard the model thinks on the fork. “Model default” leaves it to the model."
+              : `How hard the host default, “${model.label}”, thinks on the fork. “Model default” leaves it to the model.`
         }
         value={thinking}
         options={[
@@ -174,12 +174,7 @@ export function ModelFallback({
         hint={rule ? `${FAMILY_LABEL[rule.provider]} · ${rule.from} → ${rule.to}` : "Off"}
       />
       {rule ? (
-        <SettingsAction
-          label="Remove saved backup"
-          actionLabel="Disable"
-          disabled={saving}
-          onPress={() => save(null)}
-        />
+        <SettingsAction label="Remove saved backup" actionLabel="Remove" disabled={saving} onPress={() => save(null)} />
       ) : null}
       <SettingsSelect<Rule["provider"] | "">
         label="Backup provider"

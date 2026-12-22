@@ -1,22 +1,21 @@
-import { required } from "../../shared/required.test-support";
 import { mkdir, mkdtemp, readFile, rm, stat, symlink } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { PluginHookContext } from "@getpaseo/plugin/server";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { preferences } from "../../shared/preferences";
 import type { Usage } from "../../shared/model";
+import { preferences } from "../../shared/preferences";
+import { required } from "../../shared/required.test-support";
 import type { SwitchRow } from "../../shared/timeline";
 import type { AgentTimelineItem, FamilyAdapter } from "../providers/adapter";
-import { ApiUsageStore } from "../usage/api-usage";
-import { AZURE_FILE, azureKeyEnv } from "../storage/account-files";
 import { CodexAdapter } from "../providers/codex";
-import { absentPi } from "../testing/fakes.test-support";
 import type { FamilyResolver } from "../providers/families";
-import type { Reopener } from "../routing/reopen";
-import { Service } from "../service";
-import { StateStore, StoredAccountSchema, findAccount, type StoredAccount } from "../storage/state";
 import { AZURE_RATE_LIMIT_MS, detectCodexLimit, detectCodexSignOut } from "../providers/limits";
+import { Service } from "../service";
+import { AZURE_FILE, azureKeyEnv } from "../storage/account-files";
+import { findAccount, StateStore, type StoredAccount, StoredAccountSchema } from "../storage/state";
+import { absentPi } from "../testing/fakes.test-support";
+import { ApiUsageStore } from "../usage/api-usage";
 
 const ENDPOINT = "https://example-resource.openai.azure.com/openai/v1";
 const KEY = "azure-secret-key-0123456789abcdef";
@@ -63,6 +62,8 @@ function fakePaseo() {
     model: "gpt-5",
   };
   const notes: unknown[] = [];
+  /** The timeline's rows, as Paseo pages them. */
+  const rows: Array<{ item: unknown; turnId: string }> = [];
   const paseo = {
     config: { get: async () => ({ config: { providers: {} } }) },
     providers: { listAvailable: async () => ({ providers: [] }) },
@@ -71,23 +72,24 @@ function fakePaseo() {
       ref: () => ({
         refresh: async () => ({ agent }),
         send: async () => undefined,
-        timeline: { append: async (item: unknown) => void notes.push(item), refetch: async () => ({ entries: [] }) },
+        timeline: { append: async (item: unknown) => void notes.push(item), refetch: async () => ({ entries: rows }) },
+        setMetadata: async () => undefined,
       }),
     },
   };
-  return { paseo, notes };
+  return { paseo, notes, rows };
 }
 
 function setUp() {
   const store = new StateStore(join(root, "paseo", "paseo-subscriptions", "data", "state.json"));
   const families = { resolve: async () => ({ codex: "codex" }) } as unknown as FamilyResolver;
-  const reopener = { locate: async () => null, reopen: async () => ({ ok: true as const }) } as unknown as Reopener;
+  const reopen = async () => ({ ok: true as const });
   const apiUsage = new ApiUsageStore(join(root, "paseo", "paseo-subscriptions", "data", "api-usage.json"));
   const service = new Service(
     { claude: claudeAdapter(), codex: new CodexAdapter(), pi: absentPi() },
     store,
     families,
-    reopener,
+    reopen,
     apiUsage,
   );
   services.push(service);
@@ -192,7 +194,7 @@ describe("Azure OpenAI accounts in the service", () => {
     vi.spyOn(console, "log").mockImplementation(() => undefined);
     const { service, store } = setUp();
     const { accountId } = await service.addAzureAccount({ label: "Azure", endpoint: ENDPOINT, key: KEY });
-    const { paseo } = fakePaseo();
+    const { paseo, rows } = fakePaseo();
     await service.setAgentAccount(paseo as never, "agent-1", accountId).catch(() => undefined);
     await service.onSessionOpen(
       {
@@ -206,13 +208,15 @@ describe("Azure OpenAI accounts in the service", () => {
       } as never,
       { paseo } as never,
     );
-    const endTurn = (outcome: unknown, timeline: unknown[] = []) =>
-      service.onTurnEnded(
-        { agent: { id: "agent-1", provider: "codex" }, turnId: "turn-1", outcome, timeline } as never,
+    const endTurn = (outcome: unknown, items: unknown[] = []) => {
+      rows.push(...items.map((item) => ({ item, turnId: "turn-1" })));
+      return service.onTurnEnded(
+        { agent: { id: "agent-1", provider: "codex" }, turnId: "turn-1", outcome } as never,
         { paseo } as never,
       );
+    };
     const account = async () => required(findAccount(await store.read(), accountId));
-    return { endTurn, account, service, accountId };
+    return { endTurn, account, service, store, accountId };
   }
 
   const MCP_WARNINGS = [
@@ -267,6 +271,19 @@ describe("Azure OpenAI accounts in the service", () => {
     expect(await t.account()).toMatchObject({ signedIn: false });
   });
 
+  it("drops the old key's limit with a new key, and keeps it when the same key is typed again", async () => {
+    const t = await onAzure();
+    vi.stubGlobal("fetch", async () => new Response("{}", { status: 200 }));
+    const limited = { limitedUntil: new Date(Date.now() + 1_800_000).toISOString(), limitKind: "budget" as const };
+    await t.store.update((draft) => {
+      Object.assign(required(findAccount(draft, t.accountId)), limited);
+    });
+    await t.service.updateAzureAccount(t.accountId, { key: KEY });
+    expect(await t.account()).toMatchObject(limited);
+    await t.service.updateAzureAccount(t.accountId, { key: `${KEY}-replacement` });
+    expect(await t.account()).toMatchObject({ limitedUntil: null, limitKind: null });
+  });
+
   it("keeps a replacement key usable when Azure's refusal of the old one arrives late", async () => {
     const t = await onAzure();
     let respond!: (response: Response) => void;
@@ -309,7 +326,6 @@ describe("Azure OpenAI accounts in the service", () => {
         agent: { id: "agent-1", provider: "codex" },
         turnId: null,
         outcome: { kind: "failed", error: { message: "exceeded retry limit, last status: 429 Too Many Requests" } },
-        timeline: [],
       } as never,
       { paseo } as never,
     );
@@ -459,6 +475,7 @@ async function failoverSetUp(paidApiFallback: boolean, autoRedeem = false, redee
   add("root", { type: "assistant_message", text: "The parser has been repaired." });
 
   const created: Create[] = [];
+  const sent: string[] = [];
   const notes: SwitchRow[] = [];
   const create = vi.fn(async (request: Create) => {
     created.push(request);
@@ -505,7 +522,7 @@ async function failoverSetUp(paidApiFallback: boolean, autoRedeem = false, redee
       list: async () => ({ entries: [...agents.values()].map((agent) => ({ agent })), pageInfo: { hasMore: false } }),
       ref: (id: string) => ({
         refresh: async () => (agents.has(id) ? { agent: structuredClone(agents.get(id)) } : null),
-        send: async () => undefined,
+        send: async (text: string) => void sent.push(text),
         timeline: {
           refetch: (options: Parameters<typeof refetch>[1]) => refetch(id, options),
           append: async (item: { data: SwitchRow }) => void notes.push(item.data),
@@ -533,7 +550,7 @@ async function failoverSetUp(paidApiFallback: boolean, autoRedeem = false, redee
     { codex: adapter, claude: claudeAdapter(), pi: absentPi() },
     store,
     { resolve: async () => ({ codex: "codex" as const }) } as unknown as FamilyResolver,
-    { locate: async () => null, reopen: async () => ({ ok: true as const }) } as unknown as Reopener,
+    async () => ({ ok: true as const }),
     new ApiUsageStore(join(root, "api-usage.json")),
   );
   services.push(service);
@@ -544,7 +561,6 @@ async function failoverSetUp(paidApiFallback: boolean, autoRedeem = false, redee
         agent: { id: "root", provider: "codex" },
         turnId: `turn-${clock++}`,
         outcome: { kind: "failed", error: { message } },
-        timeline: [],
       } as never,
       { paseo } as never,
     );
@@ -553,6 +569,7 @@ async function failoverSetUp(paidApiFallback: boolean, autoRedeem = false, redee
     store,
     paseo,
     created,
+    sent,
     create,
     notes,
     endTurn,
@@ -579,6 +596,21 @@ describe("moving work onto Azure by itself", () => {
     expect(state.bindings[required(t.created[0]?.agentId)]?.accountId).toBe("azure");
     expect(t.notes.at(-1)).toMatchObject({ outcome: "continued", to: "Azure" });
     expect(t.notes.at(-1)?.detail).toMatch(/Azure OpenAI, a paid API billed per token/);
+  });
+
+  it("tells the new agent it runs on an OpenAI API key when that is the account that stands in", async () => {
+    vi.spyOn(console, "log").mockImplementation(() => undefined);
+    const t = await failoverSetUp(true);
+    await t.store.update((draft) => {
+      const key = required(findAccount(draft, "azure"));
+      Object.assign(key, { label: "OpenAI key", identity: "api|openai|0123456789ab" });
+      delete key.provider;
+    });
+    await t.endTurn(LIMIT);
+    expect(t.created).toHaveLength(1);
+    const prompts = JSON.stringify([t.created, t.sent]);
+    expect(prompts).toContain("moved to OpenAI key (an OpenAI API key, billed per use)");
+    expect(prompts).not.toContain("Azure");
   });
 
   it("isn't needed with it on while a subscription account has room", async () => {

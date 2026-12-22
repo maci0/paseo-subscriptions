@@ -1,19 +1,19 @@
 import type { PluginSurfaceProps } from "@getpaseo/plugin/client";
-import { SettingsSwitch, TextInput, useToast } from "@getpaseo/plugin/client/ui";
+import { SettingsSwitch, useToast } from "@getpaseo/plugin/client/ui";
 import { useState } from "react";
 import { Text, View } from "react-native";
 import {
   type AccountView,
-  type VertexFamily,
-  VertexSchema,
-  VertexPathSchema,
-  VertexModelSchema,
   CloudProjectSchema,
+  type VertexFamily,
+  VertexModelSchema,
+  VertexPathSchema,
+  VertexSchema,
 } from "../../shared/model";
 import { saveVertex } from "../../shared/rpc";
-import { describe, type ZeroSubStore } from "../store";
-import { ACTIONS, Button, ErrorText, useText } from "../ui";
-import { Field, useInputStyle } from "./api-price-form";
+import type { ZeroSubStore } from "../store";
+import { useText } from "../ui";
+import { Field, FormFooter, useSave, useTextInput } from "./form";
 
 export function VertexAccountForm({
   theme,
@@ -31,7 +31,8 @@ export function VertexAccountForm({
   onCancel(): void;
 }) {
   const text = useText(theme);
-  const input = useInputStyle(theme);
+  const { saving, error, setError, save } = useSave(store);
+  const input = useTextInput(theme, !saving);
   const toast = useToast();
   const [label, setLabel] = useState(account?.label ?? "Vertex AI");
   const [path, setPath] = useState("");
@@ -40,8 +41,6 @@ export function VertexAccountForm({
   const [openCode, setOpenCode] = useState(account?.vertex?.openCode ?? false);
   const [shortcut, setShortcut] = useState(account?.vertex?.model ?? "");
   const model = family === "pi" || openCode ? shortcut.trim().replace(/^google-vertex\/(?=.)/, "") : "";
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState<string | null>(null);
   const location = region.trim();
   const invalid =
     path.trim() && !VertexPathSchema.safeParse(path).success
@@ -55,58 +54,45 @@ export function VertexAccountForm({
             : !VertexSchema.shape.region.safeParse(location).success
               ? "Enter a location such as global or us-central1."
               : null;
-  async function save() {
-    if (busy || invalid) return;
-    setBusy(true);
-    setError(null);
-    try {
-      await store.rpc(saveVertex, {
-        family,
-        label: label.trim(),
-        accountId: account?.id,
-        credentialsPath: path.trim() || undefined,
-        project: project.trim() || undefined,
-        region: location,
-        openCode,
-        model: model || undefined,
-      });
-      toast.show(
-        family === "pi" && !model
-          ? "Vertex AI saved. Choose a google-vertex model in Pi."
-          : "Vertex AI saved. New sessions use these settings.",
-        { variant: "success" },
-      );
-      onDone();
-    } catch (e) {
-      setError(describe(e));
-    } finally {
-      setBusy(false);
-    }
+  const submit = () =>
+    store.rpc(saveVertex, {
+      family,
+      label: label.trim(),
+      accountId: account?.id,
+      credentialsPath: path.trim() || undefined,
+      project: project.trim() || undefined,
+      region: location,
+      openCode,
+      model: model || undefined,
+    });
+  function done() {
+    toast.show(
+      family === "pi" && !model
+        ? "Vertex AI saved. Choose a google-vertex model in Pi."
+        : "Vertex AI saved. New sessions use these settings.",
+      { variant: "success" },
+    );
+    onDone();
   }
   function field(title: string, value: string, change: (v: string) => void, placeholder: string, maxLength: number) {
     return (
       <Field theme={theme} title={title}>
-        <TextInput
-          accessibilityLabel={title}
-          value={value}
-          placeholder={placeholder}
-          placeholderTextColor={theme.colors.foregroundMuted}
-          onChangeText={(v) => {
+        {input({
+          value,
+          onChangeText: (typed) => {
             setError(null);
-            change(v);
-          }}
-          editable={!busy}
-          autoCapitalize="none"
-          autoCorrect={false}
-          style={input}
-          maxLength={maxLength}
-        />
+            change(typed);
+          },
+          placeholder,
+          label: title,
+          maxLength,
+        })}
       </Field>
     );
   }
   return (
     <View style={{ gap: 12 }}>
-      {field("Account name", label, setLabel, "Work", 40)}
+      {field("Name", label, setLabel, "Work", 40)}
       {field(
         "Service account file on host",
         path,
@@ -118,12 +104,12 @@ export function VertexAccountForm({
         Use a file path only.{" "}
         {account ? "Leave blank to keep the current file." : "Leave blank to use GOOGLE_APPLICATION_CREDENTIALS."}
       </Text>
-      {field("Google Cloud project ID", project, setProject, "Use the file’s project", 30)}
+      {field("Google Cloud project ID", project, setProject, "Use the file's project", 30)}
       {field("Location", region, setRegion, "global", 40)}
       <SettingsSwitch
         label="Also use for OpenCode Vertex models"
         value={openCode}
-        disabled={busy}
+        disabled={saving}
         onValueChange={setOpenCode}
       />
       {family === "pi" || openCode ? (
@@ -140,18 +126,17 @@ export function VertexAccountForm({
         Billed by Google Cloud when selected. The host checks sign-in with gcloud without sending a prompt.
         {family === "pi" && !model ? " Choose a google-vertex Gemini model in Pi." : ""}
       </Text>
-      <ErrorText theme={theme} error={invalid || error} />
-      <View style={ACTIONS}>
-        <Button theme={theme} label="Cancel" disabled={busy} onPress={onCancel} />
-        <Button
-          theme={theme}
-          label={account ? "Verify and save" : "Verify and add"}
-          tone="primary"
-          busy={busy}
-          disabled={!!invalid || !label.trim()}
-          onPress={() => void save()}
-        />
-      </View>
+      <FormFooter
+        theme={theme}
+        editing={Boolean(account)}
+        missing={[!label.trim() && "name"]}
+        invalid={invalid}
+        error={error}
+        saving={saving}
+        tooltip={account ? "Check sign-in and save these settings" : "Check sign-in and add this account"}
+        onCancel={onCancel}
+        onSubmit={() => void save(submit, done)}
+      />
     </View>
   );
 }

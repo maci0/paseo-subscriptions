@@ -5,8 +5,9 @@ import { homedir, tmpdir, userInfo } from "node:os";
 import { dirname, join } from "node:path";
 import type { ApiSummary, Billing, ExtraUsage, LoginMethod, Usage, UsageWindow } from "../../shared/model";
 import { isRecord } from "../../shared/record";
-import { clampPercent, fold, sameText, truncateTail } from "../../shared/text";
-import { anthropicEgress, eachProcessEnvironment, homesInEnvironment } from "../runtime/home-processes";
+import { fold, sameText, truncateTail } from "../../shared/text";
+import { anthropicEgress, hostOf, TRACE_URL } from "../runtime/egress";
+import { eachProcessEnvironment, homesInEnvironment } from "../runtime/home-processes";
 import {
   inheritedClaudeProxy,
   mainProxyBlock,
@@ -16,19 +17,19 @@ import {
   writeMainProxy,
 } from "../runtime/main-proxy";
 import { proxiedFetch } from "../runtime/proxy";
-import { bypassesProxy, noProxyFromEnv, proxyFromEnv } from "../storage/proxy-env";
-import { describeError } from "../storage/redact";
 import {
   allowedUrl,
   armLoginTimeout,
   availability,
   cancelChild,
+  type RunResult,
   run,
   stripAnsi,
   urlFromOutput,
 } from "../runtime/run-command";
+import { isBedrockHome } from "../storage/account-files";
+import type { ApiConfig } from "../storage/api-config";
 import {
-  type ApiConfig,
   accountApiFromEnv,
   claudeClearTextProxy,
   claudeHomeHoldsAccount,
@@ -42,8 +43,10 @@ import {
 } from "../storage/homes";
 import { readJson } from "../storage/json-file";
 import { claudeStorageHome, mainClaudeGlobalConfig } from "../storage/paths";
-import { detectClaudeLimit, detectClaudeSignOut } from "./limits";
-import { retryDelayMs, withinTtl } from "../usage/readings";
+import { providerEnv } from "../storage/provider-config";
+import { proxyFor, proxyFromEnv } from "../storage/proxy-env";
+import { describeError } from "../storage/redact";
+import { epochMs, retryDelayMs, withinTtl } from "../usage/readings";
 import {
   type EnvPatch,
   type FamilyAdapter,
@@ -56,12 +59,11 @@ import {
   str,
   type UsageRead,
 } from "./adapter";
-import { claudeBilling, planLabel } from "./billing";
 import { bedrockEnv, bedrockIdentity, readBedrockAccount } from "./bedrock";
-import { isBedrockHome } from "../storage/account-files";
+import { claudeBilling, planLabel } from "./billing";
 import { browserCaptureScript, providerCommand } from "./binaries";
 import { CLAUDE_RESET_PROGRAM, describeResetBlock, isoTime, parseClaudeResets, readClaimReply } from "./claude-resets";
-import { providerEnv } from "../storage/provider-config";
+import { detectClaudeLimit, detectClaudeSignOut } from "./limits";
 
 const API = "https://api.anthropic.com";
 /** Usage plus banked resets, and extra-usage spend (Claude Code's own /usage reads spend too). */
@@ -95,18 +97,6 @@ function planFromTier(tier: string | null | undefined): string | null {
 
 function isFresh(credentials: Credentials | null): credentials is Credentials {
   return Boolean(credentials?.accessToken) && (!credentials?.expiresAt || credentials.expiresAt > Date.now() + 60_000);
-}
-
-/** Claude Code writes `expiresAt` in epoch ms; a seconds-scale value would read as eternally
- * expired here (1.79e9 vs a 1.79e12 `Date.now()`), forcing a renewal on every read. A value on
- * the wrong side of the 1e12 boundary still scales ~1000× (999,999,999,999 ms is 2001, read as
- * seconds it lands in year 33658 and never expires), so implausible dates are unknown, not
- * scaled — same plausibility window as Codex's `timestampMs`. */
-function credentialExpiryMs(value: unknown): number | null {
-  if (typeof value !== "number" || !Number.isFinite(value) || value < 0) return null;
-  const ms = value >= 1e12 ? value : value * 1000;
-  const at = new Date(ms);
-  return Number.isFinite(at.getTime()) && at.getUTCFullYear() >= 2000 && at.getUTCFullYear() <= 2100 ? ms : null;
 }
 
 function statusFailure(status: number): RedeemReply {
@@ -455,8 +445,7 @@ export class ClaudeAdapter implements FamilyAdapter {
 
   /** Logs (only when it changes) why an account does or doesn't show a banked reset. */
   private noteResetStatus(home: string | null, block: unknown): void {
-    // The log labels the home by its last segment — unless that segment is an OS username
-    // (`/Users/<name>`, `/home/<name>`), which names the person, so it collapses to `~`.
+    // The home's last segment, but `~` for one that is a username (`/Users/<name>`, `/home/<name>`).
     const last = home?.split(/[\\/]/).pop();
     const key = !home ? "CLI login" : last && !/^(Users|home)$/.test(home.split(/[\\/]/).at(-2) ?? "") ? last : "~";
     const note = describeResetBlock(block);
@@ -500,7 +489,7 @@ export class ClaudeAdapter implements FamilyAdapter {
 
   async redeemReset(
     home: string | null,
-    options: { onlyAtLimit?: boolean; claimKey?: string; claimId?: string } = {},
+    options: { onlyAtLimit?: boolean; claimId?: string } = {},
   ): Promise<RedeemReply> {
     if (isBedrockHome(home))
       return { outcome: "none", message: "AWS Bedrock accounts have no banked resets.", left: 0 };
@@ -568,12 +557,8 @@ export class ClaudeAdapter implements FamilyAdapter {
     for (const [key, claim] of this.resetClaims)
       if (!withinTtl(claim.at, now, RESET_CLAIM_KEEP_MS)) this.resetClaims.delete(key);
     const pending = this.resetClaims.get(claimKey);
-    // The service persists its claim under its own key (`family|accountId`), which it mints before
-    // this adapter has read the organization and grant, so it can never equal `claimKey` here:
-    // whenever the service hands a claim id over, it is for this logical claim (as Codex's adapter
-    // treats it), and a fresh adapter after a restart must honor it or the retry spends again.
-    const persisted = options.claimId || undefined;
-    const requestId = persisted ?? (pending ? pending.requestId : this.nextId());
+    // An ID the service kept across a restart comes first: with another, the retry would spend again.
+    const requestId = options.claimId || pending?.requestId || this.nextId();
     this.resetClaims.set(claimKey, { requestId, at: Date.now() });
     try {
       const response = await apiFetch(home, `${API}/api/organizations/${organization}/reset_rate_limits`, {
@@ -633,7 +618,7 @@ export class ClaudeAdapter implements FamilyAdapter {
         env.BROWSER = shim;
         env.ZEROSUB_BROWSER_OUT = capture;
       }
-      return new ClaudeLogin(command, [...prefix, "auth", "login", "--claudeai"], env, shim ? capture : null);
+      return new ClaudeLogin(command, [...prefix, "auth", "login", "--claudeai"], env, capture);
     } catch (error) {
       // The sign-in never started, so its `stop()` cleanup will never run: drop the capture dir here
       // instead of leaving it in the shared temp dir.
@@ -657,21 +642,12 @@ export class ClaudeAdapter implements FamilyAdapter {
       timeoutMs: 30_000,
     });
     if (process.platform !== "darwin") return; // Elsewhere the home stores the login.
-    // Don't leave a live refresh token in the keychain for a home about to be deleted. The CLI's
-    // logout exits 0 even when deleting the entry failed, so the entry is checked either way.
-    const service = keychainService(home);
-    const removed = await run(
-      "/usr/bin/security",
-      ["delete-generic-password", "-a", keychainAccount(), "-s", service],
-      {
-        timeoutMs: 10_000,
-      },
-    );
-    if (removed.code === 0 || removed.code === KEYCHAIN_ITEM_NOT_FOUND) return;
-    // Thrown so the cleanup tries again later, not deleting the home over a live entry.
-    const why = removed.timedOut ? "timed out" : removed.stderr.trim() || `exit ${removed.code}`;
-    const signedOut = result.code === 0 ? "Signed" : "Couldn't sign";
-    throw new Error(`${signedOut} ${home} out, but couldn't remove its keychain entry "${service}" (${why})`);
+    // The CLI exits 0 even when it couldn't delete the entry, which holds a live refresh token. Thrown so
+    // the cleanup tries again later, not deleting the home over it.
+    await deleteKeychainEntry(home).catch((error: Error) => {
+      const signedOut = result.code === 0 ? "Signed" : "Couldn't sign";
+      throw new Error(`${signedOut} ${home} out, but ${error.message}`);
+    });
   }
 
   /**
@@ -928,14 +904,6 @@ async function accountEnv(home: string | null): Promise<Record<string, string | 
   return env;
 }
 
-function proxyFor(env: Record<string, string | undefined>, target: string): string | null {
-  const proxy = proxyFromEnv(env);
-  return proxy && !bypassesProxy(noProxyFromEnv(env), target) ? proxy : null;
-}
-
-/** Anthropic's edge (Cloudflare) answers this with the address it sees the request come from. */
-const TRACE = `${API}/cdn-cgi/trace`;
-
 /**
  * The address Anthropic sees this account's requests come from, asked of Anthropic's host through the
  * account's proxy so a domain-routing proxy takes Claude Code's path (an IP service elsewhere might
@@ -945,15 +913,7 @@ export async function claudeEgress(home: string | null): Promise<{ ip: string; c
   const env = await accountEnv(home);
   const base = env.ANTHROPIC_BASE_URL?.trim();
   if (base && hostOf(base) !== hostOf(API)) return null;
-  return await anthropicEgress(proxyFor(env, TRACE));
-}
-
-function hostOf(url: string): string | null {
-  try {
-    return new URL(url).host;
-  } catch {
-    return null;
-  }
+  return await anthropicEgress(proxyFor(env, TRACE_URL));
 }
 
 /** Calls Anthropic with an account's token from the address that account's Claude Code uses. */
@@ -1005,19 +965,24 @@ function keychainFailure(result: { code: number | null; stderr: string; timedOut
   return result.timedOut ? "timed out" : result.stderr.trim() || `exit ${result.code}`;
 }
 
+/** `security`'s answer for the home's Claude Code entry: the sign-in on stdout. */
+function findKeychainEntry(home: string | null): Promise<RunResult> {
+  return run(
+    "/usr/bin/security",
+    ["find-generic-password", "-a", keychainAccount(), "-w", "-s", keychainService(home)],
+    { timeoutMs: 10_000 },
+  );
+}
+
 /**
  * The home's Keychain entry exactly as Claude Code wrote it, null when there's none. Only read to
  * move it with its home (see `copyCredentials`); never logged or stored.
  */
 async function readKeychainEntry(home: string): Promise<string | null> {
-  const service = keychainService(home);
-  const result = await run(
-    "/usr/bin/security",
-    ["find-generic-password", "-a", keychainAccount(), "-w", "-s", service],
-    { timeoutMs: 10_000 },
-  );
+  const result = await findKeychainEntry(home);
   if (result.code === KEYCHAIN_ITEM_NOT_FOUND) return null;
-  if (result.code !== 0) throw new Error(`couldn't read the Keychain entry "${service}" (${keychainFailure(result)})`);
+  if (result.code !== 0)
+    throw new Error(`couldn't read the Keychain entry "${keychainService(home)}" (${keychainFailure(result)})`);
   // A trailing CRLF (or lone CR) line ending from the CLI is framing, not part of the secret.
   return result.stdout.replace(/\r?\n$|\r$/, "");
 }
@@ -1036,8 +1001,7 @@ function addEntryCommand(home: string, secret: string): string | null {
   const line = `add-generic-password -U -a "${keychainAccount()}" -s "${keychainService(home)}" -X "${Buffer.from(secret, "utf8").toString("hex")}"\n`;
   // `security -i` reads this as a command line: a quote or newline an account name carried would
   // end the quoted value and run the rest as another command. The hex it holds can't, so only the
-  // account and service need checking — exactly what `keychainAccount` already enforces for the
-  // account, now the (path-derived) service too.
+  // account and the (path-derived) service are checked.
   if (/["\\\n\r]/.test(keychainAccount()) || /["\\\n\r]/.test(keychainService(home))) return null;
   return line.length > SECURITY_LINE_MAX ? null : line;
 }
@@ -1074,13 +1038,7 @@ async function deleteKeychainEntry(home: string): Promise<void> {
  */
 async function keychainSignIn(home: string | null): Promise<boolean | null> {
   if (process.platform !== "darwin") return false;
-  const result = await run(
-    "/usr/bin/security",
-    ["find-generic-password", "-a", keychainAccount(), "-w", "-s", keychainService(home)],
-    {
-      timeoutMs: 10_000,
-    },
-  );
+  const result = await findKeychainEntry(home);
   if (result.code === KEYCHAIN_ITEM_NOT_FOUND) return false;
   if (result.code !== 0) return null;
   return Boolean(parseCredentials(result.stdout)?.accessToken);
@@ -1096,7 +1054,7 @@ function parseCredentials(raw: string): Credentials | null {
     accessToken: str(oauth.accessToken),
     refreshToken: str(oauth.refreshToken),
     rateLimitTier: str(oauth.rateLimitTier),
-    expiresAt: credentialExpiryMs(oauth.expiresAt),
+    expiresAt: epochMs(oauth.expiresAt),
     scopes: Array.isArray(oauth.scopes)
       ? oauth.scopes.filter((scope): scope is string => typeof scope === "string")
       : null,
@@ -1133,11 +1091,7 @@ export async function claudeCliCredentialConflict(home: string): Promise<"shared
 /** Reads the account's OAuth token only to ask Anthropic for its usage. Never logged or stored. */
 async function readCredentials(home: string | null): Promise<Credentials | null> {
   if (process.platform === "darwin") {
-    const result = await run(
-      "/usr/bin/security",
-      ["find-generic-password", "-a", keychainAccount(), "-w", "-s", keychainService(home)],
-      { timeoutMs: 10_000 },
-    );
+    const result = await findKeychainEntry(home);
     if (result.code === 0) {
       const credentials = parseCredentials(result.stdout);
       if (credentials) return credentials;
@@ -1196,7 +1150,7 @@ export function parseUsage(body: unknown): UsageWindow[] {
       windows.push({
         id: key,
         label,
-        usedPercent: clampPercent(entry.utilization),
+        usedPercent: entry.utilization,
         resetsAt: isoTime(entry.resets_at),
       });
     }
@@ -1221,7 +1175,7 @@ export function parseUsage(body: unknown): UsageWindow[] {
       windows.push({
         id: `weekly_${name.toLowerCase().replace(/[^a-z0-9]+/g, "_")}`,
         label,
-        usedPercent: clampPercent(limit.percent),
+        usedPercent: limit.percent,
         resetsAt: isoTime(limit.resets_at),
       });
     }

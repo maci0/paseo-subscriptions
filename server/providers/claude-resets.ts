@@ -1,7 +1,7 @@
 import type { ResetOffer } from "../../shared/model";
-import type { RedeemReply } from "./adapter";
 import { isRecord } from "../../shared/record";
 import { parseProviderTime } from "../usage/readings";
+import type { RedeemReply } from "./adapter";
 
 /**
  * Claude's banked "limit reset" (Claude Code's hidden `/limit-reset`, program `cedar_ember`).

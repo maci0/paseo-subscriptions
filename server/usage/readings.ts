@@ -2,7 +2,6 @@ import { rm } from "node:fs/promises";
 import { dirname, join } from "node:path";
 import type { Usage } from "../../shared/model";
 import { isRecord } from "../../shared/record";
-import { describeError } from "../storage/redact";
 import {
   keepPreviousCopyLogged,
   listDirectoryNames,
@@ -13,6 +12,7 @@ import {
   writeJsonAtomic,
 } from "../storage/json-file";
 import { dataDir } from "../storage/paths";
+import { describeError } from "../storage/redact";
 import { StoredUsageSchema } from "./history";
 
 /**
@@ -72,6 +72,18 @@ export function parseProviderTime(text: string): number {
 }
 
 /**
+ * An epoch timestamp a provider or CLI reports, in ms. The unit is seconds, but one already in
+ * milliseconds is taken as such, and an implausible date (outside 2000 to 2100) is unknown: scaled
+ * wrongly, it would keep a reset or an expiry millennia away.
+ */
+export function epochMs(value: unknown): number | null {
+  if (typeof value !== "number" || !Number.isFinite(value)) return null;
+  const ms = Math.abs(value) >= 1e12 ? value : value * 1000;
+  const year = new Date(ms).getUTCFullYear();
+  return year >= 2000 && year <= 2100 ? ms : null;
+}
+
+/**
  * Whether a wall-clock-stamped in-memory entry is still within its TTL. A backward clock step
  * (NTP correction, manual change) makes the elapsed time negative, which reads as fresh forever
  * for a short cache; freshness therefore requires a non-negative elapsed time below the TTL.
@@ -88,8 +100,8 @@ export function withinTtl(at: number, now: number, ttlMs: number): boolean {
  * Clamping to zero keeps both reading as "just happened": spacing waits out its interval from
  * the step, and recency expires at the step instead of living through it. Persisted stamps (a
  * reading's `fetchedAt`, a limit's `limitedAt`) keep the plain comparison: there both sides are
- * wall-clock instants, and a negative age means the step already passed the event — settled, not
- * fresh — which the direct comparison already gives.
+ * wall-clock instants, and a negative age means the step already passed the event, which then counts
+ * as settled, not fresh.
  */
 export function elapsedMs(at: number, now: number): number {
   const elapsed = now - at;
@@ -104,74 +116,22 @@ export function retryDelayMs(retryAfter: string | null, now: number = Date.now()
   const fallback = 2 * 60_000;
   const text = retryAfter?.trim();
   if (!text) return fallback;
-  // Delay-seconds is digits only (RFC 9110); anything else is a date, which is GMT by definition,
-  // so a zone-less date must not be read in the daemon's local zone.
+  // Seconds are digits only (RFC 9110). Anything else is a date.
   const seconds = /^\d+(?:\.\d+)?$/.test(text) ? Number(text) : Number.NaN;
-  let ms = seconds * 1_000;
-  if (!Number.isFinite(ms)) {
-    // A zone-less date is GMT (dates are only used for Retry-After, which is GMT by definition);
-    // engines reject "GMT" appended to an ISO time, so append it only to the HTTP-date shape.
-    const hourOffset = /(?:T\d{2}:\d{2}(?::\d{2}(?:\.\d+)?)?)([+-]\d{2})$/.exec(text);
-    const hasOffset = /(?:GMT|UTC|Z|[+-]\d{2}(?::?\d{2})?)\s*$/i.test(text);
-    const zoned = hasOffset
-      ? hourOffset
-        ? `${text.slice(0, -3)}${hourOffset[1]}:00`
-        : text
-      : /^\d{4}-\d{2}-\d{2}T/.test(text)
-        ? `${text}Z`
-        : `${text} GMT`;
-    // V8 rolls an impossible calendar day into the next month (Feb 30 -> Mar 2) instead of
-    // failing, which would clamp to a 30-minute wait; an impossible date reads as unknown.
-    const httpDate = /^(?:[A-Za-z]{3},\s*)?(\d{1,2})\s+([A-Za-z]{3})\s+(\d{4})\s+(\d{2}):(\d{2})(?::(\d{2}))?/.exec(
-      text,
-    );
-    const isoDate = /^(\d{4})-(\d{2})-(\d{2})(?:[T ](\d{2}):(\d{2})(?::(\d{2}))?)?/.exec(text);
-    const months: Record<string, number> = {
-      jan: 1,
-      feb: 2,
-      mar: 3,
-      apr: 4,
-      may: 5,
-      jun: 6,
-      jul: 7,
-      aug: 8,
-      sep: 9,
-      oct: 10,
-      nov: 11,
-      dec: 12,
-    };
-    const fields = httpDate
-      ? {
-          year: Number(httpDate[3] ?? 0),
-          month: months[(httpDate[2] ?? "").toLowerCase()] ?? 0,
-          day: Number(httpDate[1] ?? 0),
-          hour: Number(httpDate[4] ?? 0),
-          minute: Number(httpDate[5] ?? 0),
-          second: httpDate[6] === undefined ? 0 : Number(httpDate[6]),
-        }
-      : isoDate
-        ? {
-            year: Number(isoDate[1]),
-            month: Number(isoDate[2]),
-            day: Number(isoDate[3]),
-            hour: isoDate[4] === undefined ? 0 : Number(isoDate[4]),
-            minute: isoDate[5] === undefined ? 0 : Number(isoDate[5]),
-            second: isoDate[6] === undefined ? 0 : Number(isoDate[6]),
-          }
-        : null;
-    const impossible =
-      fields !== null &&
-      (fields.month < 1 ||
-        fields.month > 12 ||
-        fields.day < 1 ||
-        fields.day > new Date(Date.UTC(fields.year, fields.month, 0)).getUTCDate() ||
-        fields.hour > 23 ||
-        fields.minute > 59 ||
-        fields.second > 59);
-    ms = impossible ? Number.NaN : Date.parse(zoned) - now;
-  }
+  const ms = Number.isFinite(seconds) ? seconds * 1_000 : retryDate(text) - now;
   if (!Number.isFinite(ms)) return fallback;
   return Math.min(30 * 60_000, Math.max(30_000, ms));
+}
+
+const HTTP_DATE = /^(?:[A-Za-z]{3},\s*)?(\d{1,2}\s+[A-Za-z]{3}\s+\d{4}\s+\d{2}:\d{2}(?::\d{2})?)(?:\s+(?:GMT|UTC))?$/;
+
+/** An HTTP date (GMT, also when it doesn't say so) or an ISO one, in ms; NaN for one that doesn't exist. */
+function retryDate(text: string): number {
+  const written = HTTP_DATE.exec(text)?.[1];
+  if (!written) return parseProviderTime(text);
+  const at = Date.parse(`${written} GMT`);
+  // `Date.parse` rolls Feb 30 into March.
+  return Number.isFinite(at) && new Date(at).getUTCDate() === Number.parseInt(written, 10) ? at : Number.NaN;
 }
 
 /**
@@ -281,7 +241,7 @@ export async function loadReadings(path: string = usagePath()): Promise<Map<stri
     if ((error as NodeJS.ErrnoException).code !== undefined) throw error;
   }
   // A valid object file wins even when empty: an identity change deleting the last reading saves
-  // `{}`, and falling back to snapshots would resurrect it — including when every entry present is
+  // `{}`, and falling back to snapshots would resurrect it, including when every entry present is
   // unreadable. Only a missing/corrupt/non-object file falls back.
   if (saved && typeof saved === "object" && !Array.isArray(saved)) return parseReadings(saved);
   const readings = new Map<string, Usage>();

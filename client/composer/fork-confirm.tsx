@@ -1,12 +1,12 @@
 import type { PluginButtonContentProps } from "@getpaseo/plugin/client";
 import { useToast } from "@getpaseo/plugin/client/ui";
-import { useState, type ComponentType } from "react";
+import { type ComponentType, useState } from "react";
 import { Text, View } from "react-native";
 import { canStandIn, paidStandIn } from "../../shared/format";
 import { FAMILY_LABEL, type Family } from "../../shared/model";
 import { forkAgent } from "../../shared/rpc";
 import { describe, useStore, type ZeroSubStore } from "../store";
-import { ACTIONS, Button, useText, ErrorText } from "../ui";
+import { ACTIONS, Button, ErrorText, useText } from "../ui";
 
 /** Confirm continuing a stopped agent on the other provider; refusals show here. */
 export function forkPopover(

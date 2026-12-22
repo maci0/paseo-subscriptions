@@ -27,6 +27,7 @@
     "skipLibCheck": true
   },
   "include": [
+    "scripts/cli.mjs",
     "scripts/guard-context.mjs",
     "scripts/release-check.mjs",
     "scripts/sbom.mjs",

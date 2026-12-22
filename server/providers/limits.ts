@@ -1,8 +1,8 @@
-import type { AgentTimelineItem, LimitHit, LimitKind, TurnEvent } from "./adapter";
-import { isTurnPrompt } from "./turn-prompt";
+import { fold } from "../../shared/text";
 import { firstLine } from "../runtime/run-command";
 import { DAY_MS, localClock, localMinute } from "../usage/local-time";
-import { fold } from "../../shared/text";
+import type { AgentTimelineItem, LimitHit, LimitKind, TurnEvent } from "./adapter";
+import { isTurnPrompt } from "./turn-prompt";
 
 /**
  * Claude Code's exact wording for hard limits (2.1.x templates: `You've hit your ${limit}${suffix}`),
@@ -86,7 +86,7 @@ function clean(text: string): string {
 }
 
 /**
- * A turn's rows in a page of the agent's timeline (oldest first), to read as that turn. Paseo 0.13
+ * A turn's rows in a page of the agent's timeline (oldest first), to read as that turn. Paseo
  * tags each row of a live turn with the turn's id, but providers count turns per session, so an
  * earlier turn can carry the same id. Reading back from the turn's last row, another turn's prompt
  * is where this one began. Rows of other turns, and rows without an id, are left out.
@@ -148,10 +148,19 @@ export function detectClaudeLimit(event: TurnEvent, now: Date = new Date()): Lim
   return null;
 }
 
+/** The model a Codex limit names, when its own window ran out and other models still have room. */
+const CODEX_SCOPE = new RegExp(
+  `^You${APOSTROPHE}ve hit your usage limit for (.{1,80}?)\\. Switch to another model\\b`,
+  "i",
+);
+
 export function detectCodexLimit(event: TurnEvent, now: Date = new Date()): LimitHit | null {
   for (const text of notices(event, false)) {
     const match = CODEX_LIMITS.find(({ pattern }) => pattern.test(text));
-    if (match) return { message: firstLine(text), kind: match.kind, resetsAt: parseCodexReset(text, now) };
+    if (!match) continue;
+    const scope = CODEX_SCOPE.exec(text)?.[1];
+    const resetsAt = parseCodexReset(text, now);
+    return { message: firstLine(text), kind: match.kind, resetsAt, scope: scope ? fold(scope) : null };
   }
   return null;
 }
@@ -302,15 +311,15 @@ const BEDROCK_REFUSED =
 const API_ERROR = /^(?:\[System Error\]\s*)?API Error\b/i;
 
 /**
- * Notices from a turn on Bedrock. A failed turn gives its failure and error rows. Either kind gives
- * Claude Code's own error replies: those of the turn's last two replies (the window main's Claude
- * detectors read, see `notices`) starting "API Error". Paseo before 0.16 reports such a turn as
- * completed, so completed turns are read too. Nothing else in a completed turn counts: its warnings
- * and error rows (an MCP server's "HTTP 401 Unauthorized" at startup, an AccessDenied in tool output)
- * are other services', and an ordinary reply mentioning a 429 isn't an error.
+ * Notices from a failed turn on Bedrock: its failure, its error rows, and Claude Code's own error
+ * replies, which are those of the turn's last two replies (as the Claude detectors read, see `notices`)
+ * starting "API Error". A completed turn has none: its warnings and error rows (an MCP server's "HTTP
+ * 401 Unauthorized" at startup, an AccessDenied in tool output) are other services', and an ordinary
+ * reply mentioning a 429 isn't an error.
  */
 function apiNotices(event: TurnEvent): string[] {
-  const found = event.outcome.kind === "failed" ? notices(event, false) : [];
+  if (event.outcome.kind !== "failed") return [];
+  const found = notices(event, false);
   const timeline = event.turnId === null ? [] : event.timeline;
   let replies = 0;
   for (let index = timeline.length - 1; index >= 0 && replies < 2; index -= 1) {
@@ -369,7 +378,7 @@ const BEDROCK_MODEL_UNAVAILABLE = /^The model (\S{1,200}) is not available on yo
 
 /**
  * A turn on an AWS Bedrock account whose model Claude Code found missing in the account's region (see
- * `BEDROCK_MODEL_UNAVAILABLE`), and the model it named. Read like main's Claude notices: the failure,
+ * `BEDROCK_MODEL_UNAVAILABLE`), and the model it named. Read like Claude's notices: the failure,
  * error rows and the last two replies, of a failed or completed turn. The wording is Claude Code's
  * own, anchored at the start, so no other service's message or ordinary reply matches.
  */
@@ -387,7 +396,7 @@ const BEDROCK_AUTO_MODE = /Claude Auto mode requires the Anthropic API/i;
 
 /**
  * A turn on an AWS Bedrock account Paseo wouldn't start because the agent is in Claude's Auto mode,
- * which needs the Anthropic API: Paseo's message. Read like main's Claude notices (the failure, error
+ * which needs the Anthropic API: Paseo's message. Read like Claude's notices (the failure, error
  * rows and the last two replies, of a failed or completed turn); the wording is Paseo's own.
  */
 export function detectBedrockAutoModeRefusal(event: TurnEvent): string | null {
@@ -409,8 +418,7 @@ export function parseClaudeReset(text: string, now: Date): string | null {
   const epoch = text.match(/usage limit reached\|(\d{9,})/i);
   if (epoch?.[1]) {
     // The legacy wire unit is epoch seconds. A millisecond-scale (or otherwise implausible)
-    // value scaled by 1000 lands in year 33658+, pinning the account limited effectively
-    // forever; reject it rather than guess the unit, as Codex's `timestampMs` does.
+    // value scaled by 1000 lands in year 33658+, limiting the account for good: read as unknown.
     const at = new Date(Number(epoch[1]) * 1000);
     const year = Number.isFinite(at.getTime()) ? at.getUTCFullYear() : Number.NaN;
     return year >= 2000 && year <= 2100 ? at.toJSON() : null;
@@ -421,13 +429,19 @@ export function parseClaudeReset(text: string, now: Date): string | null {
   return match ? nextOccurrence(match, now) : null;
 }
 
-/** "try again at 3:45 PM" or "try again at Sep 24, 2026 3:45 PM", in the daemon's local time. */
+/** "try again at 3:45 PM" or "try again at Sep 24th, 2026 3:45 PM", in the daemon's local time. */
 export function parseCodexReset(text: string, now: Date): string | null {
   const match = text.match(
-    /try again at\s+(?:([A-Za-z]{3})[a-z]*\.?\s+(\d{1,2}),?\s+(?:(\d{4})\s+)?)?(\d{1,2})(?::(\d{2}))?\s*([AaPp])\.?[Mm]\.?/,
+    /try again at\s+(?:([A-Za-z]{3})[a-z]*\.?\s+(\d{1,2})(?:st|nd|rd|th)?,?\s+(?:(\d{4})\s+)?)?(\d{1,2})(?::(\d{2}))?\s*([AaPp])\.?[Mm]\.?/,
   );
   return match ? nextOccurrence(match, now) : null;
 }
+
+/**
+ * How long after its reset a notice still means that reset, not the next day's or year's. Notices give
+ * the time to the minute, so a limit hit as its window ends names a time just past.
+ */
+const RESET_GRACE_MS = 60_000;
 
 function zonedInstant(wall: number, now: number, clock?: Intl.DateTimeFormat): number {
   const before = wall - (localMinute(clock, wall - DAY_MS) - (wall - DAY_MS));
@@ -437,7 +451,7 @@ function zonedInstant(wall: number, now: number, clock?: Intl.DateTimeFormat): n
   const late = Math.max(before, after);
   // In a gap, move forward by the offset change. In a fold, use the next matching instant.
   if (localMinute(clock, early) !== wall) return late;
-  return early <= now && localMinute(clock, late) === wall ? late : early;
+  return early < now - RESET_GRACE_MS && localMinute(clock, late) === wall ? late : early;
 }
 
 function nextOccurrence(match: RegExpMatchArray, now: Date): string | null {
@@ -460,7 +474,7 @@ function nextOccurrence(match: RegExpMatchArray, now: Date): string | null {
   const wall = Date.UTC(year, month, day, hour24, minute);
   if (dayText && new Date(wall).getUTCMonth() !== month) return null;
   const at = zonedInstant(wall, instant, clock);
-  if (yearText || (dayText ? at >= instant - 60_000 : at > instant)) return new Date(at).toJSON();
+  if (yearText || at >= instant - RESET_GRACE_MS) return new Date(at).toJSON();
   const next = dayText ? Date.UTC(year + 1, month, day, hour24, minute) : wall + DAY_MS;
   if (dayText && new Date(next).getUTCMonth() !== month) return null;
   return new Date(zonedInstant(next, instant, clock)).toJSON();

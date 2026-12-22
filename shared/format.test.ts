@@ -1,40 +1,40 @@
 import { describe, expect, it } from "vitest";
 import {
-  capsAccount,
-  formatPercent,
-  limitedModelPick,
-  limitedPick,
-  paceVerdict,
-  selectionNote,
-  windowScope,
   accountPeak,
   accountSubtitle,
   accountTitle,
   apiUsageLines,
   canStandIn,
-  paidStandIn,
+  capsAccount,
   describeReopen,
   egressText,
   formatAge,
-  formatCredits,
-  formatTokens,
   formatCountdown,
+  formatCredits,
   formatExtraUsage,
+  formatPercent,
   formatPlan,
   formatResetAt,
   formatResetIn,
+  formatTokens,
   formatUsd,
   isDisabled,
+  limitedModelPick,
+  limitedPick,
   moveProblem,
+  paceVerdict,
+  paidStandIn,
   peakUsage,
   pillText,
   reportsUsage,
+  selectionNote,
   shortLabel,
   shortWindowLabel,
   staleNotice,
   usageSummary,
+  windowScope,
 } from "./format";
-import { FAMILIES, estimateApiCost, onAnthropicApi, totalTokens, type AccountView } from "./model";
+import { type AccountView, estimateApiCost, FAMILIES, onAnthropicApi, totalTokens } from "./model";
 
 const NOW = Date.parse("2026-09-23T12:00:00Z");
 
@@ -332,7 +332,7 @@ describe("move outcomes", () => {
         failed: [{ agentId: "e", error: "x" }],
       }),
     ).toBe(
-      "work is disabled · 1 agent(s) switched · 2 still switching (their timelines will say when) · 1 will switch after their current turn · 1 couldn't be reloaded and will switch when their session next starts",
+      "work is disabled · 1 agent switched · 2 still switching (their timelines will say when) · 1 will switch after their current turn · 1 couldn't be reloaded and will switch when their session next starts",
     );
   });
 

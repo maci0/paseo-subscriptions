@@ -1,19 +1,18 @@
-import { required } from "../../shared/required.test-support";
 import { mkdir, mkdtemp, rm, symlink } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { PluginHookContext } from "@getpaseo/plugin/server";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import type { AgentTimelineItem, FamilyAdapter } from "../providers/adapter";
 import { CODEX_FAST_METADATA_KEY } from "../../shared/model";
-import type { CodexSpeedState } from "../providers/codex-fast";
-import { detectCodexLimit, detectCodexSignOut } from "../providers/limits";
-import type { FamilyResolver } from "../providers/families";
-import type { Reopener } from "../routing/reopen";
-import { Service } from "../service";
-import { StateStore, StoredAccountSchema, type StoredAccount } from "../storage/state";
 import { preferences } from "../../shared/preferences";
+import { required } from "../../shared/required.test-support";
 import type { SwitchRow } from "../../shared/timeline";
+import type { AgentTimelineItem, FamilyAdapter } from "../providers/adapter";
+import type { CodexSpeedState } from "../providers/codex-fast";
+import type { FamilyResolver } from "../providers/families";
+import { detectCodexLimit, detectCodexSignOut } from "../providers/limits";
+import { Service } from "../service";
+import { StateStore, type StoredAccount, StoredAccountSchema } from "../storage/state";
 import { absentPi } from "../testing/fakes.test-support";
 
 type PaseoApi = PluginHookContext["paseo"];
@@ -132,7 +131,7 @@ async function setup(
     timelines.set(id, []);
     return agent;
   }
-  function add(id: string, item: AgentTimelineItem) {
+  function add(id: string, item: AgentTimelineItem, turnId = "accepted-turn") {
     const entries = required(timelines.get(id));
     const seq = entries.length + 1;
     entries.push({
@@ -140,7 +139,7 @@ async function setup(
       timestamp: new Date(1_700_000_000_000 + clock++ * 1000).toISOString(),
       seqStart: seq,
       seqEnd: seq,
-      turnId: "accepted-turn",
+      turnId,
     });
     if (item.type === "user_message") required(agents.get(id)).lastUserMessageAt = required(entries.at(-1)).timestamp;
   }
@@ -252,17 +251,14 @@ async function setup(
 
   const reopened: string[] = [];
   let service: Service;
-  const reopener = {
-    locate: async () => "/usr/local/bin/paseo",
-    reopen: async (id: string) => {
-      reopened.push(id);
-      await service.onSessionOpen(
-        { agentId: id, provider: "codex", reason: "refresh", purpose: "interactive", env: {} } as never,
-        { paseo } as never,
-      );
-      if (options.reload === "fails") return { ok: false as const, error: "reload failed", timedOut: false };
-      return { ok: true as const };
-    },
+  const reopen = async (_paseo: unknown, id: string) => {
+    reopened.push(id);
+    await service.onSessionOpen(
+      { agentId: id, provider: "codex", reason: "refresh", purpose: "interactive", env: {} } as never,
+      { paseo } as never,
+    );
+    if (options.reload === "fails") return { ok: false as const, error: "reload failed", timedOut: false };
+    return { ok: true as const };
   };
   const adapter = {
     family: "codex",
@@ -296,7 +292,7 @@ async function setup(
     { codex: adapter, claude: adapter, pi: absentPi() },
     store,
     { resolve: async () => ({ codex: "codex" as const }) } as unknown as FamilyResolver,
-    reopener as unknown as Reopener,
+    reopen,
   );
   services.push(service);
   service.setPreferences(
@@ -307,18 +303,21 @@ async function setup(
   );
   if (options.speed) await service.refreshUsage(a.id);
 
-  const endTurn = (message: string, kind: "failed" | "completed" = "failed", timeline: AgentTimelineItem[] = []) =>
-    service.onTurnEnded(
+  /** Ends a turn of `root` whose own rows are `rows`. */
+  const endTurn = (message: string, kind: "failed" | "completed" = "failed", rows: AgentTimelineItem[] = []) => {
+    const turnId = `turn-${clock++}`;
+    for (const item of rows) add("root", item, turnId);
+    return service.onTurnEnded(
       {
         agent: { id: "root", provider: "codex" },
-        turnId: `turn-${clock++}`,
+        turnId,
         outcome: kind === "failed" ? { kind, error: { message } } : { kind },
-        timeline,
       } as never,
       { paseo } as never,
     );
+  };
 
-  return { service, store, paseo, created, sent, notes, reopened, endTurn, a, b, speedEvents, releaseSpeedScan };
+  return { service, store, paseo, created, sent, notes, reopened, add, endTurn, a, b, speedEvents, releaseSpeedScan };
 }
 
 describe("Codex same-conversation failover", () => {
@@ -474,10 +473,9 @@ describe("Codex same-conversation failover", () => {
   it("keeps the switch after the first turn succeeds, and drops the probe on any other failure", async () => {
     const stayed = await setup({ sameConversation: true });
     await stayed.endTurn(LIMIT);
-    // Paseo 0.12 and earlier send the whole conversation with the finished turn.
+    // An earlier turn's failure is still on the page read for this one.
+    stayed.add("root", { type: "assistant_message", text: `[System Error] ${DECRYPT}` });
     await stayed.endTurn("done", "completed", [
-      { type: "user_message", text: "Repair the build." },
-      { type: "assistant_message", text: `[System Error] ${DECRYPT}` },
       { type: "user_message", text: "Carry on." },
       { type: "assistant_message", text: "The parser has been repaired." },
     ]);
@@ -501,8 +499,6 @@ describe("Codex same-conversation failover", () => {
     const t = await setup({ sameConversation: true });
     await t.endTurn(LIMIT);
     await t.endTurn("Codex stopped", "failed", [
-      { type: "user_message", text: "Repair the build." },
-      { type: "assistant_message", text: "The parser has been repaired." },
       { type: "user_message", text: "Carry on." },
       { type: "assistant_message", text: `[System Error] ${DECRYPT}` },
     ]);

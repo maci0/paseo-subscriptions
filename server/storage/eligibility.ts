@@ -1,12 +1,12 @@
+import { windowScope } from "../../shared/format";
 import {
   isAzureAccount,
   isBedrockAccount,
-  onAnthropicApi,
   OPENAI_API_IDENTITY,
+  onAnthropicApi,
   type Usage,
   type UsageWindow,
 } from "../../shared/model";
-import { windowScope } from "../../shared/format";
 import { fold } from "../../shared/text";
 import type { Binding, StoredAccount } from "./state";
 

@@ -1,11 +1,11 @@
 import { describe, expect, it } from "vitest";
+import { intEnv, mulberry32 } from "../testing/fuzz.test-support";
 import { parseExtraUsage, parseUsage } from "./claude";
 import { parseCredits, parseRateLimits, parseResetCredits } from "./codex";
-import { intEnv, mulberry32 } from "../testing/fuzz.test-support";
 
 /**
  * Seeded structure-aware fuzz harness for provider API-response parsers. Bodies come from
- * provider endpoints and CLI stdout — untrusted, version-skewed shapes reach these on every
+ * provider endpoints and CLI stdout: untrusted, version-skewed shapes reach these on every
  * usage refresh. Generation is a deterministic PRNG (mulberry32) over schema-shaped seeds
  * (Claude `five_hour`/`limits`, Codex `primary`/`credits`/`rateLimitResetCredits`), mutated
  * per iteration; no fast-check/jsfuzz dependency exists in this repo. Invariants on every

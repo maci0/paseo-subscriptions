@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { namedZone } from "./codex-fast-date";
 import { nfc } from "./text";
 
 /** User text (labels, names) stored and compared in NFC (one value per NFC/NFD spelling). */
@@ -440,17 +441,6 @@ const PaceViewSchema = z.object({
 });
 export type PaceView = z.infer<typeof PaceViewSchema>;
 
-/** True for a named zone; fixed offsets would freeze across DST. */
-function namedZone(zone: string): boolean {
-  if (/^[+-]\d{2}(?::?\d{2})?$/.test(zone)) return false;
-  try {
-    Intl.DateTimeFormat(undefined, { timeZone: zone });
-    return true;
-  } catch {
-    return false;
-  }
-}
-
 export const PlanSchema = z
   .discriminatedUnion("kind", [
     z.object({ kind: z.literal("renewal"), date: z.iso.date(), estimated: z.boolean() }),
@@ -485,7 +475,7 @@ export const ExcludedModelsSchema = z
   )
   .max(32);
 
-export const BillingSchema = z.object({
+const BillingSchema = z.object({
   date: z.iso.date(),
   estimated: z.boolean(),
   title: z.enum(["Subscription ends", "Plan change"]).optional(),
@@ -661,8 +651,8 @@ export const StateViewSchema = z.object({
   logins: z.array(LoginViewSchema),
   /** Paseo provider IDs (including custom profiles) that route through each family. */
   providers: z.record(z.string(), FamilySchema),
-  /** Live sessions reopenable elsewhere without waiting. */
-  canReopen: z.boolean(),
+  /** Always true. Clients up to 2.27 refuse a state without it. */
+  canReopen: z.boolean().optional(),
   /** Browser sign-in possible here; false on servers/containers/SSH, code sign-in only. */
   browserSignIn: z.boolean().default(true),
   /** Dir of `claude-<account>.sh` per added Claude account, for `PATH`. */
@@ -688,7 +678,7 @@ export const StateViewSchema = z.object({
   unclaimedHomes: z.array(z.string()).optional(),
   /** Spreading on: each family's start account for unpicked new agents. */
   pacedNext: z.record(z.string(), z.string()).optional(),
-  /** Host keeps agent metadata (0.16+); without it the control hides and the account button stands in. */
+  /** Always true. Clients up to 2.27 hide the Account control without it. */
   agentMetadata: z.boolean().optional(),
   /** Azure/Bedrock may take over once subscriptions are exhausted. */
   paidApiFallback: z.boolean().optional(),

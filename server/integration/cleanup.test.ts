@@ -1,17 +1,16 @@
-import { required } from "../../shared/required.test-support";
 import { mkdir, mkdtemp, readdir, rm, stat, symlink } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join, sep } from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { required } from "../../shared/required.test-support";
 import type { FamilyAdapter, LoginHandle } from "../providers/adapter";
-import type { FamilyResolver } from "../providers/families";
 import { ProgressEmitter } from "../providers/adapter";
-import type { Reopener } from "../routing/reopen";
-// biome-ignore lint/performance/noNamespaceImport: vi.spyOn needs the real module namespace to intercept saveReadings.
-import * as readings from "../usage/readings";
+import type { FamilyResolver } from "../providers/families";
 import { Service } from "../service";
 import { StateStore, type StoredState } from "../storage/state";
 import { absentPi } from "../testing/fakes.test-support";
+// biome-ignore lint/performance/noNamespaceImport: vi.spyOn needs the real module namespace to intercept saveReadings.
+import * as readings from "../usage/readings";
 
 let root: string;
 let previousHome: string | undefined;
@@ -100,12 +99,9 @@ async function setUp(
       ref: () => ({ refresh: async () => null }),
     },
   };
-  const service = new Service(
-    { claude: adapter, codex: { ...adapter, family: "codex" }, pi: absentPi() },
-    store,
-    { resolve: async () => ({ claude: "claude" as const }) } as unknown as FamilyResolver,
-    { locate: async () => null } as unknown as Reopener,
-  );
+  const service = new Service({ claude: adapter, codex: { ...adapter, family: "codex" }, pi: absentPi() }, store, {
+    resolve: async () => ({ claude: "claude" as const }),
+  } as unknown as FamilyResolver);
   services.push(service);
   return { service, store, loggedOut, logins, adapter, paseo: paseo as never };
 }

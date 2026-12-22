@@ -1,14 +1,14 @@
 import { request as httpsRequest } from "node:https";
-import { connect as netConnect, isIP, type Socket } from "node:net";
+import { isIP, connect as netConnect, type Socket } from "node:net";
 import { connect as tlsConnect } from "node:tls";
+
+/** How long opening a CONNECT tunnel may take before it is given up for lost. */
+const TUNNEL_TIMEOUT_MS = 10_000;
 
 /**
  * Opens a raw CONNECT tunnel to `host:port` through an HTTP(S) proxy. Other schemes are refused,
  * not skipped, so a misconfigured proxy never becomes a direct connection.
  */
-/** How long opening a CONNECT tunnel may take before it is given up for lost. */
-const TUNNEL_TIMEOUT_MS = 10_000;
-
 export function openTunnel(
   proxy: string,
   host: string,
@@ -114,10 +114,9 @@ const MAX_RESPONSE_BYTES = 1024 * 1024;
  * whole and parsed as trusted state. A body already read by the caller (a live stream) is untouched.
  */
 async function cappedFetch(target: string, init: ProxiedInit): Promise<Response> {
-  // No redirect following: undici would re-send custom credential headers (`api-key`, and a POST
-  // body on 307/308) to the redirected host, wherever it pointed, while the tunneled path below
-  // returns the 3xx untouched. A usage/profile reply never legitimately redirects, so a 3xx here
-  // is a failure the caller already handles (non-ok status), not a hop to chase with the key.
+  // undici would send custom credential headers (`api-key`), and a POST body on 307/308, on to wherever
+  // a redirect points. None of these endpoints redirects, so one is an error. The tunneled path below
+  // returns it as a non-ok status.
   const response = await fetch(target, { ...init, redirect: "error" });
   const type = response.headers.get("content-type") ?? "";
   const declared = Number(response.headers.get("content-length"));
@@ -169,8 +168,7 @@ const FETCH_TIMEOUT_MS = 30_000;
  * the request gets a deadline of its own: a peer that accepts the connection and never answers
  * would otherwise hang the caller forever (the tunnel path bounds its handshake the same way,
  * and every caller that passes a signal keeps its own, usually shorter, one). The deadline
- * covers the whole request — tunnel, TLS handshake, response — on both paths, so the
- * tunneled branch shares one signal with the handshake and the request it carries.
+ * covers the whole request on both paths: tunnel, TLS handshake and response.
  */
 export async function proxiedFetch(proxy: string | null, target: string, init: ProxiedInit = {}): Promise<Response> {
   const signal = init.signal ?? AbortSignal.timeout(FETCH_TIMEOUT_MS);

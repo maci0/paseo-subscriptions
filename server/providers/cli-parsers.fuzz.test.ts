@@ -1,4 +1,11 @@
 import { describe, expect, it } from "vitest";
+import { hasControlCharacter, nfc } from "../../shared/text";
+import { parseTrace } from "../runtime/egress";
+import { homesInEnvironment } from "../runtime/home-processes";
+import { allowedUrl, stripAnsi, urlFromOutput } from "../runtime/run-command";
+import { intEnv, mulberry32 } from "../testing/fuzz.test-support";
+import { retryDelayMs } from "../usage/readings";
+import type { TurnEvent } from "./adapter";
 import { antigravityConversationId, antigravityEmail, parseAgyCredits, parseAntigravityUsage } from "./antigravity";
 import { parseClaudeResets, readClaimReply } from "./claude-resets";
 import { parseGrokAuth, readGrokLogin } from "./grok";
@@ -17,17 +24,11 @@ import {
   parseClaudeReset,
   parseCodexReset,
 } from "./limits";
-import { allowedUrl, stripAnsi, urlFromOutput } from "../runtime/run-command";
-import { homesInEnvironment, parseTrace } from "../runtime/home-processes";
-import { retryDelayMs } from "../usage/readings";
-import type { TurnEvent } from "./adapter";
-import { hasControlCharacter, nfc } from "../../shared/text";
-import { intEnv, mulberry32 } from "../testing/fuzz.test-support";
 
 /**
  * Seeded structure-aware fuzz harness for the remaining untrusted-input parsers not covered by
  * `parsers.fuzz.test.ts` (Claude/Codex usage readers) or `state.fuzz.test.ts` (registry):
- * Claude banked resets (`cedar_ember` block + claim reply — integer counts that flow into
+ * Claude banked resets (`cedar_ember` block + claim reply, whose integer counts flow into
  * the persisted usage reading and redeem replies), the Antigravity/Grok CLI-stdout
  * parsers (status JSON, quota/credit text, `auth.json`, login links), turn-notice detectors
  * and reset-time readers (regexes over provider-controlled timeline text), and the shared
@@ -365,7 +366,7 @@ describe("CLI stdout parser fuzz (seeded)", () => {
       }
 
       const email = antigravityEmail(text);
-      if (email !== null) {
+      if (email) {
         expect(email, `iteration ${i}`).toBe(email.trim().toLowerCase());
         expect(/^[^\s@]+@[^\s@]+$/.test(email), `iteration ${i}`).toBe(true);
         expect(hasControlCharacter(email), `iteration ${i}`).toBe(false);

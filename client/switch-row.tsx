@@ -14,7 +14,7 @@ function cause(row: SwitchRow): string | null {
       return `${from} hit its usage limit${reset ? ` (resets ${reset})` : ""}.`;
     }
     case "signed_out":
-      return `${from} is signed out — sign it in again from Accounts.`;
+      return `${from} is signed out. Sign it in again from Accounts.`;
     case "removed":
       return `${from} was removed.`;
     case "disabled":

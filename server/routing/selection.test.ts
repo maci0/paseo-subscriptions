@@ -1,6 +1,6 @@
-import { required } from "../../shared/required.test-support";
 import { describe, expect, it } from "vitest";
 import type { Usage } from "../../shared/model";
+import { required } from "../../shared/required.test-support";
 import { applyEnv } from "../providers/adapter";
 import { parseRateLimits } from "../providers/codex";
 import {
@@ -14,6 +14,7 @@ import {
   quotaCeilingHit,
   scopeCoversModel,
 } from "../storage/eligibility";
+import { emptyState, type StoredAccount, type StoredState } from "../storage/state";
 import {
   chooseAccount,
   fiveHourGated,
@@ -23,7 +24,6 @@ import {
   paceView,
   weeklyRoomScore,
 } from "./selection";
-import { emptyState, type StoredAccount, type StoredState } from "../storage/state";
 
 const NOW = Date.parse("2026-09-23T12:00:00Z");
 
@@ -738,24 +738,19 @@ describe("weekly room (new Claude agents while spreading)", () => {
 });
 
 describe("mostAvailable", () => {
-  it.each([false, true])(
-    "reads pending placements once per account and keeps the first tie (weekly room %s)",
-    (weeklyRoom) => {
-      const main = account({ id: "claude-main", kind: "main", home: null, signedIn: false });
-      const choices = ["north", "south", "east"].map((id) => account({ id }));
-      const state = stateWith([main, ...choices]);
-      const pendingReads: string[] = [];
-      const pendingOf = (id: string) => {
-        pendingReads.push(id);
-        return 0;
-      };
-      const reading = usage(20);
-      expect(
-        mostAvailable(state, "claude", () => reading, NOW, undefined, false, { pendingOf }, null, weeklyRoom)?.id,
-      ).toBe("north");
-      expect(pendingReads).toEqual(["north", "south", "east"]);
-    },
-  );
+  it("reads pending placements once per account and keeps the first tie", () => {
+    const main = account({ id: "claude-main", kind: "main", home: null, signedIn: false });
+    const choices = ["north", "south", "east"].map((id) => account({ id }));
+    const state = stateWith([main, ...choices]);
+    const pendingReads: string[] = [];
+    const pendingOf = (id: string) => {
+      pendingReads.push(id);
+      return 0;
+    };
+    const reading = usage(20);
+    expect(mostAvailable(state, "claude", () => reading, NOW, undefined, false, { pendingOf })?.id).toBe("north");
+    expect(pendingReads).toEqual(["north", "south", "east"]);
+  });
 
   it("breaks ties toward the default account", () => {
     const main = account({ id: "claude-main", kind: "main", home: null });

@@ -1,5 +1,5 @@
-import { required } from "../../shared/required.test-support";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { required } from "../../shared/required.test-support";
 
 // Moving a home moves its Keychain entry: Claude Code names the entry after the folder's path. These
 // run against an in-memory Keychain behind a stand-in for `security`; the real one is never touched.

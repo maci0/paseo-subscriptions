@@ -1,8 +1,8 @@
-import { required } from "../../shared/required.test-support";
 import { mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { required } from "../../shared/required.test-support";
 
 // `claude auth status` reports "not logged in" when it can't read the Keychain (locked, or `security`
 // over Claude's 2 s limit). Both commands are mocked to simulate macOS anywhere, real Keychain untouched.

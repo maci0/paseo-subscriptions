@@ -1,12 +1,11 @@
-import { required } from "../../shared/required.test-support";
 import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { UsageWindow } from "../../shared/model";
+import { required } from "../../shared/required.test-support";
 import type { FamilyAdapter, LimitHit } from "../providers/adapter";
 import type { FamilyResolver } from "../providers/families";
-import type { Reopener } from "../routing/reopen";
 import { Service } from "../service";
 import { MAIN_ACCOUNT_ID, StateStore, type StoredState } from "../storage/state";
 import { absentPi } from "../testing/fakes.test-support";
@@ -106,12 +105,9 @@ async function setUp(
       }),
     },
   };
-  const service = new Service(
-    { claude: adapter("claude"), codex: adapter("codex"), pi: absentPi() },
-    store,
-    { resolve: async () => ({ claude: "claude" as const }) } as unknown as FamilyResolver,
-    { locate: async () => null } as unknown as Reopener,
-  );
+  const service = new Service({ claude: adapter("claude"), codex: adapter("codex"), pi: absentPi() }, store, {
+    resolve: async () => ({ claude: "claude" as const }),
+  } as unknown as FamilyResolver);
   return { service, store, context: { paseo } as never };
 }
 
@@ -281,7 +277,6 @@ describe("usage readings", () => {
         agent: { id: AGENT, provider: "claude" },
         turnId: "t",
         outcome: { kind: "failed", error: { message: "limit" } },
-        timeline: [],
       } as never,
       context,
     );

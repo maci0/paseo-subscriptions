@@ -1,13 +1,13 @@
 // Test plugin reauthentication separately from upstream cleanup.
-import { required } from "../../shared/required.test-support";
+
 import { mkdir, mkdtemp, readdir, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { Family } from "../../shared/model";
+import { required } from "../../shared/required.test-support";
 import type { FamilyAdapter, Identity, LoginHandle } from "../providers/adapter";
 import type { FamilyResolver } from "../providers/families";
-import type { Reopener } from "../routing/reopen";
 import { chooseAccount } from "../routing/selection";
 import { Service } from "../service";
 import { MAIN_ACCOUNT_ID, StateStore, type StoredState } from "../storage/state";
@@ -115,7 +115,7 @@ function start(fake: Fake = newFake(), family: Family = "claude") {
     { claude: adapter, codex: adapter, pi: absentPi(), [family]: adapter },
     store,
     { resolve: async () => ({ [family]: family }) } as unknown as FamilyResolver,
-    { locate: async () => null } as unknown as Reopener,
+    undefined,
     undefined,
     undefined,
     () => `00000000000${seeded++}`,

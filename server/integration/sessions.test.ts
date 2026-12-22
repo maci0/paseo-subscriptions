@@ -1,16 +1,15 @@
-import { required } from "../../shared/required.test-support";
 import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { ACCOUNT_METADATA_KEY } from "../../shared/model";
+import { preferences } from "../../shared/preferences";
+import { required } from "../../shared/required.test-support";
 import type { FamilyAdapter } from "../providers/adapter";
-import { absentPi } from "../testing/fakes.test-support";
 import type { FamilyResolver } from "../providers/families";
-import type { Reopener } from "../routing/reopen";
 import { Service } from "../service";
 import { MAIN_ACCOUNT_ID, StateStore, type StoredState } from "../storage/state";
-import { preferences } from "../../shared/preferences";
-import { ACCOUNT_METADATA_KEY } from "../../shared/model";
+import { absentPi } from "../testing/fakes.test-support";
 
 // Where Paseo Subscriptions records an agent's session must be where it really runs: the account button, the
 // 30-second check and failover all go by that record.
@@ -100,8 +99,6 @@ interface Options {
   unlisted?: Array<Agent & { internal?: boolean }>;
   /** Agents Paseo can't look up just now. */
   lookupFails?: string[];
-  /** Answer an unknown ID, or a helper's, with an error, as Paseo 0.9 and 0.10 do. */
-  notFoundError?: boolean;
   /** Runs while Paseo looks an agent up, before it answers. */
   onLookup?: (id: string) => Promise<void>;
 }
@@ -129,8 +126,6 @@ async function setUp(state: Partial<StoredState>, agents: Agent[], options: Opti
           await options.onLookup?.(id);
           if (options.lookupFails?.includes(id)) throw new Error("Timeout waiting for message");
           const agent = [...agents, ...(options.unlisted ?? [])].find((entry) => entry.id === id);
-          if (options.notFoundError && (!agent || (agent as { internal?: boolean }).internal))
-            throw new Error(`Agent not found: ${id}`);
           return { agent };
         },
         send: async () => undefined,
@@ -180,22 +175,19 @@ async function setUp(state: Partial<StoredState>, agents: Agent[], options: Opti
       detectLimit: () => null,
       detectSignOut: () => null,
     }) as unknown as FamilyAdapter;
-  const reopener = {
-    locate: async () => "/usr/local/bin/paseo",
-    reopen: async (agentId: string) => {
-      reopened.push(agentId);
-      if (!options.abandonReload) {
-        await open(agentId, "refresh");
-        return { ok: true as const };
-      }
-      const late = new AbortController();
-      const routing = open(agentId, "refresh", late.signal);
-      background.push(routing.catch(() => undefined));
-      await gated?.reached;
-      late.abort();
-      gated?.release();
+  const reopen = async (_paseo: unknown, agentId: string) => {
+    reopened.push(agentId);
+    if (!options.abandonReload) {
+      await open(agentId, "refresh");
       return { ok: true as const };
-    },
+    }
+    const late = new AbortController();
+    const routing = open(agentId, "refresh", late.signal);
+    background.push(routing.catch(() => undefined));
+    await gated?.reached;
+    late.abort();
+    gated?.release();
+    return { ok: true as const };
   };
   const gated = options.abandonReload ? gate() : undefined;
   if (gated) options.env = gated.wait;
@@ -203,7 +195,7 @@ async function setUp(state: Partial<StoredState>, agents: Agent[], options: Opti
     { claude: adapter("claude"), codex: adapter("codex"), pi: absentPi() },
     store,
     { resolve: async () => ({ claude: "claude" as const, codex: "codex" as const }) } as unknown as FamilyResolver,
-    reopener as unknown as Reopener,
+    reopen,
   );
   services.push(service);
   service.setPreferences(preferences.schema.parse({}));
@@ -686,26 +678,6 @@ describe("agents Paseo doesn't list", () => {
     expect(Object.keys(sessions).sort()).toEqual(["background", "unsure"]);
     expect(Object.keys(bindings).sort()).toEqual(["background", "unsure"]);
   });
-
-  it("are forgotten when an older Paseo says it can't find them", async () => {
-    const recorded = (...ids: string[]) =>
-      Object.fromEntries(ids.map((id) => [id, { accountId: HELLO, family: "claude" as const, openedAt: EARLIER }]));
-    const { service, store, paseo } = await setUp(
-      {
-        accounts: claudeAccounts(),
-        defaults: { claude: MAIN, codex: null, pi: null },
-        sessions: recorded("background", "gone", "helper", "unsure"),
-      },
-      [live("open")],
-      {
-        unlisted: [live("background"), { ...live("helper"), internal: true }],
-        lookupFails: ["unsure"],
-        notFoundError: true,
-      },
-    );
-    await (service as unknown as { prune(paseo: unknown): Promise<void> }).prune(paseo);
-    expect(Object.keys((await store.read()).sessions).sort()).toEqual(["background", "unsure"]);
-  });
 });
 
 // A host can keep tens of thousands of archived agents, and paging through them all keeps Paseo busy.
@@ -758,10 +730,13 @@ describe("archived agents", () => {
   });
 
   it("aren't looked up again by every pruning pass, only a day later", async () => {
+    const { service, paseo, asked } = await setUp({ ...accounts(), bindings: bound("archived") }, [
+      archived("archived"),
+    ]);
+    // The service scans for Codex speeds as it starts.
+    await vi.waitFor(() => expect(asked.lists).toBe(1));
+    asked.lists = 0;
     await onClock(async (moveTo) => {
-      const { service, paseo, asked } = await setUp({ ...accounts(), bindings: bound("archived") }, [
-        archived("archived"),
-      ]);
       await prune(service, paseo);
       moveTo(PRUNE_GAP);
       await prune(service, paseo);

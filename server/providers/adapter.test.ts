@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { missingAdapter } from "./adapter";
 import type { TurnEvent } from "./adapter";
+import { missingAdapter } from "./adapter";
 
 const turn = (outcome: TurnEvent["outcome"]): TurnEvent => ({ outcome, timeline: [] });
 

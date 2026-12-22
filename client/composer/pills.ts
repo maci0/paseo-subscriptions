@@ -153,7 +153,7 @@ export function contributePills(client: PluginClientContext, store: ZeroSubStore
     const running = standing.route?.pendingAccountId ? byId.get(standing.route.pendingAccountId) : undefined;
     const moving = moves.get(agentId);
     const shared = !running && !moving ? unmoving : undefined;
-    const face = shared?.get(standing.current) ?? faceFor(state, standing, moving, running, now);
+    const face = shared?.get(standing.current) ?? faceFor(standing, moving, running, now);
     shared?.set(standing.current, face);
     if (existing) {
       const before = existing.face;
@@ -375,7 +375,7 @@ function standingOf(state: StateView, agent: TrackedAgent, inComposer: boolean, 
   // stays there. The button then offers only what needs confirmation (continuing on OpenCode, the
   // way out of a limit), or stands in for an agent the control can't show. With `keepComposerPill`
   // on, it steps back only while the control is on screen, so the account shows once either way.
-  const control = inComposer && state.agentMetadata && routed?.family === family && route?.inComposer !== false;
+  const control = inComposer && routed?.family === family && route?.inComposer !== false;
   const stepsBack = control && (!state.keepComposerPill || controlShown(agent.id));
   if (stepsBack && !(offerOpenCode || (current.status === "limited" && (offerReset || offerFork)))) return null;
 
@@ -394,7 +394,6 @@ function standingOf(state: StateView, agent: TrackedAgent, inComposer: boolean, 
 
 /** Pill fits usage alone; tooltip names provider/account, per-window countdowns and source address. */
 function faceFor(
-  state: StateView,
   { family, accounts, route, current }: Standing,
   moving: Move | undefined,
   running: AccountView | undefined,
@@ -409,7 +408,7 @@ function faceFor(
       icon,
     };
   }
-  return { ...pillFace(current, running, route?.waiting ?? (state.canReopen ? "idle" : "restart"), now), icon };
+  return { ...pillFace(current, running, route?.waiting ?? "idle", now), icon };
 }
 
 /**

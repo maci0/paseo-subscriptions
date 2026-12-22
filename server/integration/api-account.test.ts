@@ -1,13 +1,12 @@
-import { required } from "../../shared/required.test-support";
 import { chmod, mkdir, mkdtemp, readdir, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { required } from "../../shared/required.test-support";
 import type { FamilyAdapter } from "../providers/adapter";
 import type { FamilyResolver } from "../providers/families";
-import type { ApiConfig } from "../storage/homes";
-import type { Reopener } from "../routing/reopen";
 import { Service } from "../service";
+import type { ApiConfig } from "../storage/api-config";
 import { StateStore } from "../storage/state";
 import { absentPi } from "../testing/fakes.test-support";
 
@@ -42,6 +41,7 @@ function recordingAdapter(
   calls: string[],
   failApi: { now: boolean; before?: (home: string) => Promise<void> },
 ): FamilyAdapter {
+  const stored = new Map<string, ApiConfig>();
   return {
     family: "claude",
     portable: true,
@@ -67,13 +67,14 @@ function recordingAdapter(
     detectSignOut: () => null,
     proxy: async () => null,
     setProxy: async (home: string, proxy: string | null) => void calls.push(`proxy ${home} ${proxy}`),
-    api: async () => null,
+    api: async (home: string) => stored.get(home) ?? null,
     setApi: async (home: string, config: ApiConfig) => {
       // The real one creates the home's overrides before it can fail.
       await mkdir(home, { recursive: true });
       if (failApi.now) await failApi.before?.(home);
       if (failApi.now)
         throw new Error("Claude Code is writing this account's settings right now. Try again in a moment.");
+      stored.set(home, config);
       calls.push(`api ${home} ${JSON.stringify(config)}`);
     },
   } as unknown as FamilyAdapter;
@@ -89,7 +90,7 @@ async function setUp() {
     { claude: adapter, codex: { ...adapter, family: "codex" } as FamilyAdapter, pi: absentPi() },
     store,
     { resolve: async () => ({ claude: "claude" as const }) } as unknown as FamilyResolver,
-    { locate: async () => null } as unknown as Reopener,
+    undefined,
     undefined,
     undefined,
     () => `00000000000${seeded++}`,
@@ -112,7 +113,7 @@ describe("adding a ChatGPT API account", () => {
       { claude: adapter, codex, pi: absentPi() },
       store,
       { resolve: async () => ({ codex: "codex" as const }) } as unknown as FamilyResolver,
-      { locate: async () => null } as unknown as Reopener,
+      undefined,
       undefined,
       undefined,
       () => `00000000000${seeded++}`,
@@ -292,6 +293,25 @@ describe("an API account", () => {
     await expect(
       service.updateApiAccount(second, { keyKind: "api_key", key: KEY, baseUrl: "https://a.example.com" }),
     ).resolves.toBeUndefined();
+  });
+
+  it("drops the old key's limit with a new key, and stays a token account when the kind isn't sent", async () => {
+    const { service, store, calls } = await setUp();
+    const baseUrl = "https://gateway.example.com";
+    const id = await service.addApiAccount({ label: "Token", keyKind: "auth_token", key: KEY, baseUrl });
+    await store.update((draft) => {
+      Object.assign(required(draft.accounts.find((entry) => entry.id === id)), {
+        limitedUntil: new Date(Date.now() + 3_600_000).toISOString(),
+        limitKind: "budget",
+      });
+    });
+    calls.length = 0;
+    await service.updateApiAccount(id, { key: `${KEY}-new`, baseUrl });
+    expect(calls.find((call) => call.startsWith("api "))).toContain('"keyKind":"auth_token"');
+    expect(required((await store.read()).accounts.find((entry) => entry.id === id))).toMatchObject({
+      limitedUntil: null,
+      limitKind: null,
+    });
   });
 
   it("stays marked as refused through the background check-ups, which can't tell a working key", async () => {

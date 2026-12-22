@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { equivalentMode, withinMode } from "./modes";
 
-// As Paseo 0.9.1 lists them.
+// As Paseo lists them.
 const CLAUDE = [
   { id: "plan", colorTier: "planning" },
   { id: "default", colorTier: "safe" },

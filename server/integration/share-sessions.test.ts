@@ -4,9 +4,8 @@ import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import type { FamilyAdapter } from "../providers/adapter";
 import type { FamilyResolver } from "../providers/families";
-import { claudeSessionsShared, shareClaudeSessions } from "../storage/homes";
-import type { Reopener } from "../routing/reopen";
 import { Service } from "../service";
+import { claudeSessionsShared, shareClaudeSessions } from "../storage/homes";
 import { MAIN_ACCOUNT_ID, StateStore, type StoredState } from "../storage/state";
 import { absentPi } from "../testing/fakes.test-support";
 
@@ -69,12 +68,9 @@ function adapter(family: "claude" | "codex"): FamilyAdapter {
 async function setUp(state: Partial<StoredState>) {
   const store = new StateStore(join(root, "state.json"));
   await store.update((draft) => Object.assign(draft, state));
-  const service = new Service(
-    { claude: adapter("claude"), codex: adapter("codex"), pi: absentPi() },
-    store,
-    { resolve: async () => ({ claude: "claude" as const }) } as unknown as FamilyResolver,
-    { locate: async () => null } as unknown as Reopener,
-  );
+  const service = new Service({ claude: adapter("claude"), codex: adapter("codex"), pi: absentPi() }, store, {
+    resolve: async () => ({ claude: "claude" as const }),
+  } as unknown as FamilyResolver);
   return { service };
 }
 

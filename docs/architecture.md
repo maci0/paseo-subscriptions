@@ -21,7 +21,7 @@ Managed sign-ins start in separate credential homes under `$PASEO_HOME/paseo-sub
 
 ## Session routing
 
-The `addHook("agent.open.before")` hook sets these variables on create, resume, refresh and import. Live moves use daemon session reload. With only `paseo agent reload`, agents other plugins start in background workspaces move at next session start because the CLI cannot find them.
+The `addHook("agent.open.before")` hook sets these variables on create, resume, refresh and import. Live moves use daemon session reload.
 
 - Moves never interrupt turns, even those ending at a limit. Reload cancels remaining background shells and monitors. The 30-second check and idle moves off limited accounts wait for background work. Limit failover and requested moves proceed because jobs like dev servers can run for hours. Recheck the agent immediately before reload. Automatic moves also require a minute without user activity to protect new messages. Only one move runs per agent at a time.
 - Failed failover reloads (for example slow session closure or no Paseo response within a minute) retry up to the configured failover-retry count (default three) at 15-, 30- and 60-second intervals while Paseo closes the old session. The timeline reports the final result. Follow-ups wait for the new account. Turns ending during reload count against the old account until its session closes.

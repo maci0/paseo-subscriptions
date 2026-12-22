@@ -1,10 +1,9 @@
-import { required } from "../../shared/required.test-support";
 import { EventEmitter } from "node:events";
 import { createServer as createHttpServer, type Server as HttpServer } from "node:http";
 import { request as secureRequest } from "node:https";
-import { createConnection, createServer, type AddressInfo, type Server } from "node:net";
+import { type AddressInfo, createConnection, createServer, type Server } from "node:net";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { openTunnel, proxiedFetch } from "./proxy";
+import { required } from "../../shared/required.test-support";
 import {
   bypassesProxy,
   maskProxy,
@@ -12,10 +11,11 @@ import {
   normalizeProxy,
   proxyFromEnv,
   withClaudeNoProxy,
-  withRequiredNoProxy,
   withoutClaudeDomains,
   withoutDomains,
+  withRequiredNoProxy,
 } from "../storage/proxy-env";
+import { openTunnel, proxiedFetch } from "./proxy";
 
 const servers: (Server | HttpServer)[] = [];
 
@@ -496,7 +496,7 @@ describe("no-proxy lists", () => {
     expect(bypassesProxy(null, usage)).toBe(false);
     // Forms every no-proxy reader accepts (`withoutDomains` strips the same ones): `*.suffix`
     // matches subdomains like `.suffix`, `*` with the target's port matches all, and a trailing
-    // dot names the same host. A `*` among other entries stays literal — only a lone `*` is all.
+    // dot names the same host. A `*` among other entries stays literal: only a lone `*` is all.
     expect(bypassesProxy("*.anthropic.com", usage)).toBe(true);
     expect(bypassesProxy("*:443", usage)).toBe(true);
     expect(bypassesProxy("*:8443", usage)).toBe(false);

@@ -1,15 +1,14 @@
-import { required } from "../../shared/required.test-support";
 import { mkdir, mkdtemp, readdir, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { required } from "../../shared/required.test-support";
 import { ClaudeAdapter } from "../providers/claude";
 import type { FamilyResolver } from "../providers/families";
-import { proxyFromEnv } from "../storage/proxy-env";
-import { readClaudeAccountEnv } from "../storage/homes";
 import { readMainProxy } from "../runtime/main-proxy";
-import type { Reopener } from "../routing/reopen";
 import { Service } from "../service";
+import { readClaudeAccountEnv } from "../storage/homes";
+import { proxyFromEnv } from "../storage/proxy-env";
 import { MAIN_ACCOUNT_ID, StateStore } from "../storage/state";
 import { absentPi } from "../testing/fakes.test-support";
 
@@ -93,12 +92,9 @@ const GATEWAY = "http://gw.example.com:4000";
 function setUp() {
   const store = new StateStore(join(root, "state.json"));
   const claude = new OfflineClaude();
-  const service = new Service(
-    { claude, codex: { ...claude, family: "codex" } as never, pi: absentPi() },
-    store,
-    { resolve: async () => ({ claude: "claude" as const }) } as unknown as FamilyResolver,
-    { locate: async () => null } as unknown as Reopener,
-  );
+  const service = new Service({ claude, codex: { ...claude, family: "codex" } as never, pi: absentPi() }, store, {
+    resolve: async () => ({ claude: "claude" as const }),
+  } as unknown as FamilyResolver);
   return { service, store };
 }
 

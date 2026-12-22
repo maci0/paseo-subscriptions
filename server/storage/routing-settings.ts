@@ -2,7 +2,7 @@ import { isDeepStrictEqual } from "node:util";
 import { z } from "zod";
 import { ExcludedModelsSchema, type Family, FamilySchema, type Plan, PlanSchema } from "../../shared/model";
 import { LabelSchema } from "../../shared/rpc";
-import { hasControlCharacter, hasLoneSurrogate, fold, nfc } from "../../shared/text";
+import { fold, hasControlCharacter, hasLoneSurrogate, nfc } from "../../shared/text";
 import type { ApiUsageFile } from "../usage/api-usage";
 import type { StoredAccount, StoredState } from "./state";
 
@@ -85,30 +85,30 @@ export const RoutingSettingsFileSchema = z
   .pipe(FileBodySchema);
 export type RoutingSettingsFile = z.infer<typeof FileBodySchema>;
 
-/** Accounts without a stored identity can't be matched on another host and are left out (counted). */
+/**
+ * Settings of every account that can be matched on another host. Left out and counted: those without a
+ * stored identity (`unmatched`), and those sharing one, like the CLI login added again as an account (`shared`).
+ */
 export function exportRoutingSettings(
   state: StoredState,
   ledger: ApiUsageFile,
   now: Date,
-): { file: RoutingSettingsFile; unmatched: number } {
+): { file: RoutingSettingsFile; unmatched: number; shared: number } {
   const accounts: RoutingSettingsEntry[] = [];
   let unmatched = 0;
+  let shared = 0;
   for (const account of state.accounts) {
-    if (!account.identity) {
-      unmatched++;
-      continue;
-    }
-    accounts.push({ family: account.family, identity: account.identity, ...settingsOf(state, ledger, account) });
+    const { family, identity } = account;
+    if (!identity) unmatched++;
+    else if (matchingAccounts(state, family, identity).length > 1) shared++;
+    else accounts.push({ family, identity, ...settingsOf(state, ledger, account) });
   }
-  return {
-    file: RoutingSettingsFileSchema.parse({
-      format: ROUTING_SETTINGS_FORMAT,
-      version: 1,
-      exportedAt: now.toISOString(),
-      accounts,
-    }),
-    unmatched,
-  };
+  const file = { format: ROUTING_SETTINGS_FORMAT, version: 1, exportedAt: now.toISOString(), accounts };
+  return { file: RoutingSettingsFileSchema.parse(file), unmatched, shared };
+}
+
+function matchingAccounts(state: StoredState, family: Family, identity: string): StoredAccount[] {
+  return state.accounts.filter((account) => account.family === family && account.identity === identity);
 }
 
 type Settings = Omit<RoutingSettingsEntry, "family" | "identity">;
@@ -154,9 +154,7 @@ export function planRoutingImport(
   // Accounts disabled by this import, so the last usable one of a family is never disabled.
   const disabling = new Set<string>();
   for (const entry of file.accounts) {
-    const matches = state.accounts.filter(
-      (account) => account.family === entry.family && account.identity === entry.identity,
-    );
+    const matches = matchingAccounts(state, entry.family, entry.identity);
     const account = matches[0];
     if (!account || matches.length > 1) {
       plan.skipped.push({
@@ -197,7 +195,7 @@ function refusal(
   entry: RoutingSettingsEntry,
   disabling: Set<string>,
 ): string | null {
-  // The same rules as `Service.setPlan` and `Service.setEnabled`.
+  // The same rules as `Service.setPlan` and `Service.setAccountEnabled`.
   if (field === "plan" && entry.plan?.kind === "budget")
     return account.auth === "api" && (account.family === "claude" || account.family === "codex")
       ? null

@@ -1,9 +1,9 @@
 import { describe, expect, it } from "vitest";
-import type { AgentTimelineItem } from "./adapter";
 import { clampPercent } from "../../shared/text";
+import { buildTranscript, continuationPrompt } from "../routing/handoff";
+import type { AgentTimelineItem } from "./adapter";
 import { parseExtraUsage, parseUsage } from "./claude";
 import { parseCredits, parseRateLimits } from "./codex";
-import { buildTranscript, continuationPrompt } from "../routing/handoff";
 
 describe("Claude usage", () => {
   it("reads the subscription windows and model-scoped weekly limits", () => {

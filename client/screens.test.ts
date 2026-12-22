@@ -1,10 +1,10 @@
-import { required } from "../shared/required.test-support";
 import { setImmediate as nextTurn } from "node:timers/promises";
-import type { ReactElement, ReactNode } from "react";
+import type { ReactNode } from "react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { AccountView, StateView } from "../shared/model";
 import { discoverVertex } from "../shared/planning";
-import { DEFAULT_CONTINUE_PROMPT, preferences, tileOrder, type Preferences } from "../shared/preferences";
+import { DEFAULT_CONTINUE_PROMPT, type Preferences, preferences, tileOrder } from "../shared/preferences";
+import { required } from "../shared/required.test-support";
 import {
   migrateClaudeLaunchers,
   setAccountPriority,
@@ -13,40 +13,13 @@ import {
   setCodexFastUntil,
   setQuotaCeiling,
 } from "../shared/rpc";
-import { accountMenu, type MenuEntry } from "./composer/account-menu";
 import { AccountsSurface } from "./accounts/accounts-surface";
 import { AccountPlan, Planning } from "./accounts/planning";
 import { useTileDrag } from "./accounts/tile-drag";
+import { accountMenu, type MenuEntry } from "./composer/account-menu";
+import { type Element, elements, find, mount, textOf, theme } from "./render.test-support";
 import { PreferencesScreen } from "./settings/settings-screen";
 import type { StoreSnapshot, ZeroSubStore } from "./store";
-
-// No React Native renderer here: a screen is called as the function it is, React's hooks kept per
-// mounted screen, its return searched for the views it hands Paseo.
-const hooks = vi.hoisted(() => {
-  let cells: unknown[] = [];
-  let index = 0;
-  return {
-    run<T>(own: unknown[], render: () => T): T {
-      const outer = { cells, index };
-      cells = own;
-      index = 0;
-      try {
-        return render();
-      } finally {
-        ({ cells, index } = outer);
-      }
-    },
-    useState(initial: unknown) {
-      const at = index++;
-      const own = cells;
-      if (!(at in own)) own[at] = typeof initial === "function" ? (initial as () => unknown)() : initial;
-      const set = (next: unknown) => {
-        own[at] = typeof next === "function" ? (next as (value: unknown) => unknown)(own[at]) : next;
-      };
-      return [own[at], set];
-    },
-  };
-});
 
 const paseo = vi.hoisted(() => ({
   settings: null as unknown,
@@ -58,10 +31,8 @@ const paseo = vi.hoisted(() => ({
 
 vi.mock("react", async (importOriginal) => ({
   ...(await importOriginal<typeof import("react")>()),
-  useState: hooks.useState,
-  useRef: (current: unknown) => hooks.useState(() => ({ current }))[0],
-  useCallback: (callback: unknown) => callback,
-  useMemo: (make: () => unknown) => make(),
+  ...(await import("./render.test-support")).hooks,
+  // Screens are drawn once at a time here; their polling and timers stay off.
   useEffect: () => undefined,
   useSyncExternalStore: (_subscribe: unknown, read: () => unknown) => read(),
 }));
@@ -99,7 +70,8 @@ vi.mock("@getpaseo/plugin/client/ui", () => ({
   useToast: () => paseo.toast,
 }));
 vi.mock("./ui", () => ({
-  ACTIONS: { flexDirection: "row", flexWrap: "wrap", gap: 8, justifyContent: "flex-end" },
+  ACTIONS: {},
+  ROW: {},
   CANCEL_TIP: "Close without adding an account",
   KEEP_TIP: "Keep the current settings",
   RADIUS: { field: 6, control: 8, card: 12, pill: 999 },
@@ -118,28 +90,6 @@ vi.mock("./ui", () => ({
 }));
 vi.mock("./accounts/add-account", () => ({ AddAccountModal: "AddAccountModal" }));
 vi.mock("./accounts/api-account", () => ({ ApiAccountModal: "ApiAccountModal" }));
-
-type Element = ReactElement<Record<string, unknown> & { children?: ReactNode }>;
-
-/** A screen that keeps its state between renders, as a mounted one does. */
-function mount<Props>(component: (props: Props) => ReactNode, props: Props): () => Element {
-  const cells: unknown[] = [];
-  return () => hooks.run(cells, () => component(props)) as Element;
-}
-
-function* elements(node: ReactNode): Generator<Element> {
-  if (Array.isArray(node)) {
-    for (const child of node) yield* elements(child);
-  } else if (node && typeof node === "object" && "props" in node) {
-    yield node as Element;
-    yield* elements((node as Element).props.children);
-  }
-}
-
-function find(tree: ReactNode, match: (element: Element) => boolean): Element {
-  for (const element of elements(tree)) if (match(element)) return element;
-  throw new Error("no such element");
-}
 
 /** A card's button; one a wide card keeps under "…" is found once "…" is opened. Names carry the account (`Remove for home`) so menus of cards stay distinct to AT. */
 function cardButton(render: () => ReactNode, label: string): Element | undefined {
@@ -160,19 +110,11 @@ function cardButton(render: () => ReactNode, label: string): Element | undefined
   return look();
 }
 
-function textOf(node: ReactNode): string {
-  if (typeof node === "string" || typeof node === "number") return String(node);
-  if (Array.isArray(node)) return node.map(textOf).join("");
-  return node && typeof node === "object" && "props" in node ? textOf((node as Element).props.children) : "";
-}
-
 const named = (type: string, label?: string) => (element: Element) =>
   element.type === type &&
   (label === undefined ||
     element.props.label === label ||
     (typeof element.props.label === "string" && String(element.props.label).includes(label)));
-
-const theme = { colors: new Proxy({}, { get: () => "#000" }) };
 
 beforeEach(() => {
   paseo.toast = { show: vi.fn(), error: vi.fn() };
@@ -188,13 +130,8 @@ it("locks Vertex coordinates during discovery and displays the submitted project
   );
   const draw = mount(Planning, { theme, store: { rpc }, actions: [] } as never);
   const press = (label: string) => (find(draw(), named("Button", label)).props.onPress as () => void)();
-  const input = (label: string) => {
-    const field = find(
-      draw(),
-      (element) => typeof element.type === "function" && element.type.name === "Field" && element.props.label === label,
-    );
-    return find(mount(field.type as (props: unknown) => ReactNode, field.props)(), named("TextInput"));
-  };
+  const input = (label: string) =>
+    find(draw(), (element) => element.type === "TextInput" && element.props.accessibilityLabel === label);
   const project = "Google Cloud project ID";
   const typeProject = (value: string) => (input(project).props.onChangeText as (value: string) => void)(value);
   press("Discover Vertex AI models");
@@ -212,6 +149,8 @@ it("locks Vertex coordinates during discovery and displays the submitted project
 });
 
 const Confirm = () => null;
+
+const nothingMoved = { reopened: [], deferred: [], failed: [], pending: [], continuedIn: null };
 
 describe("the preferences screen", () => {
   function setUp(continuePrompt: string, sidebar = false) {
@@ -401,7 +340,6 @@ describe("the accounts screen", () => {
       agents: [],
       logins: [],
       providers: { claude: "claude" },
-      canReopen: true,
       browserSignIn: true,
       launchers: null,
       claudeHomes: null,
@@ -827,6 +765,21 @@ describe("the accounts screen", () => {
       expect(bare.input(bare.draw()).props.placeholder).toBe("http://host:port");
     });
 
+    it("doesn't describe an Antigravity gateway's proxy as Pi's", () => {
+      const { card } = setUp({
+        accounts: [account("gateway", { family: "antigravity", auth: "api", proxyEditable: true })],
+      });
+      const render = card("gateway", "antigravity");
+      (required(cardButton(render, "Proxy")).props.onPress as () => void)();
+      const modal = find(
+        render(),
+        (element) => typeof element.type === "function" && element.type.name === "ProxyModal",
+      );
+      const shown = textOf(mount(modal.type as (props: unknown) => ReactNode, modal.props)());
+      expect(shown).toContain("Its agents started after saving use the new setting");
+      expect(shown).not.toContain("httpProxy");
+    });
+
     it("says why the proxy can't be set here, with nothing to type or save", () => {
       const tree = open(null, {
         kind: "main",
@@ -891,10 +844,11 @@ describe("the accounts screen", () => {
       expect(saveDisabled(draw())).toBe(true);
       type("2027-01-15");
       expect(saveDisabled(draw())).toBe(false);
-      await (
+      (
         find(draw(), (element) => element.type === "Button" && element.props.label === "Save Fast mode date").props
-          .onPress as () => Promise<void>
+          .onPress as () => void
       )();
+      await nextTurn();
       expect(store.rpc).toHaveBeenCalledWith(setCodexFastUntil, {
         accountId: "home",
         until: "2027-01-15",
@@ -906,7 +860,7 @@ describe("the accounts screen", () => {
     it("saves only a real date, saying what one looks like", () => {
       const { draw, saveDisabled, type } = open();
       expect(textOf(draw())).toContain("through the end of that day in your time zone when usage allows");
-      expect(textOf(draw())).toContain("uses more of the account’s included usage");
+      expect(textOf(draw())).toContain("uses more of the account's included usage");
       type("2026-02-30");
       expect(saveDisabled(draw())).toBe(true);
       expect(textOf(draw())).toContain("Use a real date as YYYY-MM-DD");
@@ -920,10 +874,11 @@ describe("the accounts screen", () => {
         [...elements(off.draw())].some((element) => element.type === "Button" && element.props.label === "Clear"),
       ).toBe(false);
       const { draw, store } = open("2026-12-31");
-      await (
+      (
         find(draw(), (element) => element.type === "Button" && element.props.label === "Clear").props
-          .onPress as () => Promise<void>
+          .onPress as () => void
       )();
+      await nextTurn();
       expect(store.rpc).toHaveBeenCalledWith(setCodexFastUntil, {
         accountId: "home",
         until: "",
@@ -1031,10 +986,11 @@ describe("the accounts screen", () => {
       type("~/accounts");
       expect(saveDisabled(draw())).toBe(false);
       store.rpc.mockResolvedValue({ ok: true, dir: "~/accounts", moving: 2 });
-      await (
+      (
         find(draw(), (element) => element.type === "Button" && element.props.label === "Save").props
-          .onPress as () => Promise<void>
+          .onPress as () => void
       )();
+      await nextTurn();
       expect(store.rpc).toHaveBeenCalledWith(setClaudeHomesDir, { dir: "~/accounts" });
       expect(paseo.toast.show).toHaveBeenCalledWith(
         "Claude accounts are kept in ~/accounts now · 2 accounts move there once nothing runs on them",
@@ -1119,6 +1075,60 @@ describe("the accounts screen", () => {
     expect(store.refresh).toHaveBeenCalledWith({ refreshUsage: true, accountId: "home" });
     // An API account has no usage to read.
     expect(button(card("metered"))).toBeUndefined();
+  });
+
+  it("keeps a removal marked as running when a usage read started earlier finishes", async () => {
+    const { card, store } = setUp();
+    let read!: () => void;
+    store.refresh.mockImplementationOnce(() => new Promise<undefined>((resolve) => (read = () => resolve(undefined))));
+    store.rpc.mockImplementation(() => new Promise(() => undefined));
+    const render = card("home");
+    (required(cardButton(render, "Refresh usage")).props.onPress as () => void)();
+    (required(cardButton(render, "Remove")).props.onPress as () => void)();
+    const confirm = () =>
+      find(render(), (element) => element.type === "Button" && element.props.label === "Remove" && !element.props.size);
+    (confirm().props.onPress as () => void)();
+    expect(confirm().props.busy).toBe(true);
+    read();
+    await nextTurn();
+    expect(confirm().props.busy).toBe(true);
+    expect(required(cardButton(render, "Refresh usage")).props.busy).toBe(false);
+  });
+
+  it("renames once, with the field locked until the host answers", async () => {
+    const { card, store } = setUp();
+    store.rpc.mockImplementation(() => new Promise(() => undefined));
+    const render = card("home");
+    (required(cardButton(render, "Rename")).props.onPress as () => void)();
+    const modal = find(
+      render(),
+      (element) => typeof element.type === "function" && element.type.name === "RenameModal",
+    );
+    const draw = mount(modal.type as (props: unknown) => ReactNode, modal.props);
+    const field = () => find(draw(), named("TextInput"));
+    (field().props.onChangeText as (text: string) => void)("Personal");
+    (field().props.onSubmitEditing as () => void)();
+    (field().props.onSubmitEditing as () => void)();
+    expect(store.rpc).toHaveBeenCalledTimes(1);
+    expect(field().props.editable).toBe(false);
+  });
+
+  it("says why an account's usage alert couldn't be saved", () => {
+    const settings = {
+      status: "ready",
+      values: preferences.schema.parse({}),
+      revision: "1",
+      saving: false,
+      saveError: null as string | null,
+      save: vi.fn(async () => false),
+    };
+    paseo.settings = settings;
+    const draw = mount(AccountPlan, { theme, store: {}, account: account("work"), expanded: true } as never);
+    const alert = () => find(draw(), named("SettingsSelect", "Usage alert"));
+    expect(alert().props.error).toBeNull();
+    (alert().props.onValueChange as (value: string) => void)("70");
+    settings.saveError = "The settings changed elsewhere.";
+    expect(alert().props.error).toBe("The settings changed elsewhere.");
   });
 
   it("distinguishes remaining API budget from overspend", () => {
@@ -1265,7 +1275,7 @@ describe("the accounts screen", () => {
     const { card, store } = setUp({
       accounts: [account("work", { isDefault: true }), account("home", { externalHome: true }), account("own")],
     });
-    store.rpc.mockResolvedValue({ ok: true, movedAgents: 0 });
+    store.rpc.mockResolvedValue({ ok: true, movedAgents: 0, moves: nothingMoved });
     const signOutSwitch = (render: () => Element) =>
       [...elements(render())].find(
         (element) => element.type === "SettingsSwitch" && element.props.label === "Also sign it out",
@@ -1319,7 +1329,7 @@ describe("the accounts screen", () => {
     (required(cardButton(render, "Remove")).props.onPress as () => void)();
     expect(said()).toBeUndefined();
     // Once nothing holds the account, removing it closes the dialog.
-    store.rpc.mockResolvedValue({ ok: true, movedAgents: 0 });
+    store.rpc.mockResolvedValue({ ok: true, movedAgents: 0, moves: nothingMoved });
     press("Remove");
     await vi.waitFor(() => expect(isOpen()).toBe(false));
     expect(paseo.toast.show).toHaveBeenCalledWith("Removed home", expect.objectContaining({ variant: "success" }));

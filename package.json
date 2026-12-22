@@ -45,6 +45,7 @@
     "!server/integration/",
     "README.md",
     "docs/",
+    "scripts/cli.mjs",
     "scripts/migrate.ts",
     "scripts/restore-drill.mjs",
     "scripts/routing-settings.ts",

@@ -38,14 +38,15 @@ async function copyScript(): Promise<string> {
   const repo = join(dir, "repo");
   await mkdir(join(repo, "scripts"), { recursive: true });
   await cp(SCRIPT, join(repo, "scripts", "guard-toolchain.mjs"));
+  await cp(resolve(import.meta.dirname, "cli.mjs"), join(repo, "scripts", "cli.mjs"));
   await writeFile(join(repo, ".bun-version"), `${BUN_VERSION}\n`);
   await writeFile(join(repo, ".nvmrc"), `${NODE_VERSION}\n`);
   await writeFile(join(repo, "package.json"), JSON.stringify({ name: "x", version: "0.0.0" }));
   return join(repo, "scripts", "guard-toolchain.mjs");
 }
 
-function run(script: string) {
-  return spawnSync(realBun, [script], {
+function run(script: string, args: string[] = []) {
+  return spawnSync(realBun, [script, ...args], {
     encoding: "utf8",
     env: { ...process.env, PATH: `${dir}:${process.env.PATH ?? ""}` },
   });
@@ -79,5 +80,11 @@ describe("guard:toolchain", () => {
     const result = run(script);
     expect(result.status).toBe(1);
     expect(result.stderr).toContain(`bun ${BUN_VERSION} expected (.bun-version), found 1.4.4`);
+  });
+
+  it("suggests the flag a transposed argument meant", () => {
+    const result = run(SCRIPT, ["--hlep"]);
+    expect(result.status).toBe(2);
+    expect(result.stderr).toContain("unknown argument '--hlep'. Did you mean '--help'?");
   });
 });

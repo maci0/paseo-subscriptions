@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { proxyFor } from "../storage/proxy-env";
 import {
   billingGet,
-  billingProxy,
   billingInstant,
   billingView,
   CODEX_SUBSCRIPTION_URL,
@@ -12,12 +12,12 @@ import {
   GROK_SUBSCRIPTIONS_URL,
   grokAccessToken,
   grokBilling,
+  grokSessionToken,
   nextMonthly,
   parseCodexPrice,
   parseCodexSubscription,
   parseGrokPlanInfo,
   parseGrokSubscription,
-  grokSessionToken,
 } from "./billing";
 
 const at = (iso: string) => Date.parse(iso);
@@ -326,9 +326,7 @@ it("refuses plan info without a valid billing cycle end", () => {
 });
 
 it("uses the proxy the account's CLI environment names, minus its no-proxy hosts", () => {
-  expect(billingProxy({ HTTPS_PROXY: "http://127.0.0.1:3128" }, GROK_SUBSCRIPTIONS_URL)).toBe("http://127.0.0.1:3128");
-  expect(
-    billingProxy({ HTTPS_PROXY: "http://127.0.0.1:3128", NO_PROXY: "grok.com" }, GROK_SUBSCRIPTIONS_URL),
-  ).toBeNull();
-  expect(billingProxy({}, CODEX_SUBSCRIPTION_URL)).toBeNull();
+  expect(proxyFor({ HTTPS_PROXY: "http://127.0.0.1:3128" }, GROK_SUBSCRIPTIONS_URL)).toBe("http://127.0.0.1:3128");
+  expect(proxyFor({ HTTPS_PROXY: "http://127.0.0.1:3128", NO_PROXY: "grok.com" }, GROK_SUBSCRIPTIONS_URL)).toBeNull();
+  expect(proxyFor({}, CODEX_SUBSCRIPTION_URL)).toBeNull();
 });

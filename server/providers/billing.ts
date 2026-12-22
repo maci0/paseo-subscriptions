@@ -2,7 +2,6 @@ import type { Billing } from "../../shared/model";
 import { isRecord } from "../../shared/record";
 import { hasControlCharacter, nfc, truncate, wellFormed } from "../../shared/text";
 import { proxiedFetch } from "../runtime/proxy";
-import { bypassesProxy, noProxyFromEnv, proxyFromEnv } from "../storage/proxy-env";
 
 /**
  * Billing read from a provider: the renewal `date` (UTC), whether it is `estimated`, the plan it
@@ -98,12 +97,6 @@ export function claudeBilling(organization: unknown, now: number): Billing | nul
   const began = billingInstant(organization.subscription_created_at);
   if (began === null || began > now) return null;
   return { date: nextMonthly(began, now), estimated: true };
-}
-
-/** The proxy the account's CLI would use for `target`, from the environment it runs with. */
-export function billingProxy(env: Record<string, string | undefined>, target: string): string | null {
-  const proxy = proxyFromEnv(env);
-  return proxy && !bypassesProxy(noProxyFromEnv(env), target) ? proxy : null;
 }
 
 /** The only hosts a billing read sends a provider token to. */

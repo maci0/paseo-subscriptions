@@ -11,10 +11,10 @@ import { expect, it } from "vitest";
 import { required } from "../shared/required.test-support";
 
 /**
- * The phone evaluates what Paseo's daemon builds: the client options of compileTarget() in
- * getpaseo/paseo packages/server/src/server/plugins/compiler.ts (same in v0.9.1 through v0.11.4, except
- * `mainFields`, added after v0.9.1). Resync when that file changes:
- * https://github.com/getpaseo/paseo/blob/main/packages/server/src/server/plugins/compiler.ts
+ * The phone evaluates what Paseo's daemon builds: the client options of compileTarget(), as of v0.21.1.
+ * The daemon then minifies the result, so its bundle is smaller than the one measured here. Resync when
+ * that file changes:
+ * https://github.com/getpaseo/paseo/blob/main/packages/server/src/server/plugins/compiler-build.ts
  * The daemon runs esbuild 0.25.x; we mirror its options, not its version (both keep class syntax at es2020).
  */
 const REPO_ROOT = fileURLToPath(new URL("..", import.meta.url));
@@ -24,12 +24,8 @@ async function clientBundle(
   absWorkingDir: string = REPO_ROOT,
 ): Promise<string> {
   const result = await build({
-    // Pin the working dir to the repo root: otherwise esbuild's file comments
-    // embed whatever absWorkingDir the caller has (the checkout's absolute
-    // path when the daemon builds from elsewhere), so the same source
-    // bundles differently per build path. The daemon's compiler sets no
-    // absWorkingDir; this mirror pinning root at least keeps local measurement
-    // path-independent (see the determinism test below).
+    // esbuild's file comments are relative to this. Paseo's compiler leaves it unset, so its bundles
+    // name the checkout's path; pinned here, measurements don't depend on where the repo is.
     absWorkingDir,
     entryPoints: [entry],
     bundle: true,
@@ -59,6 +55,9 @@ async function clientBundle(
   });
   return required(result.outputFiles[0]).text;
 }
+
+/** Built once, outside any test's timeout. */
+const bundle = await clientBundle();
 
 function parse(code: string): ts.SourceFile {
   return ts.createSourceFile("client.js", code, ts.ScriptTarget.Latest, true, ts.ScriptKind.JS);
@@ -154,89 +153,19 @@ it("finds closures that use a loop's let or const, and nothing else", () => {
 
 /**
  * Budget for what every client downloads and parses on load: 441,200 bytes raw / 96,600 gzipped
- * (esbuild cjs, same options as above). Raise only with a measured reason; a failure here means
- * new code reached the bundle without a matching trim. The daemon builds one cjs file with no
- * splitting, so there is no lazy chunk to hide growth in.
- * Pi and OpenCode model shortcuts for empty host catalogs measured 439,049 raw / 95,322 gzipped.
- * Vertex AI setup, account-scoped discovery and client fixes measured 436,855 raw / 94,693 gzipped.
- * Drag handles, keyboard reordering and host storage measured 425,220 raw / 92,554 gzipped
- * against 418,979 / 90,703 before tile reordering.
- * Prior raise: merging the focus-ring accessibility pass with the shared `MONO` token measured
- * 417,384 raw / 89,610 gzipped (Node zlib, the vitest runtime); the budget rises to that measure
- * with headroom.
- * Prior raise: accessibility pass (visible focus rings on tabs/rows/slider/section headers,
- * radio/menu/slider keyboard handling, toggle pressed state) measured 416,832 raw / 89,413
- * gzipped; the budget rises to that measure with headroom.
- * Prior raise: refresh-failure toasts, filter counts, and save feedback (no-change saves
- * disabled) measured 415,722 raw / 89,301 gzipped before trims; deduplication (`caseFirst`,
- * price-row merge, shared `run`/`act`/`ErrorText` helpers) brought it to 413,701 / 89,5xx, still
- * above the old budget, so the budget rises to the trimmed measure with headroom. Earlier:
- * 412,500 / 88,650 after no-change-save trims (measured 412,343 / 88,573 after no-change-save
- * disabling in account forms plus trims: deduped Retry buttons, unified price-row parsing,
- * shorter hints; was 410,500 / 88,283); the 2026 a11y pass was 410,490 / 88,283 (menu
- * `menu`/`menuitem` roles + Escape, per-account card-action names, `pressed` toggle state,
- * Bedrock `radiogroup` arrows, native `accessibilityValue` on bars), 407,285 / 87,663 at
- * 2.22.0, and 395,395 / 84,879 at 2.21.0.
- * Raised for WCAG disclosure states (`expanded` on toolbar/details/menu toggles), `alert` roles
- * on form/connection errors so screen readers announce them, and minimum touch targets; also
- * covers post-2.22.0 fixes (proxy-password masking in client errors, NFC-fold search, named-zone
- * plan validation, local reset day) measured @ `259b28c` plus dead-code trims at 408,152 / 88,018.
- * Post-2.22.0 correctness fixes measured 408,456 raw / 88,071 gzipped (+1,171 / +408 from
- * 2.22.0): billing-zone validation in `shared/planning.ts` (`namedZone` superRefine, rejects
- * fixed offsets), NFC folding in composer search (`matching` via `fold`) and reset-day locale
- * formatting, the shared `hasControlCharacter` guard pulled in by `shared/rpc.ts`, grapheme
- * `containing()` fast paths in `shared/text.ts` truncation, `capitalize` NFC, and
- * proxy-password masking in `client/store.ts`.
- * Non-finite guards on money/percent formatting (raised to 85,705 gzipped; NaN/Infinity from
- * unvalidated provider data must not render as a number) and the 2.22.0 quota-palette/type
- * tokens raised it before; combined with the 2.22.0 increase to 406,615 / 87,396, the union
- * measured 407,285 raw / 87,663 gzipped.
- * Subsequent Unicode fixes measured 414,906 raw / 89,251 gzipped: `fold` strips a run of
- * leading BOM/ZWSP, `keyHint` falls back for a final grapheme over four units, price-row
- * model keys are NFC and refuse `__proto__` in `fromPriceRows`.
- * Unicode fixes measured 414,822 raw / 89,177 gzipped: `hasControlCharacter` in shared/text.ts
- * now also refuses invisible format characters (bidi controls, zero-width space, BOM) in
- * labels, `fold` drops a leading BOM/ZWSP, price keys are NFC in shared/rpc.ts + cleanPrices,
- * and estimateApiCost NFC-normalizes model names. (HEAD already measured 414,599 / 89,079,
- * over the old budget; this raise covers that drift plus this delta, with headroom.)
- * Strict RPC inputs measured 417,679 raw: every `subscriptions.*` input in shared/rpc.ts,
- * shared/planning.ts and server/rpc-move.ts is now `z.strictObject`, so a request carrying
- * undeclared fields (kind, home, signedIn, …) is refused instead of silently stripped.
- * Gzip from the numerics pass (`formatUsd`/`formatMoney` cent-exact USD formatting at any
- * magnitude plus saturating token sums) measured 89,652 gzipped on its own branch; merged
- * with the strict-RPC raise above, the union measured 418,202 raw / 89,931 gzipped, so the
- * raw budget rises to that measure with headroom (gzip stays at the HEAD raise's 89,900 —
- * the union's gzip sits just under it).
- * Union of the 2026 a11y pass (Bedrock radio arrow focus, form-error live regions, single
- * announcement for the insecure-base-URL warning, native toggle state; measured 418,8xx raw /
- * 89,915 gzipped on its branch) with zoned Fast deadlines (measured 420,220 raw / 90,590
- * gzipped: the client now reads a Fast date's deadline in its picked zone (`codexFastLive`)
- * instead of UTC midnight, so a client east of UTC no longer shows Fast live past its picked
- * day; the midnight-gap fix rides along) measured 420,379 raw / 90,786 gzipped; the budget
- * rises to that measure with headroom.
- * Upstream ports measured 439,609 raw / 95,570 gzipped at 2026-12-18: the Remove dialog lists
- * the conversations blocking removal, and Antigravity gains a gateway API key form. Each fit
- * the old budget on its own branch; together they don't.
- * Usage, reset and renewal alerts (an Alerts settings section plus a per-account select) and the
- * burn-rate forecast, with the shared Azure/Bedrock price editor trimming 1,765 raw, measured
- * 440,634 raw / 96,366 gzipped at 2026-12-18.
- * Read renewals (Claude estimate, ChatGPT and Grok plan change and price note) measured 441,044 raw
- * / 96,466 gzipped.
- * Merging Cursor into Grok (reading saved `cursor` timeline rows and tile order as `grok`, net of the
- * removed Cursor sign-in step) measured 441,193 raw / 96,543 gzipped.
+ * (esbuild cjs, same options as above; gzip from Node's zlib). The daemon builds one cjs file with no
+ * splitting, so no lazy chunk hides growth. Trim before raising it, and give the measured reason in
+ * the commit that does.
  */
 const CLIENT_BUDGET_BYTES = 441_200;
 const CLIENT_BUDGET_GZIP_BYTES = 96_600;
 
-it("keeps the client bundle within its load budget", async () => {
-  const code = await clientBundle();
-  expect(Buffer.byteLength(code)).toBeLessThanOrEqual(CLIENT_BUDGET_BYTES);
-  expect(gzipSync(code).length).toBeLessThanOrEqual(CLIENT_BUDGET_GZIP_BYTES);
+it("keeps the client bundle within its load budget", () => {
+  expect(Buffer.byteLength(bundle)).toBeLessThanOrEqual(CLIENT_BUDGET_BYTES);
+  expect(gzipSync(bundle).length).toBeLessThanOrEqual(CLIENT_BUDGET_GZIP_BYTES);
 });
 
-// AGENTS.md and docs/development.md quote the budget; pin both copies too
-// (development.md drifted to the previous 418,500 / 89,900 while the
-// enforced constants rose, with no test noticing).
+// AGENTS.md and docs/development.md quote the budget; keep both copies in step.
 it("states the same budget in docs/development.md", () => {
   const dev = readFileSync(fileURLToPath(new URL("../docs/development.md", import.meta.url)), "utf8");
   expect(dev).toContain(
@@ -244,7 +173,6 @@ it("states the same budget in docs/development.md", () => {
   );
 });
 
-// AGENTS.md quotes the budget to every agent session; pin its copy too.
 it("states the same budget in AGENTS.md", () => {
   const agents = readFileSync(fileURLToPath(new URL("../AGENTS.md", import.meta.url)), "utf8");
   expect(agents).toContain(
@@ -253,32 +181,13 @@ it("states the same budget in AGENTS.md", () => {
 });
 
 it("bundles identically regardless of how the entry path is spelled", async () => {
-  // Absolute entry + pinned absWorkingDir must yield the same bytes as the
-  // relative default: esbuild relativizes `// <file>` comments against
-  // absWorkingDir, so an unpinned build leaks the checkout's absolute path
-  // (verified: default vs `/tmp`-rooted builds differed by the prefix, ~3.2 KB).
-  const absEntry = fileURLToPath(new URL("../index.client.tsx", import.meta.url));
-  expect(await clientBundle(absEntry)).toBe(await clientBundle());
-  expect(await clientBundle()).not.toContain(REPO_ROOT);
+  expect(await clientBundle("./client/../index.client.tsx")).toBe(bundle);
+  expect(bundle).not.toContain(REPO_ROOT);
 });
 
-// Copies the whole checkout (node_modules included), then builds twice — well past
-// the default 5 s on a slow host; the timeout bounds a hang, not the work.
+// Copies the repo and builds it, past the default 5 s on a slow host; the timeout bounds a hang.
 it("bundles byte-identically on a rebuild from a different path and cwd", { timeout: 30_000 }, async () => {
-  // Reproducibility proof (the double-build check): the same source built
-  // from a copied checkout at a different absolute path, with a different
-  // process cwd, must produce identical bytes. Without the pinned
-  // absWorkingDir in clientBundle() the file comments relativize against
-  // the caller cwd/checkout and this fails: 50 comment lines differ
-  // (~600 B) for longer vs shorter tmp paths, and the daemon unpinned
-  // compiler has the same leak (documented in the clientBundle comment).
-  // node_modules is symlinked, not copied: it is 389 MB, and copying it
-  // pushed this test past vitest's 5s default timeout on slower machines
-  // (measured 2.2s for the copy alone here, 5.2s+ end to end). A symlinked
-  // tree resolves identically for esbuild — only the checkout path and cwd
-  // vary, which is what this check proves. Expiry: none; if esbuild starts
-  // embedding resolved symlink targets, the byte-identity assertion fails
-  // loudly and the copy can return with an explicit timeout.
+  // node_modules is linked: copying its 389 MB would take most of the test's time.
   const copyRoot = mkdtempSync(join(tmpdir(), "repro-bundle-"));
   const prevCwd = process.cwd();
   try {
@@ -294,7 +203,7 @@ it("bundles byte-identically on a rebuild from a different path and cwd", { time
     process.chdir(copyRoot);
     const copied = await clientBundle(join(copyRoot, "index.client.tsx"), copyRoot);
     process.chdir(prevCwd);
-    expect(copied).toBe(await clientBundle());
+    expect(copied).toBe(bundle);
     expect(copied).not.toContain(copyRoot);
   } finally {
     process.chdir(prevCwd);
@@ -302,14 +211,14 @@ it("bundles byte-identically on a rebuild from a different path and cwd", { time
   }
 });
 
+const source = parse(bundle);
+
 // What a pill's menu reads its agent with went wrong this way on the phone (see `pillMenu`).
-it("keeps classes and loop captures out of the Hermes client bundle", async () => {
-  const code = await clientBundle();
-  const source = parse(code);
+it("keeps classes and loop captures out of the Hermes client bundle", () => {
   expect(classLines(source)).toEqual([]);
   // esbuild's helper copies the bundle's exports, only `default`, so its loop runs once.
   const lines = loopCaptures(source, new Set(["__copyProps"])).map(
-    (line) => `${line}: ${required(code.split("\n")[line - 1]).trim()}`,
+    (line) => `${line}: ${required(bundle.split("\n")[line - 1]).trim()}`,
   );
   expect(lines).toEqual([]);
 });

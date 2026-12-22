@@ -1,7 +1,7 @@
-import { mkdtemp, readFile, writeFile } from "node:fs/promises";
+import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, onTestFinished } from "vitest";
 import type { Usage, UsageWindow } from "../../shared/model";
 import { HISTORY_POINTS, paceOf, recordHistory, usageView } from "./history";
 import { loadReadings } from "./readings";
@@ -107,6 +107,7 @@ describe("usageView", () => {
 describe("persisted history", () => {
   it("loads files with and without history", async () => {
     const dir = await mkdtemp(join(tmpdir(), "usage-history-"));
+    onTestFinished(() => rm(dir, { recursive: true, force: true }));
     const path = join(dir, "usage.json");
     const old = read(0, 10);
     const withHistory = run([read(0, 10), read(30, 15)]);

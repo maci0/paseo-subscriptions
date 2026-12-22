@@ -1,20 +1,13 @@
 import type { PluginSurfaceProps } from "@getpaseo/plugin/client";
 import { Modal, useToast } from "@getpaseo/plugin/client/ui";
-import { useCallback, useState } from "react";
+import { useState } from "react";
 import { Text, View } from "react-native";
 import type { AccountView } from "../../shared/model";
 import { addAzureAccount, updateAzureAccount } from "../../shared/rpc";
-import {
-  Field,
-  fromPriceRows,
-  PriceFields,
-  priceRowsChanged,
-  toPriceRows,
-  useTextInput,
-  type PriceRow,
-} from "./api-price-form";
-import { describe, type ZeroSubStore } from "../store";
-import { ACTIONS, Button, useText, ErrorText, CANCEL_TIP, KEEP_TIP } from "../ui";
+import type { ZeroSubStore } from "../store";
+import { useText } from "../ui";
+import { fromPriceRows, PriceFields, type PriceRow, priceRowsChanged, toPriceRows } from "./api-price-form";
+import { Field, FormFooter, useSave, useTextInput } from "./form";
 
 type Theme = PluginSurfaceProps["theme"];
 
@@ -62,47 +55,23 @@ export function AzureAccountForm({
   const [endpoint, setEndpoint] = useState(current?.endpoint ?? "");
   const [key, setKey] = useState("");
   const [rows, setRows] = useState<PriceRow[]>(() => toPriceRows(current?.prices ?? {}));
-  const [saving, setSaving] = useState(false);
-  const [error, setError] = useState<string | null>(null);
-  const ready = editing
-    ? Boolean(key.trim()) ||
-      endpoint.trim() !== (current?.endpoint ?? "") ||
-      priceRowsChanged(rows, current?.prices ?? {})
-    : Boolean(label.trim() && endpoint.trim() && key.trim());
+  const { saving, error, save } = useSave(store);
+  const input = useTextInput(theme, !saving);
 
-  const submit = useCallback(async () => {
-    if (!ready) return;
-    setSaving(true);
-    setError(null);
-    try {
-      if (account) {
-        const prices = fromPriceRows(rows);
-        if (typeof prices === "string") throw new Error(prices);
-        const result = await store.rpc(updateAzureAccount, {
-          accountId: account.id,
-          endpoint: endpoint.trim(),
-          key: key.trim() || undefined,
-          prices,
-        });
-        await store.refresh();
-        onDone(account.id, result.warning);
-      } else {
-        const result = await store.rpc(addAzureAccount, {
-          label: label.trim(),
-          endpoint: endpoint.trim(),
-          key: key.trim(),
-        });
-        await store.refresh();
-        onDone(result.accountId, result.warning);
-      }
-    } catch (failure) {
-      setError(describe(failure));
-    } finally {
-      setSaving(false);
-    }
-  }, [ready, account, rows, store, endpoint, key, label, onDone]);
+  async function submit() {
+    if (!account)
+      return store.rpc(addAzureAccount, { label: label.trim(), endpoint: endpoint.trim(), key: key.trim() });
+    const prices = fromPriceRows(rows);
+    if (typeof prices === "string") throw new Error(prices);
+    const { warning } = await store.rpc(updateAzureAccount, {
+      accountId: account.id,
+      endpoint: endpoint.trim(),
+      key: key.trim() || undefined,
+      prices,
+    });
+    return { accountId: account.id, warning };
+  }
 
-  const input = useTextInput(theme);
   const used = Object.keys(current?.usage?.models ?? {});
 
   return (
@@ -150,6 +119,7 @@ export function AzureAccountForm({
           rows={rows}
           setRows={setRows}
           used={used}
+          saving={saving}
         />
       ) : null}
       <Text style={text.small}>
@@ -158,37 +128,23 @@ export function AzureAccountForm({
           : "Billed per token by Azure, so Paseo Subscriptions never moves agents onto it by itself: it's used only as the default or when you pick it for an agent."}{" "}
         The key is checked against the endpoint and stays on this host, readable only by you.
       </Text>
-      <ErrorText theme={theme} error={error} />
-      {!ready && !error ? (
-        <Text style={text.small}>
-          {editing
-            ? "Change something."
-            : !label.trim()
-              ? "Add a name, endpoint and key to add this account."
-              : !endpoint.trim()
-                ? "Add the endpoint to add this account."
-                : "Add the key to add this account."}
-        </Text>
-      ) : null}
-      <View style={ACTIONS}>
-        <Button
-          theme={theme}
-          label="Cancel"
-          tooltip={editing ? KEEP_TIP : CANCEL_TIP}
-          tooltipAlign="end"
-          onPress={onCancel}
-        />
-        <Button
-          theme={theme}
-          tone="primary"
-          label={editing ? "Save" : "Add account"}
-          tooltip={editing ? "Save these settings" : "Check the key and add this account"}
-          tooltipAlign="end"
-          busy={saving}
-          disabled={!ready}
-          onPress={() => void submit()}
-        />
-      </View>
+      <FormFooter
+        theme={theme}
+        editing={editing}
+        missing={[
+          !editing && !label.trim() && "name",
+          !endpoint.trim() && "endpoint",
+          !editing && !key.trim() && "key",
+        ]}
+        changed={
+          Boolean(key.trim()) || endpoint.trim() !== current?.endpoint || priceRowsChanged(rows, current?.prices ?? {})
+        }
+        error={error}
+        saving={saving}
+        tooltip={editing ? "Save these settings" : "Check the key and add this account"}
+        onCancel={onCancel}
+        onSubmit={() => void save(submit, ({ accountId, warning }) => onDone(accountId, warning))}
+      />
     </View>
   );
 }

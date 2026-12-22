@@ -5,8 +5,17 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { PluginHookContext } from "@getpaseo/plugin/server";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import type { AgentTimelineItem, FamilyAdapter } from "../providers/adapter";
 import { CODEX_FAST_METADATA_KEY, HANDOFF_ACCOUNT_METADATA_KEY } from "../../shared/model";
+import { preferences } from "../../shared/preferences";
+import type { SwitchRow } from "../../shared/timeline";
+import type { AgentTimelineItem, FamilyAdapter } from "../providers/adapter";
+// biome-ignore lint/performance/noNamespaceImport: vi.spyOn needs the real module namespace to intercept copyAntigravityConversation.
+import * as antigravity from "../providers/antigravity";
+import { AntigravityAdapter } from "../providers/antigravity";
+import type { FamilyResolver } from "../providers/families";
+import { Service } from "../service";
+import { StateStore, StoredAccountSchema, salvageState } from "../storage/state";
+import { absentPi } from "../testing/fakes.test-support";
 import {
   byTime,
   CodexContinuations,
@@ -16,15 +25,6 @@ import {
   sentDigestOf,
   transferMarker,
 } from "./continuations";
-import { Service } from "../service";
-import { StateStore, StoredAccountSchema, salvageState } from "../storage/state";
-import type { FamilyResolver } from "../providers/families";
-import { preferences } from "../../shared/preferences";
-import type { SwitchRow } from "../../shared/timeline";
-import { absentPi } from "../testing/fakes.test-support";
-import { AntigravityAdapter } from "../providers/antigravity";
-// biome-ignore lint/performance/noNamespaceImport: vi.spyOn needs the real module namespace to intercept copyAntigravityConversation.
-import * as antigravity from "../providers/antigravity";
 
 type PaseoApi = PluginHookContext["paseo"];
 type Create = Parameters<ReturnType<PaseoApi["workspaces"]["ref"]>["agents"]["create"]>[0];
@@ -169,6 +169,7 @@ async function setup(family: "codex" | "antigravity" = "codex") {
       ref: (id: string) => ({
         refresh: async () => (agents.has(id) ? { agent: structuredClone(agents.get(id)) } : null),
         send: (text: string, options?: { messageId?: string }) => send(id, text, options),
+        setMetadata: async () => undefined,
         timeline: {
           refetch: (options: Parameters<typeof refetch>[1]) => refetch(id, options),
           append: async (item: { data: SwitchRow }) => {
@@ -287,7 +288,6 @@ it.each(["manual", "automatic", "rollback"] as const)("handles an Antigravity sa
         {
           agent: root,
           turnId: "quota-turn",
-          timeline: [],
           outcome: { kind: "failed", error: { message: "The quota has been exceeded." } },
         } as never,
         { paseo: t.paseo } as never,
@@ -370,7 +370,6 @@ it("automatically continues an Antigravity chat after its model hits a quota", a
     {
       agent: t.agents.get("root"),
       turnId: "quota-turn",
-      timeline: [],
       outcome: { kind: "failed", error: { message: "The quota has been exceeded." } },
     } as never,
     { paseo: t.paseo } as never,
@@ -650,7 +649,7 @@ describe("Codex account continuations", () => {
       );
     const t = await setup();
     const service = t.service();
-    const limit = { agent: t.agents.get("root"), turnId: "limit-turn", outcome: { kind: "failed" }, timeline: [] };
+    const limit = { agent: t.agents.get("root"), turnId: "limit-turn", outcome: { kind: "failed" } };
     service.setPreferences(preferences.schema.parse({ balanceNewAgents: true }));
     await service.onTurnEnded(
       { ...limit, turnId: "canceled-turn", outcome: { kind: "canceled" } } as never,
@@ -689,7 +688,7 @@ describe("Codex account continuations", () => {
     required(t.agents.get("root")).status = "error";
     required(t.agents.get(b.agentId)).status = "error";
     await service.onTurnEnded(
-      { agent: t.agents.get(b.agentId), turnId: "failed-turn", outcome: { kind: "failed" }, timeline: [] } as never,
+      { agent: t.agents.get(b.agentId), turnId: "failed-turn", outcome: { kind: "failed" } } as never,
       { paseo: t.paseo } as never,
     );
     expect(t.sent.at(-1)).toMatchObject({
@@ -721,7 +720,7 @@ describe("Codex account continuations", () => {
     await expect(service.forkAgent(t.paseo, "root")).rejects.toThrow(/already switching/);
     // The limit waits for the switch, which continues the task once: failover then finds it continued.
     const limited = service.onTurnEnded(
-      { agent: t.agents.get("root"), turnId: "limit-turn", outcome: { kind: "failed" }, timeline: [] } as never,
+      { agent: t.agents.get("root"), turnId: "limit-turn", outcome: { kind: "failed" } } as never,
       { paseo: t.paseo } as never,
     );
     await vi.waitFor(async () =>
@@ -942,7 +941,7 @@ describe("Codex account continuations", () => {
     const b = required((await service.setAgentAccount(t.paseo, "root", "b")).continuedIn);
     t.add("root", { type: "user_message", text: "Also update the changelog." });
     await service.onTurnEnded(
-      { agent: t.agents.get("root"), turnId: "limit-turn", outcome: { kind: "failed" }, timeline: [] } as never,
+      { agent: t.agents.get("root"), turnId: "limit-turn", outcome: { kind: "failed" } } as never,
       { paseo: t.paseo } as never,
     );
     expect(required(t.sent.at(-1)).text).toContain("Also update the changelog");
@@ -1072,7 +1071,7 @@ describe("Codex account continuations", () => {
     const log = vi.spyOn(console, "log");
     await service.setAgentAccount(t.paseo, "root", "b");
     const b = required(t.created[0]?.agentId);
-    const limit = { agent: t.agents.get("root"), turnId: "parked-limit", outcome: { kind: "failed" }, timeline: [] };
+    const limit = { agent: t.agents.get("root"), turnId: "parked-limit", outcome: { kind: "failed" } };
     await service.onTurnEnded(limit as never, { paseo: t.paseo } as never);
     expect(required((await t.store.read()).accounts[0]).limitedUntil).not.toBeNull();
     expect(t.send).toHaveBeenCalledTimes(1);
@@ -1103,7 +1102,7 @@ describe("Codex account continuations", () => {
     await service.setAgentAccount(t.paseo, "root", "b");
     const b = required(t.created[0]?.agentId);
     await service.onTurnEnded(
-      { agent: t.agents.get("root"), turnId: "parked-limit", outcome: { kind: "failed" }, timeline: [] } as never,
+      { agent: t.agents.get("root"), turnId: "parked-limit", outcome: { kind: "failed" } } as never,
       { paseo: t.paseo } as never,
     );
     required(t.agents.get(b)).archivedAt = "2026-10-02T00:00:00Z";
@@ -1126,7 +1125,7 @@ describe("Codex account continuations", () => {
     const b = required((await service.setAgentAccount(t.paseo, "root", "b")).continuedIn);
     required(t.agents.get(b.agentId)).archivedAt = "2026-10-02T00:00:00Z";
     await service.onTurnEnded(
-      { agent: t.agents.get("root"), turnId: "limit-turn", outcome: { kind: "failed" }, timeline: [] } as never,
+      { agent: t.agents.get("root"), turnId: "limit-turn", outcome: { kind: "failed" } } as never,
       { paseo: t.paseo } as never,
     );
     expect(required((await t.store.read()).accounts[0]).limitedUntil).not.toBeNull();
@@ -1140,7 +1139,7 @@ describe("Codex account continuations", () => {
     const service = t.service();
     t.create.mockRejectedValueOnce(new Error("creation failed"));
     await service.onTurnEnded(
-      { agent: t.agents.get("root"), turnId: "limit-turn", outcome: { kind: "failed" }, timeline: [] } as never,
+      { agent: t.agents.get("root"), turnId: "limit-turn", outcome: { kind: "failed" } } as never,
       { paseo: t.paseo } as never,
     );
     expect(required((await t.store.read()).continuations.root).pending?.stage).toBe("creating");
@@ -1176,7 +1175,7 @@ describe("Codex account continuations", () => {
           });
         });
       }
-      const limit = { agent: t.agents.get("root"), outcome: { kind: "failed" }, timeline: [] };
+      const limit = { agent: t.agents.get("root"), outcome: { kind: "failed" } };
       await service.onTurnEnded({ ...limit, turnId: "limit-1" } as never, { paseo: t.paseo } as never);
       expect(t.send).not.toHaveBeenCalled();
       expect(await t.manager.continuesElsewhere(t.paseo, "root")).toBeNull();
@@ -1200,7 +1199,7 @@ describe("Codex account continuations", () => {
     required(t.agents.get("root")).archivedAt = "2026-10-02T00:00:00Z";
     expect(await t.manager.continuesElsewhere(t.paseo, b.agentId)).toBeNull();
     await service.onTurnEnded(
-      { agent: t.agents.get(b.agentId), turnId: "limit-turn", outcome: { kind: "failed" }, timeline: [] } as never,
+      { agent: t.agents.get(b.agentId), turnId: "limit-turn", outcome: { kind: "failed" } } as never,
       { paseo: t.paseo } as never,
     );
     expect(t.send).toHaveBeenCalledTimes(3);
@@ -1235,7 +1234,7 @@ describe("Codex account continuations", () => {
     const error = vi.spyOn(console, "error").mockImplementation(() => {});
     try {
       await service.onTurnEnded(
-        { agent: t.agents.get("root"), turnId: "limit-turn", outcome: { kind: "failed" }, timeline: [] } as never,
+        { agent: t.agents.get("root"), turnId: "limit-turn", outcome: { kind: "failed" } } as never,
         { paseo: t.paseo } as never,
       );
       expect(required((await t.store.read()).accounts[0]).limitedUntil).not.toBeNull();
@@ -1594,6 +1593,33 @@ describe("Codex continuations of a sub-agent", () => {
       expect(required((await t.store.read()).continuations.root).pending).toBeUndefined();
     },
   );
+
+  it("reserves a new agent once the source changed after a failed creation", async () => {
+    const t = await setup();
+    const create = required(t.create.getMockImplementation());
+    const recorded = new Map<string, string>();
+    let failNext = true;
+    t.create.mockImplementation(async (request) => {
+      const key = required(request.idempotencyKey);
+      const fingerprint = JSON.stringify(request);
+      if ((recorded.get(key) ?? fingerprint) !== fingerprint) throw new Error("agent_request_key_conflict");
+      recorded.set(key, fingerprint);
+      if (failNext) {
+        failNext = false;
+        throw new Error("creation failed");
+      }
+      await create(request);
+    });
+    await expect(t.switchTo("root", "b")).rejects.toThrow(/creation failed/);
+    const reserved = required(required((await t.store.read()).continuations.root).pending).agentId;
+    required(t.agents.get("root")).title = "Renamed since";
+    await expect(t.switchTo("root", "b")).rejects.toThrow(/task changed since .* Try again\./);
+    const b = await t.switchTo("root", "b");
+    expect(b.agentId).not.toBe(reserved);
+    expect(t.created).toHaveLength(1);
+    expect(t.sent).toHaveLength(1);
+    expect(required((await t.store.read()).continuations.root).pending).toBeUndefined();
+  });
 
   let nextMessage = 0;
   function agentMessage(

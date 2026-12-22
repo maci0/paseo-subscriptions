@@ -1,11 +1,11 @@
-import { isLight } from "../colors";
 import type { PluginButtonContentProps, PluginHostProps } from "@getpaseo/plugin/client";
 import { Icon } from "@getpaseo/plugin/client/ui";
-import { useEffect, useRef, useState, type ComponentType } from "react";
-import { Platform, Pressable, ScrollView, Text, View, useWindowDimensions, type ViewStyle } from "react-native";
+import { type ComponentType, useEffect, useRef, useState } from "react";
+import { Platform, Pressable, ScrollView, Text, useWindowDimensions, View, type ViewStyle } from "react-native";
+import { isLight } from "../colors";
 import { RADIUS, targetSize } from "../ui";
 
-/** Wide Account control in Paseo 0.16 pill/popover style. */
+/** Wide Account control in Paseo's pill/popover style. */
 const PILL = {
   minHeight: 32,
   paddingHorizontal: 12,

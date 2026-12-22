@@ -1,8 +1,8 @@
 import { access, constants, lstat, mkdir, realpath, stat } from "node:fs/promises";
 import { homedir } from "node:os";
 import { basename, dirname, isAbsolute, join, resolve } from "node:path";
-import { describeError } from "./redact";
-import { idSuffix, kindName, slug, type LauncherKind } from "./launchers";
+import { hasControlCharacter } from "../../shared/text";
+import { idSuffix, kindName, type LauncherKind, slug } from "./launchers";
 import {
   dataDir,
   homesDir,
@@ -19,6 +19,7 @@ import {
   shownPath,
   within,
 } from "./paths";
+import { describeError } from "./redact";
 import type { Homes, StoredAccount } from "./state";
 
 /** The families whose added accounts' homes Paseo Subscriptions keeps outside its own folder: Claude's and Pi's. */
@@ -57,6 +58,9 @@ async function canonical(path: string): Promise<string> {
 /** A path typed in the app, as a full path (`~` expansion), refused unless it's one, with `example`. */
 function typedPath(typed: string, example: string): string {
   const expanded = typed === "~" ? homedir() : typed.startsWith("~/") ? join(homedir(), typed.slice(2)) : typed;
+  // A launcher script names the folder on one line.
+  if (hasControlCharacter(expanded))
+    throw new Error("A folder's path can't contain line breaks or control characters.");
   if (!isAbsolute(expanded)) throw new Error(`Enter a full path, like ${example}.`);
   return resolve(expanded);
 }
@@ -79,48 +83,30 @@ export async function chooseHomesDir(
     typed,
     family === "pi" ? "~/.pi-config or /Volumes/Data/pi-accounts" : "~/.claude-config or /Volumes/Data/claude-accounts",
   );
-  if (dir === resolve(homedir()) || dir === resolve("/"))
-    throw new Error(`Pick a folder of their own for the accounts, not ${shownPath(dir)} itself.`);
-  if (within(dir, dataDir()))
-    throw new Error(
-      `${shownPath(dir)} is inside Paseo Subscriptions's own folder (${shownPath(dataDir())}). Pick one outside it.`,
-    );
   // ~/.config and Cursor's folder stay off limits (Cursor accounts' homes once mirrored them).
-  for (const main of [
+  const cliFolders = [
     mainClaudeDir(),
     mainCodexHome(),
     mainPiDir(),
     mainGrokHome(),
     mainCursorConfigDir(),
     mainConfigHome(),
-  ]) {
-    if (within(dir, main))
-      throw new Error(`${shownPath(dir)} is inside ${shownPath(main)}, a CLI's own folder. Pick one outside it.`);
-  }
-  const holder = accounts.find((account) => account.home && within(dir, account.home));
-  if (holder) throw new Error(`${shownPath(dir)} is inside the folder of ${holder.label}. Pick one outside it.`);
-  // The same refusals through a symlink: the lexical checks above see the link's path, not its target.
-  const canon = await canonical(dir);
-  if (canon === (await canonical(homedir())) || canon === resolve("/"))
-    throw new Error(`Pick a folder of their own for the accounts, not ${shownPath(dir)} itself.`);
-  if (within(canon, await canonical(dataDir())))
-    throw new Error(
-      `${shownPath(dir)} is inside Paseo Subscriptions's own folder (${shownPath(dataDir())}). Pick one outside it.`,
-    );
-  for (const main of [
-    mainClaudeDir(),
-    mainCodexHome(),
-    mainPiDir(),
-    mainGrokHome(),
-    mainCursorConfigDir(),
-    mainConfigHome(),
-  ]) {
-    if (within(canon, await canonical(main)))
-      throw new Error(`${shownPath(dir)} is inside ${shownPath(main)}, a CLI's own folder. Pick one outside it.`);
-  }
-  for (const account of accounts) {
-    if (account.home && within(canon, await canonical(account.home)))
-      throw new Error(`${shownPath(dir)} is inside the folder of ${account.label}. Pick one outside it.`);
+  ];
+  // As typed, then with symlinks resolved: a link's own path doesn't show the folder it leads to.
+  for (const at of [async (path: string) => resolve(path), canonical]) {
+    const chosen = await at(dir);
+    if (chosen === (await at(homedir())) || chosen === resolve("/"))
+      throw new Error(`Pick a folder of their own for the accounts, not ${shownPath(dir)} itself.`);
+    if (within(chosen, await at(dataDir())))
+      throw new Error(
+        `${shownPath(dir)} is inside Paseo Subscriptions's own folder (${shownPath(dataDir())}). Pick one outside it.`,
+      );
+    for (const main of cliFolders)
+      if (within(chosen, await at(main)))
+        throw new Error(`${shownPath(dir)} is inside ${shownPath(main)}, a CLI's own folder. Pick one outside it.`);
+    for (const account of accounts)
+      if (account.home && within(chosen, await at(account.home)))
+        throw new Error(`${shownPath(dir)} is inside the folder of ${account.label}. Pick one outside it.`);
   }
   const entry = await stat(dir).catch(() => null);
   if (entry && !entry.isDirectory()) throw new Error(`${shownPath(dir)} is a file, not a folder.`);
@@ -130,8 +116,8 @@ export async function chooseHomesDir(
   } catch (error) {
     throw new Error(`Paseo Subscriptions can't use ${shownPath(dir)}: ${describeError(error, homedir())}`);
   }
-  if (dir === resolve(homesDirFor(family, { dir: null, from: [] }))) return null;
-  return canon === (await canonical(homesDirFor(family, { dir: null, from: [] }))) ? null : dir;
+  const usual = homesDirFor(family, { dir: null, from: [] });
+  return dir === resolve(usual) || (await canonical(dir)) === (await canonical(usual)) ? null : dir;
 }
 
 /**

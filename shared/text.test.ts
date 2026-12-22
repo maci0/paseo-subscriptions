@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
-  capText,
   capitalizeFirst,
+  capText,
   firstGrapheme,
   fold,
   hasControlCharacter,

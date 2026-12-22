@@ -1,5 +1,4 @@
-import { focusRing, RADIUS, targetSize } from "../ui";
-import { useHosts, useSettings, type PluginSurfaceProps } from "@getpaseo/plugin/client";
+import { type PluginSurfaceProps, useHosts, useSettings } from "@getpaseo/plugin/client";
 import {
   SettingsAction,
   SettingsCard,
@@ -10,7 +9,14 @@ import {
 } from "@getpaseo/plugin/client/ui";
 import { useRef, useState } from "react";
 import { Platform, Pressable, Text, View } from "react-native";
-import { DEFAULT_CONTINUE_PROMPT, MAX_FAILOVER_RETRIES, preferences, type Preferences } from "../../shared/preferences";
+import {
+  DEFAULT_CONTINUE_PROMPT,
+  MAX_FAILOVER_RETRIES,
+  type Preferences,
+  preferences,
+  STRATEGY_LABEL,
+} from "../../shared/preferences";
+import { focusRing, RADIUS, targetSize } from "../ui";
 import { ComposerPillRows } from "./composer-settings";
 import { ForkDestinationRows, ModelFallback, OpenCodeForkRows } from "./fork-settings";
 
@@ -60,7 +66,7 @@ export function PreferencesScreen({
         <SettingsAction label="Reload preferences" actionLabel="Reload" onPress={() => void settings.reload()} />
         {settings.status === "invalid" ? (
           <>
-            <SettingsAction label="Restore defaults" actionLabel="Reset" onPress={() => void settings.reset()} />
+            <SettingsAction label="Restore defaults" actionLabel="Restore" onPress={() => void settings.reset()} />
             {settings.saveError ? (
               <Text accessibilityRole="alert" style={{ color: theme.colors.statusDanger, marginBottom: 12 }}>
                 {settings.saveError}
@@ -279,7 +285,7 @@ export function PreferencesScreen({
             <SettingsCard>
               <SettingsSwitch
                 label="Fork when all accounts are out"
-                hint="Copy the conversation to a new agent. The original stays intact. Claude and ChatGPT keep permissions at least as strict. OpenCode uses this host’s Plan or Build policy, which may allow more."
+                hint="Copy the conversation to a new agent. The original stays intact. Claude and ChatGPT keep permissions at least as strict. OpenCode uses this host's Plan or Build policy, which may allow more."
                 value={settings.values.forkOtherProvider}
                 disabled={settings.saving || !settings.values.autoSwitch}
                 onValueChange={(forkOtherProvider) => save({ forkOtherProvider })}
@@ -318,9 +324,9 @@ export function PreferencesScreen({
                 }
                 options={[
                   { value: "default", label: "Default account" },
-                  { value: "usage", label: "Available quota" },
-                  { value: "soonest", label: "Soonest reset" },
-                  { value: "weighted", label: "Weighted rotation" },
+                  { value: "usage", label: STRATEGY_LABEL.usage },
+                  { value: "soonest", label: STRATEGY_LABEL.soonest },
+                  { value: "weighted", label: STRATEGY_LABEL.weighted },
                 ]}
                 value={settings.values.balanceNewAgents ? settings.values.routingStrategy : "default"}
                 disabled={settings.saving}
@@ -355,7 +361,7 @@ export function PreferencesScreen({
             <SettingsCard>
               <SettingsSwitch
                 label="Share MCP sign-ins"
-                hint="Copy each MCP server’s newest sign-in between Claude accounts every 30 seconds. Claude logins stay separate. Off by default and unavailable on macOS. Turning this off keeps existing copies."
+                hint="Copy each MCP server's newest sign-in between Claude accounts every 30 seconds. Claude logins stay separate. Off by default and unavailable on macOS. Turning this off keeps existing copies."
                 value={settings.values.shareMcpSignIns}
                 disabled={settings.saving}
                 onValueChange={(shareMcpSignIns) => save({ shareMcpSignIns })}

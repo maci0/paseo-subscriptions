@@ -1,7 +1,6 @@
 import { readdir, readFile, realpath, rm, stat } from "node:fs/promises";
 import { join } from "node:path";
 import { isRecord } from "../../shared/record";
-import { providerEnv } from "../storage/provider-config";
 import {
   keepPreviousCopyLogged,
   listDirectoryNames,
@@ -9,13 +8,13 @@ import {
   parseJson,
   pruneToNewest,
   readJson,
-  readPreviousCopyJson,
+  readJsonOrKeptCopy,
   readRecoverableJson,
   timestampStamp,
   writeJsonAtomic,
 } from "../storage/json-file";
 import { dataDir, mainClaudeDir, shownPath } from "../storage/paths";
-import { forgetSyncs } from "../storage/sync-state";
+import { providerEnv } from "../storage/provider-config";
 import {
   bypassesProxy,
   NO_PROXY_KEYS,
@@ -26,6 +25,7 @@ import {
   withoutClaudeDomains,
 } from "../storage/proxy-env";
 import { describeError } from "../storage/redact";
+import { forgetSyncs } from "../storage/sync-state";
 
 /**
  * Where the CLI login's proxy set in Paseo Subscriptions is kept while `~/.claude/settings.json` sets
@@ -39,20 +39,8 @@ export function mainProxyPath(): string {
 }
 
 async function readSavedProxy(): Promise<string | null> {
-  const path = mainProxyPath();
-  const saved = await readJson(path).catch(async (error: unknown) => {
-    // An unparseable file restores its newest kept copy (see `keepPreviousCopyLogged` at the
-    // write): losing the proxy silently would send the CLI login direct, not through it.
-    if ((error as NodeJS.ErrnoException).code !== undefined) throw error;
-    const kept = await readPreviousCopyJson(path);
-    if (kept === undefined) throw error;
-    console.error(
-      describeError(
-        `[Paseo Subscriptions] ${shownPath(path)} was not valid JSON; restored its proxy from its newest kept copy`,
-      ),
-    );
-    return kept;
-  });
+  // Without its kept copy, a damaged file would send the CLI login out with no proxy.
+  const saved = await readJsonOrKeptCopy(mainProxyPath());
   const proxy =
     saved && typeof saved === "object" && "proxy" in saved && typeof saved.proxy === "string" ? saved.proxy.trim() : "";
   return proxy || null;
@@ -70,10 +58,11 @@ function mainSettingsName(): string {
 /** Main's settings files already reported unreadable, so each is logged once, not per session. */
 const unreadableSettings = new Set<string>();
 
-/** Newest valid claude-settings backup, restored over a missing/corrupt main settings file. */
+/** Backups kept of main's settings from before Paseo Subscriptions changed them. */
 const SETTINGS_BACKUPS = 5;
 const SETTINGS_BACKUP = /^claude-settings-\d{4}-\d{2}-\d{2}T\d{2}-\d{2}-\d{2}-\d{3}Z\.json$/;
 
+/** The newest readable backup of main's settings, used while the file itself doesn't parse. */
 async function newestSettingsBackup(): Promise<Record<string, unknown> | null> {
   const backups = join(dataDir(), "backups");
   // `listDirectoryNames` throws on anything but a missing folder: an unreadable backups folder
@@ -162,8 +151,6 @@ export async function readMainProxy(env = mainSettingsEnv()): Promise<{ proxy: s
   return { proxy: await readSavedProxy(), file: null };
 }
 
-/** Backups kept of main's settings from before Paseo Subscriptions changed them. */
-
 /**
  * Records main's settings' no-proxy variables from before Paseo Subscriptions wrote its list with a
  * proxy, plus that list, to restore them when the proxy is cleared (see `writeProxyToMainSettings`).
@@ -178,23 +165,11 @@ function noProxyRecordPath(): string {
  */
 async function noProxyBefore(env: Readonly<Record<string, unknown>>): Promise<Record<string, unknown>> {
   const recordPath = noProxyRecordPath();
-  const record = await readJson(recordPath).catch(async (error: unknown) => {
-    if ((error as NodeJS.ErrnoException).code !== undefined) return undefined;
-    const kept = await readPreviousCopyJson(recordPath);
-    if (kept === undefined) {
-      console.error(
-        describeError(
-          `[Paseo Subscriptions] ${shownPath(recordPath)} was not valid JSON and has no kept copy; previous no-proxy values lost`,
-        ),
-      );
-      return undefined;
-    }
+  const record = await readJsonOrKeptCopy(recordPath).catch((error: unknown) => {
     console.error(
-      describeError(
-        `[Paseo Subscriptions] ${shownPath(recordPath)} was not valid JSON; restored it from its newest kept copy`,
-      ),
+      describeError(`[Paseo Subscriptions] ${describeError(error)}; the CLI login's previous no-proxy values are lost`),
     );
-    return kept;
+    return undefined;
   });
   const wrote = isRecord(record) && typeof record.wrote === "string" ? record.wrote : null;
   const recorded = isRecord(record) && isRecord(record.before) ? record.before : {};

@@ -1,6 +1,5 @@
-import { VertexAccountForm } from "./vertex-account";
 import { openExternalUrl, type PluginSurfaceProps } from "@getpaseo/plugin/client";
-import { copyText, Modal, TextInput, useToast } from "@getpaseo/plugin/client/ui";
+import { copyText, Modal, useToast } from "@getpaseo/plugin/client/ui";
 import { type ReactNode, useCallback, useEffect, useRef, useState } from "react";
 import { ActivityIndicator, Pressable, Text, View } from "react-native";
 import { formatPlan, paidStandIn } from "../../shared/format";
@@ -8,12 +7,13 @@ import { type AccountView, FAMILY_LABEL, type Family, type LoginMethod, type Log
 import { cancelLogin, importAccount, startLogin, submitLoginCode } from "../../shared/rpc";
 import { MONO } from "../colors";
 import { describe, useStore, type ZeroSubStore } from "../store";
-import { Button, ErrorText, RADIUS, useText, CANCEL_TIP } from "../ui";
+import { ACTIONS, AlertText, Button, CANCEL_TIP, ErrorText, RADIUS, ROW, targetSize, useText } from "../ui";
 import { ApiAccountForm } from "./api-account";
-import { useInputStyle } from "./api-price-form";
 import { AzureAccountForm } from "./azure-account";
 import { BedrockAccountForm } from "./bedrock-account";
+import { useSave, useTextInput } from "./form";
 import { SessionsSwitch } from "./sessions-switch";
+import { VertexAccountForm } from "./vertex-account";
 
 type Theme = PluginSurfaceProps["theme"];
 
@@ -57,12 +57,9 @@ export function AddAccountModal({
   const [proxyDone, setProxyDone] = useState(!askProxy);
   // How the account connects is asked first (see `ModeStep`).
   const askMode = askProxy || ((family === "codex" || family === "antigravity") && !accountId);
-  const [mode, setMode] = useState<"ask" | "subscription" | "api" | "openai" | "import" | "bedrock" | "vertex">(
-    askMode ? "ask" : "subscription",
-  );
-  const [apiAdded, setApiAdded] = useState<string | null>(null);
-  const [apiWarning, setApiWarning] = useState<string | null>(null);
-  const [imported, setImported] = useState<string | null>(null);
+  const [mode, setMode] = useState<"ask" | Mode>(askMode ? "ask" : "subscription");
+  const [added, setAdded] = useState<{ id: string; warning: string | null } | null>(null);
+  const onAdded = (id: string, warning: string | null = null) => setAdded({ id, warning });
   // Number starts and accept only the latest response.
   const attempt = useRef(0);
   /** A sign-in was started for the proxy step as it was last left. */
@@ -118,10 +115,18 @@ export function AddAccountModal({
       onPress={() => void begin(method)}
     />
   );
-  const login = state?.logins.find((entry) => entry.id === loginId) ?? null;
+  // The daemon drops a login some time after it ends; what it last said stays on screen.
+  const lastLogin = useRef<LoginView | null>(null);
+  const known = state?.logins.find((entry) => entry.id === loginId);
+  if (known) lastLogin.current = known;
+  const last = lastLogin.current?.id === loginId ? lastLogin.current : null;
+  const login: LoginView | null =
+    last && !known && !isOver(last)
+      ? { ...last, step: "failed", message: "The host ended this sign-in. Start it again." }
+      : last;
   const targetId = accountId ?? login?.accountId;
   const account = targetId ? state?.accounts.find((entry) => entry.id === targetId) : undefined;
-  const finished = login ? login.step === "done" || login.step === "failed" || login.step === "canceled" : false;
+  const finished = login !== null && isOver(login);
   const signingIn = mode === "subscription" && proxyDone && !startError && !finished;
   useEffect(() => (signingIn ? store.watchClosely() : undefined), [store, signingIn]);
 
@@ -142,7 +147,7 @@ export function AddAccountModal({
 
   const backToMode = useCallback(() => setMode("ask"), []);
   const backRow = (
-    <Row start>
+    <View style={ROW}>
       <Button
         theme={theme}
         label="Back"
@@ -150,19 +155,36 @@ export function AddAccountModal({
         tooltipAlign="start"
         onPress={backToMode}
       />
-    </Row>
+    </View>
+  );
+  const doneRow = (
+    <View style={ACTIONS}>
+      <Button
+        theme={theme}
+        tone="primary"
+        label="Done"
+        tooltip="Close this window"
+        tooltipAlign="end"
+        onPress={onClose}
+      />
+    </View>
   );
 
-  // Back to the proxy step: the sign-in started with the old one stops, and starts again after.
-  const changeProxy = useCallback(() => {
-    // Cancel a pending older attempt when it responds.
-    attempt.current += 1;
-    started.current = false;
-    if (loginId && !finished) void store.rpc(cancelLogin, { loginId }).catch(() => undefined);
-    setLoginId(null);
-    setStartError(null);
-    setProxyDone(false);
-  }, [loginId, finished, store]);
+  // Offered once a sign-in failed: back to the proxy step, and a new sign-in after it.
+  const changeProxy = askProxy ? (
+    <Button
+      theme={theme}
+      label="Change proxy"
+      tooltip="Go back and change the proxy for this account"
+      tooltipAlign="end"
+      onPress={() => {
+        started.current = false;
+        setLoginId(null);
+        setStartError(null);
+        setProxyDone(false);
+      }}
+    />
+  ) : null;
 
   const azure = family === "codex";
   const title = accountId
@@ -180,6 +202,7 @@ export function AddAccountModal({
             : mode === "import"
               ? "Add a signed-in folder"
               : `Add ${FAMILY_LABEL[family]} account`;
+  const usableFrom = `New ${FAMILY_LABEL[family]} agents${multiHost ? ` on ${host.label}` : ""} can use it, and you can move an agent to it from the account button in the message box.`;
   let body: ReactNode;
   if (mode === "ask") {
     body = (
@@ -188,124 +211,55 @@ export function AddAccountModal({
         family={family === "antigravity" ? family : azure ? "codex" : "claude"}
         autoSwitch={state?.autoSwitch ?? true}
         paidFallback={state?.paidApiFallback ?? false}
-        onSubscription={() => setMode("subscription")}
-        onApi={() => setMode("api")}
-        onImport={() => setMode("import")}
-        onVertex={() => setMode("vertex")}
-        onBedrock={() => setMode("bedrock")}
-        onOpenAi={() => setMode("openai")}
+        onChoose={setMode}
         onCancel={close}
       />
     );
-  } else if (mode === "vertex") {
+  } else if (added) {
+    const shown = state?.accounts.find((entry) => entry.id === added.id);
     body = (
       <>
-        {backRow}
-        <VertexAccountForm
-          family={family === "antigravity" ? family : "claude"}
-          theme={theme}
-          store={store}
-          onDone={onClose}
-          onCancel={close}
-        />
+        <Text style={text.heading}>Account added</Text>
+        <Text style={text.body}>
+          {mode === "import" ? (
+            <>
+              {shown ? describeAccount(shown) : "The account"} is ready, signed in as it was. {usableFrom}
+            </>
+          ) : (
+            <>
+              {shown?.label ?? "The account"} is ready. Make it the default, or pick it for an agent from the account
+              button in the message box;{" "}
+              {shown && paidStandIn(shown) && state?.paidApiFallback
+                ? `Paseo Subscriptions moves agents onto it by itself only when every ${azure ? "ChatGPT" : "Claude"} subscription account is out.`
+                : "Paseo Subscriptions never moves agents onto it by itself."}
+            </>
+          )}
+        </Text>
+        {added.warning ? (
+          <AlertText theme={theme} tone="warning">
+            {added.warning}
+          </AlertText>
+        ) : null}
+        {doneRow}
       </>
     );
   } else if (mode === "import") {
-    const added = imported ? state?.accounts.find((entry) => entry.id === imported) : undefined;
-    body = imported ? (
-      <>
-        <Text style={text.heading}>Account added</Text>
-        <Text style={text.body}>
-          {added ? describeAccount(added) : "The account"} is ready, signed in as it was. New Claude agents
-          {multiHost ? ` on ${host.label}` : ""} can use it, and you can move an agent to it from the account button in
-          the message box.
-        </Text>
-        <Row>
-          <Button
-            theme={theme}
-            tone="primary"
-            label="Done"
-            tooltip="Close this window"
-            tooltipAlign="end"
-            onPress={onClose}
-          />
-        </Row>
-      </>
-    ) : (
-      <ImportStep
-        theme={theme}
-        store={store}
-        onDone={setImported}
-        onCancel={close}
-        onBack={askMode ? backToMode : undefined}
-      />
-    );
-  } else if (mode === "api" || mode === "openai" || mode === "bedrock") {
-    const added = apiAdded ? state?.accounts.find((entry) => entry.id === apiAdded) : undefined;
-    body = apiAdded ? (
-      <>
-        <Text style={text.heading}>Account added</Text>
-        <Text style={text.body}>
-          {added?.label ?? "The account"} is ready. Make it the default, or pick it for an agent from the account button
-          in the message box;{" "}
-          {added && paidStandIn(added) && state?.paidApiFallback
-            ? `Paseo Subscriptions moves agents onto it by itself only when every ${azure ? "ChatGPT" : "Claude"} subscription account is out.`
-            : "Paseo Subscriptions never moves agents onto it by itself."}
-        </Text>
-        {apiWarning ? (
-          <Text accessibilityRole="alert" style={text.warning}>
-            {apiWarning}
-          </Text>
-        ) : null}
-        <Row>
-          <Button
-            theme={theme}
-            tone="primary"
-            label="Done"
-            tooltip="Close this window"
-            tooltipAlign="end"
-            onPress={onClose}
-          />
-        </Row>
-      </>
-    ) : mode === "bedrock" ? (
+    body = <ImportStep theme={theme} store={store} onDone={onAdded} onCancel={close} onBack={backToMode} />;
+  } else if (mode !== "subscription") {
+    const form = { theme, store, onCancel: close };
+    const paidFallback = state?.paidApiFallback ?? false;
+    body = (
       <>
         {backRow}
-        <BedrockAccountForm
-          theme={theme}
-          store={store}
-          paidFallback={state?.paidApiFallback ?? false}
-          onDone={(id, warning) => {
-            setApiWarning(warning);
-            setApiAdded(id);
-          }}
-          onCancel={close}
-        />
-      </>
-    ) : mode === "openai" ? (
-      <>
-        {backRow}
-        <ApiAccountForm theme={theme} store={store} family="codex" onDone={setApiAdded} onCancel={close} />
-      </>
-    ) : azure ? (
-      <>
-        {backRow}
-        <AzureAccountForm
-          theme={theme}
-          store={store}
-          paidFallback={state?.paidApiFallback ?? false}
-          onDone={(id, warning) => {
-            setApiWarning(warning);
-            setApiAdded(id);
-          }}
-          onCancel={close}
-        />
-      </>
-    ) : (
-      <>
-        {backRow}
-        {/* Claude or an Antigravity gateway: Azure and OpenAI keys have their own branches. */}
-        <ApiAccountForm theme={theme} store={store} family={family} onDone={setApiAdded} onCancel={close} />
+        {mode === "vertex" ? (
+          <VertexAccountForm {...form} family={family === "antigravity" ? family : "claude"} onDone={onClose} />
+        ) : mode === "bedrock" ? (
+          <BedrockAccountForm {...form} paidFallback={paidFallback} onDone={onAdded} />
+        ) : mode === "api" && azure ? (
+          <AzureAccountForm {...form} paidFallback={paidFallback} onDone={onAdded} />
+        ) : (
+          <ApiAccountForm {...form} family={family} onDone={(id) => onAdded(id)} />
+        )}
       </>
     );
   } else if (!proxyDone) {
@@ -317,36 +271,26 @@ export function AddAccountModal({
         shareSessions={shareSessions}
         onShareSessions={setShareSessions}
         onCancel={close}
-        onBack={askMode ? () => setMode("ask") : undefined}
+        onBack={backToMode}
         onContinue={() => setProxyDone(true)}
       />
     );
   } else if (startError) {
     body = (
       <>
-        <Text accessibilityRole="alert" style={text.danger}>
-          {startError}
-        </Text>
-        <Row>
+        <ErrorText theme={theme} error={startError} />
+        <View style={ACTIONS}>
           <Button theme={theme} label="Close" tooltip="Close sign-in" tooltipAlign="end" onPress={close} />
-          {askProxy ? (
-            <Button
-              theme={theme}
-              label="Change proxy"
-              tooltip="Go back and change the proxy for this account"
-              tooltipAlign="end"
-              onPress={changeProxy}
-            />
-          ) : null}
+          {changeProxy}
           {tryAgain}
-        </Row>
+        </View>
       </>
     );
-  } else if (!login || login.step === "starting") {
+  } else if (!login || login.step === "starting" || login.step === "verifying") {
     body = (
       <>
-        <Waiting theme={theme} label="Preparing sign-in…" />
-        <Row>
+        <Waiting theme={theme} label={login?.step === "verifying" ? "Checking your account…" : "Preparing sign-in…"} />
+        <View style={ACTIONS}>
           <Button
             theme={theme}
             label="Cancel sign-in"
@@ -354,7 +298,7 @@ export function AddAccountModal({
             tooltipAlign="end"
             onPress={close}
           />
-        </Row>
+        </View>
       </>
     );
   } else if (login.step === "waiting") {
@@ -370,59 +314,28 @@ export function AddAccountModal({
         onCancel={close}
       />
     );
-  } else if (login.step === "verifying") {
-    body = (
-      <>
-        <Waiting theme={theme} label="Checking your account…" />
-        <Row>
-          <Button
-            theme={theme}
-            label="Cancel sign-in"
-            tooltip="Close and cancel this sign-in"
-            tooltipAlign="end"
-            onPress={close}
-          />
-        </Row>
-      </>
-    );
   } else if (login.step === "done") {
     const who = account ? describeAccount(account) : "The account";
     body = (
       <>
-        <Text style={text.heading}>Account added</Text>
-        {accountId ? (
-          <Text style={text.body}>{who}</Text>
-        ) : (
-          <Text style={text.body}>
-            {who} is ready. New {FAMILY_LABEL[family]} agents{multiHost ? ` on ${host.label}` : ""} can use it, and you
-            can move an agent to it from the account button in the message box.
-          </Text>
-        )}
-        <Row>
-          <Button
-            theme={theme}
-            tone="primary"
-            label="Done"
-            tooltip="Close this window"
-            tooltipAlign="end"
-            onPress={onClose}
-          />
-        </Row>
+        <Text style={text.heading}>{accountId ? "Signed in" : "Account added"}</Text>
+        <Text style={text.body}>{accountId ? who : `${who} is ready. ${usableFrom}`}</Text>
+        {doneRow}
       </>
     );
   } else {
     body = (
       <>
-        <Text
-          accessibilityRole={login.step === "failed" ? "alert" : undefined}
-          style={login.step === "failed" ? text.danger : text.muted}
-        >
-          {login.message ?? (login.step === "canceled" ? "Sign-in was canceled." : "Sign-in failed.")}
-        </Text>
-        <Row>
+        {login.step === "failed" ? (
+          <ErrorText theme={theme} error={login.message ?? "Sign-in failed."} />
+        ) : (
+          <Text style={text.muted}>{login.message ?? "Sign-in was canceled."}</Text>
+        )}
+        <View style={ACTIONS}>
           <Button theme={theme} label="Close" tooltip="Close sign-in" tooltipAlign="end" onPress={close} />
+          {changeProxy}
           {tryAgain}
-        </Row>
+        </View>
       </>
     );
   }
@@ -468,8 +381,8 @@ export function SignInSteps({
   const text = useText(theme);
   const toast = useToast();
   const [code, setCode] = useState("");
-  const [submitting, setSubmitting] = useState(false);
-  const [codeError, setCodeError] = useState<string | null>(null);
+  const { saving, error, save } = useSave(store);
+  const input = useTextInput(theme, !saving);
 
   const pasteFlow =
     (family === "claude" || family === "antigravity") && (method === "code" || !login.url) && Boolean(login.codeUrl);
@@ -493,20 +406,10 @@ export function SignInSteps({
     },
     [toast],
   );
-  const submit = useCallback(async () => {
+  const submit = () => {
     const value = code.trim();
-    if (!value || submitting) return;
-    setSubmitting(true);
-    setCodeError(null);
-    try {
-      await store.rpc(submitLoginCode, { loginId: login.id, code: value });
-    } catch (error) {
-      setCodeError(describe(error));
-    } finally {
-      setSubmitting(false);
-    }
-  }, [code, login.id, store, submitting]);
-  const inputStyle = useInputStyle(theme);
+    if (value) void save(() => store.rpc(submitLoginCode, { loginId: login.id, code: value }));
+  };
 
   const service = family === "codex" ? "ChatGPT" : FAMILY_LABEL[family];
   const canSwitch =
@@ -529,7 +432,7 @@ export function SignInSteps({
             <Text style={text.muted}>Open the link in a private window to keep your current browser sign-in.</Text>
           </>
         ) : null}
-        <Row start>
+        <View style={ROW}>
           {privateWindow ? (
             <>
               <Button
@@ -576,7 +479,7 @@ export function SignInSteps({
               ) : null}
             </>
           )}
-        </Row>
+        </View>
       </Step>
 
       {login.userCode ? (
@@ -584,7 +487,7 @@ export function SignInSteps({
           <Text selectable style={text.mono}>
             {login.userCode}
           </Text>
-          <Row start>
+          <View style={ROW}>
             <Button
               theme={theme}
               icon="Copy"
@@ -593,7 +496,7 @@ export function SignInSteps({
               tooltipAlign="start"
               onPress={() => void copy(login.userCode ?? "", "Code")}
             />
-          </Row>
+          </View>
           {family === "codex" ? (
             <Text style={text.small}>
               If the page says code sign-in is off, turn on device code sign-in in ChatGPT → Settings → Security (or ask
@@ -605,35 +508,27 @@ export function SignInSteps({
 
       {pasteFlow ? (
         <Step theme={theme} number={2} title="Paste the code shown after you sign in">
-          <TextInput
-            value={code}
-            onChangeText={setCode}
-            placeholder="Paste code"
-            placeholderTextColor={theme.colors.foregroundMuted}
-            autoCapitalize="none"
-            autoCorrect={false}
-            editable={!submitting}
-            onSubmitEditing={() => void submit()}
-            style={inputStyle}
-            accessibilityLabel="Sign-in code"
-          />
-          {codeError ? (
-            <Text accessibilityRole="alert" style={text.danger}>
-              {codeError}
-            </Text>
-          ) : null}
-          <Row start>
+          {input({
+            value: code,
+            onChangeText: setCode,
+            placeholder: "Paste code",
+            label: "Sign-in code",
+            maxLength: 4096,
+            onSubmit: submit,
+          })}
+          <ErrorText theme={theme} error={error} />
+          <View style={ROW}>
             <Button
               theme={theme}
               tone="primary"
               label="Continue"
               tooltip="Finish signing in with the pasted code"
               tooltipAlign="start"
-              busy={submitting}
+              busy={saving}
               disabled={!code.trim()}
-              onPress={() => void submit()}
+              onPress={submit}
             />
-          </Row>
+          </View>
         </Step>
       ) : (
         <Waiting theme={theme} label="Waiting for you to finish signing in…" />
@@ -646,7 +541,7 @@ export function SignInSteps({
           accessibilityRole="button"
           accessibilityLabel={method === "code" ? "Use the host browser instead" : "Use a code on another device"}
           onPress={() => onSwitch(method === "code" ? "browser" : "code")}
-          style={{ alignSelf: "flex-start", paddingVertical: 10, minHeight: 44 }}
+          style={{ alignSelf: "flex-start", paddingVertical: 10, minHeight: targetSize(44) }}
         >
           <Text style={{ color: theme.colors.accent, fontSize: 13, lineHeight: 18, fontWeight: "600" }}>
             {method === "code" ? "Use the host browser instead" : "Use a code on another device"}
@@ -654,7 +549,7 @@ export function SignInSteps({
         </Pressable>
       ) : null}
       {onCancel ? (
-        <Row>
+        <View style={ACTIONS}>
           <Button
             theme={theme}
             label="Cancel sign-in"
@@ -662,7 +557,7 @@ export function SignInSteps({
             tooltipAlign="end"
             onPress={onCancel}
           />
-        </Row>
+        </View>
       ) : null}
     </View>
   );
@@ -704,145 +599,104 @@ function Step({
   );
 }
 
-/** "work (work@acme.com) · Max": an account as the finished steps name it. */
+function isOver({ step }: LoginView): boolean {
+  return step === "done" || step === "failed" || step === "canceled";
+}
+
+/** "work (work@acme.com) · Max". */
 function describeAccount(account: AccountView): string {
   return `${account.label}${account.email && account.email !== account.label ? ` (${account.email})` : ""}${
     account.plan ? ` · ${formatPlan(account.plan)}` : ""
   }`;
 }
 
-/**
- * How a new account connects. Claude: subscription sign-in, API key or token, an already signed-in
- * folder, or AWS Bedrock. ChatGPT: subscription sign-in or Azure OpenAI key. Antigravity: Google
- * sign-in or gateway API key. Vertex AI for all but ChatGPT.
- */
+type Mode = "subscription" | "api" | "openai" | "import" | "bedrock" | "vertex";
+
+/** How a new account connects; the choices offered depend on the family. */
 function ModeStep({
   theme,
   family,
   autoSwitch,
   paidFallback,
-  onSubscription,
-  onApi,
-  onImport,
-  onBedrock,
-  onVertex,
-  onOpenAi,
+  onChoose,
   onCancel,
 }: {
   theme: Theme;
   family: "claude" | "codex" | "antigravity";
-  onVertex(): void;
   /** Agents move off an account at its limit by themselves only with automatic switching on. */
   autoSwitch: boolean;
   /** Paid API accounts may take over automatically once all subscriptions are exhausted. */
   paidFallback: boolean;
-  onSubscription(): void;
-  onApi(): void;
-  onImport(): void;
-  /** Offered for Claude only. */
-  onBedrock(): void;
-  /** An OpenAI API key; offered for ChatGPT only. */
-  onOpenAi(): void;
+  onChoose(mode: Mode): void;
   onCancel(): void;
 }) {
   const text = useText(theme);
   const claude = family === "claude";
+  const used = paidFallback
+    ? `used by itself only when every ${claude ? "Claude" : "ChatGPT"} subscription account is out, or when you choose it.`
+    : "used only when you choose it.";
+  const tracked = `Usage limits are tracked${
+    autoSwitch
+      ? " and agents move between accounts automatically."
+      : "; turn on automatic switching to have agents move between accounts by themselves."
+  }`;
+  const vertex: [Mode, string, string] = [
+    "vertex",
+    "Vertex AI",
+    "Use a Google Cloud service account. Billed per use when selected.",
+  ];
+  const choices: [Mode, string, string][] = claude
+    ? [
+        ["subscription", "Claude subscription", `Sign in with a Claude Pro or Max account. ${tracked}`],
+        [
+          "api",
+          "API key or token",
+          `An Anthropic API key, or a key for another endpoint via its base URL. Billed per use; ${
+            paidFallback
+              ? "one on Anthropic's own API is used by itself only when every Claude subscription account is out, or when you choose it; one for another endpoint only when you choose it."
+              : used
+          }`,
+        ],
+        [
+          "import",
+          "A folder that's signed in already",
+          "A Claude Code folder (its CLAUDE_CONFIG_DIR) signed in with a subscription: one you set up yourself, or one kept when you removed its account here. No sign-in; it stays where it is.",
+        ],
+        [
+          "bedrock",
+          "AWS Bedrock",
+          `Claude Code on Amazon Bedrock in your AWS account, with the host's own AWS credentials, a profile or an access key. Billed per token; ${used}`,
+        ],
+        vertex,
+      ]
+    : family === "codex"
+      ? [
+          [
+            "subscription",
+            "ChatGPT subscription",
+            `Sign in with a ChatGPT Plus, Pro, Team or Business account. ${tracked}`,
+          ],
+          ["openai", "OpenAI API key", `Codex on OpenAI's API with your API key. Billed per use; ${used}`],
+          [
+            "api",
+            "Azure OpenAI (API key)",
+            `Codex on your Azure OpenAI resource, with its endpoint and key. Billed per token; ${used}`,
+          ],
+        ]
+      : [
+          ["subscription", "Google sign-in", "Use your Antigravity subscription and track quota."],
+          ["api", "Gateway API key", "A Gemini-compatible gateway's URL and key."],
+          vertex,
+        ];
   return (
     <View style={{ gap: 12 }}>
       <Text style={text.strong}>How does this account connect?</Text>
-      {family === "antigravity" ? (
-        <Choice
-          theme={theme}
-          title="Google sign-in"
-          detail="Use your Antigravity subscription and track quota."
-          onPress={onSubscription}
-        />
-      ) : (
-        <>
-          <Choice
-            theme={theme}
-            title={claude ? "Claude subscription" : "ChatGPT subscription"}
-            detail={`Sign in with a ${claude ? "Claude Pro or Max" : "ChatGPT Plus, Pro, Team or Business"} account. Usage limits are tracked${
-              autoSwitch
-                ? " and agents move between accounts automatically."
-                : "; turn on automatic switching to have agents move between accounts by themselves."
-            }`}
-            onPress={onSubscription}
-          />
-          {claude ? (
-            <>
-              <Choice
-                theme={theme}
-                title="API key or token"
-                detail={`An Anthropic API key, or a key for another endpoint via its base URL. Billed per use; ${
-                  paidFallback
-                    ? "one on Anthropic's own API is used by itself only when every Claude subscription account is out, or when you choose it; one for another endpoint only when you choose it."
-                    : "used only when you choose it."
-                }`}
-                onPress={onApi}
-              />
-              <Choice
-                theme={theme}
-                title="A folder that's signed in already"
-                detail="A Claude Code folder (its CLAUDE_CONFIG_DIR) signed in with a subscription: one you set up yourself, or one kept when you removed its account here. No sign-in; it stays where it is."
-                onPress={onImport}
-              />
-              <Choice
-                theme={theme}
-                title="AWS Bedrock"
-                detail={`Claude Code on Amazon Bedrock in your AWS account, with the host's own AWS credentials, a profile or an access key. Billed per token; ${
-                  paidFallback
-                    ? "used by itself only when every Claude subscription account is out, or when you choose it."
-                    : "used only when you choose it."
-                }`}
-                onPress={onBedrock}
-              />
-            </>
-          ) : (
-            <>
-              <Choice
-                theme={theme}
-                title="OpenAI API key"
-                detail={`Codex on OpenAI's API with your API key. Billed per use; ${
-                  paidFallback
-                    ? "used by itself only when every ChatGPT subscription account is out, or when you choose it."
-                    : "used only when you choose it."
-                }`}
-                onPress={onOpenAi}
-              />
-              <Choice
-                theme={theme}
-                title="Azure OpenAI (API key)"
-                detail={`Codex on your Azure OpenAI resource, with its endpoint and key. Billed per token; ${
-                  paidFallback
-                    ? "used by itself only when every ChatGPT subscription account is out, or when you choose it."
-                    : "used only when you choose it."
-                }`}
-                onPress={onApi}
-              />
-            </>
-          )}
-        </>
-      )}
-      {family === "antigravity" ? (
-        <Choice
-          theme={theme}
-          title="Gateway API key"
-          detail="A Gemini-compatible gateway's URL and key."
-          onPress={onApi}
-        />
-      ) : null}
-      {family !== "codex" ? (
-        <Choice
-          theme={theme}
-          title="Vertex AI"
-          detail="Use a Google Cloud service account. Billed per use when selected."
-          onPress={onVertex}
-        />
-      ) : null}
-      <Row>
+      {choices.map(([mode, title, detail]) => (
+        <Choice key={mode} theme={theme} title={title} detail={detail} onPress={() => onChoose(mode)} />
+      ))}
+      <View style={ACTIONS}>
         <Button theme={theme} label="Cancel" tooltip={CANCEL_TIP} tooltipAlign="end" onPress={onCancel} />
-      </Row>
+      </View>
     </View>
   );
 }
@@ -857,7 +711,7 @@ function Choice({ theme, title, detail, onPress }: { theme: Theme; title: string
       style={{
         gap: 4,
         padding: 12,
-        minHeight: 44,
+        minHeight: targetSize(44),
         borderRadius: RADIUS.card,
         borderWidth: 1,
         borderColor: theme.colors.border,
@@ -882,27 +736,19 @@ function ImportStep({
   store: ZeroSubStore;
   onDone(accountId: string): void;
   onCancel(): void;
-  onBack?: () => void;
+  onBack(): void;
 }) {
   const text = useText(theme);
-  const inputStyle = useInputStyle(theme);
   const [path, setPath] = useState("");
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState<string | null>(null);
-  const add = useCallback(async () => {
-    if (!path.trim() || busy) return;
-    setBusy(true);
-    setError(null);
-    try {
-      const result = await store.rpc(importAccount, { path: path.trim() });
-      await store.refresh();
-      onDone(result.accountId);
-    } catch (failure) {
-      setError(describe(failure));
-    } finally {
-      setBusy(false);
-    }
-  }, [path, store, onDone, busy]);
+  const { saving, error, save } = useSave(store);
+  const input = useTextInput(theme, !saving);
+  const add = () => {
+    if (path.trim())
+      void save(
+        () => store.rpc(importAccount, { path: path.trim() }),
+        ({ accountId }) => onDone(accountId),
+      );
+  };
   return (
     <View style={{ gap: 12 }}>
       <Text style={text.strong}>Folder on this host</Text>
@@ -911,35 +757,28 @@ function ImportStep({
         that exact path. Paseo Subscriptions checks who it's signed in as, and adds it unless that account is here
         already.
       </Text>
-      <TextInput
-        value={path}
-        onChangeText={setPath}
-        maxLength={1024}
-        placeholder="~/.claude-config/claude-work"
-        placeholderTextColor={theme.colors.foregroundMuted}
-        autoCapitalize="none"
-        autoCorrect={false}
-        editable={!busy}
-        autoFocus
-        onSubmitEditing={() => void add()}
-        style={inputStyle}
-        accessibilityLabel="Folder to add"
-      />
+      {input({
+        value: path,
+        onChangeText: setPath,
+        placeholder: "~/.claude-config/claude-work",
+        label: "Folder to add",
+        maxLength: 1024,
+        autoFocus: true,
+        onSubmit: add,
+      })}
       <Text style={text.small}>
         A full path; ~ is your home folder. Its files are kept as they are; Paseo Subscriptions only adds what it shares
         with your other accounts. Removing the account here later only takes it out of Paseo Subscriptions again.
       </Text>
       <ErrorText theme={theme} error={error} />
-      <Row>
-        {onBack ? (
-          <Button
-            theme={theme}
-            label="Back"
-            tooltip="Choose a different way to connect"
-            tooltipAlign="end"
-            onPress={onBack}
-          />
-        ) : null}
+      <View style={ACTIONS}>
+        <Button
+          theme={theme}
+          label="Back"
+          tooltip="Choose a different way to connect"
+          tooltipAlign="end"
+          onPress={onBack}
+        />
         <Button theme={theme} label="Cancel" tooltip={CANCEL_TIP} tooltipAlign="end" onPress={onCancel} />
         <Button
           theme={theme}
@@ -947,16 +786,16 @@ function ImportStep({
           label="Add account"
           tooltip="Check the folder's sign-in and add it"
           tooltipAlign="end"
-          busy={busy}
+          busy={saving}
           disabled={!path.trim()}
-          onPress={() => void add()}
+          onPress={add}
         />
-      </Row>
+      </View>
     </View>
   );
 }
 
-/** A new Claude account's optional proxy, and whether it uses the default sessions folder, asked before its sign-in starts. */
+/** A new Claude account's proxy and sessions folder, asked before its sign-in starts. */
 function ProxyStep({
   theme,
   proxy,
@@ -973,43 +812,37 @@ function ProxyStep({
   shareSessions: boolean;
   onShareSessions(share: boolean): void;
   onCancel(): void;
-  onBack?: () => void;
+  onBack(): void;
   onContinue(): void;
 }) {
   const text = useText(theme);
-  const inputStyle = useInputStyle(theme);
+  const input = useTextInput(theme);
   return (
     <>
       <Text style={text.strong}>Proxy for this account (optional)</Text>
-      <TextInput
-        value={proxy}
-        onChangeText={onChange}
-        autoFocus
-        maxLength={2048}
-        placeholder="http://host:port"
-        placeholderTextColor={theme.colors.foregroundMuted}
-        autoCapitalize="none"
-        autoCorrect={false}
-        onSubmitEditing={onContinue}
-        style={inputStyle}
-        accessibilityLabel="Proxy URL"
-      />
+      {input({
+        value: proxy,
+        onChangeText: onChange,
+        placeholder: "http://host:port",
+        label: "Proxy URL",
+        maxLength: 2048,
+        autoFocus: true,
+        onSubmit: onContinue,
+      })}
       <Text style={text.small}>
         http:// or https://, with user:password@ if the proxy needs it. The CLI signs in through it, and the account's
         agents use it too. Leave it empty to use the network the daemon has; you can set one later from the account's
         card.
       </Text>
       <SessionsSwitch value={shareSessions} onValueChange={onShareSessions} />
-      <Row>
-        {onBack ? (
-          <Button
-            theme={theme}
-            label="Back"
-            tooltip="Choose a different way to connect"
-            tooltipAlign="end"
-            onPress={onBack}
-          />
-        ) : null}
+      <View style={ACTIONS}>
+        <Button
+          theme={theme}
+          label="Back"
+          tooltip="Choose a different way to connect"
+          tooltipAlign="end"
+          onPress={onBack}
+        />
         <Button theme={theme} label="Cancel" tooltip={CANCEL_TIP} tooltipAlign="end" onPress={onCancel} />
         <Button
           theme={theme}
@@ -1019,7 +852,7 @@ function ProxyStep({
           tooltipAlign="end"
           onPress={onContinue}
         />
-      </Row>
+      </View>
     </>
   );
 }
@@ -1033,14 +866,6 @@ function Waiting({ theme, label }: { theme: Theme; label: string }) {
     >
       <ActivityIndicator size="small" color={theme.colors.foregroundMuted} />
       <Text style={text.muted}>{label}</Text>
-    </View>
-  );
-}
-
-function Row({ children, start }: { children: ReactNode; start?: boolean }) {
-  return (
-    <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 8, justifyContent: start ? "flex-start" : "flex-end" }}>
-      {children}
     </View>
   );
 }

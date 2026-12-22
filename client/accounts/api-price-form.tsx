@@ -1,81 +1,13 @@
 import type { PluginSurfaceProps } from "@getpaseo/plugin/client";
-import { TextInput } from "@getpaseo/plugin/client/ui";
-import { type Dispatch, type ReactNode, type SetStateAction, useMemo, useRef } from "react";
+import { type Dispatch, type SetStateAction, useRef } from "react";
 import { Text, View } from "react-native";
 import { apiUsageLines } from "../../shared/format";
 import type { AccountView, ApiPrice } from "../../shared/model";
 import { nfc } from "../../shared/text";
-import { Button, IconButton, RADIUS, useText } from "../ui";
+import { Button, IconButton, useText } from "../ui";
+import { Field, useTextInput } from "./form";
 
 type Theme = PluginSurfaceProps["theme"];
-
-export function useInputStyle(theme: Theme) {
-  return useMemo(
-    () => ({
-      color: theme.colors.foreground,
-      backgroundColor: theme.colors.surface2,
-      borderColor: theme.colors.border,
-      borderWidth: 1,
-      borderRadius: RADIUS.control,
-      paddingHorizontal: 12,
-      paddingVertical: 10,
-      fontSize: 14,
-    }),
-    [theme],
-  );
-}
-
-export function Field({ theme, title, children }: { theme: Theme; title: string; children: ReactNode }) {
-  const text = useText(theme);
-  return (
-    <View style={{ gap: 6 }}>
-      <Text style={text.strong}>{title}</Text>
-      {children}
-    </View>
-  );
-}
-
-interface TextInputProps {
-  value: string;
-  onChangeText(value: string): void;
-  placeholder: string;
-  label: string;
-  /** Match the RPC length limit to prevent rejected input. */
-  maxLength: number;
-  secure?: boolean;
-  autoFocus?: boolean;
-  flex?: number;
-  /** Announced with the field (WCAG 3.3.2, 4.1.3); e.g. a format or an error to fix. */
-  hint?: string;
-  invalid?: boolean;
-  /** Numeric keypad on touch devices; the value is still validated as typed. */
-  numeric?: boolean;
-}
-
-export function useTextInput(theme: Theme) {
-  const inputStyle = useInputStyle(theme);
-  return useMemo(
-    () => (props: TextInputProps) => (
-      <TextInput
-        value={props.value}
-        onChangeText={props.onChangeText}
-        maxLength={props.maxLength}
-        placeholder={props.placeholder}
-        placeholderTextColor={theme.colors.foregroundMuted}
-        autoCapitalize="none"
-        autoCorrect={false}
-        keyboardType={props.numeric ? "numbers-and-punctuation" : undefined}
-        autoFocus={props.autoFocus}
-        secureTextEntry={props.secure}
-        style={props.flex ? [inputStyle, { flex: props.flex, minWidth: 0 }] : inputStyle}
-        accessibilityLabel={props.label}
-        accessibilityHint={props.hint}
-        aria-invalid={props.invalid ? true : undefined}
-      />
-    ),
-    [inputStyle, theme],
-  );
-}
 
 /** Monthly tokens and estimated cost replace subscription usage bars. */
 export function ApiUsage({
@@ -126,6 +58,7 @@ export function PriceFields<Row extends PriceRow>({
   rows,
   setRows,
   used,
+  saving,
   bedrock = false,
 }: {
   theme: Theme;
@@ -134,10 +67,11 @@ export function PriceFields<Row extends PriceRow>({
   setRows: Dispatch<SetStateAction<Row[]>>;
   /** Models seen in usage; "Add model" prefills the first one without a row. */
   used: readonly string[];
+  saving: boolean;
   bedrock?: boolean;
 }) {
   const text = useText(theme);
-  const input = useTextInput(theme);
+  const input = useTextInput(theme, !saving);
   const nextRowId = useRef(rows.length);
   const cell = (row: Row, field: Exclude<keyof BedrockPriceRow, "id">, placeholder: string, flex: number) =>
     input({
@@ -145,7 +79,7 @@ export function PriceFields<Row extends PriceRow>({
       onChangeText: (value) =>
         setRows((all) => all.map((current) => (current.id === row.id ? { ...current, [field]: value } : current))),
       placeholder,
-      label: field === "model" ? "Model" : `${placeholder} price of ${row.model}`,
+      label: field === "model" ? "Model" : `${placeholder} price of ${row.model || "this model"}`,
       maxLength: field === "model" ? 200 : 12,
       numeric: field !== "model",
       flex,
@@ -154,7 +88,7 @@ export function PriceFields<Row extends PriceRow>({
     <Field theme={theme} title="Prices (optional, USD per 1M tokens)">
       <Text style={text.small}>{note}</Text>
       {rows.map((row) => (
-        <View key={row.id} style={{ flexDirection: "row", alignItems: "center", gap: 6 }}>
+        <View key={row.id} style={{ flexDirection: "row", flexWrap: "wrap", alignItems: "center", gap: 6 }}>
           {cell(row, "model", "Model", 2)}
           {cell(row, "input", "Input", 1)}
           {cell(row, "cachedInput", bedrock ? "Cache read" : "Cached", 1)}

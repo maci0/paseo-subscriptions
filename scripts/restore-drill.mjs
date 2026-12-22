@@ -1,8 +1,7 @@
 #!/usr/bin/env bun
-// Automated restore drill: copies a data directory to a temp folder, deletes the live
-// registry, ledger and readings there (and corrupts the CLI-login proxy file), and proves
-// the newest snapshots / kept copies restore them
-// (see docs/backup-restore.md). Exit 0 pass, 1 drill failure, 2 usage error.
+// Restore drill: copies a data directory to a temp folder, deletes the live registry, ledger
+// and readings there (and corrupts the CLI-login proxy files), and proves the newest snapshots
+// and kept copies restore them. See docs/backup-restore.md.
 
 import { execFileSync } from "node:child_process";
 import {
@@ -19,6 +18,7 @@ import {
 } from "node:fs";
 import { homedir, tmpdir } from "node:os";
 import { join, resolve } from "node:path";
+import { answerInfoFlag, argumentProblem, cliArgs, reason, usageError } from "./cli.mjs";
 
 /**
  * CLI declaration (clispec): exit 0 pass, 1 drill failure, 2 usage error. The
@@ -52,98 +52,30 @@ Environment:
 Exit codes: 0 pass, 1 drill failure, 2 usage error.
 Effects: read_only (writes only the temp drill copy; --keep leaves it). See docs/backup-restore.md.`;
 
-const args = process.argv.slice(2);
-// End-of-options marker, as passed through `bun run -- <args>` (bun strips a
-// leading `--`; node and a later `--` keep it). Drop only the first one.
-const sep = args.indexOf("--");
-if (sep !== -1) args.splice(sep, 1);
-if (args.length === 1 && (args[0] === "--help" || args[0] === "-h")) {
-  console.log(USAGE);
-  process.exit(0);
-}
-/** @param {string} label @returns {string} */
-const readVersion = (label) => {
-  try {
-    const { version } = JSON.parse(readFileSync(new URL("../package.json", import.meta.url), "utf8"));
-    return version;
-  } catch (error) {
-    const why = error instanceof Error ? error.message.split("\n")[0] : String(error);
-    console.error(`${label}: could not read package.json: ${why}`);
-    process.exit(1);
-  }
-};
-/** @param {string} bad @param {string[]} flags @returns {string | undefined} */
-const near = (bad, flags) => {
-  if (!bad.startsWith("--") || bad.length <= 2) return undefined;
-  /** @type {string | undefined} */
-  let best;
-  let bestDist = Infinity;
-  for (const flag of flags) {
-    let prev = Array.from({ length: flag.length + 1 }, (_, i) => i);
-    for (let j = 1; j <= bad.length; j++) {
-      const cur = [j];
-      for (let i = 1; i <= flag.length; i++) {
-        cur[i] = Math.min(
-          (prev[i] ?? Infinity) + 1,
-          (cur[i - 1] ?? Infinity) + 1,
-          (prev[i - 1] ?? Infinity) + (bad[j - 1] === flag[i - 1] ? 0 : 1),
-        );
-      }
-      prev = cur;
-    }
-    const dist = prev[flag.length] ?? Infinity;
-    if (dist < bestDist) {
-      bestDist = dist;
-      best = flag;
-    }
-  }
-  if (bestDist <= 2) return best;
-  return flags.find((f) => f.startsWith(bad) || bad.startsWith(f));
-};
-if (args.length === 1 && args[0] === "--version") {
-  console.log(`restore-drill ${readVersion("restore-drill")} (paseo-subscriptions)`);
-  process.exit(0);
-}
+const args = cliArgs();
+answerInfoFlag("restore-drill", USAGE, args);
 
 /** @param {string} message @returns {never} */
-const usageError = (message) => {
-  console.error(`restore-drill: ${message}`);
-  console.error(USAGE);
-  process.exit(2);
-};
+const refuse = (message) => usageError("restore-drill", USAGE, message);
 
 /** @type {string | undefined} */
 let dataDir;
 let keep = false;
+/** @param {string} value @param {string} flag */
+const setDataDir = (value, flag) => {
+  if (!value) refuse(`'${flag}' requires a path`);
+  if (value.startsWith("-") && value !== "-") refuse(`'${flag}' path must not start with '-': '${value}'`);
+  if (dataDir !== undefined) refuse("duplicate '--data-dir'");
+  dataDir = value;
+};
 for (let i = 0; i < args.length; i++) {
   const arg = args[i] ?? "";
-  if (arg === "--data-dir") {
-    const value = args[++i];
-    if (value === undefined || !value) usageError("'--data-dir' requires a path");
-    if (value.startsWith("-") && value !== "-")
-      usageError(`'--data-dir' path must not start with '-': '${value}' (use '--data-dir=${value}')`);
-    if (dataDir !== undefined) usageError(`duplicate '--data-dir'`);
-    dataDir = value;
-  } else if (arg.startsWith("--data-dir=")) {
-    const value = arg.slice("--data-dir=".length);
-    if (!value) usageError("'--data-dir=' requires a path");
-    if (value.startsWith("-") && value !== "-") usageError(`'--data-dir=' path must not start with '-': '${value}'`);
-    if (dataDir !== undefined) usageError(`duplicate '--data-dir'`);
-    dataDir = value;
-  } else if (arg === "--keep") {
-    if (keep) usageError("duplicate argument '--keep'");
+  if (arg === "--data-dir") setDataDir(args[++i] ?? "", arg);
+  else if (arg.startsWith("--data-dir=")) setDataDir(arg.slice("--data-dir=".length), "--data-dir=");
+  else if (arg === "--keep") {
+    if (keep) refuse("duplicate argument '--keep'");
     keep = true;
-  } else if (arg === "--help" || arg === "-h" || arg === "--version") {
-    // `--help extra` / `--version extra` are defined alone; name the first
-    // other token, never the help/version flag itself (it self-suggested).
-    const other = args[i === 0 ? 1 : 0];
-    if (other !== undefined) usageError(`unexpected argument '${other}'`);
-    const suggestion = near(arg, ["--data-dir", "--keep", "--help", "--version"]);
-    usageError(`unknown argument '${arg}'${suggestion && suggestion !== arg ? `. Did you mean '${suggestion}'?` : ""}`);
-  } else {
-    const suggestion = near(arg, ["--data-dir", "--keep", "--help", "--version"]);
-    usageError(`unknown argument '${arg}'${suggestion ? `. Did you mean '${suggestion}'?` : ""}`);
-  }
+  } else refuse(argumentProblem(args, i, ["--data-dir", "--keep"]));
 }
 
 const paseoHome = process.env.PASEO_HOME?.trim() ? resolve(process.env.PASEO_HOME.trim()) : join(homedir(), ".paseo");
@@ -152,8 +84,7 @@ let drill;
 try {
   drill = mkdtempSync(resolve(tmpdir(), "zerosub-restore-drill-"));
 } catch (error) {
-  const why = error instanceof Error ? error.message.split("\n")[0] : String(error);
-  console.error(`restore-drill: could not create drill copy in '${tmpdir()}': ${why}`);
+  console.error(`restore-drill: could not create drill copy in '${tmpdir()}': ${reason(error)}`);
   process.exit(1);
 }
 const liveCopy = join(drill, "paseo", "paseo-subscriptions", "data");
@@ -182,6 +113,19 @@ function report(name, ok, detail) {
   console.log(`${ok ? "PASS" : "FAIL"} ${name}: ${detail}`);
 }
 
+/**
+ * Kept copies or snapshots in `dir`, newest first.
+ * @param {string} dir @param {string} prefix @param {string} [suffix]
+ */
+function newestFirst(dir, prefix, suffix = "") {
+  if (!existsSync(dir)) return [];
+  return readdirSync(dir)
+    .filter((name) => name.startsWith(prefix) && name.endsWith(suffix))
+    .sort()
+    .reverse();
+}
+
+const PATHS_TS = new URL("../server/storage/paths.ts", import.meta.url).href;
 const STATE_TS = new URL("../server/storage/state.ts", import.meta.url).href;
 const MAIN_PROXY_TS = new URL("../server/runtime/main-proxy.ts", import.meta.url).href;
 const READINGS_TS = new URL("../server/usage/readings.ts", import.meta.url).href;
@@ -212,7 +156,18 @@ try {
       liveLedger && typeof liveLedger === "object" ? Object.keys(liveLedger.accounts ?? {}).length : -1;
     const liveReadings = readJson(join(liveCopy, "usage.json"));
     const liveReadingCount = liveReadings && typeof liveReadings === "object" ? Object.keys(liveReadings).length : -1;
-    const childEnv = { ...process.env, PASEO_HOME: join(drill, "paseo") };
+    /**
+     * Runs `source` in a child whose daemon home is the drill copy, and parses the JSON it prints.
+     * @param {string} source @param {Record<string, string>} [env] @returns {any}
+     */
+    const inCopy = (source, env = {}) =>
+      JSON.parse(
+        execFileSync(process.execPath, ["-e", source], {
+          encoding: "utf8",
+          stdio: ["ignore", "pipe", "pipe"],
+          env: { ...process.env, PASEO_HOME: join(drill, "paseo"), ...env },
+        }),
+      );
 
     // CLI-login proxy: corrupt the live file, let its reader restore the newest `.before-` copy
     // (a deleted file is no outage: saving anew recreates it). The kept copy holds the proxy from
@@ -220,11 +175,8 @@ try {
     // kept copy exists, so a dir with neither doesn't fail on a setting never made.
     {
       const path = join(liveCopy, "cli-login.json");
-      const kept = readdirSync(liveCopy)
-        .filter((name) => name.startsWith("cli-login.json.before-"))
-        .sort();
-      if (existsSync(path) || kept.length) {
-        const keptName = kept.at(-1);
+      const [keptName] = newestFirst(liveCopy, "cli-login.json.before-");
+      if (existsSync(path) || keptName) {
         const expectedProxy = keptName ? readJson(join(liveCopy, keptName))?.proxy : undefined;
         if (keptName && typeof expectedProxy === "string" && expectedProxy) {
           writeFileSync(path, "{ not json");
@@ -233,16 +185,11 @@ try {
             console.log(JSON.stringify(await readMainProxy(Promise.resolve({}))));
           `;
           try {
-            const out = execFileSync(process.execPath, ["-e", child], {
-              encoding: "utf8",
-              stdio: ["ignore", "pipe", "pipe"],
-              env: childEnv,
-            });
-            const got = JSON.parse(out.trim());
+            const ok = inCopy(child).proxy === expectedProxy;
             report(
               "cli-login.json",
-              got.proxy === expectedProxy,
-              got.proxy === expectedProxy
+              ok,
+              ok
                 ? `restored proxy from ${keptName} after corrupting the live file`
                 : `restored proxy differs from ${keptName}`,
             );
@@ -260,15 +207,9 @@ try {
     // when such a backup exists, so a host that never set a proxy there is not failed.
     {
       const backupsDir = join(liveCopy, "backups");
-      const names = existsSync(backupsDir)
-        ? readdirSync(backupsDir)
-            .filter((name) => name.startsWith("claude-settings-") && name.endsWith(".json"))
-            .sort()
-            .reverse()
-        : [];
       let snapName = null;
       let expectedEnv = null;
-      for (const name of names) {
+      for (const name of newestFirst(backupsDir, "claude-settings-", ".json")) {
         const saved = readJson(join(backupsDir, name));
         if (saved && typeof saved === "object" && !Array.isArray(saved)) {
           snapName = name;
@@ -285,12 +226,7 @@ try {
           console.log(JSON.stringify(await mainSettingsEnv()));
         `;
         try {
-          const out = execFileSync(process.execPath, ["-e", child], {
-            encoding: "utf8",
-            stdio: ["ignore", "pipe", "pipe"],
-            env: { ...childEnv, CLAUDE_CONFIG_DIR: mainDir },
-          });
-          const got = JSON.parse(out.trim());
+          const got = inCopy(child, { CLAUDE_CONFIG_DIR: mainDir });
           const ok = Object.entries(expectedEnv).every(
             ([key, value]) => typeof value === "string" && got[key] === value,
           );
@@ -312,26 +248,18 @@ try {
     // kept copy, not the plugin's list (the fallback when the record is simply lost).
     {
       const recordPath = join(liveCopy, "cli-login-no-proxy.json");
-      const kept = readdirSync(liveCopy)
-        .filter((name) => name.startsWith("cli-login-no-proxy.json.before-"))
-        .sort();
-      if (existsSync(recordPath) || kept.length) {
-        const keptName = kept.at(-1);
+      const [keptName] = newestFirst(liveCopy, "cli-login-no-proxy.json.before-");
+      if (existsSync(recordPath) || keptName) {
         const expected = keptName ? readJson(join(liveCopy, keptName)) : null;
         const expectedBefore = expected && typeof expected === "object" ? expected.before : undefined;
         if (keptName && expectedBefore && typeof expectedBefore === "object") {
           const mainDir = join(drill, "main");
           mkdirSync(mainDir, { recursive: true });
           const mainSettings = join(mainDir, "settings.json");
+          const wrote = typeof expected.wrote === "string" ? expected.wrote : "";
           writeFileSync(
             mainSettings,
-            JSON.stringify({
-              env: {
-                HTTPS_PROXY: "http://127.0.0.1:7891",
-                NO_PROXY: typeof expected.wrote === "string" ? expected.wrote : "",
-                no_proxy: typeof expected.wrote === "string" ? expected.wrote : "",
-              },
-            }),
+            JSON.stringify({ env: { HTTPS_PROXY: "http://127.0.0.1:7891", NO_PROXY: wrote, no_proxy: wrote } }),
           );
           writeFileSync(recordPath, "{ not json");
           const child = `
@@ -341,13 +269,7 @@ try {
             console.log(fs.readFileSync(${JSON.stringify(mainSettings)}, "utf8"));
           `;
           try {
-            const out = execFileSync(process.execPath, ["-e", child], {
-              encoding: "utf8",
-              stdio: ["ignore", "pipe", "pipe"],
-              env: { ...childEnv, CLAUDE_CONFIG_DIR: mainDir },
-            });
-            const restored = JSON.parse(out.trim());
-            const gotEnv = restored?.env ?? {};
+            const gotEnv = inCopy(child, { CLAUDE_CONFIG_DIR: mainDir })?.env ?? {};
             const ok = Object.entries(expectedBefore).every(([key, value]) => gotEnv[key] === value);
             report(
               "cli-login-no-proxy.json",
@@ -384,33 +306,20 @@ try {
     for (const [file, snapshot] of files) {
       const path = join(liveCopy, file);
       const backups = join(liveCopy, "backups");
-      const names = existsSync(backups)
-        ? readdirSync(backups)
-            .filter((name) => name.startsWith(snapshot) && name.endsWith(".json"))
-            .sort()
-        : [];
-      // The stores skip an unreadable newest snapshot and restore the newest readable one, so the
-      // drill must expect that snapshot, not `names.at(-1)`: a zero-byte newest file left by a
-      // crash is exactly what the tiering is for. A snapshot holding no data (empty registry /
-      // ledger / readings) must not shadow live data either — it fails below against live counts.
-      let snapPath = null;
-      for (const name of [...names].reverse()) {
-        if (readJson(join(backups, name)) !== null) {
-          snapPath = join(backups, name);
-          break;
-        }
-      }
-      if (!snapPath) {
+      // The stores skip an unreadable snapshot (a zero-byte file left by a crash, say), so expect the
+      // newest readable one. A snapshot holding no data fails below against the live counts.
+      const snapName = newestFirst(backups, snapshot, ".json").find((name) => readJson(join(backups, name)) !== null);
+      if (!snapName) {
         report(file, false, `no readable backups/${snapshot}*.json snapshot to restore from`);
         continue;
       }
       rmSync(path, { force: true });
-      pending.push({ file, path, snapName: snapPath.split("/").pop() });
+      pending.push({ file, path, snapName });
     }
 
     // Load the stores once in an isolated process. Only counts cross the boundary.
     const restore = `
-      const { dataDir } = await import(${JSON.stringify(new URL("../server/storage/paths.ts", import.meta.url).href)});
+      const { dataDir } = await import(${JSON.stringify(PATHS_TS)});
       if (dataDir() !== ${JSON.stringify(liveCopy)}) throw new Error("Unexpected restore directory");
       const { StateStore } = await import(${JSON.stringify(STATE_TS)});
       const { loadReadings, saveReadings } = await import(${JSON.stringify(READINGS_TS)});
@@ -440,12 +349,7 @@ try {
     let counts = {};
     if (pending.length) {
       try {
-        const out = execFileSync(process.execPath, ["-e", restore], {
-          encoding: "utf8",
-          stdio: ["ignore", "pipe", "pipe"],
-          env: childEnv,
-        });
-        counts = JSON.parse(out);
+        counts = inCopy(restore);
       } catch {
         // The child may have logged private data. Report missing results per file below.
       }
@@ -474,7 +378,7 @@ try {
     if (!(checks.length > 0 && checks.every(Boolean))) exitCode = 1;
   }
 } catch (error) {
-  console.error(`restore-drill: ${error instanceof Error ? error.message : String(error)}`);
+  console.error(`restore-drill: ${reason(error)}`);
   exitCode = 1;
 } finally {
   if (!keep) rmSync(drill, { recursive: true, force: true });

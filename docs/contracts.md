@@ -56,7 +56,7 @@ The flag doesn't lift everything:
 
 - A signed-out or disabled account is still swapped.
 - A quota maximum set in Accounts is the user's own ceiling and still applies. A pin to an account at its maximum is refused with or without the flag, and an agent pinned with the flag moves off once its account reaches the maximum.
-- A live model limit or a model exclusion for the agent's model still applies. A pin to an account that limits or excludes the model is refused with or without the flag, and an agent pinned with the flag moves off once its account limits or excludes the model. The flag lifts provider limits only (see `keepsPastLimit` in `server/routing/eligibility.ts`).
+- A live model limit or a model exclusion for the agent's model still applies. A pin to an account that limits or excludes the model is refused with or without the flag, and an agent pinned with the flag moves off once its account limits or excludes the model. The flag lifts provider limits only (see `keepsPastLimit` in `server/storage/eligibility.ts`).
 - Pinning the agent again without the flag, or with `accountId: null`, ends it.
 
 The call throws, and changes nothing, when:

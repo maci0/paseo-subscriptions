@@ -177,9 +177,10 @@ export function lowerFirst(text: string): string {
   return caseFirst(text, (first) => first.toLowerCase());
 }
 
-const EMAIL_ADDRESS = /[^\s@<>()[\]{},;:|]+@[^\s@<>()[\]{},;:|]+\.[^\s@<>()[\]{},;:|]+/g;
+// Every repeat is bounded: an unbounded one takes quadratic time on a long run without spaces.
+const EMAIL_ADDRESS = /[^\s@<>()[\]{},;:|]{1,64}@[^\s@<>()[\]{},;:|]{1,255}\.[^\s@<>()[\]{},;:|]{1,63}/g;
 const IDENTITY_EMAIL =
-  /\b(?:chatgpt-email|chatgpt|personal|cursor|antigravity|grok)\|(?:[^|\s]*\|)?[^\s@|]+@[^\s|]+(?:\|[^\s|]+)?|\b[^|\s]+\|[^\s@|]+@[^\s|]+|\b(?:grok|cursor)\|[^\s|]+\|[^\s|]+/gi;
+  /\b(?:chatgpt-email|chatgpt|personal|cursor|antigravity|grok)\|(?:[^|\s]{0,128}\|)?[^\s@|]{1,64}@[^\s|]{1,255}(?:\|[^\s|]{1,255})?|\b[^|\s]{1,128}\|[^\s@|]{1,64}@[^\s|]{1,255}|\b(?:grok|cursor)\|[^\s|]{1,255}\|[^\s|]{1,255}/gi;
 
 /** Emails (and identity keys embedding them) replaced by `•••` for logs/timelines. */
 export function redactEmail(text: string): string {
@@ -188,8 +189,10 @@ export function redactEmail(text: string): string {
 
 /** Home path roots (`/Users/<name>/`, `/home/<name>/`, `C:\Users\<name>\`) collapsed to `~/`. */
 export function redactHomePaths(text: string, home: string): string {
-  let out = text;
-  if (home) out = out.split(home).join("~");
+  const root = home.replace(/[/\\]+$/, "");
+  const parts = root ? text.split(root) : [text];
+  // Only where the path ends or goes on below it: `/home/al` isn't part of `/home/alice`.
+  const out = parts.reduce((done, part) => `${done}${/^(?:$|[/\\\s:'".,;()[\]{}<>])/.test(part) ? "~" : root}${part}`);
   return out
     .replace(/\/(?:Users|home)\/[^/\s:'"]+(?=$|[\s:'".,;:()[\]{}<>])/g, "~")
     .replace(/\/(?:Users|home)\/[^/\s:'"]+\//g, "~/")

@@ -2,16 +2,16 @@ import { mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
+import { intEnv, mulberry32 } from "../testing/fuzz.test-support";
+import { tokenCount } from "../usage/api-usage";
 import { readRollout } from "./azure";
 import { readClaudeSession } from "./bedrock";
-import { tokenCount } from "../usage/api-usage";
-import { intEnv, mulberry32 } from "../testing/fuzz.test-support";
 
 /**
  * Seeded structure-aware fuzz harness for the CLI session-JSONL parsers not covered by
  * `parsers.fuzz.test.ts` / `cli-parsers.fuzz.test.ts`: Claude Code session files
- * (`readClaudeSession` — `~/.claude/projects/…/*.jsonl`, counted into the paid-API ledger)
- * and Codex rollout files (`readRollout` — `~/.codex/sessions/…/rollout-…jsonl`, read
+ * (`readClaudeSession`: `~/.claude/projects/…/*.jsonl`, counted into the paid-API ledger)
+ * and Codex rollout files (`readRollout`: `~/.codex/sessions/…/rollout-…jsonl`, read
  * backwards in 64 KiB chunks). Both are files another program writes and may leave torn,
  * huge, or version-skewed; their token counts flow into billing totals, so a hostile count
  * must never enter (non-finite/negative clamps to 0 via `tokenCount`) and a torn line must

@@ -6,7 +6,7 @@ import { readJson, writeJsonAtomic } from "./json-file";
 import { dataDir, paseoHome } from "./paths";
 import { type StoredState, StoredStateSchema, snapshotName } from "./state";
 
-async function stat(path: string) {
+async function lstatIfThere(path: string) {
   return lstat(path).catch((error: NodeJS.ErrnoException) => {
     if (error.code !== "ENOENT") throw error;
     return undefined;
@@ -23,18 +23,18 @@ export async function migrate(resume = false) {
   const next = join(settings, "paseo-subscriptions");
   const backup = join(dirname(root), "paseo-subscriptions-pre-migration-state.json");
   const marker = join(root, ".migrating");
-  const source = await stat(old);
-  const destination = await stat(target);
+  const source = await lstatIfThere(old);
+  const destination = await lstatIfThere(target);
   const movedAlready = resume && destination?.isDirectory();
   const base = movedAlready ? target : old;
   const registry = join(base, "state.json");
-  const file = await stat(registry);
-  const pending = await stat(marker);
-  const existing = await stat(next);
+  const file = await lstatIfThere(registry);
+  const pending = await lstatIfThere(marker);
+  const existing = await lstatIfThere(next);
   if (!resume && !source?.isDirectory()) throw new Error("Expected a local zerosub/state.json registry.");
   if (
-    (await stat(root))?.isSymbolicLink() ||
-    (await stat(backup)) ||
+    (await lstatIfThere(root))?.isSymbolicLink() ||
+    (await lstatIfThere(backup)) ||
     (destination && !movedAlready) ||
     (!resume && (pending || existing))
   ) {
@@ -74,18 +74,18 @@ export async function migrate(resume = false) {
     throw new Error("Registry changed during migration.");
   }
   const backups = join(base, "backups");
-  if ((await stat(backups))?.isSymbolicLink()) throw new Error("Expected a local backups directory.");
+  if ((await lstatIfThere(backups))?.isSymbolicLink()) throw new Error("Expected a local backups directory.");
   const snapshot = join(target, "backups", snapshotName(new Date()));
   const snapshotCopy = join(backups, basename(snapshot));
   if (
-    (await stat(snapshotCopy)) &&
+    (await lstatIfThere(snapshotCopy)) &&
     !(resume && isDeepStrictEqual(await readJson(snapshotCopy).catch(() => null), state))
   )
     throw new Error("Snapshot already exists. Retry migration.");
 
   const copy = join(next, "preferences.json");
-  const copiedPrefs = await stat(copy);
-  const config = await stat(prefs);
+  const copiedPrefs = await lstatIfThere(copy);
+  const config = await lstatIfThere(prefs);
   if (existing && (!existing.isDirectory() || !config)) throw new Error("Conflicting destination preferences.");
   if (config && !config.isFile()) throw new Error("Expected a local preferences file.");
   if (config) {
@@ -124,7 +124,7 @@ export async function migrate(resume = false) {
     throw error;
   }
   // A write can reach rename before failing to sync. Keep the move and marker for --resume.
-  if (!(resume && (await stat(snapshot))?.isFile() && isDeepStrictEqual(await readJson(snapshot), state))) {
+  if (!(resume && (await lstatIfThere(snapshot))?.isFile() && isDeepStrictEqual(await readJson(snapshot), state))) {
     await writeJsonAtomic(snapshot, state);
   }
   await writeJsonAtomic(join(target, "state.json"), state);

@@ -1,11 +1,8 @@
 import { HIDDEN } from "../../shared/model";
 
-/**
- * Pure proxy environment helpers: reading proxy/no_PROXY from an env map, matching
- * targets against no_proxy, and validating/masking a proxy URL. Kept in the storage
- * (base) layer, beside provider-config, so homes/main-proxy env building does not
- * import the runtime layer's network code (openTunnel/proxiedFetch in runtime/proxy).
- */
+// Proxy environment variables: reading them, matching targets against no_proxy, and checking and masking
+// a proxy URL. In `storage/` so building an account's environment doesn't import `runtime/proxy`'s network code.
+
 /** Node clients' read order (undici's `EnvHttpProxyAgent`, used by Pi): the first set wins. */
 export const PROXY_KEYS = ["https_proxy", "HTTPS_PROXY", "http_proxy", "HTTP_PROXY"] as const;
 
@@ -76,6 +73,7 @@ export function noProxyFromEnv(env: Record<string, string | undefined>): string 
 export function bypassesProxy(noProxy: string | null, target: string): boolean {
   if (!noProxy) return false;
   if (noProxy === "*") return true;
+  if (!URL.canParse(target)) return false;
   const url = new URL(target);
   const host = asciiHost(url.hostname);
   const port = url.port || (url.protocol === "https:" || url.protocol === "wss:" ? "443" : "80");
@@ -94,7 +92,7 @@ export function bypassesProxy(noProxy: string | null, target: string): boolean {
       }
       entry = entry.replace(/\.$/, "");
       // `*` with the target's port matches all (as undici reads it); a bare `*` entry among
-      // others is literal — only a lone `*` list matches everything above.
+      // others is literal: only a lone `*` matches everything (above).
       if (entry === "*") return ported;
       if (entry.startsWith(".") || entry.startsWith("*.")) {
         const suffix = entry.replace(/^\*?\./, ".");
@@ -102,6 +100,12 @@ export function bypassesProxy(noProxy: string | null, target: string): boolean {
       }
       return host === entry;
     });
+}
+
+/** The proxy a CLI run with `env` would use for `target`; null when it goes direct. */
+export function proxyFor(env: Record<string, string | undefined>, target: string): string | null {
+  const proxy = proxyFromEnv(env);
+  return proxy && !bypassesProxy(noProxyFromEnv(env), target) ? proxy : null;
 }
 
 /** Where Claude Code signs in, reads usage and sends an account's requests. */

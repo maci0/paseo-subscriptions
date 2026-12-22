@@ -3,11 +3,10 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { FamilyAdapter } from "../providers/adapter";
-import { absentPi } from "../testing/fakes.test-support";
 import type { FamilyResolver } from "../providers/families";
-import type { Reopener } from "../routing/reopen";
 import { Service } from "../service";
 import { MAIN_ACCOUNT_ID, StateStore } from "../storage/state";
+import { absentPi } from "../testing/fakes.test-support";
 
 let root: string;
 let previousHome: string | undefined;
@@ -62,12 +61,9 @@ describe("starting up", () => {
   it("keeps up its upkeep when a step fails, and finishes that step later", async () => {
     vi.useFakeTimers({ toFake: ["setInterval", "clearInterval"] });
     const store = new StateStore(join(root, "state.json"));
-    const service = new Service(
-      { claude: adapter("claude"), codex: adapter("codex"), pi: absentPi() },
-      store,
-      { resolve: async () => ({ claude: "claude" as const }) } as unknown as FamilyResolver,
-      { locate: async () => null } as unknown as Reopener,
-    );
+    const service = new Service({ claude: adapter("claude"), codex: adapter("codex"), pi: absentPi() }, store, {
+      resolve: async () => ({ claude: "claude" as const }),
+    } as unknown as FamilyResolver);
     const ticks = trackTicks(service);
     // The registry can't be written for a moment (a full disk, say) just as Paseo Subscriptions starts.
     const update = store.update.bind(store);

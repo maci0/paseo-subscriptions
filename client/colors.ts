@@ -13,7 +13,7 @@ export function isLight(color: string): boolean {
   return 0.299 * red + 0.587 * green + 0.114 * blue > 128;
 }
 
-// Quota palette: the plugin's only authored colors, and its identity — warm/cool family hues on
+// Quota palette: the plugin's only authored colors, and its identity: warm/cool family hues on
 // the host surfaces, square bars, flat bordered cards (RADIUS in ui.tsx), mono numerals for
 // codes/percentages. Surfaces come from the host theme; these triples are tuned only for
 // near-black (<=47) and near-white (>=228) surfaces, everything between falls back to theme

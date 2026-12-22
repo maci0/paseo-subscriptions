@@ -25,6 +25,7 @@ import {
   bedrockSettingsForHome,
   isAzureHome,
   isBedrockHome,
+  OTHER_PROVIDER_ENV,
   syncAzureConfig,
 } from "./account-files";
 import type { ApiConfig } from "./api-config";
@@ -34,8 +35,9 @@ import {
   listDirectoryNames,
   parseJson,
   readJson,
-  readPreviousCopyJson,
+  readJsonOrKeptCopy,
   readText,
+  syncPath,
   timestampStamp,
   writeJsonAtomic,
   writeTextAtomic,
@@ -70,10 +72,8 @@ import {
   withoutDomains,
   withRequiredNoProxy,
 } from "./proxy-env";
-import { describeError, logLineText } from "./redact";
+import { describeError } from "./redact";
 import { forgetSyncs, lastSync, markSynced, recentlySynced, SYNC_STATE_MAX } from "./sync-state";
-
-export type { ApiConfig } from "./api-config";
 
 /**
  * A managed account home is a real directory holding that account's own credentials and account
@@ -133,7 +133,9 @@ async function syncOverlay(home: string, spec: OverlaySpec): Promise<void> {
 
   const existing = new Map<string, boolean>();
   for (const entry of await readdir(home, { withFileTypes: true })) {
-    if (!spec.isPrivate(entry.name)) existing.set(entry.name, entry.isSymbolicLink());
+    // Earlier versions linked main's kept copies in, where they read as this account's own.
+    if (entry.isSymbolicLink() && KEPT_COPY.test(entry.name)) await unlink(join(home, entry.name));
+    else if (!spec.isPrivate(entry.name)) existing.set(entry.name, entry.isSymbolicLink());
   }
   for (const name of await readdir(main)) {
     if (name === ".DS_Store" || spec.isPrivate(name)) continue;
@@ -198,9 +200,8 @@ export function isAccountHome(home: string, family?: Family): boolean {
  * Symlinks move with the home; their targets are never followed. Only a folder made for an account
  * (`isAccountHome`) is removed; a link put in its place stays.
  *
- * Resolves `true` only when the home is gone from its place (trashed, or never there): when moving
- * it to the trash fails, nothing is deleted and it resolves `false`, so the caller keeps the home
- * on its cleanup list for a later pass instead of clearing the entry for a folder still on disk.
+ * Resolves `false` only when moving it to the trash failed: nothing is deleted then, and the caller
+ * keeps the home on its cleanup list for a later pass. `true` means it's gone, or isn't one to remove.
  */
 export function removeHome(home: string): Promise<boolean> {
   return withHome(home, async () => {
@@ -211,9 +212,6 @@ export function removeHome(home: string): Promise<boolean> {
       throw error;
     });
     if (!entry?.isDirectory()) return true;
-    // Only a home that reached the trash (or is already gone) counts as removed: the trash is
-    // the undo window a removal promises, so when moving it there fails the deletion stops too,
-    // and the home stays for the next cleanup pass to retry.
     if (!(await trashHome(home))) return false;
     lastSync.delete(home);
     lastMcpSync.delete(home);
@@ -243,6 +241,8 @@ export function moveHome(from: string, to: string, commit: () => Promise<void>):
       await mkdir(dirname(to), { recursive: true, mode: 0o700 });
       const copied = await moveFolder(from, to);
       try {
+        // On disk before `from` goes: a power cut must not lose the only sign-in.
+        if (copied) await syncFolder(to);
         await commit();
       } catch (error) {
         if (copied) await rm(to, { recursive: true, force: true });
@@ -282,6 +282,20 @@ async function moveFolder(from: string, to: string): Promise<boolean> {
     throw error;
   }
   return true;
+}
+
+/** Flushes `folder`, everything in it and its own entry to disk. */
+async function syncFolder(folder: string): Promise<void> {
+  const flush = async (directory: string): Promise<void> => {
+    for (const entry of await readdir(directory, { withFileTypes: true })) {
+      const path = join(directory, entry.name);
+      if (entry.isDirectory()) await flush(path);
+      else if (entry.isFile()) await syncPath(path);
+    }
+    await syncPath(directory);
+  };
+  await flush(folder);
+  await syncPath(dirname(folder));
 }
 
 /** How long a removed account's home is kept in the trash, so a mistaken removal can be undone. */
@@ -343,8 +357,11 @@ async function purgeHomeTrash(trash: string): Promise<void> {
 
 /** Atomic-write leftovers and scratch files: never worth sharing. */
 function isTemporary(name: string): boolean {
-  return name.startsWith("..") || name.startsWith(".tmp") || /\.tmp(?:$|[-.])/.test(name);
+  return name.startsWith("..") || name.startsWith(".tmp") || /\.tmp(?:$|[-.])/.test(name) || KEPT_COPY.test(name);
 }
+
+/** A copy `keepPreviousCopy` left beside a file, which can hold that login's credentials. */
+const KEPT_COPY = /\.before-\d{4}-\d{2}-\d{2}T/;
 
 // --------------------------------------------------------------------------- Claude
 
@@ -490,31 +507,12 @@ export function mergeShared(current: unknown, main: unknown, removedKeys: Readon
 
 async function readJsonObject(path: string): Promise<Record<string, unknown> | null> {
   try {
-    // `parseJson` drops a UTF-8 BOM, as Pi's own reader does for these files.
-    const value = parseJson(await readFile(path, "utf8"), path) as unknown;
+    const value = await readJsonOrKeptCopy(path);
     return isRecord(value) ? value : null;
   } catch (error) {
-    // An unparseable file restores its newest kept copy (`keepPreviousCopyLogged` at its writes):
-    // a corrupt Pi account file must not read as "no key, no proxy", and a half-written
-    // `.claude.json` keeps the identity the copy holds instead of a fresh one. Only a parse
-    // failure falls back; a valid non-object file does not (return above), as for readings.
-    if ((error as NodeJS.ErrnoException).code === undefined) {
-      const kept = await readPreviousCopyJson(path);
-      if (kept !== undefined) {
-        console.error(
-          logLineText(
-            `[Paseo Subscriptions] ${shownPath(path)} was not valid JSON; restored it from its newest kept copy`,
-          ),
-        );
-        return isRecord(kept) ? kept : null;
-      }
-    }
-    // A missing file, or one that isn't valid JSON, reads as no object: the `.claude.json` sync
-    // relies on that to leave a half-written file's identity alone and retry next sync. A
-    // filesystem failure (permissions, a non-regular file) is thrown instead: callers fall back to
-    // `{}` or seed a fresh file on null, which would overwrite what the account still holds.
-    const code = (error as NodeJS.ErrnoException).code;
-    if (code === "ENOENT" || code === undefined) return null;
+    // Only a missing or damaged file reads as no object (the `.claude.json` sync leaves a half-written
+    // one alone). Any other failure is thrown: callers seed or overwrite the file on null.
+    if ((error as NodeJS.ErrnoException).code === undefined) return null;
     throw error;
   }
 }
@@ -532,7 +530,6 @@ export async function readPiOwnJson(path: string, comments = false): Promise<unk
     if ((error as NodeJS.ErrnoException).code === "ENOENT") return undefined;
     throw error;
   }
-  if (text.startsWith("\uFEFF")) text = text.slice(1);
   if (comments) {
     text = text
       .replace(/"(?:\\.|[^"\\])*"|\/\/[^\n]*/g, (match) => (match[0] === '"' ? match : ""))
@@ -541,7 +538,7 @@ export async function readPiOwnJson(path: string, comments = false): Promise<unk
         (match, tail: string | undefined) => tail ?? (match[0] === '"' ? match : ""),
       );
   }
-  return JSON.parse(text) as unknown;
+  return parseJson(text, path);
 }
 
 /** `readPiOwnJson` for a file that should hold an object: null without one, or when it doesn't parse. */
@@ -550,32 +547,20 @@ async function readPiOwnObject(path: string, comments = false): Promise<Record<s
   return isRecord(value) ? value : null;
 }
 
+/** For what the next sync makes again: not flushed to disk. */
 const HOME_WRITE_OPTIONS = { durable: false, createParent: false };
 
-export function writeJsonAtomically(path: string, value: unknown): Promise<void> {
+export function writeJsonUnsynced(path: string, value: unknown): Promise<void> {
   return writeJsonAtomic(path, value, HOME_WRITE_OPTIONS);
 }
 
 /**
- * Writes a Claude home's `.claude.json`, the file `readJsonObject` restores from a
- * `.claude.json.before-…` copy when it stops parsing: keep that copy first (the copy
- * `readJsonObject`'s restore needs, inside the lock Claude Code also takes, so neither
- * writer's copy can be a half-written file) and fsync, as for every other account secret.
- * Without the copy the restore below never fires and a torn write destroys the identity.
+ * Writes a home file that holds the account's own secret or identity: flushed to disk, and its previous
+ * content kept beside it (`readJsonOrKeptCopy` reads that when the file is damaged).
  */
-async function writeClaudeJsonInLock(file: string, value: unknown): Promise<void> {
-  await keepPreviousCopyLogged(file);
-  await writeJsonAtomic(file, value, { durable: true, createParent: false });
-}
-
-/**
- * Writes a home file that holds an account's own secret or identity, fsynced before it resolves:
- * the server's own files are durable, and these are the parts of a home nothing rebuilds (see
- * `keepPreviousCopyLogged` for the local undo). Generated, shared and cache writes stay on
- * `HOME_WRITE_OPTIONS`: a crash there only makes the next sync rewrite them.
- */
-function writeJsonDurably(path: string, value: unknown): Promise<void> {
-  return writeJsonAtomic(path, value, { durable: true, createParent: false });
+async function replaceSecretJson(path: string, value: unknown): Promise<void> {
+  await keepPreviousCopyLogged(path);
+  await writeJsonAtomic(path, value, { durable: true, createParent: false });
 }
 
 /**
@@ -613,7 +598,7 @@ async function withClaudeConfigLock(file: string, action: () => Promise<boolean>
         // (the call below still refuses to run unlocked, so nothing writes without the lock).
         if ((error as NodeJS.ErrnoException).code !== "ENOENT")
           console.warn(
-            logLineText(`[Paseo Subscriptions] could not remove the stale settings lock for ${shownPath(file)}`),
+            describeError(`[Paseo Subscriptions] could not remove the stale settings lock for ${shownPath(file)}`),
             describeError(error),
           );
       });
@@ -628,7 +613,7 @@ async function withClaudeConfigLock(file: string, action: () => Promise<boolean>
       // A release that fails must be visible: a stuck lock silently blocks every later sync.
       if ((error as NodeJS.ErrnoException).code !== "ENOENT")
         console.warn(
-          logLineText(`[Paseo Subscriptions] could not release the settings lock for ${shownPath(file)}`),
+          describeError(`[Paseo Subscriptions] could not release the settings lock for ${shownPath(file)}`),
           describeError(error),
         );
     });
@@ -643,7 +628,7 @@ const unreadableConfigs = new Set<string>();
 
 /**
  * Bounds the per-home sync records above like `lastSync` (`SYNC_STATE_MAX`): a home that goes away
- * without `forgetHome` clearing it would otherwise keep an entry for the daemon's lifetime.
+ * without `removeHome` clearing it would otherwise keep an entry for the daemon's lifetime.
  * A dropped record only re-syncs (or re-logs) sooner.
  */
 function boundMcpRecords(): void {
@@ -673,7 +658,7 @@ async function syncClaudeGlobalConfig(home: string): Promise<void> {
     const seed: Record<string, unknown> = {};
     for (const [key, value] of Object.entries(main ?? {})) if (!isAccountKey(key)) seed[key] = value;
     seed.hasCompletedOnboarding = true;
-    await writeJsonAtomically(target, seed);
+    await writeJsonUnsynced(target, seed);
     lastMcpSync.delete(home);
     lastMcpSync.set(home, sourceStat?.mtimeMs ?? 0);
     lastMcpKeys.delete(home);
@@ -709,10 +694,9 @@ async function syncClaudeGlobalConfig(home: string): Promise<void> {
       projects[path] = merged;
     }
     next.projects = projects;
-    // Identity-bearing: keep the previous copy before replacing, and fsync, as for the account's
-    // secret files. A crash on this non-durable write can leave an empty `.claude.json`, and
-    // `readJsonObject` then restores the kept copy instead of seeding a fresh identity.
-    await writeClaudeJsonInLock(target, next);
+    // Main's file changes with every session. Rewriting an unchanged one would fill the kept copies
+    // with the same content.
+    if (canonicalJson(next) !== canonicalJson(current)) await replaceSecretJson(target, next);
     return true;
   });
   if (synced) {
@@ -788,12 +772,8 @@ async function carryMcpOAuth(dir: string, from: Json): Promise<Json[]> {
         }
       }
       if (carried.length === 0) return true;
-      // Write through a dotfiles symlink, not replacing it. The store holds Muse tokens too:
-      // keep its previous copy (0600, beside it, last 5) before replacing it, as the account's
-      // own secret files do, so a bad carried entry can be undone without re-signing in.
-      const real = await realpath(file).catch(() => file);
-      await keepPreviousCopyLogged(real);
-      await writeJsonDurably(real, { ...current, mcpOAuth: next });
+      // Through a dotfiles symlink, not replacing it.
+      await replaceSecretJson(await realpath(file).catch(() => file), { ...current, mcpOAuth: next });
       return true;
     },
     CLAUDE_STORAGE_STALE_MS,
@@ -810,7 +790,7 @@ async function forgetNeedsAuth(home: string, servers: ReadonlySet<string>): Prom
   const cache = await readJsonObject(file);
   if (!cache || ![...servers].some((server) => server in cache)) return;
   for (const server of servers) delete cache[server];
-  await writeJsonAtomically(file, cache);
+  await writeJsonUnsynced(file, cache);
 }
 
 /**
@@ -889,22 +869,7 @@ function canonicalJson(value: unknown): string {
 }
 
 async function readSettings(path: string): Promise<Json | null> {
-  let value: unknown;
-  try {
-    value = await readJson(path);
-  } catch (error) {
-    // A torn settings file whose kept copies parse restores from the newest one, as
-    // `readJsonObject` does: the account's overrides are the only copy of its proxy/key, and
-    // the kept copies `keepPreviousCopyLogged` wrote for them were unreachable without this.
-    // A file with no kept copy (main's hand-edited settings, say) still fails closed below.
-    if ((error as NodeJS.ErrnoException).code !== undefined) throw error;
-    const kept = await readPreviousCopyJson(path);
-    if (kept === undefined) throw error;
-    console.error(
-      logLineText(`[Paseo Subscriptions] ${shownPath(path)} was not valid JSON; restored it from its newest kept copy`),
-    );
-    value = kept;
-  }
+  const value = await readJsonOrKeptCopy(path);
   if (value === undefined) return null;
   if (!isRecord(value)) throw new Error(`${path} is not a JSON object`);
   return value;
@@ -932,8 +897,7 @@ async function syncClaudeSettings(home: string): Promise<void> {
   if (!account && current && !current.isSymbolicLink()) {
     if (!current.isFile() || !(await isOwnHome(home))) return;
     account = (await readSettings(target)) ?? {};
-    await keepPreviousCopyLogged(overrides);
-    await writeJsonDurably(overrides, account);
+    await replaceSecretJson(overrides, account);
     console.log(
       describeError(
         `[Paseo Subscriptions] kept ${shownPath(target)}, which had no ${ACCOUNT_SETTINGS}, as that account's own settings; main's settings apply under it again`,
@@ -942,36 +906,36 @@ async function syncClaudeSettings(home: string): Promise<void> {
   }
   if (!account) {
     account = {};
-    await writeJsonAtomically(overrides, account);
+    await writeJsonUnsynced(overrides, account);
   }
   // Read before folding: it tells main's entries in a saved list from the account's own.
   const main = (await readSettings(join(mainClaudeDir(), "settings.json"))) ?? {};
-  if (current?.isFile()) {
+  const inherited = { ...process.env, ...providerEnv("claude") };
+  // An AWS Bedrock account's settings are made to agree with its sessions' environment (see account-files.ts).
+  const generate = async (own: Json): Promise<string | null> => {
+    const plain = accountSettings(main, own, inherited);
+    const settings = isBedrockHome(home) ? await bedrockSettingsForHome(home, plain) : plain;
+    return settings && `${JSON.stringify(settings, null, 2)}\n`;
+  };
+  const saved = current?.isFile() ? await readFile(target, "utf8").catch(() => null) : null;
+  let next = await generate(account);
+  // A file that already holds what these overrides make has no edits in it, even when a sync that
+  // stopped before the last write below left an older generated copy.
+  if (current?.isFile() && saved !== next) {
     const folded = await foldSavedSettings(home, account, main);
     if (folded) {
       account = folded;
-      // The account's own overrides, like every other edit here: fsync them and keep the
-      // previous copy, so a crash or a bad fold never destroys the only copy of them.
-      await keepPreviousCopyLogged(overrides);
-      await writeJsonDurably(overrides, account);
+      await replaceSecretJson(overrides, account);
+      next = await generate(account);
     }
   }
-
-  const inherited = { ...process.env, ...providerEnv("claude") };
-  // An AWS Bedrock account's settings are made to agree with its sessions' environment (see account-files.ts);
-  // one whose bedrock.json can't be read keeps its last ones, as for overrides that don't parse.
-  const generatedSettings = accountSettings(main, account, inherited);
-  const settings = isBedrockHome(home) ? await bedrockSettingsForHome(home, generatedSettings) : generatedSettings;
-  if (!settings) return;
-  const next = `${JSON.stringify(settings, null, 2)}\n`;
+  // A Bedrock account whose bedrock.json can't be read keeps its last settings.
+  if (next === null) return;
+  if (saved !== next) await writeTextAtomic(target, next, HOME_WRITE_OPTIONS);
+  // After `settings.json`: the other way around, the old settings would read as edits to the new ones.
   const generated = join(home, GENERATED_SETTINGS);
-  if (current?.isFile() && (await readFile(target, "utf8").catch(() => null)) === next) {
-    if ((await readFile(generated, "utf8").catch(() => null)) !== next)
-      await writeTextAtomic(generated, next, HOME_WRITE_OPTIONS);
-    return;
-  }
-  await writeTextAtomic(generated, next, HOME_WRITE_OPTIONS);
-  await writeTextAtomic(target, next, HOME_WRITE_OPTIONS);
+  if ((await readFile(generated, "utf8").catch(() => null)) !== next)
+    await writeTextAtomic(generated, next, HOME_WRITE_OPTIONS);
 }
 
 /**
@@ -1187,8 +1151,7 @@ async function editOverridesEnv(home: string, edit: (env: Json) => void): Promis
   await readSettings(join(mainClaudeDir(), "settings.json"));
   const target = join(home, "settings.json");
   if ((await lstat(target).catch(() => null))?.isFile()) await readSettings(target);
-  await keepPreviousCopyLogged(join(home, ACCOUNT_SETTINGS));
-  await writeJsonDurably(join(home, ACCOUNT_SETTINGS), next);
+  await replaceSecretJson(join(home, ACCOUNT_SETTINGS), next);
   await syncClaudeSettings(home);
 }
 
@@ -1227,18 +1190,9 @@ const TRAFFIC_VARIABLE: Record<keyof TrafficSwitches, string> = {
  * also beat what the daemon or the shell exports.
  */
 const API_ACCOUNT_ENV: Readonly<Record<string, string>> = {
-  ANTHROPIC_BASE_URL: ANTHROPIC_API,
-  ANTHROPIC_API_KEY: "",
-  ANTHROPIC_AUTH_TOKEN: "",
-  CLAUDE_CODE_OAUTH_TOKEN: "",
-  ANTHROPIC_CUSTOM_HEADERS: "",
+  ...Object.fromEntries(OTHER_PROVIDER_ENV.map((name) => [name, ""])),
   CLAUDE_CODE_USE_BEDROCK: "",
-  CLAUDE_CODE_USE_VERTEX: "",
-  CLAUDE_CODE_USE_FOUNDRY: "",
-  CLAUDE_CODE_USE_ANTHROPIC_AWS: "",
-  CLAUDE_CODE_USE_ANTHROPIC_GOOGLE_CLOUD: "",
-  CLAUDE_CODE_USE_MANTLE: "",
-  CLAUDE_CODE_SKIP_BEDROCK_AUTH: "",
+  ANTHROPIC_BASE_URL: ANTHROPIC_API,
 };
 
 /** Which key the account's own `env` holds, if any: what makes it an API account. */
@@ -1359,9 +1313,7 @@ async function approveApiKey(home: string, key: string, replaced: string | null)
       Array.isArray(entry) ? entry.filter((item): item is string => typeof item === "string") : [];
     const approved = list(responses.approved).filter((item) => item !== retire && item !== approve);
     const rejected = list(responses.rejected).filter((item) => item !== approve);
-    // Identity-bearing, same as the sync above: keep the previous copy and fsync, so a crash
-    // here cannot leave an empty `.claude.json` with no copy to restore from.
-    await writeClaudeJsonInLock(file, {
+    await replaceSecretJson(file, {
       ...config,
       customApiKeyResponses: { ...responses, approved: [...approved, approve], rejected },
     });
@@ -1635,8 +1587,10 @@ export function grokPrivate(name: string): boolean {
   );
 }
 
-export async function prepareGrokHome(home: string, force = false): Promise<void> {
+/** Brings a Grok home's shared entries in step with main; `wanted` as for `prepareClaudeHome`. */
+export async function prepareGrokHome(home: string, force = false, wanted?: () => Promise<boolean>): Promise<void> {
   await withHome(home, async () => {
+    if (wanted && !(await wanted())) return;
     if (recentlySynced(home, force)) return;
     const main = mainGrokHome();
     await syncOverlay(home, { main, shareDirs: ["sessions"], isPrivate: grokPrivate });
@@ -1648,8 +1602,18 @@ export async function prepareGrokHome(home: string, force = false): Promise<void
           if (error.code === "ENOENT") return null;
           throw error;
         });
-        if (!source) continue;
         const target = join(home, name);
+        if (!source) {
+          // Gone from main: so is the copy made of it, unless it was changed here.
+          const made = copies[name];
+          if (typeof made !== "string") continue;
+          const copy = await lstat(target).catch(() => null);
+          if (copy && !copy.isSymbolicLink() && (await grokPolicyFingerprint(target)) === made)
+            await rm(target, { recursive: true, force: true });
+          delete copies[name];
+          await writeJsonUnsynced(manifest, copies);
+          continue;
+        }
         const entry = await lstat(target).catch((error: NodeJS.ErrnoException) => {
           if (error.code === "ENOENT") return null;
           throw error;
@@ -1681,7 +1645,7 @@ export async function prepareGrokHome(home: string, force = false): Promise<void
             await rename(temporary, target);
           }
           copies[name] = fingerprint;
-          await writeJsonAtomically(manifest, copies);
+          await writeJsonUnsynced(manifest, copies);
         } finally {
           await rm(temporary, { recursive: true, force: true });
         }
@@ -1705,11 +1669,9 @@ export function normalizeBaseUrl(input: string): string {
   if (url.protocol !== "http:" && url.protocol !== "https:")
     throw new Error("The base URL must start with http:// or https://");
   if (url.username || url.password) throw new Error("Put credentials in the key field, not in the base URL");
-  if (url.search || url.hash) throw new Error("The base URL can't have a query or fragment");
-  // A `..` segment or a bare `?`/`#` in the trimmed input (the WHATWG parser drops the latter)
-  // would let the stored base URL escape its path when Pi resolves request paths against it.
-  if (url.pathname.split("/").includes("..") || /%2e/i.test(url.pathname) || /[?#]/.test(input.trim()))
-    throw new Error("The base URL can't contain `..`, a query or a fragment");
+  // Tested on the input: `URL` drops a bare `?` or `#`, and has already resolved any `..`.
+  if (/[?#]/.test(input)) throw new Error("The base URL can't have a query or fragment");
+  if (/%2e/i.test(url.pathname)) throw new Error("The base URL can't have an encoded dot (%2e)");
   return `${url.protocol}//${url.host}${url.pathname.replace(/\/+$/, "")}`;
 }
 
@@ -1775,13 +1737,12 @@ function piAccountFrom(value: Record<string, unknown> | null): PiAccount {
 }
 
 async function writePiAccount(home: string, account: PiAccount): Promise<void> {
-  await keepPreviousCopyLogged(join(home, PI_ACCOUNT_FILE));
   await mkdir(home, { recursive: true, mode: 0o700 });
   const value: Json = {};
   if (account.key) value.key = account.key;
   if (account.baseUrl) value.baseUrl = account.baseUrl;
   if (account.proxy) value.proxy = account.proxy;
-  await writeJsonDurably(join(home, PI_ACCOUNT_FILE), value);
+  await replaceSecretJson(join(home, PI_ACCOUNT_FILE), value);
 }
 
 /**

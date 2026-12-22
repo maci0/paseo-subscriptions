@@ -6,7 +6,6 @@ import type { Family } from "../../shared/model";
 import type { FamilyAdapter } from "../providers/adapter";
 import type { FamilyResolver } from "../providers/families";
 import { GrokAdapter } from "../providers/grok";
-import type { Reopener } from "../routing/reopen";
 import { Service } from "../service";
 import { StateStore, type StoredAccount } from "../storage/state";
 import { absentPi } from "../testing/fakes.test-support";
@@ -118,13 +117,10 @@ async function setUp() {
     adapters as Record<Family, FamilyAdapter>,
     store,
     { resolve: async () => ({ grok: "grok" }) } as unknown as FamilyResolver,
-    {
-      locate: async () => "/usr/local/bin/paseo",
-      reopen: async (id: string) => {
-        reopened.push(id);
-        return { ok: true as const };
-      },
-    } as unknown as Reopener,
+    async (_paseo: unknown, id: string) => {
+      reopened.push(id);
+      return { ok: true as const };
+    },
   );
   const agent = (id: string) => ({ id, provider: "grok", status: "idle", labels: {}, archivedAt: null });
   const paseo = {

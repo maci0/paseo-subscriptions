@@ -22,28 +22,13 @@ import {
   matching,
 } from "./composer-item";
 
-// What the app hands a plugin: Paseo 0.16 has `useComposer` and `Select`, an older app has neither.
-const app = vi.hoisted(() => ({
-  useComposer: undefined as unknown,
-  Select: undefined as unknown,
-  Combobox: undefined as unknown,
-  compact: true,
-  platform: "web",
-}));
-vi.mock("@getpaseo/plugin/client", () => ({
-  get useComposer() {
-    return app.useComposer;
-  },
-}));
+const app = vi.hoisted(() => ({ useComposer: (): unknown => ({}), compact: true, platform: "web" }));
+vi.mock("@getpaseo/plugin/client", () => ({ useComposer: () => app.useComposer() }));
 vi.mock("@getpaseo/plugin/client/ui", () => ({
   Action: "Action",
   Icon: "Icon",
-  get Select() {
-    return app.Select;
-  },
-  get Combobox() {
-    return app.Combobox;
-  },
+  Select: "Select",
+  Combobox: "Combobox",
 }));
 // Drawn with React Native's own views; here it's the element the control comes down to.
 vi.mock("./account-pill-button", () => ({ AccountPillButton: "AccountPillButton" }));
@@ -117,7 +102,6 @@ function view(accounts: AccountView[], fields: Partial<StateView> = {}): StateVi
     agents: [],
     logins: [],
     providers: { claude: "claude", "claude-team": "claude", codex: "codex" },
-    canReopen: true,
     browserSignIn: true,
     launchers: null,
     piLaunchers: null,
@@ -128,7 +112,6 @@ function view(accounts: AccountView[], fields: Partial<StateView> = {}): StateVi
     openCodeAvailable: false,
     autoSwitch: true,
     autoContinue: true,
-    agentMetadata: true,
     warnings: [],
     ...fields,
   };
@@ -175,12 +158,6 @@ describe("the accounts a composer without an agent offers", () => {
     for (const chosen of ["gone", "chatgpt", "out", "", 7, null, { id: "work" }]) {
       expect(accountChoices(state, "claude", chosen)?.value, String(chosen)).toBe(FOLLOW);
     }
-  });
-
-  it("offers nothing where the host's Paseo keeps no agent metadata to carry the choice in", () => {
-    // An app from 0.16 with a host before it, or a Paseo Subscriptions on the host from before it said.
-    expect(accountChoices(view([main, work], { agentMetadata: false }), "claude", undefined)).toBeNull();
-    expect(accountChoices(view([main, work], { agentMetadata: undefined }), "claude", undefined)).toBeNull();
   });
 
   it("offers nothing without a second account, with the account button off, or for a provider Paseo Subscriptions doesn't route", () => {
@@ -335,7 +312,6 @@ function setUp(
     setModel,
     setMetadata,
   });
-  app.Select = "Select";
   const client = {
     openScreen,
     addComposerItem(item: Item) {
@@ -371,29 +347,6 @@ function unwrap(element: ReactElement<Record<string, unknown>> | null): ReactEle
 }
 
 describe("the account control for an agent that doesn't exist yet", () => {
-  beforeEach(() => {
-    app.useComposer = undefined;
-    app.Select = undefined;
-  });
-
-  it("is left out of an app without composer items", () => {
-    const store = { state: view([main, work]) } as unknown as ZeroSubStore;
-    const added = vi.fn(() => () => undefined);
-    // Paseo before 0.16: no `addComposerItem`, no `useComposer`, no `Select`.
-    const older = contributeComposerItem({} as PluginClientContext, store);
-    expect(older.added).toBe(false);
-    expect(() => older.stop()).not.toThrow();
-    // Whichever of the three is missing, nothing is added, and the account button is told so.
-    expect(contributeComposerItem({ addComposerItem: added } as unknown as PluginClientContext, store).added).toBe(
-      false,
-    );
-    app.useComposer = () => ({});
-    expect(contributeComposerItem({ addComposerItem: added } as unknown as PluginClientContext, store).added).toBe(
-      false,
-    );
-    expect(added).not.toHaveBeenCalled();
-  });
-
   it("is added once and removed with the plugin", () => {
     const { items, removed, control } = setUp(view([main, work]), { context: "draft" });
     expect(items.map((item) => item.id)).toEqual(["account"]);
@@ -403,8 +356,6 @@ describe("the account control for an agent that doesn't exist yet", () => {
   });
 
   it("carries on without it when the app refuses the item", () => {
-    app.useComposer = () => ({});
-    app.Select = "Select";
     const warn = vi.spyOn(console, "warn").mockImplementation(() => undefined);
     const client = {
       addComposerItem() {
@@ -492,13 +443,6 @@ describe("the account control for an agent that doesn't exist yet", () => {
       { ...profile, vertex: { ...vertex, openCode: false } },
     ])
       expect(setUp(view([inactive]), { context: "draft", provider: "opencode" }).render()).toBeNull();
-  });
-
-  it("doesn't show on a host without metadata support, where choosing would fail the agent's creation", () => {
-    for (const context of ["draft", "new-workspace"]) {
-      expect(setUp(view([main, work], { agentMetadata: false }), { context }).render(), context).toBeNull();
-      expect(setUp(view([main, work], { agentMetadata: undefined }), { context }).render(), context).toBeNull();
-    }
   });
 });
 
@@ -643,11 +587,10 @@ describe("the accounts a running agent's composer offers", () => {
 });
 
 describe("the account control of a running agent", () => {
-  beforeEach(() => {
-    app.useComposer = undefined;
-    app.Select = undefined;
-  });
   const named = { [AGENT_METADATA_KEY]: "agent-1" };
+  /** With keepComposerPill off, the control is a plain Select. */
+  const running = (accounts: AccountView[], fields: Partial<AgentRoute> = {}) =>
+    view(accounts, { agents: [route(fields)], keepComposerPill: false });
 
   it("shows the agent's account once the agent's metadata says which agent it is", () => {
     const element = setUp(running([main, work]), { context: "agent", metadata: named }).render();
@@ -706,9 +649,6 @@ describe("the account control of a running agent", () => {
 // With keepComposerPill on, a running agent's control reads as its account button does.
 describe("a running agent's control, as the account button shows it", () => {
   beforeEach(() => {
-    app.useComposer = undefined;
-    app.Select = undefined;
-    app.Combobox = undefined;
     // A phone's composer, unless a test says otherwise: there the control is Paseo's own.
     app.compact = true;
     app.platform = "web";
@@ -716,7 +656,6 @@ describe("a running agent's control, as the account button shows it", () => {
   const named = { [AGENT_METADATA_KEY]: "agent-1" };
 
   async function combo(state: StateView) {
-    app.Combobox = "Combobox";
     const element = required(setUp(state, { context: "agent", metadata: named }).render());
     expect(element.type).toBe("Combobox");
     const search = element.props.search as (input: { query: string }) => Promise<ComboboxEntry[]>;
@@ -724,7 +663,6 @@ describe("a running agent's control, as the account button shows it", () => {
   }
 
   it("is the account button itself off a phone: the usage on a pill that opens the button's own menu", () => {
-    app.Combobox = "Combobox";
     app.compact = false;
     const element = required(setUp(running([main, work]), { context: "agent", metadata: named }).render());
     expect(element.type).toBe("AccountPillButton");
@@ -738,7 +676,6 @@ describe("a running agent's control, as the account button shows it", () => {
   });
 
   it("checks whether it's on screen whenever its view is laid out, as when its tab comes into view", () => {
-    app.Combobox = "Combobox";
     for (const compact of [false, true]) {
       app.compact = compact;
       const { items } = setUp(running([main, work]), { context: "agent", metadata: named });
@@ -752,7 +689,6 @@ describe("a running agent's control, as the account button shows it", () => {
 
   it("is Paseo's own control in the native apps, also where the composer isn't compact (a tablet, a phone on its side)", () => {
     // The pill's menu is placed with `position: fixed`, which only React Native for the web has.
-    app.Combobox = "Combobox";
     app.compact = false;
     app.platform = "ios";
     expect(setUp(running([main, work]), { context: "agent", metadata: named }).render()?.type).toBe("Combobox");
@@ -812,7 +748,6 @@ describe("a running agent's control, as the account button shows it", () => {
   });
 
   it("names a ChatGPT agent's provider in the pill's tooltip and on the list, as the account button does", () => {
-    app.Combobox = "Combobox";
     app.compact = false;
     const state = running([account("a", { family: "codex", isDefault: true }), account("b", { family: "codex" })], {
       family: "codex",
@@ -829,7 +764,6 @@ describe("a running agent's control, as the account button shows it", () => {
   });
 
   it("shows as a list that can say the usage on the control, and moves the agent from it", async () => {
-    app.Combobox = "Combobox";
     const { render, rpc, openScreen } = setUp(running([main, work]), { context: "agent", metadata: named });
     const element = required(render());
     expect(element.type).toBe("Combobox");
@@ -848,15 +782,11 @@ describe("a running agent's control, as the account button shows it", () => {
     expect(openScreen).toHaveBeenCalledWith({ screenId: "accounts" });
   });
 
-  it("stays a plain Select with the preference off, or in an app without the list", () => {
-    app.Combobox = "Combobox";
-    // With the preference off, as before.
+  it("stays a plain Select with the preference off", () => {
     expect(
       setUp(running([main, work], {}, { keepComposerPill: false }), { context: "agent", metadata: named }).render()
         ?.type,
     ).toBe("Select");
-    app.Combobox = undefined;
-    expect(setUp(running([main, work]), { context: "agent", metadata: named }).render()?.type).toBe("Select");
   });
 
   it("matches a search against the name and the usage", () => {

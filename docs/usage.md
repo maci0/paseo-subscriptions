@@ -40,7 +40,7 @@ Expand a subscription card to set a **Renewal date** and mark it as estimated. Y
 
 **Plan → Next actions** lists billing dates, banked resets expiring within seven days, usage windows with room in their final day and budgets at 80% or more. Reminders leave plans unchanged.
 
-**Settings → Limits → Alerts** sends Paseo notifications. **Usage alert** (85% by default, **Off** to stop) notifies once per window period when any reported window reaches it; an expanded subscription card's **Usage alert** overrides it for that account. Cached or failed readings raise no usage alerts. **Reset and renewal alerts** notifies once when a banked reset expires within a day and once on the day before a renewal date. The daemon checks every five minutes after a client has loaded accounts or an agent has opened since the plugin started. Sent alerts are recorded in `data/alerts.json` for 60 days, so restarts do not repeat them; a notification Paseo rate-limits is retried at the next check.
+**Settings → Limits → Alerts** sends Paseo notifications. **Usage alert** (85% by default, **Off** to stop) notifies once per window period when any reported window reaches it, also when the account goes straight to its limit; an expanded subscription card's **Usage alert** overrides it for that account. Cached or failed readings raise no usage alerts. **Reset and renewal alerts** notifies once when a banked reset expires within a day and once on the day before a renewal date. Times are the host's and name its time zone. Hidden CLI logins raise no alerts. The daemon checks every five minutes after a client has loaded accounts or an agent has opened since the plugin started. Sent alerts are recorded in `data/alerts.json` for 60 days, so restarts do not repeat them; a notification Paseo rate-limits is retried at the next check.
 
 ## API budgets
 
@@ -79,7 +79,7 @@ Some plans include ChatGPT reset credits or Claude Code limit resets. Cards with
 
 ## Codex Fast mode
 
-Choose **Fast mode** from a ChatGPT subscription's actions in **Paseo Subscriptions**. Enter a `YYYY-MM-DD` date inclusive through the UTC day, or select **Clear** to end early. Dates are per login, so a banked reset or offer can apply to just that login.
+Choose **Fast mode** from a ChatGPT subscription's actions in **Paseo Subscriptions**. Enter a `YYYY-MM-DD` date, which includes that whole day in your device's time zone, or select **Clear** to end early. Dates are per login, so a banked reset or offer can apply to just that login.
 
 Paseo Subscriptions checks the latest usage and switches only Standard agents whose models offer Fast in Paseo's speed control. Fast pauses at 90% weekly usage, another full account-wide window, a quota ceiling or unavailable current usage. It can resume from a fresh reading with room before expiry.
 

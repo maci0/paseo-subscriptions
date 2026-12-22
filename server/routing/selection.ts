@@ -1,29 +1,16 @@
-import type { Preferences } from "../../shared/preferences";
 import { capsAccount, windowScope } from "../../shared/format";
 import {
-  isBedrockAccount,
-  FIVE_HOUR_MINUTES,
-  PACE_GATE_PERCENT,
-  WEEK_MINUTES,
-  WEEK_NEARLY_USED_PERCENT,
   type Family,
+  FIVE_HOUR_MINUTES,
+  isBedrockAccount,
+  PACE_GATE_PERCENT,
   type PaceView,
   type Usage,
   type UsageWindow,
+  WEEK_MINUTES,
+  WEEK_NEARLY_USED_PERCENT,
 } from "../../shared/model";
-import { fiveHourWindow, weeklyWindow } from "../usage/windows";
-
-import {
-  accountsOf,
-  defaultAccount,
-  findAccount,
-  mainAccount,
-  type Binding,
-  type NextAgentPick,
-  type StoredAccount,
-  type StoredState,
-} from "../storage/state";
-
+import type { Preferences } from "../../shared/preferences";
 import {
   antigravityModelScope,
   canStandIn,
@@ -37,6 +24,18 @@ import {
   modelQuotaLimit,
   quotaCeilingHit,
 } from "../storage/eligibility";
+
+import {
+  accountsOf,
+  type Binding,
+  defaultAccount,
+  findAccount,
+  mainAccount,
+  type NextAgentPick,
+  type StoredAccount,
+  type StoredState,
+} from "../storage/state";
+import { fiveHourWindow, weeklyWindow } from "../usage/windows";
 
 /** Weekly resets only steer a new agent when every account it could use was read this recently. */
 const FRESH_READING_MS = 30 * 60_000;
@@ -223,6 +222,9 @@ export function paceView(usage: Usage | null | undefined, pending: number, now: 
   };
 }
 
+/** `StoredAccount.priority` of an account without one: after every numbered account. */
+const UNRANKED = 10;
+
 /**
  * Prefer usable accounts below the 5-hour gate, then lowest peak, breaking ties by default then CLI
  * login. Peak alone favors 81% 5-hour usage over 88% weekly despite imminent exhaustion. Full
@@ -235,14 +237,7 @@ export function paceView(usage: Usage | null | undefined, pending: number, now: 
  *
  * Only with `paidFallback` (preference `paidApiFallback`) choose a usable paid API account
  * (`isPaidStandIn`) when no subscription can substitute.
- *
- * With `weeklyRoom` for new Claude agents (see `chooseAccount`), rank accounts outside the gate by
- * descending `weeklyRoomScore`, breaking ties normally. If any candidate lacks a weekly reading, use
- * normal ranking alone because that account may have the most at risk.
  */
-/** `StoredAccount.priority` of an account without one: after every numbered account. */
-const UNRANKED = 10;
-
 export function mostAvailable(
   state: StoredState,
   family: Family,
@@ -252,22 +247,10 @@ export function mostAvailable(
   paidFallback = false,
   pacing?: Pacing,
   model?: string | null,
-  weeklyRoom = false,
   excludeBedrock = false,
 ): StoredAccount | undefined {
-  const picks = availablePicks(
-    state,
-    family,
-    usageOf,
-    now,
-    exclude,
-    paidFallback,
-    pacing,
-    model,
-    weeklyRoom,
-    excludeBedrock,
-  );
-  return picks.weekly ?? picks.headroom;
+  return availablePicks(state, family, usageOf, now, exclude, paidFallback, pacing, model, false, excludeBedrock)
+    .headroom;
 }
 
 function compareRanks(a: number[], b: number[]): number {
@@ -291,7 +274,7 @@ function weightedPick(accounts: StoredAccount[], weightTurn: number): StoredAcco
   // never or `NaN` times and always return the first account; fold it into the cycle instead.
   const turn = Number.isFinite(weightTurn) ? weightTurn : 0;
   const target = ((turn % total) + total) % total;
-  for (let turn = 0; turn <= target; turn++) {
+  for (let step = 0; step <= target; step++) {
     winner = first;
     for (const entry of rotation) {
       entry.score += entry.weight;
@@ -302,6 +285,12 @@ function weightedPick(accounts: StoredAccount[], weightTurn: number): StoredAcco
   return winner.account;
 }
 
+/**
+ * `headroom`: the pick of `mostAvailable`. With `weeklyRoom`, for new Claude agents (see
+ * `chooseAccount`), `weekly` ranks accounts outside the gate by descending `weeklyRoomScore`,
+ * breaking ties normally. It's absent when any candidate lacks a weekly reading, because that
+ * account may have the most at risk.
+ */
 function availablePicks(
   state: StoredState,
   family: Family,
@@ -737,7 +726,6 @@ export function chooseAccount(
           input.paidFallback,
           pacing,
           input.model,
-          false,
           input.excludeBedrock,
         );
         if (key) fallbacks?.set(key, alternative ?? null);

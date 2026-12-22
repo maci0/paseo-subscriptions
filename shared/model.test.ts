@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { AgentRouteSchema, MODEL_FALLBACK_FAMILIES, ModelFallbackFamilySchema, StateViewSchema } from "./model";
 import { preferences } from "./preferences";
+import { updateBedrockAccount } from "./rpc";
 import { sampleState } from "./sample-payloads.test-support";
 
 const route = (selectionReason?: string) => ({
@@ -43,4 +44,11 @@ describe("model fallback families", () => {
       false,
     );
   });
+});
+
+it("refuses an undeclared Bedrock model field instead of clearing every override", () => {
+  const input = (models: Record<string, string>) =>
+    updateBedrockAccount.input.safeParse({ accountId: "claude-1", region: "us-east-1", source: "host", models });
+  expect(input({ sonnet: "example-model" }).error).toBeUndefined();
+  expect(input({ sonet: "example-model" }).success).toBe(false);
 });

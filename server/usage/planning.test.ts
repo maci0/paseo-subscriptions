@@ -1,12 +1,13 @@
 import { mkdtemp, rm } from "node:fs/promises";
-import { join } from "node:path";
 import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { expect, it, vi } from "vitest";
-import { PlanSchema, type AccountView, type Budget } from "../../shared/model";
+import { type AccountView, type Budget, PlanSchema } from "../../shared/model";
 import { nextActions } from "../../shared/planning";
-import { ApiUsageStore, planView } from "./api-usage";
-import { cycleKey, vertexModels } from "./planning";
+import { vertexModels } from "../providers/vertex";
 import { run } from "../runtime/run-command";
+import { ApiUsageStore, planView } from "./api-usage";
+import { cycleKey } from "./planning";
 
 vi.mock("../runtime/run-command", () => ({ run: vi.fn() }));
 

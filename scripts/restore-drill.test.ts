@@ -5,7 +5,11 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { promisify } from "node:util";
-import { expect, it } from "vitest";
+import { expect, it, vi } from "vitest";
+
+// Each test starts several bun processes; the limit bounds a hang, not the work (5.2 s measured on a
+// host at load 70, past the 5 s default).
+vi.setConfig({ testTimeout: 60_000 });
 
 const execFileAsync = promisify(execFile);
 const DRILL = fileURLToPath(new URL("./restore-drill.mjs", import.meta.url));

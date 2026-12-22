@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { FIVE_HOUR_MINUTES, WEEK_MINUTES } from "../../shared/model";
 import type { Usage, UsageWindow } from "../../shared/model";
+import { FIVE_HOUR_MINUTES, WEEK_MINUTES } from "../../shared/model";
 import { fiveHourWindow, weeklyWindow } from "./windows";
 
 /**

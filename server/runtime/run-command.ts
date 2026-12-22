@@ -1,4 +1,4 @@
-import { spawn, type ChildProcess } from "node:child_process";
+import { type ChildProcess, spawn } from "node:child_process";
 import { StringDecoder } from "node:string_decoder";
 import { redactPersonalData } from "../../shared/text";
 import { describeError, redactSecrets } from "../storage/redact";
@@ -166,11 +166,7 @@ export function run(
       // The parent can exit on SIGTERM while a descendant in its group ignores it.
       if (killTimer) killGroup(child, "SIGKILL");
       clearTimeout(killTimer);
-      drainTimer = setTimeout(() => {
-        child.stdout?.destroy();
-        child.stderr?.destroy();
-        finish(code);
-      }, EXIT_DRAIN_MS);
+      drainTimer = setTimeout(() => finish(code), EXIT_DRAIN_MS);
     });
     child.on("close", finish);
     if (options.reply) child.stdin?.write(options.input ?? "");

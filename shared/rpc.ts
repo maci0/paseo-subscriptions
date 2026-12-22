@@ -1,11 +1,11 @@
 import { defineRpc } from "@getpaseo/plugin";
 import { z } from "zod";
 import { CodexFastUntilSchema, CodexFastZoneSchema } from "./codex-fast-date";
-import { hasControlCharacter, hasLoneSurrogate } from "./text";
 import {
   ApiKeyKindSchema,
   ApiPriceSchema,
   BedrockSourceSchema,
+  CloudProjectSchema,
   ExcludedModelsSchema,
   FamilySchema,
   LoginMethodSchema,
@@ -15,10 +15,10 @@ import {
   StateViewSchema,
   TrafficSwitchesSchema,
   VertexFamilySchema,
-  VertexSchema,
   VertexPathSchema,
-  CloudProjectSchema,
+  VertexSchema,
 } from "./model";
+import { hasControlCharacter, hasLoneSurrogate } from "./text";
 import { ForkDeliverySchema } from "./timeline";
 
 /** User label: NFC before the 40-unit limit (NFC/NFD count alike); no control characters. */
@@ -87,7 +87,7 @@ export const startLogin = defineRpc({
 
 export const submitLoginCode = defineRpc({
   name: "subscriptions.login.code",
-  input: z.strictObject({ loginId: z.string(), code: z.string().trim().min(1) }),
+  input: z.strictObject({ loginId: z.string(), code: z.string().trim().min(1).max(4096) }),
   output: LoginViewSchema,
 });
 
@@ -214,7 +214,7 @@ const BedrockFields = {
   sessionToken: z.string().trim().max(4096).optional(),
   /** Model IDs for the model and family defaults; empty keeps Claude Code's. */
   models: z
-    .object({
+    .strictObject({
       model: z.string().trim().max(200).optional(),
       opus: z.string().trim().max(200).optional(),
       sonnet: z.string().trim().max(200).optional(),
@@ -305,12 +305,12 @@ export const importPiAccount = defineRpc({
 
 export type { ReopenSummary } from "./model";
 
-/** `movedAgents`: agents that ran on the account. `moves`: how moving them went (older servers omit). */
+/** `movedAgents`: agents that ran on the account. `moves`: how moving them went. */
 export const removeAccount = defineRpc({
   name: "subscriptions.accounts.remove",
   /** Also sign out an account whose folder stays. */
   input: z.strictObject({ accountId: z.string(), signOut: z.boolean().optional() }),
-  output: z.object({ ok: z.literal(true), movedAgents: z.number(), moves: ReopenSummarySchema.optional() }),
+  output: z.object({ ok: z.literal(true), movedAgents: z.number(), moves: ReopenSummarySchema }),
 });
 
 export const clearAccountLimit = defineRpc({

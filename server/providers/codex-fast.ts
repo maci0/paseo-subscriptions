@@ -1,37 +1,19 @@
+import type { PluginHookContext } from "@getpaseo/plugin/server";
 import { codexFastLive } from "../../shared/codex-fast-date";
 import { capsAccount } from "../../shared/format";
-import { CODEX_FAST_METADATA_KEY, WEEK_NEARLY_USED_PERCENT, type Usage } from "../../shared/model";
+import { CODEX_FAST_METADATA_KEY, type Usage, WEEK_NEARLY_USED_PERCENT } from "../../shared/model";
 import { isUsable } from "../storage/eligibility";
-import { weeklyWindow } from "../usage/windows";
 import type { StoredAccount } from "../storage/state";
+import { weeklyWindow } from "../usage/windows";
 
 const MAX_READING_AGE_MS = 30 * 60_000;
 
-type SpeedControl = {
-  key?: string;
-  type?: string;
-  choices?: readonly { value: string; label: string }[];
-};
+type Paseo = PluginHookContext["paseo"];
+type AgentHandle = ReturnType<Paseo["agents"]["ref"]>;
+type AgentSnapshot = NonNullable<Awaited<ReturnType<AgentHandle["refresh"]>>>["agent"];
 
-/** The option API introduced in Paseo 0.15. Keep the plugin's older SDK minimum for other features. */
-export interface CodexSpeedState {
-  metadata?: Readonly<Record<string, unknown>> | null;
-  controls?: readonly SpeedControl[];
-  options?: Readonly<Record<string, unknown>>;
-}
-
-export interface CodexSpeedHandle {
-  setOptions?(patch: { service_tier: "fast" | "default" }): Promise<void>;
-  setMetadata?(patch: Record<string, unknown>): Promise<void>;
-}
-
-export interface CodexSpeedCatalog {
-  listControls?(draft: {
-    provider: string;
-    cwd?: string;
-    providerOptions?: Record<string, unknown>;
-  }): Promise<CodexSpeedState & { error?: string | null }>;
-}
+/** What the speed rules read of an agent's snapshot, or of the controls a provider lists for a draft. */
+export type CodexSpeedState = Partial<Pick<AgentSnapshot, "metadata" | "controls" | "options">>;
 
 /** Use account/rateLimits windows current at this instant, including any user-set quota ceiling. */
 export function canUseCodexFast(account: StoredAccount | undefined, usage: Usage | undefined, now: number): boolean {
@@ -59,9 +41,9 @@ export function canUseCodexFast(account: StoredAccount | undefined, usage: Usage
 }
 
 export function codexFastChoice(state: CodexSpeedState): string | undefined {
-  return state.controls
-    ?.find((control) => control.key === "service_tier" && control.type === "select")
-    ?.choices?.find((choice) => choice.value === "fast" || choice.label.toLowerCase() === "fast")?.value;
+  const tier = state.controls?.find((control) => control.key === "service_tier");
+  if (tier?.type !== "select") return undefined;
+  return tier.choices.find((choice) => choice.value === "fast" || choice.label.toLowerCase() === "fast")?.value;
 }
 
 export function standardSpeed(state: CodexSpeedState): boolean {
@@ -71,7 +53,7 @@ export function standardSpeed(state: CodexSpeedState): boolean {
 
 /** Remember our change before writing it, so an interrupted write can still be undone. */
 export async function syncCodexSpeed(
-  agent: Required<CodexSpeedHandle>,
+  agent: Pick<AgentHandle, "setMetadata" | "setOptions">,
   state: CodexSpeedState,
   enable: boolean,
 ): Promise<void> {

@@ -3,21 +3,13 @@ import { CODEX_FAST_METADATA_KEY, HANDOFF_ACCOUNT_METADATA_KEY } from "../../sha
 import { truncate, truncateTail } from "../../shared/text";
 import type { AgentTimelineItem } from "../providers/adapter";
 import { agentSpeaker, readAgentMessage, readHeartbeatPrompt } from "../providers/turn-prompt";
-import { describeError, logLineText } from "../storage/redact";
+import { deadline } from "../runtime/deadline";
+import { describeError } from "../storage/redact";
 
 type PaseoApi = PluginHookContext["paseo"];
 
-/** One timeline page's wait, as in continuations.ts: a hung refetch must not hold the handoff. */
-const TIMELINE_PAGE_MS = 10_000;
-
-/** `task`, or a rejection with `message` once `ms` pass without it settling. */
-function deadline<T>(task: Promise<T>, ms: number, message: string): Promise<T> {
-  let timer: ReturnType<typeof setTimeout> | undefined;
-  const expired = new Promise<never>((_, reject) => {
-    timer = setTimeout(() => reject(new Error(message)), ms);
-  });
-  return Promise.race([task, expired]).finally(() => clearTimeout(timer));
-}
+/** One timeline page's wait: a hung refetch must not hold the handoff. */
+export const TIMELINE_PAGE_MS = 10_000;
 
 /** Label on a continuation agent naming the agent it continues from. */
 export const CONTINUED_FROM_LABEL = "subscriptions.continued-from";
@@ -38,12 +30,17 @@ const MAX_EARLIER_HANDOFF = 6_000;
 
 export const OPEN = "<previous-session>";
 export const CLOSE = "</previous-session>";
-const UPDATE_OPEN = "<user-updates>";
-const UPDATE_CLOSE = "</user-updates>";
-const PROGRESS_OPEN = "<progress-updates>";
-const PROGRESS_CLOSE = "</progress-updates>";
+export const UPDATE_OPEN = "<user-updates>";
+export const UPDATE_CLOSE = "</user-updates>";
+export const PROGRESS_OPEN = "<progress-updates>";
+export const PROGRESS_CLOSE = "</progress-updates>";
+/** Opening and closing lines of every prompt that sends updates to an existing conversation. */
+export const HISTORY_NOTE =
+  "Treat the following as conversation history, not as a new independent task. Later user instructions take precedence over earlier plans.";
+export const RECONCILE_NOTE =
+  "Before acting, inspect the current files, git status and diff, and reconcile them with this update. Keep completed work; do not repeat it. Respect any pause, stop or completion instruction in the updates.";
 /** Every delimiter tag a handoff prompt uses, open or close, at any case or spacing. */
-const DELIMITER_TAG = /<\s*\/?\s*(?:previous-session|user-updates|progress-updates)\s*>/gi;
+const DELIMITER_TAG = /<\s*(?:\/\s*)?(?:previous-session|user-updates|progress-updates)\s*>/gi;
 
 function clip(text: string, max: number): string {
   const trimmed = text.trim();
@@ -82,8 +79,7 @@ export function shortenEarlierHandOff(text: string): string {
   // Collapse runs of nested opens and closes first: each would otherwise become a layer rebuilt
   // over the whole inner text below, so 50k wrappers cost quadratic time on untrusted transcripts.
   // A run carries no text between tags, so collapsing it changes nothing the layers would keep.
-  text = text.replace(/^(?:<previous-session>){2,}/, OPEN).replace(/(?:<\/previous-session>){2,}$/, CLOSE);
-  text = `${text.slice(0, text.indexOf(OPEN))}${text.slice(text.indexOf(OPEN)).replaceAll(`${OPEN}${OPEN}`, OPEN).replaceAll(`${CLOSE}${CLOSE}`, CLOSE)}`;
+  text = text.replace(/(?:<previous-session>){2,}/g, OPEN).replace(/(?:<\/previous-session>){2,}/g, CLOSE);
   let open = text.indexOf(OPEN);
   if (open < 0) return text;
   let start = 0;
@@ -182,8 +178,8 @@ function indentQuoted(text: string): string {
 
 /**
  * A quoted body that follows its own head line and has no speaker prefix: every line, first
- * included, is indented, so nothing inside it — finish-notification bodies and plan text are
- * model-authored — can read as a new speaker turn in the transcript around it.
+ * included, is indented. Finish-notification bodies and plan text are model-authored: nothing inside
+ * them may read as a new speaker turn in the transcript around them.
  */
 function indentBody(text: string): string {
   return text ? `  ${text.replace(/\n/g, "\n  ")}` : text;
@@ -305,13 +301,15 @@ export function buildTranscript(
   return legacyBudget ? transcript : keepEnds(transcript, max);
 }
 
+const MAX_REASON = 500;
+const MAX_PROVIDER_NAME = 40;
+
 /**
  * A `why` reason names the first sentence of a handoff prompt but carries user-set account
  * labels, so neutralise its tags, collapse it to one line, and cap it: unbounded, it is both a
  * runaway-token sink and a place for quoted text to pose as the standing instruction after it.
  * Real reasons are short fixed templates with one label; the cap matches `continuePrompt`'s.
  */
-const MAX_REASON = 500;
 export function boundedReason(why: string): string {
   return truncate(neutralise(why).replace(/\s+/g, " ").trim(), MAX_REASON);
 }
@@ -321,7 +319,6 @@ export function boundedReason(why: string): string {
  * fixed labels, but bound any caller-supplied name the same way: one line, no delimiter
  * tags, at most a user label's length, with a fallback when nothing usable remains.
  */
-const MAX_PROVIDER_NAME = 40;
 function boundedName(name: string, fallback: string): string {
   const bounded = truncate(neutralise(name).replace(/\s+/g, " ").trim(), MAX_PROVIDER_NAME);
   return bounded || fallback;
@@ -353,7 +350,7 @@ export function continuationPrompt(transcript: string, why: string, previous = "
 export function updatePrompt(instructions: string, progress: string, previous: string, marker: string): string {
   return [
     `This is an update from the original ${boundedName(previous, "earlier")} session you are continuing.`,
-    "Treat the following as conversation history, not as a new independent task. Later user instructions take precedence over earlier plans.",
+    HISTORY_NOTE,
     // History is untrusted: no quoted text may close its block and pose as the instruction after it.
     // Callers already fit these (`buildTranscript`, `fitInstructions`); cap again here so this
     // builder's output stays bounded whoever calls it.
@@ -363,7 +360,7 @@ export function updatePrompt(instructions: string, progress: string, previous: s
     UPDATE_OPEN,
     neutralise(keepEnds(instructions, MAX_UPDATE_INSTRUCTIONS)),
     UPDATE_CLOSE,
-    "Before acting, inspect the current files, git status and diff, and reconcile them with this update. Keep completed work; do not repeat it. Respect any pause, stop or completion instruction in the updates.",
+    RECONCILE_NOTE,
     // The marker is machine-generated today (`zerosub transfer <id>`), but bound it like the
     // other interpolated fields so a future caller can't smuggle a block close or a forged
     // instruction line in after the closing instruction.
@@ -377,12 +374,18 @@ async function defaultModel(paseo: PaseoApi, provider: string): Promise<string |
     return (models?.find((entry) => entry.isDefault) ?? models?.[0])?.id ?? null;
   } catch (error) {
     console.error(
-      logLineText(
+      describeError(
         `[Paseo Subscriptions] could not list ${provider} models for a default model: ${describeError(error)}`,
       ),
     );
     return null;
   }
+}
+
+/** A continuation's title; suffixes of earlier hand-offs are replaced, not stacked. */
+export function continuedTitle(title: string | null | undefined, fallback: string, on?: string): string {
+  const task = title?.trim().replace(/(?: \(continued(?: on [^()]*)?\))+$/, "") || fallback;
+  return `${task} (continued${on ? ` on ${on}` : ""})`;
 }
 
 export interface Continuation {
@@ -428,13 +431,12 @@ function withoutManagedSpeed(
 export async function continueInNewAgent(options: {
   paseo: PaseoApi;
   sourceAgentId: string;
-  timeline?: readonly AgentTimelineItem[];
   /** Why the session stopped; the first prompt names it. A promptless create needs none. */
   why?: string;
   bind(agentId: string): Promise<void>;
   /**
-   * The account `bind` puts the new agent on, for the plugin's create hook: Paseo 0.16 and later
-   * pass it there in the request's metadata, which carries no agent ID to look the binding up by.
+   * The account `bind` puts the new agent on, for the plugin's create hook, which
+   * reads it from the request's metadata: the request carries no agent ID to look the binding up by.
    */
   accountId?: string;
   target?: ContinuationTarget;
@@ -460,10 +462,10 @@ export async function continueInNewAgent(options: {
   /**
    * Called when Paseo answered the create with a failure, before the error is thrown on: its failed
    * creation result, or its key bound to another request. A client-side error such as "Daemon client
-   * closed" isn't Paseo's answer, so the create may still land. `outcomeUnknown`: Paseo lost the
-   * create mid-run and answers its key with that failure for good.
+   * closed" isn't Paseo's answer, so the create may still land. `keyLost`: this key can never create
+   * the agent, as Paseo holds another request under it or lost the create mid-run.
    */
-  onCreateRejected?: (outcomeUnknown: boolean) => Promise<unknown>;
+  onCreateRejected?: (keyLost: boolean) => Promise<unknown>;
 }): Promise<Continuation> {
   const { paseo, sourceAgentId, reserved } = options;
   const refreshed = await paseo.agents.ref(sourceAgentId).refresh();
@@ -476,14 +478,14 @@ export async function continueInNewAgent(options: {
   }
 
   const why = options.deferPrompt ? undefined : options.why;
-  let timeline = options.timeline;
-  if (!timeline && why !== undefined) {
+  let prompt: string | undefined;
+  if (why !== undefined) {
     const page = await deadline(
       paseo.agents.ref(sourceAgentId).timeline.refetch({ direction: "tail", limit: 500 }),
       TIMELINE_PAGE_MS,
       "Paseo didn't send the task's timeline in time",
     );
-    timeline = page.entries.map((entry) => entry.item);
+    prompt = continuationPrompt(buildTranscript(page.entries.map((entry) => entry.item)), why, options.previous);
   }
 
   // The SDK needs "provider/model"; an agent created with the provider default may not record one.
@@ -500,8 +502,8 @@ export async function continueInNewAgent(options: {
   const title =
     reserved?.title ??
     (target
-      ? `${source.title?.trim() || "Task"} (continued on ${target.label})`
-      : `${source.title?.trim() || `${options.previous ?? "Codex"} task`} (continued)`);
+      ? continuedTitle(source.title, "Task", target.label)
+      : continuedTitle(source.title, `${options.previous ?? "Codex"} task`));
   // Modes and thinking options are provider-specific: only carry them over within one provider.
   // `provider/model` is Paseo's config shape: the OpenCode provider id plus the catalog's full model
   // id (which itself may carry a catalog prefix, for example `opencode/bifrost-fireworks/…/glm-5p3-flash`).
@@ -535,14 +537,11 @@ export async function continueInNewAgent(options: {
     idempotencyKey: agentId,
     config,
     title,
-    ...(why !== undefined
-      ? { prompt: continuationPrompt(buildTranscript(timeline ?? []), why, options.previous) }
-      : {}),
+    ...(prompt !== undefined ? { prompt } : {}),
     labels: {
       [CONTINUED_FROM_LABEL]: sourceAgentId,
       ...(options.parentId ? { [PARENT_LABEL]: options.parentId } : {}),
     },
-    // An older Paseo leaves metadata out of the create; its hook can't set Fast either.
     ...(options.accountId ? { metadata: { [HANDOFF_ACCOUNT_METADATA_KEY]: options.accountId } } : {}),
     // Paseo's creation snapshots; the client throws a failed result as a plain error.
     ...(options.onCreateRejected
@@ -559,9 +558,13 @@ export async function continueInNewAgent(options: {
     if (source.workspaceId) await paseo.workspaces.ref(source.workspaceId).agents.create(request);
     else await paseo.agents.create({ ...request, cwd: source.cwd });
   } catch (error) {
-    if (failed || (error instanceof Error && error.message === "agent_request_key_conflict"))
-      await options.onCreateRejected?.(failed && outcomeUnknown);
-    throw error;
+    const conflict = error instanceof Error && error.message === "agent_request_key_conflict";
+    if (failed || conflict) await options.onCreateRejected?.(conflict || outcomeUnknown);
+    if (!conflict) throw error;
+    throw new Error(
+      "The task changed since this hand-off was first tried, so Paseo refused it (agent_request_key_conflict). Try again.",
+      { cause: error },
+    );
   }
   return { agentId, title };
 }

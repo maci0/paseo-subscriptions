@@ -1,4 +1,3 @@
-import { required } from "../../shared/required.test-support";
 import {
   cp,
   lstat,
@@ -19,9 +18,8 @@ import type { AddressInfo } from "node:net";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { applyEnv, type FamilyAdapter, type TurnEvent } from "./adapter";
-import { absentPi } from "../testing/fakes.test-support";
-import { familiesFromConfig, type FamilyResolver } from "./families";
+import { required } from "../../shared/required.test-support";
+import { Service } from "../service";
 import {
   crossesInheritedProxy,
   piAuth,
@@ -34,12 +32,13 @@ import {
   writePiAccountApi,
   writePiAccountProxy,
 } from "../storage/homes";
+import { rememberProviderEnvs } from "../storage/provider-config";
+import { findAccount, MAIN_ACCOUNT_ID, StateStore } from "../storage/state";
+import { absentPi } from "../testing/fakes.test-support";
+import { applyEnv, type FamilyAdapter, type TurnEvent } from "./adapter";
+import { type FamilyResolver, familiesFromConfig } from "./families";
 import { detectPiSignOut } from "./limits";
 import { PiAdapter, piSessionDir } from "./pi";
-import type { Reopener } from "../routing/reopen";
-import { Service } from "../service";
-import { rememberProviderEnvs } from "../storage/provider-config";
-import { MAIN_ACCOUNT_ID, StateStore, findAccount } from "../storage/state";
 
 const KEY = "sk-ant-api03-pppppppppppppppppppppppp-4242";
 
@@ -375,7 +374,7 @@ describe("PiAdapter", () => {
     const adapter = new PiAdapter();
     const env = await adapter.env(home, { cwd: "/work" });
     expect(env.PI_CODING_AGENT_SESSION_DIR).toBeUndefined();
-    // Paseo Subscriptions: given as variables, with this machine kept direct, so nothing it inherits outranks it.
+    // Given as variables, with this machine kept direct, so nothing it inherits outranks it.
     expect(env).toEqual({ PI_CODING_AGENT_DIR: home, ...BLANK_ANTHROPIC, ...viaProxy("http://10.0.0.1:3128") });
     expect(await adapter.proxyState(home)).toEqual({
       own: null,
@@ -824,6 +823,36 @@ describe("Pi's own login's key", () => {
     expect(await readFile(join(main, "models.json"), "utf8")).toBe(commented);
   });
 
+  it("is set before Pi has ever run, when its folder isn't there yet", async () => {
+    await rm(main, { recursive: true });
+    await new PiAdapter().setApi(null, { key: KEY, baseUrl: null });
+    expect(JSON.parse(await readFile(join(main, "auth.json"), "utf8")).anthropic).toEqual({
+      type: "api_key",
+      key: KEY,
+    });
+    await rm(main, { recursive: true });
+    await new PiAdapter().setProxy(null, "http://127.0.0.1:7890");
+    expect(JSON.parse(await readFile(join(main, "settings.json"), "utf8"))).toEqual({
+      httpProxy: "http://127.0.0.1:7890",
+    });
+  });
+
+  it("counts a base URL stored with a trailing slash as the same one", async () => {
+    // Pi allows comments there, which the plugin never rewrites.
+    const models = '{ "providers": { "anthropic": { "baseUrl": "https://gw.example.com/" } } } // mine';
+    await writeFile(join(main, "models.json"), models);
+    await new PiAdapter().setApi(null, { key: KEY, baseUrl: "https://gw.example.com" });
+    await new PiAdapter().setApi(null, { key: null, baseUrl: "https://gw.example.com/" });
+    expect(await readFile(join(main, "models.json"), "utf8")).toBe(models);
+  });
+
+  it("never quotes auth.json when it doesn't parse", async () => {
+    await writeFile(join(main, "auth.json"), '{"anthropic":{"key":sk-main-secret}}');
+    const refused = await new PiAdapter().setApi(null, { key: KEY, baseUrl: null }).catch((error: Error) => error);
+    expect(String(refused)).toContain("isn't valid JSON");
+    expect(String(refused)).not.toContain("secret");
+  });
+
   it.each([false, true])(
     "keeps the key paired with its destination when writing models.json fails (renamed: %s)",
     async (renamed) => {
@@ -998,16 +1027,12 @@ class InstalledPi extends PiAdapter {
   }
 }
 
-function piService(
-  pi: PiAdapter,
-  store: StateStore,
-  reopener: Partial<Reopener> = { locate: async () => null },
-): Service {
+function piService(pi: PiAdapter, store: StateStore, reopen?: ConstructorParameters<typeof Service>[3]): Service {
   return new Service(
     { claude: noClaude("claude"), codex: noClaude("codex"), pi },
     store,
     { resolve: async () => ({ pi: "pi" as const }) } as unknown as FamilyResolver,
-    reopener as Reopener,
+    reopen,
   );
 }
 
@@ -1743,13 +1768,10 @@ describe("Pi accounts in the service", () => {
 
   it("leaves an agent whose key was refused where it is, without moving it to the CLI login or continuing it", async () => {
     const store = new StateStore(join(root, "state.json"));
-    const service = piService(new InstalledPi(), store, {
-      locate: async () => "/usr/local/bin/paseo",
-      reopen: async (agentId: string) => {
-        reopened.push(agentId);
-        return { ok: true as const };
-      },
-    } as unknown as Reopener);
+    const service = piService(new InstalledPi(), store, async (_paseo: unknown, agentId: string) => {
+      reopened.push(agentId);
+      return { ok: true as const };
+    });
     const reopened: string[] = [];
     const sent: string[] = [];
     const created: unknown[] = [];
@@ -1790,7 +1812,6 @@ describe("Pi accounts in the service", () => {
           agent,
           turnId: null,
           outcome: { kind: "failed", error: { message: `401 ${JSON.stringify(refused)}` } },
-          timeline: [],
         } as never,
         { paseo } as never,
       );
@@ -1829,7 +1850,6 @@ describe("Pi accounts in the service", () => {
       { claude: noClaude("claude"), codex: noClaude("codex"), pi: new InstalledPi() },
       store,
       { resolve: async () => ({ pi: "pi" as const }) } as unknown as FamilyResolver,
-      { locate: async () => null } as unknown as Reopener,
     );
     const paseo = { agents: { list: async () => ({ entries: [], pageInfo: { hasMore: false } }) } };
     service.attach(paseo as never);

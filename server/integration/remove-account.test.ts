@@ -4,9 +4,8 @@ import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import type { FamilyAdapter } from "../providers/adapter";
 import type { FamilyResolver } from "../providers/families";
-import type { Reopener } from "../routing/reopen";
 import { Service } from "../service";
-import { StateStore, findAccount, type StoredState } from "../storage/state";
+import { findAccount, StateStore, type StoredState } from "../storage/state";
 import { absentPi } from "../testing/fakes.test-support";
 
 let root: string;
@@ -81,12 +80,9 @@ async function setUp(state: Partial<StoredState>, agents: ReturnType<typeof agen
       ref: (id: string) => ({ refresh: async () => ({ agent: agents.find((entry) => entry.id === id) ?? null }) }),
     },
   };
-  const service = new Service(
-    { claude: { ...absentPi(), family: "claude" }, codex, pi: absentPi() } as never,
-    store,
-    { resolve: async () => ({ codex: "codex" as const }) } as unknown as FamilyResolver,
-    { locate: async () => null } as unknown as Reopener,
-  );
+  const service = new Service({ claude: { ...absentPi(), family: "claude" }, codex, pi: absentPi() } as never, store, {
+    resolve: async () => ({ codex: "codex" as const }),
+  } as unknown as FamilyResolver);
   services.push(service);
   /** The refusal removing the work account gets; null when it's removed. */
   const refusal = () =>

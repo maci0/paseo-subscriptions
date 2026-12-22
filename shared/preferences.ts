@@ -1,7 +1,14 @@
 import { defineSettings } from "@getpaseo/plugin";
 import { z } from "zod";
-import { FamilySchema, ModelFallbackFamilySchema, withoutCursorKey, RoutingStrategySchema } from "./model";
+import { FamilySchema, ModelFallbackFamilySchema, RoutingStrategySchema, withoutCursorKey } from "./model";
 import { hasLoneSurrogate, nfc } from "./text";
+
+/** How new agents are spread over accounts, as the app names it. */
+export const STRATEGY_LABEL: Record<z.infer<typeof RoutingStrategySchema>, string> = {
+  usage: "Available quota",
+  soonest: "Soonest reset",
+  weighted: "Weighted rotation",
+};
 
 /**
  * Free text saved as-is and compared/echoed later: NFC so the same prompt or model id spelled
@@ -26,7 +33,7 @@ export const DEFAULT_CONTINUE_PROMPT = "Continue exactly where you left off.";
 
 export const MAX_FAILOVER_RETRIES = 3;
 
-export const DEFAULT_USAGE_ALERT = 85;
+const DEFAULT_USAGE_ALERT = 85;
 
 export const tileOrder = defineSettings({
   id: "tile-order",

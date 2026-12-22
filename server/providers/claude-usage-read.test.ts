@@ -1,4 +1,3 @@
-import { required } from "../../shared/required.test-support";
 import { mkdtemp, rm, writeFile } from "node:fs/promises";
 import { createServer, type Server } from "node:http";
 import type { AddressInfo } from "node:net";
@@ -7,9 +6,10 @@ import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { formatExtraUsage } from "../../shared/format";
 import { UsageSchema } from "../../shared/model";
-import { ClaudeAdapter, parseUsage } from "./claude";
+import { required } from "../../shared/required.test-support";
 import { proxiedFetch } from "../runtime/proxy";
 import { mergeUsage } from "../usage/readings";
+import { ClaudeAdapter, parseUsage } from "./claude";
 
 // The real one, watched; a test can answer in its place, which then sends nothing anywhere.
 vi.mock("../runtime/proxy", async (original) => {
@@ -370,10 +370,8 @@ describe("Claude reset claim retries", () => {
     expect(claimBodies[2]?.request_id).toBe("seeded-1");
   });
 
-  it("honors the service-persisted claim id the service stores its key for", async () => {
-    // The service persists `pendingReset.key` as `claude|<accountId>` (see `spendReset` in
-    // service.ts) and passes it as `claimKey`; the adapter must accept that id for the claim
-    // it is about to make, or a retry after a restart mints a new request_id and spends again.
+  it("uses the claim ID the service kept across a restart", async () => {
+    // The adapter must use that ID, or a retry after a restart makes a new request_id and spends again.
     const organization = "00000000-0000-4000-8000-000000000000";
     await writeFile(join(home, ".claude.json"), JSON.stringify({ oauthAccount: { organizationUuid: organization } }));
     const resets = {
@@ -397,14 +395,7 @@ describe("Claude reset claim retries", () => {
     const adapter = new ClaudeAdapter();
     adapter.withIds(() => "fresh-id");
     // A fresh adapter (a restart) given only the persisted claim the service stored.
-    expect(
-      (
-        await adapter.redeemReset(home, {
-          claimKey: "claude|claude-hello",
-          claimId: "persisted-claim-42",
-        })
-      ).outcome,
-    ).toBe("already_used");
+    expect((await adapter.redeemReset(home, { claimId: "persisted-claim-42" })).outcome).toBe("already_used");
     expect(claimBodies).toHaveLength(1);
     expect(claimBodies[0]?.request_id).toBe("persisted-claim-42");
   });

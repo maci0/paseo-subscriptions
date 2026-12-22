@@ -3,15 +3,14 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { UsageSchema } from "../../shared/model";
-import { loadReadings, parseProviderTime, retryDelayMs } from "./readings";
 import { intEnv, mulberry32 } from "../testing/fuzz.test-support";
+import { loadReadings, parseProviderTime, retryDelayMs } from "./readings";
 
 /**
  * Seeded structure-aware fuzz harness for the usage readings' untrusted-input boundary:
- * `usage.json` (hand-edited, downgraded, or torn) reaches `loadReadings` on every start —
- * each entry is validated against `UsageSchema`, and a reading rejected only for an
- * out-of-range window percent is salvaged window-by-window (the sibling stores
- * `state.json`/`api-usage.json` already fuzz this shape; this one did not). Also fuzzes
+ * `usage.json` (hand-edited, downgraded, or torn) reaches `loadReadings` on every start.
+ * Each entry is validated against `UsageSchema`, and a reading rejected only for an
+ * out-of-range window percent is salvaged window-by-window. Also fuzzes
  * `parseProviderTime` (provider reset/expiry strings, whose impossible dates must read as
  * unknown, never roll into the next month) and `retryDelayMs` (provider `Retry-After`).
  * Generation is a deterministic PRNG (mulberry32) over readings-shaped seeds mutated per

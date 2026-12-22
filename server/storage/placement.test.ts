@@ -4,12 +4,11 @@ import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { FamilyAdapter, Identity, LoginHandle } from "../providers/adapter";
 import type { FamilyResolver } from "../providers/families";
+import { Service } from "../service";
+import { absentPi } from "../testing/fakes.test-support";
 import { claudeHomeHoldsAccount } from "./homes";
 import { chooseHomesDir, chooseImportedHome, chooseImportedPiHome } from "./placement";
-import type { Reopener } from "../routing/reopen";
-import { Service } from "../service";
-import { MAIN_ACCOUNT_ID, StateStore, findAccount, type StoredState } from "./state";
-import { absentPi } from "../testing/fakes.test-support";
+import { findAccount, MAIN_ACCOUNT_ID, StateStore, type StoredState } from "./state";
 
 // Added Claude accounts are signed in inside the plugin's homes/, then kept in a folder of the
 // user's (~/.claude-config unless they pick another), moved there with their Keychain entry once
@@ -174,7 +173,7 @@ const paseo = {
   config: { get: async () => ({ config: { providers: {} } }) },
   agents: {
     list: async () => ({ entries: [], pageInfo: { hasMore: false, nextCursor: null } }),
-    ref: () => ({ refresh: async () => null }),
+    ref: () => ({ refresh: async () => null, setMetadata: async () => undefined }),
   },
 } as never;
 
@@ -196,7 +195,6 @@ function start(fake: Fake = newFake()) {
     },
     store,
     { resolve: async () => ({ claude: "claude" as const }) } as unknown as FamilyResolver,
-    { locate: async () => null } as unknown as Reopener,
   );
   started.push(service);
   return { service, store, fake, adapter };
@@ -825,6 +823,8 @@ describe("changing where accounts are kept", () => {
     const accounts = [managed("claude-aaaaaaaaaaaa", "Work", join(kept(), "claude-work"))] as never;
     await writeFile(join(root, "a-file"), "");
     await expect(chooseHomesDir("accounts", accounts)).rejects.toThrow("Enter a full path");
+    // Its launcher script couldn't be read back, so every pass would write another one.
+    await expect(chooseHomesDir(join(root, "two\nlines"), accounts)).rejects.toThrow("line breaks");
     await expect(chooseHomesDir("~", accounts)).rejects.toThrow("not ~ itself");
     await expect(chooseHomesDir(join(root, "paseo-subscriptions", "data", "x"), accounts)).rejects.toThrow(
       "inside Paseo Subscriptions's own folder",
