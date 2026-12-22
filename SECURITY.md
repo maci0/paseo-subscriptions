@@ -10,7 +10,7 @@ Include the affected version, the entry point, the impact and a minimal reproduc
 
 ## Supported versions
 
-Only the latest release receives security fixes. The current release is 2.27.0 (`package.json`), requiring Paseo 0.21.1 or newer (`paseo-plugin.json`). `bun run release:check` fails when this line, `package.json`, [CHANGELOG.md](CHANGELOG.md) and the `v<version>` tag disagree. ZeroSub and 1.x installs should [migrate first](docs/migration.md).
+Only the latest release receives security fixes. The current release is 2.28.0 (`package.json`), requiring Paseo 0.21.1 or newer (`paseo-plugin.json`). `bun run release:check` fails when this line, `package.json`, [CHANGELOG.md](CHANGELOG.md) and the `v<version>` tag disagree. ZeroSub and 1.x installs should [migrate first](docs/migration.md).
 
 ## Security claims
 
@@ -23,4 +23,4 @@ If a claim stops matching the code, the code is right: fix this file and record 
 - **Logs and errors.** Emails, home user names, credential-shaped values and proxy passwords are removed before a message reaches the log or the app. Key and proxy changes are logged with a last-4 hint or a masked proxy.
 - **Account isolation.** Added accounts blank environment variables that would override their sign-in. Folders shared with the CLI home, listed in [How it works](docs/architecture.md#account-homes), are not isolated.
 - **Removal and recovery.** Removed homes move to `data/trash/` for 7 days, and a failed move stops the removal. External folders stay unless you choose to sign out. Snapshots and kept copies restore damaged files. `bun run restore:drill` proves that on a temporary copy, which contains secrets if kept with `--keep`.
-- **Supply chain.** Install the tagged release: `paseo plugin install git:maci0/paseo-subscriptions --ref v2.27.0`. The package is unsigned. Dependencies are pinned exactly with sha512 integrity, only `esbuild` may run an install script, and CI fails on any `bun audit` advisory.
+- **Supply chain.** Install the tagged release: `paseo plugin install git:maci0/paseo-subscriptions --ref v2.28.0`. The package is unsigned. Dependencies are pinned exactly with sha512 integrity, only `esbuild` may run an install script, and CI fails on any `bun audit` advisory.

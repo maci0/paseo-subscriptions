@@ -17,6 +17,8 @@ receives security fixes ([SECURITY.md](SECURITY.md)).
 
 ## [Unreleased]
 
+## [2.28.0] - 2026-12-22
+
 ### Changed
 
 - Usage alerts also fire when an account goes straight to its limit, name the time zone and skip hidden CLI logins.
@@ -75,6 +77,13 @@ Accounts screen:
 - Never link the CLI login's kept `.credentials.json` copies into added accounts, where a damaged file could be restored as the wrong sign-in.
 - Remove secrets inside JSON text, and xAI, GitHub and temporary AWS keys, from logs and errors. A broken Pi `auth.json` is no longer quoted in the error.
 - Bound the redaction patterns, which could stall the plugin for seconds on long unbroken output.
+
+### Compatibility notes
+
+- `subscriptions.state` (`StateViewSchema.version: 1`), the `zerosub-switch`
+  timeline row (`SWITCH_ROW_VERSION: 1`) and the account registry keep their
+  formats. Minimum Paseo is still 0.21.1 (`paseo-plugin.json` requirement
+  `>=0.21.1`).
 
 ## [2.27.0] - 2026-12-21
 
