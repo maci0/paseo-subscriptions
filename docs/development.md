@@ -4,7 +4,7 @@
 
 ## Prerequisites
 
-- [Bun](https://bun.sh) 1.4.5 (`.bun-version`) and Node 22.20.0 (`.nvmrc`, run `nvm install && nvm use`). The pins are exact: a patch bump fails `bun run guard:toolchain`. `.tool-versions`, `packageManager`, `engines` and `@types/node` repeat them, and `scripts/toolchain-pins.test.ts` keeps them equal.
+- [Bun](https://bun.sh) 1.5.0 (`.bun-version`) and Node 22.20.0 (`.nvmrc`, run `nvm install && nvm use`). The pins are exact: a patch bump fails `bun run guard:toolchain`. `.tool-versions`, `packageManager`, `engines` and `@types/node` repeat them, and `scripts/toolchain-pins.test.ts` keeps them equal.
 - `sqlite3` for the Antigravity copy tests, which skip silently without it. CI requires it.
 - A Paseo 0.21.1+ daemon and 0.20.2+ client, only to run the plugin live.
 

@@ -23,9 +23,9 @@
   },
   "license": "MIT",
   "author": "Kapybara",
-  "packageManager": "bun@1.4.5",
+  "packageManager": "bun@1.5.0",
   "engines": {
-    "bun": "1.4.5",
+    "bun": "1.5.0",
     "node": "22.20.0"
   },
   "files": [
@@ -58,10 +58,10 @@
     "lint": "biome lint .",
     "format": "biome format --write .",
     "format:check": "biome format .",
-    "check": "biome lint . && biome format . && tsc --noEmit -p tsconfig.json && tsc --noEmit -p tsconfig.server.json && tsc --noEmit -p tsconfig.scripts.json",
+    "check": "biome lint . && biome format . && bun check --no-script -p tsconfig.json && bun check --no-script -p tsconfig.server.json && bun check --no-script -p tsconfig.scripts.json",
     "migrate": "bun scripts/migrate.ts",
     "sbom": "bun scripts/sbom.mjs",
-    "typecheck": "tsc --noEmit -p tsconfig.json && tsc --noEmit -p tsconfig.server.json && tsc --noEmit -p tsconfig.scripts.json",
+    "typecheck": "bun check --no-script -p tsconfig.json && bun check --no-script -p tsconfig.server.json && bun check --no-script -p tsconfig.scripts.json",
     "guard:context": "bun scripts/guard-context.mjs",
     "guard:history": "bun scripts/guard-context.mjs --history",
     "guard:toolchain": "bun scripts/guard-toolchain.mjs",

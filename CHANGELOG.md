@@ -17,6 +17,10 @@ receives security fixes ([SECURITY.md](SECURITY.md)).
 
 ## [Unreleased]
 
+### Changed
+
+- Development runs on Bun 1.5.0, and `bun check` replaces `tsc` for type checks.
+
 ## [2.28.0] - 2026-12-22
 
 ### Changed

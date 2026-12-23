@@ -2,7 +2,7 @@
 
 Paseo plugin managing Claude, Codex, Antigravity, Grok (Cursor's agent included) and Pi accounts. `CLAUDE.md` is a symlink to this file; keep one copy. Detail lives in `docs/`: link, do not duplicate. If this file conflicts with `docs/`/`CONTRIBUTING.md`, this file wins for agents; fix the stale copy in the same change.
 
-**Commands** (Bun 1.4.5, Node 22.20.0, pins in `.bun-version`/`.nvmrc`, mirrored in `.tool-versions`; install with `bun install --frozen-lockfile`):
+**Commands** (Bun 1.5.0, Node 22.20.0, pins in `.bun-version`/`.nvmrc`, mirrored in `.tool-versions`; install with `bun install --frozen-lockfile`):
 
 - `bun run typecheck`: client (`tsconfig.json`), server (`tsconfig.server.json`) and scripts (`tsconfig.scripts.json`) in one run
 - `bun run check`: lint + format:check + typecheck only; fast subset while iterating (full `verify` before a PR)
