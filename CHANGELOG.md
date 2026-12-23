@@ -17,6 +17,10 @@ receives security fixes ([SECURITY.md](SECURITY.md)).
 
 ## [Unreleased]
 
+### Fixed
+
+- With **Available quota**, count new agents only against limits an account has. After eight quick starts, an account without a 5-hour limit ranked as low as one with its week nearly used, and further agents went to that one.
+
 ## [2.28.0] - 2026-12-22
 
 ### Changed

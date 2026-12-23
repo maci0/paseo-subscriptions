@@ -1680,6 +1680,59 @@ describe("pacing", () => {
     expect(picks).toEqual(["claude-work", "claude-work", "claude-spare"]);
   });
 
+  describe("an account without a 5-hour limit", () => {
+    const weekOnly = (week: number, weekElapsed: number): Usage => {
+      const usage = pace(0, 0, week, weekElapsed);
+      return { ...usage, windows: usage.windows.filter((window) => window.id !== "five_hour") };
+    };
+    /** Starts `count` agents at once, before any reading shows them, and counts them per account. */
+    const burst = (readings: Record<string, Usage>, count: number) => {
+      const accounts = stateWith(
+        Object.keys(readings).map((id) => account({ id })),
+        { defaults: { claude: "claude-main", codex: null, pi: null } },
+      );
+      const placed: Record<string, number> = {};
+      for (let n = 0; n < count; n += 1) {
+        const { id } = required(
+          chooseAccount(accounts, {
+            ...base,
+            agentId: `burst-${n}`,
+            reason: "create",
+            now: PNOW,
+            balanceNewAgents: true,
+            routingStrategy: "usage",
+            usageOf: (id) => readings[id],
+            pendingOf: (id) => placed[id] ?? 0,
+          }),
+        ).account;
+        placed[id] = (placed[id] ?? 0) + 1;
+      }
+      return placed;
+    };
+
+    it("isn't charged 5-hour use for agents just placed on it", () => {
+      expect(paceScore(weekOnly(63, 3.2), 18, PNOW)).toMatchObject({ fiveHour: 0, gated: false });
+      expect(paceView(weekOnly(63, 3.2), 18, PNOW)).toMatchObject({
+        fiveHourUsed: null,
+        fiveHourProjected: 0,
+        pendingFiveHour: 0,
+        pendingWeekly: 36,
+      });
+      // One without any reading may have the limit, so it still is.
+      expect(paceScore(undefined, 3, PNOW)).toMatchObject({ fiveHour: 80, gated: true });
+    });
+
+    it("takes a whole burst rather than spill it onto a default whose week is nearly used", () => {
+      const readings = { "claude-main": pace(0, 0.1, 97, 4.3), "claude-work": weekOnly(63, 3.2) };
+      expect(burst(readings, 18)).toEqual({ "claude-work": 18 });
+    });
+
+    it("shares a burst again once the other account's week has room", () => {
+      const placed = burst({ "claude-main": pace(0, 0.1, 1, 0.1), "claude-work": weekOnly(85, 6) }, 6);
+      expect(placed["claude-main"]).toBeGreaterThan(0);
+    });
+  });
+
   it("holds back an account whose week is nearly used", () => {
     const week = (percent: number, weekElapsed = 4) => paceScore(pace(20, 2, percent, weekElapsed), 0, PNOW).weekHeld;
     expect(week(98, 7 - 2 / 24)).toBe(true);
