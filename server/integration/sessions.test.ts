@@ -87,6 +87,7 @@ interface Agent {
   activeTurn?: { turnId: string; startedAt: string | null } | null;
   nextTurnPending?: boolean;
   pendingPermissions?: object[];
+  backgroundWork?: { count: number };
 }
 
 interface Options {
@@ -101,6 +102,7 @@ interface Options {
   lookupFails?: string[];
   /** Runs while Paseo looks an agent up, before it answers. */
   onLookup?: (id: string) => Promise<void>;
+  detectLimit?: FamilyAdapter["detectLimit"];
 }
 
 async function setUp(state: Partial<StoredState>, agents: Agent[], options: Options = {}) {
@@ -129,6 +131,16 @@ async function setUp(state: Partial<StoredState>, agents: Agent[], options: Opti
           return { agent };
         },
         send: async () => undefined,
+        backgroundWork: {
+          list: async () => {
+            const count = agents.find((entry) => entry.id === id)?.backgroundWork?.count ?? 0;
+            return Array.from({ length: count }, (_, index) => ({
+              id: `shell-${index}`,
+              kind: "shell",
+              description: null,
+            }));
+          },
+        },
         timeline: {
           append: async (item: { data: (typeof notes)[number] }) => void notes.push(item.data),
           refetch: async () => ({ entries: [] }),
@@ -172,7 +184,7 @@ async function setUp(state: Partial<StoredState>, agents: Agent[], options: Opti
         throw new Error("not in tests");
       },
       logout: async () => undefined,
-      detectLimit: () => null,
+      detectLimit: options.detectLimit ?? (() => null),
       detectSignOut: () => null,
     }) as unknown as FamilyAdapter;
   const reopen = async (_paseo: unknown, agentId: string) => {
@@ -520,6 +532,75 @@ describe("reopening an agent with pending work", () => {
     await service.onTurnEnded({ agent, turnId: "turn-1", outcome: { kind: "completed" } } as never, { paseo } as never);
     expect(reopened).toEqual([AGENT]);
     expect((await store.read()).sessions[AGENT]?.accountId).toBe(HELLO);
+  });
+});
+
+// A plugin that (re)starts is asked where each running session would open, with the `refresh` a reopen
+// sends. Paseo keeps the session while a turn or background work runs, and asks again to reopen it.
+describe("a running session Paseo only asks about", () => {
+  const RESET = new Date(Date.now() + 60 * 60_000).toISOString();
+  const onLimitedMain = (): Partial<StoredState> => ({
+    accounts: [
+      { ...account(MAIN, "claude", "marketing", "main"), limitedUntil: RESET, limitKind: "window" },
+      account(HELLO, "claude", "hello", "managed"),
+    ] as never,
+    defaults: { claude: MAIN, codex: null, pi: null },
+    sessions: { [AGENT]: { accountId: MAIN, family: "claude", openedAt: EARLIER } },
+  });
+  const turn = { activeTurn: { turnId: "turn-1", startedAt: EARLIER } };
+  const work = { backgroundWork: { count: 1 } };
+
+  it.each([
+    ["a turn", turn],
+    ["background work", work],
+  ])("stays recorded where it runs during %s, until it reopens", async (_label, running) => {
+    const agent: Agent = { ...live(AGENT), ...running };
+    const { store, open } = await setUp(onLimitedMain(), [agent]);
+    // The answer still names the new account: that's how Paseo knows to reopen the session later.
+    expect((await open(AGENT, "refresh"))?.env.CLAUDE_CONFIG_DIR).toBe(join(tmpdir(), HELLO));
+    expect((await store.read()).sessions[AGENT]).toEqual({ accountId: MAIN, family: "claude", openedAt: EARLIER });
+
+    Object.assign(agent, { activeTurn: null, backgroundWork: undefined });
+    await open(AGENT, "refresh");
+    expect((await store.read()).sessions[AGENT]?.accountId).toBe(HELLO);
+  });
+
+  it("puts a limit its turn hits on the account it runs on, not the one it moves to", async () => {
+    const agent: Agent = { ...live(AGENT), ...work };
+    const { service, store, paseo, open } = await setUp(onLimitedMain(), [agent], {
+      detectLimit: () => ({ kind: "window", resetsAt: RESET, message: "You've hit your 5-hour limit" }),
+    });
+    await open(AGENT, "refresh");
+    await service.onTurnEnded({ agent, turnId: "turn-1", outcome: { kind: "failed" } } as never, { paseo } as never);
+    const { accounts, sessions } = await store.read();
+    expect(accounts.find((entry) => entry.id === MAIN)).toMatchObject({ limitedUntil: RESET, limitSource: "turn" });
+    expect(accounts.find((entry) => entry.id === HELLO)?.limitedUntil ?? null).toBeNull();
+    expect(sessions[AGENT]?.accountId).toBe(HELLO); // Failover reopened it there.
+  });
+
+  it("is recorded on its new account when a reload is forced over its background work", async () => {
+    const { store, open } = await setUp(onLimitedMain(), [{ ...live(AGENT), ...work }]);
+    await open(AGENT, "refresh");
+    await open(AGENT, "refresh");
+    expect((await store.read()).sessions[AGENT]?.accountId).toBe(HELLO);
+  });
+
+  it("is recorded on its new account when the message that reopens it is already queued", async () => {
+    const { store, open } = await setUp(onLimitedMain(), [
+      { ...live(AGENT), status: "running", nextTurnPending: true, activeTurn: null },
+    ]);
+    await open(AGENT, "refresh");
+    expect((await store.read()).sessions[AGENT]?.accountId).toBe(HELLO);
+  });
+
+  it("stays recorded where it runs when routing fails", async () => {
+    const { store, open } = await setUp(onLimitedMain(), [{ ...live(AGENT), ...work }], {
+      env: async () => {
+        throw new Error("EACCES: permission denied");
+      },
+    });
+    await expect(open(AGENT, "refresh")).rejects.toThrow(/EACCES/);
+    expect((await store.read()).sessions[AGENT]).toEqual({ accountId: MAIN, family: "claude", openedAt: EARLIER });
   });
 });
 

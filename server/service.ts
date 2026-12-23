@@ -384,6 +384,8 @@ interface AgentInfo {
   id: string;
   provider: string;
   status: string;
+  /** A turn is running now. Unlike `hasPendingTurn`, not one still queued. */
+  inTurn: boolean;
   hasPendingTurn: boolean;
   archived: boolean;
   /** Conversation started, so Codex reasoning is already account-bound. */
@@ -815,6 +817,8 @@ export class Service {
    * waiting for it), so on the CLI login. Cleared when routing next opens one. See `onSessionOpen`.
    */
   private readonly unrouted = new Set<string>();
+  /** Agents whose session routing has answered for since the plugin started (see `keepsSession`). */
+  private readonly answered = new Set<string>();
   /** When each agent's last turn started or ended; see `noteTurn`. */
   private readonly turnAt = new Map<string, number>();
   /** Continue prompts already claimed per agent, by the turn they resume (see `carryOn`). One entry per agent. */
@@ -2044,6 +2048,9 @@ export class Service {
     abandoned?: AbortSignal,
   ): Promise<PluginSessionOpenRequest | undefined> {
     if (request.purpose !== "interactive") return this.route(request, context);
+    // Nothing opens, so there's nothing to record, nor to undo should routing fail.
+    if (await this.keepsSession(request, context.paseo))
+      return this.route(request, context, undefined, abandoned, true);
     const { agentId } = request;
     const opening: Opening = { startedAt: Date.now() };
     const routed = this.route(request, context, opening, abandoned);
@@ -2196,11 +2203,38 @@ export class Service {
     });
   }
 
+  /**
+   * Whether Paseo only asks where a running session would open, and keeps it for now. It asks once
+   * after the plugin (re)starts, with the `refresh` a reopen sends. If the answer differs from how the
+   * session runs, Paseo reopens it once its turn and background work have ended, and asks again then.
+   * Recording the first answer would blame the new account for a limit the running session hits.
+   *
+   * A reopen cancels the turn before it asks, so a running turn settles it. Background work doesn't:
+   * a forced reload asks before ending it. So only the first question counts as one, and a reload
+   * forced before Paseo has asked is taken for it, until the session next opens.
+   */
+  private async keepsSession(request: PluginSessionOpenRequest, paseo: PaseoApi): Promise<boolean> {
+    const { agentId } = request;
+    const first = !this.answered.has(agentId);
+    this.answered.add(agentId);
+    if (request.reason !== "refresh" || this.reloads.has(agentId)) return false;
+    const keeps = async () => {
+      const info = await lookUpAgent(paseo, agentId);
+      return info !== null && (info.inTurn || (first && (await this.workingInBackground(paseo, info)) !== null));
+    };
+    return deadline(keeps(), 3_000, "Paseo didn't answer in time").catch((error: unknown) => {
+      log(`could not check whether ${agentId}'s session is still running`, error);
+      return false;
+    });
+  }
+
+  /** `kept`: the session stays open for now (see `keepsSession`), so where it runs isn't changed. */
   private async route(
     request: PluginSessionOpenRequest,
     context: PluginHookContext,
     opening?: Opening,
     abandoned?: AbortSignal,
+    kept = false,
   ): Promise<PluginSessionOpenRequest | undefined> {
     if (abandoned?.aborted) return undefined;
     this.attach(context.paseo);
@@ -2373,7 +2407,8 @@ export class Service {
     const bindingChanged = (bind: Binding | null) => bind !== null && seenBinding !== bind.accountId;
     // An interactive session is recorded even when it opens on the account the last one did: when it
     // opened tells it from a session that has ended since (see `onAgentClosed`, `forgetEndedSessions`).
-    if (bindingChanged(first.bind) || interactive) {
+    const opens = interactive && !kept;
+    if (bindingChanged(first.bind) || opens) {
       await this.store.update((draft) => {
         if (abandoned?.aborted) return;
         // The pick is claimed here, with the binding it brings, so only one session gets it: one that
@@ -2402,7 +2437,7 @@ export class Service {
             opening.pin = { wrote: bind, replaced: draft.bindings[request.agentId] };
           draft.bindings[request.agentId] = bind;
         }
-        if (!interactive) return;
+        if (!opens) return;
         const session: LiveSession = { accountId: decision.account.id, family, openedAt: new Date(now).toISOString() };
         if (decision.account.vertex && decision.account.identity) session.vertexIdentity = decision.account.identity;
         if (this.fellBackTo(draft, request.agentId, family, decision.account)) session.standIn = true;
@@ -2459,7 +2494,7 @@ export class Service {
       logLine(
         `[Paseo Subscriptions] ${request.provider} agent ${request.agentId} → ${account.label} (${request.reason}${
           decision.skipped ? `; skipped ${decision.skipped.account.label}: ${decision.skipped.why}` : ""
-        })`,
+        }${kept && account.id !== this.runningOn(state, request.agentId, family) ? "; once its turn or background work ends" : ""})`,
       ),
     );
     return { ...request, env: applyEnv(env, request.env) };
@@ -2718,6 +2753,7 @@ export class Service {
   }
 
   private clearSession(agentId: string): void {
+    this.answered.delete(agentId);
     this.deferred.delete(agentId);
     this.alignedAt.delete(agentId);
     this.failedMoves.delete(agentId);
@@ -10071,6 +10107,7 @@ function toAgentInfo(agent: AgentSnapshot): AgentInfo {
     id: agent.id,
     provider: agent.provider,
     status: agent.status,
+    inTurn: Boolean(agent.activeTurn),
     hasPendingTurn: Boolean(agent.activeTurn || agent.nextTurnPending || agent.pendingPermissions?.length),
     archived: Boolean(agent.archivedAt),
     hasHistory: Boolean(agent.lastUserMessageAt),
