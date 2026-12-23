@@ -4115,13 +4115,12 @@ describe("forking to the other provider", () => {
       expect((await service.view(paseo)).openCodeAvailable).toBe(present);
     });
 
-    it("reads availability once a minute and keeps the last good answer through a failed read", async () => {
+    it("checks availability every ten minutes in the background, keeping the last good answer meanwhile", async () => {
       const { service, paseo } = await setUpFork("default");
+      let fail = (_error: Error) => {};
       const answers: Array<() => Promise<unknown>> = [
         async () => ({ providers: [{ provider: "opencode", available: true }] }),
-        async () => {
-          throw new Error("daemon unreachable");
-        },
+        () => new Promise((_resolve, reject) => (fail = reject)),
         async () => ({ providers: [], error: "probe failed" }),
         async () => ({ providers: [{ provider: "opencode", available: false }] }),
       ];
@@ -4134,13 +4133,23 @@ describe("forking to the other provider", () => {
         const probe = () =>
           (service as unknown as { openCodeAvailable(host: unknown): Promise<boolean> }).openCodeAvailable(paseo);
         expect(await Promise.all([probe(), probe()])).toEqual([true, true]);
-        vi.setSystemTime(start + 59_000);
+        vi.setSystemTime(start + 9 * 60_000);
         expect((await service.view(paseo)).openCodeAvailable).toBe(true);
         expect(listAvailable).toHaveBeenCalledTimes(1);
-        // Past a minute it reads again; a thrown read or an error answer keeps the last good value.
-        vi.setSystemTime(start + 61_000);
+        const checked = () =>
+          (service as unknown as { checkingOpenCode: Promise<boolean> | null }).checkingOpenCode ?? undefined;
+        // Then it checks again, once, without holding up the view however long Paseo takes.
+        vi.setSystemTime(start + 11 * 60_000);
         expect((await service.view(paseo)).openCodeAvailable).toBe(true);
         expect((await service.view(paseo)).openCodeAvailable).toBe(true);
+        expect(listAvailable).toHaveBeenCalledTimes(2);
+        // A thrown read or an error answer keeps the last good value; the next view checks again.
+        fail(new Error("daemon unreachable"));
+        await checked();
+        expect((await service.view(paseo)).openCodeAvailable).toBe(true);
+        await checked();
+        expect((await service.view(paseo)).openCodeAvailable).toBe(true);
+        await checked();
         expect((await service.view(paseo)).openCodeAvailable).toBe(false);
         expect(listAvailable).toHaveBeenCalledTimes(4);
       } finally {

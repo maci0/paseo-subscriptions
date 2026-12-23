@@ -310,8 +310,6 @@ const RESET_GRACE_MS = 5 * 60_000;
  */
 const PENDING_RESET_CLAIM_MS = 10 * 60_000;
 const AGENT_LIST_MS = 3_000;
-/** Cache availability for the state view because each read probes every provider. */
-const OPENCODE_AVAILABLE_MS = 60_000;
 /** Default-change wait for in-flight routes to record session accounts. */
 const ROUTING_WAIT_MS = 5_000;
 /** Turn-end timeout for Paseo timeline paging. The SDK waits 60 s. */
@@ -6847,16 +6845,17 @@ export class Service {
   }
 
   /**
-   * Caches successful OpenCode availability checks for one minute. A failed read keeps the last good
-   * answer and must not break the state view. Only the menu entry uses this; the fork checks itself.
+   * Whether to offer OpenCode in the menu; the fork checks for itself. Paseo probes every provider to
+   * answer, which can take seconds, so only the first state view waits. Later ones get the last good
+   * answer while an old one is checked again in the background. A failed check keeps it.
    */
   private async openCodeAvailable(paseo: PaseoApi): Promise<boolean> {
-    if (this.openCodeCache && withinTtl(this.openCodeCache.at, Date.now(), OPENCODE_AVAILABLE_MS))
-      return this.openCodeCache.available;
+    const last = this.openCodeCache;
+    if (last && withinTtl(last.at, Date.now(), AVAILABILITY_MS)) return last.available;
     this.checkingOpenCode ??= this.checkOpenCode(paseo).finally(() => {
       this.checkingOpenCode = null;
     });
-    return this.checkingOpenCode;
+    return last ? last.available : this.checkingOpenCode;
   }
 
   private async checkOpenCode(paseo: PaseoApi): Promise<boolean> {

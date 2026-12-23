@@ -17,6 +17,10 @@ receives security fixes ([SECURITY.md](SECURITY.md)).
 
 ## [Unreleased]
 
+### Changed
+
+- Accounts and the account button no longer wait while Paseo checks its providers for the OpenCode menu entry. The check runs in the background, every ten minutes instead of every minute.
+
 ## [2.28.0] - 2026-12-22
 
 ### Changed
