@@ -24,6 +24,7 @@ receives security fixes ([SECURITY.md](SECURITY.md)).
 ### Fixed
 
 - Record a limit on the account the agent really runs on. After the plugin was installed or reloaded, an agent kept open by a running turn or background work was recorded on its next account too early, so that account showed "Limit reached" with room left.
+- With **Available quota**, count new agents only against limits an account has. After eight quick starts, an account without a 5-hour limit ranked as low as one with its week nearly used, and further agents went to that one.
 
 ## [2.28.0] - 2026-12-22
 

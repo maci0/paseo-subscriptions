@@ -151,7 +151,8 @@ export function paceScore(usage: Usage | null | undefined, pending: number, now:
   const liveShort = short && Number.isFinite(short.usedPercent) && !(shortReset <= now) ? short.usedPercent : undefined;
   const liveLong = long && Number.isFinite(long.usedPercent) && !(longReset <= now) ? long.usedPercent : undefined;
 
-  let fiveHour = fiveCharge;
+  // A reading with a week but no 5-hour window is from a plan without that limit.
+  let fiveHour = short ? fiveCharge : 0;
   if (liveShort !== undefined) {
     if (!Number.isFinite(shortReset)) fiveHour = liveShort + fiveCharge;
     else {
@@ -213,7 +214,7 @@ export function paceView(usage: Usage | null | undefined, pending: number, now: 
   return {
     fiveHourUsed: used(short),
     fiveHourProjected: pace.fiveHour,
-    pendingFiveHour: PENDING_FIVE_HOUR_PERCENT * pending,
+    pendingFiveHour: short || !long ? PENDING_FIVE_HOUR_PERCENT * pending : 0,
     weeklyUsed: used(long),
     pendingWeekly: PENDING_WEEKLY_PERCENT * pending,
     weekElapsed,
