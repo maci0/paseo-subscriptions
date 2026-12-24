@@ -21,6 +21,10 @@ receives security fixes ([SECURITY.md](SECURITY.md)).
 
 - Development runs on Bun 1.5.0, and `bun check` replaces `tsc` for type checks.
 
+### Fixed
+
+- Record a limit on the account the agent really runs on. After the plugin was installed or reloaded, an agent kept open by a running turn or background work was recorded on its next account too early, so that account showed "Limit reached" with room left.
+
 ## [2.28.0] - 2026-12-22
 
 ### Changed
