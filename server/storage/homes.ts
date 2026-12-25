@@ -317,18 +317,24 @@ async function moveFolder(from: string, to: string): Promise<boolean> {
   // Claim the destination before copying, so failure cleanup only removes our own directory.
   await mkdir(to, { mode: 0o700 });
   try {
-    await cp(from, to, {
-      recursive: true,
-      verbatimSymlinks: true,
-      preserveTimestamps: true,
-      errorOnExist: true,
-      force: false,
-      // `cp` refuses sockets and FIFOs, and neither is of use in a copy.
-      filter: async (source) => {
-        const entry = await lstat(source);
-        return !entry.isSocket() && !entry.isFIFO();
-      },
-    });
+    // Copy entries into the claimed dir so `errorOnExist` does not reject `to` itself.
+    for (const name of await readdir(from)) {
+      const source = join(from, name);
+      const entry = await lstat(source);
+      if (entry.isSocket() || entry.isFIFO()) continue;
+      await cp(source, join(to, name), {
+        recursive: true,
+        verbatimSymlinks: true,
+        preserveTimestamps: true,
+        errorOnExist: true,
+        force: false,
+        // `cp` refuses sockets and FIFOs, and neither is of use in a copy.
+        filter: async (path) => {
+          const item = await lstat(path);
+          return !item.isSocket() && !item.isFIFO();
+        },
+      });
+    }
   } catch (error) {
     await rm(to, { recursive: true, force: true });
     throw error;
