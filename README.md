@@ -22,7 +22,7 @@ Some features need other tools on the daemon host:
 For the latest version, paste `https://github.com/maci0/paseo-subscriptions` into **Install from source**. To install this release from a terminal on the host, run:
 
 ```bash
-paseo plugin install git:maci0/paseo-subscriptions --ref v2.28.0
+paseo plugin install git:maci0/paseo-subscriptions --ref v2.29.0
 ```
 
 ## First account

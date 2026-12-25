@@ -11,6 +11,8 @@ Installs of ZeroSub, 1.x and 2.7 or earlier migrate once as [docs/migration.md](
 
 ## [Unreleased]
 
+## [2.29.0] - 2026-12-25
+
 ### Changed
 
 - Development runs on Bun 1.5.0, and `bun check` replaces `tsc` for type checks.
@@ -154,6 +156,10 @@ Accounts screen and message box:
 
 - **Share MCP sign-ins** no longer leaves copies of `.credentials.json`, which hold refresh tokens. Delete existing `.credentials.json.before-*` files in Claude homes and `~/.claude` by hand.
 - Errors and logs, a CLI's own error output included, hide proxy user names that stand alone, which can be tokens, and whole proxy passwords that hold an `@`, `/`, quote or space.
+
+### Compatibility
+
+- Minimum Paseo is still 0.21.1.
 
 ## [2.28.0] - 2026-12-22
 
