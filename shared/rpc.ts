@@ -8,6 +8,7 @@ import {
   CloudProjectSchema,
   ExcludedModelsSchema,
   FamilySchema,
+  IdSchema,
   LoginMethodSchema,
   LoginViewSchema,
   NfcStringSchema,
@@ -39,7 +40,7 @@ export const saveVertex = defineRpc({
   name: "subscriptions.accounts.vertex.save",
   input: VertexSchema.extend({
     family: VertexFamilySchema,
-    accountId: z.string().min(1).optional(),
+    accountId: IdSchema.min(1).optional(),
     label: LabelSchema,
     credentialsPath: VertexPathSchema.optional(),
     project: CloudProjectSchema.optional(),
@@ -52,7 +53,7 @@ export const getState = defineRpc({
   input: z.strictObject({
     refreshUsage: z.boolean().optional(),
     /** With `refreshUsage`, only this account's usage is read. */
-    accountId: z.string().optional(),
+    accountId: IdSchema.optional(),
   }),
   output: StateViewSchema,
 });
@@ -62,7 +63,7 @@ export const previewRoute = defineRpc({
   input: z.strictObject({
     family: FamilySchema,
     model: NfcStringSchema.pipe(z.string().trim().max(200)),
-    unavailable: z.string().optional(),
+    unavailable: IdSchema.optional(),
   }),
   output: z.object({
     selected: z.string().nullable(),
@@ -75,7 +76,7 @@ export const startLogin = defineRpc({
   input: z.strictObject({
     family: FamilySchema,
     /** Re-authenticate an existing account. */
-    accountId: z.string().optional(),
+    accountId: IdSchema.optional(),
     method: LoginMethodSchema.default("browser"),
     /** Set the new account's proxy before CLI sign-in to route sign-in through it. */
     proxy: z.string().trim().max(2048).optional(),
@@ -87,20 +88,20 @@ export const startLogin = defineRpc({
 
 export const submitLoginCode = defineRpc({
   name: "subscriptions.login.code",
-  input: z.strictObject({ loginId: z.string(), code: z.string().trim().min(1).max(4096) }),
+  input: z.strictObject({ loginId: IdSchema, code: z.string().trim().min(1).max(4096) }),
   output: LoginViewSchema,
 });
 
 export const cancelLogin = defineRpc({
   name: "subscriptions.login.cancel",
-  input: z.strictObject({ loginId: z.string() }),
+  input: z.strictObject({ loginId: IdSchema }),
   output: LoginViewSchema.nullable(),
 });
 
 export const setQuotaCeiling = defineRpc({
   name: "subscriptions.accounts.quota-ceiling",
   input: z.strictObject({
-    accountId: z.string(),
+    accountId: IdSchema,
     windowId: NfcStringSchema.pipe(
       z
         .string()
@@ -116,7 +117,7 @@ export const setQuotaCeiling = defineRpc({
 export const setAccountPriority = defineRpc({
   name: "subscriptions.accounts.priority",
   input: z.strictObject({
-    accountId: z.string(),
+    accountId: IdSchema,
     priority: z.number().int().min(1).max(9).nullable().optional(),
     weight: z.number().int().min(1).max(9).optional(),
     excludedModels: ExcludedModelsSchema.optional(),
@@ -126,13 +127,13 @@ export const setAccountPriority = defineRpc({
 
 export const setCodexFastUntil = defineRpc({
   name: "subscriptions.accounts.codex-fast-until",
-  input: z.strictObject({ accountId: z.string(), until: CodexFastUntilSchema, zone: CodexFastZoneSchema }),
+  input: z.strictObject({ accountId: IdSchema, until: CodexFastUntilSchema, zone: CodexFastZoneSchema }),
   output: OkSchema,
 });
 
 export const renameAccount = defineRpc({
   name: "subscriptions.accounts.rename",
-  input: z.strictObject({ accountId: z.string(), label: LabelSchema }),
+  input: z.strictObject({ accountId: IdSchema, label: LabelSchema }),
   output: OkSchema,
 });
 
@@ -169,7 +170,7 @@ export const addApiAccount = defineRpc({
 /** Changes an API account's key (empty/omitted keeps it), base URL or traffic switches; Pi's own login's too. */
 export const updateApiAccount = defineRpc({
   name: "subscriptions.accounts.api.update",
-  input: ApiFieldsSchema.extend({ accountId: z.string() }),
+  input: ApiFieldsSchema.extend({ accountId: IdSchema }),
   output: OkSchema,
 });
 
@@ -189,7 +190,7 @@ export const addAzureAccount = defineRpc({
 export const updateAzureAccount = defineRpc({
   name: "subscriptions.accounts.azure.update",
   input: z.strictObject({
-    accountId: z.string(),
+    accountId: IdSchema,
     endpoint: z.string().trim().max(2048).optional(),
     key: z.string().trim().max(4096).optional(),
     prices: z.record(NfcStringSchema.pipe(z.string().trim().max(200)), ApiPriceSchema).optional(),
@@ -239,7 +240,7 @@ export const addBedrockAccount = defineRpc({
 export const updateBedrockAccount = defineRpc({
   name: "subscriptions.accounts.bedrock.update",
   input: z.strictObject({
-    accountId: z.string(),
+    accountId: IdSchema,
     ...BedrockFields,
     region: BedrockFields.region.optional(),
     source: BedrockFields.source.optional(),
@@ -255,17 +256,17 @@ export const detectBedrockRegion = defineRpc({
   output: z.object({ region: z.string().nullable(), source: z.enum(["environment", "config", "instance"]).nullable() }),
 });
 
-/** Sets a Claude/Pi account's proxy (CLI logins' included); empty clears it. */
+/** Sets a Claude, Pi or Antigravity gateway account's proxy (Claude's and Pi's CLI logins' included); empty clears it. */
 export const setAccountProxy = defineRpc({
   name: "subscriptions.accounts.proxy",
-  input: z.strictObject({ accountId: z.string(), proxy: z.string().trim().max(2048) }),
+  input: z.strictObject({ accountId: IdSchema, proxy: z.string().trim().max(2048) }),
   output: z.object({ ok: z.literal(true), proxy: z.string().nullable() }),
 });
 
 /** Shares an added Claude account's sessions folder with the CLI's own, or gives it its own again. */
 export const setAccountSessionsShared = defineRpc({
   name: "subscriptions.accounts.sessions",
-  input: z.strictObject({ accountId: z.string(), shared: z.boolean() }),
+  input: z.strictObject({ accountId: IdSchema, shared: z.boolean() }),
   output: z.object({ ok: z.literal(true), shared: z.boolean() }),
 });
 
@@ -309,31 +310,34 @@ export type { ReopenSummary } from "./model";
 export const removeAccount = defineRpc({
   name: "subscriptions.accounts.remove",
   /** Also sign out an account whose folder stays. */
-  input: z.strictObject({ accountId: z.string(), signOut: z.boolean().optional() }),
+  input: z.strictObject({ accountId: IdSchema, signOut: z.boolean().optional() }),
   output: z.object({ ok: z.literal(true), movedAgents: z.number(), moves: ReopenSummarySchema }),
 });
 
 export const clearAccountLimit = defineRpc({
   name: "subscriptions.accounts.available",
-  input: z.strictObject({ accountId: z.string() }),
+  input: z.strictObject({ accountId: IdSchema }),
   output: OkSchema,
 });
 
+/**
+ * - `reset`: limits were refilled.
+ * - `not_limited`: the provider kept the reset because the account isn't at a limit.
+ * - `none`: no banked reset to use.
+ * - `already_used`: a reset was used just before, or an earlier request may have gone through; no other was spent.
+ * - `cooldown`: resets are cooling down; try later.
+ * - `unavailable`: the provider won't let this account use a reset right now.
+ * - `error`: the request failed or its result is unknown.
+ * - `pending`: still running when answered; usage shows the result.
+ */
 const RedeemOutcomeSchema = z.enum([
-  /** Limits were refilled. */
   "reset",
-  /** The provider kept the reset because the account isn't at a limit. */
   "not_limited",
-  /** No banked reset to use. */
   "none",
   "already_used",
-  /** Resets are cooling down; try later. */
   "cooldown",
-  /** The provider won't let this account use a reset right now. */
   "unavailable",
-  /** The request failed or its result is unknown. */
   "error",
-  /** Still running when answered; usage shows the result. */
   "pending",
 ]);
 export type RedeemOutcome = z.infer<typeof RedeemOutcomeSchema>;
@@ -341,7 +345,7 @@ export type RedeemOutcome = z.infer<typeof RedeemOutcomeSchema>;
 const RedeemResultSchema = z.object({
   outcome: RedeemOutcomeSchema,
   message: z.string(),
-  /** Resets left afterwards, when the provider says. */
+  /** Resets left afterward, when the provider says. */
   left: z.number().nullable(),
   /** The agent the reset was used for, if any, was told to carry on. */
   continued: z.boolean(),
@@ -351,22 +355,22 @@ export type RedeemResult = z.infer<typeof RedeemResultSchema>;
 export const redeemReset = defineRpc({
   name: "subscriptions.accounts.redeem",
   input: z.strictObject({
-    accountId: z.string(),
+    accountId: IdSchema,
     /** An agent stopped by this account's limit; it continues after a successful reset. */
-    agentId: z.string().optional(),
+    agentId: IdSchema.optional(),
   }),
   output: RedeemResultSchema,
 });
 
 export const setNextAgentAccount = defineRpc({
   name: "subscriptions.accounts.next_agent",
-  input: z.strictObject({ accountId: z.string(), enabled: z.boolean() }),
+  input: z.strictObject({ accountId: IdSchema, enabled: z.boolean() }),
   output: z.object({ until: z.string().nullable() }),
 });
 
 export const setDefaultAccount = defineRpc({
   name: "subscriptions.accounts.default",
-  input: z.strictObject({ accountId: z.string() }),
+  input: z.strictObject({ accountId: IdSchema }),
   output: ReopenSummarySchema,
 });
 
@@ -379,7 +383,7 @@ export const setCliLoginsHidden = defineRpc({
 /** Sets an account aside for a while (nothing is routed to it) or brings it back. */
 export const setAccountEnabled = defineRpc({
   name: "subscriptions.accounts.enabled",
-  input: z.strictObject({ accountId: z.string(), enabled: z.boolean() }),
+  input: z.strictObject({ accountId: IdSchema, enabled: z.boolean() }),
   output: ReopenSummarySchema.extend({
     /** ChatGPT conversations staying on the disabled account (they can't change accounts). */
     stayed: z.number(),
@@ -389,7 +393,7 @@ export const setAccountEnabled = defineRpc({
 /** Carries an agent's work on in a new agent on the other provider (Claude ↔ ChatGPT) or this host's OpenCode. */
 export const forkAgent = defineRpc({
   name: "subscriptions.agents.fork",
-  input: z.strictObject({ agentId: z.string(), destination: z.enum(["other", "opencode"]).default("other") }),
+  input: z.strictObject({ agentId: IdSchema, destination: z.enum(["other", "opencode"]).default("other") }),
   output: z.object({
     agentId: z.string(),
     title: z.string(),
@@ -401,9 +405,9 @@ export const forkAgent = defineRpc({
 export const setAgentAccount = defineRpc({
   name: "subscriptions.agents.account",
   input: z.strictObject({
-    agentId: z.string(),
+    agentId: IdSchema,
     /** `null` makes the agent follow the default account again. */
-    accountId: z.string().nullable(),
+    accountId: IdSchema.nullable(),
     /** Keep the agent on `accountId` past its limit. */
     allowLimited: z.boolean().optional(),
   }),

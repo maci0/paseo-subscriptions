@@ -4,45 +4,45 @@
 
 ## Choose accounts for new agents
 
-For providers with multiple accounts, **Preview** simulates a new agent using current readings. Enter a model or mark one account unavailable to see the pick and reasons. Claude uses Auto mode. Preview starts no agent and consumes no one-time pick or rotation turn.
+For a provider with several accounts, **Preview** shows which account a new agent would get from the current readings, and why. Enter a model or mark one account unavailable to compare. Preview starts no agent and uses up no one-time pick or rotation turn.
 
-Choose **Account settings → Setup → New agents → Account selection**. Explicit and [next-agent picks](accounts.md#pick-the-account-for-the-next-new-agent) take precedence. [Priority](#priority-and-weight) ranks eligible accounts before the selected strategy breaks ties.
+Choose the strategy in **Account settings → Setup → New agents → Account selection**. An account you choose for an agent, or [pick for the next one](accounts.md#pick-the-account-for-the-next-new-agent), comes first. [Priority](#priority-and-weight) then ranks the accounts that can be used, and the strategy decides between equals.
 
-- **Default account** keeps the default when usable.
-- **Soonest reset** prefers the earliest future weekly reset, then the earliest 5-hour reset if no weekly reset is known. Ties and unknown resets use pacing.
-- **Weighted rotation** spreads new agents among eligible accounts of equal priority per provider. With weights 2× and 1×, the first gets two of every three starts while both remain eligible. Rotation restarts on plugin reload. Failover uses pacing.
-- **Available quota** uses [pacing](#how-pacing-works). ChatGPT prefers an account whose weekly reset is within one day and both windows have at least 20% left, provided every available account has complete readings less than 30 minutes old. Otherwise, and always for Claude, pacing applies.
+- **Default account** uses the default while it can be used.
+- **Soonest reset** prefers the account whose weekly limit resets first or, if no weekly reset is known, whose 5-hour limit does. Pacing decides ties and unknown resets.
+- **Weighted rotation** spreads new agents among a provider's usable accounts of equal priority. With weights 2× and 1×, the first gets two of every three starts while both can be used. The rotation starts over when the plugin reloads. Switches at a limit use pacing.
+- **Available quota** uses [pacing](#how-pacing-works). For ChatGPT it prefers an account whose weekly reset is within one day and whose windows all have at least 20% left, if every available account has a complete reading less than 30 minutes old. A plan without a 5-hour window needs only its weekly one. In every other case, and always for Claude, pacing decides.
 
 ## How pacing works
 
-- Project 5-hour use one hour ahead at the current window's rate and add 10% per agent placed in the last 10 minutes for reading lag. An account whose reading has a week but no 5-hour window has no 5-hour limit, so agents only count against its week. Compare weekly use with elapsed time in the week. Accounts at or projected to reach 80% of the 5-hour window or at 90% weekly usage (**Week nearly used**) rank behind the rest until the relevant reset. Score each account by its higher figure. Lowest score wins. This uses weekly room before expiry, avoids accounts ahead of their week and staggers exhaustion.
-- For new Claude agents, prioritize expiring weekly room among accounts that clear both gates. Maximize remaining weekly percentage per hour to reset. Deduct 2% per placement in the last 10 minutes, count at least 5 hours and exclude accounts with under 20% of the week left. Use the account-wide weekly window and any reading with a future weekly reset, including Claude Code's cache (often the only idle-account reading). Skip this step while any candidate lacks a weekly reading with a future reset. A window reset since its last reading counts by its remaining room.
-- With **Available quota**, automatic switches use pacing. With **Default account**, most room wins, with 5-hour usage at or above 80% ranked behind accounts below 80%. The **Account** list shows **Weekly reset was near** or **Week would reset unused** when that determined placement. Without the control, the account button's menu reports the same reason (for example **Started here: weekly reset was near**). Existing agents otherwise stay put.
+- The plugin projects each account's 5-hour use one hour ahead at the current window's rate, and adds 10% for each agent placed in the last 10 minutes, because readings lag. It compares weekly use with the time that has passed in the week. An account that is at 80% of its 5-hour window or projected to reach it, or at 90% of its week (**Week nearly used**), ranks behind the others until the reset. Each account's score is the higher of its two figures, and the lowest score wins. An account with only a weekly window has no 5-hour limit, so agents count only against its week.
+- For new Claude agents, weekly room that would expire unused comes first, among accounts below both of those thresholds. The plugin picks the account with the most weekly percentage left per hour to its reset. It takes off 2% for each agent placed in the last 10 minutes, counts at least 5 hours to the reset and leaves out accounts with less than 20% of their week left. It uses the account-wide weekly window and any reading with a weekly reset still to come, Claude Code's cache included, which is often the only reading of an idle account. If one candidate has no such reset, this rule is skipped. In pacing, a window that has reset since its last reading counts as empty.
+- With **Available quota**, automatic switches use pacing. With **Default account**, the account with the most room wins, and accounts at 80% or more of their 5-hour window rank behind those below. When one of these rules decided, the **Account** list says **Weekly reset was near** or **Week would reset unused**. Without that control, the account button's menu says so (for example **Started here: weekly reset was near**). Existing agents otherwise stay where they are.
 
-With **Available quota** and **Switch at the limit** on, each usage reading can move up to 3 Claude agents idle for at least an hour and at most a day off an account projected to reach 80% of its 5-hour window. Destinations need room in both windows, must stay below 80% of their 5-hour window with the agents added and must have used under 90% of the week. Longer-idle agents stay because their next turn costs more without the conversation cached on the destination. Manually assigned agents and ChatGPT agents stay too. ChatGPT threads cannot change accounts.
+With **Available quota** and **Switch at the limit** on, each usage reading can move up to 3 Claude agents off an account that is projected to reach 80% of its 5-hour window. Only agents idle for between 1 hour and 1 day move. The account they move to needs room in both windows, must stay under 80% of its 5-hour window with the added agents and must be under 90% of its week. Agents idle for longer stay, because their next turn without a cache costs more. So do agents you assigned by hand and ChatGPT agents, whose threads can't change accounts.
 
 ## Backup model
 
-Under **Account settings → Setup → New agents → Backup provider**, choose Claude, ChatGPT or Antigravity. Select the requested model and its replacement, then **Save**. One pair applies per host. Choose **Disable** to remove the saved backup.
+Under **Account settings → Setup → New agents → Backup provider**, choose Claude, ChatGPT or Antigravity. Select the requested model and its replacement, then **Save**. A host has one such pair. **Remove** clears it.
 
-With auto-switching on, a new agent can use the replacement if the requested model has no route and a subscription can run the replacement. The host must list the replacement and support the requested thinking option. Explicit account picks, handoffs, existing sessions and default model requests keep their model. Preview checks the model you enter before substitution.
+With automatic switching on, a new agent can use the replacement if no account can run the requested model and a subscription can run the replacement. The host must list the replacement, and the replacement must support the requested thinking option. Agents with an account you chose, hand-offs, existing sessions and requests for the default model keep their model. Preview checks the model you enter, before any replacement.
 
-The catalog cannot guarantee plan access. Models can differ in quality and quota use.
+The model list can't tell whether your plan includes a model. Models can differ in quality and in how much quota they use.
 
 ## Model exclusions
 
-Expand a subscription or API account and use **Skip models**. Save up to 32 comma-separated IDs or single words. Matching ignores case. `opus` matches `claude-opus-4`, while `gpt-5.4` matches only that exact ID. Clear the field and save to remove all exclusions.
+Expand a subscription or API account and use **Skip models**. You can save up to 32 comma-separated IDs or single words. Case doesn't matter. `opus` matches `claude-opus-4`, while `gpt-5.4` matches only that exact ID. To remove all exclusions, clear the field and save.
 
-Automatic selection skips matching accounts when the model is known. Preview another model to compare routes. Unknown and default models match nothing. Exclusions are routing preferences. Manual overrides, pinned threads, disabled auto-switching or a lack of alternatives can keep the original account. Paseo never changes the requested model through this setting.
+Automatic selection skips an account whose list matches the model, when the model is known. Unknown and default models match nothing. Preview another model to compare. Exclusions are a preference for routing: an account you chose, a thread that can't move, automatic switching turned off or a lack of other accounts can keep an agent on an account that excludes its model. This setting never changes the model you asked for.
 
 ## Priority and weight
 
-Automatic routing at a limit or when a new agent cannot use the default normally favors the most room. Open **Priority and weight** under **…** or expand an account. Set priority (1–9 or unranked) and weight (1–9×, default 1×). Cards show custom values and sort by priority by default.
+At a limit, or when the default can't be used, automatic routing takes the account with the most room. To change that, set a priority (1 to 9, or none) and a weight (1× to 9×, 1× by default) under **…** → **Priority and weight** or on the expanded card. Cards show the values you changed and are sorted by priority by default.
 
-- The lowest eligible number wins regardless of remaining room. With Team 1, Work 2 and Personal 3, Personal waits until Team and Work reach their limits.
-- Unnumbered accounts come last. The selected strategy breaks ties.
-- Full windows rank last regardless of number. Limits, quota maximums and disabled status still apply.
-- The default still comes first for new agents, and explicit or next-agent picks still win.
-- A near ChatGPT weekly reset only chooses among accounts with the same number as the first eligible one. Idle-agent moves skip numbered accounts that would pass the gate and take the next number.
-- Priority also determines which account spends a banked reset when all are exhausted.
-- Existing agents stay put. Moves raise next-turn costs because the destination lacks the conversation cache.
+- The lowest number among the usable accounts wins, however much room is left. With Team 1, Work 2 and Personal 3, Personal waits until Team and Work reach their limits.
+- Accounts without a number come last, and the strategy decides between them.
+- An account with a full window ranks last whatever its number. Limits, quota maximums and disabled accounts still count.
+- With **Default account**, the default still comes first for new agents. With the other strategies the numbers do. An account you chose, or picked for the next agent, always wins.
+- The rule for a near ChatGPT weekly reset compares only accounts with the same number as the first usable one. Moves of idle agents skip a numbered account that they would bring to its threshold and take the next number.
+- When all accounts are used up, a stopped agent's own account spends its banked reset first, then the others in priority order.
+- Existing agents stay where they are, because a move makes their next turn cost more without the cached conversation.

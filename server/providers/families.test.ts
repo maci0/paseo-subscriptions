@@ -67,7 +67,16 @@ describe("familiesFromConfig and sandboxed providers", () => {
     expect(families).not.toHaveProperty("codex-inherited");
   });
 
-  it("leaves disabled providers alone even when they use a supported harness", () => {
+  it.each(["CODEX_ACCESS_TOKEN", "OPENAI_FEDERATION_RULE_ID"])(
+    "leaves a Codex entry with its own %s on that login",
+    (name) => {
+      const families = familiesFromConfig({ ci: { extends: "codex", env: { [name]: "synthetic" } } });
+      expect(families).not.toHaveProperty("ci");
+      expect(families.codex).toBe("codex");
+    },
+  );
+
+  it("leaves disabled providers alone even when they extend a supported provider", () => {
     const families = familiesFromConfig({
       pi: { enabled: false },
       off: { extends: "codex", enabled: false },
@@ -184,5 +193,45 @@ describe("Cursor's agent as Grok Build's unified binary", () => {
     expect(familiesFromConfig(providers)).toEqual(expect.objectContaining({ a: "grok" }));
     expect(familiesFromConfig(providers).b).toBeUndefined();
     expect(familiesFromConfig(providers).c).toBeUndefined();
+  });
+
+  it("probes a versioned `grok` run with `acp` too", async () => {
+    dir = await mkdtemp(join(tmpdir(), "zerosub-unified-"));
+    const path = join(dir, "grok-2.0.15");
+    await writeFile(path, "#!/bin/sh\necho 'grok 2.0.15 (abc) [unified]'\n");
+    await chmod(path, 0o755);
+    const providers = { pinned: { extends: "acp", command: [path, "acp"] } };
+    await probeUnifiedBinaries(providers);
+    expect(familiesFromConfig(providers).pinned).toBe("grok");
+  });
+
+  it("keeps the last answer when a probe fails, and asks again 30 seconds later", async () => {
+    dir = await mkdtemp(join(tmpdir(), "zerosub-unified-"));
+    const path = join(dir, "cursor-agent");
+    const providers = { cursor: { extends: "acp", command: [path, "acp"] } };
+    const answer = async (script: string) => {
+      await writeFile(path, `#!/bin/sh\n${script}\n`);
+      await chmod(path, 0o755);
+    };
+    const routed = async (at: number) => {
+      vi.setSystemTime(at);
+      await probeUnifiedBinaries(providers);
+      return familiesFromConfig(providers).cursor;
+    };
+    vi.useFakeTimers({ toFake: ["Date"] });
+    try {
+      const start = Date.now();
+      await answer("echo 'grok 2.0.15 (abc) [unified]'");
+      expect(await routed(start)).toBe("grok");
+      await answer("exit 1");
+      const failed = start + 10 * 60_000;
+      expect(await routed(failed)).toBe("grok");
+      // An answer counts, whatever it says: another CLI took the name.
+      await answer("echo '2026.11.13-abcdef'");
+      expect(await routed(failed + 29_000)).toBe("grok");
+      expect(await routed(failed + 30_000)).toBeUndefined();
+    } finally {
+      vi.useRealTimers();
+    }
   });
 });

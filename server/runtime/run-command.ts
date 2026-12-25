@@ -1,9 +1,10 @@
 import { type ChildProcess, spawn } from "node:child_process";
 import { StringDecoder } from "node:string_decoder";
 import { redactPersonalData } from "../../shared/text";
-import { describeError, redactSecrets } from "../storage/redact";
+import { describeError, maskProxyInText, redactSecrets } from "../storage/redact";
 
 export interface RunResult {
+  /** Null when the command didn't end by itself: it couldn't start, timed out, printed too much or was killed. */
   code: number | null;
   stdout: string;
   stderr: string;
@@ -76,6 +77,7 @@ export function run(
     let killTimer: ReturnType<typeof setTimeout> | undefined;
     let drainTimer: ReturnType<typeof setTimeout> | undefined;
     let finished = false;
+    let failed = false;
     let child: ChildProcess;
     try {
       child = spawn(command, [...args], {
@@ -134,6 +136,7 @@ export function run(
     child.stdout?.on("data", (chunk: Buffer) => collect(chunk, "stdout"));
     child.stderr?.on("data", (chunk: Buffer) => collect(chunk, "stderr"));
     child.on("error", (error) => {
+      failed = true;
       stderr += error.message;
     });
     const finish = (code: number | null) => {
@@ -151,13 +154,14 @@ export function run(
         stdout += decoders.stdout.end();
         stderr += decoders.stderr.end();
       }
-      // CLI stderr can name the account (an email, a home path); every caller may surface it in a log,
-      // a row or an error, so personal data comes out here, at the one funnel they all pass through.
-      // Lines stay lines (callers read the last one); only the personal data goes.
-      const redacted = stderr ? redactSecrets(redactPersonalData(stderr)) : stderr;
+      // CLI stderr can name the account (an email, a home path); every caller may show it in a log,
+      // a row or an error, so personal data comes out here, where all of it passes through.
+      // Lines stay lines (callers read the last one); only the personal data goes. Proxies first, as in `describeError`.
+      const redacted = stderr ? redactSecrets(redactPersonalData(maskProxyInText(stderr))) : stderr;
       if (outputExceeded) stderr = `Command output exceeded the 1 MiB limit.${redacted ? `\n${redacted}` : ""}`;
       else stderr = redacted;
-      resolve({ code: outputExceeded || timedOut ? null : code, stdout, stderr, timedOut });
+      // A command that couldn't start closes with a negative errno, which is no exit code.
+      resolve({ code: failed || outputExceeded || timedOut ? null : code, stdout, stderr, timedOut });
     };
     // "close" waits for every process holding the pipes, so a helper the command left running would
     // keep the caller waiting until it ends too.

@@ -1,5 +1,5 @@
 import type { PluginClientContext } from "@getpaseo/plugin/client";
-import { useSyncExternalStore } from "react";
+import { useEffect, useRef, useSyncExternalStore } from "react";
 import { moveProblem } from "../shared/format";
 import { HIDDEN, type StateView } from "../shared/model";
 import { discoverVertex } from "../shared/planning";
@@ -19,7 +19,7 @@ export interface StoreSnapshot {
 }
 
 /**
- * One poller per installation serves the surface, composer pills and commands. The daemon answers
+ * One poller per installation serves the Accounts screen, composer pills and commands. The daemon answers
  * from memory and refreshes usage independently.
  */
 export interface ZeroSubStore {
@@ -156,8 +156,7 @@ export function createZeroSubStore(client: PluginClientContext): ZeroSubStore {
       .then((state) => {
         if (stopped || sequence < published) return false;
         published = sequence;
-        // Idle polls often return identical state: advancing `updatedAt` in place keeps the
-        // stale-age honest without re-rendering every subscriber every poll.
+        // Idle polls often return identical state: advancing `updatedAt` in place keeps the reading's age right without re-rendering every subscriber every poll.
         if (snapshot.state && snapshot.error === null && sameState(snapshot.state, state)) {
           snapshot.updatedAt = Date.now();
           return true;
@@ -252,6 +251,14 @@ const FIELD_NAMES: Record<string, string> = {
   baseUrl: "Base URL",
   proxy: "Proxy",
   code: "Code",
+  endpoint: "Endpoint",
+  region: "Region",
+  project: "Project",
+  credentialsPath: "Service account file",
+  profile: "AWS profile",
+  accessKeyId: "Access key ID",
+  secretAccessKey: "Secret access key",
+  sessionToken: "Session token",
 };
 
 /** What Zod 3 and 4 put in an issue, for wording it. */
@@ -326,6 +333,18 @@ export async function finishAccountMove(answer: Promise<ReopenSummary>, to: stri
   });
   const problem = summary && moveProblem(summary, to);
   if (problem) throw new Error(problem);
+}
+
+/** Whether the component is still open, for an answer that arrives after it was closed. */
+export function useShown(): { readonly current: boolean } {
+  const shown = useRef(true);
+  useEffect(() => {
+    shown.current = true;
+    return () => {
+      shown.current = false;
+    };
+  }, []);
+  return shown;
 }
 
 export function useStore(store: ZeroSubStore): StoreSnapshot {

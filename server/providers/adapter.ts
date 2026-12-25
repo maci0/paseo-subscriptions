@@ -15,6 +15,8 @@ export interface RedeemReply {
   outcome: RedeemOutcome;
   message: string;
   left: number | null;
+  /** An error that spent nothing: the reset request was never sent, or the provider refused it. */
+  unspent?: true;
 }
 
 export interface Identity {
@@ -132,8 +134,12 @@ export interface FamilyAdapter {
   /**
    * Spends one banked reset on request or with automatic resets enabled. Automatic use requires
    * the provider to still see the limit, so two hosts sharing an account can't reset it twice.
+   * `retry`: an earlier call sent `claimId` already, and its answer was lost.
    */
-  redeemReset(home: string | null, options?: { onlyAtLimit?: boolean; claimId?: string }): Promise<RedeemReply>;
+  redeemReset(
+    home: string | null,
+    options?: { onlyAtLimit?: boolean; claimId?: string; retry?: boolean },
+  ): Promise<RedeemReply>;
   login(home: string | null, method: LoginMethod, expectedIdentity?: string | null): Promise<LoginHandle>;
   logout(home: string): Promise<void>;
   /**
@@ -157,12 +163,12 @@ export interface FamilyAdapter {
   clearTextProxy?(home: string, baseUrl: string | null, through?: string): Promise<string | null>;
   /**
    * Where an account's CLI (`home === null`: the CLI login) gets its proxy, for providers that
-   * let Paseo Subscriptions set one per account (Claude's and Pi's).
+   * let Paseo Subscriptions set one per account (Claude's, Pi's and Antigravity gateways').
    */
   proxyState?(home: string | null): Promise<ProxyState>;
   /** Read-only account lookups sharing file reads for one Accounts response. */
   accountViewReader?(): Pick<FamilyAdapter, "proxyState" | "api">;
-  /** Sets (or clears, with `null`) an account's proxy, for processes started afterwards. `wanted` as for `setApi`. */
+  /** Sets (or clears, with `null`) an account's proxy, for processes started afterward. `wanted` as for `setApi`. */
   setProxy?(home: string | null, proxy: string | null, wanted?: () => Promise<boolean>): Promise<void>;
   /** The address Anthropic sees the account's requests come from; null when they go somewhere else first. */
   egress?(home: string | null): Promise<{ ip: string; country: string | null } | null>;
@@ -283,6 +289,7 @@ export class ProgressEmitter {
 export class CliLogin extends ProgressEmitter implements LoginHandle {
   readonly finished: Promise<{ ok: boolean; message: string | null }>;
   private readonly child;
+  /** As printed: an escape sequence can end in the next chunk, so readers strip the whole. */
   private output = "";
   private canceled = false;
   private exited = false;
@@ -316,7 +323,7 @@ export class CliLogin extends ProgressEmitter implements LoginHandle {
       };
       const timeoutTimer = armLoginTimeout(() => {
         this.canceled = true;
-        cancelChild(this.child, () => !this.exited);
+        this.killTimer = cancelChild(this.child, () => !this.exited);
         settle({ ok: false, message: opts.timeoutMessage });
       });
       this.child.on("error", (error) => {
@@ -328,7 +335,7 @@ export class CliLogin extends ProgressEmitter implements LoginHandle {
         clearTimeout(this.killTimer);
         if (this.canceled) return settle({ ok: false, message: "Sign-in was canceled." });
         if (code === 0) return settle({ ok: true, message: null });
-        const lines = this.output
+        const lines = stripAnsi(this.output)
           .split("\n")
           .map((line) => line.trim())
           .filter(Boolean);
@@ -336,8 +343,8 @@ export class CliLogin extends ProgressEmitter implements LoginHandle {
       });
     });
     const read = (chunk: string) => {
-      this.output = truncateTail(this.output + stripAnsi(chunk), 16_384);
-      const patch = opts.readLink(this.output, this.progress);
+      this.output = truncateTail(this.output + chunk, 16_384);
+      const patch = opts.readLink(stripAnsi(this.output), this.progress);
       if (patch) this.update(patch);
     };
     this.child.stdout.setEncoding("utf8");

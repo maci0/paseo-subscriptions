@@ -49,10 +49,10 @@ describe("the account control's menu", () => {
     focus.mockClear();
   });
 
-  it("takes Paseo's popover colour: the page's in a light theme, a step up in a dark one", () => {
+  it("takes Paseo's popover color: the page's in a light theme, a step up in a dark one", () => {
     expect(popoverColor({ surface0: "#ffffff", surface2: "#f4f4f5" })).toBe("#ffffff");
     expect(popoverColor({ surface0: "#18181b", surface2: "#27272a" })).toBe("#27272a");
-    // Treat unreadable colours as light.
+    // Treat unreadable colors as light.
     expect(popoverColor({ surface0: "white", surface2: "#27272a" })).toBe("white");
   });
 

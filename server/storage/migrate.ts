@@ -2,6 +2,7 @@ import { constants } from "node:fs";
 import { chmod, copyFile, link, lstat, mkdir, readlink, rename, rmdir, symlink, unlink } from "node:fs/promises";
 import { basename, dirname, join, resolve } from "node:path";
 import { isDeepStrictEqual } from "node:util";
+import { mergeCursorAccounts } from "./cursor-merge";
 import { readJson, writeJsonAtomic } from "./json-file";
 import { dataDir, paseoHome } from "./paths";
 import { type StoredState, StoredStateSchema, snapshotName } from "./state";
@@ -48,12 +49,23 @@ export async function migrate(resume = false) {
     throw new Error("Unexpected migration paths. Refusing to overwrite existing data.");
   }
 
-  const state = (await readJson(resume ? marker : registry)) as StoredState;
+  const saved = (await readJson(resume ? marker : registry)) as StoredState;
+  // Dated by the registry, so a resumed migration makes the same records.
+  const savedAt = (pending ?? file).mtime.toISOString();
+  const state = mergeCursorAccounts(saved, () => savedAt).raw as StoredState;
   if (!StoredStateSchema.safeParse(state).success || !Array.isArray(state.accounts))
     throw new Error("Invalid registry. Repair the old installation first.");
-  if (Object.keys(state.moves ?? {}).length || Object.keys(state.cleanup ?? {}).length) {
+  if (Object.keys(saved.moves ?? {}).length || Object.keys(saved.cleanup ?? {}).length) {
     throw new Error("Finish pending account moves and cleanup before migrating.");
   }
+  // Only former Cursor accounts have homes to clean up here.
+  if (state.cleanup)
+    state.cleanup = Object.fromEntries(
+      Object.entries(state.cleanup).map(([path, entry]) => [
+        dirname(path) === join(old, "homes") ? join(target, "homes", basename(path)) : path,
+        entry,
+      ]),
+    );
   for (const account of state.accounts) {
     if (!account.home || dirname(account.home) !== join(old, "homes")) continue;
     if (resolve(account.home) !== account.home) throw new Error("Noncanonical managed account path.");
@@ -89,11 +101,11 @@ export async function migrate(resume = false) {
   if (existing && (!existing.isDirectory() || !config)) throw new Error("Conflicting destination preferences.");
   if (config && !config.isFile()) throw new Error("Expected a local preferences file.");
   if (config) {
-    const saved = await readJson(prefs);
-    if (copiedPrefs && (!copiedPrefs.isFile() || !isDeepStrictEqual(await readJson(copy), saved))) {
+    const values = await readJson(prefs);
+    if (copiedPrefs && (!copiedPrefs.isFile() || !isDeepStrictEqual(await readJson(copy), values))) {
       throw new Error("Conflicting destination preferences.");
     }
-    if (!saved || typeof saved !== "object" || !("values" in saved)) throw new Error("Invalid preferences.");
+    if (!values || typeof values !== "object" || !("values" in values)) throw new Error("Invalid preferences.");
   }
   await mkdir(root, { recursive: true, mode: 0o700 });
   if (!resume) await link(registry, marker);

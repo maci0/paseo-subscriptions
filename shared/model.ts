@@ -5,6 +5,9 @@ import { nfc } from "./text";
 /** User text (labels, names) stored and compared in NFC (one value per NFC/NFD spelling). */
 export const NfcStringSchema = z.string().transform((value) => nfc(value));
 
+/** The ID of an account, agent or sign-in in an RPC input. */
+export const IdSchema = z.string().max(256);
+
 /** How moving live sessions onto an account went (see `rpc.ts` outputs using it). */
 export const ReopenSummarySchema = z.object({
   reopened: z.array(z.string()),
@@ -44,7 +47,7 @@ export const FAMILY_LABEL: Record<Family, string> = {
   antigravity: "Antigravity",
 };
 
-/** Paseo's OpenCode harness provider (runs on the host; a fork to it uses no account). */
+/** Paseo's OpenCode provider (runs on the host; a fork to it uses no account). */
 export const OPENCODE_PROVIDER = "opencode";
 export const OPENCODE_LABEL = "OpenCode";
 /** Provider a stopped chat can continue on when all its own are out (Claude ↔ ChatGPT); null for Pi and non-forking families. */
@@ -269,7 +272,7 @@ export const ApiPriceSchema = z.object({
   input: priceRate.nullable().default(null),
   /** Cached input (OpenAI), or cache reads (Anthropic). */
   cachedInput: priceRate.nullable().default(null),
-  /** Cache writes (Anthropic); Azure OpenAI has none. */
+  /** Cache writes; empty counts at the input rate. Only the Bedrock form asks for it. */
   cacheWrite: priceRate.nullable().default(null),
   output: priceRate.nullable().default(null),
 });
@@ -291,7 +294,7 @@ export const ApiMonthSchema = z.object({
   /** `YYYY-MM`, UTC. */
   month: z.string().regex(/^\d{4}-(0[1-9]|1[0-2])$/),
   models: z.record(z.string(), TokenCountSchema).default({}),
-  /** Ended turns whose tokens were unreadable (no session file). */
+  /** Ended turns without a token count. */
   uncounted: z.number().int().nonnegative().default(0),
   updatedAt: z.string().nullable().default(null),
 });
@@ -357,15 +360,12 @@ const AzureSummarySchema = z.object({
 });
 export type AzureSummary = z.infer<typeof AzureSummarySchema>;
 
-/** Where an AWS Bedrock account's AWS credentials come from. */
-export const BedrockSourceSchema = z.enum([
-  /** Host's AWS default chain; nothing stored. */
-  "host",
-  /** Named profile in host ~/.aws config; only the name is stored. */
-  "profile",
-  /** An access key (secret, optional session token) kept in the account's home. */
-  "keys",
-]);
+/**
+ * Where an AWS Bedrock account's AWS credentials come from: the `host`'s AWS default chain (nothing
+ * stored), a named `profile` in its ~/.aws config (only the name is stored), or access `keys` (secret,
+ * optional session token) kept in the account's home.
+ */
+export const BedrockSourceSchema = z.enum(["host", "profile", "keys"]);
 export type BedrockSource = z.infer<typeof BedrockSourceSchema>;
 
 /** Bedrock model overrides (model/inference-profile IDs); empty keeps Claude Code's own. */
@@ -412,7 +412,7 @@ const EgressSchema = z.object({
 });
 export type Egress = z.infer<typeof EgressSchema>;
 
-/** `disabled`: set aside by the user, signed in, unrouted. `checking` is wire-compat only; never sent. */
+/** `disabled`: set aside by the user, or paused for the other entry of its subscription; signed in, unrouted. `checking` is wire-compat only; never sent. */
 const AccountStatusSchema = z.enum(["ready", "signed_out", "limited", "checking", "disabled"]);
 
 /** Projected (or already) at this share of its 5-hour window, an account is held back when spreading. */
@@ -445,7 +445,7 @@ export const PlanSchema = z
   .discriminatedUnion("kind", [
     z.object({ kind: z.literal("renewal"), date: z.iso.date(), estimated: z.boolean() }),
     z.object({
-      // Finite caps stop `tokens * rate` in the ledger from overflowing to a non-finite `spent` (which JSON stores as null).
+      // Capped to keep `tokens * rate` in the ledger finite.
       kind: z.literal("budget"),
       usd: z.number().finite().positive().max(1e12),
       day: z.number().int().min(1).max(31),
@@ -486,7 +486,7 @@ export type Billing = z.infer<typeof BillingSchema>;
 const AccountViewSchema = z.object({
   planSettings: PlanSchema.optional(),
   billing: BillingSchema.optional(),
-  // Finite: a non-finite spend (overflowed float charges) must not reach the dashboard as "$Infinity".
+  // Finite, or the dashboard would show "$Infinity".
   spent: z.number().finite().nullable().optional(),
   uncounted: z.number().optional(),
   ceilingHit: z.boolean().optional(),
@@ -506,7 +506,7 @@ const AccountViewSchema = z.object({
   plan: z.string().nullable(),
   organization: z.string().nullable(),
   status: AccountStatusSchema,
-  /** Set aside by the user (a signed-out account may also be disabled). */
+  /** Set aside by the user, or paused for the other entry of its subscription (also when signed out). */
   disabled: z.boolean().default(false),
   isDefault: z.boolean(),
   /** The next new agent of this family starts on this account (one-time pick). */
@@ -516,7 +516,7 @@ const AccountViewSchema = z.object({
   agentCount: z.number(),
   home: z.string().nullable(),
   auth: AuthKindSchema.default("subscription"),
-  /** Pi key hint + base URL; also Pi's own login while it holds an Anthropic key. */
+  /** An API account's key hint and base URL; also Pi's own login while it holds an Anthropic key. */
   api: ApiSummarySchema.nullable().default(null),
   /** Stored identity permits automatic fallback. */
   fallbackEligible: z.boolean().optional(),
@@ -579,14 +579,11 @@ export const AgentRouteSchema = z.object({
   pendingAccountId: z.string().nullable(),
   /** When the session moves while pending: idle, turn end, background stop, or next restart. */
   waiting: z.enum(["idle", "turn", "background", "restart"]).nullable().default(null),
-  /** False for Codex with history: switching continues in a new agent. */
+  /** False for Codex, Antigravity and Grok with history: `HAND_OFF` says whether switching continues in a new agent. */
   movable: z.boolean(),
   /** Pinned with `allowLimited`: a provider limit there doesn't move it. */
   allowLimited: z.boolean().optional(),
-  /**
-   * Why it started here: weekly reset near, most weekly room, or most headroom.
-   * `headroom` is stored on the binding but never narrated, so the service omits it on the wire.
-   */
+  /** Why it started here. The service leaves out `headroom`, which nothing shows. */
   selectionReason: SelectionReasonSchema.optional(),
   /** Account control can show here; false when the account button stands in. */
   inComposer: z.boolean().optional(),
@@ -680,7 +677,7 @@ export const StateViewSchema = z.object({
   pacedNext: z.record(z.string(), z.string()).optional(),
   /** Always true. Clients up to 2.27 hide the Account control without it. */
   agentMetadata: z.boolean().optional(),
-  /** Azure/Bedrock may take over once subscriptions are exhausted. */
+  /** Paid accounts (see `paidStandIn`) may take over once subscriptions are exhausted. */
   paidApiFallback: z.boolean().optional(),
   /** "Keep going after a switch": follow-up goes out after a switch or banked reset. */
   autoContinue: z.boolean().default(true),

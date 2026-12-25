@@ -160,6 +160,17 @@ export function withClaudeNoProxy(noProxy: string | null): string {
   return withRequiredNoProxy(noProxy, CLAUDE_REQUIRED_NO_PROXY);
 }
 
+/** `value` with each `%` that starts no escape written as `%25`: the CLIs throw on a password they can't decode. */
+function escapePercents(value: string): string {
+  const escaped = value.replace(/%(?![0-9a-f]{2})/gi, "%25");
+  try {
+    decodeURIComponent(escaped);
+    return escaped;
+  } catch {
+    return value.replaceAll("%", "%25"); // `%FF` and the like: no UTF-8, so not an escape either.
+  }
+}
+
 /**
  * Validates a user-typed proxy and returns its canonical form. Only http:// and https:// are
  * accepted: all Claude Code, Pi and the plugin's requests can use. A proxy still
@@ -172,7 +183,7 @@ export function normalizeProxy(input: string): string {
   if (value.includes(HIDDEN)) throw new Error(`${HIDDEN} hides the proxy's password: type it in full`);
   let url: URL;
   try {
-    url = new URL(value);
+    url = new URL(escapePercents(value));
   } catch {
     throw new Error("Enter the proxy as a URL, like http://127.0.0.1:7890");
   }
@@ -201,7 +212,11 @@ export function maskProxy(proxy: string): string {
     const at = value.lastIndexOf("@");
     return at === -1 ? HIDDEN : `${HIDDEN}${value.slice(at)}`;
   }
-  if (!url.username && !url.password) return value;
+  if (!url.username && !url.password) {
+    // `ada:12/secret@host` parses as host `ada`, port 12, with the rest of the password in the path.
+    const at = value.lastIndexOf("@");
+    return at === -1 ? value : `${HIDDEN}${value.slice(at)}`;
+  }
   const prefix = scheme ? `${url.protocol}//` : "";
   const credentials = url.password ? `${url.username}:${HIDDEN}` : HIDDEN;
   return `${prefix}${credentials}@${url.host}`;

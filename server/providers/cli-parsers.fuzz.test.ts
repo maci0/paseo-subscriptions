@@ -26,19 +26,16 @@ import {
 } from "./limits";
 
 /**
- * Seeded structure-aware fuzz harness for the remaining untrusted-input parsers not covered by
- * `parsers.fuzz.test.ts` (Claude/Codex usage readers) or `state.fuzz.test.ts` (registry):
- * Claude banked resets (`cedar_ember` block + claim reply, whose integer counts flow into
- * the persisted usage reading and redeem replies), the Antigravity/Grok CLI-stdout
- * parsers (status JSON, quota/credit text, `auth.json`, login links), turn-notice detectors
- * and reset-time readers (regexes over provider-controlled timeline text), and the shared
- * URL/ANSI/trace text helpers. Generation is a deterministic PRNG (mulberry32) over
- * schema-shaped seeds mutated per iteration, plus raw-text mutation for string parsers; no
- * fast-check/jsfuzz dependency exists in this repo. Invariants on every input: parsers never
- * throw, outputs hold only finite/bounded
- * numbers and parseable dates, login URLs stay on their allowlisted hosts, identities carry
- * no control characters, and parsing the JSON round-trip (for object inputs) gives the same
- * output (persistence-boundary pair assertion). Set FUZZ_SEED to replay a case.
+ * Seeded fuzz test for the parsers of untrusted text that `parsers.fuzz.test.ts` (Claude and Codex
+ * usage) and `state.fuzz.test.ts` (registry) don't cover: Claude banked resets (the `cedar_ember`
+ * block and the claim reply, whose counts end up in the saved reading), what the Antigravity and
+ * Grok CLIs print (status JSON, quota and credit text, `auth.json`, login links), the regexes that
+ * find limits and reset times in timeline text, and the shared URL, ANSI and trace helpers. A
+ * seeded PRNG (mulberry32) mutates valid samples, and for text parsers raw text too.
+ *
+ * For every input: parsers never throw, numbers are finite and bounded, dates parse, login URLs
+ * stay on their allowed hosts, identities have no control characters, and an object input parses
+ * the same after a round trip through JSON. Set FUZZ_SEED to replay a case.
  */
 
 const BASE_SEED = intEnv("FUZZ_SEED", 0x5eed);

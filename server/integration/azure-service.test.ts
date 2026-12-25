@@ -1,4 +1,4 @@
-import { mkdir, mkdtemp, readFile, rm, stat, symlink } from "node:fs/promises";
+import { mkdir, mkdtemp, readFile, rm, stat, symlink, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { PluginHookContext } from "@getpaseo/plugin/server";
@@ -8,6 +8,7 @@ import { preferences } from "../../shared/preferences";
 import { required } from "../../shared/required.test-support";
 import type { SwitchRow } from "../../shared/timeline";
 import type { AgentTimelineItem, FamilyAdapter } from "../providers/adapter";
+import { readAzureAccount } from "../providers/azure";
 import { CodexAdapter } from "../providers/codex";
 import type { FamilyResolver } from "../providers/families";
 import { AZURE_RATE_LIMIT_MS, detectCodexLimit, detectCodexSignOut } from "../providers/limits";
@@ -58,7 +59,7 @@ function fakePaseo() {
     status: "idle",
     archivedAt: null,
     lastUserMessageAt: null,
-    persistence: null,
+    persistence: null as { sessionId: string } | null,
     model: "gpt-5",
   };
   const notes: unknown[] = [];
@@ -77,7 +78,7 @@ function fakePaseo() {
       }),
     },
   };
-  return { paseo, notes, rows };
+  return { paseo, notes, rows, agent };
 }
 
 function setUp() {
@@ -194,7 +195,7 @@ describe("Azure OpenAI accounts in the service", () => {
     vi.spyOn(console, "log").mockImplementation(() => undefined);
     const { service, store } = setUp();
     const { accountId } = await service.addAzureAccount({ label: "Azure", endpoint: ENDPOINT, key: KEY });
-    const { paseo, rows } = fakePaseo();
+    const { paseo, rows, agent } = fakePaseo();
     await service.setAgentAccount(paseo as never, "agent-1", accountId).catch(() => undefined);
     await service.onSessionOpen(
       {
@@ -216,7 +217,7 @@ describe("Azure OpenAI accounts in the service", () => {
       );
     };
     const account = async () => required(findAccount(await store.read(), accountId));
-    return { endTurn, account, service, store, accountId };
+    return { endTurn, account, service, store, accountId, agent, paseo };
   }
 
   const MCP_WARNINGS = [
@@ -271,6 +272,39 @@ describe("Azure OpenAI accounts in the service", () => {
     expect(await t.account()).toMatchObject({ signedIn: false });
   });
 
+  it.each([
+    ["failed", 0],
+    ["canceled", 0],
+    ["completed", 1],
+  ])("says of a %s first turn without a token count that %i couldn't be counted", async (kind, uncounted) => {
+    const t = await onAzure();
+    const thread = "0199aaaa-bbbb-cccc-dddd-eeeeffff0001";
+    t.agent.persistence = { sessionId: thread };
+    const day = join(root, "codex", "sessions", "2026", "12", "25");
+    await mkdir(day, { recursive: true });
+    const lines = [
+      { type: "session_meta", payload: { id: thread } },
+      { type: "event_msg", payload: { type: "task_started", turn_id: "turn-1", started_at: 1_766_656_800 } },
+      { type: "turn_context", payload: { turn_id: "turn-1", model: "gpt-5" } },
+      { type: "event_msg", payload: { type: "token_count", info: null } },
+    ];
+    await writeFile(
+      join(day, `rollout-2026-12-25T10-00-00-${thread}.jsonl`),
+      lines.map((line) => `${JSON.stringify(line)}\n`).join(""),
+    );
+    const count = vi.spyOn(t.service as unknown as { countAzureTurn(): Promise<void> }, "countAzureTurn");
+    vi.useFakeTimers({ toFake: ["setTimeout"] });
+    try {
+      await t.endTurn({ kind, ...(kind === "failed" ? { error: { message: "stream disconnected" } } : {}) });
+      await vi.advanceTimersByTimeAsync(1_500);
+      await required(count.mock.results[0]).value;
+    } finally {
+      vi.useRealTimers();
+    }
+    const card = required((await t.service.view(t.paseo as never)).accounts.find(({ id }) => id === t.accountId));
+    expect(card.azure?.usage?.uncounted ?? 0).toBe(uncounted);
+  });
+
   it("drops the old key's limit with a new key, and keeps it when the same key is typed again", async () => {
     const t = await onAzure();
     vi.stubGlobal("fetch", async () => new Response("{}", { status: 200 }));
@@ -282,6 +316,27 @@ describe("Azure OpenAI accounts in the service", () => {
     expect(await t.account()).toMatchObject(limited);
     await t.service.updateAzureAccount(t.accountId, { key: `${KEY}-replacement` });
     expect(await t.account()).toMatchObject({ limitedUntil: null, limitKind: null });
+  });
+
+  it("keeps a key saved just before a price change", async () => {
+    const t = await onAzure();
+    // Another account's settings are being written, so both saves wait their turn.
+    let done = () => {};
+    const lock = (t.service as unknown as { accountSettings: { run(work: () => Promise<void>): Promise<void> } })
+      .accountSettings;
+    const other = lock.run(() => new Promise((resolve) => (done = resolve)));
+    const run = vi.spyOn(lock, "run");
+    const key = t.service.updateAzureAccount(t.accountId, { key: `${KEY}-new` });
+    await vi.waitFor(() => expect(run).toHaveBeenCalledTimes(1));
+    const price = { input: 1, cachedInput: 0, cacheWrite: 0, output: 2 };
+    const prices = t.service.updateAzureAccount(t.accountId, { prices: { "gpt-5": price } });
+    await vi.waitFor(() => expect(run).toHaveBeenCalledTimes(2));
+    done();
+    await Promise.all([other, key, prices]);
+    expect(await readAzureAccount(required((await t.account()).home))).toMatchObject({
+      key: `${KEY}-new`,
+      prices: { "gpt-5": price },
+    });
   });
 
   it("keeps a replacement key usable when Azure's refusal of the old one arrives late", async () => {
@@ -338,6 +393,58 @@ describe("Azure OpenAI accounts in the service", () => {
 });
 
 describe("accounts without the Azure marker", () => {
+  /** agent-1 on an account with an OpenAI API key, after its turn failed with `message`. */
+  async function failedOnKey(message: string, login: object = { auth: "api", identity: "key|x" }) {
+    vi.spyOn(console, "log").mockImplementation(() => undefined);
+    const { service, store } = setUp();
+    const key = codexAccount({ id: "key", kind: "managed", home: join(root, "key"), ...login });
+    await store.update((draft) => {
+      draft.accounts = [key];
+      draft.sessions["agent-1"] = { accountId: "key", family: "codex", openedAt: "2026-10-01T00:00:00.000Z" };
+    });
+    const { paseo } = fakePaseo();
+    await service.onTurnEnded(
+      {
+        agent: { id: "agent-1", provider: "codex" },
+        turnId: null,
+        outcome: { kind: "failed", error: { message } },
+      } as never,
+      { paseo } as never,
+    );
+    return required(findAccount(await store.read(), "key"));
+  }
+
+  it("sees an OpenAI API key out of quota or refused, and not another service's 401", async () => {
+    expect(await failedOnKey("Quota exceeded. Check your plan and billing details.")).toMatchObject({
+      limitKind: "budget",
+      signedIn: true,
+    });
+    expect(await failedOnKey("Your API key has reached its spend limit.")).toMatchObject({
+      limitKind: "budget",
+      signedIn: true,
+    });
+    // The CLI login on a key, and on a ChatGPT subscription.
+    const quota = "Quota exceeded. Check your plan and billing details.";
+    expect(await failedOnKey(quota, { kind: "main", home: null, plan: "API key" })).toMatchObject({
+      limitKind: "budget",
+    });
+    expect(await failedOnKey(quota, { kind: "main", home: null, plan: "plus" })).toMatchObject({ limitedUntil: null });
+    expect(await failedOnKey("exceeded retry limit, last status: 429 Too Many Requests")).toMatchObject({
+      limitKind: "window",
+      signedIn: true,
+    });
+    expect(await failedOnKey("unexpected status 401 Unauthorized: Incorrect API key provided: sk-fake.")).toMatchObject(
+      { limitedUntil: null, signedIn: false },
+    );
+    // Codex shows a project key masked at its full length.
+    const refused = `unexpected status 401 Unauthorized: Incorrect API key provided: sk-proj-${"*".repeat(400)}.`;
+    expect(await failedOnKey(refused)).toMatchObject({ limitedUntil: null, signedIn: false });
+    expect(await failedOnKey("MCP client for github failed to start: HTTP 401 Unauthorized")).toMatchObject({
+      limitedUntil: null,
+      signedIn: true,
+    });
+  });
+
   it("are never taken for Azure, whatever their auth: API-key accounts keep their own form", async () => {
     vi.spyOn(console, "log").mockImplementation(() => undefined);
     const { service, store } = setUp();
@@ -500,7 +607,7 @@ async function failoverSetUp(paidApiFallback: boolean, autoRedeem = false, redee
   ) => {
     const all = timelines.get(id) ?? [];
     const eligible = all.filter(
-      (entry) => options.direction !== "before" || entry.seqEnd < required(options.cursor).seq,
+      (entry) => options.direction !== "before" || entry.seqStart < required(options.cursor).seq,
     );
     const entries = eligible.slice(-(options.limit ?? 500));
     return {

@@ -4,13 +4,13 @@ import { parseJson } from "./json-file";
 import { StoredStateSchema, salvageState } from "./state";
 
 /**
- * Seeded structure-aware fuzz harness for the registry's untrusted-input boundary:
- * `state.json` (hand-edited, downgraded, or torn) reaches `parseJson` + `salvageState`
- * on every load. No fast-check/jsfuzz dependency exists in this repo, so generation is
- * a deterministic PRNG (mulberry32) over registry-shaped seeds, mutated per iteration.
- * Invariants asserted on every input: never throws on a parsed value, output re-validates
- * against StoredStateSchema, valid accounts/bindings survive, no prototype pollution,
- * and salvaging an already-valid state is a fixed point. Set FUZZ_SEED to replay a case.
+ * Seeded fuzz test for loading the registry: `state.json` may be edited by hand, from another
+ * version or torn, and goes through `parseJson` and `salvageState` on every load. A seeded PRNG
+ * (mulberry32) mutates valid registries.
+ *
+ * For every input: a parsed value never makes it throw, the output matches StoredStateSchema, valid
+ * accounts and bindings survive, no prototype is polluted, and salvaging a valid registry changes
+ * nothing. Set FUZZ_SEED to replay a case.
  */
 
 const BASE_SEED = intEnv("FUZZ_SEED", 0x5eed);

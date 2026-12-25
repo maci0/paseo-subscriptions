@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { clampPercent } from "../../shared/text";
+import { usedPercent } from "../../shared/text";
 import { buildTranscript, continuationPrompt } from "../routing/handoff";
 import type { AgentTimelineItem } from "./adapter";
 import { parseExtraUsage, parseUsage } from "./claude";
@@ -32,13 +32,12 @@ describe("Claude usage", () => {
     expect(parseUsage({ five_hour: { utilization: null } })).toEqual([]);
   });
 
-  it("clamps a non-finite percent to 0, not NaN", () => {
-    // `Math.max(0, NaN)` is NaN: a persisted NaN percent makes every gate comparison false.
-    expect(clampPercent(Number.NaN)).toBe(0);
-    expect(clampPercent(Number.POSITIVE_INFINITY)).toBe(0);
-    expect(clampPercent(-5)).toBe(0);
-    expect(clampPercent(150)).toBe(100);
-    expect(clampPercent(42.5)).toBe(42.5);
+  it("takes a percent above 100 as full and an unusable one as unknown", () => {
+    expect(usedPercent(42.5)).toBe(42.5);
+    expect(usedPercent(100)).toBe(100);
+    expect(usedPercent(150)).toBe(100);
+    for (const value of [Number.NaN, Number.POSITIVE_INFINITY, -5, "42", null, undefined])
+      expect(usedPercent(value), String(value)).toBeNull();
   });
 
   it("ignores a fractional window duration instead of labelling it and missing the pace windows", () => {
@@ -53,7 +52,7 @@ describe("Claude usage", () => {
     ]);
   });
 
-  it("drops windows used outside 0–100 percent, keeping the rest", () => {
+  it("reads windows used past their limit as full and drops negative ones, keeping the rest", () => {
     expect(
       parseUsage({
         five_hour: { utilization: -5, resets_at: "2026-09-23T08:00:00.599646+00:00" },
@@ -73,10 +72,13 @@ describe("Claude usage", () => {
           },
         ],
       }),
-    ).toEqual([]);
+    ).toEqual([
+      { id: "seven_day", label: "Weekly", usedPercent: 100, resetsAt: "2026-09-25T10:00:00.599Z" },
+      { id: "weekly_fable", label: "Weekly · Fable", usedPercent: 100, resetsAt: "2026-09-25T10:00:00.000Z" },
+    ]);
     expect(
       parseUsage({
-        five_hour: { utilization: 250, resets_at: "2026-09-23T08:00:00.599646+00:00" },
+        five_hour: { utilization: -5, resets_at: "2026-09-23T08:00:00.599646+00:00" },
         seven_day: { utilization: 74, resets_at: "2026-09-25T10:00:00.599667+00:00" },
       }),
     ).toEqual([{ id: "seven_day", label: "Weekly", usedPercent: 74, resetsAt: "2026-09-25T10:00:00.599Z" }]);
@@ -175,17 +177,17 @@ describe("Codex rate limits", () => {
     ]);
   });
 
-  it("drops windows used outside 0–100 percent", () => {
+  it("reads a window used past its limit as full and drops a negative one", () => {
     expect(
       parseRateLimits({
         primary: { usedPercent: -5, windowDurationMins: 300, resetsAt: 1790150000 },
         secondary: { usedPercent: 250, windowDurationMins: 10080, resetsAt: 1790500000 },
       }),
-    ).toEqual([]);
+    ).toMatchObject([{ id: "secondary", usedPercent: 100 }]);
     expect(
       parseRateLimits({
         primary: { usedPercent: 12, windowDurationMins: 300, resetsAt: 1790150000 },
-        secondary: { usedPercent: 250, windowDurationMins: 10080, resetsAt: 1790500000 },
+        secondary: { usedPercent: -5, windowDurationMins: 10080, resetsAt: 1790500000 },
       }),
     ).toEqual([
       {

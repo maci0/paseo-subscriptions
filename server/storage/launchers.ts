@@ -2,22 +2,19 @@ import { strict as assert } from "node:assert";
 import { createHash, randomBytes } from "node:crypto";
 import { lstat, mkdir, open, readdir, readFile, rename, rm } from "node:fs/promises";
 import { join, resolve } from "node:path";
+import { CLAUDE_OVERRIDING_ENV } from "./account-files";
 import { isOwnHome, launcherDir, paseoHome, shownPath } from "./paths";
 import { describeError } from "./redact";
 
 /**
- * Add the script directory shown in Provider setup to PATH once, then run `claude-work.sh`.
- * Later accounts use the same PATH. `ZEROSUB_LAUNCHER_DIR` overrides the directory.
+ * Add the Provider setup script dir to PATH once, then run `claude-work.sh` (`ZEROSUB_LAUNCHER_DIR`
+ * overrides the dir). Each script sets the account's agent env and execs `claude`, leaving the
+ * shell untouched; proxy and API key/base URL/blanked vars live in the home's `settings.json` `env`
+ * (which Claude Code layers over shell exports).
  *
- * Each script sets exactly what Paseo Subscriptions sets for an agent on that account, then hands over to
- * `claude`, so the caller's shell is untouched. The account's proxy (and an API account's key,
- * base URL and blanked credential variables) needs nothing here: it lives in the home's
- * `settings.json` `env`, which Claude Code applies over whatever the shell exports.
- *
- * Each added Pi account gets one too, `pi-<account>.sh` in `~/.pi-config` (`ZEROSUB_PI_DIR`): it
- * sets the account's agent directory, takes the proxy Paseo Subscriptions gives its agents from the account's
- * `zerosub.env` (kept up to date there, see `PiAdapter.prepareHome`) and runs `pi`. Each kind only
- * ever touches its own scripts, so both can share a directory.
+ * Added Pi accounts get `pi-<account>.sh` in `~/.pi-config` (`ZEROSUB_PI_DIR`): sets
+ * `PI_CODING_AGENT_DIR`, loads proxy/blanked vars from `zerosub.env` (`PiAdapter.prepareHome`), and
+ * execs `pi`. Each kind touches only its own scripts so both may share a dir.
  */
 
 /** Which CLI a script starts. */
@@ -45,7 +42,7 @@ const KINDS: Record<LauncherKind, KindSpec> = {
     describePattern: /^# Starts the Claude CLI on "(.*)", an account added in Paseo\.$/,
     homeVariable: "CLAUDE_CONFIG_DIR",
     body: (home) => [
-      `unset ${OVERRIDING_AUTH.join(" ")}`,
+      `unset ${CLAUDE_OVERRIDING_ENV.join(" ")}`,
       `export CLAUDE_CONFIG_DIR=${shellQuote(home)}`,
       `export CLAUDE_SECURESTORAGE_CONFIG_DIR=${shellQuote(home)}`,
       'exec claude "$@"',
@@ -70,9 +67,6 @@ export interface LauncherAccount {
   label: string;
   home: string;
 }
-
-/** Variables that would make the CLI use something other than the account's own login. */
-const OVERRIDING_AUTH = ["CLAUDE_CODE_OAUTH_TOKEN", "ANTHROPIC_AUTH_TOKEN", "ANTHROPIC_API_KEY"];
 
 /**
  * Second line of every script Paseo Subscriptions writes. It names the Paseo home of the daemon that wrote it,
@@ -221,18 +215,22 @@ function namedFor(name: string, content: string, kind: LauncherKind): boolean {
   return pattern.test(name);
 }
 
+/** The `unset` line of Claude scripts written by 2.28.0 and earlier. */
+const UNSET_UNTIL_2_28 = "unset CLAUDE_CODE_OAUTH_TOKEN ANTHROPIC_AUTH_TOKEN ANTHROPIC_API_KEY";
+
 /** Whether a released script is still exactly as Paseo Subscriptions released it, so its account may have it back. */
 function asReleased(content: string, home: string, kind: LauncherKind, tag: string): boolean {
   const label = scriptLabel(content, kind);
   if (label === null) return false;
   const lines = renderLauncher({ id: "", label, home }, kind, tag).split("\n");
   lines[1] = RELEASED;
-  const expected = lines.join("\n");
-  return (
-    expected === content ||
-    expected.replace(/^# (No longer managed by|The proxy .*kept up to date by) .*$/gm, (line) =>
-      line.replaceAll("Paseo Subscriptions", "ZeroSub"),
-    ) === content
+  const current = lines.join("\n");
+  return [current, current.replace(/^unset .*$/m, UNSET_UNTIL_2_28)].some(
+    (expected) =>
+      expected === content ||
+      expected.replace(/^# (No longer managed by|The proxy .*kept up to date by) .*$/gm, (line) =>
+        line.replaceAll("Paseo Subscriptions", "ZeroSub"),
+      ) === content,
   );
 }
 
@@ -386,7 +384,10 @@ export async function writeLaunchers(
       kept.set(name, home !== null && asReleased(content, home, kind, tag) ? home : null);
     }
   }
-  const chosen = names ?? launcherNames(accounts, kept, kind);
+  // On macOS `Claude-Work.sh` is also the file `claude-work.sh` names, so that name is taken.
+  const folded = process.platform === "darwin" ? [...kept.keys()].filter((name) => name !== name.toLowerCase()) : [];
+  const reserved = new Map([...kept, ...folded.map((name) => [name.toLowerCase(), null] as const)]);
+  const chosen = names ?? launcherNames(accounts, reserved, kind);
   const namedAccounts = accounts.map((account) => {
     const name = chosen.get(account.id);
     assert(name !== undefined, `Missing launcher name for ${account.id}`);
@@ -408,7 +409,8 @@ export async function writeLaunchers(
         }),
       );
     }
-    return previous.get(name) === content;
+    const old = previous.get(name);
+    return old === content || old?.replace(/^unset .*$/m, UNSET_UNTIL_2_28) === content;
   };
   if (names) {
     for (const { account, name } of namedAccounts) {

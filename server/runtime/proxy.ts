@@ -33,15 +33,15 @@ export function openTunnel(
   const authority = `${isIP(host) === 6 ? `[${host}]` : host}:${port}`;
   const lines = [`CONNECT ${authority} HTTP/1.1`, `Host: ${authority}`];
   if (url.username || url.password) {
-    // A malformed percent escape in a typed proxy password (`%FF`, `%zz`) made decodeURIComponent throw
-    // URIError here, crashing the tunnel instead of sending the password as typed.
-    const userinfo = (value: string): string => {
-      try {
-        return decodeURIComponent(value);
-      } catch {
-        return value;
-      }
-    };
+    // A proxy from an environment or settings file can hold a `%` that is no escape: that part is sent as it is.
+    const userinfo = (value: string): string =>
+      value.replace(/(?:%[0-9a-f]{2})+/gi, (escapes) => {
+        try {
+          return decodeURIComponent(escapes);
+        } catch {
+          return escapes;
+        }
+      });
     const credentials = `${userinfo(url.username)}:${userinfo(url.password)}`;
     lines.push(`Proxy-Authorization: Basic ${Buffer.from(credentials, "utf8").toString("base64")}`);
   }
@@ -53,8 +53,8 @@ export function openTunnel(
         : netConnect({ host: proxyHost, port: proxyPort });
     let head = Buffer.alloc(0);
     // A proxy that accepts the connection but never answers the CONNECT would otherwise hang the
-    // caller forever when no signal was given; bound the handshake. Callers passing a signal get
-    // their own (usually shorter) deadline instead.
+    // caller forever when no signal was given; bound the handshake. A caller's signal can
+    // end it sooner.
     const timer = setTimeout(
       () => fail(new Error(`The proxy didn't answer in time while opening a tunnel to ${authority}`)),
       timeoutMs,

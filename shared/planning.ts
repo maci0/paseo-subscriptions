@@ -1,11 +1,11 @@
 import { defineRpc } from "@getpaseo/plugin";
 import { z } from "zod";
 import { formatUsd } from "./format";
-import { type AccountView, type Billing, CloudProjectSchema, CloudRegionSchema, PlanSchema } from "./model";
+import { type AccountView, type Billing, CloudProjectSchema, CloudRegionSchema, IdSchema, PlanSchema } from "./model";
 
 export const setPlan = defineRpc({
   name: "subscriptions.plan",
-  input: z.strictObject({ accountId: z.string(), plan: PlanSchema.nullable() }),
+  input: z.strictObject({ accountId: IdSchema, plan: PlanSchema.nullable() }),
   output: z.object({ ok: z.literal(true) }),
 });
 
@@ -14,7 +14,7 @@ export const discoverVertex = defineRpc({
   input: z.strictObject({
     project: CloudProjectSchema,
     region: CloudRegionSchema,
-    accountId: z.string().optional(),
+    accountId: IdSchema.optional(),
   }),
   output: z.array(z.object({ name: z.string(), endpoint: z.string(), traffic: z.number() })),
 });
@@ -36,10 +36,11 @@ export function nextActions(accounts: AccountView[], now: number, countOnly: tru
 export function nextActions(accounts: AccountView[], now: number, countOnly = false): string[] | number {
   const actions: { at: number; text: string }[] | undefined = countOnly ? undefined : [];
   let count = 0;
+  const today = localDay(now);
   for (const account of accounts) {
     const plan = account.planSettings;
     const renewal = billingFor(account);
-    if (renewal) {
+    if (renewal && renewal.date >= today) {
       if (actions)
         actions.push({
           at: Date.parse(renewal.date),
@@ -66,10 +67,10 @@ export function nextActions(accounts: AccountView[], now: number, countOnly = fa
       Number.isFinite(account.spent) &&
       account.spent * 5 >= plan.usd * 4
     ) {
+      // `formatUsd` keeps two decimals at any magnitude; `toFixed` prints exponential from 1e21.
       if (actions)
         actions.push({
           at: now,
-          // `formatUsd` keeps two decimals at any magnitude; `toFixed` prints exponential from 1e21.
           text: `${account.label} · Review API spend (${formatUsd(account.spent)} of ${formatUsd(plan.usd)})`,
         });
       else count++;
@@ -77,13 +78,14 @@ export function nextActions(accounts: AccountView[], now: number, countOnly = fa
     const usage = account.usage;
     if (account.status !== "ready" || !usage || usage.error || usage.cached) continue;
     for (const window of usage.windows) {
-      if (window.usedPercent >= 80 || !window.resetsAt) continue;
+      const left = (account.quotaCeilings?.[window.id] ?? 100) - window.usedPercent;
+      if (left <= 20 || !window.resetsAt) continue;
       const at = Date.parse(window.resetsAt);
       if (at > now && at - now <= 86400000) {
         if (actions)
           actions.push({
             at,
-            text: `${account.label} · ${window.label} has ${Math.round(100 - window.usedPercent)}% left until ${new Date(at).toLocaleString()}`,
+            text: `${account.label} · ${window.label} has ${Math.round(left)}% left until ${new Date(at).toLocaleString()}`,
           });
         else count++;
       }

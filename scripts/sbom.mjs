@@ -1,8 +1,8 @@
 #!/usr/bin/env bun
 // Emit a CycloneDX 1.5 SBOM from bun.lock and installed package.json files.
 // No network, no extra dependency: the lockfile already pins sha512 integrity.
-// Deterministic: honours SOURCE_DATE_EPOCH; serial derives from content, never random/time (when unset, timestamp omitted).
-// Hermetic: requires `bun install --frozen-lockfile` first and fails closed without it:
+// Deterministic: the timestamp is SOURCE_DATE_EPOCH (left out when unset), and the serial derives from the content.
+// Requires `bun install --frozen-lockfile` first and refuses to run without it:
 // licenses come from the installed tree, so an uninstalled checkout would emit a
 // different document for the same lockfile.
 import { createHash } from "node:crypto";
@@ -199,10 +199,24 @@ function parentNameOf(name) {
   return null;
 }
 
-/** @param {string} name @param {string} version */
+/** Package URL: a scope is the namespace, so its `@` is encoded and its `/` is not. @param {string} name @param {string} version */
 function purl(name, version) {
-  const enc = name.startsWith("@") ? `%40${name.slice(1).replace("/", "%2F")}` : name;
-  return `pkg:npm/${enc}@${version}`;
+  return `pkg:npm/${name.replace(/^@/, "%40")}@${version}`;
+}
+
+/** Name and version of a lockfile entry, `null` for one without them. @param {unknown} entry */
+function identOf(entry) {
+  const ident = Array.isArray(entry) ? String(entry[0]) : "";
+  const at = ident.lastIndexOf("@");
+  return at > 0 ? { name: ident.slice(0, at), version: ident.slice(at + 1) } : null;
+}
+
+/** Every dependency a manifest or lockfile entry names. @param {unknown} manifest @returns {string[]} */
+function dependencyNames(manifest) {
+  const groups = /** @type {Record<string, Record<string, string> | undefined>} */ (manifest ?? {});
+  return ["dependencies", "devDependencies", "optionalDependencies", "peerDependencies"].flatMap((group) =>
+    Object.keys(groups[group] ?? {}),
+  );
 }
 
 const lock = loadLockfile();
@@ -213,7 +227,7 @@ try {
   console.error(`sbom: could not read '../package.json': ${reason(error)} (run from a full checkout)`);
   process.exit(1);
 }
-// Fail closed: without the installed tree every license silently drops out, so the
+// Refuse: without the installed tree every license drops out unnoticed, so the
 // same lockfile would produce a different SBOM per checkout state (or host OS).
 if (!existsSync(new URL("../node_modules", import.meta.url))) {
   console.error(
@@ -227,14 +241,34 @@ const packages = lock.packages ?? {};
 // version is also top-level. Key components by the lockfile identity (name@version
 // from entry[0]) so each real package appears once, with its own license.
 const byIdent = new Map();
-for (const entry of Object.values(packages)) {
-  const ident = Array.isArray(entry) ? entry[0] : "";
-  const at = ident.lastIndexOf("@");
-  if (at <= 0) continue;
-  const name = ident.slice(0, at);
-  const version = ident.slice(at + 1);
-  const key = `${name}@${version}`;
-  if (!byIdent.has(key)) byIdent.set(key, { name, version, entry });
+/** Direct dependencies by purl. @type {Map<string, Set<string>>} */
+const dependsOn = new Map();
+/**
+ * Records what the package at lockfile key `at` ("" for the root) depends on. Each name resolves as
+ * node does: the copy nested nearest to `at`, else the top one. Peers left out of the install have none.
+ * @param {string} ref @param {string} at @param {string[]} names
+ */
+const link = (ref, at, names) => {
+  const refs = dependsOn.get(ref) ?? new Set();
+  dependsOn.set(ref, refs);
+  for (const name of names) {
+    let parent = at;
+    let found = identOf(packages[parent ? `${parent}/${name}` : name]);
+    while (!found && parent) {
+      parent = parent.replace(/(^|\/)(@[^/]+\/)?[^/]+$/, "");
+      found = identOf(packages[parent ? `${parent}/${name}` : name]);
+    }
+    if (found) refs.add(purl(found.name, found.version));
+  }
+};
+const rootPurl = purl(manifest.name, manifest.version);
+link(rootPurl, "", dependencyNames(manifest));
+for (const [at, entry] of Object.entries(packages)) {
+  const ident = identOf(entry);
+  if (!ident) continue;
+  const key = `${ident.name}@${ident.version}`;
+  if (!byIdent.has(key)) byIdent.set(key, { ...ident, entry });
+  link(purl(ident.name, ident.version), at, dependencyNames(entry[2]));
 }
 const components = [];
 const unlicensed = [];
@@ -244,8 +278,7 @@ for (const { name, version, entry } of [...byIdent.values()].sort((a, b) => {
   const kb = `${b.name}@${b.version}`;
   return ka < kb ? -1 : ka > kb ? 1 : 0;
 })) {
-  const integrity = Array.isArray(entry) && typeof entry[3] === "string" ? entry[3] : null;
-  const sha = integrity?.startsWith("sha512-") ? integrity.slice(7) : integrity;
+  const integrity = typeof entry[3] === "string" && entry[3].startsWith("sha512-") ? entry[3].slice(7) : null;
   /** @type {{type: string, "bom-ref": string, name: string, version: string, purl: string, licenses?: {expression: string}[], hashes?: {alg: string, content: string}[]}} */
   const comp = {
     type: "library",
@@ -260,13 +293,14 @@ for (const { name, version, entry } of [...byIdent.values()].sort((a, b) => {
   const lic = PINNED_LICENSES[name] ?? (licSet && licSet.size === 1 ? [...licSet][0] : undefined) ?? parentLic;
   if (lic) comp.licenses = [{ expression: lic }];
   else if (!PINNED_LICENSES[name] && !parent) unlicensed.push(`${name}@${version}`);
-  if (sha) comp.hashes = [{ alg: "SHA-512", content: sha }];
+  // The lockfile holds base64; CycloneDX takes hex.
+  if (integrity) comp.hashes = [{ alg: "SHA-512", content: Buffer.from(integrity, "base64").toString("hex") }];
   components.push(comp);
 }
-// Fail closed on a stale or partial install: a missing license usually means
+// Refuse a stale or partial install: a missing license usually means
 // `bun install` has not (fully) run against this lockfile, not that the
-// package is genuinely unlicensed. Naming the packages (capped) beats
-// emitting a silently wrong inventory or failing later in a test.
+// package is genuinely unlicensed. Name the packages (capped)
+// here, so no wrong inventory is written and no later test has to find it.
 if (unlicensed.length > 0) {
   const shown = unlicensed.slice(0, 10).join(", ");
   const more = unlicensed.length > 10 ? `, … (+${unlicensed.length - 10} more)` : "";
@@ -277,7 +311,6 @@ if (unlicensed.length > 0) {
   process.exit(1);
 }
 
-const rootPurl = purl(manifest.name, manifest.version);
 // SOURCE_DATE_EPOCH (reproducible-builds.org): fixed timestamp; serial is a content hash so rebuilds compare equal.
 const epochRaw = process.env.SOURCE_DATE_EPOCH;
 // Blank means unset (see header). Anything else must be decimal seconds: Number("0x10")/Number("1e3")
@@ -288,8 +321,9 @@ if (epochRaw !== undefined && epochRaw.trim() !== "" && !/^\d+$/.test(epochRaw.t
 }
 const epoch = epochRaw === undefined || epochRaw.trim() === "" ? Number.NaN : Number(epochRaw.trim());
 const timestamp = Number.isFinite(epoch) ? new Date(epoch * 1000).toISOString() : undefined;
+const dependencies = [...dependsOn].map(([ref, refs]) => ({ ref, dependsOn: [...refs].sort() }));
 const serialHex = createHash("sha256")
-  .update(JSON.stringify({ rootPurl, timestamp: timestamp ?? null, components }))
+  .update(JSON.stringify({ rootPurl, timestamp: timestamp ?? null, components, dependencies }))
   .digest("hex");
 const serialNumber = `urn:uuid:${serialHex.slice(0, 8)}-${serialHex.slice(8, 12)}-5${serialHex.slice(13, 16)}-${serialHex.slice(16, 20)}-${serialHex.slice(20, 32)}`;
 const bom = {
@@ -310,12 +344,7 @@ const bom = {
     },
   },
   components,
-  dependencies: [
-    {
-      ref: rootPurl,
-      dependsOn: components.map((c) => c.purl),
-    },
-  ],
+  dependencies,
 };
 
 const rendered = `${JSON.stringify(bom, null, 2)}\n`;

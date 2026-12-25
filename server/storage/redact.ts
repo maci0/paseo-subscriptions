@@ -46,15 +46,49 @@ const SECRET_VALUE_AFTER_NAME =
 const CONTROL_CHARS = /[\u0000-\u0008\u000b-\u001f\u007f-\u009f]/g;
 // biome-ignore-end lint/suspicious/noControlCharactersInRegex: End terminal-control strip.
 
-/** Masks proxy passwords in free text: `scheme://user:password@host`, and `user:password@host` as settings can hold it. */
+/**
+ * The rest of a URL without credentials, up to a quote, a comma or another URL: a host with a dot and no
+ * port (or none, as in `file:///`), then a path. An `@` in that path (`claude@20250929`, `@scope/package`)
+ * hides nothing.
+ */
+const PLAIN_URL = /(:\/\/(?:(?=[^/?#]*\.)[^/?#:@"',]+)?[/?#](?:(?!:\/\/)[^"',])*)/;
+
+/** The end of a proxy's credentials, with the host and port after it. */
+const HOST_PORT = String.raw`@(?:[\w.-]{1,255}|\[[\da-fA-F:.]{2,45}\]):\d{1,5}(?![\w@])`;
+
+/**
+ * A URL's password with a space in it, up to the first `@host:port`, or without one the last `@` of its
+ * line, unless a space comes first. Up to five digits before a space, a quote, a backslash, a closing bracket
+ * or one of `.,;:/?#` are taken for a host's port. Bounded, so a stray colon doesn't hide a whole message.
+ */
+const SPACED_PASSWORD = new RegExp(
+  String.raw`(:\/\/[^\s/?#:["]*:)(?!\d{1,5}(?:[\s/?#"'\x60\\,;:)\]}>]|\.(?:[\s.]|$)|$))(?=\S{0,128}\s)(?:[^\r\n]{1,128}?(?=${HOST_PORT})|\S[^\r\n]{0,127}(?=@))`,
+  "g",
+);
+
+/**
+ * Masks proxy credentials in free text: `scheme://user:password@host` keeps its user name and host,
+ * `scheme://name@host` its host (the name can be a token), and `user:password@host`, as settings can hold
+ * it, its user name. Each goes up to the last `@` of the word it's in, as a password typed into a
+ * settings file can hold an `@`, `/` or quote, so more than the credentials can go.
+ */
 export function maskProxyInText(text: string): string {
-  // Without a scheme, the user part is short and starts a word: `a:b@2` inside a URL's path isn't credentials.
   return text
-    .replace(/([a-z][a-z0-9+.-]{0,31}:\/\/[^/\s:@"']+):[^/\s@"']+@/gi, `$1:${HIDDEN}@`)
-    .replace(
-      /(?<![^\s])[^/\s:@"']{1,64}:([^/\s@"']+)@(?=[A-Za-z0-9.-])/g,
-      (m) => `${m.slice(0, m.indexOf(":"))}:${HIDDEN}@`,
-    );
+    .replace(SPACED_PASSWORD, `$1${HIDDEN}`)
+    .replace(/\S+/g, (word) => (word.includes("@") ? word.split(PLAIN_URL).map(maskCredentials).join("") : word));
+}
+
+/** `part` is what's between two plain URLs (even `index`), or one of them. */
+function maskCredentials(part: string, index: number): string {
+  const at = part.lastIndexOf("@");
+  const colon = part.indexOf(":");
+  if (index % 2 === 1 || colon < 0 || colon > at) return part;
+  const url = part.indexOf("://");
+  // The host goes too: `email:ada@example.com` reads the same, and `redactEmail` no longer would.
+  if (url < 0 || part.indexOf("@") < url) return `${part.slice(0, colon + 1)}${HIDDEN}`;
+  const credentials = part.slice(url + 3, at);
+  const user = credentials.slice(0, credentials.indexOf(":") + 1);
+  return `${part.slice(0, url + 3)}${user.includes("@") ? "" : user}${HIDDEN}${part.slice(at)}`;
 }
 
 /** Identity ids (ARN principals, long org/account/member ids) in `text`, replaced with `•••`; secret shapes left for `redactSecrets`. */
@@ -78,8 +112,7 @@ export function redactSecrets(text: string): string {
  * timeline rows may carry. Pass the whole line when labels, paths or agent IDs in it are untrusted.
  */
 export function describeError(error: unknown, home: string = ""): string {
-  const text = error instanceof Error ? error.message : String(error);
-  return maskProxyInText(
-    redactSecrets(redactPersonalData(text.replace(/[\r\n]+/g, " ").replace(CONTROL_CHARS, " "), home)),
-  );
+  // Proxies first: the other patterns take part of a password with its `@` and leave the rest.
+  const text = maskProxyInText(error instanceof Error ? error.message : String(error));
+  return redactSecrets(redactPersonalData(text.replace(/[\r\n]+/g, " ").replace(CONTROL_CHARS, " "), home));
 }

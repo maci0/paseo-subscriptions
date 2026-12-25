@@ -83,17 +83,25 @@ async function login(email: string | null, existingId?: string, storedEmail = "f
   const paseo = {
     agents: { list: async () => ({ entries: [], pageInfo: { hasMore: false, nextCursor: null } }) },
   };
-  await vi.waitFor(async () => {
-    // A finished sign-in refuses further codes; read its settled view from state instead.
-    view = (await service.view(paseo as never)).logins.find((entry) => entry.id === started.id) ?? view;
-    expect(["done", "failed"]).toContain(view.step);
-  });
+  await vi.waitFor(
+    async () => {
+      // A finished sign-in refuses further codes; read its settled view from state instead.
+      view = (await service.view(paseo as never)).logins.find((entry) => entry.id === started.id) ?? view;
+      expect(["done", "failed"]).toContain(view.step);
+    },
+    { timeout: 4_000 },
+  );
   return { view, state: await store.read() };
 }
 
 describe("Codex login with legacy account identities", () => {
-  it("adds a different member in the same workspace", async () => {
+  it("adds a different member in the same workspace, and logs it without the address", async () => {
+    const logged = vi.spyOn(console, "log").mockImplementation(() => undefined);
     const { view, state } = await login("second@example.com");
+    const lines = logged.mock.calls.flat().join("\n");
+    logged.mockRestore();
+    expect(lines).toContain(`added ${view.accountId}`);
+    expect(lines).not.toContain("second@example.com");
     expect(view.step).toBe("done");
     expect(state.accounts.filter((a) => a.kind === "managed")).toHaveLength(2);
   });

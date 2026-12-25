@@ -4,7 +4,9 @@ import { isAbsolute, join, resolve } from "node:path";
 import { z } from "zod";
 import { CloudProjectSchema, VertexPathSchema } from "../../shared/model";
 import { run } from "../runtime/run-command";
+import { CLAUDE_OVERRIDING_ENV } from "../storage/account-files";
 import { homesDir, within } from "../storage/paths";
+import { providerEnv } from "../storage/provider-config";
 import type { StoredAccount } from "../storage/state";
 import { piHomeEnv } from "./pi";
 import { vertexAntigravityEnv } from "./vertex-agy";
@@ -20,7 +22,7 @@ const ServiceAccount = z.object({
 });
 
 // A service account check must neither use nor populate the active gcloud token cache.
-export async function runVertexCloud(args: string[], credentialsPath?: string) {
+async function runVertexCloud(args: string[], credentialsPath?: string) {
   if (!credentialsPath) return run("gcloud", args, { timeoutMs: 15000 });
   const config = await mkdtemp(join(tmpdir(), "paseo-vertex-"));
   try {
@@ -90,21 +92,20 @@ export async function vertexEnv(account: StoredAccount, home: string, cwd?: stri
       return {
         CLAUDE_CONFIG_DIR: home,
         CLAUDE_SECURESTORAGE_CONFIG_DIR: home,
-        ANTHROPIC_AUTH_TOKEN: "",
-        ANTHROPIC_API_KEY: "",
-        CLAUDE_CODE_OAUTH_TOKEN: "",
+        ...Object.fromEntries(CLAUDE_OVERRIDING_ENV.map((key) => [key, ""])),
         ANTHROPIC_BASE_URL: "",
         ANTHROPIC_CUSTOM_HEADERS: "",
         ANTHROPIC_VERTEX_BASE_URL: "",
-        CLAUDE_CODE_USE_BEDROCK: "",
-        CLAUDE_CODE_USE_FOUNDRY: "",
-        CLAUDE_CODE_USE_ANTHROPIC_AWS: "",
-        CLAUDE_CODE_USE_ANTHROPIC_GOOGLE_CLOUD: "",
-        CLAUDE_CODE_USE_MANTLE: "",
         CLAUDE_CODE_SKIP_VERTEX_AUTH: "",
         CLAUDE_CODE_USE_VERTEX: "1",
         ANTHROPIC_VERTEX_PROJECT_ID: settings.project,
         CLOUD_ML_REGION: settings.region,
+        // The daemon's own per-model regions would come before the account's.
+        ...Object.fromEntries(
+          Object.keys({ ...process.env, ...providerEnv("claude") })
+            .filter((key) => key.startsWith("VERTEX_REGION_CLAUDE_"))
+            .map((key) => [key, ""]),
+        ),
         GOOGLE_APPLICATION_CREDENTIALS: settings.credentialsPath,
       };
     default:
@@ -139,7 +140,7 @@ export async function vertexModels({ project, region }: { project: string; regio
     credentialsPath,
   );
   if (result.code !== 0)
-    throw new Error("Check gcloud, the region and the account’s permission to list Vertex AI endpoints.");
+    throw new Error("Check gcloud, the region and the account's permission to list Vertex AI endpoints.");
   return EndpointsSchema.parse(JSON.parse(result.stdout)).flatMap((endpoint) =>
     endpoint.deployedModels.map((model) => ({
       name: model.displayName || model.model,

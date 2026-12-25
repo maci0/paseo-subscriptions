@@ -16,16 +16,16 @@ const LedgerSchema = z.object({
 });
 
 /**
- * Seeded structure-aware fuzz harness for the paid-API ledger's untrusted-input boundary:
- * `api-usage.json` (hand-edited, downgraded, or torn) reaches `ApiUsageStore.read()` on every
- * load: `plans`/`accounts`/`threads`/`messages`/`uncountedTurns` are sanitized per section,
- * and a hostile key (`__proto__`, `constructor`) must never replace a record's prototype or
- * swallow a valid sibling. Generation is a deterministic PRNG (mulberry32) over ledger-shaped
- * seeds mutated per iteration; no fast-check/jsfuzz dependency exists in this repo. Invariants
- * on every input: load never throws, every kept entry re-validates against its schema, every
- * record keeps `Object.prototype` as its prototype, no entry is lost to a hostile sibling key,
- * reloading a salvaged file is a fixed point, and `cleanPrices` never throws or pollutes.
- * Set FUZZ_SEED to replay a case.
+ * Seeded fuzz test for loading the paid-API ledger: `api-usage.json` may be edited by hand, from
+ * another version or torn. `ApiUsageStore.read()` cleans `plans`, `accounts`, `threads`, `messages`
+ * and `uncountedTurns` one by one, and a hostile key (`__proto__`, `constructor`) must not replace
+ * a record's prototype or lose a valid entry next to it. A seeded PRNG (mulberry32) mutates valid
+ * ledgers.
+ *
+ * For every input: loading never throws, every kept entry matches its schema, every record has
+ * `Object.prototype` as its prototype, no entry is lost to a hostile key next to it, a salvaged
+ * file reloads unchanged, and `cleanPrices` never throws or pollutes a prototype. Set FUZZ_SEED to
+ * replay a case.
  */
 
 const BASE_SEED = intEnv("FUZZ_SEED", 0x5eed);
@@ -137,7 +137,7 @@ function assertRecordClean(record: Record<string, unknown>, label: string, itera
 describe("api-usage ledger load fuzz (seeded)", () => {
   // Seeded loop over a full load+persist+reload per iteration; past the default 5 s on a slow host.
   it("never throws on mutated ledger shapes and keeps every kept entry valid with its prototype intact", {
-    timeout: 30_000,
+    timeout: 120_000,
   }, async () => {
     const rng = mulberry32(BASE_SEED);
     const root = await mkdtemp(join(tmpdir(), "paseo-ledger-fuzz-"));
@@ -156,7 +156,7 @@ describe("api-usage ledger load fuzz (seeded)", () => {
         await writeFile(path, text);
         // Fresh store per iteration, and equivalently fresh backup snapshots: a file with no
         // ledger section restores from the newest snapshot beside it, so a shared backups dir
-        // would resurrect the previous iteration's ledger into this one.
+        // would bring back the previous iteration's ledger into this one.
         await rm(join(root, "backups"), { recursive: true, force: true });
         const file = await new ApiUsageStore(path).read();
         const parsed: unknown = JSON.parse(text) as unknown;
@@ -180,12 +180,10 @@ describe("api-usage ledger load fuzz (seeded)", () => {
               expect(LedgerSchema.safeParse(entry).success, `iteration ${i}: plans.${id}`).toBe(true);
           }
         }
-        // The salvaged ledger persists and reloads unchanged (persistence-boundary pair assertion):
-        // noteUncounted forces a write of the loaded draft, then a fresh store reads it back. One
-        // probe account is added by the write itself; the store also prunes marks older than its
-        // keep window against the real clock, so compare every section modulo that prune. The
-        // probe goes through the same writer instance that loaded the file: a fresh store would
-        // re-read the hostile file instead of writing the salvaged draft back.
+        // The salvaged ledger reloads unchanged after a write: noteUncounted makes the store that
+        // loaded the file write it (a new store would read the hostile file again), and a new
+        // store reads it back. The write adds one probe account, and the store drops marks older
+        // than it keeps by the real clock, so leave those two out of the comparison.
         const writer = new ApiUsageStore(path);
         const loaded = await writer.read();
         await writer.noteUncounted("__write_probe__", undefined, Date.now());

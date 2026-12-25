@@ -16,7 +16,14 @@ import {
 } from "../../shared/model";
 import { keyHint, truncate } from "../../shared/text";
 import { type RunResult, run } from "../runtime/run-command";
-import { AWS_BEARER_ENV, AWS_KEY_ENV, BEDROCK_FILE, MODEL_ENV, OTHER_PROVIDER_ENV } from "../storage/account-files";
+import {
+  AWS_BEARER_ENV,
+  AWS_KEY_ENV,
+  BEDROCK_FILE,
+  MODEL_ENV,
+  OTHER_PROVIDER_ENV,
+  SMALL_MODEL_ENV,
+} from "../storage/account-files";
 import { withHome } from "../storage/homes";
 import { keepPreviousCopyLogged, readJsonOrKeptCopy, writeJsonAtomic } from "../storage/json-file";
 import { mainClaudeDir } from "../storage/paths";
@@ -27,15 +34,11 @@ import { parseProviderTime } from "../usage/readings";
 import type { EnvPatch } from "./adapter";
 
 /**
- * AWS Bedrock accounts: a Claude account that runs Claude Code on Amazon Bedrock instead of a Claude
- * subscription. Its home is a Claude home like any added account's (shared entries linked, settings
- * generated), with no sign-in in it, except:
- *
- * - `bedrock.json` (mode 600) holds the region, where its AWS credentials come from, model overrides
- *   and the price table, and, only for an access key, the key. It's private to every Claude home, so
- *   none links it in from `~/.claude`, and nothing in it is logged or sent to the app.
- * - Each session gets `CLAUDE_CODE_USE_BEDROCK=1` and the AWS variables of its source (see
- *   `bedrockEnv`), and the generated `settings.json` is made to agree (see `bedrockSettings`).
+ * AWS Bedrock accounts (Claude Code on Amazon Bedrock). Managed Claude home without sign-in:
+ * - `bedrock.json` (`0600`, never linked from `~/.claude`; its secrets are never logged or sent to
+ *   the app, which gets the access key ID's last 4) stores region, credential source, model overrides, price table, and optional access key.
+ * - Sessions set `CLAUDE_CODE_USE_BEDROCK=1` plus source AWS env (`bedrockEnv`); generated
+ *   `settings.json` matches (`bedrockSettings`).
  */
 
 export interface BedrockAccount {
@@ -49,9 +52,10 @@ export interface BedrockAccount {
   prices: Record<string, ApiPrice>;
 }
 
-const REGION = /^[a-z]{2}(?:-[a-z]+)+-\d{1,2}$/;
+/** Also the European Sovereign Cloud's, `eusc-de-east-1`. */
+const REGION = /^[a-z]{2,4}(?:-[a-z]+)+-\d{1,2}$/;
 
-/** A stored profile name the service's form accepts: never read as a CLI flag (`--profile` never reaches a flag position). */
+/** A stored profile name the service's form accepts. It goes to `aws` as `--profile=<name>`, never as a flag of its own. */
 const PROFILE = /^[\w.+@=,-]{1,128}$/;
 
 /** An AWS region code, like `us-east-1` or `eu-central-1`. */
@@ -160,8 +164,8 @@ export function bedrockIdentity(
 
 /**
  * A session's environment: Claude Code on Bedrock in the account's region, with its source's AWS
- * credentials and nothing that would send it elsewhere. Variables another source would read first are
- * blanked: environment keys outrank a profile, and a Bedrock API key outranks both. The host source
+ * credentials. `ANTHROPIC_BEDROCK_BASE_URL` stays as the daemon sets it, as it may name a private
+ * endpoint. Variables another source would read first are blanked: environment keys outrank a profile, and a Bedrock API key outranks both. The host source
  * leaves the daemon's AWS variables as they are (its default chain). A model without an override is
  * blanked so Claude Code's Bedrock defaults apply, not a first-party ID the daemon sets for subscriptions.
  */
@@ -171,7 +175,7 @@ export function bedrockEnv(account: BedrockAccount): EnvPatch {
     AWS_REGION: account.region,
     AWS_DEFAULT_REGION: account.region,
   };
-  for (const key of OTHER_PROVIDER_ENV) patch[key] = "";
+  for (const key of [...OTHER_PROVIDER_ENV, ...SMALL_MODEL_ENV]) patch[key] = "";
   if (account.source === "profile") {
     patch.AWS_PROFILE = patch.AWS_DEFAULT_PROFILE = account.profile ?? "";
     for (const key of AWS_KEY_ENV) patch[key] = "";
@@ -194,7 +198,7 @@ export type BedrockCheck = { ok: true; detail: string | null } | { ok: false; fa
 
 /** The AWS CLI's (and AWS's) words for credentials that are missing, wrong or refused. */
 const AWS_AUTH_FAILURE =
-  /Unable to locate credentials|InvalidClientTokenId|SignatureDoesNotMatch|ExpiredToken|UnrecognizedClientException|InvalidSignatureException|AuthFailure|security token included in the request is (?:invalid|expired)|The config profile \(.+\) could not be found|Error loading SSO Token|Token has expired|AccessDenied/i;
+  /Unable to locate credentials|InvalidClientTokenId|SignatureDoesNotMatch|ExpiredToken|UnrecognizedClientException|InvalidSignatureException|AuthFailure|security token included in the request is (?:invalid|expired)|The config profile \(.+\) could not be found|Partial credentials found|Error loading SSO Token|SSO session .* (?:expired|invalid)|Token has expired|AccessDenied/i;
 const AWS_NETWORK_FAILURE =
   /Could not connect|EndpointConnectionError|Connect timeout|Read timeout|timed out|Name or service not known|getaddrinfo|ENOTFOUND|ECONNREFUSED|ProxyConnectionError/i;
 
@@ -220,10 +224,10 @@ export function checkEnv(
   return env;
 }
 
-/** The last lines of the CLI's answer, without the secret or session token. */
-function scrub(message: string, account: BedrockAccount): string {
+/** The last lines of the CLI's answer, without the secret, session token or Bedrock API key. */
+function scrub(message: string, account: BedrockAccount, bearer?: string): string {
   let out = message.trim().split("\n").filter(Boolean).slice(-2).join(" ");
-  for (const secret of [account.accessKeyId, account.secretAccessKey, account.sessionToken])
+  for (const secret of [account.accessKeyId, account.secretAccessKey, account.sessionToken, bearer])
     if (secret) out = out.replaceAll(secret, "…");
   return truncate(describeError(out, homedir()), 400);
 }
@@ -233,6 +237,8 @@ function scrub(message: string, account: BedrockAccount): string {
  * (who they are), then `bedrock list-inference-profiles` in the region (that Bedrock answers them).
  * Missing, wrong or expired credentials are `fatal`. Anything else (no CLI, the network, a role that
  * may call Claude models but not list profiles) is only a warning: the first turn tells for sure.
+ * The host's Bedrock API key, which its sessions use before AWS credentials, means nothing to STS, so
+ * only Bedrock is asked, and a refusal is a warning: an older CLI doesn't send the key.
  */
 export async function checkBedrock(account: BedrockAccount, runner: AwsRunner = awsCli): Promise<BedrockCheck> {
   if (account.source === "keys" && !validStaticKeys(account))
@@ -243,40 +249,13 @@ export async function checkBedrock(account: BedrockAccount, runner: AwsRunner = 
     };
   const env = checkEnv(account);
   const profile = account.source === "profile" && account.profile ? [`--profile=${account.profile}`] : [];
-  const who = await runner(
-    ["sts", "get-caller-identity", "--output", "json", "--region", account.region, ...profile],
-    env,
-  );
-  if (who.code === null && /ENOENT|not found/i.test(who.stderr)) {
-    return {
-      ok: false,
-      fatal: false,
-      message:
-        "The aws command isn't installed here, so the credentials weren't checked; the first agent turn will tell.",
-    };
-  }
-  if (who.timedOut)
-    return { ok: false, fatal: false, message: "AWS didn't answer in time, so the credentials weren't checked." };
-  if (who.code !== 0) {
-    const detail = scrub(who.stderr || who.stdout, account);
-    if (AWS_NETWORK_FAILURE.test(detail))
-      return {
-        ok: false,
-        fatal: false,
-        message: `AWS couldn't be reached, so the credentials weren't checked: ${detail}`,
-      };
-    if (AWS_AUTH_FAILURE.test(detail))
-      return { ok: false, fatal: true, message: `AWS refused the credentials: ${detail}` };
-    return { ok: false, fatal: false, message: `Couldn't check the credentials: ${detail}` };
-  }
+  // Set only for the host source: `checkEnv` drops it for the others.
+  const bearer = env[AWS_BEARER_ENV]?.trim();
   let arn: string | null = null;
-  try {
-    arn = text((JSON.parse(who.stdout) as { Arn?: unknown }).Arn);
-  } catch {
-    // The check above already passed on exit code alone; a body that doesn't parse only loses the
-    // ARN, so the profile check below still decides. Log it: otherwise a changed `aws` output shape
-    // would quietly drop the ARN from every result.
-    console.warn("[Paseo Subscriptions] could not read the caller ARN from the AWS credentials check");
+  if (!bearer) {
+    const caller = await checkCaller(account, runner, env, profile);
+    if (!caller.ok) return caller;
+    arn = caller.detail;
   }
   const profiles = await runner(
     [
@@ -292,8 +271,9 @@ export async function checkBedrock(account: BedrockAccount, runner: AwsRunner = 
     ],
     env,
   );
+  if (missingCli(profiles)) return NO_AWS_CLI;
   if (profiles.code !== 0) {
-    const detail = scrub(profiles.stderr || profiles.stdout, account);
+    const detail = scrub(profiles.stderr || profiles.stdout, account, bearer);
     const why =
       profiles.timedOut || AWS_NETWORK_FAILURE.test(detail)
         ? "Bedrock couldn't be reached"
@@ -301,10 +281,59 @@ export async function checkBedrock(account: BedrockAccount, runner: AwsRunner = 
     return {
       ok: false,
       fatal: false,
-      message: `The credentials work, but ${why}: ${detail || "no answer"}`,
+      message: bearer
+        ? `Couldn't check the host's Bedrock API key; the first agent turn will tell: ${detail || "no answer"}`
+        : `The credentials work, but ${why}: ${detail || "no answer"}`,
     };
   }
   return { ok: true, detail: arn };
+}
+
+const NO_AWS_CLI: BedrockCheck = {
+  ok: false,
+  fatal: false,
+  message: "The aws command isn't installed here, so the credentials weren't checked; the first agent turn will tell.",
+};
+
+function missingCli(result: RunResult): boolean {
+  return result.code === null && /ENOENT|not found/i.test(result.stderr);
+}
+
+/** Whose AWS credentials these are (`detail` is the caller's ARN), or why STS didn't say. */
+async function checkCaller(
+  account: BedrockAccount,
+  runner: AwsRunner,
+  env: NodeJS.ProcessEnv,
+  profile: readonly string[],
+): Promise<BedrockCheck> {
+  const who = await runner(
+    ["sts", "get-caller-identity", "--output", "json", "--region", account.region, ...profile],
+    env,
+  );
+  if (missingCli(who)) return NO_AWS_CLI;
+  if (who.timedOut)
+    return { ok: false, fatal: false, message: "AWS didn't answer in time, so the credentials weren't checked." };
+  if (who.code !== 0) {
+    const detail = scrub(who.stderr || who.stdout, account);
+    if (AWS_NETWORK_FAILURE.test(detail))
+      return {
+        ok: false,
+        fatal: false,
+        message: `AWS couldn't be reached, so the credentials weren't checked: ${detail}`,
+      };
+    if (AWS_AUTH_FAILURE.test(detail))
+      return { ok: false, fatal: true, message: `AWS refused the credentials: ${detail}` };
+    return { ok: false, fatal: false, message: `Couldn't check the credentials: ${detail}` };
+  }
+  try {
+    return { ok: true, detail: text((JSON.parse(who.stdout) as { Arn?: unknown }).Arn) };
+  } catch {
+    // The check above already passed on exit code alone; a body that doesn't parse only loses the
+    // ARN, so the profile check below still decides. Log it: otherwise a changed `aws` output shape
+    // would silently drop the ARN from every result.
+    console.warn("[Paseo Subscriptions] could not read the caller ARN from the AWS credentials check");
+    return { ok: true, detail: null };
+  }
 }
 
 // --------------------------------------------------------------------------- the host's region

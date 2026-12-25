@@ -3,7 +3,7 @@ import { homedir } from "node:os";
 import { join } from "node:path";
 import type { LoginMethod } from "../../shared/model";
 import { isRecord } from "../../shared/record";
-import { fold, truncate } from "../../shared/text";
+import { fold, truncate, usedPercent } from "../../shared/text";
 import { allowedUrl, availability, firstLine, run, stripAnsi, urlFromOutput } from "../runtime/run-command";
 import { prepareGrokHome } from "../storage/homes";
 import { parseJson } from "../storage/json-file";
@@ -27,8 +27,8 @@ import { browserCaptureScript, grokBinary } from "./binaries";
 
 /**
  * Logins Grok would use instead of the home's `auth.json`, or fall back to once its sign-in lapses.
- * Blanked for added accounts' agents when the daemon's environment sets them, so their work never
- * moves to another login or onto an API key's bill.
+ * Always blanked for added accounts' agents, so their work never moves to another login or onto an
+ * API key's bill.
  */
 const OVERRIDING_AUTH = [
   "GROK_AUTH",
@@ -47,6 +47,12 @@ const OVERRIDING_AUTH = [
   "CURSOR_AUTH_TOKEN",
   "CURSOR_CONFIG_DIR",
 ] as const;
+
+/**
+ * Cursor's endpoint, which would get the account's login, and its store, which `memory` keeps from
+ * saving one. Blanked only where they're set: whether Grok reads a blank endpoint as none isn't known.
+ */
+const OVERRIDING_CURSOR = ["CURSOR_API_ENDPOINT", "AGENT_CLI_CREDENTIAL_STORE"] as const;
 
 /** The login file of a home (`home === null`: the CLI login, which may name another with `GROK_AUTH_PATH`). */
 function grokAuthPath(home: string | null): string {
@@ -110,6 +116,8 @@ export class GrokAdapter implements FamilyAdapter {
     const patch: EnvPatch = { GROK_HOME: home, GROK_AUTH_PATH: join(home, "auth.json") };
     // Always blanked: the key can come from the provider's `env` in Paseo's config as well as the daemon's.
     for (const key of OVERRIDING_AUTH) patch[key] = "";
+    const inherited = spawnEnv({}, this.family);
+    for (const key of OVERRIDING_CURSOR) if (inherited[key]) patch[key] = "";
     return patch;
   }
 
@@ -162,14 +170,13 @@ export class GrokAdapter implements FamilyAdapter {
         /* Some versions print an explanation instead. */
       }
       if (isRecord(value)) {
-        const { status, period, usedPercent, resetsAt } = value as Record<string, unknown>;
+        const { status, period, resetsAt } = value as Record<string, unknown>;
+        const used = usedPercent((value as Record<string, unknown>).usedPercent);
         const resetMs = typeof resetsAt === "string" ? parseProviderTime(resetsAt) : Number.NaN;
         if (
           status === "ok" &&
           period === "weekly" &&
-          typeof usedPercent === "number" &&
-          usedPercent >= 0 &&
-          usedPercent <= 100 &&
+          used !== null &&
           typeof resetsAt === "string" &&
           Number.isFinite(resetMs)
         ) {
@@ -178,7 +185,7 @@ export class GrokAdapter implements FamilyAdapter {
           reading.windows.push({
             id: "seven_day",
             label: "Weekly",
-            usedPercent,
+            usedPercent: used,
             resetsAt: new Date(resetMs).toISOString(),
           });
           return reading;

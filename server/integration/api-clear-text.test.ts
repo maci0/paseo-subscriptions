@@ -180,10 +180,16 @@ describe("an API account with a plain http:// base URL", () => {
     );
     await mainSettings({});
     await service.addApiAccount({ label: "Gateway", key: KEY, keyKind: "api_key", baseUrl: GATEWAY });
+    // With none in settings.json, the proxy is kept for the CLI login alone: the account doesn't follow it.
+    await expect(service.setProxy(MAIN_ACCOUNT_ID.claude, "http://10.0.0.1:3128")).resolves.toBeTruthy();
+    await service.setProxy(MAIN_ACCOUNT_ID.claude, "");
+    // One in settings.json is every account's.
+    const env = { HTTPS_PROXY: "http://10.0.0.2:3128" };
+    await mainSettings(env);
     await expect(service.setProxy(MAIN_ACCOUNT_ID.claude, "http://10.0.0.1:3128")).rejects.toThrow(
       /Gateway .*plain http:\/\//,
     );
-    expect(JSON.parse(await readFile(join(root, "main", "settings.json"), "utf8"))).toEqual({ env: {} });
+    expect(JSON.parse(await readFile(join(root, "main", "settings.json"), "utf8"))).toEqual({ env });
   });
 
   it("lets the CLI login take a proxy no API account would send its key through", async () => {
@@ -233,7 +239,7 @@ describe("an API account with a plain http:// base URL", () => {
     );
     await mainSettings({});
     await service.addApiAccount({ label: "Gateway", key: KEY, keyKind: "api_key", baseUrl: GATEWAY });
-    // Set in the file manually afterwards: saving it again sends the key nowhere it doesn't go already.
+    // Set in the file manually afterward: saving it again sends the key nowhere it doesn't go already.
     await mainSettings({ HTTPS_PROXY: "http://10.0.0.1:3128" });
     await service.setProxy(MAIN_ACCOUNT_ID.claude, "http://10.0.0.1:3128");
     expect((await readMainProxy()).proxy).toBe("http://10.0.0.1:3128");

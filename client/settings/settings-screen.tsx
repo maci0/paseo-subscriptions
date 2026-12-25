@@ -189,7 +189,7 @@ export function PreferencesScreen({
               />
               <SettingsSwitch
                 label="Use banked resets"
-                hint="When all accounts hit their limits, use a reset before paying. This cannot be undone. Off by default."
+                hint="When all accounts hit their limits, use a reset before paying. This can't be undone. Off by default."
                 value={settings.values.autoRedeem}
                 disabled={settings.saving || !settings.values.autoSwitch}
                 onValueChange={(autoRedeem) => save({ autoRedeem })}
@@ -219,7 +219,7 @@ export function PreferencesScreen({
             <SettingsCard>
               <SettingsSwitch
                 label="Use paid APIs as a last resort"
-                hint="Charges can exceed credits. When all subscriptions are limited, disabled or signed out, Claude uses Anthropic or Bedrock and ChatGPT uses OpenAI or Azure. Claude switches back when possible. Off by default. Excludes Pi and custom endpoints."
+                hint="Charges can exceed credits. When all subscriptions are limited, disabled or signed out, Claude uses Anthropic or Bedrock and ChatGPT uses OpenAI or Azure. Claude switches back when possible. Off by default. Excludes Pi and API accounts on custom endpoints."
                 value={settings.values.paidApiFallback}
                 disabled={settings.saving}
                 onValueChange={(paidApiFallback) => save({ paidApiFallback })}

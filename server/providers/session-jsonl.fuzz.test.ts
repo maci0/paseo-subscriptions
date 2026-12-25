@@ -8,19 +8,17 @@ import { readRollout } from "./azure";
 import { readClaudeSession } from "./bedrock";
 
 /**
- * Seeded structure-aware fuzz harness for the CLI session-JSONL parsers not covered by
- * `parsers.fuzz.test.ts` / `cli-parsers.fuzz.test.ts`: Claude Code session files
- * (`readClaudeSession`: `~/.claude/projects/…/*.jsonl`, counted into the paid-API ledger)
- * and Codex rollout files (`readRollout`: `~/.codex/sessions/…/rollout-…jsonl`, read
- * backwards in 64 KiB chunks). Both are files another program writes and may leave torn,
- * huge, or version-skewed; their token counts flow into billing totals, so a hostile count
- * must never enter (non-finite/negative clamps to 0 via `tokenCount`) and a torn line must
- * never lose or duplicate a valid sibling. Generation is a deterministic PRNG (mulberry32)
- * over schema-shaped seeds mutated per iteration, plus raw line mutation for torn/garbled
- * text; no fast-check/jsfuzz dependency exists in this repo. Invariants on every input:
- * never throws, every kept count is finite and non-negative, ids/models are non-empty
- * strings, totals equal the sum of their parts, and parsing the same file again gives the
- * same result (persistence-boundary pair assertion). Set FUZZ_SEED to replay a case.
+ * Seeded fuzz test for the readers of CLI session files: Claude Code sessions (`readClaudeSession`:
+ * `~/.claude/projects/…/*.jsonl`, counted into the paid-API ledger) and Codex rollouts
+ * (`readRollout`: `~/.codex/sessions/…/rollout-…jsonl`, read backwards in 64 KiB chunks). Another
+ * program writes these files and may leave them torn, huge or in another version's format. Their
+ * token counts end up in billing totals, so `tokenCount` turns a negative or non-finite count into
+ * 0, and a torn line must not lose or duplicate a valid one next to it. A seeded PRNG (mulberry32)
+ * mutates valid samples and, for torn or garbled text, raw lines.
+ *
+ * For every input: readers never throw, counts are finite and not negative, ids and models are
+ * non-empty strings, totals equal the sum of their parts, and reading the same file again gives the
+ * same result. Set FUZZ_SEED to replay a case.
  */
 
 const BASE_SEED = intEnv("FUZZ_SEED", 0x5eed);

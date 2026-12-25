@@ -4,7 +4,7 @@ import { type ComponentType, useCallback, useState } from "react";
 import { Text, View } from "react-native";
 import type { AccountView, ResetOffer } from "../shared/model";
 import { type RedeemResult, redeemReset } from "../shared/rpc";
-import { describe, stoppedWaiting, useStore, type ZeroSubStore } from "./store";
+import { describe, stoppedWaiting, useShown, useStore, type ZeroSubStore } from "./store";
 import { ACTIONS, AlertText, Button, useText } from "./ui";
 
 type Theme = PluginHostProps["theme"];
@@ -58,6 +58,8 @@ export function ResetConfirm({
   onFinished(result: RedeemResult): void;
   onCancel(): void;
 }) {
+  const toast = useToast();
+  const shown = useShown();
   const text = useText(theme);
   const { state } = useStore(store);
   const [busy, setBusy] = useState(false);
@@ -80,11 +82,12 @@ export function ResetConfirm({
           left: null,
           continued: false,
         });
-      } else setError(describe(failure));
+      } else if (shown.current) setError(describe(failure));
+      else toast.error(describe(failure));
     } finally {
       setBusy(false);
     }
-  }, [store, account.id, account.label, agentId, onFinished]);
+  }, [store, account.id, account.label, agentId, onFinished, toast, shown]);
 
   if (!resets) {
     return (
@@ -98,8 +101,8 @@ export function ResetConfirm({
   return (
     <View style={{ gap: 12 }}>
       <Text style={text.body}>
-        Refills {refills} on {account.label} now{carriesOn ? ", then this agent carries on" : ""}. A reset can't be
-        undone.
+        Refills {refills} on {account.label} now{carriesOn ? ", then this agent carries on if a limit stopped it" : ""}.
+        A reset can't be undone.
       </Text>
       <Text style={text.muted}>{resetDetail(resets)}</Text>
       {resets.blockedReason ? <Text style={text.warning}>{resets.blockedReason}</Text> : null}
@@ -146,6 +149,7 @@ export function resetPopover(
   // biome-ignore lint/correctness/noComponentHookFactories: The menu retains the selected component until the confirmation closes.
   return function ResetPopover({ theme, close }: PluginButtonContentProps) {
     const toast = useToast();
+    const shown = useShown();
     const text = useText(theme);
     const { state } = useStore(store);
     const account = state?.accounts.find((entry) => entry.id === accountId) ?? null;
@@ -160,7 +164,7 @@ export function resetPopover(
             agentId={agentId}
             onCancel={close}
             onFinished={(result) => {
-              close();
+              if (shown.current) close();
               const { message, variant } = redeemToast(account.label, result);
               if (variant === "error") toast.error(message);
               else toast.show(message, { variant, durationMs: 5_000 });

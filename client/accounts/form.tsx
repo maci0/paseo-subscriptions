@@ -1,8 +1,8 @@
 import type { PluginSurfaceProps } from "@getpaseo/plugin/client";
-import { TextInput } from "@getpaseo/plugin/client/ui";
-import { type ReactNode, useEffect, useMemo, useRef, useState } from "react";
+import { TextInput, useToast } from "@getpaseo/plugin/client/ui";
+import { type ReactNode, useMemo, useState } from "react";
 import { Text, View } from "react-native";
-import { describe, type ZeroSubStore } from "../store";
+import { describe, stoppedWaiting, useShown, type ZeroSubStore } from "../store";
 import { ACTIONS, Button, CANCEL_TIP, ErrorText, KEEP_TIP, RADIUS, useText } from "../ui";
 
 type Theme = PluginSurfaceProps["theme"];
@@ -16,6 +16,9 @@ export function Field({ theme, title, children }: { theme: Theme; title: string;
     </View>
   );
 }
+
+/** What a form sends for a field: what was typed, or what's saved by now if it's left as the form opened. */
+export const kept = <T,>(typed: T, opened: T, saved: T): T => (typed === opened ? saved : typed);
 
 interface TextInputProps {
   value: string;
@@ -76,31 +79,36 @@ export function useTextInput(theme: Theme, editable = true) {
 }
 
 /**
- * Runs a form's save, one at a time, then refreshes the store; keeps a failure to show. `done` is
- * skipped once the form is gone, so a reply after Back or a tab change doesn't act on what replaced it.
+ * Runs a form's save, one at a time, then refreshes the store; keeps a failure to show, in a toast
+ * (unless `toasts` is off) once the form is gone. `done` is skipped then, but a result's `warning` is
+ * toasted. `onSaving` hears when a save starts and ends, for what the dialog around the form offers meanwhile.
  */
-export function useSave(store: ZeroSubStore) {
+export function useSave(store: ZeroSubStore, onSaving?: (saving: boolean) => void, toasts = true) {
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const shown = useRef(true);
-  useEffect(() => {
-    shown.current = true;
-    return () => {
-      shown.current = false;
-    };
-  }, []);
+  const toast = useToast();
+  const shown = useShown();
   async function save<Result>(work: () => Promise<Result>, done?: (result: Result) => void): Promise<void> {
     if (saving) return;
     setSaving(true);
+    onSaving?.(true);
     setError(null);
     try {
       const result = await work();
       await store.refresh();
+      const warning = (result as { warning?: string | null } | undefined)?.warning;
       if (shown.current) done?.(result);
+      else if (warning) toast.show(warning, { variant: "warning", durationMs: 8_000 });
     } catch (failure) {
-      setError(describe(failure));
+      // Reopened, the form starts from what was saved, so an edit can be taken back.
+      const message = stoppedWaiting(failure)
+        ? "The host is still working on it. Check the account before trying again."
+        : describe(failure);
+      if (shown.current) setError(message);
+      else if (toasts) toast.error(message);
     } finally {
       setSaving(false);
+      onSaving?.(false);
     }
   }
   return { saving, error, setError, save };
@@ -154,6 +162,7 @@ export function FormFooter({
           label="Cancel"
           tooltip={editing ? KEEP_TIP : CANCEL_TIP}
           tooltipAlign="end"
+          disabled={saving}
           onPress={onCancel}
         />
         <Button

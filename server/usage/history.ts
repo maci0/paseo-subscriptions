@@ -13,7 +13,7 @@ export const SAME_PERIOD_MS = 20 * 60_000;
 const MAX_AGE_MS = 31 * 24 * 60 * 60_000;
 const HOUR = 60 * 60_000;
 
-/** `[epoch ms, usedPercent]` per live read this period, oldest first. Server-only: clients get `usageView`. */
+/** `[epoch ms, usedPercent]` per successful read this period, oldest first. Server-only: clients get `usageView`. */
 const HistorySchema = z.array(z.tuple([z.number().finite(), z.number().min(0).max(100)])).max(HISTORY_POINTS);
 /** A reading as `usage.json` stores it; files written before history load without it. */
 export const StoredUsageSchema = UsageSchema.extend({
@@ -30,13 +30,14 @@ function samePeriod(previous: UsageWindow, next: UsageWindow): boolean {
 }
 
 /**
- * `next` with each window's history carried over from `previous` and one point added for a live
- * read. A reset (new period, or a lower percent) starts a fresh history; points before the
- * window began, beyond `HISTORY_POINTS`, or not newer than the last one are dropped.
+ * `next` with each window's history carried over from `previous` and one point added for a
+ * successful read, a cached copy included. A reset (new period, or a lower percent) starts a fresh
+ * history; points before the window began, beyond `HISTORY_POINTS`, or not newer than the last one
+ * are dropped.
  */
 export function recordHistory(previous: Usage | undefined, next: Usage): Usage {
   const at = Date.parse(next.fetchedAt);
-  const live = next.error === null && Number.isFinite(at);
+  const successful = next.error === null && Number.isFinite(at);
   const windows = next.windows.map((window) => {
     const before = previous?.windows.find((candidate) => candidate.id === window.id);
     const kept = historyOf(before);
@@ -44,7 +45,7 @@ export function recordHistory(previous: Usage | undefined, next: Usage): Usage {
     const last = points.at(-1);
     if (last && window.usedPercent < last[1]) points = [];
     const newest = points.at(-1);
-    if (live && (!newest || at > newest[0])) {
+    if (successful && (!newest || at > newest[0])) {
       // A flat run keeps its first and newest points only.
       const prior = points.at(-2);
       if (newest && prior && newest[1] === window.usedPercent && prior[1] === window.usedPercent) points.pop();
@@ -68,9 +69,14 @@ export function paceOf(window: UsageWindow): Pick<UsageWindow, "burnPerHour" | "
   const points = historyOf(window) ?? [];
   const newest = points.at(-1);
   if (!newest) return {};
-  const first = points.find((point) => newest[0] - point[0] <= RECENT_MS);
-  if (!first || newest[0] - first[0] < MIN_SPAN_MS) return {};
-  const rate = ((newest[1] - first[1]) / (newest[0] - first[0])) * HOUR;
+  const cutoff = newest[0] - RECENT_MS;
+  const index = points.findIndex((point) => point[0] >= cutoff);
+  const first = points[index];
+  if (!first) return {};
+  // Only the ends of a flat run are kept: one that began before the cutoff was at this percent there too.
+  const span = newest[0] - (points[index - 1]?.[1] === first[1] ? cutoff : first[0]);
+  if (span < MIN_SPAN_MS) return {};
+  const rate = ((newest[1] - first[1]) / span) * HOUR;
   if (!Number.isFinite(rate) || rate < 0) return {};
   const burnPerHour = Math.round(rate * 10) / 10;
   if (rate === 0 || newest[1] >= 100) return { burnPerHour, runsOutAt: null };

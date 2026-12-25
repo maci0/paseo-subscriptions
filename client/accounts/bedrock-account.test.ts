@@ -171,10 +171,11 @@ describe("the AWS Bedrock form", () => {
     expect(sent).toMatchObject({
       ...expected,
       accountId: "claude-1",
-      source: "keys",
-      accessKeyId: undefined,
-      secretAccessKey: undefined,
     });
+    // Only the edited field goes, so what another client saved since the form opened stays.
+    expect(Object.keys(JSON.parse(JSON.stringify(sent)) as object).sort()).toEqual(
+      ["accountId", ...Object.keys(expected)].sort(),
+    );
     expect(bedrockCardDetails(account)).toBe("eu-central-1 · access key …MPLE");
   });
 
@@ -205,4 +206,96 @@ describe("the AWS Bedrock form", () => {
     expect(next?.props.tabIndex).toBe(0);
     expect(radio("Host's AWS credentials").props.tabIndex).toBe(-1);
   });
+});
+
+describe("a Bedrock account another client saves while its form is open", () => {
+  const price = { input: 1, cachedInput: 0.1, cacheWrite: 1.25, output: 2 };
+  const bedrock = {
+    ...required(account.bedrock),
+    models: { model: "", opus: "opus-1", sonnet: "sonnet-1", haiku: "" },
+    prices: { "opus-1": price, "sonnet-1": price },
+  };
+  const open = (saved: Partial<typeof bedrock>) => {
+    const rpc = vi.fn(async (_contract: unknown, _input: unknown) => ({ warning: null }));
+    const props = {
+      theme,
+      store: { rpc, refresh: vi.fn(async () => undefined) },
+      account: { ...account, bedrock } as AccountView,
+      paidFallback: false,
+      onDone: () => undefined,
+      onCancel: () => undefined,
+    };
+    const draw = mount(BedrockAccountForm, props as never);
+    draw();
+    props.account = { ...account, bedrock: { ...bedrock, ...saved } } as AccountView;
+    const all = () => [...elements(draw())];
+    const type = (match: (props: Record<string, unknown>) => boolean, text: string) => {
+      const input = all().find((element) => element.type === "TextInput" && match(element.props));
+      (required(input).props.onChangeText as (text: string) => void)(text);
+    };
+    const save = () => required(all().find((entry) => entry.type === "Button" && entry.props.label === "Save"));
+    return { rpc, type, save, all };
+  };
+
+  it("keeps the models and prices not edited here", async () => {
+    const { rpc, type, save } = open({
+      models: { ...bedrock.models, sonnet: "sonnet-2" },
+      prices: { ...bedrock.prices, "sonnet-1": { ...price, input: 9 } },
+    });
+    type(({ value }) => value === "opus-1", "opus-2");
+    type(({ accessibilityLabel }) => accessibilityLabel === "Output price of opus-1", "3");
+    await (save().props.onPress as () => Promise<void>)();
+    expect(rpc.mock.calls[0]?.[1]).toMatchObject({
+      models: { model: "", opus: "opus-2", sonnet: "sonnet-2", haiku: "" },
+      prices: { "opus-1": { ...price, output: 3 }, "sonnet-1": { ...price, input: 9 } },
+    });
+  });
+
+  it("needs no access key for an edit that sends none", () => {
+    const { type, save } = open({ source: "host", keyHint: null });
+    type(({ accessibilityLabel }) => accessibilityLabel === "AWS region", "us-west-2");
+    expect(save().props.disabled).toBe(false);
+  });
+
+  it("locks the credentials and prices while it saves, as an edit made then wouldn't be sent", async () => {
+    const { rpc, type, save, all } = open({});
+    let finish = () => {};
+    rpc.mockImplementation(
+      () =>
+        new Promise((resolve) => {
+          finish = () => resolve({ warning: null });
+        }),
+    );
+    const locked = () =>
+      all()
+        .filter((e) => ["Pressable", "IconButton"].includes(String(e.type)) || e.props.label === "Add model")
+        .map((e) => e.props.disabled ?? false);
+    type(({ accessibilityLabel }) => accessibilityLabel === "AWS region", "us-west-2");
+    expect(new Set(locked())).toEqual(new Set([false]));
+    const saving = (save().props.onPress as () => Promise<void>)();
+    expect(new Set(locked())).toEqual(new Set([true]));
+    finish();
+    await saving;
+  });
+});
+
+it("can't be canceled while the account is added, and says so when Paseo stops waiting", async () => {
+  let fail = (_error: Error) => {};
+  const { draw, input, button } = setUp((contract) =>
+    contract === addBedrockAccount
+      ? new Promise((_resolve, reject) => {
+          fail = reject;
+        })
+      : Promise.resolve({ region: null, source: null }),
+  );
+  draw();
+  (input("Account name").props.onChangeText as (value: string) => void)("Bedrock");
+  (input("AWS region").props.onChangeText as (value: string) => void)("us-east-1");
+  const saving = (button("Add account").props.onPress as () => Promise<void>)();
+  expect(button("Cancel").props.disabled).toBe(true);
+  fail(new Error("Plugin RPC timed out: subscriptions.bedrock.add"));
+  await saving;
+  await nextTurn();
+  expect(button("Cancel").props.disabled).toBe(false);
+  expect([...elements(draw())].some((e) => String(e.props.error ?? "").includes("still working on it"))).toBe(true);
 });

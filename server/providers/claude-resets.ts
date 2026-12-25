@@ -146,7 +146,7 @@ export function parseClaudeResets(block: unknown, now: number = Date.now()): Cla
   const eligible = block.eligible === true;
   const cooldown = isoTime(block.cooldown_until);
 
-  // A Fable reset restores only the Fable share of weekly usage. Leave it to Claude’s supported surface.
+  // A Fable reset restores only the Fable share of weekly usage. Leave those to Claude's own settings.
   const fable = !!next && isFableOnly(next);
   let blockedReason: string | null = null;
   if (fable) {

@@ -19,6 +19,7 @@ beforeEach(async () => {
 
 afterEach(async () => {
   vi.useRealTimers();
+  vi.unstubAllEnvs();
   if (previousHome === undefined) delete process.env.PASEO_HOME;
   else process.env.PASEO_HOME = previousHome;
   await rm(root, { recursive: true, force: true, maxRetries: 5 });
@@ -56,6 +57,31 @@ function trackTicks(service: Service): Array<Promise<void>> {
   };
   return ticks;
 }
+
+describe("a sign-in the daemon's environment sets", () => {
+  it.each([
+    ["ANTHROPIC_PROFILE", "agents on added accounts use their own sign-in"],
+    ["ANTHROPIC_FEDERATION_RULE_ID", "agents on added accounts use their own sign-in"],
+    ["OPENAI_FEDERATION_RULE_ID", "agents on added accounts run on it too"],
+  ])("warns about %s", async (name, says) => {
+    for (const other of ["ANTHROPIC_API_KEY", "ANTHROPIC_AUTH_TOKEN", "CLAUDE_CODE_OAUTH_TOKEN"])
+      vi.stubEnv(other, undefined);
+    vi.stubEnv(name, undefined);
+    const service = new Service(
+      { claude: adapter("claude"), codex: adapter("codex"), pi: absentPi() },
+      new StateStore(join(root, "state.json")),
+      { resolve: async () => ({ claude: "claude" as const, codex: "codex" as const }) } as unknown as FamilyResolver,
+    );
+    const paseo = {
+      agents: { list: async () => ({ entries: [], pageInfo: { hasMore: false, nextCursor: null } }) },
+    };
+    const warned = async () => (await service.view(paseo as never)).warnings.filter((line) => line.includes(says));
+    expect(await warned()).toEqual([]);
+    vi.stubEnv(name, "fake-rule");
+    expect(await warned()).toHaveLength(1);
+    await service.stop();
+  });
+});
 
 describe("starting up", () => {
   it("keeps up its upkeep when a step fails, and finishes that step later", async () => {

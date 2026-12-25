@@ -121,12 +121,9 @@ export async function chooseHomesDir(
 }
 
 /**
- * The folder typed in the app to add as-is as a Claude account (see `Service.importAccount`), as a
- * full path. Refused, saying why: not a full path or not a folder; within the CLI login's folder; already
- * added, inside an added account's folder or holding one; in the plugin's folder other
- * than directly in `homes/` (where a removed account's folder is kept); or lacking the `.claude.json`
- * Claude Code keeps in a folder it's started with, so a mistyped folder (a project, say) never gets
- * Claude Code's files.
+ * Resolves a user-supplied Claude account folder (`Service.importAccount`). Refuses relative/non-dir
+ * paths, folders inside CLI login, already-added/overlapping homes, plugin-dir paths outside direct
+ * `homes/` children, or dirs lacking `.claude.json`.
  */
 export async function chooseImportedHome(input: string, accounts: readonly StoredAccount[]): Promise<string> {
   const home = typedPath(input.trim(), "~/.claude-config/claude-work");

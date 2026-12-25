@@ -76,6 +76,17 @@ describe("describing pace", () => {
     expect(copy).toMatchObject({ weekly: null });
   });
 
+  it("names no 5-hour reading as missing on a plan with only a weekly limit", () => {
+    const weekly = describePace({ ...main, fiveHourUsed: null, weeklyUsed: 40 });
+    expect(plain(weekly.fiveHour)).toBe("No 5-hour limit");
+  });
+
+  it("reads 100% only for a full window", () => {
+    const nearly = describePace({ ...main, fiveHourUsed: 99.6, weeklyUsed: 99.6, weekElapsed: null });
+    expect([plain(nearly.fiveHour)?.split(" ")[0], plain(nearly.weekly)]).toEqual(["99%", "99% used"]);
+    expect(plain(describePace({ ...main, weeklyUsed: 99.6, weekElapsed: 40 }).weekly)).toMatch(/^99% used/);
+  });
+
   it("calls weekly use ahead of pace when it is past the week gone", () => {
     const ahead = describePace({ ...main, weeklyUsed: 60, weekElapsed: 40 });
     expect(plain(ahead.weekly)).toBe("60% used · 40% elapsed · ahead of pace");

@@ -71,6 +71,34 @@ it("persists per-key estimates once per message and resets at rollover", async (
   }
 });
 
+it("keeps the current cycle's spend, and only that, when the rollover changes", async () => {
+  const root = await mkdtemp(join(tmpdir(), "subscription-budget-"));
+  try {
+    let now = Date.parse("2026-11-20T00:00Z");
+    const store = new ApiUsageStore(join(root, "usage.json"), () => now);
+    const spent = async () => planView(await store.read(), "a", now).spent;
+    const first = { ...budget, day: 1, time: "00:00", zone: "UTC" };
+    const message = { id: "m", model: "test", count: { input: 1e6, cachedInput: 0, cacheWrite: 0, output: 0 } };
+    await store.setPlan("a", first);
+    await store.countMessages("a", "session", [message]);
+    await store.noteUncounted("a");
+    await store.setPlan("a", { ...first, day: 25 });
+    expect(planView(await store.read(), "a", now)).toMatchObject({ spent: 2, uncounted: 1 });
+    now = Date.parse("2026-11-25T00:00Z");
+    expect(await spent()).toBe(0);
+    // November 25 to December 25 has ended, so its spend stays gone under any rollover.
+    now = Date.parse("2026-11-26T00:00Z");
+    await store.countMessages("a", "session", [{ ...message, id: "m2" }]);
+    expect(await spent()).toBe(2);
+    now = Date.parse("2026-12-26T00:00Z");
+    expect(await spent()).toBe(0);
+    await store.setPlan("a", { ...first, day: 28 });
+    expect(await spent()).toBe(0);
+  } finally {
+    await rm(root, { recursive: true, force: true });
+  }
+});
+
 it("rejects a fixed-offset or unknown billing zone", () => {
   const base = { kind: "budget", usd: 10, day: 1, time: "00:00", input: 1, cachedInput: 1, cacheWrite: 1, output: 1 };
   expect(PlanSchema.safeParse({ ...base, zone: "Asia/Singapore" }).success).toBe(true);

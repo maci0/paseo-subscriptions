@@ -39,6 +39,17 @@ describe.concurrent("run", () => {
     expect(result).toEqual({ code: 0, stdout: "out\n", stderr: "err\n", timedOut: false });
   });
 
+  it.each(["sec,ret", "sec;ret", "sec(ret", "sec ret", `sec${"x".repeat(80)}`])(
+    "hides a proxy password in stderr whole: %s",
+    async (password) => {
+      const said = `proxy http://ada:${password}@squid.example:3128 failed`;
+      const { stderr } = await run(NODE, ["-e", "process.stderr.write(process.env.SAID)"], {
+        env: { ...process.env, SAID: said },
+      });
+      expect(stderr).toBe("proxy http://ada:•••:3128 failed");
+    },
+  );
+
   it("keeps personal data a CLI names out of stderr, leaving stdout alone", async () => {
     const result = await run(
       NODE,
@@ -57,6 +68,11 @@ describe.concurrent("run", () => {
     const result = await run(NODE, ["-e", 'process.stdout.write("€".repeat(100000))'], { timeoutMs: 10_000 });
     expect(result.code).toBe(0);
     expect(result.stdout).toBe("€".repeat(100000));
+  });
+
+  it("has no exit code for a command that isn't installed", async () => {
+    const result = await run("zerosub-no-such-command", [], { timeoutMs: 10_000 });
+    expect(result).toMatchObject({ code: null, timedOut: false, stderr: expect.stringContaining("ENOENT") });
   });
 
   it("times out a hanging child", async () => {

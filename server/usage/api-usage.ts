@@ -31,8 +31,8 @@ import { describeError } from "../storage/redact";
 import { cycleKey } from "./planning";
 
 /**
- * Monthly token totals of the paid API accounts (Azure OpenAI under ChatGPT, AWS Bedrock under
- * Claude), counted per turn from the CLIs' own session files, in `$PASEO_HOME/paseo-subscriptions/data/api-usage.json`.
+ * Monthly token totals of the paid API accounts under ChatGPT and Claude, counted per turn from the
+ * CLIs' own session files, in `$PASEO_HOME/paseo-subscriptions/data/api-usage.json`.
  * No keys, no text. The totals and per-thread/session marks cannot be rebuilt once lost (the
  * session files are gone), so each write also leaves a snapshot beside it in `backups/`: the
  * newest parseable one restores a missing/corrupt file (marks are kept as-is, so restored
@@ -150,10 +150,13 @@ export function currentMonth(month: ApiMonth | undefined, now: number): ApiMonth
 /** How much more a thread used since `previous`; all of `total` when it's new or its count went back. */
 export function tokenDelta(previous: TokenCount | undefined, total: TokenCount): TokenCount {
   if (!previous || total.input < previous.input || total.output < previous.output) return { ...total };
+  const input = total.input - previous.input;
+  const cachedInput = Math.max(0, total.cachedInput - previous.cachedInput);
   return {
-    input: total.input - previous.input,
-    cachedInput: Math.max(0, total.cachedInput - previous.cachedInput),
-    cacheWrite: Math.max(0, total.cacheWrite - previous.cacheWrite),
+    input,
+    cachedInput,
+    // A mark from before Codex's cache writes were read has none: only this growth's can be new.
+    cacheWrite: Math.min(Math.max(0, total.cacheWrite - previous.cacheWrite), Math.max(0, input - cachedInput)),
     output: total.output - previous.output,
   };
 }
@@ -182,12 +185,14 @@ function charge(entry: ReturnType<typeof budgetForCharge>, count: TokenCount | n
   }
   const rates = entry.plan;
   const input = Math.max(0, count.input - count.cachedInput - count.cacheWrite);
+  // Without a rate of their own, cache writes are input, as in `estimateApiCost`.
+  const cacheWrite = rates.cacheWrite || rates.input;
   // Divide each term before multiplying, like `estimateApiCost`: `tokens * rate` can overflow to
   // Infinity (then the turn counts as unmeasured) for a charge that itself fits.
   const charge =
     (input / 1_000_000) * rates.input +
     (count.cachedInput / 1_000_000) * rates.cachedInput +
-    (count.cacheWrite / 1_000_000) * rates.cacheWrite +
+    (count.cacheWrite / 1_000_000) * cacheWrite +
     (count.output / 1_000_000) * rates.output;
   // A non-finite charge (overflow) must not persist: JSON stores Infinity/NaN as null and reloads it as 0.
   const next = entry.spent + charge;
@@ -201,6 +206,15 @@ export function planView(file: ApiUsageFile, id: string, now: number) {
   if (entry.plan.kind === "renewal") return { planSettings: entry.plan };
   const current = entry.cycle === cycleKey(entry.plan, now);
   return { planSettings: entry.plan, spent: current ? entry.spent : 0, uncounted: current ? entry.uncounted : 0 };
+}
+
+/** Drops the account's plan from `draft`, handing a renewal date to `heirId` (see `ApiUsageStore.leavePlan`). False without one. */
+function dropPlan({ plans }: ApiUsageSnapshot, accountId: string, heirId?: string): boolean {
+  const entry = plans?.[accountId];
+  if (!plans || !entry) return false;
+  if (heirId && entry.plan.kind === "renewal") plans[heirId] ??= entry;
+  delete plans[accountId];
+  return true;
 }
 
 function usagePath(): string {
@@ -262,8 +276,8 @@ export class ApiUsageStore {
       file = this.parseLedger(raw);
     }
     if (!file) {
+      if (text?.trim()) await keepPreviousCopyLogged(this.path, this.now);
       file = await this.newestSnapshot(join(dirname(this.path), "backups"));
-      if (file && text?.trim()) await keepPreviousCopyLogged(this.path, this.now);
     }
     return { file: file ?? { accounts: {}, threads: {}, messages: {}, uncountedTurns: {} }, text, version };
   }
@@ -301,7 +315,7 @@ export class ApiUsageStore {
     const cached = await this.read();
     const version = await fileVersion(this.path);
     if (version !== null && version === this.cachedVersion) return cached;
-    // A missing file is not an external edit; any other read failure fails closed, as in
+    // A missing file is not an external edit. Any other read failure stops the write, as in
     // `StateStore`: writing from the stale cache could overwrite a file never seen.
     let text: string | undefined;
     try {
@@ -317,9 +331,9 @@ export class ApiUsageStore {
     try {
       raw = parseJson(text, this.path);
     } catch {
-      // The file changed under us and no longer parses: writing from the stale cache would
-      // destroy the only copy of whatever is there. Fail closed instead; a cold load
-      // restores from the newest snapshot as before.
+      // Another program changed the file and it no longer parses. Writing from the stale cache
+      // would destroy the only copy of what is there, so refuse: the next cold load restores
+      // the newest snapshot.
       throw new Error(`${this.path} changed externally and isn't valid JSON; refusing to overwrite it`);
     }
     const loaded = this.parseLedger(raw);
@@ -405,18 +419,18 @@ export class ApiUsageStore {
 
   /**
    * Counts what a Codex thread used since it was last counted, against `accountId`'s month. Each thread
-   * runs on one account (Codex threads can't change accounts), so its whole growth is that account's.
+   * runs on one account (an API account's can't change accounts), so its whole growth is that account's.
    */
   async countThread(
     accountId: string,
     threadId: string,
-    reading: { model: string | null; total: TokenCount },
+    reading: { model: string | null; total: TokenCount; inherited?: TokenCount | null },
     fallbackModel: string,
     now = this.now(),
   ): Promise<TokenCount> {
     let delta: TokenCount = EMPTY_COUNT;
     await this.update((draft) => {
-      delta = tokenDelta(draft.threads[threadId], reading.total);
+      delta = tokenDelta(draft.threads[threadId] ?? reading.inherited ?? undefined, reading.total);
       charge(budgetForCharge(draft, accountId, now), delta);
       draft.threads[threadId] = { ...reading.total, at: new Date(now).toISOString() };
       if (delta.input > 0 || delta.cachedInput > 0 || delta.cacheWrite > 0 || delta.output > 0)
@@ -490,27 +504,36 @@ export class ApiUsageStore {
   }
 
   async setPlan(accountId: string, plan: Plan | null) {
-    const cycle = plan?.kind === "budget" ? cycleKey(plan, this.now()) : undefined;
+    const now = this.now();
+    const cycle = plan?.kind === "budget" ? cycleKey(plan, now) : undefined;
     await this.update((draft) => {
+      if (!plan && !draft.plans?.[accountId]) return false;
       draft.plans ??= {};
-      const plans = draft.plans;
-      const old = plans[accountId];
-      if (!plan) delete plans[accountId];
-      else if (old && old.cycle === cycle) plans[accountId] = { ...old, plan };
-      else plans[accountId] = { plan, cycle, spent: 0, uncounted: 0 };
+      if (!plan) delete draft.plans[accountId];
+      else {
+        // A new rollover can give the current cycle another key; what it has counted stays.
+        const { spent = 0, uncounted = 0 } = plan.kind === "budget" ? planView(draft, accountId, now) : {};
+        draft.plans[accountId] = { plan, cycle, spent, uncounted };
+      }
       return true;
     });
   }
 
-  async forget(accountId: string): Promise<void> {
+  /** Drops an account's plan. Its renewal date goes to `heirId`, which has the same subscription, unless that has a plan. */
+  async leavePlan(accountId: string, heirId?: string): Promise<void> {
+    await this.update((draft) => dropPlan(draft, accountId, heirId));
+  }
+
+  /** Drops a removed account's counts and plan. Its renewal date goes to `heirId`, which has the same subscription, unless that has a plan. */
+  async forget(accountId: string, heirId?: string): Promise<void> {
     // The ledger's snapshots are taken after the write, so a forget would otherwise leave no
     // copy holding the removed account's totals: keep the file itself aside first, as the
     // registry and credential files do before they replace a secret.
     await keepPreviousCopyLogged(this.path, this.now);
     await this.update((draft) => {
       if (!draft.accounts[accountId] && !draft.plans?.[accountId] && !draft.uncountedTurns[accountId]) return false;
+      dropPlan(draft, accountId, heirId);
       delete draft.accounts[accountId];
-      delete draft.plans?.[accountId];
       delete draft.uncountedTurns[accountId];
       return true;
     });

@@ -138,6 +138,17 @@ describe("Codex app-server process handling", () => {
     expect(warn).toHaveBeenCalledExactlyOnceWith("[Paseo Subscriptions] skipped a malformed Codex message");
   });
 
+  it("reads a login on an API key as one without windows, not as a failed reading", async () => {
+    const child = childProcess();
+    spawn.mockReturnValue(child);
+    serve(child, (request) =>
+      reply(child, request.id, request.method === "account/read" ? { account: { type: "apiKey" } } : {}),
+    );
+    const adapter = new CodexAdapter();
+    expect(await adapter.identity(null)).toMatchObject({ signedIn: true, plan: "API key" });
+    expect(await adapter.usage(null)).toMatchObject({ windows: [], error: null });
+  });
+
   it("a flood with no newline stays bounded", async () => {
     const warn = vi.spyOn(console, "warn").mockImplementation(() => undefined);
     const child = childProcess();

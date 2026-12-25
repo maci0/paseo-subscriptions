@@ -1,6 +1,6 @@
 import { setImmediate as nextTurn } from "node:timers/promises";
 import type { ReactNode } from "react";
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { AccountView, StateView } from "../shared/model";
 import { discoverVertex } from "../shared/planning";
 import { DEFAULT_CONTINUE_PROMPT, type Preferences, preferences, tileOrder } from "../shared/preferences";
@@ -14,6 +14,8 @@ import {
   setQuotaCeiling,
 } from "../shared/rpc";
 import { AccountsSurface } from "./accounts/accounts-surface";
+import { AccountRow } from "./accounts/dashboard";
+import { metrics } from "./accounts/metrics";
 import { AccountPlan, Planning } from "./accounts/planning";
 import { useTileDrag } from "./accounts/tile-drag";
 import { accountMenu, type MenuEntry } from "./composer/account-menu";
@@ -29,13 +31,20 @@ const paseo = vi.hoisted(() => ({
   },
 }));
 
-vi.mock("react", async (importOriginal) => ({
-  ...(await importOriginal<typeof import("react")>()),
-  ...(await import("./render.test-support")).hooks,
-  // Screens are drawn once at a time here; their polling and timers stay off.
-  useEffect: () => undefined,
-  useSyncExternalStore: (_subscribe: unknown, read: () => unknown) => read(),
-}));
+/** Screens are drawn once at a time here; their polling and timers stay off unless a test draws with `on`. */
+const effects = vi.hoisted(() => ({ on: false }));
+vi.mock("react", async (importOriginal) => {
+  const { hooks } = await import("./render.test-support");
+  const { useEffect: run } = hooks;
+  return {
+    ...(await importOriginal<typeof import("react")>()),
+    ...hooks,
+    useEffect: (...args: Parameters<typeof hooks.useEffect>) => (effects.on ? run(...args) : undefined),
+    useSyncExternalStore: (_subscribe: unknown, read: () => unknown) => read(),
+  };
+});
+const useMinute = vi.hoisted(() => vi.fn());
+vi.mock("./minute", () => ({ useMinute }));
 vi.mock("react-native", () => ({
   Animated: {
     View: "View",
@@ -396,6 +405,12 @@ describe("the accounts screen", () => {
     return { surface, card, store: store as typeof store & ZeroSubStore };
   }
 
+  it("redraws every minute, so ages and countdowns keep up while the state stays the same", () => {
+    useMinute.mockClear();
+    setUp().surface();
+    expect(useMinute).toHaveBeenCalledOnce();
+  });
+
   it("discards a drag when the tile order changes before release", () => {
     const first = account("first");
     const second = account("second");
@@ -430,6 +445,79 @@ describe("the accounts screen", () => {
     const tree = card("work")();
     expect(find(tree, named("Badge")).props).toMatchObject({ label: "Disabled", tone: "inverse" });
     expect(find(tree, named("Button", "Enable")).props).toMatchObject({ label: "Enable" });
+  });
+
+  it("says which gateway, key and proxy an expanded Antigravity gateway account uses", () => {
+    const api = { keyKind: "api_key", keyHint: "abcd", baseUrl: "https://gw.example.com" } as AccountView["api"];
+    const gateway = account("gw", { family: "antigravity", auth: "api", api, proxy: "http://127.0.0.1:7890" });
+    const render = setUp({ accounts: [gateway] }).card("gw", "antigravity");
+    const details = "Key …abcd · https://gw.example.com · Via http://127.0.0.1:7890";
+    expect(textOf(render())).not.toContain(details);
+    const expand = find(render(), (e) => e.props.expanded === false && !String(e.props.label).includes("More actions"));
+    (expand.props.onPress as () => void)();
+    expect(textOf(render())).toContain(details);
+  });
+
+  it("names in the API settings tooltip only what that provider's form has", () => {
+    const families = ["claude", "codex", "pi", "antigravity"] as const;
+    const { card } = setUp({
+      accounts: families.map((family) => account(family, { family, auth: "api", apiEditable: true })),
+    });
+    expect(families.map((family) => cardButton(card(family, family), "API settings")?.props.tooltip)).toEqual([
+      "API settings: key, base URL and traffic switches",
+      "API settings: key",
+      "API settings: key and base URL",
+      "API settings: key and base URL",
+    ]);
+  });
+
+  it("says on the Remove button what the Remove dialog does", () => {
+    const vertex = { project: "example-project", region: "global", openCode: false };
+    const bedrock = { source: "profile", region: "us-east-1" } as unknown as AccountView["bedrock"];
+    const { card } = setUp({
+      accounts: [
+        account("vtx", { auth: "api", vertex }),
+        account("aws", { auth: "api", bedrock }),
+        account("own", { externalHome: true }),
+      ],
+    });
+    const tooltip = (label: string) => cardButton(card(label), "Remove")?.props.tooltip;
+    expect(tooltip("vtx")).toBe("Remove this Vertex AI profile; its agents move to the default");
+    expect(tooltip("aws")).toBe("Remove it and its AWS settings; its agents move to the default");
+    expect(tooltip("own")).toBe("Remove it from Paseo Subscriptions only; its agents move to the default");
+  });
+
+  it("shows whole AI credits on an Antigravity card", () => {
+    const usage = {
+      fetchedAt: new Date().toISOString(),
+      windows: [],
+      error: null,
+      cached: false,
+      resets: null,
+      credits: null,
+      agyCredits: 12_345.6,
+      agyCreditsCached: true,
+    };
+    const { card } = setUp({ accounts: [account("home", { family: "antigravity", usage })] });
+    expect(textOf(card("home", "antigravity")())).toContain("12,345 AI credits left (last known)");
+  });
+
+  it("shows some room as at least 1% in the table, and none as 0%", () => {
+    const room = (left: number) =>
+      find(
+        mount(AccountRow, {
+          theme,
+          account: account("work"),
+          stats: { room: left, reset: null, cost: null, stale: false, forecast: null, waste: null, weekly: null },
+        } as unknown as Parameters<typeof AccountRow>[0])(),
+        named("Pressable"),
+      ).props.accessibilityLabel;
+    expect([0, 0.4, 1.4, 60].map(room)).toEqual([
+      "work, Ready, 0% left",
+      "work, Ready, 1% left",
+      "work, Ready, 1% left",
+      "work, Ready, 60% left",
+    ]);
   });
 
   it("shows the consumer tier on an Antigravity card", () => {
@@ -501,6 +589,26 @@ describe("the accounts screen", () => {
     expect(textOf(draw())).toContain("5 banked resets (1 Fable)");
     (find(draw(), named("Pressable")).props.onPress as () => void)();
     expect([...elements(draw())].some((element) => element.props.account)).toBe(false);
+  });
+
+  it("says 100% weekly only once the week is full", () => {
+    const weekly = (usedPercent: number) => {
+      const usage = {
+        fetchedAt: new Date().toISOString(),
+        cached: false,
+        error: null,
+        credits: null,
+        resets: null,
+        windows: [{ id: "seven_day", label: "Weekly", usedPercent, resetsAt: null }],
+      };
+      const section = find(
+        setUp({ accounts: [account("one", { usage })] }).surface(),
+        (element) => typeof element.type === "function" && element.type.name === "FamilySection",
+      );
+      return textOf(mount(section.type as (props: unknown) => ReactNode, section.props)());
+    };
+    expect(weekly(99.6)).toContain("Weekly · 99% used");
+    expect(weekly(100)).toContain("Weekly · 100% used");
   });
 
   it("guides first sign-in and hides empty provider groups while filtering", () => {
@@ -645,6 +753,304 @@ describe("the accounts screen", () => {
     expect([...elements(draw())].some(component("AccountCard"))).toBe(false);
     (required(rows[0]).props.toggle as () => void)();
     expect(find(draw(), component("AccountCard")).props.account).toEqual(accounts[1]);
+  });
+
+  it("keeps a card with an open form while the status filter stops matching it", () => {
+    const accounts = [account("one", { auth: "api", apiEditable: true, status: "signed_out" })];
+    const { surface } = setUp({ accounts });
+    const component = (name: string) => (e: Element) => typeof e.type === "function" && e.type.name === name;
+    const section = () => [...elements(surface())].find(component("FamilySection"));
+    const open = required(section());
+    const card = find(
+      mount(open.type as (props: unknown) => ReactNode, {
+        ...open.props,
+        display: { dense: false, sort: "priority", filter: "signed_out" },
+      })(),
+      component("AccountCard"),
+    );
+    const draw = mount(card.type as (props: unknown) => ReactNode, card.props);
+    const render = () => {
+      effects.on = true;
+      try {
+        return draw();
+      } finally {
+        effects.on = false;
+      }
+    };
+    expect(open.props.held).toEqual([]);
+    (find(render(), named("Button", "Fix key")).props.onPress as () => void)();
+    render();
+    expect(required(section()).props.held).toEqual(["one"]);
+    // Another client's fix, or this form's own save: the card stays until the form closes.
+    const shown = mount(open.type as (props: unknown) => ReactNode, {
+      ...open.props,
+      accounts: [{ ...required(accounts[0]), status: "ready" }, account("two")],
+      held: ["one"],
+      display: { dense: false, sort: "priority", filter: "signed_out" },
+    });
+    expect([...elements(shown())].filter(component("AccountCard")).map((e) => e.props.account)).toMatchObject([
+      { id: "one" },
+    ]);
+    (find(render(), named("ApiAccountModal")).props.onClose as () => void)();
+    render();
+    expect(required(section()).props.held).toEqual([]);
+  });
+
+  it("keeps cards with typed text or an open plan form while the filter stops matching them", () => {
+    const { surface } = setUp({ accounts: [account("one"), account("two")] });
+    const component = (name: string) => (e: Element) => typeof e.type === "function" && e.type.name === name;
+    const section = () => required([...elements(surface())].find(component("FamilySection")));
+    const open = section();
+    const cards = [
+      ...elements(
+        mount(open.type as (props: unknown) => ReactNode, {
+          ...open.props,
+          display: { dense: false, sort: "priority", filter: "ready" },
+        })(),
+      ),
+    ].filter(component("AccountCard"));
+    const drawCard = (index: number) => {
+      const card = required(cards[index]);
+      const draw = mount(card.type as (props: unknown) => ReactNode, card.props);
+      return () => {
+        effects.on = true;
+        try {
+          return draw();
+        } finally {
+          effects.on = false;
+        }
+      };
+    };
+    const one = drawCard(0);
+    (required(cardButton(one, "Show details for one")).props.onPress as () => void)();
+    const type = (text: string) =>
+      (find(one(), named("SettingsInput", "Skip models")).props.onChangeText as (text: string) => void)(text);
+    type("opus");
+    one();
+    expect(section().props.held).toEqual(["one"]);
+
+    const two = drawCard(1);
+    const press = (label: string) => {
+      const { type: Plan, props } = find(two(), component("AccountPlan"));
+      const plan = mount(Plan as (props: unknown) => ReactNode, props);
+      (find(plan(), named("Button", label)).props.onPress as () => void)();
+      two();
+    };
+    (required(cardButton(two, "Show details for two")).props.onPress as () => void)();
+    press("Renewal date");
+    expect(section().props.held).toEqual(["one", "two"]);
+    type("");
+    one();
+    expect(section().props.held).toEqual(["two"]);
+    press("Cancel");
+    expect(section().props.held).toEqual([]);
+  });
+
+  describe("an open card", () => {
+    const component = (name: string) => (e: Element) => typeof e.type === "function" && e.type.name === name;
+    const withEffects = (draw: () => Element) => () => {
+      effects.on = true;
+      try {
+        return draw();
+      } finally {
+        effects.on = false;
+      }
+    };
+    /** Account "one" with its details shown; `saved` changes it as another client's save would. */
+    const setUpCard = (view: Partial<AccountView>) => {
+      const { surface, store } = setUp({ accounts: [account("one", view), account("two")] });
+      const section = () => find(surface(), component("FamilySection"));
+      const list = section();
+      const entry = find(mount(list.type as (props: unknown) => ReactNode, list.props)(), component("AccountCard"));
+      const props = { ...entry.props } as { account: AccountView };
+      const render = withEffects(mount(entry.type as (props: unknown) => ReactNode, props));
+      const toggle = (label: string) => (required(cardButton(render, label)).props.onPress as () => void)();
+      toggle("Show details for one");
+      /** The mounted plan section, fed by the card as React would. */
+      const openPlan = () => {
+        const plan = find(render(), component("AccountPlan"));
+        const live = { ...plan.props };
+        const draw = withEffects(mount(plan.type as (props: unknown) => ReactNode, live));
+        return () => {
+          Object.assign(live, find(render(), component("AccountPlan")).props);
+          return draw();
+        };
+      };
+      const saved = (next: Partial<AccountView>) => {
+        props.account = { ...props.account, ...next };
+      };
+      return { render, toggle, openPlan, saved, store, held: () => section().props.held };
+    };
+    const press = (draw: () => Element, label: string) =>
+      (find(draw(), named("Button", label)).props.onPress as () => void)();
+    const type = (draw: () => Element, label: string, value: string) =>
+      (
+        find(draw(), (e) => e.type === "TextInput" && e.props.accessibilityLabel === label).props.onChangeText as (
+          text: string,
+        ) => void
+      )(value);
+
+    it("has nothing left to save once a list that reads the same is saved", async () => {
+      const { render, store, held } = setUpCard({ excludedModels: ["opus", "gpt-5.4"] });
+      store.rpc.mockResolvedValue({});
+      const skip = find(render(), named("SettingsInput", "Skip models")).props;
+      (skip.onChangeText as (text: string) => void)("opus,gpt-5.4");
+      const save = () => find(render(), named("SettingsAction", "Model exclusions")).props;
+      expect(save().disabled).toBe(false);
+      (save().onPress as () => void)();
+      await nextTurn();
+      expect(save().disabled).toBe(true);
+      expect(held()).toEqual([]);
+    });
+
+    it("closes the first renewal form once saved, also with the details hidden by then", async () => {
+      const { render, toggle, openPlan, saved, store } = setUpCard({});
+      let finish = () => {};
+      store.rpc.mockImplementation(
+        () =>
+          new Promise<void>((resolve) => {
+            finish = resolve;
+          }),
+      );
+      const plan = openPlan();
+      press(plan, "Renewal date");
+      type(plan, "Renewal (YYYY-MM-DD)", "2027-01-31");
+      press(plan, "Save renewal date");
+      toggle("Hide details for one");
+      plan();
+      saved({ planSettings: { kind: "renewal", date: "2027-01-31", estimated: false } });
+      finish();
+      await nextTurn();
+      expect(find(render(), component("AccountPlan")).props.values).toBeUndefined();
+    });
+
+    it("saves an edited budget with the rates another client saved since", () => {
+      const budget = {
+        kind: "budget" as const,
+        usd: 10,
+        day: 1,
+        time: "00:00",
+        zone: "UTC",
+        input: 1,
+        output: 2,
+        cachedInput: 0,
+        cacheWrite: 0,
+      };
+      const { openPlan, saved, store } = setUpCard({ auth: "api", spent: 1, planSettings: budget });
+      store.rpc.mockResolvedValue({});
+      const plan = openPlan();
+      press(plan, "Budget and billing cycle");
+      saved({ planSettings: { ...budget, input: 5, output: 25 } });
+      expect(find(plan(), named("Button", "Save budget and estimate")).props.disabled).toBe(true);
+      type(plan, "Monthly budget (USD)", "20");
+      press(plan, "Save budget and estimate");
+      expect(store.rpc.mock.calls.at(-1)?.[1]).toMatchObject({ plan: { ...budget, usd: 20, input: 5, output: 25 } });
+    });
+  });
+
+  it("doesn't claim to be checking once a reading came back without windows", () => {
+    const usage = {
+      fetchedAt: new Date().toISOString(),
+      cached: false,
+      error: null,
+      credits: { balance: 120, unlimited: false },
+      resets: null,
+      windows: [],
+    };
+    const { card } = setUp({ accounts: [account("biz", { family: "codex", usage })] });
+    const shown = textOf(card("biz", "codex")());
+    expect(shown).toContain("No usage limits reported.");
+    expect(shown).not.toContain("Checking usage");
+  });
+
+  describe("a Codex CLI login on an API key", () => {
+    const usage = {
+      fetchedAt: new Date().toISOString(),
+      cached: false,
+      error: "Signed in with an API key, not a ChatGPT plan.",
+      credits: null,
+      resets: null,
+      windows: [],
+    };
+    const cli = { family: "codex", kind: "main", plan: "API key", usage } as const;
+
+    it("says on its card when its limit ends", () => {
+      const limitedUntil = new Date(Date.now() + 29.5 * 60_000).toISOString();
+      const { card } = setUp({ accounts: [account("key", { ...cli, status: "limited", limitedUntil })] });
+      expect(textOf(card("key", "codex")())).toContain("Limit reached · resets in");
+    });
+
+    it("offers no place in the routing order and no usage alert on its expanded card", () => {
+      const { card } = setUp({ accounts: [account("key", { ...cli, usage: { ...usage, error: null } })] });
+      const render = card("key", "codex");
+      (find(render(), named("IconButton", "Show details")).props.onPress as () => void)();
+      expect([...elements(render())].filter(({ type }) => type === "SettingsSelect")).toEqual([]);
+      const plan = mount(AccountPlan as (props: unknown) => ReactNode, {
+        theme,
+        store: {},
+        account: account("key", cli),
+        expanded: true,
+        values: undefined,
+        setValues: () => undefined,
+      });
+      expect([...elements(plan())].filter(({ type }) => type === "SettingsSelect")).toEqual([]);
+    });
+
+    it("reads as ready in the table, not stale", () => {
+      // As the Codex adapter reads one (server/providers/codex.ts).
+      const ready = account("key", { ...cli, status: "ready", usage: { ...usage, error: null } });
+      expect(metrics(ready, Date.now()).stale).toBe(false);
+    });
+  });
+
+  it("says why a reading failed also on the card of an account at its limit", () => {
+    const limitedUntil = new Date(Date.now() + 29.5 * 60_000).toISOString();
+    const failed = {
+      fetchedAt: limitedUntil,
+      windows: [],
+      error: "Anthropic didn't answer.",
+      cached: false,
+      resets: null,
+      credits: null,
+    };
+    const { card } = setUp({ accounts: [account("sub", { status: "limited", limitedUntil, usage: failed })] });
+    const shown = textOf(card("sub")());
+    expect(shown).toContain("resets in");
+    expect(shown).toContain("Anthropic didn't answer.");
+  });
+
+  it("says in a toast why a removal was refused once its card is gone", async () => {
+    effects.on = true;
+    const { card, store } = setUp({ accounts: [account("work", { isDefault: true }), account("home")] });
+    let refuse: (error: Error) => void = () => undefined;
+    store.rpc.mockImplementation(() => new Promise((_resolve, reject) => (refuse = reject)));
+    const render = card("home") as (() => Element) & { unmount(): void };
+    (required(cardButton(render, "Remove")).props.onPress as () => void)();
+    const danger = find(render(), (element) => element.type === "Button" && element.props.tone === "danger");
+    (danger.props.onPress as () => void)();
+    expect(store.rpc).toHaveBeenCalledOnce();
+    render.unmount();
+    refuse(new Error("Archive its conversations first."));
+    await nextTurn();
+    effects.on = false;
+    expect(paseo.toast.error).toHaveBeenCalledWith("Archive its conversations first.");
+  });
+
+  it("shows no exclusions once another client cleared the ones typed here", () => {
+    const { surface } = setUp({ accounts: [account("home"), account("work")] });
+    const component = (name: string) => (e: Element) => typeof e.type === "function" && e.type.name === name;
+    const section = find(surface(), component("FamilySection"));
+    const entry = find(mount(section.type as (props: unknown) => ReactNode, section.props)(), component("AccountCard"));
+    const props = { ...entry.props } as { account: AccountView };
+    const render = mount(entry.type as (props: unknown) => ReactNode, props);
+    (required(cardButton(render, "Priority and weight")).props.onPress as () => void)();
+    const box = () => find(render(), named("SettingsInput", "Skip models")).props;
+    (box().onChangeText as (text: string) => void)("opus");
+    const saved = props.account;
+    props.account = { ...saved, excludedModels: ["opus"] };
+    expect(box().initialValue).toBe("opus");
+    props.account = { ...saved, excludedModels: [] };
+    expect(box().initialValue).toBe("");
   });
 
   it("opens sign-in for the selected active subscription", () => {
@@ -818,10 +1224,16 @@ describe("the accounts screen", () => {
   });
 
   describe("fast mode box", () => {
+    beforeEach(() => void vi.useFakeTimers({ now: Date.parse("2026-12-20T12:00:00Z"), toFake: ["Date"] }));
+    afterEach(() => vi.useRealTimers());
+
     /** The Fast mode box of the ChatGPT subscription account called `home`, opened from its card. */
-    function open(until?: string) {
+    function open(until?: string, zone?: string) {
       const { card, store } = setUp({
-        accounts: [account("work", { isDefault: true }), account("home", { family: "codex", codexFastUntil: until })],
+        accounts: [
+          account("work", { isDefault: true }),
+          account("home", { family: "codex", codexFastUntil: until, codexFastZone: zone }),
+        ],
       });
       const render = card("home", "codex");
       (required(cardButton(render, "Fast mode")).props.onPress as () => void)();
@@ -866,6 +1278,27 @@ describe("the accounts screen", () => {
       expect(textOf(draw())).toContain("Use a real date as YYYY-MM-DD");
       type("2026-12-31");
       expect(saveDisabled(draw())).toBe(false);
+    });
+
+    it("refuses a date that has passed, which would never turn Fast mode on", () => {
+      const { draw, saveDisabled, type, input, store } = open();
+      type("2026-12-18");
+      expect(textOf(draw())).toContain("That date has passed. Use today or later.");
+      expect(saveDisabled(draw())).toBe(true);
+      (input(draw()).props.onSubmitEditing as () => void)();
+      expect(store.rpc).not.toHaveBeenCalled();
+      type("2026-12-21");
+      expect(textOf(draw())).not.toContain("That date has passed");
+      expect(saveDisabled(draw())).toBe(false);
+    });
+
+    it("saves the same date again from another time zone, where the day ends at another time", () => {
+      const here = Intl.DateTimeFormat().resolvedOptions().timeZone;
+      const there = here === "Asia/Tokyo" ? "Asia/Seoul" : "Asia/Tokyo";
+      const same = open("2026-12-31", here);
+      expect(same.saveDisabled(same.draw())).toBe(true);
+      const moved = open("2026-12-31", there);
+      expect(moved.saveDisabled(moved.draw())).toBe(false);
     });
 
     it("clears the date with Clear, and offers no Clear while off", async () => {
@@ -1159,16 +1592,25 @@ describe("the accounts screen", () => {
     // A float hair over the budget is still $10.00 spent, not "$0.00 over budget".
     metered.spent = 10.0000000001;
     expect(textOf(render())).toContain("Est. $0.00 left in budget");
+    metered.uncounted = 1;
+    expect(textOf(render())).toMatch(/1 unmeasured turn(?!s)/);
+    metered.uncounted = 2;
+    expect(textOf(render())).toContain("2 unmeasured turns");
   });
 
   it("names the budget fields still to enter instead of a bare Fill fields", () => {
     const metered = account("metered", { auth: "api", spent: 0 });
-    const render = mount(AccountPlan, {
+    const props = {
       theme,
       store: setUp().store,
       account: metered,
       expanded: true,
-    } as unknown as Parameters<typeof AccountPlan>[0]);
+      values: undefined as unknown,
+      setValues: (values: unknown) => {
+        props.values = values;
+      },
+    };
+    const render = mount(AccountPlan, props as unknown as Parameters<typeof AccountPlan>[0]);
     (find(render(), named("Button", "Budget and billing cycle")).props.onPress as () => void)();
     const text = textOf(render());
     expect(text).not.toContain("Fill fields");
@@ -1300,13 +1742,32 @@ describe("the accounts screen", () => {
     expect(store.rpc).toHaveBeenLastCalledWith(expect.anything(), { accountId: "own" });
   });
 
+  it("can't be told to keep an account while its removal runs", async () => {
+    const { card, store } = setUp();
+    let finish = () => {};
+    store.rpc.mockImplementation(
+      () =>
+        new Promise((resolve) => {
+          finish = () => resolve({ ok: true, movedAgents: 0, moves: nothingMoved });
+        }),
+    );
+    const render = card("home");
+    const dialog = () => find(render(), (element) => element.props.title === "Remove home?");
+    (required(cardButton(render, "Remove")).props.onPress as () => void)();
+    (find(dialog(), named("Button", "Remove")).props.onPress as () => void)();
+    const cancel = find(dialog(), named("Button", "Cancel")).props;
+    expect(cancel.disabled).toBe(true);
+    finish();
+    await nextTurn();
+  });
+
   it("shows why a removal was refused in the Remove dialog, which stays open", async () => {
     const { card, store } = setUp();
     const refusal = [
       "2 ChatGPT conversations still run on home and can't move to another account:",
       "• “Fix the build” (3f9c2a4e-1b7d-4c55-9a0e-2d8f6b1c7e90)",
       "• Untitled agent (b81e7d0c-55a2-4f3e-8c19-6a7d2e4f0b13)",
-      "Archive them (the work stays in your files) or continue them on another account from the account button, then remove home.",
+      "Archive them (the work stays in your files), then remove home. To carry on with one, continue it on another account from the account button first.",
     ].join("\n");
     store.rpc.mockRejectedValue(new Error(refusal));
     const render = card("home");
@@ -1367,6 +1828,12 @@ describe("an agent's account menu", () => {
       find(render(), (element) => element.type === "Pressable" && element.props.accessibilityLabel === label);
     return { close, render, entry };
   }
+
+  it("redraws every minute while open, so reset times keep up", () => {
+    useMinute.mockClear();
+    setUp([]).render();
+    expect(useMinute).toHaveBeenCalledOnce();
+  });
 
   it("puts an entry's second line under its title", () => {
     const { entry } = setUp([

@@ -103,6 +103,8 @@ interface Options {
   /** Runs while Paseo looks an agent up, before it answers. */
   onLookup?: (id: string) => Promise<void>;
   detectLimit?: FamilyAdapter["detectLimit"];
+  /** Every reload fails. */
+  reopenFails?: boolean;
 }
 
 async function setUp(state: Partial<StoredState>, agents: Agent[], options: Options = {}) {
@@ -191,6 +193,7 @@ async function setUp(state: Partial<StoredState>, agents: Agent[], options: Opti
     reopened.push(agentId);
     if (!options.abandonReload) {
       await open(agentId, "refresh");
+      if (options.reopenFails) return { ok: false as const, error: "reload failed", timedOut: false };
       return { ok: true as const };
     }
     const late = new AbortController();
@@ -367,7 +370,7 @@ describe("a session that opens without Paseo Subscriptions's answer", () => {
   });
 
   it("forgets the account it ran on before when routing fails", async () => {
-    let failing = true;
+    let failing = false;
     const { store, open } = await setUp(
       {
         accounts: claudeAccounts(),
@@ -382,6 +385,9 @@ describe("a session that opens without Paseo Subscriptions's answer", () => {
         },
       },
     );
+    await open(AGENT, "resume");
+    expect((await store.read()).sessions[AGENT]?.accountId).toBe(HELLO);
+    failing = true;
     await expect(open(AGENT, "refresh")).rejects.toThrow(/EACCES/);
     expect((await store.read()).sessions[AGENT]).toBeUndefined();
 
@@ -466,6 +472,7 @@ describe("a session that opens without Paseo Subscriptions's answer", () => {
 
   it("pins a ChatGPT thread with no history to the CLI login when a reload of it goes unrouted", async () => {
     const held = gate();
+    let slow = false;
     const { store, open } = await setUp(
       {
         accounts: codexAccounts(),
@@ -474,8 +481,10 @@ describe("a session that opens without Paseo Subscriptions's answer", () => {
         sessions: { [AGENT]: { accountId: CODEX_WORK, family: "codex", openedAt: EARLIER } },
       },
       [{ ...live(AGENT, "codex"), lastUserMessageAt: null }],
-      { env: held.wait },
+      { env: async () => (slow ? held.wait() : undefined) },
     );
+    await open(AGENT, "resume");
+    slow = true;
     const late = new AbortController();
     const opening = open(AGENT, "refresh", late.signal);
     await held.reached;
@@ -535,6 +544,63 @@ describe("reopening an agent with pending work", () => {
   });
 });
 
+describe("a switch the user asked for during a turn", () => {
+  it("is still made when Paseo can't look the agent up as the turn ends", async () => {
+    const agent: Agent = { ...live(AGENT), activeTurn: { turnId: "turn-1", startedAt: EARLIER } };
+    const options: Options = { lookupFails: [] };
+    const { service, store, paseo, reopened, notes } = await setUp(
+      {
+        accounts: claudeAccounts(),
+        defaults: { claude: MAIN, codex: null, pi: null },
+        sessions: { [AGENT]: { accountId: MAIN, family: "claude", openedAt: EARLIER } },
+      },
+      [agent],
+      options,
+    );
+    expect((await service.setAgentAccount(paseo, AGENT, HELLO)).deferred).toEqual([AGENT]);
+    agent.activeTurn = null;
+    options.lookupFails = [AGENT];
+    await service.onTurnEnded({ agent, turnId: "turn-1", outcome: { kind: "completed" } } as never, { paseo } as never);
+    expect(notes.at(-1)).toMatchObject({ outcome: "pending" });
+    expect(notes.at(-1)?.detail).toMatch(/moves on a later try/);
+
+    // The agent has been quiet for a while when the 30-second check runs, first without an answer.
+    (service as unknown as { turnAt: Map<string, number> }).turnAt.set(AGENT, Date.now() - 10 * 60_000);
+    await service.alignSessions(paseo);
+    expect(notes).toHaveLength(1);
+    options.lookupFails = [];
+    await service.alignSessions(paseo);
+    expect(reopened).toEqual([AGENT]);
+    expect((await store.read()).sessions[AGENT]?.accountId).toBe(HELLO);
+    expect(notes).toHaveLength(2);
+    expect(notes.at(-1)).toMatchObject({ outcome: "switched" });
+  });
+});
+
+describe("a move that waited for background work", () => {
+  it("is noted once and left for a while when its reload fails", async () => {
+    const agent: Agent = { ...live(AGENT), backgroundWork: { count: 1 } };
+    const { service, paseo, reopened, notes } = await setUp(
+      {
+        accounts: [
+          { ...account(MAIN, "claude", "marketing", "main"), signedIn: false },
+          account(HELLO, "claude", "hello", "managed"),
+        ] as never,
+        defaults: { claude: MAIN, codex: null, pi: null },
+        sessions: { [AGENT]: { accountId: MAIN, family: "claude", openedAt: EARLIER } },
+      },
+      [agent],
+      { reopenFails: true },
+    );
+    expect((await service.alignSessions(paseo)).deferred).toEqual([AGENT]);
+    agent.backgroundWork = undefined;
+    for (let pass = 0; pass < 3; pass += 1) await service.alignSessions(paseo);
+    expect(reopened).toEqual([AGENT]);
+    expect(notes).toHaveLength(1);
+    expect(notes[0]).toMatchObject({ outcome: "pending" });
+  });
+});
+
 // A plugin that (re)starts is asked where each running session would open, with the `refresh` a reopen
 // sends. Paseo keeps the session while a turn or background work runs, and asks again to reopen it.
 describe("a running session Paseo only asks about", () => {
@@ -578,6 +644,48 @@ describe("a running session Paseo only asks about", () => {
     expect(sessions[AGENT]?.accountId).toBe(HELLO); // Failover reopened it there.
   });
 
+  // Paseo also keeps a session with a running subagent, which the agent's state doesn't show.
+  it("puts the limit on the account it runs on when only a subagent keeps the session", async () => {
+    const agent = live(AGENT);
+    const { service, store, paseo, open } = await setUp(onLimitedMain(), [agent], {
+      detectLimit: () => ({ kind: "window", resetsAt: RESET, message: "You've hit your 5-hour limit" }),
+    });
+    await open(AGENT, "refresh");
+    expect((await store.read()).sessions[AGENT]?.accountId).toBe(MAIN);
+    await service.onTurnEnded({ agent, turnId: "turn-1", outcome: { kind: "failed" } } as never, { paseo } as never);
+    expect((await store.read()).accounts.find((entry) => entry.id === HELLO)?.limitedUntil ?? null).toBeNull();
+  });
+
+  it("keeps the user's pin and counts no placement while its session stays open", async () => {
+    const agent: Agent = { ...live(AGENT), ...work };
+    const pin = { accountId: MAIN, source: "user" as const, at: EARLIER };
+    const { service, store, open } = await setUp({ ...onLimitedMain(), bindings: { [AGENT]: pin } }, [agent]);
+    await open(AGENT, "refresh");
+    expect((await store.read()).bindings[AGENT]).toEqual(pin);
+    const { pendingOn } = service as unknown as { pendingOn(id: string, now: number): number };
+    expect(pendingOn.call(service, HELLO, Date.now())).toBe(0);
+    // The limit lifts before the work ends, so the session reopens on its pin.
+    await store.update((draft) => {
+      const main = draft.accounts.find((entry) => entry.id === MAIN);
+      if (main) main.limitedUntil = null;
+    });
+    agent.backgroundWork = undefined;
+    await open(AGENT, "refresh");
+    expect((await store.read()).sessions[AGENT]?.accountId).toBe(MAIN);
+  });
+
+  it("keeps the user's pin when an archived chat is only read", async () => {
+    const pin = { accountId: MAIN, source: "user" as const, at: EARLIER };
+    const { service, store, paseo } = await setUp({ ...onLimitedMain(), sessions: {}, bindings: { [AGENT]: pin } }, [
+      { ...live(AGENT), archivedAt: EARLIER, status: "closed" },
+    ]);
+    await service.onSessionOpen(
+      { agentId: AGENT, provider: "claude", reason: "resume", purpose: "history", workspaceId: "w", env: {} } as never,
+      { paseo } as never,
+    );
+    expect((await store.read()).bindings[AGENT]).toEqual(pin);
+  });
+
   it("is recorded on its new account when a reload is forced over its background work", async () => {
     const { store, open } = await setUp(onLimitedMain(), [{ ...live(AGENT), ...work }]);
     await open(AGENT, "refresh");
@@ -589,6 +697,9 @@ describe("a running session Paseo only asks about", () => {
     const { store, open } = await setUp(onLimitedMain(), [
       { ...live(AGENT), status: "running", nextTurnPending: true, activeTurn: null },
     ]);
+    // Paseo asks, finds the answer differs, and reopens the session.
+    await open(AGENT, "refresh");
+    expect((await store.read()).sessions[AGENT]?.accountId).toBe(MAIN);
     await open(AGENT, "refresh");
     expect((await store.read()).sessions[AGENT]?.accountId).toBe(HELLO);
   });

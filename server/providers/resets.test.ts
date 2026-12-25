@@ -20,7 +20,7 @@ const grant = (patch: Record<string, unknown> = {}) => ({
 });
 
 describe("Claude banked resets", () => {
-  it("directs users to Claude when the CLI surface reports no grant balance", () => {
+  it("points users to Claude when it says resets can't be used from here", () => {
     const status = parseClaudeResets({ eligible: false, ineligible_reason: "surface", grants: [] }, NOW);
     expect(status).toMatchObject({ offer: null, checkInClaude: true });
   });

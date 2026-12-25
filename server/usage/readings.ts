@@ -1,5 +1,6 @@
 import { rm } from "node:fs/promises";
 import { dirname, join } from "node:path";
+import { capsAccount } from "../../shared/format";
 import type { Usage } from "../../shared/model";
 import { isRecord } from "../../shared/record";
 import {
@@ -16,12 +17,8 @@ import { describeError } from "../storage/redact";
 import { StoredUsageSchema } from "./history";
 
 /**
- * Parse a provider timestamp as an instant (epoch ms), reading a zone-less ISO date-time as UTC.
- * `Date.parse` reads a zone-less date-time in the daemon's local zone, so the same provider string
- * would reset hours early or late (and a day off across a date line) wherever the daemon runs.
- * Provider reset/expiry strings are instants (the CLI's own wire format carries `Z` when zoned);
- * only a date-time with no offset is ambiguous, and UTC is the one reading that does not move
- * with the host. Date-only strings keep `Date.parse` semantics (UTC midnight).
+ * Parses a provider timestamp as epoch ms, treating zone-less ISO date-times as UTC (`Date.parse`
+ * uses local time, shifting resets by host zone). Date-only strings keep `Date.parse` UTC midnight.
  */
 export function parseProviderTime(text: string): number {
   const trimmed = text.trim();
@@ -36,7 +33,6 @@ export function parseProviderTime(text: string): number {
   // Mar 2, 2026-04-31 as May 1) instead of failing, so a mistyped or corrupt provider date would
   // pin a reset/expiry days late rather than reading as unknown. Reject a date-time whose fields
   // do not round-trip; instants with an offset keep their written fields only after conversion.
-  // An hour-only offset (`+02`) is valid ISO 8601 but V8 rejects it, so normalize it first.
   const iso = /^(\d{4})-(\d{2})-(\d{2})(?:[T ](\d{2}):(\d{2})(?::(\d{2})(?:\.\d+)?)?)?/.exec(text.trim());
   if (!iso) return at;
   const [, year, month, day, hour, minute, second] = iso;
@@ -93,18 +89,19 @@ export function withinTtl(at: number, now: number, ttlMs: number): boolean {
   return elapsed >= 0 && elapsed < ttlMs;
 }
 
+/** How far in the future a time may be before the clock counts as set back. */
+const CLOCK_JITTER_MS = 60_000;
+
 /**
- * Elapsed wall-clock ms since `at`, never negative. A backward step (NTP correction, manual
- * change) would otherwise read as "not yet due" for spacing checks (`elapsed >= spacing` stays
- * false for the step) or as fresh-forever for recency checks (`elapsed < window` stays true).
- * Clamping to zero keeps both reading as "just happened": spacing waits out its interval from
- * the step, and recency expires at the step instead of living through it. Persisted stamps (a
- * reading's `fetchedAt`, a limit's `limitedAt`) keep the plain comparison: there both sides are
- * wall-clock instants, and a negative age means the step already passed the event, which then counts
- * as settled, not fresh.
+ * Elapsed wall-clock ms since `at`, never negative. After the clock was set back (NTP correction,
+ * manual change), a time noted before lies in the future: it counts as long ago, or a spacing check
+ * (`elapsed >= spacing`) would hold everything back, and a recency check (`elapsed < window`) stay
+ * true, until the clock has caught up. Saved times (a reading's `fetchedAt`, a limit's `limitedAt`)
+ * are compared as they are: there a negative age means that the event is settled.
  */
 export function elapsedMs(at: number, now: number): number {
   const elapsed = now - at;
+  if (elapsed < -CLOCK_JITTER_MS) return Number.POSITIVE_INFINITY;
   return Number.isFinite(elapsed) && elapsed > 0 ? elapsed : 0;
 }
 
@@ -136,7 +133,8 @@ function retryDate(text: string): number {
 
 /**
  * The reading with the limit notice's window shown as full, since the notice is the freshest word
- * on usage. That window is the one resetting when the notice says; when several do, the fullest.
+ * on usage. That window is the one resetting when the notice says; when several do, the fullest,
+ * the account's own windows before a model's.
  */
 export function showLimit(usage: Usage, resetsAt: string | null): Usage {
   const at = resetsAt ? Date.parse(resetsAt) : Number.NaN;
@@ -145,7 +143,9 @@ export function showLimit(usage: Usage, resetsAt: string | null): Usage {
   for (const [index, window] of usage.windows.entries()) {
     const distance = window.resetsAt ? Math.abs(Date.parse(window.resetsAt) - at) : Infinity;
     const previous = usage.windows[match];
-    if (distance <= MATCH_MS && (!previous || window.usedPercent > previous.usedPercent)) match = index;
+    if (!(distance <= MATCH_MS)) continue;
+    const caps = capsAccount(window);
+    if (!previous || (caps === capsAccount(previous) ? window.usedPercent > previous.usedPercent : caps)) match = index;
   }
   const window = usage.windows[match];
   if (!window || window.usedPercent >= 100) return usage;
@@ -183,7 +183,10 @@ export function mergeUsage(previous: Usage | undefined, next: Usage, retrying = 
   } else if (previous.windows.length && next.cached && Date.parse(next.fetchedAt) <= Date.parse(previous.fetchedAt)) {
     return previous;
   }
-  return extraUsage === next.extraUsage ? next : { ...next, extraUsage };
+  const { resets, credits, fableResets, checkResetsInClaude } = next.cached ? previous : next;
+  const kept = { extraUsage, resets, credits, fableResets, checkResetsInClaude };
+  const same = (Object.keys(kept) as Array<keyof typeof kept>).every((key) => kept[key] === next[key]);
+  return same ? next : { ...next, ...kept };
 }
 
 /**
@@ -241,13 +244,14 @@ export async function loadReadings(path: string = usagePath()): Promise<Map<stri
     if ((error as NodeJS.ErrnoException).code !== undefined) throw error;
   }
   // A valid object file wins even when empty: an identity change deleting the last reading saves
-  // `{}`, and falling back to snapshots would resurrect it, including when every entry present is
+  // `{}`, and falling back to snapshots would bring it back, including when every entry present is
   // unreadable. Only a missing/corrupt/non-object file falls back.
   if (saved && typeof saved === "object" && !Array.isArray(saved)) return parseReadings(saved);
   const readings = new Map<string, Usage>();
   // A missing/corrupt file restores from the newest snapshot rather than blanking every card.
-  // The damaged file is kept aside first (as the registry's and ledger's are), so the next
-  // save over it never destroys its only copy; `keepPreviousCopy` is a no-op when it's missing.
+  // The damaged file is kept aside first (as the registry's and ledger's are), also without a
+  // snapshot, so the next save never destroys its only copy. A no-op when it's missing.
+  await keepPreviousCopyLogged(path);
   const backups = join(dirname(path), "backups");
   const names = (await listDirectoryNames(backups))
     .filter((name) => USAGE_SNAPSHOT.test(name))
@@ -255,10 +259,7 @@ export async function loadReadings(path: string = usagePath()): Promise<Map<stri
     .reverse();
   for (const name of names) {
     const fromSnapshot = parseReadings(await readRecoverableJson(join(backups, name)));
-    if (fromSnapshot.size) {
-      await keepPreviousCopyLogged(path);
-      return fromSnapshot;
-    }
+    if (fromSnapshot.size) return fromSnapshot;
   }
   return readings;
 }
@@ -277,7 +278,7 @@ export async function saveReadings(readings: ReadonlyMap<string, Usage>): Promis
 
 async function snapshotReadings(path: string, entries: Record<string, Usage>): Promise<void> {
   const backups = join(dirname(path), "backups");
-  // An empty save must not leave older snapshots behind to resurrect deleted readings on a later
+  // An empty save must not leave older snapshots behind to bring back deleted readings on a later
   // missing/corrupt restore.
   if (Object.keys(entries).length === 0) {
     const names = (await listDirectoryNames(backups)).filter((name) => USAGE_SNAPSHOT.test(name));

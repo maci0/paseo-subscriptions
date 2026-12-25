@@ -123,7 +123,12 @@ describe("adding a ChatGPT API account", () => {
 
   it("stores the key with Codex and saves an API account on OpenAI's API", async () => {
     const { service, store, calls } = await codexSetUp();
+    const logged = vi.spyOn(console, "log").mockImplementation(() => undefined);
     const id = await service.addApiAccount({ family: "codex", label: "OpenAI", key: ` ${OPENAI_KEY} ` });
+    const lines = logged.mock.calls.flat().join("\n");
+    logged.mockRestore();
+    expect(lines).toContain(`added ChatGPT API account OpenAI (key …${OPENAI_KEY.slice(-4)})`);
+    expect(lines).not.toContain(OPENAI_KEY);
     // The seeded counter mints the persisted account id, so a replay is byte-for-byte.
     expect(id).toBe("codex-000000000000");
     const home = join(root, "paseo-subscriptions", "data", "homes", id);

@@ -123,7 +123,7 @@ describe("removing a ChatGPT account its conversations still run on", () => {
         "2 ChatGPT conversations still run on work and can't move to another account:",
         `• “Fix the build” (${NAMED})`,
         `• Untitled agent (${UNTITLED})`,
-        "Archive them (the work stays in your files) or continue them on another account from the account button, then remove work.",
+        "Archive them (the work stays in your files), then remove work. To carry on with one, continue it on another account from the account button first.",
       ].join("\n"),
     );
     expect(message).not.toContain(ELSEWHERE);
@@ -147,7 +147,7 @@ describe("removing a ChatGPT account its conversations still run on", () => {
       [
         "1 ChatGPT conversation still runs on work and can't move to another account:",
         `• ${shown} (${NAMED})`,
-        "Archive it (the work stays in your files) or continue it on another account from the account button, then remove work.",
+        "Archive it (the work stays in your files), then remove work. To carry on with it, continue it on another account from the account button first.",
       ].join("\n"),
     );
   });

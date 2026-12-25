@@ -5,6 +5,8 @@ import {
   detectClaudeSignOut,
   detectCodexLimit,
   detectCodexSignOut,
+  detectOpenAiKeyRefusal,
+  lastTurn,
   parseClaudeReset,
   parseCodexReset,
   turnRows,
@@ -110,6 +112,11 @@ describe("detectClaudeLimit", () => {
     for (const text of cases) {
       expect(detectClaudeLimit({ outcome: completed, timeline: turn(text) }, NOW)).toBeNull();
     }
+  });
+
+  it("reads a limit in an error row that goes on with the CLI's own output", () => {
+    const row = `[System Error] You've hit your session limit · resets 3pm (UTC)\n\n${"warning: hook output ".repeat(20)}`;
+    expect(detectClaudeLimit(lastTurn(turn(row)), NOW)).toMatchObject({ kind: "window" });
   });
 
   it("only looks at the latest turn", () => {
@@ -220,6 +227,61 @@ describe("detectClaudeLimit", () => {
     }
   });
 
+  it.each([
+    "Fable limit reached · continuing on Fable 5.1 uses usage credits, and the prompt to confirm went unanswered · nothing was sent",
+    "Fable 5 limit reached · continuing on Fable 5 uses usage credits, and the prompt to confirm went unanswered · nothing was sent",
+    "Fable 5.1 now uses usage credits · the prompt to confirm went unanswered · nothing was sent",
+    "Claude stopped here because Fable 5.1 now requires usage credits.",
+    "Fable 5 requires usage credits · /model to pick another model",
+    "Fable requires usage credits. Switch models to continue.",
+    "Fable 5 requires usage credits",
+    "You're out of usage credits. Run /usage-credits to keep using Fable 5.2 or /model to switch models.",
+    "You've hit your monthly spend limit. Run /usage-credits to raise it and keep using Fable 5.2 or /model to switch models.",
+  ])("limits only Fable for: %s", (message) => {
+    expect(detectClaudeLimit({ outcome: completed, timeline: turn(message) }, NOW)).toMatchObject({
+      kind: "window",
+      scope: "fable",
+    });
+  });
+
+  it.each(["Haiku", "Mythos", "Opus", "Sonnet"])("limits only %s when it needs usage credits", (model) => {
+    const message = `${model} 5 requires usage credits · /model to pick another model`;
+    expect(detectClaudeLimit({ outcome: failed(message), timeline: [] }, NOW)).toMatchObject({
+      kind: "window",
+      scope: model.toLowerCase(),
+    });
+  });
+
+  it.each([
+    "API Error: Usage credits ran out before the response was finished.",
+    "Usage credits ran out before the response was finished. Add funds to continue.",
+  ])("reads credits that ran out during a reply: %s", (message) => {
+    expect(detectClaudeLimit({ outcome: failed(message), timeline: [] }, NOW)?.kind).toBe("budget");
+  });
+
+  it.each([
+    ["spend limit reached · resets Dec 1", "2026-12-01T00:00:00.000Z"],
+    ["spend limit reached · resets Dec 1 · Ask in #ai-budget", "2026-12-01T00:00:00.000Z"],
+    ["spend limit reached (daily; resets 2026-09-24 00:00 UTC)", "2026-09-24T00:00:00.000Z"],
+    ["spend limit reached", null],
+    [
+      "This request exceeds your group's budget. Ask your organization's admins to raise it, or try again after it resets on November 1 at 00:00 UTC.",
+      "2026-11-01T00:00:00.000Z",
+    ],
+  ])("reads a gateway's own cap: %s", (message, resetsAt) => {
+    expect(detectClaudeLimit({ outcome: failed(message), timeline: [] }, NOW)).toMatchObject({
+      kind: "budget",
+      scope: null,
+      resetsAt,
+    });
+  });
+
+  it("doesn't take a reply that quotes the legacy notice for one", () => {
+    const reply =
+      "The old CLI printed `Claude AI usage limit reached|1790150000`, so I parse the epoch after the pipe.";
+    expect(detectClaudeLimit({ outcome: completed, timeline: turn("Working.", reply) }, NOW)).toBeNull();
+  });
+
   it("does not mistake ordinary replies for limits", () => {
     const replies = [
       "You've hit your GitHub API rate limit. Wait an hour and try again.",
@@ -227,6 +289,11 @@ describe("detectClaudeLimit", () => {
       "You've hit your session limit is what users will see after this change.",
       "You've hit your 5-hour limit is what users will see after this change.",
       "You've hit your usage limit on the OpenAI API, so the integration tests were skipped.",
+      "Spend limit reached. I raised the cap in config/limits.yaml and ran the job again.",
+      "Spend limit reached (daily): the alert now fires once a day.",
+      "Fable 5.1 requires usage credits. It isn't part of the Pro plan, so pick Opus instead.",
+      "Fable 5.2 now uses usage credits. The change landed on July 1st.",
+      "Fable on Pro plans requires usage credits.",
     ];
     for (const text of replies) {
       expect(detectClaudeLimit({ outcome: completed, timeline: turn(text) }, NOW)).toBeNull();
@@ -357,6 +424,20 @@ describe("reset parsing", () => {
     expect(parseClaudeReset("resets Jan 2, 2028 at 9am (UTC)", NOW)).toBe("2028-01-02T09:00:00.000Z");
   });
 
+  it.each([
+    ["Mon 12:00am", "2026-09-28T00:00:00.000Z"],
+    ["Wed 3am", "2026-09-30T03:00:00.000Z"],
+    ["Wed 5pm", "2026-09-23T17:00:00.000Z"],
+    ["Mon 12:00am (Asia/Kolkata)", "2026-09-27T18:30:00.000Z"],
+  ])("reads a weekly reset's weekday: %s", (when, resetsAt) => {
+    // NOW is a Wednesday, 04:30 UTC.
+    expect(parseClaudeReset(`You've hit your weekly limit · resets ${when}`, NOW)).toBe(resetsAt);
+  });
+
+  it("reads Codex's time whatever the sentence starts with", () => {
+    expect(parseCodexReset("You’ve hit your usage limit. Try again at 3:45 PM.", NOW)).toBe("2026-09-23T15:45:00.000Z");
+  });
+
   it("reads an explicit date and year from Codex", () => {
     expect(parseCodexReset("try again at Sep 29, 2026 3:45 PM.", NOW)).toBe(
       new Date(2026, 8, 29, 15, 45).toISOString(),
@@ -420,10 +501,58 @@ describe("sign-in failures", () => {
     ).toBeNull();
   });
 
+  it.each([
+    "Login expired · Please run /login",
+    "Login expired · Sign in again to continue",
+    "Login reached its time limit · Please run /login",
+    "OAuth token revoked · Please run /login",
+    "Please run /login · API Error: 401 OAuth access token has expired",
+    "Failed to authenticate: OAuth token revoked. Please log in again or contact your administrator.",
+    "Failed to authenticate: this login reached its time limit",
+    "Your account does not have access to Claude. Please login again or contact your administrator.",
+    "Your ANTHROPIC_API_KEY belongs to a disabled organization · Update or unset the environment variable",
+    "Your organization has disabled API key authentication · Unset ANTHROPIC_API_KEY to use your claude.ai account instead",
+  ])("recognises Claude Code's: %s", (message) => {
+    expect(detectClaudeSignOut({ outcome: failed(message), timeline: [] })).toBe(message);
+  });
+
   it("recognises a revoked Codex refresh token", () => {
     const message =
       "Your access token could not be refreshed because your refresh token was already used. Please log out and sign in again.";
     expect(detectCodexSignOut({ outcome: failed(message), timeline: [] })).not.toBeNull();
     expect(detectCodexSignOut({ outcome: failed("stream disconnected"), timeline: [] })).toBeNull();
+  });
+});
+
+describe("API keys", () => {
+  it("sees an Anthropic key out of credit, and not a reply about credit", () => {
+    for (const message of [
+      "Credit balance is too low",
+      "Credit balance too low · Add funds: https://platform.claude.com/settings/billing",
+    ])
+      expect(detectClaudeLimit({ outcome: failed(message), timeline: [] })).toMatchObject({
+        kind: "budget",
+        resetsAt: null,
+      });
+    expect(
+      detectClaudeLimit({ outcome: completed, timeline: turn("Credit balance is too low for this order, so I…") }),
+    ).toBeNull();
+  });
+
+  it("takes only OpenAI's own words about the key for a refused key", () => {
+    const refused = (message: string) => detectOpenAiKeyRefusal({ outcome: failed(message), timeline: [] });
+    expect(refused("unexpected status 401 Unauthorized: Incorrect API key provided: sk-fake.")).toMatch(/Incorrect/);
+    expect(refused('{"error":{"code":"invalid_api_key"}}')).not.toBeNull();
+    expect(refused("MCP client for github failed to start: HTTP 401 Unauthorized")).toBeNull();
+    expect(detectOpenAiKeyRefusal({ outcome: completed, timeline: turn("Incorrect API key provided") })).toBeNull();
+  });
+});
+
+describe("lastTurn", () => {
+  it("tells a failed last turn by Paseo's error row", () => {
+    const timeline = turn("Working on it", "[System Error] exceeded retry limit, last status: 429 Too Many Requests");
+    expect(lastTurn(timeline).outcome.kind).toBe("failed");
+    expect(lastTurn([...timeline, ...turn("Done.")]).outcome.kind).toBe("completed");
+    expect(lastTurn([]).outcome.kind).toBe("completed");
   });
 });

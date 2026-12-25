@@ -11,6 +11,80 @@ describe("maskProxyInText", () => {
     expect(maskProxyInText("see https://example.com/a:b@2 and http://127.0.0.1:7890")).toBe(
       "see https://example.com/a:b@2 and http://127.0.0.1:7890",
     );
+    for (const text of [
+      "https://aiplatform.googleapis.com/v1/publishers/anthropic/models/claude-sonnet-4-5@20250929:rawPredict failed",
+      '{"url":"https://registry.npmjs.org/@scope/package","status":404}',
+      "at file:///usr/lib/node_modules/@scope/package/cli.js:12:34",
+      "HTTP 400 from model@v2 gateway",
+    ])
+      expect(maskProxyInText(text)).toBe(text);
+  });
+
+  it("hides a lone user name, which can be a token, and a whole password with an @, slash, quote or comma in it", () => {
+    expect(maskProxyInText("connect to http://t0ken@squid:3128 failed")).toBe(
+      "connect to http://•••@squid:3128 failed",
+    );
+    for (const password of ["pa@ss", "pa/ss", 'pa"ss', "pa'ss", "pa,ss", "pa:ss", "pa?s#s", `${"p".repeat(80)}ss`]) {
+      expect(maskProxyInText(`proxy http://ada:${password}@squid.example:3128 failed`), password).toBe(
+        "proxy http://ada:•••@squid.example:3128 failed",
+      );
+      for (const text of [
+        `proxy http://ada:${password}@squid.example:3128 failed`,
+        `proxy ada:${password}@squid.example:3128 failed`,
+        `proxy "ada:${password}@squid:3128" failed`,
+        `{"at":"https://example.com/x","proxy":"http://ada:${password}@squid:3128"}`,
+        `{"at":"https://example.com/x","proxy":"ada:${password}@squid:3128"}`,
+        `{"proxy":"ada:${password}@squid:3128","at":"https://example.com/@x"}`,
+        `https://example.com/?proxy=http://ada:${password}@squid:3128`,
+      ]) {
+        const masked = describeError(text);
+        expect(masked, text).not.toContain("ss");
+        expect(masked, text).not.toContain("ppp");
+      }
+    }
+    expect(describeError("http://t0ken@squid:3128,http://ada:pw@other:3128 failed")).not.toContain("t0ken");
+  });
+
+  it("hides a password with a space in it, and leaves a port and the text after it alone", () => {
+    for (const password of [
+      "sec ret",
+      "sec ret pass",
+      "12ab cd",
+      "9!pass word",
+      "123456 abc",
+      " lead",
+      "trail ",
+      "p@ss word",
+    ])
+      expect(maskProxyInText(`proxy http://ada:${password}@squid.example:3128 failed`), password).toBe(
+        "proxy http://ada:•••@squid.example:3128 failed",
+      );
+    expect(maskProxyInText("http://:sec ret@squid.example:3128")).toBe("http://:•••@squid.example:3128");
+    expect(maskProxyInText("http://ada@corp.example:sec ret@squid:3128")).toBe("http://•••@squid:3128");
+    for (const text of [
+      "http://127.0.0.1:7890 refused model@v2",
+      "https://api.example.com:443: no model@v2",
+      "http://[2001:db8::1]:7890 refused: HTTP 407 for model@v2",
+      "http://127.0.0.1:7890. Retrying model@v2",
+      "http://127.0.0.1:7890... retrying model@v2",
+      '{"base":"https://api.example.com","error":"no access to model@v2"}',
+      "https://api.example.com: no access to model@v2",
+      '{"error":"proxy \\"http://127.0.0.1:7890\\" refused model@v2"}',
+      "`http://127.0.0.1:7890` refused model@v2",
+    ])
+      expect(maskProxyInText(text)).toBe(text);
+  });
+
+  it("ends a password at the proxy's host, whatever is named after it", () => {
+    for (const password of ["pw", "sec ret", "p@ss word"])
+      for (const host of ["squid.example:3128", "[2001:db8::1]:3128"])
+        for (const rest of [" refused: no access to model@v2", ": 407 for @scope/package"])
+          expect(maskProxyInText(`http://ada:${password}@${host}${rest}`)).toBe(`http://ada:•••@${host}${rest}`);
+  });
+
+  it("still leaves no part of an address behind a name and a colon", () => {
+    expect(describeError("email:ada@example.com")).not.toMatch(/ada|example/);
+    expect(describeError('{"email":"ada@example.com"}')).not.toMatch(/ada|example/);
   });
 });
 
@@ -76,6 +150,10 @@ describe("describeError", () => {
     ["addresses", "a@"],
     ["dotted", "a."],
     ["ARNs", "arn:aws:iam::"],
+    ["proxies", "a://b.c:d@"],
+    ["URL starts", "://a."],
+    ["proxies with a space", "://a:b "],
+    ["proxies without a port", "://a@b:c d@"],
   ])("stays fast on a long run of %s", { timeout: 60_000 }, (_name, unit) => {
     const text = unit.repeat(300_000 / unit.length);
     const before = process.cpuUsage();

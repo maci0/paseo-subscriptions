@@ -1,8 +1,7 @@
-import { capsAccount, windowScope } from "../../shared/format";
+import { capsAccount, holdsApiKey, usesApiKey, windowScope } from "../../shared/format";
 import {
   type Family,
   FIVE_HOUR_MINUTES,
-  isBedrockAccount,
   PACE_GATE_PERCENT,
   type PaceView,
   type Usage,
@@ -36,6 +35,7 @@ import {
   type StoredState,
 } from "../storage/state";
 import { fiveHourWindow, weeklyWindow } from "../usage/windows";
+import { openClaim } from "./account-identity";
 
 /** Weekly resets only steer a new agent when every account it could use was read this recently. */
 const FRESH_READING_MS = 30 * 60_000;
@@ -227,17 +227,13 @@ export function paceView(usage: Usage | null | undefined, pending: number, now: 
 const UNRANKED = 10;
 
 /**
- * Prefer usable accounts below the 5-hour gate, then lowest peak, breaking ties by default then CLI
- * login. Peak alone favors 81% 5-hour usage over 88% weekly despite imminent exhaustion. Full
- * account-limiting windows always rank last, even if a 5-hour reset lifted the limit with a full
- * week or ChatGPT credits allow use. With `pacing`, weekly usage reaching `WEEK_NEARLY_USED_PERCENT`
- * ranks with accounts past the gate.
+ * Prefers usable accounts below the 5-hour gate, then lowest peak (ties: default, then CLI login).
+ * Full account-limiting windows always rank last, even after a 5-hour reset or with ChatGPT credits.
+ * With `pacing`, weekly use ≥ `WEEK_NEARLY_USED_PERCENT` ranks with accounts past the gate.
  *
- * Among accounts without full windows, `StoredAccount.priority` precedes gate and room. Lowest
- * number wins, unnumbered last. Without numbers use normal ranking.
- *
- * Only with `paidFallback` (preference `paidApiFallback`) choose a usable paid API account
- * (`isPaidStandIn`) when no subscription can substitute.
+ * Among accounts without full windows, `StoredAccount.priority` (lowest first, unnumbered last)
+ * precedes gate and room. Only with `paidFallback` (`paidApiFallback`) selects a usable paid API
+ * account (`isPaidStandIn`) when no subscription can substitute.
  */
 export function mostAvailable(
   state: StoredState,
@@ -248,10 +244,8 @@ export function mostAvailable(
   paidFallback = false,
   pacing?: Pacing,
   model?: string | null,
-  excludeBedrock = false,
 ): StoredAccount | undefined {
-  return availablePicks(state, family, usageOf, now, exclude, paidFallback, pacing, model, false, excludeBedrock)
-    .headroom;
+  return availablePicks(state, family, usageOf, now, exclude, paidFallback, pacing, model).headroom;
 }
 
 function compareRanks(a: number[], b: number[]): number {
@@ -302,7 +296,6 @@ function availablePicks(
   pacing?: Pacing,
   model?: string | null,
   weeklyRoom = false,
-  excludeBedrock = false,
 ): { headroom?: StoredAccount; weekly?: StoredAccount } {
   const eligible = (account: StoredAccount) => account.family === family && !exclude?.has(account.id);
   let candidates = state.accounts.filter(
@@ -311,16 +304,13 @@ function availablePicks(
   if (!candidates.length && paidFallback) {
     candidates = state.accounts.filter(
       (account) =>
-        eligible(account) &&
-        (!excludeBedrock || !isBedrockAccount(account)) &&
-        isPaidStandIn(account, paidFallback) &&
-        isUsable(account, now, model, usageOf(account.id)),
+        eligible(account) && isPaidStandIn(account, paidFallback) && isUsable(account, now, model, usageOf(account.id)),
     );
   }
   const first = candidates[0];
   if (!first || candidates.length < 2) return { headroom: first };
 
-  const weightTurn = pacing?.routingStrategy === "weighted" && first.auth !== "api" ? pacing.weightTurn : undefined;
+  const weightTurn = pacing?.routingStrategy === "weighted" && !usesApiKey(first) ? pacing.weightTurn : undefined;
   const preferred = defaultAccount(state, family)?.id;
   const ranked = candidates.map((account) => {
     const usage = usageOf(account.id);
@@ -334,7 +324,7 @@ function availablePicks(
       }
     }
     const score = groupScore ?? headroomScore(usage, now);
-    const tier = [score >= 100 ? 1 : 0, account.priority ?? UNRANKED];
+    const tier = [score >= 100 ? 1 : 0, usesApiKey(account) ? UNRANKED : (account.priority ?? UNRANKED)];
     if (weightTurn !== undefined) return { account, tier, room: null, tail: [] };
     const pending = pacing?.pendingOf(account.id) ?? 0;
     const pace = pacing && groupScore === undefined ? paceScore(usage, pending, now) : undefined;
@@ -379,7 +369,8 @@ function availablePicks(
 /**
  * With `autoRedeem`, prefer a subscription at a 5-hour or weekly limit whose latest reading shows a
  * usable banked reset over paid fallback. The new agent's first turn hits the limit and spends the
- * reset as with paid fallback off. Exclude signed-out, disabled, budget-limited and API accounts.
+ * reset as with paid fallback off. Exclude signed-out, disabled, budget-limited and API accounts, and
+ * one whose last reset request may have gone through: another isn't sent until the user refreshes.
  * Prefer user order (`priority`), default, CLI login, then most resets remaining.
  */
 export function withBankedReset(
@@ -396,7 +387,7 @@ export function withBankedReset(
   for (const account of state.accounts) {
     if (
       account.family !== family ||
-      account.auth === "api" ||
+      usesApiKey(account) ||
       isLastResort(account) ||
       !account.signedIn ||
       account.disabled ||
@@ -412,7 +403,8 @@ export function withBankedReset(
       !(resets.available > 0) ||
       (resets.available === 1 && resets.expiresAt && Date.parse(resets.expiresAt) <= now) ||
       quotaCeilingHit(account, usage, now) ||
-      modelQuotaLimit(account, now, model, usage)
+      modelQuotaLimit(account, now, model, usage) ||
+      openClaim(state, account, now)?.expired
     )
       continue;
     if (best) {
@@ -449,7 +441,7 @@ function soonestWeeklyReset(
   let earliest = Infinity;
   let rank = UNRANKED + 1;
   for (const account of state.accounts) {
-    if (account.family !== "codex" || account.auth === "api") continue;
+    if (account.family !== "codex" || usesApiKey(account)) continue;
     const usage = usageOf(account.id);
     if (!isUsable(account, now, model, usage)) continue;
     if (!usage || usage.error || usage.cached) return undefined;
@@ -458,7 +450,8 @@ function soonestWeeklyReset(
     const short = usage.windows.find((window) => window.minutes === FIVE_HOUR_MINUTES);
     const weekly = usage.windows.find((window) => window.minutes === WEEK_MINUTES);
     const reset = Date.parse(weekly?.resetsAt ?? "");
-    if (!valid(short, Date.parse(short?.resetsAt ?? "")) || !valid(weekly, reset)) return undefined;
+    // A plan without a 5-hour window has no 5-hour limit, so its reading is complete without one.
+    if ((short && !valid(short, Date.parse(short.resetsAt ?? ""))) || !valid(weekly, reset)) return undefined;
     const order = account.priority ?? UNRANKED;
     if (
       (order < rank || (order === rank && reset < earliest)) &&
@@ -493,8 +486,6 @@ export interface RouteInput extends Routing {
   current?: string;
   /** A paid API account may stand in once every subscription account is out (`paidApiFallback`). */
   paidFallback?: boolean;
-  /** Claude Auto mode cannot fall back to Bedrock. Explicit account choices still apply. */
-  excludeBedrock?: boolean;
   /**
    * The `paidApiFallback` preference determines Claude key eligibility (see `isPaidStandIn`).
    * Defaults to `paidFallback`. Failover may first exclude paid accounts to prioritize subscriptions
@@ -537,8 +528,8 @@ export interface RouteDecision {
  * account for balanced new agents, then the default (CLI login for previously unrouted Codex
  * threads).
  *
- * With automatic switching, replace exhausted or signed-out choices with the roomiest usable account
- * for new agents and movable conversations. Always replace disabled choices, preserving bindings for
+ * With automatic switching, replace exhausted choices with the roomiest usable account for new agents
+ * and movable conversations. Always replace signed-out and disabled choices, preserving bindings for
  * return on reactivation. Keep usable current substitutes (see `RouteInput.current`).
  */
 export function chooseAccount(
@@ -559,20 +550,17 @@ export function chooseAccount(
   const bound = findAccount(state, binding?.accountId);
   let account = bound && bound.family === input.family ? bound : undefined;
   let bind: Omit<Binding, "at"> | null = null;
-  // A paid stand-in (Bedrock) Paseo Subscriptions bound the agent to by itself (a ChatGPT chat
-  // continued on Claude while every subscription was out) holds it only until a subscription account
-  // can take it: one with room, or, with `autoRedeem`, a limited one with a banked reset. Then the
-  // agent routes as unbound and alignment takes it off the bill. One the user put there stays. A
-  // binding marked as a stand-in's is released the same way once the setting is off.
+  // Auto-bound paid stand-ins (e.g. Bedrock) hold only until a subscription has room (or a banked
+  // reset with `autoRedeem`); user picks stay. Bindings marked as a stand-in's, and those to a login
+  // that switched to an API key since, release the same way with fallback off.
   if (
     account &&
     binding?.source === "auto" &&
     input.portable &&
-    (standIn(account) || binding.standIn === true) &&
-    ((input.excludeBedrock && isBedrockAccount(account)) ||
-      state.accounts.some(
-        (other) => other.family === input.family && canStandIn(other, input.now, input.model, input.usageOf(other.id)),
-      ) ||
+    (standIn(account) || binding.standIn === true || holdsApiKey(account)) &&
+    (state.accounts.some(
+      (other) => other.family === input.family && canStandIn(other, input.now, input.model, input.usageOf(other.id)),
+    ) ||
       (input.autoRedeem && withBankedReset(state, input.family, input.usageOf, input.now, input.model)))
   ) {
     account = undefined;
@@ -632,7 +620,6 @@ export function chooseAccount(
       pacing,
       input.model,
       usageBased && input.family === "claude",
-      input.excludeBedrock,
     );
     const ranked = picks.weekly ?? picks.headroom;
     const near =
@@ -703,18 +690,11 @@ export function chooseAccount(
       );
     };
     let alternative: StoredAccount | undefined;
-    if (
-      staying &&
-      staying.family === input.family &&
-      staying.id !== account.id &&
-      (!input.excludeBedrock || !isBedrockAccount(staying)) &&
-      stays(staying) &&
-      keeps(staying)
-    ) {
+    if (staying && staying.family === input.family && staying.id !== account.id && stays(staying) && keeps(staying)) {
       alternative = staying;
     } else {
       // One view shares a fixed state, time and pacing. The skipped account already fails isUsable.
-      const key = fallbacks && `${input.family}:${!!input.excludeBedrock}:${!!input.paidFallback}:${input.model ?? ""}`;
+      const key = fallbacks && `${input.family}:${!!input.paidFallback}:${input.model ?? ""}`;
       const cached = key ? fallbacks?.get(key) : undefined;
       if (cached !== undefined) alternative = cached ?? undefined;
       else {
@@ -727,7 +707,6 @@ export function chooseAccount(
           input.paidFallback,
           pacing,
           input.model,
-          input.excludeBedrock,
         );
         if (key) fallbacks?.set(key, alternative ?? null);
       }

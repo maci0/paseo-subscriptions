@@ -12,17 +12,14 @@ import {
 import { required } from "../../shared/required.test-support";
 import { setAgentAccount } from "../../shared/rpc";
 import type { ZeroSubStore } from "../store";
-import {
-  accountChoices,
-  agentChoices,
-  type ComboboxEntry,
-  contributeComposerItem,
-  FOLLOW,
-  MANAGE,
-  matching,
-} from "./composer-item";
+import { accountChoices, type ComboboxEntry, contributeComposerItem, FOLLOW, MANAGE, matching } from "./composer-item";
 
 const app = vi.hoisted(() => ({ useComposer: (): unknown => ({}), compact: true, platform: "web" }));
+const useMinute = vi.hoisted(() => vi.fn());
+vi.mock("../minute", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("../minute")>()),
+  useMinute,
+}));
 vi.mock("@getpaseo/plugin/client", () => ({ useComposer: () => app.useComposer() }));
 vi.mock("@getpaseo/plugin/client/ui", () => ({
   Action: "Action",
@@ -188,6 +185,31 @@ describe("the accounts a composer without an agent offers", () => {
     expect(manual?.options.at(-1)).toEqual({ value: "full", label: "full", description: "Limit reached" });
   });
 
+  it("counts a window as empty once it has reset, as the pill does, and leaves one model's window out", () => {
+    vi.useFakeTimers({ now: Date.parse("2026-11-09T15:00:00Z") });
+    const resetAt = (hour: number, percent: number): AccountView["usage"] => ({
+      ...required(used(percent)),
+      windows: [
+        { id: "five_hour", label: "5-hour", usedPercent: percent, resetsAt: `2026-11-09T${hour}:00:00Z` },
+        { id: "seven_day", label: "Weekly", usedPercent: 12, resetsAt: "2026-11-12T00:00:00Z" },
+        { id: "seven_day_opus", label: "Weekly · Opus", usedPercent: 100, resetsAt: "2026-11-12T00:00:00Z" },
+      ],
+    });
+    try {
+      const state = view([
+        account("main", { isDefault: true, usage: resetAt(14, 100) }),
+        account("work", { usage: resetAt(16, 60) }),
+      ]);
+      expect(accountChoices(state, "claude", undefined)?.options.map((option) => option.description)).toEqual([
+        "Default account · Next: main",
+        "12% used",
+        "60% used",
+      ]);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it("says Automatic when new agents are spread, or the default can't take one, and lists every account", () => {
     const automatic = { value: FOLLOW, label: "Automatic", description: "Available quota" };
     expect(accountChoices(view([main, work], { balanceNewAgents: true }), "claude", undefined)?.options).toEqual([
@@ -347,6 +369,12 @@ function unwrap(element: ReactElement<Record<string, unknown>> | null): ReactEle
 }
 
 describe("the account control for an agent that doesn't exist yet", () => {
+  it("redraws every minute, so its times keep up while the state stays the same", () => {
+    useMinute.mockClear();
+    setUp(view([main, work]), { context: "draft" }).render();
+    expect(useMinute).toHaveBeenCalled();
+  });
+
   it("is added once and removed with the plugin", () => {
     const { items, removed, control } = setUp(view([main, work]), { context: "draft" });
     expect(items.map((item) => item.id)).toEqual(["account"]);
@@ -459,6 +487,15 @@ const route = (fields: Partial<AgentRoute> = {}): AgentRoute => ({
 });
 const running = (accounts: AccountView[], fields: Partial<AgentRoute> = {}, more: Partial<StateView> = {}) =>
   view(accounts, { agents: [route(fields)], ...more });
+
+/** What the plain Select offers for `agentId`; null when the control shows nothing. */
+function agentChoices(state: StateView, agentId: string) {
+  const composer = { context: "agent", metadata: { [AGENT_METADATA_KEY]: agentId } };
+  const element = setUp({ ...state, keepComposerPill: false }, composer).render();
+  if (!element) return null;
+  const { icon, title, value, options } = element.props;
+  return { icon, title, value, options } as NonNullable<ReturnType<typeof accountChoices>>;
+}
 
 describe("the accounts a running agent's composer offers", () => {
   it("lists the agent's account first, then the others, and the Accounts screen", () => {

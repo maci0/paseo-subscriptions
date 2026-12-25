@@ -18,7 +18,7 @@ export function ComposerPillRows({
     <>
       <SettingsSwitch
         label="Show account pill"
-        hint="Appears on Claude and Codex agents once a provider has two or more accounts."
+        hint="Appears on agents of a provider with two or more accounts, or when a single account has another way to carry on."
         value={values.showComposerPill}
         disabled={saving}
         onValueChange={(showComposerPill) => onSave({ showComposerPill })}

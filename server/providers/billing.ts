@@ -60,7 +60,7 @@ export function billingInstant(value: unknown): number | null {
 }
 
 /** The UTC calendar date of an instant. */
-export function utcDate(at: number): string {
+function utcDate(at: number): string {
   return new Date(at).toISOString().slice(0, 10);
 }
 
@@ -263,7 +263,7 @@ export function codexAccessToken(value: unknown): { token: string; accountId: st
 }
 
 export const CODEX_SUBSCRIPTION_URL = "https://chatgpt.com/backend-api/subscriptions?account_id=";
-export const CODEX_PRICES_URL = "https://chatgpt.com/backend-api/checkout_pricing_config/configs/";
+const CODEX_PRICES_URL = "https://chatgpt.com/backend-api/checkout_pricing_config/configs/";
 export const GROK_SUBSCRIPTIONS_URL = "https://grok.com/rest/subscriptions";
 
 interface PlanRead {

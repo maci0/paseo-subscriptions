@@ -83,6 +83,17 @@ describe("paceOf", () => {
     expect(paceOf(windowOf(usage)).burnPerHour).toBe(0.7);
   });
 
+  it("spreads the change over three hours when a flat run reaches back past them", () => {
+    const week = { resetsAt: "2026-09-29T12:00:00.000Z", minutes: 7 * 24 * 60 };
+    for (const flat of [180, 600]) {
+      const idle = Array.from({ length: flat / 20 + 1 }, (_, index) => read(index * 20, 10, week));
+      expect(paceOf(windowOf(run(idle))).burnPerHour).toBe(0);
+      const busy = [5, 10, 15].map((minute) => read(flat + minute, 10 + (minute * 6) / 15, week));
+      expect(paceOf(windowOf(run([...idle, ...busy.slice(0, 2)]))).burnPerHour).toBe(1.3);
+      expect(paceOf(windowOf(run([...idle, ...busy]))).burnPerHour).toBe(2);
+    }
+  });
+
   it("gives no run-out at zero pace or when the window resets first", () => {
     expect(paceOf(windowOf(run([read(0, 10), read(30, 10)])))).toEqual({ burnPerHour: 0, runsOutAt: null });
     expect(paceOf(windowOf(run([read(0, 10), read(60, 11)])))).toEqual({ burnPerHour: 1, runsOutAt: null });

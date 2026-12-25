@@ -6,11 +6,9 @@ import { dirname, join, resolve } from "node:path";
 import { expect, it } from "vitest";
 
 /**
- * Pins the shipped artifact: Paseo installs this repo via `paseo plugin install git:...`, so
- * `package.json` `files` is the allowlist that decides what reaches user hosts. A shipped
- * source file importing a file the allowlist excludes would load on the dev machine (full
- * checkout) and fail at plugin load everywhere else. No test previously rendered the pack,
- * so the exclusion patterns were trusted blind.
+ * Paseo installs this repo with `paseo plugin install git:...`, so `files` in `package.json`
+ * decides what reaches user hosts. A shipped source file that imports one `files` leaves out loads
+ * in a full checkout and fails at plugin load everywhere else.
  */
 const ROOT = resolve(import.meta.dirname, "..");
 const readJson = (rel: string) => JSON.parse(readFileSync(join(ROOT, rel), "utf8")) as Record<string, unknown>;
@@ -72,7 +70,7 @@ it("ships the Paseo manifest and every file it names", () => {
   for (const rel of [manifest.icon, ...(manifest.media ?? [])]) {
     if (rel) expect(shipped.has(rel), rel).toBe(true);
   }
-  // The declared Paseo floor is the install gate; keep it honest and present.
+  // Paseo checks the declared minimum version at install: keep it correct and present.
   expect(manifest.requirements?.paseo).toMatch(/^>=\d+\.\d+\.\d+$/);
   expect(manifest.requirements?.app).toBe(">=0.20.2");
   // User-facing guides tell installed users to run these against the live data dir, so both
@@ -116,10 +114,9 @@ it("declares the runtime dependency the shipped sources import", () => {
 });
 
 /**
- * Dependency hygiene (the lockfile is the integrity pin; this stops manifest
- * drift re-opening supply-chain surface silently): every direct and
- * `overrides` entry is an exact version pin (no ranges, tags, or off-registry
- * specs), and install scripts stay allowlisted to esbuild.
+ * Every direct dependency and every `overrides` entry is an exact version (no ranges, tags or specs
+ * from outside the registry), and only esbuild may run an install script. The lockfile checks
+ * integrity; this keeps unpinned packages out of the manifest.
  */
 it("pins every direct and override dependency exactly and allowlists install scripts", () => {
   const pkg = readJson("package.json") as {
@@ -146,27 +143,24 @@ it("pins every direct and override dependency exactly and allowlists install scr
 });
 
 /**
- * Supply-chain surface the manifest pins alone do not cover: the resolver
- * must not fall through to a private registry or a forked index (Bun reads
- * `bunfig.toml`; nothing else in the checkout may pin a registry), transitive
- * specs must stay on-registry with sha512 integrity in the lockfile, and the
- * SBOM (the only per-release inventory downstream scanners get) must be
- * generated in CI, not left to whoever remembers. No provenance/signing is
- * claimed: this package is `private`, installs from a git ref, and publishes
- * no npm artifact.
+ * What exact version pins in the manifest don't cover: Bun must not resolve from a private registry
+ * or a forked index (it reads `bunfig.toml`; nothing else in the checkout may set a registry),
+ * transitive entries in the lockfile must come from the registry with a sha512 hash, and CI must
+ * generate the SBOM, the only list of a release's contents that scanners get. There is no
+ * provenance or signing: this package is `private`, installs from a git ref and publishes nothing
+ * to npm.
  */
 it("pins the registry, keeps lockfile specs on-registry, and generates the SBOM in CI", () => {
   const bunfig = readFileSync(join(ROOT, "bunfig.toml"), "utf8");
   expect(bunfig).toContain('registry = "https://registry.npmjs.org/"');
-  // Bare `bun install` must honour the lockfile, not drift it: frozen by
+  // Bare `bun install` must keep to the lockfile: frozen by
   // default in bunfig.toml (verified: a manifest/lock drift fails with
   // "lockfile is frozen" and leaves bun.lock untouched). CI passes
   // --frozen-lockfile explicitly; this pins the local default too.
   expect(bunfig).toContain("frozenLockfile = true");
-  // Fresh-release quarantine: any (re)install refuses versions published
-  // <7 days ago (604800s), so a hijacked/typosquat publish cannot enter via
-  // a lockfile refresh before the ecosystem has reacted. Exact pins and the
-  // frozen lockfile already bound what can move; this bounds how fast.
+  // Installs refuse versions published less than 7 days ago (604800 s), so a
+  // hijacked or typosquatted release can't get in with a lockfile refresh
+  // before someone has noticed it.
   expect(bunfig).toContain("minimumReleaseAge = 604800");
   const lock = readFileSync(join(ROOT, "bun.lock"), "utf8");
   for (const bad of ["github:", "git+", "file:", "link:"]) {
@@ -189,11 +183,9 @@ it("pins the registry, keeps lockfile specs on-registry, and generates the SBOM 
 });
 
 it("excludes test-only trees from the pack despite the broad server/ include", () => {
-  // `files` includes `server/` wholesale; the `!**/*.test.ts` /
-  // `!**/*.test-support.ts` exclusions alone still ship non-test-shaped
-  // helpers under server/testing/ (and would ship any future
-  // server/integration/*.ts non-test). Pin the exclusions so the pack
-  // cannot silently gain a fixture or integration file.
+  // `files` includes all of `server/`. The `!**/*.test.ts` and
+  // `!**/*.test-support.ts` exclusions alone would still ship the helpers in
+  // server/testing/ and any server/integration/*.ts that isn't named like a test.
   const pkg = readJson("package.json");
   const entries = pkg.files as string[];
   expect(new Set(entries).size, "package.json files must not contain duplicates").toBe(entries.length);
@@ -201,12 +193,17 @@ it("excludes test-only trees from the pack despite the broad server/ include", (
   expect(entries).toContain("!server/integration/");
 });
 
-it("pins the README install to the released tag and declares host tools the shipped code spawns", () => {
+it("pins the README and SECURITY installs to the released tag and declares host tools the shipped code spawns", () => {
   const pkg = readJson("package.json") as { version?: string };
   const readme = readFileSync(join(ROOT, "README.md"), "utf8");
-  const lines = readme.split("\n").filter((l) => l.includes("paseo plugin install git:"));
-  expect(lines.length, "README install line").toBeGreaterThan(0);
-  for (const line of lines) expect(line, line).toContain(`--ref v${pkg.version}`);
+  for (const [name, text] of [
+    ["README.md", readme],
+    ["SECURITY.md", readFileSync(join(ROOT, "SECURITY.md"), "utf8")],
+  ] as const) {
+    const lines = text.split("\n").filter((l) => l.includes("paseo plugin install git:"));
+    expect(lines.length, `${name} install line`).toBeGreaterThan(0);
+    for (const line of lines) expect(line, name).toContain(`--ref v${pkg.version}`);
+  }
   const installDocs = [readme, readFileSync(join(ROOT, "OVERVIEW.md"), "utf8")].join("\n");
   const providers = readFileSync(join(ROOT, "docs/providers.md"), "utf8");
   for (const tool of ["sqlite3", "secret-tool", "gdbus"]) {
@@ -230,11 +227,10 @@ it("pins the README install to the released tag and declares host tools the ship
 });
 
 it("keeps the local verify/test path in step with CI", () => {
-  // A green local `bun run verify` must mean the same checks CI runs
-  // (toolchain guard, guards, lint/format/typecheck, mobile audit, tests,
-  // SBOM generation), and `bun run test` must fail fast on a missing/stale
-  // install instead of dying inside the SBOM suite minutes in. Pinning the
-  // script strings stops the local/CI split from silently re-opening.
+  // `bun run verify` must run the checks CI runs (toolchain guard, guards,
+  // lint, format, type checks, mobile audit, tests, SBOM), and `bun run test`
+  // must fail at once on a missing or stale install, not minutes later in the
+  // SBOM tests.
   const pkg = readJson("package.json") as { scripts?: Record<string, string> };
   const scripts = pkg.scripts ?? {};
   expect(scripts.verify).toContain("bun run guard:toolchain");

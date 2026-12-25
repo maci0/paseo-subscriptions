@@ -1,3 +1,5 @@
+import { ANTIGRAVITY_AUTH_ENV } from "./families";
+
 export function vertexAntigravityEnv(
   home: string,
   settings: { credentialsPath: string; project: string; region: string },
@@ -5,8 +7,7 @@ export function vertexAntigravityEnv(
   return {
     HOME: home,
     SSH_CONNECTION: "paseo",
-    GEMINI_API_KEY: "",
-    GOOGLE_API_KEY: "",
+    ...Object.fromEntries(ANTIGRAVITY_AUTH_ENV.map((key) => [key, ""])),
     AGY_ADC_AUTH: "true",
     GOOGLE_APPLICATION_CREDENTIALS: settings.credentialsPath,
     // ACP uses the project, while CLI ADC uses the quota project.

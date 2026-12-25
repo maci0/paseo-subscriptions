@@ -5,10 +5,9 @@ import { join, resolve } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 
 /**
- * The guard probes the real `bun`/`node` on PATH by design: it must catch a
- * wrong-patch install (the exact-pin CI step) with a named fix, not a
- * cryptic lockfile mismatch later. Fake bins replay fixed --version output
- * so the verdict does not depend on the host toolchain.
+ * The guard runs the real `bun` and `node` on PATH: a wrong patch version must fail with a message
+ * naming the fix, not later as a lockfile mismatch. The fake binaries print fixed --version output,
+ * so the result doesn't depend on this host's toolchain.
  */
 
 const SCRIPT = resolve(import.meta.dirname, "guard-toolchain.mjs");

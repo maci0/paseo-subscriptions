@@ -7,7 +7,7 @@ import type { AccountView } from "../shared/model";
 import { DEFAULT_PREFERENCES } from "../shared/preferences";
 import { required } from "../shared/required.test-support";
 import { sampleState } from "../shared/sample-payloads.test-support";
-import { AlertSender, dueAlerts } from "./alerts";
+import { AlertSender, dueAlerts, lapsedAlerts } from "./alerts";
 
 const NOW = Date.parse("2026-11-24T17:00:00.000Z");
 const base = required(sampleState.accounts[0]);
@@ -150,6 +150,33 @@ it("sends one alert per window period although its reset time jitters between re
   expect(fake.sent).toHaveLength(1);
   await sender(fake).send(reading("2026-11-25T01:00:00.120Z"), NOW);
   expect(fake.sent).toHaveLength(2);
+});
+
+it("alerts again for a window without a reset time once it was below the threshold", async () => {
+  const path = join(dir, "alerts.json");
+  const fake = fakeNotifications();
+  const check = async (usedPercent: number, extra: Partial<NonNullable<AccountView["usage"]>> = {}) => {
+    const windows = [{ id: "seven_day", label: "Weekly", usedPercent, resetsAt: null }];
+    const accounts = [withWindow(usedPercent, { windows, ...extra })];
+    await new AlertSender(fake.notifications, path).send(
+      dueAlerts(accounts, prefs, NOW),
+      NOW,
+      lapsedAlerts(accounts, prefs),
+    );
+  };
+  await check(90);
+  await check(95);
+  await check(10, { cached: true });
+  await check(10, { error: "offline" });
+  await check(90);
+  expect(fake.sent).toHaveLength(1);
+  await check(10);
+  await check(90);
+  expect(fake.sent).toHaveLength(2);
+});
+
+it("doesn't alert again in a period whose reset time is known", () => {
+  expect(lapsedAlerts([withWindow(10)], prefs)).toEqual([]);
 });
 
 it("keeps what was sent when a later send throws", async () => {

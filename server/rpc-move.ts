@@ -1,5 +1,6 @@
 import { defineRpc } from "@getpaseo/plugin";
 import { z } from "zod";
+import { IdSchema } from "../shared/model";
 
 /**
  * `moveBeforeLimit` is called by other plugins, never by this client, so its contract lives
@@ -23,7 +24,7 @@ const MoveBeforeLimitReasonSchema = z.enum([
   "auto_switch_off",
   /** The agent is closed, archived or gone. */
   "not_open",
-  /** The agent's conversation can't change accounts in place (Codex, Grok, Cursor, Antigravity). */
+  /** The agent's conversation can't change accounts in place (Codex, Grok, Antigravity). */
   "unsupported_provider",
   /** The account is missing, of another provider, an API key or paid stand-in, or can't take the agent now. */
   "ineligible_target",
@@ -69,13 +70,13 @@ export type MoveBeforeLimitResult = z.infer<typeof MoveBeforeLimitResultSchema>;
  * Moves one agent between turns to the named account before its own hits its limit. For plugins that
  * stop a session at their own threshold below 100% (no limit yet for Paseo Subscriptions), to move it
  * to an account with room instead of holding it. Handled as an automatic move: not pinned, every
- * guard applies. See README, Plugin contracts.
+ * guard applies. See docs/contracts.md.
  */
 export const moveBeforeLimit = defineRpc({
   name: "subscriptions.agents.move_before_limit",
   input: z.strictObject({
-    agentId: z.string(),
-    accountId: z.string(),
+    agentId: IdSchema,
+    accountId: IdSchema,
     /**
      * Move despite background work: stop what Paseo can, then reopen (ending the rest). Off by default
      * (`waiting` while it runs). Daemon-owned work (heartbeats, its jobs) survives a reopen and never blocks one.

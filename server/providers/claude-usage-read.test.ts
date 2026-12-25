@@ -436,4 +436,126 @@ describe("Claude reset claim retries", () => {
     expect(claimBodies[2]?.request_id).toBe("seeded-1");
     expect((adapter as unknown as { resetClaims: Map<string, unknown> }).resetClaims.size).toBe(1);
   });
+
+  it("says nothing was spent when the read before a reset, or the reset itself, is refused", async () => {
+    const organization = "00000000-0000-4000-8000-000000000000";
+    await writeFile(join(home, ".claude.json"), JSON.stringify({ oauthAccount: { organizationUuid: organization } }));
+    const resets = {
+      eligible: true,
+      at_limit: true,
+      next_grant_id: "grant_1",
+      grants: [{ id: "grant_1", resets_left: 1, usable_now: true }],
+    };
+    let asked = 0;
+    const answers = (check: number, claim: number) =>
+      vi.stubGlobal(
+        "fetch",
+        vi.fn(async (url: string) => {
+          const status = String(url).endsWith("/reset_rate_limits") ? claim : check;
+          if (status === claim) asked += 1;
+          return status === 200 ? Response.json({ ...body, cedar_ember: resets }) : new Response("", { status });
+        }),
+      );
+    answers(429, 200);
+    expect(await new ClaudeAdapter().redeemReset(home)).toMatchObject({ outcome: "error", unspent: true });
+    expect(asked).toBe(0);
+    answers(200, 403);
+    expect(await new ClaudeAdapter().redeemReset(home)).toMatchObject({ outcome: "error", unspent: true });
+    // The provider may have spent it before these answers.
+    for (const status of [429, 503]) {
+      answers(200, status);
+      const reply = await new ClaudeAdapter().redeemReset(home);
+      expect(reply.outcome).toBe("error");
+      expect(reply.unspent).toBeUndefined();
+    }
+  });
+
+  it.each([
+    ["the next grant is up", [{ id: "grant_2", resets_left: 1, usable_now: true }]],
+    ["that one needs no limit", [{ id: "grant_2", resets_left: 1, usable_now: true, use_requires_limit: false }]],
+    ["none is left", []],
+  ])("spends nothing more on the retry of a request that went through when %s", async (_name, after) => {
+    const organization = "00000000-0000-4000-8000-000000000000";
+    await writeFile(join(home, ".claude.json"), JSON.stringify({ oauthAccount: { organizationUuid: organization } }));
+    let claims = 0;
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (url: string) => {
+        if (String(url).endsWith("/reset_rate_limits")) {
+          claims += 1;
+          throw new Error("socket hang up");
+        }
+        const grants = claims ? after : [{ id: "grant_1", resets_left: 1, usable_now: true }];
+        const resets = { eligible: true, at_limit: claims === 0, next_grant_id: grants[0]?.id, grants };
+        return Response.json({ ...body, cedar_ember: resets });
+      }),
+    );
+    const adapter = new ClaudeAdapter();
+    expect((await adapter.redeemReset(home, { claimId: "claim-1" })).outcome).toBe("error");
+    expect((await adapter.redeemReset(home, { claimId: "claim-1" })).outcome).toBe("already_used");
+    expect(claims).toBe(1);
+  });
+});
+
+describe("a Claude reset whose answer never came", () => {
+  const organization = "00000000-0000-4000-8000-000000000000";
+  type Grant = { id: string; resets_left: number; usable_now: boolean; use_requires_limit?: boolean };
+  /** Claude is at its limit until the first request, which `answer` answers. `after`: the resets it has then. */
+  const lostReply = async (answer: () => Response, after: Grant[], before = 1) => {
+    await writeFile(join(home, ".claude.json"), JSON.stringify({ oauthAccount: { organizationUuid: organization } }));
+    const claimed: string[] = [];
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (url: string, init?: RequestInit) => {
+        if (String(url).endsWith("/reset_rate_limits")) {
+          claimed.push((JSON.parse(String(init?.body)) as { grant_id: string }).grant_id);
+          return claimed.length === 1 ? answer() : Response.json({ result: "reset", resets_left: 0 });
+        }
+        const grants = claimed.length ? after : [{ id: "grant_1", resets_left: before, usable_now: true }];
+        const resets = { eligible: true, at_limit: !claimed.length, next_grant_id: grants[0]?.id ?? null, grants };
+        return Response.json({ ...body, cedar_ember: resets });
+      }),
+    );
+    return claimed;
+  };
+  const dropped = () => {
+    throw new Error("socket hang up");
+  };
+  const cut = () =>
+    new Response(new ReadableStream({ start: (stream) => stream.error(new Error("terminated")) }), { status: 200 });
+  const next = [{ id: "grant_2", resets_left: 1, usable_now: true, use_requires_limit: false }];
+
+  it("isn't called spent when the limit ended by itself", async () => {
+    // The same reset is up, and none is missing.
+    await lostReply(dropped, [{ id: "grant_1", resets_left: 2, usable_now: false }], 2);
+    const adapter = new ClaudeAdapter();
+    expect((await adapter.redeemReset(home, { claimId: "claim" })).outcome).toBe("error");
+    expect(await adapter.redeemReset(home, { claimId: "claim", retry: true })).toMatchObject({
+      outcome: "unavailable",
+      left: 2,
+    });
+  });
+
+  it.each([
+    ["another reset is next", next],
+    ["it was the last one", []],
+  ])("isn't sent again when its answer was cut off and %s", async (_name, after) => {
+    const claimed = await lostReply(cut, after);
+    const adapter = new ClaudeAdapter();
+    expect((await adapter.redeemReset(home, { claimId: "claim" })).outcome).toBe("error");
+    expect((await adapter.redeemReset(home, { claimId: "claim", retry: true })).outcome).toBe("already_used");
+    expect(claimed).toEqual(["grant_1"]);
+  });
+
+  it.each([
+    ["another reset is next", next],
+    ["it was the last one", []],
+  ])("isn't sent again after a restart when %s", async (_name, after) => {
+    const claimed = await lostReply(dropped, after);
+    expect((await new ClaudeAdapter().redeemReset(home, { claimId: "claim" })).outcome).toBe("error");
+    expect(await new ClaudeAdapter().redeemReset(home, { claimId: "claim", retry: true })).toMatchObject({
+      outcome: "not_limited",
+    });
+    expect(claimed).toEqual(["grant_1"]);
+  });
 });

@@ -6,7 +6,7 @@ import type { AccountView } from "../../shared/model";
 import { addAzureAccount, updateAzureAccount } from "../../shared/rpc";
 import type { ZeroSubStore } from "../store";
 import { useText } from "../ui";
-import { fromPriceRows, PriceFields, type PriceRow, priceRowsChanged, toPriceRows } from "./api-price-form";
+import { editedPrices, PriceFields, type PriceRow, toPriceRows } from "./api-price-form";
 import { Field, FormFooter, useSave, useTextInput } from "./form";
 
 type Theme = PluginSurfaceProps["theme"];
@@ -38,6 +38,7 @@ export function AzureAccountForm({
   paidFallback,
   onDone,
   onCancel,
+  onSaving,
 }: {
   theme: Theme;
   store: ZeroSubStore;
@@ -47,25 +48,30 @@ export function AzureAccountForm({
   paidFallback: boolean;
   onDone(accountId: string, warning: string | null): void;
   onCancel(): void;
+  onSaving?(saving: boolean): void;
 }) {
   const text = useText(theme);
   const current = account?.azure ?? null;
+  /** The settings as this form opened. Only what differs from them is sent, so a save elsewhere since then stays. */
+  const [opened] = useState(current);
   const editing = Boolean(account);
   const [label, setLabel] = useState("");
   const [endpoint, setEndpoint] = useState(current?.endpoint ?? "");
   const [key, setKey] = useState("");
   const [rows, setRows] = useState<PriceRow[]>(() => toPriceRows(current?.prices ?? {}));
-  const { saving, error, save } = useSave(store);
+  const { saving, error, save } = useSave(store, onSaving);
   const input = useTextInput(theme, !saving);
+  const endpointChanged = endpoint.trim() !== opened?.endpoint;
+  const prices = editedPrices(rows, opened?.prices, current?.prices);
 
   async function submit() {
     if (!account)
       return store.rpc(addAzureAccount, { label: label.trim(), endpoint: endpoint.trim(), key: key.trim() });
-    const prices = fromPriceRows(rows);
     if (typeof prices === "string") throw new Error(prices);
+    // A typed key goes only to the endpoint shown with it.
     const { warning } = await store.rpc(updateAzureAccount, {
       accountId: account.id,
-      endpoint: endpoint.trim(),
+      endpoint: endpointChanged || key.trim() ? endpoint.trim() : undefined,
       key: key.trim() || undefined,
       prices,
     });
@@ -136,9 +142,7 @@ export function AzureAccountForm({
           !endpoint.trim() && "endpoint",
           !editing && !key.trim() && "key",
         ]}
-        changed={
-          Boolean(key.trim()) || endpoint.trim() !== current?.endpoint || priceRowsChanged(rows, current?.prices ?? {})
-        }
+        changed={Boolean(key.trim()) || endpointChanged || prices !== undefined}
         error={error}
         saving={saving}
         tooltip={editing ? "Save these settings" : "Check the key and add this account"}

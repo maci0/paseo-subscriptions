@@ -5,21 +5,19 @@ import { describeError } from "../storage/redact";
 import { intEnv, mulberry32 } from "../testing/fuzz.test-support";
 
 /**
- * Seeded structure-aware fuzz harness for the proxy/no-proxy text parsers: `normalizeProxy`
- * (user-typed proxy, whose canonical form is stored and later dialled), `maskProxy`
- * (display form: a leak here puts a proxy password in the UI/logs), `bypassesProxy` /
- * `withoutClaudeDomains` (host-pattern matching over `no_proxy` text from the environment,
- * settings files and other programs), and `describeError` (the log/timeline funnel CLI
- * stderr passes through). Sibling suites fuzz the provider CLI parsers, registry, readings
- * and ledger; this boundary had only fixed examples. Generation is a deterministic PRNG
- * (mulberry32) over schema-shaped seeds mutated per iteration plus raw-text mutation; no
- * fast-check/jsfuzz dependency exists in this repo. Invariants on every input: masked output
- * never carries the password (raw, percent-decoded, or a `:`/`/`-split fragment) nor a lone
- * username-as-token; `normalizeProxy` either rejects with a fixed-wording error or returns an
- * idempotent canonical http(s) URL with no path/query/fragment, no spaces/controls and no
- * masked password; stripping Claude domains from a no-proxy list really removes the bypass
- * for those hosts (pair assertion across the write/read boundary); `describeError` output
- * is one line with no terminal controls and no planted secret. Set FUZZ_SEED to replay.
+ * Seeded fuzz test for the proxy and no-proxy parsers: `normalizeProxy` (the proxy a user types;
+ * its canonical form is stored and used to connect), `maskProxy` (the form shown in the UI and
+ * logs, where a leak shows the password), `bypassesProxy` and `withoutClaudeDomains` (host patterns
+ * in `no_proxy` text from the environment, settings files and other programs), and `describeError`
+ * (CLI stderr goes through it into logs and timelines). A seeded PRNG (mulberry32) mutates valid
+ * samples and raw text.
+ *
+ * For every input: masked output never has the password (raw, percent-decoded, or a part of it
+ * split at `:` or `/`) or a lone username that is a token. `normalizeProxy` either rejects with a
+ * fixed error text or returns an http(s) URL that normalizes to itself, with no path, query,
+ * fragment, spaces, control characters or masked password. Once Claude's domains are taken out of a
+ * no-proxy list, those hosts no longer bypass the proxy. `describeError` returns one line with no
+ * terminal controls and no planted secret. Set FUZZ_SEED to replay a case.
  */
 
 const BASE_SEED = intEnv("FUZZ_SEED", 0x5eed);
@@ -158,7 +156,7 @@ function hostileNoProxy(rng: () => number): string {
 }
 
 describe("proxy text parser fuzz (seeded)", () => {
-  it("maskProxy never surfaces a planted password or lone token", () => {
+  it("maskProxy never shows a planted password or lone token", () => {
     const rng = mulberry32(BASE_SEED ^ 0x9901);
     for (let i = 0; i < ITERATIONS; i++) {
       const text = hostileProxyText(rng);
@@ -167,12 +165,10 @@ describe("proxy text parser fuzz (seeded)", () => {
         masked = maskProxy(text);
       }, `iteration ${i} (seed ${BASE_SEED}): threw`).not.toThrow();
       if (masked === undefined) throw new Error(`iteration ${i}: no output`);
-      // Masking an already-masked valid proxy is a fixed point. (Arbitrary hostile text that
-      // `URL` cannot parse takes the `•••@tail` fallback, which is not idempotent as a string
-      // and is not a proxy value. The credential-shaped assertions below cover it.)
-      // Credential-shaped embeddings: a password (or lone token) in credential position must
-      // never survive, whatever scheme/host/suffix surrounds it. A bare fragment with no
-      // credential shape is ordinary text, not a credential, so it is not asserted here.
+      // Masking a masked proxy again changes nothing. That holds for valid proxies only: text
+      // `URL` can't parse becomes `•••@tail`, which isn't a proxy, and the checks below cover it.
+      // A password or lone token where credentials go must never survive, whatever scheme, host
+      // or suffix is around it. The same text anywhere else isn't a credential, so it isn't checked.
       const scheme = ["http://", "https://", "socks5://", ""][Math.floor(rng() * 4)] as string;
       const password = [PASSWORD, "p%40ssZZZ9", "sec%3AretZZZ9"][Math.floor(rng() * 3)] as string;
       const host = ["proxy.example", "proxy.example:8443", "127.0.0.1:7890", "[::1]:8080", "xn--mnchen-3ya.example"][

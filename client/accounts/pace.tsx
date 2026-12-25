@@ -1,6 +1,7 @@
 import type { PluginHostProps } from "@getpaseo/plugin/client";
 import type { ReactNode } from "react";
 import { Text, View } from "react-native";
+import { formatPercent } from "../../shared/format";
 import { PACE_GATE_PERCENT, type PaceView } from "../../shared/model";
 import { MONO, quotaColor, quotaPalette } from "../colors";
 import { Hint, RADIUS, useText } from "../ui";
@@ -34,18 +35,26 @@ export function describePace(pace: PaceView): PaceCopy {
     const gone = r(weekElapsed);
     const standing = used > gone ? "ahead" : used < gone ? "behind" : "on";
     weekly = [
-      { id: "used", text: `${r(weeklyUsed)}%`, bold: true },
+      { id: "used", text: formatPercent(weeklyUsed), bold: true },
       { text: " used · " },
       { id: "elapsed", text: `${gone}%`, bold: true },
       { text: ` elapsed · ${STANDING_LABEL[standing]}` },
     ];
-  } else if (weeklyUsed !== null) weekly = [{ id: "used", text: `${r(weeklyUsed)}%`, bold: true }, { text: " used" }];
+  } else if (weeklyUsed !== null)
+    weekly = [{ id: "used", text: formatPercent(weeklyUsed), bold: true }, { text: " used" }];
   return {
     fiveHour:
       fiveHourUsed === null
-        ? [{ text: `No 5-hour reading yet. Pacing counts it as ${r(fiveHourProjected)}%.` }]
+        ? [
+            {
+              text:
+                weeklyUsed === null
+                  ? `No 5-hour reading yet. Pacing counts it as ${r(fiveHourProjected)}%.`
+                  : "No 5-hour limit",
+            },
+          ]
         : [
-            { id: "used", text: `${r(fiveHourUsed)}%`, bold: true },
+            { id: "used", text: formatPercent(fiveHourUsed), bold: true },
             { text: " now · " },
             { id: "projected", text: `${r(fiveHourProjected)}%`, bold: true },
             { text: " projected" },
@@ -166,16 +175,15 @@ function PaceRow({ left, right }: { left: ReactNode; right: ReactNode }) {
   );
 }
 
-/** Pacing inputs include the 5-hour projection vs. gate, weekly use and pending agents. */
+/** What pacing goes by: the 5-hour projection against its threshold, weekly use and pending agents. */
 export function PaceSection({ theme, pace }: { theme: Theme; pace: PaceView }) {
   const text = useText(theme);
   const colors = theme.colors;
   const copy = describePace(pace);
   const { fiveHourUsed, fiveHourProjected, pendingFiveHour, weeklyUsed, pendingWeekly, weekElapsed } = pace;
   const palette = quotaPalette(colors.surface1);
+  // Each bar's box has 3 px to spare above and below its track: rows look 10 apart, a label 4 over its bar.
   return (
-    // Rows sit 10 apart and a label sits 4 over its bar; each bar's box has 3 spare above and
-    // below its 6 px track, so the row gap is 7, the label gap 1, and the closing margin -3.
     <View style={{ gap: 7, marginBottom: copy.held ? 0 : -3 }}>
       <Text style={[text.small, { fontWeight: "600", marginBottom: 4 }]}>Pacing</Text>
       <View style={{ gap: 1 }}>
@@ -193,19 +201,21 @@ export function PaceSection({ theme, pace }: { theme: Theme; pace: PaceView }) {
             </Hint>
           }
         />
-        <PaceBar
-          theme={theme}
-          color={quotaColor(palette, fiveHourProjected, colors.foreground)}
-          fills={[
-            [fiveHourProjected, 0.2],
-            [fiveHourProjected - pendingFiveHour, 0.45],
-            [fiveHourUsed ?? 0, 1],
-          ]}
-          tick={PACE_GATE_PERCENT}
-          label={`5-hour use projected an hour ahead, gate ${PACE_GATE_PERCENT}%`}
-          hint={`New agents skip an account projected at ${PACE_GATE_PERCENT}% or more of its 5-hour limit`}
-          now={fiveHourProjected}
-        />
+        {fiveHourUsed === null && weeklyUsed !== null ? null : (
+          <PaceBar
+            theme={theme}
+            color={quotaColor(palette, fiveHourProjected, colors.foreground)}
+            fills={[
+              [fiveHourProjected, 0.2],
+              [fiveHourProjected - pendingFiveHour, 0.45],
+              [fiveHourUsed ?? 0, 1],
+            ]}
+            tick={PACE_GATE_PERCENT}
+            label={`5-hour use projected an hour ahead, threshold ${PACE_GATE_PERCENT}%`}
+            hint={`New agents skip an account projected at ${PACE_GATE_PERCENT}% or more of its 5-hour limit`}
+            now={fiveHourProjected}
+          />
+        )}
       </View>
       {copy.pending ? (
         <Text accessibilityLabel={copy.pendingDetail ?? undefined} numberOfLines={1} style={text.small}>

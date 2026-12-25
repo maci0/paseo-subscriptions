@@ -36,6 +36,7 @@ import {
   parseJson,
   readJson,
   readJsonOrKeptCopy,
+  readRecoverableJson,
   readText,
   syncPath,
   timestampStamp,
@@ -45,7 +46,7 @@ import {
 import {
   codexSqliteHomeFromEnv,
   dataDir,
-  homesDir,
+  inHomesDir,
   isOwnHome,
   mainClaudeDir,
   mainClaudeGlobalConfig,
@@ -85,6 +86,8 @@ interface OverlaySpec {
   main: string;
   /** Directories created in main up front so they are shared, not created per account. */
   shareDirs: readonly string[];
+  /** A private entry that earlier versions linked. */
+  sharedBefore?: string;
   isPrivate(name: string): boolean;
 }
 
@@ -117,28 +120,51 @@ async function stillWanted(wanted: (() => Promise<boolean>) | undefined): Promis
   if (wanted && !(await wanted())) throw new Error("That account no longer exists.");
 }
 
+/**
+ * The links the sync made in a home, by name, with where each points (from and to, for one just
+ * replaced). A link that isn't as recorded is the user's and stays. Where it points can't tell: main's
+ * own entry may be a link to elsewhere (dotfiles).
+ */
+const OVERLAY_LINKS = ".zerosub-links.json";
+
+async function writeOverlayLinks(home: string, links: Json): Promise<void> {
+  await writeJsonAtomic(join(home, OVERLAY_LINKS), links, { createParent: false });
+}
+
 async function syncOverlay(home: string, spec: OverlaySpec): Promise<void> {
   await mkdir(home, { recursive: true, mode: 0o700 });
   await mkdir(spec.main, { recursive: true, mode: 0o700 });
   for (const directory of spec.shareDirs) await mkdir(join(spec.main, directory), { recursive: true });
-  // In a user's home (not `isOwnHome`), only links into main (the ones made here) are changed or dropped.
+  // Not in a home that keeps all its other entries to itself (Vertex): its one link is never synced again.
+  const recorded = !spec.isPrivate(OVERLAY_LINKS);
+  const made = recorded ? await readJsonObject(join(home, OVERLAY_LINKS)) : null;
   const own = await isOwnHome(home);
   const main = resolve(spec.main);
   const mains = [main, await realpath(main).catch(() => main)];
-  const ours = (raw: string) => {
+  // Without a record yet: every link in a home of the plugin's (`isOwnHome`), in a user's only links into main.
+  const ours = (name: string, raw: string) => {
+    if (made) return [made[name]].flat().includes(raw);
     if (own) return true;
     const pointsAt = resolve(home, raw);
     return mains.some((main) => pointsAt !== main && within(pointsAt, main));
   };
 
+  const linkedBefore = async (name: string) =>
+    name === spec.sharedBefore && ours(name, await readlink(join(home, name)));
+
   const existing = new Map<string, boolean>();
   for (const entry of await readdir(home, { withFileTypes: true })) {
     // Earlier versions linked main's kept copies in, where they read as this account's own.
-    if (entry.isSymbolicLink() && KEPT_COPY.test(entry.name)) await unlink(join(home, entry.name));
-    else if (!spec.isPrivate(entry.name)) existing.set(entry.name, entry.isSymbolicLink());
+    if (entry.isSymbolicLink() && (KEPT_COPY.test(entry.name) || (await linkedBefore(entry.name))))
+      await unlink(join(home, entry.name));
+    else if (entry.name !== OVERLAY_LINKS && !spec.isPrivate(entry.name))
+      existing.set(entry.name, entry.isSymbolicLink());
   }
-  for (const name of await readdir(main)) {
-    if (name === ".DS_Store" || spec.isPrivate(name)) continue;
+  const names = new Set(await readdir(main));
+  const links: Json = {};
+  const changes: { link: string; target: string; replaces: boolean; type: "junction" | undefined }[] = [];
+  for (const name of names) {
+    if (name === ".DS_Store" || name === OVERLAY_LINKS || spec.isPrivate(name)) continue;
     const isLink = existing.get(name);
     if (isLink === false) continue; // A local file or directory belongs to the CLI.
     const link = join(home, name);
@@ -146,6 +172,7 @@ async function syncOverlay(home: string, spec: OverlaySpec): Promise<void> {
     // a dotfiles symlink in main would make it replace the user's symlink with a plain file.
     const target = await realpath(join(main, name)).catch(() => null);
     if (!target) continue;
+    let replaced: string | null = null;
     if (isLink) {
       const raw = await readlink(link).catch((error: NodeJS.ErrnoException) => {
         if (error.code !== "ENOENT" && error.code !== "EINVAL") throw error;
@@ -153,32 +180,51 @@ async function syncOverlay(home: string, spec: OverlaySpec): Promise<void> {
       });
       if (raw === null) continue;
       existing.delete(name);
-      if (raw === target || !ours(raw)) continue;
-      await unlink(link);
+      // Without a record yet, one that points where the sync would is taken as its own.
+      if (!ours(name, raw) && (made || raw !== target)) continue;
+      if (raw === target) {
+        links[name] = target;
+        continue;
+      }
+      replaced = raw;
     }
     const targetStat = await stat(target).catch(() => null);
-    if (!targetStat) continue;
-    try {
-      await symlink(target, link, process.platform === "win32" && targetStat.isDirectory() ? "junction" : undefined);
-    } catch (error) {
-      console.warn(
-        describeError(`[Paseo Subscriptions] could not share ${name} with ${shownPath(home)}`),
-        describeError(error),
-      );
+    if (!targetStat) {
+      if (replaced !== null) links[name] = replaced;
+      continue;
     }
+    links[name] = replaced === null ? target : [replaced, target];
+    changes.push({
+      link,
+      target,
+      replaces: replaced !== null,
+      type: process.platform === "win32" && targetStat.isDirectory() ? "junction" : undefined,
+    });
   }
 
-  // Drop links whose target disappeared from main.
+  // Drop links whose target is gone, and recorded ones whose name is gone from main.
   for (const [name, isLink] of existing) {
     if (!isLink) continue;
     const link = join(home, name);
-    const missing = await stat(link).then(
-      () => false,
-      (error: NodeJS.ErrnoException) => error.code === "ENOENT",
-    );
-    if (!missing) continue;
     const raw = await readlink(link).catch(() => null);
-    if (raw !== null && ours(raw)) await unlink(link).catch(() => undefined);
+    if (raw === null || !ours(name, raw)) continue;
+    if ((made && !names.has(name)) || !(await exists(link).catch(() => true)))
+      await unlink(link).catch(() => undefined);
+    else if (made || names.has(name)) links[name] = raw;
+  }
+
+  // Before the links change: one made without its record would read as the user's for good.
+  if (recorded && canonicalJson(links) !== canonicalJson(made)) await writeOverlayLinks(home, links);
+  for (const { link, target, replaces, type } of changes) {
+    if (replaces) await unlink(link);
+    try {
+      await symlink(target, link, type);
+    } catch (error) {
+      console.warn(
+        describeError(`[Paseo Subscriptions] could not share ${basename(link)} with ${shownPath(home)}`),
+        describeError(error),
+      );
+    }
   }
 }
 
@@ -188,20 +234,21 @@ async function syncOverlay(home: string, spec: OverlaySpec): Promise<void> {
  * elsewhere, is not, even if it starts with `homesDir()`.
  */
 export function isAccountHome(home: string, family?: Family): boolean {
-  if (resolve(home) !== home || dirname(home) !== homesDir()) return false;
+  if (resolve(home) !== home || !inHomesDir(home)) return false;
   const name = basename(home);
   // Homes of Cursor accounts, which became Grok accounts (see `mergeCursorAccounts`), are cleaned up as Grok's.
   return !family || name.startsWith(`${family}-`) || (family === "grok" && name.startsWith("cursor-"));
 }
 
 /**
- * Moves a managed home under its lock to `data/trash/` (kept a week, so a mistaken removal can be
- * undone by moving it back; see docs/backup-restore.md), so a sync can't re-add entries meanwhile.
+ * Moves a managed home under its lock to `data/trash/` (kept a week, so its files can still be
+ * got back; see docs/backup-restore.md), so a sync can't re-add entries meanwhile.
  * Symlinks move with the home; their targets are never followed. Only a folder made for an account
  * (`isAccountHome`) is removed; a link put in its place stays.
  *
  * Resolves `false` only when moving it to the trash failed: nothing is deleted then, and the caller
- * keeps the home on its cleanup list for a later pass. `true` means it's gone, or isn't one to remove.
+ * keeps the home on its cleanup list for a later pass. `true` means it's gone (or in the trash, with
+ * leftovers the log names), or isn't one to remove.
  */
 export function removeHome(home: string): Promise<boolean> {
   return withHome(home, async () => {
@@ -276,6 +323,11 @@ async function moveFolder(from: string, to: string): Promise<boolean> {
       preserveTimestamps: true,
       errorOnExist: true,
       force: false,
+      // `cp` refuses sockets and FIFOs, and neither is of use in a copy.
+      filter: async (source) => {
+        const entry = await lstat(source);
+        return !entry.isSocket() && !entry.isFIFO();
+      },
     });
   } catch (error) {
     await rm(to, { recursive: true, force: true });
@@ -298,13 +350,13 @@ async function syncFolder(folder: string): Promise<void> {
   await syncPath(dirname(folder));
 }
 
-/** How long a removed account's home is kept in the trash, so a mistaken removal can be undone. */
+/** How long a removed account's home is kept in the trash, so its files can still be got back. */
 const HOME_TRASH_MS = 7 * 24 * 60 * 60_000;
 const HOME_TRASH = /^.+--\d{4}-\d{2}-\d{2}T[\d-]+Z$/;
 
 /**
- * Moves a removed home to `data/trash/<name>--<time>` instead of deleting it, then drops
- * entries past the retention week. Rename stays on the same filesystem. Says whether the home is in
+ * Moves a removed home to `data/trash/<name>--<time>` instead of deleting it (copied when `homes/`
+ * is on another disk), then drops entries past the retention week. Says whether the home is in
  * the trash (or already gone): when it isn't, the caller must not delete the home either, so
  * `false` leaves it for a later cleanup pass. A failed purge of old entries doesn't undo a
  * move that already landed.
@@ -314,7 +366,24 @@ async function trashHome(home: string): Promise<boolean> {
   try {
     await mkdir(trash, { recursive: true, mode: 0o700 });
     if (!(await lstat(trash)).isDirectory()) throw new Error(`${trash} isn't a local directory`);
-    await rename(home, join(trash, `${basename(home)}--${timestampStamp(new Date())}`));
+    const trashed = join(trash, `${basename(home)}--${timestampStamp(new Date())}`);
+    if (await moveFolder(home, trashed)) {
+      try {
+        await syncFolder(trashed);
+      } catch (error) {
+        await rm(trashed, { recursive: true, force: true });
+        throw error;
+      }
+      // Another pass would copy what's left again, so this one is final either way.
+      await rm(home, { recursive: true, force: true }).catch((error: unknown) =>
+        console.error(
+          describeError(
+            `[Paseo Subscriptions] copied ${shownPath(home)} to the trash, but could not delete all of it. Delete what is left by hand`,
+          ),
+          describeError(error),
+        ),
+      );
+    }
   } catch (error) {
     console.warn(
       describeError(`[Paseo Subscriptions] could not move ${shownPath(home)} to the trash, so it wasn't deleted`),
@@ -322,7 +391,7 @@ async function trashHome(home: string): Promise<boolean> {
     );
     return false;
   }
-  await purgeHomeTrash(trash).catch((error: unknown) =>
+  await purgeHomeTrash().catch((error: unknown) =>
     console.warn(`[Paseo Subscriptions] could not purge old trashed homes`, describeError(error)),
   );
   return true;
@@ -330,14 +399,10 @@ async function trashHome(home: string): Promise<boolean> {
 
 /**
  * Deletes trashed homes older than the retention week, taken from the stamp in each entry's
- * name, so it runs at startup and after a home is trashed and the week is a floor, not a
- * deadline. An entry that can't be removed stays for the next purge without stopping the rest.
+ * name. An entry that can't be removed stays for the next purge without stopping the rest.
  */
-export function purgeHomeTrashAtStartup(): Promise<void> {
-  return purgeHomeTrash(join(dataDir(), "trash"));
-}
-
-async function purgeHomeTrash(trash: string): Promise<void> {
+export async function purgeHomeTrash(): Promise<void> {
+  const trash = join(dataDir(), "trash");
   const entry = await lstat(trash).catch((error: NodeJS.ErrnoException) => {
     if (error.code === "ENOENT") return null;
     throw error;
@@ -547,7 +612,7 @@ async function readPiOwnObject(path: string, comments = false): Promise<Record<s
   return isRecord(value) ? value : null;
 }
 
-/** For what the next sync makes again: not flushed to disk. */
+/** For what the next sync makes again, also over a damaged one: not flushed to disk. */
 const HOME_WRITE_OPTIONS = { durable: false, createParent: false };
 
 export function writeJsonUnsynced(path: string, value: unknown): Promise<void> {
@@ -556,11 +621,16 @@ export function writeJsonUnsynced(path: string, value: unknown): Promise<void> {
 
 /**
  * Writes a home file that holds the account's own secret or identity: flushed to disk, and its previous
- * content kept beside it (`readJsonOrKeptCopy` reads that when the file is damaged).
+ * content kept beside it, to go back to by hand (a damaged `.claude.json` is read from it too).
  */
 async function replaceSecretJson(path: string, value: unknown): Promise<void> {
   await keepPreviousCopyLogged(path);
-  await writeJsonAtomic(path, value, { durable: true, createParent: false });
+  await writeThroughLink(path, value);
+}
+
+/** Writes the file at `path`, flushed to disk: through a dotfiles symlink, not replacing it. */
+async function writeThroughLink(path: string, value: unknown): Promise<void> {
+  await writeJsonAtomic(await realpath(path).catch(() => path), value, { createParent: false });
 }
 
 /**
@@ -621,15 +691,15 @@ async function withClaudeConfigLock(file: string, action: () => Promise<boolean>
 }
 
 const lastMcpSync = new Map<string, number>();
-/** MCP server names each home last received from main, so removals in main propagate. */
-const lastMcpKeys = new Map<string, Set<string>>();
+/** MCP server names each home last received from main, for the user and per project, so removals in main propagate. */
+const lastMcpKeys = new Map<string, McpNames>();
 /** Homes with unreadable `.claude.json` at last sync, tracked to log once. */
 const unreadableConfigs = new Set<string>();
 
 /**
  * Bounds the per-home sync records above like `lastSync` (`SYNC_STATE_MAX`): a home that goes away
  * without `removeHome` clearing it would otherwise keep an entry for the daemon's lifetime.
- * A dropped record only re-syncs (or re-logs) sooner.
+ * A dropped record re-syncs (or re-logs) sooner; servers removed from main since then stay in the home.
  */
 function boundMcpRecords(): void {
   for (const records of [lastMcpSync, lastMcpKeys] as Map<string, unknown>[]) {
@@ -646,6 +716,26 @@ function boundMcpRecords(): void {
   }
 }
 
+interface McpNames {
+  user: ReadonlySet<string>;
+  /** By project path; only projects with servers. */
+  projects: ReadonlyMap<string, ReadonlySet<string>>;
+}
+
+/** The `mcpServers` of a `.claude.json`, or of one of its projects. */
+function mcpServersOf(config: unknown): Json {
+  return isRecord(config) && isRecord(config.mcpServers) ? config.mcpServers : {};
+}
+
+function mcpNames(main: Json | null): McpNames {
+  const projects = new Map<string, ReadonlySet<string>>();
+  for (const [path, settings] of Object.entries(isRecord(main?.projects) ? main.projects : {})) {
+    const names = Object.keys(mcpServersOf(settings));
+    if (names.length > 0) projects.set(path, new Set(names));
+  }
+  return { user: new Set(Object.keys(mcpServersOf(main))), projects };
+}
+
 async function syncClaudeGlobalConfig(home: string): Promise<void> {
   const source = mainClaudeGlobalConfig();
   const target = join(home, ".claude.json");
@@ -658,17 +748,17 @@ async function syncClaudeGlobalConfig(home: string): Promise<void> {
     const seed: Record<string, unknown> = {};
     for (const [key, value] of Object.entries(main ?? {})) if (!isAccountKey(key)) seed[key] = value;
     seed.hasCompletedOnboarding = true;
-    await writeJsonUnsynced(target, seed);
+    // Flushed: a sync never replaces one that doesn't read, and Claude Code puts the sign-in into it.
+    await writeJsonAtomic(target, seed, { createParent: false });
     lastMcpSync.delete(home);
     lastMcpSync.set(home, sourceStat?.mtimeMs ?? 0);
     lastMcpKeys.delete(home);
-    lastMcpKeys.set(home, new Set(isRecord(main?.mcpServers) ? Object.keys(main.mcpServers) : []));
+    lastMcpKeys.set(home, mcpNames(main));
     boundMcpRecords();
     return;
   }
   if (!main || !sourceStat) return;
 
-  const mainServers = isRecord(main.mcpServers) ? main.mcpServers : {};
   const synced = await withClaudeConfigLock(target, async () => {
     const current = await readJsonObject(target);
     if (!current) {
@@ -685,13 +775,21 @@ async function syncClaudeGlobalConfig(home: string): Promise<void> {
     }
     unreadableConfigs.delete(home);
     const next: Json = { ...current };
-    next.mcpServers = mergeShared(current.mcpServers, mainServers, lastMcpKeys.get(home));
+    const received = lastMcpKeys.get(home);
+    next.mcpServers = mergeShared(current.mcpServers, mcpServersOf(main), received?.user);
     const projects: Json = isRecord(current.projects) ? { ...current.projects } : {};
-    for (const [path, settings] of Object.entries(isRecord(main.projects) ? main.projects : {})) {
+    const mainProjects: Json = isRecord(main.projects) ? main.projects : {};
+    for (const [path, settings] of Object.entries(mainProjects)) {
       if (!isRecord(settings)) continue;
       const merged: Json = isRecord(projects[path]) ? { ...(projects[path] as Json) } : {};
       for (const key of SHARED_PROJECT_KEYS) if (key in settings) merged[key] = mergeShared(merged[key], settings[key]);
       projects[path] = merged;
+    }
+    // On their own: main may have dropped a project's `mcpServers`, or the project, altogether.
+    for (const [path, names] of received?.projects ?? []) {
+      const own = projects[path];
+      if (isRecord(own) && isRecord(own.mcpServers))
+        projects[path] = { ...own, mcpServers: mergeShared(own.mcpServers, mcpServersOf(mainProjects[path]), names) };
     }
     next.projects = projects;
     // Main's file changes with every session. Rewriting an unchanged one would fill the kept copies
@@ -703,7 +801,7 @@ async function syncClaudeGlobalConfig(home: string): Promise<void> {
     lastMcpSync.delete(home);
     lastMcpSync.set(home, sourceStat.mtimeMs);
     lastMcpKeys.delete(home);
-    lastMcpKeys.set(home, new Set(Object.keys(mainServers)));
+    lastMcpKeys.set(home, mcpNames(main));
     boundMcpRecords();
   }
 }
@@ -754,6 +852,7 @@ export function fresherMcpOAuth(candidate: unknown, current: unknown): boolean {
  * Writes the entries of `from` fresher than the ones in `dir`'s credential store into it, under
  * Claude Code's lock; returns them. Nothing when the store isn't there (the account isn't signed
  * in: a file made here would read as a sign-in), doesn't read, or Claude Code is writing it now.
+ * Its previous content isn't kept: a copy would hold refresh tokens that signing out doesn't remove.
  */
 async function carryMcpOAuth(dir: string, from: Json): Promise<Json[]> {
   const file = join(dir, CLAUDE_CREDENTIALS);
@@ -761,8 +860,8 @@ async function carryMcpOAuth(dir: string, from: Json): Promise<Json[]> {
   await withClaudeConfigLock(
     join(dir, CLAUDE_STORAGE_LOCK),
     async () => {
-      const current = await readJsonObject(file);
-      if (!current) return false;
+      const current = await readRecoverableJson(file);
+      if (!isRecord(current)) return false;
       const entries: Json = isRecord(current.mcpOAuth) ? current.mcpOAuth : {};
       const next: Json = { ...entries };
       for (const [key, entry] of Object.entries(from)) {
@@ -772,8 +871,7 @@ async function carryMcpOAuth(dir: string, from: Json): Promise<Json[]> {
         }
       }
       if (carried.length === 0) return true;
-      // Through a dotfiles symlink, not replacing it.
-      await replaceSecretJson(await realpath(file).catch(() => file), { ...current, mcpOAuth: next });
+      await writeThroughLink(file, { ...current, mcpOAuth: next });
       return true;
     },
     CLAUDE_STORAGE_STALE_MS,
@@ -805,10 +903,10 @@ async function syncClaudeMcpOAuth(home: string): Promise<void> {
   const mainDir = mainClaudeStorageDir();
   if (resolve(mainDir) === resolve(home)) return;
   const [main, own] = await Promise.all([
-    readJsonObject(join(mainDir, CLAUDE_CREDENTIALS)),
-    readJsonObject(join(home, CLAUDE_CREDENTIALS)),
+    readRecoverableJson(join(mainDir, CLAUDE_CREDENTIALS)),
+    readRecoverableJson(join(home, CLAUDE_CREDENTIALS)),
   ]);
-  if (!main || !own) return;
+  if (!isRecord(main) || !isRecord(own)) return;
   const toHome = await carryMcpOAuth(home, isRecord(main.mcpOAuth) ? main.mcpOAuth : {});
   await carryMcpOAuth(mainDir, isRecord(own.mcpOAuth) ? own.mcpOAuth : {});
   const servers = new Set(
@@ -868,11 +966,20 @@ function canonicalJson(value: unknown): string {
   return JSON.stringify(typeof value === "string" ? value.normalize("NFC") : value) ?? "null";
 }
 
+/**
+ * A settings file, or null without it. One that doesn't parse throws, naming the file: an account's kept
+ * copy is from before the last change, so it could lack the account's proxy or hold an old key.
+ */
 async function readSettings(path: string): Promise<Json | null> {
-  const value = await readJsonOrKeptCopy(path);
+  const value = await readJson(path);
   if (value === undefined) return null;
   if (!isRecord(value)) throw new Error(`${path} is not a JSON object`);
   return value;
+}
+
+/** The CLI login's `settings.json`, which every account's is made from. */
+async function readMainSettings(): Promise<Json> {
+  return (await readSettings(join(mainClaudeDir(), "settings.json"))) ?? {};
 }
 
 /**
@@ -884,8 +991,8 @@ async function readSettings(path: string): Promise<Json | null> {
  * plain `settings.json` without the marker is hand-made and left alone, except in a home of the plugin's
  * (`isOwnHome`): there Claude Code wrote it before the marker existed, so it becomes the overrides and
  * main's settings apply under it again. A user link (`userSettingsLink`) is left alone too. A file
- * that doesn't parse stops the sync and keeps the previous one: dropping the overrides would quietly
- * send the account out without them. Claude Code's edits since the last sync are kept
+ * that doesn't parse stops the sync and leaves `settings.json` as it was: dropping the overrides would
+ * silently send the account out without them. Claude Code's edits since the last sync are kept
  * (`foldSavedSettings`).
  */
 async function syncClaudeSettings(home: string): Promise<void> {
@@ -906,10 +1013,11 @@ async function syncClaudeSettings(home: string): Promise<void> {
   }
   if (!account) {
     account = {};
-    await writeJsonUnsynced(overrides, account);
+    // Flushed, as `settings.json` below: a sync refuses one that a crash left empty.
+    await writeJsonAtomic(overrides, account, { createParent: false });
   }
   // Read before folding: it tells main's entries in a saved list from the account's own.
-  const main = (await readSettings(join(mainClaudeDir(), "settings.json"))) ?? {};
+  const main = await readMainSettings();
   const inherited = { ...process.env, ...providerEnv("claude") };
   // An AWS Bedrock account's settings are made to agree with its sessions' environment (see account-files.ts).
   const generate = async (own: Json): Promise<string | null> => {
@@ -931,11 +1039,18 @@ async function syncClaudeSettings(home: string): Promise<void> {
   }
   // A Bedrock account whose bedrock.json can't be read keeps its last settings.
   if (next === null) return;
-  if (saved !== next) await writeTextAtomic(target, next, HOME_WRITE_OPTIONS);
+  if (saved !== next) {
+    // Claude Code can save the file while the steps above run: that edit is folded in first.
+    if (saved !== null && (await readFile(target, "utf8").catch(() => null)) !== saved) {
+      if (saved.trim()) await writeTextAtomic(join(home, GENERATED_SETTINGS), saved, { createParent: false });
+      return syncClaudeSettings(home);
+    }
+    await writeTextAtomic(target, next, { createParent: false });
+  }
   // After `settings.json`: the other way around, the old settings would read as edits to the new ones.
   const generated = join(home, GENERATED_SETTINGS);
   if ((await readFile(generated, "utf8").catch(() => null)) !== next)
-    await writeTextAtomic(generated, next, HOME_WRITE_OPTIONS);
+    await writeTextAtomic(generated, next, { createParent: false });
 }
 
 /**
@@ -943,7 +1058,8 @@ async function syncClaudeSettings(home: string): Promise<void> {
  * `/model` and plugin enablement. Add changed settings (only changed keys within objects such
  * as `enabledPlugins`) and drop removed overrides. Main's remaining settings still apply.
  * For `JOINED_LISTS`, retain only account entries (see `ownEntries`) so main's changes propagate.
- * Return null with no edits or no prior generated copy. Older homes get that copy now.
+ * Return null with no edits (an empty file, which a crash can leave, has none) or no prior
+ * generated copy. Older homes get that copy now.
  */
 async function foldSavedSettings(home: string, account: Json, main: Json): Promise<Json | null> {
   const target = join(home, "settings.json");
@@ -951,7 +1067,7 @@ async function foldSavedSettings(home: string, account: Json, main: Json): Promi
     readText(join(home, GENERATED_SETTINGS)).catch(() => undefined),
     readText(target),
   ]);
-  if (current === undefined) return null;
+  if (!current?.trim()) return null;
   const now = parseJson(current, target);
   if (!isRecord(now)) throw new Error(`${target} is not a JSON object`);
   if (previous === undefined || previous === current) return null;
@@ -1101,7 +1217,7 @@ function stringEnv(settings: Json | null): Record<string, string> {
 
 export async function readClaudeAccountEnv(home: string): Promise<Record<string, string>> {
   // Unreadable overrides must not read as "no settings": callers decide own-proxy and key custody
-  // from this env, so a corrupt or transiently unreadable file fails closed instead of letting a
+  // from this env, so a damaged or for now unreadable file throws instead of letting a
   // plain-http:// key cross an inherited proxy unchecked.
   return stringEnv(await readSettings(join(home, ACCOUNT_SETTINGS)));
 }
@@ -1121,7 +1237,11 @@ async function userSettingsLink(home: string): Promise<string | null> {
   return real !== null && real === mainReal ? null : to;
 }
 
-/** The account's overrides; a hand-made `settings.json` becomes them, so taking the home over loses nothing. */
+/**
+ * The account's overrides, to edit; a hand-made `settings.json` becomes them, so taking the home over
+ * loses nothing. Throws while main's settings don't parse: the account couldn't be regenerated, so its
+ * overrides would show a proxy it doesn't use.
+ */
 async function readOverrides(home: string): Promise<Json> {
   await mkdir(home, { recursive: true, mode: 0o700 });
   const link = await userSettingsLink(home);
@@ -1130,6 +1250,10 @@ async function readOverrides(home: string): Promise<Json> {
     throw new Error(
       `${join(home, "settings.json")} links to ${link}, which Paseo Subscriptions leaves as it is: set this there instead`,
     );
+  await readMainSettings();
+  // What was saved in `settings.json` since the last sync goes in first: folded in after the edit, it
+  // could undo it.
+  if (await exists(join(home, ACCOUNT_SETTINGS))) await syncClaudeSettings(home);
   const account = await readSettings(join(home, ACCOUNT_SETTINGS));
   if (account) return account;
   const target = join(home, "settings.json");
@@ -1138,9 +1262,8 @@ async function readOverrides(home: string): Promise<Json> {
 }
 
 /**
- * Writes the account's overrides with `edit` applied to their `env`, then regenerates `settings.json`.
- * Nothing is written while main's settings don't parse: the account couldn't be regenerated, so its
- * overrides would show a proxy it doesn't use.
+ * Writes the account's overrides (see `readOverrides`) with `edit` applied to their `env`, then
+ * regenerates `settings.json`.
  */
 async function editOverridesEnv(home: string, edit: (env: Json) => void): Promise<void> {
   const account = await readOverrides(home);
@@ -1148,9 +1271,6 @@ async function editOverridesEnv(home: string, edit: (env: Json) => void): Promis
   edit(env);
   const next: Json = { ...account, env };
   if (Object.keys(env).length === 0) delete next.env;
-  await readSettings(join(mainClaudeDir(), "settings.json"));
-  const target = join(home, "settings.json");
-  if ((await lstat(target).catch(() => null))?.isFile()) await readSettings(target);
   await replaceSecretJson(join(home, ACCOUNT_SETTINGS), next);
   await syncClaudeSettings(home);
 }
@@ -1213,7 +1333,7 @@ export async function claudeClearTextProxy(
 ): Promise<string | null> {
   if (!baseUrl || !plainHttp(baseUrl)) return null;
   // An unreadable settings file must not read as "no proxy": the no-proxy list it may carry is
-  // what keeps this key direct, so the check fails closed and names the file.
+  // what keeps this key direct, so the check throws and names the file.
   const settings = await readSettings(join(home, "settings.json"));
   const env: Record<string, string | undefined> = { ...process.env, ...providerEnv("claude"), ...stringEnv(settings) };
   const proxy = through ?? proxyFromEnv(env);
@@ -1323,8 +1443,8 @@ async function approveApiKey(home: string, key: string, replaced: string | null)
 }
 
 /**
- * Sync shared entries, `.claude.json` and generated settings under the home lock to avoid
- * clobbering edits. Check optional `wanted` after locking so removed homes are never written
+ * Sync shared entries, `.claude.json` and generated settings under the home lock, so no
+ * edit is overwritten. Check optional `wanted` after locking so removed homes are never written
  * or recreated.
  */
 export function prepareClaudeHome(home: string, force = false, wanted?: () => Promise<boolean>): Promise<void> {
@@ -1421,9 +1541,13 @@ export function shareClaudeSessions(home: string, share: boolean, wanted?: () =>
 
 // --------------------------------------------------------------------------- Codex
 
+/** Codex's MCP sign-ins, on a host without a keyring. */
+const CODEX_MCP_SIGN_INS = ".credentials.json";
+
 /** Per-account entries in a Codex home: credentials and caches keyed to the ChatGPT account. */
 const CODEX_PRIVATE = new Set([
   "auth.json",
+  CODEX_MCP_SIGN_INS,
   // An Azure OpenAI account's endpoint and key: never linked in from `~/.codex`, whatever the home.
   AZURE_FILE,
   "secrets",
@@ -1469,6 +1593,7 @@ export function prepareCodexHome(home: string, force = false, wanted?: () => Pro
     await syncOverlay(home, {
       main: mainCodexHome(),
       shareDirs: ["sessions", "archived_sessions"],
+      sharedBefore: CODEX_MCP_SIGN_INS,
       isPrivate: azure ? (name) => codexPrivate(name) || name === "config.toml" : codexPrivate,
     });
     if (azure) await syncAzureConfig(home);
@@ -1622,9 +1747,16 @@ export async function prepareGrokHome(home: string, force = false, wanted?: () =
           // Keep account-specific links; only convert the link made by the old overlay.
           if (resolve(home, await readlink(target)) !== source) continue;
         } else if (entry) {
-          const previous = copies[name];
-          if (typeof previous !== "string" || (await grokPolicyFingerprint(target)) !== previous) continue;
-          if ((await grokPolicyFingerprint(source)) === previous) continue;
+          const copy = await grokPolicyFingerprint(target);
+          if ((await grokPolicyFingerprint(source)) === copy) {
+            // Also one whose record is missing (a stop right after it was placed), so it follows main again.
+            if (copies[name] !== copy) {
+              copies[name] = copy;
+              await writeJsonUnsynced(manifest, copies);
+            }
+            continue;
+          }
+          if (copies[name] !== copy) continue;
         }
 
         const temporary = join(home, `.${randomBytes(6).toString("hex")}.tmp`);
@@ -1716,19 +1848,19 @@ function stringOrNull(value: unknown): string | null {
   return typeof value === "string" && value.trim() ? value.trim() : null;
 }
 
-/** The account's own settings; empty ones for a home without the file (or one that doesn't parse). */
+/** The account's own settings; empty ones without the file. One that doesn't parse throws (see `readSettings`). */
 export async function readPiAccount(home: string): Promise<PiAccount> {
-  return piAccountFrom(await readJsonObject(join(home, PI_ACCOUNT_FILE)));
+  return piAccountFrom(await readSettings(join(home, PI_ACCOUNT_FILE)));
 }
 
 /**
- * The account's settings to start an agent with. Unlike `readPiAccount`, a missing or unreadable
- * `zerosub.json` throws: the folder is being moved (renamed away while Pi's processes are checked) or
- * gone, and an agent started from empty settings would run without the account's proxy for good.
+ * The account's settings to start an agent with. Unlike in `readPiAccount`, a missing `zerosub.json`
+ * throws: the folder is being moved (renamed away while Pi's processes are checked) or gone, and an
+ * agent started from empty settings would run without the account's proxy for good.
  */
 export async function readPiAccountForAgents(home: string): Promise<PiAccount> {
-  const value = await readJsonObject(join(home, PI_ACCOUNT_FILE));
-  if (!value) throw new Error(`${home} has no readable ${PI_ACCOUNT_FILE} (it may be moving)`);
+  const value = await readSettings(join(home, PI_ACCOUNT_FILE));
+  if (!value) throw new Error(`${home} has no ${PI_ACCOUNT_FILE} (it may be moving)`);
   return piAccountFrom(value);
 }
 
@@ -1855,12 +1987,10 @@ async function syncPiFiles(home: string, account: PiAccount): Promise<void> {
 const unreadablePiSettings = new Set<string>();
 
 /**
- * The account's `settings.json`. Without its own proxy it links to the CLI login's, like other shared
- * entries. With one it's the CLI login's settings plus `httpProxy`, so Pi started on the folder
- * elsewhere (`PI_CODING_AGENT_DIR=<folder> pi`, say) uses it too, unless its environment names a
- * proxy (Pi fills proxy variables from `httpProxy` only when unset). Remade every sync, so Pi's writes
- * to it don't last. Pi homes are always Paseo Subscriptions', so once the proxy goes the link replaces the file; if
- * the CLI login has no settings to link, the file stays without `httpProxy`.
+ * Account `settings.json`: symlinks to CLI login without a proxy; with a proxy, overlays `httpProxy`
+ * onto CLI settings (so external `PI_CODING_AGENT_DIR=<folder> pi` uses it unless env overrides).
+ * Regenerated each sync; removing the proxy restores the symlink (or leaves file without `httpProxy`
+ * if CLI settings are absent).
  */
 async function syncPiSettings(home: string, proxy: string | null): Promise<void> {
   const target = join(home, "settings.json");
@@ -1898,6 +2028,9 @@ async function syncPiSettings(home: string, proxy: string | null): Promise<void>
     }
     return;
   }
+  // Recorded as the sync records its own links, once it has (see `syncOverlay`).
+  const links = await readJsonObject(join(home, OVERLAY_LINKS));
+  if (links) await writeOverlayLinks(home, { ...links, "settings.json": real });
   await unlink(target);
   await symlink(real, target);
 }
@@ -1970,7 +2103,7 @@ export function writePiAccountApi(
 }
 
 /**
- * Sets (or clears, with `null`) a Pi account's proxy, for its sessions started afterwards (see
+ * Sets (or clears, with `null`) a Pi account's proxy, for its sessions started afterward (see
  * `PiAdapter.env`). `wanted` as for `stillWanted`. `inherited` says which proxy the account would go
  * through without one of its own, for a key that clearing it would send there in the clear.
  */
@@ -2078,18 +2211,15 @@ const PI_ANTHROPIC_CREDENTIAL_ENV = [
 ];
 
 /**
- * Providers that Pi's own `models.json` sends over plain http:// through the proxy (to another
- * machine for an added account's, see `sentInTheClear`; for the login's, anywhere the no-proxy list
- * doesn't keep direct, see `crossesInheritedProxy`), for the provider or any of its models, along
- * with a credential a proxy could then read: an entry in the CLI login's `auth.json`, an `apiKey`,
- * `headers` or `authHeader` in its `models.json` (for the provider, a model or an override), or a key
- * in the environment Pi starts with (the daemon's, under the Pi provider's `env` in Paseo's config).
+ * Providers that Pi's `models.json` sends over plain `http://` through the proxy (remote for added
+ * accounts, see `sentInTheClear`; anything not kept direct by no-proxy for login, see
+ * `crossesInheritedProxy`) with a credential (`auth.json`, `models.json` `apiKey`/`headers`/
+ * `authHeader`, or a key in the daemon's env or Paseo's Pi provider `env`).
  *
- * For an added account's proxy these are the credentials every account gets from the CLI login: its
- * `auth.json` API keys (see `piAuth`; its sign-ins aren't copied) and everything but Anthropic's, which
- * the account has its own of (see `piModels`). For the proxy of Pi's own login (`login`) it's whatever
- * that login sends: Anthropic's too, and its sign-ins. There a `models.json` that doesn't parse is
- * refused, as nothing can be told from it; an added account gets none of it (see `syncPiFiles`).
+ * Added accounts check credentials inherited from CLI login (`auth.json` API keys via `piAuth`,
+ * excluding sign-ins and Anthropic, which uses the account's own). `login=true` checks all
+ * credentials including Anthropic's and sign-ins; unparseable `models.json` is refused for login (added
+ * accounts receive none, see `syncPiFiles`).
  */
 export async function clearTextProviders(login: boolean): Promise<string[]> {
   const auth = (await readPiOwnObject(join(mainPiDir(), "auth.json"))) ?? {};
@@ -2151,8 +2281,8 @@ export function sentInTheClear(baseUrl: string | null): boolean {
     const host = url.hostname.replace(/^\[|\]$/g, "").toLowerCase();
     return url.protocol === "http:" && !(REQUIRED_NO_PROXY as readonly string[]).includes(host);
   } catch {
-    // An http:// base URL that doesn't parse is still cleartext intent: fail closed, so a proxy
-    // change is refused rather than letting a key cross it. (A non-http unparseable value stays false.)
+    // An http:// base URL that doesn't parse still means clear text: true, so that a proxy
+    // change a key would cross is refused. (Any other value that doesn't parse stays false.)
     return /^http:/i.test(baseUrl.trim());
   }
 }

@@ -309,7 +309,14 @@ function HomesModal({
         })}
         <ErrorText theme={theme} error={error} />
         <View style={ACTIONS}>
-          <Button theme={theme} label="Cancel" tooltip="Keep the current folder" tooltipAlign="end" onPress={onClose} />
+          <Button
+            theme={theme}
+            label="Cancel"
+            tooltip="Keep the current folder"
+            tooltipAlign="end"
+            disabled={saving}
+            onPress={onClose}
+          />
           <Button
             theme={theme}
             tone="primary"
@@ -332,14 +339,16 @@ function FolderForm({
   store,
   onDone,
   onCancel,
+  onSaving,
 }: {
   theme: Theme;
   store: ZeroSubStore;
   onDone(): void;
   onCancel(): void;
+  onSaving(saving: boolean): void;
 }) {
   const text = useText(theme);
-  const { saving, error, save } = useSave(store);
+  const { saving, error, save } = useSave(store, onSaving);
   const input = useTextInput(theme, !saving);
   const [path, setPath] = useState("");
   const submit = () => {
@@ -362,7 +371,14 @@ function FolderForm({
       })}
       <ErrorText theme={theme} error={error} />
       <View style={ACTIONS}>
-        <Button theme={theme} label="Cancel" tooltip={CANCEL_TIP} tooltipAlign="end" onPress={onCancel} />
+        <Button
+          theme={theme}
+          label="Cancel"
+          tooltip={CANCEL_TIP}
+          tooltipAlign="end"
+          disabled={saving}
+          onPress={onCancel}
+        />
         <Button
           theme={theme}
           tone="primary"
@@ -409,7 +425,8 @@ export function AddPiAccountModal({ theme, store, onClose }: { theme: Theme; sto
     });
     onClose();
   };
-  const form = { theme, store, onCancel: onClose };
+  const [saving, setSaving] = useState(false);
+  const form = { theme, store, onCancel: onClose, onSaving: setSaving };
   return (
     <Modal
       title={PI_MODES.find((entry) => entry.mode === mode)?.title ?? "Add Pi account"}
@@ -428,6 +445,7 @@ export function AddPiAccountModal({ theme, store, onClose }: { theme: Theme; sto
               label={entry.label}
               tooltip={entry.tooltip}
               tooltipAlign="start"
+              disabled={saving}
               onPress={() => setMode(entry.mode)}
             />
           ))}
@@ -468,6 +486,7 @@ export function ProxyModal({
   // Main's settings can outrank a proxy set here for Claude's CLI login: it's set there instead.
   const blocked = account.proxyBlocked;
   const changed = typed !== "" && typed !== current && !hidden && !blocked;
+  // The proxy it goes through without its own: what the empty box shows.
   const inherited = account.inheritedProxy;
   const followers =
     account.proxyFollowers.length > 0
@@ -520,7 +539,6 @@ export function ProxyModal({
             {input({
               value: proxy,
               onChangeText: setProxy,
-              // Empty keeps the proxy it goes through without its own, so that's what it shows.
               placeholder: inherited?.proxy ?? "http://host:port",
               label: "Proxy URL",
               maxLength: 2048,
@@ -541,6 +559,7 @@ export function ProxyModal({
             label={blocked ? "Close" : "Cancel"}
             tooltip={blocked ? "Close" : "Keep the current proxy"}
             tooltipAlign="end"
+            disabled={saving}
             onPress={onClose}
           />
           {account.proxy && !blocked ? (

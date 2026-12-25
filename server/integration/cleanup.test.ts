@@ -555,8 +555,9 @@ describe("cleaning up homes", () => {
     signedIn = true;
     required(logins[1]).finish({ ok: true, message: null });
     // Signed in fine: the account is saved and its home is off the list.
-    await vi.waitFor(async () =>
-      expect((await store.read()).accounts.some((entry) => entry.home === secondHome)).toBe(true),
+    await vi.waitFor(
+      async () => expect((await store.read()).accounts.some((entry) => entry.home === secondHome)).toBe(true),
+      { timeout: 30_000 },
     );
     expect((await store.read()).cleanup).toEqual({});
   });

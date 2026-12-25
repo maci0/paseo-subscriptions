@@ -5,7 +5,7 @@ import { homedir, tmpdir, userInfo } from "node:os";
 import { dirname, join } from "node:path";
 import type { ApiSummary, Billing, ExtraUsage, LoginMethod, Usage, UsageWindow } from "../../shared/model";
 import { isRecord } from "../../shared/record";
-import { fold, sameText, truncateTail } from "../../shared/text";
+import { fold, sameText, truncateTail, usedPercent } from "../../shared/text";
 import { anthropicEgress, hostOf, TRACE_URL } from "../runtime/egress";
 import { eachProcessEnvironment, homesInEnvironment } from "../runtime/home-processes";
 import {
@@ -27,7 +27,7 @@ import {
   stripAnsi,
   urlFromOutput,
 } from "../runtime/run-command";
-import { isBedrockHome } from "../storage/account-files";
+import { CLAUDE_OVERRIDING_ENV, isBedrockHome } from "../storage/account-files";
 import type { ApiConfig } from "../storage/api-config";
 import {
   accountApiFromEnv,
@@ -116,9 +116,6 @@ function describe(error: unknown): string {
   return describeError(error, homedir());
 }
 
-/** Variables that would make a routed session use something other than its account's own login. */
-const OVERRIDING_AUTH = ["CLAUDE_CODE_OAUTH_TOKEN", "ANTHROPIC_AUTH_TOKEN", "ANTHROPIC_API_KEY"];
-
 /* Cancels an unread reply body so its connection releases now, not at undici's idle timeout;
    only for paths returning on status alone (JSON-read replies are already consumed). */
 async function discardBody(response: Response): Promise<void> {
@@ -137,10 +134,11 @@ export class ClaudeAdapter implements FamilyAdapter {
   /**
    * `request_id`s of reset claims Anthropic hasn't definitively answered, by organization and grant:
    * a claim whose response was lost may have spent the credit server-side, so a retry reuses the id
-   * for Anthropic to dedup on rather than spending a second credit. Cleared on a definitive answer
-   * (success, or a 4xx refusal except 429) or after `RESET_CLAIM_KEEP_MS`.
+   * for Anthropic to dedup on rather than spending a second credit. `left`: how many resets there were
+   * before it. Cleared on a definitive answer (a readable success, or a 4xx refusal except 429) or
+   * after `RESET_CLAIM_KEEP_MS`.
    */
-  private readonly resetClaims = new Map<string, { requestId: string; at: number }>();
+  private readonly resetClaims = new Map<string, { requestId: string; at: number; grant: string; left: number }>();
 
   /** Mints reset-claim request ids: the run's single generator, set via `withIds` (see `FamilyAdapter`). */
   private nextId: () => string = randomUUID;
@@ -162,8 +160,8 @@ export class ClaudeAdapter implements FamilyAdapter {
     // Both point at the home so the keychain entry and refresh locks follow it even when the
     // daemon itself runs with CLAUDE_SECURESTORAGE_CONFIG_DIR set.
     const patch: EnvPatch = { CLAUDE_CONFIG_DIR: home, CLAUDE_SECURESTORAGE_CONFIG_DIR: home };
-    // Always blanked: the key can come from the provider's `env` in Paseo's config as well as the daemon's.
-    for (const key of OVERRIDING_AUTH) patch[key] = "";
+    // Always blanked: one can come from the provider's `env` in Paseo's config as well as the daemon's.
+    for (const key of CLAUDE_OVERRIDING_ENV) patch[key] = "";
     // An AWS Bedrock account: Claude Code on Bedrock with its AWS credentials (see bedrock.ts). Throws
     // when its settings can't be read, so the session isn't opened without them.
     if (isBedrockHome(home)) Object.assign(patch, bedrockEnv(await readBedrockAccount(home)));
@@ -258,10 +256,8 @@ export class ClaudeAdapter implements FamilyAdapter {
       };
     }
     const { command, prefix } = await providerCommand("claude");
-    const result = await run(command, [...prefix, "auth", "status", "--json"], {
-      env: spawnEnv(await this.env(home), "claude"),
-      timeoutMs: 30_000,
-    });
+    const env = spawnEnv(await this.env(home), "claude");
+    const result = await run(command, [...prefix, "auth", "status", "--json"], { env, timeoutMs: 30_000 });
     const status = parseJsonObject(result.stdout);
     if (result.timedOut || typeof status?.loggedIn !== "boolean")
       throw new Error(describe(result.stderr.trim()) || "Could not read Claude sign-in status");
@@ -273,10 +269,11 @@ export class ClaudeAdapter implements FamilyAdapter {
     }
     const email = str(status.email);
     const orgId = str(status.orgId);
-    let plan = planLabel(status.subscriptionType);
+    const onKey = signedIn && (await billedPerUse(status, { ...env, ...(await settingsEnv(home).catch(() => null)) }));
+    let plan = onKey ? "API key" : planLabel(status.subscriptionType);
     let planSource: Identity["planSource"];
     let billing: Billing | null | undefined;
-    if (signedIn && (email || plan === "max")) {
+    if (signedIn && !onKey && (email || plan === "max")) {
       const config = email
         ? await readFile(home ? join(home, ".claude.json") : mainClaudeGlobalConfig(), "utf8").catch(() => "")
         : "";
@@ -459,7 +456,7 @@ export class ClaudeAdapter implements FamilyAdapter {
     if (this.resetNotes.get(key) === note) return;
     this.resetNotes.set(key, note);
     this.resetNotedAt.set(key, now);
-    // The note quotes server-supplied reason/surface/tier text: one line, secrets out, like every
+    // The note quotes the server's reason, surface and tier texts: one line, secrets out, like every
     // other log line (see `logLine` in service.ts), so it can't forge extra log lines.
     console.log(describeError(`[Paseo Subscriptions] Claude limit resets for ${key}: ${note}`, homedir()));
   }
@@ -489,7 +486,7 @@ export class ClaudeAdapter implements FamilyAdapter {
 
   async redeemReset(
     home: string | null,
-    options: { onlyAtLimit?: boolean; claimId?: string } = {},
+    options: { onlyAtLimit?: boolean; claimId?: string; retry?: boolean } = {},
   ): Promise<RedeemReply> {
     if (isBedrockHome(home))
       return { outcome: "none", message: "AWS Bedrock accounts have no banked resets.", left: 0 };
@@ -501,6 +498,7 @@ export class ClaudeAdapter implements FamilyAdapter {
         outcome: "error",
         message: "Couldn't use this account's sign-in. Sign it in again, then retry.",
         left: null,
+        unspent: true,
       };
     }
 
@@ -513,11 +511,16 @@ export class ClaudeAdapter implements FamilyAdapter {
       });
       if (!response.ok) {
         await discardBody(response);
-        return statusFailure(response.status);
+        return { ...statusFailure(response.status), unspent: true };
       }
       status = parseClaudeResets(((await response.json()) as { cedar_ember?: unknown }).cedar_ember);
     } catch (error) {
-      return { outcome: "error", message: `Couldn't check the account's resets: ${describe(error)}`, left: null };
+      return {
+        outcome: "error",
+        message: `Couldn't check the account's resets: ${describe(error)}`,
+        left: null,
+        unspent: true,
+      };
     }
     if (status.offer && options.onlyAtLimit && !status.atLimit) {
       // Something refilled the account since the limit hit, for example another host sharing it spent a reset.
@@ -527,6 +530,26 @@ export class ClaudeAdapter implements FamilyAdapter {
         left: status.offer.available,
       };
     }
+    // This claim was sent before and its reply lost. Claude is off the limit now and has fewer resets
+    // left, or another one next: it went through. Sent again it would spend the next one too.
+    const sent = [...this.resetClaims.values()].find((claim) => claim.requestId === options.claimId);
+    if (
+      sent &&
+      !status.atLimit &&
+      ((status.offer?.available ?? 0) < sent.left || (status.nextGrantId !== null && status.nextGrantId !== sent.grant))
+    )
+      return {
+        outcome: "already_used",
+        message: "The earlier reset went through.",
+        left: status.offer?.available ?? 0,
+      };
+    // After a restart nothing says which reset the earlier request named, so none is spent.
+    if (!sent && options.retry && !status.atLimit)
+      return {
+        outcome: "not_limited",
+        message: "An earlier reset got no answer and this account has room again, so no other one was used.",
+        left: status.offer?.available ?? 0,
+      };
     if (!status.offer || !status.nextGrantId) {
       return status.checkInClaude
         ? { outcome: "unavailable", message: "Check for banked resets in Claude under Settings → Usage.", left: 0 }
@@ -540,12 +563,13 @@ export class ClaudeAdapter implements FamilyAdapter {
       };
     }
 
-    const organization = await this.organizationId(home);
+    const organization = await this.organizationId(home).catch(() => null);
     if (!organization)
       return {
         outcome: "error",
         message: "Couldn't tell which Claude organization this account belongs to.",
         left: null,
+        unspent: true,
       };
     // One `request_id` per logical claim, reused until Anthropic answers definitively, so a retry
     // after a lost response dedups server-side instead of spending a second credit. The service
@@ -559,7 +583,12 @@ export class ClaudeAdapter implements FamilyAdapter {
     const pending = this.resetClaims.get(claimKey);
     // An ID the service kept across a restart comes first: with another, the retry would spend again.
     const requestId = options.claimId || pending?.requestId || this.nextId();
-    this.resetClaims.set(claimKey, { requestId, at: Date.now() });
+    this.resetClaims.set(claimKey, {
+      requestId,
+      at: Date.now(),
+      grant: status.nextGrantId,
+      left: status.offer.available,
+    });
     try {
       const response = await apiFetch(home, `${API}/api/organizations/${organization}/reset_rate_limits`, {
         method: "POST",
@@ -569,13 +598,15 @@ export class ClaudeAdapter implements FamilyAdapter {
       });
       // An answer that spent nothing (a 4xx refusal, 429 excluded) ends the claim; a 5xx may have
       // spent it, so its id stays for the retry.
-      if (response.ok || (response.status >= 400 && response.status < 500 && response.status !== 429))
-        this.resetClaims.delete(claimKey);
+      const refused = response.status >= 400 && response.status < 500 && response.status !== 429;
+      if (refused) this.resetClaims.delete(claimKey);
       if (!response.ok) {
         await discardBody(response);
-        return statusFailure(response.status);
+        return { ...statusFailure(response.status), ...(refused ? { unspent: true } : {}) };
       }
-      return readClaimReply(await response.json().catch(() => null));
+      const reply = readClaimReply(await response.json().catch(() => null));
+      if (reply.outcome !== "error") this.resetClaims.delete(claimKey);
+      return reply;
     } catch (error) {
       return {
         outcome: "error",
@@ -614,6 +645,8 @@ export class ClaudeAdapter implements FamilyAdapter {
     try {
       const capture = captureDir ? join(captureDir, "url") : null;
       const env = spawnEnv(await this.env(home), "claude");
+      // `claude auth login` would sign in with it instead of opening its page.
+      env.CLAUDE_CODE_OAUTH_REFRESH_TOKEN = "";
       if (shim && capture) {
         env.BROWSER = shim;
         env.ZEROSUB_BROWSER_OUT = capture;
@@ -731,6 +764,7 @@ export class ClaudeAdapter implements FamilyAdapter {
 class ClaudeLogin extends ProgressEmitter implements LoginHandle {
   readonly finished: Promise<{ ok: boolean; message: string | null }>;
   private readonly child;
+  /** As printed: an escape sequence can end in the next chunk, so readers strip the whole. */
   private stdout = "";
   private stderr = "";
   private poll: ReturnType<typeof setInterval> | null = null;
@@ -776,27 +810,27 @@ class ClaudeLogin extends ProgressEmitter implements LoginHandle {
         this.stop();
         if (this.canceled) return settle({ ok: false, message: "Sign-in was canceled." });
         if (code === 0) return settle({ ok: true, message: null });
-        const failure = this.stderr
+        const said = stripAnsi(this.stderr);
+        const failure = said
           .split("\n")
           .map((line) => line.trim())
           .filter(Boolean)
           .reverse()
           .find((line) => /login failed|error/i.test(line));
-        settle({ ok: false, message: friendlyFailure(failure ?? this.stderr.trim()) });
+        settle({ ok: false, message: friendlyFailure(failure ?? said.trim()) });
       });
     });
     // Stream decoding preserves characters split across chunks.
     this.child.stdout.setEncoding("utf8");
     this.child.stderr.setEncoding("utf8");
     this.child.stdout.on("data", (chunk: string) => {
-      this.stdout = truncateTail(this.stdout + stripAnsi(chunk), 16_384);
-      const manual = urlFromOutput(this.stdout, CLAUDE_LOGIN_HOSTS, true, "/oauth/authorize");
+      this.stdout = truncateTail(this.stdout + chunk, 16_384);
+      const manual = urlFromOutput(stripAnsi(this.stdout), CLAUDE_LOGIN_HOSTS, true, "/oauth/authorize");
       if (manual && manual !== this.progress.codeUrl) this.update({ codeUrl: manual, step: "waiting" });
     });
     this.child.stderr.on("data", (chunk: string) => {
-      const text = stripAnsi(chunk);
-      this.stderr = truncateTail(this.stderr + text, 16_384);
-      if (/invalid code/i.test(text)) {
+      this.stderr = truncateTail(this.stderr + chunk, 16_384);
+      if (/invalid code/i.test(stripAnsi(chunk))) {
         this.update({ message: "That code didn't work. Copy the whole code from the page and paste it again." });
       }
     });
@@ -812,8 +846,8 @@ class ClaudeLogin extends ProgressEmitter implements LoginHandle {
           })
           .catch((error: unknown) => {
             // Not written yet (ENOENT) is the usual case before the browser shim runs. Any other
-            // failure will recur every 250 ms for 20 s, so surface it once and stop polling:
-            // silently waiting out the window just looks like a sign-in that never produces a link.
+            // failure will recur every 250 ms for 20 s, so report it once and stop polling:
+            // waiting out the window without a message just looks like a sign-in that never produces a link.
             if ((error as NodeJS.ErrnoException).code === "ENOENT") return;
             console.error(
               "[Paseo Subscriptions] could not read the sign-in link from the browser capture file",
@@ -838,7 +872,7 @@ class ClaudeLogin extends ProgressEmitter implements LoginHandle {
     this.submittedCode = value;
     this.update({ message: "Checking the code…" });
     // The child may have exited between the check above and this write; the stdin error
-    // handler only keeps the daemon alive. Surface it so the caller can restart sign-in.
+    // handler only keeps the daemon alive. Report it so the caller can restart sign-in.
     try {
       await new Promise<void>((resolve, reject) => {
         this.child.stdin.write(`${value}\n`, (error) => (error ? reject(error) : resolve()));
@@ -893,15 +927,37 @@ async function accountEnv(home: string | null): Promise<Record<string, string | 
     const settings = mainSettingsEnv();
     return Object.assign(env, await mainProxyEnv(settings), await settings);
   }
+  return Object.assign(env, await settingsEnv(home));
+}
+
+/** The `env` of the account's `settings.json`, which Claude Code puts over the environment it starts in. */
+async function settingsEnv(home: string | null): Promise<Record<string, string>> {
+  if (!home) return mainSettingsEnv();
   const settings = await readJson(join(home, "settings.json"));
   const overrides =
     settings && typeof settings === "object" && !Array.isArray(settings)
       ? (settings as { env?: unknown }).env
       : undefined;
+  const env: Record<string, string> = {};
   if (overrides && typeof overrides === "object" && !Array.isArray(overrides)) {
     for (const [key, value] of Object.entries(overrides)) if (typeof value === "string") env[key] = value;
   }
   return env;
+}
+
+/**
+ * Whether agents of a sign-in run on something billed per use instead of a plan, by its
+ * `claude auth status` and environment: an API key, another provider (`CLAUDE_CODE_USE_BEDROCK`), or a
+ * token of the API or a gateway. `oauth_token` also stands for a subscription's `CLAUDE_CODE_OAUTH_TOKEN`,
+ * and an organization's own gateway (`gateway`) can carry a plan.
+ */
+function billedPerUse(status: Record<string, unknown>, env: Record<string, string | undefined>): boolean {
+  if (status.authMethod === "api_key" || status.authMethod === "api_key_helper") return true;
+  if (!["firstParty", "gateway"].includes(str(status.apiProvider) ?? "firstParty")) return true;
+  return (
+    status.authMethod === "oauth_token" &&
+    ["ANTHROPIC_AUTH_TOKEN", "ANTHROPIC_PROFILE", "ANTHROPIC_FEDERATION_RULE_ID"].some((key) => env[key]?.trim())
+  );
 }
 
 /**
@@ -1141,30 +1197,13 @@ export function parseUsage(body: unknown): UsageWindow[] {
   const windows: UsageWindow[] = [];
   for (const [key, label] of WINDOW_LABELS) {
     const entry = record[key] as { utilization?: unknown; resets_at?: unknown } | null | undefined;
-    if (
-      typeof entry?.utilization === "number" &&
-      Number.isFinite(entry.utilization) &&
-      entry.utilization >= 0 &&
-      entry.utilization <= 100
-    ) {
-      windows.push({
-        id: key,
-        label,
-        usedPercent: entry.utilization,
-        resetsAt: isoTime(entry.resets_at),
-      });
-    }
+    const used = usedPercent(entry?.utilization);
+    if (used !== null) windows.push({ id: key, label, usedPercent: used, resetsAt: isoTime(entry?.resets_at) });
   }
   if (Array.isArray(record.limits)) {
     for (const limit of record.limits as Array<Record<string, unknown>>) {
-      if (
-        limit?.kind !== "weekly_scoped" ||
-        typeof limit.percent !== "number" ||
-        !Number.isFinite(limit.percent) ||
-        limit.percent < 0 ||
-        limit.percent > 100
-      )
-        continue;
+      const used = limit?.kind === "weekly_scoped" ? usedPercent(limit.percent) : null;
+      if (used === null) continue;
       const scope = limit.scope as
         | { model?: { display_name?: unknown }; surface?: { display_name?: unknown } }
         | undefined;
@@ -1175,7 +1214,7 @@ export function parseUsage(body: unknown): UsageWindow[] {
       windows.push({
         id: `weekly_${name.toLowerCase().replace(/[^a-z0-9]+/g, "_")}`,
         label,
-        usedPercent: limit.percent,
+        usedPercent: used,
         resetsAt: isoTime(limit.resets_at),
       });
     }

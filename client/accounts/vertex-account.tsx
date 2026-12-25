@@ -13,7 +13,7 @@ import {
 import { saveVertex } from "../../shared/rpc";
 import type { ZeroSubStore } from "../store";
 import { useText } from "../ui";
-import { Field, FormFooter, useSave, useTextInput } from "./form";
+import { Field, FormFooter, kept, useSave, useTextInput } from "./form";
 
 export function VertexAccountForm({
   theme,
@@ -22,6 +22,7 @@ export function VertexAccountForm({
   account,
   onDone,
   onCancel,
+  onSaving,
 }: {
   theme: PluginSurfaceProps["theme"];
   store: ZeroSubStore;
@@ -29,17 +30,27 @@ export function VertexAccountForm({
   account?: AccountView;
   onDone(): void;
   onCancel(): void;
+  onSaving?(saving: boolean): void;
 }) {
   const text = useText(theme);
-  const { saving, error, setError, save } = useSave(store);
+  const { saving, error, setError, save } = useSave(store, onSaving);
   const input = useTextInput(theme, !saving);
   const toast = useToast();
-  const [label, setLabel] = useState(account?.label ?? "Vertex AI");
+  const current = {
+    label: account?.label ?? "Vertex AI",
+    project: "",
+    region: "global",
+    openCode: false,
+    model: "",
+    ...account?.vertex,
+  };
+  const [opened] = useState(current);
+  const [label, setLabel] = useState(opened.label);
   const [path, setPath] = useState("");
-  const [project, setProject] = useState(account?.vertex?.project ?? "");
-  const [region, setRegion] = useState(account?.vertex?.region ?? "global");
-  const [openCode, setOpenCode] = useState(account?.vertex?.openCode ?? false);
-  const [shortcut, setShortcut] = useState(account?.vertex?.model ?? "");
+  const [project, setProject] = useState(opened.project);
+  const [region, setRegion] = useState(opened.region);
+  const [openCode, setOpenCode] = useState(opened.openCode);
+  const [shortcut, setShortcut] = useState(opened.model);
   const model = family === "pi" || openCode ? shortcut.trim().replace(/^google-vertex\/(?=.)/, "") : "";
   const location = region.trim();
   const invalid =
@@ -54,16 +65,18 @@ export function VertexAccountForm({
             : !VertexSchema.shape.region.safeParse(location).success
               ? "Enter a location such as global or us-central1."
               : null;
+  // A typed shortcut goes with the switch shown beside it: the server refuses one without it.
+  const on = family !== "pi" && model !== opened.model ? openCode : kept(openCode, opened.openCode, current.openCode);
   const submit = () =>
     store.rpc(saveVertex, {
       family,
-      label: label.trim(),
+      label: kept(label.trim(), opened.label, current.label),
       accountId: account?.id,
       credentialsPath: path.trim() || undefined,
-      project: project.trim() || undefined,
-      region: location,
-      openCode,
-      model: model || undefined,
+      project: kept(project.trim(), opened.project, current.project) || undefined,
+      region: kept(location, opened.region, current.region),
+      openCode: on,
+      model: ((family === "pi" || on) && kept(model, opened.model, current.model)) || undefined,
     });
   function done() {
     toast.show(

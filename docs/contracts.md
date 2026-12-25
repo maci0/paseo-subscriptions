@@ -10,54 +10,55 @@
 
 ## Upgrade to 2.7
 
-Use `subscriptions.*` for RPCs and agent metadata. Replace the old `zerosub.` prefix in callers. There are no RPC aliases. From 2.8, target plugin ID `paseo-subscriptions`. [Migrate existing installations](migration.md). The timeline row kind stays unchanged. Every `subscriptions.*` input is strict (`z.strictObject` in `shared/rpc.ts`, `shared/planning.ts` and `server/rpc-move.ts`): a request carrying an undeclared field is refused instead of silently stripped.
+RPCs and agent metadata are named `subscriptions.*`. There are no `zerosub.` aliases. From 2.8, the plugin ID is `paseo-subscriptions`. [Migrate existing installs](migration.md). The kind of the timeline row hasn't changed. Every `subscriptions.*` input is a `z.strictObject` (`shared/rpc.ts`, `shared/planning.ts`, `server/rpc-move.ts`), which refuses undeclared top-level fields.
 
 ## The `subscriptions.state` RPC (read-only)
 
-Read account and routing state via `subscriptions.state` on the `paseo-subscriptions` plugin. `StateViewSchema` defines `version: 1`. Treat an omitted `version` (1.30.0 and earlier) as `1`. Set `refreshUsage` for fresh usage and pass `accountId` to refresh only that account. [StateViewSchema](../shared/model.ts)
+Read account and routing state via `subscriptions.state` on the `paseo-subscriptions` plugin. `StateViewSchema` defines `version: 1`. Treat an omitted `version` (1.30.0 and earlier) as `1`. Set `refreshUsage` to read the usage again, and pass `accountId` to do so for one account only. See [StateViewSchema](../shared/model.ts).
 
-Stable `accounts[]` fields
+Stable `accounts[]` fields:
 
 | Field | Meaning |
 | --- | --- |
 | `id` | Stable account ID, such as `claude-main`. |
 | `family` | Provider family, such as `claude` or `codex`. |
-| `status` | The server reports `ready`, `signed_out`, `limited` or `disabled`. A signed-out account reports `signed_out` even when disabled. A provider limit or a quota ceiling can make an account `limited`. The schema also accepts `checking`, but the server never sends it; treat it like `ready` if a future server does. |
+| `status` | The server reports `ready`, `signed_out`, `limited` or `disabled`. A signed-out account reports `signed_out` even when disabled. A provider limit or a quota ceiling can make an account `limited`. The schema also accepts `checking`, which the server never sends. If a future server does, treat it like `ready`. |
 | `limitedUntil` | ISO 8601 timestamp when the limit lifts, or `null` when there is no known limit end. |
-| `usage` | Latest reading, or `null` when unavailable. Each `usage.windows[]` entry has an `id` (a stable key such as `five_hour`), a display `label`, `usedPercent` (100 means full), `resetsAt` (an ISO 8601 timestamp or `null` when unknown), and optionally `burnPerHour` (recent percentage points per hour) and `runsOutAt` (ISO 8601 time the window fills at that pace, or `null`; see [usage.md](usage.md#usage-windows)). |
+| `usage` | Latest reading, or `null` when unavailable. Each `usage.windows[]` entry has an `id` (a stable key such as `five_hour`), a display `label`, `usedPercent` (100 means full), `resetsAt` (an ISO 8601 timestamp or `null` when unknown), and optionally `burnPerHour` (recent percentage points per hour) and `runsOutAt` (the ISO 8601 time at which the window is full at that pace, or `null`). See [Usage windows](usage.md#usage-windows). |
 
-Optional account fields include `priority` (1–9, unranked if absent), `weight` (1–9, default 1) and `quotaCeilings` by window ID.
+Optional account fields include `priority` (1 to 9, no rank if absent), `weight` (1 to 9, 1 by default) and `quotaCeilings` by window ID.
 
-Stable `agents[]` fields
+Stable `agents[]` fields:
 
 | Field | Meaning |
 | --- | --- |
 | `agentId` | Paseo agent ID. |
-| `accountId` | Routed account ID, already the destination during a pending move. |
-| `pinned` | True for an account choice recorded for this agent, including a user pick or an automatic switch. |
-| `pendingAccountId` | Live session's current account ID during a pending in-place move, `null` otherwise, including during Codex hand-offs to another agent. |
+| `accountId` | ID of the account the agent is routed to. During a pending move, this is already the destination. |
+| `pinned` | True for an account choice recorded for this agent, including a user pick or an automatic switch. Can be `false` for Codex, Grok and Antigravity agents, whose conversations keep their account. |
+| `pendingAccountId` | During a pending move in place, the ID of the account the open session still runs on. Otherwise `null`, also during a Codex hand-off to another agent. |
 | `movable` | True if the provider supports moving a conversation in place or the agent has no history yet. |
 
-Pass `metadata: {"subscriptions.account": id}` at agent creation. The plugin uses this starting account if it can take the agent.
+Pass `metadata: {"subscriptions.account": id}` when you create an agent. The agent starts on that account if the account can take it.
 
-Consumers accept unknown `family` values and omitted optional fields. Only renaming, removing or changing a stable field's meaning increases the version.
+Expect unknown `family` values and missing optional fields. The version increases only when a stable field is renamed, removed or changes its meaning.
 
 ## The `subscriptions.agents.account` RPC
 
-Use `subscriptions.agents.account` on the `paseo-subscriptions` plugin to pin an agent like the account button. Pass `accountId: null` to restore default routing.
+Use `subscriptions.agents.account` on the `paseo-subscriptions` plugin to pin an agent to an account, as the account button does. Pass `accountId: null` to return it to default routing.
 
 ```json
 { "agentId": "agent-1", "accountId": "claude-work", "allowLimited": true }
 ```
 
-`allowLimited: true` pins an agent past provider limits for accounts that can keep working on extra usage. Routing, mid-turn failover or continuation, and idle-agent moves leave it pinned. A limit stop adds a `zerosub-switch` row with `reason: "limit"`, `outcome: "stayed"`, `continued: false`, `continuedIn: null` and `allowLimited: true`. Without the flag, normal eligibility and failover rules apply.
+`allowLimited: true` keeps an agent on its account past a provider limit, for accounts that can keep working on extra usage. Routing, switches and continuations at a limit, and moves of idle agents leave it there. When a limit stops it, the timeline gets a `zerosub-switch` row with `reason: "limit"`, `outcome: "stayed"`, `continued: false`, `continuedIn: null` and `allowLimited: true`. Without the flag, the usual rules apply.
 
-The flag doesn't lift everything:
+The flag lifts only provider limits (`keepsPastLimit` in `server/storage/eligibility.ts`). These still apply:
 
-- A signed-out or disabled account is still swapped.
-- A quota maximum set in Accounts is the user's own ceiling and still applies. A pin to an account at its maximum is refused with or without the flag, and an agent pinned with the flag moves off once its account reaches the maximum.
-- A live model limit or a model exclusion for the agent's model still applies. A pin to an account that limits or excludes the model is refused with or without the flag, and an agent pinned with the flag moves off once its account limits or excludes the model. The flag lifts provider limits only (see `keepsPastLimit` in `server/storage/eligibility.ts`).
-- Pinning the agent again without the flag, or with `accountId: null`, ends it.
+- An agent moves off an account that is signed out or disabled.
+- A quota maximum set in Accounts refuses the pin, with or without the flag. A pinned agent moves off when its account reaches one.
+- A current limit on the agent's model, or a model exclusion that covers it, does the same.
+
+Pinning the agent again without the flag, or with `accountId: null`, ends it.
 
 The call throws, and changes nothing, when:
 
@@ -66,16 +67,18 @@ The call throws, and changes nothing, when:
 - The account is missing, of another family, signed out or disabled.
 - The account is at its quota maximum, or at a live model limit or model exclusion for the agent's model, or (without the flag, with automatic switching on) at its limit.
 - `allowLimited` is set for Codex, Grok or Antigravity. Only Claude and Pi support this flag.
+- The agent is a Codex, Grok or Antigravity one in a turn, or a Grok one whose conversation is on another account.
+- A Codex or Antigravity conversation is already switching accounts.
 
-`ReopenSummary` lists the agent in `reopened` once its session moves. `deferred` means it moves after its busy turn. `pending` means it was still moving when Paseo Subscriptions answered (after about 20 seconds); its timeline says how that went. `failed` carries an `error` for a reload that didn't land, and the agent moves when its session next opens. `continuedIn` is only set when a conversation that can't move in place carried on in a new agent; it's always `null` for a pin with `allowLimited`. An empty summary means the agent had no live session to move. The pin is saved in every case except a throw.
+`ReopenSummary` lists the agent in `reopened` once its session has moved. A Codex thread that moves in the same tab is listed there too while the move waits for its closed chat to open or for Paseo to confirm the reload. `deferred` means that it moves after the turn it is in. `pending` means that it was still moving when Paseo Subscriptions answered, after about 20 seconds, and its timeline will say how that went. `failed` has an `error` for a reload that didn't work, and the agent moves when its session next opens. `continuedIn` is set only when a conversation that can't move in place carried on in a new agent. For a pin with `allowLimited` it is always `null`. An empty summary means that the agent had no open session to move. The pin is saved unless the call throws or the conversation carries on in a new agent.
 
-Before sending work, verify the agent's `agents[]` entry in `subscriptions.state`: `accountId` names the target, `pendingAccountId: null` confirms the session moved, and `allowLimited: true` confirms the flag. Older releases silently drop the input and omit `allowLimited` in state. Creation `metadata["subscriptions.account"]` requests only a normally eligible starting account. Follow it with the pin RPC to stay past a limit.
+Before you send work, check the agent's `agents[]` entry in `subscriptions.state`. `accountId` must name the target, `pendingAccountId: null` confirms that the session has moved, and `allowLimited: true` confirms the flag. Older releases ignore the flag without an error and have no `allowLimited` in the state. `metadata["subscriptions.account"]` at creation only asks for a starting account that can be used normally. To stay past a limit, call the pin RPC afterward.
 
-This RPC creates a user pin (`pinned: true` in `subscriptions.state`). Call it with `accountId: null` to restore the default and automatic routing.
+This RPC creates a user pin (`pinned: true` in `subscriptions.state`, but possibly `false` for Codex, Grok and Antigravity agents). Call it with `accountId: null` to restore the default and automatic routing.
 
 ## The `subscriptions.agents.move_before_limit` RPC
 
-Use `subscriptions.agents.move_before_limit` on the `paseo-subscriptions` plugin to move one agent between turns to a named account before its current one reaches a limit. Other plugins can use this at their own thresholds below 100%. The move creates an automatic binding and uses the usual failover guards.
+Use `subscriptions.agents.move_before_limit` on the `paseo-subscriptions` plugin to move one agent between turns to a named account before its current one reaches a limit. Other plugins can call it at a threshold of their own below 100%. The move is recorded as automatic and follows the same safeguards as a switch at a limit.
 
 ```json
 { "agentId": "agent-1", "accountId": "claude-seat", "stopBackgroundWork": false }
@@ -91,13 +94,13 @@ Use `subscriptions.agents.move_before_limit` on the `paseo-subscriptions` plugin
 
 | `outcome` | Meaning |
 | --- | --- |
-| `moved` | The agent's live session runs on the account now. |
+| `moved` | The agent's open session runs on the account now. |
 | `already` | It ran there already. Nothing changed. |
 | `waiting` | A turn (`waitingFor: "turn"`) or background work (`"background"`, listed in `backgroundWork`) is running. Nothing changed or queued. Ask again once it ends, or with `stopBackgroundWork: true` for background work. |
-| `pending` | Reload continues past the response (about 20 seconds). Read the result from `subscriptions.state` or the timeline row. |
+| `pending` | The reload was still running when the RPC answered, after about 20 seconds. Read the result from `subscriptions.state` or the timeline row. |
 | `refused` | Not moved. `reason` says why. |
 
-`reason` is set for `waiting` and `refused`, and is `null` otherwise. `retryable: true` means asking again as is can work later. Treat an unknown `reason` as a refusal that isn't worth retrying. Keep `detail` for display.
+`reason` is set for `waiting` and `refused`, and is `null` otherwise. `retryable: true` means that the same request can work later. Treat an unknown `reason` as a refusal that isn't worth retrying. `detail` is for display only.
 
 | `reason` | Retryable | Meaning |
 | --- | --- | --- |
@@ -105,27 +108,27 @@ Use `subscriptions.agents.move_before_limit` on the `paseo-subscriptions` plugin
 | `background_work` | yes | Background work is running. |
 | `switch_guard` | yes | It changed accounts 4 times in 10 minutes. |
 | `in_progress` | yes | Another move of this agent is under way. |
-| `reload_failed` | yes | Reload failed. The agent stays put and its binding is restored. |
+| `reload_failed` | yes | The reload failed. The agent stays where it was and its binding is restored. |
 | `auto_switch_off` | no | Automatic switching is off in Paseo Subscriptions. |
 | `not_open` | no | The agent is closed, archived or gone. |
-| `unsupported_provider` | no | This RPC supports only Claude and Pi. It excludes Codex, Grok and Antigravity even when `subscriptions.state` reports a new agent as `movable`. For Antigravity, use the Account menu. |
-| `ineligible_target` | no | The account is missing, of another provider, an API key or paid stand-in (with or without paid API fallback), signed out, disabled, at its limit, at a quota maximum, or at a live model limit or model exclusion for the agent's model. Also returned when the account reached its limit while the agent reloaded, so routing kept the agent where it was. |
-| `user_pinned` | no | The agent is pinned by the user, by `subscriptions.agents.account`, or by `metadata["subscriptions.account"]` at creation (that request binds a portable agent as `user` too, but only when the named account can take it; otherwise ignored). Release it with `subscriptions.agents.account` and `accountId: null` first. |
-| `landed_elsewhere` | no | Reload succeeded, but routing opened the agent on a different account identified by `accountId`. |
+| `unsupported_provider` | no | This RPC supports only Claude and Pi. It refuses Codex, Grok and Antigravity even when `subscriptions.state` reports a new agent as `movable`. For Antigravity, use the Account menu. |
+| `ineligible_target` | no | The account is missing, of another provider, an API key or paid stand-in (with or without paid API fallback), signed out, disabled, at its limit, at a quota maximum, or at a live model limit or model exclusion for the agent's model. Also returned when the account reached its limit while the agent reloaded and routing therefore kept the agent where it was. |
+| `user_pinned` | no | The agent was pinned by the user, by `subscriptions.agents.account` or by `metadata["subscriptions.account"]` at creation, which pins a Claude or Pi agent if the named account can take it and is ignored otherwise. Release it with `subscriptions.agents.account` and `accountId: null` first. |
+| `landed_elsewhere` | no | The reload worked, but routing opened the agent on another account, which `accountId` names. |
 
-The reply's `accountId` names the live session account at response time (`null` if none). To check later, read `subscriptions.state`: `accountId` names the routed account and `pendingAccountId` names the still-live account during a move (`null` once landed).
+`accountId` in the reply names the account of the open session when the RPC answered, or is `null` if there is none. To check later, read `subscriptions.state`. There, `accountId` names the account the agent is routed to, and `pendingAccountId` the one it still runs on during a move (`null` once it has moved).
 
-With `stopBackgroundWork: true`, stop the jobs Paseo can stop within the response deadline, recheck the agent, then reload to end the remaining jobs. If a turn starts or a job cannot be stopped, return `waiting` without reloading. For `moved` and `pending`, `stopped` lists jobs stopped by the call or reload. Other outcomes list only confirmed stops, which persist. Daemon-owned work (including heartbeats) survives reload, never blocks a move and is never stopped.
+With `stopBackgroundWork: true`, the plugin stops the jobs that Paseo can stop before the answer is due, checks the agent again and reloads it, which ends the remaining jobs. If a turn starts, or a job that Paseo can stop is still running, it answers `waiting` and doesn't reload. For `moved` and `pending`, and for `ineligible_target` and `landed_elsewhere` once the agent has reloaded, `stopped` lists the jobs that the call or the reload stopped. Other replies list only jobs confirmed to have stopped, which don't start again. Work that belongs to the daemon, heartbeats included, continues through a reload, never blocks a move and is never stopped.
 
-A landed move writes a `zerosub-switch` row with `reason: "near_limit"`, `outcome: "switched"`, `continued: false` and destination `to`. A reload timeout writes `outcome: "pending"` and defers the move to the next session open. After a `pending` reply, the reload writes the `switched` row if it lands or restores the binding without a row if it fails. `waiting` and `refused` write no row. Only landed moves count against the switch guard. If the call times out, or returns `pending` without a row, check `subscriptions.state` as above before retrying.
+A completed move writes a `zerosub-switch` row with `reason: "near_limit"`, `outcome: "switched"`, `continued: false` and the destination in `to`. If the reload times out, the row has `outcome: "pending"` and the move happens when the session next opens. After a `pending` reply, the reload writes the `switched` row if it works. If it fails, the binding is restored without a row. `waiting` and `refused` write no row, except for `landed_elsewhere`, whose `switched` row names the account the agent opened on. Only moves that changed the account count toward the four switches in 10 minutes, `landed_elsewhere` included. If the call times out, or returns `pending` without a row, check `subscriptions.state` as above before you try again.
 
-If a release returns unknown method, keep the agent stopped or on its current account.
+If the installed release answers that it doesn't know the method, keep the agent stopped or on its current account.
 
 ## The `zerosub-switch` timeline row
 
-Switch outcomes use a timeline envelope with `type: "plugin"` and `kind: "zerosub-switch"`. `SWITCH_ROW_VERSION` supplies its `version` (currently 1), independent of the RPC version. [SwitchRowSchema](../shared/timeline.ts)
+The outcome of a switch is a timeline row with `type: "plugin"` and `kind: "zerosub-switch"`. Its `version` is `SWITCH_ROW_VERSION`, currently 1, and doesn't depend on the RPC version. See [SwitchRowSchema](../shared/timeline.ts).
 
-The envelope's `data` fields below have been stable since Paseo Subscriptions 1.0.0.
+The fields of its `data` below have been stable since Paseo Subscriptions 1.0.0.
 
 | Field | Meaning |
 | --- | --- |
@@ -138,26 +141,25 @@ The envelope's `data` fields below have been stable since Paseo Subscriptions 1.
 | `outcome` | `switched`, `pending`, `continued`, `stayed` or `reset`. |
 | `resetsAt` | ISO 8601 timestamp when the relevant limit lifts, or `null` when unknown. |
 | `continuedIn` | A continuation reference with `agentId` and `title`, or `null`. Follow the reference whenever present, including on `stayed` rows. |
-| `continued` | `true` only means Paseo Subscriptions sent a follow-up. This can happen on an ordinary switch that keeps the same conversation. |
+| `continued` | `true` means that Paseo Subscriptions sent a follow-up. That also happens on an ordinary switch that keeps the same conversation. |
 
-Treat `detail` as display text only. A row with `reason: "exhausted"` and `outcome: "stayed"` means no eligible replacement account was available in the source family. A row with `reason: "limit"`, `outcome: "stayed"` and `allowLimited: true` means the agent is pinned to that account past its limit, so Paseo Subscriptions left it there on purpose; `allowLimited` is absent on every other row.
+Treat `detail` as display text only. A row with `reason: "exhausted"` and `outcome: "stayed"` means that no account in the source family could take over. A row with `reason: "limit"`, `outcome: "stayed"` and `allowLimited: true` means that the agent is pinned to that account past its limit, so Paseo Subscriptions left it there. No other row has `allowLimited`.
 
-Consumers accept unknown `reason` and `family` values and missing optional fields. The row version increases
-only when a stable field is renamed, removed, or changes meaning.
+Expect unknown `reason` and `family` values and missing optional fields. The row's version increases only when a stable field is renamed, removed or changes its meaning.
 
 ## Who may call what
 
-The Paseo daemon authenticates clients and invokes these handlers; the plugin adds no caller check of its own ([`SECURITY.md`](../SECURITY.md), [`THREAT_MODEL.md`](THREAT_MODEL.md) T1). The matrix below is the handler-level enforcement that exists today. It assumes a single operator: anyone who can reach the daemon can administer accounts, keys, proxies and imports. Do not expose the daemon to less-trusted clients until the daemon supplies a caller identity the plugin can check.
+The Paseo daemon authenticates clients and calls these handlers. The plugin adds no check of the caller ([`SECURITY.md`](../SECURITY.md), [`THREAT_MODEL.md`](THREAT_MODEL.md) T1). The table shows what the handlers themselves enforce. It assumes a single operator: anyone who can reach the daemon can administer accounts, keys, proxies and imports. Do not expose the daemon to clients you trust less until it can tell the plugin who is calling.
 
-| Surface | Principal | Objects | Enforcement |
+| Entry point | Caller | Objects | Enforcement |
 | --- | --- | --- | --- |
-| Admin RPCs and the account button (`subscriptions.*`) | Authenticated daemon client (operator) | All accounts, homes, keys, proxies | Daemon authentication only; no per-RPC role check. Handlers validate account and agent IDs against the registry and refuse unknown or wrong-family objects. |
-| `subscriptions.accounts.vertex.save` | Authenticated daemon client (operator) | Service account file path, project, region and optional model shortcut | Verifies sign-in and saves routing settings. File contents stay on the host. |
-| `subscriptions.state`, `subscriptions.vertex`, `subscriptions.preview` | Authenticated daemon client (operator) | Account list, usage windows, routing simulation | Read-only or display-only; secrets never returned (masked hints only). |
-| `subscriptions.plan` | Authenticated daemon client (operator) | One account's renewal or budget plan | Mutating: sets or clears the named account's plan (budgets need a Claude/Codex API account, renewals a subscription); refuses an unknown account. No secrets involved. |
-| `subscriptions.agents.account`, `subscriptions.agents.move_before_limit` | Another plugin or the operator | One named agent | Refuses unknown/archived agents and wrong-family, signed-out, disabled or at-limit targets. A user pin is respected: `move_before_limit` refuses a pinned agent before stopping any background work. Removing a pinned-to account ends the pin instead (restoring a paused CLI-login peer where applicable) and moves the agent off it; the pin-release RPC above is the way to unpin without removing. |
-| Agent creation `metadata["subscriptions.account"]` | Whoever creates the agent | The new agent only | Binds the new agent as `user` (pinned) only when the named account can take it; otherwise ignored. |
-| Usage-source `fetch` | Paseo daemon | One account ID | Returns cached usage windows only; unknown IDs read as unavailable. |
-| Lifecycle hooks (`agent.*`, settings) | Paseo daemon | The event's agent | Internal alignment of the daemon-reported agent; no client-supplied object. |
+| Admin RPCs and the account button (`subscriptions.*`) | Authenticated daemon client (operator) | All accounts, homes, keys, proxies | Only the daemon's authentication. No RPC checks a role. Handlers check account and agent IDs against the registry and refuse those that are unknown or of the wrong family. |
+| `subscriptions.accounts.vertex.save` | Authenticated daemon client (operator) | Path of the service account file, project, region and optional model shortcut | Checks the sign-in and saves the routing settings. The file's contents stay on the host. |
+| `subscriptions.state`, `subscriptions.vertex`, `subscriptions.preview` | Authenticated daemon client (operator) | Account list, usage windows, routing simulation | Read-only. Secrets are never returned, only masked hints. |
+| `subscriptions.plan` | Authenticated daemon client (operator) | One account's renewal or budget plan | Sets or clears the named account's plan and refuses an unknown account. A budget needs a Claude or Codex API account. A renewal date needs a subscription, and is refused for an entry out of use while another has the same subscription. Clearing always works. No secrets involved. |
+| `subscriptions.agents.account`, `subscriptions.agents.move_before_limit` | Another plugin or the operator | One named agent | Refuses an unknown or archived agent and an account that is of the wrong family, signed out, disabled or at its limit. `move_before_limit` refuses a pinned agent before it stops any background work. Removing the account an agent is pinned to ends the pin, brings back a CLI login paused for that account where that applies, and moves the agent off it. To end a pin without removing the account, use `subscriptions.agents.account` with `accountId: null`. |
+| Agent creation `metadata["subscriptions.account"]` | Whoever creates the agent | The new agent only | Pins the new agent as `user` only when the named account can take it, and is ignored otherwise. |
+| Usage-source `fetch` | Paseo daemon | One account ID | Returns only cached usage windows. An unknown ID reads as unavailable. |
+| Lifecycle hooks (`agent.*`, settings) | Paseo daemon | The event's agent | Act only on the agent the daemon reports. No object comes from a client. |
 
-Object checks are deny-by-default at the handler: an unknown account, agent, or login ID throws or reads as unavailable rather than falling through, and a finished sign-in refuses further codes or cancellation rather than replaying its view. There are no roles, tenants, or per-user objects in this single-operator plugin, so there is no horizontal (user-vs-user) access to deny; the deny side that exists is wrong-object, wrong-family, wrong-kind (subscription vs API vs Azure vs Bedrock), signed-out, disabled, at-limit, and pinned refusals, each covered by tests beside its handler (`server/integration/authz-deny.test.ts` for the cross-kind and finished-session cases). Privileged operations are logged to the daemon log (account adds, removals, moves, sign-outs, and key, credential, endpoint and proxy changes, with hints only) without secrets; there is no separate audit store.
+A handler refuses whatever it doesn't recognize. An unknown account, agent or login ID throws or reads as unavailable, and a finished sign-in refuses further codes and cancellation. The plugin has one operator and no roles, tenants or objects per user, so there is no access between users to deny. What the handlers refuse is the wrong object, family or kind of account (subscription, API, Azure, Bedrock), and accounts that are signed out, disabled, at a limit or pinned. The tests are beside each handler, and those for the wrong kind and for finished sign-ins in `server/integration/authz-deny.test.ts`. Adding, removing, moving or signing out an account, and changing a key, credential, endpoint or proxy, is written to the daemon log with masked hints and no secrets. There is no separate audit store.

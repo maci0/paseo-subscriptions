@@ -329,6 +329,16 @@ describe("account pills", () => {
       // With no reading, the same windows, empty, and the limit's own end.
       ["away (limit reached ↻4h10m)", "5h – · 7d –"],
     ]);
+    const chat = view(
+      [account("chat", { family: "codex", isDefault: true }), account("key", { family: "codex", plan: "API key" })],
+      {},
+      "codex",
+    );
+    expect(rows((await harness(chat, "codex")).items()).map(([, detail]) => detail)).toEqual([
+      "5h – · 7d –",
+      // There are no windows on an API key.
+      null,
+    ]);
     // Only usage fits the pill. The tooltip lists the account, then each window on its own line.
     expect(pill.face()).toMatchObject({
       label: "Claude · 5h 4 · 7d 24",
@@ -344,6 +354,29 @@ describe("account pills", () => {
     vi.setSystemTime(new Date(2026, 9, 29, 15, 34));
     pill.publish(view([work, home, busy, away]));
     expect(rows(pill.items())[0]).toEqual(["work", "5h 0% · 7d 24% ↻17h26m"]);
+  });
+
+  it("keeps the countdown and usage current while the state stays the same, with a timer only while a pill shows", async () => {
+    vi.setSystemTime(new Date(2026, 9, 28, 15, 0));
+    const windows = [
+      { id: "five_hour", label: "5-hour", usedPercent: 90, resetsAt: new Date(2026, 9, 28, 15, 10).toISOString() },
+    ];
+    const work = account("work", { isDefault: true, usage: { ...used(0), windows } });
+    const pill = await harness(view([work, account("home")]));
+    expect(pill.face()).toMatchObject({
+      label: "Claude · 5h 90",
+      title: "Claude account: work\n5h 90% · resets in 10m (15:10)",
+    });
+    await vi.advanceTimersByTimeAsync(3 * 60_000);
+    expect(pill.face().title).toBe("Claude account: work\n5h 90% · resets in 7m (15:10)");
+    await vi.advanceTimersByTimeAsync(8 * 60_000);
+    expect(pill.face()).toMatchObject({ label: "Claude · 5h 0", title: "Claude account: work\n5h 0%" });
+    pill.publish(view([work]));
+    expect(vi.getTimerCount()).toBe(0);
+    pill.publish(view([work, account("home")]));
+    expect(vi.getTimerCount()).toBe(1);
+    pill.stop();
+    expect(vi.getTimerCount()).toBe(0);
   });
 
   it("gives an API account, billed per use with no windows, only its name", async () => {

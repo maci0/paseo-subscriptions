@@ -52,3 +52,21 @@ it("refuses an undeclared Bedrock model field instead of clearing every override
   expect(input({ sonnet: "example-model" }).error).toBeUndefined();
   expect(input({ sonet: "example-model" }).success).toBe(false);
 });
+
+it("bounds every ID in an RPC input", async () => {
+  const [rpc, planning] = await Promise.all([import("./rpc"), import("./planning")]);
+  const ids = ["accountId", "agentId", "loginId", "unavailable"];
+  const inputs = Object.values({ ...rpc, ...planning }).flatMap((entry) =>
+    typeof entry === "object" && "input" in entry && "shape" in entry.input ? [entry] : [],
+  );
+  const checked = inputs.flatMap(({ name, input }) =>
+    Object.entries(input.shape as Record<string, { safeParse(value: unknown): { success: boolean } }>)
+      .filter(([key]) => ids.includes(key))
+      .map(([key, schema]) => ({
+        field: `${name} ${key}`,
+        takes: [256, 257].map((length) => schema.safeParse("x".repeat(length)).success),
+      })),
+  );
+  expect(checked.length).toBeGreaterThan(20);
+  expect(checked.filter(({ takes }) => !takes[0] || takes[1])).toEqual([]);
+});

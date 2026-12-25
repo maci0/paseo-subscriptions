@@ -9,22 +9,25 @@ import {
   SettingsSwitch,
   useToast,
 } from "@getpaseo/plugin/client/ui";
-import { memo, type ReactNode, useCallback, useEffect, useState } from "react";
+import { type Dispatch, memo, type ReactNode, type SetStateAction, useCallback, useEffect, useState } from "react";
 import { Animated, Platform, Pressable, ScrollView, Text, View, type ViewStyle } from "react-native";
 import { codexFastLive } from "../../shared/codex-fast-date";
 import {
   accountSubtitle,
+  creditsLeft,
   describeReopen,
   formatAge,
   formatCredits,
   formatExtraUsage,
+  formatPercent,
   formatPlan,
   formatResetIn,
   isDisabled,
+  limitSummary,
   paidStandIn,
   shownAccounts,
   staleNotice,
-  usageSummary,
+  usesApiKey,
 } from "../../shared/format";
 import {
   type AccountView,
@@ -49,9 +52,10 @@ import {
 } from "../../shared/rpc";
 import { firstGrapheme } from "../../shared/text";
 import { MONO, quotaColor, quotaPalette } from "../colors";
+import { useMinute } from "../minute";
 import { ResetConfirm, redeemToast, resetBadge } from "../reset-confirm";
 import { PreferencesScreen } from "../settings/settings-screen";
-import { describe, stoppedWaiting, useStore, VISIBLE_POLL_MS, type ZeroSubStore } from "../store";
+import { describe, stoppedWaiting, useShown, useStore, VISIBLE_POLL_MS, type ZeroSubStore } from "../store";
 import {
   ACTIONS,
   AlertText,
@@ -76,7 +80,7 @@ import { BedrockAccountModal, bedrockCardDetails } from "./bedrock-account";
 import {
   type CardActionKey,
   cardActions,
-  claudeCardDetails,
+  cardDetails,
   offersSignOut,
   openAiCardDetails,
   removeText,
@@ -98,7 +102,7 @@ import { useSave, useTextInput } from "./form";
 import { metrics, sortedAccounts } from "./metrics";
 import { PaceSection } from "./pace";
 import { AddPiAccountModal, HomesHint, PiSectionNotes, ProxyModal, piCardDetails, ShellHint } from "./pi-accounts";
-import { AccountPlan, Planning } from "./planning";
+import { AccountPlan, type PlanDraft, Planning } from "./planning";
 import { useTileDrag } from "./tile-drag";
 import { VertexAccountForm } from "./vertex-account";
 
@@ -111,6 +115,7 @@ function matchesFilter(account: AccountView, filter: Display["filter"]) {
 export function AccountsSurface(props: PluginSurfaceProps & { store: ZeroSubStore }) {
   const { theme, layout, host, store } = props;
   const { state, error, updatedAt } = useStore(store);
+  useMinute();
   const toast = useToast();
   const text = useText(theme);
   const [size, setSize] = useState<"wide" | "compact" | "narrow">("wide");
@@ -164,15 +169,20 @@ export function AccountsSurface(props: PluginSurfaceProps & { store: ZeroSubStor
   const accounts = state ? shownAccounts(state) : [];
   const actions = state && planningOpen ? nextActions(accounts, Date.now()) : null;
   const actionCount = actions?.length ?? (state ? nextActions(accounts, Date.now(), true) : 0);
+  const planningLabel = `Planning and Vertex AI${actionCount ? `, ${actionCount} next action${actionCount === 1 ? "" : "s"}` : ""}`;
   const families = shownFamilies(accounts);
   const filtered = display.filter !== "all";
+  /** Accounts whose cards have a form open: they stay shown when they stop matching the filter. */
+  const [held, setHeld] = useState<readonly string[]>([]);
   const groups = state
     ? families
         .map((family) => ({
           family,
           accounts: accounts.filter((a) => a.family === family),
         }))
-        .filter((group) => !filtered || group.accounts.some((a) => matchesFilter(a, display.filter)))
+        .filter(
+          (group) => !filtered || group.accounts.some((a) => held.includes(a.id) || matchesFilter(a, display.filter)),
+        )
     : [];
   let ready = 0;
   if (state) {
@@ -234,7 +244,7 @@ export function AccountsSurface(props: PluginSurfaceProps & { store: ZeroSubStor
               <IconButton
                 theme={theme}
                 icon={planningOpen ? "X" : "CalendarDays"}
-                label={planningOpen ? "Close planning" : "Planning and Vertex AI"}
+                label={planningOpen ? "Close planning" : planningLabel}
                 expanded={planningOpen}
                 tooltipPlacement="bottom"
                 onPress={() => togglePanel("plan")}
@@ -244,7 +254,7 @@ export function AccountsSurface(props: PluginSurfaceProps & { store: ZeroSubStor
                 theme={theme}
                 icon={planningOpen ? "X" : "CalendarDays"}
                 label={planningOpen ? "Close" : actionCount ? `Plan (${actionCount})` : "Plan"}
-                accessibilityLabel={planningOpen ? "Close planning" : "Planning and Vertex AI"}
+                accessibilityLabel={planningOpen ? "Close planning" : planningLabel}
                 expanded={planningOpen}
                 size="small"
                 tooltip={planningOpen ? "Close planning" : "Renewals, next actions and Vertex AI"}
@@ -392,6 +402,8 @@ export function AccountsSurface(props: PluginSurfaceProps & { store: ZeroSubStor
                 order={order[family]}
                 reorder={tiles.status === "ready" && !offline ? reorder : undefined}
                 display={display}
+                held={held}
+                onHold={setHeld}
                 accounts={accounts}
                 state={state}
                 theme={theme}
@@ -459,6 +471,8 @@ function StaleNotice({ theme, message, onRetry }: { theme: Theme; message: strin
 
 function FamilySection({
   display,
+  held,
+  onHold,
   order,
   reorder,
   family,
@@ -471,6 +485,8 @@ function FamilySection({
   onSignIn,
 }: {
   display: Display;
+  held: readonly string[];
+  onHold: Dispatch<SetStateAction<readonly string[]>>;
   order?: string[];
   reorder?: (family: Family, ids: string[]) => void;
   family: Family;
@@ -499,7 +515,10 @@ function FamilySection({
   );
   const stats = new Map(accounts.map((a) => [a, metrics(a, now)]));
   const read = (account: AccountView) => stats.get(account) ?? metrics(account, now);
-  const matching = display.filter === "all" ? accounts : accounts.filter((a) => matchesFilter(a, display.filter));
+  const matching =
+    display.filter === "all"
+      ? accounts
+      : accounts.filter((a) => held.includes(a.id) || matchesFilter(a, display.filter));
   const visible = collapsed ? [] : sortedAccounts(matching, display.sort, read, order);
   const drag = useTileDrag(visible, theme.colors, (ids) => {
     // Replace only visible slots, including when CLI logins are hidden.
@@ -548,7 +567,7 @@ function FamilySection({
     }
   }
   const resetSummary = banked ? resetBadge(banked, fable) : "";
-  const weekly = readings ? Math.round(total / readings) : null;
+  const weekly = readings ? formatPercent(total / readings) : null;
   const capacity = measured > 1 ? `${(weeklyLeft / 100).toFixed(2)} / ${measured} weekly quotas left` : null;
   const strategy = next && selectionLabel(state, next);
   const previewButton =
@@ -570,7 +589,7 @@ function FamilySection({
           accessibilityState={{ expanded: accounts.length ? !collapsed : undefined }}
           disabled={!accounts.length}
           aria-expanded={accounts.length ? !collapsed : undefined}
-          accessibilityLabel={`${title}, ${count} account${accounts.length === 1 ? "" : "s"}${weekly === null ? "" : `, weekly${readings > 1 ? " average" : ""} ${weekly}% used`}${resetSummary ? `, ${resetSummary}` : ""}`}
+          accessibilityLabel={`${title}, ${count} account${accounts.length === 1 ? "" : "s"}${weekly === null ? "" : `, weekly${readings > 1 ? " average" : ""} ${weekly} used`}${resetSummary ? `, ${resetSummary}` : ""}`}
           onPress={() => {
             setCollapsed(!collapsed);
             setSection(null);
@@ -603,11 +622,11 @@ function FamilySection({
                   {
                     fontFamily: MONO,
                     fontWeight: "600",
-                    color: quotaColor(palette, weekly, theme.colors.foreground),
+                    color: quotaColor(palette, total / readings, theme.colors.foreground),
                   },
                 ]}
               >
-                Weekly{readings > 1 ? " average" : ""} · {weekly}% used
+                Weekly{readings > 1 ? " average" : ""} · {weekly} used
               </Text>
             ) : null}
             {resetSummary ? <Text style={text.small}>{resetSummary}</Text> : null}
@@ -730,6 +749,7 @@ function FamilySection({
                   theme={theme}
                   store={store}
                   paidFallback={state.paidApiFallback ?? false}
+                  onHold={onHold}
                   onSignIn={() => onSignIn(account)}
                 />
               ) : null}
@@ -768,6 +788,7 @@ function AccountCard({
   theme,
   store,
   paidFallback,
+  onHold,
   onSignIn,
 }: {
   account: AccountView;
@@ -779,10 +800,13 @@ function AccountCard({
   /** Paid API accounts may take over automatically once all subscriptions are exhausted. */
   paidFallback: boolean;
   compact: boolean;
+  /** Adds the account while a form or question of its card is open. */
+  onHold: Dispatch<SetStateAction<readonly string[]>>;
   onSignIn(): void;
 }) {
   const text = useText(theme);
   const toast = useToast();
+  const shown = useShown();
   // Actions overlap (a usage read during a removal, say), so each keeps its own flag.
   const [busy, setBusy] = useState<Partial<Record<BusyKey, boolean>>>({});
   const [renaming, setRenaming] = useState(false);
@@ -806,11 +830,8 @@ function AccountCard({
   const details = !expanded
     ? null
     : bedrock
-      ? [bedrockCardDetails(account), claudeCardDetails(account)].filter(Boolean).join(" · ")
-      : (piCardDetails(account) ??
-        claudeCardDetails(account) ??
-        azureCardDetails(account) ??
-        openAiCardDetails(account));
+      ? [bedrockCardDetails(account), cardDetails(account)].filter(Boolean).join(" · ")
+      : (piCardDetails(account) ?? cardDetails(account) ?? azureCardDetails(account) ?? openAiCardDetails(account));
   // The buttons past the first few, shown under the name (see `splitCardActions`).
   const [moreActions, setMoreActions] = useState(false);
   // Confirm session-folder moves because they copy and rename files.
@@ -818,6 +839,30 @@ function AccountCard({
   // Reset to off whenever the Remove dialog opens for an account with a retained folder.
   const [signOut, setSignOut] = useState(false);
   const [confirmReset, setConfirmReset] = useState(false);
+  const [planDraft, setPlanDraft] = useState<PlanDraft>();
+  const savedModels = account.excludedModels?.join(", ") ?? "";
+  const [modelDraft, setModelDraft] = useState<{ saved: string; value: string }>();
+  // Dropped once the saved list changes: back at its old value later, the list would show the old edit.
+  if (modelDraft && modelDraft.saved !== savedModels) setModelDraft(undefined);
+  const draft = modelDraft?.saved === savedModels ? modelDraft.value : savedModels;
+  const modelsEdited = routing && draft !== savedModels;
+  const asking =
+    (planDraft && expanded) ||
+    modelsEdited ||
+    renaming ||
+    editingApi ||
+    editingProxy ||
+    editingFast ||
+    editingAzure ||
+    editingBedrock ||
+    confirmRemove !== false ||
+    confirmSessions ||
+    confirmReset;
+  useEffect(() => {
+    if (!asking) return;
+    onHold((all) => [...all, account.id]);
+    return () => onHold((all) => all.filter((id) => id !== account.id));
+  }, [asking, account.id, onHold]);
   const resets = account.usage?.resets ?? null;
   const fableResets = account.usage?.fableResets;
   const credits = account.usage?.credits ?? null;
@@ -899,24 +944,21 @@ function AccountCard({
     else toast.error(describe(error));
   }
 
-  const savedModels = account.excludedModels?.join(", ") ?? "";
-  const [modelDraft, setModelDraft] = useState<{ saved: string; value: string }>();
-  const draft = modelDraft?.saved === savedModels ? modelDraft.value : savedModels;
-  const models =
-    routing && draft !== savedModels
-      ? ExcludedModelsSchema.safeParse(
-          draft
-            .split(",")
-            .map((id) => id.trim())
-            .filter(Boolean),
-        )
-      : null;
+  const models = modelsEdited
+    ? ExcludedModelsSchema.safeParse(
+        draft
+          .split(",")
+          .map((id) => id.trim())
+          .filter(Boolean),
+      )
+    : null;
   async function changePriority(
     patch: { priority: number | null } | { weight: number } | { excludedModels: string[] },
   ) {
     await run("priority", async () => {
       await store.rpc(setAccountPriority, { accountId: account.id, ...patch });
       await store.refresh();
+      if ("excludedModels" in patch) setModelDraft(undefined);
       toast.show(
         "priority" in patch
           ? patch.priority === null
@@ -992,7 +1034,6 @@ function AccountCard({
         setConfirmRemove(false);
         void store.refresh();
       },
-      // A refusal stays in the open dialog, naming what still holds the account.
       (error) => {
         if (stoppedWaiting(error)) {
           toast.show(`Still removing ${account.label}; agents move off it. Timelines say when switched.`, {
@@ -1001,7 +1042,9 @@ function AccountCard({
           });
           void store.refresh();
           setConfirmRemove(false);
-        } else setConfirmRemove(describe(error) || true);
+          // A refusal stays in the open dialog, naming what still holds the account.
+        } else if (shown.current) setConfirmRemove(describe(error) || true);
+        else toast.error(describe(error));
       },
     );
   }
@@ -1081,9 +1124,7 @@ function AccountCard({
         return act(
           "KeyRound",
           "API settings",
-          account.family === "pi"
-            ? "API settings: key and base URL"
-            : "API settings: key, base URL and traffic switches",
+          `API settings: key${account.family === "codex" ? "" : account.family === "claude" ? ", base URL and traffic switches" : " and base URL"}`,
           () => setEditingApi(true),
         );
       case "azure":
@@ -1114,11 +1155,7 @@ function AccountCard({
         return act(
           "Trash2",
           "Remove",
-          account.externalHome
-            ? "Remove only: sign-in, files and launcher stay"
-            : api
-              ? "Remove: delete its saved key"
-              : "Remove: sign it out and delete its saved login",
+          removeText(account).tooltip,
           () => {
             setSignOut(false);
             setConfirmRemove(true);
@@ -1150,7 +1187,7 @@ function AccountCard({
       {split.more.length > 0
         ? iconButton("more", {
             icon: "Ellipsis",
-            label: moreActions ? `${account.label}: Fewer actions` : `${account.label}: More actions`,
+            label: moreActions ? "Fewer actions" : "More actions",
             expanded: moreActions,
             tooltip: moreActions ? "Hide the other actions" : "More actions for this account",
             onPress: () => setMoreActions((open) => !open),
@@ -1322,7 +1359,10 @@ function AccountCard({
             />
           ))
         ) : disabled ? null : (
-          <Text style={text.small}>{account.usage?.error ?? usageSummary(account) ?? "Checking usage…"}</Text>
+          <Text style={text.small}>
+            {[limitSummary(account), account.usage?.error].filter(Boolean).join(" · ") ||
+              (account.usage ? "No usage limits reported." : "Checking usage…")}
+          </Text>
         )}
         {stats.stale && !signedOut && !disabled && windows.length > 0 && !account.usage?.error ? (
           <AlertText theme={theme} tone="warning">
@@ -1330,7 +1370,7 @@ function AccountCard({
           </AlertText>
         ) : null}
         {stats.forecast || stats.waste ? <Text style={text.muted}>{stats.forecast ?? stats.waste}</Text> : null}
-        {routing && !api && account.family !== "pi" ? (
+        {routing && !usesApiKey(account) && account.family !== "pi" ? (
           <SettingsCard>
             <SettingsSelect
               label="Priority"
@@ -1387,8 +1427,15 @@ function AccountCard({
             }
           />
         ) : null}
-        {expanded || account.planSettings || account.billing ? (
-          <AccountPlan theme={theme} store={store} account={account} expanded={expanded} />
+        {expanded || planDraft || account.planSettings || account.billing ? (
+          <AccountPlan
+            theme={theme}
+            store={store}
+            account={account}
+            expanded={expanded}
+            values={planDraft}
+            setValues={setPlanDraft}
+          />
         ) : null}
         {expanded && account.pace ? (
           <View style={{ borderTopWidth: 1, borderTopColor: theme.colors.border, paddingTop: 10 }}>
@@ -1397,7 +1444,8 @@ function AccountCard({
         ) : null}
         {!signedOut && account.usage?.agyCredits != null ? (
           <Text style={text.small}>
-            {account.usage.agyCredits} AI credits left{account.usage.agyCreditsCached ? " (last known)" : ""}
+            {creditsLeft(account.usage.agyCredits, "AI")}
+            {account.usage.agyCreditsCached ? " (last known)" : ""}
           </Text>
         ) : null}
         {!signedOut && credits ? <Text style={text.small}>{formatCredits(credits)}</Text> : null}
@@ -1440,7 +1488,7 @@ function AccountCard({
                 size="small"
                 icon="CirclePlay"
                 label="Enable"
-                tooltip="Use this account again once it's signed in"
+                tooltip="Enable this account"
                 tooltipAlign="end"
                 busy={busy.toggle}
                 onPress={() => void toggle()}
@@ -1608,6 +1656,7 @@ function AccountCard({
                 label="Cancel"
                 tooltip="Leave the sessions folder as it is"
                 tooltipAlign="end"
+                disabled={busy.sessions}
                 onPress={() => setConfirmSessions(false)}
               />
               <Button
@@ -1654,6 +1703,7 @@ function AccountCard({
                 label="Cancel"
                 tooltip="Keep this account"
                 tooltipAlign="end"
+                disabled={busy.remove}
                 onPress={() => setConfirmRemove(false)}
               />
               <Button
@@ -1721,7 +1771,14 @@ function RenameModal({
         <ErrorText theme={theme} error={error} />
         {!error && unchanged ? <Text style={text.small}>Type a new name.</Text> : null}
         <View style={ACTIONS}>
-          <Button theme={theme} label="Cancel" tooltip="Keep the current name" tooltipAlign="end" onPress={onClose} />
+          <Button
+            theme={theme}
+            label="Cancel"
+            tooltip="Keep the current name"
+            tooltipAlign="end"
+            disabled={saving}
+            onPress={onClose}
+          />
           <Button
             theme={theme}
             tone="primary"

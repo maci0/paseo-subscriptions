@@ -1,11 +1,12 @@
-import { describe, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { type SwitchRow, SwitchRowSchema } from "../shared/timeline";
 
 // Node tests can't load the react-native views beside this plain-text row note.
 vi.mock("react-native", () => ({ Text: () => null, View: () => null }));
 vi.mock("@getpaseo/plugin/client/ui", () => ({ Icon: () => null }));
+vi.mock("./minute", () => ({ useMinute: () => undefined }));
 
-import { describeRow } from "./switch-row";
+import { describeRow, SwitchRowView } from "./switch-row";
 
 const at = "2026-11-11T00:00:00.000Z";
 
@@ -28,6 +29,27 @@ function row(patch: Partial<SwitchRow>): SwitchRow {
 }
 
 describe("describing a switch row", () => {
+  afterEach(() => vi.useRealTimers());
+
+  it("says when the limit resets until it has", () => {
+    vi.useFakeTimers({ now: Date.parse(at) });
+    const resetsAt = "2026-11-11T02:14:00.000Z";
+    const fork = { toProvider: "opencode", to: "OpenCode", continuedIn: { agentId: "fork-1", title: "Fix" } } as const;
+    const notes = () =>
+      [row({ reason: "limit", resetsAt }), row({ resetsAt, outcome: "stayed" }), row({ resetsAt, ...fork })].map(
+        describeRow,
+      );
+    const [limit, stayed, forked] = notes();
+    expect(limit).toBe("marketing hit its usage limit (resets in 2h 14m). Switched to hello and carried on.");
+    expect(stayed).toContain("at its limit; marketing resets in 2h 14m.");
+    expect(forked).toContain("at its limit (marketing resets in 2h 14m), so the work");
+    vi.setSystemTime(Date.parse(resetsAt) + 72 * 3_600_000);
+    const [later, laterStayed, laterForked] = notes();
+    expect(later).toBe("marketing hit its usage limit. Switched to hello and carried on.");
+    expect(laterStayed).toContain("Every Claude account is at its limit. Add another");
+    expect(laterForked).toContain("Every Claude account is at its limit, so the work");
+  });
+
   it("names the Antigravity account and tab after a quota handoff", () => {
     expect(
       describeRow(
@@ -79,7 +101,7 @@ describe("describing a switch row", () => {
     ],
     [
       "found",
-      "Paseo Subscriptions found the existing OpenCode continuation “Fix the build (continued on OpenCode)” but couldn't tell what it has received. Nothing was sent; open that chat to check it against the latest instructions. DETAIL",
+      "Paseo Subscriptions found the existing continuation “Fix the build (continued on OpenCode)” but couldn't tell what it has received. Nothing was sent; open that chat to check it against the latest instructions. DETAIL",
     ],
     [
       "uncertain",
@@ -140,5 +162,24 @@ describe("describing a switch row", () => {
   it("says a pacing move left an account close to its 5-hour limit", () => {
     const note = describeRow(row({ reason: "pacing", from: "work", to: "personal", continued: false }));
     expect(note).toBe("work is close to its 5-hour limit. Switched to personal.");
+  });
+
+  it.each([
+    ["claude", true],
+    ["codex", true],
+    ["antigravity", false],
+    ["grok", false],
+    ["pi", false],
+  ] as const)("suggests a banked reset only where there are any: %s", (family, suggested) => {
+    const note = describeRow(row({ family, outcome: "stayed", continued: false }));
+    expect(note.includes("banked reset")).toBe(suggested);
+    expect(note).toMatch(/Add another account(, use a banked reset from the account button,)? or wait\.$/);
+  });
+
+  it("announces a used reset as that, not as a warning", () => {
+    const data = row({ reason: "limit", outcome: "reset", detail: "Limits reset." });
+    const theme = { colors: { statusWarning: "warning", foregroundMuted: "muted" } };
+    const view = SwitchRowView({ item: { data }, theme } as never) as { props: { accessibilityLabel: string } };
+    expect(view.props.accessibilityLabel).toMatch(/^Reset used: /);
   });
 });

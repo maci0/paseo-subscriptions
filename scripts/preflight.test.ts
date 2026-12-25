@@ -5,12 +5,10 @@ import { join, resolve } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 
 /**
- * The preflight probes the real install tree by design: it must catch a
- * stale `node_modules` (the overrides bump that left glob@7.2.3 installed
- * while the lockfile pinned 14.0.9) with a named fix in under a second,
- * instead of eight SBOM/CLI test failures after a 75s run. Fake trees
- * replay fixed package.json versions so the verdict does not depend on
- * the host install.
+ * The preflight reads the real install tree: a stale `node_modules` (glob 7.2.3 left installed
+ * after an override moved the lockfile to 14.0.9, say) must fail in under a second with a message
+ * naming the fix, before any SBOM or CLI test does. The fake trees have fixed package.json
+ * versions, so the result doesn't depend on what this host has installed.
  */
 
 const SCRIPT = resolve(import.meta.dirname, "preflight.mjs");

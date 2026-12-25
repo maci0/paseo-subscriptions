@@ -26,6 +26,7 @@ import {
 } from "../../shared/model";
 import { setAgentAccount } from "../../shared/rpc";
 import { lowerFirst } from "../../shared/text";
+import { everyMinute } from "../minute";
 import { resetPopover } from "../reset-confirm";
 import { describe, finishAccountMove, type ZeroSubStore } from "../store";
 import { accountMenu, type MenuEntry } from "./account-menu";
@@ -95,6 +96,7 @@ export function contributePills(client: PluginClientContext, store: ZeroSubStore
   let stopped = false;
   let lookAgain: ReturnType<typeof setTimeout> | null = null;
   let release: (() => Promise<void>) | undefined;
+  let stopClock: (() => void) | null = null;
   let indexedState: StateView | null = null;
   const index: StateIndex = { routes: new Map(), byFamily: new Map(), byId: new Map() };
   const { routes, byFamily, byId } = index;
@@ -138,6 +140,15 @@ export function contributePills(client: PluginClientContext, store: ZeroSubStore
     return state;
   }
 
+  /** Keeps countdowns moving while the state stays the same; no timer while no pill shows. */
+  function syncClock(): void {
+    if (pills.size > 0) stopClock ??= everyMinute(() => syncAgents(agents.keys()));
+    else {
+      stopClock?.();
+      stopClock = null;
+    }
+  }
+
   function syncAgent(agentId: string, now = Date.now(), unmoving?: Map<AccountView, PillFace>): void {
     if (stopped) return;
     const state = indexState();
@@ -147,6 +158,7 @@ export function contributePills(client: PluginClientContext, store: ZeroSubStore
     if (existing && (!standing || existing.agent !== agent)) {
       existing.registration.remove();
       pills.delete(agentId);
+      syncClock();
       existing = undefined;
     }
     if (!state || !agent || !standing) return;
@@ -175,6 +187,7 @@ export function contributePills(client: PluginClientContext, store: ZeroSubStore
         },
       });
       pills.set(agentId, { agent, registration, face });
+      syncClock();
     } catch (error) {
       console.warn("[Paseo Subscriptions] could not add account pill", describe(error));
     }
@@ -294,6 +307,7 @@ export function contributePills(client: PluginClientContext, store: ZeroSubStore
     unsubscribeControls();
     for (const pill of pills.values()) pill.registration.remove();
     pills.clear();
+    syncClock();
     agents.clear();
     moves.clear();
     updatedDuringPaging.clear();
@@ -365,7 +379,7 @@ function standingOf(state: StateView, agent: TrackedAgent, inComposer: boolean, 
     (index
       ? index.byFamily.get(other)?.some(standsIn) === true
       : state.accounts.some((account) => account.family === other && standsIn(account)));
-  // OpenCode is a harness, not an account: once this host has it, any Claude agent can continue there
+  // OpenCode is another agent program, not an account: once this host has it, any Claude agent can continue there
   // manually, regardless of account state or automatic forking. Even a single ready account gets the
   // pill for that entry; Codex still needs two accounts or a way out of a limit.
   const offerOpenCode = family === "claude" && state.openCodeAvailable;
@@ -607,13 +621,16 @@ export function accountName(state: StateView, account: AccountView, now: number)
 
 /**
  * Account-wide limiting windows at `now`, excluding model limits like "Weekly · Opus". Omit
- * signed-out accounts' potentially stale readings.
+ * signed-out accounts' potentially stale readings. Past its reset, a window starts again from
+ * nothing until the next reading.
  */
-function shownWindows(account: AccountView, now: number): { name: string; percent: number; resetsAt: string | null }[] {
+export function shownWindows(
+  account: AccountView,
+  now: number,
+): { name: string; percent: number; resetsAt: string | null }[] {
   if (account.status === "signed_out" || !account.usage) return [];
   return account.usage.windows.filter(capsAccount).map((usageWindow) => ({
     name: shortWindowLabel(usageWindow.label),
-    // Past its reset, a window starts again from nothing; the next reading says how much since.
     percent: usageWindow.resetsAt && Date.parse(usageWindow.resetsAt) <= now ? 0 : usageWindow.usedPercent,
     resetsAt: usageWindow.resetsAt,
   }));

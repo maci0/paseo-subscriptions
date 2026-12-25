@@ -52,7 +52,7 @@ export async function eachProcessEnvironment(visit: (line: string) => void): Pro
   await new Promise<void>((resolve, reject) => {
     const child = spawn("/bin/ps", ["-xEww", "-o", "command="], { stdio: ["ignore", "pipe", "pipe"] });
     const timer = setTimeout(() => {
-      // A wedged `ps` that ignores SIGKILL would keep this scan (and the upkeep tick waiting on
+      // A hung `ps` that ignores SIGKILL would keep this scan (and the upkeep tick waiting on
       // it) alive forever, so the readline is dropped too: the promise settles from this timer
       // alone, not only from the child's close.
       child.stdout?.destroy();

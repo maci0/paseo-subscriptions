@@ -95,6 +95,17 @@ describe("normalizeProxy", () => {
     expect(normalizeProxy("HTTP://Proxy.Example")).toBe("http://proxy.example");
   });
 
+  it.each([
+    ["50%off", "50%off"],
+    ["p@ss%1", "p@ss%1"],
+    ["a%40b%", "a@b%"],
+    ["p%FF", "p%FF"],
+  ])("stores the password %s so that every CLI can decode it", (typed, password) => {
+    const proxy = normalizeProxy(`http://ada:${typed}@proxy.example:8080`);
+    expect(decodeURIComponent(new URL(proxy).password)).toBe(password);
+    expect(normalizeProxy(proxy)).toBe(proxy);
+  });
+
   it("refuses anything Claude Code, Pi and Paseo Subscriptions can't all use", () => {
     expect(() => normalizeProxy("socks5://127.0.0.1:1080")).toThrow("socks5 proxies aren't supported");
     expect(() => normalizeProxy("127.0.0.1:7890")).toThrow();
@@ -113,6 +124,11 @@ describe("maskProxy", () => {
   it("hides only the password", () => {
     expect(maskProxy("http://user:secret@127.0.0.1:7890")).toBe("http://user:•••@127.0.0.1:7890");
     expect(maskProxy("http://127.0.0.1:7890")).toBe("http://127.0.0.1:7890");
+  });
+
+  it.each(["/", "#", "?"])("hides a password that reads as a port up to its %s", (mark) => {
+    expect(maskProxy(`http://ada:12${mark}hunter2@proxy.example:8080`)).toBe("•••@proxy.example:8080");
+    expect(maskProxy(`ada:12${mark}hunter2@proxy.example:8080`)).toBe("•••@proxy.example:8080");
   });
 });
 
@@ -198,10 +214,14 @@ describe("openTunnel", () => {
     ]);
   });
 
-  it("sends proxy credentials whose percent escapes are malformed instead of throwing", async () => {
+  it.each([
+    ["p%zz", "p%zz"],
+    ["p%40ss%1", "p@ss%1"],
+    ["p%FF%", "p%FF%"],
+  ])("sends the proxy password %s, decoded where its escapes are valid", async (password, sent) => {
     const target = await echoServer();
     const proxy = await connectProxy();
-    const socket = await openTunnel(`http://user:p%zz@127.0.0.1:${proxy.port}`, "127.0.0.1", target);
+    const socket = await openTunnel(`http://user:${password}@127.0.0.1:${proxy.port}`, "127.0.0.1", target);
     try {
       const answer = firstReply(socket);
       socket.write("hi");
@@ -210,7 +230,7 @@ describe("openTunnel", () => {
       socket.destroy();
     }
     expect(proxy.seen).toEqual([
-      { url: `127.0.0.1:${target}`, auth: `Basic ${Buffer.from("user:p%zz").toString("base64")}` },
+      { url: `127.0.0.1:${target}`, auth: `Basic ${Buffer.from(`user:${sent}`).toString("base64")}` },
     ]);
   });
 

@@ -135,6 +135,22 @@ describe("a provider's env from Paseo's config", () => {
     expect(spawnEnv(await new CodexAdapter().env(join(root, "codex-a")), "codex").CODEX_ACCESS_TOKEN).toBe("");
   });
 
+  it("keeps an added Claude account on its sign-in where the daemon runs Claude Code on a cloud provider", async () => {
+    vi.stubEnv("CLAUDE_CODE_USE_BEDROCK", "1");
+    vi.stubEnv("CLAUDE_CODE_USE_VERTEX", "1");
+    vi.stubEnv("ANTHROPIC_BASE_URL", "https://gateway.example");
+    try {
+      const env = spawnEnv(await new ClaudeAdapter().env(join(root, "claude-a")), "claude");
+      expect(env).toMatchObject({ CLAUDE_CODE_USE_BEDROCK: "", CLAUDE_CODE_USE_VERTEX: "" });
+      // An endpoint isn't a login: the account's own token goes through it, like the CLI login's.
+      expect(env.ANTHROPIC_BASE_URL).toBe("https://gateway.example");
+      const main = spawnEnv(await new ClaudeAdapter().env(null), "claude");
+      expect(main.CLAUDE_CODE_USE_BEDROCK).toBe("1");
+    } finally {
+      vi.unstubAllEnvs();
+    }
+  });
+
   it("goes direct for a host on either no-proxy variable, also when the other is blank", () => {
     const env = { HTTPS_PROXY: "http://127.0.0.1:3128", no_proxy: "", NO_PROXY: "team.openai.azure.com" };
     expect(proxyFor(env, "https://team.openai.azure.com/openai/v1/models")).toBeNull();

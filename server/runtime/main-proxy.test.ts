@@ -1,6 +1,18 @@
-import { lstat, mkdir, mkdtemp, readdir, readFile, realpath, rm, stat, symlink, writeFile } from "node:fs/promises";
+import {
+  chmod,
+  lstat,
+  mkdir,
+  mkdtemp,
+  readdir,
+  readFile,
+  realpath,
+  rm,
+  stat,
+  symlink,
+  writeFile,
+} from "node:fs/promises";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { required } from "../../shared/required.test-support";
 import { spawnEnv } from "../providers/adapter";
@@ -62,6 +74,7 @@ beforeEach(async () => {
 });
 
 afterEach(async () => {
+  vi.unstubAllEnvs();
   rememberProviderEnvs({}, undefined);
   for (const [key, value] of Object.entries(saved)) {
     if (value === undefined) delete process.env[key];
@@ -99,15 +112,46 @@ describe("the CLI login's proxy", () => {
   });
 
   it("restores a corrupt main settings env from its newest claude-settings backup", async () => {
-    await mainSettings({ HTTPS_PROXY: "http://127.0.0.1:1006" });
+    await mainSettings({ FOO: "1", HTTPS_PROXY: "http://127.0.0.1:1006" });
     await writeMainProxy("http://127.0.0.1:7890");
     await writeFile(join(root, "main", "settings.json"), "{ not json");
     const errors = vi.spyOn(console, "error").mockImplementation(() => undefined);
     try {
-      expect(await mainSettingsEnv()).toMatchObject({ HTTPS_PROXY: "http://127.0.0.1:1006" });
+      // The backup is from before the change: the proxy is the one set then.
+      expect(await mainSettingsEnv()).toMatchObject({ FOO: "1", HTTPS_PROXY: "http://127.0.0.1:7890" });
     } finally {
       errors.mockRestore();
     }
+  });
+
+  it("keeps the proxy as last set while main's settings don't parse", async () => {
+    const broken = () => writeFile(join(root, "main", "settings.json"), '{"model":"opus",}');
+    await mainSettings({ HTTPS_PROXY: "http://old:1" });
+    await writeMainProxy("http://new:2");
+    await broken();
+    expect((await readMainProxy()).proxy).toBe("http://new:2");
+    expect(await accountProxy(null, USAGE)).toBe("http://new:2");
+    // Claude Code doesn't read the file either, so its sessions get the proxy from their environment.
+    expect(await new ClaudeAdapter().env(null)).toMatchObject({ HTTPS_PROXY: "http://new:2" });
+
+    await mainSettings({ HTTPS_PROXY: "http://new:2" });
+    await writeMainProxy(null);
+    await broken();
+    expect(await readMainProxy()).toEqual({ proxy: null, file: null });
+    expect(await accountProxy(null, USAGE)).toBeNull();
+    expect(await inheritedClaudeProxy()).toBeNull();
+    expect(await new ClaudeAdapter().proxyState(null)).toMatchObject({ own: null });
+  });
+
+  it("goes by the settings backup's proxy with a record from 2.28.0 or earlier, which names none", async () => {
+    await mainSettings({ HTTPS_PROXY: "http://old:1" });
+    await writeMainProxy("http://new:2");
+    const record = join(dirname(mainProxyPath()), "cli-login-no-proxy.json");
+    const { before, wrote } = JSON.parse(await readFile(record, "utf8"));
+    await writeFile(record, JSON.stringify({ before, wrote }));
+    await writeFile(join(root, "main", "settings.json"), '{"model":"opus",}');
+    expect(await accountProxy(null, USAGE)).toBe("http://old:1");
+    expect(await mainProxyEnv()).toMatchObject({ HTTPS_PROXY: "http://old:1" });
   });
 
   it("starts the CLI login with all four proxy variables and a no-proxy list that keeps Claude on it", async () => {
@@ -140,21 +184,37 @@ describe("the CLI login's proxy", () => {
     // An added account keeps its own settings; daemon/provider overriding auth is always
     // blanked, unconditionally, so a value from the provider's `env` in Paseo's config cannot
     // leak in either (see `env` in claude.ts), and the daemon's or provider env's login cannot
-    // take over its sessions.
+    // take over its sessions, nor their switch to another provider.
+    const blanked = [
+      "ANTHROPIC_API_KEY",
+      "ANTHROPIC_AUTH_TOKEN",
+      "CLAUDE_CODE_OAUTH_TOKEN",
+      "ANTHROPIC_PROFILE",
+      "ANTHROPIC_FEDERATION_RULE_ID",
+      "CLAUDE_CODE_USE_BEDROCK",
+      "CLAUDE_CODE_USE_VERTEX",
+      "CLAUDE_CODE_USE_FOUNDRY",
+      "CLAUDE_CODE_USE_ANTHROPIC_AWS",
+      "CLAUDE_CODE_USE_ANTHROPIC_GOOGLE_CLOUD",
+      "CLAUDE_CODE_USE_MANTLE",
+    ];
     expect(await adapter.env(join(root, "homes", "claude-a"))).toEqual({
       CLAUDE_CONFIG_DIR: join(root, "homes", "claude-a"),
       CLAUDE_SECURESTORAGE_CONFIG_DIR: join(root, "homes", "claude-a"),
-      CLAUDE_CODE_OAUTH_TOKEN: "",
-      ANTHROPIC_AUTH_TOKEN: "",
-      ANTHROPIC_API_KEY: "",
+      ...Object.fromEntries(blanked.map((name) => [name, ""])),
     });
     expect(Object.keys(await adapter.env(join(root, "homes", "claude-a")))).toEqual([
       "CLAUDE_CONFIG_DIR",
       "CLAUDE_SECURESTORAGE_CONFIG_DIR",
-      "CLAUDE_CODE_OAUTH_TOKEN",
-      "ANTHROPIC_AUTH_TOKEN",
-      "ANTHROPIC_API_KEY",
+      ...blanked,
     ]);
+  });
+
+  it("keeps the daemon's Anthropic profile or workload identity from outranking an added account's sign-in", async () => {
+    vi.stubEnv("ANTHROPIC_PROFILE", "work");
+    vi.stubEnv("ANTHROPIC_FEDERATION_RULE_ID", "fdrl_fake");
+    const env = spawnEnv(await new ClaudeAdapter().env(join(root, "homes", "claude-a")), "claude");
+    expect(env).toMatchObject({ ANTHROPIC_PROFILE: "", ANTHROPIC_FEDERATION_RULE_ID: "" });
   });
 
   it("still reaches the CLI login while main's settings don't parse, which then set no proxy", async () => {
@@ -176,6 +236,17 @@ describe("the CLI login's proxy", () => {
     }
   });
 
+  it("is the one saved last while main's settings don't parse, not an older one from their backup", async () => {
+    await mainSettings({ HTTPS_PROXY: "http://older:1", FOO: "1" });
+    await writeMainProxy(null); // Backs up the settings with the older one in them.
+    const proxy = "http://127.0.0.1:7890";
+    await writeMainProxy(proxy);
+    await writeFile(join(root, "main", "settings.json"), '{"model":"opus",}');
+    expect(await mainSettingsEnv()).toEqual({ FOO: "1" });
+    expect(await readMainProxy()).toEqual({ proxy, file: null });
+    expect(await mainProxyEnv()).toMatchObject({ HTTPS_PROXY: proxy, https_proxy: proxy });
+  });
+
   it("still reaches the CLI login while main's settings parse but aren't an object", async () => {
     const proxy = "http://127.0.0.1:7890";
     await writeMainProxy(proxy);
@@ -192,7 +263,6 @@ describe("the CLI login's proxy", () => {
 
   it("is changed in main's settings when they set one, which Claude Code would go by, leaving the rest as it was", async () => {
     await writeMainProxy("http://127.0.0.1:2020");
-    // The fixture inherits the host umask. Rewriting it must preserve its actual permissions.
     const real = join(root, "dotfiles", "claude-settings.json");
     await mkdir(join(root, "dotfiles"));
     const old = "http://127.0.0.1:1133";
@@ -200,9 +270,10 @@ describe("the CLI login's proxy", () => {
       model: "opus",
       env: { https_proxy: old, HTTPS_PROXY: old, http_proxy: old, HTTP_PROXY: old, NO_PROXY: "localhost", FOO: "1" },
     };
-    await writeFile(real, JSON.stringify(before), { mode: 0o644 });
-    const permissions = (await stat(real)).mode & 0o777;
-    expect(permissions).toBe(0o644 & ~process.umask());
+    await writeFile(real, JSON.stringify(before));
+    // Kept through the umask, which cuts the mode of a new file.
+    const permissions = 0o666;
+    await chmod(real, permissions);
     await symlink(real, join(root, "main", "settings.json"));
     const file = join(root, "main", "settings.json");
     expect(await readMainProxy()).toEqual({ proxy: old, file });

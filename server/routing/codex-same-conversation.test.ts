@@ -31,18 +31,16 @@ describe("codexHandoffMode", () => {
   const ready = {
     enabled: true,
     sameWorkspace: true,
-    sessionsShared: true,
     limitMessage: "You've hit your usage limit.",
   };
 
-  it("reloads the same agent only when every gate passes", () => {
+  it("reloads the same agent only when every check passes", () => {
     expect(codexHandoffMode(ready)).toBe("same-agent");
   });
 
   it.each([
     ["the option is off", { enabled: false }],
     ["the workspace differs", { sameWorkspace: false }],
-    ["sessions are not shared", { sessionsShared: false }],
     ["the workspace is out of credits", { limitMessage: "Your workspace is out of credits. Add credits to continue." }],
   ])("opens a new tab when %s", (_name, patch) => {
     expect(codexHandoffMode({ ...ready, ...patch })).toBe("new-tab");

@@ -18,11 +18,11 @@ import {
 } from "./paths";
 
 /*
- * Path guards that decide what may be deleted or signed out. A `within` that accepts
- * `../`-prefixed or sibling-prefix paths (`homes-evil` for `homes`) would let cleanup
- * delete a CLI's own home; these pin the boundary, including NFC/NFD spellings (macOS
- * filesystems may store names NFD). Env-driven dirs are pinned to exact expected values,
- * not just shape, so a swapped fallback (e.g. Pi dir defaulting to ~/.claude) fails here.
+ * These checks decide what may be deleted or signed out. If `within` accepted a path with `../` or
+ * a sibling with the same prefix (`homes-evil` for `homes`), cleanup could delete a CLI's own home.
+ * Names are tested in NFC and NFD, since macOS filesystems may store NFD. Directories set through
+ * the environment are compared with exact values, so a wrong fallback (Pi's directory defaulting to
+ * ~/.claude, say) fails here.
  */
 
 const saved = { ...process.env };
@@ -76,7 +76,7 @@ describe("within", () => {
 });
 
 describe("env-driven directories", () => {
-  it("paseoHome defaults to ~/.paseo and honours PASEO_HOME (trimmed, resolved)", () => {
+  it("paseoHome defaults to ~/.paseo and follows PASEO_HOME (trimmed, resolved)", () => {
     expect(paseoHome()).toBe(join(homedir(), ".paseo"));
     process.env.PASEO_HOME = "  /srv/paseo  ";
     expect(paseoHome()).toBe("/srv/paseo");

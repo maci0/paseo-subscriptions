@@ -6,13 +6,9 @@ export function nfc(text: string): string {
 }
 
 /**
- * Fold for case-insensitive comparison: NFC, then full lowercase mapping. JS has no
- * casefold(); toLowerCase() is the Unicode default mapping (not locale-sensitive, so
- * `I` folds to `i`, never Turkish `ı`), and `ß` stays `ß` rather than `ss`. The one
- * difference callers must not rely on: `İ` folds to `i̇` (two code points). NFC first
- * so an NFD `i` + combining dot above and a folded `İ` compare the same. A leading
- * BOM or zero-width space (pasted from a file or web page) is dropped, since it is
- * not part of the identity; the same character inside stays, so `a\u200bb` ≠ `ab`.
+ * Case-insensitive comparison fold: NFC + lowercase (`toLowerCase()` is locale-independent: `I`→`i`,
+ * `ß` stays `ß`, `İ`→`i̇`). NFC runs first so NFD `i`+combining dot matches folded `İ`. Strips leading
+ * BOM/ZWSP only (internal ZWSP stays, so `a\u200bb` ≠ `ab`).
  */
 export function fold(text: string | null | undefined): string {
   const value = (text ?? "").normalize("NFC").replace(/^[\uFEFF\u200B]+/, "");
@@ -127,8 +123,8 @@ export function truncateTail(text: string, max: number): string {
   return "";
 }
 
-// Lone surrogates in the source are their own graphemes to `truncate`, so a cap can still
-// emit one; strip them at the cap boundary rather than rewriting every truncate caller.
+// `truncate` takes a lone surrogate in the source for a grapheme of its own, so its result
+// can still hold one: remove it here.
 /** `text` capped at `max` UTF-16 code units on a grapheme boundary, with no ellipsis. */
 export function capText(text: string, max: number): string {
   return wellFormed(truncate(text.normalize("NFC"), max));
@@ -206,11 +202,9 @@ export function redactPersonalData(text: string, home: string = ""): string {
 }
 
 /**
- * A provider percent, clamped to the schema's 0-100: a skewed reading must not read as
- * negative usage or a limit exceeded by 150 points downstream.
+ * How much of a window a provider says is used, within the schema's 0-100: above 100 is full. Null
+ * when it isn't a usable percent (negative, not finite, not a number), so the window is unknown.
  */
-export function clampPercent(value: number): number {
-  // `Math.max(0, NaN)` is NaN, which would persist as a window percent and poison every
-  // comparison downstream (all false). An unknown percent is no usage yet.
-  return Number.isFinite(value) ? Math.min(100, Math.max(0, value)) : 0;
+export function usedPercent(value: unknown): number | null {
+  return typeof value === "number" && Number.isFinite(value) && value >= 0 ? Math.min(100, value) : null;
 }

@@ -88,6 +88,30 @@ describe("migrate", () => {
     expect(restored.sessions).toEqual(updated.sessions);
   });
 
+  it("turns Cursor accounts into Grok ones, with their old homes to clean up at the new path", async () => {
+    vi.stubEnv("PASEO_HOME", dir);
+    const old = join(dir, "zerosub");
+    const homes = join(dir, "paseo-subscriptions", "data", "homes");
+    const cursor = (id: string, extra: object) => ({ ...account, id, family: "cursor", ...extra });
+    await mkdir(join(old, "homes", "cursor-one"), { recursive: true });
+    await writeFile(
+      join(old, "state.json"),
+      JSON.stringify({
+        accounts: [
+          cursor("cursor-main", {}),
+          cursor("cursor-one", { kind: "managed", home: join(old, "homes", "cursor-one") }),
+        ],
+      }),
+    );
+    await expect(migrate()).resolves.toMatchObject({ accounts: 2 });
+    const { accounts, cleanup } = await new StateStore().read();
+    expect(accounts.map(({ id, family, home }) => ({ id, family, home }))).toEqual([
+      { id: "grok-main", family: "grok", home: null },
+      { id: "cursor-one", family: "grok", home: join(homes, "grok-one") },
+    ]);
+    expect(Object.keys(cleanup)).toEqual([join(homes, "cursor-one")]);
+  });
+
   it("resumes after the directory move only if the registry still matches", async () => {
     vi.stubEnv("PASEO_HOME", dir);
     const root = join(dir, "paseo-subscriptions");

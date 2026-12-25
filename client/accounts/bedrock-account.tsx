@@ -6,14 +6,8 @@ import type { AccountView, BedrockModels, BedrockSource } from "../../shared/mod
 import { addBedrockAccount, detectBedrockRegion, updateBedrockAccount } from "../../shared/rpc";
 import type { ZeroSubStore } from "../store";
 import { RADIUS, ROW, targetSize, useText } from "../ui";
-import {
-  type BedrockPriceRow,
-  fromPriceRows,
-  PriceFields,
-  priceRowsChanged,
-  toBedrockPriceRows,
-} from "./api-price-form";
-import { Field, FormFooter, useSave, useTextInput } from "./form";
+import { type BedrockPriceRow, editedPrices, PriceFields, toBedrockPriceRows } from "./api-price-form";
+import { Field, FormFooter, kept, useSave, useTextInput } from "./form";
 import { SessionsSwitch } from "./sessions-switch";
 
 type Theme = PluginSurfaceProps["theme"];
@@ -76,6 +70,7 @@ export function BedrockAccountForm({
   paidFallback,
   onDone,
   onCancel,
+  onSaving,
 }: {
   theme: Theme;
   store: ZeroSubStore;
@@ -85,9 +80,12 @@ export function BedrockAccountForm({
   paidFallback: boolean;
   onDone(accountId: string, warning: string | null): void;
   onCancel(): void;
+  onSaving?(saving: boolean): void;
 }) {
   const text = useText(theme);
   const current = account?.bedrock ?? null;
+  /** The settings as this form opened. Only what differs from them is sent, so a save elsewhere since then stays. */
+  const [opened] = useState(current);
   const editing = Boolean(account);
   const [label, setLabel] = useState("");
   const [shareSessions, setShareSessions] = useState(false);
@@ -102,7 +100,7 @@ export function BedrockAccountForm({
     current?.models ?? { model: "", opus: "", sonnet: "", haiku: "" },
   );
   const [rows, setRows] = useState<BedrockPriceRow[]>(() => toBedrockPriceRows(current?.prices ?? {}));
-  const { saving, error, save } = useSave(store);
+  const { saving, error, save } = useSave(store, onSaving);
   const input = useTextInput(theme, !saving);
   /** The region was typed in, so a lookup answering late leaves it alone. */
   const regionTyped = useRef(editing);
@@ -129,8 +127,14 @@ export function BedrockAccountForm({
     };
   }, [editing, store]);
 
+  const credentialsChanged =
+    source !== opened?.source ||
+    (source === "profile" && profile.trim() !== (opened.profile ?? "")) ||
+    (source === "keys" && Boolean(accessKeyId.trim() || secret.trim() || sessionToken.trim()));
   // Editing an access key: the stored ID is only shown by its hint, so a new ID needs its secret too.
-  const keepsKey = editing && current?.source === "keys" && source === "keys" && !accessKeyId.trim();
+  // Unchanged credentials aren't sent, so they need nothing, whatever was saved elsewhere since.
+  const keepsKey =
+    editing && source === "keys" && !accessKeyId.trim() && (current?.source === source || !credentialsChanged);
   const missing = [
     !editing && !label.trim() && "name",
     !region.trim() && "AWS region",
@@ -138,36 +142,41 @@ export function BedrockAccountForm({
     source === "keys" && !keepsKey && !accessKeyId.trim() && "access key ID",
     source === "keys" && !keepsKey && !secret.trim() && "secret access key",
   ];
+  const regionChanged = region.trim() !== opened?.region;
+  const modelsChanged = MODEL_FIELDS.some(({ field }) => models[field].trim() !== opened?.models[field]);
+  const prices = editedPrices(rows, opened?.prices, current?.prices, true);
+  // Credentials AWS refused can work once they're fixed on its side: check them again as they are.
   const changed =
-    // Credentials AWS refused can work once they're fixed on its side: check them again as they are.
-    account?.status === "signed_out" ||
-    region.trim() !== current?.region ||
-    source !== current.source ||
-    (source === "profile" && profile.trim() !== (current.profile ?? "")) ||
-    (source === "keys" && Boolean(accessKeyId.trim() || secret.trim() || sessionToken.trim())) ||
-    MODEL_FIELDS.some(({ field }) => models[field].trim() !== current.models[field]) ||
-    priceRowsChanged(rows, current.prices, true);
+    account?.status === "signed_out" || regionChanged || credentialsChanged || modelsChanged || prices !== undefined;
 
   async function submit() {
     const keys = source === "keys";
-    const fields = {
-      region: region.trim(),
+    const credentials = {
       source,
       profile: source === "profile" ? profile.trim() : undefined,
       accessKeyId: (keys && accessKeyId.trim()) || undefined,
       secretAccessKey: (keys && secret.trim()) || undefined,
       sessionToken: (keys && sessionToken.trim()) || undefined,
-      models,
     };
     if (!account)
       return store.rpc(addBedrockAccount, {
         label: label.trim(),
-        ...fields,
+        region: region.trim(),
+        ...credentials,
+        models,
         shareSessions: shareSessions || undefined,
       });
-    const prices = fromPriceRows(rows, true);
     if (typeof prices === "string") throw new Error(prices);
-    const { warning } = await store.rpc(updateBedrockAccount, { accountId: account.id, ...fields, prices });
+    const latest = { ...models };
+    for (const { field } of MODEL_FIELDS)
+      latest[field] = kept(models[field].trim(), opened?.models[field], current?.models[field]) ?? "";
+    const { warning } = await store.rpc(updateBedrockAccount, {
+      accountId: account.id,
+      region: regionChanged ? region.trim() : undefined,
+      ...(credentialsChanged ? credentials : {}),
+      models: modelsChanged ? latest : undefined,
+      prices,
+    });
     return { accountId: account.id, warning };
   }
 
@@ -207,6 +216,7 @@ export function BedrockAccountForm({
             <Pressable
               key={option.value}
               accessibilityRole="radio"
+              disabled={saving}
               accessibilityState={{ checked: source === option.value }}
               aria-checked={source === option.value}
               tabIndex={source === option.value ? 0 : -1}
@@ -217,6 +227,7 @@ export function BedrockAccountForm({
                       sourceRefs.current[radioIndex] = node;
                     },
                     onKeyDown: (event: { key: string; preventDefault(): void }) => {
+                      if (saving) return;
                       const index = SOURCES.findIndex((entry) => entry.value === option.value);
                       const move =
                         event.key === "ArrowRight" || event.key === "ArrowDown"
@@ -304,7 +315,7 @@ export function BedrockAccountForm({
               value: sessionToken,
               onChangeText: setSessionToken,
               placeholder:
-                keepsKey && current?.sessionToken
+                keepsKey && !secret.trim() && current?.sessionToken
                   ? "Leave empty to keep the current session token"
                   : "Session token (optional, for temporary credentials)",
               label: "Session token",

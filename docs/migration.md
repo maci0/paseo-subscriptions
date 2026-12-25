@@ -2,11 +2,11 @@
 
 [All guides](../README.md#guides)
 
-Run once per daemon host using Bun and the daemon's `PASEO_HOME` (default `~/.paseo`). Finish sign-ins, account moves and cleanup first. On macOS, move managed Claude homes outside the old data directory through **Provider setup** to preserve Keychain access.
+Migrate once on each daemon host, with Bun and the daemon's `PASEO_HOME` (`~/.paseo` by default). Finish sign-ins, account moves and cleanup first. On macOS, use **Provider setup** to move managed Claude homes out of the old data directory, which keeps their Keychain access.
 
 ## Upgrade
 
-Keep existing sessions open. Avoid starting agents or changing accounts during the switch. Use `paseo-bun` instead of `paseo` throughout if needed and set `PASEO_CLI=paseo-bun` for the migration command.
+Leave existing sessions open. Don't start agents or change accounts during the switch. If your CLI is `paseo-bun`, use that instead of `paseo` throughout and set `PASEO_CLI=paseo-bun` for the migration command.
 
 ```bash
 git clone --branch v2.10.0 --depth 1 https://github.com/maci0/paseo-subscriptions.git
@@ -16,25 +16,25 @@ paseo plugin disable zerosub
 bun run migrate
 ```
 
-Only after migration succeeds, install the new runtime and reload clients.
+Only after the migration succeeds, install the new plugin and reload your clients.
 
 ```bash
 paseo plugin install git:maci0/paseo-subscriptions --ref v2.10.0
 paseo plugin ls paseo-subscriptions
 ```
 
-Verify **running**, account defaults, usage limits and **Account settings**. Keep `zerosub` disabled. Update integrations to call [the new plugin ID and RPCs](contracts.md#upgrade-to-27).
+Check that the plugin is **running** and that account defaults, usage limits and **Account settings** are right. Keep `zerosub` disabled. Change integrations to [the new plugin ID and RPCs](contracts.md#upgrade-to-27).
 
 ## What moves
 
-- The registry, managed homes, usage, backups, bindings and session records move together from `$PASEO_HOME/zerosub` to `$PASEO_HOME/paseo-subscriptions/data`. External homes and `paseo-subscriptions/bin` stay in place.
-- A directory link preserves old absolute paths for running processes and older backups. New sessions use the new managed paths. Agents need no restart.
-- Host preferences are copied to `plugin-settings/paseo-subscriptions`. Migration saves a recovery snapshot with the new paths and keeps the original registry at `$PASEO_HOME/paseo-subscriptions-pre-migration-state.json`, beside (not inside) `data/` so deleting `data/` on uninstall does not destroy it.
+- The registry, managed homes, usage, backups, bindings and session records move from `$PASEO_HOME/zerosub` to `$PASEO_HOME/paseo-subscriptions/data`. External homes and `paseo-subscriptions/bin` stay in place.
+- A directory link keeps the old absolute paths working for running processes and older backups. New sessions use the new paths. Agents need no restart.
+- Host preferences are copied to `plugin-settings/paseo-subscriptions`. The migration writes a recovery snapshot with the new paths. It keeps the original registry at `$PASEO_HOME/paseo-subscriptions/pre-migration-state.json` (v2.10.0, which this guide runs) or, from 2.22.0, at `$PASEO_HOME/paseo-subscriptions-pre-migration-state.json` beside that folder.
 
 ## Recovery
 
-If migration stops abruptly on 2.10+, keep both plugins off. Once the process has exited, run `bun run migrate --resume` from the same checkout with the same daemon home. The `paseo-subscriptions/.migrating` hard link preserves the original registry until migration completes. Never edit or delete it. The filesystem must support hard links.
+If a migration with 2.10 or later stops abruptly, keep both plugins off, wait for the process to exit, and run `bun run migrate --resume` from the same checkout and daemon home. The hard link `paseo-subscriptions/.migrating` keeps the original registry until the migration is complete. Never edit or delete it. The filesystem must support hard links.
 
-Migration rejects an active old runtime, an installed new runtime or conflicting destination data. It never merges registries. If it stops before moving data and no migration marker exists, verify that `zerosub` is still the original directory and re-enable it with `paseo plugin enable zerosub` if needed. After a successful move, retry a failed installation without rerunning migration. Never run both plugins against the same accounts.
+The migration refuses to run while the old plugin is active, when the new one is installed or when the destination has conflicting data. It never merges registries. If it stops before moving data and there is no `.migrating` link, check that `zerosub` is still the original directory and, if needed, turn it back on with `paseo plugin enable zerosub`. After a successful move, repeat a failed install without running the migration again. Never run both plugins against the same accounts.
 
-Before 2.22.0 the pre-migration snapshot was written to `$PASEO_HOME/paseo-subscriptions/pre-migration-state.json` (inside the plugin folder). 2.22.0 writes it beside `data/` as `paseo-subscriptions-pre-migration-state.json` so uninstall does not delete it. If you migrated with 2.21.0 or earlier, recover by hand: stop both plugins, copy that old file back over `data/state.json`, fix any `home` paths it still points at the old `zerosub` directory, and restart. Migration will not pick it up automatically.
+Versions before 2.22.0 wrote the pre-migration registry inside the plugin folder (`$PASEO_HOME/paseo-subscriptions/pre-migration-state.json`). 2.22.0 and later write `$PASEO_HOME/paseo-subscriptions-pre-migration-state.json` beside that folder, so uninstalling keeps it. To recover a registry from 2.21.0 or earlier, stop both plugins, copy the old file over `data/state.json`, change any `home` path that points to the old `zerosub` directory, and start again. The migration doesn't pick that file up by itself.

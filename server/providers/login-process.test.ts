@@ -25,6 +25,17 @@ function logins(): Array<[string, () => LoginHandle, { ok: boolean; message: str
   ];
 }
 
+it("reads a link whose color codes are split across two writes", async () => {
+  const child = childProcess();
+  spawn.mockReturnValue(child);
+  const login = new GrokLogin("fake-grok", ["login"], {});
+  child.stdout.write("Open \u001b[36mhttps://accounts.x.ai/oauth2/authorize?state=abc\u001b[");
+  child.stdout.write("0m to sign in\n");
+  await vi.waitFor(() => expect(login.progress.url).toBe("https://accounts.x.ai/oauth2/authorize?state=abc"));
+  child.emit("close", 0);
+  await login.finished;
+});
+
 describe.each(logins())("%s sign-in process cleanup", (_name, start, canceled) => {
   beforeEach(() => vi.useFakeTimers());
   afterEach(() => {

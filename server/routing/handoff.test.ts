@@ -23,6 +23,20 @@ function user(text: string): AgentTimelineItem {
   return { type: "user_message", text } as AgentTimelineItem;
 }
 
+/** The end of a timeline with these rows, as Paseo sends it. */
+function page(items: readonly AgentTimelineItem[], limit = 500) {
+  const entries = items.map((item, index) => ({ item, seqStart: index + 1, seqEnd: index + 1 }));
+  return {
+    epoch: "e1",
+    window: { minSeq: 1, maxSeq: items.length, nextSeq: items.length + 1 },
+    entries: entries.slice(-limit),
+    startCursor: { epoch: "e1", seq: Math.max(1, items.length - limit + 1) },
+    hasOlder: items.length > limit,
+    gap: false,
+    staleCursor: false,
+  };
+}
+
 function agentPrompt(
   text: string,
   options: { event?: string; id?: string; title?: string; legacy?: boolean } = {},
@@ -648,7 +662,7 @@ describe("starting the new agent", () => {
     };
     const created: Array<{ via: "workspace" | "folder"; request: Record<string, unknown> }> = [];
     let modelLookups = 0;
-    const refetch = vi.fn(async () => ({ entries: [{ item: user("Write the parser for the new format.") }] }));
+    const refetch = vi.fn(async () => page([user("Write the parser for the new format.")]));
     const paseo = {
       providers: {
         listModels: async () => {
@@ -826,9 +840,7 @@ describe("starting the new agent", () => {
         },
       }),
       timeline: {
-        refetch: async () => ({
-          entries: [{ item: agentPrompt("Write the parser for the new format.", { id: "lead", title: "Lead" }) }],
-        }),
+        refetch: async () => page([agentPrompt("Write the parser for the new format.", { id: "lead", title: "Lead" })]),
       },
     })) as unknown as typeof paseo.agents.ref;
     await continueInNewAgent({
@@ -841,6 +853,25 @@ describe("starting the new agent", () => {
     });
     expect(required(created[0]).request.prompt).toContain("From Lead (lead): Write the parser for the new format.");
     expect(required(created[0]).request.prompt).not.toContain("[agent_message]");
+  });
+
+  it("still says what the task is when the request is further back than one page", async () => {
+    const { paseo, created, refetch } = fake("ws-1");
+    const items = [
+      user("Port the parser and never touch the public API."),
+      ...Array.from({ length: 1_200 }, (_, index) => ({ type: "assistant_message", text: `Step ${index}.` }) as const),
+    ];
+    refetch.mockImplementation((async (options: { cursor?: { seq: number } }) =>
+      page(options.cursor ? items.slice(0, options.cursor.seq - 1) : items)) as never);
+    await continueInNewAgent({
+      paseo,
+      sourceAgentId: "sub",
+      why: "its account reached its limit",
+      nextId: () => "seeded-agent",
+      bind: async () => {},
+    });
+    expect(refetch).toHaveBeenCalledTimes(3);
+    expect(required(created[0]).request.prompt).toContain("never touch the public API");
   });
 
   it("leaves behind the Fast speed Paseo Subscriptions set, and names the account for the create hook", async () => {

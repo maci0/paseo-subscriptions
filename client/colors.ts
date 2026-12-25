@@ -13,12 +13,10 @@ export function isLight(color: string): boolean {
   return 0.299 * red + 0.587 * green + 0.114 * blue > 128;
 }
 
-// Quota palette: the plugin's only authored colors, and its identity: warm/cool family hues on
-// the host surfaces, square bars, flat bordered cards (RADIUS in ui.tsx), mono numerals for
-// codes/percentages. Surfaces come from the host theme; these triples are tuned only for
-// near-black (<=47) and near-white (>=228) surfaces, everything between falls back to theme
-// colors. Per-family hues (claude/codex/antigravity) precede the shared normal/warn/critical
-// scale. Every value clears 4.5:1 on its surface band.
+// Quota palette: the only colors the plugin sets itself. Backgrounds come from the host theme.
+// These values are tuned only for near-black (<=47) and near-white (>=228) backgrounds, and theme
+// colors apply on everything between. The first three are per family (claude, codex, antigravity),
+// the rest a shared normal/warn/critical scale. Every value clears 4.5:1 on its backgrounds.
 const DARK = {
   claude: "#e39a7e",
   codex: "#74d9ba",
@@ -42,7 +40,7 @@ export function quotaPalette(surface: string) {
   const r = value >> 16,
     g = (value >> 8) & 255,
     b = value & 255;
-  // These bounds keep every accent above 4.5:1. Defer other surfaces to the theme.
+  // These bounds keep every accent above 4.5:1. Other backgrounds use theme colors.
   if (Math.max(r, g, b) <= 47) return DARK;
   return Math.min(r, g, b) >= 228 ? LIGHT : null;
 }

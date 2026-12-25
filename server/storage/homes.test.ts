@@ -3,6 +3,7 @@ import {
   lstat,
   mkdir,
   mkdtemp,
+  open,
   readdir,
   readFile,
   readlink,
@@ -11,6 +12,7 @@ import {
   rmdir,
   stat,
   symlink,
+  unlink,
   utimes,
   writeFile,
 } from "node:fs/promises";
@@ -33,16 +35,22 @@ import {
   normalizeBaseUrl,
   prepareClaudeHome,
   prepareCodexHome,
+  prepareGrokHome,
+  preparePiHome,
   prepareVertexClaudeHome,
-  purgeHomeTrashAtStartup,
+  purgeHomeTrash,
   readAccountApi,
   readClaudeAccountEnv,
+  readPiAccount,
+  readPiAccountForAgents,
   removeHome,
   setShareMcpSignIns,
   shareClaudeSessions,
   writeAccountApi,
   writeAccountProxy,
   writeJsonUnsynced,
+  writePiAccountApi,
+  writePiAccountProxy,
 } from "./homes";
 import { proxyFromEnv } from "./proxy-env";
 
@@ -51,7 +59,9 @@ const saved = {
   CLAUDE_CONFIG_DIR: process.env.CLAUDE_CONFIG_DIR,
   CLAUDE_SECURESTORAGE_CONFIG_DIR: process.env.CLAUDE_SECURESTORAGE_CONFIG_DIR,
   CODEX_HOME: process.env.CODEX_HOME,
+  GROK_HOME: process.env.GROK_HOME,
   PASEO_HOME: process.env.PASEO_HOME,
+  PI_CODING_AGENT_DIR: process.env.PI_CODING_AGENT_DIR,
   ANTHROPIC_BASE_URL: process.env.ANTHROPIC_BASE_URL,
   ANTHROPIC_API_KEY: process.env.ANTHROPIC_API_KEY,
   ANTHROPIC_AUTH_TOKEN: process.env.ANTHROPIC_AUTH_TOKEN,
@@ -322,7 +332,7 @@ describe("prepareClaudeHome", () => {
     expect(await readFile(join(home, "settings.json"), "utf8")).toBe(before);
   });
 
-  it("keeps MCP servers in step with main without clobbering the account", async () => {
+  it("keeps MCP servers in step with main and leaves the account's own alone", async () => {
     const main = join(root, "main");
     const home = join(root, "homes", "claude-b");
     process.env.CLAUDE_CONFIG_DIR = main;
@@ -364,6 +374,51 @@ describe("prepareClaudeHome", () => {
     expect(copies).toHaveLength(1);
     expect(JSON.parse(await readFile(join(home, copies[0] as string), "utf8")).oauthAccount).toEqual({
       emailAddress: "b@example.com",
+    });
+  });
+
+  it("drops the MCP servers main dropped, in a project too, and keeps the account's own there", async () => {
+    const main = join(root, "main");
+    const home = join(root, "homes", "claude-projects");
+    process.env.CLAUDE_CONFIG_DIR = main;
+    await mkdir(main, { recursive: true });
+    const keep = { command: "keep-mcp" };
+    const gone = { command: "gone-mcp" };
+    const mine = { command: "mine-mcp" };
+    const servers = { mcpServers: { keep, gone } };
+    await sync(home, main, { ...servers, projects: { "/some": servers, "/none": servers, "/whole": servers } });
+    const own = JSON.parse(await readFile(join(home, ".claude.json"), "utf8"));
+    for (const scope of [own, ...Object.values<{ mcpServers: unknown }>(own.projects)])
+      scope.mcpServers = { keep, gone, mine };
+    await writeFile(join(home, ".claude.json"), JSON.stringify(own));
+
+    await sync(
+      home,
+      main,
+      { mcpServers: { keep }, projects: { "/some": { mcpServers: { keep } }, "/none": { allowedTools: [] } } },
+      5_000,
+    );
+
+    const synced = JSON.parse(await readFile(join(home, ".claude.json"), "utf8"));
+    expect(synced.mcpServers).toEqual({ keep, mine });
+    expect(synced.projects["/some"].mcpServers).toEqual({ keep, mine });
+    expect(synced.projects["/none"].mcpServers).toEqual({ mine });
+    expect(synced.projects["/whole"].mcpServers).toEqual({ mine });
+  });
+
+  it("writes an account's .claude.json through a symlink, leaving the link", async () => {
+    const main = join(root, "main");
+    const home = join(root, "elsewhere", "claude-linked");
+    const real = join(root, "dotfiles", "claude.json");
+    process.env.CLAUDE_CONFIG_DIR = main;
+    for (const dir of [main, home, join(root, "dotfiles")]) await mkdir(dir, { recursive: true });
+    await writeFile(real, JSON.stringify({ oauthAccount: { emailAddress: "l@example.com" } }));
+    await symlink(real, join(home, ".claude.json"));
+    await sync(home, main, { mcpServers: { docs: { command: "docs-mcp" } } });
+    expect(await isLinkTo(join(home, ".claude.json"), real)).toBe(true);
+    expect(JSON.parse(await readFile(real, "utf8"))).toMatchObject({
+      oauthAccount: { emailAddress: "l@example.com" },
+      mcpServers: { docs: { command: "docs-mcp" } },
     });
   });
 
@@ -463,6 +518,111 @@ describe("prepareClaudeHome", () => {
     expect(await isLinkTo(join(elsewhere, "notes"), join(dotfiles, "gone"))).toBe(true);
     expect(await isLinkTo(join(own, "skills"), join(main, "skills"))).toBe(true);
     expect(await lstat(join(own, "notes")).catch(() => null)).toBeNull();
+  });
+
+  describe("links to an entry of main's that is itself a link elsewhere (dotfiles)", () => {
+    async function dotfiles(home: string) {
+      const main = join(root, "main");
+      process.env.CLAUDE_CONFIG_DIR = main;
+      process.env.PASEO_HOME = root;
+      await mkdir(main, { recursive: true });
+      const files = [join(root, "old", "CLAUDE.md"), join(root, "new", "CLAUDE.md")] as const;
+      for (const file of files) {
+        await mkdir(join(file, ".."));
+        await writeFile(file, file);
+      }
+      const point = async (to: string) => {
+        await rm(join(main, "CLAUDE.md"), { force: true });
+        await symlink(to, join(main, "CLAUDE.md"));
+      };
+      await point(files[0]);
+      await prepareClaudeHome(home, true);
+      expect(await isLinkTo(join(home, "CLAUDE.md"), files[0])).toBe(true);
+      return { main, files, point, link: join(home, "CLAUDE.md") };
+    }
+
+    it("follow main's to a new target, and go with it, whoever's folder the home is in", async () => {
+      for (const home of [
+        join(root, "paseo-subscriptions", "data", "homes", "claude-own"),
+        join(root, "elsewhere", "claude-work"),
+      ]) {
+        const { main, files, point, link } = await dotfiles(home);
+        await point(files[1]);
+        await prepareClaudeHome(home, true);
+        expect(await isLinkTo(link, files[1])).toBe(true);
+        await unlink(join(main, "CLAUDE.md"));
+        await prepareClaudeHome(home, true);
+        expect(await lstat(link).catch(() => null)).toBeNull();
+        expect(await readFile(files[1], "utf8")).toBe(files[1]);
+        for (const file of files) await rm(join(file, ".."), { recursive: true });
+      }
+    });
+
+    it("still do after the home moved out of Paseo Subscriptions's own folder", async () => {
+      const home = join(root, "paseo-subscriptions", "data", "homes", "claude-moved");
+      const { files, point } = await dotfiles(home);
+      const to = join(root, "elsewhere", "claude-moved");
+      await moveHome(home, to, async () => undefined);
+      await point(files[1]);
+      await prepareClaudeHome(to, true);
+      expect(await isLinkTo(join(to, "CLAUDE.md"), files[1])).toBe(true);
+    });
+
+    it("are recognized in a home from before links were recorded", async () => {
+      const home = join(root, "elsewhere", "claude-work");
+      const { files, point, link } = await dotfiles(home);
+      await rm(join(home, ".zerosub-links.json"));
+      await prepareClaudeHome(home, true);
+      await point(files[1]);
+      await prepareClaudeHome(home, true);
+      expect(await isLinkTo(link, files[1])).toBe(true);
+    });
+
+    it("stay when the user put their own in place of the one made here", async () => {
+      const home = join(root, "elsewhere", "claude-work");
+      const { main, files, point, link } = await dotfiles(home);
+      const theirs = join(root, "theirs.md");
+      await writeFile(theirs, "theirs");
+      await unlink(link);
+      await symlink(theirs, link);
+      await symlink(join(main, "gone"), join(home, "notes"));
+      await point(files[1]);
+      await prepareClaudeHome(home, true);
+      await unlink(join(main, "CLAUDE.md"));
+      await prepareClaudeHome(home, true);
+      expect(await isLinkTo(link, theirs)).toBe(true);
+      expect(await isLinkTo(join(home, "notes"), join(main, "gone"))).toBe(true);
+    });
+
+    it("are still replaced by the next sync when one stopped after recording that it would", async () => {
+      const home = join(root, "elsewhere", "claude-work");
+      const { files, point, link } = await dotfiles(home);
+      const record = join(home, ".zerosub-links.json");
+      await point(files[1]);
+      await prepareClaudeHome(home, true);
+      const recorded = await readFile(record, "utf8");
+      await unlink(link);
+      await symlink(files[0], link);
+      await writeFile(record, recorded);
+      await prepareClaudeHome(home, true);
+      expect(await isLinkTo(link, files[1])).toBe(true);
+    });
+
+    it("are made again when one is deleted by hand, and the record of them is each home's own", async () => {
+      const home = join(root, "elsewhere", "claude-work");
+      const { main, files, link } = await dotfiles(home);
+      await unlink(link);
+      await writeFile(join(main, ".zerosub-links.json"), "{}");
+      await prepareClaudeHome(home, true);
+      expect(await isLinkTo(link, files[0])).toBe(true);
+      const record = join(home, ".zerosub-links.json");
+      expect((await lstat(record)).isFile()).toBe(true);
+      expect((await stat(record)).mode & 0o777).toBe(0o600);
+      expect(JSON.parse(await readFile(record, "utf8"))).toMatchObject({
+        "CLAUDE.md": files[0],
+        projects: join(main, "projects"),
+      });
+    });
   });
 
   it("leaves entries the CLI created inside the home alone", async () => {
@@ -676,6 +836,22 @@ describe.skipIf(process.platform === "darwin")("MCP sign-ins shared between acco
     expect(await readFile(join(home, ".credentials.json"), "utf8")).toBe("{ torn");
   });
 
+  it("leaves no copy of a credential store it wrote, nor writes one that doesn't read from an old copy", async () => {
+    await store(main, { claudeAiOauth: {}, mcpOAuth: { [LINEAR]: signedIn("plugin:linear:linear", "main", 2_000) } });
+    await store(home, { claudeAiOauth: {}, mcpOAuth: { [NOTION]: signedIn("plugin:Notion:notion", "own", 3_000) } });
+    await prepareClaudeHome(home, true);
+    for (const dir of [main, home]) {
+      expect(Object.keys((await credentials(dir)).mcpOAuth)).toHaveLength(2);
+      expect((await readdir(dir)).filter((name) => name.startsWith(".credentials.json."))).toEqual([]);
+    }
+
+    const copy = ".credentials.json.before-2026-12-22T10-00-00-000Z-0a1b2c3d";
+    await writeFile(join(home, copy), JSON.stringify({ claudeAiOauth: { accessToken: "old" }, mcpOAuth: {} }));
+    await writeFile(join(home, ".credentials.json"), "{ torn");
+    await prepareClaudeHome(home, true);
+    expect(await readFile(join(home, ".credentials.json"), "utf8")).toBe("{ torn");
+  });
+
   it("brings an account's sign-in or refreshed token back to main, so every other account gets it", async () => {
     const other = join(root, "homes", "claude-o");
     await mkdir(other, { recursive: true });
@@ -779,6 +955,7 @@ describe("prepareCodexHome", () => {
     await mkdir(join(main, "skills"), { recursive: true });
     for (const name of [
       "auth.json",
+      ".credentials.json",
       "config.toml",
       "models_cache.json",
       "state_5.sqlite",
@@ -795,6 +972,7 @@ describe("prepareCodexHome", () => {
     expect(await isLinkTo(join(home, "archived_sessions"), join(main, "archived_sessions"))).toBe(true);
     for (const name of [
       "auth.json",
+      ".credentials.json",
       "models_cache.json",
       "state_5.sqlite",
       "state_5.sqlite-wal",
@@ -802,6 +980,26 @@ describe("prepareCodexHome", () => {
     ]) {
       expect(await lstat(join(home, name)).catch(() => null)).toBeNull();
     }
+  });
+
+  it("drops the link to the CLI login's MCP sign-ins that earlier versions made, not one made since", async () => {
+    const main = join(root, "codex");
+    const home = join(root, "homes", "codex-a");
+    process.env.CODEX_HOME = main;
+    await mkdir(main, { recursive: true });
+    await mkdir(home, { recursive: true });
+    await writeFile(join(main, ".credentials.json"), "{}");
+    const link = join(home, ".credentials.json");
+    await symlink(join(main, ".credentials.json"), link);
+    await prepareCodexHome(home, true);
+    expect(await lstat(link).catch(() => null)).toBeNull();
+    await symlink(join(main, ".credentials.json"), link);
+    await prepareCodexHome(home, true);
+    expect(await isLinkTo(link, join(main, ".credentials.json"))).toBe(true);
+    // One in the sync's own record is the sync's.
+    await writeFile(join(home, ".zerosub-links.json"), JSON.stringify({ ".credentials.json": await readlink(link) }));
+    await prepareCodexHome(home, true);
+    expect(await lstat(link).catch(() => null)).toBeNull();
   });
 
   it("never links azure.json into any Codex home, and gives an Azure account's home a config.toml of its own", async () => {
@@ -928,6 +1126,28 @@ describe("removeHome", () => {
     expect(await readFile(join(home, ".claude.json"), "utf8")).toBe("{}");
   });
 
+  it.skipIf(process.platform !== "linux")("trashes a home when homes/ is on another disk", async ({ skip }) => {
+    const elsewhere = await mkdtemp("/dev/shm/zerosub-homes-").catch(() => null);
+    if (!elsewhere) return skip("no second filesystem");
+    try {
+      if ((await stat(elsewhere)).dev === (await stat(root)).dev) return skip("no second filesystem");
+      process.env.PASEO_HOME = root;
+      process.env.CLAUDE_CONFIG_DIR = join(root, "main");
+      const data = join(root, "paseo-subscriptions", "data");
+      await mkdir(data, { recursive: true });
+      await symlink(elsewhere, join(data, "homes"));
+      const home = join(data, "homes", "claude-x");
+      await mkdir(home);
+      await writeFile(join(home, "settings.account.json"), "{}");
+      expect(await removeHome(home)).toBe(true);
+      expect(await readdir(elsewhere)).toEqual([]);
+      const [trashed] = await readdir(join(data, "trash"));
+      expect(await readFile(join(data, "trash", required(trashed), "settings.account.json"), "utf8")).toBe("{}");
+    } finally {
+      await rm(elsewhere, { recursive: true, force: true });
+    }
+  });
+
   it("purges only trashed homes older than the retention week", async () => {
     process.env.PASEO_HOME = root;
     const trash = join(root, "paseo-subscriptions", "data", "trash");
@@ -945,7 +1165,7 @@ describe("removeHome", () => {
     await symlink(other, linked, "junction");
     await symlink(recent, join(other, "saved"), "junction");
 
-    await purgeHomeTrashAtStartup();
+    await purgeHomeTrash();
 
     expect(await lstat(old).catch(() => null)).toBeNull();
     expect((await lstat(recent)).isDirectory()).toBe(true);
@@ -1179,6 +1399,28 @@ describe("account proxy", () => {
     expect(await readFile(path, "utf8")).toBe(malformed);
   });
 
+  it("wins over one typed into settings.json, or taken out of it, since the last sync, which keeps its other edits", async () => {
+    process.env.CLAUDE_CONFIG_DIR = join(root, "main");
+    for (const typed of ["http://127.0.0.1:2222", null]) {
+      const home = join(root, "homes", `claude-${typed ? "typed" : "cleared"}`);
+      const target = join(home, "settings.json");
+      await writeAccountProxy(home, "http://127.0.0.1:1111");
+      const { env, ...rest } = JSON.parse(await readFile(target, "utf8"));
+      for (const key of ["https_proxy", "HTTPS_PROXY", "http_proxy", "HTTP_PROXY"]) {
+        if (typed) env[key] = typed;
+        else delete env[key];
+      }
+      await writeFile(target, JSON.stringify({ ...rest, env, model: "haiku" }));
+
+      await writeAccountProxy(home, "http://127.0.0.1:3333");
+
+      const settings = JSON.parse(await readFile(target, "utf8"));
+      expect(settings.model).toBe("haiku");
+      expect(proxyFromEnv(settings.env)).toBe("http://127.0.0.1:3333");
+      expect(proxyFromEnv(await readClaudeAccountEnv(home))).toBe("http://127.0.0.1:3333");
+    }
+  });
+
   it("isn't saved while main's settings don't parse, so the account never shows a proxy it doesn't use", async () => {
     const main = join(root, "main");
     const home = join(root, "homes", "claude-main-bad");
@@ -1245,6 +1487,36 @@ describe("a home's settings.account.json marker", () => {
       env: { SHARED: "1" },
       model: "haiku",
     });
+  });
+
+  it("is flushed to disk, as are settings.json and .claude.json: a sync can't go on from an empty one", async () => {
+    process.env.CLAUDE_CONFIG_DIR = join(root, "main");
+    const home = join(root, "homes", "claude-flushed");
+    const probe = await open(join(root, "probe"), "w");
+    const handle = Object.getPrototypeOf(probe);
+    await probe.close();
+    const flushed = new Set<number>();
+    const sync = vi.spyOn(handle, "sync").mockImplementation(async function (this: typeof probe) {
+      flushed.add((await this.stat()).ino);
+    });
+    try {
+      await prepareClaudeHome(home, true);
+    } finally {
+      sync.mockRestore();
+    }
+    for (const name of ["settings.account.json", "settings.json", ".claude.json"])
+      expect(flushed.has((await stat(join(home, name))).ino), name).toBe(true);
+  });
+
+  it("lets a settings.json a crash left empty be made again", async () => {
+    process.env.CLAUDE_CONFIG_DIR = join(root, "main");
+    const home = join(root, "homes", "claude-empty");
+    await writeAccountProxy(home, "http://127.0.0.1:7890");
+    await writeFile(join(home, "settings.json"), "");
+    await prepareClaudeHome(home, true);
+    expect(proxyFromEnv(JSON.parse(await readFile(join(home, "settings.json"), "utf8")).env)).toBe(
+      "http://127.0.0.1:7890",
+    );
   });
 
   it("keeps what Claude Code saves in an added account's settings.json as the account's own, and main's later changes still reach it", async () => {
@@ -1560,6 +1832,8 @@ describe("account API settings", () => {
     ANTHROPIC_API_KEY: "",
     ANTHROPIC_AUTH_TOKEN: "",
     CLAUDE_CODE_OAUTH_TOKEN: "",
+    ANTHROPIC_PROFILE: "",
+    ANTHROPIC_FEDERATION_RULE_ID: "",
     ANTHROPIC_CUSTOM_HEADERS: "",
     CLAUDE_CODE_USE_BEDROCK: "",
     CLAUDE_CODE_USE_VERTEX: "",
@@ -1813,7 +2087,7 @@ describe("account API settings", () => {
     expect(await readAccountApi(home)).toBeNull();
   });
 
-  it("fails closed on unreadable settings instead of reading them as no proxy or no key", async () => {
+  it("refuses unreadable settings instead of reading them as no proxy or no key", async () => {
     const { home } = await setUpHome("claude-unreadable");
     await mkdir(home, { recursive: true });
     await writeFile(join(home, "settings.json"), "{ not json");
@@ -1824,15 +2098,37 @@ describe("account API settings", () => {
     await expect(readClaudeAccountEnv(home)).rejects.toThrow(/settings\.account\.json isn't valid JSON/);
   });
 
-  it("restores corrupt account overrides from their kept copy", async () => {
-    const { home } = await setUpHome("claude-restores-overrides");
-    await mkdir(home, { recursive: true });
+  it("refuses corrupt account overrides rather than going back to their kept copy, which can lack the proxy", async () => {
+    const { home, generated } = await setUpHome("claude-corrupt-overrides");
+    await writeAccountApi(home, { keyKind: "api_key", key: KEY, baseUrl: null, ...OFF });
     await writeAccountProxy(home, "http://127.0.0.1:7890");
-    await writeAccountProxy(home, "http://127.0.0.1:7891");
+    const path = join(home, "settings.account.json");
     const kept = (await readdir(home)).filter((name) => name.startsWith("settings.account.json.before-"));
     expect(kept.length).toBeGreaterThan(0);
-    await writeFile(join(home, "settings.account.json"), "{ torn");
-    expect(proxyFromEnv(await readClaudeAccountEnv(home))).toBe("http://127.0.0.1:7890");
+    const text = (await readFile(path, "utf8")).replace(/\}\s*$/, ",}");
+    await writeFile(path, text);
+    const refused = `${path} isn't valid JSON`;
+    await expect(prepareClaudeHome(home, true)).rejects.toThrow(refused);
+    await expect(readClaudeAccountEnv(home)).rejects.toThrow(refused);
+    await expect(writeAccountProxy(home, "http://127.0.0.1:7891")).rejects.toThrow(refused);
+    await expect(writeAccountApi(home, { keyKind: "api_key", key: NEXT, baseUrl: null, ...OFF })).rejects.toThrow(
+      refused,
+    );
+    expect(await readFile(path, "utf8")).toBe(text);
+    const { env } = await generated();
+    expect(env.ANTHROPIC_API_KEY).toBe(KEY);
+    expect(proxyFromEnv(env)).toBe("http://127.0.0.1:7890");
+  });
+
+  it("keeps the old key approved when a new one is refused because main's settings don't parse", async () => {
+    const { home, overrides, global } = await setUpHome("claude-refused-key");
+    await writeAccountApi(home, { keyKind: "api_key", key: KEY, baseUrl: null, ...OFF });
+    await writeFile(join(root, "main", "settings.json"), '{"model":"opus",}');
+    await expect(writeAccountApi(home, { keyKind: "api_key", key: NEXT, baseUrl: null, ...OFF })).rejects.toThrow(
+      /settings\.json isn't valid JSON/,
+    );
+    expect(await overrides()).toEqual({ ANTHROPIC_API_KEY: KEY });
+    expect((await global()).customApiKeyResponses.approved).toEqual([KEY.slice(-20)]);
   });
 
   it("checks base URLs", () => {
@@ -1846,6 +2142,71 @@ describe("account API settings", () => {
       expect(() => normalizeBaseUrl(url)).toThrow(/query/);
     expect(normalizeBaseUrl("https://gw.example.com/anthropic/../v1")).toBe("https://gw.example.com/v1");
     expect(normalizeBaseUrl("https://gw.example.com/%2e%2e/v1")).toBe("https://gw.example.com/v1");
+  });
+});
+
+describe("a Pi account's folder", () => {
+  let main: string;
+  let home: string;
+  beforeEach(async () => {
+    main = join(root, "pi-main");
+    home = join(root, "elsewhere", "pi-work");
+    process.env.PI_CODING_AGENT_DIR = main;
+    process.env.PASEO_HOME = root;
+    await mkdir(main, { recursive: true });
+    await writePiAccountApi(home, { key: "sk-ant-fake-1111", baseUrl: null });
+  });
+
+  it("is refused while its zerosub.json doesn't parse, not read from a kept copy or written over", async () => {
+    await writePiAccountProxy(home, "http://127.0.0.1:7890");
+    const path = join(home, "zerosub.json");
+    const text = (await readFile(path, "utf8")).replace(/\}\s*$/, ",}");
+    await writeFile(path, text);
+    const refused = `${path} isn't valid JSON`;
+    await expect(readPiAccount(home)).rejects.toThrow(refused);
+    await expect(readPiAccountForAgents(home)).rejects.toThrow(refused);
+    await expect(preparePiHome(home, true)).rejects.toThrow(refused);
+    await expect(writePiAccountProxy(home, "http://127.0.0.1:7891")).rejects.toThrow(refused);
+    await expect(writePiAccountApi(home, { key: "sk-ant-fake-2222", baseUrl: null })).rejects.toThrow(refused);
+    expect(await readFile(path, "utf8")).toBe(text);
+  });
+
+  it("has settings.json linked again once the proxy is cleared, and the link follows the CLI login's", async () => {
+    const files = [join(root, "old.json"), join(root, "new.json")] as const;
+    for (const file of files) await writeFile(file, "{}");
+    await symlink(files[0], join(main, "settings.json"));
+    await preparePiHome(home, true);
+    await writePiAccountProxy(home, "http://127.0.0.1:7890");
+    await preparePiHome(home, true);
+    await writePiAccountProxy(home, null);
+    expect(await isLinkTo(join(home, "settings.json"), files[0])).toBe(true);
+    await unlink(join(main, "settings.json"));
+    await symlink(files[1], join(main, "settings.json"));
+    await preparePiHome(home, true);
+    expect(await isLinkTo(join(home, "settings.json"), files[1])).toBe(true);
+  });
+});
+
+describe.runIf(process.platform === "linux")("a Grok home's copy of config.toml", () => {
+  it("follows main's again when its record is missing, unless it was changed in the home", async () => {
+    const main = join(root, "grok-main");
+    const home = join(root, "homes", "grok-a");
+    process.env.GROK_HOME = main;
+    await mkdir(main, { recursive: true });
+    const copy = () => readFile(join(home, "config.toml"), "utf8");
+    await writeFile(join(main, "config.toml"), "a = 1\n");
+    await prepareGrokHome(home, true);
+    // A stop right after the copy was placed.
+    await rm(join(home, ".zerosub-grok-policy.json"));
+    await prepareGrokHome(home, true);
+    await writeFile(join(main, "config.toml"), "a = 2\n");
+    await prepareGrokHome(home, true);
+    expect(await copy()).toBe("a = 2\n");
+
+    await writeFile(join(home, "config.toml"), "mine = 1\n");
+    await writeFile(join(main, "config.toml"), "a = 3\n");
+    await prepareGrokHome(home, true);
+    expect(await copy()).toBe("mine = 1\n");
   });
 });
 

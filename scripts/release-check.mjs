@@ -1,5 +1,5 @@
 #!/usr/bin/env bun
-// Fails when the release surfaces disagree: package.json `version`,
+// Fails when the places that name the release disagree: package.json `version`,
 // SECURITY.md "current release", CHANGELOG.md's latest heading, the
 // v<version> git tag, and paseo-plugin.json's Paseo floor against the one the
 // latest CHANGELOG release pins. Skips the tag outside a git checkout
@@ -96,7 +96,7 @@ try {
 if (!tagged) problems.push(`git tag: v${version} is missing; tag the release before publishing.`);
 
 if (problems.length > 0) {
-  console.error("release-check: release surfaces disagree:");
+  console.error("release-check: release files disagree:");
   for (const p of problems) console.error(`  ${p}`);
   process.exit(1);
 }

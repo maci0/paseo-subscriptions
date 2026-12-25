@@ -3,12 +3,10 @@ import { join, resolve } from "node:path";
 import { expect, it } from "vitest";
 
 /**
- * One version, five pin files. `.bun-version`/`.nvmrc` drive the CI setup
- * actions, `.tool-versions` drives asdf/mise, and `packageManager`/`engines`
- * in package.json drive Corepack and `bun install`'s own check. Nothing
- * compared them before, so editing one pin silently drifted the others and
- * local (`nvm use`) vs CI (setup-node from `.nvmrc`) builds ran different
- * toolchains. This test makes drift a red test instead of a silent split.
+ * Five files pin the same versions: `.bun-version` and `.nvmrc` for the CI setup actions,
+ * `.tool-versions` for asdf and mise, and `packageManager` and `engines` in package.json for
+ * Corepack and `bun install`'s own check. If one changes alone, local and CI builds run different
+ * toolchains.
  */
 
 const ROOT = resolve(import.meta.dirname, "..");

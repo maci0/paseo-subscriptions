@@ -9,34 +9,36 @@ export const SWITCH_ROW_VERSION = 1;
 export const ForkDeliverySchema = z.enum(["sent", "up-to-date", "found", "uncertain"]);
 export type ForkDelivery = z.infer<typeof ForkDeliverySchema>;
 
+/**
+ * Why an agent left `from`:
+ * - `limit`, `signed_out`, `disabled`, `removed`: what happened to `from`.
+ * - `manual`: the user picked another account for this agent.
+ * - `default`: the default account changed and this agent follows it.
+ * - `enabled`: `to` was enabled again, and this agent returns to it.
+ * - `exhausted`: every account of this provider is at its limit; nothing to switch to.
+ * - `room`: moved automatically onto a paid API account; a subscription has room again.
+ * - `pacing`: `from` works but projected past the pacing gate; cold idle agent moved off it.
+ * - `near_limit`: `from` near limit; another plugin asked for pre-limit move.
+ */
+const SwitchReasonSchema = z.enum([
+  "limit",
+  "signed_out",
+  "manual",
+  "default",
+  "removed",
+  "disabled",
+  "enabled",
+  "exhausted",
+  "room",
+  "pacing",
+  "near_limit",
+]);
+
 export const SwitchRowSchema = z.object({
   family: SavedFamilySchema,
   from: z.string().nullable(),
   to: z.string(),
-  reason: z.enum([
-    /** `from` hit its usage limit. */
-    "limit",
-    /** `from` is no longer signed in. */
-    "signed_out",
-    /** The user picked another account for this agent. */
-    "manual",
-    /** The default account changed and this agent follows it. */
-    "default",
-    /** `from` was removed. */
-    "removed",
-    /** `from` was disabled for a while. */
-    "disabled",
-    /** `to` was enabled again, and this agent returns to it. */
-    "enabled",
-    /** Every account of this provider is at its limit; nothing to switch to. */
-    "exhausted",
-    /** Moved automatically onto a paid API account; a subscription has room again. */
-    "room",
-    /** `from` works but projected past the pacing gate; cold idle agent moved off it. */
-    "pacing",
-    /** `from` near limit; another plugin asked for pre-limit move. */
-    "near_limit",
-  ]),
+  reason: SwitchReasonSchema,
   /** When the exhausted account frees up again, if known. */
   resetsAt: z.string().nullable(),
   /** A follow-up was sent so the interrupted turn continues. */

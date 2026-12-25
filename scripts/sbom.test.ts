@@ -1,5 +1,5 @@
 import { execFile } from "node:child_process";
-import { cp, mkdir, mkdtemp, rm } from "node:fs/promises";
+import { cp, mkdir, mkdtemp, readFile, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -16,6 +16,7 @@ function run(generator: string, sourceDateEpoch?: string): Promise<string> {
 }
 
 interface SbomComponent {
+  purl: string;
   name: string;
   version: string;
   licenses?: { expression: string }[];
@@ -35,18 +36,46 @@ it("emits one component per lockfile identity", async () => {
   expect(bom.specVersion).toBe("1.5");
   const purls = bom.components.map((c) => `${c.name}@${c.version}`);
   expect(new Set(purls).size).toBe(purls.length);
-  const deps = bom.dependencies[0]?.dependsOn ?? [];
-  expect(deps.length).toBe(bom.components.length);
-  expect(new Set(deps).size).toBe(deps.length);
+});
+
+it("names scoped packages by canonical package URL", async () => {
+  const bom = JSON.parse(await run(fileURLToPath(new URL("./sbom.mjs", import.meta.url)))) as Sbom;
+  expect(bom.components.find((c) => c.name === "@getpaseo/plugin")?.purl).toMatch(
+    /^pkg:npm\/%40getpaseo\/plugin@\d+\.\d+\.\d+$/,
+  );
+});
+
+it("lists each package's own dependencies, resolved to the copy it gets", async () => {
+  const bom = JSON.parse(await run(fileURLToPath(new URL("./sbom.mjs", import.meta.url)))) as Sbom;
+  const manifest = JSON.parse(await readFile(new URL("../package.json", import.meta.url), "utf8"));
+  const names = (purls: string[] = []) => purls.map((purl) => purl.replace(/^pkg:npm\/(.+)@[^@]+$/, "$1")).sort();
+  const direct = Object.keys({ ...manifest.dependencies, ...manifest.devDependencies });
+  const [root] = bom.dependencies;
+  expect(root?.ref).toBe(`pkg:npm/${manifest.name}@${manifest.version}`);
+  expect(names(root?.dependsOn)).toEqual(direct.map((name) => name.replace("@", "%40")).sort());
+
+  const refs = new Map(bom.dependencies.map(({ ref, dependsOn }) => [ref, dependsOn]));
+  const purls = new Set(bom.components.map((c) => c.purl));
+  expect(refs.size).toBe(bom.dependencies.length);
+  expect(new Set(refs.keys())).toEqual(new Set([root?.ref, ...purls]));
+  expect([...refs.values()].flat().filter((purl) => !purls.has(purl))).toEqual([]);
+  // Everything in the lockfile is reached from the root.
+  const reached = new Set<string>();
+  const queue = [root?.ref ?? ""];
+  for (let ref = queue.pop(); ref !== undefined; ref = queue.pop()) {
+    if (reached.has(ref)) continue;
+    reached.add(ref);
+    queue.push(...(refs.get(ref) ?? []));
+  }
+  expect([...purls].filter((purl) => !reached.has(purl))).toEqual([]);
 });
 
 it("pins a sha512 hash for every component and a license for installed ones", async () => {
   const bom = JSON.parse(await run(fileURLToPath(new URL("./sbom.mjs", import.meta.url)))) as Sbom;
   for (const c of bom.components) {
     expect(c.hashes?.[0]?.alg, `${c.name}@${c.version}`).toBe("SHA-512");
-    // A truncated/empty integrity would pass a length>0 check yet verify nothing.
-    expect(c.hashes?.[0]?.content, `${c.name}@${c.version} sha512`).toMatch(/^[A-Za-z0-9+/]+={0,2}$/);
-    expect(Buffer.from(c.hashes?.[0]?.content ?? "", "base64").length, `${c.name}@${c.version} sha512 bytes`).toBe(64);
+    // CycloneDX accepts only hex, where the lockfile has base64.
+    expect(c.hashes?.[0]?.content, `${c.name}@${c.version} sha512`).toMatch(/^[0-9a-f]{128}$/);
     // Licenses must not depend on host OS: darwin/win32-only optionals pinned by name.
     expect(c.licenses?.[0]?.expression, `${c.name}@${c.version} license`).toBeTruthy();
   }
@@ -79,18 +108,18 @@ it("is deterministic, with and without SOURCE_DATE_EPOCH", async () => {
   expect(c.serialNumber).not.toBe(a.serialNumber);
 });
 
-it("fails closed before install instead of emitting an unlicensed SBOM", async () => {
+it("fails before install instead of emitting an SBOM without licenses", async () => {
   const bare = await mkdtemp(join(tmpdir(), "sbom-bare-"));
   try {
     await mkdir(join(bare, "scripts"));
-    await cp(fileURLToPath(new URL("./sbom.mjs", import.meta.url)), join(bare, "scripts", "sbom.mjs"));
+    for (const script of ["sbom.mjs", "cli.mjs"])
+      await cp(fileURLToPath(new URL(`./${script}`, import.meta.url)), join(bare, "scripts", script));
     await cp(fileURLToPath(new URL("../package.json", import.meta.url)), join(bare, "package.json"));
     await cp(fileURLToPath(new URL("../bun.lock", import.meta.url)), join(bare, "bun.lock"));
-    await expect(execFileAsync("bun", [join(bare, "scripts", "sbom.mjs")], { encoding: "utf8" })).rejects.toMatchObject(
-      {
-        code: 1,
-      },
-    );
+    await expect(execFileAsync("bun", [join(bare, "scripts", "sbom.mjs")])).rejects.toMatchObject({
+      code: 1,
+      stderr: expect.stringContaining("node_modules missing"),
+    });
   } finally {
     await rm(bare, { recursive: true, force: true });
   }

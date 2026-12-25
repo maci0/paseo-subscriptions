@@ -1,4 +1,4 @@
-import { mkdtemp, rm } from "node:fs/promises";
+import { mkdir, mkdtemp, readdir, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -129,6 +129,31 @@ it("waits for active upkeep before shutdown returns", async () => {
   expect(stopped).toHaveBeenCalledOnce();
 });
 
+it("deletes homes past their week in the trash, at startup and once a day", async () => {
+  vi.useFakeTimers({ toFake: ["Date"] });
+  const start = Date.now();
+  const trash = join(root, "paseo-subscriptions", "data", "trash");
+  const day = 24 * 60 * 60_000;
+  const trashed = async (daysAgo: number) => {
+    const name = `claude-${daysAgo}--${new Date(start - daysAgo * day).toISOString().replace(/[:.]/g, "-")}`;
+    await mkdir(join(trash, name), { recursive: true });
+    return name;
+  };
+  await trashed(8);
+  const recent = await trashed(6.5);
+  const { service } = await setUp({}, {});
+  const tick = () => (service as unknown as { tick(): Promise<void> }).tick();
+  try {
+    await tick();
+    await vi.waitFor(async () => expect(await readdir(trash)).toEqual([recent]));
+    vi.setSystemTime(start + day);
+    await tick();
+    await vi.waitFor(async () => expect(await readdir(trash)).toEqual([]));
+  } finally {
+    await service.stop();
+  }
+});
+
 describe("usage readings", () => {
   const accounts = () => [account(MAIN, "marketing", "main"), account(HELLO, "hello", "managed")] as never;
   const window = (id: string, label: string, usedPercent: number, resetsAt: string): UsageWindow => ({
@@ -155,6 +180,30 @@ describe("usage readings", () => {
       await worker.tick();
       expect(refresh).toHaveBeenCalledExactlyOnceWith(MAIN);
     } finally {
+      await service.stop();
+    }
+  });
+
+  it("goes on after the host's clock was set back, and leaves a sign-in under way alone", async () => {
+    vi.useFakeTimers({ toFake: ["Date"] });
+    const start = Date.now();
+    const { service } = await setUp({ accounts: accounts() }, { spacing: 600_000 });
+    const worker = service as unknown as {
+      tick(): Promise<void>;
+      logins: Map<string, unknown>;
+      cancelLogin(id: string): Promise<void>;
+    };
+    try {
+      await worker.tick();
+      const refresh = vi.spyOn(service, "refreshUsage");
+      const cancel = vi.spyOn(worker, "cancelLogin").mockResolvedValue(undefined);
+      worker.logins.set("login", { family: "claude", view: { startedAt: new Date(start).toISOString() } });
+      vi.setSystemTime(start - 8 * 3_600_000);
+      await worker.tick();
+      expect(refresh).toHaveBeenCalledWith(MAIN);
+      expect(cancel).not.toHaveBeenCalled();
+    } finally {
+      worker.logins.clear();
       await service.stop();
     }
   });

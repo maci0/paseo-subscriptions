@@ -7,6 +7,7 @@ import { required } from "../../shared/required.test-support";
 import { saveVertex } from "../../shared/rpc";
 import { run } from "../runtime/run-command";
 import { Service } from "../service";
+import { rememberProviderEnvs } from "../storage/provider-config";
 import { StateStore } from "../storage/state";
 import { absentPi } from "../testing/fakes.test-support";
 
@@ -79,14 +80,27 @@ afterEach(async () => {
   await service.stop();
   vi.restoreAllMocks();
   vi.unstubAllEnvs();
-  await rm(root, { recursive: true, force: true });
+  await rm(root, { recursive: true, force: true, maxRetries: 5 });
+});
+it("opens Claude in the account's region whatever Paseo's provider settings name for one model", async () => {
+  rememberProviderEnvs({ claude: "claude" }, { claude: { env: { VERTEX_REGION_CLAUDE_HAIKU_4_5: "us-east5" } } });
+  try {
+    const { accountId } = await service.saveVertex({ ...input, family: "claude" });
+    const session = await open("claude", { [ACCOUNT_METADATA_KEY]: accountId });
+    expect(session?.env.VERTEX_REGION_CLAUDE_HAIKU_4_5).toBe("");
+  } finally {
+    rememberProviderEnvs({}, {});
+  }
 });
 it.each(["claude", "antigravity", "pi"] as const)(
   "opens %s with the selected service account in a private home",
   async (family) => {
+    vi.stubEnv("VERTEX_REGION_CLAUDE_HAIKU_4_5", "us-east5");
     const { accountId } = await service.saveVertex({ ...input, family });
     const session = await open(family, { [ACCOUNT_METADATA_KEY]: accountId });
     expect(session?.env.GOOGLE_APPLICATION_CREDENTIALS).toBe(join(root, "account.json"));
+    // The daemon's region for one model would come before the account's.
+    if (family === "claude") expect(session?.env.VERTEX_REGION_CLAUDE_HAIKU_4_5).toBe("");
     const settings = (await store.read()).accounts.find((a) => a.id === accountId);
     expect(settings?.auth).toBe("api");
     expect(settings?.vertex?.project).toBe("work-project");
@@ -225,6 +239,14 @@ it("ignores a limit if the project changed while fetching the failed turn", asyn
   );
   expect(refetch).toHaveBeenCalledOnce();
   expect((await store.read()).accounts[0]?.limitedUntil).toBeNull();
+});
+it("logs an added and a changed account by project, without the service account", async () => {
+  const logged = vi.spyOn(console, "log").mockImplementation(() => undefined);
+  const { accountId } = await service.saveVertex(input);
+  await service.saveVertex({ ...input, accountId, project: "other-project" });
+  const lines = logged.mock.calls.flat().join("\n");
+  expect(lines).toMatch(/added Vertex AI account .*\n.*updated Vertex AI account .*other-project/);
+  expect(lines).not.toContain("gserviceaccount.com");
 });
 it("keeps limits on rename but isolates a new project from the old session", async () => {
   const { accountId } = await service.saveVertex(input);

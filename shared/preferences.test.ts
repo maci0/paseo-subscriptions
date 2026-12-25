@@ -44,7 +44,7 @@ describe("preferences", () => {
   });
 
   it("rejects a misspelled saved key instead of silently ignoring it", () => {
-    // A typo (autoSwtich) must fail validation so the host surfaces it, not fall back to defaults silently.
+    // A typo (autoSwtich) must fail validation so the host shows it, not fall back to defaults silently.
     expect(preferences.schema.safeParse({ autoSwtich: false }).success).toBe(false);
     expect(preferences.schema.safeParse({ autoSwitch: false }).success).toBe(true);
   });

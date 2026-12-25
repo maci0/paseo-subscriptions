@@ -520,6 +520,30 @@ describe("chooseAccount", () => {
     expect(decision?.bind).toMatchObject({ accountId: soon.id, selectionReason: "weekly_reset" });
   });
 
+  it.each(["soon", "later"])("needs no 5-hour window of a plan without one (%s)", (weeklyOnly) => {
+    const soon = account({ id: "codex-soon", family: "codex" });
+    const later = account({ id: "codex-later", family: "codex" });
+    const reading = (id: string): Usage => {
+      const windows = codexWindows(
+        [30, "2026-09-23T16:00:00Z"],
+        id === soon.id ? [60, "2026-09-24T10:00:00Z"] : [5, "2026-09-27T10:00:00Z"],
+      );
+      return {
+        ...usage(0),
+        windows: id === `codex-${weeklyOnly}` ? windows.filter((window) => window.minutes === 10_080) : windows,
+      };
+    };
+    const decision = chooseAccount(stateWith([soon, later]), {
+      ...base,
+      family: "codex",
+      portable: false,
+      balanceNewAgents: true,
+      reason: "create",
+      usageOf: reading,
+    });
+    expect(decision?.bind).toMatchObject({ accountId: soon.id, selectionReason: "weekly_reset" });
+  });
+
   it.each(["stale", "cached", "error", "missing", "short-limit", "weekly-limit", "past-reset"])(
     "falls back to headroom when near-reset data is %s",
     (condition) => {
@@ -750,6 +774,55 @@ describe("mostAvailable", () => {
     const reading = usage(20);
     expect(mostAvailable(state, "claude", () => reading, NOW, undefined, false, { pendingOf })?.id).toBe("north");
     expect(pendingReads).toEqual(["north", "south", "east"]);
+  });
+
+  it.each(["claude", "codex"] as const)("takes a %s login on an API key only with paid fallback on", (family) => {
+    const cli = account({ id: `${family}-main`, family, kind: "main", home: null, plan: "API key" });
+    const work = account({ id: "work", family });
+    const state = stateWith([cli, work]);
+    const usageOf = (id: string) => (id === "work" ? usage(80) : null);
+    expect(mostAvailable(state, family, usageOf, NOW)?.id).toBe("work");
+    expect(mostAvailable(state, family, usageOf, NOW, new Set(["work"]))).toBeUndefined();
+    expect(mostAvailable(state, family, usageOf, NOW, new Set(["work"]), true)?.id).toBe(cli.id);
+    expect(isPaidStandIn(cli, false)).toBe(false);
+  });
+
+  it("never takes an Antigravity login on an API key by itself", () => {
+    const cli = account({ id: "antigravity-main", family: "antigravity", kind: "main", home: null, plan: "API key" });
+    expect(mostAvailable(stateWith([cli]), "antigravity", () => null, NOW, undefined, true)).toBeUndefined();
+    expect(mostAvailable(stateWith([{ ...cli, plan: null }]), "antigravity", () => null, NOW)?.id).toBe(cli.id);
+  });
+
+  it.each([true, false])(
+    "takes an agent it put on a login off it once that is on an API key (paid fallback %s)",
+    (paid) => {
+      const cli = account({ id: "claude-main", kind: "main", home: null, plan: "API key" });
+      const chosenOn = (source: "auto" | "user") =>
+        chooseAccount(
+          stateWith([cli, account({ id: "work" })], {
+            defaults: { claude: "work", codex: null, pi: null },
+            bindings: { "agent-1": { accountId: cli.id, source, at: "x" } },
+          }),
+          {
+            ...base,
+            family: "claude",
+            portable: true,
+            reason: "resume",
+            paidFallback: paid,
+            paidApi: paid,
+            usageOf: (id) => (id === "work" ? usage(10) : null),
+          },
+        )?.account.id;
+      expect(chosenOn("auto")).toBe("work");
+      expect(chosenOn("user")).toBe(cli.id);
+    },
+  );
+
+  it("doesn't rank a login on an API key by the priority it had as a subscription", () => {
+    const cli = account({ id: "claude-main", kind: "main", home: null, plan: "API key", priority: 1 });
+    const bedrock = account({ id: "bedrock", auth: "api", provider: "bedrock" });
+    const state = stateWith([cli, bedrock], { defaults: { claude: "bedrock", codex: null, pi: null } });
+    expect(mostAvailable(state, "claude", () => null, NOW, new Set(), true)?.id).toBe("bedrock");
   });
 
   it("breaks ties toward the default account", () => {
@@ -1346,7 +1419,7 @@ describe("AWS Bedrock accounts", () => {
   const usageOf = (id: string) => (id === bedrock.id ? null : usage(70));
   const on = { ...base, paidFallback: true };
 
-  it("shares fallback rankings within a view without crossing model, payment or Bedrock rules", () => {
+  it("shares fallback rankings within a view without crossing model or payment rules", () => {
     const modelLimits = {
       opus: { until: "2026-09-24T00:00:00Z", at: "2026-09-23T11:00:00Z", source: "turn" as const },
     };
@@ -1358,7 +1431,6 @@ describe("AWS Bedrock accounts", () => {
     expect(fallbacks.size).toBe(1);
     expect(chooseAccount(state, { ...input, model: "sonnet" }, fallbacks)?.account.id).toBe(sub.id);
     expect(chooseAccount(state, { ...input, paidFallback: false }, fallbacks)?.account.id).toBe(cli.id);
-    expect(chooseAccount(state, { ...input, excludeBedrock: true }, fallbacks)?.account.id).toBe(cli.id);
   });
 
   it("are never picked by routing with paid API fallback off, only by hand", () => {
@@ -1453,7 +1525,7 @@ describe("AWS Bedrock accounts", () => {
         usageOf,
       })?.account.id,
     ).toBe(sub.id);
-    // In Auto mode too (paid fallback withheld): leaving Bedrock is always fine.
+    // With paid fallback withheld too: leaving Bedrock is always fine.
     expect(
       chooseAccount(stateWith([cli, out(sub), bedrock], { bindings: bind("auto") }), {
         ...base,
@@ -1983,7 +2055,7 @@ describe("Claude API-key accounts with paid API fallback", () => {
     ).toBe(main.id);
   });
 
-  it("stay stand-ins by the setting when one choice turns paid fallback off (Claude's Auto mode, for Bedrock)", () => {
+  it("stay stand-ins by the setting when one choice turns paid fallback off", () => {
     const state = stateWith([out(main), key]);
     expect(
       chooseAccount(state, {

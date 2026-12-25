@@ -95,10 +95,11 @@ describe("mergeCursorAccounts", () => {
     expect(state.sessions.a1).toMatchObject({ accountId: "grok-aaaa", family: "grok" });
     expect(state.sessions.a2).toMatchObject({ accountId: "cursor-cccc", family: "grok" });
     expect(state.pausedCliLogins).toEqual(["grok-main"]);
-    // Old homes held only the Cursor login: cleaned up as Grok's, keeping the Cursor account's id.
+    // Old homes held only the Cursor login: cleaned up as Grok's, a merged one under the account its
+    // agents' sessions now name, so it waits for them.
     expect(state.cleanup).toEqual({
       [`${HOMES}/cursor-dddd`]: { family: "grok", accountId: "cursor-dddd", why: "unfinished", at: AT },
-      [`${HOMES}/cursor-bbbb`]: { family: "grok", accountId: "cursor-bbbb", why: "removed", at: NOW() },
+      [`${HOMES}/cursor-bbbb`]: { family: "grok", accountId: "grok-aaaa", why: "removed", at: NOW() },
       [`${HOMES}/cursor-cccc`]: { family: "grok", accountId: "cursor-cccc", why: "removed", at: NOW() },
     });
     expect(report).toHaveLength(3);

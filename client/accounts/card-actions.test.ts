@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { AccountView } from "../../shared/model";
-import { cardActions, claudeCardDetails, inOrder, offersSignOut, removeText, splitCardActions } from "./card-actions";
+import { cardActions, cardDetails, inOrder, offersSignOut, removeText, splitCardActions } from "./card-actions";
 
 type CardAccount = Parameters<typeof cardActions>[0];
 
@@ -66,7 +66,7 @@ describe("an AWS Bedrock account's card", () => {
     expect(keys).not.toContain("usage");
   });
 
-  it("says Remove deletes its folder and AWS settings, and its agents move to the default", () => {
+  it("says Remove trashes its folder and AWS settings, and its agents move to the default", () => {
     const text = removeText({
       family: "claude",
       auth: "api",
@@ -77,9 +77,9 @@ describe("an AWS Bedrock account's card", () => {
       bedrock: bedrock.bedrock,
     });
     expect(text.body).toBe(
-      "This deletes the account's folder on this machine, with its AWS settings (and access key, if it has one) and its token counts. Agents using it move to the default account; their conversations are kept.",
+      "This deletes the account's token counts. Its folder, with its AWS settings (and access key, if it has one), moves to Paseo Subscriptions's trash and is deleted after 7 days. Agents using it move to the default account; their conversations are kept.",
     );
-    expect(text.tooltip).toBe("Delete its AWS settings; its agents move to the default");
+    expect(text.tooltip).toBe("Remove it and its AWS settings; its agents move to the default");
   });
 });
 
@@ -98,7 +98,9 @@ describe("a ChatGPT account's Fast mode button", () => {
   it("is offered on a subscription account, and on no other account", () => {
     expect(cardActions(codex)).toContain("fast");
     expect(cardActions({ ...codex, auth: "api", apiEditable: true })).not.toContain("fast");
-    expect(cardActions({ ...codex, kind: "main", plan: "API key" })).not.toContain("fast");
+    const onKey = cardActions({ ...codex, kind: "main", plan: "API key" });
+    expect(onKey).not.toContain("fast");
+    expect(onKey).not.toContain("priority");
     expect(cardActions({ ...codex, auth: "api", azure: {} as NonNullable<AccountView["azure"]> })).not.toContain(
       "fast",
     );
@@ -139,10 +141,12 @@ describe("a card's details and Remove dialog with Grok", () => {
     for (const family of ["codex", "grok"] as const) {
       const { body, tooltip } = removeText(removable(family));
       expect(body).not.toContain("their conversations are kept");
-      expect(body).toContain("conversations on it can't move");
+      expect(body).toContain("conversations on it can't move: archive them");
+      expect(body).toContain("first, or it isn't removed.");
+      expect(body.includes("continue it on another account")).toBe(family === "codex");
       expect(tooltip).not.toContain("agents move");
     }
-    expect(removeText(removable("grok")).body).toContain("Existing Grok conversations");
+    expect(removeText(removable("grok")).body).toContain("Grok conversations on it can't move");
   });
 
   it("asks about signing out only where the folder stays, and says what happens either way", () => {
@@ -167,24 +171,38 @@ describe("a card's details and Remove dialog with Grok", () => {
     );
   });
 
-  it("says an API account's key is deleted, not signed out", () => {
+  it("says a removed account's folder stays in the trash for a week, unless it's the user's own", () => {
+    const azure = { endpoint: "https://r.openai.azure.com/openai/v1" } as unknown as AccountView["azure"];
+    for (const account of [
+      removable("claude"),
+      removable("pi"),
+      removable("claude", { auth: "api" }),
+      removable("codex", { auth: "api", azure }),
+    ])
+      expect(removeText(account).body).toContain("trash and is deleted after 7 days.");
+    const outside = removable("claude", { externalHome: true });
+    expect(removeText(outside).body).not.toContain("trash");
+    expect(removeText(outside, true).body).not.toContain("trash");
+  });
+
+  it("says an API account's key goes with it, not that it's signed out", () => {
     expect(removeText(removable("claude", { auth: "api" })).body).toContain("saved key");
     expect(removeText(removable("claude", { auth: "api" })).body).not.toContain("signs the account out");
   });
 
-  it("gives an Azure OpenAI account its own settings button and says its key and endpoint are deleted", () => {
+  it("gives an Azure OpenAI account its own settings button and says its key and endpoint go with it", () => {
     const azure = { endpoint: "https://r.openai.azure.com/openai/v1" } as unknown as AccountView["azure"];
     const keys = cardActions({ ...claude, family: "codex", auth: "api", proxyEditable: false, azure });
     expect(keys).toContain("azure");
     expect(keys).not.toContain("api");
     const { body } = removeText(removable("codex", { auth: "api", azure }));
     expect(body).toContain("saved key and endpoint");
-    expect(body).toContain("Existing ChatGPT conversations");
+    expect(body).toContain("ChatGPT conversations on it can't move");
   });
 
   it("shows the address Anthropic sees on a Claude card, with its key, proxy and script", () => {
     const egress = { ip: "203.0.113.9", country: "US", checkedAt: new Date().toISOString(), error: null };
-    const details = claudeCardDetails({
+    const details = cardDetails({
       family: "claude",
       api: { keyKind: "api_key", keyHint: "abcd", baseUrl: null },
       proxy: "http://127.0.0.1:7890",
@@ -195,7 +213,7 @@ describe("a card's details and Remove dialog with Grok", () => {
       "Key …abcd · Anthropic API · Via http://127.0.0.1:7890 · IP: 203.0.113.9 (US) · Terminal: claude-work.sh",
     );
     expect(
-      claudeCardDetails({
+      cardDetails({
         family: "claude",
         api: null,
         proxy: null,
@@ -204,8 +222,20 @@ describe("a card's details and Remove dialog with Grok", () => {
       } as unknown as AccountView),
     ).toBeNull();
     expect(
-      claudeCardDetails({ family: "grok", api: null, proxy: null, egress, launcher: null } as unknown as AccountView),
+      cardDetails({ family: "grok", api: null, proxy: null, egress, launcher: null } as unknown as AccountView),
     ).toBeNull();
+  });
+
+  it("shows an Antigravity gateway's key, address and proxy, and nothing for a Google sign-in", () => {
+    const gateway = {
+      family: "antigravity",
+      api: { keyKind: "api_key", keyHint: "abcd", baseUrl: "https://gw.example.com" },
+      proxy: "http://127.0.0.1:7890",
+      egress: null,
+      launcher: null,
+    } as unknown as AccountView;
+    expect(cardDetails(gateway)).toBe("Key …abcd · https://gw.example.com · Via http://127.0.0.1:7890");
+    expect(cardDetails({ ...gateway, api: null, proxy: null })).toBeNull();
   });
 });
 

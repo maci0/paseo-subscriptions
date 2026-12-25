@@ -18,7 +18,8 @@ import { answerInfoFlag, cliArgs, usageError } from "./cli.mjs";
 /**
  * CLI declaration (clispec): exit 0 success, 1 runtime failure, 2 usage error. stdout carries one
  * JSON document (the export, or the import preview/result); diagnostics go to stderr. Effects:
- * `export` and `import` without `--apply` are read_only; `import --apply` is idempotent.
+ * `export` and `import` without `--apply` change no routing settings, though loading a registry from
+ * another version migrates it, as the plugin does; `import --apply` is idempotent.
  */
 const USAGE = `Usage: bun scripts/routing-settings.ts export [--data-dir <path>] [--out <file>]
        bun scripts/routing-settings.ts import <file> [--data-dir <path>] [--apply]
@@ -92,7 +93,7 @@ export async function run(options: Options): Promise<unknown> {
   const ledger = new ApiUsageStore(join(dir, "api-usage.json"));
   if (options.command === "export") {
     const { file, unmatched, shared } = exportRoutingSettings(await store.read(), await ledger.read(), new Date());
-    if (unmatched) console.error(`routing-settings: left out accounts with no identity yet: ${unmatched}`);
+    if (unmatched) console.error(`routing-settings: left out accounts with no identity of their own: ${unmatched}`);
     if (shared) console.error(`routing-settings: left out accounts that share a sign-in with another: ${shared}`);
     if (!options.out) return file;
     await writeTextAtomic(resolve(options.out), `${JSON.stringify(file, null, 2)}\n`);
@@ -120,8 +121,10 @@ if (process.argv[1] && pathToFileURL(process.argv[1]).href === import.meta.url) 
   const args = cliArgs();
   answerInfoFlag("routing-settings", USAGE, args);
   const options = parseArgs(args);
+  // The registry logs what it migrates or repairs while loading; stdout carries only the JSON document.
+  console.log = console.error;
   try {
-    console.log(JSON.stringify(await run(options), null, 2));
+    process.stdout.write(`${JSON.stringify(await run(options), null, 2)}\n`);
   } catch (error) {
     console.error(`routing-settings: ${error instanceof Error ? error.message : String(error)}`);
     process.exit(1);

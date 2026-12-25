@@ -2,12 +2,9 @@ import { FAMILIES, type Family } from "../../shared/model";
 import { describeError } from "./redact";
 
 /**
- * Each family's built-in provider `env` from Paseo's config (for example `agents.providers.claude.env`),
- * which Paseo layers over the daemon's environment per session. The plugin's calls with an
- * account's token and the CLI processes it starts for an account use it too, so they go out like
- * that account's agents (for example through a proxy set there). Empty until the config is first read, and
- * for a provider not routed because it brings its own credentials; an unreadable config keeps the
- * last read.
+ * Per-family built-in provider `env` from Paseo config (`agents.providers.<family>.env`), applied
+ * to plugin API/CLI calls so they match agent launches (e.g. proxy). Empty until first read or for
+ * unrouted providers; unreadable config keeps the last read.
  */
 const envs = new Map<Family, Record<string, string>>();
 let readFromDaemon = false;

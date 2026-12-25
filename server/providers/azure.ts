@@ -13,14 +13,10 @@ import { proxyFor } from "../storage/proxy-env";
 import { cleanPrices, tokenCount } from "../usage/api-usage";
 
 /**
- * Azure OpenAI accounts: a ChatGPT (Codex) account that runs Codex on an Azure OpenAI resource with an
- * API key instead of a ChatGPT sign-in. Its home is a Codex home like any added account's, except:
- *
- * - `azure.json` (mode 600) holds the endpoint, the key and the user's price table. The key is never
- *   logged, written to the registry, or sent to the app (only its last four characters).
- * - `config.toml` isn't a link to `~/.codex/config.toml`: it's that file with `model_provider` set to
- *   the plugin's Azure provider, whose endpoint-specific key variable is set for each session.
- * - There's no `auth.json`: nothing signs in.
+ * Azure OpenAI accounts (Codex on Azure OpenAI with an API key, no `auth.json`):
+ * - `azure.json` (`0600`): endpoint, key (never logged/stored in registry; app gets last 4), prices.
+ * - `config.toml`: generated from `~/.codex/config.toml` with `model_provider` pointing to the
+ *   plugin's Azure provider and an endpoint-specific key env var.
  */
 
 interface AzureAccount {
@@ -174,43 +170,113 @@ export async function checkAzureKey(
   }
 }
 
-/** Reads the latest Codex token total and model, which may be on different lines. */
-export async function readRollout(path: string): Promise<{ model: string | null; total: TokenCount } | null> {
+/** What a Codex thread has used, as its session file says. */
+export interface RolloutReading {
+  model: string | null;
+  total: TokenCount;
+  /** What a forked thread's total started from, its parent's, or null for others. */
+  inherited: TokenCount | null;
+}
+
+/**
+ * Reads the latest Codex token total and model, which may be on different lines. A fork's own turns are
+ * those begun since it was made; without those times in the file, only its last turn is taken for its own.
+ */
+export async function readRollout(path: string): Promise<RolloutReading | null> {
   const file = await open(path, "r");
   try {
+    const forkedAt = await forkTime(file);
+    const forked = forkedAt !== null;
     let model: string | null = null;
+    let turn: unknown;
     let total: TokenCount | null = null;
+    // Of the stretch being read, between two contexts: its last count, and what its first one started from.
+    let last: TokenCount | null = null;
+    let start: TokenCount | null = null;
+    let inherited: TokenCount | null = null;
+    // Past the start of one of the fork's own turns: the last count before it, and where the file's first one started.
+    let since = false;
+    let before: TokenCount | null = null;
+    let earliest: TokenCount | null = null;
     for await (const line of rolloutLines(file)) {
-      if ((!total && line.includes("token_count")) || (model === null && line.includes("turn_context"))) {
-        let entry: { type?: unknown; payload?: Record<string, unknown> } | null;
-        try {
-          entry = JSON.parse(line);
-        } catch {
+      if (!/token_count|turn_context|task_started/.test(line)) continue;
+      let entry: { type?: unknown; payload?: Record<string, unknown> } | null;
+      try {
+        entry = JSON.parse(line);
+      } catch {
+        continue;
+      }
+      const payload = entry?.payload;
+      if (!payload || typeof payload !== "object") continue;
+      if (entry?.type === "event_msg" && payload.type === "task_started") {
+        if (forkedAt === null || typeof payload.started_at !== "number") continue;
+        if (payload.started_at >= Math.floor(forkedAt / 1_000)) {
+          since = true;
+          before = null;
+        } else if (before) break;
+      } else if (entry?.type === "turn_context" && typeof payload.model === "string") {
+        // Codex writes a turn's context again after compacting in the middle of it.
+        if (model !== null && (payload.turn_id === undefined || payload.turn_id !== turn)) {
+          if (!since) break;
           continue;
         }
-        const payload = entry?.payload;
-        if (!payload || typeof payload !== "object") continue;
-        if (model === null && entry?.type === "turn_context" && typeof payload.model === "string")
-          model = payload.model;
-        if (!total && entry?.type === "event_msg" && payload.type === "token_count") {
-          const info = payload.info as { total_token_usage?: Record<string, unknown> } | null | undefined;
-          const usage = info?.total_token_usage;
-          if (usage && typeof usage === "object" && !Array.isArray(usage)) {
-            total = {
-              input: tokenCount(usage.input_tokens),
-              cachedInput: tokenCount(usage.cached_input_tokens),
-              cacheWrite: 0,
-              output: tokenCount(usage.output_tokens),
-            };
-          }
+        model ??= payload.model;
+        turn = payload.turn_id;
+        inherited = start ?? inherited;
+        last = start = null;
+      } else if (entry?.type === "event_msg" && payload.type === "token_count") {
+        const info = payload.info as { total_token_usage?: unknown; last_token_usage?: unknown } | null | undefined;
+        const count = tokenUsage(info?.total_token_usage);
+        if (count) {
+          total ??= count;
+          last ??= count;
+          if (since) before ??= count;
+          earliest = start = lessUsage(count, tokenUsage(info?.last_token_usage));
         }
-        if (total && model !== null) return { model, total };
       }
+      if (!forked && total && model !== null) break;
     }
-    return total ? { model, total } : null;
+    if (!total) return null;
+    if (since) return { model, total, inherited: before ?? earliest };
+    return { model, total, inherited: forked ? (model === null ? start : (last ?? inherited)) : null };
   } finally {
     await file.close();
   }
+}
+
+/** Codex's `TokenUsage`: `input_tokens` includes the cached and cache-write ones. */
+function tokenUsage(value: unknown): TokenCount | null {
+  if (!value || typeof value !== "object" || Array.isArray(value)) return null;
+  const usage = value as Record<string, unknown>;
+  const input = tokenCount(usage.input_tokens);
+  const cachedInput = tokenCount(usage.cached_input_tokens);
+  return {
+    input,
+    cachedInput,
+    cacheWrite: Math.min(tokenCount(usage.cache_write_input_tokens), Math.max(0, input - cachedInput)),
+    output: tokenCount(usage.output_tokens),
+  };
+}
+
+function lessUsage(total: TokenCount, last: TokenCount | null): TokenCount {
+  return {
+    input: Math.max(0, total.input - (last?.input ?? 0)),
+    cachedInput: Math.max(0, total.cachedInput - (last?.cachedInput ?? 0)),
+    cacheWrite: Math.max(0, total.cacheWrite - (last?.cacheWrite ?? 0)),
+    output: Math.max(0, total.output - (last?.output ?? 0)),
+  };
+}
+
+/**
+ * When the thread was forked, from the file's first line, its `session_meta`: null for no fork, NaN
+ * without a time. The IDs and the time come before its long fields.
+ */
+async function forkTime(file: Awaited<ReturnType<typeof open>>): Promise<number | null> {
+  const { buffer, bytesRead } = await file.read(Buffer.alloc(4_096), 0, 4_096, 0);
+  const [head = ""] = buffer.toString("utf8", 0, bytesRead).split("\n", 1);
+  if (!/"type"\s*:\s*"session_meta"/.test(head) || !/"forked_from_id"\s*:\s*"/.test(head)) return null;
+  const payload = head.slice(head.search(/"payload"\s*:/));
+  return Date.parse(/"timestamp"\s*:\s*"([^"]+)"/.exec(payload)?.[1] ?? "");
 }
 
 /** Join bytes before decoding lines that cross a chunk boundary. */

@@ -45,6 +45,21 @@ afterEach(async () => {
 }, TIMEOUT_MS);
 
 describe("guard:context", () => {
+  it(
+    "looks at the whole repository from any folder",
+    async () => {
+      await put(".context/x");
+      await put("client/y");
+      git("add", "-f", ".");
+      const inClient = (...args: string[]) =>
+        spawnSync("bun", [SCRIPT, ...args], { cwd: join(repo, "client"), encoding: "utf8" }).status;
+      expect(inClient()).toBe(1);
+      git("commit", "-q", "-m", "scratch");
+      expect(inClient("--history", "base")).toBe(1);
+    },
+    TIMEOUT_MS,
+  );
+
   // Windows forbids newlines in filenames.
   const staged = [
     ".context/x",

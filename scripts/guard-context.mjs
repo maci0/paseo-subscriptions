@@ -73,7 +73,7 @@ if (mode === "--history" || mode?.startsWith("--history=")) {
   }
   const bad = new Set();
   for (const commit of commits) {
-    for (const path of paths(["ls-tree", "-z", "-r", "--name-only", commit])) {
+    for (const path of paths(["ls-tree", "--full-tree", "-z", "-r", "--name-only", commit])) {
       if (inContext(path)) bad.add(path);
     }
   }
@@ -88,7 +88,7 @@ if (mode === "--history" || mode?.startsWith("--history=")) {
 if (mode === undefined) {
   let bad;
   try {
-    bad = paths(["ls-files", "-z"]).filter(inContext); // tracked or staged: the index is the truth here
+    bad = paths(["ls-files", "-z", "--full-name", ":/"]).filter(inContext); // tracked or staged: the index is the truth here
   } catch {
     console.error("guard:context: couldn't list tracked files; run from a clone of the repository.");
     process.exit(1);

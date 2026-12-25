@@ -3,7 +3,6 @@ import { Action, Combobox, type ComboboxItem, Select, type SelectProps } from "@
 import { type ReactElement, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { View } from "react-native";
 import {
-  accountPeak,
   accountTitle,
   formatCredits,
   formatPercent,
@@ -23,10 +22,11 @@ import {
 import { STRATEGY_LABEL } from "../../shared/preferences";
 import { setAgentAccount } from "../../shared/rpc";
 import { fold } from "../../shared/text";
+import { useMinute } from "../minute";
 import { describe, finishAccountMove, useStore, type ZeroSubStore } from "../store";
 import { AccountPillButton } from "./account-pill-button";
 import { watchControl } from "./control-visibility";
-import { accountName, agentMenu, pillFace, usageLine } from "./pills";
+import { accountName, agentMenu, pillFace, shownWindows, usageLine } from "./pills";
 
 export type ComboboxEntry = ComboboxItem;
 type AccountOption = SelectProps["options"][number];
@@ -86,12 +86,7 @@ export function accountChoices(state: StateView, provider: string | null, chosen
   return { value, options, icon: "CircleUserRound", title: accountTitle(family) };
 }
 
-/** Current account first, then switch destinations; null for unrouted/single-account agents. */
-export function agentChoices(state: StateView, agentId: string): AccountChoices | null {
-  const context = agentContext(state, agentId);
-  return context ? choicesForAgent(state, context) : null;
-}
-
+/** Where a running agent stands; null for unrouted/single-account agents. */
 function agentContext(state: StateView, agentId: string) {
   if (!state.showComposerPill) return null;
   const route = state.agents.find((entry) => entry.agentId === agentId);
@@ -108,6 +103,7 @@ function agentContext(state: StateView, agentId: string) {
 
 type AgentContext = NonNullable<ReturnType<typeof agentContext>>;
 
+/** Current account first, then switch destinations. */
 function choicesForAgent(
   state: StateView,
   { route, accounts, current, running, waiting }: AgentContext,
@@ -197,11 +193,11 @@ function detail(account: AccountView, next: boolean, lead?: string): string | un
   const parts = lead ? [lead] : [];
   if (account.status === "limited") parts.push(account.ceilingHit ? "Quota maximum reached" : "Limit reached");
   else {
-    // A full window of one model only (Claude's "Weekly · Opus") isn't the account's room.
-    const peak = account.usage ? accountPeak(account.usage.windows) : null;
-    if (peak) parts.push(`${formatPercent(peak.usedPercent)} used`);
-    const credits = account.usage?.credits;
-    if (peak && credits) parts.push(formatCredits(credits));
+    const used = shownWindows(account, Date.now()).map(({ percent }) => percent);
+    if (used.length > 0) {
+      parts.push(`${formatPercent(Math.max(...used))} used`);
+      if (account.usage?.credits) parts.push(formatCredits(account.usage.credits));
+    }
   }
   return parts.length > 0 ? parts.join(" · ") : undefined;
 }
@@ -302,6 +298,7 @@ export function contributeComposerItem(
   const AccountItem = (host: PluginHostProps) => {
     const composer = useComposer();
     const { state } = useStore(store);
+    useMinute();
     if (!state) return null;
     if (composer.context === "agent") {
       const agentId = composer.agent.metadata[AGENT_METADATA_KEY];

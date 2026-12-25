@@ -1,15 +1,17 @@
-Manage Claude, Codex, Antigravity, Grok (Cursor's agent included) and Pi accounts in the Paseo sidebar. Pick accounts in the composer, track reported usage and switch at quota limits where supported.
+Manage Claude, Codex, Antigravity, Grok (Cursor's agent included) and Pi accounts in the Paseo sidebar. Pick an account in the message box, see the usage each provider reports and switch accounts at limits where the provider allows it.
 
 ## Getting started
 
-Use Paseo 0.21.1+ on the daemon and 0.20.2+ on desktop and mobile clients. Install the provider CLI on the host, enable the provider in Paseo, then use its login or add accounts in the sidebar. Added Antigravity accounts require Linux with `sqlite3`, `secret-tool` and `gdbus` on the daemon host (Debian/Ubuntu: `sqlite3 libsecret-tools libglib2.0-bin`). On macOS, home-process checks spawn `/bin/ps` (stock macOS; no install needed). Install `aws` for Bedrock credential checks or `gcloud` for Vertex AI setup and discovery.
+The daemon must run Paseo 0.21.1 or newer, and desktop and mobile apps 0.20.2 or newer. Install the provider's CLI on the host, enable the provider in Paseo, then sign in or add accounts from the sidebar.
+
+Added Antigravity accounts need Linux. Moving their conversations uses `sqlite3` on the daemon host, and finding the CLI login's desktop sign-in uses `secret-tool` and `gdbus`. On Debian and Ubuntu, install `sqlite3 libsecret-tools libglib2.0-bin`. On macOS, the plugin runs the system's `/bin/ps` to see which processes use an account's folder. Install `aws` for Bedrock checks and `gcloud` for Vertex AI accounts and discovery.
 
 ## Usage and billing
 
-Track renewals, mark estimates and see expiring resets. Banked totals include Fable-only resets. Claude and Codex API budgets estimate spend from local token counts and your rates. Alerts impose no cap. Add a Vertex AI service account under Claude, Antigravity or Pi. You can also use it for OpenCode Vertex models.
+Cards show renewal dates, mark the estimated ones and list banked resets that are about to expire. The count of banked resets includes those that refill only Fable. Budgets for Claude and Codex API accounts estimate spend from local token counts and the rates you enter. Their alerts don't stop any spending. You can add a Vertex AI service account under Claude, Antigravity or Pi, and OpenCode can use it for Vertex models.
 
 ## Access and account switching
 
-The plugin reads CLI sign-ins, usage reports, session files and Paseo history, creates account directories, writes configuration and launchers, and contacts providers for login, usage and account actions. Use one installation per host. Migrate ZeroSub and Paseo Subscriptions through 2.7 before installing. Version 2.8 uses the `paseo-subscriptions` plugin ID and `subscriptions.*` RPCs.
+The plugin reads CLI sign-ins, usage reports, session files and Paseo's chat history. It creates account folders, writes configuration and terminal scripts, and contacts providers to sign in, read usage and carry out account actions. Install it once on each host. Migrate ZeroSub and Paseo Subscriptions 2.7 or earlier before installing. Since 2.8, the plugin ID is `paseo-subscriptions` and the RPCs are named `subscriptions.*`.
 
-Switches may copy history to another account home. Continuations may send conversations and tool results across accounts or providers. Cross-provider and automatic paid API fallback are optional. Providers bill paid requests.
+Switching an account can copy the chat's history to that account's folder. Continuing a chat in another agent can send the conversation and its tool results to another account or provider. Forking to another provider and automatic paid API fallback are both optional. Providers bill paid requests.

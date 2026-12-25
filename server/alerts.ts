@@ -1,7 +1,7 @@
 import { join } from "node:path";
 import type { PluginNotifications } from "@getpaseo/plugin/server";
 import { z } from "zod";
-import type { AccountView } from "../shared/model";
+import type { AccountView, UsageWindow } from "../shared/model";
 import { billingFor, localDay } from "../shared/planning";
 import type { Preferences } from "../shared/preferences";
 import { readJson, writeJsonAtomic } from "./storage/json-file";
@@ -15,6 +15,18 @@ export const ALERT_INTERVAL_MS = 5 * 60_000;
 const KEEP_MS = 60 * DAY_MS;
 
 type Alert = { key: string; title: string; body: string };
+type UsagePrefs = Pick<Preferences, "usageAlert" | "usageAlerts">;
+
+const thresholdOf = (account: AccountView, prefs: UsagePrefs): number =>
+  prefs.usageAlerts[account.id] ?? prefs.usageAlert;
+
+const usageKey = (account: AccountView, window: UsageWindow): string =>
+  `usage:${account.id}:${window.id}:${window.resetsAt ?? ""}`;
+
+/** The windows usage alerts go by: none for an account not in use, or a cached or failed reading. */
+function liveWindows({ status, usage }: AccountView): readonly UsageWindow[] {
+  return (status === "ready" || status === "limited") && usage && !usage.error && !usage.cached ? usage.windows : [];
+}
 
 /** An instant in this computer's time zone, which is named: the notification may show in another one. */
 function localTime(at: string): string {
@@ -45,28 +57,26 @@ function wasSent(sent: Readonly<Record<string, number>>, key: string): boolean {
  */
 export function dueAlerts(
   accounts: readonly AccountView[],
-  prefs: Pick<Preferences, "usageAlert" | "usageAlerts" | "reminderAlerts">,
+  prefs: UsagePrefs & Pick<Preferences, "reminderAlerts">,
   now: number,
 ): Alert[] {
   const alerts: Alert[] = [];
   const day = new Date(now);
   const tomorrow = localDay(day.setDate(day.getDate() + 1));
   for (const account of accounts) {
-    const threshold = prefs.usageAlerts[account.id] ?? prefs.usageAlert;
-    const usage = account.usage;
-    const inUse = account.status === "ready" || account.status === "limited";
-    if (threshold > 0 && inUse && usage && !usage.error && !usage.cached) {
-      for (const window of usage.windows) {
+    const threshold = thresholdOf(account, prefs);
+    if (threshold > 0) {
+      for (const window of liveWindows(account)) {
         if (window.usedPercent < threshold) continue;
         alerts.push({
-          key: `usage:${account.id}:${window.id}:${window.resetsAt ?? ""}`,
+          key: usageKey(account, window),
           title: `${account.label} · ${window.label} at ${Math.round(window.usedPercent)}%`,
           body: window.resetsAt ? `Resets ${localTime(window.resetsAt)}.` : `Alert threshold ${threshold}%.`,
         });
       }
     }
     if (!prefs.reminderAlerts) continue;
-    const reset = usage?.resets;
+    const reset = account.usage?.resets;
     if (reset?.available && reset.expiresAt) {
       const at = Date.parse(reset.expiresAt);
       if (at > now && at - now <= DAY_MS)
@@ -87,6 +97,18 @@ export function dueAlerts(
   return alerts;
 }
 
+/**
+ * Keys of windows without a reset time that are below the threshold. Their key is the same in every
+ * period, so it has to be forgotten for the next one to alert.
+ */
+export function lapsedAlerts(accounts: readonly AccountView[], prefs: UsagePrefs): string[] {
+  return accounts.flatMap((account) =>
+    liveWindows(account)
+      .filter((window) => !window.resetsAt && window.usedPercent < thresholdOf(account, prefs))
+      .map((window) => usageKey(account, window)),
+  );
+}
+
 const SentFileSchema = z.object({ sent: z.record(z.string(), z.number()) });
 
 function alertsPath(): string {
@@ -96,6 +118,7 @@ function alertsPath(): string {
 /**
  * Sends due alerts once each. Sent keys persist in `alerts.json` (0600, atomic) across restarts;
  * a missing or unreadable file starts empty. Suppressed and rate-limited sends retry next pass.
+ * `lapsed` keys (see `lapsedAlerts`) are forgotten, so their alert can be sent again.
  */
 export class AlertSender {
   private sent: Record<string, number> | null = null;
@@ -108,13 +131,13 @@ export class AlertSender {
     private readonly path: string = alertsPath(),
   ) {}
 
-  async send(alerts: readonly Alert[], now: number): Promise<void> {
+  async send(alerts: readonly Alert[], now: number, lapsed: readonly string[] = []): Promise<void> {
     if (this.running) return;
     this.running = true;
     try {
       const sent = await this.load();
       for (const [key, at] of Object.entries(sent))
-        if (now - at > KEEP_MS) {
+        if (now - at > KEEP_MS || lapsed.includes(key)) {
           delete sent[key];
           this.unsaved = true;
         }

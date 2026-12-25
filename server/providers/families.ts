@@ -3,6 +3,7 @@ import type { PluginHandlerContext } from "@getpaseo/plugin/server";
 import { FAMILIES, type Family } from "../../shared/model";
 import { asRecord } from "../../shared/record";
 import { run } from "../runtime/run-command";
+import { CLAUDE_OVERRIDING_ENV } from "../storage/account-files";
 import { rememberProviderEnvs } from "../storage/provider-config";
 import { describeError } from "../storage/redact";
 import { withinTtl } from "../usage/readings";
@@ -10,7 +11,7 @@ import { withinTtl } from "../usage/readings";
 type PaseoApi = PluginHandlerContext["paseo"];
 
 /** agy's model gateway settings; set per session for a gateway account, blanked for every other account. */
-export const ANTIGRAVITY_GATEWAY_ENV = [
+const ANTIGRAVITY_GATEWAY_ENV = [
   "AGY_LLM_GATEWAY_URL",
   "AGY_LLM_GATEWAY_API_KEY",
   "AGY_LLM_GATEWAY_WIRE_PROTOCOL",
@@ -31,25 +32,25 @@ export const ANTIGRAVITY_AUTH_ENV = [
 ] as const;
 
 /**
+ * Selects Codex's workload identity, which outranks a home's sign-in. Codex refuses to start with it
+ * blank, and a session's environment can only be added to, so added accounts can't be kept off it.
+ */
+export const CODEX_WORKLOAD_IDENTITY_ENV = "OPENAI_FEDERATION_RULE_ID";
+
+/**
  * Environment keys that mean a provider entry brings its own credentials or endpoint. Such entries
  * (API keys, Bedrock/Vertex, a proxy, a hand-made config dir) are left exactly as configured.
  */
 const OWN_AUTH_KEYS: Record<Family, readonly string[]> = {
-  claude: [
-    "ANTHROPIC_API_KEY",
-    "ANTHROPIC_AUTH_TOKEN",
-    "ANTHROPIC_BASE_URL",
-    "CLAUDE_CODE_OAUTH_TOKEN",
-    "CLAUDE_CONFIG_DIR",
-    "CLAUDE_SECURESTORAGE_CONFIG_DIR",
-    "CLAUDE_CODE_USE_BEDROCK",
-    "CLAUDE_CODE_USE_VERTEX",
-    "CLAUDE_CODE_USE_FOUNDRY",
-    "CLAUDE_CODE_USE_ANTHROPIC_AWS",
-    "CLAUDE_CODE_USE_ANTHROPIC_GOOGLE_CLOUD",
-    "CLAUDE_CODE_USE_MANTLE",
+  claude: [...CLAUDE_OVERRIDING_ENV, "ANTHROPIC_BASE_URL", "CLAUDE_CONFIG_DIR", "CLAUDE_SECURESTORAGE_CONFIG_DIR"],
+  codex: [
+    "OPENAI_API_KEY",
+    "CODEX_API_KEY",
+    "CODEX_ACCESS_TOKEN",
+    CODEX_WORKLOAD_IDENTITY_ENV,
+    "CODEX_HOME",
+    "OPENAI_BASE_URL",
   ],
-  codex: ["OPENAI_API_KEY", "CODEX_API_KEY", "CODEX_HOME", "OPENAI_BASE_URL"],
   // Pi keeps every sign-in in its agent directory, and a key stored there outranks one in the
   // environment, so only a directory of the entry's own means it isn't Pi's usual login.
   pi: ["PI_CODING_AGENT_DIR"],
@@ -83,25 +84,22 @@ const OWN_AUTH_KEYS: Record<Family, readonly string[]> = {
  */
 const BUILT_IN: readonly Family[] = ["claude", "codex", "pi", "antigravity"];
 
+const GROK_BINARY = /^(?:grok(?:-\d[\w.]*)?(?:\.exe)?|cursor-agent|agent)$/i;
+
 /**
- * Agents Paseo runs as custom ACP providers (and custom ACP profiles for built-in providers such as
- * Antigravity), by the binary a provider entry runs (its base name) and the arguments that make it
- * the agent:
- * - Grok Build: `grok` or `grok-<version>`, with `agent` then `stdio` (options between), as in Paseo's
- *   catalog entry `["grok", "agent", "stdio"]`. Not one that joins a shared leader (`--leader`): the
- *   leader's sessions run on whichever login started it.
- * - Cursor's agent, once it is Grok Build's binary: `cursor-agent`, `agent` or `grok` with `acp`, as in
- *   Paseo's catalog entry `["cursor-agent", "acp"]`, only when `--version` reports `[unified]` (see
- *   `probeUnifiedBinaries`). Not one given its own API key or endpoint (`--api-key`, `-e`/`--endpoint`).
- * - Antigravity: `agy` or `agy-<version>`, with `acp`, as in `["agy", "acp", ...]`. Not one given its
- *   own directories or endpoint (`--gemini-dir`, `--gemini_dir`, `--app-data-dir`, `--app_data_dir`,
- *   `--cli_dir_name`, `--cloud_code_endpoint`, `--use_stubby_auth`).
+ * Custom ACP providers (and custom ACP profiles for built-in providers like Antigravity), matched by
+ * binary basename and args:
+ * - Grok Build: `grok`/`grok-<version>` with `agent` … `stdio` (like catalog `["grok", "agent", "stdio"]`). Excludes `--leader`.
+ * - Cursor unified binary: `cursor-agent`/`agent`/`grok`/`grok-<version>` with `acp` (like `["cursor-agent", "acp"]`),
+ *   only when `--version` reports `[unified]` (`probeUnifiedBinaries`). Excludes `--api-key`, `-e`/`--endpoint`.
+ * - Antigravity: `agy`/`agy-<version>` with `acp`. Excludes `--gemini-dir`, `--gemini_dir`,
+ *   `--app-data-dir`, `--app_data_dir`, `--cli_dir_name`, `--cloud_code_endpoint`, `--use_stubby_auth`.
  */
 const ACP_COMMANDS: Partial<
   Record<Family, { binary: RegExp; args(args: readonly string[], binary: string): boolean }>
 > = {
   grok: {
-    binary: /^(?:grok(?:-\d[\w.]*)?(?:\.exe)?|cursor-agent|agent)$/i,
+    binary: GROK_BINARY,
     args: (args, binary) => {
       if (args.includes("acp"))
         return (
@@ -210,16 +208,21 @@ export function familiesFromConfig(providers: Record<string, unknown> | undefine
 
 const CACHE_MS = 30_000;
 const UNIFIED_TTL_MS = 10 * 60_000;
+const UNIFIED_RETRY_MS = 30_000;
 const UNIFIED_TIMEOUT_MS = 5_000;
 
 /**
  * Whether a binary is Grok Build's unified CLI (`--version` ends in `[unified]`), which also installs
  * as `cursor-agent` and keeps its login in `GROK_HOME`. Unknown binaries count as not unified, so an
- * entry runs on its own login until a probe says otherwise.
+ * entry runs on its own login until a probe says otherwise. A probe that fails says nothing: the last
+ * answer stands, and `ttlMs` is short.
  */
-const unified = new Map<string, { at: number; value: boolean }>();
+const unified = new Map<string, { at: number; ttlMs: number; value: boolean }>();
 
-/** Runs `--version` on ACP entries' `cursor-agent`/`agent`/`grok` binaries with `acp`, at most every `UNIFIED_TTL_MS`. */
+/**
+ * Runs `--version` on ACP entries' `cursor-agent`/`agent`/`grok` binaries with `acp`, at most every
+ * `UNIFIED_TTL_MS`, or `UNIFIED_RETRY_MS` after it failed.
+ */
 export async function probeUnifiedBinaries(providers: Record<string, unknown> | undefined): Promise<void> {
   const binaries = new Set<string>();
   for (const value of Object.values(providers ?? {})) {
@@ -228,15 +231,19 @@ export async function probeUnifiedBinaries(providers: Record<string, unknown> | 
     if (entry?.extends !== "acp" || !Array.isArray(command) || !command.every((part) => typeof part === "string"))
       continue;
     const [binary, ...args] = command as string[];
-    if (binary && args.includes("acp") && /^(?:cursor-agent|agent|grok)$/i.test(basename(binary))) binaries.add(binary);
+    if (binary && args.includes("acp") && GROK_BINARY.test(basename(binary))) binaries.add(binary);
   }
   await Promise.all(
     [...binaries].map(async (binary) => {
       const known = unified.get(binary);
-      if (known && withinTtl(known.at, Date.now(), UNIFIED_TTL_MS)) return;
+      if (known && withinTtl(known.at, Date.now(), known.ttlMs)) return;
       const result = await run(binary, ["--version"], { timeoutMs: UNIFIED_TIMEOUT_MS });
-      const value = result.code === 0 && /^grok \S+.*\[unified\]\s*$/m.test(result.stdout);
-      unified.set(binary, { at: Date.now(), value });
+      const answered = result.code === 0;
+      unified.set(binary, {
+        at: Date.now(),
+        ttlMs: answered ? UNIFIED_TTL_MS : UNIFIED_RETRY_MS,
+        value: answered ? /^grok \S+.*\[unified\]\s*$/m.test(result.stdout) : (known?.value ?? false),
+      });
     }),
   );
 }
@@ -244,7 +251,7 @@ export async function probeUnifiedBinaries(providers: Record<string, unknown> | 
 /** Test support: forgets probe results, or records one. */
 export function setUnifiedBinary(binary: string | null, value = true): void {
   if (binary === null) unified.clear();
-  else unified.set(binary, { at: Date.now(), value });
+  else unified.set(binary, { at: Date.now(), ttlMs: UNIFIED_TTL_MS, value });
 }
 
 /** Reads provider profiles from the daemon config, cached briefly because session opens are hot. */

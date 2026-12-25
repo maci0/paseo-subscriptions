@@ -55,6 +55,14 @@ describe("copying routing settings between hosts", () => {
     expect(exported.status, exported.stderr).toBe(0);
   });
 
+  it("prints one JSON document although loading the registry logs what it migrates", async () => {
+    const dir = await host([account("c1", { family: "cursor", label: "Old", identity: "cursor|t|m" })]);
+    const { status, stdout, stderr } = run(["export", "--data-dir", dir]);
+    expect(status, stderr).toBe(0);
+    expect(JSON.parse(stdout)).toHaveProperty("accounts");
+    expect(stderr).toContain("[Paseo Subscriptions]");
+  });
+
   it("exports a private file without secrets or host-specific paths and IDs", () => {
     const text = readFileSync(out, "utf8");
     expect(statSync(out).mode & 0o777).toBe(0o600);

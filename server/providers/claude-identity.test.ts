@@ -7,7 +7,7 @@ import { required } from "../../shared/required.test-support";
 // `claude auth status` reports "not logged in" when it can't read the Keychain (locked, or `security`
 // over Claude's 2 s limit). Both commands are mocked to simulate macOS anywhere, real Keychain untouched.
 
-let status: { loggedIn?: boolean; subscriptionType?: string; email?: string; orgId?: string } = { loggedIn: false };
+let status: Record<string, unknown> = { loggedIn: false };
 let keychain: { code: number; stdout: string } = { code: 44, stdout: "" };
 
 vi.mock("../runtime/run-command", async (original) => ({
@@ -42,6 +42,61 @@ describe("Claude identity", () => {
     status = { loggedIn: true, subscriptionType: "max" };
     keychain = { code: 0, stdout: JSON.stringify({ claudeAiOauth: { rateLimitTier } }) };
     expect((await new ClaudeAdapter().identity(HOME)).plan).toBe(plan);
+  });
+
+  // What `claude auth status` prints for a Console sign-in with and without its account, and for `apiKeyHelper`.
+  it.each([
+    { authMethod: "api_key", apiKeySource: "/login managed key", email: "ada@example.com", orgId: "org-2" },
+    { authMethod: "api_key", apiKeySource: "ANTHROPIC_API_KEY" },
+    { authMethod: "api_key_helper", apiKeySource: "apiKeyHelper" },
+  ])("says that a login runs on an API key ($apiKeySource)", async (key) => {
+    status = { loggedIn: true, apiProvider: "firstParty", ...key };
+    keychain = { code: 0, stdout: '{"claudeAiOauth":{"rateLimitTier":"default_claude_max_20x"}}' };
+    const identity = await new ClaudeAdapter().identity(HOME);
+    expect(identity).toMatchObject({
+      signedIn: true,
+      plan: "API key",
+      identity: key.email ? "org-2|ada@example.com" : null,
+    });
+    status = { ...status, authMethod: "claude.ai", subscriptionType: "pro" };
+    expect((await new ClaudeAdapter().identity(HOME)).plan).toBe("pro");
+  });
+
+  // What it prints for a daemon started with `CLAUDE_CODE_USE_BEDROCK=1`, say.
+  it.each(["bedrock", "vertex", "foundry"])("says that a login on %s is billed per use", async (apiProvider) => {
+    status = { loggedIn: true, authMethod: "third_party", apiProvider };
+    keychain = { code: 0, stdout: '{"claudeAiOauth":{"rateLimitTier":"default_claude_max_20x"}}' };
+    expect((await new ClaudeAdapter().identity(HOME)).plan).toBe("API key");
+  });
+
+  it("keeps the plan of a sign-in to an organization's own gateway", async () => {
+    status = { loggedIn: true, authMethod: "claude.ai", apiProvider: "gateway", subscriptionType: "enterprise" };
+    expect((await new ClaudeAdapter().identity(HOME)).plan).toBe("enterprise");
+  });
+
+  it("tells a token of the API or a gateway in the environment from a subscription's", async () => {
+    status = { loggedIn: true, authMethod: "oauth_token", apiProvider: "firstParty" };
+    const main = await mkdtemp(join(tmpdir(), "zerosub-claude-main-"));
+    const added = await mkdtemp(join(tmpdir(), "zerosub-claude-added-"));
+    const planOf = async (home: string | null) => (await new ClaudeAdapter().identity(home)).plan;
+    vi.stubEnv("CLAUDE_CONFIG_DIR", main);
+    try {
+      vi.stubEnv("CLAUDE_CODE_OAUTH_TOKEN", "made-up");
+      expect(await planOf(null)).toBeNull();
+      for (const name of ["ANTHROPIC_AUTH_TOKEN", "ANTHROPIC_PROFILE", "ANTHROPIC_FEDERATION_RULE_ID"]) {
+        vi.stubEnv(name, "made-up");
+        expect(await planOf(null), name).toBe("API key");
+        // Blanked for an added account.
+        expect(await planOf(added), name).toBeNull();
+        vi.stubEnv(name, "");
+      }
+      // The `env` shared with every account isn't.
+      await writeFile(join(added, "settings.json"), JSON.stringify({ env: { ANTHROPIC_AUTH_TOKEN: "made-up" } }));
+      expect(await planOf(added)).toBe("API key");
+    } finally {
+      vi.unstubAllEnvs();
+      for (const home of [main, added]) await rm(home, { recursive: true, force: true });
+    }
   });
 
   it("reports a changed plan from the matching profile even when sign-in credentials keep the old tier", async () => {

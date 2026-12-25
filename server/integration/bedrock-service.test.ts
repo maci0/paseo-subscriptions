@@ -4,7 +4,7 @@ import { dirname, join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { required } from "../../shared/required.test-support";
 import type { FamilyAdapter } from "../providers/adapter";
-import type { BedrockCheck, BedrockHost } from "../providers/bedrock";
+import { type BedrockCheck, type BedrockHost, readBedrockAccount } from "../providers/bedrock";
 import { ClaudeAdapter } from "../providers/claude";
 import type { FamilyResolver } from "../providers/families";
 import { BEDROCK_THROTTLE_MS } from "../providers/limits";
@@ -298,6 +298,23 @@ describe("AWS Bedrock accounts in the service", () => {
     expect(findAccount(await store.read(), accountId)).toMatchObject({ signedIn: true, apiError: null });
   });
 
+  it("checks the settings again when the registry has older ones on record", async () => {
+    vi.spyOn(console, "log").mockImplementation(() => undefined);
+    const aws = fakeAws();
+    const { service, store } = setUp(aws);
+    const { accountId } = await service.addBedrockAccount({ label: "Host", region: "eu-central-1", source: "host" });
+    const { identity } = required(findAccount(await store.read(), accountId));
+    // The daemon stopped between the two writes of an edit.
+    await store.update((draft) => {
+      const limitedUntil = new Date(Date.now() + 300_000).toISOString();
+      Object.assign(required(findAccount(draft, accountId)), { identity: "bedrock|old", limitedUntil });
+    });
+    aws.check.mockClear();
+    await service.updateBedrockAccount(accountId, { region: "eu-central-1", source: "host" });
+    expect(aws.check).toHaveBeenCalledTimes(1);
+    expect(findAccount(await store.read(), accountId)).toMatchObject({ identity, limitedUntil: null });
+  });
+
   it("checks a refused account again when its settings are saved unchanged", async () => {
     vi.spyOn(console, "log").mockImplementation(() => undefined);
     const aws = fakeAws();
@@ -319,6 +336,34 @@ describe("AWS Bedrock accounts in the service", () => {
       "AWS refused those credentials.",
     );
     expect(findAccount(await store.read(), accountId)).toMatchObject({ signedIn: false, apiError: "ExpiredToken" });
+  });
+
+  it("doesn't write an old secret over one saved while AWS was asked", async () => {
+    vi.spyOn(console, "log").mockImplementation(() => undefined);
+    const aws = fakeAws();
+    const { service, store } = setUp(aws);
+    const secret = "wJalrXUtnFEMI/K7MDENG/bPxRfiCYEXAMPLEKEY";
+    const { accountId } = await service.addBedrockAccount({
+      label: "Keys",
+      region: "eu-central-1",
+      source: "keys",
+      accessKeyId: "AKIAIOSFODNN7EXAMPLE",
+      secretAccessKey: secret,
+    });
+    await store.update((draft) => {
+      required(findAccount(draft, accountId)).signedIn = false;
+    });
+    let answer!: (check: BedrockCheck) => void;
+    aws.check.mockReturnValueOnce(new Promise((resolve) => (answer = resolve)));
+    const calls = aws.check.mock.calls.length;
+    const unchanged = service.updateBedrockAccount(accountId, {}).catch((error: unknown) => error);
+    await vi.waitFor(() => expect(aws.check).toHaveBeenCalledTimes(calls + 1));
+    const newer = secret.split("").reverse().join("");
+    await service.updateBedrockAccount(accountId, { secretAccessKey: newer });
+    answer({ ok: true, detail: null });
+    expect(await unchanged).toMatchObject({ message: expect.stringContaining("changed while these were being saved") });
+    const home = required(findAccount(await store.read(), accountId)?.home);
+    expect((await readBedrockAccount(home)).secretAccessKey).toBe(newer);
   });
 
   it("takes and clears a proxy, and drops the old region's limit with it", async () => {
@@ -512,6 +557,80 @@ describe("AWS Bedrock accounts in the service", () => {
       cacheWrite: 2_000,
       output: 500,
     });
+  });
+
+  it("counts nothing for a message that never started", async () => {
+    vi.spyOn(console, "log").mockImplementation(() => undefined);
+    const { service } = setUp();
+    const { accountId } = await service.addBedrockAccount({ label: "Bedrock", region: "eu-central-1", source: "host" });
+    const { paseo } = fakePaseo({ sessionId: SESSION });
+    const context = { paseo } as never;
+    const projects = join(root, "claude", "projects", "-work-app");
+    await mkdir(projects, { recursive: true });
+    const line = (id: string, minutesAgo: number, output: number) =>
+      `${JSON.stringify({
+        type: "assistant",
+        timestamp: new Date(Date.now() - minutesAgo * 60_000).toISOString(),
+        message: { id, model: OPUS, usage: { input_tokens: 0, output_tokens: output } },
+      })}\n`;
+    await service.setAgentAccount(paseo as never, "agent-1", accountId).catch(() => undefined);
+    await open(service, paseo);
+    const count = vi.spyOn(service as unknown as BedrockCounter, "countBedrockTurn");
+    const end = async (turnId: string | null, outcome: object) => {
+      vi.useFakeTimers({ toFake: ["setTimeout"] });
+      try {
+        await service.onTurnEnded({ agent: { id: "agent-1", provider: "claude" }, turnId, outcome } as never, context);
+        await vi.advanceTimersByTimeAsync(1_500);
+        await Promise.all(count.mock.results.map(({ value }) => value));
+      } finally {
+        vi.useRealTimers();
+      }
+    };
+    await service.onTurnStarted({ id: "agent-1", provider: "claude", turnId: "t1" } as never, context);
+    // The conversation ran on a Claude subscription 40 minutes ago, before it came here.
+    await writeFile(
+      join(projects, `${SESSION}.jsonl`),
+      line("msg_subscription", 40, 1_000_000) + line("msg_bedrock", 0, 500),
+    );
+    await end("t1", { kind: "completed" });
+    await end(null, { kind: "failed", error: { message: "Claude session is closed" } });
+    const { accounts } = await service.view(paseo as never);
+    const { bedrock } = required(accounts.find((entry) => entry.id === accountId));
+    expect(bedrock?.usage?.models[OPUS]?.output).toBe(500);
+  });
+
+  it.each([
+    ["", true],
+    [", also when the plugin restarted during the turn", false],
+  ])("leaves out what a subscription used just before the agent came here%s", async (_, started) => {
+    vi.spyOn(console, "log").mockImplementation(() => undefined);
+    const { service } = setUp();
+    const { accountId } = await service.addBedrockAccount({ label: "Bedrock", region: "eu-central-1", source: "host" });
+    const { paseo } = fakePaseo({ sessionId: SESSION });
+    const context = { paseo } as never;
+    const agent = { id: "agent-1", provider: "claude" };
+    const projects = join(root, "claude", "projects", "-work-app");
+    await mkdir(projects, { recursive: true });
+    const line = (id: string, at: number) => {
+      const message = { id, model: OPUS, usage: { input_tokens: 0, output_tokens: 500 } };
+      return `${JSON.stringify({ type: "assistant", timestamp: new Date(at).toISOString(), message })}\n`;
+    };
+    const before = line("msg_subscription", Date.now() - 3_000);
+    await service.setAgentAccount(paseo as never, "agent-1", accountId).catch(() => undefined);
+    await open(service, paseo);
+    if (started) await service.onTurnStarted({ ...agent, turnId: "t1" } as never, context);
+    await writeFile(join(projects, `${SESSION}.jsonl`), before + line("msg_bedrock", Date.now()));
+    const count = vi.spyOn(service as unknown as BedrockCounter, "countBedrockTurn");
+    vi.useFakeTimers({ toFake: ["setTimeout"] });
+    try {
+      await service.onTurnEnded({ agent, turnId: "t1", outcome: { kind: "completed" } } as never, context);
+      await vi.advanceTimersByTimeAsync(1_500);
+      await required(count.mock.results[0]).value;
+    } finally {
+      vi.useRealTimers();
+    }
+    const card = required((await service.view(paseo as never)).accounts.find((entry) => entry.id === accountId));
+    expect(card.bedrock?.usage?.models[OPUS]?.output).toBe(500);
   });
 
   it("does not recreate usage for an account removed while locating the completed turn", async () => {
@@ -722,7 +841,7 @@ describe("Bedrock and API-key Claude accounts (#65) stay apart", () => {
     // An API-key account's session is the #65 one: its key from settings, no Bedrock.
     await service.setAgentAccount(paseo as never, "agent-1", keyed).catch(() => undefined);
     const opened = await open(service, paseo);
-    expect(opened?.env.CLAUDE_CODE_USE_BEDROCK).toBeUndefined();
+    expect(opened?.env.CLAUDE_CODE_USE_BEDROCK).toBe("");
     const settings = JSON.parse(
       await readFile(join(required(findAccount(state, keyed)?.home), "settings.json"), "utf8"),
     );

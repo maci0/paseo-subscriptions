@@ -85,6 +85,15 @@ describe("exportRoutingSettings", () => {
   });
 });
 
+it("exports an API account with the longest base URL", () => {
+  const long = state();
+  const account = long.accounts[1];
+  if (!account) throw new Error("no account");
+  account.identity = `api|https://gw.example.com/${"p".repeat(2023)}|0123456789abcdef`;
+  const { file } = exportRoutingSettings(long, ledger(), new Date("2026-03-01T00:00:00Z"));
+  expect(file.accounts.map((entry) => entry.identity)).toContain(account.identity);
+});
+
 describe("accounts sharing an identity", () => {
   it("are left out and counted, as an import couldn't tell them apart", () => {
     const shared = state();
@@ -134,7 +143,7 @@ describe("RoutingSettingsFileSchema", () => {
       JSON.parse(JSON.stringify(file([entry])).replace('"label"', '"__proto__":{},"label"')),
     ],
     ["too many accounts", file(Array.from({ length: 501 }, (_, i) => ({ ...entry, identity: `id${i}` })))],
-    ["an oversized identity", file([{ ...entry, identity: "x".repeat(513) }])],
+    ["an oversized identity", file([{ ...entry, identity: "x".repeat(2201) }])],
     ["a control character in a label", file([{ ...entry, label: "a\u0007b" }])],
     ["a duplicate account", file([entry, entry])],
     [
@@ -184,6 +193,33 @@ describe("planRoutingImport", () => {
     expect(StoredStateSchema.safeParse(target).success).toBe(true);
   });
 
+  it("moves the default without refusing the old one, which stays if the new one isn't here", () => {
+    const source = state();
+    source.defaults.claude = "a2";
+    const { file } = exportRoutingSettings(source, ledger(), new Date("2026-03-01T00:00:00Z"));
+    const target = state();
+    const plan = planRoutingImport(target, ledger(), file);
+    expect(plan.changes).toEqual([
+      expect.objectContaining({
+        accountId: "a2",
+        fields: [{ field: "default", from: false, to: true }],
+        refused: [],
+      }),
+    ]);
+    applyRoutingImport(target, plan);
+    expect(target.defaults.claude).toBe("a2");
+
+    const lone = state();
+    lone.accounts = lone.accounts.filter((account) => account.id !== "a2");
+    expect(planRoutingImport(lone, ledger(), file).changes).toEqual([
+      expect.objectContaining({
+        accountId: "a1",
+        fields: [],
+        refused: [{ field: "default", reason: "pick another default instead" }],
+      }),
+    ]);
+  });
+
   it("refuses settings the account can't take", () => {
     const file = exported();
     file.accounts[0] = {
@@ -210,15 +246,65 @@ describe("planRoutingImport", () => {
       [{ field: "plan", reason: "budgets need a Claude or Codex API account" }],
       [{ field: "plan", reason: "renewal dates need a subscription" }],
     ]);
-    // a1 is still usable, so a2 may be disabled; disabling a1 too would leave none.
+    // The subscription a1 is still in use, so the API account a2 may be disabled.
     expect(plan.changes[1]?.fields).toEqual([{ field: "disabled", from: false, to: true }]);
-    file.accounts[0] = { ...at(file, 0), plan: null, disabled: true };
-    const both = planRoutingImport(state(), ledger(), file);
-    expect(both.changes[0]?.fields).toContainEqual({ field: "disabled", from: false, to: true });
-    expect(both.changes[1]?.refused).toContainEqual({
-      field: "disabled",
-      reason: "no other usable account of this provider would be left",
-    });
+    // a2 is billed per use and doesn't take over by itself, so a1 stays in use either way.
+    for (const disabled of [true, false]) {
+      file.accounts[0] = { ...at(file, 0), plan: null, disabled: true };
+      file.accounts[1] = { ...at(file, 1), plan: null, disabled };
+      const { changes } = planRoutingImport(state(), ledger(), file);
+      expect(changes[0]?.fields.map(({ field }) => field)).not.toContain("disabled");
+      expect(changes[0]?.refused).toContainEqual({
+        field: "disabled",
+        reason: "no other subscription of this provider would be left in use",
+      });
+    }
+  });
+
+  it("leaves a CLI login out of use while CLI logins are hidden, and the account in use with it", () => {
+    const current = state();
+    const [cli, added] = current.accounts;
+    if (!cli || !added) throw new Error("no accounts");
+    const { file } = exportRoutingSettings(current, ledger(), new Date("2026-03-01T00:00:00Z"));
+    Object.assign(cli, { kind: "main", home: null, disabled: true });
+    current.pausedCliLogins = [cli.id];
+    file.accounts[1] = { ...at(file, 1), disabled: true };
+    const plan = planRoutingImport(current, ledger(), file);
+    expect(plan.changes.flatMap((change) => change.fields)).toEqual([]);
+    expect(plan.changes.flatMap((change) => change.refused)).toEqual([
+      { field: "disabled", reason: "CLI logins are hidden; show them in Account display first" },
+      { field: "disabled", reason: "no other subscription of this provider would be left in use" },
+    ]);
+  });
+
+  it("swaps which of two accounts is in use, in one run", () => {
+    const current = state();
+    const [first, second] = current.accounts;
+    if (!first || !second) throw new Error("no accounts");
+    Object.assign(second, { disabled: true, auth: "subscription", identity: "personal|b@example.test" });
+    const file = exportRoutingSettings(current, ledger(), new Date("2026-03-01T00:00:00Z")).file;
+    file.accounts[0] = { ...at(file, 0), disabled: true };
+    file.accounts[1] = { ...at(file, 1), disabled: false };
+    const plan = planRoutingImport(current, ledger(), file);
+    expect(plan.changes.flatMap((change) => change.refused)).toEqual([]);
+    applyRoutingImport(current, plan);
+    expect([first.disabled, second.disabled]).toEqual([true, false]);
+    expect(planRoutingImport(current, ledger(), file).changes).toEqual([]);
+  });
+
+  it("leaves out a CLI login on an API key, not the ChatGPT account it was signed in to before", () => {
+    const current = state();
+    const [first] = current.accounts;
+    if (!first) throw new Error("no accounts");
+    const chatgpt = { ...first, family: "codex" as const, auth: "subscription" as const, plan: "plus" };
+    const cli = { ...chatgpt, id: "codex-main", kind: "main" as const, home: null, plan: "API key" };
+    current.accounts = [cli, chatgpt];
+    const { file, unmatched, shared } = exportRoutingSettings(current, ledger(), new Date("2026-03-01T00:00:00Z"));
+    expect([file.accounts.length, unmatched, shared]).toEqual([1, 1, 0]);
+    file.accounts[0] = { ...at(file, 0), priority: 7 };
+    const plan = planRoutingImport(current, ledger(), file);
+    expect(plan.skipped).toEqual([]);
+    expect(plan.changes).toMatchObject([{ fields: [{ field: "priority", to: 7 }] }]);
   });
 
   it("sends plan changes to the ledger", () => {

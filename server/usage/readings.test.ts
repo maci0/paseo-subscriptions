@@ -41,6 +41,19 @@ describe("showLimit", () => {
     expect(shown.windows.map((window) => window.usedPercent)).toEqual([92, 100, 0]);
   });
 
+  it("fills the account's own window before a fuller one of a model", () => {
+    const resetsAt = "2026-09-29T20:00:00.000Z";
+    const weekly = { id: "seven_day", label: "Weekly", usedPercent: 97, resetsAt };
+    const opus = { id: "seven_day_opus", label: "Weekly · Opus", usedPercent: 98, resetsAt };
+    for (const windows of [
+      [weekly, opus],
+      [opus, weekly],
+    ]) {
+      const full = showLimit(reading({ windows }), resetsAt).windows.filter((window) => window.usedPercent === 100);
+      expect(full.map((window) => window.id)).toEqual(["seven_day"]);
+    }
+  });
+
   it("leaves the reading alone when no window matches or the time is unknown", () => {
     expect(showLimit(reading(), "2026-09-25T00:00:00.000Z")).toEqual(reading());
     expect(showLimit(reading(), null)).toEqual(reading());
@@ -52,6 +65,7 @@ describe("showLimit", () => {
     expect(showLimit(original, "2026-09-29T20:00:00.000Z").windows.map((window) => window.usedPercent)).toEqual([
       92, 100, 0,
     ]);
+    expect(showLimit(original, "2026-09-25T00:00:00.000Z")).toBe(original);
   });
 });
 
@@ -88,7 +102,7 @@ describe("extra usage in usage.json", () => {
     });
   });
 
-  it("rejects a window used outside 0–100 percent", () => {
+  it("rejects a window used outside 0 to 100 percent", () => {
     const bad = reading();
     bad.windows[0] = { ...required(bad.windows[0]), usedPercent: 250 };
     expect(UsageSchema.safeParse(bad).success).toBe(false);
@@ -178,6 +192,15 @@ describe("mergeUsage", () => {
       expect(merged.resets).toEqual(resets);
       expect(merged.credits).toEqual(credits);
     }
+  });
+
+  it("keeps credits and resets when a newer cached copy replaces the windows", () => {
+    const previous = reading({ resets, credits, checkResetsInClaude: true, fableResets: 1 });
+    const next = reading({ fetchedAt: "2026-09-23T08:05:00.000Z", cached: true });
+    required(next.windows[0]).usedPercent = 95;
+    expect(mergeUsage(previous, next)).toEqual({ ...next, resets, credits, checkResetsInClaude: true, fableResets: 1 });
+    const live = { ...next, cached: false };
+    expect(mergeUsage(previous, live)).toBe(live);
   });
 
   it("keeps the last windows through a failed or rate-limited refresh", () => {
@@ -285,14 +308,15 @@ describe("provider time parsing and TTLs", () => {
     expect(withinTtl(10_000, 10_000 - 3_600_000, 5_000)).toBe(false);
   });
 
-  it("clamps elapsed spacing so a backward step reads as just-happened, not not-yet-due", () => {
+  it("counts a time noted before the clock was set back as long ago", () => {
     const stamp = 1_800_000_000_000;
     const steppedBack = stamp - 3_600_000;
     expect(elapsedMs(stamp, stamp + 5_000)).toBe(5_000);
     expect(elapsedMs(0, stamp)).toBe(stamp);
-    // Unclamped, this is -3.6M: a `>= spacing` check would wait out the step plus the spacing,
-    // and a `< window` recency check would stay true for the step. Clamped, both read as 0.
-    expect(elapsedMs(stamp, steppedBack)).toBe(0);
+    // Zero, like the negative value, would hold a `>= spacing` check back and keep a `< window` one
+    // true until the clock has caught up.
+    expect(elapsedMs(stamp, steppedBack)).toBe(Number.POSITIVE_INFINITY);
+    expect(elapsedMs(stamp, stamp - 5)).toBe(0);
     expect(elapsedMs(Number.NaN, stamp)).toBe(0);
   });
 });
@@ -338,7 +362,7 @@ describe("saved readings backup", () => {
       await writeFile(join(data, "usage.json"), "{ not json");
       const loaded = await loadReadings();
       expect(loaded.get("a")?.windows).toEqual(value.windows);
-      // A valid empty file is a deliberate clear (a handover), not corruption: no snapshot resurrects it.
+      // A valid empty file is a deliberate clear (a handover), not corruption: no snapshot brings it back.
       await saveReadings(new Map());
       expect((await loadReadings()).has("a")).toBe(false);
     } finally {
@@ -366,6 +390,22 @@ describe("loadReadings", () => {
       if (previous === undefined) delete process.env.PASEO_HOME;
       else process.env.PASEO_HOME = previous;
       await rm(home, { recursive: true, force: true });
+    }
+  });
+
+  it("keeps a corrupt readings file aside also when no snapshot can replace it", async () => {
+    const root = await mkdtemp(join(tmpdir(), "paseo-readings-"));
+    try {
+      const path = join(root, "usage.json");
+      expect((await loadReadings(path)).size).toBe(0);
+      expect(await readdir(root)).toEqual([]);
+      await writeFile(path, "{ not json");
+      expect((await loadReadings(path)).size).toBe(0);
+      const kept = (await readdir(root)).filter((name) => name.startsWith("usage.json.before-"));
+      expect(kept).toHaveLength(1);
+      expect(await readFile(join(root, kept[0] as string), "utf8")).toBe("{ not json");
+    } finally {
+      await rm(root, { recursive: true, force: true });
     }
   });
 

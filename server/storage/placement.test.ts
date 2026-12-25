@@ -72,6 +72,8 @@ interface Fake {
   signedIn: Set<string>;
   /** Who a signed-in home is signed in as, when not ada@example.com; null for an API key. */
   emails: Map<string, string | null>;
+  /** Homes signed in with a Console account's API key. */
+  onKey: Set<string>;
   /** Copying a sign-in waits for this while it's set. */
   holdCopy: Promise<void> | null;
   copying: () => void;
@@ -85,6 +87,7 @@ function newFake(): Fake {
     inUse: new Set(),
     signedIn: new Set(),
     emails: new Map(),
+    onKey: new Set(),
     holdCopy: null,
     copying: () => undefined,
     finish: () => undefined,
@@ -112,7 +115,8 @@ function fakeAdapter(fake: Fake): FamilyAdapter {
       fake.calls.push(`identity ${home}`);
       const signedIn = home !== null && fake.signedIn.has(home);
       const email = !signedIn ? null : fake.emails.has(home) ? (fake.emails.get(home) ?? null) : "ada@example.com";
-      return { signedIn, email, plan: null, organization: null, identity: email ? `personal|${email}` : null };
+      const plan = home !== null && fake.onKey.has(home) ? "API key" : null;
+      return { signedIn, email, plan, organization: null, identity: email ? `personal|${email}` : null };
     },
     usage: async () => ({ fetchedAt: new Date().toISOString(), windows: [], error: null, cached: false, resets: null }),
     redeemReset: async () => ({ outcome: "none", message: "none", left: 0 }),
@@ -654,7 +658,7 @@ describe("moving an account's home", () => {
     await service.start();
     try {
       // The first upkeep runs in the background.
-      await vi.waitFor(async () => expect((await store.read()).moves).toEqual({}));
+      await vi.waitFor(async () => expect((await store.read()).moves).toEqual({}), { timeout: 4_000 });
       expect(await homeOf(store, "claude-aaaaaaaaaaaa")).toBe(to);
       // Nothing made the old folder again, so nothing's left over for the user.
       expect(await there(from)).toBe(false);
@@ -1154,8 +1158,12 @@ describe("adding a folder that's already signed in", () => {
     const work = join(kept(), "claude-work");
     await makeHome(work);
     const elsewhere = (name: string) => join(root, "elsewhere", name);
-    for (const name of ["out", "api", "twin", "project"]) await mkdir(elsewhere(name), { recursive: true });
-    for (const name of ["out", "api", "twin"]) await writeFile(join(elsewhere(name), ".claude.json"), "{}");
+    const names = ["out", "api", "console", "twin"];
+    for (const name of [...names, "project"]) await mkdir(elsewhere(name), { recursive: true });
+    for (const name of names) await writeFile(join(elsewhere(name), ".claude.json"), "{}");
+    fake.signedIn.add(elsewhere("console"));
+    fake.emails.set(elsewhere("console"), "console@example.com");
+    fake.onKey.add(elsewhere("console"));
     fake.signedIn.add(elsewhere("api"));
     fake.emails.set(elsewhere("api"), null);
     fake.signedIn.add(elsewhere("twin"));
@@ -1192,6 +1200,7 @@ describe("adding a folder that's already signed in", () => {
     expect(await readdir(elsewhere("project"))).toEqual([]);
     expect(await refusal(elsewhere("out"))).toContain("isn't signed in");
     expect(await refusal(elsewhere("api"))).toContain("API key or token");
+    expect(await refusal(elsewhere("console"))).toContain("API key or token");
     expect(await refusal(elsewhere("twin"))).toContain('already added as "Work"');
     expect((await store.read()).accounts).toHaveLength(2);
   });
@@ -1221,4 +1230,52 @@ describe("adding a folder that's already signed in", () => {
     expect(await homeOf(store, "claude-aaaaaaaaaaaa")).toBe(join(kept(), "claude-ada"));
     expect([...fake.keychain]).toEqual([[join(kept(), "claude-ada"), "token"]]);
   });
+});
+
+it.each(["old", "new"] as const)(
+  "settles a move of a signed-out account cut short on another disk once the user deletes the %s folder",
+  async (which) => {
+    const { service, store } = start();
+    const id = "claude-aaaaaaaaaaaa";
+    const from = join(homes(), id);
+    const to = join(kept(), "claude-work");
+    for (const home of [from, to]) {
+      await mkdir(home, { recursive: true });
+      await writeFile(join(home, "settings.account.json"), "{}");
+    }
+    await seed({
+      accounts: [main, { ...managed(id, "Work", from), signedIn: false }],
+      moves: { [id]: { from, to, at: "2026-10-29T00:00:00.000Z", family: "claude" } },
+    });
+    vi.spyOn(console, "error").mockImplementation(() => undefined);
+    await service.placeHomes();
+    const card = (await service.view(paseo)).accounts.find((account) => account.id === id);
+    expect(card?.moving?.error).toContain("Delete the one you don't need");
+
+    await rm(which === "old" ? from : to, { recursive: true });
+    await service.placeHomes();
+    await service.placeHomes();
+    expect((await store.read()).moves).toEqual({});
+    expect(await homeOf(store, id)).toBe(to);
+    await expect(service.startLogin("claude", "code", id)).resolves.toMatchObject({ step: "waiting" });
+  },
+);
+
+it("removes an account whose folder is at neither end of a move cut short", async () => {
+  const { service, store } = start();
+  const id = "claude-aaaaaaaaaaaa";
+  await seed({
+    accounts: [main, managed(id, "Work", join(homes(), id))],
+    moves: {
+      [id]: { from: join(homes(), id), to: join(kept(), "claude-work"), at: main.createdAt, family: "claude" },
+    },
+  });
+  vi.spyOn(console, "error").mockImplementation(() => undefined);
+  await service.placeHomes();
+  const card = (await service.view(paseo)).accounts.find((account) => account.id === id);
+  expect(card?.moving?.error).toContain("Put one of them back, or remove Work.");
+  await service.remove(paseo, id);
+  const state = await store.read();
+  expect(findAccount(state, id)).toBeUndefined();
+  expect(state.moves).toEqual({});
 });

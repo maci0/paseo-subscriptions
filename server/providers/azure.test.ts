@@ -113,6 +113,11 @@ describe("azureConfigToml", () => {
     expect(toml).toContain('[profiles."with # and ]"]\nmodel_provider = "other"');
   });
 
+  it("leaves out a byte order mark, which TOML only allows at the start of a file", () => {
+    for (const shared of ['\uFEFFmodel = "gpt-5"\n', "\uFEFF[tools]\nweb_search = true\n"])
+      expect(azureConfigToml(shared, ENDPOINT)).toBe(azureConfigToml(shared.slice(1), ENDPOINT));
+  });
+
   it("isn't fooled by multi-line strings and arrays that look like headers or keys", () => {
     const shared = [
       'instructions = """',
@@ -452,6 +457,7 @@ describe("Azure token counts", () => {
       expect(await readRollout(required(path))).toEqual({
         model: "gpt-français-🌲",
         total: { input: 1200, cachedInput: 500, cacheWrite: 0, output: 70 },
+        inherited: null,
       });
       const elsewhere = join(root, "other", "2026", "11", "15");
       await mkdir(elsewhere, { recursive: true });
@@ -463,11 +469,154 @@ describe("Azure token counts", () => {
       expect(await readRollout(alternate)).toEqual({
         model: null,
         total: { input: 1200, cachedInput: 500, cacheWrite: 0, output: 70 },
+        inherited: null,
       });
       expect(await findRollout(thread, root)).toBe(original);
       expect(await findRollout("0199ffff-0000-0000-0000-000000000000", root)).toBeNull();
     } finally {
       await rm(root, { recursive: true, force: true });
     }
+  });
+
+  /** A thread's session file: its counts, one turn per list, each `[input, cached, cache writes, output]`. */
+  const rollout = (meta: Record<string, unknown>, turns: number[][][]) => {
+    const total = [0, 0, 0, 0];
+    const usage = ([input, cached, writes, output]: number[]) => ({
+      input_tokens: input,
+      cached_input_tokens: cached,
+      cache_write_input_tokens: writes,
+      output_tokens: output,
+    });
+    const rows: unknown[] = [{ type: "session_meta", payload: meta }];
+    for (const requests of turns) {
+      rows.push({ type: "turn_context", payload: { model: "gpt-5" } });
+      for (const request of requests) {
+        for (const [at, tokens] of request.entries()) total[at] = (total[at] ?? 0) + tokens;
+        rows.push({
+          type: "event_msg",
+          payload: { type: "token_count", info: { total_token_usage: usage(total), last_token_usage: usage(request) } },
+        });
+      }
+    }
+    return `${rows.map((row) => JSON.stringify(row)).join("\n")}\n`;
+  };
+
+  it("counts only a rewound or forked thread's own tokens, and Codex's cache writes", async () => {
+    const root = await mkdtemp(join(tmpdir(), "azure-fork-"));
+    try {
+      const store = new ApiUsageStore(join(root, "api-usage.json"));
+      const count = async (thread: string, meta: Record<string, unknown>, turns: number[][][]) => {
+        const path = join(root, `${thread}.jsonl`);
+        await writeFile(path, rollout({ id: thread, ...meta }, turns));
+        return store.countThread("codex-a", thread, required(await readRollout(path)), "unknown");
+      };
+      const parent = [[[1_000_000, 0, 400, 10_000]], [[50_000, 40_000, 0, 500]]];
+      expect(await count("parent", {}, parent)).toEqual({
+        input: 1_050_000,
+        cachedInput: 40_000,
+        cacheWrite: 400,
+        output: 10_500,
+      });
+      // Rewound to the first turn. Codex goes on from the parent's total, so its first count holds that too.
+      const fork = [
+        ...parent.slice(0, 1),
+        [
+          [2_000, 1_000, 100, 30],
+          [3_000, 2_000, 0, 70],
+        ],
+      ];
+      const forked = { forked_from_id: "parent" };
+      expect(await count("fork", forked, fork)).toEqual({
+        input: 5_000,
+        cachedInput: 3_000,
+        cacheWrite: 100,
+        output: 100,
+      });
+      expect(await count("fork", forked, [...fork, [[700, 600, 0, 7]]])).toEqual({
+        input: 700,
+        cachedInput: 600,
+        cacheWrite: 0,
+        output: 7,
+      });
+    } finally {
+      await rm(root, { recursive: true, force: true });
+    }
+  });
+
+  it("counts a fork's whole first turn when Codex compacted in the middle of it", async () => {
+    const root = await mkdtemp(join(tmpdir(), "azure-fork-"));
+    try {
+      const context = (turn_id: string) => ({ type: "turn_context", payload: { turn_id, model: "gpt-5" } });
+      const usage = (input_tokens: number, output_tokens: number) => ({ input_tokens, output_tokens });
+      const count = (total_token_usage: object, last_token_usage: object) => ({
+        type: "event_msg",
+        payload: { type: "token_count", info: { total_token_usage, last_token_usage } },
+      });
+      const rows = [
+        { type: "session_meta", payload: { id: "fork", forked_from_id: "parent" } },
+        context("parent-turn"),
+        count(usage(1_000_000, 10_000), usage(1_000_000, 10_000)),
+        context("turn"),
+        count(usage(1_200_000, 12_000), usage(200_000, 2_000)),
+        { type: "compacted", payload: { message: "" } },
+        context("turn"),
+        count(usage(1_220_000, 12_500), usage(20_000, 500)),
+      ];
+      const path = join(root, "fork.jsonl");
+      await writeFile(path, `${rows.map((row) => JSON.stringify(row)).join("\n")}\n`);
+      const store = new ApiUsageStore(join(root, "api-usage.json"));
+      const counted = await store.countThread("codex-a", "fork", required(await readRollout(path)), "unknown");
+      expect(counted).toMatchObject({ input: 220_000, output: 2_500 });
+    } finally {
+      await rm(root, { recursive: true, force: true });
+    }
+  });
+
+  describe("a rewound thread's first turn", () => {
+    const row = (payload: object) => ({ type: "event_msg", payload });
+    const usage = (input_tokens: number) => ({ input_tokens, output_tokens: 0 });
+    const count = (total: number, last: number) =>
+      row({ type: "token_count", info: { total_token_usage: usage(total), last_token_usage: usage(last) } });
+    const started = (turn_id: string, started_at: number) => row({ type: "task_started", turn_id, started_at });
+    const context = (turn_id: string) => ({ type: "turn_context", payload: { turn_id, model: "gpt-5" } });
+    const timestamp = "1970-01-01T00:33:19.000Z";
+    const meta = { type: "session_meta", payload: { id: "fork", forked_from_id: "parent", timestamp } };
+    const parent = [meta, started("p", 1_000), context("p"), count(1_000_000, 1_000_000)];
+    const turn = [started("t1", 2_000), context("t1"), count(1_200_000, 200_000)];
+    const next = [started("t2", 2_100), context("t2")];
+
+    it.each([
+      ["when the next one began right after it", [...parent, ...turn, ...next], 200_000],
+      ["with the parent's turns left out of the file", [meta, ...turn, ...next], 200_000],
+      ["when Codex compacted before it", [...parent, started("t1", 2_000), count(1_100_000, 100_000)], 100_000],
+      ["when it repeats the parent's count", [...parent, started("t1", 2_000), count(1_000_000, 1_000_000)], 0],
+      ["when it ended before using any", [...parent, started("t1", 2_000)], 0],
+      [
+        "with the next one when it wasn't read by itself",
+        [...parent, ...turn, ...next, count(1_250_000, 50_000)],
+        250_000,
+      ],
+    ])("is counted %s", async (_when, rows, used) => {
+      const root = await mkdtemp(join(tmpdir(), "azure-fork-"));
+      try {
+        const path = join(root, "fork.jsonl");
+        await writeFile(path, `${rows.map((entry) => JSON.stringify(entry)).join("\n")}\n`);
+        const store = new ApiUsageStore(join(root, "api-usage.json"));
+        const reading = required(await readRollout(path));
+        expect(await store.countThread("codex-a", "fork", reading, "unknown")).toMatchObject({ input: used });
+      } finally {
+        await rm(root, { recursive: true, force: true });
+      }
+    });
+  });
+
+  it("takes no cache writes from before they were read for this turn's", () => {
+    const before = { input: 1_000_000, cachedInput: 0, cacheWrite: 0, output: 1_000 };
+    expect(tokenDelta(before, { input: 1_000_500, cachedInput: 400, cacheWrite: 90_000, output: 1_010 })).toEqual({
+      input: 500,
+      cachedInput: 400,
+      cacheWrite: 100,
+      output: 10,
+    });
   });
 });

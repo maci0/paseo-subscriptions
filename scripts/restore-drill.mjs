@@ -1,7 +1,7 @@
 #!/usr/bin/env bun
-// Restore drill: copies a data directory to a temp folder, deletes the live registry, ledger
-// and readings there (and corrupts the CLI-login proxy files), and proves the newest snapshots
-// and kept copies restore them. See docs/backup-restore.md.
+// Restore drill: copies a data directory's own files and snapshots to a temp folder, deletes the
+// live registry, ledger and readings there (and corrupts the CLI-login proxy files), and proves the
+// newest snapshots and kept copies restore them. See docs/backup-restore.md.
 
 import { execFileSync } from "node:child_process";
 import {
@@ -17,7 +17,7 @@ import {
   writeFileSync,
 } from "node:fs";
 import { homedir, tmpdir } from "node:os";
-import { join, resolve } from "node:path";
+import { join, relative, resolve, sep } from "node:path";
 import { answerInfoFlag, argumentProblem, cliArgs, reason, usageError } from "./cli.mjs";
 
 /**
@@ -32,12 +32,13 @@ const USAGE = `Usage: bun scripts/restore-drill.mjs [--data-dir <path>] [--keep]
        bun scripts/restore-drill.mjs --help | --version
        bun run restore:drill [-- --data-dir <path>] [--keep]
 
-Copies the data directory (default: $PASEO_HOME/paseo-subscriptions/data) to a temp
-folder, skipping symbolic links in the data directory. Deletes state.json, api-usage.json
-and usage.json there and corrupts cli-login.json when a kept copy exists. Proves the newest
-backups/ snapshots and kept copies restore each one. When claude-settings-*.json backups exist, it also
-corrupts a synthetic main settings file and proves its env restores from the newest
-backup. Nothing in the live data directory is modified. PASS/FAIL check lines go to
+Copies the files and backups/ of the data directory (default:
+$PASEO_HOME/paseo-subscriptions/data) to a temp folder, without account homes, Pi login
+backups or symbolic links. Deletes state.json, api-usage.json
+and usage.json there and corrupts cli-login.json and cli-login-no-proxy.json when a kept copy
+exists. Proves the newest backups/ snapshots and kept copies restore each one. When
+claude-settings-*.json backups exist, it also corrupts a synthetic main settings file and proves
+its env, less the proxy, restores from the newest backup. Nothing in the live data directory is modified. PASS/FAIL check lines go to
 stdout; every diagnostic goes to stderr.
 
 Options:
@@ -88,6 +89,9 @@ try {
   process.exit(1);
 }
 const liveCopy = join(drill, "paseo", "paseo-subscriptions", "data");
+// The copy holds proxies and settings. With a listener a signal no longer ends the process, so the
+// `finally` below still removes it.
+for (const signal of ["SIGINT", "SIGTERM", "SIGHUP"]) process.on(signal, () => undefined);
 /** @type {boolean[]} */
 const checks = [];
 
@@ -114,15 +118,40 @@ function report(name, ok, detail) {
 }
 
 /**
- * Kept copies or snapshots in `dir`, newest first.
+ * Kept copies or snapshots in `dir`, newest first. One without a date, which the plugin reads last
+ * or not at all, counts only when there is no other.
  * @param {string} dir @param {string} prefix @param {string} [suffix]
  */
 function newestFirst(dir, prefix, suffix = "") {
   if (!existsSync(dir)) return [];
-  return readdirSync(dir)
+  const names = readdirSync(dir)
     .filter((name) => name.startsWith(prefix) && name.endsWith(suffix))
     .sort()
     .reverse();
+  const dated = names.filter((name) => /^\d{4}-\d{2}-\d{2}T/.test(name.slice(prefix.length)));
+  return dated.length ? dated : names;
+}
+
+/**
+ * How many accounts' totals, renewal dates and budgets a ledger holds.
+ * @param {any} ledger
+ */
+function ledgerEntries(ledger) {
+  return Object.keys(ledger.accounts ?? {}).length + Object.keys(ledger.plans ?? {}).length;
+}
+
+/**
+ * Whether the drill needs `source`: the data directory's own files and its snapshots. Account homes
+ * and Pi's login backups hold sign-ins no check reads, and homes can hold sockets, which can't be copied.
+ * A running plugin's temporary files and rotated snapshots can be gone by now.
+ * @param {string} root @param {string} source
+ */
+function neededForDrill(root, source) {
+  const stats = lstatSync(source, { throwIfNoEntry: false });
+  if (!stats) return false;
+  const [top = "", name = ""] = relative(root, source).split(sep);
+  if (stats.isDirectory()) return top === "" || (top === "backups" && !name);
+  return stats.isFile() && !source.endsWith(".tmp") && !(top === "backups" && name.startsWith("pi-"));
 }
 
 const PATHS_TS = new URL("../server/storage/paths.ts", import.meta.url).href;
@@ -143,17 +172,14 @@ try {
     exitCode = 1;
   } else {
     mkdirSync(join(drill, "paseo", "paseo-subscriptions"), { recursive: true });
-    cpSync(realpathSync(dataDir), liveCopy, {
-      recursive: true,
-      filter: (source) => !lstatSync(source).isSymbolicLink(),
-    });
+    const root = realpathSync(dataDir);
+    cpSync(root, liveCopy, { recursive: true, filter: (source) => neededForDrill(root, source) });
     const liveState = readJson(join(liveCopy, "state.json"));
     const liveAccounts = Array.isArray(liveState?.accounts) ? liveState.accounts.length : -1;
     // Live ledger/readings counts, taken before the drill deletes anything in the copy: the
     // restore checks below compare against these, so an empty snapshot can't pass against itself.
     const liveLedger = readJson(join(liveCopy, "api-usage.json"));
-    const liveLedgerAccounts =
-      liveLedger && typeof liveLedger === "object" ? Object.keys(liveLedger.accounts ?? {}).length : -1;
+    const liveLedgerEntries = liveLedger && typeof liveLedger === "object" ? ledgerEntries(liveLedger) : -1;
     const liveReadings = readJson(join(liveCopy, "usage.json"));
     const liveReadingCount = liveReadings && typeof liveReadings === "object" ? Object.keys(liveReadings).length : -1;
     /**
@@ -171,14 +197,15 @@ try {
 
     // CLI-login proxy: corrupt the live file, let its reader restore the newest `.before-` copy
     // (a deleted file is no outage: saving anew recreates it). The kept copy holds the proxy from
-    // before the last write, so that is the expected value. Reported only when a live file or a
-    // kept copy exists, so a dir with neither doesn't fail on a setting never made.
+    // before the last write, so that is the expected value. Skipped without a kept copy: the first
+    // save has nothing to keep, and off-host copies leave them out.
     {
       const path = join(liveCopy, "cli-login.json");
-      const [keptName] = newestFirst(liveCopy, "cli-login.json.before-");
-      if (existsSync(path) || keptName) {
-        const expectedProxy = keptName ? readJson(join(liveCopy, keptName))?.proxy : undefined;
-        if (keptName && typeof expectedProxy === "string" && expectedProxy) {
+      const kept = newestFirst(liveCopy, "cli-login.json.before-");
+      const keptName = kept.find((name) => readJson(join(liveCopy, name))) ?? kept[0];
+      if (keptName) {
+        const expectedProxy = readJson(join(liveCopy, keptName))?.proxy;
+        if (typeof expectedProxy === "string" && expectedProxy) {
           writeFileSync(path, "{ not json");
           const child = `
             const { readMainProxy } = await import(${JSON.stringify(MAIN_PROXY_TS)});
@@ -196,8 +223,8 @@ try {
           } catch {
             report("cli-login.json", false, `restore could not read the proxy from ${keptName}`);
           }
-        } else if (existsSync(path)) {
-          report("cli-login.json", false, "no cli-login.json.before-* kept copy to restore a corrupt file from");
+        } else {
+          report("cli-login.json", false, `${keptName} holds no proxy`);
         }
       }
     }
@@ -218,6 +245,11 @@ try {
         }
       }
       if (snapName) {
+        // The proxy isn't compared, and may be all the backup holds: a value of the drill's own shows it was read.
+        if (!Array.isArray(expectedEnv)) {
+          expectedEnv = { ...expectedEnv, ZEROSUB_RESTORE_DRILL: snapName };
+          writeFileSync(join(backupsDir, snapName), JSON.stringify({ env: expectedEnv }));
+        }
         const mainDir = join(drill, "main-settings");
         mkdirSync(mainDir, { recursive: true });
         writeFileSync(join(mainDir, "settings.json"), "{ not json");
@@ -227,14 +259,15 @@ try {
         `;
         try {
           const got = inCopy(child, { CLAUDE_CONFIG_DIR: mainDir });
+          // Only strings are read, and the proxy is the one set last, not the backup's.
           const ok = Object.entries(expectedEnv).every(
-            ([key, value]) => typeof value === "string" && got[key] === value,
+            ([key, value]) => typeof value !== "string" || /^https?_proxy$/i.test(key) || got[key] === value,
           );
           report(
             "claude-settings",
             ok,
             ok
-              ? `restored env from ${snapName} after corrupting the main settings file`
+              ? `restored env, less the proxy, from ${snapName} after corrupting the main settings file`
               : `restored env differs from ${snapName}`,
           );
         } catch {
@@ -248,11 +281,12 @@ try {
     // kept copy, not the plugin's list (the fallback when the record is simply lost).
     {
       const recordPath = join(liveCopy, "cli-login-no-proxy.json");
-      const [keptName] = newestFirst(liveCopy, "cli-login-no-proxy.json.before-");
-      if (existsSync(recordPath) || keptName) {
-        const expected = keptName ? readJson(join(liveCopy, keptName)) : null;
+      const kept = newestFirst(liveCopy, "cli-login-no-proxy.json.before-");
+      const keptName = kept.find((name) => readJson(join(liveCopy, name))) ?? kept[0];
+      if (keptName) {
+        const expected = readJson(join(liveCopy, keptName));
         const expectedBefore = expected && typeof expected === "object" ? expected.before : undefined;
-        if (keptName && expectedBefore && typeof expectedBefore === "object") {
+        if (expectedBefore && typeof expectedBefore === "object") {
           const mainDir = join(drill, "main");
           mkdirSync(mainDir, { recursive: true });
           const mainSettings = join(mainDir, "settings.json");
@@ -270,7 +304,7 @@ try {
           `;
           try {
             const gotEnv = inCopy(child, { CLAUDE_CONFIG_DIR: mainDir })?.env ?? {};
-            const ok = Object.entries(expectedBefore).every(([key, value]) => gotEnv[key] === value);
+            const ok = ["no_proxy", "NO_PROXY"].every((key) => gotEnv[key] === expectedBefore[key]);
             report(
               "cli-login-no-proxy.json",
               ok,
@@ -281,12 +315,8 @@ try {
           } catch {
             report("cli-login-no-proxy.json", false, `restore could not read the no-proxy values from ${keptName}`);
           }
-        } else if (existsSync(recordPath)) {
-          report(
-            "cli-login-no-proxy.json",
-            false,
-            "no cli-login-no-proxy.json.before-* kept copy to restore a corrupt file from",
-          );
+        } else {
+          report("cli-login-no-proxy.json", false, `${keptName} holds no no-proxy values`);
         }
       }
     }
@@ -308,7 +338,11 @@ try {
       const backups = join(liveCopy, "backups");
       // The stores skip an unreadable snapshot (a zero-byte file left by a crash, say), so expect the
       // newest readable one. A snapshot holding no data fails below against the live counts.
-      const snapName = newestFirst(backups, snapshot, ".json").find((name) => readJson(join(backups, name)) !== null);
+      const snapshots = newestFirst(backups, snapshot, ".json");
+      // Neither exists on a host that never had one, such as a ledger without API accounts. Dropping the
+      // last account's readings deletes their snapshots too (see `saveReadings`).
+      if (!snapshots.length && (!existsSync(path) || (file === "usage.json" && liveReadingCount === 0))) continue;
+      const snapName = snapshots.find((name) => readJson(join(backups, name)) !== null);
       if (!snapName) {
         report(file, false, `no readable backups/${snapshot}*.json snapshot to restore from`);
         continue;
@@ -333,7 +367,7 @@ try {
           } else if (file === "api-usage.json") {
             const ledger = await new ApiUsageStore(path).read();
             await writeJsonAtomic(path, ledger);
-            counts[file] = Object.keys(ledger.accounts).length;
+            counts[file] = Object.keys(ledger.accounts).length + Object.keys(ledger.plans ?? {}).length;
           } else {
             const readings = await loadReadings(path);
             await saveReadings(readings);
@@ -366,10 +400,11 @@ try {
         report(file, ok, `restored ${count} accounts (live: ${liveAccounts}), snapshot ${snapName}`);
       } else if (file === "api-usage.json") {
         // Against the live count, not the snapshot's: an empty newest snapshot restored over a
-        // deleted live file would pass against itself while losing every account's totals.
-        const ok =
-          restored?.accounts && Object.keys(restored.accounts).length === count && count === liveLedgerAccounts;
-        report(file, ok, `restored ${count} ledger accounts (live: ${liveLedgerAccounts}), snapshot ${snapName}`);
+        // deleted live file would pass against itself while losing every account's totals. An emptied
+        // live ledger has no snapshot of its own: the newest that holds something is restored.
+        const matches = count === liveLedgerEntries || liveLedgerEntries === 0;
+        const ok = Boolean(restored) && ledgerEntries(restored) === count && matches;
+        report(file, ok, `restored ${count} ledger entries (live: ${liveLedgerEntries}), snapshot ${snapName}`);
       } else {
         const ok = restored && Object.keys(restored).length === count && count === liveReadingCount;
         report(file, ok, `restored ${count} readings (live: ${liveReadingCount}), snapshot ${snapName}`);

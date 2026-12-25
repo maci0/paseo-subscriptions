@@ -2,7 +2,7 @@ import type { PluginSurfaceProps } from "@getpaseo/plugin/client";
 import { SettingsCard, SettingsSelect, SettingsSwitch, useToast } from "@getpaseo/plugin/client/ui";
 import { useState } from "react";
 import { Pressable, Text, View } from "react-native";
-import { describeReopen, formatResetIn, formatUsd, isDisabled } from "../../shared/format";
+import { describeReopen, formatResetIn, formatUsd, isDisabled, usesApiKey } from "../../shared/format";
 import type { AccountView, Family, StateView } from "../../shared/model";
 import { STRATEGY_LABEL } from "../../shared/preferences";
 import { previewRoute, setCliLoginsHidden } from "../../shared/rpc";
@@ -122,7 +122,7 @@ export function DisplayControls({
 
 export function selectionLabel(state: StateView, account: AccountView) {
   if (account.nextAgentUntil) return "One-time pick";
-  if (account.auth === "api") return account.isDefault ? "Paid default" : "Paid fallback";
+  if (usesApiKey(account)) return account.isDefault ? "Paid default" : "Paid fallback";
   if (!state.balanceNewAgents) return account.isDefault ? "Default" : "Fallback";
   return STRATEGY_LABEL[state.routingStrategy ?? "usage"];
 }
@@ -159,9 +159,7 @@ export function RoutePreview({
   return (
     <Card theme={theme}>
       <Text style={text.strong}>Routing preview</Text>
-      <Text style={text.small}>
-        Check which account a new agent would use{family === "claude" ? " in Claude Auto mode" : ""}. No credits spent.
-      </Text>
+      <Text style={text.small}>Check which account a new agent would use. No credits spent.</Text>
       <SettingsCard>
         <SettingsSelect
           label="Skip account"
@@ -266,7 +264,7 @@ export function AccountRow({
           ? "Checking"
           : "Signed out";
   const reset = stats.reset ? formatResetIn(new Date(stats.reset).toISOString()) : null;
-  const room = stats.room === null ? "–" : `${Math.round(stats.room)}%`;
+  const room = stats.room === null ? "–" : `${Math.max(stats.room > 0 ? 1 : 0, Math.round(stats.room))}%`;
   const cost = stats.cost === null ? "–" : formatUsd(stats.cost);
   const alert = stats.forecast ?? stats.waste;
   const detail = [compact && reset && `Resets ${reset}`, compact && stats.cost !== null && `Cost ${cost}`, alert]
@@ -328,7 +326,7 @@ export function AccountRow({
             <Text style={[text.small, { width: 85, textAlign: "right" }]}>{reset ?? "–"}</Text>
             <Text style={[text.small, { fontFamily: MONO, width: 83, textAlign: "right" }]}>{cost}</Text>
             <Text style={[text.small, { width: 105, textAlign: "right" }]}>
-              {account.auth === "api" || account.family === "pi"
+              {usesApiKey(account) || account.family === "pi"
                 ? "–"
                 : `${account.priority ?? "–"} / ${account.weight ?? 1}×`}
             </Text>

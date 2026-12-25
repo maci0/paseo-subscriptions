@@ -45,20 +45,26 @@ export async function readRecoverableJson(path: string): Promise<unknown | undef
   }
 }
 
+/** Whether `name` is a copy of the file at `path` that `keepPreviousCopy` made, not one named by hand. */
+function isKeptCopy(name: string, path: string): boolean {
+  const prefix = `${basename(path)}.before-`;
+  return name.startsWith(prefix) && /^\d{4}-\d{2}-\d{2}T/.test(name.slice(prefix.length));
+}
+
 /**
- * The newest `<path>.before-*` copy `keepPreviousCopy` kept, parseable, or `undefined` when none
- * parses. A non-missing/non-parse read failure (permissions, a non-file in its place) throws, as
+ * The newest `<path>.before-*` copy that parses, or `undefined` when none does. One named by hand comes
+ * after all of `keepPreviousCopy`'s. A non-missing/non-parse read failure (permissions, a non-file in its place) throws, as
  * in `readRecoverableJson`: stepping past a copy that could not be read would silently restore
  * an older value.
  */
 export async function readPreviousCopyJson(path: string): Promise<unknown | undefined> {
   const directory = dirname(path);
   const prefix = `${basename(path)}.before-`;
-  const names = (await listDirectoryNames(directory))
+  const copies = (await listDirectoryNames(directory))
     .filter((name) => name.startsWith(prefix))
     .sort()
     .reverse();
-  for (const name of names) {
+  for (const name of new Set([...copies.filter((copy) => isKeptCopy(copy, path)), ...copies])) {
     const value = await readRecoverableJson(join(directory, name));
     if (value !== undefined) return value;
   }
@@ -111,15 +117,17 @@ export async function writeJsonAtomic(path: string, value: unknown, options?: At
 export async function writeTextAtomic(
   path: string,
   text: string,
-  { mode = 0o600, durable = true, createParent = true }: AtomicWriteOptions = {},
+  { mode, durable = true, createParent = true }: AtomicWriteOptions = {},
 ): Promise<void> {
   const directory = dirname(path);
   if (createParent) await mkdir(directory, { recursive: true, mode: 0o700 });
   const temporary = join(directory, `.${randomBytes(6).toString("hex")}.tmp`);
-  const file = await open(temporary, "wx", mode);
+  const file = await open(temporary, "wx", mode ?? 0o600);
   try {
     try {
-      // Explicit UTF-8: every text file this plugin writes is UTF-8, named at the boundary.
+      // The umask cuts the mode given to `open`.
+      if (mode !== undefined && ((await file.stat()).mode & 0o777) !== mode) await file.chmod(mode);
+      // Every text file this plugin writes is UTF-8.
       await file.writeFile(text, "utf8");
       if (durable) await file.sync();
     } finally {
@@ -133,8 +141,12 @@ export async function writeTextAtomic(
   if (durable) await syncPath(directory);
 }
 
-/** Flushes a file, or the renames in a directory, to disk. Throws when that fails: a crash could undo them. */
+/**
+ * Flushes a file, or the renames in a directory, to disk. Throws when that fails: a crash could undo
+ * them. Windows only flushes what's open for writing, which a directory can't be.
+ */
 export async function syncPath(path: string): Promise<void> {
+  if (process.platform === "win32") return;
   const handle = await open(path, "r");
   try {
     await handle.sync();
@@ -209,8 +221,7 @@ export async function copyFileSecret(from: string, to: string): Promise<void> {
 
 /**
  * Copies the file at `path` to `<path>.before-<time>` (0600) before its owner replaces it, so a bad
- * write never destroys the only copy of a secret. Best-effort at the call site: a failed copy must
- * not stop the write it guards.
+ * write never destroys the only copy of a secret. Throws when it can't (see `keepPreviousCopyLogged`).
  */
 export async function keepPreviousCopy(
   path: string,
@@ -230,7 +241,7 @@ export async function keepPreviousCopy(
   const directory = dirname(path);
   await syncPath(directory).catch(() => undefined);
   const names = (await listDirectoryNames(directory).catch(() => [] as string[]))
-    .filter((name) => name.startsWith(`${basename(path)}.before-`))
+    .filter((name) => isKeptCopy(name, path))
     .sort();
   await pruneToNewest(directory, names, PREVIOUS_COPIES_KEPT);
 }
@@ -288,8 +299,7 @@ export class KeyedMutex {
 /**
  * `keepPreviousCopy` for call sites whose next write destroys the only copy of a file nothing
  * rebuilds: failures are logged (message only, never file contents, personal data redacted)
- * and re-thrown, so the caller stops instead of replacing the file with no undo. Callers where
- * a lost copy is merely inconvenient keep using `keepPreviousCopy` with their own logging.
+ * and re-thrown, so the caller stops instead of replacing the file with no undo.
  */
 export async function keepPreviousCopyLogged(path: string, now: () => number = () => Date.now()): Promise<void> {
   try {

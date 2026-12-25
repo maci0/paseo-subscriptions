@@ -1,11 +1,11 @@
 import { describe, expect, it } from "vitest";
 import {
-  accountPeak,
   accountSubtitle,
   accountTitle,
   apiUsageLines,
   canStandIn,
   capsAccount,
+  creditsLeft,
   describeReopen,
   egressText,
   formatAge,
@@ -21,17 +21,16 @@ import {
   isDisabled,
   limitedModelPick,
   limitedPick,
+  limitSummary,
   moveProblem,
   paceVerdict,
   paidStandIn,
-  peakUsage,
   pillText,
   reportsUsage,
   selectionNote,
   shortLabel,
   shortWindowLabel,
   staleNotice,
-  usageSummary,
   windowScope,
 } from "./format";
 import { type AccountView, estimateApiCost, FAMILIES, onAnthropicApi, totalTokens } from "./model";
@@ -229,23 +228,11 @@ describe("account presentation", () => {
     apiError: null,
   };
 
-  it("summarises the busiest window", () => {
-    expect(peakUsage(account.usage?.windows ?? [])?.id).toBe("seven_day");
-    expect(usageSummary(account, NOW)).toBe("72% of weekly used · resets in 2d");
-  });
-
-  it("keeps the first fullest account-wide window and ignores model limits", () => {
-    const first = { id: "five_hour", label: "5-hour", usedPercent: 70, resetsAt: null };
-    const tied = { ...first, id: "seven_day" };
-    const model = { ...first, id: "seven_day_opus", usedPercent: 100 };
-    expect(accountPeak([model, first, tied])).toBe(first);
-    expect(accountPeak([model])).toBeNull();
-  });
-
-  it("puts a reached limit first", () => {
+  it("says a limit was reached and when it ends, and nothing for an account with room", () => {
+    expect(limitSummary(account, NOW)).toBeNull();
     const limited = { ...account, status: "limited" as const, limitedUntil: "2026-09-23T13:30:00Z" };
-    expect(usageSummary(limited, NOW)).toBe("Limit reached · resets in 1h 30m");
-    expect(usageSummary({ ...limited, ceilingHit: true }, NOW)).toBe("Quota maximum reached · resets in 1h 30m");
+    expect(limitSummary(limited, NOW)).toBe("Limit reached · resets in 1h 30m");
+    expect(limitSummary({ ...limited, ceilingHit: true }, NOW)).toBe("Quota maximum reached · resets in 1h 30m");
   });
 
   it("names the credits a full window falls back on", () => {
@@ -254,6 +241,9 @@ describe("account presentation", () => {
     expect(formatCredits({ balance: 0.4, unlimited: false })).toBe("Less than 1 ChatGPT credit left");
     expect(formatCredits({ balance: null, unlimited: false })).toBe("ChatGPT credits available");
     expect(formatCredits({ balance: null, unlimited: true })).toBe("Unlimited ChatGPT credits");
+    expect(creditsLeft(12_345.6, "AI")).toBe("12,345 AI credits left");
+    expect(creditsLeft(1, "AI")).toBe("1 AI credit left");
+    expect(creditsLeft(0, "AI")).toBe("0 AI credits left");
   });
 
   it("names plans and trims long labels", () => {
@@ -365,6 +355,11 @@ describe("account state for the app", () => {
     const ready = { ...base, family: "claude" as const, azure: null, bedrock: null, api: null };
     expect(canStandIn(ready)).toBe(true);
     expect(canStandIn({ ...ready, auth: "api" })).toBe(false);
+    // A login on an API key is billed per use too.
+    for (const family of ["claude", "codex"] as const) {
+      expect(canStandIn({ ...ready, family, plan: "API key" })).toBe(false);
+      expect(canStandIn({ ...ready, family, plan: "API key" }, true)).toBe(true);
+    }
     // With paid API fallback, paid stand-ins (Azure, Bedrock) and Claude keys on Anthropic's API stand
     // in, as server isPaidStandIn; other API keys only when picked.
     const bedrock = { ...ready, auth: "api" as const, bedrock: {} as NonNullable<AccountView["bedrock"]> };
@@ -412,6 +407,12 @@ describe("account state for the app", () => {
 });
 
 describe("formatExtraUsage", () => {
+  it("prints currencies without a minor unit as they are", () => {
+    expect(formatExtraUsage({ enabled: true, spend: 3000, limit: 5000, currency: "jpy" })).toBe(
+      "Extra usage on · 2,000 JPY left of 5,000 JPY this month",
+    );
+  });
+
   it("shows spend and the monthly cap in the account's currency", () => {
     expect(formatExtraUsage({ enabled: true, spend: 1234, limit: 5000, currency: "USD" })).toBe(
       "Extra usage on · $37.66 left of $50.00 this month",
@@ -534,6 +535,7 @@ describe("reportsUsage", () => {
     for (const family of ["claude", "codex"] as const) {
       expect(reportsUsage({ family, auth: "subscription" })).toBe(true);
       expect(reportsUsage({ family, auth: "api" })).toBe(false);
+      expect(reportsUsage({ family, auth: "subscription", plan: "API key" })).toBe(false);
     }
     // Grok never sends windows, and Pi's CLI reports none.
     for (const family of ["grok", "pi"] as const) expect(reportsUsage({ family, auth: "subscription" })).toBe(false);
@@ -567,6 +569,13 @@ describe("window scope and limits", () => {
     expect(formatPercent(Number.NaN)).toBe("0%");
     expect(formatPercent(140)).toBe("100%");
     expect(formatPercent(-5)).toBe("0%");
+  });
+
+  it("says 100% only for a full window", () => {
+    expect(formatPercent(99.4)).toBe("99%");
+    expect(formatPercent(99.6)).toBe("99%");
+    expect(formatPercent(99.99)).toBe("99%");
+    expect(formatPercent(100)).toBe("100%");
   });
 
   it("explains a limited pick, a model-limited pick, and a selection note", () => {

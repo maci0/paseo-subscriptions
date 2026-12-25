@@ -6,19 +6,16 @@ import { intEnv, mulberry32 } from "../testing/fuzz.test-support";
 import { azureConfigToml } from "./account-files";
 
 /**
- * Seeded structure-aware fuzz harnesses for the two config-file parsers not covered by
- * `parsers.fuzz.test.ts` / `cli-parsers.fuzz.test.ts` / `state.fuzz.test.ts`: the shared
- * Codex `config.toml` rewritten per Azure account (`azureConfigToml`, a line scanner whose
- * scrub must leave exactly one `zerosub_azure` provider definition) and Paseo's
- * `config.json` providers map (`familiesFromConfig`, which decides which provider entries route
- * to an account home). Both read files another program owns and may hand-edit. Generation
- * is a deterministic PRNG (mulberry32) over schema-shaped seeds mutated per iteration; no
- * fast-check/jsfuzz dependency exists in this repo. Invariants on every input: never throws,
- * the generated TOML carries one top-level `model_provider` and one provider table on the
- * configured endpoint with no duplicate definition of it, non-Azure content survives, and
- * re-running on generated output is a fixed point; routing maps only ever name known
- * families, never route a sandbox-wrapped custom entry or one carrying its family's own
- * credentials, and never throw. Set FUZZ_SEED to replay a case.
+ * Seeded fuzz tests for two config readers: `azureConfigToml`, which rewrites the shared Codex
+ * `config.toml` for each Azure account and must leave exactly one `zerosub_azure` provider
+ * definition, and `familiesFromConfig`, which reads the providers in Paseo's `config.json` and
+ * decides which entries run on an account home. Other programs own both files, and people edit them
+ * by hand. A seeded PRNG (mulberry32) mutates valid samples.
+ *
+ * For every input neither one throws. The generated TOML has one top-level `model_provider` and one
+ * provider table on the configured endpoint, keeps what isn't about Azure, and comes out the same
+ * when rewritten. The provider map names only known families, and never a sandbox-wrapped custom
+ * entry or one with its family's own credentials. Set FUZZ_SEED to replay a case.
  */
 
 const BASE_SEED = intEnv("FUZZ_SEED", 0x5eed);
@@ -134,7 +131,7 @@ describe("azure config.toml rewrite fuzz (seeded)", () => {
       expect(scanned.topProviders, `iteration ${i}: top-level model_provider count`).toBe(1);
       expect(scanned.staleBaseUrls, `iteration ${i}: stale base_url survived`).toBe(0);
       expect(out, `iteration ${i}: endpoint`).toContain(`base_url = ${JSON.stringify(ENDPOINT)}`);
-      // Rewriting generated output is a fixed point (syncAzureConfig writes only on change).
+      // Rewriting the generated text changes nothing (syncAzureConfig writes only on change).
       expect(azureConfigToml(out, ENDPOINT), `iteration ${i}: not idempotent`).toBe(out);
       expect(({} as Record<string, unknown>).polluted, `iteration ${i}: prototype polluted`).toBeUndefined();
     }

@@ -2,11 +2,14 @@ import type { PluginButtonContentProps } from "@getpaseo/plugin/client";
 import { useToast } from "@getpaseo/plugin/client/ui";
 import { type ComponentType, useState } from "react";
 import { Text, View } from "react-native";
-import { canStandIn, paidStandIn } from "../../shared/format";
+import { canStandIn, paidStandIn, usesApiKey } from "../../shared/format";
 import { FAMILY_LABEL, type Family } from "../../shared/model";
 import { forkAgent } from "../../shared/rpc";
-import { describe, useStore, type ZeroSubStore } from "../store";
+import { describe, stoppedWaiting, useShown, useStore, type ZeroSubStore } from "../store";
 import { ACTIONS, Button, ErrorText, useText } from "../ui";
+
+/** Shown when Paseo stops waiting: the daemon goes on and adds a timeline row once the work is handed over. */
+const stillStarting = (name: string) => `Still continuing on ${name}. This agent's timeline says when it has started.`;
 
 /** Confirm continuing a stopped agent on the other provider; refusals show here. */
 export function forkPopover(
@@ -18,6 +21,7 @@ export function forkPopover(
   // biome-ignore lint/correctness/noComponentHookFactories: The menu retains the selected component until the confirmation closes.
   return function ForkPopover({ theme, close }: PluginButtonContentProps) {
     const toast = useToast();
+    const shown = useShown();
     const text = useText(theme);
     const { state } = useStore(store);
     const [busy, setBusy] = useState(false);
@@ -27,7 +31,7 @@ export function forkPopover(
     const paidFallback = state?.paidApiFallback ?? false;
     const target = accounts.some((account) => account.family === to && canStandIn(account, paidFallback));
     const readyApi = (account: (typeof accounts)[number]) =>
-      account.family === to && account.auth === "api" && account.status === "ready";
+      account.family === to && usesApiKey(account) && account.status === "ready";
     const api = !target && accounts.some(readyApi);
     const setting = api && !paidFallback && accounts.some((account) => readyApi(account) && paidStandIn(account));
     const roomBack = accounts.some((account) => account.family === from && canStandIn(account, paidFallback));
@@ -37,10 +41,16 @@ export function forkPopover(
       setError(null);
       try {
         const fork = await store.rpc(forkAgent, { agentId });
-        close();
+        if (shown.current) close();
         toast.show(`Continuing on ${FAMILY_LABEL[to]} in “${fork.title}”`, { variant: "success", durationMs: 5_000 });
       } catch (failure) {
-        setError(describe(failure));
+        if (stoppedWaiting(failure)) {
+          if (shown.current) close();
+          toast.show(stillStarting(FAMILY_LABEL[to]), { variant: "info", durationMs: 5_000 });
+          return;
+        }
+        if (shown.current) setError(describe(failure));
+        else toast.error(describe(failure));
         setBusy(false);
       }
     };
@@ -98,6 +108,7 @@ export function openCodeForkPopover(store: ZeroSubStore, agentId: string): Compo
   // biome-ignore lint/correctness/noComponentHookFactories: The menu retains the selected component until the confirmation closes.
   return function OpenCodeForkPopover({ theme, close }: PluginButtonContentProps) {
     const toast = useToast();
+    const shown = useShown();
     const text = useText(theme);
     const [busy, setBusy] = useState(false);
     const [error, setError] = useState<string | null>(null);
@@ -107,7 +118,7 @@ export function openCodeForkPopover(store: ZeroSubStore, agentId: string): Compo
       setError(null);
       try {
         const fork = await store.rpc(forkAgent, { agentId, destination: "opencode" });
-        close();
+        if (shown.current) close();
         if (fork.delivery === "up-to-date") {
           toast.show("No update was sent: the OpenCode continuation already has everything from this agent.", {
             variant: "default",
@@ -133,7 +144,13 @@ export function openCodeForkPopover(store: ZeroSubStore, agentId: string): Compo
           toast.show(`Continuing on OpenCode in “${fork.title}”`, { variant: "success", durationMs: 5_000 });
         }
       } catch (failure) {
-        setError(describe(failure));
+        if (stoppedWaiting(failure)) {
+          if (shown.current) close();
+          toast.show(stillStarting("OpenCode"), { variant: "info", durationMs: 5_000 });
+          return;
+        }
+        if (shown.current) setError(describe(failure));
+        else toast.error(describe(failure));
         setBusy(false);
       }
     };

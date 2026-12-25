@@ -1,6 +1,6 @@
 # Paseo Subscriptions
 
-Manage Claude, ChatGPT (Codex), Antigravity, Grok (Cursor's agent included) and Pi accounts in [Paseo](https://paseo.sh). Check quotas, pick an account per agent and switch at limits where supported.
+Manage Claude, ChatGPT (Codex), Antigravity, Grok (Cursor's agent included) and Pi accounts in [Paseo](https://paseo.sh). Check quotas, pick an account for each agent and switch accounts at limits where the provider allows it.
 
 <img src="images/dashboard.png" alt="Accounts with sample usage and reset times" width="920" height="670" decoding="async">
 
@@ -8,11 +8,18 @@ Manage Claude, ChatGPT (Codex), Antigravity, Grok (Cursor's agent included) and 
 
 ## Install
 
-Install once per host. **Upgrading from ZeroSub or v2.7 and earlier?** [Migrate before installing](docs/migration.md) to preserve accounts, settings and sessions. Update integrations to [`subscriptions.*`](docs/contracts.md). Old RPC names no longer work.
+Install the plugin once on each host. If you have ZeroSub or v2.7 or earlier, [migrate before installing](docs/migration.md) to keep your accounts, settings and sessions, and change integrations to the [`subscriptions.*`](docs/contracts.md) RPC names. The old names no longer work.
 
-Use Paseo 0.21.1+ on the daemon and 0.20.2+ on desktop and mobile clients. Enable **Settings → Plugins → Enable plugins**. On the daemon host, install the provider CLI. Enable the provider in Paseo. Linux Antigravity accounts also need `sqlite3` on the daemon host, and desktop sign-in lookup needs `secret-tool` and `gdbus` (Debian/Ubuntu: `sqlite3 libsecret-tools libglib2.0-bin`). On macOS, home-process checks spawn `/bin/ps` (stock macOS; no install needed). Install `aws` for optional Bedrock checks and `gcloud` for [Vertex AI accounts and discovery](docs/usage.md#vertex-ai-discovery).
+The daemon must run Paseo 0.21.1 or newer, and desktop and mobile apps 0.20.2 or newer. Turn on **Settings → Plugins → Enable plugins**, install the provider's CLI on the daemon host and enable that provider in Paseo.
 
-In **Install from source**, paste `https://github.com/maci0/paseo-subscriptions` for the latest commit. To install this release from the host terminal, run
+Some features need other tools on the daemon host:
+
+- Antigravity accounts on Linux need `sqlite3`, and finding the desktop sign-in needs `secret-tool` and `gdbus`. On Debian and Ubuntu, install `sqlite3 libsecret-tools libglib2.0-bin`.
+- On macOS, the plugin runs the system's `/bin/ps` to see which processes use an account's folder.
+- Bedrock checks use `aws`, which is optional.
+- [Vertex AI accounts and discovery](docs/usage.md#vertex-ai-discovery) use `gcloud`.
+
+For the latest version, paste `https://github.com/maci0/paseo-subscriptions` into **Install from source**. To install this release from a terminal on the host, run:
 
 ```bash
 paseo plugin install git:maci0/paseo-subscriptions --ref v2.28.0
@@ -20,11 +27,11 @@ paseo plugin install git:maci0/paseo-subscriptions --ref v2.28.0
 
 ## First account
 
-1. Open **Paseo Subscriptions** in the sidebar. Existing CLI logins appear automatically. Select **Add** under Claude or ChatGPT to sign in from any device.
-2. Pick an account in the composer or set a default. Expand a card to set priority and weight. Choose a routing strategy in **Account settings → Setup → New agents**.
-3. Drag an account’s quota slider to set its limit. Enable **Switch at the limit** in **Account settings → Limits** to move eligible agents.
+1. Open **Paseo Subscriptions** in the sidebar. Your CLI logins are listed already. Select **Add** under Claude or ChatGPT to sign in to another account from any device.
+2. Pick an account in the message box or set a default. Expand a card to set the account's priority and weight, and choose how new agents get an account in **Account settings → Setup → New agents**.
+3. Drag an account's quota slider to set its maximum. Agents that reach one move to another account where they can. To stop that, turn off **Switch at the limit** in **Account settings → Limits**.
 
-Paid API fallback is off by default. Charges can exceed credits. Switching or continuing a chat can share history and tool results across accounts or providers. Review [privacy and removal](docs/privacy.md).
+Paid API fallback is off by default, and its charges can exceed your credits. Switching an account or continuing a chat elsewhere can share the history and tool results with another account or provider. See [Privacy and account removal](docs/privacy.md).
 
 ## Guides
 
@@ -35,13 +42,13 @@ Paid API fallback is off by default. Charges can exceed credits. Switching or co
 | Track spend | [Quota windows, resets, renewals and API budgets](docs/usage.md) |
 | Add providers | [Pi](docs/providers.md#pi-accounts) · [Grok](docs/providers.md#grok-accounts) · [Antigravity](docs/providers.md#antigravity-accounts) |
 | Connect paid APIs | [Anthropic](docs/api-accounts.md#anthropic-api-accounts) · [OpenAI](docs/api-accounts.md#openai-api-key-accounts) · [Azure OpenAI](docs/api-accounts.md#azure-openai-accounts) · [AWS Bedrock](docs/api-accounts.md#aws-bedrock-accounts) |
-| Recover data | [Backups, restore and objectives](docs/backup-restore.md) · [Migrate from ZeroSub](docs/migration.md) |
+| Recover data | [Backups, restore and recovery targets](docs/backup-restore.md) · [Migrate from ZeroSub](docs/migration.md) |
 | Troubleshoot | [Known limitations](docs/limitations.md) · [Account storage and session routing](docs/architecture.md) · [Uninstall](docs/privacy.md#uninstall) |
 | Develop | [Build and test](docs/development.md) · [RPCs and timeline events](docs/contracts.md) |
 
 ## Credits
 
-- [Kapybara’s ZeroSub](https://github.com/kapybara-org/zerosub) provided the [MIT-licensed](LICENSE) foundation for account management and switching.
+- [Kapybara's ZeroSub](https://github.com/kapybara-org/zerosub) provided the [MIT-licensed](LICENSE) foundation for account management and switching.
 - [Subman](https://github.com/maci0/subman) inspired renewal estimates, reset expiry warnings and next actions.
 - The Quickshell quota widget and [AI Quota](https://github.com/maci0/quota-widget) inspired compact usage bars and threshold colors.
 - [Claude Auth Switch](https://github.com/ywy50/paseo-claude-auth-switch) inspired per-key budgets and configurable billing cycles.

@@ -1,5 +1,6 @@
 import { isDeepStrictEqual } from "node:util";
 import { z } from "zod";
+import { holdsApiKey, usesApiKey } from "../../shared/format";
 import { ExcludedModelsSchema, type Family, FamilySchema, type Plan, PlanSchema } from "../../shared/model";
 import { LabelSchema } from "../../shared/rpc";
 import { fold, hasControlCharacter, hasLoneSurrogate, nfc } from "../../shared/text";
@@ -8,8 +9,9 @@ import type { StoredAccount, StoredState } from "./state";
 
 /**
  * Routing settings carried between hosts (see docs/backup-restore.md). An entry names its account by
- * family and stored `identity` only (an email-based id, or a truncated key digest for API keys); homes,
- * keys, tokens, proxies and Vertex/Bedrock/Azure settings are never part of it.
+ * family and stored `identity` only: an email-based id, or for API accounts what tells them apart (the
+ * endpoint or base URL, region, AWS profile or Google Cloud project) with a truncated key digest. Homes,
+ * keys, tokens, proxies and an account's other settings are never part of it.
  */
 export const ROUTING_SETTINGS_FORMAT = "paseo-subscriptions-routing-settings";
 /** Import refuses larger files before parsing them. */
@@ -23,10 +25,11 @@ const WindowIdSchema = z
   .refine((value) => !FORBIDDEN_KEYS.has(value), "reserved key")
   .refine((value) => !hasControlCharacter(value) && !hasLoneSurrogate(value), "no control characters");
 
+/** An API account's identity holds its endpoint or base URL, which can be 2,048 characters, and a key digest. */
 const IdentitySchema = z
   .string()
   .min(1)
-  .max(512)
+  .max(2200)
   .refine((value) => !hasControlCharacter(value) && !hasLoneSurrogate(value), "no control characters");
 
 const EntrySchema = z.strictObject({
@@ -87,7 +90,7 @@ export type RoutingSettingsFile = z.infer<typeof FileBodySchema>;
 
 /**
  * Settings of every account that can be matched on another host. Left out and counted: those without a
- * stored identity (`unmatched`), and those sharing one, like the CLI login added again as an account (`shared`).
+ * stored identity or on an API key (`unmatched`), and those sharing one, like the CLI login added again as an account (`shared`).
  */
 export function exportRoutingSettings(
   state: StoredState,
@@ -99,7 +102,8 @@ export function exportRoutingSettings(
   let shared = 0;
   for (const account of state.accounts) {
     const { family, identity } = account;
-    if (!identity) unmatched++;
+    // A CLI login on an API key still names its earlier subscription.
+    if (!identity || holdsApiKey(account)) unmatched++;
     else if (matchingAccounts(state, family, identity).length > 1) shared++;
     else accounts.push({ family, identity, ...settingsOf(state, ledger, account) });
   }
@@ -108,7 +112,9 @@ export function exportRoutingSettings(
 }
 
 function matchingAccounts(state: StoredState, family: Family, identity: string): StoredAccount[] {
-  return state.accounts.filter((account) => account.family === family && account.identity === identity);
+  return state.accounts.filter(
+    (account) => account.family === family && account.identity === identity && !holdsApiKey(account),
+  );
 }
 
 type Settings = Omit<RoutingSettingsEntry, "family" | "identity">;
@@ -151,8 +157,23 @@ export function planRoutingImport(
   file: RoutingSettingsFile,
 ): RoutingImportPlan {
   const plan: RoutingImportPlan = { changes: [], unchanged: 0, skipped: [] };
-  // Accounts disabled by this import, so the last usable one of a family is never disabled.
-  const disabling = new Set<string>();
+  // Accounts still usable, the ones this import enables included. Each one it disables leaves the set,
+  // so the last usable one of a family is never disabled.
+  const enabling = new Set(
+    file.accounts.flatMap((entry) => {
+      const [account, twin] = matchingAccounts(state, entry.family, entry.identity);
+      return account && !twin && !entry.disabled && !hiddenCli(state, account) ? [account.id] : [];
+    }),
+  );
+  const usable = new Set(
+    state.accounts.flatMap(({ id, signedIn, disabled }) => (signedIn && (!disabled || enabling.has(id)) ? [id] : [])),
+  );
+  // Families whose default this file moves to another account here, so the old one isn't refused.
+  const defaulted = new Set(
+    file.accounts.flatMap((entry) =>
+      entry.default && matchingAccounts(state, entry.family, entry.identity).length === 1 ? [entry.family] : [],
+    ),
+  );
   for (const entry of file.accounts) {
     const matches = matchingAccounts(state, entry.family, entry.identity);
     const account = matches[0];
@@ -177,42 +198,46 @@ export function planRoutingImport(
       if (field === "label") to = nfc(entry.label);
       if (field === "excludedModels") to = [...new Set(entry.excludedModels.map((id) => fold(id)))];
       if (isDeepStrictEqual(current[field], to)) continue;
-      const reason = refusal(state, account, field, entry, disabling);
+      if (field === "default" && !to && defaulted.has(entry.family)) continue;
+      const reason = refusal(state, account, field, entry, usable);
       if (reason) change.refused.push({ field, reason });
       else change.fields.push({ field, from: current[field], to });
     }
-    if (change.fields.some((f) => f.field === "disabled" && f.to === true)) disabling.add(account.id);
+    if (change.fields.some((f) => f.field === "disabled" && f.to === true)) usable.delete(account.id);
     if (change.fields.length || change.refused.length) plan.changes.push(change);
     else plan.unchanged++;
   }
   return plan;
 }
 
+/** A CLI login is kept disabled while they're hidden (see `Service.setCliLoginsHidden`). */
+const hiddenCli = (state: StoredState, account: StoredAccount) => account.kind === "main" && !!state.pausedCliLogins;
+
 function refusal(
   state: StoredState,
   account: StoredAccount,
   field: Field,
   entry: RoutingSettingsEntry,
-  disabling: Set<string>,
+  usable: Set<string>,
 ): string | null {
-  // The same rules as `Service.setPlan` and `Service.setAccountEnabled`.
+  // The rules of `Service.setPlan` and `Service.setAccountEnabled`, except that the account left in use
+  // may be at its limit, that an account on an API key never counts as one (the settings aren't read
+  // here), and that one out of use takes a renewal date.
   if (field === "plan" && entry.plan?.kind === "budget")
     return account.auth === "api" && (account.family === "claude" || account.family === "codex")
       ? null
       : "budgets need a Claude or Codex API account";
   if (field === "plan" && entry.plan?.kind === "renewal")
     return account.auth === "subscription" ? null : "renewal dates need a subscription";
+  if (field === "disabled" && !entry.disabled && hiddenCli(state, account))
+    return "CLI logins are hidden; show them in Account display first";
   if (field === "disabled" && entry.disabled) {
     if (account.family === "pi") return "Pi accounts can't be disabled";
     const others = state.accounts.some(
       (other) =>
-        other.family === account.family &&
-        other.id !== account.id &&
-        other.signedIn &&
-        !other.disabled &&
-        !disabling.has(other.id),
+        other.family === account.family && other.id !== account.id && usable.has(other.id) && !usesApiKey(other),
     );
-    if (!others) return "no other usable account of this provider would be left";
+    if (!others) return "no other subscription of this provider would be left in use";
   }
   if (field === "default" && !entry.default) return "pick another default instead";
   return null;

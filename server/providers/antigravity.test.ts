@@ -4,6 +4,7 @@ import { mkdir, mkdtemp, readdir, readFile, rm, stat, symlink, utimes, writeFile
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, expect, it, vi } from "vitest";
+import { rememberProviderEnvs } from "../storage/provider-config";
 import {
   AntigravityAdapter,
   AntigravityLogin,
@@ -15,7 +16,7 @@ import {
   parseAntigravityUsage,
 } from "./antigravity";
 import { acpCommand, familiesFromConfig } from "./families";
-import { detectAntigravityLimit } from "./limits";
+import { detectAntigravityLimit, detectAntigravitySignOut } from "./limits";
 
 /** `binaries` caches `config.json` for 60 s (see `readProviders` there), so each shape below reimports it. */
 async function freshAntigravityBinary(): Promise<() => Promise<string>> {
@@ -138,6 +139,35 @@ describe("Antigravity accounts", () => {
         timeline: [{ type: "assistant_message", text: "The quota has been exceeded." }],
       }),
     ).toBeNull();
+  });
+
+  it.each([
+    ["You have exhausted your quota on this model.", "window"],
+    ["Third-party quota reached.", "window"],
+    ["5-hour usage limit reached", "window"],
+    ["Your organization's prepaid balance is insufficient. Contact your administrator to add funds.", "budget"],
+    ["Your AI credits balance is too low to continue.", "window"],
+    ["Your organization is out of prepaid AI credits. Contact your administrator to add more credits.", "budget"],
+  ] as const)("recognizes agy's other limit errors: %s", (error, kind) => {
+    const turn = (text: string, outcome: object = { kind: "completed" }) =>
+      detectAntigravityLimit({ outcome, timeline: [{ type: "assistant_message", text }] } as never);
+    expect(turn(`\n⚠ ${error}\n`)).toEqual({ message: `⚠ ${error}`, kind, resetsAt: null });
+    expect(turn("", { kind: "failed", error: { message: error } })).toMatchObject({ kind });
+    // A reply that quotes it.
+    expect(turn(`${error} That's what the log says.`)).toBeNull();
+    expect(turn(`The log says: ⚠ ${error}`)).toBeNull();
+  });
+
+  it("checks the sign-in when agy ends a turn on an expired one", () => {
+    const turn = (text: string) =>
+      detectAntigravitySignOut({
+        outcome: { kind: "completed" },
+        timeline: [{ type: "assistant_message", text }],
+      } as never);
+    expect(turn("\n⚠ Authentication expired. Please log back in.\n")).toBe(
+      "⚠ Authentication expired. Please log back in.",
+    );
+    expect(turn("Authentication expired. Please log back in. The server returns this when")).toBeNull();
   });
 
   it("routes the built-in provider and leaves independently configured homes and keys alone", () => {
@@ -460,6 +490,22 @@ printf '{"auth_method":"consumer","id_token_email":"%s@example.test"}' "$name" >
     expect(parseAgyCredits("invalid")).toBeUndefined();
   });
 
+  it.skipIf(process.platform !== "linux")("looks for agy with the provider's own env, like its agents", async () => {
+    const root = await mkdtemp(join(tmpdir(), "zerosub-agy-path-"));
+    vi.stubEnv("PASEO_HOME", root);
+    // The daemon's own PATH has no agy, whatever this machine has installed.
+    vi.stubEnv("PATH", join(root, "empty"));
+    try {
+      await writeFile(join(root, "agy"), "#!/bin/sh\necho 'acp --login'\n", { mode: 0o755 });
+      rememberProviderEnvs({ antigravity: "antigravity" }, { antigravity: { env: { PATH: root } } });
+      expect(await new AntigravityAdapter().available()).toEqual({ ok: true, detail: null });
+    } finally {
+      rememberProviderEnvs({}, undefined);
+      vi.unstubAllEnvs();
+      await rm(root, { recursive: true, force: true });
+    }
+  });
+
   it("shows quota buckets as usage and ignores disabled and malformed windows", () => {
     expect(
       parseAntigravityUsage(
@@ -470,6 +516,7 @@ printf '{"auth_method":"consumer","id_token_email":"%s@example.test"}' "$name" >
             "Gemini Models\tFive Hour Limit Remaining\tdisabled\t",
             "invalid",
             "Other\tWeekly Limit Remaining\t101%",
+            "Overdrawn\tWeekly Limit Remaining\t-2%\t",
           ].join("\n"),
         }),
       ),
@@ -486,6 +533,7 @@ printf '{"auth_method":"consumer","id_token_email":"%s@example.test"}' "$name" >
         usedPercent: 0.5,
         resetsAt: null,
       },
+      { id: "agy-overdrawn-weekly", label: "Weekly · Overdrawn", usedPercent: 100, resetsAt: null },
     ]);
     expect(parseAntigravityUsage("<error>")).toEqual([]);
   });

@@ -70,7 +70,11 @@ export function azureConfigToml(shared: string, endpoint: string): string {
   let depth = 0;
   let openString: string | null = null;
   let dropValue = false;
-  for (const line of shared.replace(/\r\n/g, "\n").split("\n")) {
+  // TOML allows a byte order mark only at the start of a file, where the header goes.
+  for (const line of shared
+    .replace(/^\uFEFF/, "")
+    .replace(/\r\n/g, "\n")
+    .split("\n")) {
     // Inside a value that spans lines (a multi-line string or array): it goes wherever its key went.
     if (openString || depth > 0) {
       const scanned = scanLine(line, openString);
@@ -219,25 +223,39 @@ export const MODEL_ENV: Readonly<Record<keyof BedrockModels, string>> = {
   haiku: "ANTHROPIC_DEFAULT_HAIKU_MODEL",
 };
 
+/** The Haiku model's old variable and its own region, which would come before the account's. */
+export const SMALL_MODEL_ENV = ["ANTHROPIC_SMALL_FAST_MODEL", "ANTHROPIC_SMALL_FAST_MODEL_AWS_REGION"] as const;
+
 /** AWS credentials from the environment, which the default chain reads before a profile. */
 export const AWS_KEY_ENV = ["AWS_ACCESS_KEY_ID", "AWS_SECRET_ACCESS_KEY", "AWS_SESSION_TOKEN"] as const;
 /** A Bedrock API key, which Claude Code uses before any AWS credentials. */
 export const AWS_BEARER_ENV = "AWS_BEARER_TOKEN_BEDROCK";
 /**
- * What would send a Bedrock account's sessions to another Claude provider, sign them in with a key
- * or token instead, or skip AWS auth: blanked for every session, and in its settings.
+ * What Claude Code uses instead of the sign-in in its config directory: a key or token, a named
+ * profile or workload identity, or the switch to another provider, which outranks them all. No added
+ * account inherits one from the daemon or a shell; a Bedrock or Vertex account sets its own switch.
  */
-export const OTHER_PROVIDER_ENV = [
+export const CLAUDE_OVERRIDING_ENV = [
   "ANTHROPIC_API_KEY",
   "ANTHROPIC_AUTH_TOKEN",
   "CLAUDE_CODE_OAUTH_TOKEN",
-  "ANTHROPIC_BASE_URL",
-  "ANTHROPIC_CUSTOM_HEADERS",
+  "ANTHROPIC_PROFILE",
+  "ANTHROPIC_FEDERATION_RULE_ID",
+  "CLAUDE_CODE_USE_BEDROCK",
   "CLAUDE_CODE_USE_VERTEX",
   "CLAUDE_CODE_USE_FOUNDRY",
   "CLAUDE_CODE_USE_ANTHROPIC_AWS",
   "CLAUDE_CODE_USE_ANTHROPIC_GOOGLE_CLOUD",
   "CLAUDE_CODE_USE_MANTLE",
+] as const;
+/**
+ * What would send a Bedrock account's sessions to another Claude provider, sign them in with a key
+ * or token instead, or skip AWS auth: blanked for every session, and in its settings.
+ */
+export const OTHER_PROVIDER_ENV = [
+  ...CLAUDE_OVERRIDING_ENV.filter((name) => name !== "CLAUDE_CODE_USE_BEDROCK"),
+  "ANTHROPIC_BASE_URL",
+  "ANTHROPIC_CUSTOM_HEADERS",
   "CLAUDE_CODE_SKIP_BEDROCK_AUTH",
 ] as const;
 
@@ -263,7 +281,7 @@ export async function bedrockSettingsForHome(home: string, generatedSettings: Js
   const region = typeof value.region === "string" ? value.region.trim() : "";
   const source = BedrockSourceSchema.safeParse(value.source);
   if (!region || !source.success) return null;
-  // A flag-shaped stored profile is unusable, as `readBedrockAccount` reads it: keeping the last generated settings.
+  // A profile name the form would refuse is unusable, as `readBedrockAccount` reads it: keeping the last generated settings.
   if (
     source.data === "profile" &&
     !(typeof value.profile === "string" && /^[\w.+@=,-]{1,128}$/.test(value.profile.trim()))
@@ -303,6 +321,7 @@ export function bedrockSettings(generated: Json, account: BedrockSettingsInput):
   env.CLAUDE_CODE_USE_BEDROCK = "1";
   env.AWS_REGION = account.region;
   delete env.AWS_DEFAULT_REGION;
+  for (const key of SMALL_MODEL_ENV) delete env[key];
   if (account.source === "profile") {
     env.AWS_PROFILE = env.AWS_DEFAULT_PROFILE = account.profile ?? "";
     for (const key of AWS_KEY_ENV) env[key] = "";

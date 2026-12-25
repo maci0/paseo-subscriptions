@@ -186,7 +186,7 @@ it("preserves an external repair made while a snapshot is being written", async 
   }
 });
 
-it("refuses to overwrite an external edit that no longer parses, instead of clobbering it from its warm cache", async () => {
+it("refuses to overwrite an external edit that no longer parses, instead of replacing it with its cached copy", async () => {
   const root = await mkdtemp(join(tmpdir(), "paseo-usage-corrupt-"));
   try {
     const path = join(root, "api-usage.json");
@@ -260,6 +260,20 @@ it("loads a __proto__ account id as data, keeping the ledger records' prototypes
     expect(Object.getOwnPropertyDescriptor(file.accounts, "__proto__")?.value.month).toBe("2026-09");
     expect(Object.getOwnPropertyDescriptor(file.messages ?? {}, "__proto__")?.value.ids).toEqual(["m1"]);
     expect(({} as Record<string, unknown>).plan).toBeUndefined();
+  } finally {
+    await rm(root, { recursive: true, force: true });
+  }
+});
+
+it("charges cache writes as input when the budget has no rate for them", async () => {
+  const root = await mkdtemp(join(tmpdir(), "paseo-usage-"));
+  try {
+    const store = new ApiUsageStore(join(root, "usage.json"));
+    const rates = { input: 2, cachedInput: 1, cacheWrite: 0, output: 4 };
+    await store.setPlan("a", { kind: "budget", usd: 10, day: 1, time: "00:00", zone: "UTC", ...rates });
+    const count = { input: 1e6, cachedInput: 0, cacheWrite: 9e5, output: 0 };
+    await store.countMessages("a", "s", [{ id: "m1", model: "m", count }], Date.now());
+    expect((await store.read()).plans?.a?.spent).toBeCloseTo(2, 6);
   } finally {
     await rm(root, { recursive: true, force: true });
   }
@@ -404,6 +418,21 @@ it("restores a corrupt ledger from its newest snapshot", async () => {
   }
 });
 
+it("keeps a damaged ledger that no snapshot can replace aside before the next write", async () => {
+  const root = await mkdtemp(join(tmpdir(), "paseo-usage-restore-"));
+  try {
+    const path = join(root, "api-usage.json");
+    const damaged = '{ "accounts": { "a": damaged';
+    await writeFile(path, damaged);
+    await new ApiUsageStore(path).noteUncounted("b");
+    const copies = (await readdir(root)).filter((name) => name.startsWith("api-usage.json.before-"));
+    expect(copies).toHaveLength(1);
+    expect(await readFile(join(root, copies[0] as string), "utf8")).toBe(damaged);
+  } finally {
+    await rm(root, { recursive: true, force: true });
+  }
+});
+
 it.each([{}, { a: { month: "corrupt" } }])("skips unusable newer snapshots (%j)", async (accounts) => {
   const root = await mkdtemp(join(tmpdir(), "paseo-usage-restore-"));
   try {
@@ -481,7 +510,7 @@ it("refuses to overwrite the ledger from a warm cache when the file changed and 
     const store = new ApiUsageStore(path);
     expect(await store.noteUncounted("a", "agent-1:turn-1", Date.now())).toBe(true);
     // An external change replaces the file with a directory: stat still answers (a new
-    // version), but the re-read fails. Writing from the stale cache must fail closed.
+    // version), but the re-read fails. Writing from the stale cache must be refused.
     await rm(path);
     await mkdir(path);
     await expect(store.noteUncounted("a", "agent-1:turn-2", Date.now())).rejects.toThrow("couldn't be read");

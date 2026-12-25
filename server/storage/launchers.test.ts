@@ -114,7 +114,7 @@ async function launch(shell: "sh" | "bash" | "zsh", directory: string, call: str
   await mkdir(bin, { recursive: true });
   await writeFile(
     join(bin, "claude"),
-    `#!/bin/sh\nprintf "dir=%s\\nsecure=%s\\ntoken=%s\\nkey=%s\\n" "$CLAUDE_CONFIG_DIR" "$CLAUDE_SECURESTORAGE_CONFIG_DIR" "\${CLAUDE_CODE_OAUTH_TOKEN-unset}" "\${ANTHROPIC_API_KEY-unset}"\nfor a in "$@"; do printf "arg=%s\\n" "$a"; done\n`,
+    `#!/bin/sh\nprintf "dir=%s\\nsecure=%s\\ntoken=%s\\nkey=%s\\nbedrock=%s\\n" "$CLAUDE_CONFIG_DIR" "$CLAUDE_SECURESTORAGE_CONFIG_DIR" "\${CLAUDE_CODE_OAUTH_TOKEN-unset}" "\${ANTHROPIC_API_KEY-unset}" "\${CLAUDE_CODE_USE_BEDROCK-unset}"\nfor a in "$@"; do printf "arg=%s\\n" "$a"; done\n`,
     { mode: 0o755 },
   );
   const program = `${call}; printf "after=%s\\n" "\${CLAUDE_CONFIG_DIR-unset}"`;
@@ -124,6 +124,7 @@ async function launch(shell: "sh" | "bash" | "zsh", directory: string, call: str
       HOME: root,
       CLAUDE_CODE_OAUTH_TOKEN: "leak",
       ANTHROPIC_API_KEY: "leak",
+      CLAUDE_CODE_USE_BEDROCK: "1",
       ...env,
     },
   });
@@ -244,6 +245,7 @@ describe("generated scripts", () => {
             `secure=${home()}`,
             "token=unset",
             "key=unset",
+            "bedrock=unset",
             "arg=-p",
             "arg=two words",
             "arg=--flag",
@@ -287,6 +289,46 @@ describe("scripts for homes outside homes/", () => {
     expect((await readdir(bin)).sort()).toEqual([...names.values(), "claude-retired.sh", copy].sort());
     expect(await readFile(retired, "utf8")).toBe(released);
     expect(await readFile(join(bin, copy), "utf8")).toMatch(/No longer managed/);
+  });
+
+  /** As 2.28.0 and earlier wrote a script: with fewer variables on its `unset` line. */
+  const olderUnset = (script: string) =>
+    script.replace(/^unset .*$/m, "unset CLAUDE_CODE_OAUTH_TOKEN ANTHROPIC_AUTH_TOKEN ANTHROPIC_API_KEY");
+
+  it("recognizes scripts of 2.28.0 and earlier as its own", async () => {
+    const legacy = join(root, "legacy");
+    const bin = join(root, "bin");
+    const first = { id: "claude-abcdef", label: "Mine", home: join(root, "external-a") };
+    const second = { id: "claude-fedcba", label: "Mine", home: join(root, "external-b") };
+    await writeLaunchers([second], legacy);
+    await writeLaunchers([first, second], bin);
+    for (const name of await readdir(bin)) {
+      const path = join(bin, name);
+      await writeFile(path, olderUnset(await readFile(path, "utf8")));
+    }
+    const names = await writeLaunchers([first, second], legacy);
+    await writeLaunchers([first, second], bin, [], new Map(), "claude", names);
+    for (const name of names.values())
+      expect(await readFile(join(bin, name), "utf8")).toBe(await readFile(join(legacy, name), "utf8"));
+
+    // One released then goes back to its account.
+    const directory = join(root, "launchers");
+    const path = join(directory, "claude-mine.sh");
+    await writeLaunchers([mine()], directory);
+    await writeLaunchers([], directory);
+    await writeFile(path, olderUnset(await readFile(path, "utf8")));
+    expect((await writeLaunchers([mine()], directory)).get(mine().id)).toBe("claude-mine.sh");
+    expect(await readFile(path, "utf8")).toBe(renderLauncher(mine()));
+  });
+
+  it("are named around the user's own on macOS, whose disks ignore case", async () => {
+    const directory = join(root, "launchers");
+    await mkdir(directory);
+    await writeFile(join(directory, "Claude-Mine.sh"), "#!/bin/sh\necho mine\n");
+    vi.spyOn(process, "platform", "get").mockReturnValue("darwin");
+    const names = await writeLaunchers([mine()], directory);
+    vi.restoreAllMocks();
+    expect(names.get(mine().id)).toBe("claude-mine-mine01.sh");
   });
 
   it("are kept, working, when their account goes, and become the user's", async () => {

@@ -12,7 +12,7 @@ import {
 import { addApiAccount, updateApiAccount } from "../../shared/rpc";
 import { useStore, type ZeroSubStore } from "../store";
 import { INSECURE_HTTP_HINT, insecureHttpUrl, useText } from "../ui";
-import { Field, FormFooter, useSave, useTextInput } from "./form";
+import { Field, FormFooter, kept, useSave, useTextInput } from "./form";
 import { SessionsSwitch } from "./sessions-switch";
 
 type Theme = PluginSurfaceProps["theme"];
@@ -53,6 +53,7 @@ export function ApiAccountForm({
   family = account?.family ?? "claude",
   onDone,
   onCancel,
+  onSaving,
 }: {
   theme: Theme;
   store: ZeroSubStore;
@@ -61,6 +62,7 @@ export function ApiAccountForm({
   family?: Family;
   onDone(accountId: string): void;
   onCancel(): void;
+  onSaving?(saving: boolean): void;
 }) {
   const text = useText(theme);
   const claude = family === "claude";
@@ -69,6 +71,7 @@ export function ApiAccountForm({
   const paidFallback = useStore(store).state?.paidApiFallback ?? false;
   const editing = Boolean(account);
   const current = account?.api ?? null;
+  const [opened] = useState(current);
   const [label, setLabel] = useState("");
   const [keyKind, setKeyKind] = useState<ApiKeyKind>(current?.keyKind ?? "api_key");
   const [key, setKey] = useState("");
@@ -80,13 +83,22 @@ export function ApiAccountForm({
     disableErrorReporting: current?.disableErrorReporting ?? false,
     disableNonessentialTraffic: current?.disableNonessentialTraffic ?? false,
   });
-  const { saving, error, save } = useSave(store);
+  const { saving, error, save } = useSave(store, onSaving);
   const input = useTextInput(theme, !saving);
 
   async function submit() {
     const fields = { baseUrl: baseUrl.trim(), ...(claude ? { keyKind, ...switches } : {}) };
     if (account) {
-      await store.rpc(updateApiAccount, { accountId: account.id, ...fields, key: key.trim() || undefined });
+      const saved = { ...fields, key: key.trim() || undefined };
+      // A typed key goes only to the address shown with it, as the type shown.
+      if (!saved.key) {
+        saved.baseUrl = kept(saved.baseUrl, opened?.baseUrl ?? "", current?.baseUrl ?? "");
+        if (claude) saved.keyKind = kept(keyKind, opened?.keyKind ?? "api_key", current?.keyKind);
+      }
+      if (claude)
+        for (const { field } of TRAFFIC)
+          saved[field] = kept(switches[field], Boolean(opened?.[field]), Boolean(current?.[field]));
+      await store.rpc(updateApiAccount, { accountId: account.id, ...saved });
       return account.id;
     }
     const added = await store.rpc(addApiAccount, {
@@ -228,9 +240,9 @@ export function ApiAccountForm({
         ]}
         changed={
           Boolean(key.trim()) ||
-          keyKind !== (current?.keyKind ?? "api_key") ||
-          baseUrl.trim() !== (current?.baseUrl ?? "") ||
-          TRAFFIC.some(({ field }) => switches[field] !== Boolean(current?.[field]))
+          keyKind !== (opened?.keyKind ?? "api_key") ||
+          baseUrl.trim() !== (opened?.baseUrl ?? "") ||
+          TRAFFIC.some(({ field }) => switches[field] !== Boolean(opened?.[field]))
         }
         error={error}
         saving={saving}

@@ -4,13 +4,19 @@ import { Text, View } from "react-native";
 import { formatResetIn } from "../shared/format";
 import { FAMILY_LABEL } from "../shared/model";
 import type { SwitchRow } from "../shared/timeline";
+import { useMinute } from "./minute";
 import { RADIUS } from "./ui";
+
+/** When the limit ends; null once it has, as the row outlives it. */
+function resetIn({ resetsAt }: SwitchRow): string | null {
+  return resetsAt && Date.parse(resetsAt) > Date.now() ? formatResetIn(resetsAt) : null;
+}
 
 function cause(row: SwitchRow): string | null {
   const from = row.from ?? "The previous account";
   switch (row.reason) {
     case "limit": {
-      const reset = formatResetIn(row.resetsAt);
+      const reset = resetIn(row);
       return `${from} hit its usage limit${reset ? ` (resets ${reset})` : ""}.`;
     }
     case "signed_out":
@@ -47,12 +53,12 @@ export function describeRow(row: SwitchRow): string {
       return `The work is already up to date in “${title}” on ${row.to}; Paseo Subscriptions sent nothing new.${detail}`;
     }
     if (row.delivery === "found") {
-      return `Paseo Subscriptions found the existing OpenCode continuation “${title}” but couldn't tell what it has received. Nothing was sent; open that chat to check it against the latest instructions.${detail}`;
+      return `Paseo Subscriptions found the existing continuation “${title}” but couldn't tell what it has received. Nothing was sent; open that chat to check it against the latest instructions.${detail}`;
     }
     if (row.delivery === "uncertain") {
       return `Paseo Subscriptions couldn't confirm its last handoff to “${title}”. Nothing more was sent; open that chat before retrying.${detail}`;
     }
-    const reset = row.reason === "exhausted" ? formatResetIn(row.resetsAt) : null;
+    const reset = row.reason === "exhausted" ? resetIn(row) : null;
     const lead =
       row.reason === "exhausted"
         ? `Every ${FAMILY_LABEL[row.family]} account is at its limit${reset ? ` (${row.from ?? "this one"} resets ${reset})` : ""}, so the work`
@@ -62,10 +68,10 @@ export function describeRow(row: SwitchRow): string {
     return `${lead} continues on ${destination} in a new agent: “${title}”${row.toProvider ? "." : ` (${row.to}).`}${detail}`;
   }
   if (row.reason === "exhausted") {
-    const reset = formatResetIn(row.resetsAt);
+    const reset = resetIn(row);
     return `Every ${FAMILY_LABEL[row.family]} account is at its limit${
       reset ? `; ${row.from ?? "this one"} resets ${reset}` : ""
-    }. Add another account, use a banked reset from the account button, or wait.${row.detail ? ` ${row.detail}` : ""}`;
+    }. Add another account${row.family === "claude" || row.family === "codex" ? ", use a banked reset from the account button," : ""} or wait.${row.detail ? ` ${row.detail}` : ""}`;
   }
   if (row.outcome === "reset") {
     return `${row.from ?? "This account"} hit its usage limit, so a banked reset was used. ${row.detail ?? "Limits reset."}${
@@ -105,9 +111,11 @@ export function describeRow(row: SwitchRow): string {
 /** Inline note in an agent's timeline when Paseo Subscriptions moved it to another account. */
 export function SwitchRowView({ item, theme }: PluginTimelineItemProps<SwitchRow>) {
   const row = item.data;
+  useMinute();
   const forked = isFork(row);
   const warning =
     !forked &&
+    row.outcome !== "reset" &&
     (row.reason === "limit" || row.reason === "signed_out" || row.reason === "exhausted" || row.outcome === "stayed");
   const icon = forked
     ? "GitFork"
@@ -116,7 +124,15 @@ export function SwitchRowView({ item, theme }: PluginTimelineItemProps<SwitchRow
       : row.outcome === "reset"
         ? "TimerReset"
         : "ArrowRightLeft";
-  const status = forked ? "Handoff" : warning ? "Warning" : row.outcome === "reset" ? "Reset used" : "Switched";
+  const status = forked
+    ? "Handoff"
+    : warning
+      ? "Warning"
+      : row.outcome === "reset"
+        ? "Reset used"
+        : row.outcome === "pending"
+          ? "Switch pending"
+          : "Switched";
   return (
     <View
       accessible

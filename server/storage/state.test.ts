@@ -146,6 +146,23 @@ describe("salvageState", () => {
     expect(
       salvageState({ accounts: [{ ...account, pausedFor: "ghost" }] }).state.accounts[0]?.pausedFor,
     ).toBeUndefined();
+    // A Codex thread's way back goes with the account it leads to; the thread stays where it is.
+    const b = { ...account, id: "codex-b", family: "codex", kind: "managed", home: "/b" };
+    const binding = { accountId: "codex-b", source: "thread", at };
+    const back = (id: string) => ({
+      ...binding,
+      unproven: { fromAccountId: id, previousBinding: { ...binding, accountId: id }, members: [], reason: "limit" },
+    });
+    const moved = salvageState({
+      accounts: [b, { ...b, id: "codex-a", home: "/a" }, { ...b, id: "codex-c", kind: "nonsense" }],
+      bindings: { kept: back("codex-a"), lost: back("codex-c") },
+    }).state.bindings;
+    expect(moved.kept?.unproven?.fromAccountId).toBe("codex-a");
+    expect(moved.lost).toEqual(binding);
+    // Nothing else would enable the account its lost peer stood in for.
+    expect(
+      salvageState({ accounts: [{ ...account, disabled: true, pausedFor: "ghost" }] }).state.accounts[0],
+    ).toMatchObject({ disabled: false });
     // A pausedFor naming an account of another family is no pairing either: the schema refuses it
     // and salvage drops it; a same-family peer stays valid.
     const codex = { ...account, id: "codex-main", family: "codex" };
@@ -247,7 +264,7 @@ describe("salvageState", () => {
 
   it("drops a stored Fast zone it cannot use, keeping the date as UTC, and keeps a named zone", () => {
     // A fixed offset freezes across DST and an unknown zone cannot bound the picked day; either
-    // beside a real date must not fail the load or resurrect as a fixed-offset deadline.
+    // beside a real date must not fail the load or come back as a fixed-offset deadline.
     for (const zone of ["+02:00", "Not/AZone"]) {
       const { state } = salvageState({
         accounts: [{ ...account, family: "codex", codexFastUntil: "2026-11-24", codexFastZone: zone }],
@@ -469,7 +486,7 @@ describe("StateStore", () => {
     expect(updated.defaults.claude).toBe(account.id);
   });
 
-  it("refuses to overwrite an external edit that no longer validates, instead of clobbering it from its warm cache", async () => {
+  it("refuses to overwrite an external edit that no longer validates, instead of replacing it with its cached copy", async () => {
     const path = join(dir, "state.json");
     const store = new StateStore(path);
     await store.update((draft) => Object.assign(draft, { accounts: [account] }));
@@ -508,7 +525,7 @@ describe("StateStore", () => {
     const store = new StateStore(path);
     await store.update((draft) => Object.assign(draft, { accounts: [account] }));
     // An external change replaces the file with a directory: stat still answers (a new
-    // version), but the re-read fails. Writing from the stale cache must fail closed.
+    // version), but the re-read fails. Writing from the stale cache must be refused.
     await rm(path);
     await mkdir(path);
     await expect(
@@ -542,7 +559,7 @@ describe("StateStore", () => {
     await chmod(newest, 0o000);
     try {
       // A snapshot that couldn't be read is not a corrupt one: the read fails instead of
-      // quietly restoring the older snapshot and losing what the newest held.
+      // silently restoring the older snapshot and losing what the newest held.
       await expect(new StateStore(join(dir, "state.json")).read()).rejects.toThrow();
     } finally {
       await chmod(newest, 0o600);

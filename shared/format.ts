@@ -77,7 +77,9 @@ export function shortWindowLabel(label: string): string {
 
 export function formatPercent(value: number): string {
   // NaN would otherwise print as "NaN%"; non-finite inputs reach here only from unvalidated provider data.
-  return `${Math.round(Math.min(100, Math.max(0, value || 0)))}%`;
+  const percent = Math.max(0, value || 0);
+  // Only a full window reads 100%.
+  return `${percent < 100 ? Math.min(99, Math.round(percent)) : 100}%`;
 }
 
 /** "57,714 ChatGPT credits left", "Unlimited…", or "…credits available" when balance unknown. */
@@ -85,11 +87,16 @@ export function formatCredits(credits: Credits): string {
   if (credits.unlimited) return "Unlimited ChatGPT credits";
   if (credits.balance === null || !(Number.isFinite(credits.balance) && credits.balance >= 0))
     return "ChatGPT credits available";
+  return creditsLeft(credits.balance, "ChatGPT");
+}
+
+/** "57,714 ChatGPT credits left". */
+export function creditsLeft(balance: number, kind: string): string {
   // Rounding fractional credits down can falsely show zero.
-  if (credits.balance < 1) return "Less than 1 ChatGPT credit left";
+  if (balance > 0 && balance < 1) return `Less than 1 ${kind} credit left`;
   // `String(1e21)` is exponential; locale grouping prints the full digits at any magnitude.
-  const whole = Math.floor(credits.balance).toLocaleString("en-US");
-  return `${whole} ChatGPT credit${whole === "1" ? "" : "s"} left`;
+  const whole = Math.floor(balance).toLocaleString("en-US");
+  return `${whole} ${kind} credit${whole === "1" ? "" : "s"} left`;
 }
 
 /** USD with two decimals at any magnitude ("$1e+21"/"$Infinity" from `toFixed` never print). */
@@ -99,6 +106,8 @@ export function formatUsd(usd: number): string {
   return `${usd < 0 ? "-" : ""}$${amount}`;
 }
 
+/** Currencies whose minor unit is the unit itself. */
+const NO_CENTS = new Set(["JPY", "KRW", "VND", "CLP"]);
 const CURRENCY_SIGNS: Record<string, string> = { USD: "$", EUR: "€", GBP: "£" };
 
 /** An amount in minor units of `currency` (cents for USD): "$12.34", "1,234.50 CAD". */
@@ -110,11 +119,12 @@ function formatMoney(minor: number, currency: string | null): string {
   // `toFixed` prints exponential from 1e21 dollars on ("$1e+22"). Integer cents split
   // exactly for safe integers; above 2^53 the double's own digits group correctly.
   const cents = Math.round(Math.max(0, sane));
+  const code = currency?.toUpperCase();
+  if (code && NO_CENTS.has(code)) return `${cents.toLocaleString("en-US")} ${code}`;
+  // Past safe integers the low cents are already lost in the double: whole dollars only.
   const amount = Number.isSafeInteger(cents)
     ? `${Math.floor(cents / 100).toLocaleString("en-US")}.${String(cents % 100).padStart(2, "0")}`
-    : // Past safe integers the low cents are already lost in the double; whole dollars only.
-      `${Math.trunc(cents / 100).toLocaleString("en-US")}.00`;
-  const code = currency?.toUpperCase();
+    : `${Math.trunc(cents / 100).toLocaleString("en-US")}.00`;
   const sign = code ? CURRENCY_SIGNS[code] : undefined;
   if (sign) return `${sign}${amount}`;
   return code ? `${amount} ${code}` : amount;
@@ -152,24 +162,6 @@ export function windowScope(window: UsageWindow): string {
   }
   const named = window.label.match(/^Weekly\s*·\s*(.+)$/i)?.[1]?.trim();
   return fold(named || window.id);
-}
-
-/** The fullest of `windows` that limits headroom for all models (account-wide, not one model's). */
-export function accountPeak(windows: readonly UsageWindow[]): UsageWindow | null {
-  let peak: UsageWindow | null = null;
-  for (const limit of windows) {
-    if (capsAccount(limit) && (!peak || limit.usedPercent > peak.usedPercent)) peak = limit;
-  }
-  return peak;
-}
-
-/** The fullest of `windows`, regardless of scope. */
-export function peakUsage(windows: readonly UsageWindow[]): UsageWindow | null {
-  let peak: UsageWindow | null = null;
-  for (const limit of windows) {
-    if (!peak || limit.usedPercent > peak.usedPercent) peak = limit;
-  }
-  return peak;
 }
 
 const PLAN_LABELS: Record<string, string> = {
@@ -302,22 +294,15 @@ export function egressText(egress: Egress | null, now: number = Date.now()): str
   return `IP: ${egress.ip}${notes ? ` (${notes})` : ""}`;
 }
 
-/** Account headroom, for example "42% of 5-hour used · resets in 2h". */
-export function usageSummary(account: AccountView, now: number = Date.now()): string | null {
-  if (account.status === "disabled") return "Disabled for now";
-  if (account.status === "limited") {
-    const reset = formatResetIn(account.limitedUntil, now);
-    const status = account.ceilingHit ? "Quota maximum reached" : "Limit reached";
-    return reset ? `${status} · resets ${reset}` : status;
-  }
-  const peak = account.usage ? peakUsage(account.usage.windows) : null;
-  if (!peak) return null;
-  const reset = formatResetIn(peak.resetsAt, now);
-  const base = `${formatPercent(peak.usedPercent)} of ${peak.label.toLowerCase()} used`;
-  return reset ? `${base} · resets ${reset}` : base;
+/** "Limit reached · resets in 2h" for a limited account; null for others. */
+export function limitSummary(account: AccountView, now: number = Date.now()): string | null {
+  if (account.status !== "limited") return null;
+  const reset = formatResetIn(account.limitedUntil, now);
+  const status = account.ceilingHit ? "Quota maximum reached" : "Limit reached";
+  return reset ? `${status} · resets ${reset}` : status;
 }
 
-/** User-disabled regardless of `status`. Older servers report this only via `status`. */
+/** Set aside or paused regardless of `status`. Older servers report this only via `status`. */
 export function isDisabled(account: Pick<AccountView, "status" | "disabled">): boolean {
   return account.disabled || account.status === "disabled";
 }
@@ -327,10 +312,22 @@ export function shownAccounts({ accounts, hideCliLogins }: Pick<StateView, "acco
   return hideCliLogins ? accounts.filter((account) => account.kind !== "main" || !isDisabled(account)) : accounts;
 }
 
-/** Provider reports windows (5-hour, weekly): Claude/ChatGPT subscriptions only. Not API accounts
- * (billed per use), Grok (never send windows), or Pi (CLI reports none). */
-export function reportsUsage(account: Pick<AccountView, "auth" | "family">): boolean {
-  return account.auth !== "api" && (account.family === "claude" || account.family === "codex");
+type Login = Pick<AccountView, "auth" | "family"> & { plan?: string | null };
+
+/** A login that runs on an API key or a cloud provider now, billed per use. Its identity can be its earlier subscription's. */
+export function holdsApiKey({ auth, family, plan }: Login): boolean {
+  return auth !== "api" && family !== "pi" && plan === "API key";
+}
+
+/** Billed per use: an API account, or a login on an API key. */
+export function usesApiKey(account: Login): boolean {
+  return account.auth === "api" || holdsApiKey(account);
+}
+
+/** Has both a 5-hour and a weekly window: Claude/ChatGPT subscriptions only. Not API keys (billed
+ * per use), Grok (weekly only), Antigravity (windows per model group), or Pi (CLI reports none). */
+export function reportsUsage(account: Login): boolean {
+  return !usesApiKey(account) && (account.family === "claude" || account.family === "codex");
 }
 
 /**
@@ -338,22 +335,22 @@ export function reportsUsage(account: Pick<AccountView, "auth" | "family">): boo
  * `ready`) and not per-use, or a paid stand-in with fallback on. Never Pi.
  */
 export function canStandIn(
-  account: Pick<AccountView, "status" | "auth" | "family" | "azure" | "bedrock" | "api" | "fallbackEligible">,
+  account: Login & Pick<AccountView, "status" | "azure" | "bedrock" | "api" | "fallbackEligible">,
   paidFallback = false,
 ): boolean {
   return (
     (account.status === "ready" || account.status === "checking") &&
     account.family !== "pi" &&
-    (account.auth !== "api" || (paidFallback && paidStandIn(account)))
+    (!usesApiKey(account) || (paidFallback && paidStandIn(account)))
   );
 }
 
-/** Qualifies as a paid stand-in: Azure, Bedrock, Anthropic-API Claude key, or OpenAI ChatGPT key. */
+/** Qualifies as a paid stand-in: Azure, Bedrock, Anthropic-API Claude key, OpenAI ChatGPT key, or a Claude or ChatGPT login on a key. */
 export function paidStandIn(
-  account: Pick<AccountView, "family" | "auth" | "azure" | "bedrock" | "api" | "fallbackEligible">,
+  account: Login & Pick<AccountView, "azure" | "bedrock" | "api" | "fallbackEligible">,
 ): boolean {
-  if (account.fallbackEligible === false) return false;
-  if (account.azure || account.bedrock) return true;
+  if (account.fallbackEligible === false || account.family === "antigravity") return false;
+  if (account.azure || account.bedrock || holdsApiKey(account)) return true;
   if (account.auth !== "api" || account.api === null) return false;
   return account.family === "codex" || (account.family === "claude" && onAnthropicApi(account.api.baseUrl));
 }
@@ -411,7 +408,7 @@ export function apiUsageLines(
   const uncounted = month?.uncounted ?? 0;
   const note =
     uncounted > 0
-      ? `${uncounted} turn${uncounted === 1 ? "" : "s"} couldn't be counted (no session file found), so these totals are short.`
+      ? `${uncounted} turn${uncounted === 1 ? "" : "s"} couldn't be counted (no token count found), so these totals are short.`
       : null;
   return { tokens, cost, note };
 }

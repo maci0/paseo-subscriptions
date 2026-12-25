@@ -168,6 +168,11 @@ describe("temporary Fast mode for one ChatGPT account", () => {
     expect(setMetadata).toHaveBeenCalledExactlyOnceWith("supported", { [CODEX_FAST_METADATA_KEY]: true });
   });
 
+  it("refuses a date that has passed", async () => {
+    const { service, context } = await setUp([]);
+    await expect(service.setCodexFastUntil(context.paseo, MAIN, "2020-01-01")).rejects.toThrow(/has passed/);
+  });
+
   it("updates a running agent on the opted-in account and rolls back only its Fast choice", async () => {
     const agents = [live("running"), live("other"), live("manual", { options: { service_tier: "priority" } })];
     const { service, context, setOptions, setMetadata } = await setUp(agents);

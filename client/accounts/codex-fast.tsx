@@ -4,6 +4,7 @@ import { useState } from "react";
 import { Text, View } from "react-native";
 import { CodexFastUntilSchema, codexFastLive } from "../../shared/codex-fast-date";
 import type { AccountView } from "../../shared/model";
+import { localDay } from "../../shared/planning";
 import { setCodexFastUntil } from "../../shared/rpc";
 import type { ZeroSubStore } from "../store";
 import { ACTIONS, AlertText, Button, ErrorText, useText } from "../ui";
@@ -26,12 +27,16 @@ export function CodexFastModal({
   const text = useText(theme);
   const toast = useToast();
   const { saving, error, save } = useSave(store);
+  const example = localDay(Date.now());
   const input = useTextInput(theme, !saving);
   const current = account.codexFastUntil ?? "";
   const [date, setDate] = useState(current);
   const typed = date.trim();
   const valid = CodexFastUntilSchema.safeParse(typed).success;
-  const changed = valid && typed !== "" && typed !== current;
+  const zone = Intl.DateTimeFormat().resolvedOptions().timeZone;
+  const moved = account.codexFastZone !== undefined && account.codexFastZone !== zone;
+  const live = codexFastLive(typed, zone, Date.now());
+  const changed = live && (typed !== current || moved);
   /** Which button is saving. */
   const [clearing, setClearing] = useState(false);
   const submit = (until: string) => {
@@ -41,7 +46,7 @@ export function CodexFastModal({
         store.rpc(setCodexFastUntil, {
           accountId: account.id,
           until,
-          zone: Intl.DateTimeFormat().resolvedOptions().timeZone,
+          zone,
         }),
       () => {
         toast.show(`Fast mode date ${until ? "saved" : "cleared"} for ${account.label}`, { variant: "success" });
@@ -64,7 +69,7 @@ export function CodexFastModal({
           onChangeText: setDate,
           placeholder: "YYYY-MM-DD",
           label: "Fast mode until, YYYY-MM-DD",
-          hint: typed !== "" && !valid ? "Enter a real date" : "For example 2026-12-31",
+          hint: typed !== "" && !valid ? "Enter a real date" : `For example ${example}`,
           invalid: typed !== "" && !valid,
           maxLength: 10,
           numeric: true,
@@ -72,7 +77,9 @@ export function CodexFastModal({
           onSubmit: () => (changed ? submit(typed) : undefined),
         })}
         {typed !== "" && !valid ? (
-          <AlertText theme={theme}>Use a real date as YYYY-MM-DD, for example 2026-12-31.</AlertText>
+          <AlertText theme={theme}>Use a real date as YYYY-MM-DD, for example {example}.</AlertText>
+        ) : typed !== "" && typed !== current && !live ? (
+          <AlertText theme={theme}>That date has passed. Use today or later.</AlertText>
         ) : null}
         <ErrorText theme={theme} error={error} />
         <View style={ACTIONS}>
@@ -81,6 +88,7 @@ export function CodexFastModal({
             label="Cancel"
             tooltip="Keep the current Fast mode date"
             tooltipAlign="end"
+            disabled={saving}
             onPress={onClose}
           />
           {current ? (

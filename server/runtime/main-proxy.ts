@@ -10,8 +10,10 @@ import {
   readJson,
   readJsonOrKeptCopy,
   readRecoverableJson,
+  readText,
   timestampStamp,
   writeJsonAtomic,
+  writeTextAtomic,
 } from "../storage/json-file";
 import { dataDir, mainClaudeDir, shownPath } from "../storage/paths";
 import { providerEnv } from "../storage/provider-config";
@@ -66,7 +68,7 @@ const SETTINGS_BACKUP = /^claude-settings-\d{4}-\d{2}-\d{2}T\d{2}-\d{2}-\d{2}-\d
 async function newestSettingsBackup(): Promise<Record<string, unknown> | null> {
   const backups = join(dataDir(), "backups");
   // `listDirectoryNames` throws on anything but a missing folder: an unreadable backups folder
-  // is not an empty one, and the caller logs the loss instead of going without the env quietly.
+  // is not an empty one, and the caller logs the loss instead of going without the env silently.
   const names = (await listDirectoryNames(backups))
     .filter((name) => SETTINGS_BACKUP.test(name))
     .sort()
@@ -79,9 +81,9 @@ async function newestSettingsBackup(): Promise<Record<string, unknown> | null> {
 }
 
 /**
- * The `env` of `~/.claude/settings.json`, which Claude Code applies over the environment it starts
- * with. A file that doesn't parse (a trailing comma, say) sets nothing and is logged once, so the
- * CLI login still gets its saved proxy instead of going out without one.
+ * `env` from `~/.claude/settings.json`. On parse error, falls back to the newest settings backup,
+ * with its proxy replaced by the last one the plugin wrote (none after it was cleared or while
+ * `cli-login.json` has one; the backup's own if the record is from 2.28.0 or earlier). Without a backup, returns `{}` and logs once so CLI login keeps its saved proxy.
  */
 export async function mainSettingsEnv(): Promise<Record<string, string>> {
   const path = mainSettingsPath();
@@ -95,6 +97,7 @@ export async function mainSettingsEnv(): Promise<Record<string, string>> {
     return {};
   };
   let settings: unknown;
+  let fromBackup = false;
   try {
     settings = await readJson(path);
   } catch (error) {
@@ -109,6 +112,7 @@ export async function mainSettingsEnv(): Promise<Record<string, string>> {
       );
     }
     if (!settings) return unreadable(describeError(error));
+    fromBackup = true;
   }
   if (settings !== undefined && !isRecord(settings)) return unreadable(`${shownPath(path)} is not a JSON object`);
   unreadableSettings.delete(path);
@@ -116,6 +120,14 @@ export async function mainSettingsEnv(): Promise<Record<string, string>> {
   const strings: Record<string, string> = {};
   if (isRecord(settings.env))
     for (const [key, value] of Object.entries(settings.env)) if (typeof value === "string") strings[key] = value;
+  if (fromBackup) {
+    const record = await readJsonOrKeptCopy(noProxyRecordPath()).catch(() => null);
+    const wrote = isRecord(record) && typeof record.proxy === "string" ? record.proxy : null;
+    const saved = await readSavedProxy().catch(() => null);
+    // 2.28.0 and earlier recorded no proxy: the backup's is the last one known.
+    if (saved || wrote || record === undefined) for (const key of PROXY_KEYS) delete strings[key];
+    if (wrote && !saved) for (const key of PROXY_KEYS) strings[key] = wrote;
+  }
   return strings;
 }
 
@@ -153,7 +165,8 @@ export async function readMainProxy(env = mainSettingsEnv()): Promise<{ proxy: s
 
 /**
  * Records main's settings' no-proxy variables from before Paseo Subscriptions wrote its list with a
- * proxy, plus that list, to restore them when the proxy is cleared (see `writeProxyToMainSettings`).
+ * proxy, to restore them when the proxy is cleared (see `writeProxyToMainSettings`), plus that list and
+ * the proxy.
  */
 function noProxyRecordPath(): string {
   return join(dataDir(), "cli-login-no-proxy.json");
@@ -226,11 +239,19 @@ async function writeProxyToMainSettings(proxy: string | null): Promise<void> {
   await pruneToNewest(backups, kept, SETTINGS_BACKUPS);
 
   // Recorded first, so the file never holds the plugin's list without a record of what it replaced.
+  const record = noProxy ? await readText(noProxyRecordPath()).catch(() => undefined) : undefined;
   if (noProxy) {
     await keepPreviousCopyLogged(noProxyRecordPath());
-    await writeJsonAtomic(noProxyRecordPath(), { before, wrote: noProxy });
+    await writeJsonAtomic(noProxyRecordPath(), { before, wrote: noProxy, proxy });
   }
-  await writeJsonAtomic(path, { ...settings, env }, { mode: (await stat(path)).mode & 0o777 });
+  const { mode } = await stat(path);
+  // Claude Code can save the file (`/model`, a permission) during the writes above.
+  if ((await readFile(path, "utf8")) !== text) {
+    if (record !== undefined) await writeTextAtomic(noProxyRecordPath(), record);
+    else if (noProxy) await rm(noProxyRecordPath(), { force: true });
+    return writeProxyToMainSettings(proxy);
+  }
+  await writeJsonAtomic(path, { ...settings, env }, { mode: mode & 0o777 });
   if (!noProxy) await rm(noProxyRecordPath(), { force: true });
   // Every added home's settings are made from main's: have the next sync remake them.
   forgetSyncs();
@@ -263,7 +284,7 @@ export function writeMainProxy(proxy: string | null): Promise<void> {
 
 /**
  * Env the CLI login starts with for the proxy set in Paseo Subscriptions; empty without one or while
- * main's settings set a proxy (Claude Code would use theirs). All four proxy variables, so nothing
+ * main's settings set a proxy (Claude Code would use theirs) and can be read. All four proxy variables, so nothing
  * inherited outranks it, and the no-proxy list it would otherwise have (daemon environment, the
  * Claude provider's `env` in Paseo's config, main's settings) minus entries sending Anthropic or
  * Claude traffic past it, plus localhost, 127.0.0.1 and `downloads.claude.ai`, as for an account's
@@ -271,7 +292,10 @@ export function writeMainProxy(proxy: string | null): Promise<void> {
  */
 export async function mainProxyEnv(env = mainSettingsEnv()): Promise<Record<string, string>> {
   const settings = await env;
-  const proxy = proxyFromEnv(settings) ? null : await readSavedProxy();
+  const inSettings = proxyFromEnv(settings);
+  // Claude Code skips a settings file that doesn't parse, so then its sessions need the proxy here.
+  if (inSettings && (await readJson(mainSettingsPath()).then(Boolean, () => false))) return {};
+  const proxy = inSettings ?? (await readSavedProxy());
   if (!proxy) return {};
   const noProxy = withClaudeNoProxy(
     withoutClaudeDomains(noProxyFromEnv({ ...process.env, ...providerEnv("claude"), ...settings })),

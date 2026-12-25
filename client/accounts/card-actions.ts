@@ -1,5 +1,5 @@
-import { egressText, isDisabled } from "../../shared/format";
-import { type AccountView, FAMILY_LABEL } from "../../shared/model";
+import { egressText, isDisabled, usesApiKey } from "../../shared/format";
+import { type AccountView, FAMILY_LABEL, HAND_OFF } from "../../shared/model";
 
 export type CardActionKey =
   | "clear"
@@ -46,13 +46,12 @@ export function cardActions(
   if (account.nextAgentUntil || canPick) keys.push("next");
   if (!account.isDefault && canPick) keys.push("default");
   // Only accounts routing picks by itself have a place in the order: no Pi or API-key account.
-  if (account.family !== "pi" && account.auth !== "api") keys.push("priority");
+  if (account.family !== "pi" && !usesApiKey(account)) keys.push("priority");
   // No Pi account stands in for another, so a disabled one would still be used (see the server's
   // `setAccountEnabled`). One disabled before can still be enabled.
   if (account.family !== "pi" || disabled) keys.push("toggle");
   // Only a ChatGPT subscription account runs Fast mode: API accounts are billed per use instead.
-  if (account.family === "codex" && account.auth === "subscription" && account.plan !== "API key" && !account.azure)
-    keys.push("fast");
+  if (account.family === "codex" && !usesApiKey(account)) keys.push("fast");
   if (account.family === "claude" && account.auth !== "api") keys.push("usage");
   // An Azure OpenAI account's endpoint, key and prices have their own form, as do an AWS
   // Bedrock account's region, credentials, models and prices.
@@ -104,9 +103,11 @@ export function removeText(
   const moves = account.family === "claude" || account.family === "pi";
   const keyed = account.family === "pi" || account.auth === "api";
   const folder = `Its folder${account.home ? ` (${account.home})` : ""} is outside Paseo Subscriptions's own`;
+  // Kept a week by the server (`removeHome` in server/storage/homes.ts).
+  const trashed = "moves to Paseo Subscriptions's trash and is deleted after 7 days.";
   const signingOut = signOut && offersSignOut(account);
   const what = account.vertex
-    ? "This removes the Vertex AI profile and its local folder. Your service account file stays in place."
+    ? `This removes the Vertex AI profile. Your service account file stays in place. Its local folder ${trashed}`
     : signingOut
       ? `This removes the account from Paseo Subscriptions and signs it out on this machine once no agent runs on it. ${folder}, so its files${
           account.launcher ? ` and its terminal script ${account.launcher}` : ""
@@ -116,15 +117,15 @@ export function removeText(
             account.launcher ? `, its files and its terminal script ${account.launcher}` : " and its files"
           } stay as they are, and you can add it back by hand.`
         : account.bedrock
-          ? "This deletes the account's folder on this machine, with its AWS settings (and access key, if it has one) and its token counts."
+          ? `This deletes the account's token counts. Its folder, with its AWS settings (and access key, if it has one), ${trashed}`
           : account.azure
-            ? "This deletes the account's saved key and endpoint on this machine, and its token counts."
+            ? `This deletes the account's token counts. Its folder, with its saved key and endpoint, ${trashed}`
             : keyed
-              ? "This deletes the account's folder and saved key on this machine."
-              : "This signs the account out on this machine and deletes its saved login.";
+              ? `The account's folder, with its saved key, ${trashed}`
+              : `This signs the account out on this machine. Its folder ${trashed}`;
   const agents = moves
     ? "Agents using it move to the default account; their conversations are kept."
-    : `New agents use the default account. Existing ${FAMILY_LABEL[account.family]} conversations on it can't move, so start new agents for them.`;
+    : `New agents use the default account. ${FAMILY_LABEL[account.family]} conversations on it can't move: archive them first, or it isn't removed.${HAND_OFF[account.family] ? " To carry on with one, continue it on another account before that." : ""}`;
   const action = account.vertex
     ? "Remove this Vertex AI profile"
     : signingOut
@@ -132,10 +133,10 @@ export function removeText(
       : account.externalHome
         ? "Remove it from Paseo Subscriptions only"
         : account.bedrock
-          ? "Delete its AWS settings"
+          ? "Remove it and its AWS settings"
           : keyed
-            ? "Delete its saved key"
-            : "Sign it out and delete its saved login";
+            ? "Remove it and its saved key"
+            : "Sign it out and remove it";
   return {
     body: `${what} ${agents}`,
     tooltip: `${action}; ${moves ? "its agents move to the default" : "new agents use the default"}`,
@@ -148,11 +149,11 @@ export function openAiCardDetails(account: Pick<AccountView, "family" | "auth" |
   return `Key${account.api.keyHint ? ` …${account.api.keyHint}` : ""} · OpenAI API`;
 }
 
-/** The line under a Claude card's name: its key or token and where it goes, its proxy, the address Anthropic sees, its script. */
-export function claudeCardDetails(
+/** The line under a Claude or Antigravity card's name: its key or token and where it goes, its proxy, the address Anthropic sees, its script. */
+export function cardDetails(
   account: Pick<AccountView, "family" | "api" | "proxy" | "egress" | "launcher">,
 ): string | null {
-  if (account.family !== "claude") return null;
+  if (account.family !== "claude" && account.family !== "antigravity") return null;
   const api = account.api;
   const parts = [
     api

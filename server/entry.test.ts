@@ -22,6 +22,10 @@ vi.mock("./service", () => ({
       calls.push("route");
       return Promise.resolve(undefined);
     }
+    onTurnStarted(agent: { id: string; turnId?: string }) {
+      calls.push(`turn ${agent.turnId} of ${agent.id} started`);
+      return Promise.resolve();
+    }
     onTurnEnded() {
       calls.push("turn ended");
       return Promise.resolve();
@@ -50,7 +54,7 @@ function harness() {
   };
   const stop = contribute(server as unknown as PluginServerContext);
   const fire = (name: string) =>
-    hooks.get(name)?.({ request: { agentId: "agent-1" }, agent: { id: "agent-1" } }, { paseo: {} });
+    hooks.get(name)?.({ request: { agentId: "agent-1" }, agent: { id: "agent-1" }, turnId: "turn-1" }, { paseo: {} });
   return { answer, fire, stop };
 }
 
@@ -93,5 +97,13 @@ it("goes on with the defaults when the preferences take too long, and applies th
   answer(false);
   await vi.advanceTimersByTimeAsync(0);
   expect(calls.at(-1)).toBe("preferences autoSwitch=false");
+  await stop();
+});
+
+it("passes on the turn's ID, which Paseo sends beside the agent", async () => {
+  const { answer, fire, stop } = harness();
+  answer(false);
+  await fire("agent.turn.before");
+  expect(calls).toContain("turn turn-1 of agent-1 started");
   await stop();
 });

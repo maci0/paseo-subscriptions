@@ -145,6 +145,7 @@ export function AddAccountModal({
     [family, begin],
   );
 
+  const [saving, setSaving] = useState(false);
   const backToMode = useCallback(() => setMode("ask"), []);
   const backRow = (
     <View style={ROW}>
@@ -153,6 +154,7 @@ export function AddAccountModal({
         label="Back"
         tooltip="Choose a different way to connect"
         tooltipAlign="start"
+        disabled={saving}
         onPress={backToMode}
       />
     </View>
@@ -246,7 +248,7 @@ export function AddAccountModal({
   } else if (mode === "import") {
     body = <ImportStep theme={theme} store={store} onDone={onAdded} onCancel={close} onBack={backToMode} />;
   } else if (mode !== "subscription") {
-    const form = { theme, store, onCancel: close };
+    const form = { theme, store, onCancel: close, onSaving: setSaving };
     const paidFallback = state?.paidApiFallback ?? false;
     body = (
       <>
@@ -381,7 +383,8 @@ export function SignInSteps({
   const text = useText(theme);
   const toast = useToast();
   const [code, setCode] = useState("");
-  const { saving, error, save } = useSave(store);
+  // The dialog itself says how a sign-in ended, and one canceled meanwhile isn't news.
+  const { saving, error, save } = useSave(store, undefined, false);
   const input = useTextInput(theme, !saving);
 
   const pasteFlow =
@@ -777,9 +780,17 @@ function ImportStep({
           label="Back"
           tooltip="Choose a different way to connect"
           tooltipAlign="end"
+          disabled={saving}
           onPress={onBack}
         />
-        <Button theme={theme} label="Cancel" tooltip={CANCEL_TIP} tooltipAlign="end" onPress={onCancel} />
+        <Button
+          theme={theme}
+          label="Cancel"
+          tooltip={CANCEL_TIP}
+          tooltipAlign="end"
+          disabled={saving}
+          onPress={onCancel}
+        />
         <Button
           theme={theme}
           tone="primary"

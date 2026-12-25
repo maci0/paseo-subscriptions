@@ -31,7 +31,6 @@ import { ClaudeAdapter } from "./claude";
 import {
   BEDROCK_QUOTA_MS,
   BEDROCK_THROTTLE_MS,
-  detectBedrockAutoModeRefusal,
   detectBedrockLimit,
   detectBedrockModelUnavailable,
   detectBedrockRefusal,
@@ -66,6 +65,8 @@ describe("bedrockEnv", () => {
       CLAUDE_CODE_USE_BEDROCK: "1",
       AWS_REGION: "eu-central-1",
       AWS_DEFAULT_REGION: "eu-central-1",
+      // The daemon's region for the small model would come before the account's.
+      ANTHROPIC_SMALL_FAST_MODEL_AWS_REGION: "",
       ANTHROPIC_API_KEY: "",
       ANTHROPIC_AUTH_TOKEN: "",
       CLAUDE_CODE_OAUTH_TOKEN: "",
@@ -137,6 +138,8 @@ describe("bedrockSettings", () => {
       AWS_ACCESS_KEY_ID: "AKIAMAINEXAMPLE0000",
       AWS_PROFILE: "main",
       ANTHROPIC_MODEL: "claude-first-party-model",
+      ANTHROPIC_SMALL_FAST_MODEL: "claude-first-party-haiku",
+      ANTHROPIC_SMALL_FAST_MODEL_AWS_REGION: "us-west-2",
       OTHER: "kept",
     },
   };
@@ -157,6 +160,9 @@ describe("bedrockSettings", () => {
     // Left out rather than blanked: a blank in settings would beat the key the session is started with.
     expect(env).not.toHaveProperty("AWS_ACCESS_KEY_ID");
     expect(env).not.toHaveProperty("ANTHROPIC_MODEL");
+    // Its Haiku model runs in the account's region too.
+    expect(env).not.toHaveProperty("ANTHROPIC_SMALL_FAST_MODEL");
+    expect(env).not.toHaveProperty("ANTHROPIC_SMALL_FAST_MODEL_AWS_REGION");
     expect(JSON.stringify(settings)).not.toContain(SECRET);
     expect(JSON.stringify(settings)).not.toContain(KEY_ID);
   });
@@ -261,7 +267,7 @@ describe("Bedrock account files", () => {
   it("refuses a stored profile name that could be read as a CLI flag", async () => {
     const home = join(root, "flagged");
     await mkdir(home, { recursive: true });
-    // A hand-edited file, not the form's: the reader is the boundary every later `aws` call trusts.
+    // A file edited by hand, which the form never checked: every later `aws` call trusts what is read here.
     await writeFile(
       join(home, "bedrock.json"),
       JSON.stringify({ region: "eu-central-1", source: "profile", profile: "--endpoint-url=https://evil.example" }),
@@ -280,7 +286,7 @@ describe("Bedrock account files", () => {
     await prepareClaudeHome(plain, true);
     expect(await lstat(join(plain, "bedrock.json")).catch(() => null)).toBeNull();
     expect(isBedrockHome(plain)).toBe(false);
-    expect((await new ClaudeAdapter().env(plain)).CLAUDE_CODE_USE_BEDROCK).toBeUndefined();
+    expect((await new ClaudeAdapter().env(plain)).CLAUDE_CODE_USE_BEDROCK).toBe("");
 
     // The Bedrock file stays local and setting a proxy (#64) keeps Bedrock enabled.
     const home = join(root, "home");
@@ -431,6 +437,38 @@ describe("checkBedrock", () => {
         fail("The config profile (nope) could not be found"),
       ),
     ).toMatchObject({ fatal: true });
+    for (const words of [
+      "The SSO session associated with this profile has expired or is otherwise invalid. To refresh this SSO session run aws sso login with the corresponding profile.",
+      "Partial credentials found in shared-credentials-file, missing: aws_secret_access_key",
+    ])
+      expect(
+        await checkBedrock(account({ source: "profile", profile: "work" }), async () => fail(words)),
+        words,
+      ).toMatchObject({ fatal: true });
+  });
+
+  it("asks only Bedrock about the host's Bedrock API key, which STS can't use", async () => {
+    vi.stubEnv("AWS_BEARER_TOKEN_BEDROCK", "synthetic-bedrock-key");
+    try {
+      const runner = vi.fn(async (_args: readonly string[]) => ok("{}"));
+      expect(await checkBedrock(account(), runner)).toEqual({ ok: true, detail: null });
+      expect(runner.mock.calls.map(([args]) => args[0])).toEqual(["bedrock"]);
+      // An older CLI ignores the key, so its refusal doesn't stop the account.
+      const refused = await checkBedrock(account(), async () =>
+        fail("Unable to locate credentials for synthetic-bedrock-key"),
+      );
+      expect(refused).toMatchObject({ ok: false, fatal: false, message: expect.stringContaining("Bedrock API key") });
+      expect(JSON.stringify(refused)).not.toContain("synthetic-bedrock-key");
+      expect(await checkBedrock(account(), async () => fail("spawn aws ENOENT", null))).toMatchObject({
+        fatal: false,
+        message: expect.stringContaining("isn't installed"),
+      });
+      // Other sources don't use the host's key, so their own credentials are checked.
+      await checkBedrock(keys, runner);
+      expect(runner.mock.calls.map(([args]) => args[0])).toEqual(["bedrock", "sts", "bedrock"]);
+    } finally {
+      vi.unstubAllEnvs();
+    }
   });
 
   it("keeps emails and home paths out of the message, and the caller ARN off it entirely", async () => {
@@ -451,6 +489,7 @@ describe("checkBedrock", () => {
     expect(await checkBedrock(account(), async () => fail("spawn aws ENOENT", null))).toMatchObject({
       ok: false,
       fatal: false,
+      message: expect.stringContaining("isn't installed"),
     });
     expect(
       await checkBedrock(account(), async () =>
@@ -552,6 +591,26 @@ describe("Bedrock errors", () => {
     expect(BEDROCK_QUOTA_MS).toBe(5 * 60_000);
   });
 
+  it("reads an IAM denial Claude Code words as an authentication failure, however long", () => {
+    const text =
+      "AWS authentication failed · refresh your AWS credentials (SSO sign-in, access keys, API key or proxy token) and retry · if credentials are current, check AWS permissions and model access · API Error: 403 User: arn:aws:sts::123456789012:assumed-role/paseo/i-0123456789abcdef0 is not authorized to perform: bedrock:InvokeModelWithResponseStream on resource: arn:aws:bedrock:us-east-1:123456789012:inference-profile/global.anthropic.claude-sonnet-5-5 because no identity-based policy allows the bedrock:InvokeModelWithResponseStream action";
+    const failed = (message: string) => ({ kind: "failed" as const, error: { message } });
+    expect(detectBedrockRefusal({ outcome: failed(text), timeline: [] })).toMatchObject({ model: false });
+    expect(
+      detectBedrockRefusal({ outcome: failed("failed"), timeline: [{ type: "assistant_message", text }] }),
+    ).toMatchObject({ model: false });
+  });
+
+  it.each([
+    // Claude Code before 2.1.267 gave only the detail.
+    "API Error: The SSO session associated with this profile has expired. To refresh this SSO session run aws sso login with the corresponding profile.",
+    "API Error: Could not load AWS credentials · Token is expired. To refresh this SSO session run 'aws sso login' with the corresponding profile. Check or refresh your AWS credentials and try again.",
+    "API Error: Could not load AWS credentials · Could not resolve credentials using profile: [work] in configuration/credentials file(s). Check or refresh your AWS credentials and try again.",
+  ])("reads credentials Claude Code couldn't load: %s", (message) => {
+    const outcome = { kind: "failed" as const, error: { message } };
+    expect(detectBedrockRefusal({ outcome, timeline: [] })).toMatchObject({ model: false });
+  });
+
   it("tells a model Bedrock won't run, which needs no credential check, from refused credentials or access, which does", () => {
     expect(
       detectBedrockRefusal(
@@ -644,18 +703,6 @@ describe("Bedrock errors", () => {
       detectBedrockModelUnavailable(
         turn("I checked: the model isn't available on your bedrock deployment, so I used Opus."),
       ),
-    ).toBeNull();
-  });
-
-  it("tells Paseo's refusal of Claude's Auto mode, in a failed or completed turn, from a refusal or a limit", () => {
-    const text = "Claude Auto mode requires the Anthropic API. Switch this agent to another mode to use Bedrock.";
-    for (const failed of [false, true]) {
-      expect(detectBedrockAutoModeRefusal(turn(text, failed))).toBe(text);
-      expect(detectBedrockRefusal(turn(text, failed))).toBeNull();
-      expect(detectBedrockLimit(turn(text, failed), now)).toBeNull();
-    }
-    expect(
-      detectBedrockAutoModeRefusal(turn("API Error: 429 Too many tokens, please wait before trying again.", true)),
     ).toBeNull();
   });
 
@@ -759,6 +806,7 @@ describe("normalizeRegion", () => {
   it("takes region codes only", () => {
     expect(normalizeRegion(" EU-Central-1 ")).toBe("eu-central-1");
     expect(normalizeRegion("us-gov-west-1")).toBe("us-gov-west-1");
+    expect(normalizeRegion("eusc-de-east-1")).toBe("eusc-de-east-1");
     expect(() => normalizeRegion("Frankfurt")).toThrow(/region/);
   });
 });

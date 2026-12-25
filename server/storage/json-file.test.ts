@@ -1,7 +1,7 @@
-import { mkdir, mkdtemp, readdir, readFile, rm, stat, writeFile } from "node:fs/promises";
+import { type FileHandle, mkdir, mkdtemp, open, readdir, readFile, rm, stat, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
   KeyedMutex,
   keepPreviousCopy,
@@ -15,11 +15,11 @@ import {
 } from "./json-file";
 
 /*
- * Concurrency primitives every registry/ledger write serializes on, plus the secret-file
- * guarantees they underpin: ordered execution, rejection isolation, per-key parallelism,
- * and the before-copy that keeps a failed write from destroying the only copy of a secret.
- * `Mutex`/`KeyedMutex` had no direct tests: a broken queue (lost update, deadlock after a
- * rejection, leaked key) would only surface as corrupt state.json under load.
+ * The queues every registry and ledger write goes through, and the writes to files with secrets:
+ * calls run in order, one that rejects doesn't block the next, different keys run in parallel, and
+ * a copy is kept before a write so a failed one can't destroy the only copy of a secret. A broken
+ * queue (a lost update, a deadlock after a rejection, a leaked key) would otherwise show only as a
+ * corrupt state.json under load.
  */
 
 function gate(): { promise: Promise<void>; release: () => void } {
@@ -57,7 +57,7 @@ describe("Mutex", () => {
         throw boom;
       }),
     ).rejects.toBe(boom);
-    // The next caller still runs (and its rejection does not poison later callers).
+    // The next caller still runs (and its rejection does not break later callers).
     await expect(mutex.run(async () => "ok")).resolves.toBe("ok");
     await expect(
       mutex.run(async () => {
@@ -124,6 +124,33 @@ describe("KeyedMutex", () => {
     const locks = new KeyedMutex();
     for (let i = 0; i < 3; i++) {
       await expect(locks.run("k", async () => i)).resolves.toBe(i);
+    }
+  });
+});
+
+describe("writeJsonAtomic", () => {
+  it("saves on Windows, which refuses to flush a directory", async () => {
+    const root = await mkdtemp(join(tmpdir(), "zerosub-windows-"));
+    const handle = await open(root, "r");
+    const prototype = Object.getPrototypeOf(handle) as FileHandle;
+    await handle.close();
+    const sync = prototype.sync;
+    const refusing = vi.spyOn(prototype, "sync").mockImplementation(async function (this: FileHandle) {
+      if ((await this.stat()).isDirectory())
+        throw Object.assign(new Error("EPERM: operation not permitted, fsync"), { code: "EPERM" });
+      return sync.call(this);
+    });
+    const platform = Object.getOwnPropertyDescriptor(process, "platform") as PropertyDescriptor;
+    try {
+      const path = join(root, "state.json");
+      await expect(writeJsonAtomic(path, { saved: 1 })).rejects.toThrow("EPERM");
+      Object.defineProperty(process, "platform", { ...platform, value: "win32" });
+      await writeJsonAtomic(path, { saved: 2 });
+      expect(JSON.parse(await readFile(path, "utf8"))).toEqual({ saved: 2 });
+    } finally {
+      Object.defineProperty(process, "platform", platform);
+      refusing.mockRestore();
+      await rm(root, { recursive: true, force: true });
     }
   });
 });
@@ -207,6 +234,19 @@ describe("keepPreviousCopy", () => {
     await writeFile(bare, "{ not json");
     await expect(readJsonOrKeptCopy(bare)).rejects.toThrow("isn't valid JSON");
     await expect(readPreviousCopyJson(bare)).resolves.toBeUndefined();
+  });
+
+  it("reads its own copies before one named by hand, and neither counts nor removes that one", async () => {
+    const path = join(root, "azure.json");
+    const byHand = ["azure.json.before-upgrade", ...[1, 2, 3, 4, 5].map((n) => `azure.json.before-mine${n}`)];
+    for (const name of byHand) await writeFile(join(root, name), JSON.stringify({ key: "by hand" }));
+    await writeFile(path, "{ not json");
+    expect(await readJsonOrKeptCopy(path)).toEqual({ key: "by hand" });
+    await writeJsonAtomic(path, { key: "one" });
+    await keepPreviousCopy(path);
+    await writeFile(path, "{ not json");
+    expect(await readJsonOrKeptCopy(path)).toEqual({ key: "one" });
+    expect(await readdir(root)).toEqual(expect.arrayContaining(byHand));
   });
 
   it("logs and rethrows when the guarded copy cannot be made, so the guarded write stops", async () => {

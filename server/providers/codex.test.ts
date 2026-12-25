@@ -192,6 +192,19 @@ describe("an OpenAI API-key account", () => {
     }
   });
 
+  it("isn't a ChatGPT sign-in that keeps an exchanged API key beside its tokens", async () => {
+    const home = await mkdtemp(join(tmpdir(), "zerosub-codex-chatgpt-"));
+    try {
+      const signIn = { OPENAI_API_KEY: KEY, tokens: { access_token: "fake", refresh_token: "fake" } };
+      for (const auth of [{ auth_mode: "chatgpt", ...signIn }, signIn]) {
+        writeFileSync(join(home, "auth.json"), JSON.stringify(auth));
+        expect(await new CodexAdapter().api(home)).toBeNull();
+      }
+    } finally {
+      await rm(home, { recursive: true, force: true });
+    }
+  });
+
   it("refuses a base URL, an auth token, the CLI login, or an account removed meanwhile, without asking Codex", async () => {
     const home = await mkdtemp(join(tmpdir(), "zerosub-codex-key-"));
     try {

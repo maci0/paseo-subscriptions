@@ -63,6 +63,20 @@ describe("Claude sign-in process cleanup", () => {
     expect(child.kill.mock.calls).toEqual([["SIGTERM"]]);
   });
 
+  it("signs an added account in on Claude's page, not with the daemon's refresh token", async () => {
+    vi.stubEnv("CLAUDE_CODE_OAUTH_REFRESH_TOKEN", "fake-refresh-token");
+    const child = childProcess();
+    spawn.mockReturnValue(child);
+    try {
+      const login = await new ClaudeAdapter().login("/nowhere/homes/claude-a", "browser");
+      expect(spawn.mock.calls[0]?.[2]?.env.CLAUDE_CODE_OAUTH_REFRESH_TOKEN).toBe("");
+      child.emit("close", 1);
+      await login.finished;
+    } finally {
+      vi.unstubAllEnvs();
+    }
+  });
+
   it("reports the latest sign-in failure after noisy output", async () => {
     const child = childProcess();
     spawn.mockReturnValue(child);
@@ -80,6 +94,18 @@ describe("Claude sign-in process cleanup", () => {
     child.stdin.destroy();
     await expect(login.submitCode("fixture-code")).rejects.toThrow("This sign-in has ended");
     child.emit("close", 1);
+    await login.finished;
+  });
+
+  it("reads a link whose color codes are split across two writes", async () => {
+    const child = childProcess();
+    spawn.mockReturnValue(child);
+    const login = await new ClaudeAdapter().login(null, "code");
+    const url = "https://claude.ai/oauth/authorize?state=abc";
+    child.stdout.write(`Open \u001b[36m${url}\u001b[`);
+    child.stdout.write("0m to sign in\n");
+    expect(login.progress.codeUrl).toBe(url);
+    child.emit("close", 0);
     await login.finished;
   });
 

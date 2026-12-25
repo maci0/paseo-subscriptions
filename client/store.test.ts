@@ -353,6 +353,12 @@ describe("describe", () => {
     expect(describeError(new Error(failure?.message))).toBe("Name can be at most 40 characters. Key can't be empty.");
   });
 
+  it("names cloud account fields as their forms do", () => {
+    const schema = z.object({ endpoint: z.string().max(4), accessKeyId: z.string().min(1) });
+    const failure = schema.safeParse({ endpoint: "https://", accessKeyId: "" }).error;
+    expect(describeError(failure)).toBe("Endpoint can be at most 4 characters. Access key ID can't be empty.");
+  });
+
   it("drops what Paseo wraps a plugin handler's error in", () => {
     const wrapped = (inner: string) =>
       new Error(`Request failed: ${inner} requestType=plugin.rpc.invoke.request code=handler_error`);

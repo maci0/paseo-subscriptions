@@ -99,6 +99,7 @@ export function PriceFields<Row extends PriceRow>({
             icon="Trash2"
             label={row.model ? `Remove prices for ${row.model}` : "Remove price"}
             tooltip="Remove this model's prices"
+            disabled={saving}
             onPress={() => setRows((all) => all.filter((current) => current.id !== row.id))}
           />
         </View>
@@ -110,6 +111,7 @@ export function PriceFields<Row extends PriceRow>({
           icon="Plus"
           label="Add model"
           tooltip="Add prices for another model"
+          disabled={saving}
           tooltipAlign="start"
           onPress={() => {
             const id = nextRowId.current++;
@@ -131,17 +133,28 @@ export function PriceFields<Row extends PriceRow>({
   );
 }
 
-/** Whether typed price rows differ from the saved prices, for enabling Save only on a real change. */
-export function priceRowsChanged(
+/**
+ * What the rows change in the prices saved by now, `saved`, since the form opened on `opened`:
+ * undefined for nothing, or what to fix.
+ */
+export function editedPrices(
   rows: readonly PriceRow[],
-  saved: Readonly<Record<string, ApiPrice>>,
+  opened: Readonly<Record<string, ApiPrice>> = {},
+  saved: Readonly<Record<string, ApiPrice>> = {},
   bedrock = false,
-): boolean {
-  const parsed = fromPriceRows(rows, bedrock);
-  if (typeof parsed === "string") return true;
-  const savedKeys = Object.keys(saved);
-  if (savedKeys.length !== Object.keys(parsed).length) return true;
-  return savedKeys.some((model) => JSON.stringify(parsed[model]) !== JSON.stringify(saved[model]));
+): Record<string, ApiPrice> | string | undefined {
+  const typed = fromPriceRows(rows, bedrock);
+  if (typeof typed === "string") return typed;
+  const prices = { ...saved };
+  let changed = false;
+  for (const model of Object.keys({ ...opened, ...typed })) {
+    const price = Object.hasOwn(typed, model) ? typed[model] : undefined;
+    if (JSON.stringify(price) === JSON.stringify(opened[model])) continue;
+    changed = true;
+    if (price) prices[model] = price;
+    else delete prices[model];
+  }
+  return changed ? prices : undefined;
 }
 
 /** Expand scientific notation without rounding saved rates. */
@@ -178,11 +191,18 @@ function parsePrice(value: string): number | null | undefined {
   return Number.isFinite(number) && number <= PRICE_MAX ? number : undefined;
 }
 
+/** Prices by model, or what to fix. A row with neither a model nor a price is left out; one with only a model is kept. */
 export function fromPriceRows(rows: readonly PriceRow[], bedrock = false): Record<string, ApiPrice> | string {
   const prices: Record<string, ApiPrice> = {};
   for (const row of rows) {
     const model = nfc(row.model.trim());
-    if (!model || model === "__proto__") continue;
+    if (!model) {
+      const { id: _, ...typed } = row;
+      if (Object.values(typed).some((value) => value.trim())) return "Name the model each price is for.";
+      continue;
+    }
+    if (model === "__proto__") continue;
+    if (Object.hasOwn(prices, model)) return `${model} has two rows of prices. Keep one.`;
     const input = parsePrice(row.input);
     const cachedInput = parsePrice(row.cachedInput);
     const cacheWrite = bedrock ? parsePrice((row as BedrockPriceRow).cacheWrite) : null;

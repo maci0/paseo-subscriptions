@@ -4,14 +4,13 @@ import { parseExtraUsage, parseUsage } from "./claude";
 import { parseCredits, parseRateLimits, parseResetCredits } from "./codex";
 
 /**
- * Seeded structure-aware fuzz harness for provider API-response parsers. Bodies come from
- * provider endpoints and CLI stdout: untrusted, version-skewed shapes reach these on every
- * usage refresh. Generation is a deterministic PRNG (mulberry32) over schema-shaped seeds
- * (Claude `five_hour`/`limits`, Codex `primary`/`credits`/`rateLimitResetCredits`), mutated
- * per iteration; no fast-check/jsfuzz dependency exists in this repo. Invariants on every
- * input: parsers never throw, outputs hold only finite numbers and parseable dates, labels/ids
- * stay unique, and parsing the JSON-round-tripped input gives the same output (persistence
- * boundary pair assertion). Set FUZZ_SEED to replay a case.
+ * Seeded fuzz test for the parsers of provider API responses. Bodies come from provider endpoints
+ * and CLI output on every usage refresh, and may be from a newer or older version. A seeded PRNG
+ * (mulberry32) mutates valid samples (Claude `five_hour`/`limits`, Codex
+ * `primary`/`credits`/`rateLimitResetCredits`).
+ *
+ * For every input: parsers never throw, numbers are finite, dates parse, labels and ids are unique,
+ * and the input parses the same after a round trip through JSON. Set FUZZ_SEED to replay a case.
  */
 
 const BASE_SEED = intEnv("FUZZ_SEED", 0x5eed);

@@ -83,6 +83,53 @@ echo '{"id":3,"result":{}}'
     }
   });
 
+  describe("a CLI login with a Google sign-in", () => {
+    const identity = async (env: object, settings?: object) => {
+      const home = await mkdtemp(join(tmpdir(), "zerosub-agy-key-"));
+      const adapter = new AntigravityAdapter();
+      vi.spyOn(adapter, "env").mockResolvedValue({ HOME: home, AGY_CLI_FORCE_FILE_TOKEN_STORAGE: "1", ...env });
+      vi.mocked(antigravityBinary).mockResolvedValue("agy");
+      vi.mocked(run).mockResolvedValue({ ...failure, code: 0, stderr: "" });
+      try {
+        const directory = join(home, ".gemini", "antigravity-cli");
+        await mkdir(directory, { recursive: true });
+        const token = { auth_method: "consumer", id_token_email: "ada@example.com" };
+        await writeFile(join(directory, "antigravity-oauth-token"), JSON.stringify(token));
+        if (settings) await writeFile(join(directory, "settings.json"), JSON.stringify(settings));
+        return await adapter.identity(null);
+      } finally {
+        await rm(home, { recursive: true });
+      }
+    };
+
+    it.each([
+      [{ GEMINI_API_KEY: "made-up" }],
+      [{ GOOGLE_APPLICATION_CREDENTIALS: "/made/up.json", GOOGLE_CLOUD_PROJECT: "made-up" }],
+      [{}, { auth: { type: "gemini-api-key" } }],
+    ])("runs on it with %j and settings %j", async (env, settings?: object) => {
+      expect(await identity(env, settings)).toMatchObject({
+        email: "ada@example.com",
+        identity: "antigravity|ada@example.com",
+        plan: null,
+      });
+    });
+
+    it.each([
+      [{ GEMINI_API_KEY: "made-up" }, { modelProvider: "gemini" }],
+      [{ GEMINI_API_KEY: "made-up" }, { auth: { type: "gemini-api-key" } }],
+      [{ AGY_ADC_AUTH: "true" }],
+      [{ AGY_LLM_GATEWAY_URL: "https://gateway.invalid" }],
+    ])("is billed per use with %j and settings %j", async (env, settings?: object) => {
+      expect(await identity(env, settings)).toEqual({
+        signedIn: true,
+        email: null,
+        plan: "API key",
+        organization: null,
+        identity: null,
+      });
+    });
+  });
+
   it("only takes the sign-in prompt as signed out when the SSH token file is absent", async () => {
     vi.mocked(antigravityBinary).mockResolvedValue("agy");
     vi.mocked(run).mockResolvedValue(failure);
@@ -100,6 +147,16 @@ echo '{"id":3,"result":{}}'
         }),
       );
       await expect(adapter.identity(home)).rejects.toThrow("could not check the sign-in");
+      // agy 1.6.3 writes why it couldn't use the token to its log alone.
+      const logged = (line: string) =>
+        vi.mocked(run).mockImplementation(async (_command, args) => {
+          if (args[0] === "--log-file") await writeFile(args[1] ?? "", `W1225 13:18:15 browser.go:404] ${line}\n`);
+          return failure;
+        });
+      logged("token refresh failed due to network error: dial tcp: lookup oauth2.googleapis.com");
+      await expect(adapter.identity(home)).rejects.toThrow("could not check the sign-in");
+      logged('token refresh failed: oauth2: "invalid_grant" "Bad Request"');
+      await expect(adapter.identity(home)).resolves.toMatchObject({ signedIn: false });
       vi.mocked(run).mockResolvedValue({ ...failure, stderr: 'oauth2: "invalid_grant" "Bad Request"' });
       await expect(adapter.identity(home)).resolves.toMatchObject({ signedIn: false });
       vi.mocked(run).mockResolvedValue({ ...failure, timedOut: true });

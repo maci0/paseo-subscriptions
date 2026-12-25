@@ -1,8 +1,11 @@
 // When each home last synced. Apart from `homes.ts` so `runtime/main-proxy.ts` can clear the records
 // when main's settings change, without an import cycle.
 
-/** A home synced this recently isn't synced again. */
-const SYNC_TTL_MS = 30_000;
+/**
+ * A home synced this recently isn't synced again. Kept below the service's 30-second upkeep interval
+ * (`UPKEEP_MS`): a sync is stamped when it ends, so with an equal TTL the next tick would skip the home.
+ */
+const SYNC_TTL_MS = 25_000;
 /** Sync records for homes that no longer exist would otherwise accumulate for the daemon's lifetime. */
 export const SYNC_STATE_MAX = 512;
 

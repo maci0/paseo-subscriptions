@@ -3,13 +3,10 @@ import { CODEX_FAST_METADATA_KEY, HANDOFF_ACCOUNT_METADATA_KEY } from "../../sha
 import { truncate, truncateTail } from "../../shared/text";
 import type { AgentTimelineItem } from "../providers/adapter";
 import { agentSpeaker, readAgentMessage, readHeartbeatPrompt } from "../providers/turn-prompt";
-import { deadline } from "../runtime/deadline";
 import { describeError } from "../storage/redact";
+import { readUpdates } from "./timeline";
 
 type PaseoApi = PluginHookContext["paseo"];
-
-/** One timeline page's wait: a hung refetch must not hold the handoff. */
-export const TIMELINE_PAGE_MS = 10_000;
 
 /** Label on a continuation agent naming the agent it continues from. */
 export const CONTINUED_FROM_LABEL = "subscriptions.continued-from";
@@ -326,9 +323,8 @@ function boundedName(name: string, fallback: string): string {
 
 export function continuationPrompt(transcript: string, why: string, previous = "Codex"): string {
   // `why` carries a user-set account label; keep it inside the first sentence, never as a tag.
-  // The transcript is capped here too, not only by `buildTranscript`: this builder is the prompt
-  // contract, so an unchanged transcript costs at most this much and no caller can reopen it.
-  // `keepEnds` joins its kept ends with a marker, so a cut tag can't rejoin across the seam.
+  // The transcript is capped here as well as in `buildTranscript`, so no caller can make the prompt
+  // longer than this. `keepEnds` puts a marker between the ends it keeps, so a cut tag can't rejoin.
   const reason = boundedReason(why);
   return [
     `This task is continuing from an earlier ${boundedName(previous, "Codex")} session that stopped because ${reason}.`,
@@ -480,12 +476,8 @@ export async function continueInNewAgent(options: {
   const why = options.deferPrompt ? undefined : options.why;
   let prompt: string | undefined;
   if (why !== undefined) {
-    const page = await deadline(
-      paseo.agents.ref(sourceAgentId).timeline.refetch({ direction: "tail", limit: 500 }),
-      TIMELINE_PAGE_MS,
-      "Paseo didn't send the task's timeline in time",
-    );
-    prompt = continuationPrompt(buildTranscript(page.entries.map((entry) => entry.item)), why, options.previous);
+    const { entries } = await readUpdates(paseo, sourceAgentId);
+    prompt = continuationPrompt(buildTranscript(entries.map((entry) => entry.item)), why, options.previous);
   }
 
   // The SDK needs "provider/model"; an agent created with the provider default may not record one.

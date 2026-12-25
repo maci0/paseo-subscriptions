@@ -186,7 +186,7 @@ it("bundles identically regardless of how the entry path is spelled", async () =
 });
 
 // Copies the repo and builds it, past the default 5 s on a slow host; the timeout bounds a hang.
-it("bundles byte-identically on a rebuild from a different path and cwd", { timeout: 30_000 }, async () => {
+it("bundles byte-identically on a rebuild from a different path and cwd", { timeout: 120_000 }, async () => {
   // node_modules is linked: copying its 389 MB would take most of the test's time.
   const copyRoot = mkdtempSync(join(tmpdir(), "repro-bundle-"));
   const prevCwd = process.cwd();

@@ -3,6 +3,7 @@ import { Icon, useToast } from "@getpaseo/plugin/client/ui";
 import { type ComponentType, useEffect, useRef, useState } from "react";
 import { Platform, Pressable, Text, View } from "react-native";
 import type { StateView } from "../../shared/model";
+import { useMinute } from "../minute";
 import { describe, useStore, VISIBLE_POLL_MS, type ZeroSubStore } from "../store";
 import { RADIUS, targetSize } from "../ui";
 
@@ -33,6 +34,7 @@ export function accountMenu(
     const colors = theme.colors;
     const toast = useToast();
     const { state } = useStore(store);
+    useMinute();
     useEffect(() => store.watch(VISIBLE_POLL_MS), []);
     // The confirmation open in the menu's place: kept as it opened, so it keeps what's typed or under way.
     const [page, setPage] = useState<ComponentType<PluginButtonContentProps> | null>(null);

@@ -2,7 +2,7 @@ import { lstatSync, realpathSync } from "node:fs";
 import { join } from "node:path";
 import type { PluginServerContext, PluginSettingsState } from "@getpaseo/plugin/server";
 import { z } from "zod";
-import { ALERT_INTERVAL_MS, AlertSender, dueAlerts } from "./server/alerts";
+import { ALERT_INTERVAL_MS, AlertSender, dueAlerts, lapsedAlerts } from "./server/alerts";
 import { AntigravityAdapter } from "./server/providers/antigravity";
 import { ClaudeAdapter } from "./server/providers/claude";
 import { CodexAdapter } from "./server/providers/codex";
@@ -117,7 +117,7 @@ export default function contribute(server: PluginServerContext) {
     }
   });
 
-  // Set an eligible new Codex agent's speed, or carry a Claude agent's mode to its first session.
+  // Check a new agent's model, and set an eligible new Codex agent's speed.
   // On error the request goes on unchanged.
   server.addHook("agent.create.before", async ({ request }, context) => {
     try {
@@ -130,7 +130,7 @@ export default function contribute(server: PluginServerContext) {
   });
 
   server.addHook("agent.turn.before", async (event, context) => {
-    void service.onTurnStarted(event.agent, context).catch((error: unknown) => {
+    void service.onTurnStarted({ ...event.agent, turnId: event.turnId }, context).catch((error: unknown) => {
       console.error(logLine(`[Paseo Subscriptions] turn start for ${event.agent.id} failed`), describe(error));
     });
   });
@@ -274,7 +274,10 @@ export default function contribute(server: PluginServerContext) {
   const alerts = new AlertSender(server.notifications);
   const checkAlerts = async () => {
     const inputs = await service.alertInputs();
-    if (inputs) await alerts.send(dueAlerts(inputs.accounts, inputs.prefs, Date.now()), Date.now());
+    if (!inputs) return;
+    const { accounts, prefs } = inputs;
+    const now = Date.now();
+    await alerts.send(dueAlerts(accounts, prefs, now), now, lapsedAlerts(accounts, prefs));
   };
   const alertTimer = setInterval(() => {
     void checkAlerts().catch((error: unknown) =>
@@ -284,7 +287,10 @@ export default function contribute(server: PluginServerContext) {
 
   return async () => {
     clearInterval(alertTimer);
-    await stopSettings();
-    await service.stop();
+    try {
+      await stopSettings();
+    } finally {
+      await service.stop();
+    }
   };
 }

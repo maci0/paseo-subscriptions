@@ -12,7 +12,7 @@ import {
   WEEK_MINUTES,
 } from "../../shared/model";
 import { isRecord } from "../../shared/record";
-import { fold, keyHint, nfc, truncateTail } from "../../shared/text";
+import { fold, keyHint, nfc, truncateTail, usedPercent } from "../../shared/text";
 import { allowedUrl, armLoginTimeout, availability, cancelChild } from "../runtime/run-command";
 import { azureKeyEnv, isAzureHome, syncAzureConfig } from "../storage/account-files";
 import type { ApiConfig } from "../storage/api-config";
@@ -258,9 +258,9 @@ export class CodexAdapter implements FamilyAdapter {
   readonly usageSpacingMs = 20_000;
   private readonly snapshots = new Map<string, { at: number; pending: boolean; value: Promise<Snapshot> }>();
   /**
-   * Idempotency keys of reset claims no definitive reply answered, by home: a claim whose reply was
-   * lost may have spent the credit, so a retry reuses the key for Codex to dedup on. Cleared on any
-   * reply, and after `RESET_CLAIM_KEEP_MS`.
+   * Idempotency keys of reset claims Codex gave no outcome for, by home: a claim whose reply was lost
+   * or an error may have spent the credit, so a retry reuses the key for Codex to dedup on. Cleared on
+   * an outcome, and after `RESET_CLAIM_KEEP_MS`.
    */
   private readonly resetClaims = new Map<string, { key: string; at: number }>();
 
@@ -409,7 +409,7 @@ export class CodexAdapter implements FamilyAdapter {
           usage: {
             fetchedAt,
             windows: [],
-            error: signedIn ? "Signed in with an API key, not a ChatGPT plan." : "Not signed in.",
+            error: signedIn ? null : "Not signed in.",
             cached: false,
             resets: null,
             credits: null,
@@ -502,8 +502,10 @@ export class CodexAdapter implements FamilyAdapter {
   async api(home: string | null): Promise<ApiSummary | null> {
     if (!home || isAzureHome(home)) return null;
     const auth = (await readJson(join(home, "auth.json")).catch(() => undefined)) as
-      | { OPENAI_API_KEY?: unknown }
+      | { auth_mode?: unknown; OPENAI_API_KEY?: unknown; tokens?: unknown }
       | undefined;
+    // A ChatGPT sign-in can keep an exchanged API key beside its tokens.
+    if (auth?.auth_mode !== "apikey" && isRecord(auth?.tokens)) return null;
     const key = typeof auth?.OPENAI_API_KEY === "string" ? auth.OPENAI_API_KEY.trim() : "";
     if (!key) return null;
     return { keyHint: keyHint(key), baseUrl: null };
@@ -545,7 +547,17 @@ export class CodexAdapter implements FamilyAdapter {
   ): Promise<RedeemReply> {
     if (isAzureHome(home)) return { outcome: "none", message: "Azure OpenAI accounts have no banked resets.", left: 0 };
     this.snapshots.delete(home ?? "");
-    const server = await AppServer.open(spawnEnv(await this.env(home), "codex"));
+    let server: AppServer;
+    try {
+      server = await AppServer.open(spawnEnv(await this.env(home), "codex"));
+    } catch (error) {
+      return {
+        outcome: "error",
+        message: `Couldn't start Codex: ${describeError(error)}. This attempt used no reset.`,
+        left: null,
+        unspent: true,
+      };
+    }
     try {
       // One idempotency key per logical claim, reused until Codex answers, so a retry after a lost
       // reply dedups instead of spending a second credit. The service persists its claim across a
@@ -691,14 +703,8 @@ export function parseRateLimits(snapshot: unknown): UsageWindow[] {
   const windows: UsageWindow[] = [];
   for (const key of ["primary", "secondary"] as const) {
     const window = record[key] as { usedPercent?: unknown; windowDurationMins?: unknown; resetsAt?: unknown } | null;
-    if (
-      !window ||
-      typeof window.usedPercent !== "number" ||
-      !Number.isFinite(window.usedPercent) ||
-      window.usedPercent < 0 ||
-      window.usedPercent > 100
-    )
-      continue;
+    const used = usedPercent(window?.usedPercent);
+    if (!window || used === null) continue;
     // Whole minutes only: a fractional duration (90.5) would label "90.5-minute" and never match the
     // 300/10080-minute windows pace and routing look up, silently disabling both for that account.
     const minutes =
@@ -712,7 +718,7 @@ export function parseRateLimits(snapshot: unknown): UsageWindow[] {
     windows.push({
       id: key,
       label: windowLabel(minutes),
-      usedPercent: window.usedPercent,
+      usedPercent: used,
       resetsAt: resetAt === null ? null : new Date(resetAt).toISOString(),
       minutes,
     });

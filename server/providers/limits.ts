@@ -5,17 +5,17 @@ import type { AgentTimelineItem, LimitHit, LimitKind, TurnEvent } from "./adapte
 import { isTurnPrompt } from "./turn-prompt";
 
 /**
- * Claude Code's exact wording for hard limits (2.1.x templates: `You've hit your ${limit}${suffix}`),
- * plus the legacy `Claude AI usage limit reached|<epoch>`. Each must be followed by the CLI's own
- * separator (" · …", ".") or end the line, so prose like "You've hit your GitHub API rate limit"
- * never matches. Warnings ("You've used 80%…") and capacity 429s ("…not your usage limit") are
- * deliberately absent: switching accounts doesn't help. Claude Code 2.1.312 renamed the
- * session limit the "5-hour limit"; older builds still print "session limit". A plain "usage limit"
- * is a budget: Claude Code prints it for an org on usage-based billing, and as its fallback when the
- * API names no window it knows. Usage readings show neither.
+ * Claude Code hard-limit notices (2.1.x templates `You've hit your ${limit}${suffix}` plus legacy
+ * `Claude AI usage limit reached|<epoch>`). Most require a trailing CLI separator (" · …", ".") or EOL so
+ * unrelated prose rarely matches. Excludes warnings ("You've used 80%…") and capacity 429s
+ * ("…not your usage limit"). Claude Code 2.1.312 renamed "session limit" to "5-hour limit" (older
+ * builds still emit "session limit"). Plain "usage limit" indicates usage-based billing or unknown
+ * API window (neither appears in usage readings).
  */
 const END = String.raw`(?=\s*(?:·|\.|$))`;
 const APOSTROPHE = "['’]";
+/** The families Claude Code's own check for this notice names, with a version. */
+const MODEL = String.raw`(?:Fable|Haiku|Mythos|Opus|Sonnet)(?: [^·\n]{1,40}?)?`;
 const CLAUDE_LIMITS: ReadonlyArray<{ pattern: RegExp; kind: LimitKind }> = [
   {
     pattern: new RegExp(
@@ -28,7 +28,15 @@ const CLAUDE_LIMITS: ReadonlyArray<{ pattern: RegExp; kind: LimitKind }> = [
     pattern: new RegExp(`^You${APOSTROPHE}ve reached your (?:Fable|Opus|Sonnet|Haiku)(?: [\\w.]{1,10})? limit${END}`),
     kind: "window",
   },
-  { pattern: /Claude AI usage limit reached\|\d{9,}/, kind: "window" },
+  { pattern: /^Claude AI usage limit reached\|\d{9,}\s*$/, kind: "window" },
+  // Fable's own allowance is used up, and going on would bill usage credits: other models still have room.
+  { pattern: /^Fable(?: [\w.]{1,10})? limit reached\s*·/, kind: "window" },
+  {
+    pattern: new RegExp(
+      `^(?:${MODEL} requires usage credits(?=\\s*(?:·|$|\\. Switch models))|${MODEL} now uses usage credits\\s*·|Claude stopped here because ${MODEL} now requires usage credits${END})`,
+    ),
+    kind: "window",
+  },
   {
     pattern: new RegExp(
       `^You${APOSTROPHE}ve hit your (?:usage limit|usage credit limit|team${APOSTROPHE}s shared budget|(?:monthly|individual) spend limit|individual usage limit|(?:org|channel)${APOSTROPHE}s monthly (?:usage|spend) limit)${END}`,
@@ -38,6 +46,7 @@ const CLAUDE_LIMITS: ReadonlyArray<{ pattern: RegExp; kind: LimitKind }> = [
   },
   { pattern: new RegExp(`^You${APOSTROPHE}re out of (?:usage credits|extra usage)${END}`, "i"), kind: "budget" },
   { pattern: /^Your org is out of usage\s*·/i, kind: "budget" },
+  { pattern: /^Usage credits ran out before the response was finished\b/, kind: "budget" },
   {
     pattern: new RegExp(
       `^Request rejected \\(429\\)\\s*·\\s*This request would exceed your account${APOSTROPHE}s monthly spend limit${END}`,
@@ -51,7 +60,11 @@ const CLAUDE_LIMITS: ReadonlyArray<{ pattern: RegExp; kind: LimitKind }> = [
   },
   { pattern: /^Your usage allocation has been disabled by your admin/i, kind: "budget" },
   { pattern: new RegExp(`^Your group${APOSTROPHE}s usage limit is set to \\$0`, "i"), kind: "budget" },
-  { pattern: /^Fable(?: [^·\n]{1,40})? requires usage credits\./, kind: "budget" },
+  // A Claude apps gateway's own caps.
+  { pattern: /^spend limit reached(?=\s*(?:·|$|\(\w+; resets ))/, kind: "budget" },
+  { pattern: new RegExp(`^This request exceeds your group${APOSTROPHE}s budget${END}`, "i"), kind: "budget" },
+  // An Anthropic API key without prepaid credit.
+  { pattern: new RegExp(`^Credit balance (?:is )?too low${END}`, "i"), kind: "budget" },
 ];
 
 /** Codex's messages for plan limits (typographic apostrophe) and workspace budgets, plus the raw error type. */
@@ -64,14 +77,14 @@ const CODEX_LIMITS: ReadonlyArray<{ pattern: RegExp; kind: LimitKind }> = [
 ];
 
 const CLAUDE_SIGNED_OUT =
-  /^(?:Not logged in\s*·|Invalid API key\s*·|OAuth token (?:has expired|has been revoked)|Failed to authenticate(?:\. API Error: 401|: OAuth session expired))/i;
+  /^(?:Not logged in\s*·|Invalid API key\s*·|Your organization has disabled API key authentication\s*·|Your ANTHROPIC_API_KEY belongs to a disabled organization\s*·|Login (?:expired|reached its time limit)\s*·|OAuth token (?:has expired|has been revoked|revoked\s*·)|Please run \/login\s*·\s*API Error: 401|Your account does not have access to Claude\. Please login again|Failed to authenticate(?:\. API Error: 401|: (?:OAuth session expired|OAuth token revoked|this login reached its time limit|your claude\.ai login expired)))/i;
 const CODEX_SIGNED_OUT =
   /refresh token was already used|please log out and sign in again|access token could not be refreshed|refresh_token_reused|refresh_token_expired/i;
 
 /**
  * Anthropic refusing the key a Pi account sends (`401 {"type":"error","error":{"type":"authentication_error",
- * "message":"invalid x-api-key"}}`). Other providers word refusals differently, so another
- * provider's model failing on the account doesn't mark its Anthropic key refused.
+ * "message":"invalid x-api-key"}}`). Providers with an Anthropic-compatible API word theirs alike: the
+ * caller checks whose model the agent runs.
  */
 const PI_SIGNED_OUT = /"type"\s*:\s*"authentication_error"|invalid x-api-key/i;
 
@@ -83,6 +96,11 @@ function clean(text: string): string {
     .replace(SYSTEM_ERROR, "")
     .replace(/^API Error:\s*/i, "")
     .trim();
+}
+
+/** An error's start, which says what it is: details or the CLI's own output can follow. */
+function cut(text: string): string {
+  return clean(text).slice(0, MAX_NOTICE);
 }
 
 /**
@@ -114,7 +132,7 @@ export function turnRows(
  */
 function notices(event: TurnEvent, includeFinalReplies: boolean): string[] {
   const found: string[] = [];
-  if (event.outcome.kind === "failed") found.push(event.outcome.error.message);
+  if (event.outcome.kind === "failed") found.push(cut(event.outcome.error.message));
   const timeline = event.turnId === null ? [] : event.timeline;
   let replies = 0;
   for (let index = timeline.length - 1; index >= 0; index -= 1) {
@@ -124,7 +142,7 @@ function notices(event: TurnEvent, includeFinalReplies: boolean): string[] {
     if (item.type === "error") found.push(item.message);
     else if (item.type === "notification" && item.level !== "info") found.push(item.message);
     else if (item.type === "assistant_message") {
-      if (SYSTEM_ERROR.test(item.text)) found.push(item.text);
+      if (SYSTEM_ERROR.test(item.text)) found.push(cut(item.text));
       else if (includeFinalReplies && replies < 2) found.push(item.text);
       replies += 1;
     }
@@ -132,17 +150,23 @@ function notices(event: TurnEvent, includeFinalReplies: boolean): string[] {
   return found.map(clean).filter((text) => text.length > 0 && text.length <= MAX_NOTICE);
 }
 
-/** The model a Claude limit notice names ("hit your Fable limit", "reached your Fable 5.2 limit"), lowercase. */
-const CLAUDE_SCOPE = new RegExp(`^You${APOSTROPHE}ve (?:hit|reached) your (Opus|Sonnet|Fable|Haiku)\\b`, "i");
+/** The model a Claude limit notice names ("hit your Fable limit", "Fable 5.2 now uses usage credits"), lowercase. */
+const CLAUDE_SCOPE = new RegExp(
+  `^(?:You${APOSTROPHE}ve (?:hit|reached) your |Claude stopped here because )?(Opus|Sonnet|Fable|Haiku|Mythos)\\b`,
+  "i",
+);
+
+/** A spend limit or used-up credits in the way of one model only: another needs no credits. */
+const CLAUDE_CREDITS_SCOPE = /\bkeep using (Fable|Haiku|Mythos|Opus|Sonnet)\b[^·\n]* or \/model to switch models\b/i;
 
 export function detectClaudeLimit(event: TurnEvent, now: Date = new Date()): LimitHit | null {
   for (const text of notices(event, true)) {
     const line = firstLine(text);
     const match = CLAUDE_LIMITS.find(({ pattern }) => pattern.test(line));
     if (match) {
-      const scopeMatch = match.kind === "window" ? line.match(CLAUDE_SCOPE)?.[1] : undefined;
-      const scope = scopeMatch ? fold(scopeMatch) : null;
-      return { message: line, kind: match.kind, resetsAt: parseClaudeReset(line, now), scope };
+      const model = line.match(match.kind === "window" ? CLAUDE_SCOPE : CLAUDE_CREDITS_SCOPE)?.[1];
+      const kind = model ? "window" : match.kind;
+      return { message: line, kind, resetsAt: parseClaudeReset(line, now), scope: model ? fold(model) : null };
     }
   }
   return null;
@@ -170,19 +194,28 @@ export function detectAntigravitySignOut(event: TurnEvent): string | null {
   return (
     notices(event, false).find((text) =>
       /(?:^|:\s*)Authentication required\.?$|oauth2:\s*["']invalid_grant["']/i.test(firstLine(text)),
-    ) ?? null
+    ) ??
+    notices(event, true).find((text) =>
+      /^(?:⚠️?\s*)?Authentication expired\. Please log back in\.?$/i.test(firstLine(text)),
+    ) ??
+    null
   );
 }
 
+/**
+ * agy's own words for a used-up quota or prepaid balance. Its ACP server completes the turn such an error
+ * stops, with the error as its last reply ("⚠ <error>").
+ */
+const ANTIGRAVITY_LIMIT =
+  /^(⚠️?\s*)?(?:(?:RESOURCE_EXHAUSTED \(code 429\)|error):\s*)?(?:(?:individual|third-party) quota reached|5-hour (?:third-party )?usage limit reached|you have exhausted your quota on this model|your ai credits balance is too low to continue|(your organization is out of prepaid ai credits|your organization['’]s prepaid balance is insufficient))\b(?:.*\bresets in ((?:\d+[hms])+))?/i;
+
 export function detectAntigravityLimit(event: TurnEvent, now = new Date()): LimitHit | null {
-  // ACP can surface this exact provider notice as the final reply.
-  const individual =
-    /^(?:⚠️?\s*)?(?:(?:RESOURCE_EXHAUSTED \(code 429\)|error):\s*)?Individual quota reached\. Please upgrade your subscription to increase your limits\. Resets in ((?:\d+[hms])+)[.!]?$/i;
   for (const text of notices(event, true)) {
     const line = firstLine(text);
-    const duration = individual.exec(line)?.[1];
-    if (!duration) continue;
-    const seconds = [...duration.matchAll(/(\d+)([hms])/gi)].reduce(
+    const [found, warning, prepaid, duration] = ANTIGRAVITY_LIMIT.exec(line) ?? [];
+    // Without either, a completed turn's reply can be about a quota.
+    if (!found || !(warning || duration || event.outcome.kind === "failed")) continue;
+    const seconds = [...(duration ?? "").matchAll(/(\d+)([hms])/gi)].reduce(
       (sum, [, count, unit]) =>
         sum + Number(count) * (unit?.toLowerCase() === "h" ? 3600 : unit?.toLowerCase() === "m" ? 60 : 1),
       0,
@@ -190,7 +223,7 @@ export function detectAntigravityLimit(event: TurnEvent, now = new Date()): Limi
     const reset = new Date(now.getTime() + seconds * 1000);
     return {
       message: line,
-      kind: "window",
+      kind: prepaid ? "budget" : "window",
       resetsAt: seconds > 0 && Number.isFinite(reset.getTime()) ? reset.toISOString() : null,
     };
   }
@@ -220,6 +253,33 @@ export function detectCodexSignOut(event: TurnEvent): string | null {
   return null;
 }
 
+/**
+ * OpenAI refusing the API key Codex sent ("Incorrect API key provided", `invalid_api_key`). Only wording
+ * about the key: nothing checks it again, and a bare 401 can be another service's (an MCP server's).
+ */
+const OPENAI_KEY_REFUSED = /\bincorrect api key provided\b|\binvalid_api_key\b/i;
+
+/** A failed turn on an OpenAI API key that OpenAI refused. */
+export function detectOpenAiKeyRefusal(event: TurnEvent): string | null {
+  if (event.outcome.kind !== "failed") return null;
+  for (const text of notices(event, false)) if (OPENAI_KEY_REFUSED.test(text)) return firstLine(text);
+  return null;
+}
+
+/**
+ * The agent's last turn, from its timeline alone, for the detectors. The timeline doesn't say how a turn
+ * ended, but Paseo ends a failed one with its error (`[System Error]`).
+ */
+export function lastTurn(timeline: readonly AgentTimelineItem[]): TurnEvent {
+  for (let index = timeline.length - 1; index >= 0; index -= 1) {
+    const item = timeline[index];
+    if (!item || isTurnPrompt(item)) break;
+    if (item.type === "assistant_message" && SYSTEM_ERROR.test(item.text))
+      return { outcome: { kind: "failed", error: { message: item.text } }, timeline };
+  }
+  return { outcome: { kind: "completed" }, timeline };
+}
+
 // --------------------------------------------------------------------------- Azure OpenAI (API key)
 
 /** How long an Azure account is set aside after a rate limit (HTTP 429) without a "retry after". */
@@ -229,7 +289,7 @@ export const AZURE_QUOTA_MS = 30 * 60_000;
 const AZURE_RATE_LIMIT_MAX_MS = 10 * 60_000;
 
 /** Codex's words for an exhausted API quota (`CodexErr::QuotaExceeded`) and the raw error code. */
-const AZURE_QUOTA = /insufficient_quota|quota exceeded|exceeded your current quota/i;
+const AZURE_QUOTA = /insufficient_quota|quota exceeded|exceeded your current quota|reached (?:its|your) spend limit/i;
 /** A rate limit, as Codex reports a 429 after its retries ("exceeded retry limit, last status: 429 …") or Azure words it. */
 const AZURE_RATE_LIMIT =
   /\b429\b|too many requests|rate[ _-]?limit(?:ed|_exceeded)?\b|exceeded (?:the )?(?:token )?rate limit/i;
@@ -245,8 +305,8 @@ function azureRetryAfterMs(text: string): number | null {
 }
 
 /**
- * A turn on an Azure OpenAI account that failed on the API's quota or rate limit. Azure has no 5-hour
- * or weekly windows, so either is a short cooldown (`window` for a rate limit, `budget` for an
+ * A turn on an Azure OpenAI account or an OpenAI API key that failed on the API's quota or rate limit.
+ * Neither has 5-hour or weekly windows, so either is a short cooldown (`window` for a rate limit, `budget` for an
  * exhausted quota), after which the account is available again: failover moves on, or stops,
  * without coming straight back to it.
  *
@@ -306,14 +366,18 @@ const BEDROCK_MODEL_REFUSED =
  * account as signed out (see `confirmSignedOut`).
  */
 const BEDROCK_REFUSED =
-  /AccessDeniedException|not authorized to perform|UnrecognizedClientException|InvalidSignatureException|security token included in the request is (?:invalid|expired)|ExpiredToken|Could not load credentials|Unable to locate credentials|\b40[13]\b/i;
-/** How Claude Code words an API failure in its reply: "API Error: 429 …", "API Error (model): 400 …". */
-const API_ERROR = /^(?:\[System Error\]\s*)?API Error\b/i;
+  /AccessDeniedException|not authorized to perform|UnrecognizedClientException|InvalidSignatureException|security token included in the request is (?:invalid|expired)|ExpiredToken|Could not load (?:AWS )?credentials|SSO session|Unable to locate credentials|\b40[13]\b/i;
+/**
+ * How Claude Code words an API failure in its reply: "API Error: 429 …", "API Error (model): 400 …",
+ * "AWS authentication failed · … · API Error: 403 …".
+ */
+const API_ERROR =
+  /^(?:\[System Error\]\s*)?(?:API Error\b|AWS (?:authentication failed|credentials expired or invalid)\s*·)/i;
 
 /**
  * Notices from a failed turn on Bedrock: its failure, its error rows, and Claude Code's own error
  * replies, which are those of the turn's last two replies (as the Claude detectors read, see `notices`)
- * starting "API Error". A completed turn has none: its warnings and error rows (an MCP server's "HTTP
+ * worded as `API_ERROR`. A completed turn has none: its warnings and error rows (an MCP server's "HTTP
  * 401 Unauthorized" at startup, an AccessDenied in tool output) are other services', and an ordinary
  * reply mentioning a 429 isn't an error.
  */
@@ -328,9 +392,9 @@ function apiNotices(event: TurnEvent): string[] {
     if (isTurnPrompt(item)) break;
     if (item.type !== "assistant_message") continue;
     replies += 1;
-    if (API_ERROR.test(item.text)) found.push(clean(item.text));
+    if (API_ERROR.test(item.text)) found.push(cut(item.text));
   }
-  return found.filter((text) => text.length > 0 && text.length <= MAX_NOTICE);
+  return found.filter(Boolean);
 }
 
 /**
@@ -391,28 +455,18 @@ export function detectBedrockModelUnavailable(event: TurnEvent): { message: stri
   return null;
 }
 
-/** Paseo refusing to start a turn in Claude's Auto mode where Claude Code runs on Bedrock (`CLAUDE_CODE_USE_BEDROCK`). */
-const BEDROCK_AUTO_MODE = /Claude Auto mode requires the Anthropic API/i;
-
-/**
- * A turn on an AWS Bedrock account Paseo wouldn't start because the agent is in Claude's Auto mode,
- * which needs the Anthropic API: Paseo's message. Read like Claude's notices (the failure, error
- * rows and the last two replies, of a failed or completed turn); the wording is Paseo's own.
- */
-export function detectBedrockAutoModeRefusal(event: TurnEvent): string | null {
-  for (const text of notices(event, true)) if (BEDROCK_AUTO_MODE.test(text)) return firstLine(text);
-  return null;
-}
-
 // --------------------------------------------------------------------------- reset times
 
 const MONTHS = ["jan", "feb", "mar", "apr", "may", "jun", "jul", "aug", "sep", "oct", "nov", "dec"];
 
+const WEEKDAYS = ["sun", "mon", "tue", "wed", "thu", "fri", "sat"];
+
 /**
- * "· resets 3pm (Asia/Kolkata)", "· resets 3:30pm (America/New_York)",
+ * "· resets 3pm (Asia/Kolkata)", "· resets 3:30pm (America/New_York)", "· resets Mon 12:00am",
  * "· resets Sep 25, 3pm (Europe/Berlin)" ("Sep 25 at 3pm" where the CLI's ICU is newer), or the
  * legacy "|1790150000" epoch. A reset in the next calendar year also carries the year
- * ("Jan 2, 2027").
+ * ("Jan 2, 2027"). A gateway's cap gives a day, which starts at 00:00 UTC ("· resets Dec 1",
+ * "resets 2026-08-09 00:00 UTC", "resets on November 1 at 00:00 UTC").
  */
 export function parseClaudeReset(text: string, now: Date): string | null {
   const epoch = text.match(/usage limit reached\|(\d{9,})/i);
@@ -423,25 +477,43 @@ export function parseClaudeReset(text: string, now: Date): string | null {
     const year = Number.isFinite(at.getTime()) ? at.getUTCFullYear() : Number.NaN;
     return year >= 2000 && year <= 2100 ? at.toJSON() : null;
   }
+  const dated = text.match(/resets\s+(\d{4}-\d{2}-\d{2})\s+(\d{2}:\d{2})\s*UTC\b/i);
+  if (dated) {
+    const at = new Date(`${dated[1]}T${dated[2]}Z`);
+    return Number.isFinite(at.getTime()) ? at.toJSON() : null;
+  }
+  const weekly = text.match(
+    /resets\s+(sun|mon|tue|wed|thu|fri|sat)[a-z]*\.?,?\s+(?:at\s+)?(\d{1,2})(?::(\d{2}))?\s*([ap])\.?m\.?(?:\s*\(([^)]+)\))?/i,
+  );
+  if (weekly) {
+    const [, day = "", hour, minute, meridiem, zone] = weekly;
+    return nextOccurrence({ hour, minute, meridiem, zone, weekday: WEEKDAYS.indexOf(day.toLowerCase()) }, now);
+  }
   const match = text.match(
     /resets\s+(?:([A-Za-z]{3})[a-z]*\.?\s+(\d{1,2})(?:,?\s+(\d{4}))?,?\s+(?:at\s+)?)?(\d{1,2})(?::(\d{2}))?\s*([ap])\.?m\.?(?:\s*\(([^)]+)\))?/i,
   );
-  return match ? nextOccurrence(match, now) : null;
+  if (match) return nextOccurrence(clockTime(match), now);
+  const day = text.match(
+    /resets\s+(?:on\s+)?([A-Za-z]{3})[a-z]*\.?\s+(\d{1,2})(?:,?\s+(\d{4}))?(?:\s+at\s+00:00\s+UTC)?(?=\s*(?:·|\.|$))/i,
+  );
+  return day
+    ? nextOccurrence({ month: day[1], day: day[2], year: day[3], hour: "12", meridiem: "a", zone: "UTC" }, now)
+    : null;
 }
 
 /** "try again at 3:45 PM" or "try again at Sep 24th, 2026 3:45 PM", in the daemon's local time. */
 export function parseCodexReset(text: string, now: Date): string | null {
   const match = text.match(
-    /try again at\s+(?:([A-Za-z]{3})[a-z]*\.?\s+(\d{1,2})(?:st|nd|rd|th)?,?\s+(?:(\d{4})\s+)?)?(\d{1,2})(?::(\d{2}))?\s*([AaPp])\.?[Mm]\.?/,
+    /try again at\s+(?:([A-Za-z]{3})[a-z]*\.?\s+(\d{1,2})(?:st|nd|rd|th)?,?\s+(?:(\d{4})\s+)?)?(\d{1,2})(?::(\d{2}))?\s*([ap])\.?m\.?/i,
   );
-  return match ? nextOccurrence(match, now) : null;
+  return match ? nextOccurrence(clockTime(match), now) : null;
 }
 
 /**
  * How long after its reset a notice still means that reset, not the next day's or year's. Notices give
  * the time to the minute, so a limit hit as its window ends names a time just past.
  */
-const RESET_GRACE_MS = 60_000;
+const NOTICE_GRACE_MS = 60_000;
 
 function zonedInstant(wall: number, now: number, clock?: Intl.DateTimeFormat): number {
   const before = wall - (localMinute(clock, wall - DAY_MS) - (wall - DAY_MS));
@@ -451,11 +523,29 @@ function zonedInstant(wall: number, now: number, clock?: Intl.DateTimeFormat): n
   const late = Math.max(before, after);
   // In a gap, move forward by the offset change. In a fold, use the next matching instant.
   if (localMinute(clock, early) !== wall) return late;
-  return early < now - RESET_GRACE_MS && localMinute(clock, late) === wall ? late : early;
+  return early < now - NOTICE_GRACE_MS && localMinute(clock, late) === wall ? late : early;
 }
 
-function nextOccurrence(match: RegExpMatchArray, now: Date): string | null {
-  const [, monthName, dayText, yearText, hourText, minuteText, meridiem, zone] = match;
+/** A notice's time as written: on a date, a weekday or, with neither, the next day it comes round. */
+interface ClockTime {
+  month?: string;
+  day?: string;
+  year?: string;
+  /** 0 (Sunday) to 6. */
+  weekday?: number;
+  hour?: string;
+  minute?: string;
+  meridiem?: string;
+  zone?: string;
+}
+
+function clockTime([, month, day, year, hour, minute, meridiem, zone]: RegExpMatchArray): ClockTime {
+  return { month, day, year, hour, minute, meridiem, zone };
+}
+
+function nextOccurrence(time: ClockTime, now: Date): string | null {
+  const { month: monthName, day: dayText, year: yearText, weekday, hour: hourText, minute: minuteText } = time;
+  const { meridiem, zone } = time;
   const hour = Number(hourText);
   const minute = Number(minuteText ?? 0);
   if (hour < 1 || hour > 12 || minute > 59) return null;
@@ -470,12 +560,15 @@ function nextOccurrence(match: RegExpMatchArray, now: Date): string | null {
   const today = new Date(localMinute(clock, instant));
   const year = yearText ? Number(yearText) : today.getUTCFullYear();
   const month = monthName ? MONTHS.indexOf(monthName.toLowerCase()) : today.getUTCMonth();
-  const day = dayText ? Number(dayText) : today.getUTCDate();
+  const ahead = weekday === undefined ? 0 : (weekday - today.getUTCDay() + 7) % 7;
+  const day = dayText ? Number(dayText) : today.getUTCDate() + ahead;
   const wall = Date.UTC(year, month, day, hour24, minute);
   if (dayText && new Date(wall).getUTCMonth() !== month) return null;
   const at = zonedInstant(wall, instant, clock);
-  if (yearText || at >= instant - RESET_GRACE_MS) return new Date(at).toJSON();
-  const next = dayText ? Date.UTC(year + 1, month, day, hour24, minute) : wall + DAY_MS;
+  if (yearText || at >= instant - NOTICE_GRACE_MS) return new Date(at).toJSON();
+  const next = dayText
+    ? Date.UTC(year + 1, month, day, hour24, minute)
+    : wall + (weekday === undefined ? 1 : 7) * DAY_MS;
   if (dayText && new Date(next).getUTCMonth() !== month) return null;
   return new Date(zonedInstant(next, instant, clock)).toJSON();
 }

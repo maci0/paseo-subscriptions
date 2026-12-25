@@ -266,6 +266,20 @@ describe("GrokAdapter.env", () => {
     });
     expect(patch).toHaveProperty("GROK_CODE_XAI_API_KEY", "");
   });
+
+  it("doesn't send an added account's login to the daemon's Cursor endpoint, or keep it from being saved", async () => {
+    vi.stubEnv("CURSOR_API_ENDPOINT", "https://other.example");
+    vi.stubEnv("AGENT_CLI_CREDENTIAL_STORE", "memory");
+    try {
+      expect(await new GrokAdapter().env("/z/homes/grok-a")).toMatchObject({
+        CURSOR_API_ENDPOINT: "",
+        AGENT_CLI_CREDENTIAL_STORE: "",
+      });
+      expect(await new GrokAdapter().env(null)).toEqual({ GROK_HOME: null, GROK_AUTH_PATH: null });
+    } finally {
+      vi.unstubAllEnvs();
+    }
+  });
 });
 
 /** A synthetic `auth.json` as Grok writes it: one entry per sign-in scope. */
@@ -431,6 +445,17 @@ describe("Grok usage", () => {
     });
   });
 
+  it("counts more than the whole allowance as full, and an unusable percent as unknown", async () => {
+    const report = (usedPercent: unknown) =>
+      fakeGrok(
+        `echo '${JSON.stringify({ status: "ok", period: "weekly", usedPercent, resetsAt: "2026-12-05T16:47:10Z" })}'`,
+      );
+    await report(104.5);
+    expect((await new GrokAdapter().usage("/z/homes/grok-a")).windows).toMatchObject([{ usedPercent: 100 }]);
+    await report(-1);
+    expect((await new GrokAdapter().usage("/z/homes/grok-a")).windows).toEqual([]);
+  });
+
   it("reads a zone-less reset as UTC and stores it normalized, not as the daemon-local raw string", async () => {
     await fakeGrok(
       `echo '${JSON.stringify({ status: "ok", period: "weekly", usedPercent: 100, resetsAt: "2026-12-05T16:47:10" })}'`,
@@ -456,7 +481,7 @@ describe("Grok usage", () => {
   });
 
   it("keeps personal data the CLI prints on stdout out of the error", async () => {
-    // Exit 1: only then does grokUsageProblem surface the CLI line (redacted); exit 0
+    // Exit 1: only then does grokUsageProblem show the CLI line (redacted); exit 0
     // would take the generic "recognized window" branch and pass even if redaction broke.
     await fakeGrok("echo 'zoe@example.com was refused at /Users/zoe/.grok'; exit 1\n");
     const { error } = await new GrokAdapter().usage("/z/homes/grok-a");

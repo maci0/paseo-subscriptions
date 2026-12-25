@@ -1,7 +1,7 @@
 #!/usr/bin/env bun
 // Fails in under a second, naming the fix, when node_modules is absent,
 // bun.lock is stale against package.json, or the installed tree no longer
-// matches the lockfile. Without it those surface minutes into `bun run test`
+// matches the lockfile. Without it those show up minutes into `bun run test`
 // as SBOM failures that read like missing licenses. Read-only: never installs,
 // never writes. Part of `bun run test` and `bun run verify`.
 

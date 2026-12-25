@@ -27,17 +27,16 @@ export function workspaceOutOfCredits(message: string): boolean {
 }
 
 /**
- * Same-agent only when the option is on, both accounts are members of one workspace, the
- * destination home really shares `sessions/`, and the limit is not the workspace credit pool.
- * Anything else keeps today's new tab.
+ * Same-agent only when the option is on, both accounts are members of one workspace and the limit is
+ * not the workspace credit pool. Anything else opens a new tab, as does a destination home that
+ * doesn't share `sessions/`, which the caller checks last.
  */
 export function codexHandoffMode(input: {
   enabled: boolean;
   sameWorkspace: boolean;
-  sessionsShared: boolean;
   limitMessage: string | null;
 }): CodexHandoff {
-  if (!input.enabled || !input.sameWorkspace || !input.sessionsShared) return "new-tab";
+  if (!input.enabled || !input.sameWorkspace) return "new-tab";
   if (input.limitMessage && workspaceOutOfCredits(input.limitMessage)) return "new-tab";
   return "same-agent";
 }

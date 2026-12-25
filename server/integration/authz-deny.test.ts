@@ -1,7 +1,7 @@
-// Deny-side authorization checks: wrong-object, wrong-kind and finished-session
-// mutations must refuse without touching the target. The plugin has a single
-// operator principal (see docs/contracts.md); these pin the handler-level
-// object checks that stand in for per-caller authorization.
+// Calls that change something must refuse a wrong object, a wrong kind of object
+// or a finished session, and leave the target alone. The plugin has one operator
+// (see docs/contracts.md), so these checks in the handlers take the place of
+// authorization per caller.
 import { mkdtemp, readFile, rm, stat } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";

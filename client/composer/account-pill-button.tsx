@@ -25,7 +25,7 @@ const POPOVER = {
   padding: 12,
   gap: 8,
 };
-/** Paseo's tooltips: above, centred, 6 from the button, at most 280 wide. */
+/** Paseo's tooltips: above, centered, 6 from the button, at most 280 wide. */
 const TOOLTIP = {
   offset: 6,
   maxWidth: 280,
@@ -105,7 +105,7 @@ export function AccountPillButton({ host, agentId, title, icon, label, Menu }: A
   const bottom = anchor ? screen.height - anchor.y + POPOVER.offset : 0;
   const maxHeight = anchor ? Math.max(120, Math.min(POPOVER.maxHeight, anchor.y - POPOVER.offset - POPOVER.margin)) : 0;
   const maxWidth = Math.max(POPOVER.minWidth, Math.min(POPOVER.maxWidth, screen.width - left - POPOVER.margin));
-  // Centred over the button, kept inside the window: a box as wide as the widest tooltip, the tooltip in its middle.
+  // Centered over the button, kept inside the window: a box as wide as the widest tooltip, the tooltip in its middle.
   const tipCentre = tip
     ? Math.max(
         TOOLTIP.maxWidth / 2 + POPOVER.margin,
@@ -222,7 +222,7 @@ export function AccountPillButton({ host, agentId, title, icon, label, Menu }: A
   );
 }
 
-/** Paseo's popovers: the page's own colour in a light theme, a step up from it in a dark one. */
+/** Paseo's popovers: the page's own color in a light theme, a step up from it in a dark one. */
 export function popoverColor(colors: { surface0: string; surface2: string }): string {
   return isLight(colors.surface0) ? colors.surface0 : colors.surface2;
 }

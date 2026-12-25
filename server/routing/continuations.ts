@@ -1,7 +1,6 @@
 import { createHash } from "node:crypto";
 import type { PluginHookContext } from "@getpaseo/plugin/server";
 import type { AgentTimelineItem } from "../providers/adapter";
-import { deadline } from "../runtime/deadline";
 import { isUsable } from "../storage/eligibility";
 import { KeyedMutex } from "../storage/json-file";
 import { describeError } from "../storage/redact";
@@ -30,16 +29,15 @@ import {
   PROGRESS_OPEN,
   promptInstruction,
   RECONCILE_NOTE,
-  TIMELINE_PAGE_MS,
   UPDATE_CLOSE,
   UPDATE_OPEN,
 } from "./handoff";
+import { delivered, readUpdates, type TimelineMark } from "./timeline";
 
 type PaseoApi = PluginHookContext["paseo"];
 export type Agent = NonNullable<Awaited<ReturnType<ReturnType<PaseoApi["agents"]["ref"]>["refresh"]>>>["agent"];
 type Member = ContinuationChain["members"][string];
 type Pending = NonNullable<ContinuationChain["pending"]>;
-type Mark = Member["seen"][string];
 type Source = "auto" | "user";
 type Update = { item: AgentTimelineItem; timestamp: string; agentId: string; seq: number };
 /** Every handoff prompt of ours carries a caller message ID with this prefix. */
@@ -147,7 +145,7 @@ interface Destination {
 /** What the destination hasn't seen yet, and the timeline marks to record once it has. */
 interface Gathered {
   updates: Update[];
-  seen: Record<string, Mark>;
+  seen: Record<string, TimelineMark>;
   /** An earlier tab is gone or moved, so the source's own history stands in for the task's. */
   fallback: boolean;
   /** Members whose history the fallback replaces. */
@@ -307,11 +305,11 @@ export class CodexContinuations {
     const next = await this.store.update((draft) => {
       const members: ContinuationChain["members"] = {};
       for (const agent of [...ancestors].reverse()) {
+        const binding = draft.bindings[agent.id];
+        // A thread on its way back from an account that couldn't read it may still have its session there.
+        const session = binding?.newTabOnly ? undefined : draft.sessions[agent.id];
         // A tab with no recorded session runs on the CLI login; pin it there so reuse stays exact.
-        const account = findAccount(
-          draft,
-          draft.sessions[agent.id]?.accountId ?? draft.bindings[agent.id]?.accountId ?? MAIN_ACCOUNT_ID.codex,
-        );
+        const account = findAccount(draft, session?.accountId ?? binding?.accountId ?? MAIN_ACCOUNT_ID.codex);
         if (account?.family === "codex") {
           members[agent.id] = member(account);
           draft.bindings[agent.id] ??= {
@@ -535,7 +533,7 @@ async function findTask(
 
 /**
  * Adopts existing descendants too: switching from the original tab after upgrading mustn't create a
- * second B tab because B's label points towards A. Includes archived agents; runs only before a task
+ * second B tab because B's label points toward A. Includes archived agents; runs only before a task
  * has a record.
  */
 async function adoptDescendants(paseo: PaseoApi, original: Agent, ancestors: Agent[]): Promise<void> {
@@ -929,11 +927,6 @@ function composePrompt(
   ].join("\n");
 }
 
-/** The daemon accepted this message as a turn: it carries our ID and a turn. */
-function delivered(entry: { item: AgentTimelineItem; turnId?: string }, messageId: string): boolean {
-  return Boolean(entry.turnId) && entry.item.type === "user_message" && entry.item.clientMessageId === messageId;
-}
-
 /** The marker line that ends every OpenCode-path prompt, so a receipt can be found after a reload. */
 export function transferMarker(messageId: string): string {
   return `zerosub transfer ${messageId}`;
@@ -962,67 +955,4 @@ export function matchesTransfer(
     entry.item.text.includes(transferMarker(messageId)) &&
     sentDigestOf(entry.item.text) === digest
   );
-}
-
-export class UnresolvableEpochError extends Error {}
-
-/** Canonical sequence cursors avoid re-sending projected messages that merge across a watermark. */
-export async function readUpdates(
-  paseo: PaseoApi,
-  agentId: string,
-  since?: Mark,
-  receiptId?: string,
-  options: { onEpochReset?: "replay" | "unresolvable" } = {},
-) {
-  const timeline = paseo.agents.ref(agentId).timeline;
-  let page = await deadline(
-    timeline.refetch({ direction: "tail", limit: 500, projection: "canonical" }),
-    TIMELINE_PAGE_MS,
-    "Paseo didn't send the task's timeline in time",
-  );
-  if (page.gap || page.staleCursor)
-    throw new Error("The task's handoff history has a gap. Check its timeline before continuing.");
-  const mark = { epoch: page.epoch, seq: page.window.maxSeq };
-  if (since && since.epoch !== page.epoch && options.onEpochReset === "unresolvable") {
-    throw new UnresolvableEpochError("The source timeline epoch changed, so its unread history can't be determined.");
-  }
-  const after = since?.epoch === page.epoch ? since.seq : -1;
-  const changed = "The task's history changed during the handoff. Try again.";
-  if (after > mark.seq) throw new Error(changed);
-  const batches = [page.entries];
-  // Older rows with no cursor to reach them can't be proven read, whatever the watermark says.
-  while (
-    page.hasOlder &&
-    (page.startCursor?.seq ?? Infinity) > after &&
-    (receiptId === undefined || !page.entries.some((entry) => delivered(entry, receiptId)))
-  ) {
-    const cursor = page.startCursor;
-    if (batches.length >= MAX_PAGES || !cursor)
-      throw new Error("Couldn't read the complete handoff history. Try again after checking the task's timeline.");
-    page = await deadline(
-      timeline.refetch({
-        direction: "before",
-        cursor,
-        limit: 500,
-        projection: "canonical",
-      }),
-      TIMELINE_PAGE_MS,
-      "Paseo didn't send the task's timeline in time",
-    );
-    if (
-      page.epoch !== mark.epoch ||
-      page.staleCursor ||
-      page.gap ||
-      (page.startCursor?.seq ?? -1) >= cursor.seq ||
-      page.entries.some((entry) => entry.seqEnd >= cursor.seq)
-    ) {
-      throw new Error(changed);
-    }
-    batches.push(page.entries);
-  }
-  const entries: (typeof batches)[number][number][] = [];
-  for (const batch of batches.reverse()) {
-    for (const entry of batch) if (entry.seqEnd > after) entries.push(entry);
-  }
-  return { mark, entries };
 }

@@ -209,4 +209,48 @@ describe("a new Claude API account's form", () => {
     expect(warning.props.accessibilityElementsHidden).toBe(true);
     expect(warning.props.importantForAccessibility).toBe("no-hide-descendants");
   });
+
+  it.each([
+    ["one switch", "", { keyKind: "auth_token", baseUrl: "https://new.example.com", key: undefined }],
+    ["a new key", "sk-new", { keyKind: "api_key", baseUrl: "https://old.example.com", key: "sk-new" }],
+  ])("sends %s with the rest as another client saved it since", async (_name, typed, sent) => {
+    const rpc = vi.fn(async (_contract: unknown, _input: unknown) => ({ ok: true }));
+    const api = { keyKind: "api_key", keyHint: "aaaa", baseUrl: "https://old.example.com" };
+    const props = {
+      theme,
+      store: { rpc, refresh: vi.fn(async () => undefined) },
+      account: { id: "gw", family: "claude", api: api as object },
+      onDone: () => undefined,
+      onCancel: () => undefined,
+    };
+    const draw = mount(ApiAccountForm, props as never);
+    draw();
+    props.account = {
+      ...props.account,
+      api: { keyKind: "auth_token", keyHint: "bbbb", baseUrl: "https://new.example.com", disableTelemetry: true },
+    };
+    const save = () => find(draw(), (element) => element.type === "Button" && element.props.label === "Save");
+    // The other client's save isn't an edit here.
+    expect(save().props.disabled).toBe(true);
+    const errors = find(
+      draw(),
+      (element) => element.type === "SettingsSwitch" && String(element.props.label).includes("error"),
+    );
+    (errors.props.onValueChange as (value: boolean) => void)(true);
+    const key = find(
+      draw(),
+      (element) => element.type === "TextInput" && element.props.accessibilityLabel === "API key",
+    );
+    (key.props.onChangeText as (text: string) => void)(typed);
+    (save().props.onPress as () => void)();
+    await nextTurn();
+    // A typed key goes with the address and type shown beside it.
+    expect(rpc).toHaveBeenCalledWith(updateApiAccount, {
+      accountId: "gw",
+      ...sent,
+      disableTelemetry: true,
+      disableErrorReporting: true,
+      disableNonessentialTraffic: false,
+    });
+  });
 });

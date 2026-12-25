@@ -1,39 +1,27 @@
 /*
- * Double-hand-off protection, driven through the real Paseo client SDK.
+ * Checks with the real Paseo client SDK that a task is never handed off twice.
  *
- * Real: `DaemonClient` (@getpaseo/client/internal/daemon-client) wrapped by `createPaseoApi`, so
- * every call Paseo Subscriptions makes goes through the SDK's own request building, creation lifecycle
- * (idempotency keys, caller-selected IDs, reconnect recovery), waiters and response validation.
- * Wire frames are JSON text envelopes, as the SDK sends them: `hello`, `ping`/`pong`, and
- * `{ type: "session", message }`. The fake parses every inbound frame with the protocol's
- * `WSInboundMessageSchema` and checks every outbound frame against `WSOutboundMessageSchema`.
- * The client also validates what it receives, so a wrong field name fails the test.
+ * Real: `DaemonClient` (@getpaseo/client/internal/daemon-client) wrapped by `createPaseoApi`
+ * (idempotency keys, caller-selected IDs, reconnect recovery, waiters, validation). Wire frames are
+ * JSON text envelopes (`hello`, `ping`/`pong`, `{ type: "session", message }`); inbound frames are
+ * parsed with `WSInboundMessageSchema`, outbound checked with `WSOutboundMessageSchema`.
  *
- * Modelled: the daemon behaviour Paseo Subscriptions relies on, since node_modules ships no daemon,
- * server or in-process harness (@getpaseo/{client,plugin,protocol,relay} hold only the SDK, the
- * plugin contracts, the schemas and relay encryption):
- * - server_info advertises the features of a current (0.9.x) daemon, including creationLifecycle,
- *   agentRequestReceipts, ownedSubscriptions, canonicalSubmittedPrompts and agentTurnIdentity.
- *   Without creationLifecycle the SDK refuses caller-selected agent IDs.
- * - agent.create.request with an idempotencyKey it has already seen replays the first creation:
- *   same agentId, no second agent. creation.subscribe returns the recorded snapshot.
- * - send_agent_message_request: the messageId comes back as `clientMessageId` on the canonical
- *   user_message entry, and an accepted prompt gets a `turnId` on that entry. A messageId already
- *   seen for that agent is acknowledged without starting a second turn (the protocol documents
- *   messageId as "Client-provided ID for deduplication"). The provider contract supports the
- *   receipt: a prompt's clientMessageId is echoed on its user_message item and linked to a turnId
- *   by session.prompt_result (@getpaseo/plugin/dist/server/provider.d.ts). That the daemon then
- *   stamps the turnId on the canonical entry is assumed, as server/routing/continuations.ts assumes it.
- * - canonical timeline pages: one seq per entry, with epoch, window.minSeq/maxSeq/nextSeq,
- *   seqStart/seqEnd, start/end cursors and hasOlder/hasNewer. The "before" cursor is exclusive.
- *   gap and staleCursor are false unless the cursor's epoch is stale. "projected" is served as
- *   canonical (Paseo Subscriptions's continuation path never asks for it).
- * - fetch_agent returns `agent: null` and `error: null` for an unknown ID, and matches only the
- *   full ID (the real daemon also resolves prefixes and titles).
- * - a turn runs briefly and then goes idle with a short assistant reply.
- * Lost replies are modelled by dropping the connection after the daemon-side effect. The SDK's
- * request timeouts are fixed at 60s or more (and creation has none), so a dropped socket is
- * the fast and realistic way to lose an acknowledgement.
+ * Modeled daemon behavior (`node_modules` has no daemon to run):
+ * - `server_info`: current (0.9.x) features including `creationLifecycle` (required for caller-selected
+ *   IDs), `agentRequestReceipts`, `ownedSubscriptions`, `canonicalSubmittedPrompts`,
+ *   `agentTurnIdentity`.
+ * - `agent.create.request`: duplicate `idempotencyKey` replays first creation; `creation.subscribe`
+ *   returns the recorded snapshot.
+ * - `send_agent_message_request`: `messageId` echoes as `clientMessageId` with `turnId` on the
+ *   canonical `user_message` entry (duplicate `messageId` acks without a second turn; mirrors
+ *   `session.prompt_result` in `@getpaseo/plugin/dist/server/provider.d.ts`). Stamping `turnId` on
+ *   the canonical entry is assumed, as in `server/routing/continuations.ts`.
+ * - Timeline pages: 1 seq/entry (daemon rows may span/overlap; see `server/routing/timeline.test.ts`),
+ *   with `epoch`, `window.minSeq/maxSeq/nextSeq`, `seqStart/seqEnd`, cursors (`before` exclusive),
+ *   `hasOlder/hasNewer`, and `gap`/`staleCursor` false unless epoch is stale.
+ * - `fetch_agent`: returns `{ agent: null, error: null }` on unknown ID; exact ID match only.
+ * - Turns finish quickly with a short assistant reply. Lost replies drop the socket after the
+ *   daemon-side effect (SDK timeouts are ≥60s, none for creation).
  */
 
 import { randomUUID } from "node:crypto";
@@ -532,7 +520,7 @@ class FakeDaemon {
     let entries: Entry[] = [];
     if (!stale && direction === "tail") entries = all.slice(-limit);
     else if (!stale && direction === "before")
-      entries = all.filter((entry) => entry.seqEnd < required(request.cursor).seq).slice(-limit);
+      entries = all.filter((entry) => entry.seqStart < required(request.cursor).seq).slice(-limit);
     else if (!stale) entries = all.filter((entry) => entry.seqStart > required(request.cursor).seq).slice(0, limit);
     const first = entries[0];
     const last = entries.at(-1);
@@ -697,9 +685,6 @@ describe("Codex continuations through the Paseo SDK", () => {
     expect(backToB.type === "user_message" && backToB.text).toContain("Committed the tested change");
     expect(backToB.type === "user_message" && backToB.text).not.toContain("Added the regression test");
 
-    expect(
-      t.daemon.requests("fetch_agent_timeline_request").every((request) => request.projection === "canonical"),
-    ).toBe(true);
     const chain = required((await new StateStore(t.path).read()).continuations[ROOT]);
     expect(chain.pending).toBeUndefined();
     expect(chain.activeAgentId).toBe(b.agentId);

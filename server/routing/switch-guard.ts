@@ -26,8 +26,7 @@ export class SwitchGuard {
     // A move stamped after `now` (clock stepped back) is not recent in this reading, but keep it
     // stored until the clock passes its window: dropping it would forget a completed switch.
     const kept = this.moves.get(agentId)?.filter((at) => now - at < this.windowMs) ?? [];
-    // An agent whose moves all expired (next move, or archived without forget) must not keep
-    // an entry for the daemon's lifetime: drop it once its window has passed.
+    // An agent whose moves all expired must not keep an entry for the daemon's lifetime.
     if (kept.length === 0) this.moves.delete(agentId);
     else this.moves.set(agentId, kept);
     return kept;

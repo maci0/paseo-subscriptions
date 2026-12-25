@@ -5,7 +5,7 @@ import { homedir, tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { pathToFileURL } from "node:url";
 import type { ApiSummary, LoginMethod, UsageWindow } from "../../shared/model";
-import { fold, keyHint, truncateTail } from "../../shared/text";
+import { fold, keyHint, truncateTail, usedPercent } from "../../shared/text";
 import { armLoginTimeout, cancelChild, run, stripAnsi, urlFromOutput } from "../runtime/run-command";
 import { ANTIGRAVITY_GATEWAY_FILE } from "../storage/account-files";
 import type { ApiConfig } from "../storage/api-config";
@@ -127,6 +127,18 @@ async function signInStoreIsEmpty(env: NodeJS.ProcessEnv, isolated: boolean): Pr
   return result.code === 0 && result.stdout.trim() === "(@ao [], @ao [])";
 }
 
+/** Whether Google refuses the saved sign-in: agy only says so in its log, and prints its sign-in prompt. */
+async function signInRefused(command: string, env: NodeJS.ProcessEnv): Promise<boolean> {
+  const directory = await mkdtemp(join(tmpdir(), "paseo-agy-log-"));
+  try {
+    const file = join(directory, "cli.log");
+    await run(command, ["--log-file", file, "models"], { env, timeoutMs: 20_000 });
+    return invalidGrant.test(await readFile(file, "utf8").catch(() => ""));
+  } finally {
+    await rm(directory, { recursive: true, force: true });
+  }
+}
+
 /**
  * The email in agy's stored sign-in; null for an enterprise one, which can cover several organizations
  * and so matches nothing. Undefined when it can't be read.
@@ -146,14 +158,26 @@ export function antigravityEmail(raw: string): string | null | undefined {
   }
 }
 
+async function cliSettings(env: NodeJS.ProcessEnv) {
+  const file = join(env.HOME || homedir(), ".gemini", "antigravity-cli", "settings.json");
+  return (await readJson(file)) as { auth?: { type?: unknown }; modelProvider?: unknown } | null | undefined;
+}
+
+/**
+ * Whether agy runs on something billed per use instead of its saved sign-in: Google's application default
+ * credentials, a gateway, or the Gemini key its settings select. A Gemini key or Google credentials in the
+ * environment change nothing without such a setting.
+ */
+async function billedPerUse(env: NodeJS.ProcessEnv): Promise<boolean> {
+  if (env.AGY_ADC_AUTH || env.AGY_LLM_GATEWAY_URL) return true;
+  const settings = await cliSettings(env);
+  return Boolean(settings?.modelProvider || (settings?.auth?.type === "gemini-api-key" && env.GEMINI_API_KEY));
+}
+
 async function signedInEmail(env: NodeJS.ProcessEnv): Promise<string | null | undefined> {
-  if (ANTIGRAVITY_AUTH_ENV.some((key) => env[key])) return null;
-  const configDir = join(env.HOME || homedir(), ".gemini", "antigravity-cli");
-  const settings = (await readJson(join(configDir, "settings.json"))) as
-    | { auth?: { type?: unknown }; modelProvider?: unknown }
-    | null
-    | undefined;
-  if (settings?.modelProvider || (settings?.auth?.type && settings.auth.type !== "oauth-personal")) return null;
+  const type = (await cliSettings(env))?.auth?.type;
+  // agy falls back to the saved sign-in where the selected key is missing.
+  if (type && type !== "oauth-personal" && type !== "gemini-api-key") return null;
   // Use agy's current store. An SSH login and the desktop login can belong to different accounts.
   if (usesTokenFile(env)) {
     return antigravityEmail(await readFile(tokenFile(env), "utf8"));
@@ -242,11 +266,11 @@ export function parseAntigravityUsage(output: string): UsageWindow[] {
       !group ||
       !/^(Weekly|Five Hour) Limit Remaining$/.test(period ?? "") ||
       !remaining ||
-      !/^\d{1,3}(?:\.\d+)?%$/.test(remaining)
+      !/^-?\d{1,3}(?:\.\d+)?%$/.test(remaining)
     )
       continue;
-    const left = Number(remaining.slice(0, -1));
-    if (left > 100) continue;
+    const used = usedPercent(100 - Number(remaining.slice(0, -1)));
+    if (used === null) continue;
     const span = period === "Weekly Limit Remaining" ? "Weekly" : "5-hour";
     // NFC the group first, as Claude's `str()` does for its scoped windows: an NFD spelling
     // would mint a different window id, and the id is the quota-ceiling key.
@@ -261,7 +285,7 @@ export function parseAntigravityUsage(output: string): UsageWindow[] {
     windows.set(id, {
       id,
       label: `${span} · ${groupName}`,
-      usedPercent: 100 - left,
+      usedPercent: used,
       resetsAt: Number.isFinite(resets) ? new Date(resets).toISOString() : null,
     });
   }
@@ -445,7 +469,7 @@ export class AntigravityAdapter implements FamilyAdapter {
   async available(): Promise<{ ok: boolean; detail: string | null }> {
     if (process.platform !== "linux") return { ok: false, detail: unsupported };
     const command = await antigravityBinary();
-    const result = await run(command, ["acp", "--help"], { timeoutMs: 10_000 });
+    const result = await run(command, ["acp", "--help"], { env: spawnEnv({}, this.family), timeoutMs: 10_000 });
     const ok = result.code === 0 && /--login\b/.test(`${result.stdout}\n${result.stderr}`);
     return { ok, detail: ok ? null : "Install an agy version with ACP terminal sign-in (1.5.1 or later)." };
   }
@@ -462,28 +486,31 @@ export class AntigravityAdapter implements FamilyAdapter {
     const env = spawnEnv(await this.env(home), this.family);
     const result = await run(command, ["models"], { env, timeoutMs: 20_000 });
     if (result.code !== 0) {
-      // agy can print the sign-in prompt when it cannot refresh an existing token offline.
+      // agy also prints the sign-in prompt when it can't refresh an existing token offline.
       const output = stripAnsi(`${result.stdout}\n${result.stderr}`);
-      if (
-        result.timedOut ||
-        result.code === null ||
-        (!invalidGrant.test(output) && !(signInPrompt.test(output) && (await signInStoreIsEmpty(env, home !== null))))
-      ) {
-        throw new Error("Antigravity could not check the sign-in.");
-      }
+      const signedOut =
+        !result.timedOut &&
+        result.code !== null &&
+        (invalidGrant.test(output) ||
+          (signInPrompt.test(output) &&
+            ((await signInStoreIsEmpty(env, home !== null)) || (await signInRefused(command, env)))));
+      if (!signedOut) throw new Error("Antigravity could not check the sign-in.");
     }
-    const email =
-      result.code === 0
-        ? await signedInEmail(env).catch((error: unknown) => {
-            console.warn("[Paseo Subscriptions] could not read the Antigravity sign-in email", describeError(error));
-            return undefined;
-          })
-        : null;
+    const signedIn = result.code === 0;
+    // Unreadable settings are reported below.
+    if (signedIn && (await billedPerUse(env).catch(() => false)))
+      return { signedIn, email: null, plan: "API key", organization: null, identity: null };
+    const email = signedIn
+      ? await signedInEmail(env).catch((error: unknown) => {
+          console.warn("[Paseo Subscriptions] could not read the Antigravity sign-in email", describeError(error));
+          return undefined;
+        })
+      : null;
     const plan = options.livePlan && email ? await readTier(command, env).catch(() => null) : null;
     if (plan && (await signedInEmail(env)) !== email)
       throw new Error("Antigravity sign-in changed during the tier check.");
     return {
-      signedIn: result.code === 0,
+      signedIn,
       ...(email === undefined && { identityUnavailable: true }),
       email: email ?? null,
       plan,
@@ -606,7 +633,7 @@ export class AntigravityLogin extends ProgressEmitter implements LoginHandle {
         resolve(result);
       };
       const timeoutTimer = armLoginTimeout(() => {
-        cancelChild(this.child, () => !this.ended);
+        this.killTimer = cancelChild(this.child, () => !this.ended);
         settle({ ok: false, message: "Antigravity sign-in timed out. Start again for a fresh link." });
       });
       this.child.once("error", () => {

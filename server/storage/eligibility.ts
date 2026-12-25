@@ -1,4 +1,4 @@
-import { windowScope } from "../../shared/format";
+import { holdsApiKey, usesApiKey, windowScope } from "../../shared/format";
 import {
   isAzureAccount,
   isBedrockAccount,
@@ -47,11 +47,11 @@ export function scopeCoversModel(scope: string, model: string | null | undefined
   return have !== undefined && matchesScope(scope, have);
 }
 
-export function modelWords(model: string | null | undefined): ReadonlySet<string> | undefined {
+function modelWords(model: string | null | undefined): ReadonlySet<string> | undefined {
   return model && fold(model) !== "default" ? new Set(tokens(model)) : undefined;
 }
 
-export function matchesScope(scope: string, have: ReadonlySet<string>): boolean {
+function matchesScope(scope: string, have: ReadonlySet<string>): boolean {
   if (scope.includes("/")) return scope.split("/").some((part) => matchesScope(part, have));
   const wanted = tokens(scope);
   return wanted.length > 0 && wanted.every((token) => have.has(token));
@@ -83,7 +83,7 @@ export function quotaCeilingHit(
     if (!window.resetsAt) return window;
     const reset = Date.parse(window.resetsAt);
     // A reset already past still caps until a fresh reading shows room (docs/usage.md); it only
-    // ranks below any future reset. Unparseable resets rank below past ones.
+    // ranks below any future reset. An unparseable one ranks just below now.
     const rank = Number.isFinite(reset) ? reset : now - 1;
     if (rank >= latest) {
       hit = window;
@@ -202,7 +202,7 @@ export function isUsable(account: StoredAccount, now: number, model?: string | n
  * avoid unapproved charges. Added accounts use API keys and the CLI login may too.
  */
 export function canStandIn(account: StoredAccount, now: number, model?: string | null, usage?: Usage | null): boolean {
-  return account.family !== "pi" && account.auth !== "api" && isUsable(account, now, model, usage);
+  return account.family !== "pi" && !usesApiKey(account) && isUsable(account, now, model, usage);
 }
 
 /**
@@ -215,20 +215,20 @@ export function isLastResort(account: StoredAccount): boolean {
 }
 
 /**
- * When no family subscription can substitute, `paidApiFallback` allows automatic routing to paid
- * accounts. Marked substitutes (`isLastResort`) qualify regardless of the `paidApi` preference, as
- * on main. Only when enabled do direct Claude keys or tokens (`keyOnAnthropicApi`) and ChatGPT keys
- * (`keyOnOpenAiApi`) also qualify.
+ * Allows automatic routing to paid accounts when no family subscription can substitute and
+ * `paidApiFallback` is on. Marked substitutes (`isLastResort`) qualify regardless of `paidApi`;
+ * direct Claude (`keyOnAnthropicApi`) and ChatGPT (`keyOnOpenAiApi`) keys, and logins on a key, qualify
+ * only when enabled.
  *
- * These accounts bill per use, yield when a subscription has room and always allow manual or default
- * selection. With fallback off, Claude keys require user choice. Other endpoints (gateways, third
- * parties) always require it to avoid sending conversations unasked. Pi never substitutes (see
- * `canStandIn`). Only marked accounts have dedicated settings forms, error and token counts (see
- * `isLastResort`).
+ * Paid accounts bill per use, yield when a subscription has room, and allow manual/default picks.
+ * API accounts on third-party/gateway endpoints always require explicit selection. Pi never substitutes (`canStandIn`).
  */
 export function isPaidStandIn(account: StoredAccount, paidApi: boolean): boolean {
   if (isLastResort(account)) return true;
-  if (!paidApi || account.auth !== "api") return false;
+  // No agent of an Antigravity login would move back off a key by itself.
+  if (!paidApi || account.family === "antigravity") return false;
+  if (holdsApiKey(account)) return true;
+  if (account.auth !== "api") return false;
   return account.family === "claude"
     ? keyOnAnthropicApi(account)
     : account.family === "codex" && keyOnOpenAiApi(account);

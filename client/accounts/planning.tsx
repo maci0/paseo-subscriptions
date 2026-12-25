@@ -1,8 +1,8 @@
 import { type PluginScreenProps, useSettings } from "@getpaseo/plugin/client";
 import { SettingsSelect, SettingsSwitch, useToast } from "@getpaseo/plugin/client/ui";
-import { useState } from "react";
+import { type Dispatch, type SetStateAction, useState } from "react";
 import { Text, View } from "react-native";
-import { formatUsd } from "../../shared/format";
+import { formatUsd, usesApiKey } from "../../shared/format";
 import { type AccountView, CloudProjectSchema, CloudRegionSchema, PlanSchema } from "../../shared/model";
 import { billingFor, discoverVertex, setPlan } from "../../shared/planning";
 import { preferences } from "../../shared/preferences";
@@ -170,13 +170,26 @@ function planHint(error: { issues: Array<{ path: readonly PropertyKey[] }> }, ap
   return `Enter ${[...missing].join(", ")}.`;
 }
 
-export function AccountPlan({ theme, store, account, expanded }: Props & { account: AccountView; expanded: boolean }) {
+export type PlanDraft = Record<string, string>;
+
+export function AccountPlan({
+  theme,
+  store,
+  account,
+  expanded,
+  values,
+  setValues,
+}: Props & {
+  account: AccountView;
+  expanded: boolean;
+  /** What's typed in its form, while that's open. The card keeps it, and stays in a filtered list meanwhile. */
+  values: PlanDraft | undefined;
+  setValues: Dispatch<SetStateAction<PlanDraft | undefined>>;
+}) {
   const text = useText(theme);
   const toast = useToast();
-  const [editing, setEditing] = useState(false);
   const { saving, error, setError, save } = useSave(store);
   const input = useTextInput(theme, !saving);
-  const [values, setValues] = useState<Record<string, string>>({});
   const settings = useSettings(preferences);
   const plan = account.planSettings;
   const renewal = billingFor(account);
@@ -187,10 +200,18 @@ export function AccountPlan({ theme, store, account, expanded }: Props & { accou
   const spentCents = Math.round(spent * 100);
   const api = account.auth === "api";
   if (account.family === "pi" || (api && account.family !== "codex" && account.family !== "claude")) return null;
+  // Fields not edited here show, and send, what's saved by now.
+  const shown: PlanDraft | undefined = values && {
+    day: "1",
+    time: "00:00",
+    zone: "UTC",
+    ...Object.fromEntries(Object.entries(plan ?? {}).map(([key, value]) => [key, String(value)])),
+    ...values,
+  };
   const field = (key: string, label: string, numeric = true) => (
     <Field key={key} theme={theme} title={label}>
       {input({
-        value: values[key] ?? "",
+        value: shown?.[key] ?? "",
         onChangeText: (value) => {
           setValues((old) => ({ ...old, [key]: value }));
           setError(null);
@@ -203,7 +224,7 @@ export function AccountPlan({ theme, store, account, expanded }: Props & { accou
     </Field>
   );
   function number(key: string) {
-    return values[key]?.trim() ? Number(values[key]) : NaN;
+    return shown?.[key]?.trim() ? Number(shown[key]) : NaN;
   }
   const parsedPlan = PlanSchema.safeParse(
     api
@@ -211,14 +232,14 @@ export function AccountPlan({ theme, store, account, expanded }: Props & { accou
           kind: "budget",
           usd: number("usd"),
           day: number("day"),
-          time: values.time?.trim(),
-          zone: values.zone,
+          time: shown?.time?.trim(),
+          zone: shown?.zone,
           input: number("input"),
           cachedInput: number("cachedInput"),
           cacheWrite: number("cacheWrite"),
           output: number("output"),
         }
-      : { kind: "renewal", date: values.date?.trim(), estimated: values.estimated === "true" },
+      : { kind: "renewal", date: shown?.date?.trim(), estimated: shown?.estimated === "true" },
   );
   const canSave = parsedPlan.success && JSON.stringify(parsedPlan.data) !== JSON.stringify(plan ?? null);
   const submit = (clear: boolean) => {
@@ -227,7 +248,7 @@ export function AccountPlan({ theme, store, account, expanded }: Props & { accou
       () => store.rpc(setPlan, { accountId: account.id, plan: !clear && parsedPlan.success ? parsedPlan.data : null }),
       () => {
         toast.show(`${account.label}: ${clear ? "cleared" : "saved"}`, { variant: "success" });
-        setEditing(false);
+        setValues(undefined);
       },
     );
   };
@@ -258,7 +279,11 @@ export function AccountPlan({ theme, store, account, expanded }: Props & { accou
               Resets on day {plan.day} at {plan.time} {plan.zone}
             </Text>
           ) : null}
-          {account.uncounted ? <Text style={text.warning}>{account.uncounted} unmeasured turns</Text> : null}
+          {account.uncounted ? (
+            <Text style={text.warning}>
+              {account.uncounted} unmeasured turn{account.uncounted === 1 ? "" : "s"}
+            </Text>
+          ) : null}
         </View>
       ) : renewal ? (
         <Text style={text.small}>
@@ -266,7 +291,7 @@ export function AccountPlan({ theme, store, account, expanded }: Props & { accou
           {renewal.note ? ` · ${renewal.note}` : ""}
         </Text>
       ) : null}
-      {expanded && !api && settings.status === "ready" ? (
+      {expanded && !usesApiKey(account) && settings.status === "ready" ? (
         <SettingsSelect
           label="Usage alert"
           options={[{ value: "", label: "Default" }, ...alertOptions]}
@@ -281,20 +306,14 @@ export function AccountPlan({ theme, store, account, expanded }: Props & { accou
           }}
         />
       ) : null}
-      {!expanded ? null : !editing ? (
+      {!expanded ? null : !values ? (
         <Button
           theme={theme}
           size="small"
           label={api ? "Budget and billing cycle" : "Renewal date"}
           onPress={() => {
-            setValues({
-              day: "1",
-              time: "00:00",
-              zone: "UTC",
-              ...Object.fromEntries(Object.entries(plan ?? {}).map(([key, value]) => [key, String(value)])),
-            });
+            setValues({});
             setError(null);
-            setEditing(true);
           }}
         />
       ) : (
@@ -317,7 +336,7 @@ export function AccountPlan({ theme, store, account, expanded }: Props & { accou
               <SettingsSwitch
                 label="Estimated date"
                 disabled={saving}
-                value={values.estimated === "true"}
+                value={shown?.estimated === "true"}
                 onValueChange={(value) => setValues({ ...values, estimated: String(value) })}
               />
             </>
@@ -331,7 +350,7 @@ export function AccountPlan({ theme, store, account, expanded }: Props & { accou
               busy={saving}
               onPress={() => submit(false)}
             />
-            <Button theme={theme} label="Cancel" disabled={saving} onPress={() => setEditing(false)} />
+            <Button theme={theme} label="Cancel" disabled={saving} onPress={() => setValues(undefined)} />
             {plan ? (
               <Button
                 theme={theme}

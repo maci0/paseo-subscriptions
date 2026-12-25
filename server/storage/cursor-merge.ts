@@ -1,19 +1,16 @@
 import { basename, dirname, join } from "node:path";
 
 /**
- * Registry records saved before Cursor merged into Grok (grok 2.0 installs `cursor-agent` as Grok
- * Build's binary, which keeps its login in `GROK_HOME`, not `XDG_CONFIG_HOME`), rewritten as Grok
- * ones. Runs on the raw JSON before validation; returns `raw` itself when nothing names Cursor, so a
- * second pass changes nothing.
+ * Rewrites pre-merge Cursor registry records as Grok (grok 2.0 installs `cursor-agent` as Grok
+ * Build using `GROK_HOME`, not `XDG_CONFIG_HOME`). Runs on raw JSON before validation; returns
+ * `raw` unchanged when no entry names Cursor (idempotent).
  *
- * - The Cursor CLI login (`home: null`) is the Grok CLI login now: merged into `grok-main`.
- * - An added Cursor account the same person and team as a Grok account (`cursor|team|member` and
- *   `grok|team|member`, or the same email within the team) merges into it: the Grok account keeps
- *   its settings and takes the Cursor one's priority, weight, quota maximums and plan only where it
- *   has none. References to the Cursor account move to it; its home is cleaned up.
- * - Any other added Cursor account becomes a signed-out Grok account (`mergedFromCursor`, no
- *   identity) with a new home: its old one held only the Cursor login, which the merged CLI doesn't read, and the
- *   old home is cleaned up.
+ * - Cursor CLI login (`home: null`) merges into `grok-main`.
+ * - Added Cursor account matching a Grok account (`cursor|team|member` vs `grok|team|member`, or
+ *   same email within team) merges into it (Grok keeps settings; fills unset priority/weight/quota
+ *   maximums/plan from Cursor). References move to Grok; old home cleans up.
+ * - Unmatched added Cursor account becomes signed-out Grok (`mergedFromCursor`, no identity) with
+ *   a new home; old home cleans up.
  */
 export interface CursorMerge {
   raw: unknown;
@@ -93,7 +90,8 @@ export function mergeCursorAccounts(raw: unknown, now: () => string = () => new 
       }
       into.set(entry.id, target.id);
       dropped.add(entry.id);
-      if (home !== null) cleanup[home] = { family: "grok", accountId: entry.id, why: "removed", at };
+      // Under the Grok account, which the sessions opened on this home now name: it waits for them to end.
+      if (home !== null) cleanup[home] = { family: "grok", accountId: target.id, why: "removed", at };
       report.push(`merged Cursor account ${entry.id} into Grok account ${target.id}`);
       continue;
     }

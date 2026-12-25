@@ -83,7 +83,7 @@ export const StoredAccountSchema = z
      */
     lastResetAt: z.string().optional(),
     /**
-     * A reset claim whose reply was lost, kept with its grant so a retry (even after a restart)
+     * A reset claim without a definitive reply yet, kept so a retry (even after a restart)
      * reuses the same dedup id instead of spending a second credit. Cleared on a definitive reply.
      */
     pendingReset: z
@@ -140,7 +140,7 @@ export const StoredAccountSchema = z
   });
 export type StoredAccount = z.infer<typeof StoredAccountSchema>;
 
-const BindingSchema = z.object({
+const PlainBindingSchema = z.object({
   accountId: z.string(),
   /**
    * `user`: chosen in the UI. `auto`: moved after a limit, or kept on its account when the default
@@ -163,6 +163,34 @@ const BindingSchema = z.object({
    * set by `subscriptions.agents.account` with `allowLimited`; signed-out and disabled accounts still swap.
    */
   allowLimited: z.literal(true).optional(),
+  /** Another account couldn't read this Codex thread: it carries on elsewhere in a new tab, never in its own. */
+  newTabOnly: z.literal(true).optional(),
+});
+
+/** What a continuation says of an agent in it, to put back with its binding. */
+const ConversationMemberPinSchema = z.object({
+  chainId: z.string(),
+  accountId: z.string(),
+  identity: z.string().nullable(),
+  email: z.string().nullable(),
+});
+export type ConversationMemberPin = z.infer<typeof ConversationMemberPinSchema>;
+
+const BindingSchema = PlainBindingSchema.extend({
+  /**
+   * The account a Codex thread was moved off in the same tab, until a completed turn shows that the
+   * binding's account can read the thread: when it can't, the thread goes back and a new tab opens.
+   */
+  unproven: z
+    .object({
+      reason: z.enum(["manual", "limit"]),
+      fromAccountId: z.string(),
+      previousBinding: PlainBindingSchema,
+      members: z.array(ConversationMemberPinSchema),
+      /** The account the thread's last session ran on: the binding's once the move has landed. */
+      ranOn: z.string().optional(),
+    })
+    .optional(),
 });
 export type Binding = z.infer<typeof BindingSchema>;
 
@@ -340,7 +368,7 @@ export const StoredStateSchema = z
     /** Which account each agent's live provider session was opened with. */
     sessions: z.record(z.string(), LiveSessionSchema).default({}),
     continuations: z.record(z.string(), ContinuationChainSchema).default({}),
-    /** Per-source OpenCode fork records. OpenCode is a harness, not an account provider. */
+    /** Per-source OpenCode fork records. OpenCode is an agent program, not an account provider. */
     opencodeForks: z.record(z.string(), OpenCodeForkSchema).default({}),
     opencodeHolds: z.record(z.string(), OpenCodeHoldSchema).default({}),
     /**
@@ -388,17 +416,13 @@ export const StoredStateSchema = z
         ctx.addIssue({ code: "custom", path: ["pausedCliLogins"], message: "duplicate paused account id" });
       paused.add(id);
     }
-    // Referential integrity for the references `remove` clears in the same write as the account
-    // (see `Service.remove`): a stored default, pick, paused entry or move naming a gone account
-    // is an orphan routing would follow to nothing. Sessions and bindings carry no such check:
-    // a session outlives its removed account until home cleanup ends it (see `cleanUpHome`), and
-    // a binding written while its account was removed is read back through `findAccount`'s
-    // fallback. `cleanup` and `continuations` likewise name gone accounts on purpose.
+    // Referential integrity for references cleared by `Service.remove` in the same write (orphans
+    // in defaults/picks/pausedCliLogins/moves break routing). Sessions/bindings may outlive removed
+    // accounts until cleanup (`findAccount` fallback); `cleanup`/`continuations` retain gone IDs
+    // intentionally.
     const unknown = (accountId: string | null | undefined) =>
       accountId !== null && accountId !== undefined && !ids.has(accountId);
-    // A default or pick names an account of its own family: `defaultAccount` already refuses a
-    // default of another family, and routing refuses a pick of another family, so a stored one
-    // is a dead reference routing could still follow in the account view's `isDefault`.
+    // Defaults/picks must match their family (avoids stale `isDefault` flags in views).
     const byId = new Map(state.accounts.map((account) => [account.id, account]));
     const wrongFamily = (family: string, accountId: string | null | undefined) =>
       !!accountId && byId.get(accountId)?.family !== family;
@@ -524,6 +548,11 @@ export function salvageState(saved: unknown): { state: StoredState; dropped: boo
     return keptEntries;
   };
   const bindings = knownOnly(records(BindingSchema, source.bindings), (entry) => entry.accountId);
+  for (const binding of Object.values(bindings)) {
+    const move = binding.unproven;
+    if (move && !(known.has(move.fromAccountId) && known.has(move.previousBinding.accountId))) delete binding.unproven;
+    if (move?.ranOn && !known.has(move.ranOn)) delete move.ranOn;
+  }
   const sessions = knownOnly(records(LiveSessionSchema, source.sessions), (entry) => entry.accountId);
   // Moves are keyed by account id, so the key itself is the reference.
   const moves: Record<string, Move> = {};
@@ -532,8 +561,10 @@ export function salvageState(saved: unknown): { state: StoredState; dropped: boo
   // A pausedFor naming an account that wasn't kept (or this account itself, or one of another
   // family) goes with it: `remove` clears the same reference when the pairing account is removed.
   for (const entry of accounts)
-    if (entry.pausedFor && (entry.pausedFor === entry.id || !knownFor(entry.family, entry.pausedFor)))
+    if (entry.pausedFor && (entry.pausedFor === entry.id || !knownFor(entry.family, entry.pausedFor))) {
       delete entry.pausedFor;
+      entry.disabled = false;
+    }
   const nextDefaults = { ...defaults };
   for (const family of Object.keys(nextDefaults) as Array<keyof typeof nextDefaults>) {
     const chosen = nextDefaults[family];
@@ -649,7 +680,7 @@ export class StateStore {
    * write applies to the current file rather than a stale cache. The comparison is against the
    * text this instance last saw, not a re-read alone: only a difference means someone else wrote.
    * A missing file is not an external edit (the cached version is refreshed and the write
-   * recreates it), but any other read failure fails closed: writing from the stale cache could
+   * recreates it), but any other read failure stops the write: writing from the stale cache could
    * overwrite a file this instance could not read, whose external edit it therefore never saw.
    */
   private async refreshIfChangedExternally(): Promise<void> {
@@ -667,9 +698,9 @@ export class StateStore {
     try {
       raw = mergeCursorAccounts(parseJson(text, this.path)).raw;
     } catch {
-      // The file changed under us and no longer parses: writing from the stale cache would
-      // destroy the only copy of whatever is there, with none of `load`'s keep-aside. Fail
-      // closed instead; the next cold load salvages or restores it as before.
+      // Another program changed the file and it no longer parses. Writing from the stale cache
+      // would destroy the only copy of what is there (`load` keeps one aside, this doesn't), so
+      // refuse: the next cold load salvages or restores it.
       throw new Error(`${this.path} changed externally and isn't valid JSON; refusing to overwrite it`, {
         cause: new Error(`${this.path} isn't valid JSON`),
       });

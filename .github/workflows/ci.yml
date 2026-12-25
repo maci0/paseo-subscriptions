@@ -26,12 +26,16 @@ jobs:
         with:
           node-version-file: .nvmrc
       # Antigravity copy tests skip silently without sqlite3 (docs/development.md);
-      # require it so a runner-image change cannot green CI by skipping them.
+      # require it, so a runner image without it can't pass by skipping them.
       - name: Require sqlite3
         run: sqlite3 --version
       - run: bun install --frozen-lockfile
-      # Same command as local. CI adds only the SBOM and audit steps below.
+      # Same command as local. CI adds only the history guard, SBOM and audit steps below.
       - run: bun run verify
+      # A push to `main` has already moved `origin/main`: check what it added.
+      - run: bun run guard:history -- "$BASE"
+        env:
+          BASE: ${{ github.event_name == 'push' && github.ref == 'refs/heads/main' && github.event.before || 'origin/main' }}
       # `verify` deletes the SBOM it generates; this one stays in the workspace.
       # Offline: reads bun.lock and the installed tree only.
       - name: Generate SBOM

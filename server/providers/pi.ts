@@ -60,12 +60,9 @@ async function settingsProxy(): Promise<string | null> {
 }
 
 /**
- * The CLI login's proxy as its agents may get it as launch variables, or null.
- * Setting it is refused while a key would cross it over plain http:// (see `writePiMainProxy`,
- * `Service.refuseClearTextFollowers`), but those inputs can change later: `models.json` edited, the
- * no-proxy list narrowed to `*`, an account added, or a proxy set before Paseo Subscriptions gave it
- * out. The checks rerun here; while one fails agents get no proxy variables, and Pi applies
- * `httpProxy` itself with the environment's no-proxy list. Unparseable `models.json` fails.
+ * CLI login proxy allowed as launch env, or `null`. Rechecks `clearTextProviders(true)` because
+ * `models.json`, no-proxy, or accounts may change after `writePiMainProxy`. On failure/unparseable
+ * `models.json`, returns `null` so Pi applies `httpProxy` with env no-proxy instead.
  */
 async function allowedLoginProxy(settings: Promise<string | null>): Promise<string | null> {
   const proxy = await settings;
@@ -464,9 +461,9 @@ async function writeMainPiApi(config: { key: string | null; baseUrl: string | nu
 
 /**
  * Writes the account's `zerosub.env`, read by its `pi-<account>.sh`: the proxy variables its agents get
- * in Paseo, so Pi from the script goes the same way whatever the shell exports. Without a proxy it only
- * says so, and the shell's settings stand, as the daemon's do for agents. Readable only by you (a proxy
- * can hold a password); written only on change.
+ * in Paseo and the Anthropic variables they get blanked, so Pi from the script goes the same way
+ * whatever the shell exports. Without a proxy the shell's own proxy settings stand, as the daemon's do
+ * for agents. Readable only by you (a proxy can hold a password); written only on change.
  */
 async function writeLaunchEnv(home: string, variables: Record<string, string>): Promise<void> {
   const lines = [

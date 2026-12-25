@@ -7,18 +7,17 @@ import { intEnv, mulberry32 } from "../testing/fuzz.test-support";
 import { loadReadings, parseProviderTime, retryDelayMs } from "./readings";
 
 /**
- * Seeded structure-aware fuzz harness for the usage readings' untrusted-input boundary:
- * `usage.json` (hand-edited, downgraded, or torn) reaches `loadReadings` on every start.
- * Each entry is validated against `UsageSchema`, and a reading rejected only for an
- * out-of-range window percent is salvaged window-by-window. Also fuzzes
- * `parseProviderTime` (provider reset/expiry strings, whose impossible dates must read as
- * unknown, never roll into the next month) and `retryDelayMs` (provider `Retry-After`).
- * Generation is a deterministic PRNG (mulberry32) over readings-shaped seeds mutated per
- * iteration; no fast-check/jsfuzz dependency exists in this repo. Invariants on every input:
- * load never throws on a parsed value, every kept reading re-validates, no prototype
- * pollution, a still-valid sibling survives hostile entries, salvaged readings are a fixed
- * point through a write/read round-trip, and time/delay parsers stay finite-or-NaN and
- * bounded. Set FUZZ_SEED to replay a case.
+ * Seeded fuzz test for loading usage readings: `usage.json` may be edited by hand, from another
+ * version or torn, and `loadReadings` reads it on every start. It checks each entry against
+ * `UsageSchema`, and keeps the valid windows of a reading rejected only for a percentage out of
+ * range. Also covers `parseProviderTime` (an impossible reset or expiry date must read as unknown,
+ * not roll into the next month) and `retryDelayMs` (the provider's `Retry-After`). A seeded PRNG
+ * (mulberry32) mutates valid readings.
+ *
+ * For every input: a parsed value never makes loading throw, every kept reading matches its schema,
+ * no prototype is polluted, a valid entry survives hostile ones next to it, salvaged readings are
+ * unchanged after writing and reading them again, and the time and delay parsers return a bounded
+ * number or NaN. Set FUZZ_SEED to replay a case.
  */
 
 const BASE_SEED = intEnv("FUZZ_SEED", 0x5eed);
@@ -165,7 +164,7 @@ describe("usage readings load fuzz (seeded)", () => {
         const reading = { ...structuredClone(VALID_READING), windows: [badWindow, structuredClone(VALID_WINDOW)] };
         await writeFile(path, JSON.stringify({ a: reading }));
         const loaded = await loadReadings(path);
-        // Persistence-boundary pair: only window validity decides, and a re-write/re-read is stable.
+        // Writing the kept readings and reading them again changes nothing.
         await writeFile(path, JSON.stringify(Object.fromEntries(loaded)));
         const reloaded = await loadReadings(path);
         expect(reloaded, `iteration ${i}: not a fixed point`).toEqual(loaded);

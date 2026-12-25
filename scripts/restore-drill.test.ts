@@ -1,6 +1,7 @@
 import { execFile, spawnSync } from "node:child_process";
 import { readdirSync, readFileSync, statSync } from "node:fs";
-import { mkdir, mkdtemp, readFile, rm, symlink, writeFile } from "node:fs/promises";
+import { mkdir, mkdtemp, readdir, readFile, rename, rm, symlink, writeFile } from "node:fs/promises";
+import { createServer } from "node:net";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -64,9 +65,38 @@ it("restores registry, ledger and readings from their snapshots alone", async ()
     expect(stdout).toContain("PASS usage.json");
     expect(stdout).toContain("PASS cli-login.json");
     expect(stdout).toContain("PASS cli-login-no-proxy.json");
-    expect(stdout).toContain("PASS claude-settings: restored env from claude-settings-2026-01-01T00-00-00-000Z.json");
+    expect(stdout).toContain(
+      "PASS claude-settings: restored env, less the proxy, from claude-settings-2026-01-01T00-00-00-000Z.json",
+    );
     // The drill copies; the live files stay untouched.
     expect(JSON.parse(await readFile(join(dir, "state.json"), "utf8")).accounts).toHaveLength(1);
+  } finally {
+    await rm(dir, { recursive: true, force: true });
+  }
+});
+
+it("skips readings emptied together with their snapshots", async () => {
+  const dir = await fixture();
+  try {
+    await writeFile(join(dir, "usage.json"), "{}\n");
+    await rm(join(dir, "backups/usage-2026-01-01T00-00-00-000Z.json"));
+    const { status, stdout, stderr } = run(["--data-dir", dir]);
+    expect(status, stderr).toBe(0);
+    expect(stdout).not.toContain("usage.json: no readable");
+  } finally {
+    await rm(dir, { recursive: true, force: true });
+  }
+});
+
+it("doesn't pass a settings backup that was never read, also when it holds only a proxy", async () => {
+  const dir = await fixture();
+  try {
+    // A name `newestSettingsBackup` doesn't take: nothing is restored from it.
+    const backup = join(dir, "backups/claude-settings-2026-01-01T00-00-00-000Z.json");
+    await rename(backup, join(dir, "backups/claude-settings-copy.json"));
+    const { status, stdout, stderr } = run(["--data-dir", dir]);
+    expect(status).toBe(1);
+    expect(`${stdout}${stderr}`).toContain("claude-settings: restored env differs");
   } finally {
     await rm(dir, { recursive: true, force: true });
   }
@@ -97,13 +127,53 @@ it("keeps linked files and the ambient Claude settings outside the drill", async
   }
 });
 
+it("leaves account homes and Pi sign-ins out of the copy", async () => {
+  const dir = await fixture();
+  const home = join(dir, "homes", "claude-a1");
+  await mkdir(home, { recursive: true });
+  await writeFile(join(home, ".credentials.json"), "{}");
+  await writeFile(join(dir, "backups", "pi-auth-2026-01-01T00-00-00-000Z.json"), "{}");
+  // A socket, such as a keyring's, can't be copied.
+  const server = createServer();
+  try {
+    await new Promise<void>((resolve, reject) => {
+      server.once("error", reject).listen(join(home, "s"), resolve);
+    });
+    const result = run(["--data-dir", dir, "--keep"]);
+    expect(result.status, result.stderr).toBe(0);
+    const copy = /kept drill copy at (.+)/.exec(result.stderr)?.[1] ?? "";
+    try {
+      expect(await readdir(copy)).not.toContain("homes");
+      expect((await readdir(join(copy, "backups"))).filter((name) => name.startsWith("pi-"))).toEqual([]);
+    } finally {
+      await rm(join(copy, "..", "..", ".."), { recursive: true, force: true });
+    }
+  } finally {
+    server.close();
+    await rm(dir, { recursive: true, force: true });
+  }
+});
+
+it("passes on a host that never recorded API usage", async () => {
+  const dir = await fixture();
+  try {
+    await rm(join(dir, "api-usage.json"));
+    await rm(join(dir, "backups", "api-usage-2026-01-01T00-00-00-000Z.json"));
+    const result = run(["--data-dir", dir]);
+    expect(result.status, result.stdout).toBe(0);
+    expect(result.stdout).not.toContain("api-usage.json");
+  } finally {
+    await rm(dir, { recursive: true, force: true });
+  }
+});
+
 it("reports a settings mismatch without printing the environment", async () => {
   const dir = await fixture();
   try {
     const sentinel = "synthetic-drill-setting-value";
     await writeFile(
       join(dir, "backups/claude-settings-2026-01-01T00-00-00-000Z.json"),
-      JSON.stringify({ env: { TEST_SETTING: sentinel, INVALID_SETTING: 1 } }),
+      JSON.stringify({ env: [sentinel] }),
     );
 
     const result = run(["--data-dir", dir]);
@@ -154,6 +224,66 @@ it("fails when no snapshot holds the data the live file has", async () => {
     expect(err.code).toBe(1);
     expect(String(err.stdout ?? "")).toContain("FAIL api-usage.json");
     expect(String(err.stdout ?? "")).toContain("FAIL usage.json");
+  } finally {
+    await rm(dir, { recursive: true, force: true });
+  }
+});
+
+it("fails when the ledger's snapshot lost its renewal dates and budgets", async () => {
+  const dir = await fixture();
+  try {
+    const plans = { a1: { plan: { kind: "renewal", date: "2027-01-01", estimated: false }, spent: 0, uncounted: 0 } };
+    await writeFile(join(dir, "api-usage.json"), JSON.stringify({ accounts: {}, threads: {}, plans }));
+    const snapshot = join(dir, "backups", "api-usage-2026-01-01T00-00-00-000Z.json");
+    await writeFile(snapshot, JSON.stringify({ accounts: {}, threads: {} }));
+    const lost = run(["--data-dir", dir]);
+    expect(lost.stdout).toContain("FAIL api-usage.json: restored 0 ledger entries (live: 1)");
+    expect(lost.status).toBe(1);
+    await writeFile(snapshot, JSON.stringify({ accounts: {}, threads: {}, plans }));
+    expect(run(["--data-dir", dir]).stdout).toContain("PASS api-usage.json");
+  } finally {
+    await rm(dir, { recursive: true, force: true });
+  }
+});
+
+it("passes with a ledger emptied since its newest snapshot that held something", async () => {
+  const dir = await fixture();
+  try {
+    await writeFile(join(dir, "api-usage.json"), JSON.stringify({ accounts: {}, threads: {} }));
+    const { status, stdout } = run(["--data-dir", dir]);
+    expect(stdout).toContain("PASS api-usage.json: restored 1 ledger entries (live: 0)");
+    expect(status, stdout).toBe(0);
+  } finally {
+    await rm(dir, { recursive: true, force: true });
+  }
+});
+
+it("copies a data folder whose own name ends in .tmp", async () => {
+  const dir = await fixture();
+  const renamed = `${dir}.tmp`;
+  try {
+    await rename(dir, renamed);
+    const { status, stdout } = run(["--data-dir", renamed]);
+    expect(stdout).toContain("PASS state.json");
+    expect(status, stdout).toBe(0);
+  } finally {
+    await rm(dir, { recursive: true, force: true });
+    await rm(renamed, { recursive: true, force: true });
+  }
+});
+
+it("reads the plugin's dated backup, not a copy made by hand beside it, and no temporary file", async () => {
+  const dir = await fixture();
+  try {
+    await writeFile(join(dir, "cli-login.json.before-upgrade"), JSON.stringify({ proxy: "http://127.0.0.1:1111" }));
+    await writeFile(join(dir, "backups/claude-settings-old.json"), JSON.stringify({ env: { A: "2" } }));
+    await writeFile(join(dir, ".0123456789ab.tmp"), "");
+    const { status, stdout, stderr } = run(["--data-dir", dir, "--keep"]);
+    expect(status, stdout).toBe(0);
+    expect(stdout).toContain("from claude-settings-2026-01-01T00-00-00-000Z.json");
+    const copy = /kept drill copy at (.+)/.exec(stderr)?.[1] ?? "";
+    expect(readdirSync(copy)).not.toContain(".0123456789ab.tmp");
+    await rm(join(copy, "..", "..", ".."), { recursive: true, force: true });
   } finally {
     await rm(dir, { recursive: true, force: true });
   }
@@ -235,4 +365,42 @@ it("removes the temp drill copy on failure instead of leaking it", () => {
   expect(r.stderr).toContain("no registry at /nonexistent-xyz-drill/state.json");
   const leaked = readdirSync(tmpdir()).filter((n) => n.startsWith("zerosub-restore-drill-") && !before.has(n));
   expect(leaked).toEqual([]);
+});
+
+it.each(["cli-login.json", "cli-login-no-proxy.json"])("passes on a host whose %s was saved once", async (name) => {
+  const dir = await fixture();
+  try {
+    await rm(join(dir, `${name}.before-2026-01-01T00-00-00-000Z-ab12cd34`));
+    const { status, stdout } = run(["--data-dir", dir]);
+    expect({ status, checked: stdout.includes(` ${name}`) }).toEqual({ status: 0, checked: false });
+  } finally {
+    await rm(dir, { recursive: true, force: true });
+  }
+});
+
+it("restores the proxy from the newest kept copy that parses", async () => {
+  const dir = await fixture();
+  try {
+    await writeFile(join(dir, "cli-login.json.before-2026-01-02T00-00-00-000Z-ab12cd34"), "{ not json");
+    const { status, stdout } = run(["--data-dir", dir]);
+    expect(stdout).toContain("PASS cli-login.json: restored proxy from cli-login.json.before-2026-01-01");
+    expect(status).toBe(0);
+  } finally {
+    await rm(dir, { recursive: true, force: true });
+  }
+});
+
+it("passes with a number in the main settings' env, which Paseo Subscriptions doesn't read", async () => {
+  const dir = await fixture();
+  try {
+    await writeFile(
+      join(dir, "backups/claude-settings-2026-01-01T00-00-00-000Z.json"),
+      JSON.stringify({ env: { HTTPS_PROXY: "http://127.0.0.1:7893", BASH_DEFAULT_TIMEOUT_MS: 300_000 } }),
+    );
+    const result = run(["--data-dir", dir]);
+    expect(result.stdout).toContain("PASS claude-settings");
+    expect(result.status).toBe(0);
+  } finally {
+    await rm(dir, { recursive: true, force: true });
+  }
 });
