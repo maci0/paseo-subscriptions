@@ -8,7 +8,7 @@ import { STRATEGY_LABEL } from "../../shared/preferences";
 import { previewRoute, setCliLoginsHidden } from "../../shared/rpc";
 import { MONO, quotaPalette } from "../colors";
 import { describe, stoppedWaiting, type ZeroSubStore } from "../store";
-import { AlertText, Badge, Button, Card, focusRing, Icon, targetSize, useText } from "../ui";
+import { AlertText, Badge, Button, Card, focusRing, Icon, ROW, targetSize, useText } from "../ui";
 import { useTextInput } from "./form";
 import type { AccountSort, metrics } from "./metrics";
 import { keyedTextRows } from "./text-rows";
@@ -182,7 +182,7 @@ export function RoutePreview({
         label: "Optional model",
         maxLength: 200,
       })}
-      <View style={{ alignSelf: "flex-start" }}>
+      <View style={ROW}>
         <Button theme={theme} size="small" label="Check routing" busy={busy} onPress={run} />
       </View>
       {!busy && result ? (
@@ -217,7 +217,7 @@ export function TableHeader({ theme, compact }: { theme: Theme; compact: boolean
   return (
     <View style={{ flexDirection: "row", paddingHorizontal: 12, paddingVertical: 6, gap: 6 }}>
       <Text style={[text.small, { flex: 1 }]}>Account</Text>
-      <Text style={[text.small, { width: 64 }]}>Status</Text>
+      <Text style={[text.small, { width: 74 }]}>Status</Text>
       <Text style={[text.small, { width: 50, textAlign: "right" }]}>Left</Text>
       {!compact ? (
         <>
@@ -314,11 +314,13 @@ export function AccountRow({
           {account.label}
         </Text>
         {disabled ? (
-          <View style={{ width: 64, alignItems: "flex-start" }}>
+          <View style={{ width: 74, alignItems: "flex-start" }}>
             <Badge theme={theme} label={status} tone="inverse" />
           </View>
         ) : (
-          <Text style={[text.small, { width: 64, color: statusColor }]}>{status}</Text>
+          <Text numberOfLines={1} style={[text.small, { width: 74, color: statusColor }]}>
+            {status}
+          </Text>
         )}
         <Text style={[text.small, { fontFamily: MONO, width: 50, textAlign: "right" }]}>{room}</Text>
         {!compact ? (
@@ -334,7 +336,7 @@ export function AccountRow({
         ) : null}
         <Icon name={open ? "ChevronUp" : "ChevronDown"} size={14} color={theme.colors.foregroundMuted} />
       </View>
-      {detail ? <Text style={text.small}>{detail}</Text> : null}
+      {detail ? <Text style={[text.small, { marginTop: 2 }]}>{detail}</Text> : null}
     </Pressable>
   );
 }

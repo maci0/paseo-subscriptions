@@ -55,7 +55,7 @@ export function CodexFastModal({
     );
   };
   return (
-    <Modal title={`Fast mode for ${account.label}`} open onOpenChange={(open) => (open ? undefined : onClose())}>
+    <Modal title={`Fast mode for ${account.label}`} open onOpenChange={(open) => !open && onClose()}>
       <Modal.Content>
         <Text style={text.muted}>
           Eligible agents on this account use Fast through the end of that day in your time zone when usage allows. Fast

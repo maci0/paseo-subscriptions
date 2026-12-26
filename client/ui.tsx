@@ -206,9 +206,9 @@ export function Button({
           disabled: Boolean(inactive),
           busy: Boolean(busy),
           expanded,
-          selected: pressed !== undefined ? pressed : undefined,
+          selected: pressed,
         }}
-        aria-pressed={pressed !== undefined ? pressed : undefined}
+        aria-pressed={pressed}
         disabled={inactive}
         onPress={onPress}
         onFocus={() => setFocused(true)}
@@ -477,7 +477,7 @@ export const UsageBar = memo(function UsageBar({
         </View>
       ) : (
         <>
-          <Text style={{ color: colors.foregroundMuted, fontSize: 12, width: 48 }}>{label.replace(" · ", "\n")}</Text>
+          <Text style={{ color: colors.foregroundMuted, fontSize: 12, width: 64 }}>{label.replace(" · ", "\n")}</Text>
           {value}
         </>
       )}
@@ -564,28 +564,28 @@ export const UsageBar = memo(function UsageBar({
           ...focusRing(focused, colors.accent),
         }}
       >
-        <View
-          pointerEvents="none"
-          style={{ height: 4, borderRadius: RADIUS.bar, backgroundColor: muted ? colors.surface1 : colors.surface2 }}
-        >
-          <View style={{ width: `${percent}%`, height: 4, borderRadius: RADIUS.bar, backgroundColor: fill }} />
+        <View pointerEvents="none" style={{ marginHorizontal: 4 }}>
+          <View
+            style={{ height: 4, borderRadius: RADIUS.bar, backgroundColor: muted ? colors.surface1 : colors.surface2 }}
+          >
+            <View style={{ width: `${percent}%`, height: 4, borderRadius: RADIUS.bar, backgroundColor: fill }} />
+          </View>
+          <View
+            style={{
+              position: "absolute",
+              left: `${max}%`,
+              top: "50%",
+              marginLeft: -4,
+              marginTop: -9,
+              width: 8,
+              height: 18,
+              borderRadius: RADIUS.field,
+              backgroundColor: colors.foreground,
+              borderWidth: 1,
+              borderColor: colors.surface1,
+            }}
+          />
         </View>
-        <View
-          pointerEvents="none"
-          style={{
-            position: "absolute",
-            left: `${max}%`,
-            top: "50%",
-            marginLeft: -4,
-            marginTop: -9,
-            width: 8,
-            height: 18,
-            borderRadius: RADIUS.field,
-            backgroundColor: colors.foreground,
-            borderWidth: 1,
-            borderColor: colors.surface1,
-          }}
-        />
       </View>
       {!compact ? (
         <View style={{ minWidth: 98, alignItems: "flex-end", gap: 1 }}>
@@ -666,18 +666,19 @@ export function AlertText({
 
 export function useText(theme: Theme) {
   return useMemo(() => {
-    const palette = quotaPalette(theme.colors.surface1);
+    const c = theme.colors;
+    const palette = quotaPalette(c.surface1);
     return {
-      title: { color: theme.colors.foreground, fontSize: 22, lineHeight: 28, fontWeight: "700" as const },
-      heading: { color: theme.colors.foreground, fontSize: 15, lineHeight: 20, fontWeight: "600" as const },
-      body: { color: theme.colors.foreground, fontSize: 14, lineHeight: 19 },
-      strong: { color: theme.colors.foreground, fontSize: 14, lineHeight: 19, fontWeight: "600" as const },
-      muted: { color: theme.colors.foregroundMuted, fontSize: 13, lineHeight: 18 },
-      small: { color: theme.colors.foregroundMuted, fontSize: 12, lineHeight: 16 },
-      danger: { color: palette?.critical ?? theme.colors.statusDanger, fontSize: 13, lineHeight: 18 },
-      warning: { color: palette?.warn ?? theme.colors.statusWarning, fontSize: 13, lineHeight: 18 },
+      title: { color: c.foreground, fontSize: 22, lineHeight: 28, fontWeight: "700" as const },
+      heading: { color: c.foreground, fontSize: 15, lineHeight: 20, fontWeight: "600" as const },
+      body: { color: c.foreground, fontSize: 14, lineHeight: 19 },
+      strong: { color: c.foreground, fontSize: 14, lineHeight: 19, fontWeight: "600" as const },
+      muted: { color: c.foregroundMuted, fontSize: 13, lineHeight: 18 },
+      small: { color: c.foregroundMuted, fontSize: 12, lineHeight: 16 },
+      danger: { color: palette?.critical ?? c.statusDanger, fontSize: 13, lineHeight: 18 },
+      warning: { color: palette?.warn ?? c.statusWarning, fontSize: 13, lineHeight: 18 },
       mono: {
-        color: theme.colors.foreground,
+        color: c.foreground,
         fontFamily: MONO,
         fontSize: 20,
         lineHeight: 26,

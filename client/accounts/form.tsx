@@ -29,8 +29,6 @@ interface TextInputProps {
   maxLength: number;
   secure?: boolean;
   autoFocus?: boolean;
-  /** Share of a wrapping row. */
-  flex?: number;
   /** Announced with the field (WCAG 3.3.2, 4.1.3); e.g. a format or an error to fix. */
   hint?: string;
   invalid?: boolean;
@@ -69,7 +67,7 @@ export function useTextInput(theme: Theme, editable = true) {
         secureTextEntry={props.secure}
         editable={editable && !props.locked}
         onSubmitEditing={props.onSubmit}
-        style={props.flex ? [style, { flex: props.flex, minWidth: 76 * props.flex }] : style}
+        style={style}
         accessibilityLabel={props.label}
         accessibilityHint={props.hint}
         aria-invalid={props.invalid ? true : undefined}

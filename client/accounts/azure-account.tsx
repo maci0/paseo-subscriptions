@@ -169,7 +169,7 @@ export function AzureAccountModal({
 }) {
   const toast = useToast();
   return (
-    <Modal title={`Azure settings for ${account.label}`} open onOpenChange={(open) => (open ? undefined : onClose())}>
+    <Modal title={`Azure settings for ${account.label}`} open onOpenChange={(open) => !open && onClose()}>
       <Modal.Content>
         <AzureAccountForm
           theme={theme}

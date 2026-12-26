@@ -395,7 +395,7 @@ export function BedrockAccountModal({
 }) {
   const toast = useToast();
   return (
-    <Modal title={`Bedrock settings for ${account.label}`} open onOpenChange={(open) => (open ? undefined : onClose())}>
+    <Modal title={`Bedrock settings for ${account.label}`} open onOpenChange={(open) => !open && onClose()}>
       <Modal.Content>
         <BedrockAccountForm
           theme={theme}

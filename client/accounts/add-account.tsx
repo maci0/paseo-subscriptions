@@ -147,18 +147,6 @@ export function AddAccountModal({
 
   const [saving, setSaving] = useState(false);
   const backToMode = useCallback(() => setMode("ask"), []);
-  const backRow = (
-    <View style={ROW}>
-      <Button
-        theme={theme}
-        label="Back"
-        tooltip="Choose a different way to connect"
-        tooltipAlign="start"
-        disabled={saving}
-        onPress={backToMode}
-      />
-    </View>
-  );
   const doneRow = (
     <View style={ACTIONS}>
       <Button
@@ -252,7 +240,16 @@ export function AddAccountModal({
     const paidFallback = state?.paidApiFallback ?? false;
     body = (
       <>
-        {backRow}
+        <View style={ROW}>
+          <Button
+            theme={theme}
+            label="Back"
+            tooltip="Choose a different way to connect"
+            tooltipAlign="start"
+            disabled={saving}
+            onPress={backToMode}
+          />
+        </View>
         {mode === "vertex" ? (
           <VertexAccountForm {...form} family={family === "antigravity" ? family : "claude"} onDone={onClose} />
         ) : mode === "bedrock" ? (
@@ -343,7 +340,7 @@ export function AddAccountModal({
   }
 
   return (
-    <Modal title={title} open onOpenChange={(open) => (open ? undefined : close())}>
+    <Modal title={title} open onOpenChange={(open) => !open && close()}>
       <Modal.Content>
         {accountId && account && !finished ? (
           <Text style={text.body}>
@@ -419,6 +416,7 @@ export function SignInSteps({
     family !== "antigravity" &&
     browserUsable &&
     (family !== "claude" || (Boolean(login.url) && Boolean(login.codeUrl)));
+  const switchLabel = method === "code" ? "Use the host browser instead" : "Use a code on another device";
   return (
     <View style={{ gap: 16 }}>
       <Step theme={theme} number={1} title={`Open the ${service} sign-in page`}>
@@ -539,27 +537,27 @@ export function SignInSteps({
 
       {login.message ? <Text style={text.small}>{login.message}</Text> : null}
 
-      {canSwitch ? (
-        <Pressable
-          accessibilityRole="button"
-          accessibilityLabel={method === "code" ? "Use the host browser instead" : "Use a code on another device"}
-          onPress={() => onSwitch(method === "code" ? "browser" : "code")}
-          style={{ alignSelf: "flex-start", paddingVertical: 10, minHeight: targetSize(44) }}
-        >
-          <Text style={{ color: theme.colors.accent, fontSize: 13, lineHeight: 18, fontWeight: "600" }}>
-            {method === "code" ? "Use the host browser instead" : "Use a code on another device"}
-          </Text>
-        </Pressable>
-      ) : null}
-      {onCancel ? (
-        <View style={ACTIONS}>
-          <Button
-            theme={theme}
-            label="Cancel sign-in"
-            tooltip="Close and cancel this sign-in"
-            tooltipAlign="end"
-            onPress={onCancel}
-          />
+      {canSwitch || onCancel ? (
+        <View style={canSwitch ? [ROW, { alignItems: "center", justifyContent: "space-between" }] : ACTIONS}>
+          {canSwitch ? (
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel={switchLabel}
+              onPress={() => onSwitch(method === "code" ? "browser" : "code")}
+              style={{ justifyContent: "center", minHeight: targetSize(36) }}
+            >
+              <Text style={[text.muted, { color: theme.colors.accent, fontWeight: "600" }]}>{switchLabel}</Text>
+            </Pressable>
+          ) : null}
+          {onCancel ? (
+            <Button
+              theme={theme}
+              label="Cancel sign-in"
+              tooltip="Close and cancel this sign-in"
+              tooltipAlign="end"
+              onPress={onCancel}
+            />
+          ) : null}
         </View>
       ) : null}
     </View>

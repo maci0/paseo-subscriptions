@@ -9,6 +9,7 @@ vi.mock("react", async (importOriginal) => ({
 }));
 vi.mock("react-native", () => ({ Platform: { OS: "web" }, Text: "Text", View: "View", Pressable: "Pressable" }));
 vi.mock("@getpaseo/plugin/client/ui", () => ({
+  SettingsCard: "SettingsCard",
   SettingsSwitch: "SettingsSwitch",
   TextInput: "TextInput",
   useToast: () => ({ show: () => undefined, error: () => undefined }),

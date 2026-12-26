@@ -69,12 +69,15 @@ export function Planning({
           {action}
         </Text>
       ))}
-      <Button
-        theme={theme}
-        label={vertex ? "Hide Vertex AI" : "Discover Vertex AI models"}
-        expanded={vertex}
-        onPress={() => setVertex(!vertex)}
-      />
+      <View style={ROW}>
+        <Button
+          theme={theme}
+          size="small"
+          label={vertex ? "Hide Vertex AI" : "Discover Vertex AI models"}
+          expanded={vertex}
+          onPress={() => setVertex(!vertex)}
+        />
+      </View>
       {vertex ? (
         <>
           <Text style={text.muted}>
@@ -126,13 +129,16 @@ export function Planning({
               maxLength: 40,
             })}
           </Field>
-          <Button
-            theme={theme}
-            label="List deployments"
-            busy={busy}
-            disabled={!!invalid || !target.project || !target.region}
-            onPress={() => void discover()}
-          />
+          <View style={ROW}>
+            <Button
+              theme={theme}
+              size="small"
+              label="List deployments"
+              busy={busy}
+              disabled={!!invalid || !target.project || !target.region}
+              onPress={() => void discover()}
+            />
+          </View>
           <ErrorText theme={theme} error={invalid || error} />
           {result ? (
             <Text selectable accessibilityLiveRegion="polite" style={text.body}>

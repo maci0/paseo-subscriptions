@@ -303,7 +303,7 @@ export function AccountsSurface(props: PluginSurfaceProps & { store: ZeroSubStor
         {displayOpen ? (
           <DisplayControls display={display} change={setDisplay} store={store} state={state} accounts={accounts} />
         ) : filtered ? (
-          <View style={{ alignSelf: "flex-start" }}>
+          <View style={ROW}>
             <Button
               theme={theme}
               size="small"
@@ -380,7 +380,7 @@ export function AccountsSurface(props: PluginSurfaceProps & { store: ZeroSubStor
                 : "Choose Add beside a provider to connect one."}
             </Text>
             {accounts.length ? (
-              <View style={{ alignSelf: "flex-start" }}>
+              <View style={ROW}>
                 <Button
                   theme={theme}
                   size="small"
@@ -725,7 +725,7 @@ function FamilySection({
                   ? selected === account.id
                     ? { gap: 8, marginBottom: 8 }
                     : undefined
-                  : { width: cardWidth, minHeight: compact ? 256 : 224, ...drag.style(account.id) }
+                  : { width: cardWidth, minHeight: columns > 1 ? 224 : undefined, ...drag.style(account.id) }
               }
             >
               {display.dense ? (
@@ -1466,7 +1466,7 @@ function AccountCard({
       <View
         style={{
           marginTop: "auto",
-          paddingTop: 4,
+          paddingTop: 8,
           borderTopWidth: 1,
           borderTopColor: theme.colors.border,
           flexDirection: "row",
@@ -1588,13 +1588,7 @@ function AccountCard({
       ) : null}
       {editingApi ? (
         vertex && (account.family === "claude" || account.family === "antigravity" || account.family === "pi") ? (
-          <Modal
-            open
-            title="Vertex AI settings"
-            onOpenChange={(open) => {
-              if (!open) setEditingApi(false);
-            }}
-          >
+          <Modal open title="Vertex AI settings" onOpenChange={setEditingApi}>
             <Modal.Content>
               <VertexAccountForm
                 theme={theme}
@@ -1753,7 +1747,7 @@ function RenameModal({
     );
   };
   return (
-    <Modal title="Rename account" open onOpenChange={(open) => (open ? undefined : onClose())}>
+    <Modal title="Rename account" open onOpenChange={(open) => !open && onClose()}>
       <Modal.Content>
         <Text style={text.muted}>A short name you'll recognize in the composer, like "Work" or "Personal".</Text>
         {input({
@@ -1800,17 +1794,9 @@ const Avatar = memo(function Avatar({
   label,
   status,
 }: { theme: Theme } & Pick<AccountView, "label" | "status">) {
-  if (status === "disabled")
-    return (
-      <View
-        accessibilityElementsHidden
-        importantForAccessibility="no-hide-descendants"
-        style={{ width: 32, height: 32, alignItems: "center", justifyContent: "center" }}
-      >
-        <Icon name="CirclePause" size={25} color={theme.colors.foreground} />
-      </View>
-    );
-  const initial = firstGrapheme(label.trimStart()).toUpperCase() || "?";
+  const c = theme.colors;
+  const disabled = status === "disabled";
+  const initial = disabled ? "" : firstGrapheme(label.trimStart()).toUpperCase() || "?";
   return (
     <View
       accessibilityElementsHidden
@@ -1821,32 +1807,38 @@ const Avatar = memo(function Avatar({
         borderRadius: RADIUS.card,
         alignItems: "center",
         justifyContent: "center",
-        backgroundColor: theme.colors.surface2,
+        backgroundColor: c.surface2,
         borderWidth: 1,
-        borderColor: theme.colors.border,
+        borderColor: c.border,
       }}
     >
-      <Text style={{ color: theme.colors.foreground, fontSize: 15, fontWeight: "700" }}>{initial}</Text>
-      <View
-        style={{
-          position: "absolute",
-          right: -3,
-          bottom: -3,
-          width: 11,
-          height: 11,
-          borderRadius: RADIUS.pill,
-          borderWidth: 2,
-          borderColor: theme.colors.surface1,
-          backgroundColor:
-            status === "ready"
-              ? theme.colors.statusSuccess
-              : status === "limited"
-                ? theme.colors.statusDanger
-                : status === "signed_out"
-                  ? theme.colors.statusWarning
-                  : theme.colors.foregroundMuted,
-        }}
-      />
+      {disabled ? (
+        <Icon name="CirclePause" size={18} color={c.foregroundMuted} />
+      ) : (
+        <>
+          <Text style={{ color: c.foreground, fontSize: 15, fontWeight: "700" }}>{initial}</Text>
+          <View
+            style={{
+              position: "absolute",
+              right: -3,
+              bottom: -3,
+              width: 11,
+              height: 11,
+              borderRadius: RADIUS.pill,
+              borderWidth: 2,
+              borderColor: c.surface1,
+              backgroundColor:
+                status === "ready"
+                  ? c.statusSuccess
+                  : status === "limited"
+                    ? c.statusDanger
+                    : status === "signed_out"
+                      ? c.statusWarning
+                      : c.foregroundMuted,
+            }}
+          />
+        </>
+      )}
     </View>
   );
 });

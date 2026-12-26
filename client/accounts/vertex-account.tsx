@@ -1,5 +1,5 @@
 import type { PluginSurfaceProps } from "@getpaseo/plugin/client";
-import { SettingsSwitch, useToast } from "@getpaseo/plugin/client/ui";
+import { SettingsCard, SettingsSwitch, useToast } from "@getpaseo/plugin/client/ui";
 import { useState } from "react";
 import { Text, View } from "react-native";
 import {
@@ -119,12 +119,14 @@ export function VertexAccountForm({
       </Text>
       {field("Google Cloud project ID", project, setProject, "Use the file's project", 30)}
       {field("Location", region, setRegion, "global", 40)}
-      <SettingsSwitch
-        label="Also use for OpenCode Vertex models"
-        value={openCode}
-        disabled={saving}
-        onValueChange={setOpenCode}
-      />
+      <SettingsCard>
+        <SettingsSwitch
+          label="Also use for OpenCode Vertex models"
+          value={openCode}
+          disabled={saving}
+          onValueChange={setOpenCode}
+        />
+      </SettingsCard>
       {family === "pi" || openCode ? (
         <View style={{ gap: 4 }}>
           {field("Composer model shortcut (optional)", shortcut, setShortcut, "gemini-3.5-flash", 142)}

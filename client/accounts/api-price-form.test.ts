@@ -3,6 +3,7 @@ import { describe, expect, it, vi } from "vitest";
 vi.mock("react-native", () => ({ Text: "Text", View: "View" }));
 vi.mock("@getpaseo/plugin/client/ui", () => ({ TextInput: "TextInput", useToast: () => ({}) }));
 vi.mock("../ui", () => ({
+  ROW: {},
   RADIUS: { field: 6, control: 8, card: 12, pill: 999 },
   useText: () => new Proxy({}, { get: () => ({}) }),
 }));

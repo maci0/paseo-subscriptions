@@ -290,7 +290,7 @@ function HomesModal({
     );
   };
   return (
-    <Modal title={`Where ${copy.name} accounts are kept`} open onOpenChange={(open) => (open ? undefined : onClose())}>
+    <Modal title={`Where ${copy.name} accounts are kept`} open onOpenChange={(open) => !open && onClose()}>
       <Modal.Content>
         <Text style={text.muted}>
           {`Now: ${homes.dir}. Each added account has a folder of its own there (its ${copy.variable}), named after it like its script, with its ${copy.holds}; new ones are ${copy.setUp} inside Paseo Subscriptions's own folder, then moved there.`}
@@ -431,7 +431,7 @@ export function AddPiAccountModal({ theme, store, onClose }: { theme: Theme; sto
     <Modal
       title={PI_MODES.find((entry) => entry.mode === mode)?.title ?? "Add Pi account"}
       open
-      onOpenChange={(open) => (open ? undefined : onClose())}
+      onOpenChange={(open) => !open && onClose()}
     >
       <Modal.Content>
         <View style={ROW}>
@@ -511,7 +511,7 @@ export function ProxyModal({
     );
   };
   return (
-    <Modal title={`Proxy for ${account.label}`} open onOpenChange={(open) => (open ? undefined : onClose())}>
+    <Modal title={`Proxy for ${account.label}`} open onOpenChange={(open) => !open && onClose()}>
       <Modal.Content>
         <Text style={text.muted}>
           {account.proxy

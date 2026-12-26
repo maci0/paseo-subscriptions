@@ -268,7 +268,7 @@ export function ApiAccountModal({
 }) {
   const toast = useToast();
   return (
-    <Modal title={`API settings for ${account.label}`} open onOpenChange={(open) => (open ? undefined : onClose())}>
+    <Modal title={`API settings for ${account.label}`} open onOpenChange={(open) => !open && onClose()}>
       <Modal.Content>
         <ApiAccountForm
           theme={theme}

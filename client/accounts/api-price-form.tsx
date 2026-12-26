@@ -4,7 +4,7 @@ import { Text, View } from "react-native";
 import { apiUsageLines } from "../../shared/format";
 import type { AccountView, ApiPrice } from "../../shared/model";
 import { nfc } from "../../shared/text";
-import { Button, IconButton, useText } from "../ui";
+import { Button, IconButton, ROW, useText } from "../ui";
 import { Field, useTextInput } from "./form";
 
 type Theme = PluginSurfaceProps["theme"];
@@ -73,38 +73,43 @@ export function PriceFields<Row extends PriceRow>({
   const text = useText(theme);
   const input = useTextInput(theme, !saving);
   const nextRowId = useRef(rows.length);
-  const cell = (row: Row, field: Exclude<keyof BedrockPriceRow, "id">, placeholder: string, flex: number) =>
-    input({
-      value: (row as unknown as BedrockPriceRow)[field],
-      onChangeText: (value) =>
-        setRows((all) => all.map((current) => (current.id === row.id ? { ...current, [field]: value } : current))),
-      placeholder,
-      label: field === "model" ? "Model" : `${placeholder} price of ${row.model || "this model"}`,
-      maxLength: field === "model" ? 200 : 12,
-      numeric: field !== "model",
-      flex,
-    });
+  const cell = (row: Row, field: Exclude<keyof BedrockPriceRow, "id">, placeholder: string, flex: number) => (
+    <View style={{ flex, minWidth: 76 * flex, gap: 3 }}>
+      <Text style={text.small}>{placeholder}</Text>
+      {input({
+        value: (row as unknown as BedrockPriceRow)[field],
+        onChangeText: (value) =>
+          setRows((all) => all.map((current) => (current.id === row.id ? { ...current, [field]: value } : current))),
+        placeholder,
+        label: field === "model" ? "Model" : `${placeholder} price of ${row.model || "this model"}`,
+        maxLength: field === "model" ? 200 : 12,
+        numeric: field !== "model",
+      })}
+    </View>
+  );
   return (
     <Field theme={theme} title="Prices (optional, USD per 1M tokens)">
       <Text style={text.small}>{note}</Text>
       {rows.map((row) => (
-        <View key={row.id} style={{ flexDirection: "row", flexWrap: "wrap", alignItems: "center", gap: 6 }}>
+        <View key={row.id} style={{ flexDirection: "row", flexWrap: "wrap", alignItems: "flex-end", gap: 6 }}>
           {cell(row, "model", "Model", 2)}
           {cell(row, "input", "Input", 1)}
           {cell(row, "cachedInput", bedrock ? "Cache read" : "Cached", 1)}
           {bedrock ? cell(row, "cacheWrite", "Cache write", 1) : null}
           {cell(row, "output", "Output", 1)}
-          <IconButton
-            theme={theme}
-            icon="Trash2"
-            label={row.model ? `Remove prices for ${row.model}` : "Remove price"}
-            tooltip="Remove this model's prices"
-            disabled={saving}
-            onPress={() => setRows((all) => all.filter((current) => current.id !== row.id))}
-          />
+          <View style={{ paddingBottom: 4 }}>
+            <IconButton
+              theme={theme}
+              icon="Trash2"
+              label={row.model ? `Remove prices for ${row.model}` : "Remove price"}
+              tooltip="Remove this model's prices"
+              disabled={saving}
+              onPress={() => setRows((all) => all.filter((current) => current.id !== row.id))}
+            />
+          </View>
         </View>
       ))}
-      <View style={{ flexDirection: "row" }}>
+      <View style={ROW}>
         <Button
           theme={theme}
           size="small"
