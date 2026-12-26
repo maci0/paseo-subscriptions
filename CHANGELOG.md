@@ -11,6 +11,17 @@ Installs of ZeroSub, 1.x and 2.7 or earlier migrate once as [docs/migration.md](
 
 ## [Unreleased]
 
+## [2.30.0] - 2026-12-26
+
+### Changed
+
+- Inset usage slider tracks so thumbs sit flush at 100%, widened desktop window labels for multi-word model names, removed extra empty height on single-column compact cards, boxed disabled avatars consistently, and balanced card footer spacing.
+- Widened table status columns to avoid wrapping, aligned timeline row icons with first-line text, scoped planning buttons to compact width, added persistent column labels to per-model price inputs, combined sign-in footer actions into one row, and framed the Vertex OpenCode switch in a settings card.
+
+### Compatibility
+
+- Minimum Paseo is still 0.21.1.
+
 ## [2.29.0] - 2026-12-25
 
 ### Changed
