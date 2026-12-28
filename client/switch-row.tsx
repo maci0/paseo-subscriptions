@@ -6,7 +6,7 @@ import { FAMILY_LABEL } from "../shared/model";
 import type { SwitchRow } from "../shared/timeline";
 import { useMinute } from "./minute";
 import { quotaPalette } from "./colors";
-import { RADIUS } from "./ui";
+import { PRETTY, RADIUS } from "./ui";
 
 /** When the limit ends; null once it has, as the row outlives it. */
 function resetIn({ resetsAt }: SwitchRow): string | null {
@@ -163,7 +163,7 @@ export function SwitchRowView({ item, theme }: PluginTimelineItemProps<SwitchRow
           }
         />
       </View>
-      <Text style={{ color: theme.colors.foregroundMuted, fontSize: 13, lineHeight: 18, flexShrink: 1 }}>
+      <Text style={{ color: theme.colors.foregroundMuted, fontSize: 13, lineHeight: 18, flexShrink: 1, ...PRETTY }}>
         {describeRow(row)}
       </Text>
     </View>

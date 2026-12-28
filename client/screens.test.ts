@@ -547,6 +547,8 @@ describe("the accounts screen", () => {
 
   it("says agents wait at a switch when they don't keep going by themselves", () => {
     expect(textOf(setUp().surface())).toContain(" ready · auto-switch and resume");
+    // Long text inside inherits this; the shorthand textWrap would undo one-line names.
+    expect(setUp().surface()).toMatchObject({ props: { style: { textWrapStyle: "pretty" } } });
     expect(textOf(setUp({ autoContinue: false }).surface())).toContain("pause after switching");
     expect(textOf(setUp({ autoSwitch: false }).surface())).toContain("manual switching");
   });

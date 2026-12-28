@@ -31,7 +31,7 @@ vi.mock("@getpaseo/plugin/client/ui", () => ({
 vi.mock("./account-pill-button", () => ({ AccountPillButton: "AccountPillButton" }));
 // A running agent's control sits in a view that checks whether it's on screen; called here as a plain
 // function, hooks do nothing, and `render` below unwraps it to the Select.
-vi.mock("react-native", () => ({ View: "View" }));
+vi.mock("react-native", () => ({ Platform: { OS: "web" }, View: "View" }));
 vi.mock("react", async (importOriginal) => ({
   ...(await importOriginal<typeof import("react")>()),
   useRef: () => ({ current: null }),

@@ -2,7 +2,7 @@ import { describe, expect, it, vi } from "vitest";
 import type { PaceView } from "../../shared/model";
 
 // Node tests can't load the react-native views beside this pure text.
-vi.mock("react-native", () => ({ Text: () => null, View: () => null }));
+vi.mock("react-native", () => ({ Platform: { OS: "web" }, Text: () => null, View: () => null }));
 
 import { describePace, type PaceCopy } from "./pace";
 

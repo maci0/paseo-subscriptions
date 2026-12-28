@@ -16,6 +16,7 @@ import {
   preferences,
   STRATEGY_LABEL,
 } from "../../shared/preferences";
+import { PRETTY } from "../ui";
 import { useSegments } from "../segments";
 import { useStore, type ZeroSubStore } from "../store";
 import { ComposerPillRows } from "./composer-settings";
@@ -90,7 +91,7 @@ export function PreferencesScreen({
   const message = draft?.over === saved ? draft.text : saved;
   const typed = draft ? message.trim() : "";
   return (
-    <>
+    <View style={PRETTY}>
       {settings.saveError && !savedPrompt ? (
         <Text accessibilityRole="alert" style={{ color: theme.colors.statusDanger }}>
           {settings.saveError}
@@ -326,6 +327,6 @@ export function PreferencesScreen({
           </SettingsSection>
         </View>
       ) : null}
-    </>
+    </View>
   );
 }

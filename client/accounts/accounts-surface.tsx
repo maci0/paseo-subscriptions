@@ -80,6 +80,7 @@ import {
   IconButton,
   iconEdge,
   Note,
+  PRETTY,
   RADIUS,
   ROW,
   targetSize,
@@ -229,7 +230,7 @@ export function AccountsSurface(props: PluginSurfaceProps & { store: ZeroSubStor
     ) : null;
   return (
     <View
-      style={{ flex: 1, backgroundColor: theme.colors.surface0 }}
+      style={{ flex: 1, backgroundColor: theme.colors.surface0, ...PRETTY }}
       onLayout={(event) => {
         const width = event.nativeEvent.layout.width;
         setSize(width < targetSize(30) * 4 + 200 ? "narrow" : width < 620 ? "compact" : "wide");
@@ -1086,9 +1087,7 @@ function AccountCard({
         return act(
           account.nextAgentUntil ? "CircleX" : "SquarePlus",
           account.nextAgentUntil ? "Cancel next pick" : "Use for next agent",
-          account.nextAgentUntil
-            ? "Cancel this one-time account choice"
-            : "Use once, for the next new agent. Expires in 10 minutes.",
+          account.nextAgentUntil ? "Cancel this one-time account choice" : "For the next new agent, within 10 minutes",
           nextAgent,
           { busy: busy.next, pressed: Boolean(account.nextAgentUntil) },
         );
@@ -1483,7 +1482,7 @@ function AccountCard({
                     label="Sign in for this folder"
                     icon="LogIn"
                     accessibilityLabel={`Sign in for ${scope.folder}`}
-                    tooltip={`Sign ${account.label} in for agents of the provider whose config folder is ${scope.folder}, as the same account.`}
+                    tooltip={`Sign ${account.label} in for agents that use ${scope.folder}`}
                     onPress={() => onSignIn(scope.folder)}
                   />
                 )}

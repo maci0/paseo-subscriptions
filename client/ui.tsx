@@ -737,6 +737,9 @@ export function AlertText({
   );
 }
 
+/** On the web, keeps a paragraph's last line from being one word. Text inside inherits it. */
+export const PRETTY = Platform.OS === "web" ? ({ textWrapStyle: "pretty" } as ViewStyle) : null;
+
 export function useText(theme: Theme) {
   return useMemo(() => {
     const c = theme.colors;
@@ -744,12 +747,12 @@ export function useText(theme: Theme) {
     return {
       title: { color: c.foreground, fontSize: 22, lineHeight: 28, fontWeight: "700" as const },
       heading: { color: c.foreground, fontSize: 15, lineHeight: 20, fontWeight: "600" as const },
-      body: { color: c.foreground, fontSize: 14, lineHeight: 19 },
+      body: { color: c.foreground, fontSize: 14, lineHeight: 19, ...PRETTY },
       strong: { color: c.foreground, fontSize: 14, lineHeight: 19, fontWeight: "600" as const },
-      muted: { color: c.foregroundMuted, fontSize: 13, lineHeight: 18 },
-      small: { color: c.foregroundMuted, fontSize: 12, lineHeight: 16 },
+      muted: { color: c.foregroundMuted, fontSize: 13, lineHeight: 18, ...PRETTY },
+      small: { color: c.foregroundMuted, fontSize: 12, lineHeight: 16, ...PRETTY },
       code: { color: c.foreground, fontFamily: MONO, fontSize: 12, lineHeight: 16 },
-      danger: { color: palette?.critical ?? c.statusDanger, fontSize: 13, lineHeight: 18 },
+      danger: { color: palette?.critical ?? c.statusDanger, fontSize: 13, lineHeight: 18, ...PRETTY },
       warning: { color: palette?.warn ?? c.statusWarning, fontSize: 13, lineHeight: 18 },
       mono: {
         color: c.foreground,
