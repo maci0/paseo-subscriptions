@@ -103,14 +103,16 @@ describe("egressText", () => {
   });
 
   it("gives the address Anthropic sees and its country", () => {
-    expect(egressText(egress("2026-10-28T11:55:00Z"), now)).toBe("IP: 203.0.113.7 (US)");
-    expect(egressText({ ...egress("2026-10-28T11:55:00Z"), country: null }, now)).toBe("IP: 203.0.113.7");
+    expect(egressText(egress("2026-10-28T11:55:00Z"), now)).toBe("IP:\u00a0203.0.113.7 (US)");
+    expect(egressText({ ...egress("2026-10-28T11:55:00Z"), country: null }, now)).toBe("IP:\u00a0203.0.113.7");
   });
 
   it("says how old the address is once it's been an hour, as when checks fail since", () => {
-    expect(egressText(egress("2026-10-28T11:20:00Z", "203.0.113.7", "timed out"), now)).toBe("IP: 203.0.113.7 (US)");
+    expect(egressText(egress("2026-10-28T11:20:00Z", "203.0.113.7", "timed out"), now)).toBe(
+      "IP:\u00a0203.0.113.7 (US)",
+    );
     expect(egressText(egress("2026-10-28T10:50:00Z", "203.0.113.7", "timed out"), now)).toBe(
-      "IP: 203.0.113.7 (US, 1h\u00a0ago)",
+      "IP:\u00a0203.0.113.7 (US,\u00a01h\u00a0ago)",
     );
   });
 

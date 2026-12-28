@@ -354,7 +354,7 @@ describe("account pills", () => {
     expect(pill.face()).toMatchObject({
       label: "work · 24%",
       title:
-        "Claude account: work\n5-hour: 4% used · resets in\u00a02h\u00a040m (18:00)\nWeekly: 24% used · resets in\u00a01d\u00a017h (Fri 09:00)\nIP: 203.0.113.7 (US)",
+        "Claude account: work\n5-hour: 4% used · resets in\u00a02h\u00a040m (18:00)\nWeekly: 24% used · resets in\u00a01d\u00a017h (Fri 09:00)\nIP:\u00a0203.0.113.7 (US)",
     });
     // The countdowns keep up as time goes by.
     vi.setSystemTime(new Date(2026, 9, 28, 15, 21));
@@ -428,7 +428,7 @@ describe("account pills", () => {
     expect(pill.face()).toMatchObject({
       label: "work → home",
       // The address is the one of the account the agent still runs on.
-      title: "Claude account: work, moving to home when its current turn ends\nIP: 203.0.113.7 (US)",
+      title: "Claude account: work, moving to home when its current turn ends\nIP:\u00a0203.0.113.7 (US)",
     });
   });
 

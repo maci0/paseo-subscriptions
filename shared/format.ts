@@ -280,8 +280,8 @@ export function egressText(egress: Egress | null, now: number = Date.now()): str
   const old =
     egress.checkedAt && now - Date.parse(egress.checkedAt) >= EGRESS_FRESH_MS ? formatAge(egress.checkedAt, now) : null;
   const country = egress.country;
-  const notes = country && old ? `${country}, ${old}` : country || old;
-  return `IP: ${egress.ip}${notes ? ` (${notes})` : ""}`;
+  const notes = country && old ? `${country},\u00a0${old}` : country || old;
+  return `IP:\u00a0${egress.ip}${notes ? ` (${notes})` : ""}`;
 }
 
 /** "Limit reached · resets in 2h" for a limited account; null for others. */

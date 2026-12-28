@@ -210,7 +210,7 @@ describe("a card's details and Remove dialog with Grok", () => {
       launcher: "claude-work.sh",
     } as unknown as AccountView);
     expect(details).toBe(
-      "Key …abcd · Anthropic API · via http://127.0.0.1:7890 · IP: 203.0.113.9 (US) · terminal: claude-work.sh",
+      "Key …abcd · Anthropic API · via http://127.0.0.1:7890 · IP:\u00a0203.0.113.9 (US) · terminal: claude-work.sh",
     );
     expect(
       cardDetails({
