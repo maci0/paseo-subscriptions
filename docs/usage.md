@@ -72,7 +72,7 @@ The registry stores the path of the file and the profile's settings. Provider pr
 
 ## Banked resets
 
-Some plans include ChatGPT reset credits or Claude Code limit resets. The card of an account with banked resets shows how many there are, when they expire and **Use reset**. The count includes resets that refill only Fable, shown in parentheses. Use those in Claude Settings → Usage. An agent stopped at a limit also offers a reset from its account button and continues afterward.
+Some plans include ChatGPT reset credits or Claude Code limit resets. The card of an account with banked resets shows how many there are, when they expire and **Use reset**. The count includes resets that refill only Fable, shown in parentheses. Use those in Claude under Settings → Usage. An agent stopped at a limit also offers a reset from its account button and continues afterward.
 
 - A reset can't be undone. Using one by hand asks for confirmation and shows what it refills. Asking again while a reset runs, or within five minutes after one, spends no second reset.
 - If a reset gets no reply, tries within the next ten minutes repeat the same request. After that, refresh the usage and check how many resets are left before you try again. A cached reading can't settle an unanswered request.

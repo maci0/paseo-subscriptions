@@ -125,7 +125,7 @@ export function VertexAccountForm({
         setPath,
         account ? "Keep the current file" : "~/.secrets/service-account.json",
         4096,
-        account ? "Use a file path only." : "Use a file path only. Leave blank to use GOOGLE_APPLICATION_CREDENTIALS.",
+        account ? "Use a file path only." : "Use a file path only. Empty uses GOOGLE_APPLICATION_CREDENTIALS.",
       )}
       {field("Google Cloud project ID", project, setProject, "Use the file's project", 30)}
       {field("Location", region, setRegion, "global", 40)}
