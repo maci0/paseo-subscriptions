@@ -52,10 +52,6 @@ export const ROW = { flexDirection: "row", flexWrap: "wrap", gap: 8 } as const;
 /** `ROW` for a form's Cancel and primary buttons, on the right. */
 export const ACTIONS = { ...ROW, justifyContent: "flex-end" } as const;
 
-/** Plain-http base URL warning. */
-export const INSECURE_HTTP_HINT =
-  "Over http:// the key travels unencrypted. Use https:// unless the gateway is on a network you trust.";
-
 /** True for a plain-http base URL off this machine (localhost/link-local forms exempt). */
 export function insecureHttpUrl(baseUrl: string): boolean {
   const url = baseUrl.trim();

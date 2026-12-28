@@ -11,7 +11,7 @@ import {
 } from "../../shared/model";
 import { addApiAccount, updateApiAccount } from "../../shared/rpc";
 import { useStore, type ZeroSubStore } from "../store";
-import { INSECURE_HTTP_HINT, insecureHttpUrl, useText } from "../ui";
+import { insecureHttpUrl, useText } from "../ui";
 import { billingNote, Field, FormFooter, kept, useSave, useTextInput } from "./form";
 import { SessionsSwitch } from "./sessions-switch";
 
@@ -115,7 +115,9 @@ export function ApiAccountForm({
 
   const [keyName, secret] = keyKind === "api_key" ? ["API key", "key"] : ["Token", "token"];
   const insecure = insecureHttpUrl(baseUrl);
-  const insecureHint = gateway ? "Use https:// for a gateway outside this machine." : INSECURE_HTTP_HINT;
+  const insecureHint = gateway
+    ? "Use https:// for a gateway outside this machine."
+    : `Over http:// the ${secret} travels unencrypted. Use https:// unless the gateway is on a network you trust.`;
 
   return (
     <View style={{ gap: 16 }}>

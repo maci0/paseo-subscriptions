@@ -135,10 +135,15 @@ describe("saving", () => {
   it("names the token wherever it named the key", () => {
     const account = { id: "gateway", family: "claude", api: { keyKind: "auth_token", keyHint: "9f2a" } };
     expect(setUp({ account }).input("Token").props.placeholder).toBe("Keep the current token (…9f2a)");
-    const { draw, shows } = setUp();
+    const { draw, type, shows } = setUp();
+    const insecure = (secret: string) =>
+      `Over http:// the ${secret} travels unencrypted. Use https:// unless the gateway is on a network you trust.`;
+    type("Base URL", "http://gateway.example.com");
+    expect(shows(insecure("key"))).toBe(true);
     expect(shows("Enter the name and key to add this account.")).toBe(true);
     const kind = find(draw(), (element) => element.type === "SettingsSelect");
     (kind.props.onValueChange as (value: string) => void)("auth_token");
+    expect(shows(insecure("token"))).toBe(true);
     expect(shows("Enter the name and token to add this account.")).toBe(true);
   });
 
