@@ -113,7 +113,7 @@ export function ApiAccountForm({
     return added.accountId;
   }
 
-  const keyName = keyKind === "api_key" ? "API key" : "Auth token";
+  const keyName = keyKind === "api_key" ? "API key" : "Token";
   const insecure = insecureHttpUrl(baseUrl);
   const insecureHint = gateway ? "Use https:// for a gateway outside this machine." : INSECURE_HTTP_HINT;
 

@@ -159,7 +159,7 @@ describe("a new Claude API account's form", () => {
     (find(fill(), (element) => element.type === "SettingsSelect").props.onValueChange as (value: string) => void)(
       "auth_token",
     );
-    (input("Auth token").props.onChangeText as (text: string) => void)(" token-1234 ");
+    (input("Token").props.onChangeText as (text: string) => void)(" token-1234 ");
     (input("Base URL").props.onChangeText as (text: string) => void)("https://gateway.example.com");
     (
       find(fill(), (element) => element.type === "SettingsSwitch" && element.props.label === "Turn off telemetry").props

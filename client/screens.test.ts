@@ -1419,8 +1419,10 @@ describe("the accounts screen", () => {
       expect(input(draw()).props.value).toBe("");
       expect(input(draw()).props.placeholder).toBe("~/.claude-config");
       expect(saveDisabled(draw())).toBe(true);
+      expect(textOf(draw())).toContain("No changes yet.");
       type("~/accounts");
       expect(saveDisabled(draw())).toBe(false);
+      expect(textOf(draw())).not.toContain("No changes yet.");
       store.rpc.mockResolvedValue({ ok: true, dir: "~/accounts", moving: 2 });
       (
         find(draw(), (element) => element.type === "Button" && element.props.label === "Save").props

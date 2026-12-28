@@ -305,6 +305,7 @@ function HomesModal({
           onSubmit: submit,
         })}
         <ErrorText theme={theme} error={error} />
+        {changed || saving ? null : <Text style={text.small}>No changes yet.</Text>}
         {formActions(theme, {
           onCancel: onClose,
           saving,
