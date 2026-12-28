@@ -684,7 +684,7 @@ function menuEntries(
       kind: "item",
       id: "fork-opencode",
       title: "Continue on OpenCode (new agent)…",
-      icon: "Bot",
+      icon: "GitFork",
       behavior: { kind: "popover", Content: openCodeForkPopover(store, agent.id) },
     });
   }

@@ -971,7 +971,7 @@ describe("the OpenCode entry", () => {
   const entry = expect.objectContaining({
     id: "fork-opencode",
     title: "Continue on OpenCode (new agent)…",
-    icon: "Bot",
+    icon: "GitFork",
   });
 
   it("is on every Claude agent's menu, with no ready ChatGPT account and automatic forking beside the point", async () => {
