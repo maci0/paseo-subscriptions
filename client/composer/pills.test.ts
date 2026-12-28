@@ -375,6 +375,15 @@ describe("account pills", () => {
     ]);
   });
 
+  it("shortens a long name so that Paseo's pill still shows the percentage", async () => {
+    const usage = used(100);
+    const main = account("main", { label: "Client: Northwind Industries", isDefault: true, usage });
+    const pill = await harness(view([main, account("home")]));
+    expect(pill.face().label).toBe("Client: N… · 100%");
+    pill.publish(view([{ ...main, usage: null }, account("home")]));
+    expect(pill.face().label).toBe("Client: Northwind…");
+  });
+
   it("keeps the countdown and usage current while the state stays the same, with a timer only while a pill shows", async () => {
     vi.setSystemTime(new Date(2026, 9, 28, 15, 0));
     const windows = [

@@ -47,6 +47,8 @@ import { forkPopover, openCodeForkPopover } from "./fork-confirm";
 /** The most agents Paseo returns per page. */
 const PAGE_SIZE = 200;
 const MAX_PAGES = 10;
+/** Characters Paseo's 160 px pill shows beside its icon. */
+const PILL_ROOM = 17;
 
 /** A little longer than the daemon keeps its agent list (`AGENT_LIST_MS` in server/service.ts). */
 const AGENT_LIST_SETTLE_MS = 3_500;
@@ -574,24 +576,26 @@ function faceFor(
       icon,
     };
   }
-  return { ...pillFace(current, running, route?.waiting ?? "idle", now), icon };
+  return { ...pillFace(current, running, route?.waiting ?? "idle", now, PILL_ROOM), icon };
 }
 
 /**
  * Account name with peak usage percentage (`work · 50%`), or both names during moves.
  * The running agent's Account control matches (see composer-item.tsx).
+ * `room` shortens the name so that Paseo's pill doesn't cut off the percentage.
  */
 export function pillFace(
   current: AccountView,
   running: AccountView | undefined,
   waiting: StateView["agents"][number]["waiting"],
   now: number,
+  room?: number,
 ): { label: string; title: string } {
   const text = pillText(current, running ?? null, waiting);
   const windows = running ? [] : shownWindows(current, now);
-  const peak = windows.length > 0 ? Math.max(...windows.map(({ percent }) => percent)) : null;
+  const peak = windows.length > 0 ? ` · ${formatPercent(Math.max(...windows.map(({ percent }) => percent)))}` : "";
   return {
-    label: peak !== null ? `${text.label} · ${formatPercent(peak)}` : text.label,
+    label: (peak && room ? shortLabel(current, room - peak.length) : text.label) + peak,
     get title() {
       return titleFor(text.title, windows, running ?? current, now);
     },
