@@ -4,6 +4,7 @@ import { describe, expect, it, vi } from "vitest";
 import { addApiAccount, updateApiAccount } from "../../shared/rpc";
 import { drawn, type Element, find as findIn, mount, theme } from "../render.test-support";
 import { ApiAccountForm } from "./api-account";
+import { AzureAccountForm } from "./azure-account";
 
 vi.mock("react", async (importOriginal) => ({
   ...(await importOriginal<typeof import("react")>()),
@@ -63,6 +64,23 @@ it.each(["claude", "codex"])("lets a %s API account replace just its key", async
   expect(onDone).toHaveBeenCalledWith("existing");
 });
 
+it("refuses an Azure endpoint without https:// before it's sent", () => {
+  const draw = mount(AzureAccountForm, { theme, store: {}, onDone: () => undefined } as never);
+  const type = (label: string, text: string) =>
+    (
+      find(draw(), (element) => element.type === "TextInput" && element.props.accessibilityLabel === label).props
+        .onChangeText as (text: string) => void
+    )(text);
+  const add = () => find(draw(), (element) => element.type === "Button" && element.props.label === "Add account");
+  type("Account name", "Azure");
+  type("API key", "example-key");
+  type("Endpoint URL", "http://example.openai.azure.com");
+  expect(add().props.disabled).toBe(true);
+  expect(find(draw(), (element) => element.type === "ErrorText").props.error).toBe("Use https:// for the endpoint.");
+  type("Endpoint URL", "https://example.openai.azure.com");
+  expect(add().props.disabled).toBe(false);
+});
+
 describe("saving", () => {
   function setUp(fields: Record<string, unknown> = {}) {
     let answer!: (value: unknown) => void;
@@ -116,6 +134,13 @@ describe("saving", () => {
     adding.type("API key", "example-key");
     expect(adding.button("Add account").props.disabled).toBe(true);
     expect(adding.shows("Enter the base URL to add this account.")).toBe(true);
+    adding.type("Base URL", "http://gateway.example.com");
+    expect(adding.button("Add account").props.disabled).toBe(true);
+    expect(find(adding.draw(), (element) => element.type === "ErrorText").props.error).toBe(
+      "Use https:// for a gateway outside this machine.",
+    );
+    adding.type("Base URL", "http://127.0.0.1:8080");
+    expect(adding.button("Add account").props.disabled).toBe(false);
     adding.type("Base URL", "https://gateway.example.com");
     expect(adding.button("Add account").props.disabled).toBe(false);
 

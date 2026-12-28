@@ -142,6 +142,7 @@ export function AzureAccountForm({
           !editing && !key.trim() && "key",
         ]}
         changed={Boolean(key.trim()) || endpointChanged || prices !== undefined}
+        invalid={/^http:/i.test(endpoint.trim()) ? "Use https:// for the endpoint." : null}
         error={error}
         saving={saving}
         tooltip={editing ? undefined : "Check the key and add this account"}

@@ -171,11 +171,15 @@ export function ApiAccountForm({
               hint: insecure ? insecureHint : undefined,
               invalid: insecure,
             })}
-            {insecure ? (
-              <Text style={text.small} accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
+            {gateway ? null : insecure ? (
+              <Text
+                style={[text.small, { color: text.warning.color }]}
+                accessibilityElementsHidden
+                importantForAccessibility="no-hide-descendants"
+              >
                 {insecureHint}
               </Text>
-            ) : gateway ? null : (
+            ) : (
               <Text style={text.small}>Empty uses Anthropic's API.</Text>
             )}
           </Field>
@@ -241,6 +245,7 @@ export function ApiAccountForm({
           baseUrl.trim() !== (opened?.baseUrl ?? "") ||
           TRAFFIC.some(({ field }) => switches[field] !== Boolean(opened?.[field]))
         }
+        invalid={gateway && insecure ? insecureHint : null}
         error={error}
         saving={saving}
         onCancel={onCancel}

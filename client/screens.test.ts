@@ -1319,7 +1319,7 @@ describe("the accounts screen", () => {
       expect(textOf(draw())).toContain("uses more quota");
       type("2026-02-30");
       expect(saveDisabled(draw())).toBe(true);
-      expect(textOf(draw())).toContain("Use a real date, for example 20");
+      expect(textOf(draw())).toContain("Enter a real date (YYYY-MM-DD).");
       type("2026-12-31");
       expect(saveDisabled(draw())).toBe(false);
     });
