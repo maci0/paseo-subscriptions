@@ -235,8 +235,8 @@ describe("account pills", () => {
     const home = account("home", { usage: used(31) });
     const pill = await harness(view([work, home]));
     expect(rows(pill.items())).toEqual([
-      ["work", "5h 20%"],
-      ["home", "5h 31%"],
+      ["work", "5-hour 20%"],
+      ["home", "5-hour 31%"],
     ]);
     pill.publish(
       view([
@@ -245,14 +245,14 @@ describe("account pills", () => {
       ]),
     );
     expect(rows(pill.items())).toEqual([
-      ["work", "5h 24%"],
-      ["home", "5h 38%"],
+      ["work", "5-hour 24%"],
+      ["home", "5-hour 38%"],
     ]);
     // Only the pill's own text is updated: a new menu would close the one open.
     expect(pill.registration.update).toHaveBeenCalledTimes(1);
     expect(pill.registration.update).toHaveBeenLastCalledWith({
-      label: "Claude · 5h 24",
-      title: "Claude account: work\n5h 24%",
+      label: "work · 24%",
+      title: "Claude account: work\n5-hour: 24% used",
       icon: "CircleUserRound",
     });
   });
@@ -268,12 +268,12 @@ describe("account pills", () => {
     const claude = await harness(view(accounts));
     const codex = await harness(view(accounts, {}, "codex"), "codex");
     expect(claude.face()).toMatchObject({
-      label: "Claude · work",
+      label: "work",
       title: "Claude account: work",
       icon: "CircleUserRound",
     });
     expect(codex.face()).toMatchObject({
-      label: "ChatGPT · work",
+      label: "work",
       title: "ChatGPT account: work",
       icon: "CircleUserRound",
     });
@@ -324,12 +324,12 @@ describe("account pills", () => {
     const pill = await harness(view([work, home, busy, away]));
     expect(rows(pill.items())).toEqual([
       // Hours and minutes, or days and hours.
-      ["work", "5h 4% ↻2h40m · 7d 24% ↻1d17h"],
+      ["work", "5-hour 4% (resets 2h40m) · Weekly 24% (resets 1d17h)"],
       // A full window already indicates this.
-      ["home", "5h 100% ↻2h40m · 7d 61% ↻1d17h"],
-      ["busy (limit reached)", "5h 40% ↻2h40m · 7d 50% ↻1d17h"],
-      // With no reading, the same windows, empty, and the limit's own end.
-      ["away (limit reached ↻4h10m)", "5h – · 7d –"],
+      ["home", "5-hour 100% (resets 2h40m) · Weekly 61% (resets 1d17h)"],
+      ["busy (limit reached)", "5-hour 40% (resets 2h40m) · Weekly 50% (resets 1d17h)"],
+      // With no reading, note missing usage and show the limit's own end.
+      ["away (limit reached, resets 4h10m)", "No usage data"],
     ]);
     const chat = view(
       [account("chat", { family: "codex", isDefault: true }), account("key", { family: "codex", plan: "API key" })],
@@ -337,25 +337,27 @@ describe("account pills", () => {
       "codex",
     );
     expect(rows((await harness(chat, "codex")).items()).map(([, detail]) => detail)).toEqual([
-      "5h – · 7d –",
+      "No usage data",
       // There are no windows on an API key.
       null,
     ]);
-    // Only usage fits the pill. The tooltip lists the account, then each window on its own line.
+    // The pill shows the account name and peak usage; the tooltip lists each window on its own line.
     expect(pill.face()).toMatchObject({
-      label: "Claude · 5h 4 · 7d 24",
+      label: "work · 24%",
       title:
-        "Claude account: work\n5h 4% · resets in\u00a02h\u00a040m (18:00)\n7d 24% · resets in\u00a01d\u00a017h (Fri 09:00)\nIP: 203.0.113.7 (US)",
+        "Claude account: work\n5-hour: 4% used · resets in\u00a02h\u00a040m (18:00)\nWeekly: 24% used · resets in\u00a01d\u00a017h (Fri 09:00)\nIP: 203.0.113.7 (US)",
     });
     // The countdowns keep up as time goes by.
     vi.setSystemTime(new Date(2026, 9, 28, 15, 21));
     pill.publish(view([work, home, busy, away]));
-    expect(pill.face().title).toMatch(/^Claude account: work\n5h 4% · resets in\u00a02h\u00a039m \(18:00\)\n/);
-    expect(rows(pill.items())[0]).toEqual(["work", "5h 4% ↻2h39m · 7d 24% ↻1d17h"]);
+    expect(pill.face().title).toMatch(
+      /^Claude account: work\n5-hour: 4% used · resets in\u00a02h\u00a039m \(18:00\)\n/,
+    );
+    expect(rows(pill.items())[0]).toEqual(["work", "5-hour 4% (resets 2h39m) · Weekly 24% (resets 1d17h)"]);
     // Under a day, the weekly window counts hours and minutes too; the 5-hour one has started again.
     vi.setSystemTime(new Date(2026, 9, 29, 15, 34));
     pill.publish(view([work, home, busy, away]));
-    expect(rows(pill.items())[0]).toEqual(["work", "5h 0% · 7d 24% ↻17h26m"]);
+    expect(rows(pill.items())[0]).toEqual(["work", "5-hour 0% · Weekly 24% (resets 17h26m)"]);
   });
 
   it("keeps the countdown and usage current while the state stays the same, with a timer only while a pill shows", async () => {
@@ -366,13 +368,13 @@ describe("account pills", () => {
     const work = account("work", { isDefault: true, usage: { ...used(0), windows } });
     const pill = await harness(view([work, account("home")]));
     expect(pill.face()).toMatchObject({
-      label: "Claude · 5h 90",
-      title: "Claude account: work\n5h 90% · resets in\u00a010m (15:10)",
+      label: "work · 90%",
+      title: "Claude account: work\n5-hour: 90% used · resets in\u00a010m (15:10)",
     });
     await vi.advanceTimersByTimeAsync(3 * 60_000);
-    expect(pill.face().title).toBe("Claude account: work\n5h 90% · resets in\u00a07m (15:10)");
+    expect(pill.face().title).toBe("Claude account: work\n5-hour: 90% used · resets in\u00a07m (15:10)");
     await vi.advanceTimersByTimeAsync(8 * 60_000);
-    expect(pill.face()).toMatchObject({ label: "Claude · 5h 0", title: "Claude account: work\n5h 0%" });
+    expect(pill.face()).toMatchObject({ label: "work · 0%", title: "Claude account: work\n5-hour: 0% used" });
     pill.publish(view([work]));
     expect(vi.getTimerCount()).toBe(0);
     pill.publish(view([work, account("home")]));
@@ -386,7 +388,7 @@ describe("account pills", () => {
       view([account("work", { isDefault: true, usage: used(10) }), account("api", { auth: "api" })]),
     );
     expect(rows(pill.items())).toEqual([
-      ["work", "5h 10%"],
+      ["work", "5-hour 10%"],
       ["api", null],
     ]);
   });
@@ -400,7 +402,7 @@ describe("account pills", () => {
     ];
     const pill = await harness(moving);
     expect(pill.face()).toMatchObject({
-      label: "Claude · work → home",
+      label: "work → home",
       // The address is the one of the account the agent still runs on.
       title: "Claude account: work, moving to home when its current turn ends\nIP: 203.0.113.7 (US)",
     });
@@ -413,14 +415,14 @@ describe("account pills", () => {
     vi.mocked(pill.store.rpc).mockReturnValue(new Promise((resolve) => (answer = resolve)) as never);
     const pressed = press(pill.items(), "account-1");
     expect(pill.store.rpc).toHaveBeenCalledWith(setAgentAccount, { agentId: AGENT, accountId: "home" });
-    expect(pill.face()).toMatchObject({ label: "Claude · work → home", title: "Claude account: moving to home…" });
+    expect(pill.face()).toMatchObject({ label: "work → home", title: "Claude account: moving to home…" });
     const moved = view([account("work", { isDefault: true }), account("home")]);
     moved.agents = [{ ...required(moved.agents[0]), accountId: "home", pinned: true }];
     pill.publish(moved);
     answer({ continuedIn: null, reopened: [], pending: [], deferred: [], failed: [] });
     await pressed;
     await vi.advanceTimersByTimeAsync(0);
-    expect(pill.face()).toMatchObject({ label: "Claude · home", title: "Claude account: home" });
+    expect(pill.face()).toMatchObject({ label: "home", title: "Claude account: home" });
   });
 
   it("says why a move from the menu didn't happen now", async () => {
@@ -437,7 +439,7 @@ describe("account pills", () => {
     );
     await vi.advanceTimersByTimeAsync(0);
     // The pill returns to daemon state.
-    expect(pill.face()).toMatchObject({ label: "Claude · work" });
+    expect(pill.face()).toMatchObject({ label: "work" });
   });
 
   it("starts a window past its reset again from nothing", async () => {
@@ -450,10 +452,10 @@ describe("account pills", () => {
     };
     const state = view([account("work", { isDefault: true }), account("home", { usage: reading })]);
     const pill = await harness(state);
-    expect(rows(pill.items())).toContainEqual(["home", "5h 4% ↻1m"]);
+    expect(rows(pill.items())).toContainEqual(["home", "5-hour 4% (resets 1m)"]);
     vi.setSystemTime(new Date(2026, 9, 28, 18, 0, 30));
     pill.publish(state);
-    expect(rows(pill.items())).toContainEqual(["home", "5h 0%"]);
+    expect(rows(pill.items())).toContainEqual(["home", "5-hour 0%"]);
   });
 
   it("looks up a new agent's account at once, and again once the daemon's list of agents is renewed", async () => {
@@ -597,7 +599,7 @@ describe("account pills", () => {
     pill.publish(landed);
     expect(pill.registration.update).toHaveBeenCalledTimes(2);
     const patch = pill.registration.update.mock.calls.at(-1)?.[0] as Partial<PluginButton>;
-    expect(patch).toEqual({ label: "Claude · home", title: "Claude account: home", icon: "CircleUserRound" });
+    expect(patch).toEqual({ label: "home", title: "Claude account: home", icon: "CircleUserRound" });
     // The check mark has moved in the menu all the same.
     expect(pill.items().find((item) => item.id === "account-1")).toMatchObject({ icon: "CircleCheck", disabled: true });
   });
@@ -608,7 +610,7 @@ describe("account pills", () => {
     const pill = await harness(view([work, home], { autoSwitch: true }));
     pill.publish(view([work, { ...home, status: "limited" }], { autoSwitch: true }));
     const limited = pill.items().find((item) => item.kind === "item" && item.title === "home (limit reached)");
-    expect(limited).toMatchObject({ detail: "5h – · 7d –", disabled: true });
+    expect(limited).toMatchObject({ detail: "No usage data", disabled: true });
     pill.publish(view([work, { ...home, status: "limited", ceilingHit: true }], { autoSwitch: false }));
     expect(pill.items().find((item) => item.id === "account-1")).toMatchObject({
       title: "home (quota maximum reached)",
@@ -673,7 +675,7 @@ describe("account pills", () => {
     const pill = await harness(view([work, away]));
     expect(pill.items().find((item) => item.id === "account-1")).toMatchObject({
       title: "away (signed out, disabled)",
-      detail: "5h – · 7d –",
+      detail: "No usage data",
       disabled: true,
     });
     expect(titles(pill.items())).toContain("Manage accounts…");
@@ -910,7 +912,7 @@ describe("the account button's reason row", () => {
       "codex",
     );
     const pill = await harness(state, "codex");
-    expect(rows(pill.items())).toContainEqual(["work", "5h 20% · 57,714 ChatGPT credits left"]);
+    expect(rows(pill.items())).toContainEqual(["work", "5-hour 20% · 57,714 ChatGPT credits left"]);
   });
 });
 

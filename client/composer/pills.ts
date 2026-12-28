@@ -26,7 +26,6 @@ import {
   reportsUsage,
   selectionNote,
   shortLabel,
-  shortWindowLabel,
 } from "../../shared/format";
 import {
   type AccountView,
@@ -166,8 +165,7 @@ function AccountPill({
   const face = faceFor(standing, moving ?? undefined, running, Date.now());
   return createElement(ComposerPill, {
     icon: standing.current.status === "limited" ? "CircleAlert" : Mark,
-    // Paseo cuts a pill at 160px, too narrow for the provider's name beside two windows.
-    label: (face.label ?? "").slice(`${FAMILY_LABEL[standing.family]} · `.length),
+    label: face.label ?? "",
     title: face.title,
     onPress: () => openPopover(Menu),
   });
@@ -572,7 +570,7 @@ function faceFor(
   const target = moving && (moving.accountId ?? accounts.find((account) => account.isDefault)?.id);
   if (moving && target !== current.id && !route?.pendingAccountId) {
     return {
-      label: `${FAMILY_LABEL[family]} · ${shortLabel(current, 12)} → ${shortLabel(moving, 12)}`,
+      label: `${shortLabel(current, 12)} → ${shortLabel(moving, 12)}`,
       title: `${accountTitle(family)}: moving to ${moving.label}…`,
       icon,
     };
@@ -581,8 +579,8 @@ function faceFor(
 }
 
 /**
- * Show usage without percent signs (`5h 17 · 7d 37`), falling back to the account name. Show both
- * names during moves. The running agent's Account control matches (see composer-item.tsx).
+ * Account name with peak usage percentage (`work · 50%`), or both names during moves.
+ * The running agent's Account control matches (see composer-item.tsx).
  */
 export function pillFace(
   current: AccountView,
@@ -592,12 +590,9 @@ export function pillFace(
 ): { label: string; title: string } {
   const text = pillText(current, running ?? null, waiting);
   const windows = running ? [] : shownWindows(current, now);
-  const label =
-    windows.length > 0
-      ? windows.map(({ name, percent }) => `${name} ${formatPercent(percent).slice(0, -1)}`).join(" · ")
-      : text.label;
+  const peak = windows.length > 0 ? Math.max(...windows.map(({ percent }) => percent)) : null;
   return {
-    label: `${FAMILY_LABEL[current.family]} · ${label}`,
+    label: peak !== null ? `${text.label} · ${formatPercent(peak)}` : text.label,
     get title() {
       return titleFor(text.title, windows, running ?? current, now);
     },
@@ -608,7 +603,7 @@ export function pillFace(
 function titleFor(first: string, windows: ReturnType<typeof shownWindows>, account: AccountView, now: number): string {
   const details = windows.map(({ name, percent, resetsAt }) => {
     const at = formatResetAt(resetsAt, now);
-    return `${name} ${formatPercent(percent)}${at ? ` · resets ${formatResetIn(resetsAt, now)} (${at})` : ""}`;
+    return `${name}: ${formatPercent(percent)} used${at ? ` · resets ${formatResetIn(resetsAt, now)} (${at})` : ""}`;
   });
   const ip = egressText(account.egress, now);
   return [first, ...details, ...(ip ? [ip] : [])].join("\n");
@@ -735,19 +730,19 @@ function menuEntries(
 }
 
 /**
- * Menu usage lines; empty windows kept for alignment, none for accounts without usage reports. A
- * phone's list cuts a row to one line: `narrow` leaves out resets a day or more away of windows with room.
+ * Menu usage lines; "No usage data" when missing for accounts that report usage, none otherwise.
+ * A phone's list cuts a row to one line: `narrow` leaves out resets a day or more away of windows with room.
  */
 export function usageLine(account: AccountView, now: number, narrow = false): string | null {
   const windows = shownWindows(account, now);
   const credits = account.status === "signed_out" ? null : (account.usage?.credits ?? null);
   const creditsText = credits ? ` · ${formatCredits(credits)}` : "";
-  if (windows.length === 0) return reportsUsage(account) ? `5h – · 7d –${creditsText}` : null;
+  if (windows.length === 0) return reportsUsage(account) ? `No usage data${creditsText}` : null;
   return (
     windows
       .map(({ name, percent, resetsAt }) => {
         const left = formatCountdown(resetsAt, now);
-        return `${name} ${formatPercent(percent)}${left && !(narrow && percent < 100 && left.includes("d")) ? ` ↻${left}` : ""}`;
+        return `${name} ${formatPercent(percent)}${left && !(narrow && percent < 100 && left.includes("d")) ? ` (resets ${left})` : ""}`;
       })
       .join(" · ") + creditsText
   );
@@ -760,14 +755,14 @@ export function accountName(state: StateView, account: AccountView, now: number)
   if (account.status === "limited") {
     if (account.ceilingHit) {
       const until = formatCountdown(account.limitedUntil, now);
-      return `${account.label} (quota maximum reached${until ? ` ↻${until}` : ""})`;
+      return `${account.label} (quota maximum reached${until ? `, resets ${until}` : ""})`;
     }
     const windows = shownWindows(account, now);
     // A full window already indicates this.
     if (windows.some((usageWindow) => usageWindow.percent >= 100)) return account.label;
     // With no reading to say when, the limit's own end does.
     const until = windows.length > 0 ? null : formatCountdown(account.limitedUntil, now);
-    return `${account.label} (limit reached${until ? ` ↻${until}` : ""})`;
+    return `${account.label} (limit reached${until ? `, resets ${until}` : ""})`;
   }
   // While new agents are spread by pace: how this account stands for the next one.
   if (account.pace) {
@@ -788,7 +783,7 @@ export function shownWindows(
 ): { name: string; percent: number; resetsAt: string | null }[] {
   if (account.status === "signed_out" || !account.usage) return [];
   return account.usage.windows.filter(capsAccount).map((usageWindow) => ({
-    name: shortWindowLabel(usageWindow.label),
+    name: usageWindow.label,
     percent: usageWindow.resetsAt && Date.parse(usageWindow.resetsAt) <= now ? 0 : usageWindow.usedPercent,
     resetsAt: usageWindow.resetsAt,
   }));

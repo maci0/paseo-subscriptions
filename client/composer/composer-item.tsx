@@ -269,10 +269,8 @@ export function contributeComposerItem(
       );
     } else if (state.keepComposerPill) {
       const now = Date.now();
-      const face = pillFace(current, running, waiting, now).label;
+      const label = pillFace(current, running, waiting, now).label;
       const narrow = inSheet || host.layout.compact;
-      // A sheet's row shows the title too, which names the provider already.
-      const label = narrow ? face.slice(face.indexOf(" · ") + 3) : face;
       let entries: ComboboxEntry[] | undefined;
       control = (
         <Combobox
