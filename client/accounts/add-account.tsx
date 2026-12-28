@@ -25,6 +25,7 @@ export function AddAccountModal({
   store,
   family,
   accountId,
+  scope,
   onClose,
 }: {
   theme: Theme;
@@ -35,6 +36,8 @@ export function AddAccountModal({
   store: ZeroSubStore;
   family: Family;
   accountId?: string;
+  /** With `accountId`, sign that Claude account in for this provider-owned config folder. */
+  scope?: string;
   onClose(): void;
 }) {
   const text = useText(theme);
@@ -45,7 +48,7 @@ export function AddAccountModal({
   const mobile = layout.platform === "ios" || layout.platform === "android";
   const hostBrowser = state?.browserSignIn !== false;
   const [method, setMethod] = useState<LoginMethod>(
-    family !== "antigravity" && hostBrowser && !mobile ? "browser" : "code",
+    family !== "antigravity" && family !== "muse" && hostBrowser && !mobile ? "browser" : "code",
   );
   const [loginId, setLoginId] = useState<string | null>(null);
   const [startError, setStartError] = useState<string | null>(null);
@@ -80,6 +83,7 @@ export function AddAccountModal({
           method: next,
           proxy: askProxy && proxy.trim() ? proxy.trim() : undefined,
           shareSessions: askProxy && shareSessions ? true : undefined,
+          scope: accountId ? scope : undefined,
         });
         // The modal closed (or a newer start replaced this one) before the daemon answered.
         if (closed.current || mine !== attempt.current) {
@@ -93,7 +97,7 @@ export function AddAccountModal({
         if (!closed.current && mine === attempt.current) setStarting(false);
       }
     },
-    [store, family, accountId, askProxy, proxy, shareSessions],
+    [store, family, accountId, askProxy, proxy, shareSessions, scope],
   );
 
   useEffect(() => {
@@ -178,7 +182,9 @@ export function AddAccountModal({
 
   const azure = family === "codex";
   const title = accountId
-    ? "Sign in again"
+    ? scope
+      ? `Sign in for ${scope}`
+      : "Sign in again"
     : mode === "vertex"
       ? "Add Vertex AI account"
       : mode === "bedrock"
@@ -387,10 +393,9 @@ export function SignInSteps({
   const pasteFlow =
     (family === "claude" || family === "antigravity") && (method === "code" || !login.url) && Boolean(login.codeUrl);
   const link = pasteFlow ? login.codeUrl : (login.url ?? login.codeUrl);
-  // Signing in on claude.ai or chatgpt.com leaves that browser signed in as the added account, so
-  // the person's own links (chats, artifacts) would open on it. A private window keeps the
-  // sign-in apart; copying the link is the step that leads there, so it comes first.
-  const privateWindow = family === "claude" || family === "codex";
+  // Signing in on claude.ai, chatgpt.com, or Meta's device page leaves that browser signed in as the
+  // added account; a private window keeps the sign-in apart, so copying the link comes first.
+  const privateWindow = family === "claude" || family === "codex" || family === "muse";
 
   const open = useCallback(() => {
     if (link) void openExternalUrl(link).catch((error: unknown) => toast.error(describe(error)));
@@ -414,6 +419,7 @@ export function SignInSteps({
   const service = family === "codex" ? "ChatGPT" : FAMILY_LABEL[family];
   const canSwitch =
     family !== "antigravity" &&
+    family !== "muse" &&
     browserUsable &&
     (family !== "claude" || (Boolean(login.url) && Boolean(login.codeUrl)));
   const switchLabel = method === "code" ? "Use the host browser instead" : "Use a code on another device";
@@ -421,7 +427,7 @@ export function SignInSteps({
     <View style={{ gap: 16 }}>
       <Step theme={theme} number={1} title={`Open the ${service} sign-in page`}>
         <Text style={text.muted}>
-          {pasteFlow || login.userCode
+          {pasteFlow || login.userCode || family === "muse"
             ? "Sign in on any device, including your phone."
             : "Use a browser on the computer running Paseo. Sign-in finishes automatically."}
         </Text>
@@ -484,7 +490,11 @@ export function SignInSteps({
       </Step>
 
       {login.userCode ? (
-        <Step theme={theme} number={2} title="Enter this code on that page">
+        <Step
+          theme={theme}
+          number={2}
+          title={family === "muse" ? "Check that the page shows this code" : "Enter this code on that page"}
+        >
           <Text selectable style={text.mono}>
             {login.userCode}
           </Text>

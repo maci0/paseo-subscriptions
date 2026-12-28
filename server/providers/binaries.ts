@@ -120,6 +120,14 @@ export function grokBinary(): Promise<string | null> {
   return acpBinary("grok");
 }
 
+/** True when a Paseo provider routes to Muse Code (`muse` enabled or extended). */
+export async function museRouted(): Promise<boolean> {
+  const config = (await readJson(join(paseoHome(), "config.json")).catch(() => undefined)) as
+    | { agents?: { providers?: Record<string, unknown> } }
+    | undefined;
+  return Object.values(familiesFromConfig(config?.agents?.providers)).includes("muse");
+}
+
 /**
  * The Antigravity binary (`agy`) Paseo launches: the routed built-in `antigravity` provider's command
  * when set, else a custom ACP Antigravity provider's binary, else `"agy"` on PATH.

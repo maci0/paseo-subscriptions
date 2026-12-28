@@ -279,6 +279,8 @@ export function writeMainProxy(proxy: string | null): Promise<void> {
       await keepPreviousCopyLogged(mainProxyPath());
       await writeJsonAtomic(mainProxyPath(), { proxy });
     } else await rm(mainProxyPath(), { force: true });
+    // CLI login's homes in other config folders include this proxy in their settings.
+    forgetSyncs();
   });
 }
 

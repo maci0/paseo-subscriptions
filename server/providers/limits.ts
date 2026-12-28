@@ -159,13 +159,16 @@ const CLAUDE_SCOPE = new RegExp(
 /** A spend limit or used-up credits in the way of one model only: another needs no credits. */
 const CLAUDE_CREDITS_SCOPE = /\bkeep using (Fable|Haiku|Mythos|Opus|Sonnet)\b[^·\n]* or \/model to switch models\b/i;
 
+/** Personal spend limit hit past a full plan window; clears once readings show window room. */
+const PLAN_WINDOW_FULL = /·\s*your (?:5-hour|session|weekly) limit resets\b/i;
+
 export function detectClaudeLimit(event: TurnEvent, now: Date = new Date()): LimitHit | null {
   for (const text of notices(event, true)) {
     const line = firstLine(text);
     const match = CLAUDE_LIMITS.find(({ pattern }) => pattern.test(line));
     if (match) {
       const model = line.match(match.kind === "window" ? CLAUDE_SCOPE : CLAUDE_CREDITS_SCOPE)?.[1];
-      const kind = model ? "window" : match.kind;
+      const kind = model || PLAN_WINDOW_FULL.test(line) ? "window" : match.kind;
       return { message: line, kind, resetsAt: parseClaudeReset(line, now), scope: model ? fold(model) : null };
     }
   }

@@ -324,10 +324,12 @@ export function usesApiKey(account: Login): boolean {
   return account.auth === "api" || holdsApiKey(account);
 }
 
-/** Has both a 5-hour and a weekly window: Claude/ChatGPT subscriptions only. Not API keys (billed
+/** Has both a 5-hour and a weekly window: Claude/ChatGPT/Muse subscriptions only. Not API keys (billed
  * per use), Grok (weekly only), Antigravity (windows per model group), or Pi (CLI reports none). */
 export function reportsUsage(account: Login): boolean {
-  return !usesApiKey(account) && (account.family === "claude" || account.family === "codex");
+  return (
+    !usesApiKey(account) && (account.family === "claude" || account.family === "codex" || account.family === "muse")
+  );
 }
 
 /**

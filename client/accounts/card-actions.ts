@@ -86,6 +86,11 @@ export function splitCardActions(
   return { inline: keys.filter((key) => kept.has(key)), more: keys.filter((key) => !kept.has(key)) };
 }
 
+/** Whether removing an account moves its agents to the default; otherwise started chats must be archived first. */
+export function conversationsMove(family: AccountView["family"]): boolean {
+  return family === "claude" || family === "pi";
+}
+
 /**
  * Whether the Remove dialog asks about signing the account out: its folder is outside the plugin's,
  * so it stays, signed in unless the user says otherwise. A Pi account's key is in that folder.

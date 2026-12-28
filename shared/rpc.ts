@@ -54,6 +54,8 @@ export const getState = defineRpc({
     refreshUsage: z.boolean().optional(),
     /** With `refreshUsage`, only this account's usage is read. */
     accountId: IdSchema.optional(),
+    /** Cursor from the previous state's `agentsSince`; returns only changed agent rows. */
+    agentsSince: z.string().max(100).optional(),
   }),
   output: StateViewSchema,
 });
@@ -82,6 +84,8 @@ export const startLogin = defineRpc({
     proxy: z.string().trim().max(2048).optional(),
     /** New Claude accounts: default sessions folder `~/.claude/sessions`. */
     shareSessions: z.boolean().optional(),
+    /** With `accountId`, sign that Claude account in for this provider-owned config folder (`scopeHomes`). */
+    scope: z.string().min(1).max(4096).optional(),
   }),
   output: LoginViewSchema,
 });
@@ -306,12 +310,29 @@ export const importPiAccount = defineRpc({
 
 export type { ReopenSummary } from "./model";
 
-/** `movedAgents`: agents that ran on the account. `moves`: how moving them went. */
+/** `movedAgents`: agents that ran on the account. `moves`: how moving them went. `archived`: held chats archived first. */
 export const removeAccount = defineRpc({
   name: "subscriptions.accounts.remove",
-  /** Also sign out an account whose folder stays. */
-  input: z.strictObject({ accountId: IdSchema, signOut: z.boolean().optional() }),
-  output: z.object({ ok: z.literal(true), movedAgents: z.number(), moves: ReopenSummarySchema }),
+  input: z.strictObject({
+    accountId: IdSchema,
+    /** Also sign out an account whose folder stays. */
+    signOut: z.boolean().optional(),
+    /** Held conversations (see `heldConversations`) to archive before removing. */
+    archive: z.array(IdSchema).max(20_000).optional(),
+  }),
+  output: z.object({
+    ok: z.literal(true),
+    movedAgents: z.number(),
+    moves: ReopenSummarySchema,
+    archived: z.number().optional(),
+  }),
+});
+
+/** Started conversations on non-portable providers that keep an account from being removed. */
+export const heldConversations = defineRpc({
+  name: "subscriptions.accounts.held_conversations",
+  input: z.strictObject({ accountId: IdSchema }),
+  output: z.object({ conversations: z.array(z.object({ agentId: z.string(), title: z.string().nullable() })) }),
 });
 
 export const clearAccountLimit = defineRpc({

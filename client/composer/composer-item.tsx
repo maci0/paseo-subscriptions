@@ -22,6 +22,7 @@ import {
 import { STRATEGY_LABEL } from "../../shared/preferences";
 import { setAgentAccount } from "../../shared/rpc";
 import { fold } from "../../shared/text";
+import { routeOf } from "../agent-routes";
 import { useMinute } from "../minute";
 import { describe, finishAccountMove, useStore, type ZeroSubStore } from "../store";
 import { AccountPillButton } from "./account-pill-button";
@@ -89,7 +90,7 @@ export function accountChoices(state: StateView, provider: string | null, chosen
 /** Where a running agent stands; null for unrouted/single-account agents. */
 function agentContext(state: StateView, agentId: string) {
   if (!state.showComposerPill) return null;
-  const route = state.agents.find((entry) => entry.agentId === agentId);
+  const route = routeOf(state, agentId);
   if (!route || route.inComposer === false) return null;
   const accounts = state.accounts.filter((account) => account.family === route.family);
   const current = accounts.find((account) => account.id === route.accountId);
@@ -211,7 +212,7 @@ export function contributeComposerItem(
     if (value === MANAGE) return client.openScreen({ screenId: "accounts" });
     if (value === current) return;
     const accountId = value === FOLLOW ? null : value;
-    const family = state.agents.find((entry) => entry.agentId === agentId)?.family;
+    const family = routeOf(state, agentId)?.family;
     const to = state.accounts.find((account) =>
       accountId ? account.id === accountId : account.family === family && account.isDefault,
     );

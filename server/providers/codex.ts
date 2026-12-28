@@ -47,6 +47,8 @@ const CODEX_LOGIN_HOSTS = ["openai.com", "chatgpt.com"] as const;
 type Json = Record<string, unknown>;
 
 const MAX_FRAME_BYTES = 1024 * 1024;
+const MODEL_CATALOG_TIMEOUT_MS = 3_000;
+const MODEL_CATALOG_TTL_MS = 60_000;
 /** Its steps time out one by one, so without this a stuck read could keep its callers waiting ~150 s. */
 const READ_DEADLINE_MS = 60_000;
 /** How long an unanswered reset claim's idempotency key is reused for a retry of the same claim. */
@@ -257,6 +259,45 @@ export class CodexAdapter implements FamilyAdapter {
   readonly portable = false;
   readonly usageSpacingMs = 20_000;
   private readonly snapshots = new Map<string, { at: number; pending: boolean; value: Promise<Snapshot> }>();
+  private readonly modelCatalogs = new Map<
+    string | null,
+    { expiresAt: number; models: Promise<ReadonlySet<string> | null> }
+  >();
+
+  models(home: string | null): Promise<ReadonlySet<string> | null> {
+    const cached = this.modelCatalogs.get(home);
+    if (cached && cached.expiresAt > Date.now()) return cached.models;
+    const models = this.readModels(home).catch(() => null);
+    this.modelCatalogs.set(home, { expiresAt: Date.now() + MODEL_CATALOG_TTL_MS, models });
+    return models;
+  }
+
+  private async readModels(home: string | null): Promise<ReadonlySet<string> | null> {
+    const server = await AppServer.open(
+      spawnEnv(await this.env(home), "codex"),
+      AbortSignal.timeout(MODEL_CATALOG_TIMEOUT_MS),
+    );
+    try {
+      const models = new Set<string>();
+      const seenCursors = new Set<string>();
+      let cursor: string | undefined;
+      do {
+        const result = (await server.request("model/list", { cursor, includeHidden: true })) as Json;
+        if (!Array.isArray(result?.data)) return null;
+        for (const model of result.data) {
+          if (!isRecord(model) || typeof model.id !== "string" || !model.id) return null;
+          models.add(model.id);
+        }
+        const next = typeof result.nextCursor === "string" && result.nextCursor ? result.nextCursor : undefined;
+        if (next && seenCursors.has(next)) return null;
+        if (next) seenCursors.add(next);
+        cursor = next;
+      } while (cursor);
+      return models.size > 0 ? models : null;
+    } finally {
+      server.close();
+    }
+  }
   /**
    * Idempotency keys of reset claims Codex gave no outcome for, by home: a claim whose reply was lost
    * or an error may have spent the credit, so a retry reuses the key for Codex to dedup on. Cleared on
@@ -482,14 +523,19 @@ export class CodexAdapter implements FamilyAdapter {
   async login(home: string | null, method: LoginMethod): Promise<LoginHandle> {
     if (isAzureHome(home)) throw new Error("Azure OpenAI accounts use an API key: change it from the account's card.");
     this.snapshots.delete(home ?? "");
+    this.modelCatalogs.delete(home);
     const server = await AppServer.open(spawnEnv(await this.env(home), "codex"));
-    return new CodexLogin(server, method, () => this.snapshots.delete(home ?? ""));
+    return new CodexLogin(server, method, () => {
+      this.snapshots.delete(home ?? "");
+      this.modelCatalogs.delete(home);
+    });
   }
 
   async logout(home: string): Promise<void> {
     // Nothing is signed in: deleting the home (and its azure.json) is all removing it takes.
     if (isAzureHome(home)) return;
     this.snapshots.delete(home);
+    this.modelCatalogs.delete(home);
     const server = await AppServer.open(spawnEnv(await this.env(home), "codex"));
     try {
       await server.request("account/logout");

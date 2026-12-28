@@ -177,9 +177,11 @@ describe("the preferences screen", () => {
       reset: vi.fn(async () => false),
     };
     paseo.settings = settings;
+    const store = { subscribe: () => () => undefined, getSnapshot: () => ({ state: null }) };
     const draw = mount(PreferencesScreen, {
       theme,
       host: { label: "This Mac" },
+      store,
       onOpenAccounts: sidebar ? undefined : () => undefined,
     } as never);
     // Uncontrolled, as Paseo's is: shows its mount text, then what's typed. A key change between

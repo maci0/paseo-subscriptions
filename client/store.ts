@@ -5,6 +5,7 @@ import { HIDDEN, type StateView } from "../shared/model";
 import { discoverVertex } from "../shared/planning";
 import { detectBedrockRegion, getState, previewRoute, type ReopenSummary } from "../shared/rpc";
 import { redactPersonalData } from "../shared/text";
+import { withEveryAgent } from "./agent-routes";
 
 const IDLE_POLL_MS = 20_000;
 /** While the Accounts screen is open, so usage moves as agents use it. */
@@ -152,10 +153,15 @@ export function createZeroSubStore(client: PluginClientContext): ZeroSubStore {
   function query(withUsage: boolean, accountId?: string): Promise<boolean> {
     const sequence = ++issued;
     return client
-      .rpc(getState, { refreshUsage: withUsage ? true : undefined, accountId })
-      .then((state) => {
+      .rpc(getState, {
+        refreshUsage: withUsage ? true : undefined,
+        accountId,
+        agentsSince: snapshot.state?.agentsSince,
+      })
+      .then((raw) => {
         if (stopped || sequence < published) return false;
         published = sequence;
+        const state = withEveryAgent(snapshot.state, raw);
         // Idle polls often return identical state: advancing `updatedAt` in place keeps the reading's age right without re-rendering every subscriber every poll.
         if (snapshot.state && snapshot.error === null && sameState(snapshot.state, state)) {
           snapshot.updatedAt = Date.now();

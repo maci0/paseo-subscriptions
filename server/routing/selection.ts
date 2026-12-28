@@ -733,3 +733,32 @@ export function chooseAccount(
   if (mayMove && account.disabled) return null;
   return { account, bind: bind && { ...bind, at: new Date(input.now).toISOString() }, skipped, nextPick };
 }
+
+/** Recheck a fresh Codex route against catalogs read under candidate logins. */
+export function chooseCodexAccount(
+  state: StoredState,
+  input: RouteInput,
+  catalogs: ReadonlyMap<string, ReadonlySet<string>>,
+): RouteDecision | null {
+  const route = chooseAccount(state, input);
+  const model = input.model;
+  if (!route || !model || catalogs.get(route.account.id)?.has(model) !== false) return route;
+  // Deliberate account picks report the mismatch instead of silently moving the conversation.
+  if (route.bind?.source === "user" || state.bindings[input.agentId]?.accountId === route.account.id) {
+    throw new CodexModelUnavailable(model, route.account.label);
+  }
+  const accounts = state.accounts.filter((account) => catalogs.get(account.id)?.has(model));
+  const alternate = chooseAccount({ ...state, accounts }, input);
+  if (alternate && canStandIn(alternate.account, input.now, model, input.usageOf(alternate.account.id))) {
+    return alternate;
+  }
+  throw new CodexModelUnavailable(model, route.account.label);
+}
+
+export class CodexModelUnavailable extends Error {
+  constructor(model: string, account: string) {
+    super(
+      `Codex model "${model}" is unavailable on "${account}". Choose a model that account offers, or select an eligible account that offers "${model}".`,
+    );
+  }
+}

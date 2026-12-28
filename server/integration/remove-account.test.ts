@@ -69,15 +69,23 @@ const agent = (id: string, title: string | null, history = true) => ({
 async function setUp(state: Partial<StoredState>, agents: ReturnType<typeof agent>[]) {
   const store = new StateStore(join(root, "paseo-subscriptions", "data", "state.json"));
   await store.update((draft) => Object.assign(draft, state));
+  const archivedIds: string[] = [];
   // A ChatGPT conversation can't change accounts in place.
   const codex: FamilyAdapter = { ...absentPi(), family: "codex", portable: false };
   const paseo = {
     agents: {
       list: async () => ({
-        entries: agents.map((entry) => ({ agent: entry })),
+        entries: agents.filter((entry) => !archivedIds.includes(entry.id)).map((entry) => ({ agent: entry })),
         pageInfo: { hasMore: false, nextCursor: null },
       }),
-      ref: (id: string) => ({ refresh: async () => ({ agent: agents.find((entry) => entry.id === id) ?? null }) }),
+      ref: (id: string) => ({
+        refresh: async () => ({
+          agent: agents.find((entry) => entry.id === id && !archivedIds.includes(entry.id)) ?? null,
+        }),
+        archive: async () => {
+          archivedIds.push(id);
+        },
+      }),
     },
   };
   const service = new Service({ claude: { ...absentPi(), family: "claude" }, codex, pi: absentPi() } as never, store, {
@@ -85,12 +93,12 @@ async function setUp(state: Partial<StoredState>, agents: ReturnType<typeof agen
   } as unknown as FamilyResolver);
   services.push(service);
   /** The refusal removing the work account gets; null when it's removed. */
-  const refusal = () =>
-    service.remove(paseo as never, WORK).then(
+  const refusal = (archive?: string[]) =>
+    service.remove(paseo as never, WORK, false, archive).then(
       () => null,
       (error: unknown) => (error as Error).message,
     );
-  return { store, refusal };
+  return { store, service, paseo, refusal, archivedIds };
 }
 
 const bound = (id: string) =>
@@ -123,7 +131,7 @@ describe("removing a ChatGPT account its conversations still run on", () => {
         "2 ChatGPT conversations still run on work and can't move to another account:",
         `• “Fix the build” (${NAMED})`,
         `• Untitled agent (${UNTITLED})`,
-        "Archive them (the work stays in your files), then remove work. To carry on with one, continue it on another account from the account button first.",
+        "Archive them (the work stays in your files), then remove work. To keep working on one, pick another account from its account button first: it carries on in a new tab there, and its old tab still needs archiving.",
       ].join("\n"),
     );
     expect(message).not.toContain(ELSEWHERE);
@@ -147,7 +155,7 @@ describe("removing a ChatGPT account its conversations still run on", () => {
       [
         "1 ChatGPT conversation still runs on work and can't move to another account:",
         `• ${shown} (${NAMED})`,
-        "Archive it (the work stays in your files), then remove work. To carry on with it, continue it on another account from the account button first.",
+        "Archive it (the work stays in your files), then remove work. To keep working on it, pick another account from its account button first: it carries on in a new tab there, and its old tab still needs archiving.",
       ].join("\n"),
     );
   });
@@ -162,5 +170,33 @@ describe("removing a ChatGPT account its conversations still run on", () => {
     const lines = (await refusal())?.split("\n") ?? [];
     expect(lines[0]).toMatch(/^12 ChatGPT conversations/);
     expect(lines.slice(1, -1)).toEqual([...ids.slice(0, 10).map((id) => `• “${id}” (${id})`), "• and 2 more"]);
+  });
+
+  it("lists held conversations and archives idle ones before removing the account", async () => {
+    const { store, service, paseo, archivedIds } = await setUp(
+      { accounts: accounts(), bindings: { ...bound(NAMED), ...bound(UNTITLED) } },
+      [agent(NAMED, "Fix the build"), agent(UNTITLED, null)],
+    );
+    expect(await service.heldConversations(paseo as never, WORK)).toEqual([
+      { agentId: NAMED, title: "Fix the build" },
+      { agentId: UNTITLED, title: null },
+    ]);
+    const removed = await service.remove(paseo as never, WORK, false, [NAMED, UNTITLED]);
+    expect(removed.archived).toBe(2);
+    expect(archivedIds).toEqual([NAMED, UNTITLED]);
+    expect(findAccount(await store.read(), WORK)).toBeUndefined();
+  });
+
+  it("leaves a working conversation unarchived and refuses removal", async () => {
+    const busy = { ...agent(NAMED, "Building"), status: "running" };
+    const { refusal, archivedIds, store } = await setUp(
+      { accounts: accounts(), bindings: { ...bound(NAMED), ...bound(UNTITLED) } },
+      [busy, agent(UNTITLED, null)],
+    );
+    const message = await refusal([NAMED, UNTITLED]);
+    expect(archivedIds).toEqual([UNTITLED]);
+    expect(message).toContain("Archived 1 conversation.");
+    expect(message).toContain("working right now");
+    expect(findAccount(await store.read(), WORK)).toBeDefined();
   });
 });

@@ -100,6 +100,8 @@ export const preferences = defineSettings({
     paidApiFallback: z.boolean().default(false),
     /** Copy each MCP server's newest OAuth sign-in to all signed-in Claude stores. Off stops copying. */
     shareMcpSignIns: z.boolean().default(false),
+    /** Route Claude providers with their own `CLAUDE_CONFIG_DIR` over managed accounts (Linux only). */
+    routeClaudeConfigDirs: z.boolean().default(false),
     /** Show the account pill in the composer of agents on managed accounts. */
     showComposerPill: z.boolean().default(true),
     /** Show the pill for running agents when the Account control is off-screen. */

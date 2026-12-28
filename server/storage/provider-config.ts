@@ -31,6 +31,7 @@ export function rememberProviderEnvs(
     const strings: Record<string, string> = {};
     if (routed[family] === family && env && typeof env === "object" && !Array.isArray(env)) {
       for (const [key, value] of Object.entries(env)) {
+        if (family === "claude" && key === "CLAUDE_CONFIG_DIR") continue;
         if (typeof value === "string" && /^[A-Za-z_][A-Za-z0-9_]*$/.test(key)) {
           strings[key] = value;
           continue;

@@ -304,6 +304,7 @@ describe("accountTitle", () => {
       pi: "Pi account",
       grok: "Grok account",
       antigravity: "Antigravity account",
+      muse: "Muse account",
     });
   });
 });

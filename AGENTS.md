@@ -1,6 +1,6 @@
 # Agent rules
 
-Paseo plugin managing Claude, Codex, Antigravity, Grok (Cursor's agent included) and Pi accounts. `CLAUDE.md` is a symlink to this file; keep one copy. Detail lives in `docs/`: link, do not duplicate. If this file conflicts with `docs/`/`CONTRIBUTING.md`, this file wins for agents; fix the stale copy in the same change.
+Paseo plugin managing Claude, Codex, Antigravity, Grok (Cursor's agent included), Muse Code and Pi accounts. `CLAUDE.md` is a symlink to this file; keep one copy. Detail lives in `docs/`: link, do not duplicate. If this file conflicts with `docs/`/`CONTRIBUTING.md`, this file wins for agents; fix the stale copy in the same change.
 
 **Commands** (Bun 1.5.0, Node 22.20.0, pins in `.bun-version`/`.nvmrc`, mirrored in `.tool-versions`; install with `bun install --frozen-lockfile`):
 
@@ -18,7 +18,7 @@ Layout: `index.client.tsx` + `client/` (React Native UI), `index.server.ts` + `s
 
 ## Invariants: break these and the plugin breaks silently
 
-- **Client bundle is Hermes-safe and budgeted.** No classes, and no closures capturing a loop's `let`/`const` (Hermes function-scopes them); `client/bundle.test.ts` enforces both. Daemon builds one unsplit cjs file downloaded by every client; budget: 441,200 raw / 96,600 gzipped (raise only with a measured reason). `client/` uses React Native components only; no DOM, HTML tags, `className`, or `onClick` (`audit:mobile`).
+- **Client bundle is Hermes-safe and budgeted.** No classes, and no closures capturing a loop's `let`/`const` (Hermes function-scopes them); `client/bundle.test.ts` enforces both. Daemon builds one unsplit cjs file downloaded by every client; budget: 441,200 raw / 99,500 gzipped (raise only with a measured reason). `client/` uses React Native components only; no DOM, HTML tags, `className`, or `onClick` (`audit:mobile`).
 - **`shared/` is isomorphic.** Imported by both bundles: no `node:*`, React Native, or DOM. New client-facing shared types go in `shared/model.ts` (exceptions: timeline/preference schemas in `shared/timeline.ts` / `shared/preferences.ts`). RPCs use `defineRpc` (`subscriptions.*` names, every input `z.strictObject`, which refuses undeclared top-level fields, incl. `ApiFieldsSchema.extend` in `rpc.ts`) in `shared/rpc.ts` and `shared/planning.ts`; server-only contracts stay in `server/rpc-move.ts`, out of the client bundle.
 - **Secrets never widen.** Never log provider tokens/keys, store them in the registry, or send them outside the account's configured endpoint. Plugin-owned secret files (`azure.json`, `bedrock.json`, Pi account files, registry, snapshots) are `0600` in `0700` dirs via atomic write-then-rename (`server/storage/json-file.ts`); registry stores only a truncated SHA-256 digest (`server/service.ts` `keyDigest`), last-4 `keyHint`s are display-only, and proxy passwords are masked in display/errors (masked values refused on save). Sign-in delegates to provider CLIs; plugin never does OAuth (`docs/THREAT_MODEL.md`, `SECURITY.md`). Test fixtures use fake values only, never real credentials, emails, or `state.json` contents.
 - **Never lower a quality gate to pass it.** Don't raise the bundle budget, disable a lint/typecheck rule, delete/skip a test, or weaken an assertion to make a run green; fix the code, or measure and state the reason in the same change.

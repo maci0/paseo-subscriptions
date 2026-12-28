@@ -7,7 +7,10 @@ import { AntigravityAdapter } from "./server/providers/antigravity";
 import { ClaudeAdapter } from "./server/providers/claude";
 import { CodexAdapter } from "./server/providers/codex";
 import { GrokAdapter } from "./server/providers/grok";
+import { MuseAdapter } from "./server/providers/muse";
 import { PiAdapter } from "./server/providers/pi";
+import { AgentChanges } from "./server/routing/agent-changes";
+import { CodexModelUnavailable } from "./server/routing/selection";
 import { moveBeforeLimit } from "./server/rpc-move";
 import { deadline } from "./server/runtime/deadline";
 import { describe, logLine, Service } from "./server/service";
@@ -23,6 +26,7 @@ import {
   detectBedrockRegion,
   forkAgent,
   getState,
+  heldConversations,
   importAccount,
   importPiAccount,
   migrateClaudeLaunchers,
@@ -70,6 +74,7 @@ export default function contribute(server: PluginServerContext) {
     pi: new PiAdapter(),
     grok: new GrokAdapter(),
     antigravity: new AntigravityAdapter(),
+    muse: new MuseAdapter(),
   });
 
   server.registerSettings(tileOrder);
@@ -107,6 +112,7 @@ export default function contribute(server: PluginServerContext) {
     try {
       return await Promise.race([ready.then(() => service.onSessionOpen(request, context, late.signal)), tooLong]);
     } catch (error) {
+      if (error instanceof CodexModelUnavailable) throw error;
       console.error(
         logLine(`[Paseo Subscriptions] could not route ${request.agentId}; using the default login`),
         describe(error),
@@ -124,6 +130,7 @@ export default function contribute(server: PluginServerContext) {
       await ready;
       return await service.onAgentCreate(request, context);
     } catch (error) {
+      if (error instanceof CodexModelUnavailable) throw error;
       console.error("[Paseo Subscriptions] could not prepare a new agent's options", describe(error));
       return undefined;
     }
@@ -186,12 +193,13 @@ export default function contribute(server: PluginServerContext) {
     },
   });
   server.handle(previewRoute, ({ family, model, unavailable }) => service.previewRoute(family, model, unavailable));
-  server.handle(getState, async ({ refreshUsage, accountId }, { paseo }) => {
+  const changes = new AgentChanges();
+  server.handle(getState, async ({ refreshUsage, accountId, agentsSince }, { paseo }) => {
     await ready;
-    return service.view(paseo, refreshUsage, accountId);
+    return service.view(paseo, refreshUsage, accountId, agentsSince, changes);
   });
-  server.handle(startLogin, ({ family, method, accountId, proxy, shareSessions }) =>
-    service.startLogin(family, method, accountId, proxy, shareSessions),
+  server.handle(startLogin, ({ family, method, accountId, proxy, shareSessions, scope }) =>
+    service.startLogin(family, method, accountId, proxy, shareSessions, scope),
   );
   server.handle(submitLoginCode, ({ loginId, code }) => service.submitCode(loginId, code));
   server.handle(cancelLogin, ({ loginId }) => service.cancelLogin(loginId));
@@ -211,10 +219,13 @@ export default function contribute(server: PluginServerContext) {
     await service.rename(accountId, label);
     return { ok: true as const };
   });
-  server.handle(removeAccount, async ({ accountId, signOut }, { paseo }) => {
-    const { affected, moves } = await service.remove(paseo, accountId, signOut === true);
-    return { ok: true as const, movedAgents: affected, moves };
+  server.handle(removeAccount, async ({ accountId, signOut, archive }, { paseo }) => {
+    const { affected, moves, archived } = await service.remove(paseo, accountId, signOut === true, archive ?? []);
+    return { ok: true as const, movedAgents: affected, moves, archived };
   });
+  server.handle(heldConversations, async ({ accountId }, { paseo }) => ({
+    conversations: await service.heldConversations(paseo, accountId),
+  }));
   server.handle(setNextAgentAccount, ({ accountId, enabled }) => service.setNextAgent(accountId, enabled));
   server.handle(setDefaultAccount, ({ accountId }, { paseo }) => service.setDefault(paseo, accountId));
   server.handle(clearAccountLimit, async ({ accountId }) => {

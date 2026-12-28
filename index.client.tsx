@@ -40,7 +40,7 @@ export default function contribute(client: PluginClientContext) {
     icon: "SlidersHorizontal",
     // biome-ignore lint/correctness/noComponentHookFactories: Registration binds the client once per plugin activation.
     Component: (props) => (
-      <PreferencesScreen {...props} onOpenAccounts={() => client.openScreen({ screenId: "accounts" })} />
+      <PreferencesScreen {...props} store={store} onOpenAccounts={() => client.openScreen({ screenId: "accounts" })} />
     ),
   });
   client.addTimelineRenderer({

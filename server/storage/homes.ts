@@ -15,7 +15,7 @@ import {
   symlink,
   unlink,
 } from "node:fs/promises";
-import { basename, dirname, join, resolve } from "node:path";
+import { basename, dirname, isAbsolute, join, resolve } from "node:path";
 import { ANTHROPIC_API, type ApiKeyKind, type ApiSummary, type Family, type TrafficSwitches } from "../../shared/model";
 import { isRecord } from "../../shared/record";
 import { keyHint, truncateTail } from "../../shared/text";
@@ -48,12 +48,16 @@ import {
   dataDir,
   inHomesDir,
   isOwnHome,
+  isOwnMainHome,
   mainClaudeDir,
   mainClaudeGlobalConfig,
   mainClaudeStorageDir,
   mainCodexHome,
+  mainConfigHome,
   mainGrokHome,
+  mainMuseConfigDir,
   mainPiDir,
+  mainsDir,
   reachesCliHome,
   samePath,
   shownPath,
@@ -138,7 +142,7 @@ async function syncOverlay(home: string, spec: OverlaySpec): Promise<void> {
   // Not in a home that keeps all its other entries to itself (Vertex): its one link is never synced again.
   const recorded = !spec.isPrivate(OVERLAY_LINKS);
   const made = recorded ? await readJsonObject(join(home, OVERLAY_LINKS)) : null;
-  const own = await isOwnHome(home);
+  const own = (await isOwnHome(home)) || (await isOwnMainHome(home));
   const main = resolve(spec.main);
   const mains = [main, await realpath(main).catch(() => main)];
   // Without a record yet: every link in a home of the plugin's (`isOwnHome`), in a user's only links into main.
@@ -742,8 +746,7 @@ function mcpNames(main: Json | null): McpNames {
   return { user: new Set(Object.keys(mcpServersOf(main))), projects };
 }
 
-async function syncClaudeGlobalConfig(home: string): Promise<void> {
-  const source = mainClaudeGlobalConfig();
+async function syncClaudeGlobalConfig(home: string, source = mainClaudeGlobalConfig()): Promise<void> {
   const target = join(home, ".claude.json");
   const [sourceStat, targetExists] = await Promise.all([stat(source).catch(() => null), exists(target)]);
   if (targetExists && (!sourceStat || lastMcpSync.get(home) === sourceStat.mtimeMs)) return;
@@ -904,9 +907,8 @@ async function forgetNeedsAuth(home: string, servers: ReadonlySet<string>): Prom
  * sign-in (`claudeAiOauth`) is never touched. Only with `shareMcpSignIns` on, and off macOS: there
  * the store is the Keychain.
  */
-async function syncClaudeMcpOAuth(home: string): Promise<void> {
+async function syncClaudeMcpOAuth(home: string, mainDir = mainClaudeStorageDir()): Promise<void> {
   if (!shareMcpSignIns || process.platform === "darwin") return;
-  const mainDir = mainClaudeStorageDir();
   if (resolve(mainDir) === resolve(home)) return;
   const [main, own] = await Promise.all([
     readRecoverableJson(join(mainDir, CLAUDE_CREDENTIALS)),
@@ -1001,14 +1003,21 @@ async function readMainSettings(): Promise<Json> {
  * silently send the account out without them. Claude Code's edits since the last sync are kept
  * (`foldSavedSettings`).
  */
-async function syncClaudeSettings(home: string): Promise<void> {
+function proxySettings(proxy: string | null): Json {
+  return proxy ? { env: Object.fromEntries(PROXY_KEYS.map((key) => [key, proxy])) } : {};
+}
+
+async function syncClaudeSettings(
+  home: string,
+  from: { main: string; account: string | null; proxy?: string | null } = { main: mainClaudeDir(), account: home },
+): Promise<void> {
   const target = join(home, "settings.json");
   const overrides = join(home, ACCOUNT_SETTINGS);
   const current = await lstat(target).catch(() => null);
   if (current?.isSymbolicLink() && (await userSettingsLink(home))) return;
   let account = await readSettings(overrides);
   if (!account && current && !current.isSymbolicLink()) {
-    if (!current.isFile() || !(await isOwnHome(home))) return;
+    if (!current.isFile() || !((await isOwnHome(home)) || (await isOwnMainHome(home)))) return;
     account = (await readSettings(target)) ?? {};
     await replaceSecretJson(overrides, account);
     console.log(
@@ -1023,12 +1032,19 @@ async function syncClaudeSettings(home: string): Promise<void> {
     await writeJsonAtomic(overrides, account, { createParent: false });
   }
   // Read before folding: it tells main's entries in a saved list from the account's own.
-  const main = await readMainSettings();
+  const main = samePath(from.main, mainClaudeDir())
+    ? await readMainSettings()
+    : ((await readSettings(join(from.main, "settings.json"))) ?? {});
+  const base =
+    from.account && from.account !== home
+      ? ((await readSettings(join(from.account, ACCOUNT_SETTINGS))) ?? {})
+      : proxySettings(from.proxy ?? null);
   const inherited = { ...process.env, ...providerEnv("claude") };
   // An AWS Bedrock account's settings are made to agree with its sessions' environment (see account-files.ts).
   const generate = async (own: Json): Promise<string | null> => {
-    const plain = accountSettings(main, own, inherited);
-    const settings = isBedrockHome(home) ? await bedrockSettingsForHome(home, plain) : plain;
+    const plain = accountSettings(main, mergeSettings(base, own), inherited);
+    const settings =
+      from.account && isBedrockHome(from.account) ? await bedrockSettingsForHome(from.account, plain) : plain;
     return settings && `${JSON.stringify(settings, null, 2)}\n`;
   };
   const saved = current?.isFile() ? await readFile(target, "utf8").catch(() => null) : null;
@@ -1036,7 +1052,7 @@ async function syncClaudeSettings(home: string): Promise<void> {
   // A file that already holds what these overrides make has no edits in it, even when a sync that
   // stopped before the last write below left an older generated copy.
   if (current?.isFile() && saved !== next) {
-    const folded = await foldSavedSettings(home, account, main);
+    const folded = await foldSavedSettings(home, account, mergeSettings(main, base));
     if (folded) {
       account = folded;
       await replaceSecretJson(overrides, account);
@@ -1049,7 +1065,7 @@ async function syncClaudeSettings(home: string): Promise<void> {
     // Claude Code can save the file while the steps above run: that edit is folded in first.
     if (saved !== null && (await readFile(target, "utf8").catch(() => null)) !== saved) {
       if (saved.trim()) await writeTextAtomic(join(home, GENERATED_SETTINGS), saved, { createParent: false });
-      return syncClaudeSettings(home);
+      return syncClaudeSettings(home, from);
     }
     await writeTextAtomic(target, next, { createParent: false });
   }
@@ -1279,6 +1295,7 @@ async function editOverridesEnv(home: string, edit: (env: Json) => void): Promis
   if (Object.keys(env).length === 0) delete next.env;
   await replaceSecretJson(join(home, ACCOUNT_SETTINGS), next);
   await syncClaudeSettings(home);
+  forgetSyncs();
 }
 
 /**
@@ -1336,12 +1353,18 @@ export async function claudeClearTextProxy(
   home: string,
   baseUrl: string | null,
   through?: string,
+  entryEnv?: Readonly<Record<string, string>>,
 ): Promise<string | null> {
   if (!baseUrl || !plainHttp(baseUrl)) return null;
   // An unreadable settings file must not read as "no proxy": the no-proxy list it may carry is
   // what keeps this key direct, so the check throws and names the file.
   const settings = await readSettings(join(home, "settings.json"));
-  const env: Record<string, string | undefined> = { ...process.env, ...providerEnv("claude"), ...stringEnv(settings) };
+  const env: Record<string, string | undefined> = {
+    ...process.env,
+    ...providerEnv("claude"),
+    ...entryEnv,
+    ...stringEnv(settings),
+  };
   const proxy = through ?? proxyFromEnv(env);
   return proxy && !bypassesProxy(noProxyFromEnv(env), baseUrl) ? proxy : null;
 }
@@ -1448,6 +1471,8 @@ async function approveApiKey(home: string, key: string, replaced: string | null)
   if (!done) throw new Error("Claude Code is writing this account's settings right now. Try again in a moment.");
 }
 
+const CLAUDE_SHARED_DIRS = ["projects", "file-history", "todos", "plans", "tasks", "session-env", "shell-snapshots"];
+
 /**
  * Sync shared entries, `.claude.json` and generated settings under the home lock, so no
  * edit is overwritten. Check optional `wanted` after locking so removed homes are never written
@@ -1459,7 +1484,7 @@ export function prepareClaudeHome(home: string, force = false, wanted?: () => Pr
     if (recentlySynced(home, force)) return;
     await syncOverlay(home, {
       main: mainClaudeDir(),
-      shareDirs: ["projects", "file-history", "todos", "plans", "tasks", "session-env", "shell-snapshots"],
+      shareDirs: CLAUDE_SHARED_DIRS,
       isPrivate: claudePrivate,
     });
     await syncClaudeGlobalConfig(home);
@@ -1473,6 +1498,172 @@ export function prepareClaudeHome(home: string, force = false, wanted?: () => Pr
     );
     markSynced(home);
   });
+}
+
+// --------------------------------------------------------------------------- Claude config folders of their own
+
+function claudeMainFolder(main: string): string {
+  return join(mainsDir(), createHash("sha256").update(resolve(main)).digest("hex").slice(0, 16));
+}
+
+const MAIN_MARKER = ".main";
+export const UNUSED_MAIN_KEEP_MS = 7 * 24 * 60 * 60 * 1000;
+
+interface MainMarker {
+  main: string;
+  unusedSince?: number;
+}
+
+async function readMainMarker(folder: string): Promise<MainMarker | null> {
+  const marker = await readJsonObject(join(folder, MAIN_MARKER));
+  const main = marker?.main;
+  if (typeof main !== "string" || !isAbsolute(main) || claudeMainFolder(main) !== folder) return null;
+  const since = marker?.unusedSince;
+  return typeof since === "number" ? { main, unusedSince: since } : { main };
+}
+
+/** Per-account home in a provider-owned Claude config folder: `mains/<hash>/<accountId>`. */
+export function claudeMainHome(main: string, accountId: string): string {
+  if (!/^[\w-]+$/.test(accountId)) throw new Error(`${accountId} can't name a folder`);
+  return join(claudeMainFolder(main), accountId);
+}
+
+async function syncApprovedKeys(home: string, from: string): Promise<void> {
+  const key = "customApiKeyResponses";
+  const source = await readJsonObject(from);
+  const target = join(home, ".claude.json");
+  const current = await readJsonObject(target);
+  if (!source || !current || canonicalJson(current[key]) === canonicalJson(source[key])) return;
+  await withClaudeConfigLock(target, async () => {
+    const latest = await readJsonObject(target);
+    if (!latest) return false;
+    const next: Json = { ...latest };
+    if (key in source) next[key] = source[key];
+    else delete next[key];
+    await writeJsonAtomic(target, next, { createParent: false });
+    return true;
+  });
+}
+
+/** Builds or refreshes an account's home in a provider-owned Claude config folder (`main`). */
+export function prepareClaudeMainHome(
+  main: string,
+  accountId: string,
+  accountHome: string | null,
+  wanted?: () => Promise<boolean>,
+  mainProxy: string | null = null,
+): Promise<string> {
+  const home = claudeMainHome(main, accountId);
+  return withHome(home, async () => {
+    await stillWanted(wanted);
+    if (recentlySynced(home, false)) return home;
+    const folder = claudeMainFolder(main);
+    await mkdir(folder, { recursive: true, mode: 0o700 });
+    if (!(await readMainMarker(folder)))
+      await writeJsonAtomic(join(folder, MAIN_MARKER), { main: resolve(main) } satisfies MainMarker, {
+        createParent: false,
+      });
+    await syncOverlay(home, { main, shareDirs: CLAUDE_SHARED_DIRS, isPrivate: claudePrivate });
+    await syncClaudeGlobalConfig(home, join(main, ".claude.json"));
+    await syncClaudeSettings(home, { main, account: accountHome, proxy: mainProxy });
+    await syncApprovedKeys(home, accountHome ? join(accountHome, ".claude.json") : mainClaudeGlobalConfig());
+    await syncClaudeMcpOAuth(home, main).catch((error: unknown) =>
+      console.warn(
+        describeError(`[Paseo Subscriptions] could not share MCP sign-ins with ${shownPath(home)}`),
+        describeError(error),
+      ),
+    );
+    markSynced(home);
+    return home;
+  });
+}
+
+function signedInAs(profile: unknown, identity: string | null): boolean {
+  const split = identity?.indexOf("|") ?? -1;
+  if (!identity || split < 0 || !isRecord(profile) || typeof profile.emailAddress !== "string") return false;
+  const organization = identity.slice(0, split);
+  return (
+    profile.emailAddress.toLowerCase() === identity.slice(split + 1) &&
+    (organization === "personal" || profile.organizationUuid === organization)
+  );
+}
+
+/** Whether the account is signed in as itself in its home inside `main`. */
+export async function claudeMainSignedIn(main: string, accountId: string, identity: string | null): Promise<boolean> {
+  const home = claudeMainHome(main, accountId);
+  const store = await readJsonObject(join(home, CLAUDE_CREDENTIALS));
+  return (
+    holdsMcpToken(store?.claudeAiOauth) &&
+    signedInAs((await readJsonObject(join(home, ".claude.json")))?.oauthAccount, identity)
+  );
+}
+
+export async function hasClaudeMainHome(main: string, accountId: string): Promise<boolean> {
+  return (await lstat(claudeMainHome(main, accountId)).catch(() => null))?.isDirectory() ?? false;
+}
+
+export async function claudeMainsOnDisk(): Promise<string[]> {
+  const mains: string[] = [];
+  for (const name of await readdir(mainsDir()).catch(() => [] as string[])) {
+    const marker = await readMainMarker(join(mainsDir(), name));
+    if (marker) mains.push(marker.main);
+  }
+  return mains;
+}
+
+/** Removes homes in `mainsDir()` for deleted accounts or folders missing/unused past `UNUSED_MAIN_KEEP_MS`. */
+export async function pruneClaudeMainHomes(
+  accounts: ReadonlySet<string>,
+  mains?: ReadonlySet<string>,
+  logout?: (home: string) => Promise<void>,
+  now = Date.now(),
+): Promise<void> {
+  for (const name of await readdir(mainsDir()).catch(() => [] as string[])) {
+    const folder = join(mainsDir(), name);
+    if (!(await lstat(folder).catch(() => null))?.isDirectory()) continue;
+    const marker = await readMainMarker(folder);
+    let unused = false;
+    if (mains !== undefined && marker && mains.has(marker.main)) {
+      if (marker.unusedSince !== undefined)
+        await writeJsonAtomic(join(folder, MAIN_MARKER), { main: marker.main } satisfies MainMarker, {
+          createParent: false,
+        });
+    } else if (mains !== undefined && marker) {
+      const gone = await lstat(marker.main).then(
+        () => false,
+        (error: unknown) => ["ENOENT", "ENOTDIR"].includes((error as NodeJS.ErrnoException).code ?? ""),
+      );
+      unused = gone || (marker.unusedSince !== undefined && now - marker.unusedSince >= UNUSED_MAIN_KEEP_MS);
+      if (!unused && marker.unusedSince === undefined)
+        await writeJsonAtomic(join(folder, MAIN_MARKER), { main: marker.main, unusedSince: now } satisfies MainMarker, {
+          createParent: false,
+        });
+    } else {
+      unused = mains !== undefined;
+    }
+    for (const accountId of await readdir(folder).catch(() => [] as string[])) {
+      if (accountId.startsWith(".") || (!unused && accounts.has(accountId))) continue;
+      const home = join(folder, accountId);
+      await withHome(home, async () => {
+        if (!(await isOwnMainHome(home)) || (await reachesCliHome(home))) return;
+        if (!(await lstat(home).catch(() => null))?.isDirectory()) return;
+        const store = await readJsonObject(join(home, CLAUDE_CREDENTIALS));
+        if (logout && holdsMcpToken(store?.claudeAiOauth)) {
+          await logout(home).catch((error: unknown) =>
+            console.warn(
+              describeError(`[Paseo Subscriptions] could not sign out of ${shownPath(home)} before deleting it`),
+              describeError(error),
+            ),
+          );
+        }
+        await rm(home, { recursive: true, force: true });
+        lastSync.delete(home);
+        lastMcpSync.delete(home);
+        lastMcpKeys.delete(home);
+      });
+    }
+    if (unused) await rm(folder, { recursive: true, force: true });
+  }
 }
 
 /** Let Claude resume transcripts from main while keeping the Vertex configuration private. */
@@ -1789,6 +1980,30 @@ export async function prepareGrokHome(home: string, force = false, wanted?: () =
         }
       }
     }
+    markSynced(home);
+  });
+}
+
+// --------------------------------------------------------------------------- Muse
+
+/** Per-account entries in Muse Code's config dir (`auth.json` and its lock); everything else stays shared. */
+const MUSE_PRIVATE = new Set(["auth.json", ".auth.json.lock"]);
+
+/** Mirrors `mainConfigHome()` into a Muse home (`XDG_CONFIG_HOME`) with only `muse/auth.json` private. */
+export async function prepareMuseHome(home: string, force = false, wanted?: () => Promise<boolean>): Promise<void> {
+  await withHome(home, async () => {
+    if (wanted && !(await wanted())) return;
+    if (recentlySynced(home, force)) return;
+    await syncOverlay(home, {
+      main: mainConfigHome(),
+      shareDirs: [],
+      isPrivate: (name) => name === "muse" || isTemporary(name),
+    });
+    await syncOverlay(join(home, "muse"), {
+      main: mainMuseConfigDir(),
+      shareDirs: [],
+      isPrivate: (name) => MUSE_PRIVATE.has(name) || isTemporary(name),
+    });
     markSynced(home);
   });
 }

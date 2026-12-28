@@ -5,6 +5,7 @@
 - [Pi accounts](#pi-accounts)
 - [Grok accounts](#grok-accounts)
 - [Antigravity accounts](#antigravity-accounts)
+- [Muse Code accounts](#muse-code-accounts)
 - [Other agents and host usage](#other-agents-and-host-usage)
 
 A provider profile uses its own login when its `env` sets `HOME` or `USERPROFILE`, also when it inherits that setting from the base provider.
@@ -106,8 +107,16 @@ Limits apply to groups of models:
 - A quota error also blocks the other models of the same group. A group stays blocked until the last of its full windows resets. A full group without a reset time stays blocked until a new reading shows room.
 - Set quota maximums on the groups that `agy /usage` shows. The AI credits from `agy /credits` are shown for information.
 
+## Muse Code accounts
+
+Linux only, with `muse` 1.3 or newer and Paseo's built-in `muse` provider enabled (or profiles extending it without `META_API_KEY` or `XDG_CONFIG_HOME`). Added accounts use `$PASEO_HOME/paseo-subscriptions/data/homes/muse-<id>` as `XDG_CONFIG_HOME`, mirroring `~/.config` with only `muse/auth.json` (and its lock) private; sessions, memory and caches stay in `$XDG_DATA_HOME/muse`.
+
+- **Add** runs `muse login` (device page + code, works from any device; open in a private window to keep your Meta browser sign-in separate). Identity and 5-hour/weekly usage come from `muse usage --json` and `auth.json` display fields.
+- Conversations stay on the account they started on (no mid-conversation switching or cross-provider hand-off). New agents follow the next-agent pick or the default, skipping accounts at their usage limit when **Switch at the limit** is on.
+- Archive blocking Muse conversations (or confirm archiving from the remove prompt) before removing an account.
+
 ## Other agents and host usage
 
-GitHub Copilot, Oh My Pi (OMP), Muse Code and other agents use their own logins. OpenCode can take over [a stopped Claude chat](failover.md#when-every-account-of-a-provider-is-out) and use [a Vertex profile](usage.md#vertex-ai-discovery). Paseo Subscriptions manages accounts for Claude, ChatGPT (Codex), Pi, Grok (Cursor's agent included) and Antigravity.
+GitHub Copilot, Oh My Pi (OMP) and other agents use their own logins. OpenCode can take over [a stopped Claude chat](failover.md#when-every-account-of-a-provider-is-out) and use [a Vertex profile](usage.md#vertex-ai-discovery). Paseo Subscriptions manages accounts for Claude, ChatGPT (Codex), Pi, Grok (Cursor's agent included), Antigravity and Muse Code.
 
 Paseo's **Host → Usage** shows quota reports from its own sources, including Copilot, Cursor, Grok, Oh My Pi, Muse Code and OpenCode Go. A report appears when the source can read a login's usage. These reports don't affect this plugin's routing. See [Paseo usage sources](https://paseo.sh/docs/plugins/reference#usage-sources).

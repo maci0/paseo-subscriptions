@@ -17,6 +17,8 @@ import {
 import { emptyState, type StoredAccount, type StoredState } from "../storage/state";
 import {
   chooseAccount,
+  chooseCodexAccount,
+  CodexModelUnavailable,
   fiveHourGated,
   headroomScore,
   mostAvailable,
@@ -2205,4 +2207,43 @@ it("balances Antigravity by the requested model group, accounting for pending ag
   expect(pick("gpt-5")).toBe("b");
   expect(pick("gemini-4-neon", 0, "soonest")).toBe("b");
   expect(pick("gpt-5", 0, "soonest")).toBe("a");
+});
+
+describe("chooseCodexAccount", () => {
+  const family = "codex" as const;
+  const a = account({ id: "a", family, label: "plus" });
+  const b = account({ id: "b", family, label: "pro" });
+  const state = stateWith([a, b], { defaults: { claude: null, codex: "a", pi: null } });
+  const input = {
+    ...base,
+    family,
+    reason: "create" as const,
+    portable: false,
+    model: "gpt-5-pro",
+    usageOf: () => undefined,
+  };
+
+  it("moves to an eligible account that offers the requested model", () => {
+    const catalogs = new Map<string, ReadonlySet<string>>([
+      ["a", new Set(["gpt-5"])],
+      ["b", new Set(["gpt-5", "gpt-5-pro"])],
+    ]);
+    expect(chooseCodexAccount(state, input, catalogs)?.account.id).toBe("b");
+  });
+
+  it("throws CodexModelUnavailable when no eligible account offers the model", () => {
+    const catalogs = new Map<string, ReadonlySet<string>>([
+      ["a", new Set(["gpt-5"])],
+      ["b", new Set(["gpt-5"])],
+    ]);
+    expect(() => chooseCodexAccount(state, input, catalogs)).toThrow(CodexModelUnavailable);
+  });
+
+  it("throws instead of silently moving a deliberately picked account", () => {
+    const catalogs = new Map<string, ReadonlySet<string>>([
+      ["a", new Set(["gpt-5"])],
+      ["b", new Set(["gpt-5", "gpt-5-pro"])],
+    ]);
+    expect(() => chooseCodexAccount(state, { ...input, requested: "a" }, catalogs)).toThrow(CodexModelUnavailable);
+  });
 });

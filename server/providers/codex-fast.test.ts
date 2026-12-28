@@ -150,7 +150,9 @@ describe("temporary Fast mode for one ChatGPT account", () => {
       providerOptions: { plan_mode: true },
     });
     vi.mocked(Date.now).mockReturnValue(CUTOFF);
-    await expect(service.onAgentCreate(request, context)).resolves.toBeUndefined();
+    await expect(service.onAgentCreate(request, context)).resolves.not.toHaveProperty(
+      "config.providerOptions.service_tier",
+    );
     expect(listControls).toHaveBeenCalledOnce();
   });
 
@@ -162,7 +164,9 @@ describe("temporary Fast mode for one ChatGPT account", () => {
     listControls.mockResolvedValue({
       controls: [{ type: "select", key: "service_tier", label: "Speed", choices: [{ value: "flex", label: "Flex" }] }],
     });
-    await expect(service.onAgentCreate(request, context)).resolves.toBeUndefined();
+    await expect(service.onAgentCreate(request, context)).resolves.not.toHaveProperty(
+      "config.providerOptions.service_tier",
+    );
     await service.setCodexFastUntil(context.paseo, MAIN, UNTIL);
     await vi.waitFor(() => expect(setOptions).toHaveBeenCalledExactlyOnceWith("supported", { service_tier: "fast" }));
     expect(setMetadata).toHaveBeenCalledExactlyOnceWith("supported", { [CODEX_FAST_METADATA_KEY]: true });
@@ -201,12 +205,16 @@ describe("temporary Fast mode for one ChatGPT account", () => {
       required(draft.accounts[0]).codexFastUntil = "2026-11-25";
     });
     await service.refreshUsage(MAIN, true);
-    await expect(service.onAgentCreate(request, context)).resolves.toBeUndefined();
+    await expect(service.onAgentCreate(request, context)).resolves.not.toHaveProperty(
+      "config.providerOptions.service_tier",
+    );
     await vi.waitFor(() => expect(setOptions).toHaveBeenCalledExactlyOnceWith("managed", { service_tier: "default" }));
     required(usage.windows[0]).usedPercent = 20;
     vi.mocked(Date.now).mockReturnValue(CUTOFF + 60_000);
     await service.refreshUsage(MAIN, true);
-    await expect(service.onAgentCreate(request, context)).resolves.toBeUndefined();
+    await expect(service.onAgentCreate(request, context)).resolves.not.toHaveProperty(
+      "config.providerOptions.service_tier",
+    );
     required(usage.windows[0]).resetsAt = "2026-12-02T00:01:00Z";
     vi.mocked(Date.now).mockReturnValue(CUTOFF + 61_000);
     await service.refreshUsage(MAIN, true);

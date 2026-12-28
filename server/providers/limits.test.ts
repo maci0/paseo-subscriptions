@@ -227,6 +227,15 @@ describe("detectClaudeLimit", () => {
     }
   });
 
+  it("takes a spend limit reached past a full plan window for that window's limit", () => {
+    for (const window of ["weekly", "5-hour", "session"]) {
+      const text = `You've hit your monthly spend limit · raise it at clau.de/usage-credits · your ${window} limit resets Sep 25, 3pm (UTC)`;
+      const hit = detectClaudeLimit({ outcome: completed, timeline: turn(text) }, NOW);
+      expect(hit).toMatchObject({ kind: "window", scope: null });
+      expect(hit?.resetsAt).toMatch(/-09-25T15:00:00\.000Z$/);
+    }
+  });
+
   it.each([
     "Fable limit reached · continuing on Fable 5.1 uses usage credits, and the prompt to confirm went unanswered · nothing was sent",
     "Fable 5 limit reached · continuing on Fable 5 uses usage credits, and the prompt to confirm went unanswered · nothing was sent",

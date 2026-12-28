@@ -1,9 +1,11 @@
-import { basename } from "node:path";
+import { existsSync, readFileSync, realpathSync, statSync } from "node:fs";
+import { basename, isAbsolute, join, relative, resolve } from "node:path";
 import type { PluginHandlerContext } from "@getpaseo/plugin/server";
 import { FAMILIES, type Family } from "../../shared/model";
 import { asRecord } from "../../shared/record";
 import { run } from "../runtime/run-command";
 import { CLAUDE_OVERRIDING_ENV } from "../storage/account-files";
+import { dataDir, mainClaudeDir } from "../storage/paths";
 import { rememberProviderEnvs } from "../storage/provider-config";
 import { describeError } from "../storage/redact";
 import { withinTtl } from "../usage/readings";
@@ -76,13 +78,14 @@ const OWN_AUTH_KEYS: Record<Family, readonly string[]> = {
     "CURSOR_API_ENDPOINT",
   ],
   antigravity: ANTIGRAVITY_AUTH_ENV,
+  muse: ["META_API_KEY", "XDG_CONFIG_HOME"],
 };
 
 /**
  * Families Paseo has a provider of its own for. Grok only runs as custom ACP providers (see
- * `ACP_COMMANDS`).
+ * `ACP_COMMANDS`). Muse Code is Paseo's built-in `muse` provider.
  */
-const BUILT_IN: readonly Family[] = ["claude", "codex", "pi", "antigravity"];
+const BUILT_IN: readonly Family[] = ["claude", "codex", "pi", "antigravity", "muse"];
 
 const GROK_BINARY = /^(?:grok(?:-\d[\w.]*)?(?:\.exe)?|cursor-agent|agent)$/i;
 
@@ -145,6 +148,107 @@ function bringsOwnAuth(family: Family, env: Record<string, unknown> | undefined)
   );
 }
 
+/** Claude provider-owned config dirs are supported on Linux only (file-based credential store). */
+export function claudeMainsSupported(): boolean {
+  return process.platform === "linux";
+}
+
+let accountHomes: ReadonlySet<string> = new Set();
+let accountHomesVersion = 0;
+
+/** Registers current/moving account homes so `ownClaudeMain` never treats an account home as a provider config dir. */
+export function setAccountHomes(homes: Iterable<string>): void {
+  const next = new Set([...homes].map((home) => resolve(home)));
+  if (next.size === accountHomes.size) {
+    let same = true;
+    for (const home of next) {
+      if (!accountHomes.has(home)) {
+        same = false;
+        break;
+      }
+    }
+    if (same) return;
+  }
+  accountHomes = next;
+  accountHomesVersion += 1;
+}
+
+function realOrSame(path: string): string {
+  try {
+    return realpathSync(path);
+  } catch {
+    return path;
+  }
+}
+
+function isFolder(path: string): boolean {
+  try {
+    return statSync(path, { throwIfNoEntry: false })?.isDirectory() ?? false;
+  } catch {
+    return false;
+  }
+}
+
+function isInside(path: string, folder: string): boolean {
+  const inside = relative(folder, path);
+  return inside === "" || (!inside.startsWith("..") && !isAbsolute(inside));
+}
+
+/**
+ * Returns the resolved `CLAUDE_CONFIG_DIR` of a Claude provider entry when that is its only own-auth
+ * setting and the folder is safe to route (exists, not an account home or plugin dir, no own-auth or
+ * `apiKeyHelper` in its `settings.json`). Linux only; null otherwise.
+ */
+export function ownClaudeMain(entry: Record<string, unknown> | undefined): string | null {
+  if (!claudeMainsSupported()) return null;
+  const env = asRecord(entry?.env);
+  const dir = env?.CLAUDE_CONFIG_DIR;
+  if (typeof dir !== "string" || !isAbsolute(dir.trim())) return null;
+  if (signsInOtherwise(env)) return null;
+  const path = resolve(dir.trim());
+  if (!isFolder(path)) return null;
+  const real = realOrSame(path);
+  const ours = [dataDir(), realOrSame(dataDir())];
+  if (
+    [path, real].some((candidate) => accountHomes.has(candidate) || ours.some((folder) => isInside(candidate, folder)))
+  )
+    return null;
+  if ([...accountHomes].some((home) => realOrSame(home) === real)) return null;
+  if (existsSync(join(path, "settings.account.json"))) return null;
+  const settingsFile = join(path, "settings.json");
+  if (existsSync(settingsFile)) {
+    let settings: Record<string, unknown> | undefined;
+    try {
+      settings = asRecord(JSON.parse(readFileSync(settingsFile, "utf8")));
+    } catch {
+      return null;
+    }
+    if (!settings || "apiKeyHelper" in settings || signsInOtherwise(asRecord(settings.env))) return null;
+  }
+  return path;
+}
+
+function signsInOtherwise(env: Record<string, unknown> | undefined): boolean {
+  return ["HOME", "USERPROFILE", ...OWN_AUTH_KEYS.claude].some(
+    (key) => key !== "CLAUDE_CONFIG_DIR" && typeof env?.[key] === "string" && env[key] !== "",
+  );
+}
+
+function leftAlone(family: Family, entry: Record<string, unknown> | undefined, options: FamilyOptions): boolean {
+  if (!bringsOwnAuth(family, asRecord(entry?.env))) return false;
+  return !(options.claudeMains && family === "claude" && ownClaudeMain(entry));
+}
+
+export interface FamilyOptions {
+  claudeMains?: boolean;
+}
+
+function stringValues(record: Record<string, unknown> | undefined): Record<string, string> {
+  return Object.fromEntries(
+    Object.entries(record ?? {}).filter((entry): entry is [string, string] => typeof entry[1] === "string"),
+  );
+}
+
 /** The families matched by command (see `ACP_COMMANDS`), in the order they're tried. */
 const ACP_FAMILIES = Object.keys(ACP_COMMANDS) as Family[];
 
@@ -173,13 +277,15 @@ function runsInSandbox(command: unknown): boolean {
  * `antigravity` providers, plus custom profiles extending them and custom ACP providers running Grok
  * Build (Cursor's agent included, see `ACP_COMMANDS`) or Antigravity (see `ACP_COMMANDS`), when those bring no credentials of their own.
  */
-export function familiesFromConfig(providers: Record<string, unknown> | undefined): Record<string, Family> {
+export function familiesFromConfig(
+  providers: Record<string, unknown> | undefined,
+  options: FamilyOptions = {},
+): Record<string, Family> {
   const result: Record<string, Family> = Object.create(null);
   const entries = providers ?? {};
   for (const family of BUILT_IN) {
     const entry = asRecord(entries[family]);
-    if (entry?.enabled === false || runsInSandbox(entry?.command) || bringsOwnAuth(family, asRecord(entry?.env)))
-      continue;
+    if (entry?.enabled === false || runsInSandbox(entry?.command) || leftAlone(family, entry, options)) continue;
     if (family === "antigravity" && hasOwnAntigravityCommand(entry)) continue;
     result[family] = family;
   }
@@ -191,7 +297,11 @@ export function familiesFromConfig(providers: Record<string, unknown> | undefine
     if (!isFamily(base)) continue;
     const baseEntry = asRecord(entries[base]);
     const env = { ...asRecord(baseEntry?.env), ...asRecord(entry?.env) };
-    if (entry?.enabled === false || bringsOwnAuth(base, env) || runsInSandbox(entry?.command ?? baseEntry?.command))
+    if (
+      entry?.enabled === false ||
+      leftAlone(base, { ...entry, env }, options) ||
+      runsInSandbox(entry?.command ?? baseEntry?.command)
+    )
       continue;
     if (base === "antigravity" && (!(base in result) || hasOwnAntigravityCommand(entry))) continue;
     result[id] = base;
@@ -200,10 +310,55 @@ export function familiesFromConfig(providers: Record<string, unknown> | undefine
     for (const [id, value] of configured) {
       if (id in result || (isFamily(id) && id !== family)) continue;
       const entry = asRecord(value);
-      if (acpCommand(family, entry) && !bringsOwnAuth(family, asRecord(entry?.env))) result[id] = family;
+      if (acpCommand(family, entry) && !leftAlone(family, entry, options)) result[id] = family;
     }
   }
   return result;
+}
+
+/** Routed Claude provider entries with a non-default `CLAUDE_CONFIG_DIR`, by provider ID. */
+export function claudeMainsFromConfig(
+  providers: Record<string, unknown> | undefined,
+  routed: Readonly<Record<string, Family>>,
+): Record<string, string> {
+  const mains: Record<string, string> = {};
+  for (const [id, family] of Object.entries(routed)) {
+    if (family !== "claude") continue;
+    const entry = asRecord(providers?.[id]);
+    const baseEntry = id !== "claude" && entry?.extends === "claude" ? asRecord(providers?.claude) : undefined;
+    const env = baseEntry ? { ...asRecord(baseEntry.env), ...asRecord(entry?.env) } : asRecord(entry?.env);
+    const main = ownClaudeMain({ ...entry, env });
+    if (main && main !== mainClaudeDir()) mains[id] = main;
+  }
+  return mains;
+}
+
+let claudeMains = false;
+let mains: Record<string, string> | null = null;
+let mainEnvs: Record<string, Record<string, string>> = {};
+
+/** Sets `routeClaudeConfigDirs`; clears cached folders until the next config resolve. */
+export function setClaudeMains(on: boolean): void {
+  if (on !== claudeMains) mains = null;
+  claudeMains = on;
+}
+
+export function claudeMainOf(provider: string): string | null {
+  return mains?.[provider] ?? null;
+}
+
+export function claudeMainDirs(): string[] | null {
+  return mains && [...new Set(Object.values(mains))];
+}
+
+export function claudeMainEnvs(main: string): Array<Record<string, string>> {
+  return Object.entries(mains ?? {})
+    .filter(([, dir]) => dir === main)
+    .map(([id]) => mainEnvs[id] ?? {});
+}
+
+export function claudeCliFolderEnv(provider: string): Record<string, string> | null {
+  return claudeMainOf(provider) ? null : (mainEnvs[provider] ?? null);
 }
 
 const CACHE_MS = 30_000;
@@ -256,11 +411,12 @@ export function setUnifiedBinary(binary: string | null, value = true): void {
 
 /** Reads provider profiles from the daemon config, cached briefly because session opens are hot. */
 export class FamilyResolver {
-  private cache: { at: number; value: Record<string, Family> } | null = null;
+  private cache: { at: number; value: Record<string, Family>; claudeMains: boolean; homes: number } | null = null;
   private reading: Promise<Record<string, Family>> | null = null;
 
   async resolve(paseo: PaseoApi): Promise<Record<string, Family>> {
-    if (this.cache && withinTtl(this.cache.at, Date.now(), CACHE_MS)) return this.cache.value;
+    const fresh = this.cache && this.cache.claudeMains === claudeMains && this.cache.homes === accountHomesVersion;
+    if (this.cache && fresh && withinTtl(this.cache.at, Date.now(), CACHE_MS)) return this.cache.value;
     this.reading ??= this.read(paseo).finally(() => {
       this.reading = null;
     });
@@ -273,14 +429,19 @@ export class FamilyResolver {
       const { config } = await paseo.config.get();
       const providers = asRecord(config.providers);
       await probeUnifiedBinaries(providers);
-      value = familiesFromConfig(providers);
+      value = familiesFromConfig(providers, { claudeMains });
       rememberProviderEnvs(value, providers);
+      mains = claudeMainsFromConfig(providers, value);
+      const envOf = (id: string) => stringValues(asRecord(asRecord(providers?.[id])?.env));
+      const mergedEnvOf = (id: string) => (id === "claude" ? envOf(id) : { ...envOf("claude"), ...envOf(id) });
+      const own = Object.keys(value).filter((id) => value[id] === "claude" && bringsOwnAuth("claude", mergedEnvOf(id)));
+      mainEnvs = Object.fromEntries(own.map((id) => [id, mergedEnvOf(id)]));
     } catch (error) {
       const fallback = this.cache ? "using the previous routing map" : "using built-in providers only";
       console.warn(`[Paseo Subscriptions] could not read provider config, ${fallback}`, describeError(error));
       value = this.cache?.value ?? familiesFromConfig(undefined);
     }
-    this.cache = { at: Date.now(), value };
+    this.cache = { at: Date.now(), value, claudeMains, homes: accountHomesVersion };
     return value;
   }
 }

@@ -17,6 +17,7 @@ import {
   STRATEGY_LABEL,
 } from "../../shared/preferences";
 import { focusRing, RADIUS, targetSize } from "../ui";
+import { useStore, type ZeroSubStore } from "../store";
 import { ComposerPillRows } from "./composer-settings";
 import { ForkDestinationRows, ModelFallback, OpenCodeForkRows } from "./fork-settings";
 
@@ -36,9 +37,11 @@ const tabs = ["Limits", "Resume", "Handoffs", "Setup"] as const;
 export function PreferencesScreen({
   theme,
   host,
+  store,
   onOpenAccounts,
-}: Pick<PluginSurfaceProps, "theme" | "host"> & { onOpenAccounts?(): void }) {
+}: Pick<PluginSurfaceProps, "theme" | "host"> & { store: ZeroSubStore; onOpenAccounts?(): void }) {
   const settings = useSettings(preferences);
+  const claudeConfigDirs = useStore(store).state?.claudeConfigDirs === true;
   const [tab, setTab] = useState<(typeof tabs)[number]>("Limits");
   const [focusedTab, setFocusedTab] = useState<string | null>(null);
   const tabRefs = useRef<(View | null)[]>([]);
@@ -366,6 +369,15 @@ export function PreferencesScreen({
                 disabled={settings.saving}
                 onValueChange={(shareMcpSignIns) => save({ shareMcpSignIns })}
               />
+              {claudeConfigDirs ? (
+                <SettingsSwitch
+                  label="Route Claude providers with their own config folder"
+                  hint="Off unless you turn it on. A Claude provider whose only own setting is a CLAUDE_CONFIG_DIR uses your Claude accounts too: each account gets a home in that folder with its MCP servers, settings and history, and signs in there once from its card."
+                  value={settings.values.routeClaudeConfigDirs}
+                  disabled={settings.saving}
+                  onValueChange={(routeClaudeConfigDirs) => save({ routeClaudeConfigDirs })}
+                />
+              ) : null}
             </SettingsCard>
           </SettingsSection>
         </View>

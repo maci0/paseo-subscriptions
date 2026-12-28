@@ -24,6 +24,11 @@ export function homesDir(): string {
   return join(dataDir(), "homes");
 }
 
+/** Per-provider-config-dir Claude homes (`claudeMainHome`), outside `homesDir()`. */
+export function mainsDir(): string {
+  return join(dataDir(), "mains");
+}
+
 /** The config directory the Claude CLI uses when `CLAUDE_CONFIG_DIR` is not set. */
 export function mainClaudeDir(): string {
   const configured = process.env.CLAUDE_CONFIG_DIR?.trim();
@@ -94,6 +99,11 @@ export function mainConfigHome(): string {
   return resolve(process.env.XDG_CONFIG_HOME?.trim() || join(homedir(), ".config"));
 }
 
+/** Muse Code config dir (`$XDG_CONFIG_HOME/muse`). */
+export function mainMuseConfigDir(): string {
+  return join(mainConfigHome(), "muse");
+}
+
 /** Pi's agent directory: `PI_CODING_AGENT_DIR` (a leading `~` is the home folder, as Pi reads it), else `~/.pi/agent`. */
 export function mainPiDir(): string {
   const configured = process.env.PI_CODING_AGENT_DIR?.trim();
@@ -156,6 +166,7 @@ function cliPaths(): string[] {
     mainGrokAuthPath(),
     mainCursorConfigDir(),
     mainConfigHome(),
+    mainMuseConfigDir(),
     ...(sqlite ? [sqlite] : []),
   ];
 }
@@ -179,6 +190,14 @@ export async function reachesCliHome(home: string): Promise<boolean> {
 export async function isOwnHome(home: string): Promise<boolean> {
   const path = resolve(home);
   if (!inHomesDir(path) || cliPaths().some((main) => within(main, path))) return false;
+  const entry = await lstat(path).catch(() => null);
+  return !entry?.isSymbolicLink();
+}
+
+/** Whether `home` is a plugin-managed folder two levels under `mainsDir()`, not a symlink or CLI home. */
+export async function isOwnMainHome(home: string): Promise<boolean> {
+  const path = resolve(home);
+  if (dirname(dirname(path)) !== mainsDir() || cliPaths().some((main) => within(main, path))) return false;
   const entry = await lstat(path).catch(() => null);
   return !entry?.isSymbolicLink();
 }

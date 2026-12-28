@@ -9,7 +9,16 @@ import {
   SettingsSwitch,
   useToast,
 } from "@getpaseo/plugin/client/ui";
-import { type Dispatch, memo, type ReactNode, type SetStateAction, useCallback, useEffect, useState } from "react";
+import {
+  type Dispatch,
+  memo,
+  type ReactNode,
+  type SetStateAction,
+  useCallback,
+  useEffect,
+  useRef,
+  useState,
+} from "react";
 import { Animated, Platform, Pressable, ScrollView, Text, View, type ViewStyle } from "react-native";
 import { codexFastLive } from "../../shared/codex-fast-date";
 import {
@@ -41,6 +50,7 @@ import { nextActions } from "../../shared/planning";
 import { tileOrder } from "../../shared/preferences";
 import {
   clearAccountLimit,
+  heldConversations,
   removeAccount,
   renameAccount,
   setAccountEnabled,
@@ -81,6 +91,7 @@ import {
   type CardActionKey,
   cardActions,
   cardDetails,
+  conversationsMove,
   offersSignOut,
   openAiCardDetails,
   removeText,
@@ -121,7 +132,7 @@ export function AccountsSurface(props: PluginSurfaceProps & { store: ZeroSubStor
   const [size, setSize] = useState<"wide" | "compact" | "narrow">("wide");
   const compact = layout.compact || size !== "wide";
   const narrow = size === "narrow";
-  const [adding, setAdding] = useState<{ family: Family; accountId?: string } | null>(null);
+  const [adding, setAdding] = useState<{ family: Family; accountId?: string; scope?: string } | null>(null);
   const [refreshing, setRefreshing] = useState(false);
   const refreshUsage = useCallback(async () => {
     setRefreshing(true);
@@ -326,7 +337,7 @@ export function AccountsSurface(props: PluginSurfaceProps & { store: ZeroSubStor
         ) : null}
         {visitedSettings ? (
           <View key={host.id} style={{ display: settingsOpen ? "flex" : "none" }}>
-            <PreferencesScreen theme={theme} host={host} />
+            <PreferencesScreen theme={theme} host={host} store={store} />
           </View>
         ) : null}
 
@@ -410,7 +421,7 @@ export function AccountsSurface(props: PluginSurfaceProps & { store: ZeroSubStor
                 compact={compact}
                 store={store}
                 onAdd={() => setAdding({ family })}
-                onSignIn={(account) => setAdding({ family, accountId: account.id })}
+                onSignIn={(account, scope) => setAdding({ family, accountId: account.id, scope })}
               />
             ))
           : null}
@@ -427,6 +438,7 @@ export function AccountsSurface(props: PluginSurfaceProps & { store: ZeroSubStor
           store={store}
           family={adding.family}
           accountId={adding.accountId}
+          scope={adding.scope}
           onClose={() => setAdding(null)}
         />
       ) : null}
@@ -496,7 +508,7 @@ function FamilySection({
   compact: boolean;
   store: ZeroSubStore;
   onAdd(): void;
-  onSignIn(account: AccountView): void;
+  onSignIn(account: AccountView, scope?: string): void;
 }) {
   const text = useText(theme);
   const [collapsed, setCollapsed] = useState(false);
@@ -534,7 +546,7 @@ function FamilySection({
   const count =
     matching.length === accounts.length ? String(accounts.length) : `${matching.length} of ${accounts.length}`;
   const hasSetup = family === "pi" || (family === "claude" && (state.launchers || state.claudeHomes));
-  const title = family === "codex" ? "ChatGPT (Codex)" : FAMILY_LABEL[family];
+  const title = family === "codex" ? "ChatGPT (Codex)" : family === "muse" ? "Muse Code" : FAMILY_LABEL[family];
   const palette = quotaPalette(theme.colors.surface0);
   const accent =
     family === "claude" || family === "codex" || family === "antigravity"
@@ -750,7 +762,7 @@ function FamilySection({
                   store={store}
                   paidFallback={state.paidApiFallback ?? false}
                   onHold={onHold}
-                  onSignIn={() => onSignIn(account)}
+                  onSignIn={(scope) => onSignIn(account, scope)}
                 />
               ) : null}
             </Animated.View>
@@ -802,7 +814,7 @@ function AccountCard({
   compact: boolean;
   /** Adds the account while a form or question of its card is open. */
   onHold: Dispatch<SetStateAction<readonly string[]>>;
-  onSignIn(): void;
+  onSignIn(scope?: string): void;
 }) {
   const text = useText(theme);
   const toast = useToast();
@@ -825,6 +837,14 @@ function AccountCard({
   const [editingBedrock, setEditingBedrock] = useState(false);
   // Open Remove dialog; a string is why the server refused, shown there until it reopens.
   const [confirmRemove, setConfirmRemove] = useState<boolean | string>(false);
+  const [heldChats, setHeldChats] = useState<Array<{ agentId: string; title: string | null }> | null>(null);
+  const removeOpen = useRef(false);
+  removeOpen.current = confirmRemove !== false;
+  const closeRemove = () => {
+    removeOpen.current = false;
+    setConfirmRemove(false);
+    setHeldChats(null);
+  };
   const [routing, setRouting] = useState(dense);
   const [expanded, setExpanded] = useState(false);
   const details = !expanded
@@ -1014,7 +1034,7 @@ function AccountCard({
     });
   }
 
-  async function remove() {
+  async function remove(archive?: string[]) {
     await run(
       "remove",
       async () => {
@@ -1022,29 +1042,43 @@ function AccountCard({
         const result = await store.rpc(removeAccount, {
           accountId: account.id,
           ...(signingOut ? { signOut: true } : {}),
+          ...(archive ? { archive } : {}),
         });
         const removed = !account.externalHome
           ? `Removed ${account.label}`
           : signingOut
             ? `Removed ${account.label}; signed out once no agent runs on it, files kept`
             : `Removed ${account.label}; sign-in and files kept`;
-        toast.show(describeReopen(removed, result.moves), {
+        const archived = result.archived
+          ? `${removed} (${result.archived} conversation${result.archived === 1 ? "" : "s"} archived)`
+          : removed;
+        toast.show(describeReopen(archived, result.moves), {
           variant: result.moves.failed.length ? "warning" : "success",
         });
-        setConfirmRemove(false);
+        closeRemove();
         void store.refresh();
       },
-      (error) => {
+      async (error) => {
         if (stoppedWaiting(error)) {
-          toast.show(`Still removing ${account.label}; agents move off it. Timelines say when switched.`, {
-            variant: "info",
-            durationMs: 5_000,
-          });
+          toast.show(
+            archive
+              ? `Still archiving conversations on ${account.label} and removing it. Reopen Remove to see what's left.`
+              : `Still removing ${account.label}; agents move off it. Timelines say when switched.`,
+            { variant: "info", durationMs: 5_000 },
+          );
           void store.refresh();
-          setConfirmRemove(false);
-          // A refusal stays in the open dialog, naming what still holds the account.
-        } else if (shown.current) setConfirmRemove(describe(error) || true);
-        else toast.error(describe(error));
+          closeRemove();
+        } else if (shown.current) {
+          removeOpen.current = true;
+          setConfirmRemove(describe(error) || true);
+          const chats = !conversationsMove(account.family)
+            ? await store.rpc(heldConversations, { accountId: account.id }).then(
+                (r) => r.conversations ?? null,
+                () => null,
+              )
+            : null;
+          if (shown.current && removeOpen.current) setHeldChats(chats);
+        } else toast.error(describe(error));
       },
     );
   }
@@ -1148,7 +1182,7 @@ function AccountCard({
           { busy: busy.sessions },
         );
       case "login":
-        return act("LogIn", "Sign in again", `Renew your sign-in for ${account.label}`, onSignIn);
+        return act("LogIn", "Sign in again", `Renew your sign-in for ${account.label}`, () => onSignIn());
       case "rename":
         return act("Pencil", "Rename", "Rename this account", () => setRenaming(true));
       case "remove":
@@ -1158,6 +1192,7 @@ function AccountCard({
           removeText(account).tooltip,
           () => {
             setSignOut(false);
+            setHeldChats(null);
             setConfirmRemove(true);
           },
           { tone: "danger", busy: busy.remove },
@@ -1461,6 +1496,37 @@ function AccountCard({
           <Text style={text.small}>Check for banked Fable resets in Claude under Settings → Usage.</Text>
         ) : null}
         {!signedOut && resets?.blockedReason ? <Text style={text.small}>{resets.blockedReason}</Text> : null}
+        {!signedOut && account.scopeHomes?.length ? (
+          <View style={{ gap: 6, borderTopWidth: 1, borderTopColor: theme.colors.border, paddingTop: 10 }}>
+            {account.scopeHomes.map((scope) => (
+              <View
+                key={scope.folder}
+                style={{
+                  flexDirection: "row",
+                  flexWrap: "wrap",
+                  alignItems: "center",
+                  justifyContent: "space-between",
+                  gap: 8,
+                }}
+              >
+                <Text selectable style={[text.small, { flexShrink: 1 }]} numberOfLines={2}>
+                  {scope.folder} ·{" "}
+                  {scope.signedIn ? "signed in" : "not signed in: its provider's agents don't use this account"}
+                </Text>
+                {scope.signedIn ? null : (
+                  <Button
+                    theme={theme}
+                    size="small"
+                    label="Sign in for this folder"
+                    accessibilityLabel={`Sign in for ${scope.folder}`}
+                    tooltip={`Sign ${account.label} in for agents of the provider whose config folder is ${scope.folder}, as the same account.`}
+                    onPress={() => onSignIn(scope.folder)}
+                  />
+                )}
+              </View>
+            ))}
+          </View>
+        ) : null}
       </View>
 
       <View
@@ -1517,7 +1583,7 @@ function AccountCard({
                     ? () => setEditingBedrock(true)
                     : api
                       ? () => setEditingApi(true)
-                      : onSignIn
+                      : () => onSignIn()
               }
             />
           </View>
@@ -1672,7 +1738,13 @@ function AccountCard({
         </Modal>
       ) : null}
       {removeCopy ? (
-        <Modal title={`Remove ${account.label}?`} open onOpenChange={setConfirmRemove}>
+        <Modal
+          title={`Remove ${account.label}?`}
+          open
+          onOpenChange={(open) => {
+            if (!open) closeRemove();
+          }}
+        >
           <Modal.Content>
             <Text style={text.body}>{removeCopy.body}</Text>
             {offersSignOut(account) ? (
@@ -1698,18 +1770,33 @@ function AccountCard({
                 tooltip="Keep this account"
                 tooltipAlign="end"
                 disabled={busy.remove}
-                onPress={() => setConfirmRemove(false)}
+                onPress={closeRemove}
               />
-              <Button
-                theme={theme}
-                tone="danger"
-                icon="Trash2"
-                label="Remove"
-                tooltip={removeCopy.tooltip}
-                tooltipAlign="end"
-                busy={busy.remove}
-                onPress={() => void remove()}
-              />
+              {heldChats?.length ? (
+                <Button
+                  theme={theme}
+                  tone="danger"
+                  icon="Archive"
+                  label={
+                    heldChats.length === 1 ? "Archive it and remove" : `Archive all ${heldChats.length} and remove`
+                  }
+                  tooltip={`Archive listed conversation${heldChats.length === 1 ? "" : "s"}, then remove ${account.label}. Working ones stay.`}
+                  tooltipAlign="end"
+                  busy={busy.remove}
+                  onPress={() => void remove(heldChats.map((c) => c.agentId))}
+                />
+              ) : (
+                <Button
+                  theme={theme}
+                  tone="danger"
+                  icon="Trash2"
+                  label="Remove"
+                  tooltip={removeCopy.tooltip}
+                  tooltipAlign="end"
+                  busy={busy.remove}
+                  onPress={() => void remove()}
+                />
+              )}
             </View>
           </Modal.Content>
         </Modal>

@@ -22,6 +22,7 @@ export function contributeCommands(client: PluginClientContext, store: ZeroSubSt
         "pi",
         "grok",
         "cursor",
+        "muse",
         "account",
         "subscription",
         "login",

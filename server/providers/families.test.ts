@@ -3,7 +3,18 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { OTHER_PROVIDER_ENV } from "../storage/account-files";
-import { acpCommand, FamilyResolver, familiesFromConfig, probeUnifiedBinaries, setUnifiedBinary } from "./families";
+import {
+  acpCommand,
+  claudeMainEnvs,
+  claudeMainsFromConfig,
+  FamilyResolver,
+  familiesFromConfig,
+  ownClaudeMain,
+  probeUnifiedBinaries,
+  setAccountHomes,
+  setClaudeMains,
+  setUnifiedBinary,
+} from "./families";
 
 /** A derived provider as the Workspace Sandbox plugin writes it into Paseo's config. */
 const sandboxed = (base: string) => ({
@@ -234,4 +245,56 @@ describe("Cursor's agent as Grok Build's unified binary", () => {
       vi.useRealTimers();
     }
   });
+});
+
+describe("Claude custom config folders (#144)", () => {
+  let dir: string | null = null;
+  afterEach(async () => {
+    setClaudeMains(false);
+    setAccountHomes([]);
+    if (dir) await rm(dir, { recursive: true, force: true });
+    dir = null;
+  });
+
+  it.skipIf(process.platform !== "linux")(
+    "routes a Claude profile with its own config folder only when opted in and safe",
+    async () => {
+      dir = await mkdtemp(join(tmpdir(), "zerosub-claude-main-"));
+      const ownDir = join(dir, "client-a");
+      await mkdir(ownDir, { recursive: true });
+      const providers = { "claude-a": { extends: "claude", env: { CLAUDE_CONFIG_DIR: ownDir } } };
+      expect(familiesFromConfig(providers)["claude-a"]).toBeUndefined();
+      const routed = familiesFromConfig(providers, { claudeMains: true });
+      expect(routed["claude-a"]).toBe("claude");
+      expect(claudeMainsFromConfig(providers, routed)).toEqual({ "claude-a": ownDir });
+
+      // Refuses an account home or a folder with apiKeyHelper.
+      setAccountHomes([ownDir]);
+      expect(ownClaudeMain(providers["claude-a"])).toBeNull();
+      setAccountHomes([]);
+      await writeFile(join(ownDir, "settings.json"), JSON.stringify({ apiKeyHelper: "/bin/key" }));
+      expect(ownClaudeMain(providers["claude-a"])).toBeNull();
+    },
+  );
+
+  it.skipIf(process.platform !== "linux")(
+    "captures inherited env proxies for profiles sharing a base CLAUDE_CONFIG_DIR",
+    async () => {
+      dir = await mkdtemp(join(tmpdir(), "zerosub-claude-main-env-"));
+      const ownDir = join(dir, "shared-main");
+      await mkdir(ownDir, { recursive: true });
+      setClaudeMains(true);
+      const providers = {
+        claude: { env: { CLAUDE_CONFIG_DIR: ownDir } },
+        "claude-proxied": { extends: "claude", env: { HTTPS_PROXY: "http://proxy.local:8080" } },
+      };
+      const resolver = new FamilyResolver();
+      const routed = await resolver.resolve({ config: { get: async () => ({ config: { providers } }) } } as never);
+      expect(routed["claude-proxied"]).toBe("claude");
+      expect(claudeMainEnvs(ownDir)).toContainEqual({
+        CLAUDE_CONFIG_DIR: ownDir,
+        HTTPS_PROXY: "http://proxy.local:8080",
+      });
+    },
+  );
 });

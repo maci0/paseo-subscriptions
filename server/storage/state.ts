@@ -361,6 +361,7 @@ export const StoredStateSchema = z
         // Families added later than Pi may be absent (none chosen), so registries and fixtures written before them load as they are.
         grok: z.string().nullable().optional(),
         antigravity: z.string().nullable().optional(),
+        muse: z.string().nullable().optional(),
       })
       .default({ claude: null, codex: null, pi: null }),
     /** Per-agent overrides of the default account. */
@@ -383,6 +384,7 @@ export const StoredStateSchema = z
         pi: NextAgentPickSchema.nullable().default(null),
         grok: NextAgentPickSchema.nullable().optional(),
         antigravity: NextAgentPickSchema.nullable().optional(),
+        muse: NextAgentPickSchema.nullable().optional(),
       })
       .default({ claude: null, codex: null, pi: null }),
     /** Where added Pi accounts' homes are kept: `dir` (null: `~/.pi-config`), and folders picked before whose accounts still move to it. */
@@ -478,6 +480,7 @@ export const MAIN_ACCOUNT_ID: Record<Family, string> = {
   pi: "pi-main",
   grok: "grok-main",
   antigravity: "antigravity-main",
+  muse: "muse-main",
 };
 
 export function emptyState(): StoredState {

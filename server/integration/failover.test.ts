@@ -8708,6 +8708,7 @@ describe("answering before Paseo gives up", () => {
     await vi.advanceTimersByTimeAsync(20_000);
     expect(await answer).toEqual({
       affected: 1,
+      archived: 0,
       moves: { reopened: [], deferred: [], failed: [], pending: [AGENT], continuedIn: null },
     });
 
@@ -10093,7 +10094,7 @@ describe("AWS Bedrock as the last resort", () => {
     }
     const state = await store.read();
     expect(state.accounts.find((entry) => entry.id === MAIN)).toMatchObject({
-      limitKind: "budget",
+      limitKind: "window",
       limitedUntil: "2026-12-14T16:00:00.000Z",
     });
     expect(state.sessions[AGENT]).toMatchObject({ accountId: bedrock.id, standIn: true });

@@ -26,7 +26,7 @@ export type ReopenSummary = z.infer<typeof ReopenSummarySchema>;
  * Anthropic API keys). Custom profiles map onto one. Cursor's agent is the same CLI as Grok Build
  * since grok 2.0 ("[unified]"), so it runs as Grok.
  */
-export const FamilySchema = z.enum(["claude", "codex", "pi", "grok", "antigravity"]);
+export const FamilySchema = z.enum(["claude", "codex", "pi", "grok", "antigravity", "muse"]);
 export type Family = z.infer<typeof FamilySchema>;
 export const FAMILIES: readonly Family[] = FamilySchema.options;
 
@@ -45,6 +45,7 @@ export const FAMILY_LABEL: Record<Family, string> = {
   pi: "Pi",
   grok: "Grok",
   antigravity: "Antigravity",
+  muse: "Muse",
 };
 
 /** Paseo's OpenCode provider (runs on the host; a fork to it uses no account). */
@@ -57,6 +58,7 @@ export const OTHER_FAMILY: Record<Family, Family | null> = {
   pi: null,
   grok: null,
   antigravity: null,
+  muse: null,
 };
 
 /** Optional families: shown once a CLI login is registered or an account added. */
@@ -66,6 +68,7 @@ export const OPTIONAL: Record<Family, boolean> = {
   pi: true,
   grok: true,
   antigravity: true,
+  muse: true,
 };
 
 /** Families the Accounts screen shows, given the accounts (registered CLI logins included). */
@@ -80,6 +83,7 @@ export const HAND_OFF: Record<Family, boolean> = {
   pi: true,
   grok: false,
   antigravity: true,
+  muse: false,
 };
 
 /** Families whose new agents may fall back to a saved model pair (see `modelFallback` in preferences). */
@@ -515,6 +519,8 @@ const AccountViewSchema = z.object({
   usage: UsageSchema.nullable(),
   agentCount: z.number(),
   home: z.string().nullable(),
+  /** Claude account homes in routed provider-owned config folders (`routeClaudeConfigDirs`, Linux only). */
+  scopeHomes: z.array(z.object({ folder: z.string(), signedIn: z.boolean() })).optional(),
   auth: AuthKindSchema.default("subscription"),
   /** An API account's key hint and base URL; also Pi's own login while it holds an Anthropic key. */
   api: ApiSummarySchema.nullable().default(null),
@@ -587,6 +593,10 @@ export const AgentRouteSchema = z.object({
   selectionReason: SelectionReasonSchema.optional(),
   /** Account control can show here; false when the account button stands in. */
   inComposer: z.boolean().optional(),
+  /** Workspace where the agent's account button belongs. */
+  workspaceId: z.string().optional(),
+  /** Paseo provider ID when it differs from `family`. */
+  provider: z.string().optional(),
 });
 export type AgentRoute = z.infer<typeof AgentRouteSchema>;
 
@@ -615,6 +625,8 @@ export const LoginViewSchema = z.object({
   method: LoginMethodSchema,
   /** Set once the account exists (at once when re-signing an existing account). */
   accountId: z.string().nullable(),
+  /** Signing a Claude account in for this provider-owned config folder (`AccountView.scopeHomes`). */
+  scope: z.string().optional(),
   step: LoginStepSchema,
   /** Link that completes by itself (browser callback) or the device-code page. */
   url: z.string().nullable(),
@@ -645,6 +657,10 @@ export const StateViewSchema = z.object({
   accounts: z.array(AccountViewSchema),
   hideCliLogins: z.boolean().optional(),
   agents: z.array(AgentRouteSchema),
+  /** Cursor for this agent list; echoed as `agentsSince` to receive only changes. */
+  agentsSince: z.string().optional(),
+  /** Present on delta responses: agent IDs removed since `agentsSince`. */
+  agentsGone: z.array(z.string()).optional(),
   logins: z.array(LoginViewSchema),
   /** Paseo provider IDs (including custom profiles) that route through each family. */
   providers: z.record(z.string(), FamilySchema),
@@ -652,6 +668,8 @@ export const StateViewSchema = z.object({
   canReopen: z.boolean().optional(),
   /** Browser sign-in possible here; false on servers/containers/SSH, code sign-in only. */
   browserSignIn: z.boolean().default(true),
+  /** Claude providers with a config folder of their own can be routed here (`routeClaudeConfigDirs`, Linux only). */
+  claudeConfigDirs: z.boolean().optional(),
   /** Dir of `claude-<account>.sh` per added Claude account, for `PATH`. */
   launchers: z.string().nullable().default(null),
   launcherMigration: z.string().optional(),

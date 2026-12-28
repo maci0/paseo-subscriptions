@@ -125,6 +125,8 @@ export interface FamilyAdapter {
   shareSessions?(home: string, share: boolean, wanted?: () => Promise<boolean>): Promise<void>;
   /** `home === null` is the CLI login. `session`: the folder of a session Paseo opens, if any. */
   env(home: string | null, session?: { cwd: string }): Promise<EnvPatch>;
+  /** Account-specific model IDs, or null when the catalog could not be read. */
+  models?(home: string | null): Promise<ReadonlySet<string> | null>;
   identity(home: string | null, options?: { livePlan?: boolean }): Promise<Identity>;
   /**
    * Usage windows and banked resets. `renewLogin` lets the adapter have the CLI refresh an expired
@@ -160,7 +162,12 @@ export interface FamilyAdapter {
    * if it were that one), which could read its key; null when none would. For providers whose API
    * accounts keep their key in the home's settings (Claude's; Pi checks its own when it writes).
    */
-  clearTextProxy?(home: string, baseUrl: string | null, through?: string): Promise<string | null>;
+  clearTextProxy?(
+    home: string,
+    baseUrl: string | null,
+    through?: string,
+    entryEnv?: Readonly<Record<string, string>>,
+  ): Promise<string | null>;
   /**
    * Where an account's CLI (`home === null`: the CLI login) gets its proxy, for providers that
    * let Paseo Subscriptions set one per account (Claude's, Pi's and Antigravity gateways').
