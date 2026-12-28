@@ -22,7 +22,7 @@
 
 Cards show the windows the provider reports, their resets, ChatGPT credits and Claude extra usage. A busy account is read about once a minute and after its turns, within the provider's limits, and a busy Claude account about every three minutes. Antigravity can be refreshed by hand every 20 seconds. After a failed reading, automatic ones pause for two minutes and the card keeps the last windows. You can refresh by hand sooner, within the provider's normal spacing. Every refresh follows the provider's retry time, up to 30 minutes. A limit notice applies at once.
 
-Quota bars turn amber at 70% and red at 90% where the theme has enough contrast. Each provider's average takes the highest weekly reading of every signed-in account, disabled ones included. Readings that are cached, failed or over 30 minutes old don't count.
+Quota bars turn amber at 70% and red at 90% where the theme has enough contrast. A gap in the bar marks how much of the window has passed, when its reset and length are known, so usage beyond it is ahead of the window's pace. The tooltip gives the percentage. Each provider's average takes the highest weekly reading of every signed-in account, disabled ones included. Readings that are cached, failed or over 30 minutes old don't count.
 
 ## Set a quota maximum
 

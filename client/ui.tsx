@@ -474,6 +474,7 @@ export const UsageBar = memo(function UsageBar({
   muted,
   label,
   usedPercent,
+  elapsed,
   reset,
   ceiling,
   windowId,
@@ -483,6 +484,8 @@ export const UsageBar = memo(function UsageBar({
   theme: Theme;
   label: string;
   usedPercent: number;
+  /** How much of the window has gone by, cut out of the track: a fill past it is ahead of pace. */
+  elapsed: number | null;
   reset: string | null;
   ceiling: number;
   windowId: string;
@@ -528,19 +531,23 @@ export const UsageBar = memo(function UsageBar({
     else setDraft(value);
   };
   const held = max < 100 || draft !== null;
+  const card = muted ? colors.surface2 : colors.surface1;
+  const passed = elapsed ? `${elapsed}% of this window has passed (the gap in the bar)` : "";
   const small = { fontSize: 12, lineHeight: 16, fontVariant: NUMERALS };
   return (
     <View>
-      <View style={{ flexDirection: "row", gap: 8 }}>
-        <Text style={{ ...small, flex: 1, color: colors.foregroundMuted }}>
-          <Text style={{ color: colors.foreground }}>{label}</Text>
-          {reset ? ` · resets ${reset}` : ""}
-        </Text>
-        {held ? <Text style={{ ...small, color: colors.foreground }}>Max {max}%</Text> : null}
-        <Text accessibilityLabel={`${used} used`} style={{ ...small, color: fill, fontWeight: "700" }}>
-          {used}
-        </Text>
-      </View>
+      <Hint theme={theme} text={passed}>
+        <View style={{ flexDirection: "row", gap: 8 }}>
+          <Text style={{ ...small, flex: 1, color: colors.foregroundMuted }}>
+            <Text style={{ color: colors.foreground }}>{label}</Text>
+            {reset ? ` · resets ${reset}` : ""}
+          </Text>
+          {held ? <Text style={{ ...small, color: colors.foreground }}>Max {max}%</Text> : null}
+          <Text accessibilityLabel={`${used} used. ${passed}`} style={{ ...small, color: fill, fontWeight: "700" }}>
+            {used}
+          </Text>
+        </View>
+      </Hint>
       <View
         accessible
         accessibilityRole="adjustable"
@@ -624,6 +631,18 @@ export const UsageBar = memo(function UsageBar({
       >
         <View pointerEvents="none">
           <Track theme={theme} fills={[[percent, fill, 1]]} />
+          {elapsed ? (
+            <View
+              style={{
+                position: "absolute",
+                left: `${elapsed}%`,
+                marginLeft: -1,
+                width: 2,
+                height: 6,
+                backgroundColor: card,
+              }}
+            />
+          ) : null}
           {/* The thumb travels inside the track, so its ends line up with the card's text. */}
           <View style={{ position: "absolute", left: 0, right: 6, top: -6 }}>
             <View
@@ -635,7 +654,7 @@ export const UsageBar = memo(function UsageBar({
                 height: 18,
                 borderRadius: RADIUS.field,
                 borderWidth: 2,
-                borderColor: muted ? colors.surface2 : colors.surface1,
+                borderColor: card,
                 backgroundColor: held || focused ? colors.foreground : colors.foregroundMuted,
               }}
             />

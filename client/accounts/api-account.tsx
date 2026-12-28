@@ -19,7 +19,7 @@ type Theme = PluginSurfaceProps["theme"];
 
 const KEY_KINDS: readonly { label: string; value: ApiKeyKind }[] = [
   { label: "API key (x-api-key)", value: "api_key" },
-  { label: "Auth token (Authorization: Bearer)", value: "auth_token" },
+  { label: "Auth token (Bearer)", value: "auth_token" },
 ];
 
 const TRAFFIC: readonly { field: keyof TrafficSwitches; label: string; hint: string }[] = [

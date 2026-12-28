@@ -5,15 +5,11 @@ import { Text, View } from "react-native";
 import { formatDay } from "../shared/format";
 import type { AccountView, ResetOffer } from "../shared/model";
 import { type RedeemResult, redeemReset } from "../shared/rpc";
+import { listOf } from "../shared/text";
 import { describe, stoppedWaiting, useShown, useStore, type ZeroSubStore } from "./store";
 import { ACTIONS, AlertText, Button, useText } from "./ui";
 
 type Theme = PluginHostProps["theme"];
-
-function list(items: readonly string[]): string {
-  if (items.length <= 1) return items[0] ?? "";
-  return `${items.slice(0, -1).join(", ")} and ${items.at(-1)}`;
-}
 
 /** "2 left · use by Sep 30". */
 function resetDetail(resets: ResetOffer): string {
@@ -87,7 +83,7 @@ export function ResetConfirm({
       </View>
     );
   }
-  const refills = resets.refills.length > 0 ? `your ${list(resets.refills)} limits` : "your usage limits";
+  const refills = resets.refills.length > 0 ? `your ${listOf(resets.refills)} limits` : "your usage limits";
   return (
     <View style={{ gap: 16 }}>
       <Text style={text.body}>

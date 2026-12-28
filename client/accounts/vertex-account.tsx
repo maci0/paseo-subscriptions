@@ -123,7 +123,7 @@ export function VertexAccountForm({
         "Service account file on host",
         path,
         setPath,
-        account ? "Keep current file" : "~/.secrets/service-account.json",
+        account ? "Keep the current file" : "~/.secrets/service-account.json",
         4096,
         account ? "Use a file path only." : "Use a file path only. Leave blank to use GOOGLE_APPLICATION_CREDENTIALS.",
       )}

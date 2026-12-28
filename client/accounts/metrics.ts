@@ -22,6 +22,12 @@ function windowMinutes(limit: UsageWindow): number | null {
   return null;
 }
 
+/** How much of the window has gone by, in whole percent, or null when its reset or length isn't known. */
+export function windowElapsed(limit: UsageWindow, now: number = Date.now()): number | null {
+  const left = (Date.parse(limit.resetsAt ?? "") - now) / ((windowMinutes(limit) ?? 0) * MINUTE);
+  return left > 0 && left <= 1 ? Math.round((1 - left) * 100) : null;
+}
+
 function accountCost(account: AccountView): number | null {
   // A non-finite spend (overflow through float charges, or unvalidated wire data) is unknown cost,
   // not a number the dashboard prints as "$Infinity"/"$NaN" or sorts by. Extra-usage spend is

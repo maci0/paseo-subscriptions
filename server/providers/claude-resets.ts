@@ -1,5 +1,6 @@
 import type { ResetOffer } from "../../shared/model";
 import { isRecord } from "../../shared/record";
+import { listOf } from "../../shared/text";
 import { parseProviderTime } from "../usage/readings";
 import type { RedeemReply } from "./adapter";
 
@@ -48,9 +49,7 @@ function ineligibleMessage(reason: unknown): string | undefined {
 }
 
 function joinLabels(types: readonly string[]): string {
-  const names = labels(types);
-  if (names.length <= 1) return names[0] ?? "usage";
-  return `${names.slice(0, -1).join(", ")} and ${names.at(-1)}`;
+  return listOf(labels(types)) || "usage";
 }
 
 /** The value as an ISO timestamp, or null when it is not a parseable date string. */

@@ -626,9 +626,10 @@ describe("the accounts screen", () => {
     const controls = find(surface(), (e) => typeof e.type === "function" && e.type.name === "DisplayControls");
     (controls.props.change as (value: unknown) => void)({ dense: false, sort: "priority", filter: "limited" });
     expect(textOf(surface())).toContain("None have reached their limit right now.");
-    expect([...elements(surface())].some((e) => e.type === "Button" && e.props.label === "Show all accounts")).toBe(
-      true,
-    );
+    // One way back: the filter's own button is for a list with accounts in it.
+    (find(surface(), named("IconButton", "Close display options")).props.onPress as () => void)();
+    const back = [...elements(surface())].filter((e) => e.type === "Button" && /show all/i.test(String(e.props.label)));
+    expect(back.map((e) => e.props.label)).toEqual(["Show all accounts"]);
     expect([...elements(surface())].some((e) => e.props.family)).toBe(false);
   });
 
@@ -1216,7 +1217,7 @@ describe("the accounts screen", () => {
       const shown = textOf(draw());
       expect(shown).toContain("Now: http://127.0.0.1:1133, set in ~/.claude/settings.json.");
       expect(shown).toContain(
-        "Saving changes it there, so plain claude in a terminal uses it too, and so do Work, Personal, which have no proxy of their own.",
+        "Saving changes it there, so plain claude in a terminal uses it too, and so does every added account without a proxy of its own (Work and Personal).",
       );
       expect(shown).toContain(
         "Removing it takes it out of there, and they then go through http://127.0.0.1:2020, set in the daemon's environment.",

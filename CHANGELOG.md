@@ -13,7 +13,9 @@ Installs of ZeroSub, 1.x and 2.7 or earlier migrate once as [docs/migration.md](
 
 ### Changed
 
-- Match Paseo's own controls: the Account control in the message box has their size, colors and corners and no longer cuts off the second usage window, and its menu and all tooltips have Paseo's corners, color and shadow.
+- Match Paseo's own controls: the Account control in the message box has their size, colors and corners, and its menu and all tooltips have Paseo's corners, color and shadow.
+- Mark how much of each usage window has passed with a gap in its bar. Usage beyond the gap is ahead of the window's pace. The tooltip gives the percentage.
+- Show the account's name and its highest usage on the Account control and the account pill, for example "work · 71%", and spell out the windows in their menu and tooltip.
 - Hide the account pill while the message box shows the Account control with the same menu. On hosts with OpenCode both were shown for Claude agents.
 - Show dates in one format, for example "Dec 31", on cards, in **Plan** and in reset notes, and word **Next actions** as "5-hour: 70% left until 14:13".
 - Shorten labels: **Host credentials** for Bedrock, **Fork Claude chats to** in the handoff settings, **None** for no backup provider, **Account** and **Host gcloud** in the Vertex AI list of **Plan**, "$12.34 spent" in the phone table, **Cancel** during sign-in, **Save** in the budget, renewal and Fast mode forms, and **Default sessions folder** and **Fast mode until Jan 3** in a card's actions. **Save skipped models** shows only once the list has changed.
@@ -22,6 +24,9 @@ Installs of ZeroSub, 1.x and 2.7 or earlier migrate once as [docs/migration.md](
 - Shorten the notes in the folder, proxy, API, budget and Fast mode forms, in Pi's setup and in **Preview**, and some hints in settings. Times and rates stay with the word before them when a line wraps. On the web and desktop, a paragraph no longer ends in a single word on its own line.
 - Start only the first detail of a line with a capital, for example "Billed per use · fallback off", and start the reasons in **Preview** with one.
 - Show a plan's monthly price with its currency sign, for example "€22.50/mo".
+- Highlight the selected account in **Preview**.
+- Show one button to clear a filter that no account matches. There were two.
+- Shorten the key type of Claude API accounts to **Auth token (Bearer)**. The menu cut it off.
 - Show one line, not two, on a paid API account's card before its first tokens of the month.
 - List **Continue on OpenCode (new agent)…** and a banked reset an agent doesn't need yet below the accounts in the account button's menu, with the other actions. **Continue on OpenCode (new agent)…** has the fork icon of its confirmation.
 - Drop the tooltips of **Rename**, **Retry** and **Restart sign-in**, which repeated their labels, and shorten others.

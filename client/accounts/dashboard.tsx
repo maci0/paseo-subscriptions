@@ -199,12 +199,15 @@ export function RoutePreview({
                 {result.selected ? `Next agent · ${result.selected}` : "No available account"}
               </Text>
               {keyedTextRows(result.reasons, ({ label, reason }) => JSON.stringify([label, reason])).map(
-                ({ key, row: { label, reason } }) => (
-                  <View key={key} style={{ flexDirection: "row", gap: 12 }}>
-                    <Text style={[text.muted, { flex: 1 }]}>{label}</Text>
-                    <Text style={[text.muted, { flexShrink: 1, textAlign: "right" }]}>{reason}</Text>
-                  </View>
-                ),
+                ({ key, row: { label, reason } }) => {
+                  const line = [text.muted, label === result.selected && { color: theme.colors.foreground }];
+                  return (
+                    <View key={key} style={{ flexDirection: "row", gap: 12 }}>
+                      <Text style={[line, { flex: 1 }]}>{label}</Text>
+                      <Text style={[line, { flexShrink: 1, textAlign: "right" }]}>{reason}</Text>
+                    </View>
+                  );
+                },
               )}
             </>
           )}

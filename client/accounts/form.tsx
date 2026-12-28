@@ -2,6 +2,7 @@ import type { PluginSurfaceProps } from "@getpaseo/plugin/client";
 import { TextInput, useToast } from "@getpaseo/plugin/client/ui";
 import { type ComponentProps, type ReactNode, useMemo, useState } from "react";
 import { Dimensions, Platform, Text, View } from "react-native";
+import { listOf } from "../../shared/text";
 import { describe, stoppedWaiting, useShown, type ZeroSubStore } from "../store";
 import { ACTIONS, Button, ErrorText, RADIUS, useText } from "../ui";
 
@@ -149,9 +150,8 @@ export function useSave(store: ZeroSubStore, onSaving?: (saving: boolean) => voi
 
 /** "Enter the name, key and base URL to add this account.", or that nothing changed yet. */
 function waitingFor(editing: boolean, missing: string[]): string {
-  const last = missing.pop();
-  if (!last) return "No changes yet.";
-  return `Enter the ${missing.length ? `${missing.join(", ")} and ` : ""}${last} to ${editing ? "save" : "add this account"}.`;
+  if (!missing.length) return "No changes yet.";
+  return `Enter the ${listOf(missing)} to ${editing ? "save" : "add this account"}.`;
 }
 
 /** An account form's error, what its button waits for, and Cancel beside Add or Save. */

@@ -6,6 +6,7 @@ import { formatDay, formatUsd, usesApiKey } from "../../shared/format";
 import { type AccountView, CloudProjectSchema, CloudRegionSchema, FAMILY_LABEL, PlanSchema } from "../../shared/model";
 import { billingFor, discoverVertex, setPlan } from "../../shared/planning";
 import { preferences } from "../../shared/preferences";
+import { listOf } from "../../shared/text";
 import { NUMERALS, quotaColor, quotaPalette } from "../colors";
 import { alertOptions } from "../settings/settings-screen";
 import { describe, type ZeroSubStore } from "../store";
@@ -175,7 +176,7 @@ function planHint(error: { issues: Array<{ path: readonly PropertyKey[] }> }, ap
     zone: "time zone name",
     input: "input rate",
     cachedInput: "cached input rate",
-    cacheWrite: "cache writes rate",
+    cacheWrite: "cache write rate",
     output: "output rate",
     date: "renewal date (YYYY-MM-DD)",
   };
@@ -185,8 +186,8 @@ function planHint(error: { issues: Array<{ path: readonly PropertyKey[] }> }, ap
     const name = names[key];
     if (name) missing.add(name);
   }
-  if (!missing.size) return api ? "Check every field." : "Enter a renewal date as YYYY-MM-DD.";
-  return `Enter ${[...missing].join(", ")}.`;
+  if (!missing.size) return api ? "Check every field." : "Enter the renewal date (YYYY-MM-DD).";
+  return `Enter the ${listOf([...missing])}.`;
 }
 
 export type PlanDraft = Record<string, string>;

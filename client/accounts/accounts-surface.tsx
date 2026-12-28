@@ -116,7 +116,7 @@ import {
   TableHeader,
 } from "./dashboard";
 import { Field, formActions, useSave, useTextInput } from "./form";
-import { metrics, sortedAccounts } from "./metrics";
+import { metrics, sortedAccounts, windowElapsed } from "./metrics";
 import { PaceSection } from "./pace";
 import { AddPiAccountModal, HomesHint, PiSectionNotes, ProxyModal, piCardDetails, ShellHint } from "./pi-accounts";
 import { AccountPlan, type PlanDraft, Planning } from "./planning";
@@ -324,7 +324,7 @@ export function AccountsSurface(props: PluginSurfaceProps & { store: ZeroSubStor
         </View>
         {displayOpen ? (
           <DisplayControls display={display} change={setDisplay} store={store} state={state} accounts={accounts} />
-        ) : filtered ? (
+        ) : filtered && groups.length ? (
           <View style={ROW}>
             <Button
               theme={theme}
@@ -1347,6 +1347,7 @@ function AccountCard({
               theme={theme}
               label={limit.label}
               usedPercent={limit.usedPercent}
+              elapsed={windowElapsed(limit)}
               reset={formatResetIn(limit.resetsAt)}
               ceiling={account.quotaCeilings?.[limit.id] ?? 100}
               windowId={limit.id}

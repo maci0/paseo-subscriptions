@@ -11,6 +11,7 @@ import {
   setClaudeHomesDir,
   setPiHomesDir,
 } from "../../shared/rpc";
+import { listOf } from "../../shared/text";
 import { useSegments } from "../segments";
 import { describe, type ZeroSubStore } from "../store";
 import { ACTIONS, AlertText, Button, ErrorText, IconButton, Note, useText } from "../ui";
@@ -451,10 +452,9 @@ export function ProxyModal({
   const changed = typed !== "" && typed !== current && !hidden && !blocked;
   // The proxy it goes through without its own: what the empty box shows.
   const inherited = account.inheritedProxy;
-  const followers =
-    account.proxyFollowers.length > 0
-      ? `, and so do ${account.proxyFollowers.join(", ")}, which have no proxy of their own`
-      : "";
+  const followers = `, and so does every added account without a proxy of its own${
+    account.proxyFollowers.length ? ` (${listOf(account.proxyFollowers)})` : ""
+  }`;
   const afterRemoval = inherited
     ? `they then go through ${inherited.proxy}, set in ${inherited.from}`
     : "they then use the daemon's network";
@@ -494,7 +494,7 @@ export function ProxyModal({
                   ? " Plain claude in a terminal still follows ~/.claude/settings.json and your shell."
                   : " It's kept in the env of its folder's settings.json, so Claude Code started on that folder uses it too."
               : account.kind === "main"
-                ? ` Saving writes it as httpProxy in ~/.pi/agent/settings.json, so plain pi uses it too unless its environment names a proxy${followers || ", and so do added accounts without a proxy of their own"}.`
+                ? ` Saving writes it as httpProxy in ~/.pi/agent/settings.json, so plain pi uses it too unless its environment names a proxy${followers}.`
                 : " Every request goes through it. It's also httpProxy in its folder's settings, and its script uses it."}
         </Text>
         {blocked ? <AlertText theme={theme}>{blocked}</AlertText> : null}

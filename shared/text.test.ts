@@ -7,6 +7,7 @@ import {
   hasControlCharacter,
   hasLoneSurrogate,
   keyHint,
+  listOf,
   lowerFirst,
   truncate,
   truncateTail,
@@ -156,4 +157,11 @@ describe("hasLoneSurrogate / wellFormed", () => {
     expect(hasLoneSurrogate(capText("a\ud800bcdef", 3))).toBe(false);
     expect(capText("\ud800abc", 1)).toBe("");
   });
+});
+
+it("lists names in a sentence", () => {
+  expect(listOf([])).toBe("");
+  expect(listOf(["Work"])).toBe("Work");
+  expect(listOf(["Work", "Home"])).toBe("Work and Home");
+  expect(listOf(["Work", "Home", "Studio"])).toBe("Work, Home and Studio");
 });

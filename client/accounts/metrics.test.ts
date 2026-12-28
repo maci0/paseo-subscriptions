@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { AccountView, UsageWindow } from "../../shared/model";
 import { required } from "../../shared/required.test-support";
-import { metrics, sortedAccounts } from "./metrics";
+import { metrics, sortedAccounts, windowElapsed } from "./metrics";
 
 const now = Date.parse("2026-12-12T12:00:00Z");
 const iso = (hours: number) => new Date(now + hours * 3_600_000).toISOString();
@@ -18,6 +18,17 @@ const account = (windows: UsageWindow[], fields: Partial<AccountView> = {}) =>
   }) as AccountView;
 
 describe("account metrics", () => {
+  it("says how much of a window has passed, only when its reset and length are known", () => {
+    expect(windowElapsed(short, now)).toBe(40);
+    expect(windowElapsed(week, now)).toBe(93);
+    expect(windowElapsed({ ...short, minutes: 240 }, now)).toBe(25);
+    expect(windowElapsed({ ...short, resetsAt: null }, now)).toBeNull();
+    expect(windowElapsed({ ...short, resetsAt: iso(-1) }, now)).toBeNull();
+    // A reset further away than the window is long isn't this window's.
+    expect(windowElapsed({ ...short, resetsAt: iso(6) }, now)).toBeNull();
+    expect(windowElapsed({ ...short, id: "daily", label: "Daily" }, now)).toBeNull();
+  });
+
   it("projects a configured ceiling and unused weekly quota independently", () => {
     expect(metrics(account([short, week], { quotaCeilings: { five_hour: 90 } }), now)).toEqual({
       room: 30,

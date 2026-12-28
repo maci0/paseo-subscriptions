@@ -52,6 +52,12 @@ export function wellFormed(text: string): string {
   return out;
 }
 
+/** "a", "a and b" or "a, b and c". */
+export function listOf(items: readonly string[]): string {
+  if (items.length <= 1) return items[0] ?? "";
+  return `${items.slice(0, -1).join(", ")} and ${items.at(-1)}`;
+}
+
 /** Whether two strings are the same text ignoring case and NFC/NFD spelling. */
 export function sameText(left: string | null | undefined, right: string | null | undefined): boolean {
   return left != null && right != null && fold(left) === fold(right);
