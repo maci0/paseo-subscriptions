@@ -153,7 +153,7 @@ describe("OpenCodeForkRows and ForkDestinationRows", () => {
     const model = byLabel("OpenCode model");
     expect(destination.props.disabled).toBe(true);
     expect(model.props.disabled).toBe(false);
-    expect(model.props.hint).toBe("For Continue on OpenCode in the account menu, and for automatic forks to OpenCode.");
+    expect(model.props.hint).toBe("For Continue on OpenCode in the account menu and for automatic forks.");
     expect(model.props.options).toContainEqual({ label: "Host default", value: "" });
     // The host marks a default, so its thinking options are listed and pickable.
     const thinking = byLabel("OpenCode thinking");

@@ -234,7 +234,7 @@ export function PreferencesScreen({
             <SettingsCard>
               <SettingsSwitch
                 label="Fork when all accounts are out"
-                hint="Copy the conversation to a new agent; the original stays. Claude and ChatGPT keep permissions at least as strict. OpenCode uses this host's Plan or Build policy, which may allow more."
+                hint="Copy the conversation to a new agent; the original stays. Claude and ChatGPT keep permissions at least as strict. OpenCode's Plan or Build policy on this host may allow more."
                 value={settings.values.forkOtherProvider}
                 disabled={settings.saving || !settings.values.autoSwitch}
                 onValueChange={(forkOtherProvider) => save({ forkOtherProvider })}
