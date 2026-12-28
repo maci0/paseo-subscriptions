@@ -276,7 +276,7 @@ const EGRESS_FRESH_MS = 60 * 60_000;
 /** "IP: 203.0.113.7 (US)", with its age once that's an hour; null before the first check. */
 export function egressText(egress: Egress | null, now: number = Date.now()): string | null {
   if (!egress) return null;
-  if (!egress.ip) return egress.error ? "IP: couldn't check" : null;
+  if (!egress.ip) return egress.error ? "IP:\u00a0couldn't check" : null;
   const old =
     egress.checkedAt && now - Date.parse(egress.checkedAt) >= EGRESS_FRESH_MS ? formatAge(egress.checkedAt, now) : null;
   const country = egress.country;

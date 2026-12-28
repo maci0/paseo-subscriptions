@@ -117,7 +117,7 @@ describe("egressText", () => {
   });
 
   it("says it couldn't check when it never could, and nothing before the first check", () => {
-    expect(egressText(egress(null, null, "Client network socket disconnected"), now)).toBe("IP: couldn't check");
+    expect(egressText(egress(null, null, "Client network socket disconnected"), now)).toBe("IP:\u00a0couldn't check");
     expect(egressText(null, now)).toBeNull();
   });
 });
