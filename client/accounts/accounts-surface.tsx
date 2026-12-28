@@ -1756,7 +1756,7 @@ function RenameModal({
   return (
     <Modal title="Rename account" open onOpenChange={(open) => !open && onClose()}>
       <Modal.Content>
-        <Text style={text.muted}>A short name you'll recognize in the composer, like "Work" or "Personal".</Text>
+        <Text style={text.muted}>A short name you'll recognize in the composer, like “Work” or “Personal”.</Text>
         <Field theme={theme}>
           {input({
             value: label,

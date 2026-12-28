@@ -40,9 +40,9 @@ describe("describing a switch row", () => {
         describeRow,
       );
     const [limit, stayed, forked] = notes();
-    expect(limit).toBe("marketing hit its usage limit (resets in 2h 14m). Switched to hello and carried on.");
-    expect(stayed).toContain("at its limit; marketing resets in 2h 14m.");
-    expect(forked).toContain("at its limit (marketing resets in 2h 14m), so the work");
+    expect(limit).toBe("marketing hit its usage limit (resets in\u00a02h\u00a014m). Switched to hello and carried on.");
+    expect(stayed).toContain("at its limit; marketing resets in\u00a02h\u00a014m.");
+    expect(forked).toContain("at its limit (marketing resets in\u00a02h\u00a014m), so the work");
     vi.setSystemTime(Date.parse(resetsAt) + 72 * 3_600_000);
     const [later, laterStayed, laterForked] = notes();
     expect(later).toBe("marketing hit its usage limit. Switched to hello and carried on.");

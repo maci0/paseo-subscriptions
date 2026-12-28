@@ -19,6 +19,7 @@ import {
   formatCredits,
   formatPercent,
   formatResetAt,
+  formatResetIn,
   isDisabled,
   paceVerdict,
   pillText,
@@ -607,7 +608,7 @@ export function pillFace(
 function titleFor(first: string, windows: ReturnType<typeof shownWindows>, account: AccountView, now: number): string {
   const details = windows.map(({ name, percent, resetsAt }) => {
     const at = formatResetAt(resetsAt, now);
-    return `${name} ${formatPercent(percent)}${at ? ` · resets in ${formatCountdown(resetsAt, now)} (${at})` : ""}`;
+    return `${name} ${formatPercent(percent)}${at ? ` · resets ${formatResetIn(resetsAt, now)} (${at})` : ""}`;
   });
   const ip = egressText(account.egress, now);
   return [first, ...details, ...(ip ? [ip] : [])].join("\n");

@@ -18,22 +18,22 @@ import {
 } from "./model";
 import { capitalizeFirst, fold, truncate } from "./text";
 
-/** "in 2h 14m", "in 3d 4h", "now". */
+/** "in 2h 14m", "in 3d 4h", "now". Its spaces don't break, like {@link formatAge}'s. */
 export function formatResetIn(resetsAt: string | null, now: number = Date.now()): string | null {
   if (!resetsAt) return null;
   const at = Date.parse(resetsAt);
   if (!Number.isFinite(at)) return null;
   const minutes = Math.round((at - now) / 60_000);
   if (minutes <= 0) return "now";
-  if (minutes < 60) return `in ${minutes}m`;
+  if (minutes < 60) return `in\u00a0${minutes}m`;
   const hours = Math.floor(minutes / 60);
   if (hours < 24) {
     const rest = minutes % 60;
-    return rest === 0 ? `in ${hours}h` : `in ${hours}h ${rest}m`;
+    return rest === 0 ? `in\u00a0${hours}h` : `in\u00a0${hours}h\u00a0${rest}m`;
   }
   const days = Math.floor(hours / 24);
   const restHours = hours % 24;
-  return restHours === 0 ? `in ${days}d` : `in ${days}d ${restHours}h`;
+  return restHours === 0 ? `in\u00a0${days}d` : `in\u00a0${days}d\u00a0${restHours}h`;
 }
 
 const WEEKDAYS = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
@@ -283,10 +283,10 @@ export function accountSubtitle(account: Pick<AccountView, "email" | "organizati
 export function formatAge(at: string, now: number = Date.now()): string {
   const minutes = Math.floor((now - Date.parse(at)) / 60_000);
   if (!Number.isFinite(minutes) || minutes < 1) return "just now";
-  if (minutes < 60) return `${minutes}m ago`;
+  if (minutes < 60) return `${minutes}m\u00a0ago`;
   // Floor each unit: at 1h59m "2h ago" overstates.
   const hours = Math.floor(minutes / 60);
-  return hours < 24 ? `${hours}h ago` : `${Math.floor(hours / 24)}d ago`;
+  return hours < 24 ? `${hours}h\u00a0ago` : `${Math.floor(hours / 24)}d\u00a0ago`;
 }
 
 /** Address age threshold for display. Checks run every half hour. */

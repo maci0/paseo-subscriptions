@@ -345,12 +345,12 @@ describe("account pills", () => {
     expect(pill.face()).toMatchObject({
       label: "Claude · 5h 4 · 7d 24",
       title:
-        "Claude account: work\n5h 4% · resets in 2h40m (18:00)\n7d 24% · resets in 1d17h (Fri 09:00)\nIP: 203.0.113.7 (US)",
+        "Claude account: work\n5h 4% · resets in\u00a02h\u00a040m (18:00)\n7d 24% · resets in\u00a01d\u00a017h (Fri 09:00)\nIP: 203.0.113.7 (US)",
     });
     // The countdowns keep up as time goes by.
     vi.setSystemTime(new Date(2026, 9, 28, 15, 21));
     pill.publish(view([work, home, busy, away]));
-    expect(pill.face().title).toMatch(/^Claude account: work\n5h 4% · resets in 2h39m \(18:00\)\n/);
+    expect(pill.face().title).toMatch(/^Claude account: work\n5h 4% · resets in\u00a02h\u00a039m \(18:00\)\n/);
     expect(rows(pill.items())[0]).toEqual(["work", "5h 4% ↻2h39m · 7d 24% ↻1d17h"]);
     // Under a day, the weekly window counts hours and minutes too; the 5-hour one has started again.
     vi.setSystemTime(new Date(2026, 9, 29, 15, 34));
@@ -367,10 +367,10 @@ describe("account pills", () => {
     const pill = await harness(view([work, account("home")]));
     expect(pill.face()).toMatchObject({
       label: "Claude · 5h 90",
-      title: "Claude account: work\n5h 90% · resets in 10m (15:10)",
+      title: "Claude account: work\n5h 90% · resets in\u00a010m (15:10)",
     });
     await vi.advanceTimersByTimeAsync(3 * 60_000);
-    expect(pill.face().title).toBe("Claude account: work\n5h 90% · resets in 7m (15:10)");
+    expect(pill.face().title).toBe("Claude account: work\n5h 90% · resets in\u00a07m (15:10)");
     await vi.advanceTimersByTimeAsync(8 * 60_000);
     expect(pill.face()).toMatchObject({ label: "Claude · 5h 0", title: "Claude account: work\n5h 0%" });
     pill.publish(view([work]));

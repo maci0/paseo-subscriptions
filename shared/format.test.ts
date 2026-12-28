@@ -41,10 +41,10 @@ const NOW = Date.parse("2026-09-23T12:00:00Z");
 
 describe("formatResetIn", () => {
   it("renders compact relative times", () => {
-    expect(formatResetIn("2026-09-23T12:45:00Z", NOW)).toBe("in 45m");
-    expect(formatResetIn("2026-09-23T14:00:00Z", NOW)).toBe("in 2h");
-    expect(formatResetIn("2026-09-23T14:10:00Z", NOW)).toBe("in 2h 10m");
-    expect(formatResetIn("2026-09-26T15:00:00Z", NOW)).toBe("in 3d 3h");
+    expect(formatResetIn("2026-09-23T12:45:00Z", NOW)).toBe("in\u00a045m");
+    expect(formatResetIn("2026-09-23T14:00:00Z", NOW)).toBe("in\u00a02h");
+    expect(formatResetIn("2026-09-23T14:10:00Z", NOW)).toBe("in\u00a02h\u00a010m");
+    expect(formatResetIn("2026-09-26T15:00:00Z", NOW)).toBe("in\u00a03d\u00a03h");
     expect(formatResetIn("2026-09-23T11:00:00Z", NOW)).toBe("now");
     expect(formatResetIn(null, NOW)).toBeNull();
     expect(formatResetIn("not a date", NOW)).toBeNull();
@@ -132,7 +132,7 @@ describe("egressText", () => {
   it("says how old the address is once it's been an hour, as when checks fail since", () => {
     expect(egressText(egress("2026-10-28T11:20:00Z", "203.0.113.7", "timed out"), now)).toBe("IP: 203.0.113.7 (US)");
     expect(egressText(egress("2026-10-28T10:50:00Z", "203.0.113.7", "timed out"), now)).toBe(
-      "IP: 203.0.113.7 (US, 1h ago)",
+      "IP: 203.0.113.7 (US, 1h\u00a0ago)",
     );
   });
 
@@ -197,9 +197,9 @@ describe("accountSubtitle", () => {
 describe("formatAge", () => {
   it("reads naturally", () => {
     expect(formatAge("2026-09-23T11:59:30Z", NOW)).toBe("just now");
-    expect(formatAge("2026-09-23T11:54:00Z", NOW)).toBe("6m ago");
-    expect(formatAge("2026-09-23T09:00:00Z", NOW)).toBe("3h ago");
-    expect(formatAge("2026-09-21T12:00:00Z", NOW)).toBe("2d ago");
+    expect(formatAge("2026-09-23T11:54:00Z", NOW)).toBe("6m\u00a0ago");
+    expect(formatAge("2026-09-23T09:00:00Z", NOW)).toBe("3h\u00a0ago");
+    expect(formatAge("2026-09-21T12:00:00Z", NOW)).toBe("2d\u00a0ago");
     expect(formatAge("garbage", NOW)).toBe("just now");
   });
 });
@@ -253,8 +253,10 @@ describe("account presentation", () => {
   it("says a limit was reached and when it ends, and nothing for an account with room", () => {
     expect(limitSummary(account, NOW)).toBeNull();
     const limited = { ...account, status: "limited" as const, limitedUntil: "2026-09-23T13:30:00Z" };
-    expect(limitSummary(limited, NOW)).toBe("Limit reached · resets in 1h 30m");
-    expect(limitSummary({ ...limited, ceilingHit: true }, NOW)).toBe("Quota maximum reached · resets in 1h 30m");
+    expect(limitSummary(limited, NOW)).toBe("Limit reached · resets in\u00a01h\u00a030m");
+    expect(limitSummary({ ...limited, ceilingHit: true }, NOW)).toBe(
+      "Quota maximum reached · resets in\u00a01h\u00a030m",
+    );
   });
 
   it("names the credits a full window falls back on", () => {
@@ -282,7 +284,7 @@ describe("account presentation", () => {
 describe("staleNotice", () => {
   it("says how old the data shown is and why it isn't newer", () => {
     expect(staleNotice(NOW - 3 * 60_000, "Plugin is not available", NOW)).toBe(
-      "Showing data from 3m ago. Couldn't refresh: Plugin is not available",
+      "Showing data from 3m\u00a0ago. Couldn't refresh: Plugin is not available",
     );
     expect(staleNotice(NOW - 5_000, "Plugin RPC timed out", NOW)).toBe(
       "Showing data from a moment ago. Couldn't refresh: Plugin RPC timed out",

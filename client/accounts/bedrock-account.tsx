@@ -208,8 +208,8 @@ export function BedrockAccountForm({
         })}
         {source === "host" ? (
           <Text style={text.small}>
-            The AWS default chain on the host: the daemon's environment, ~/.aws, or an EC2 instance or ECS task role.
-            Nothing is stored.
+            The AWS default chain on the host: the daemon's environment, ~/.aws or an EC2 or ECS role. Nothing is
+            stored.
           </Text>
         ) : source === "profile" ? (
           <>
