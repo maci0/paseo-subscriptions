@@ -47,6 +47,7 @@ Installs of ZeroSub, 1.x and 2.7 or earlier migrate once as [docs/migration.md](
 - Line up the fields of the budget form, two in a row. At some widths a wrapped label pushed one down.
 - Say only that new agents can use an account just added for Grok or Muse Code. The dialog promised that the account button moves agents to it, but their conversations stay on their account.
 - Keep a file path on the host out of the message shown when a provider's models can't be read.
+- Show why preferences can't be loaded in a card with **Reload** and **Restore**, and keep a space below their loading and save messages. These ran into the tabs or the first provider's name.
 
 ## [2.30.0] - 2026-12-26
 

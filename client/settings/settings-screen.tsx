@@ -16,7 +16,7 @@ import {
   preferences,
   STRATEGY_LABEL,
 } from "../../shared/preferences";
-import { PRETTY } from "../ui";
+import { PRETTY, useText } from "../ui";
 import { useSegments } from "../segments";
 import { useStore, type ZeroSubStore } from "../store";
 import { ComposerPillRows } from "./composer-settings";
@@ -45,6 +45,7 @@ export function PreferencesScreen({
   const claudeConfigDirs = useStore(store).state?.claudeConfigDirs === true;
   const [tab, setTab] = useState<(typeof tabs)[number]>("Limits");
   const segments = useSegments(theme);
+  const text = useText(theme);
   const multiHost = useHosts().length > 1;
   // What's typed into the follow-up box, over which saved message. The box only takes its text when
   // made, so it's made again once the saved one changes (restored, say, or on another device).
@@ -53,30 +54,31 @@ export function PreferencesScreen({
   const [savedPrompt, setSavedPrompt] = useState(false);
   // The box goes while the settings can't be shown (a refresh failed, say), and what's typed with it.
   if (settings.status !== "ready" && draft) setDraft(null);
-  const muted = { color: theme.colors.foregroundMuted };
   if (settings.status === "loading")
     return (
-      <Text accessibilityLiveRegion="polite" style={muted}>
+      <Text accessibilityLiveRegion="polite" style={[text.muted, { marginBottom: 24 }]}>
         Loading preferences…
       </Text>
     );
   if (settings.status !== "ready") {
     return (
       <SettingsSection title="Preferences">
-        <Text accessibilityRole="alert" style={{ color: theme.colors.statusDanger }}>
-          {settings.error}
-        </Text>
-        <SettingsAction label="Reload preferences" actionLabel="Reload" onPress={() => void settings.reload()} />
-        {settings.status === "invalid" ? (
-          <>
-            <SettingsAction label="Restore defaults" actionLabel="Restore" onPress={() => void settings.reset()} />
-            {settings.saveError ? (
-              <Text accessibilityRole="alert" style={{ color: theme.colors.statusDanger, marginBottom: 12 }}>
-                {settings.saveError}
-              </Text>
-            ) : null}
-          </>
-        ) : null}
+        <SettingsCard>
+          <SettingsAction
+            label="Couldn't load preferences"
+            error={settings.error}
+            actionLabel="Reload"
+            onPress={() => void settings.reload()}
+          />
+          {settings.status === "invalid" ? (
+            <SettingsAction
+              label="Restore defaults"
+              error={settings.saveError}
+              actionLabel="Restore"
+              onPress={() => void settings.reset()}
+            />
+          ) : null}
+        </SettingsCard>
       </SettingsSection>
     );
   }
@@ -93,12 +95,12 @@ export function PreferencesScreen({
   return (
     <View style={PRETTY}>
       {settings.saveError && !savedPrompt ? (
-        <Text accessibilityRole="alert" style={{ color: theme.colors.statusDanger }}>
+        <Text accessibilityRole="alert" style={[text.danger, { marginBottom: 12 }]}>
           {settings.saveError}
         </Text>
       ) : null}
       {multiHost ? (
-        <Text style={[muted, { marginBottom: 12 }]}>
+        <Text style={[text.muted, { marginBottom: 12 }]}>
           Settings apply to {host.label} only. Each host has its own accounts.
         </Text>
       ) : null}

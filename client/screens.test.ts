@@ -213,7 +213,8 @@ describe("the preferences screen", () => {
       (find(tree, named("SettingsAction", label)).props.onPress as () => void)();
     const offers = (tree: Element, label: string) => [...elements(tree)].some(named("SettingsAction", label));
     const offersSave = (tree: Element) => offers(tree, "Save the follow-up message");
-    return { settings, render, box, press, offers, offersSave };
+    const errorOf = (label: string) => find(render(), named("SettingsAction", label)).props.error;
+    return { settings, render, box, press, offers, offersSave, errorOf };
   }
 
   it("opens on limits, separates paid fallback from switching and preserves drafts between tabs", () => {
@@ -272,25 +273,27 @@ describe("the preferences screen", () => {
   });
 
   it("keeps nothing typed while the settings couldn't be shown", () => {
-    const { settings, render, box, offersSave } = setUp("Keep at it.");
+    const { settings, render, box, offersSave, errorOf } = setUp("Keep at it.");
     box(render()).type("Mine");
     expect(offersSave(render())).toBe(true);
 
     // A refresh fails, and the next works: the box is made again, with the saved message in it.
     Object.assign(settings, { status: "error", error: "Plugin is not available" });
-    expect(textOf(render())).toContain("Plugin is not available");
+    expect(errorOf("Couldn't load preferences")).toBe("Plugin is not available");
     Object.assign(settings, { status: "ready", error: null });
     expect(box(render()).text).toBe("Keep at it.");
     expect(offersSave(render())).toBe(false);
   });
 
   it("says why restoring the defaults of damaged settings failed", () => {
-    const { settings, render, press } = setUp("Keep at it.");
+    const { settings, render, press, errorOf } = setUp("Keep at it.");
     Object.assign(settings, { status: "invalid", error: "The saved settings aren't valid." });
+    expect(errorOf("Couldn't load preferences")).toBe("The saved settings aren't valid.");
+    expect(errorOf("Restore defaults")).toBeNull();
     press(render(), "Restore defaults");
     expect(settings.reset).toHaveBeenCalled();
     settings.saveError = "The settings changed elsewhere.";
-    expect(textOf(render())).toContain("The settings changed elsewhere.");
+    expect(errorOf("Restore defaults")).toBe("The settings changed elsewhere.");
   });
 
   it("shows why a save failed beside what was saved", () => {
