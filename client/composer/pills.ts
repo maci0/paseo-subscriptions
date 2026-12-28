@@ -730,21 +730,20 @@ function menuEntries(
 
 /**
  * Menu usage lines; "No usage data" when missing for accounts that report usage, none otherwise.
- * A phone's list cuts a row to one line: `narrow` leaves out resets a day or more away of windows with room.
+ * A phone's list cuts a row to one line: `narrow` gives only full windows their reset.
  */
 export function usageLine(account: AccountView, now: number, narrow = false): string | null {
   const windows = shownWindows(account, now);
   const credits = account.status === "signed_out" ? null : (account.usage?.credits ?? null);
-  const creditsText = credits ? ` · ${formatCredits(credits)}` : "";
-  if (windows.length === 0) return reportsUsage(account) ? `No usage data${creditsText}` : null;
-  return (
-    windows
-      .map(({ name, percent, resetsAt }) => {
-        const left = formatResetIn(resetsAt, now);
-        return `${name} ${formatPercent(percent)}${left && !(narrow && percent < 100 && left.includes("d")) ? ` (resets ${left})` : ""}`;
-      })
-      .join(" · ") + creditsText
-  );
+  const parts = windows.map(({ name, percent, resetsAt }) => {
+    const left = narrow && percent < 100 ? null : formatResetIn(resetsAt, now);
+    return `${name} ${formatPercent(percent)}${left ? ` (resets ${left})` : ""}`;
+  });
+  if (parts.length === 0 && reportsUsage(account)) parts.push("No usage data");
+  else if (parts.length === 0) return null;
+  if (credits) parts.push(formatCredits(credits));
+  // Lines wrap between parts only.
+  return parts.map((part) => part.replace(/ /g, "\u00a0")).join(" · ");
 }
 
 /** The account, and why it can't be used, if it can't. */

@@ -743,9 +743,9 @@ describe("a running agent's control, as the account button shows it", () => {
     const face = await combo(running([main, work, home]));
     expect(face.value).toEqual({ id: "main", label: "main · 42%" });
     expect(face.entries).toEqual([
-      { id: "main", label: "main", description: "5-hour 42%" },
-      { id: "work", label: "work", description: "5-hour 7%" },
-      { id: "home", label: "home", description: "No usage data" },
+      { id: "main", label: "main", description: "5-hour\u00a042%" },
+      { id: "work", label: "work", description: "5-hour\u00a07%" },
+      { id: "home", label: "home", description: "No\u00a0usage\u00a0data" },
       { id: MANAGE, label: "Manage accounts…" },
     ]);
     // Nothing where the plain control has nothing.
@@ -754,7 +754,7 @@ describe("a running agent's control, as the account button shows it", () => {
     ).toBeNull();
   });
 
-  it("leaves out resets a day or more away on a phone's one-line rows, unless that window is full", async () => {
+  it("gives only full windows their reset on a phone's one-line rows", async () => {
     vi.useFakeTimers({ now: Date.parse("2026-09-23T08:00:00Z") });
     try {
       const usage = (weekly: number): AccountView["usage"] => ({
@@ -771,14 +771,14 @@ describe("a running agent's control, as the account button shows it", () => {
       const accounts = [account("main", { isDefault: true, usage: usage(38) }), account("work", { usage: usage(100) })];
       const listed = async () => (await combo(running(accounts))).entries.map((entry) => entry.description);
       expect((await listed()).slice(0, 2)).toEqual([
-        "5-hour 42% (resets in\u00a02h\u00a013m) · Weekly 38%",
-        "5-hour 42% (resets in\u00a02h\u00a013m) · Weekly 100% (resets in\u00a03d\u00a03h)",
+        "5-hour\u00a042% · Weekly\u00a038%",
+        "5-hour\u00a042% · Weekly\u00a0100%\u00a0(resets\u00a0in\u00a03d\u00a03h)",
       ]);
       // A tablet has room for both.
       app.compact = false;
       app.platform = "ios";
       expect((await listed())[0]).toBe(
-        "5-hour 42% (resets in\u00a02h\u00a013m) · Weekly 38% (resets in\u00a03d\u00a03h)",
+        "5-hour\u00a042%\u00a0(resets\u00a0in\u00a02h\u00a013m) · Weekly\u00a038%\u00a0(resets\u00a0in\u00a03d\u00a03h)",
       );
     } finally {
       vi.useRealTimers();
@@ -788,8 +788,8 @@ describe("a running agent's control, as the account button shows it", () => {
   it("keeps the start reason in the usage list", async () => {
     const face = await combo(running([main, work], { selectionReason: "weekly_reset" }));
     expect(face.entries.map((entry) => entry.description)).toEqual([
-      "Weekly reset was near · 5-hour 42%",
-      "5-hour 7%",
+      "Weekly reset was near · 5-hour\u00a042%",
+      "5-hour\u00a07%",
       undefined,
     ]);
   });
@@ -803,9 +803,13 @@ describe("a running agent's control, as the account button shows it", () => {
     const full = account("main", { isDefault: true, status: "limited", usage: used(100) });
     const out = await combo(running([full, work], {}, { autoSwitch: false }));
     expect(out.value.label).toBe("main · 100%");
-    expect(out.entries[0]).toEqual({ id: "main", label: "main", description: "5-hour 100%" });
+    expect(out.entries[0]).toEqual({ id: "main", label: "main", description: "5-hour\u00a0100%" });
     const capped = await combo(running([{ ...full, ceilingHit: true, usage: used(80) }, work]));
-    expect(capped.entries[0]).toEqual({ id: "main", label: "main (quota maximum reached)", description: "5-hour 80%" });
+    expect(capped.entries[0]).toEqual({
+      id: "main",
+      label: "main (quota maximum reached)",
+      description: "5-hour\u00a080%",
+    });
   });
 
   it("offers a ChatGPT thread its continuation by name", async () => {
@@ -865,7 +869,7 @@ describe("a running agent's control, as the account button shows it", () => {
 
   it("matches a search against the name and the usage", () => {
     const entries = [
-      { id: "a", label: "work", description: "5h 7%" },
+      { id: "a", label: "work", description: "5h\u00a07%" },
       { id: "b", label: "home" },
     ];
     expect(matching(entries, "  ")).toEqual(entries);

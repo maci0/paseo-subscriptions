@@ -15,7 +15,7 @@ Installs of ZeroSub, 1.x and 2.7 or earlier migrate once as [docs/migration.md](
 
 - Match Paseo's own controls: the Account control in the message box has their size, colors and corners, and its menu and all tooltips have Paseo's corners, color and shadow.
 - Mark how much of each usage window has passed with a gap in its bar. Usage beyond the gap is ahead of the window's pace. The tooltip gives the percentage.
-- Show the account's name and its highest usage on the Account control and the account pill, for example "work · 71%", and spell out the windows in their menu and tooltip, with reset times as on the cards, for example "resets in 2h 14m".
+- Show the account's name and its highest usage on the Account control and the account pill, for example "work · 71%", and spell out the windows in their menu and tooltip, with reset times as on the cards, for example "resets in 2h 14m". A phone's one-line list gives a reset only for full windows.
 - Hide the account pill while the message box shows the Account control with the same menu. On hosts with OpenCode both were shown for Claude agents.
 - Show dates in one format, for example "Dec 31", on cards, in **Plan** and in reset notes, and word **Next actions** as "5-hour: 70% left until 14:13".
 - Shorten labels: **Host credentials** for Bedrock, **Fork Claude chats to** in the handoff settings, **None** for no backup provider, **Account** and **Host gcloud** in the Vertex AI list of **Plan**, "$12.34 spent" in the phone table, **Cancel** during sign-in, **Save** in the budget, renewal and Fast mode forms, and **Default sessions folder** and **Fast mode until Jan 3** in a card's actions. **Save skipped models** shows only once the list has changed.
