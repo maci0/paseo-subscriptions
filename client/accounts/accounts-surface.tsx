@@ -1409,7 +1409,7 @@ function AccountCard({
               key={savedModels}
               label="Skip models"
               placeholder="None"
-              hint="Automatic routing only. Comma-separated model IDs or words."
+              hint="Automatic routing only. Comma-separated model&nbsp;IDs or words."
               initialValue={draft}
               onChangeText={(value) => setModelDraft({ saved: savedModels, value })}
               error={models?.success === false ? "Up to 32 model IDs, no spaces or wildcards." : null}
