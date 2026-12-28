@@ -190,7 +190,7 @@ export function ModelFallback({
         ) : null}
         <SettingsSelect<Rule["provider"] | "">
           label="Backup provider"
-          hint="With auto-switching on, for new agents whose model is unavailable."
+          hint="With auto-switching on, for new agents whose model is&nbsp;unavailable."
           value={provider}
           disabled={saving}
           options={[

@@ -100,7 +100,7 @@ export function metrics(account: AccountView, now: number) {
         forecast =
           when === "now"
             ? `${limit.label}: near limit`
-            : `${limit.label}: limit ${when?.replace(/\d/, "~$&")}${burn ? ` at\u00a0${burn}%/h` : ""}`;
+            : `${limit.label}: limit\u00a0${when?.replace(/\d/, "~$&")}${burn ? ` at\u00a0${burn}%/h` : ""}`;
       }
 
       const unused = Math.round(ceiling - used - rate * (at - fetched));
