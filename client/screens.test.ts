@@ -1335,8 +1335,7 @@ describe("the accounts screen", () => {
       const chat = card("chat", "codex");
       const work = card("work");
       const key = card("key", "codex");
-      expect(cardButton(chat, "Fast mode")?.props.label).toContain("Fast mode");
-      expect(cardButton(chat, "Fast mode")?.props.label).toContain("2099-12-31");
+      expect(cardButton(chat, "Fast mode")?.props.label).toBe("Fast mode until Dec 31, 2099");
       expect(cardButton(chat, "Fast mode")?.props.pressed).toBe(true);
       expect(cardButton(chat, "Fast mode")?.props.icon).toBe("Gauge");
       expect(cardButton(work, "Fast mode")).toBeUndefined();
@@ -1700,16 +1699,16 @@ describe("the accounts screen", () => {
       find(render(), (element) => element.type === "Button" && element.props.label === label);
     const home = card("home");
     // The card's button only asks.
-    (required(button(home, "Use the default sessions folder")).props.onPress as () => void)();
+    (required(button(home, "Default sessions folder")).props.onPress as () => void)();
     expect(store.rpc).not.toHaveBeenCalled();
     await (confirm(home, "Use the default folder").props.onPress as () => Promise<void>)();
     expect(store.rpc).toHaveBeenLastCalledWith(expect.anything(), { accountId: "home", shared: true });
     const shared = card("shared");
-    (required(button(shared, "Use its own sessions folder")).props.onPress as () => void)();
+    (required(button(shared, "Own sessions folder")).props.onPress as () => void)();
     await (confirm(shared, "Use its own folder").props.onPress as () => Promise<void>)();
     expect(store.rpc).toHaveBeenLastCalledWith(expect.anything(), { accountId: "shared", shared: false });
     // Where the server doesn't offer it (the CLI login, another provider, an older server), there's none.
-    expect(button(card("work"), "Use the default sessions folder")).toBeUndefined();
+    expect(button(card("work"), "Default sessions folder")).toBeUndefined();
   });
 
   it("asks whether to sign out an account whose folder stays, off each time the dialog opens", async () => {

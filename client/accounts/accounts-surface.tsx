@@ -1115,9 +1115,9 @@ function AccountCard({
       case "fast":
         return act(
           "Gauge",
-          `Fast mode${fastUntil ? `, scheduled through ${fastUntil}` : ""}`,
+          `Fast mode${fastUntil ? ` until ${formatDay(fastUntil)}` : ""}`,
           fastUntil
-            ? `Fast mode scheduled through the end of ${fastUntil}`
+            ? `On through the end of ${formatDay(fastUntil)}`
             : "Set when temporary Fast mode ends for this account",
           () => setDialog("fast"),
           { pressed: Boolean(fastUntil) },
@@ -1152,7 +1152,7 @@ function AccountCard({
       case "sessions":
         return act(
           account.sessionsShared ? "Unlink" : "Link",
-          account.sessionsShared ? "Use its own sessions folder" : "Use the default sessions folder",
+          account.sessionsShared ? "Own sessions folder" : "Default sessions folder",
           account.sessionsShared
             ? "Uses default sessions folder. Asks before giving it its own folder again"
             : "Uses its own sessions folder. Asks before switching to the default",
