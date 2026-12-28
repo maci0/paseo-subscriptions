@@ -58,6 +58,7 @@ interface Row {
   props: {
     label: string;
     hint?: string;
+    error?: string | null;
     disabled?: boolean;
     value?: string;
     options?: Array<{ label: string; value: string }>;
@@ -134,15 +135,13 @@ describe("OpenCodeForkRows and ForkDestinationRows", () => {
   it("shows the read error, not an empty catalog, when listModels reports one", async () => {
     catalogError = "daemon unreachable";
     const { byLabel } = await render();
-    expect(byLabel("OpenCode model").props.hint).toBe("Couldn't read this host's OpenCode models: daemon unreachable");
+    expect(byLabel("OpenCode model").props.error).toBe("Couldn't load models: daemon unreachable");
   });
 
-  it("keeps a file error's path on the host out of the hint", async () => {
+  it("keeps a file error's path on the host out of the message", async () => {
     catalogError = "ENOENT: no such file or directory, open '/usr/lib/opencode/state.mjs'";
     const { byLabel } = await render();
-    expect(byLabel("OpenCode model").props.hint).toBe(
-      "Couldn't read this host's OpenCode models. Check the provider in Paseo's settings.",
-    );
+    expect(byLabel("OpenCode model").props.error).toBe("Couldn't load models. Check the provider in Paseo's settings.");
   });
 
   it("shows the model and thinking rows next to a disabled destination under factory defaults", async () => {
@@ -180,9 +179,7 @@ describe("OpenCodeForkRows and ForkDestinationRows", () => {
   it("lists no thinking options while the catalog is loading", async () => {
     catalog = CATALOG;
     const rows = rowsOf(OpenCodeForkRows({ values: values(), saving: false, onSave: () => undefined }));
-    expect(rows.find((row) => row.props.label === "OpenCode model")?.props.hint).toBe(
-      "Loading this host's OpenCode catalog…",
-    );
+    expect(rows.find((row) => row.props.label === "OpenCode model")?.props.hint).toBe("Loading models…");
     expect(rows.every((row) => row.props.options === undefined || row.props.label !== "OpenCode thinking")).toBe(true);
   });
 
@@ -196,16 +193,16 @@ describe("OpenCodeForkRows and ForkDestinationRows", () => {
     cursor = 0;
     const rows = rowsOf(OpenCodeForkRows({ values: values(), saving: false, onSave: () => undefined }));
     expect(rows).toHaveLength(1);
-    expect(rows[0]?.props.hint).toBe("Loading this host's OpenCode catalog…");
+    expect(rows[0]?.props.hint).toBe("Loading models…");
     expect((await render()).byLabel("OpenCode model").props.options).toEqual([
       { value: "opencode/new", label: "New host model" },
     ]);
   });
 
-  it("keeps the stale-model hint when the saved model left the catalog", async () => {
+  it("says in red that the saved model left the catalog", async () => {
     catalog = CATALOG.filter((entry) => !("isDefault" in entry));
     const { byLabel } = await render({ forkOpenCodeModel: "opencode/gone" });
-    expect(byLabel("OpenCode model").props.hint).toBe("That model is no longer in this host's catalog; pick another.");
+    expect(byLabel("OpenCode model").props.error).toBe("That model is no longer in this host's catalog; pick another.");
   });
 
   it("enables the destination only with both automation switches on, the model row regardless", async () => {
@@ -287,13 +284,13 @@ describe("ModelFallback", () => {
   });
 
   it.each([
-    ["offline", [], "Couldn't load models: offline"],
-    [undefined, [{ id: "default", label: "Default" }], "This provider has no selectable models."],
-    [undefined, [backup], "A backup requires two selectable models. Choose another provider."],
-  ] as const)("shows the catalog status for %s", async (error, models, hint) => {
-    catalogError = error;
+    ["offline", [], undefined, "Couldn't load models: offline"],
+    [undefined, [{ id: "default", label: "Default" }], "This provider has no selectable models.", null],
+    [undefined, [backup], "A backup requires two selectable models. Choose another provider.", null],
+  ] as const)("shows the catalog status for %s", async (readError, models, hint, error) => {
+    catalogError = readError;
     catalog = [...models];
     const { draw } = await renderPair();
-    expect(draw()[0]?.props.hint).toBe(hint);
+    expect(draw()[0]?.props).toEqual({ label: "Models", hint, error });
   });
 });

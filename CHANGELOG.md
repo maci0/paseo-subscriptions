@@ -48,6 +48,7 @@ Installs of ZeroSub, 1.x and 2.7 or earlier migrate once as [docs/migration.md](
 - Line up the fields of the budget form, two in a row. At some widths a wrapped label pushed one down.
 - Show wrong values in the budget and renewal forms in red, all at once, before what's still empty. For a date that doesn't exist, the renewal and Fast mode forms now say "Enter a real date (YYYY-MM-DD)."
 - Refuse an `http://` address of an Azure endpoint or a remote Antigravity gateway in red while it's typed, not after **Add account**. For Claude and Pi accounts, the warning that `http://` is unencrypted is amber.
+- Show in red, in the handoff and backup settings, that a provider's models can't be loaded or that the saved OpenCode model is gone. These looked like ordinary hints.
 - Say only that new agents can use an account just added for Grok or Muse Code. The dialog promised that the account button moves agents to it, but their conversations stay on their account.
 - Keep a file path on the host out of the message shown when a provider's models can't be read.
 - Show why preferences can't be loaded in a card with **Reload** and **Restore**, and keep a space below their loading and save messages. These ran into the tabs or the first provider's name.

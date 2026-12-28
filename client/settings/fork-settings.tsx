@@ -70,19 +70,7 @@ export function OpenCodeForkRows({
   onSave(patch: Partial<Preferences>): void;
 }) {
   const catalog = useCatalog(OPENCODE_PROVIDER);
-  if (catalog.status !== "ready") {
-    const hint =
-      catalog.status === "loading"
-        ? "Loading this host's OpenCode catalog…"
-        : catalog.status === "empty"
-          ? "This host's OpenCode reported no models."
-          : modelsError("Couldn't read this host's OpenCode models", catalog.message);
-    return (
-      <SettingsCard>
-        <SettingsRow label="OpenCode model" hint={hint} />
-      </SettingsCard>
-    );
-  }
+  if (catalog.status !== "ready") return noModels(catalog, "OpenCode model");
 
   const hostDefault = catalog.models.find((entry) => entry.isDefault);
   const saved = values.forkOpenCodeModel
@@ -97,11 +85,12 @@ export function OpenCodeForkRows({
       <SettingsSelect
         label="OpenCode model"
         hint={
-          values.forkOpenCodeModel && !saved
-            ? "That model is no longer in this host's catalog; pick another."
-            : !hostDefault && !values.forkOpenCodeModel
-              ? "This host marks no OpenCode default; pick a model."
-              : "For “Continue on OpenCode” in the account menu and for automatic forks."
+          !hostDefault && !values.forkOpenCodeModel
+            ? "This host marks no OpenCode default; pick a model."
+            : "For “Continue on OpenCode” in the account menu and for automatic forks."
+        }
+        error={
+          values.forkOpenCodeModel && !saved ? "That model is no longer in this host's catalog; pick another." : null
         }
         value={values.forkOpenCodeModel}
         options={[
@@ -205,9 +194,14 @@ export function ModelFallback({
   );
 }
 
-const note = (hint: string) => (
+/** The row shown while a provider has no models to pick from. */
+const noModels = (catalog: Catalog, label = "Models", hint = "This provider has no selectable models.") => (
   <SettingsCard>
-    <SettingsRow label="Models" hint={hint} />
+    <SettingsRow
+      label={label}
+      hint={catalog.status === "loading" ? "Loading models…" : catalog.status === "error" ? undefined : hint}
+      error={catalog.status === "error" ? modelsError("Couldn't load models", catalog.message) : null}
+    />
   </SettingsCard>
 );
 
@@ -225,18 +219,18 @@ function ModelPair({
   const catalog = useCatalog(provider);
   const [from, setFrom] = useState(rule?.provider === provider ? rule.from : "");
   const [to, setTo] = useState(rule?.provider === provider ? rule.to : "");
-  if (catalog.status === "loading") return note("Loading models…");
-  if (catalog.status === "error") return note(modelsError("Couldn't load models", catalog.message));
-
   const options =
     catalog.status === "ready"
       ? catalog.models
           .filter((model) => model.isSelectable !== false && model.id !== "default")
           .map((model) => ({ value: model.id, label: model.label }))
       : [];
-  if (!options.length) return note("This provider has no selectable models.");
-
-  if (options.length === 1) return note("A backup requires two selectable models. Choose another provider.");
+  if (options.length < 2)
+    return noModels(
+      catalog,
+      undefined,
+      options.length ? "A backup requires two selectable models. Choose another provider." : undefined,
+    );
 
   const available = (id: string) => options.some((option) => option.value === id);
   const choices = (id: string, exclude = "") => [
