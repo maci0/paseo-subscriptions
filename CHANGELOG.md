@@ -33,6 +33,8 @@ Installs of ZeroSub, 1.x and 2.7 or earlier migrate once as [docs/migration.md](
 - Close a confirmation in that menu with Escape. The key did nothing after a click.
 - Keep a dialog in place in a phone's browser. Focusing its field while the sheet slid in moved the sheet to the top and could cut off a long form, so the field isn't focused there.
 - Fit an account's usage on its row in phone lists. Resets a day or more away are left out unless that limit is reached.
+- Show a Pi login as **Ready** in the table. It said **Stale**, though Pi reports no usage.
+- Line up the fields of the budget form, two in a row. At some widths a wrapped label pushed one down.
 - Keep a file path on the host out of the message shown when a provider's models can't be read.
 
 ## [2.30.0] - 2026-12-26

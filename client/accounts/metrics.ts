@@ -46,7 +46,8 @@ export function metrics(account: AccountView, now: number) {
   const age = now - fetched;
   // A negative age is this device's clock running behind the host's, not an old reading.
   const unusable = !usage || !!usage.error || usage.cached || !Number.isFinite(age) || age > FRESH_READING_MS;
-  let stale = !!usage && unusable;
+  // Pi's reading always carries an error: it reports no usage.
+  let stale = !!usage && unusable && account.family !== "pi";
   let room: number | null = null;
   let reset: number | null = null;
   let forecast: string | null = null;

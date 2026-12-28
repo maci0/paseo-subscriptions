@@ -230,7 +230,7 @@ export function AccountPlan({
   const fields = (entries: ReadonlyArray<readonly [key: string, label: string, placeholder?: string]>) => (
     <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 12 }}>
       {entries.map(([key, label, placeholder]) => (
-        <View key={key} style={{ flexGrow: 1, flexBasis: 140 }}>
+        <View key={key} style={{ flexGrow: 1, flexBasis: "40%", minWidth: 140 }}>
           <Field theme={theme} title={label}>
             {input({
               value: shown?.[key] ?? "",

@@ -50,6 +50,12 @@ describe("account metrics", () => {
     }
   });
 
+  it("doesn't call Pi, which reports no usage, stale", () => {
+    const pi = account([], { family: "pi" });
+    const usage = { ...required(pi.usage), error: "Pi doesn't report usage." };
+    expect(metrics({ ...pi, usage }, now)).toMatchObject({ stale: false, room: null, weekly: null });
+  });
+
   it("only totals general weekly capacity on ready accounts", () => {
     const modelOnly = { ...week, id: "seven_day_sonnet", label: "Weekly · Sonnet" };
     expect(metrics(account([modelOnly]), now).weekly).toBeNull();
