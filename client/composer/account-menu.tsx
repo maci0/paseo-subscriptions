@@ -7,8 +7,8 @@ import { useMinute } from "../minute";
 import { describe, useStore, VISIBLE_POLL_MS, type ZeroSubStore } from "../store";
 import { RADIUS, targetSize } from "../ui";
 
-/** Around the menu, whose entries add as much again; `ITEM_PADDING` lines a confirmation up with them. */
-export const MENU_PADDING = 8;
+/** Around the menu, as in Paseo's own. With `ITEM_PADDING`, entries and confirmations line up with a phone sheet's title. */
+export const MENU_PADDING = 4;
 const ITEM_PADDING = 8;
 
 /** One entry of an agent's account menu, as `contributePills` builds it. */

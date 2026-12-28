@@ -13,7 +13,7 @@ import { agentMenu, contributePills } from "./pills";
 // need. The mocked menu keeps what it reads its entries with, so they can be read as it would.
 vi.mock("react-native", () => ({ View: "View" }));
 vi.mock("./account-menu", () => ({
-  MENU_PADDING: 8,
+  MENU_PADDING: 4,
   accountMenu: (_store: unknown, entriesOf: (state: StateView) => readonly MenuEntry[]) =>
     Object.assign(() => null, { entriesOf }),
 }));

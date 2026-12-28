@@ -33,6 +33,7 @@ Installs of ZeroSub, 1.x and 2.7 or earlier migrate once as [docs/migration.md](
 - Shorten the key type of Claude API accounts to **Token (Bearer)**, and call it a token, not a key, in the rest of their form. The menu cut it off, and on phones it pushed the menu below its label.
 - Show one line, not two, on a paid API account's card before its first tokens of the month.
 - List **Continue on OpenCode (new agent)…** and a banked reset an agent doesn't need yet below the accounts in the account button's menu, with the other actions. **Continue on OpenCode (new agent)…** has the fork icon of its confirmation.
+- Line up the account button's menu and its confirmations with the title of a phone's sheet, and give the menu the edge of Paseo's own menus. Both were 4 px further in.
 - Drop the tooltips of **Rename**, **Retry** and **Restart sign-in**, which repeated their labels, and shorten others.
 - List discovered Vertex AI deployments in rows of their own. Wrapped ones ran together.
 - Line up icons, buttons, notes, badges and usage bars on cards, in dialogs, settings and menus, with the same spacing and corners in light and dark themes, on desktops and phones.

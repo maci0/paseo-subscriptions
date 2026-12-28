@@ -51,7 +51,7 @@ vi.mock("react", async (importOriginal) => ({
 }));
 vi.mock("../minute", () => ({ useMinute: () => 0, everyMinute: () => () => undefined }));
 vi.mock("./account-menu", () => ({
-  MENU_PADDING: 8,
+  MENU_PADDING: 4,
   accountMenu: (_store: unknown, entriesOf: (state: StateView) => readonly MenuEntry[]) =>
     Object.assign(() => null, { entriesOf }),
 }));
