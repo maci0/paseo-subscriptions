@@ -42,7 +42,7 @@ export function Planning({
       : target.project && !CloudProjectSchema.safeParse(target.project).success
         ? "Enter a Google Cloud project ID or number."
         : target.region && !CloudRegionSchema.safeParse(target.region).success
-          ? "Choose a region such as us-central1."
+          ? "Enter a region such as us-central1."
           : null;
   const [error, setError] = useState<string | null>(null);
   const input = useTextInput(theme, !busy);

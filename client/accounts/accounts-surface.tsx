@@ -1412,7 +1412,7 @@ function AccountCard({
               hint="Automatic routing only. Model IDs or words."
               initialValue={draft}
               onChangeText={(value) => setModelDraft({ saved: savedModels, value })}
-              error={models?.success === false ? "Enter up to 32 model IDs without spaces or wildcards." : null}
+              error={models?.success === false ? "Up to 32 model IDs, no spaces or wildcards." : null}
               disabled={busy.priority}
             />
             {modelsEdited ? (
