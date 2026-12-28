@@ -1088,7 +1088,7 @@ function AccountCard({
           account.nextAgentUntil ? "Cancel next pick" : "Use for next agent",
           account.nextAgentUntil
             ? "Cancel this one-time account choice"
-            : "Use once for next new agent if available. Expires in 10 minutes.",
+            : "Use once, for the next new agent. Expires in 10 minutes.",
           nextAgent,
           { busy: busy.next, pressed: Boolean(account.nextAgentUntil) },
         );

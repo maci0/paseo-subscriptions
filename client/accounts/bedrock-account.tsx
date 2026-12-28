@@ -220,7 +220,7 @@ export function BedrockAccountForm({
               label: "AWS profile",
               maxLength: 128,
             })}
-            <Text style={text.small}>Only the profile's name is stored; its credentials stay in ~/.aws.</Text>
+            <Text style={text.small}>Only the profile's name is stored; its keys stay in ~/.aws.</Text>
           </>
         ) : (
           <>

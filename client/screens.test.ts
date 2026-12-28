@@ -1275,7 +1275,7 @@ describe("the accounts screen", () => {
     it("saves only a real date, saying what one looks like", () => {
       const { draw, saveDisabled, type } = open();
       expect(textOf(draw())).toContain("through the end of that day in your time zone when usage allows");
-      expect(textOf(draw())).toContain("uses more of the account's quota");
+      expect(textOf(draw())).toContain("uses more quota");
       type("2026-02-30");
       expect(saveDisabled(draw())).toBe(true);
       expect(textOf(draw())).toContain("Use a real date as YYYY-MM-DD");

@@ -262,7 +262,7 @@ export function PreferencesScreen({
                 label="Account selection"
                 hint={
                   !settings.values.balanceNewAgents
-                    ? "Use the default when available."
+                    ? "Default if available."
                     : settings.values.routingStrategy === "soonest"
                       ? "Within priority, prefer weekly resets, then short windows."
                       : settings.values.routingStrategy === "weighted"

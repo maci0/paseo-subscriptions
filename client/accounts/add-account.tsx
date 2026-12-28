@@ -188,7 +188,7 @@ export function AddAccountModal({
             : mode === "import"
               ? "Add a signed-in folder"
               : `Add ${FAMILY_LABEL[family]} account`;
-  const usableFrom = `New ${FAMILY_LABEL[family]} agents${multiHost ? ` on ${host.label}` : ""} can use it, and you can move an agent to it from the account button in the message box.`;
+  const usableFrom = `New ${FAMILY_LABEL[family]} agents${multiHost ? ` on ${host.label}` : ""} can use it, and the message box's account button moves agents to it.`;
   let body: ReactNode;
   if (mode === "ask") {
     body = (
@@ -404,7 +404,7 @@ export function SignInSteps({
         <Text style={text.muted}>
           {pasteFlow || login.userCode || family === "muse"
             ? "Sign in on any device, including your phone."
-            : "Use a browser on the computer running Paseo. Sign-in finishes automatically."}
+            : "Use a browser on the computer running Paseo. No code needed."}
         </Text>
         {privateWindow && link ? (
           <>
@@ -733,7 +733,7 @@ function ImportStep({
         })}
         <Text style={text.small}>
           A full path; ~ is your home folder. Its files stay as they are, also when you remove the account; Paseo
-          Subscriptions only adds what it shares with your other accounts.
+          Subscriptions only adds what your accounts share.
         </Text>
       </Field>
       <ErrorText theme={theme} error={error} />

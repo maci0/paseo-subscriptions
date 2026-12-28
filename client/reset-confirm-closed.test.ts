@@ -77,9 +77,9 @@ it("says that the agent carries on only if a limit stopped it", () => {
     return [find(shown, (element) => element.type === "Text", drawn).props.children].flat().join("");
   };
   expect(said("agent-1")).toBe(
-    "Refills your usage limits on Chat now, then this agent carries on if a limit stopped it. A reset can't be undone.",
+    "Refills your usage limits on Chat, then this agent carries on if a limit stopped it. This can't be undone.",
   );
-  expect(said()).toBe("Refills your usage limits on Chat now. A reset can't be undone.");
+  expect(said()).toBe("Refills your usage limits on Chat. This can't be undone.");
 });
 
 it("doesn't close what is open by then once the reset is done", async () => {

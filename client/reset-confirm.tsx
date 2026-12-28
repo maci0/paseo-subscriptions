@@ -91,8 +91,8 @@ export function ResetConfirm({
   return (
     <View style={{ gap: 16 }}>
       <Text style={text.body}>
-        Refills {refills} on {account.label} now{carriesOn ? ", then this agent carries on if a limit stopped it" : ""}.
-        A reset can't be undone.
+        Refills {refills} on {account.label}
+        {carriesOn ? ", then this agent carries on if a limit stopped it" : ""}. This can't be undone.
       </Text>
       <Text style={text.muted}>{resetDetail(resets)}</Text>
       {resets.blockedReason ? <Text style={text.warning}>{resets.blockedReason}</Text> : null}

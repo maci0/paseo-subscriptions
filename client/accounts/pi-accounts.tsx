@@ -289,10 +289,10 @@ function HomesModal({
     <Modal title={`Where ${copy.name} accounts are kept`} open onOpenChange={(open) => !open && onClose()}>
       <Modal.Content>
         <Text style={text.muted}>
-          {`Now: ${homes.dir}. Each added account has a folder of its own there (its ${copy.variable}), named after it, with its ${copy.holds}.`}
+          {`Now: ${homes.dir}. Each added account has its own folder there (its ${copy.variable}) with its ${copy.holds}.`}
         </Text>
         <Text style={text.muted}>
-          {`Saving another folder moves every account to it, each once no ${copy.name} agent or terminal uses it. Removing an account later leaves ${copy.leftBehind}.`}
+          {`Saving another folder moves each account there once no ${copy.name} agent or terminal uses it. Removing one later leaves ${copy.leftBehind}.`}
         </Text>
         {input({
           value: dir,

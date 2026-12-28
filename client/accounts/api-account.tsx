@@ -31,7 +31,7 @@ const TRAFFIC: readonly { field: keyof TrafficSwitches; label: string; hint: str
   {
     field: "disableErrorReporting",
     label: "Turn off error reporting",
-    hint: "DISABLE_ERROR_REPORTING: no crash reports.",
+    hint: "DISABLE_ERROR_REPORTING: no crash data.",
   },
   {
     field: "disableNonessentialTraffic",
