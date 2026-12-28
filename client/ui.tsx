@@ -533,7 +533,9 @@ export const UsageBar = memo(function UsageBar({
   };
   const held = max < 100 || draft !== null;
   const card = muted ? colors.surface2 : colors.surface1;
-  const passed = elapsed ? `${elapsed}% of this window has passed (the gap in the bar)` : "";
+  // The thumb has gaps of its own: one beside them left a stub of track.
+  const gap = elapsed && Math.abs(max - elapsed) >= 5;
+  const passed = elapsed ? `${elapsed}% of this window has passed${gap ? " (the gap in the bar)" : ""}` : "";
   const small = { fontSize: 12, lineHeight: 16, fontVariant: NUMERALS };
   return (
     <View>
@@ -617,7 +619,7 @@ export const UsageBar = memo(function UsageBar({
       >
         <View pointerEvents="none">
           <Track theme={theme} fills={[[percent, fill, 1]]} />
-          {elapsed ? (
+          {gap ? (
             <View
               style={{
                 position: "absolute",
