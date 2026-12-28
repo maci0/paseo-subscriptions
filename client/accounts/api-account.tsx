@@ -113,7 +113,7 @@ export function ApiAccountForm({
     return added.accountId;
   }
 
-  const keyName = keyKind === "api_key" ? "API key" : "Token";
+  const [keyName, secret] = keyKind === "api_key" ? ["API key", "key"] : ["Token", "token"];
   const insecure = insecureHttpUrl(baseUrl);
   const insecureHint = gateway ? "Use https:// for a gateway outside this machine." : INSECURE_HTTP_HINT;
 
@@ -147,7 +147,7 @@ export function ApiAccountForm({
           value: key,
           onChangeText: setKey,
           placeholder: current
-            ? `Keep the current key${current.keyHint ? ` (…${current.keyHint})` : ""}`
+            ? `Keep the current ${secret}${current.keyHint ? ` (…${current.keyHint})` : ""}`
             : claude || pi
               ? "sk-ant-…"
               : "sk-…",
@@ -223,14 +223,14 @@ export function ApiAccountForm({
               claude && paidFallback
                 ? " (with paid API accounts turned on, only a key on Anthropic's own API stands in)"
                 : "",
-            )}The key stays on this host.`}
+            )}The ${secret} stays on this host.`}
       </Text>
       <FormFooter
         theme={theme}
         editing={editing}
         missing={[
           !editing && !label.trim() && "name",
-          !editing && !key.trim() && "key",
+          !editing && !key.trim() && secret,
           gateway && !baseUrl.trim() && "base URL",
         ]}
         changed={

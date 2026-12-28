@@ -132,6 +132,16 @@ describe("saving", () => {
     expect(editing.shows("Enter the base URL to save.")).toBe(true);
   });
 
+  it("names the token wherever it named the key", () => {
+    const account = { id: "gateway", family: "claude", api: { keyKind: "auth_token", keyHint: "9f2a" } };
+    expect(setUp({ account }).input("Token").props.placeholder).toBe("Keep the current token (…9f2a)");
+    const { draw, shows } = setUp();
+    expect(shows("Enter the name and key to add this account.")).toBe(true);
+    const kind = find(draw(), (element) => element.type === "SettingsSelect");
+    (kind.props.onValueChange as (value: string) => void)("auth_token");
+    expect(shows("Enter the name and token to add this account.")).toBe(true);
+  });
+
   it("sends a Pi key without Claude's key type and traffic switches", () => {
     const { store, type, press } = setUp({ family: "pi" });
     type("Account name", "Work key");
