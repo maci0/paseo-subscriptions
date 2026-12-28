@@ -1768,8 +1768,8 @@ function RenameModal({
             onSubmit: submit,
           })}
           <ErrorText theme={theme} error={error} />
-          {!error && unchanged ? <Text style={text.small}>Type a new name.</Text> : null}
         </Field>
+        {next && !unchanged ? null : <Text style={text.small}>{next ? "No changes yet." : "Enter a name."}</Text>}
         {formActions(theme, {
           onCancel: onClose,
           saving,

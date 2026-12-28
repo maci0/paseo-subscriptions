@@ -1533,7 +1533,7 @@ describe("the accounts screen", () => {
     expect(required(cardButton(render, "Refresh usage")).props.busy).toBe(false);
   });
 
-  it("renames once, with the field locked until the host answers", async () => {
+  it("renames once, saying why Save is off, with the field locked until the host answers", async () => {
     const { card, store } = setUp();
     store.rpc.mockImplementation(() => new Promise(() => undefined));
     const render = card("home");
@@ -1544,7 +1544,13 @@ describe("the accounts screen", () => {
     );
     const draw = mount(modal.type as (props: unknown) => ReactNode, modal.props);
     const field = () => find(draw(), named("TextInput"));
+    expect(textOf(draw())).toContain("No changes yet.");
+    (field().props.onChangeText as (text: string) => void)(" ");
+    expect(textOf(draw())).toContain("Enter a name.");
+    (field().props.onSubmitEditing as () => void)();
+    expect(store.rpc).not.toHaveBeenCalled();
     (field().props.onChangeText as (text: string) => void)("Personal");
+    expect(textOf(draw())).not.toMatch(/No changes yet|Enter a name/);
     (field().props.onSubmitEditing as () => void)();
     (field().props.onSubmitEditing as () => void)();
     expect(store.rpc).toHaveBeenCalledTimes(1);
