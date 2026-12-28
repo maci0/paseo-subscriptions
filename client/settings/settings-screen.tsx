@@ -152,7 +152,7 @@ export function PreferencesScreen({
               />
               <SettingsSwitch
                 label="Reset and renewal alerts"
-                hint="Notify once when a banked reset expires within a day or a renewal is tomorrow."
+                hint="Notify once, a day before a banked reset expires or a plan renews."
                 value={settings.values.reminderAlerts}
                 disabled={settings.saving}
                 onValueChange={(reminderAlerts) => save({ reminderAlerts })}
@@ -192,7 +192,7 @@ export function PreferencesScreen({
               />
               <SettingsSwitch
                 label="Keep going after a switch"
-                hint="Send the follow-up after a switch or banked reset. When off, a stopped ChatGPT task stays paused instead of continuing in another tab."
+                hint="Send the follow-up after a switch or banked reset. When off, a stopped ChatGPT task isn't continued in a new tab."
                 value={settings.values.autoContinue}
                 disabled={settings.saving}
                 onValueChange={(autoContinue) => save({ autoContinue })}
