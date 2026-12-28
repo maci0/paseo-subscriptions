@@ -77,7 +77,7 @@ export function CodexFastModal({
           onSubmit: () => (changed ? submit(typed) : undefined),
         })}
         {typed !== "" && !valid ? (
-          <AlertText theme={theme}>Use a real date as YYYY-MM-DD, for example {example}.</AlertText>
+          <AlertText theme={theme}>Use a real date, for example {example}.</AlertText>
         ) : typed !== "" && typed !== current && !live ? (
           <AlertText theme={theme}>That date has passed. Use today or later.</AlertText>
         ) : null}

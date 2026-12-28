@@ -26,7 +26,7 @@ Installs of ZeroSub, 1.x and 2.7 or earlier migrate once as [docs/migration.md](
 - Show a plan's monthly price with its currency sign, for example "€22.50/mo".
 - Highlight the selected account in **Preview**.
 - Show one button to clear a filter that no account matches. There were two, and a sentence that repeated them.
-- Shorten the key type of Claude API accounts to **Auth token (Bearer)**. The menu cut it off.
+- Shorten the key type of Claude API accounts to **Token (Bearer)**. The menu cut it off, and on phones it pushed the menu below its label.
 - Show one line, not two, on a paid API account's card before its first tokens of the month.
 - List **Continue on OpenCode (new agent)…** and a banked reset an agent doesn't need yet below the accounts in the account button's menu, with the other actions. **Continue on OpenCode (new agent)…** has the fork icon of its confirmation.
 - Drop the tooltips of **Rename**, **Retry** and **Restart sign-in**, which repeated their labels, and shorten others.
