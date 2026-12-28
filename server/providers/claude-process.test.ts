@@ -160,7 +160,7 @@ describe("signing a home out on macOS", () => {
   it("fails while the keychain entry is still there, so the home isn't deleted over a live sign-in", async () => {
     exitWith(1, 51);
     await expect(new ClaudeAdapter().logout("/tmp/zerosub-home")).rejects.toThrow(
-      `Couldn't sign /tmp/zerosub-home out, but couldn't remove the Keychain entry "${keychainService("/tmp/zerosub-home")}" (exit 51)`,
+      `Couldn't sign /tmp/zerosub-home out, but couldn't remove the Keychain entry “${keychainService("/tmp/zerosub-home")}” (exit 51)`,
     );
   });
 

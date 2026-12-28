@@ -141,7 +141,7 @@ describe("adding a ChatGPT API account", () => {
     expect(account?.identity).toMatch(/^api\|openai\|[0-9a-f]{16}$/);
     expect(JSON.stringify(await store.read())).not.toContain(OPENAI_KEY);
     await expect(service.addApiAccount({ family: "codex", label: "Again", key: OPENAI_KEY })).rejects.toThrow(
-      /already added as "OpenAI"/,
+      /already added as “OpenAI”/,
     );
   });
 
@@ -195,11 +195,11 @@ describe("adding an API account", () => {
     const { service } = await setUp();
     await service.addApiAccount({ label: "One", keyKind: "api_key", key: KEY });
     await expect(service.addApiAccount({ label: "Two", keyKind: "api_key", key: KEY })).rejects.toThrow(
-      /already added as "One"/,
+      /already added as “One”/,
     );
     await expect(
       service.addApiAccount({ label: "Two", keyKind: "api_key", key: KEY, baseUrl: "https://api.anthropic.com/" }),
-    ).rejects.toThrow('already added as "One"');
+    ).rejects.toThrow("already added as “One”");
     await expect(
       service.addApiAccount({ label: "Two", keyKind: "api_key", key: KEY, baseUrl: "https://gw.example.com" }),
     ).resolves.toMatch(/^claude-/);
@@ -276,7 +276,7 @@ describe("an API account", () => {
     });
     await expect(
       service.updateApiAccount(second, { keyKind: "api_key", key: KEY, baseUrl: "https://a.example.com/" }),
-    ).rejects.toThrow(/already added as "One"/);
+    ).rejects.toThrow(/already added as “One”/);
 
     await store.update((draft) => {
       const target = draft.accounts.find((entry) => entry.id === first);

@@ -1241,7 +1241,7 @@ describe("Pi accounts in the service", () => {
       // Another folder holding the same key is the same account.
       const copy = join(root, "pi-config", "pi-work-copy");
       await cp(home, copy, { recursive: true });
-      await expect(service.importPiAccount(copy)).rejects.toThrow('That key is already added as "pi-work-key".');
+      await expect(service.importPiAccount(copy)).rejects.toThrow("That key is already added as “pi-work-key”.");
       // The same key spelled NFD is the same account: the identity digest is over its NFC spelling,
       // so a respelt copy of the folder (its key file rewritten in NFD) is still a duplicate.
       const respelt = join(root, "pi-config", "pi-work-respelt");
@@ -1255,7 +1255,7 @@ describe("Pi accounts in the service", () => {
         key: "caf\u00e9-key-0123456789",
       });
       expect(nfcId).toMatch(/^pi-[0-9a-f]{12}$/);
-      await expect(service.importPiAccount(respelt)).rejects.toThrow('That key is already added as "Respelt twin".');
+      await expect(service.importPiAccount(respelt)).rejects.toThrow("That key is already added as “Respelt twin”.");
     } finally {
       await service.stop();
     }

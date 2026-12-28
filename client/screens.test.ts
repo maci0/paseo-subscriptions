@@ -155,7 +155,7 @@ it("locks Vertex coordinates during discovery and displays the submitted project
   expect(lines()).toEqual([]);
   finish([]);
   await nextTurn();
-  expect(lines()).toEqual(["my-project · us-central1", "No deployments · Publisher models can still be available."]);
+  expect(lines()).toEqual(["my-project · us-central1", "No deployments · publisher models can still be available"]);
 });
 
 const Confirm = () => null;

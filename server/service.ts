@@ -4969,7 +4969,7 @@ export class Service {
       return {
         skipped:
           api.length > 0
-            ? `The only ${name} accounts with room use an API key, which Paseo Subscriptions doesn't move work onto by itself. To use one, start a ${name} agent and pick it from the agent's account button${setting ? ', or turn on "Use paid APIs as a last resort"' : ""}.`
+            ? `The only ${name} accounts with room use an API key, which Paseo Subscriptions doesn't move work onto by itself. To use one, start a ${name} agent and pick it from the agent's account button${setting ? ", or turn on “Use paid APIs as a last resort”" : ""}.`
             : `Every ${name} account is at its limit too.`,
       };
     }
@@ -8265,7 +8265,7 @@ export class Service {
           );
         const setting = !paid && others.some((other) => isPaidStandIn(other, true) && isUsable(other, Date.now()));
         throw new Error(
-          `${nowhere}: your other ${name} accounts use an API key and don't take over by themselves. Add or enable another account first${setting ? ', or turn on "Use paid APIs as a last resort"' : ""}.`,
+          `${nowhere}: your other ${name} accounts use an API key and don't take over by themselves. Add or enable another account first${setting ? ", or turn on “Use paid APIs as a last resort”" : ""}.`,
         );
       }
       const peer = subscriptionLoginPeer(draft, target);
@@ -8528,7 +8528,7 @@ export class Service {
             paseo,
             agentId,
             target,
-            `you moved the work to your ${FAMILY_LABEL[family]} account "${target.label}"`,
+            `you moved the work to your ${FAMILY_LABEL[family]} account “${target.label}”`,
             "user",
             undefined,
             accountId && account && this.prefs.codexSameConversation
@@ -9247,7 +9247,7 @@ export class Service {
     const key = input.key.trim();
     if (!key) throw new Error("Enter the API key.");
     const identity = azureIdentity(endpoint, key);
-    const takenBy = (label: string) => `That key and endpoint are already added as "${label}".`;
+    const takenBy = (label: string) => `That key and endpoint are already added as “${label}”.`;
     refuseTwin(await this.store.read(), "codex", identity, takenBy);
     const check = await checkAzureKey(endpoint, key);
     if (!check.ok && check.fatal) throw new Error(check.message);
@@ -9301,7 +9301,7 @@ export class Service {
           state,
           "codex",
           identity,
-          (label) => `That key and endpoint are already added as "${label}".`,
+          (label) => `That key and endpoint are already added as “${label}”.`,
           accountId,
         );
       let warning: string | null = null;
@@ -9425,7 +9425,7 @@ export class Service {
   ): Promise<{ accountId: string; warning: string | null }> {
     const account = bedrockFromInput(input, null);
     const identity = bedrockIdentity(account);
-    const takenBy = (label: string) => `Those AWS credentials in ${account.region} are already added as "${label}".`;
+    const takenBy = (label: string) => `Those AWS credentials in ${account.region} are already added as “${label}”.`;
     refuseTwin(await this.store.read(), "claude", identity, takenBy);
     const check = await this.aws.check(account);
     if (!check.ok && check.fatal) throw new Error(check.message);
@@ -9500,7 +9500,7 @@ export class Service {
           state,
           "claude",
           identity,
-          (label) => `Those AWS credentials in ${account.region} are already added as "${label}".`,
+          (label) => `Those AWS credentials in ${account.region} are already added as “${label}”.`,
           accountId,
         );
       let warning: string | null = null;
@@ -9982,7 +9982,7 @@ export class Service {
     const key = input.key.trim();
     if (!key) throw new Error(family === "pi" ? "Enter the API key." : "Enter the API key or token.");
     const identity = apiIdentity(family, baseUrl, keyDigest(key));
-    const takenBy = (label: string) => `That key is already added as "${label}".`;
+    const takenBy = (label: string) => `That key is already added as “${label}”.`;
     refuseTwin(await this.store.read(), family, identity, takenBy);
     const id = await this.withNewHome(family, async (id, home) => {
       // An Antigravity proxy is kept beside the gateway settings, so they go first.
@@ -10050,7 +10050,7 @@ export class Service {
             await this.store.read(),
             account.family,
             identity,
-            (label) => `That key is already added as "${label}".`,
+            (label) => `That key is already added as “${label}”.`,
             account.id,
           );
         // Refused: without knowing the account's own proxy, the inherited-proxy check below could
@@ -10108,7 +10108,7 @@ export class Service {
     // subscription, and its sessions would run on Bedrock under a subscription account's name.
     if (isBedrockHome(home))
       throw new Error(
-        `${shown} is an AWS Bedrock account's folder, not one signed in with a Claude subscription. Add it again with "AWS Bedrock" instead.`,
+        `${shown} is an AWS Bedrock account's folder, not one signed in with a Claude subscription. Add it again with “AWS Bedrock” instead.`,
       );
     const identity = await this.adapters.claude.identity(home, { livePlan: true }).catch((error: unknown) => {
       throw new Error(`Paseo Subscriptions couldn't tell whether ${shown} is signed in: ${describe(error)}`);
@@ -10120,7 +10120,7 @@ export class Service {
     }
     if (!identity.identity || identity.plan === "API key")
       throw new Error(
-        `${shown} uses an API key or token, not a Claude subscription. Add it with "API key or token" instead.`,
+        `${shown} uses an API key or token, not a Claude subscription. Add it with “API key or token” instead.`,
       );
     const conflict = await claudeCliCredentialConflict(home);
     const state = await this.store.update((draft) => {
@@ -10136,7 +10136,7 @@ export class Service {
         );
       }
       const duplicate = managedLoginDuplicate(draft, "claude", identity);
-      if (duplicate) throw new Error(`${identity.email ?? shown} is already added as "${duplicate.label}".`);
+      if (duplicate) throw new Error(`${identity.email ?? shown} is already added as “${duplicate.label}”.`);
       // A folder of the plugin's gets its ID back: a managed account's ID matches its folder's name there.
       const name = basename(home);
       const id =
@@ -10192,7 +10192,7 @@ export class Service {
         if (draft.accounts.some((entry) => entry.home && samePath(entry.home, home)))
           throw new Error(`${shown} is already added.`);
         const duplicate = accountsOf(draft, "pi").find((entry) => sameApiIdentity(entry.identity, identity));
-        if (duplicate) throw new Error(`That key is already added as "${duplicate.label}".`);
+        if (duplicate) throw new Error(`That key is already added as “${duplicate.label}”.`);
         const name = basename(home);
         const id =
           inHomesDir(home) && /^pi-[0-9a-f]{12}$/.test(name) && !findAccount(draft, name)
@@ -10874,7 +10874,7 @@ export class Service {
       if (!existing?.identity) await refuseLogin();
       return this.failLogin(
         session,
-        `${identity.email ?? "That account"} is already added as "${duplicate.label}". Sign in with a different account.`,
+        `${identity.email ?? "That account"} is already added as “${duplicate.label}”. Sign in with a different account.`,
       );
     }
     if (session.finishedAt) return;
@@ -11008,7 +11008,7 @@ function bedrockFromInput(input: BedrockInput, current: BedrockAccount | null): 
   for (const field of Object.keys(models) as Array<keyof BedrockModels>) {
     const model = input.models?.[field]?.trim() ?? "";
     if (model && !/^[\w.:/-]{3,200}$/.test(model))
-      throw new Error(`"${model}" doesn't look like a Bedrock model or inference-profile ID`);
+      throw new Error(`“${model}” doesn't look like a Bedrock model or inference-profile ID`);
     models[field] = model;
   }
   const account: BedrockAccount = {

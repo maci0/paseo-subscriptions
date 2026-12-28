@@ -4905,7 +4905,7 @@ describe("disabling an account", () => {
   });
 
   it("says that accounts on an API key don't take over when none else is left to disable the last subscription for", async () => {
-    const setting = 'turn on "Use paid APIs as a last resort"';
+    const setting = "turn on “Use paid APIs as a last resort”";
     const key = { ...account(HELLO, "key", "managed"), auth: "api", identity: "api|anthropic|0123456789abcdef" };
     const refusal = async (other: object) => {
       const { service, paseo } = await setUp(
@@ -9546,7 +9546,7 @@ describe("forking to the other provider by hand", () => {
     await expect(refusal([limited, api])).rejects.toThrow(/only Claude accounts with room use an API key/);
     await expect(refusal([limited])).rejects.toThrow("Every Claude account is at its limit too.");
     // The setting is suggested only where it would let the key take over: one on Anthropic's API.
-    const setting = /turn on "Use paid APIs as a last resort"/;
+    const setting = /turn on “Use paid APIs as a last resort”/;
     await expect(
       refusal([limited, { ...api, identity: "api|https://gw.example.com|0123456789abcdef" }]),
     ).rejects.toThrow(/pick it from the agent's account button\.$/);

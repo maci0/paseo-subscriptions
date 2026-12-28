@@ -1201,7 +1201,7 @@ describe("adding a folder that's already signed in", () => {
     expect(await refusal(elsewhere("out"))).toContain("isn't signed in");
     expect(await refusal(elsewhere("api"))).toContain("API key or token");
     expect(await refusal(elsewhere("console"))).toContain("API key or token");
-    expect(await refusal(elsewhere("twin"))).toContain('already added as "Work"');
+    expect(await refusal(elsewhere("twin"))).toContain("already added as “Work”");
     expect((await store.read()).accounts).toHaveLength(2);
   });
 

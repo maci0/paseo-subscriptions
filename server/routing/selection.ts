@@ -758,7 +758,7 @@ export function chooseCodexAccount(
 export class CodexModelUnavailable extends Error {
   constructor(model: string, account: string) {
     super(
-      `Codex model "${model}" is unavailable on "${account}". Choose a model that account offers, or select an eligible account that offers "${model}".`,
+      `Codex model “${model}” is unavailable on “${account}”. Choose a model that account offers, or select an eligible account that offers “${model}”.`,
     );
   }
 }

@@ -61,7 +61,7 @@ export function contributeCommands(client: PluginClientContext, store: ZeroSubSt
         if (!match) {
           const names = accounts.map((account) => account.label).join(", ");
           throw new Error(
-            `No unique ${FAMILY_LABEL[family]} account matches "${query}". Accounts: ${names || "none"}.`,
+            `No unique ${FAMILY_LABEL[family]} account matches “${query}”. Accounts: ${names || "none"}.`,
           );
         }
         if (match.status === "signed_out") {

@@ -335,7 +335,7 @@ it("continues an Antigravity chat on the selected account without changing its o
   expect(request.prompt).toBeUndefined();
   expect(t.sent).toHaveLength(1);
   expect(t.sent[0]?.id).toBe(request.agentId);
-  expect(t.sent[0]?.text).toContain('your Antigravity account "B"');
+  expect(t.sent[0]?.text).toContain("your Antigravity account “B”");
   expect(t.sent[0]?.text).toContain("Repair the build; preserve the public API.");
   const state = await t.store.read();
   expect(state.bindings.root?.accountId).toBe("a");

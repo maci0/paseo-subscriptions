@@ -725,26 +725,26 @@ export class ClaudeAdapter implements FamilyAdapter {
     if (secret === null) return;
     if (!secret.trimStart().startsWith("{") || !parseJsonObject(secret)) {
       throw new Error(
-        `the Keychain entry "${keychainService(from)}" isn't what Claude Code writes, so Paseo Subscriptions left it where it is`,
+        `the Keychain entry “${keychainService(from)}” isn't what Claude Code writes, so Paseo Subscriptions left it where it is`,
       );
     }
     const there = await readKeychainEntry(to);
     if (there === secret) return;
     if (there !== null) {
       throw new Error(
-        `the Keychain entry "${keychainService(to)}", where Claude Code looks for ${to}'s sign-in, already holds another one. Delete it if nothing uses it any more, or pick another folder.`,
+        `the Keychain entry “${keychainService(to)}”, where Claude Code looks for ${to}'s sign-in, already holds another one. Delete it if nothing uses it any more, or pick another folder.`,
       );
     }
     await writeKeychainEntry(to, secret);
     if ((await readKeychainEntry(to)) !== secret) {
       await deleteKeychainEntry(to).catch((error: unknown) =>
         console.warn(
-          `[Paseo Subscriptions] could not remove the Keychain entry copied to "${keychainService(to)}" after it didn't read back the same`,
+          `[Paseo Subscriptions] could not remove the Keychain entry copied to “${keychainService(to)}” after it didn't read back the same`,
           describeError(error),
         ),
       );
       throw new Error(
-        `copying the Keychain entry "${keychainService(from)}" to "${keychainService(to)}" didn't read back the same`,
+        `copying the Keychain entry “${keychainService(from)}” to “${keychainService(to)}” didn't read back the same`,
       );
     }
   }
@@ -1043,7 +1043,7 @@ async function readKeychainEntry(home: string): Promise<string | null> {
   const result = await findKeychainEntry(home);
   if (result.code === KEYCHAIN_ITEM_NOT_FOUND) return null;
   if (result.code !== 0)
-    throw new Error(`couldn't read the Keychain entry "${keychainService(home)}" (${keychainFailure(result)})`);
+    throw new Error(`couldn't read the Keychain entry “${keychainService(home)}” (${keychainFailure(result)})`);
   // A trailing CRLF (or lone CR) line ending from the CLI is framing, not part of the secret.
   return result.stdout.replace(/\r?\n$|\r$/, "");
 }
@@ -1076,10 +1076,10 @@ async function writeKeychainEntry(home: string, secret: string): Promise<void> {
   const line = addEntryCommand(home, secret);
   if (line === null)
     throw new Error(
-      `the sign-in is too long to write to the Keychain entry "${service}" without showing it in the process list`,
+      `the sign-in is too long to write to the Keychain entry “${service}” without showing it in the process list`,
     );
   const result = await run("/usr/bin/security", ["-i"], { input: line, timeoutMs: 10_000 });
-  if (result.code !== 0) throw new Error(`couldn't write the Keychain entry "${service}" (${keychainFailure(result)})`);
+  if (result.code !== 0) throw new Error(`couldn't write the Keychain entry “${service}” (${keychainFailure(result)})`);
 }
 
 async function deleteKeychainEntry(home: string): Promise<void> {
@@ -1088,7 +1088,7 @@ async function deleteKeychainEntry(home: string): Promise<void> {
     timeoutMs: 10_000,
   });
   if (result.code !== 0 && result.code !== KEYCHAIN_ITEM_NOT_FOUND) {
-    throw new Error(`couldn't remove the Keychain entry "${service}" (${keychainFailure(result)})`);
+    throw new Error(`couldn't remove the Keychain entry “${service}” (${keychainFailure(result)})`);
   }
 }
 

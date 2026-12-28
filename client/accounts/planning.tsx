@@ -56,7 +56,7 @@ export function Planning({
         `${target.project} · ${target.region}`,
         ...(rows.length
           ? rows.map((row) => `${row.name} · ${row.endpoint} · ${row.traffic}% traffic`)
-          : ["No deployments · Publisher models can still be available."]),
+          : ["No deployments · publisher models can still be available"]),
       ]);
     } catch (error) {
       setError(describe(error));
