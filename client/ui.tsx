@@ -522,11 +522,12 @@ export const UsageBar = memo(function UsageBar({
       setDraft(null);
     }
   };
+  const clamp = (value: number) => Math.round(Math.min(100, Math.max(1, value)));
   // A tap can finish before the first layout. Keep its position until the width arrives.
   const updateDrag = () => {
     const point = drag.current;
     if (!point || !trackWidth.current) return;
-    const value = Math.round(Math.min(100, Math.max(1, (point.x / trackWidth.current) * 100)));
+    const value = clamp((point.x / trackWidth.current) * 100);
     if (point.released) void save(value);
     else setDraft(value);
   };
@@ -552,15 +553,13 @@ export const UsageBar = memo(function UsageBar({
         accessible
         accessibilityRole="adjustable"
         accessibilityLabel={`${label} quota maximum, ${used} used`}
-        accessibilityValue={{ min: 1, max: 100, now: max, text: `${max}%` }}
         aria-valuemin={1}
         aria-valuemax={100}
         aria-valuenow={max}
         aria-valuetext={`${max}%`}
         accessibilityActions={[{ name: "increment" }, { name: "decrement" }]}
         onAccessibilityAction={(event) => {
-          const step = event.nativeEvent.actionName === "increment" ? 1 : -1;
-          void save(Math.min(100, Math.max(1, max + step)));
+          void save(clamp(max + (event.nativeEvent.actionName === "increment" ? 1 : -1)));
         }}
         onFocus={(event) => setFocused(focusVisible(event))}
         onBlur={() => setFocused(false)}
@@ -568,33 +567,20 @@ export const UsageBar = memo(function UsageBar({
           ? {
               tabIndex: 0,
               onKeyDown: (event: { key: string; preventDefault(): void }) => {
-                let next: number;
-                switch (event.key) {
-                  case "ArrowLeft":
-                  case "ArrowDown":
-                    next = Math.max(1, max - 1);
-                    break;
-                  case "ArrowRight":
-                  case "ArrowUp":
-                    next = Math.min(100, max + 1);
-                    break;
-                  case "PageDown":
-                    next = Math.max(1, max - 10);
-                    break;
-                  case "PageUp":
-                    next = Math.min(100, max + 10);
-                    break;
-                  case "Home":
-                    next = 1;
-                    break;
-                  case "End":
-                    next = 100;
-                    break;
-                  default:
-                    return;
-                }
+                const steps: Record<string, number | undefined> = {
+                  ArrowLeft: -1,
+                  ArrowDown: -1,
+                  ArrowRight: 1,
+                  ArrowUp: 1,
+                  PageDown: -10,
+                  PageUp: 10,
+                  Home: -100,
+                  End: 100,
+                };
+                const step = steps[event.key];
+                if (!step) return;
                 event.preventDefault();
-                void save(next);
+                void save(clamp(max + step));
               },
             }
           : {})}
@@ -635,7 +621,8 @@ export const UsageBar = memo(function UsageBar({
             <View
               style={{
                 position: "absolute",
-                left: `${elapsed}%`,
+                // Within a point of the fill's end, the gap sits on it: the sliver between them read as a glitch.
+                left: `${Math.abs(percent - elapsed) < 1.5 ? percent : elapsed}%`,
                 marginLeft: -1,
                 width: 2,
                 height: 6,

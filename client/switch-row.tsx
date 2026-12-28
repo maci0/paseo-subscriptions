@@ -47,9 +47,9 @@ function isFork(row: SwitchRow): boolean {
 }
 
 export function describeRow(row: SwitchRow): string {
+  const detail = row.detail ? ` ${row.detail}` : "";
   if (isFork(row) && row.continuedIn) {
     const title = row.continuedIn.title;
-    const detail = row.detail ? ` ${row.detail}` : "";
     if (row.delivery === "up-to-date") {
       return `The work is already up to date in “${title}” on ${row.to}; Paseo Subscriptions sent nothing new.${detail}`;
     }
@@ -72,7 +72,7 @@ export function describeRow(row: SwitchRow): string {
     const reset = resetIn(row);
     return `Every ${FAMILY_LABEL[row.family]} account is at its limit${
       reset ? `; ${row.from ?? "this one"} resets ${reset}` : ""
-    }. Add another account${row.family === "claude" || row.family === "codex" ? ", wait or use a banked reset from the account button" : " or wait"}.${row.detail ? ` ${row.detail}` : ""}`;
+    }. Add another account${row.family === "claude" || row.family === "codex" ? ", wait or use a banked reset from the account button" : " or wait"}.${detail}`;
   }
   if (row.outcome === "reset") {
     return `${row.from ?? "This account"} hit its usage limit, so a banked reset was used. ${row.detail ?? "Limits reset."}${
@@ -83,16 +83,13 @@ export function describeRow(row: SwitchRow): string {
   const lead = why ? `${why} ` : "";
   switch (row.outcome) {
     case "continued":
-      if (row.continuedIn && row.detail) {
-        return `${lead}${row.detail} This task continues in “${row.continuedIn.title}” on ${row.to}.`;
-      }
       return row.continuedIn
-        ? `${lead}This task continues in “${row.continuedIn.title}” on ${row.to}.`
+        ? `${lead}${row.detail ? `${row.detail} ` : ""}This task continues in “${row.continuedIn.title}” on ${row.to}.`
         : `${lead}Continuing on ${row.to}.`;
     case "stayed":
-      return `${lead}This conversation stays on ${row.from ?? "its account"}.${row.detail ? ` ${row.detail}` : ""}`;
+      return `${lead}This conversation stays on ${row.from ?? "its account"}.${detail}`;
     case "pending":
-      return `${lead}Moves to ${row.to} when its session next starts.${row.detail ? ` ${row.detail}` : ""}`;
+      return `${lead}Moves to ${row.to} when its session next starts.${detail}`;
     default: {
       const hidesFrom =
         row.reason === "limit" ||
@@ -104,7 +101,7 @@ export function describeRow(row: SwitchRow): string {
         row.reason === "near_limit";
       const from = row.from && !hidesFrom ? `from ${row.from} ` : "";
       const place = row.sameConversation ? " in this conversation" : "";
-      return `${lead}Switched ${from}to ${row.to}${place}${row.continued ? " and carried on" : ""}.${row.detail ? ` ${row.detail}` : ""}`;
+      return `${lead}Switched ${from}to ${row.to}${place}${row.continued ? " and carried on" : ""}.${detail}`;
     }
   }
 }

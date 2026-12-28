@@ -66,7 +66,6 @@ export function useTileDrag(
         accessible
         accessibilityRole="adjustable"
         accessibilityLabel={`Reorder ${label}`}
-        accessibilityValue={{ min: 1, max: accounts.length, now: index + 1 }}
         aria-valuemin={1}
         aria-valuemax={accounts.length}
         aria-valuenow={index + 1}
