@@ -101,7 +101,7 @@ export function OpenCodeForkRows({
             ? "That model is no longer in this host's catalog; pick another."
             : !hostDefault && !values.forkOpenCodeModel
               ? "This host marks no OpenCode default; pick a model."
-              : "For Continue on OpenCode in the account menu and for automatic forks."
+              : "For “Continue on OpenCode” in the account menu and for automatic forks."
         }
         value={values.forkOpenCodeModel}
         options={[
