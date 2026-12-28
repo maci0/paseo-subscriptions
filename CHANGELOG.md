@@ -28,7 +28,7 @@ Installs of ZeroSub, 1.x and 2.7 or earlier migrate once as [docs/migration.md](
 ### Fixed
 
 - Show the whole menu of the Account control where the window has room. It ended at 440 px.
-- Show the whole focus ring of a card's drag handle. The avatar covered its right side.
+- Show the whole focus ring of a card's drag handle. The avatar covered its right side. Its corners are rounded like the others'.
 - Close a confirmation in that menu with Escape. The key did nothing after a click.
 - Keep a dialog in place in a phone's browser. Focusing its field while the sheet slid in moved the sheet to the top and could cut off a long form, so the field isn't focused there.
 - Fit an account's usage on its row in phone lists. Resets a day or more away are left out unless that limit is reached.

@@ -125,7 +125,7 @@ export function PreferencesScreen({
               />
               <SettingsSelect
                 label="Reload retries"
-                hint="Retry a failed reload after an automatic switch. Choose 0 to stop after the first attempt."
+                hint="Retry a failed reload after an automatic switch. 0 stops after the first attempt."
                 options={failoverRetryOptions}
                 value={String(settings.values.failoverRetries)}
                 disabled={settings.saving || !settings.values.autoSwitch}

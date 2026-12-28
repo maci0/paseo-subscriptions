@@ -18,7 +18,7 @@ export function ComposerPillRows({
     <SettingsCard>
       <SettingsSwitch
         label="Show account pill"
-        hint="Appears on agents of a provider with two or more accounts, or when a single account has another way to carry on."
+        hint="Appears when a provider has two or more accounts, or its one account has another way to carry on."
         value={values.showComposerPill}
         disabled={saving}
         onValueChange={(showComposerPill) => onSave({ showComposerPill })}

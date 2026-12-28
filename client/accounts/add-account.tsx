@@ -620,7 +620,7 @@ function ModeStep({
         [
           "import",
           "A folder that's signed in already",
-          "A Claude Code folder (its CLAUDE_CONFIG_DIR) signed in with a subscription: one you set up yourself, or one kept when you removed its account here. No sign-in; it stays where it is.",
+          "A Claude Code folder (its CLAUDE_CONFIG_DIR) signed in with a subscription: one you set up, or one kept when its account was removed. It stays where it is.",
         ],
         [
           "bedrock",

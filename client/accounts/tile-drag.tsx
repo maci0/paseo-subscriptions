@@ -111,9 +111,9 @@ export function useTileDrag(
             marginRight: -6,
             alignItems: "center",
             justifyContent: "center",
-            borderRadius: RADIUS.control,
+            borderRadius: 8,
             ...focusRing(focus === id && !source, colors.accent),
-            // Inside the handle, or the avatar beside it covers the ring.
+            // Inside the handle, or the avatar beside it covers the ring. Its corners match the rings around buttons.
             outlineOffset: -2,
             ...(Platform.OS === "web"
               ? { cursor: source === id ? "grabbing" : "grab", touchAction: "none", userSelect: "none" }

@@ -290,7 +290,7 @@ export function AccountsSurface(props: PluginSurfaceProps & { store: ZeroSubStor
                 icon={displayOpen ? "X" : "ListFilter"}
                 label={displayOpen ? "Close display options" : "Account display"}
                 expanded={displayOpen}
-                tooltip={displayOpen ? "Close display options" : "Layout, sorting and filters"}
+                tooltip={displayOpen ? undefined : "Layout, sorting and filters"}
                 tooltipPlacement="bottom"
                 onPress={() => togglePanel("display")}
               />
@@ -300,7 +300,7 @@ export function AccountsSurface(props: PluginSurfaceProps & { store: ZeroSubStor
               icon={settingsOpen ? "X" : "SlidersHorizontal"}
               label={settingsOpen ? "Close account settings" : "Account settings"}
               expanded={settingsOpen}
-              tooltip={settingsOpen ? "Close account settings" : "Limits, paid fallback, resume and setup"}
+              tooltip={settingsOpen ? undefined : "Limits, paid fallback, resume and setup"}
               tooltipAlign="end"
               tooltipPlacement="bottom"
               onPress={() => togglePanel("settings")}
@@ -650,7 +650,7 @@ function FamilySection({
             icon={showSetup ? "X" : "FolderOpen"}
             label={showSetup ? "Close provider setup" : "Provider setup"}
             expanded={showSetup}
-            tooltip={showSetup ? "Close provider setup" : "Folders and terminal settings"}
+            tooltip={showSetup ? undefined : "Folders and terminal settings"}
             tooltipAlign="end"
             onPress={() => {
               setCollapsed(false);
@@ -1138,7 +1138,7 @@ function AccountCard({
         return act(
           "KeyRound",
           "API settings",
-          `API settings: key${account.family === "codex" ? "" : account.family === "claude" ? ", base URL and traffic switches" : " and base URL"}`,
+          `Change its key${account.family === "codex" ? "" : account.family === "claude" ? ", base URL and traffic switches" : " and base URL"}`,
           () => setDialog("api"),
         );
       case "azure":
@@ -1154,8 +1154,8 @@ function AccountCard({
           account.sessionsShared ? "Unlink" : "Link",
           account.sessionsShared ? "Own sessions folder" : "Default sessions folder",
           account.sessionsShared
-            ? "Uses default sessions folder. Asks before giving it its own folder again"
-            : "Uses its own sessions folder. Asks before switching to the default",
+            ? "Stop sharing its sessions. Asks first."
+            : "Share its sessions with the CLI. Asks first.",
           () => setDialog("sessions"),
           { busy: busy.sessions },
         );

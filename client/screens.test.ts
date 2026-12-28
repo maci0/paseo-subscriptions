@@ -468,10 +468,10 @@ describe("the accounts screen", () => {
       accounts: families.map((family) => account(family, { family, auth: "api", apiEditable: true })),
     });
     expect(families.map((family) => cardButton(card(family, family), "API settings")?.props.tooltip)).toEqual([
-      "API settings: key, base URL and traffic switches",
-      "API settings: key",
-      "API settings: key and base URL",
-      "API settings: key and base URL",
+      "Change its key, base URL and traffic switches",
+      "Change its key",
+      "Change its key and base URL",
+      "Change its key and base URL",
     ]);
   });
 
