@@ -15,7 +15,6 @@ import {
   canStandIn,
   capsAccount,
   egressText,
-  formatCountdown,
   formatCredits,
   formatPercent,
   formatResetAt,
@@ -741,7 +740,7 @@ export function usageLine(account: AccountView, now: number, narrow = false): st
   return (
     windows
       .map(({ name, percent, resetsAt }) => {
-        const left = formatCountdown(resetsAt, now);
+        const left = formatResetIn(resetsAt, now);
         return `${name} ${formatPercent(percent)}${left && !(narrow && percent < 100 && left.includes("d")) ? ` (resets ${left})` : ""}`;
       })
       .join(" · ") + creditsText
@@ -754,14 +753,14 @@ export function accountName(state: StateView, account: AccountView, now: number)
   if (isDisabled(account)) return `${account.label} (disabled)`;
   if (account.status === "limited") {
     if (account.ceilingHit) {
-      const until = formatCountdown(account.limitedUntil, now);
+      const until = formatResetIn(account.limitedUntil, now);
       return `${account.label} (quota maximum reached${until ? `, resets ${until}` : ""})`;
     }
     const windows = shownWindows(account, now);
     // A full window already indicates this.
     if (windows.some((usageWindow) => usageWindow.percent >= 100)) return account.label;
     // With no reading to say when, the limit's own end does.
-    const until = windows.length > 0 ? null : formatCountdown(account.limitedUntil, now);
+    const until = windows.length > 0 ? null : formatResetIn(account.limitedUntil, now);
     return `${account.label} (limit reached${until ? `, resets ${until}` : ""})`;
   }
   // While new agents are spread by pace: how this account stands for the next one.
@@ -782,9 +781,11 @@ export function shownWindows(
   now: number,
 ): { name: string; percent: number; resetsAt: string | null }[] {
   if (account.status === "signed_out" || !account.usage) return [];
-  return account.usage.windows.filter(capsAccount).map((usageWindow) => ({
-    name: usageWindow.label,
-    percent: usageWindow.resetsAt && Date.parse(usageWindow.resetsAt) <= now ? 0 : usageWindow.usedPercent,
-    resetsAt: usageWindow.resetsAt,
-  }));
+  return account.usage.windows
+    .filter(capsAccount)
+    .map(({ label, usedPercent, resetsAt }) =>
+      resetsAt && Date.parse(resetsAt) <= now
+        ? { name: label, percent: 0, resetsAt: null }
+        : { name: label, percent: usedPercent, resetsAt },
+    );
 }

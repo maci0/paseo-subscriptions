@@ -771,13 +771,15 @@ describe("a running agent's control, as the account button shows it", () => {
       const accounts = [account("main", { isDefault: true, usage: usage(38) }), account("work", { usage: usage(100) })];
       const listed = async () => (await combo(running(accounts))).entries.map((entry) => entry.description);
       expect((await listed()).slice(0, 2)).toEqual([
-        "5-hour 42% (resets 2h13m) · Weekly 38%",
-        "5-hour 42% (resets 2h13m) · Weekly 100% (resets 3d3h)",
+        "5-hour 42% (resets in\u00a02h\u00a013m) · Weekly 38%",
+        "5-hour 42% (resets in\u00a02h\u00a013m) · Weekly 100% (resets in\u00a03d\u00a03h)",
       ]);
       // A tablet has room for both.
       app.compact = false;
       app.platform = "ios";
-      expect((await listed())[0]).toBe("5-hour 42% (resets 2h13m) · Weekly 38% (resets 3d3h)");
+      expect((await listed())[0]).toBe(
+        "5-hour 42% (resets in\u00a02h\u00a013m) · Weekly 38% (resets in\u00a03d\u00a03h)",
+      );
     } finally {
       vi.useRealTimers();
     }

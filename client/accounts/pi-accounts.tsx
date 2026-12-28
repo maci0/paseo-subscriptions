@@ -165,7 +165,7 @@ export function ShellHint({
       }
     >
       <Text style={text.small}>
-        Add this line to your shell profile once. Run {commands.length > 0 ? commands.join(", ") : example}. {note}
+        Add this line to your shell profile once. Run {listOf(commands) || example}. {note}
       </Text>
       <Text selectable style={text.code}>
         {line}

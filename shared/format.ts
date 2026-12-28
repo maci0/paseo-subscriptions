@@ -65,25 +65,6 @@ export function formatDay(iso: string | null, now: number = Date.now()): string 
   return Math.abs(at.getTime() - now) > 330 * 86_400_000 ? `${day}, ${at.getFullYear()}` : day;
 }
 
-/** Time to reset, Claude Code status-line style: "3h26m", "17h26m", "1d17h" from a day, "26m"
- * in the last hour. Null once passed. */
-export function formatCountdown(resetsAt: string | null, now: number = Date.now()): string | null {
-  if (!resetsAt) return null;
-  const at = Date.parse(resetsAt);
-  if (!Number.isFinite(at) || at <= now) return null;
-  const minutes = Math.floor((at - now) / 60_000);
-  const hours = Math.floor(minutes / 60);
-  if (hours >= 24) return `${Math.floor(hours / 24)}d${hours % 24}h`;
-  return hours > 0 ? `${hours}h${minutes % 60}m` : `${minutes}m`;
-}
-
-/** "5h", "7d": status-line window name (see `windowLabel`, server/providers/codex.ts). */
-export function shortWindowLabel(label: string): string {
-  if (label === "Weekly") return "7d";
-  const [, count, unit] = /^(\d+)-(hour|day|minute)$/.exec(label) ?? [];
-  return count && unit ? `${count}${unit[0]}` : label;
-}
-
 export function formatPercent(value: number): string {
   // NaN would otherwise print as "NaN%"; non-finite inputs reach here only from unvalidated provider data.
   const percent = Math.max(0, value || 0);

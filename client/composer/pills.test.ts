@@ -323,13 +323,13 @@ describe("account pills", () => {
     const away = account("away", { status: "limited", limitedUntil: new Date(2026, 9, 28, 19, 30).toISOString() });
     const pill = await harness(view([work, home, busy, away]));
     expect(rows(pill.items())).toEqual([
-      // Hours and minutes, or days and hours.
-      ["work", "5-hour 4% (resets 2h40m) · Weekly 24% (resets 1d17h)"],
+      // Written as on the cards.
+      ["work", "5-hour 4% (resets in\u00a02h\u00a040m) · Weekly 24% (resets in\u00a01d\u00a017h)"],
       // A full window already indicates this.
-      ["home", "5-hour 100% (resets 2h40m) · Weekly 61% (resets 1d17h)"],
-      ["busy (limit reached)", "5-hour 40% (resets 2h40m) · Weekly 50% (resets 1d17h)"],
+      ["home", "5-hour 100% (resets in\u00a02h\u00a040m) · Weekly 61% (resets in\u00a01d\u00a017h)"],
+      ["busy (limit reached)", "5-hour 40% (resets in\u00a02h\u00a040m) · Weekly 50% (resets in\u00a01d\u00a017h)"],
       // With no reading, note missing usage and show the limit's own end.
-      ["away (limit reached, resets 4h10m)", "No usage data"],
+      ["away (limit reached, resets in\u00a04h\u00a010m)", "No usage data"],
     ]);
     const chat = view(
       [account("chat", { family: "codex", isDefault: true }), account("key", { family: "codex", plan: "API key" })],
@@ -353,11 +353,14 @@ describe("account pills", () => {
     expect(pill.face().title).toMatch(
       /^Claude account: work\n5-hour: 4% used · resets in\u00a02h\u00a039m \(18:00\)\n/,
     );
-    expect(rows(pill.items())[0]).toEqual(["work", "5-hour 4% (resets 2h39m) · Weekly 24% (resets 1d17h)"]);
+    expect(rows(pill.items())[0]).toEqual([
+      "work",
+      "5-hour 4% (resets in\u00a02h\u00a039m) · Weekly 24% (resets in\u00a01d\u00a017h)",
+    ]);
     // Under a day, the weekly window counts hours and minutes too; the 5-hour one has started again.
     vi.setSystemTime(new Date(2026, 9, 29, 15, 34));
     pill.publish(view([work, home, busy, away]));
-    expect(rows(pill.items())[0]).toEqual(["work", "5-hour 0% · Weekly 24% (resets 17h26m)"]);
+    expect(rows(pill.items())[0]).toEqual(["work", "5-hour 0% · Weekly 24% (resets in\u00a017h\u00a026m)"]);
   });
 
   it("keeps the countdown and usage current while the state stays the same, with a timer only while a pill shows", async () => {
@@ -452,7 +455,7 @@ describe("account pills", () => {
     };
     const state = view([account("work", { isDefault: true }), account("home", { usage: reading })]);
     const pill = await harness(state);
-    expect(rows(pill.items())).toContainEqual(["home", "5-hour 4% (resets 1m)"]);
+    expect(rows(pill.items())).toContainEqual(["home", "5-hour 4% (resets in\u00a01m)"]);
     vi.setSystemTime(new Date(2026, 9, 28, 18, 0, 30));
     pill.publish(state);
     expect(rows(pill.items())).toContainEqual(["home", "5-hour 0%"]);

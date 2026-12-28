@@ -9,7 +9,6 @@ import {
   describeReopen,
   egressText,
   formatAge,
-  formatCountdown,
   formatCredits,
   formatExtraUsage,
   formatPercent,
@@ -31,7 +30,6 @@ import {
   modelsError,
   selectionNote,
   shortLabel,
-  shortWindowLabel,
   staleNotice,
   windowScope,
 } from "./format";
@@ -95,26 +93,6 @@ describe("formatDay", () => {
   });
 });
 
-describe("formatCountdown", () => {
-  const now = Date.parse("2026-10-28T12:00:00Z");
-  it("counts hours and minutes, days and hours from a day on, as the status line does", () => {
-    expect(formatCountdown("2026-10-28T15:26:40Z", now)).toBe("3h26m");
-    expect(formatCountdown("2026-10-29T05:26:00Z", now)).toBe("17h26m");
-    expect(formatCountdown("2026-10-30T05:40:00Z", now)).toBe("1d17h");
-    expect(formatCountdown("2026-10-28T12:26:00Z", now)).toBe("26m");
-    // Show every unit, including zero, for consistent entries.
-    expect(formatCountdown("2026-10-28T15:00:00Z", now)).toBe("3h0m");
-    expect(formatCountdown("2026-10-30T12:20:00Z", now)).toBe("2d0h");
-    expect(formatCountdown("2026-10-28T12:00:30Z", now)).toBe("0m");
-  });
-
-  it("has nothing to say once the time has passed, or when there's none", () => {
-    expect(formatCountdown("2026-10-28T11:59:00Z", now)).toBeNull();
-    expect(formatCountdown(null, now)).toBeNull();
-    expect(formatCountdown("not a date", now)).toBeNull();
-  });
-});
-
 describe("egressText", () => {
   const now = Date.parse("2026-10-28T12:00:00Z");
   const egress = (checkedAt: string | null, ip: string | null = "203.0.113.7", error: string | null = null) => ({
@@ -157,16 +135,6 @@ describe("formatUsd", () => {
     const month = { month: "2026-12", models: { a: huge, b: huge }, uncounted: 0, updatedAt: null };
     expect(totalTokens(month).input).toBe(Number.MAX_VALUE);
     expect(formatTokens(Number.MAX_VALUE)).not.toBe("0");
-  });
-});
-
-describe("shortWindowLabel", () => {
-  it("shortens the window names Claude and Codex readings use", () => {
-    expect(shortWindowLabel("5-hour")).toBe("5h");
-    expect(shortWindowLabel("Weekly")).toBe("7d");
-    expect(shortWindowLabel("3-day")).toBe("3d");
-    expect(shortWindowLabel("90-minute")).toBe("90m");
-    expect(shortWindowLabel("Usage")).toBe("Usage");
   });
 });
 
