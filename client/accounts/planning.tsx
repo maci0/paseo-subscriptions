@@ -168,7 +168,8 @@ export function Planning({
 const rates = { input: "Input", cachedInput: "Cached input", cacheWrite: "Cache writes", output: "Output" } as const;
 
 /** Which fields to fix, in the form's own wording. */
-function planHint(error: { issues: Array<{ path: readonly PropertyKey[] }> }, api: boolean): string {
+function planHint(keys: string[], api: boolean): string {
+  if (!api) return "Enter a real date (YYYY-MM-DD).";
   const names: Record<string, string> = {
     usd: "monthly budget",
     day: "rollover day (1–31)",
@@ -178,16 +179,8 @@ function planHint(error: { issues: Array<{ path: readonly PropertyKey[] }> }, ap
     cachedInput: "cached input rate",
     cacheWrite: "cache write rate",
     output: "output rate",
-    date: "renewal date (YYYY-MM-DD)",
   };
-  const missing = new Set<string>();
-  for (const issue of error.issues) {
-    const key = String(issue.path[0] ?? "");
-    const name = names[key];
-    if (name) missing.add(name);
-  }
-  if (!missing.size) return api ? "Check every field." : "Enter the renewal date (YYYY-MM-DD).";
-  return `Enter the ${listOf([...missing])}.`;
+  return `Enter the ${listOf([...new Set(keys)].map((key) => names[key] ?? key))}.`;
 }
 
 export type PlanDraft = Record<string, string>;
@@ -268,6 +261,9 @@ export function AccountPlan({
       : { kind: "renewal", date: shown?.date?.trim(), estimated: shown?.estimated === "true" },
   );
   const canSave = parsedPlan.success && JSON.stringify(parsedPlan.data) !== JSON.stringify(plan ?? null);
+  const unmet = parsedPlan.success ? [] : parsedPlan.error.issues.map((issue) => String(issue.path[0]));
+  // What was typed wrong comes before what's still empty, and in red.
+  const wrong = unmet.filter((key) => shown?.[key]?.trim());
   const submit = (clear: boolean) => {
     if (!clear && !canSave) return;
     void save(
@@ -375,9 +371,9 @@ export function AccountPlan({
               </SettingsCard>
             </>
           )}
-          <ErrorText theme={theme} error={error} />
-          {!error && !saving && !canSave ? (
-            <Text style={text.small}>{parsedPlan.success ? "No changes yet." : planHint(parsedPlan.error, api)}</Text>
+          <ErrorText theme={theme} error={error || (wrong.length ? planHint(wrong, api) : null)} />
+          {!error && !saving && !canSave && !wrong.length ? (
+            <Text style={text.small}>{parsedPlan.success ? "No changes yet." : planHint(unmet, api)}</Text>
           ) : null}
           {formActions(theme, {
             onCancel: () => setValues(undefined),

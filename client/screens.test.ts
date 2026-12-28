@@ -1663,6 +1663,24 @@ describe("the accounts screen", () => {
     expect(text).toContain("input rate");
   });
 
+  it("puts a wrongly typed budget or renewal value before what's still empty, as an error", () => {
+    const form = (auth: AccountView["auth"], values: Record<string, string>) => {
+      const render = mount(AccountPlan, {
+        theme,
+        store: setUp().store,
+        account: account("work", { auth }),
+        expanded: true,
+        values,
+        setValues: vi.fn(),
+      } as unknown as Parameters<typeof AccountPlan>[0]);
+      return find(render(), named("ErrorText")).props.error;
+    };
+    expect(form("api", {})).toBeNull();
+    expect(form("api", { usd: "abc", input: "1" })).toBe("Enter the monthly budget.");
+    expect(form("subscription", {})).toBeNull();
+    expect(form("subscription", { date: "2027-02-31" })).toBe("Enter a real date (YYYY-MM-DD).");
+  });
+
   it("explains a blocked banked reset on its disabled Use reset button", () => {
     const blocked = "Can be used once this account hits a limit.";
     const usage = {

@@ -46,6 +46,7 @@ Installs of ZeroSub, 1.x and 2.7 or earlier migrate once as [docs/migration.md](
 - Show a Pi login as **Ready** in the table. It said **Stale**, though Pi reports no usage.
 - Show **Held back** in the table for an account that pacing holds back, as on its card. It said **Ready**.
 - Line up the fields of the budget form, two in a row. At some widths a wrapped label pushed one down.
+- Show a wrong value in the budget and renewal forms in red, before what's still empty. For a date that doesn't exist, the renewal form now says "Enter a real date (YYYY-MM-DD)."
 - Say only that new agents can use an account just added for Grok or Muse Code. The dialog promised that the account button moves agents to it, but their conversations stay on their account.
 - Keep a file path on the host out of the message shown when a provider's models can't be read.
 - Show why preferences can't be loaded in a card with **Reload** and **Restore**, and keep a space below their loading and save messages. These ran into the tabs or the first provider's name.
