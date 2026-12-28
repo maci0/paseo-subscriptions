@@ -269,7 +269,7 @@ export function AccountRow({
   const room = stats.room === null ? "–" : `${Math.max(stats.room > 0 ? 1 : 0, Math.round(stats.room))}%`;
   const cost = stats.cost === null ? "–" : formatUsd(stats.cost);
   const alert = stats.forecast ?? stats.waste;
-  const detail = [compact && reset && `Resets ${reset}`, compact && stats.cost !== null && `Cost ${cost}`, alert]
+  const detail = [compact && reset && `Resets ${reset}`, compact && stats.cost !== null && `${cost} spent`, alert]
     .filter(Boolean)
     .join(" · ");
   const palette = quotaPalette(theme.colors.surface1);

@@ -3,7 +3,7 @@ import { SettingsCard, SettingsSelect, SettingsSwitch, useToast } from "@getpase
 import { type Dispatch, type SetStateAction, useState } from "react";
 import { Text, View } from "react-native";
 import { formatDay, formatUsd, usesApiKey } from "../../shared/format";
-import { type AccountView, CloudProjectSchema, CloudRegionSchema, PlanSchema } from "../../shared/model";
+import { type AccountView, CloudProjectSchema, CloudRegionSchema, FAMILY_LABEL, PlanSchema } from "../../shared/model";
 import { billingFor, discoverVertex, setPlan } from "../../shared/planning";
 import { preferences } from "../../shared/preferences";
 import { NUMERALS, quotaColor, quotaPalette } from "../colors";
@@ -101,12 +101,12 @@ export function Planning({
           {choices.length || accountId ? (
             <SettingsCard>
               <SettingsSelect
-                label="Google Cloud account"
+                label="Account"
                 value={accountId}
                 disabled={busy}
                 options={[
                   { value: "", label: "Host gcloud login" },
-                  ...choices.map((a) => ({ value: a.id, label: `${a.label} · ${a.family}` })),
+                  ...choices.map((a) => ({ value: a.id, label: `${a.label} · ${FAMILY_LABEL[a.family]}` })),
                 ]}
                 onValueChange={(id) => {
                   select(id);

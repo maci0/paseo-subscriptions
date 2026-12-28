@@ -1398,7 +1398,7 @@ function AccountCard({
             {usesApiKey(account) ? null : (
               <SettingsSelect
                 label="Weight"
-                hint="Weighted rotation. 2× gets twice the starts."
+                hint="Share in weighted rotation."
                 value={String(account.weight ?? 1)}
                 options={weights}
                 disabled={busy.priority}
