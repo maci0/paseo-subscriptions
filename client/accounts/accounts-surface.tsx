@@ -868,7 +868,7 @@ function AccountCard({
   const extraUsage = account.usage?.extraUsage ? formatExtraUsage(account.usage.extraUsage) : null;
   const vertex = account.vertex;
   const plan = azure || bedrock || vertex ? null : formatPlan(account.plan);
-  const subtitle = vertex ? `${vertex.project} · ${vertex.region}` : accountSubtitle(account);
+  const subtitle = vertex ? `${vertex.project}\u00a0· ${vertex.region}` : accountSubtitle(account);
   const signedOut = account.status === "signed_out";
   // Signed-out status can mask a disabled account.
   const disabled = isDisabled(account);
@@ -1279,7 +1279,7 @@ function AccountCard({
       ) : null}
 
       {details ? (
-        <Text selectable accessibilityLiveRegion="polite" style={text.small} numberOfLines={3}>
+        <Text selectable accessibilityLiveRegion="polite" style={text.small}>
           {details}
         </Text>
       ) : null}

@@ -159,8 +159,8 @@ export const joinDetails = (parts: Array<string | null>): string | null =>
   parts
     .map((part) => part?.replace(" ", "\u00a0"))
     .filter(Boolean)
-    .join(" · ")
-    .replace(/ · [VFT]/g, (label) => label.toLowerCase()) || null;
+    .join("\u00a0· ")
+    .replace(/· [VFT]/g, (label) => label.toLowerCase()) || null;
 
 /** The line under a Claude or Antigravity card's name: its key or token and where it goes, its proxy, the address Anthropic sees, its script. */
 export function cardDetails(

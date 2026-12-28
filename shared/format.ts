@@ -257,7 +257,7 @@ export function accountSubtitle(account: Pick<AccountView, "email" | "organizati
     !/['’]s organi[sz]ation$/i.test(organization)
       ? organization
       : null;
-  return email && telling ? `${email} · ${telling}` : email || telling;
+  return email && telling ? `${email}\u00a0· ${telling}` : email || telling;
 }
 
 /** "just now", "6m ago", "3h ago", "2d ago". */
