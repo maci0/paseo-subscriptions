@@ -255,6 +255,7 @@ export function AccountRow({
 }) {
   const text = useText(theme);
   const disabled = isDisabled(account);
+  const heldBack = account.status === "ready" && !next && account.pace?.gated;
   const status = disabled
     ? "Disabled"
     : account.status === "ready"
@@ -262,7 +263,9 @@ export function AccountRow({
         ? "Stale"
         : next
           ? "Next"
-          : "Ready"
+          : heldBack
+            ? "Held back"
+            : "Ready"
       : account.status === "limited"
         ? "Limited"
         : account.status === "checking"
@@ -280,7 +283,7 @@ export function AccountRow({
   const statusColor =
     account.status === "limited"
       ? (palette?.critical ?? theme.colors.foreground)
-      : stats.stale || account.status === "signed_out"
+      : stats.stale || heldBack || account.status === "signed_out"
         ? (palette?.warn ?? theme.colors.foreground)
         : next
           ? theme.colors.statusSuccess

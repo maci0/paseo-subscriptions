@@ -44,6 +44,7 @@ Installs of ZeroSub, 1.x and 2.7 or earlier migrate once as [docs/migration.md](
 - Keep a dialog in place in a phone's browser. Focusing its field while the sheet slid in moved the sheet to the top and could cut off a long form, so the field isn't focused there.
 - Fit an account's usage on its row in phone lists. Resets a day or more away are left out unless that limit is reached.
 - Show a Pi login as **Ready** in the table. It said **Stale**, though Pi reports no usage.
+- Show **Held back** in the table for an account that pacing holds back, as on its card. It said **Ready**.
 - Line up the fields of the budget form, two in a row. At some widths a wrapped label pushed one down.
 - Say only that new agents can use an account just added for Grok or Muse Code. The dialog promised that the account button moves agents to it, but their conversations stay on their account.
 - Keep a file path on the host out of the message shown when a provider's models can't be read.

@@ -527,6 +527,24 @@ describe("the accounts screen", () => {
     ]);
   });
 
+  it("says in the table that pacing holds a ready account back", () => {
+    const row = (next: boolean, status: AccountView["status"] = "ready") =>
+      find(
+        mount(AccountRow, {
+          theme,
+          next,
+          account: account("work", { status, pace: { gated: true } as AccountView["pace"] }),
+          stats: { room: 5, reset: null, cost: null, stale: false, forecast: null, waste: null, weekly: null },
+        } as unknown as Parameters<typeof AccountRow>[0])(),
+        named("Pressable"),
+      ).props.accessibilityLabel;
+    expect([row(false), row(true), row(false, "limited")]).toEqual([
+      "work, Held back, 5% left",
+      "work, Next, 5% left",
+      "work, Limited, 5% left",
+    ]);
+  });
+
   it("shows the consumer tier on an Antigravity card", () => {
     const { card } = setUp({ accounts: [account("home", { family: "antigravity", plan: "Google AI Ultra" })] });
     expect(find(card("home", "antigravity")(), named("Badge", "Google AI Ultra")).props.label).toBe("Google AI Ultra");
