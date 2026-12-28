@@ -612,7 +612,7 @@ function ModeStep({
   const vertex: [Mode, string, string] = [
     "vertex",
     "Vertex AI",
-    "Use a Google Cloud service account. Billed per use when selected.",
+    "Use a Google Cloud service account. Billed per use; used only when you choose it.",
   ];
   const choices: [Mode, string, string][] = claude
     ? [
