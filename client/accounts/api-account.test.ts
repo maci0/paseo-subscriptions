@@ -127,6 +127,14 @@ describe("saving", () => {
     expect(onDone).not.toHaveBeenCalled();
   });
 
+  it.each([
+    ["claude", "API or Gateway"],
+    ["codex", "OpenAI"],
+    ["antigravity", "Gateway"],
+  ])("suggests a name that fits a %s account", (family, name) => {
+    expect(setUp({ family }).input("Account name").props.placeholder).toBe(`For example: ${name}`);
+  });
+
   it("asks for a gateway's base URL, adding or editing", () => {
     const adding = setUp({ family: "antigravity" });
     expect(adding.shows("Enter the name, key and base URL to add this account.")).toBe(true);

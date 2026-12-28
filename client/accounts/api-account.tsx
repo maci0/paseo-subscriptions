@@ -126,7 +126,7 @@ export function ApiAccountForm({
           {input({
             value: label,
             onChangeText: setLabel,
-            placeholder: "For example: API or Gateway",
+            placeholder: `For example: ${gateway ? "Gateway" : claude || pi ? "API or Gateway" : "OpenAI"}`,
             label: "Account name",
             maxLength: 40,
             autoFocus: true,
