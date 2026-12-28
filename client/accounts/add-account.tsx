@@ -508,14 +508,16 @@ export function SignInSteps({
       {login.message ? <Text style={text.small}>{login.message}</Text> : null}
 
       {canSwitch || onCancel ? (
-        <View style={canSwitch ? [ROW, { alignItems: "center", justifyContent: "space-between" }] : ACTIONS}>
+        <View style={ACTIONS}>
           {canSwitch ? (
-            <Button
-              theme={theme}
-              icon={method === "code" ? "Monitor" : "Smartphone"}
-              label={switchLabel}
-              onPress={() => onSwitch(method === "code" ? "browser" : "code")}
-            />
+            <View style={[ROW, { flexGrow: 1 }]}>
+              <Button
+                theme={theme}
+                icon={method === "code" ? "Monitor" : "Smartphone"}
+                label={switchLabel}
+                onPress={() => onSwitch(method === "code" ? "browser" : "code")}
+              />
+            </View>
           ) : null}
           {onCancel ? <Button theme={theme} label="Cancel" onPress={onCancel} /> : null}
         </View>
