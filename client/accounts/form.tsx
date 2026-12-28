@@ -4,7 +4,7 @@ import { type ComponentProps, type ReactNode, useMemo, useState } from "react";
 import { Dimensions, Platform, Text, View } from "react-native";
 import { listOf } from "../../shared/text";
 import { describe, stoppedWaiting, useShown, type ZeroSubStore } from "../store";
-import { ACTIONS, Button, ErrorText, RADIUS, useText } from "../ui";
+import { ACTIONS, Button, ErrorText, PRETTY, RADIUS, useText } from "../ui";
 
 type Theme = PluginSurfaceProps["theme"];
 
@@ -12,7 +12,7 @@ type Theme = PluginSurfaceProps["theme"];
 export function Field({ theme, title, children }: { theme: Theme; title?: string; children: ReactNode }) {
   const text = useText(theme);
   return (
-    <View style={{ gap: 8 }}>
+    <View style={{ gap: 8, ...PRETTY }}>
       {title ? <Text style={text.strong}>{title}</Text> : null}
       {children}
     </View>

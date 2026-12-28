@@ -154,9 +154,10 @@ export function openAiCardDetails(account: Pick<AccountView, "family" | "auth" |
   return `Key${account.api.keyHint ? ` …${account.api.keyHint}` : ""} · OpenAI API`;
 }
 
-/** Details on one line; Via, Folder and Terminal keep their capital only at its start. */
+/** Details on one line, each label kept with its value; Via, Folder and Terminal keep their capital only at its start. */
 export const joinDetails = (parts: Array<string | null>): string | null =>
   parts
+    .map((part) => part?.replace(" ", "\u00a0"))
     .filter(Boolean)
     .join(" · ")
     .replace(/ · [VFT]/g, (label) => label.toLowerCase()) || null;

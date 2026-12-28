@@ -900,7 +900,7 @@ function AccountCard({
     account.agentCount === 0 ? "Idle" : `${account.agentCount} agent${account.agentCount === 1 ? "" : "s"}`;
   const freshness =
     account.status !== "checking" && !signedOut && !disabled && !stats.stale && account.usage && windows.length > 0
-      ? `updated ${formatAge(account.usage.fetchedAt)}`
+      ? `updated\u00a0${formatAge(account.usage.fetchedAt)}`
       : null;
 
   // Sets the account aside for a while, or brings it back; its agents move off it and back.
@@ -1507,7 +1507,7 @@ function AccountCard({
         }}
       >
         <Icon name="Bot" size={14} color={theme.colors.foregroundMuted} />
-        <Text style={[text.small, { flex: 1 }]} numberOfLines={1}>
+        <Text style={[text.small, { flex: 1 }]} numberOfLines={2}>
           {freshness ? `${agents} · ${freshness}` : agents}
         </Text>
         {signedOut ? (

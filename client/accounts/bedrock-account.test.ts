@@ -180,7 +180,7 @@ describe("the AWS Bedrock form", () => {
     expect(Object.keys(JSON.parse(JSON.stringify(sent)) as object).sort()).toEqual(
       ["accountId", ...Object.keys(expected)].sort(),
     );
-    expect(bedrockCardDetails(account)).toBe("eu-central-1 · access key …MPLE");
+    expect(bedrockCardDetails(account)).toBe("eu-central-1 · access key\u00a0…MPLE");
   });
 
   it("moves focus with the checked radio on arrow keys, so the group keeps one tab stop (WCAG 2.1.1)", () => {

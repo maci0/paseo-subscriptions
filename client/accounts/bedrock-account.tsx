@@ -42,7 +42,7 @@ export function bedrockCardDetails(account: AccountView): string | null {
     bedrock.source === "profile"
       ? `profile ${bedrock.profile ?? ""}`.trim()
       : bedrock.source === "keys"
-        ? `access key${bedrock.keyHint ? ` …${bedrock.keyHint}` : ""}`
+        ? `access key${bedrock.keyHint ? `\u00a0…${bedrock.keyHint}` : ""}`
         : "host's AWS credentials";
   return `${bedrock.region} · ${source}`;
 }

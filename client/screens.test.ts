@@ -458,7 +458,7 @@ describe("the accounts screen", () => {
     const api = { keyKind: "api_key", keyHint: "abcd", baseUrl: "https://gw.example.com" } as AccountView["api"];
     const gateway = account("gw", { family: "antigravity", auth: "api", api, proxy: "http://127.0.0.1:7890" });
     const render = setUp({ accounts: [gateway] }).card("gw", "antigravity");
-    const details = "Key …abcd · https://gw.example.com · via http://127.0.0.1:7890";
+    const details = "Key\u00a0…abcd · https://gw.example.com · via\u00a0http://127.0.0.1:7890";
     expect(textOf(render())).not.toContain(details);
     const expand = find(render(), (e) => e.props.expanded === false && !String(e.props.label).includes("More actions"));
     (expand.props.onPress as () => void)();
@@ -1701,7 +1701,7 @@ describe("the accounts screen", () => {
     expect(labels(render())).toEqual(closed);
     (find(render(), named("IconButton", "Show details")).props.onPress as () => void)();
     expect(detailReads).toBe(0);
-    expect(textOf(render())).toContain("Terminal: claude-home.sh");
+    expect(textOf(render())).toContain("Terminal:\u00a0claude-home.sh");
     expect(detailReads).toBe(1);
   });
 
