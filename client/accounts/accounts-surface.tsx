@@ -1408,8 +1408,8 @@ function AccountCard({
             <SettingsInput
               key={savedModels}
               label="Skip models"
-              placeholder="opus, gpt-5.4"
-              hint="Automatic routing only. Model IDs or words."
+              placeholder="None"
+              hint="Automatic routing only. Comma-separated model IDs or words."
               initialValue={draft}
               onChangeText={(value) => setModelDraft({ saved: savedModels, value })}
               error={models?.success === false ? "Up to 32 model IDs, no spaces or wildcards." : null}

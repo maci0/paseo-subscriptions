@@ -933,6 +933,8 @@ describe("the accounts screen", () => {
       const { render, store, held } = setUpCard({ excludedModels: ["opus", "gpt-5.4"] });
       store.rpc.mockResolvedValue({});
       const skip = find(render(), named("SettingsInput", "Skip models")).props;
+      // Shown on every provider's card, so no provider's model name.
+      expect(skip.placeholder).toBe("None");
       (skip.onChangeText as (text: string) => void)("opus,gpt-5.4");
       const save = () => [...elements(render())].find(named("SettingsAction", "Save skipped models"))?.props;
       expect(save()?.disabled).toBe(false);
