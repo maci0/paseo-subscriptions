@@ -366,11 +366,11 @@ export function paidStandIn(
   return account.family === "codex" || (account.family === "claude" && onAnthropicApi(account.api.baseUrl));
 }
 
-/** Note over unanswered state: "Showing data from 3m ago · couldn't refresh: …". */
+/** Note over unanswered state: "Showing data from 3m ago. Couldn't refresh: …". */
 export function staleNotice(updatedAt: number | null, error: string, now: number = Date.now()): string {
   if (updatedAt === null) return `Couldn't refresh: ${error}`;
   const age = formatAge(new Date(updatedAt).toISOString(), now);
-  return `Showing data from ${age === "just now" ? "a moment ago" : age} · couldn't refresh: ${error}`;
+  return `Showing data from ${age === "just now" ? "a moment ago" : age}. Couldn't refresh: ${error}`;
 }
 
 /** "1,234", "56.7K", "8.90M" tokens. Rounding to 1000 of a unit shows the next unit. */

@@ -282,10 +282,10 @@ describe("account presentation", () => {
 describe("staleNotice", () => {
   it("says how old the data shown is and why it isn't newer", () => {
     expect(staleNotice(NOW - 3 * 60_000, "Plugin is not available", NOW)).toBe(
-      "Showing data from 3m ago · couldn't refresh: Plugin is not available",
+      "Showing data from 3m ago. Couldn't refresh: Plugin is not available",
     );
     expect(staleNotice(NOW - 5_000, "Plugin RPC timed out", NOW)).toBe(
-      "Showing data from a moment ago · couldn't refresh: Plugin RPC timed out",
+      "Showing data from a moment ago. Couldn't refresh: Plugin RPC timed out",
     );
     expect(staleNotice(null, "Plugin is not available", NOW)).toBe("Couldn't refresh: Plugin is not available");
   });
