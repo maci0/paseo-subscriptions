@@ -457,7 +457,7 @@ export function SignInSteps({
         <Step
           theme={theme}
           number={2}
-          title={family === "muse" ? "Check that the page shows this code" : "Enter this code on that page"}
+          title={family === "muse" ? "Check the page shows this code" : "Enter this code on that page"}
         >
           <Text selectable style={text.mono}>
             {login.userCode}

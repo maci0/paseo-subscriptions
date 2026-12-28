@@ -1651,11 +1651,7 @@ function AccountCard({
       ) : null}
       {dialog === "sessions" ? (
         <Modal
-          title={
-            account.sessionsShared
-              ? `Give ${account.label} its own sessions folder?`
-              : `Use the default sessions folder for ${account.label}?`
-          }
+          title={account.sessionsShared ? "Use its own sessions folder?" : "Use the default sessions folder?"}
           open
           onOpenChange={closeDialog}
         >
