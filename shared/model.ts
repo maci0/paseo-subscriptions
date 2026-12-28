@@ -445,26 +445,21 @@ const PaceViewSchema = z.object({
 });
 export type PaceView = z.infer<typeof PaceViewSchema>;
 
-export const PlanSchema = z
-  .discriminatedUnion("kind", [
-    z.object({ kind: z.literal("renewal"), date: z.iso.date(), estimated: z.boolean() }),
-    z.object({
-      // Capped to keep `tokens * rate` in the ledger finite.
-      kind: z.literal("budget"),
-      usd: z.number().finite().positive().max(1e12),
-      day: z.number().int().min(1).max(31),
-      time: z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/),
-      zone: z.string().trim().min(1).max(80),
-      input: z.number().finite().nonnegative().max(1e9),
-      output: z.number().finite().nonnegative().max(1e9),
-      cachedInput: z.number().finite().nonnegative().max(1e9),
-      cacheWrite: z.number().finite().nonnegative().max(1e9),
-    }),
-  ])
-  .superRefine((plan, ctx) => {
-    if (plan.kind === "budget" && !namedZone(plan.zone))
-      ctx.addIssue({ code: "custom", path: ["zone"], message: "use a time zone name, not a fixed offset" });
-  });
+export const PlanSchema = z.discriminatedUnion("kind", [
+  z.object({ kind: z.literal("renewal"), date: z.iso.date(), estimated: z.boolean() }),
+  z.object({
+    // Capped to keep `tokens * rate` in the ledger finite.
+    kind: z.literal("budget"),
+    usd: z.number().finite().positive().max(1e12),
+    day: z.number().int().min(1).max(31),
+    time: z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/),
+    zone: z.string().trim().min(1).max(80).refine(namedZone, "use a time zone name, not a fixed offset"),
+    input: z.number().finite().nonnegative().max(1e9),
+    output: z.number().finite().nonnegative().max(1e9),
+    cachedInput: z.number().finite().nonnegative().max(1e9),
+    cacheWrite: z.number().finite().nonnegative().max(1e9),
+  }),
+]);
 export type Plan = z.infer<typeof PlanSchema>;
 export type Budget = Extract<Plan, { kind: "budget" }>;
 

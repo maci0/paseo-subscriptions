@@ -1679,6 +1679,7 @@ describe("the accounts screen", () => {
     };
     expect(form("api", {})).toBeNull();
     expect(form("api", { usd: "abc", input: "1" })).toBe("Enter the monthly budget.");
+    expect(form("api", { usd: "abc", zone: "+08:00" })).toBe("Enter the monthly budget and time zone name.");
     expect(form("subscription", {})).toBeNull();
     expect(form("subscription", { date: "2027-02-31" })).toBe("Enter a real date (YYYY-MM-DD).");
   });
