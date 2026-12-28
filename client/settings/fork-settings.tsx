@@ -41,7 +41,7 @@ export function ForkDestinationRows({
       label="Fork Claude chats to"
       hint={
         values.claudeForkDestination === "opencode"
-          ? "Applies when every Claude account is out. OpenCode runs this host's permission policy, so Build can edit files and run shell without asking. That can allow more than Claude does."
+          ? "Applies when every Claude account is out. OpenCode runs this host's permission policy, so Build can edit files and run shell commands without asking. That can allow more than Claude does."
           : "Applies when every Claude account is out. ChatGPT uses the account with the most room left."
       }
       value={values.claudeForkDestination}

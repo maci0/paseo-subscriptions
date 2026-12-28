@@ -62,8 +62,8 @@ export function forkPopover(
           {roomBack
             ? `A ${FAMILY_LABEL[from]} account has room again; you can also move this agent to it from this menu instead.`
             : `No ${FAMILY_LABEL[from]} account is available to take over right now.`}{" "}
-          This starts a new {FAMILY_LABEL[to]} agent in this workspace with the conversation so far, allowed no more
-          than this agent is. This agent stays as it is.
+          This starts a new {FAMILY_LABEL[to]} agent in this workspace with the conversation so far and no more
+          permissions than this one has. This agent stays as it is.
         </Text>
         {target ? null : (
           <Text style={text.warning}>
@@ -140,8 +140,8 @@ export function openCodeForkPopover(store: ZeroSubStore, agentId: string): Compo
         <Text style={text.body}>
           This starts a new OpenCode agent in this workspace with the conversation so far, on the model and thinking
           option set in Paseo Subscriptions. It gets Plan or Build under this host's OpenCode permission policy. Build
-          can edit files and run shell without asking. That can allow more than Claude does. Claude's Auto classifier
-          and sandbox rules aren't copied. This agent stays as it is.
+          can edit files and run shell commands without asking. That can allow more than Claude does. Claude's Auto
+          classifier and sandbox rules aren't copied. This agent stays as it is.
         </Text>
         <ErrorText theme={theme} error={error} />
         <View style={ACTIONS}>
