@@ -398,7 +398,7 @@ export function SignInSteps({
     if (value) void save(() => store.rpc(submitLoginCode, { loginId: login.id, code: value }));
   };
 
-  const service = family === "codex" ? "ChatGPT" : FAMILY_LABEL[family];
+  const service = FAMILY_LABEL[family];
   const canSwitch =
     family !== "antigravity" &&
     family !== "muse" &&

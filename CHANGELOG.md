@@ -26,6 +26,7 @@ Installs of ZeroSub, 1.x and 2.7 or earlier migrate once as [docs/migration.md](
 - Show a plan's monthly price with its currency sign, for example "€22.50/mo".
 - Highlight the selected account in **Preview**.
 - Say "No changes yet." in the Fast mode, account folder, proxy and rename forms too while their **Save** is off for that reason, and "Enter a name." for an empty name.
+- Call Muse Code by its full name in forms, menus and messages too. They said Muse.
 - Show one button to clear a filter that no account matches. There were two, and a sentence that repeated them.
 - Shorten the key type of Claude API accounts to **Token (Bearer)**, and call it a token, not a key, in the rest of their form. The menu cut it off, and on phones it pushed the menu below its label.
 - Show one line, not two, on a paid API account's card before its first tokens of the month.

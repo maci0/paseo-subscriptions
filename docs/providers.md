@@ -113,7 +113,7 @@ Linux only, with `muse` 1.3 or newer and Paseo's built-in `muse` provider enable
 
 - **Add** runs `muse login` (device page + code, works from any device; open in a private window to keep your Meta browser sign-in separate). Identity and 5-hour/weekly usage come from `muse usage --json` and `auth.json` display fields.
 - Conversations stay on the account they started on (no mid-conversation switching or cross-provider hand-off). New agents follow the next-agent pick or the default, skipping accounts at their usage limit when **Switch at the limit** is on.
-- Archive blocking Muse conversations (or confirm archiving from the remove prompt) before removing an account.
+- Archive blocking Muse Code conversations (or confirm archiving from the remove prompt) before removing an account.
 
 ## Other agents and host usage
 

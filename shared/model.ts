@@ -45,7 +45,7 @@ export const FAMILY_LABEL: Record<Family, string> = {
   pi: "Pi",
   grok: "Grok",
   antigravity: "Antigravity",
-  muse: "Muse",
+  muse: "Muse Code",
 };
 
 /** Paseo's OpenCode provider (runs on the host; a fork to it uses no account). */

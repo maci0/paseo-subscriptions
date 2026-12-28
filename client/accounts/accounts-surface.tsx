@@ -538,7 +538,7 @@ function FamilySection({
   const count =
     matching.length === accounts.length ? String(accounts.length) : `${matching.length} of ${accounts.length}`;
   const hasSetup = family === "pi" || (family === "claude" && (state.launchers || state.claudeHomes));
-  const title = family === "codex" ? "ChatGPT (Codex)" : family === "muse" ? "Muse Code" : FAMILY_LABEL[family];
+  const title = family === "codex" ? "ChatGPT (Codex)" : FAMILY_LABEL[family];
   const palette = quotaPalette(theme.colors.surface0);
   const accent =
     family === "claude" || family === "codex" || family === "antigravity"
