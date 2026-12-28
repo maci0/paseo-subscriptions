@@ -8,7 +8,7 @@ import {
   type ViewStyle,
 } from "react-native";
 import type { AccountView } from "../../shared/model";
-import { focusRing, Icon, RADIUS, targetSize } from "../ui";
+import { focusRing, focusVisible, Icon, RADIUS, targetSize } from "../ui";
 
 export function useTileDrag(
   accounts: AccountView[],
@@ -72,7 +72,7 @@ export function useTileDrag(
         aria-valuenow={index + 1}
         accessibilityActions={[{ name: "increment" }, { name: "decrement" }]}
         onAccessibilityAction={(e) => move(index, index + (e.nativeEvent.actionName === "increment" ? 1 : -1))}
-        onFocus={() => setFocus(id)}
+        onFocus={(event) => focusVisible(event) && setFocus(id)}
         onBlur={() => setFocus("")}
         {...(Platform.OS === "web"
           ? {
@@ -111,6 +111,7 @@ export function useTileDrag(
             marginRight: -6,
             alignItems: "center",
             justifyContent: "center",
+            borderRadius: RADIUS.control,
             ...focusRing(focus === id && !source, colors.accent),
             ...(Platform.OS === "web"
               ? { cursor: source === id ? "grabbing" : "grab", touchAction: "none", userSelect: "none" }

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { isLight, quotaColor, quotaPalette } from "./colors";
+import { isLight, quotaColor, quotaPalette, tooltipBox } from "./colors";
 
 describe("quota colors", () => {
   const dark = quotaPalette("#000000");
@@ -40,4 +40,13 @@ describe("quota colors", () => {
     // Unreadable colors are treated as light, so the popover keeps the page color.
     expect(isLight("white")).toBe(true);
   });
+});
+
+it("takes Paseo's tooltip color: the page's in a light theme, a step up in a dark one", () => {
+  const color = (surface0: string, surface2: string) =>
+    tooltipBox({ surface0, surface2, border: "#ccc" }).backgroundColor;
+  expect(color("#ffffff", "#f4f4f5")).toBe("#ffffff");
+  expect(color("#18181b", "#27272a")).toBe("#27272a");
+  // Treat unreadable colors as light.
+  expect(color("white", "#27272a")).toBe("white");
 });

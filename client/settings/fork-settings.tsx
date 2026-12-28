@@ -1,6 +1,8 @@
 import { usePaseo } from "@getpaseo/plugin/client";
-import { SettingsAction, SettingsRow, SettingsSelect } from "@getpaseo/plugin/client/ui";
+import { SettingsAction, SettingsCard, SettingsRow, SettingsSelect } from "@getpaseo/plugin/client/ui";
 import { useEffect, useState } from "react";
+import { View } from "react-native";
+import { modelsError } from "../../shared/format";
 import { FAMILY_LABEL, MODEL_FALLBACK_FAMILIES, OPENCODE_LABEL, OPENCODE_PROVIDER } from "../../shared/model";
 import type { Preferences } from "../../shared/preferences";
 import { describe } from "../store";
@@ -36,7 +38,7 @@ export function ForkDestinationRows({
   const destinationEnabled = !saving && values.forkOtherProvider && values.autoSwitch;
   return (
     <SettingsSelect
-      label="Fork a stopped Claude chat to"
+      label="Fork Claude chats to"
       hint={
         values.claudeForkDestination === "opencode"
           ? "Applies when every Claude account is out. OpenCode runs this host's permission policy, so Build can edit files and run shell without asking. That can allow more than Claude does."
@@ -74,8 +76,12 @@ export function OpenCodeForkRows({
         ? "Loading this host's OpenCode catalog…"
         : catalog.status === "empty"
           ? "This host's OpenCode reported no models."
-          : `Couldn't read this host's OpenCode models: ${catalog.message}`;
-    return <SettingsRow label="OpenCode model" hint={hint} />;
+          : modelsError("Couldn't read this host's OpenCode models", catalog.message);
+    return (
+      <SettingsCard>
+        <SettingsRow label="OpenCode model" hint={hint} />
+      </SettingsCard>
+    );
   }
 
   const hostDefault = catalog.models.find((entry) => entry.isDefault);
@@ -87,7 +93,7 @@ export function OpenCodeForkRows({
   // A "default" saved from Paseo's own Default option means Model default.
   const thinking = values.forkOpenCodeThinking === "default" ? "" : values.forkOpenCodeThinking;
   return (
-    <>
+    <SettingsCard>
       <SettingsSelect
         label="OpenCode model"
         hint={
@@ -127,7 +133,7 @@ export function OpenCodeForkRows({
         disabled={saving || !model}
         onValueChange={(forkOpenCodeThinking) => onSave({ forkOpenCodeThinking })}
       />
-    </>
+    </SettingsCard>
   );
 }
 
@@ -168,29 +174,42 @@ export function ModelFallback({
 }) {
   const [provider, setProvider] = useState<Rule["provider"] | "">(rule?.provider ?? "");
   return (
-    <>
-      <SettingsRow
-        label="Saved backup"
-        hint={rule ? `${FAMILY_LABEL[rule.provider]} · ${rule.from} → ${rule.to}` : "Off"}
-      />
-      {rule ? (
-        <SettingsAction label="Remove saved backup" actionLabel="Remove" disabled={saving} onPress={() => save(null)} />
-      ) : null}
-      <SettingsSelect<Rule["provider"] | "">
-        label="Backup provider"
-        hint="Save a model pair for new agents when their requested model is unavailable. Requires auto-switching."
-        value={provider}
-        disabled={saving}
-        options={[
-          { value: "", label: "Choose a provider" },
-          ...MODEL_FALLBACK_FAMILIES.map((value) => ({ value, label: FAMILY_LABEL[value] })),
-        ]}
-        onValueChange={setProvider}
-      />
+    <View style={{ gap: 12 }}>
+      <SettingsCard>
+        <SettingsRow
+          label="Saved backup"
+          hint={rule ? `${FAMILY_LABEL[rule.provider]} · ${rule.from} → ${rule.to}` : "Off"}
+        />
+        {rule ? (
+          <SettingsAction
+            label="Remove saved backup"
+            actionLabel="Remove"
+            disabled={saving}
+            onPress={() => save(null)}
+          />
+        ) : null}
+        <SettingsSelect<Rule["provider"] | "">
+          label="Backup provider"
+          hint="For new agents whose model is unavailable. Requires auto-switching."
+          value={provider}
+          disabled={saving}
+          options={[
+            { value: "", label: "None" },
+            ...MODEL_FALLBACK_FAMILIES.map((value) => ({ value, label: FAMILY_LABEL[value] })),
+          ]}
+          onValueChange={setProvider}
+        />
+      </SettingsCard>
       {provider ? <ModelPair key={provider} provider={provider} rule={rule} save={save} saving={saving} /> : null}
-    </>
+    </View>
   );
 }
+
+const note = (hint: string) => (
+  <SettingsCard>
+    <SettingsRow label="Models" hint={hint} />
+  </SettingsCard>
+);
 
 function ModelPair({
   provider,
@@ -206,9 +225,8 @@ function ModelPair({
   const catalog = useCatalog(provider);
   const [from, setFrom] = useState(rule?.provider === provider ? rule.from : "");
   const [to, setTo] = useState(rule?.provider === provider ? rule.to : "");
-  if (catalog.status === "loading") return <SettingsRow label="Models" hint="Loading models…" />;
-  if (catalog.status === "error")
-    return <SettingsRow label="Models" hint={`Couldn't load models: ${catalog.message}`} />;
+  if (catalog.status === "loading") return note("Loading models…");
+  if (catalog.status === "error") return note(modelsError("Couldn't load models", catalog.message));
 
   const options =
     catalog.status === "ready"
@@ -216,10 +234,9 @@ function ModelPair({
           .filter((model) => model.isSelectable !== false && model.id !== "default")
           .map((model) => ({ value: model.id, label: model.label }))
       : [];
-  if (!options.length) return <SettingsRow label="Models" hint="This provider has no selectable models." />;
+  if (!options.length) return note("This provider has no selectable models.");
 
-  if (options.length === 1)
-    return <SettingsRow label="Models" hint="A backup requires two selectable models. Choose another provider." />;
+  if (options.length === 1) return note("A backup requires two selectable models. Choose another provider.");
 
   const available = (id: string) => options.some((option) => option.value === id);
   const choices = (id: string, exclude = "") => [
@@ -229,7 +246,7 @@ function ModelPair({
   ];
   const unchanged = rule?.provider === provider && from === rule.from && to === rule.to;
   return (
-    <>
+    <SettingsCard>
       <SettingsSelect
         label="Requested model"
         value={from}
@@ -253,6 +270,6 @@ function ModelPair({
         disabled={saving || unchanged || from === to || !available(from) || !available(to)}
         onPress={() => save({ provider, from, to })}
       />
-    </>
+    </SettingsCard>
   );
 }

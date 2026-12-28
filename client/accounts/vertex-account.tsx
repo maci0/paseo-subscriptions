@@ -65,6 +65,9 @@ export function VertexAccountForm({
             : !VertexSchema.shape.region.safeParse(location).success
               ? "Enter a location such as global or us-central1."
               : null;
+  const edited =
+    [label.trim(), path.trim(), project.trim(), location, openCode, model].join() !==
+    [opened.label, "", opened.project, opened.region, opened.openCode, opened.model].join();
   // A typed shortcut goes with the switch shown beside it: the server refuses one without it.
   const on = family !== "pi" && model !== opened.model ? openCode : kept(openCode, opened.openCode, current.openCode);
   const submit = () =>
@@ -80,14 +83,23 @@ export function VertexAccountForm({
     });
   function done() {
     toast.show(
-      family === "pi" && !model
-        ? "Vertex AI saved. Choose a google-vertex model in Pi."
-        : "Vertex AI saved. New sessions use these settings.",
+      account && !edited
+        ? "Vertex AI sign-in works."
+        : family === "pi" && !model
+          ? "Vertex AI saved. Choose a google-vertex model in Pi."
+          : "Vertex AI saved. New sessions use these settings.",
       { variant: "success" },
     );
     onDone();
   }
-  function field(title: string, value: string, change: (v: string) => void, placeholder: string, maxLength: number) {
+  function field(
+    title: string,
+    value: string,
+    change: (v: string) => void,
+    placeholder: string,
+    maxLength: number,
+    hint?: string,
+  ) {
     return (
       <Field theme={theme} title={title}>
         {input({
@@ -100,11 +112,12 @@ export function VertexAccountForm({
           label: title,
           maxLength,
         })}
+        {hint ? <Text style={text.small}>{hint}</Text> : null}
       </Field>
     );
   }
   return (
-    <View style={{ gap: 12 }}>
+    <View style={{ gap: 16 }}>
       {field("Name", label, setLabel, "Work", 40)}
       {field(
         "Service account file on host",
@@ -112,11 +125,8 @@ export function VertexAccountForm({
         setPath,
         account ? "Keep current file" : "~/.secrets/service-account.json",
         4096,
+        account ? "Use a file path only." : "Use a file path only. Leave blank to use GOOGLE_APPLICATION_CREDENTIALS.",
       )}
-      <Text style={text.small}>
-        Use a file path only.{" "}
-        {account ? "Leave blank to keep the current file." : "Leave blank to use GOOGLE_APPLICATION_CREDENTIALS."}
-      </Text>
       {field("Google Cloud project ID", project, setProject, "Use the file's project", 30)}
       {field("Location", region, setRegion, "global", 40)}
       <SettingsCard>
@@ -127,16 +137,16 @@ export function VertexAccountForm({
           onValueChange={setOpenCode}
         />
       </SettingsCard>
-      {family === "pi" || openCode ? (
-        <View style={{ gap: 4 }}>
-          {field("Composer model shortcut (optional)", shortcut, setShortcut, "gemini-3.5-flash", 142)}
-          <Text style={text.small}>
-            {family === "pi" ? "Picking this Pi account selects the model. " : ""}
-            {openCode ? "Adds a button to the OpenCode composer. " : ""}
-            Use an ID your project can access.
-          </Text>
-        </View>
-      ) : null}
+      {family === "pi" || openCode
+        ? field(
+            "Composer model shortcut (optional)",
+            shortcut,
+            setShortcut,
+            "gemini-3.5-flash",
+            142,
+            `${family === "pi" ? "Picking this Pi account selects the model. " : ""}${openCode ? "Adds a button to the OpenCode composer. " : ""}Use an ID your project can access.`,
+          )
+        : null}
       <Text style={text.small}>
         Billed by Google Cloud when selected. The host checks sign-in with gcloud without sending a prompt.
         {family === "pi" && !model ? " Choose a google-vertex Gemini model in Pi." : ""}
@@ -144,6 +154,9 @@ export function VertexAccountForm({
       <FormFooter
         theme={theme}
         editing={Boolean(account)}
+        changed={edited}
+        // The server refuses a service account file that changed until it's checked again.
+        recheck
         missing={[!label.trim() && "name"]}
         invalid={invalid}
         error={error}

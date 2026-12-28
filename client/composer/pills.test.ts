@@ -11,7 +11,9 @@ import { agentMenu, contributePills } from "./pills";
 
 // The menu and the confirmations are React Native views; the pill logic only hands them what they
 // need. The mocked menu keeps what it reads its entries with, so they can be read as it would.
+vi.mock("react-native", () => ({ View: "View" }));
 vi.mock("./account-menu", () => ({
+  MENU_PADDING: 8,
   accountMenu: (_store: unknown, entriesOf: (state: StateView) => readonly MenuEntry[]) =>
     Object.assign(() => null, { entriesOf }),
 }));
@@ -758,6 +760,14 @@ describe("the account button, where the composer has the Account control", () =>
     expect(kept.ids).toContain("fork-opencode");
     // Also for an agent the daemon hasn't listed yet.
     expect((await buttons({ inComposer: true, route: null, openCodeAvailable: true })).count).toBe(1);
+  });
+
+  it("steps back entirely while the visible control opens this same menu, OpenCode entry included", async () => {
+    const options = { inComposer: true, keep: true, route: { inComposer: true }, openCodeAvailable: true };
+    setControlShown(AGENT, {}, true);
+    expect((await buttons(options)).ids).toContain("fork-opencode");
+    setControlShown(AGENT, {}, true, true);
+    expect((await buttons(options)).count).toBe(0);
   });
 
   // The control shows only the account's name, and on a phone it sits in a sheet.

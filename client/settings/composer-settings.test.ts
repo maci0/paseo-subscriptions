@@ -2,7 +2,7 @@ import { describe, expect, it, vi } from "vitest";
 import { type Preferences, preferences } from "../../shared/preferences";
 import { required } from "../../shared/required.test-support";
 
-vi.mock("@getpaseo/plugin/client/ui", () => ({ SettingsSwitch: "SettingsSwitch" }));
+vi.mock("@getpaseo/plugin/client/ui", () => ({ SettingsCard: "SettingsCard", SettingsSwitch: "SettingsSwitch" }));
 
 const { ComposerPillRows } = await import("./composer-settings");
 

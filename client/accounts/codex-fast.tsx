@@ -1,14 +1,14 @@
 import type { PluginSurfaceProps } from "@getpaseo/plugin/client";
 import { Modal, useToast } from "@getpaseo/plugin/client/ui";
 import { useState } from "react";
-import { Text, View } from "react-native";
+import { Text } from "react-native";
 import { CodexFastUntilSchema, codexFastLive } from "../../shared/codex-fast-date";
 import type { AccountView } from "../../shared/model";
 import { localDay } from "../../shared/planning";
 import { setCodexFastUntil } from "../../shared/rpc";
 import type { ZeroSubStore } from "../store";
-import { ACTIONS, AlertText, Button, ErrorText, useText } from "../ui";
-import { useSave, useTextInput } from "./form";
+import { AlertText, Button, ErrorText, useText } from "../ui";
+import { formActions, useSave, useTextInput } from "./form";
 
 type Theme = PluginSurfaceProps["theme"];
 
@@ -82,16 +82,10 @@ export function CodexFastModal({
           <AlertText theme={theme}>That date has passed. Use today or later.</AlertText>
         ) : null}
         <ErrorText theme={theme} error={error} />
-        <View style={ACTIONS}>
-          <Button
-            theme={theme}
-            label="Cancel"
-            tooltip="Keep the current Fast mode date"
-            tooltipAlign="end"
-            disabled={saving}
-            onPress={onClose}
-          />
-          {current ? (
+        {formActions(theme, {
+          onCancel: onClose,
+          saving,
+          extra: current ? (
             <Button
               theme={theme}
               label="Clear"
@@ -101,18 +95,13 @@ export function CodexFastModal({
               disabled={saving}
               onPress={() => submit("")}
             />
-          ) : null}
-          <Button
-            theme={theme}
-            tone="primary"
-            label="Save Fast mode date"
-            tooltip="Run this account's agents in Fast mode through this date"
-            tooltipAlign="end"
-            busy={saving && !clearing}
-            disabled={!changed || saving}
-            onPress={() => submit(typed)}
-          />
-        </View>
+          ) : null,
+          label: "Save",
+          tooltip: "Run this account's agents in Fast mode through this date",
+          busy: saving && !clearing,
+          disabled: !changed || saving,
+          onPress: () => submit(typed),
+        })}
       </Modal.Content>
     </Modal>
   );

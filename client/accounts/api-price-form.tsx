@@ -1,41 +1,50 @@
 import type { PluginSurfaceProps } from "@getpaseo/plugin/client";
 import { type Dispatch, type SetStateAction, useRef } from "react";
 import { Text, View } from "react-native";
-import { apiUsageLines } from "../../shared/format";
-import type { AccountView, ApiPrice } from "../../shared/model";
+import { apiUsageLines, paidStandIn } from "../../shared/format";
+import { type AccountView, type ApiPrice, FAMILY_LABEL } from "../../shared/model";
 import { nfc } from "../../shared/text";
-import { Button, IconButton, ROW, useText } from "../ui";
+import { Button, IconButton, iconEdge, ROW, useText } from "../ui";
 import { Field, useTextInput } from "./form";
 
 type Theme = PluginSurfaceProps["theme"];
+
+/** How a paid account bills and when it's used; short until its card is opened. */
+export function billingLine(unit: string, account: AccountView, paidFallback: boolean, expanded: boolean): string {
+  const standIn = paidStandIn(account);
+  const use = expanded
+    ? `used only ${
+        standIn && paidFallback ? `when every ${FAMILY_LABEL[account.family]} subscription account is out, ` : ""
+      }as the default or when picked for an agent`
+    : standIn
+      ? `fallback ${paidFallback ? "on" : "off"}`
+      : "manual only";
+  return `Billed per ${unit} · ${use}`;
+}
 
 /** Monthly tokens and estimated cost replace subscription usage bars. */
 export function ApiUsage({
   theme,
   account,
   paidFallback,
-  familyLabel,
+  expanded,
 }: {
   theme: Theme;
   account: AccountView;
   paidFallback: boolean;
-  familyLabel: string;
+  expanded: boolean;
 }) {
   const text = useText(theme);
   const priced = account.azure ?? account.bedrock;
   if (!priced) return null;
   const { tokens, cost, note } = apiUsageLines(priced);
   return (
-    <View style={{ gap: 4 }}>
+    <>
       <Text style={text.small}>{tokens}</Text>
       <Text style={text.small}>{cost}</Text>
       {note ? <Text style={text.small}>{note}</Text> : null}
-      <Text style={text.small}>
-        {paidFallback
-          ? `Billed per token · used by itself only when every ${familyLabel} subscription account is out, or when picked`
-          : "Billed per token · used only as the default or when picked for an agent"}
-      </Text>
-    </View>
+      <Text style={text.small}>{billingLine("token", account, paidFallback, expanded)}</Text>
+    </>
   );
 }
 
@@ -73,15 +82,15 @@ export function PriceFields<Row extends PriceRow>({
   const text = useText(theme);
   const input = useTextInput(theme, !saving);
   const nextRowId = useRef(rows.length);
-  const cell = (row: Row, field: Exclude<keyof BedrockPriceRow, "id">, placeholder: string, flex: number) => (
-    <View style={{ flex, minWidth: 76 * flex, gap: 3 }}>
-      <Text style={text.small}>{placeholder}</Text>
+  const cell = (row: Row, field: Exclude<keyof BedrockPriceRow, "id">, title: string) => (
+    <View style={{ flex: 1, minWidth: 76, gap: 6 }}>
+      <Text style={text.small}>{title}</Text>
       {input({
         value: (row as unknown as BedrockPriceRow)[field],
         onChangeText: (value) =>
           setRows((all) => all.map((current) => (current.id === row.id ? { ...current, [field]: value } : current))),
-        placeholder,
-        label: field === "model" ? "Model" : `${placeholder} price of ${row.model || "this model"}`,
+        placeholder: "",
+        label: field === "model" ? "Model" : `${title} price of ${row.model || "this model"}`,
         maxLength: field === "model" ? 200 : 12,
         numeric: field !== "model",
       })}
@@ -91,21 +100,25 @@ export function PriceFields<Row extends PriceRow>({
     <Field theme={theme} title="Prices (optional, USD per 1M tokens)">
       <Text style={text.small}>{note}</Text>
       {rows.map((row) => (
-        <View key={row.id} style={{ flexDirection: "row", flexWrap: "wrap", alignItems: "flex-end", gap: 6 }}>
-          {cell(row, "model", "Model", 2)}
-          {cell(row, "input", "Input", 1)}
-          {cell(row, "cachedInput", bedrock ? "Cache read" : "Cached", 1)}
-          {bedrock ? cell(row, "cacheWrite", "Cache write", 1) : null}
-          {cell(row, "output", "Output", 1)}
-          <View style={{ paddingBottom: 4 }}>
-            <IconButton
-              theme={theme}
-              icon="Trash2"
-              label={row.model ? `Remove prices for ${row.model}` : "Remove price"}
-              tooltip="Remove this model's prices"
-              disabled={saving}
-              onPress={() => setRows((all) => all.filter((current) => current.id !== row.id))}
-            />
+        <View key={row.id} style={{ gap: 8, paddingBottom: 6 }}>
+          <View style={{ flexDirection: "row", alignItems: "flex-end", gap: 8 }}>
+            {cell(row, "model", "Model")}
+            <View style={{ ...iconEdge(), paddingBottom: 5 }}>
+              <IconButton
+                theme={theme}
+                icon="Trash2"
+                label={row.model ? `Remove prices for ${row.model}` : "Remove price"}
+                tooltip="Remove this model's prices"
+                disabled={saving}
+                onPress={() => setRows((all) => all.filter((current) => current.id !== row.id))}
+              />
+            </View>
+          </View>
+          <View style={ROW}>
+            {cell(row, "input", "Input")}
+            {cell(row, "cachedInput", bedrock ? "Cache read" : "Cached")}
+            {bedrock ? cell(row, "cacheWrite", "Cache write") : null}
+            {cell(row, "output", "Output")}
           </View>
         </View>
       ))}
@@ -115,9 +128,7 @@ export function PriceFields<Row extends PriceRow>({
           size="small"
           icon="Plus"
           label="Add model"
-          tooltip="Add prices for another model"
           disabled={saving}
-          tooltipAlign="start"
           onPress={() => {
             const id = nextRowId.current++;
             setRows((all) => [

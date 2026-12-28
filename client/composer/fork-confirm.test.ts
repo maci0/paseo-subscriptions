@@ -13,10 +13,10 @@ vi.mock("react", async (importOriginal) => ({
   ...(await import("../render.test-support")).hooks,
   useSyncExternalStore: (_subscribe: unknown, read: () => unknown) => read(),
 }));
-vi.mock("react-native", () => ({ Text: "Text", View: "View" }));
-vi.mock("@getpaseo/plugin/client/ui", () => ({ useToast: () => toast }));
-vi.mock("../ui", () => ({
-  ACTIONS: {},
+vi.mock("react-native", () => ({ Platform: { OS: "web" }, Text: "Text", View: "View" }));
+vi.mock("@getpaseo/plugin/client/ui", () => ({ Icon: "Icon", useToast: () => toast }));
+vi.mock("../ui", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("../ui")>()),
   Button: "Button",
   ErrorText: "ErrorText",
   useText: () => new Proxy({}, { get: () => ({}) }),

@@ -3,8 +3,8 @@ import type { ReactNode } from "react";
 import { Text, View } from "react-native";
 import { formatPercent } from "../../shared/format";
 import { PACE_GATE_PERCENT, type PaceView } from "../../shared/model";
-import { MONO, quotaColor, quotaPalette } from "../colors";
-import { Hint, RADIUS, useText } from "../ui";
+import { NUMERALS, quotaColor, quotaPalette } from "../colors";
+import { Hint, Track, useText } from "../ui";
 
 type Theme = PluginHostProps["theme"];
 
@@ -75,10 +75,10 @@ export function describePace(pace: PaceView): PaceCopy {
 function Segments({ theme, parts }: { theme: Theme; parts: Segment[] }) {
   const colors = theme.colors;
   return (
-    <Text style={{ color: colors.foregroundMuted, fontSize: 12 }}>
+    <Text style={{ color: colors.foregroundMuted, fontSize: 12, lineHeight: 16, fontVariant: NUMERALS }}>
       {parts.map((part) =>
         part.bold ? (
-          <Text key={part.id} style={{ color: colors.foreground, fontFamily: MONO, fontWeight: "600" }}>
+          <Text key={part.id} style={{ color: colors.foreground, fontWeight: "600" }}>
             {part.text}
           </Text>
         ) : (
@@ -118,29 +118,9 @@ function PaceBar({
         aria-valuemin={0}
         aria-valuemax={100}
         aria-valuenow={Math.round(Math.min(100, now))}
-        style={{
-          height: 6,
-          borderRadius: RADIUS.bar,
-          backgroundColor: colors.surface2,
-          overflow: "hidden",
-          marginTop: 3,
-        }}
+        style={{ marginTop: 3 }}
       >
-        {fills.map(([percent, opacity]) => (
-          <View
-            key={opacity}
-            style={{
-              position: "absolute",
-              left: 0,
-              top: 0,
-              height: 6,
-              borderRadius: RADIUS.bar,
-              width: `${Math.min(100, percent)}%`,
-              backgroundColor: color,
-              opacity,
-            }}
-          />
-        ))}
+        <Track theme={theme} fills={fills.map(([percent, opacity]) => [percent, color, opacity] as const)} />
       </View>
       {tick === null ? null : (
         <View
@@ -150,6 +130,7 @@ function PaceBar({
             top: 0,
             width: 2,
             height: 12,
+            borderRadius: 1,
             marginLeft: -1,
             backgroundColor: colors.foreground,
           }}
@@ -241,7 +222,7 @@ export function PaceSection({ theme, pace }: { theme: Theme; pace: PaceView }) {
           />
         </View>
       ) : null}
-      {copy.held ? <Text style={text.warning}>{copy.held}</Text> : null}
+      {copy.held ? <Text style={[text.small, { color: text.warning.color }]}>{copy.held}</Text> : null}
     </View>
   );
 }

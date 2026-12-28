@@ -19,13 +19,13 @@ describe("which agents' Account controls are on screen", () => {
     const sheet = {};
     setControlShown("a", toolbar, true);
     setControlShown("a", sheet, true);
-    expect(controlShown("a")).toBe(true);
+    expect(controlShown("a")).toBe("list");
     expect(changed).toHaveBeenCalledTimes(1);
     expect(changed).toHaveBeenLastCalledWith("a");
     setControlShown("a", toolbar, false);
-    expect(controlShown("a")).toBe(true);
+    expect(controlShown("a")).toBe("list");
     setControlShown("a", sheet, false);
-    expect(controlShown("a")).toBe(false);
+    expect(controlShown("a")).toBeNull();
     expect(changed).toHaveBeenCalledTimes(2);
     // A mount going off that was never on changes nothing.
     setControlShown("b", {}, false);
@@ -33,6 +33,38 @@ describe("which agents' Account controls are on screen", () => {
     stop();
     setControlShown("a", toolbar, true);
     expect(changed).toHaveBeenCalledTimes(2);
+  });
+
+  it("says whether a visible control opens the whole menu, and tells when that changes", () => {
+    const changed = vi.fn();
+    const stop = subscribeControlShown(changed);
+    const toolbar = {};
+    setControlShown("a", {}, true);
+    setControlShown("a", toolbar, true, true);
+    expect(controlShown("a")).toBe("menu");
+    expect(changed).toHaveBeenCalledTimes(2);
+    setControlShown("a", toolbar, true, false);
+    expect(controlShown("a")).toBe("list");
+    expect(changed).toHaveBeenCalledTimes(3);
+    stop();
+  });
+
+  it("counts a control in the composer's sheet as a list, whatever it opens in the toolbar", () => {
+    let dialog: object | null = null;
+    const node = { checkVisibility: () => true, closest: () => dialog };
+    const watcher = watchControl(
+      "a",
+      () => node,
+      vi.fn(),
+      500,
+      () => true,
+    );
+    expect(controlShown("a")).toBe("menu");
+    dialog = {};
+    watcher.check();
+    expect(controlShown("a")).toBe("list");
+    watcher.stop();
+    expect(controlShown("a")).toBeNull();
   });
 
   it("asks a web element whether it's visible, counting hidden and transparent as off screen", () => {
@@ -72,25 +104,25 @@ describe("which agents' Account controls are on screen", () => {
       const node = { checkVisibility: () => visible, closest: () => dialog };
       const inSheet = vi.fn();
       const watcher = watchControl("a", () => node, inSheet, 500);
-      expect(controlShown("a")).toBe(true);
+      expect(controlShown("a")).toBe("list");
       expect(inSheet).toHaveBeenCalledExactlyOnceWith(false);
       // Its tab goes out of view: seen when laid out again, without waiting for the timer.
       visible = false;
       watcher.check();
-      expect(controlShown("a")).toBe(false);
+      expect(controlShown("a")).toBeNull();
       visible = true;
       dialog = {};
       vi.advanceTimersByTime(499);
-      expect(controlShown("a")).toBe(false);
+      expect(controlShown("a")).toBeNull();
       vi.advanceTimersByTime(1);
-      expect(controlShown("a")).toBe(true);
+      expect(controlShown("a")).toBe("list");
       expect(inSheet.mock.calls).toEqual([[false], [true]]);
       // After removal, neither timer nor late layout restores visibility.
       watcher.stop();
-      expect(controlShown("a")).toBe(false);
+      expect(controlShown("a")).toBeNull();
       watcher.check();
       vi.advanceTimersByTime(1_000);
-      expect(controlShown("a")).toBe(false);
+      expect(controlShown("a")).toBeNull();
     } finally {
       vi.useRealTimers();
     }

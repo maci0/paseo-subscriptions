@@ -106,12 +106,12 @@ Under Claude, choose **Add → AWS Bedrock** and enter:
 - **Name**, as for any account.
 - **AWS region** code, for example `us-east-1` or `eu-central-1`. When you open the form, the plugin looks for one in the daemon's `AWS_REGION` or `AWS_DEFAULT_REGION`, then in its profile in `~/.aws/config` (or `AWS_CONFIG_FILE`), then in the EC2 instance's metadata (IMDSv2). This takes at most 1.5 seconds and never runs at startup.
 - **Credentials**, one of:
-  - **Host's AWS credentials**: the AWS default chain where the daemon runs (its environment, `~/.aws`, the role of an EC2 instance or ECS task). The plugin stores nothing.
+  - **Host credentials**: the AWS default chain where the daemon runs (its environment, `~/.aws`, the role of an EC2 instance or ECS task). The plugin stores nothing.
   - **AWS profile**: a profile in the host's `~/.aws/config`. The plugin stores only its name.
   - **Access key**: an access key ID and secret, with a session token for temporary credentials. The plugin stores them in the account's home (see below).
 - **Models** (optional): the IDs of models or inference profiles that are enabled in your AWS account, for `ANTHROPIC_MODEL`, `ANTHROPIC_DEFAULT_OPUS_MODEL`, `ANTHROPIC_DEFAULT_SONNET_MODEL` and `ANTHROPIC_DEFAULT_HAIKU_MODEL`. An empty field keeps Claude Code's default for Bedrock. Claude Code translates Paseo's IDs (`claude-opus-5-5`, `claude-sonnet-5-5`, `claude-haiku-5-5`). Its names `opus`, `sonnet` and `haiku` can stand for older models you can't use (a Sonnet 4.5 profile for `sonnet` in `eu-central-1`, for example). If one fails, set Opus, Sonnet and Haiku to enabled inference profiles such as `global.anthropic.claude-sonnet-5-5`.
 
-There is no sign-in. When you add the account or change its credentials or region, the daemon runs `aws sts get-caller-identity` and then `aws bedrock list-inference-profiles` in the region, if `aws` is installed. With **Host's AWS credentials** and `AWS_BEARER_TOKEN_BEDROCK` set, only the second command runs, and a refusal allows saving with a warning.
+There is no sign-in. When you add the account or change its credentials or region, the daemon runs `aws sts get-caller-identity` and then `aws bedrock list-inference-profiles` in the region, if `aws` is installed. With **Host credentials** and `AWS_BEARER_TOKEN_BEDROCK` set, only the second command runs, and a refusal allows saving with a warning.
 
 - Missing, invalid or expired credentials, and a profile that doesn't exist, prevent saving.
 - Without the CLI, without a network, or if AWS refuses to list the profiles, the plugin saves and warns you. The first turn shows whether you have access.

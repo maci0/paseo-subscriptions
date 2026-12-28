@@ -1,41 +1,38 @@
 import type { PluginButtonContentProps, PluginHostProps } from "@getpaseo/plugin/client";
 import { Icon } from "@getpaseo/plugin/client/ui";
 import { type ComponentType, useEffect, useRef, useState } from "react";
-import { Platform, Pressable, ScrollView, Text, useWindowDimensions, View, type ViewStyle } from "react-native";
-import { isLight } from "../colors";
-import { RADIUS, targetSize } from "../ui";
+import { Pressable, ScrollView, Text, useWindowDimensions, View, type ViewStyle } from "react-native";
+import { popoverShadow, tooltipBox } from "../colors";
+import { targetSize } from "../ui";
+import { MENU_PADDING } from "./account-menu";
 
-/** Wide Account control in Paseo's pill/popover style. */
-const PILL = {
-  minHeight: 32,
-  paddingHorizontal: 12,
-  paddingVertical: 4,
-  gap: 8,
-  radius: RADIUS.control,
-  fontSize: 12,
-  maxWidth: 160,
+/** Sized as Paseo's own message box controls. Fits the provider and both names of a move. */
+const CONTROL = {
+  minHeight: 28,
+  paddingHorizontal: 8,
+  gap: 4,
+  iconSize: 16,
+  chevronSize: 14,
+  fontSize: 14,
+  maxWidth: 320,
 };
+/** Paseo's lists, tall enough for a dozen accounts where the window is. */
 const POPOVER = {
-  offset: 12,
+  offset: 6,
   margin: 8,
   minWidth: 280,
   maxWidth: 420,
-  maxHeight: 440,
-  radius: RADIUS.card,
-  padding: 12,
-  gap: 8,
+  maxHeight: 600,
+  radius: 8,
+  padding: MENU_PADDING,
 };
 /** Paseo's tooltips: above, centered, 6 from the button, at most 280 wide. */
 const TOOLTIP = {
   offset: 6,
   maxWidth: 280,
-  paddingVertical: 4,
-  paddingHorizontal: 8,
-  radius: RADIUS.field,
-  fontSize: 12,
   delayMs: 300,
 };
-/** Web uses `position: fixed`; native a list. A Modal under a Paseo dialog can hang the app.
+/** Only the web draws this control; native apps get a list. A Modal under a Paseo dialog can hang the app.
  * RN's ViewStyle has no "fixed" (web-only), so it widens to the style's own type once. */
 const FIXED: ViewStyle["position"] = "fixed" as ViewStyle["position"];
 
@@ -114,7 +111,7 @@ export function AccountPillButton({ host, agentId, title, icon, label, Menu }: A
     : 0;
 
   return (
-    <View {...(Platform.OS === "web" ? { onKeyDown: onEscape } : {})}>
+    <View {...{ onKeyDown: onEscape }}>
       <Pressable
         ref={trigger}
         accessibilityRole="button"
@@ -129,30 +126,26 @@ export function AccountPillButton({ host, agentId, title, icon, label, Menu }: A
           return {
             flexDirection: "row",
             alignItems: "center",
-            gap: PILL.gap,
-            minHeight: targetSize(PILL.minHeight),
-            paddingHorizontal: PILL.paddingHorizontal,
-            paddingVertical: PILL.paddingVertical,
-            borderRadius: PILL.radius,
-            borderWidth: 1,
-            borderColor: colors.border,
-            backgroundColor: pressed || hovered || anchor ? colors.surface2 : colors.surface1,
+            gap: CONTROL.gap,
+            minHeight: targetSize(CONTROL.minHeight),
+            paddingHorizontal: CONTROL.paddingHorizontal,
+            borderRadius: CONTROL.minHeight,
+            backgroundColor: pressed || hovered || anchor ? colors.surface2 : "transparent",
             flexShrink: 1,
             minWidth: 0,
-            maxWidth: PILL.maxWidth,
+            maxWidth: CONTROL.maxWidth,
           };
         }}
       >
-        <View style={{ width: 16, height: 16, alignItems: "center", justifyContent: "center", flexShrink: 0 }}>
-          <Icon name={icon} size={14} color={colors.foregroundMuted} />
+        <View style={{ flexShrink: 0 }}>
+          <Icon name={icon} size={CONTROL.iconSize} color={colors.foregroundMuted} />
         </View>
-        <Text
-          numberOfLines={1}
-          style={{ fontSize: PILL.fontSize, color: anchor ? colors.foreground : colors.foregroundMuted, flexShrink: 1 }}
-        >
+        <Text numberOfLines={1} style={{ fontSize: CONTROL.fontSize, color: colors.foregroundMuted, flexShrink: 1 }}>
           {label}
         </Text>
-        <Icon name="ChevronUp" size={12} color={colors.foregroundMuted} />
+        <View style={{ flexShrink: 0 }}>
+          <Icon name="ChevronDown" size={CONTROL.chevronSize} color={colors.foregroundMuted} />
+        </View>
       </Pressable>
       {tip && !anchor && title ? (
         <View
@@ -166,18 +159,8 @@ export function AccountPillButton({ host, agentId, title, icon, label, Menu }: A
             zIndex: 1000,
           }}
         >
-          <View
-            style={{
-              maxWidth: TOOLTIP.maxWidth,
-              paddingVertical: TOOLTIP.paddingVertical,
-              paddingHorizontal: TOOLTIP.paddingHorizontal,
-              borderRadius: TOOLTIP.radius,
-              borderWidth: 1,
-              borderColor: colors.border,
-              backgroundColor: popoverColor(colors),
-            }}
-          >
-            <Text style={{ fontSize: TOOLTIP.fontSize, color: colors.foreground }}>{title}</Text>
+          <View style={{ ...tooltipBox(colors), maxWidth: TOOLTIP.maxWidth }}>
+            <Text style={{ fontSize: 12, color: colors.foreground }}>{title}</Text>
           </View>
         </View>
       ) : null}
@@ -186,8 +169,6 @@ export function AccountPillButton({ host, agentId, title, icon, label, Menu }: A
           <Pressable
             accessibilityRole="button"
             accessibilityLabel="Close"
-            accessibilityElementsHidden
-            importantForAccessibility="no-hide-descendants"
             aria-hidden
             tabIndex={-1}
             onPress={close}
@@ -208,11 +189,12 @@ export function AccountPillButton({ host, agentId, title, icon, label, Menu }: A
               borderRadius: POPOVER.radius,
               borderWidth: 1,
               borderColor: colors.border,
-              backgroundColor: popoverColor(colors),
+              backgroundColor: colors.surface1,
+              boxShadow: popoverShadow(colors),
               overflow: "hidden",
             }}
           >
-            <ScrollView style={{ maxHeight }} contentContainerStyle={{ padding: POPOVER.padding, gap: POPOVER.gap }}>
+            <ScrollView style={{ maxHeight }} contentContainerStyle={{ padding: POPOVER.padding }}>
               <Menu {...host} context="agent" workspaceId="" agentId={agentId} close={close} />
             </ScrollView>
           </View>
@@ -220,9 +202,4 @@ export function AccountPillButton({ host, agentId, title, icon, label, Menu }: A
       ) : null}
     </View>
   );
-}
-
-/** Paseo's popovers: the page's own color in a light theme, a step up from it in a dark one. */
-export function popoverColor(colors: { surface0: string; surface2: string }): string {
-  return isLight(colors.surface0) ? colors.surface0 : colors.surface2;
 }

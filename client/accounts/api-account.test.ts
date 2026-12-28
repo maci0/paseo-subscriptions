@@ -10,6 +10,8 @@ vi.mock("react", async (importOriginal) => ({
   ...(await import("../render.test-support")).hooks,
 }));
 vi.mock("react-native", () => ({
+  Dimensions: { get: () => ({ width: 1200 }) },
+  Platform: { OS: "web" },
   Text: "Text",
   View: "View",
   Pressable: "Pressable",
@@ -17,6 +19,7 @@ vi.mock("react-native", () => ({
 }));
 vi.mock("@getpaseo/plugin/client", () => ({ openExternalUrl: async () => undefined }));
 vi.mock("@getpaseo/plugin/client/ui", () => ({
+  Icon: "Icon",
   SettingsCard: "SettingsCard",
   SettingsSelect: "SettingsSelect",
   SettingsSwitch: "SettingsSwitch",
@@ -25,17 +28,8 @@ vi.mock("@getpaseo/plugin/client/ui", () => ({
   TextInput: "TextInput",
   useToast: () => ({ show: () => undefined, error: () => undefined }),
 }));
-vi.mock("../ui", () => ({
-  ACTIONS: {},
-  CANCEL_TIP: "Close without adding an account",
-  KEEP_TIP: "Keep the current settings",
-  RADIUS: { field: 6, control: 8, card: 12, pill: 999 },
-  INSECURE_HTTP_HINT:
-    "Over http:// the key travels unencrypted. Use https:// unless the gateway is on a network you trust.",
-  insecureHttpUrl: (baseUrl: string) => {
-    const url = baseUrl.trim();
-    return /^http:\/\//i.test(url) && !/^http:\/\/(localhost|127\.[\d.]+|\[::1\])(?=[:/]|$)/i.test(url);
-  },
+vi.mock("../ui", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("../ui")>()),
   Button: "Button",
   ErrorText: "ErrorText",
   useText: () => new Proxy({}, { get: () => ({}) }),
@@ -117,11 +111,11 @@ describe("saving", () => {
 
   it("asks for a gateway's base URL, adding or editing", () => {
     const adding = setUp({ family: "antigravity" });
-    expect(adding.shows("Add the name, key and base URL to add this account.")).toBe(true);
+    expect(adding.shows("Enter the name, key and base URL to add this account.")).toBe(true);
     adding.type("Account name", "Gateway");
     adding.type("API key", "example-key");
     expect(adding.button("Add account").props.disabled).toBe(true);
-    expect(adding.shows("Add the base URL to add this account.")).toBe(true);
+    expect(adding.shows("Enter the base URL to add this account.")).toBe(true);
     adding.type("Base URL", "https://gateway.example.com");
     expect(adding.button("Add account").props.disabled).toBe(false);
 
@@ -132,10 +126,10 @@ describe("saving", () => {
         api: { keyKind: "api_key", baseUrl: "https://gateway.example.com" },
       },
     });
-    expect(editing.shows("Change something.")).toBe(true);
+    expect(editing.shows("No changes yet.")).toBe(true);
     editing.type("Base URL", "");
     expect(editing.button("Save").props.disabled).toBe(true);
-    expect(editing.shows("Add the base URL to save.")).toBe(true);
+    expect(editing.shows("Enter the base URL to save.")).toBe(true);
   });
 
   it("sends a Pi key without Claude's key type and traffic switches", () => {

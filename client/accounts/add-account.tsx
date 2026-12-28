@@ -5,13 +5,12 @@ import { ActivityIndicator, Pressable, Text, View } from "react-native";
 import { formatPlan, paidStandIn } from "../../shared/format";
 import { type AccountView, FAMILY_LABEL, type Family, type LoginMethod, type LoginView } from "../../shared/model";
 import { cancelLogin, importAccount, startLogin, submitLoginCode } from "../../shared/rpc";
-import { MONO } from "../colors";
 import { describe, useStore, type ZeroSubStore } from "../store";
-import { ACTIONS, AlertText, Button, CANCEL_TIP, ErrorText, RADIUS, ROW, targetSize, useText } from "../ui";
+import { ACTIONS, AlertText, backRow, Button, ErrorText, Icon, RADIUS, ROW, targetSize, useText } from "../ui";
 import { ApiAccountForm } from "./api-account";
 import { AzureAccountForm } from "./azure-account";
 import { BedrockAccountForm } from "./bedrock-account";
-import { useSave, useTextInput } from "./form";
+import { Field, formActions, useSave, useTextInput } from "./form";
 import { SessionsSwitch } from "./sessions-switch";
 import { VertexAccountForm } from "./vertex-account";
 
@@ -153,14 +152,7 @@ export function AddAccountModal({
   const backToMode = useCallback(() => setMode("ask"), []);
   const doneRow = (
     <View style={ACTIONS}>
-      <Button
-        theme={theme}
-        tone="primary"
-        label="Done"
-        tooltip="Close this window"
-        tooltipAlign="end"
-        onPress={onClose}
-      />
+      <Button theme={theme} tone="primary" label="Done" onPress={onClose} />
     </View>
   );
 
@@ -215,7 +207,7 @@ export function AddAccountModal({
     const shown = state?.accounts.find((entry) => entry.id === added.id);
     body = (
       <>
-        <Text style={text.heading}>Account added</Text>
+        <Success theme={theme} title="Account added" />
         <Text style={text.body}>
           {mode === "import" ? (
             <>
@@ -246,16 +238,7 @@ export function AddAccountModal({
     const paidFallback = state?.paidApiFallback ?? false;
     body = (
       <>
-        <View style={ROW}>
-          <Button
-            theme={theme}
-            label="Back"
-            tooltip="Choose a different way to connect"
-            tooltipAlign="start"
-            disabled={saving}
-            onPress={backToMode}
-          />
-        </View>
+        {backRow(theme, backToMode, saving)}
         {mode === "vertex" ? (
           <VertexAccountForm {...form} family={family === "antigravity" ? family : "claude"} onDone={onClose} />
         ) : mode === "bedrock" ? (
@@ -285,7 +268,7 @@ export function AddAccountModal({
       <>
         <ErrorText theme={theme} error={startError} />
         <View style={ACTIONS}>
-          <Button theme={theme} label="Close" tooltip="Close sign-in" tooltipAlign="end" onPress={close} />
+          <Button theme={theme} label="Close" onPress={close} />
           {changeProxy}
           {tryAgain}
         </View>
@@ -296,13 +279,7 @@ export function AddAccountModal({
       <>
         <Waiting theme={theme} label={login?.step === "verifying" ? "Checking your account…" : "Preparing sign-in…"} />
         <View style={ACTIONS}>
-          <Button
-            theme={theme}
-            label="Cancel sign-in"
-            tooltip="Close and cancel this sign-in"
-            tooltipAlign="end"
-            onPress={close}
-          />
+          <Button theme={theme} label="Cancel" onPress={close} />
         </View>
       </>
     );
@@ -323,7 +300,7 @@ export function AddAccountModal({
     const who = account ? describeAccount(account) : "The account";
     body = (
       <>
-        <Text style={text.heading}>{accountId ? "Signed in" : "Account added"}</Text>
+        <Success theme={theme} title={accountId ? "Signed in" : "Account added"} />
         <Text style={text.body}>{accountId ? who : `${who} is ready. ${usableFrom}`}</Text>
         {doneRow}
       </>
@@ -337,7 +314,7 @@ export function AddAccountModal({
           <Text style={text.muted}>{login.message ?? "Sign-in was canceled."}</Text>
         )}
         <View style={ACTIONS}>
-          <Button theme={theme} label="Close" tooltip="Close sign-in" tooltipAlign="end" onPress={close} />
+          <Button theme={theme} label="Close" onPress={close} />
           {changeProxy}
           {tryAgain}
         </View>
@@ -447,8 +424,6 @@ export function SignInSteps({
                 tone="primary"
                 icon="Copy"
                 label="Copy link"
-                tooltip="Copy the sign-in link to open in a private window"
-                tooltipAlign="start"
                 disabled={!link}
                 onPress={() => (link ? void copy(link, "Link") : undefined)}
               />
@@ -469,20 +444,11 @@ export function SignInSteps({
                 tone="primary"
                 icon="ExternalLink"
                 label="Open sign-in page"
-                tooltip={`Open the ${service} sign-in page in your browser`}
-                tooltipAlign="start"
                 disabled={!link}
                 onPress={open}
               />
               {link ? (
-                <Button
-                  theme={theme}
-                  icon="Copy"
-                  label="Copy link"
-                  tooltip="Copy the sign-in link, for example to open it on another device"
-                  tooltipAlign="start"
-                  onPress={() => void copy(link, "Link")}
-                />
+                <Button theme={theme} icon="Copy" label="Copy link" onPress={() => void copy(link, "Link")} />
               ) : null}
             </>
           )}
@@ -503,8 +469,6 @@ export function SignInSteps({
               theme={theme}
               icon="Copy"
               label="Copy code"
-              tooltip="Copy the code to enter on the sign-in page"
-              tooltipAlign="start"
               onPress={() => void copy(login.userCode ?? "", "Code")}
             />
           </View>
@@ -533,8 +497,6 @@ export function SignInSteps({
               theme={theme}
               tone="primary"
               label="Continue"
-              tooltip="Finish signing in with the pasted code"
-              tooltipAlign="start"
               busy={saving}
               disabled={!code.trim()}
               onPress={submit}
@@ -550,24 +512,14 @@ export function SignInSteps({
       {canSwitch || onCancel ? (
         <View style={canSwitch ? [ROW, { alignItems: "center", justifyContent: "space-between" }] : ACTIONS}>
           {canSwitch ? (
-            <Pressable
-              accessibilityRole="button"
-              accessibilityLabel={switchLabel}
-              onPress={() => onSwitch(method === "code" ? "browser" : "code")}
-              style={{ justifyContent: "center", minHeight: targetSize(36) }}
-            >
-              <Text style={[text.muted, { color: theme.colors.accent, fontWeight: "600" }]}>{switchLabel}</Text>
-            </Pressable>
-          ) : null}
-          {onCancel ? (
             <Button
               theme={theme}
-              label="Cancel sign-in"
-              tooltip="Close and cancel this sign-in"
-              tooltipAlign="end"
-              onPress={onCancel}
+              icon={method === "code" ? "Monitor" : "Smartphone"}
+              label={switchLabel}
+              onPress={() => onSwitch(method === "code" ? "browser" : "code")}
             />
           ) : null}
+          {onCancel ? <Button theme={theme} label="Cancel" onPress={onCancel} /> : null}
         </View>
       ) : null}
     </View>
@@ -598,12 +550,10 @@ function Step({
           backgroundColor: theme.colors.surface2,
         }}
       >
-        <Text style={{ color: theme.colors.foreground, fontFamily: MONO, fontSize: 12, fontWeight: "700" }}>
-          {number}
-        </Text>
+        <Text style={{ color: theme.colors.foreground, fontSize: 12, fontWeight: "700" }}>{number}</Text>
       </View>
       <View style={{ flex: 1, gap: 8 }}>
-        <Text style={text.strong}>{title}</Text>
+        <Text style={{ ...text.strong, lineHeight: 24 }}>{title}</Text>
         {children}
       </View>
     </View>
@@ -614,11 +564,12 @@ function isOver({ step }: LoginView): boolean {
   return step === "done" || step === "failed" || step === "canceled";
 }
 
-/** "work (work@acme.com) · Max". */
+/** "work (work@acme.com, Max)". */
 function describeAccount(account: AccountView): string {
-  return `${account.label}${account.email && account.email !== account.label ? ` (${account.email})` : ""}${
-    account.plan ? ` · ${formatPlan(account.plan)}` : ""
-  }`;
+  const details = [account.email !== account.label && account.email, account.plan && formatPlan(account.plan)]
+    .filter(Boolean)
+    .join(", ");
+  return account.label + (details && ` (${details})`);
 }
 
 type Mode = "subscription" | "api" | "openai" | "import" | "bedrock" | "vertex";
@@ -705,8 +656,8 @@ function ModeStep({
       {choices.map(([mode, title, detail]) => (
         <Choice key={mode} theme={theme} title={title} detail={detail} onPress={() => onChoose(mode)} />
       ))}
-      <View style={ACTIONS}>
-        <Button theme={theme} label="Cancel" tooltip={CANCEL_TIP} tooltipAlign="end" onPress={onCancel} />
+      <View style={[ACTIONS, { marginTop: 4 }]}>
+        <Button theme={theme} label="Cancel" onPress={onCancel} />
       </View>
     </View>
   );
@@ -719,18 +670,23 @@ function Choice({ theme, title, detail, onPress }: { theme: Theme; title: string
       accessibilityRole="button"
       accessibilityLabel={`${title}. ${detail}`}
       onPress={onPress}
-      style={{
-        gap: 4,
+      style={({ pressed, hovered }: { pressed: boolean; hovered?: boolean }) => ({
+        flexDirection: "row",
+        alignItems: "center",
+        gap: 12,
         padding: 12,
         minHeight: targetSize(44),
         borderRadius: RADIUS.card,
         borderWidth: 1,
         borderColor: theme.colors.border,
-        backgroundColor: theme.colors.surface1,
-      }}
+        backgroundColor: pressed || hovered ? theme.colors.surface2 : theme.colors.surface1,
+      })}
     >
-      <Text style={text.strong}>{title}</Text>
-      <Text style={text.small}>{detail}</Text>
+      <View style={{ flex: 1, gap: 4 }}>
+        <Text style={text.strong}>{title}</Text>
+        <Text style={text.small}>{detail}</Text>
+      </View>
+      <Icon name="ChevronRight" size={15} color={theme.colors.foregroundMuted} />
     </Pressable>
   );
 }
@@ -761,55 +717,37 @@ function ImportStep({
       );
   };
   return (
-    <View style={{ gap: 12 }}>
-      <Text style={text.strong}>Folder on this host</Text>
-      <Text style={text.muted}>
-        The folder Claude Code was started with as CLAUDE_CONFIG_DIR, written the same way: its sign-in is saved under
-        that exact path. Paseo Subscriptions checks who it's signed in as, and adds it unless that account is here
-        already.
-      </Text>
-      {input({
-        value: path,
-        onChangeText: setPath,
-        placeholder: "~/.claude-config/claude-work",
-        label: "Folder to add",
-        maxLength: 1024,
-        autoFocus: true,
-        onSubmit: add,
-      })}
-      <Text style={text.small}>
-        A full path; ~ is your home folder. Its files are kept as they are; Paseo Subscriptions only adds what it shares
-        with your other accounts. Removing the account here later only takes it out of Paseo Subscriptions again.
-      </Text>
+    <View style={{ gap: 16 }}>
+      {backRow(theme, onBack, saving)}
+      <Field theme={theme} title="Folder on this host">
+        <Text style={text.small}>
+          The folder Claude Code was started with as CLAUDE_CONFIG_DIR, written the same way: its sign-in is saved under
+          that exact path. Paseo Subscriptions checks who it's signed in as, and adds it unless that account is here
+          already.
+        </Text>
+        {input({
+          value: path,
+          onChangeText: setPath,
+          placeholder: "~/.claude-config/claude-work",
+          label: "Folder to add",
+          maxLength: 1024,
+          autoFocus: true,
+          onSubmit: add,
+        })}
+        <Text style={text.small}>
+          A full path; ~ is your home folder. Its files stay as they are, also when you remove the account; Paseo
+          Subscriptions only adds what it shares with your other accounts.
+        </Text>
+      </Field>
       <ErrorText theme={theme} error={error} />
-      <View style={ACTIONS}>
-        <Button
-          theme={theme}
-          label="Back"
-          tooltip="Choose a different way to connect"
-          tooltipAlign="end"
-          disabled={saving}
-          onPress={onBack}
-        />
-        <Button
-          theme={theme}
-          label="Cancel"
-          tooltip={CANCEL_TIP}
-          tooltipAlign="end"
-          disabled={saving}
-          onPress={onCancel}
-        />
-        <Button
-          theme={theme}
-          tone="primary"
-          label="Add account"
-          tooltip="Check the folder's sign-in and add it"
-          tooltipAlign="end"
-          busy={saving}
-          disabled={!path.trim()}
-          onPress={add}
-        />
-      </View>
+      {formActions(theme, {
+        onCancel,
+        saving,
+        label: "Add account",
+        tooltip: "Check the folder's sign-in and add it",
+        disabled: !path.trim(),
+        onPress: add,
+      })}
     </View>
   );
 }
@@ -838,41 +776,39 @@ function ProxyStep({
   const input = useTextInput(theme);
   return (
     <>
-      <Text style={text.strong}>Proxy for this account (optional)</Text>
-      {input({
-        value: proxy,
-        onChangeText: onChange,
-        placeholder: "http://host:port",
-        label: "Proxy URL",
-        maxLength: 2048,
-        autoFocus: true,
-        onSubmit: onContinue,
-      })}
-      <Text style={text.small}>
-        http:// or https://, with user:password@ if the proxy needs it. The CLI signs in through it, and the account's
-        agents use it too. Leave it empty to use the network the daemon has; you can set one later from the account's
-        card.
-      </Text>
+      {backRow(theme, onBack)}
+      <Field theme={theme} title="Proxy for this account (optional)">
+        {input({
+          value: proxy,
+          onChangeText: onChange,
+          placeholder: "http://host:port",
+          label: "Proxy URL",
+          maxLength: 2048,
+          autoFocus: true,
+          onSubmit: onContinue,
+        })}
+        <Text style={text.small}>
+          http:// or https://, with user:password@ if the proxy needs it. The CLI and the account's agents use it. Leave
+          it empty for the daemon's own network. You can change this later.
+        </Text>
+      </Field>
       <SessionsSwitch value={shareSessions} onValueChange={onShareSessions} />
-      <View style={ACTIONS}>
-        <Button
-          theme={theme}
-          label="Back"
-          tooltip="Choose a different way to connect"
-          tooltipAlign="end"
-          onPress={onBack}
-        />
-        <Button theme={theme} label="Cancel" tooltip={CANCEL_TIP} tooltipAlign="end" onPress={onCancel} />
-        <Button
-          theme={theme}
-          tone="primary"
-          label={proxy.trim() ? "Continue" : "Continue without a proxy"}
-          tooltip="Start signing in"
-          tooltipAlign="end"
-          onPress={onContinue}
-        />
-      </View>
+      {formActions(theme, {
+        onCancel,
+        label: proxy.trim() ? "Continue" : "Continue without a proxy",
+        onPress: onContinue,
+      })}
     </>
+  );
+}
+
+function Success({ theme, title }: { theme: Theme; title: string }) {
+  const text = useText(theme);
+  return (
+    <View style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
+      <Icon name="CircleCheck" size={18} color={theme.colors.statusSuccess} />
+      <Text style={text.heading}>{title}</Text>
+    </View>
   );
 }
 
@@ -881,9 +817,9 @@ function Waiting({ theme, label }: { theme: Theme; label: string }) {
   return (
     <View
       accessibilityLiveRegion="polite"
-      style={{ flexDirection: "row", alignItems: "center", gap: 10, paddingVertical: 6 }}
+      style={{ flexDirection: "row", alignItems: "center", gap: 12, paddingVertical: 6 }}
     >
-      <ActivityIndicator size="small" color={theme.colors.foregroundMuted} />
+      <ActivityIndicator size="small" color={theme.colors.foregroundMuted} style={{ width: 24 }} />
       <Text style={text.muted}>{label}</Text>
     </View>
   );

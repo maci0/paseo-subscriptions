@@ -6,10 +6,10 @@ import { describeReopen, formatResetIn, formatUsd, isDisabled, usesApiKey } from
 import type { AccountView, Family, StateView } from "../../shared/model";
 import { STRATEGY_LABEL } from "../../shared/preferences";
 import { previewRoute, setCliLoginsHidden } from "../../shared/rpc";
-import { MONO, quotaPalette } from "../colors";
+import { NUMERALS, quotaPalette } from "../colors";
 import { describe, stoppedWaiting, type ZeroSubStore } from "../store";
-import { AlertText, Badge, Button, Card, focusRing, Icon, ROW, targetSize, useText } from "../ui";
-import { useTextInput } from "./form";
+import { AlertText, Badge, Button, Card, focusRing, focusVisible, Icon, RADIUS, ROW, targetSize, useText } from "../ui";
+import { Field, useTextInput } from "./form";
 import type { AccountSort, metrics } from "./metrics";
 import { keyedTextRows } from "./text-rows";
 
@@ -124,7 +124,7 @@ export function selectionLabel(state: StateView, account: AccountView) {
   if (account.nextAgentUntil) return "One-time pick";
   if (usesApiKey(account)) return account.isDefault ? "Paid default" : "Paid fallback";
   if (!state.balanceNewAgents) return account.isDefault ? "Default" : "Fallback";
-  return STRATEGY_LABEL[state.routingStrategy ?? "usage"];
+  return `By ${STRATEGY_LABEL[state.routingStrategy ?? "usage"].toLowerCase()}`;
 }
 
 export function RoutePreview({
@@ -172,18 +172,20 @@ export function RoutePreview({
           }}
         />
       </SettingsCard>
-      {input({
-        value: model,
-        onChangeText: (value) => {
-          setModel(value);
-          setResult(null);
-        },
-        placeholder: "Model ID (optional)",
-        label: "Optional model",
-        maxLength: 200,
-      })}
+      <Field theme={theme} title="Model (optional)">
+        {input({
+          value: model,
+          onChangeText: (value) => {
+            setModel(value);
+            setResult(null);
+          },
+          placeholder: "Model ID",
+          label: "Optional model",
+          maxLength: 200,
+        })}
+      </Field>
       <View style={ROW}>
-        <Button theme={theme} size="small" label="Check routing" busy={busy} onPress={run} />
+        <Button theme={theme} size="small" icon="Route" label="Check routing" busy={busy} onPress={run} />
       </View>
       {!busy && result ? (
         <View accessibilityLiveRegion="polite" style={{ gap: 6 }}>
@@ -215,7 +217,7 @@ export function RoutePreview({
 export function TableHeader({ theme, compact }: { theme: Theme; compact: boolean }) {
   const text = useText(theme);
   return (
-    <View style={{ flexDirection: "row", paddingHorizontal: 12, paddingVertical: 6, gap: 6 }}>
+    <View style={{ flexDirection: "row", paddingHorizontal: 13, paddingBottom: 2, gap: 6 }}>
       <Text style={[text.small, { flex: 1 }]}>Account</Text>
       <Text style={[text.small, { width: 74 }]}>Status</Text>
       <Text style={[text.small, { width: 50, textAlign: "right" }]}>Left</Text>
@@ -278,7 +280,7 @@ export function AccountRow({
       : stats.stale || account.status === "signed_out"
         ? (palette?.warn ?? theme.colors.foreground)
         : next
-          ? theme.colors.accent
+          ? theme.colors.statusSuccess
           : theme.colors.foregroundMuted;
   return (
     <Pressable
@@ -286,7 +288,7 @@ export function AccountRow({
       accessibilityState={{ expanded: open }}
       aria-expanded={open}
       onPress={toggle}
-      onFocus={() => setFocused(true)}
+      onFocus={(event) => setFocused(focusVisible(event))}
       onBlur={() => setFocused(false)}
       accessibilityLabel={[
         account.label,
@@ -302,7 +304,8 @@ export function AccountRow({
         minHeight: targetSize(44),
         paddingHorizontal: 12,
         paddingVertical: 6,
-        borderBottomWidth: 1,
+        borderWidth: 1,
+        borderRadius: RADIUS.card,
         borderColor: theme.colors.border,
         backgroundColor: open || disabled ? theme.colors.surface2 : theme.colors.surface1,
         justifyContent: "center",
@@ -322,11 +325,11 @@ export function AccountRow({
             {status}
           </Text>
         )}
-        <Text style={[text.small, { fontFamily: MONO, width: 50, textAlign: "right" }]}>{room}</Text>
+        <Text style={[text.small, { fontVariant: NUMERALS, width: 50, textAlign: "right" }]}>{room}</Text>
         {!compact ? (
           <>
             <Text style={[text.small, { width: 85, textAlign: "right" }]}>{reset ?? "–"}</Text>
-            <Text style={[text.small, { fontFamily: MONO, width: 83, textAlign: "right" }]}>{cost}</Text>
+            <Text style={[text.small, { fontVariant: NUMERALS, width: 83, textAlign: "right" }]}>{cost}</Text>
             <Text style={[text.small, { width: 105, textAlign: "right" }]}>
               {usesApiKey(account) || account.family === "pi"
                 ? "–"

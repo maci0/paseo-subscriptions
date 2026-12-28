@@ -5,6 +5,7 @@ import { formatResetIn } from "../shared/format";
 import { FAMILY_LABEL } from "../shared/model";
 import type { SwitchRow } from "../shared/timeline";
 import { useMinute } from "./minute";
+import { quotaPalette } from "./colors";
 import { RADIUS } from "./ui";
 
 /** When the limit ends; null once it has, as the row outlives it. */
@@ -152,7 +153,15 @@ export function SwitchRowView({ item, theme }: PluginTimelineItemProps<SwitchRow
       }}
     >
       <View style={{ paddingTop: 2 }}>
-        <Icon name={icon} size={14} color={warning ? theme.colors.statusWarning : theme.colors.foregroundMuted} />
+        <Icon
+          name={icon}
+          size={14}
+          color={
+            warning
+              ? (quotaPalette(theme.colors.surface1)?.warn ?? theme.colors.statusWarning)
+              : theme.colors.foregroundMuted
+          }
+        />
       </View>
       <Text style={{ color: theme.colors.foregroundMuted, fontSize: 13, lineHeight: 18, flexShrink: 1 }}>
         {describeRow(row)}

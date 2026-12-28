@@ -21,7 +21,7 @@ vi.mock("react-native", () => ({
   useWindowDimensions: () => ({ width: 1200, height: 800 }),
 }));
 
-const { AccountPillButton, popoverColor } = await import("./account-pill-button");
+const { AccountPillButton } = await import("./account-pill-button");
 
 function elements(node: ReactNode): ReactElement[] {
   if (Array.isArray(node)) return node.flatMap((child) => elements(child));
@@ -47,13 +47,6 @@ describe("the account control's menu", () => {
     pressed = false;
     setState.mockClear();
     focus.mockClear();
-  });
-
-  it("takes Paseo's popover color: the page's in a light theme, a step up in a dark one", () => {
-    expect(popoverColor({ surface0: "#ffffff", surface2: "#f4f4f5" })).toBe("#ffffff");
-    expect(popoverColor({ surface0: "#18181b", surface2: "#27272a" })).toBe("#27272a");
-    // Treat unreadable colors as light.
-    expect(popoverColor({ surface0: "white", surface2: "#27272a" })).toBe("white");
   });
 
   it("exposes the trigger's expanded state and a labelled menu, with Escape closing it", () => {
@@ -86,7 +79,7 @@ describe("the account control's menu", () => {
     const style = (trigger as ReactElement<{ style: unknown }>).props.style as (state: { pressed: boolean }) => {
       borderRadius: number;
     };
-    expect(style({ pressed: false }).borderRadius).toBe(4);
+    expect(style({ pressed: false }).borderRadius).toBe(28);
     const keyboard = tree.props as {
       onKeyDown(event: { key: string; defaultPrevented: boolean; preventDefault(): void }): void;
     };

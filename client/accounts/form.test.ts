@@ -5,14 +5,17 @@ import { required } from "../../shared/required.test-support";
 import { drawn, type Element, elements, mount, theme } from "../render.test-support";
 import { AddAccountModal, SignInSteps } from "./add-account";
 import { AzureAccountForm } from "./azure-account";
+import { useTextInput } from "./form";
 import { AddPiAccountModal } from "./pi-accounts";
 
 vi.mock("react", async (importOriginal) => ({
   ...(await importOriginal<typeof import("react")>()),
   ...(await import("../render.test-support")).hooks,
 }));
+const device = vi.hoisted(() => ({ OS: "web", width: 1200 }));
 vi.mock("react-native", () => ({
-  Platform: { OS: "web" },
+  Dimensions: { get: () => device },
+  Platform: device,
   Text: "Text",
   View: "View",
   Pressable: "Pressable",
@@ -45,6 +48,7 @@ vi.mock("../store", async (importOriginal) => ({
 const toasts: string[] = [];
 beforeEach(() => {
   toasts.length = 0;
+  Object.assign(device, { OS: "web", width: 1200 });
 });
 
 /** A host that answers a request once told to. */
@@ -115,7 +119,7 @@ describe("leaving a form while the host answers", () => {
       return draw(type, props);
     };
     const button = (label: string) =>
-      required([...elements(dialog.render())].find(({ type, props }) => type === "Button" && props.label === label));
+      required([...elements(dialog.render())].find(({ props }) => (props.accessibilityLabel ?? props.label) === label));
     return { child, form, isOff: (label: string) => button(label).props.disabled === true, refuse };
   }
 
@@ -194,4 +198,25 @@ describe("leaving a form while the host answers", () => {
     await refuse("That sign-in is over.");
     expect(toasts).toEqual([]);
   });
+});
+
+// Focus while Paseo's sheet slides in makes a browser scroll the sheet up, and it stays there with its end cut off.
+it.each([
+  ["a wide browser", "web", 1200, true],
+  ["a browser at the sheet's limit", "web", 600, true],
+  ["a phone's browser", "web", 599, false],
+  ["the phone app", "ios", 390, true],
+])("focuses a form's first field as it opens in %s", (_where, OS, width, focused) => {
+  Object.assign(device, { OS, width });
+  const Form = () =>
+    useTextInput(theme as never)({
+      value: "",
+      onChangeText: () => undefined,
+      placeholder: "",
+      label: "Name",
+      maxLength: 10,
+      autoFocus: true,
+    });
+  const input = required([...elements(mount(Form, {})())].find(({ type }) => type === "TextInput"));
+  expect(input.props.autoFocus).toBe(focused);
 });

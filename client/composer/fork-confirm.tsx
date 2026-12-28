@@ -78,21 +78,12 @@ export function forkPopover(
         )}
         <ErrorText theme={theme} error={error} />
         <View style={ACTIONS}>
-          <Button
-            theme={theme}
-            label="Not now"
-            tooltip="Close without starting a new agent"
-            tooltipAlign="end"
-            onPress={close}
-            disabled={busy}
-          />
+          <Button theme={theme} label="Not now" onPress={close} disabled={busy} />
           <Button
             theme={theme}
             tone="primary"
             icon="GitFork"
             label={`Continue on ${FAMILY_LABEL[to]}`}
-            tooltip={`Start a new ${FAMILY_LABEL[to]} agent with this conversation so far`}
-            tooltipAlign="end"
             busy={busy}
             disabled={!target}
             onPress={() => void start()}
@@ -160,27 +151,18 @@ export function openCodeForkPopover(store: ZeroSubStore, agentId: string): Compo
         <Text style={text.heading}>Continue on OpenCode?</Text>
         <Text style={text.body}>
           This starts a new OpenCode agent in this workspace with the conversation so far, using the OpenCode model and
-          thinking option picked in Paseo Subscriptions's settings. It gets Plan or Build under this host's OpenCode
+          thinking option picked in Paseo Subscriptions' settings. It gets Plan or Build under this host's OpenCode
           permission policy. Build edits files and runs shell without asking, so it can allow more than Claude does.
           Claude's Auto classifier and sandbox rules aren't copied. This agent stays as it is.
         </Text>
         <ErrorText theme={theme} error={error} />
         <View style={ACTIONS}>
-          <Button
-            theme={theme}
-            label="Not now"
-            tooltip="Close without starting a new agent"
-            tooltipAlign="end"
-            onPress={close}
-            disabled={busy}
-          />
+          <Button theme={theme} label="Not now" onPress={close} disabled={busy} />
           <Button
             theme={theme}
             tone="primary"
             icon="GitFork"
             label="Continue on OpenCode"
-            tooltip="Start a new OpenCode agent with this conversation so far"
-            tooltipAlign="end"
             busy={busy}
             onPress={() => void start()}
           />

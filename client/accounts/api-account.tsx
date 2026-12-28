@@ -12,7 +12,7 @@ import {
 import { addApiAccount, updateApiAccount } from "../../shared/rpc";
 import { useStore, type ZeroSubStore } from "../store";
 import { INSECURE_HTTP_HINT, insecureHttpUrl, useText } from "../ui";
-import { Field, FormFooter, kept, useSave, useTextInput } from "./form";
+import { billingNote, Field, FormFooter, kept, useSave, useTextInput } from "./form";
 import { SessionsSwitch } from "./sessions-switch";
 
 type Theme = PluginSurfaceProps["theme"];
@@ -36,7 +36,8 @@ const TRAFFIC: readonly { field: keyof TrafficSwitches; label: string; hint: str
   {
     field: "disableNonessentialTraffic",
     label: "Turn off all nonessential traffic",
-    hint: "CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC: only model requests go out. Also stops telemetry, error reports, auto-updates, plugin downloads and similar extras.",
+    // The zero-width space lets the name wrap on a phone.
+    hint: "CLAUDE_CODE_DISABLE_NONESSENTIAL_\u200bTRAFFIC: only model requests go out. Also stops telemetry, error reports, auto-updates, plugin downloads and similar extras.",
   },
 ];
 
@@ -117,7 +118,7 @@ export function ApiAccountForm({
   const insecureHint = gateway ? "Use https:// for a gateway outside this machine." : INSECURE_HTTP_HINT;
 
   return (
-    <View style={{ gap: 12 }}>
+    <View style={{ gap: 16 }}>
       {editing ? null : (
         <Field theme={theme} title="Name">
           {input({
@@ -146,7 +147,7 @@ export function ApiAccountForm({
           value: key,
           onChangeText: setKey,
           placeholder: current
-            ? `Leave empty to keep the current one${current.keyHint ? ` (…${current.keyHint})` : ""}${family === "codex" ? "" : "; needed again for a new base URL"}`
+            ? `Keep the current key${current.keyHint ? ` (…${current.keyHint})` : ""}`
             : claude || pi
               ? "sk-ant-…"
               : "sk-…",
@@ -154,6 +155,7 @@ export function ApiAccountForm({
           maxLength: 4096,
           secure: true,
         })}
+        {current && family !== "codex" ? <Text style={text.small}>Needed again for a new base URL.</Text> : null}
       </Field>
       {family === "codex" ? null : (
         <>
@@ -161,7 +163,7 @@ export function ApiAccountForm({
             {input({
               value: baseUrl,
               onChangeText: setBaseUrl,
-              placeholder: `${gateway ? "" : "Empty: Anthropic's API · for example "}https://gateway.example.com`,
+              placeholder: "https://gateway.example.com",
               label: "Base URL",
               maxLength: 2048,
               hint: insecure ? insecureHint : undefined,
@@ -171,22 +173,20 @@ export function ApiAccountForm({
               <Text style={text.small} accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
                 {insecureHint}
               </Text>
-            ) : null}
+            ) : gateway ? null : (
+              <Text style={text.small}>Empty uses Anthropic's API.</Text>
+            )}
           </Field>
           {editing ? null : (
             <Field theme={theme} title="Proxy (optional)">
               {input({
                 value: proxy,
                 onChangeText: setProxy,
-                placeholder: "http://127.0.0.1:7890",
+                placeholder: "http://host:port",
                 label: "Proxy URL",
                 maxLength: 2048,
               })}
-              {pi ? (
-                <Text style={text.small}>
-                  Every request its Pi agents make goes through it, Anthropic's and other providers' alike.
-                </Text>
-              ) : null}
+              {pi ? <Text style={text.small}>Its Pi agents send every provider's requests through it.</Text> : null}
             </Field>
           )}
         </>
@@ -194,11 +194,10 @@ export function ApiAccountForm({
       {claude ? (
         <>
           {editing ? null : <SessionsSwitch value={shareSessions} disabled={saving} onValueChange={setShareSessions} />}
-          <View style={{ gap: 6 }}>
-            <Text style={text.strong}>Traffic to Anthropic</Text>
+          <Field theme={theme} title="Traffic to Anthropic">
             <Text style={text.small}>
-              Each is off unless you turn it on. With a base URL, model requests go there either way; these decide what
-              else Claude Code sends to Anthropic directly.
+              With a base URL, model requests go there either way; these decide what else Claude Code sends to Anthropic
+              directly.
             </Text>
             <SettingsCard>
               {TRAFFIC.map(({ field, label, hint }) => (
@@ -212,23 +211,19 @@ export function ApiAccountForm({
                 />
               ))}
             </SettingsCard>
-          </View>
+          </Field>
         </>
       ) : null}
       <Text style={text.small}>
         {pi && account?.kind === "main"
-          ? "This changes Pi's own ~/.pi/agent/auth.json and models.json, which pi in a terminal uses too (a copy of each as it was is kept in Paseo Subscriptions's backups). An Anthropic sign-in made with /login there is replaced by the key. Pi agents started afterwards use it; running ones keep theirs until they reopen."
-          : `${
-              paidFallback && (family === "codex" || (claude && onAnthropicApi(baseUrl)))
-                ? claude
-                  ? "Billed per use. With paid API accounts turned on, Paseo Subscriptions moves Claude agents onto it by itself only when every Claude subscription account is out, and back once one has room; you can always pick it for an agent, or make it the default."
-                  : "Billed per use. With paid API accounts turned on, Paseo Subscriptions moves ChatGPT agents onto it by itself only when every ChatGPT subscription account is out; new agents go back to one once it has room. You can always pick it for an agent, or make it the default."
-                : `Billed per use, so Paseo Subscriptions never moves agents onto it by itself${
-                    claude && paidFallback
-                      ? " (with paid API accounts turned on, only a key on Anthropic's own API stands in)"
-                      : ""
-                  }: it's used only as the default or when you pick it for an agent.`
-            } The key stays on this host.`}
+          ? "This changes Pi's own ~/.pi/agent/auth.json and models.json, which pi in a terminal uses too (a copy of each as it was is kept in Paseo Subscriptions' backups). An Anthropic sign-in made with /login there is replaced by the key. Pi agents started afterwards use it; running ones keep theirs until they reopen."
+          : `${billingNote(
+              "use",
+              paidFallback && (family === "codex" ? "ChatGPT" : claude && onAnthropicApi(baseUrl) && "Claude"),
+              claude && paidFallback
+                ? " (with paid API accounts turned on, only a key on Anthropic's own API stands in)"
+                : "",
+            )}The key stays on this host.`}
       </Text>
       <FormFooter
         theme={theme}
@@ -246,7 +241,6 @@ export function ApiAccountForm({
         }
         error={error}
         saving={saving}
-        tooltip={editing ? "Save these settings" : "Add this API account"}
         onCancel={onCancel}
         onSubmit={() => void save(submit, onDone)}
       />

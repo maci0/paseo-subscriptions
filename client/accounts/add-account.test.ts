@@ -12,6 +12,8 @@ vi.mock("react", async (importOriginal) => ({
   ...(await import("../render.test-support")).hooks,
 }));
 vi.mock("react-native", () => ({
+  Dimensions: { get: () => ({ width: 1200 }) },
+  Platform: { OS: "web" },
   Text: "Text",
   View: "View",
   Pressable: "Pressable",
@@ -19,17 +21,14 @@ vi.mock("react-native", () => ({
 }));
 vi.mock("@getpaseo/plugin/client", () => ({ openExternalUrl: async () => undefined }));
 vi.mock("@getpaseo/plugin/client/ui", () => ({
+  Icon: "Icon",
   copyText: () => undefined,
   Modal: Object.assign(() => null, { Content: "ModalContent" }),
   TextInput: "TextInput",
   useToast: () => ({ show: () => undefined, error: () => undefined }),
 }));
-vi.mock("../ui", () => ({
-  ACTIONS: {},
-  ROW: {},
-  CANCEL_TIP: "Close without adding an account",
-  RADIUS: { field: 6, control: 8, card: 12, pill: 999 },
-  targetSize: (web: number) => web,
+vi.mock("../ui", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("../ui")>()),
   AlertText: "Text",
   Button: "Button",
   ErrorText: "ErrorText",
@@ -131,7 +130,7 @@ describe("adding a Claude account", () => {
     const imp = step("ImportStep");
     expect(imp.props.onBack).toBeTypeOf("function");
     const fill = mount(imp.type as (props: unknown) => ReactNode, imp.props);
-    const back = [...elements(fill())].find((e) => e.type === "Button" && e.props.label === "Back");
+    const back = [...elements(fill())].find((e) => e.props.label === "Back");
     expect(back).toBeTruthy();
     (required(back).props.onPress as () => void)();
     expect(step("ModeStep")).toBeTruthy();
@@ -141,7 +140,7 @@ describe("adding a Claude account", () => {
     const { draw, step, choose } = setUpAccount("claude");
     choose("api");
     const tree = draw();
-    const back = [...elements(tree)].find((e) => e.type === "Button" && e.props.label === "Back");
+    const back = [...elements(tree)].find((e) => e.props.label === "Back");
     expect(back).toBeTruthy();
     (required(back).props.onPress as () => void)();
     expect(step("ModeStep")).toBeTruthy();
@@ -192,7 +191,7 @@ describe("adding a folder that's signed in already", () => {
     store.state.accounts = [{ id: "claude-aaaaaaaaaaaa", label: "work", email: "work@acme.com", plan: "max" }];
     (add().props.onPress as () => void)();
     await nextTurn();
-    expect(textOf(draw())).toContain("work (work@acme.com) · Max is ready, signed in as it was.");
+    expect(textOf(draw())).toContain("work (work@acme.com, Max) is ready, signed in as it was.");
     expect(store.rpc).toHaveBeenCalledWith(expect.objectContaining({ name: "subscriptions.accounts.import" }), {
       path: "~/.claude-config/claude-work",
     });
@@ -273,26 +272,27 @@ describe("a sign-in in the dialog", () => {
     dialog.store.state.logins = [first];
     return dialog;
   }
+  const titles = (tree: ReactNode) => [...elements(tree)].map((element) => element.props.title);
 
   it("heads a renewed sign-in as signed in, and a new account's as added", async () => {
     const renewed = await signIn(login("done"), "claude-aaaaaaaaaaaa");
-    expect(textOf(renewed.draw())).toContain("Signed in");
-    expect(textOf(renewed.draw())).not.toContain("Account added");
+    expect(titles(renewed.draw())).toContain("Signed in");
+    expect(titles(renewed.draw())).not.toContain("Account added");
     const added = await signIn(login("done"));
-    expect(textOf(added.draw())).toContain("Account added");
+    expect(titles(added.draw())).toContain("Account added");
   });
 
   it("keeps showing how a sign-in ended once the host forgets it", async () => {
     const { store, draw, button } = await signIn(login("done"));
-    expect(textOf(draw())).toContain("Account added");
+    expect(titles(draw())).toContain("Account added");
     store.state.logins = [];
-    expect(textOf(draw())).toContain("Account added");
-    expect(button("Cancel sign-in")).toBeUndefined();
+    expect(titles(draw())).toContain("Account added");
+    expect(button("Cancel")).toBeUndefined();
   });
 
   it("offers to start again when the host drops a sign-in still under way", async () => {
     const { store, draw, button } = await signIn(login("verifying"));
-    expect(button("Cancel sign-in")).toBeTruthy();
+    expect(button("Cancel")).toBeTruthy();
     store.state.logins = [];
     expect(find(draw(), (element) => element.type === "ErrorText").props.error).toBe(
       "The host ended this sign-in. Start it again.",
@@ -348,7 +348,12 @@ describe("the sign-in link", () => {
     });
     expect(textOf(tree)).toContain("https://claude.example/oauth?code=true");
     expect(textOf(tree)).toContain("Open the link in a private window to keep your current browser sign-in.");
-    expect(buttons.map((element) => element.props.label)).toEqual(["Copy link", "Open in browser", "Continue"]);
+    expect(buttons.map((element) => element.props.label)).toEqual([
+      "Copy link",
+      "Open in browser",
+      "Continue",
+      "Use the host browser instead",
+    ]);
     expect(required(button("Copy link")).props.tone).toBe("primary");
     expect(required(button("Open in browser")).props.tone).toBeUndefined();
   });

@@ -22,7 +22,9 @@ vi.mock("@getpaseo/plugin/client/ui", () => ({
   get ComposerPill() {
     return app.ComposerPill;
   },
+  ProviderIcon: "ProviderIcon",
 }));
+vi.mock("react-native", () => ({ View: "View" }));
 
 const hookState = vi.hoisted(() => ({
   cleanups: [] as (() => void)[],
@@ -49,6 +51,7 @@ vi.mock("react", async (importOriginal) => ({
 }));
 vi.mock("../minute", () => ({ useMinute: () => 0, everyMinute: () => () => undefined }));
 vi.mock("./account-menu", () => ({
+  MENU_PADDING: 8,
   accountMenu: (_store: unknown, entriesOf: (state: StateView) => readonly MenuEntry[]) =>
     Object.assign(() => null, { entriesOf }),
 }));
@@ -211,7 +214,7 @@ describe("composer pill item", () => {
 
     const element = render(AGENT_1);
     expect(element?.type).toBe("ComposerPill");
-    expect(element?.props.label).toBe("Claude · work");
+    expect(element?.props.label).toBe("work");
 
     setControlShown(AGENT_1, {}, true);
     expect(render(AGENT_1)).toBeNull();

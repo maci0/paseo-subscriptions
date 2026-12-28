@@ -51,5 +51,23 @@ export function quotaColor(palette: ReturnType<typeof quotaPalette>, percent: nu
   return shown >= 90 ? palette.critical : shown >= 70 ? palette.warn : palette.normal;
 }
 
-/** Mono numerals, shared so the literal is bundled once. */
+/** For what's typed or copied: codes, paths and shell lines. */
 export const MONO = "monospace" as const;
+
+/** Equal-width digits for figures that change or line up. */
+export const NUMERALS: "tabular-nums"[] = ["tabular-nums"];
+
+/** Paseo's shadow under popovers and tooltips. */
+export const popoverShadow = (colors: { surface0: string }) =>
+  isLight(colors.surface0) ? "0px 4px 16px rgba(0, 0, 0, 0.04)" : "0px 4px 8px rgba(0, 0, 0, 0.2)";
+
+/** Paseo's tooltips: the page's own color in a light theme, a step up from it in a dark one. */
+export const tooltipBox = (colors: { surface0: string; surface2: string; border: string }) => ({
+  paddingVertical: 4,
+  paddingHorizontal: 8,
+  borderRadius: 12,
+  borderWidth: 1,
+  borderColor: colors.border,
+  backgroundColor: isLight(colors.surface0) ? colors.surface0 : colors.surface2,
+  boxShadow: popoverShadow(colors),
+});

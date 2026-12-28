@@ -7,6 +7,10 @@ import { useMinute } from "../minute";
 import { describe, useStore, VISIBLE_POLL_MS, type ZeroSubStore } from "../store";
 import { RADIUS, targetSize } from "../ui";
 
+/** Around the menu, whose entries add as much again; `ITEM_PADDING` lines a confirmation up with them. */
+export const MENU_PADDING = 8;
+const ITEM_PADDING = 8;
+
 /** One entry of an agent's account menu, as `contributePills` builds it. */
 export type MenuEntry =
   | { kind: "separator"; id: string }
@@ -18,10 +22,17 @@ export type MenuEntry =
       detail?: string | null;
       icon: string;
       disabled?: boolean;
+      /** The agent's account: checked and readable, though there is nothing to press. */
+      current?: boolean;
       behavior:
         | { kind: "action"; onPress(): void | Promise<void> }
         | { kind: "popover"; Content: ComponentType<PluginButtonContentProps> };
     };
+
+/** Keeps the focus in the menu when a confirmation replaces the pressed entry, so Escape still closes it. */
+const takeFocus = (page: View | null) => {
+  if (Platform.OS === "web") page?.focus();
+};
 
 /** Agent account menu; reads the store on render, actions toast errors. */
 export function accountMenu(
@@ -41,7 +52,11 @@ export function accountMenu(
     const itemRefs = useRef<(View | null)[]>([]).current;
     if (page) {
       const Page = page;
-      return <Page {...props} />;
+      return (
+        <View ref={takeFocus} tabIndex={-1} style={{ padding: ITEM_PADDING, outlineWidth: 0 }}>
+          <Page {...props} />
+        </View>
+      );
     }
     const entries = state ? entriesOf(state) : [];
     // Escape closes the menu (WCAG 2.1.1). Arrow keys move between items (2.1.1, ARIA menu pattern):
@@ -96,7 +111,7 @@ export function accountMenu(
               key={entry.id}
               accessibilityRole="menuitem"
               accessibilityLabel={entry.detail ? `${entry.title}, ${entry.detail}` : entry.title}
-              accessibilityState={{ disabled: Boolean(entry.disabled) }}
+              accessibilityState={{ disabled: Boolean(entry.disabled), checked: entry.current }}
               disabled={entry.disabled}
               {...(Platform.OS === "web"
                 ? {
@@ -111,24 +126,24 @@ export function accountMenu(
                 flexDirection: "row",
                 alignItems: "flex-start",
                 gap: 10,
-                paddingHorizontal: 8,
+                paddingHorizontal: ITEM_PADDING,
                 paddingVertical: 6,
                 minHeight: targetSize(32),
                 borderRadius: RADIUS.card,
                 backgroundColor:
                   !entry.disabled && (pressable.pressed || (pressable as { hovered?: boolean }).hovered)
-                    ? colors.surface2
+                    ? colors.border
                     : "transparent",
-                opacity: entry.disabled ? 0.5 : 1,
+                opacity: entry.disabled && !entry.current ? 0.5 : 1,
               })}
             >
               <View style={{ paddingTop: 2 }}>
-                <Icon name={entry.icon} size={16} color={colors.foregroundMuted} />
+                <Icon name={entry.icon} size={16} color={entry.current ? colors.foreground : colors.foregroundMuted} />
               </View>
               <View style={{ flexShrink: 1, minWidth: 0, gap: 2 }}>
-                <Text style={{ color: colors.foreground, fontSize: 14 }}>{entry.title}</Text>
+                <Text style={{ color: colors.foreground, fontSize: 14, lineHeight: 20 }}>{entry.title}</Text>
                 {entry.detail ? (
-                  <Text style={{ color: colors.foregroundMuted, fontSize: 12 }}>{entry.detail}</Text>
+                  <Text style={{ color: colors.foregroundMuted, fontSize: 12, lineHeight: 16 }}>{entry.detail}</Text>
                 ) : null}
               </View>
             </Pressable>

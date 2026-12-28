@@ -7,8 +7,8 @@ import {
   SettingsSelect,
   SettingsSwitch,
 } from "@getpaseo/plugin/client/ui";
-import { useRef, useState } from "react";
-import { Platform, Pressable, Text, View } from "react-native";
+import { useState } from "react";
+import { Platform, Text, View } from "react-native";
 import {
   DEFAULT_CONTINUE_PROMPT,
   MAX_FAILOVER_RETRIES,
@@ -16,7 +16,7 @@ import {
   preferences,
   STRATEGY_LABEL,
 } from "../../shared/preferences";
-import { focusRing, RADIUS, targetSize } from "../ui";
+import { useSegments } from "../segments";
 import { useStore, type ZeroSubStore } from "../store";
 import { ComposerPillRows } from "./composer-settings";
 import { ForkDestinationRows, ModelFallback, OpenCodeForkRows } from "./fork-settings";
@@ -43,8 +43,7 @@ export function PreferencesScreen({
   const settings = useSettings(preferences);
   const claudeConfigDirs = useStore(store).state?.claudeConfigDirs === true;
   const [tab, setTab] = useState<(typeof tabs)[number]>("Limits");
-  const [focusedTab, setFocusedTab] = useState<string | null>(null);
-  const tabRefs = useRef<(View | null)[]>([]);
+  const segments = useSegments(theme);
   const multiHost = useHosts().length > 1;
   // What's typed into the follow-up box, over which saved message. The box only takes its text when
   // made, so it's made again once the saved one changes (restored, say, or on another device).
@@ -103,72 +102,14 @@ export function PreferencesScreen({
         </Text>
       ) : null}
       {!onOpenAccounts ? (
-        <View accessibilityRole="tablist" style={{ flexDirection: "row", flexWrap: "wrap", gap: 4, marginBottom: 16 }}>
-          {tabs.map((name, index) => (
-            <Pressable
-              key={name}
-              accessibilityRole="tab"
-              accessibilityLabel={name}
-              accessibilityState={{ selected: tab === name }}
-              aria-selected={tab === name}
-              {...(Platform.OS === "web"
-                ? {
-                    ref: (node: View | null) => {
-                      tabRefs.current[index] = node;
-                    },
-                    tabIndex: tab === name ? 0 : -1,
-                    onKeyDown: (event: { key: string; preventDefault(): void }) => {
-                      let next: number;
-                      switch (event.key) {
-                        case "ArrowRight":
-                          next = (index + 1) % tabs.length;
-                          break;
-                        case "ArrowLeft":
-                          next = (index + tabs.length - 1) % tabs.length;
-                          break;
-                        case "Home":
-                          next = 0;
-                          break;
-                        case "End":
-                          next = tabs.length - 1;
-                          break;
-                        default:
-                          return;
-                      }
-                      const nextTab = tabs[next];
-                      if (!nextTab) return;
-                      event.preventDefault();
-                      setTab(nextTab);
-                      tabRefs.current[next]?.focus();
-                    },
-                  }
-                : {})}
-              onPress={() => setTab(name)}
-              onFocus={() => setFocusedTab(name)}
-              onBlur={() => setFocusedTab(null)}
-              style={{
-                flexGrow: 1,
-                paddingHorizontal: 6,
-                minHeight: targetSize(36),
-                justifyContent: "center",
-                alignItems: "center",
-                borderRadius: RADIUS.control,
-                backgroundColor: tab === name ? theme.colors.foreground : theme.colors.surface2,
-                ...focusRing(focusedTab === name, theme.colors.accent),
-              }}
-            >
-              <Text
-                style={{
-                  fontSize: 13,
-                  lineHeight: 18,
-                  fontWeight: "600",
-                  color: tab === name ? theme.colors.surface0 : theme.colors.foreground,
-                }}
-              >
-                {name}
-              </Text>
-            </Pressable>
-          ))}
+        <View style={{ marginBottom: 16 }}>
+          {segments({
+            role: "tab",
+            label: "Settings",
+            options: tabs.map((name) => ({ value: name, label: name })),
+            value: tab,
+            onChange: setTab,
+          })}
         </View>
       ) : null}
       {onOpenAccounts || tab === "Limits" ? (
@@ -256,28 +197,33 @@ export function PreferencesScreen({
                 disabled={settings.saving}
                 onValueChange={(autoContinue) => save({ autoContinue })}
               />
-              <SettingsInput
-                key={saved}
-                label="Follow-up message"
-                initialValue={message}
-                onChangeText={(text) => setDraft({ over: saved, text })}
-                disabled={settings.saving || !settings.values.autoContinue}
-                error={savedPrompt ? settings.saveError : null}
-              />
-              <SettingsAction
-                label="Save the follow-up message"
-                actionLabel="Save"
-                disabled={settings.saving || !typed || typed === saved}
-                onPress={() => {
-                  if (typed && typed !== saved) save({ continuePrompt: typed });
-                }}
-              />
-              <SettingsAction
-                label="Restore the default follow-up"
-                actionLabel="Restore"
-                disabled={settings.saving || settings.values.continuePrompt === DEFAULT_CONTINUE_PROMPT}
-                onPress={() => save({ continuePrompt: DEFAULT_CONTINUE_PROMPT })}
-              />
+              {/* Narrow enough that Paseo puts the box under its label, where it fits the default message. */}
+              <View style={{ maxWidth: 380 }}>
+                <SettingsInput
+                  key={saved}
+                  label="Follow-up message"
+                  initialValue={message}
+                  onChangeText={(text) => setDraft({ over: saved, text })}
+                  disabled={settings.saving || !settings.values.autoContinue}
+                  error={savedPrompt ? settings.saveError : null}
+                />
+              </View>
+              {typed && typed !== saved ? (
+                <SettingsAction
+                  label="Save the follow-up message"
+                  actionLabel="Save"
+                  disabled={settings.saving}
+                  onPress={() => save({ continuePrompt: typed })}
+                />
+              ) : null}
+              {saved !== DEFAULT_CONTINUE_PROMPT ? (
+                <SettingsAction
+                  label="Restore the default follow-up"
+                  actionLabel="Restore"
+                  disabled={settings.saving}
+                  onPress={() => save({ continuePrompt: DEFAULT_CONTINUE_PROMPT })}
+                />
+              ) : null}
             </SettingsCard>
           </SettingsSection>
         </View>
@@ -297,9 +243,7 @@ export function PreferencesScreen({
             </SettingsCard>
           </SettingsSection>
           <SettingsSection title="Continue on OpenCode">
-            <SettingsCard>
-              <OpenCodeForkRows values={settings.values} saving={settings.saving} onSave={save} />
-            </SettingsCard>
+            <OpenCodeForkRows values={settings.values} saving={settings.saving} onSave={save} />
           </SettingsSection>
         </View>
       ) : null}
@@ -340,12 +284,6 @@ export function PreferencesScreen({
                   })
                 }
               />
-              <ModelFallback
-                key={JSON.stringify(settings.values.modelFallback)}
-                rule={settings.values.modelFallback}
-                save={(modelFallback) => save({ modelFallback })}
-                saving={settings.saving}
-              />
               <SettingsSwitch
                 label="Move agents to the new default"
                 hint="When off, open agents keep their account across reopens while usable. New and closed agents follow the new default. Codex threads stay put."
@@ -355,10 +293,16 @@ export function PreferencesScreen({
               />
             </SettingsCard>
           </SettingsSection>
+          <SettingsSection title="Backup model">
+            <ModelFallback
+              key={JSON.stringify(settings.values.modelFallback)}
+              rule={settings.values.modelFallback}
+              save={(modelFallback) => save({ modelFallback })}
+              saving={settings.saving}
+            />
+          </SettingsSection>
           <SettingsSection title="Composer">
-            <SettingsCard>
-              <ComposerPillRows values={settings.values} saving={settings.saving} onSave={save} />
-            </SettingsCard>
+            <ComposerPillRows values={settings.values} saving={settings.saving} onSave={save} />
           </SettingsSection>
           <SettingsSection title="Claude sign-ins">
             <SettingsCard>
@@ -372,7 +316,7 @@ export function PreferencesScreen({
               {claudeConfigDirs ? (
                 <SettingsSwitch
                   label="Route Claude providers with their own config folder"
-                  hint="Off unless you turn it on. A Claude provider whose only own setting is a CLAUDE_CONFIG_DIR uses your Claude accounts too: each account gets a home in that folder with its MCP servers, settings and history, and signs in there once from its card."
+                  hint="Claude providers whose only own setting is CLAUDE_CONFIG_DIR use your Claude accounts too. Each account gets a home in that folder with its MCP servers, settings and history, and signs in there once from its card. Off by default."
                   value={settings.values.routeClaudeConfigDirs}
                   disabled={settings.saving}
                   onValueChange={(routeClaudeConfigDirs) => save({ routeClaudeConfigDirs })}

@@ -3,23 +3,22 @@ import { expect, it, vi } from "vitest";
 import { drawn, find, mount, theme } from "../render.test-support";
 import { VertexAccountForm } from "./vertex-account";
 
+const toast = vi.hoisted(() => vi.fn());
+
 vi.mock("react", async (importOriginal) => ({
   ...(await importOriginal<typeof import("react")>()),
   ...(await import("../render.test-support")).hooks,
 }));
 vi.mock("react-native", () => ({ Platform: { OS: "web" }, Text: "Text", View: "View", Pressable: "Pressable" }));
 vi.mock("@getpaseo/plugin/client/ui", () => ({
+  Icon: "Icon",
   SettingsCard: "SettingsCard",
   SettingsSwitch: "SettingsSwitch",
   TextInput: "TextInput",
-  useToast: () => ({ show: () => undefined, error: () => undefined }),
+  useToast: () => ({ show: toast, error: () => undefined }),
 }));
-vi.mock("../ui", () => ({
-  ACTIONS: {},
-  KEEP_TIP: "k",
-  CANCEL_TIP: "c",
-  ROW: {},
-  RADIUS: { field: 6 },
+vi.mock("../ui", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("../ui")>()),
   Button: "Button",
   ErrorText: "ErrorText",
   useText: () => new Proxy({}, { get: () => ({}) }),
@@ -93,4 +92,27 @@ it("sends no shortcut another client added when OpenCode is turned off", async (
   (find(draw(), (e) => e.type === "Button" && e.props.label === "Save", drawn).props.onPress as () => void)();
   await nextTurn();
   expect(rpc.mock.calls[0]?.[1]).toMatchObject({ openCode: false, model: undefined });
+});
+
+it("checks the saved sign-in again when nothing is edited, and saves once something is", async () => {
+  const rpc = vi.fn(async (_contract: unknown, _input: unknown) => ({ accountId: "claude-v" }));
+  const props = {
+    theme,
+    store: { rpc, refresh: vi.fn(async () => undefined) },
+    family: "claude",
+    account: { id: "claude-v", label: "V", vertex: { project: "my-project", region: "global", openCode: false } },
+    onDone: () => undefined,
+    onCancel: () => undefined,
+  };
+  const draw = mount(VertexAccountForm, props as never);
+  const button = (label: string) => find(draw(), (e) => e.type === "Button" && e.props.label === label, drawn);
+  // A service account file that changed is refused until it's checked again, with nothing here to edit.
+  expect(button("Check again").props.disabled).toBe(false);
+  (button("Check again").props.onPress as () => void)();
+  await nextTurn();
+  expect(rpc.mock.calls[0]?.[1]).toMatchObject({ accountId: "claude-v", label: "V", project: "my-project" });
+  expect(toast).toHaveBeenLastCalledWith("Vertex AI sign-in works.", { variant: "success" });
+  const name = find(draw(), (e) => e.type === "TextInput" && e.props.accessibilityLabel === "Name", drawn);
+  (name.props.onChangeText as (text: string) => void)("Renamed");
+  expect(button("Save").props.disabled).toBe(false);
 });

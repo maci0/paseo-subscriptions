@@ -1,14 +1,15 @@
 import { describe, expect, it, vi } from "vitest";
 
-vi.mock("react-native", () => ({ Text: "Text", View: "View" }));
-vi.mock("@getpaseo/plugin/client/ui", () => ({ TextInput: "TextInput", useToast: () => ({}) }));
-vi.mock("../ui", () => ({
-  ROW: {},
-  RADIUS: { field: 6, control: 8, card: 12, pill: 999 },
+vi.mock("react-native", () => ({ Platform: { OS: "web" }, Text: "Text", View: "View" }));
+vi.mock("@getpaseo/plugin/client/ui", () => ({ Icon: "Icon", TextInput: "TextInput", useToast: () => ({}) }));
+vi.mock("../ui", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("../ui")>()),
   useText: () => new Proxy({}, { get: () => ({}) }),
 }));
 
-import { editedPrices, fromPriceRows, toPriceRows } from "./api-price-form";
+import type { AccountView } from "../../shared/model";
+import { billingLine, editedPrices, fromPriceRows, toPriceRows } from "./api-price-form";
+import { billingNote } from "./form";
 
 const row = (model: string) => ({ id: 0, model, input: "1", cachedInput: "", output: "2" });
 const price = { input: 1, cachedInput: null, cacheWrite: null, output: 2 };
@@ -90,5 +91,24 @@ describe("editedPrices", () => {
   it("names what to fix, and removes a model called like an object's own property", () => {
     expect(editedPrices([row("")], opened, saved)).toBe("Name the model each price is for.");
     expect(editedPrices([], { constructor: price }, { constructor: price })).toEqual({});
+  });
+});
+
+describe("how a paid account says it's used", () => {
+  const bedrock = { family: "claude", auth: "api", bedrock: {} } as AccountView;
+  const gateway = { family: "claude", auth: "api", api: { baseUrl: "https://gateway.example.com" } } as AccountView;
+
+  it("shortens to whether it stands in by itself, and says when once the card is open", () => {
+    expect(billingLine("token", bedrock, true, false)).toBe("Billed per token · fallback on");
+    expect(billingLine("token", bedrock, false, false)).toBe("Billed per token · fallback off");
+    expect(billingLine("use", gateway, true, false)).toBe("Billed per use · manual only");
+    expect(billingLine("token", bedrock, true, true)).toMatch(/when every Claude subscription account is out, as the/);
+    expect(billingLine("token", bedrock, false, true)).not.toContain("subscription");
+    expect(billingLine("use", gateway, true, true)).not.toContain("subscription");
+  });
+
+  it("names the family an account may stand in for on its form, or that it never moves agents", () => {
+    expect(billingNote("token", "ChatGPT")).toContain("only when every ChatGPT subscription account is out");
+    expect(billingNote("use", false)).toContain("never moves agents onto it by itself");
   });
 });

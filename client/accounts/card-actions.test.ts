@@ -77,7 +77,7 @@ describe("an AWS Bedrock account's card", () => {
       bedrock: bedrock.bedrock,
     });
     expect(text.body).toBe(
-      "This deletes the account's token counts. Its folder, with its AWS settings (and access key, if it has one), moves to Paseo Subscriptions's trash and is deleted after 7 days. Agents using it move to the default account; their conversations are kept.",
+      "This deletes the account's token counts. Its folder, with its AWS settings (and access key, if it has one), moves to Paseo Subscriptions' trash and is deleted after 7 days. Agents using it move to the default account; their conversations are kept.",
     );
     expect(text.tooltip).toBe("Remove it and its AWS settings; its agents move to the default");
   });

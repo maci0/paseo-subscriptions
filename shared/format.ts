@@ -56,6 +56,15 @@ export function formatResetAt(resetsAt: string | null, now: number = Date.now())
   return `${MONTHS[when.getMonth()]} ${when.getDate()} ${time}`;
 }
 
+/** "Jan 2", or "Jan 2, 2028" eleven months away or more. A date-only value is its own day, an instant the local one. */
+export function formatDay(iso: string | null, now: number = Date.now()): string | null {
+  if (!iso) return null;
+  const at = new Date(iso.length === 10 ? `${iso}T00:00` : iso);
+  if (Number.isNaN(at.getTime())) return null;
+  const day = `${MONTHS[at.getMonth()]} ${at.getDate()}`;
+  return Math.abs(at.getTime() - now) > 330 * 86_400_000 ? `${day}, ${at.getFullYear()}` : day;
+}
+
 /** Time to reset, Claude Code status-line style: "3h26m", "17h26m", "1d17h" from a day, "26m"
  * in the last hour. Null once passed. */
 export function formatCountdown(resetsAt: string | null, now: number = Date.now()): string | null {
@@ -397,20 +406,20 @@ export function apiUsageLines(
   const total = totalTokens(month);
   const cache =
     total.cacheWrite > 0
-      ? `${formatTokens(total.cachedInput)} cache read, ${formatTokens(total.cacheWrite)} cache write`
+      ? `cache: ${formatTokens(total.cachedInput)} read, ${formatTokens(total.cacheWrite)} write`
       : `${formatTokens(total.cachedInput)} cached`;
-  const tokens = `${name}: ${formatTokens(total.input)} input (${cache}) · ${formatTokens(total.output)} output tokens`;
+  const tokens = `${name} tokens: ${formatTokens(total.input)} in (${cache}) · ${formatTokens(total.output)} out`;
   const { usd, complete } = estimateApiCost(month, account.prices);
   const cost =
     usd === null
       ? total.input + total.output > 0
-        ? "Cost unknown: add prices for its models in the account's settings"
+        ? "Cost unknown: add its models' prices in settings"
         : "No tokens used yet this month"
       : `≈ ${formatUsd(usd)} this month${complete ? "" : " (some models have no price yet)"}`;
   const uncounted = month?.uncounted ?? 0;
   const note =
     uncounted > 0
-      ? `${uncounted} turn${uncounted === 1 ? "" : "s"} couldn't be counted (no token count found), so these totals are short.`
+      ? `${uncounted} turn${uncounted === 1 ? "" : "s"} couldn't be counted, so these totals are short.`
       : null;
   return { tokens, cost, note };
 }
@@ -438,4 +447,9 @@ export function selectionNote(reason: AgentRoute["selectionReason"]): string | u
     : reason === "weekly_room"
       ? "Week would reset unused"
       : undefined;
+}
+
+/** `lead` and why a provider's models can't be listed. A file error names a path only the host needs. */
+export function modelsError(lead: string, message: string): string {
+  return lead + (/^E[A-Z]+: /.test(message) ? ". Check the provider in Paseo's settings." : `: ${message}`);
 }

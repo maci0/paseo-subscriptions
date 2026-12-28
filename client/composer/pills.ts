@@ -7,8 +7,9 @@ import {
   type PluginComposerPillPopoverProps,
   useAgent,
 } from "@getpaseo/plugin/client";
-import { ComposerPill } from "@getpaseo/plugin/client/ui";
+import { ComposerPill, type PluginIconProps, ProviderIcon } from "@getpaseo/plugin/client/ui";
 import { createElement, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
+import { View } from "react-native";
 import {
   accountTitle,
   canStandIn,
@@ -40,7 +41,7 @@ import { routeOf } from "../agent-routes";
 import { everyMinute, useMinute } from "../minute";
 import { resetPopover } from "../reset-confirm";
 import { describe, finishAccountMove, useStore, type ZeroSubStore } from "../store";
-import { accountMenu, type MenuEntry } from "./account-menu";
+import { accountMenu, MENU_PADDING, type MenuEntry } from "./account-menu";
 import { controlShown, subscribeControlShown } from "./control-visibility";
 import { forkPopover, openCodeForkPopover } from "./fork-confirm";
 
@@ -134,9 +135,19 @@ function AccountPill({
         });
     };
     const Content = pillMenu(client, store, { id: agentId, workspaceId, provider }, moveStarted, inComposer);
+    // Paseo pads the popover of `addComposerPill`, but not this one.
     return (props: PluginComposerPillPopoverProps) =>
-      createElement(Content, { ...props, context: "agent" } as PluginButtonContentProps);
+      createElement(
+        View,
+        { style: { padding: MENU_PADDING } },
+        createElement(Content, { ...props, context: "agent" } as PluginButtonContentProps),
+      );
   }, [client, store, workspaceId, agentId, provider, inComposer]);
+  const family = provider ? state?.providers[provider] : undefined;
+  const Mark = useMemo(
+    () => (props: PluginIconProps) => createElement(ProviderIcon, { ...props, provider: family ?? "" }),
+    [family],
+  );
   const unroutedAgent = state && provider && state.providers[provider] && !routeOf(state, agentId) ? agentId : null;
   useEffect(() => {
     if (!unroutedAgent) return;
@@ -153,8 +164,9 @@ function AccountPill({
     : undefined;
   const face = faceFor(standing, moving ?? undefined, running, Date.now());
   return createElement(ComposerPill, {
-    icon: typeof face.icon === "string" ? face.icon : "CircleUserRound",
-    label: face.label ?? "",
+    icon: standing.current.status === "limited" ? "CircleAlert" : Mark,
+    // Paseo cuts a pill at 160px, too narrow for the provider's name beside two windows.
+    label: (face.label ?? "").slice(`${FAMILY_LABEL[standing.family]} · `.length),
     title: face.title,
     onPress: () => openPopover(Menu),
   });
@@ -527,9 +539,12 @@ function standingOf(state: StateView, agent: TrackedAgent, inComposer: boolean, 
   // Where the composer has the Account control (see composer-item.tsx), a running agent's account
   // stays there. The button then offers only what needs confirmation (continuing on OpenCode, the
   // way out of a limit), or stands in for an agent the control can't show. With `keepComposerPill`
-  // on, it steps back only while the control is on screen, so the account shows once either way.
+  // on, it steps back only while the control is on screen, so the account shows once either way,
+  // and entirely while that control opens this button's own menu.
   const control = inComposer && routed?.family === family && route?.inComposer !== false;
-  const stepsBack = control && (!state.keepComposerPill || controlShown(agent.id));
+  const visible = controlShown(agent.id);
+  if (control && state.keepComposerPill && visible === "menu") return null;
+  const stepsBack = control && (!state.keepComposerPill || visible !== null);
   if (stepsBack && !(offerOpenCode || (current.status === "limited" && (offerReset || offerFork)))) return null;
 
   return {
@@ -636,6 +651,7 @@ function menuEntries(
       account.ceilingHit ||
       (autoSwitch && account.status === "limited") ||
       account.id === current.id,
+    current: account.id === current.id,
     behavior: { kind: "action", onPress: choose(account.id, account.label) },
   }));
   // When the agent is stuck on a limit, a way out is the most useful thing in the menu.
@@ -718,8 +734,11 @@ function menuEntries(
   return items;
 }
 
-/** Menu usage lines; empty windows kept for alignment, none for accounts without usage reports. */
-export function usageLine(account: AccountView, now: number): string | null {
+/**
+ * Menu usage lines; empty windows kept for alignment, none for accounts without usage reports. A
+ * phone's list cuts a row to one line: `narrow` leaves out resets a day or more away of windows with room.
+ */
+export function usageLine(account: AccountView, now: number, narrow = false): string | null {
   const windows = shownWindows(account, now);
   const credits = account.status === "signed_out" ? null : (account.usage?.credits ?? null);
   const creditsText = credits ? ` · ${formatCredits(credits)}` : "";
@@ -728,7 +747,7 @@ export function usageLine(account: AccountView, now: number): string | null {
     windows
       .map(({ name, percent, resetsAt }) => {
         const left = formatCountdown(resetsAt, now);
-        return `${name} ${formatPercent(percent)}${left ? ` ↻${left}` : ""}`;
+        return `${name} ${formatPercent(percent)}${left && !(narrow && percent < 100 && left.includes("d")) ? ` ↻${left}` : ""}`;
       })
       .join(" · ") + creditsText
   );

@@ -31,7 +31,7 @@ The model list can't tell whether your plan includes a model. Models can differ 
 
 ## Model exclusions
 
-Expand a subscription or API account and use **Skip models**. You can save up to 32 comma-separated IDs or single words. Case doesn't matter. `opus` matches `claude-opus-4`, while `gpt-5.4` matches only that exact ID. To remove all exclusions, clear the field and save.
+Expand a subscription or API account and use **Skip models**. You can save up to 32 comma-separated IDs or single words. Case doesn't matter. `opus` matches `claude-opus-4`, while `gpt-5.4` matches only that exact ID. **Save skipped models** appears once the list has changed. To remove all exclusions, clear the field and save.
 
 Automatic selection skips an account whose list matches the model, when the model is known. Unknown and default models match nothing. Preview another model to compare. Exclusions are a preference for routing: an account you chose, a thread that can't move, automatic switching turned off or a lack of other accounts can keep an agent on an account that excludes its model. This setting never changes the model you asked for.
 

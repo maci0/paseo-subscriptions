@@ -7,7 +7,7 @@ import { addAzureAccount, updateAzureAccount } from "../../shared/rpc";
 import type { ZeroSubStore } from "../store";
 import { useText } from "../ui";
 import { editedPrices, PriceFields, type PriceRow, toPriceRows } from "./api-price-form";
-import { Field, FormFooter, useSave, useTextInput } from "./form";
+import { billingNote, Field, FormFooter, useSave, useTextInput } from "./form";
 
 type Theme = PluginSurfaceProps["theme"];
 
@@ -81,7 +81,7 @@ export function AzureAccountForm({
   const used = Object.keys(current?.usage?.models ?? {});
 
   return (
-    <View style={{ gap: 12 }}>
+    <View style={{ gap: 16 }}>
       {editing ? null : (
         <Field theme={theme} title="Name">
           {input({
@@ -111,12 +111,13 @@ export function AzureAccountForm({
           value: key,
           onChangeText: setKey,
           placeholder: current
-            ? `Leave empty to keep the current one${current.keyHint ? ` (…${current.keyHint})` : ""}; needed again for a new endpoint`
+            ? `Keep the current key${current.keyHint ? ` (…${current.keyHint})` : ""}`
             : "Key 1 or Key 2 of the resource",
           label: "API key",
           maxLength: 4096,
           secure: true,
         })}
+        {current ? <Text style={text.small}>Needed again for a new endpoint.</Text> : null}
       </Field>
       {editing ? (
         <PriceFields
@@ -129,9 +130,7 @@ export function AzureAccountForm({
         />
       ) : null}
       <Text style={text.small}>
-        {paidFallback
-          ? "Billed per token by Azure. With paid API accounts turned on, Paseo Subscriptions moves ChatGPT agents onto it by itself only when every ChatGPT subscription account is out; you can always pick it for an agent or make it the default."
-          : "Billed per token by Azure, so Paseo Subscriptions never moves agents onto it by itself: it's used only as the default or when you pick it for an agent."}{" "}
+        {billingNote("token", paidFallback && "ChatGPT")}
         The key is checked against the endpoint and stays on this host, readable only by you.
       </Text>
       <FormFooter
@@ -145,7 +144,7 @@ export function AzureAccountForm({
         changed={Boolean(key.trim()) || endpointChanged || prices !== undefined}
         error={error}
         saving={saving}
-        tooltip={editing ? "Save these settings" : "Check the key and add this account"}
+        tooltip={editing ? undefined : "Check the key and add this account"}
         onCancel={onCancel}
         onSubmit={() => void save(submit, ({ accountId, warning }) => onDone(accountId, warning))}
       />

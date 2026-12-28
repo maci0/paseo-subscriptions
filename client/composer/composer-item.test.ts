@@ -137,7 +137,7 @@ describe("the accounts a composer without an agent offers", () => {
       title: "Claude account",
       value: FOLLOW,
       options: [
-        { value: FOLLOW, label: "Automatic", description: "Default account · Next: main" },
+        { value: FOLLOW, label: "Automatic", description: "Default account · next: main" },
         { value: "work", label: "work", description: "7% used" },
         { value: "main", label: "main", description: "42% used" },
         { value: "home", label: "home", description: undefined },
@@ -201,7 +201,7 @@ describe("the accounts a composer without an agent offers", () => {
         account("work", { usage: resetAt(16, 60) }),
       ]);
       expect(accountChoices(state, "claude", undefined)?.options.map((option) => option.description)).toEqual([
-        "Default account · Next: main",
+        "Default account · next: main",
         "12% used",
         "60% used",
       ]);
@@ -220,7 +220,7 @@ describe("the accounts a composer without an agent offers", () => {
     const full = account("main", { isDefault: true, status: "limited" });
     const state = view([full, work, home], { nextAccount: { claude: "work" } });
     expect(accountChoices(state, "claude", undefined)?.options).toEqual([
-      { value: FOLLOW, label: "Automatic", description: "Default unavailable · Next: work" },
+      { value: FOLLOW, label: "Automatic", description: "Default unavailable · next: work" },
       { value: "work", label: "work", description: "7% used" },
       { value: "home", label: "home", description: undefined },
     ]);
@@ -237,7 +237,7 @@ describe("the accounts a composer without an agent offers", () => {
       pacedNext: { claude: "main" },
       nextAccount: { claude: "work" },
     });
-    expect(accountChoices(state, "claude", undefined)?.options[0]?.description).toBe(`${label} · Next: work`);
+    expect(accountChoices(state, "claude", undefined)?.options[0]?.description).toBe(`${label} · next: work`);
   });
 
   it("puts the next-new-agent pick first, ahead of spreading and the default", () => {
@@ -277,7 +277,7 @@ describe("pacing in the menu", () => {
 
   it("shows pacing on each account while spreading", () => {
     expect(accountChoices(spreading([pacedMain, pacedWork]), "claude", undefined)?.options).toEqual([
-      { value: FOLLOW, label: "Automatic", description: "Available quota · Next: work" },
+      { value: FOLLOW, label: "Automatic", description: "Available quota · next: work" },
       { value: "main", label: "main", description: "Held back: busy hour" },
       { value: "work", label: "work", description: "Picks next" },
     ]);
@@ -728,14 +728,17 @@ describe("a running agent's control, as the account button shows it", () => {
     // The pill's menu is placed with `position: fixed`, which only React Native for the web has.
     app.compact = false;
     app.platform = "ios";
-    expect(setUp(running([main, work]), { context: "agent", metadata: named }).render()?.type).toBe("Combobox");
+    const tablet = required(setUp(running([main, work]), { context: "agent", metadata: named }).render());
+    expect(tablet.type).toBe("Combobox");
+    // Beside the model it names the provider, which a sheet's row already does in its title.
+    expect(tablet.props.value).toEqual({ id: "main", label: "Claude · 5h 42" });
     app.platform = "android";
     expect(setUp(running([main, work]), { context: "agent", metadata: named }).render()?.type).toBe("Combobox");
   });
 
   it("says the account's usage on the control, and each account's name and usage in the list", async () => {
     const face = await combo(running([main, work, home]));
-    expect(face.value).toEqual({ id: "main", label: "Claude · 5h 42" });
+    expect(face.value).toEqual({ id: "main", label: "5h 42" });
     expect(face.entries).toEqual([
       { id: "main", label: "main", description: "5h 42%" },
       { id: "work", label: "work", description: "5h 7%" },
@@ -746,6 +749,32 @@ describe("a running agent's control, as the account button shows it", () => {
     expect(
       setUp(running([main, work]), { context: "agent", metadata: { [AGENT_METADATA_KEY]: "another-agent" } }).render(),
     ).toBeNull();
+  });
+
+  it("leaves out resets a day or more away on a phone's one-line rows, unless that window is full", async () => {
+    vi.useFakeTimers({ now: Date.parse("2026-09-23T08:00:00Z") });
+    try {
+      const usage = (weekly: number): AccountView["usage"] => ({
+        fetchedAt: "2026-09-23T08:00:00Z",
+        error: null,
+        cached: false,
+        resets: null,
+        credits: null,
+        windows: [
+          { id: "five_hour", label: "5-hour", usedPercent: 42, resetsAt: "2026-09-23T10:13:00Z" },
+          { id: "seven_day", label: "Weekly", usedPercent: weekly, resetsAt: "2026-09-26T11:00:00Z" },
+        ],
+      });
+      const accounts = [account("main", { isDefault: true, usage: usage(38) }), account("work", { usage: usage(100) })];
+      const listed = async () => (await combo(running(accounts))).entries.map((entry) => entry.description);
+      expect((await listed()).slice(0, 2)).toEqual(["5h 42% ↻2h13m · 7d 38%", "5h 42% ↻2h13m · 7d 100% ↻3d3h"]);
+      // A tablet has room for both.
+      app.compact = false;
+      app.platform = "ios";
+      expect((await listed())[0]).toBe("5h 42% ↻2h13m · 7d 38% ↻3d3h");
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it("keeps the start reason in the usage list", async () => {
@@ -761,11 +790,11 @@ describe("a running agent's control, as the account button shows it", () => {
     const moving = await combo(
       running([main, work], { accountId: "work", pinned: true, pendingAccountId: "main", waiting: "turn" }),
     );
-    expect(moving.value.label).toBe("Claude · main → work");
+    expect(moving.value.label).toBe("main → work");
     expect(moving.entries[0]).toEqual({ id: "work", label: "main → work" });
     const full = account("main", { isDefault: true, status: "limited", usage: used(100) });
     const out = await combo(running([full, work], {}, { autoSwitch: false }));
-    expect(out.value.label).toBe("Claude · 5h 100");
+    expect(out.value.label).toBe("5h 100");
     expect(out.entries[0]).toEqual({ id: "main", label: "main", description: "5h 100%" });
     const capped = await combo(running([{ ...full, ceilingHit: true, usage: used(80) }, work]));
     expect(capped.entries[0]).toEqual({ id: "main", label: "main (quota maximum reached)", description: "5h 80%" });
@@ -807,7 +836,7 @@ describe("a running agent's control, as the account button shows it", () => {
     expect(element.props).toMatchObject({
       title: "Claude account",
       icon: "CircleUserRound",
-      value: { id: "main", label: "Claude · 5h 42" },
+      value: { id: "main", label: "5h 42" },
     });
     const search = element.props.search as (input: { query: string }) => Promise<{ id: string }[]>;
     expect((await search({ query: "" })).map((entry) => entry.id)).toEqual(["main", "work", MANAGE]);

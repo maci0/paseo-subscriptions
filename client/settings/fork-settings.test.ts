@@ -4,7 +4,9 @@ import { required } from "../../shared/required.test-support";
 
 // The row components are React Native views that don't load here; pass their props straight through
 // so the test can assert on labels, hints, disabled flags and options.
+vi.mock("react-native", () => ({ View: "View" }));
 vi.mock("@getpaseo/plugin/client/ui", () => ({
+  SettingsCard: "SettingsCard",
   SettingsAction: (props: Record<string, unknown>) => props,
   SettingsRow: (props: Record<string, unknown>) => props,
   SettingsSelect: (props: Record<string, unknown>) => props,
@@ -64,10 +66,11 @@ interface Row {
   };
 }
 
-/** The rows a render returns: a fragment's children, or the one row it returned on its own. */
+/** The rows a render returns, out of the cards that hold them. */
 const rowsOf = (element: unknown): Row[] => {
-  const children = (element as { props: { children?: Row | Row[] } }).props.children;
-  return children === undefined ? [element as Row] : ([children].flat() as Row[]);
+  const { type, props } = element as { type: unknown; props: { children?: unknown } };
+  if (type !== "SettingsCard" && type !== "View") return [element as Row];
+  return [props.children].flat().filter(Boolean).flatMap(rowsOf);
 };
 
 /** Render loading, await the catalog, then rerender and report rows. */
@@ -125,7 +128,7 @@ describe("Paseo thinking catalog", () => {
 describe("OpenCodeForkRows and ForkDestinationRows", () => {
   it("renders only the destination select, no model or thinking rows, from ForkDestinationRows", () => {
     const row = ForkDestinationRows({ values: values(), saving: false, onSave: () => undefined }) as unknown as Row;
-    expect(row.props.label).toBe("Fork a stopped Claude chat to");
+    expect(row.props.label).toBe("Fork Claude chats to");
   });
 
   it("shows the read error, not an empty catalog, when listModels reports one", async () => {
@@ -134,11 +137,19 @@ describe("OpenCodeForkRows and ForkDestinationRows", () => {
     expect(byLabel("OpenCode model").props.hint).toBe("Couldn't read this host's OpenCode models: daemon unreachable");
   });
 
+  it("keeps a file error's path on the host out of the hint", async () => {
+    catalogError = "ENOENT: no such file or directory, open '/usr/lib/opencode/state.mjs'";
+    const { byLabel } = await render();
+    expect(byLabel("OpenCode model").props.hint).toBe(
+      "Couldn't read this host's OpenCode models. Check the provider in Paseo's settings.",
+    );
+  });
+
   it("shows the model and thinking rows next to a disabled destination under factory defaults", async () => {
     // Factory defaults: destination codex, both automation flags off, no saved model. The model and
     // thinking rows still show, because a manual Continue on OpenCode uses them.
     const { byLabel } = await render();
-    const destination = byLabel("Fork a stopped Claude chat to");
+    const destination = byLabel("Fork Claude chats to");
     const model = byLabel("OpenCode model");
     expect(destination.props.disabled).toBe(true);
     expect(model.props.disabled).toBe(false);
@@ -201,10 +212,10 @@ describe("OpenCodeForkRows and ForkDestinationRows", () => {
 
   it("enables the destination only with both automation switches on, the model row regardless", async () => {
     const both = await render({ forkOtherProvider: true, autoSwitch: true });
-    expect(both.byLabel("Fork a stopped Claude chat to").props.disabled).toBe(false);
+    expect(both.byLabel("Fork Claude chats to").props.disabled).toBe(false);
     expect(both.byLabel("OpenCode model").props.disabled).toBe(false);
     const destination = await render({ forkOtherProvider: true, autoSwitch: false });
-    expect(destination.byLabel("Fork a stopped Claude chat to").props.disabled).toBe(true);
+    expect(destination.byLabel("Fork Claude chats to").props.disabled).toBe(true);
     expect(destination.byLabel("OpenCode model").props.disabled).toBe(false);
   });
 

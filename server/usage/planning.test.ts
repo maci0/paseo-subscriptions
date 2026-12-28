@@ -3,6 +3,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { expect, it, vi } from "vitest";
 import { type AccountView, type Budget, PlanSchema } from "../../shared/model";
+import { formatResetAt } from "../../shared/format";
 import { nextActions } from "../../shared/planning";
 import { vertexModels } from "../providers/vertex";
 import { run } from "../runtime/run-command";
@@ -109,13 +110,13 @@ it("rejects a fixed-offset or unknown billing zone", () => {
 
 it("names a banked reset's expiry by its local day, not its UTC date", () => {
   // 02:00Z is still the previous evening west of UTC; the day named must be the one on the
-  // viewer's calendar, as `formatDay` in client/reset-confirm.tsx names it.
+  // viewer's calendar.
   const a = {
     label: "Work",
     usage: { resets: { available: 1, expiresAt: "2027-02-28T02:00:00.000Z" } },
   } as AccountView;
   const when = new Date("2027-02-28T02:00:00.000Z");
-  const day = `${when.getFullYear()}-${String(when.getMonth() + 1).padStart(2, "0")}-${String(when.getDate()).padStart(2, "0")}`;
+  const day = `Feb ${when.getDate()}`;
   expect(nextActions([a], Date.parse("2027-02-26T12:00:00Z"))).toEqual([`Work · Banked reset expires ${day}`]);
 });
 
@@ -126,23 +127,23 @@ it("warns before a reset expires and labels a manually estimated renewal", () =>
     usage: { resets: { available: 1, expiresAt: "2027-02-28" } },
   } as AccountView;
   expect(nextActions([a], Date.parse("2027-02-26"))).toEqual([
-    "Work · Banked reset expires 2027-02-28",
-    "Work · Review estimated renewal on 2027-03-01",
+    "Work · Banked reset expires Feb 28",
+    "Work · Review estimated renewal on Mar 1",
   ]);
   expect(nextActions([a], Date.parse("2027-02-26"), true)).toBe(2);
 });
 
 it("lists a read renewal, but a user-entered renewal takes precedence", () => {
   const read = { label: "Work", billing: { date: "2027-04-01", estimated: true } } as AccountView;
-  expect(nextActions([read], Date.parse("2027-02-26"))).toEqual(["Work · Review estimated renewal on 2027-04-01"]);
+  expect(nextActions([read], Date.parse("2027-02-26"))).toEqual(["Work · Review estimated renewal on Apr 1"]);
   const both = { ...read, planSettings: { kind: "renewal", date: "2027-03-01", estimated: false } } as AccountView;
-  expect(nextActions([both], Date.parse("2027-02-26"))).toEqual(["Work · Review renewal on 2027-03-01"]);
+  expect(nextActions([both], Date.parse("2027-02-26"))).toEqual(["Work · Review renewal on Mar 1"]);
   const end = { date: "2027-04-01", estimated: false, title: "Subscription ends" as const };
   expect(nextActions([{ ...read, billing: end }], Date.parse("2027-02-26"))).toEqual([
-    "Work · Subscription ends on 2027-04-01",
+    "Work · Subscription ends on Apr 1",
   ]);
   expect(nextActions([{ ...both, billing: end }], Date.parse("2027-02-26"))).toEqual([
-    "Work · Review renewal on 2027-03-01",
+    "Work · Review renewal on Mar 1",
   ]);
 });
 
@@ -166,13 +167,13 @@ it("only reminds about ready accounts with room in windows resetting within a da
     { ...ready, status: "disabled" },
     { label: "API", planSettings: budget, spent: budget.usd } as AccountView,
   ];
-  const formatDate = vi.spyOn(Date.prototype, "toLocaleString");
+  const formatDate = vi.spyOn(Date.prototype, "getHours");
   try {
     expect(nextActions(accounts, at, true)).toBe(2);
     expect(formatDate).not.toHaveBeenCalled();
     expect(nextActions(accounts, at)).toEqual([
       `API · Review API spend ($${budget.usd.toFixed(2)} of $${budget.usd.toFixed(2)})`,
-      `Work · 5-hour has 70% left until ${new Date(resetsAt).toLocaleString()}`,
+      `Work · 5-hour: 70% left until ${formatResetAt(resetsAt, at)}`,
     ]);
   } finally {
     formatDate.mockRestore();

@@ -1,9 +1,9 @@
 import type { PluginHostProps } from "@getpaseo/plugin/client";
 import { Icon as HostIcon } from "@getpaseo/plugin/client/ui";
 import { memo, type ReactNode, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
-import { ActivityIndicator, Platform, Pressable, Text, View } from "react-native";
+import { ActivityIndicator, Platform, Pressable, Text, View, type ViewStyle } from "react-native";
 import { formatPercent } from "../shared/format";
-import { MONO, quotaColor, quotaPalette } from "./colors";
+import { MONO, NUMERALS, quotaColor, quotaPalette, tooltipBox } from "./colors";
 
 type Theme = PluginHostProps["theme"];
 export const Icon = memo(HostIcon);
@@ -16,21 +16,41 @@ export function targetSize(web: number) {
 export const focusRing = (focused: boolean, color: string) =>
   focused ? { outlineColor: color, outlineWidth: 2, outlineStyle: "solid" as const } : {};
 
+/** Whether a focus came from the keyboard: a click focuses too, and shows its own effect. */
+export const focusVisible = ({ target }: { target: unknown }) =>
+  Platform.OS !== "web" || (target as { matches?(selector: string): boolean }).matches?.(":focus-visible") !== false;
+
 type ButtonTone = "primary" | "secondary" | "danger" | "ghost";
 
 /** Tooltip alignment. `end` keeps a right-hand control's tip out of the next card. */
 type TooltipAlign = "start" | "center" | "end";
 
-export const RADIUS = { field: 4, control: 4, card: 6, bar: 0, pill: 4 } as const;
+export const RADIUS = { field: 4, control: 4, card: 6, bar: 3, pill: 4 } as const;
+
+/** Icon button glyph size; `iconEdge` lines the glyph, not its padding, up with the row's right edge. */
+const GLYPH = 15;
+export const iconEdge = () => ({ marginRight: (GLYPH - targetSize(30)) / 2 });
+
+/** A dialog step's way back, above its fields. */
+export const backRow = (theme: Theme, onPress: () => void, disabled?: boolean) => (
+  <View style={ROW}>
+    <Button
+      theme={theme}
+      size="small"
+      icon="ChevronLeft"
+      label="Back"
+      tooltip="Choose a different way to connect"
+      tooltipAlign="start"
+      disabled={disabled}
+      onPress={onPress}
+    />
+  </View>
+);
 
 /** Wrapping row of buttons. */
 export const ROW = { flexDirection: "row", flexWrap: "wrap", gap: 8 } as const;
 /** `ROW` for a form's Cancel and primary buttons, on the right. */
 export const ACTIONS = { ...ROW, justifyContent: "flex-end" } as const;
-
-/** Cancel-button tips shared by the add/edit-account forms. */
-export const CANCEL_TIP = "Close without adding an account";
-export const KEEP_TIP = "Keep the current settings";
 
 /** Plain-http base URL warning. */
 export const INSECURE_HTTP_HINT =
@@ -104,15 +124,8 @@ function TooltipBubble({
         : { left: "50%" as const, marginLeft: -width / 2, alignItems: "center" as const };
   return (
     <View pointerEvents="none" style={{ position: "absolute", width, zIndex: 1000, ...vertical, ...horizontal }}>
-      <View
-        style={{
-          paddingHorizontal: 8,
-          paddingVertical: 5,
-          borderRadius: RADIUS.field,
-          backgroundColor: theme.colors.foreground,
-        }}
-      >
-        <Text style={{ color: theme.colors.surface0, fontSize: 12, lineHeight: 16 }}>{text}</Text>
+      <View style={tooltipBox(theme.colors)}>
+        <Text style={{ color: theme.colors.foreground, fontSize: 12, lineHeight: 16 }}>{text}</Text>
       </View>
     </View>
   );
@@ -143,22 +156,99 @@ export function Hint({
   );
 }
 
+interface Held {
+  pressed: boolean;
+  hovered?: boolean;
+}
+
+/** What `Button` and `IconButton` share: states for assistive tech, a ring on keyboard focus, and a tooltip. */
+function Control({
+  theme,
+  label,
+  hint,
+  tooltip,
+  tooltipWidth,
+  tooltipAlign,
+  tooltipPlacement,
+  disabled,
+  busy,
+  expanded,
+  pressed,
+  hitSlop,
+  onPress,
+  frame,
+  style,
+  children,
+}: {
+  theme: Theme;
+  label: string;
+  hint?: string;
+  tooltip?: string;
+  tooltipWidth?: number;
+  tooltipAlign: TooltipAlign;
+  tooltipPlacement: "top" | "bottom";
+  disabled?: boolean;
+  busy?: boolean;
+  expanded?: boolean;
+  pressed?: boolean;
+  hitSlop?: number;
+  onPress(): void;
+  frame?: ViewStyle;
+  style(state: Held, inactive: boolean): ViewStyle;
+  children: ReactNode | ((state: Held) => ReactNode);
+}) {
+  const tip = useTooltip(tooltip);
+  const [focused, setFocused] = useState(false);
+  const inactive = Boolean(disabled || busy);
+  return (
+    <View style={{ position: "relative", zIndex: tip.visible ? 1000 : undefined, ...frame }}>
+      <Pressable
+        accessibilityRole="button"
+        accessibilityLabel={label}
+        accessibilityHint={hint}
+        accessibilityState={{ disabled: inactive, busy: Boolean(busy), expanded, selected: pressed }}
+        aria-pressed={pressed}
+        disabled={inactive}
+        hitSlop={hitSlop}
+        onPress={onPress}
+        onFocus={(event) => setFocused(focusVisible(event))}
+        onBlur={() => setFocused(false)}
+        {...tip.handlers}
+        style={(state) => ({
+          alignItems: "center",
+          justifyContent: "center",
+          borderRadius: RADIUS.control,
+          ...focusRing(focused, theme.colors.accent),
+          ...style(state, inactive),
+        })}
+      >
+        {children}
+      </Pressable>
+      {tip.visible && tooltip ? (
+        <TooltipBubble
+          theme={theme}
+          text={tooltip}
+          width={tooltipWidth}
+          placement={tooltipPlacement}
+          align={tooltipAlign}
+        />
+      ) : null}
+    </View>
+  );
+}
+
 export function Button({
   theme,
   label,
   icon,
   tone = "secondary",
   size = "regular",
-  onPress,
-  disabled,
   busy,
   accessibilityLabel,
   accessibilityHint,
-  tooltip,
   tooltipAlign = "center",
   tooltipPlacement = "top",
-  expanded,
-  pressed,
+  ...control
 }: {
   theme: Theme;
   label: string;
@@ -182,7 +272,6 @@ export function Button({
 }) {
   const menu = size === "menu";
   const small = size !== "regular";
-  const tip = useTooltip(tooltip);
   const colors = theme.colors;
   const palette =
     tone === "primary"
@@ -194,55 +283,41 @@ export function Button({
             foreground: tone === "danger" ? colors.statusDanger : colors.foreground,
             border: colors.border,
           };
-  const inactive = disabled || busy;
-  const [focused, setFocused] = useState(false);
   return (
-    <View style={{ position: "relative", zIndex: tip.visible ? 1000 : undefined, ...(menu && { width: "50%" }) }}>
-      <Pressable
-        accessibilityRole="button"
-        accessibilityLabel={accessibilityLabel ?? label}
-        accessibilityHint={accessibilityHint ?? tooltip}
-        accessibilityState={{
-          disabled: Boolean(inactive),
-          busy: Boolean(busy),
-          expanded,
-          selected: pressed,
-        }}
-        aria-pressed={pressed}
-        disabled={inactive}
-        onPress={onPress}
-        onFocus={() => setFocused(true)}
-        onBlur={() => setFocused(false)}
-        {...tip.handlers}
-        style={({ pressed: isPressed, hovered }: { pressed: boolean; hovered?: boolean }) => ({
-          flexDirection: "row",
-          alignItems: "center",
-          justifyContent: menu ? "flex-start" : "center",
-          minHeight: targetSize(menu ? 40 : small ? 30 : 36),
-          gap: small ? 5 : 6,
-          paddingHorizontal: menu ? 6 : small ? 10 : 12,
-          paddingVertical: small ? 5 : 8,
-          borderRadius: RADIUS.control,
-          borderWidth: menu ? 0 : 1,
-          borderColor: palette.border,
-          ...focusRing(focused, colors.accent),
-          backgroundColor: menu && !isPressed && !hovered ? "transparent" : palette.background,
-          opacity: inactive ? 0.55 : isPressed ? 0.8 : 1,
-        })}
-      >
-        {busy ? (
-          <ActivityIndicator size="small" color={palette.foreground} />
-        ) : icon ? (
+    <Control
+      {...control}
+      theme={theme}
+      label={accessibilityLabel ?? label}
+      hint={accessibilityHint ?? control.tooltip}
+      tooltipAlign={tooltipAlign}
+      tooltipPlacement={tooltipPlacement}
+      busy={busy}
+      frame={menu ? { width: "50%" } : undefined}
+      style={(state, inactive) => ({
+        flexDirection: "row",
+        justifyContent: menu ? "flex-start" : "center",
+        minHeight: targetSize(menu ? 32 : small ? 30 : 36),
+        gap: small ? 5 : 6,
+        paddingHorizontal: menu ? 6 : small ? 10 : 12,
+        paddingVertical: small ? 5 : 8,
+        borderWidth: menu ? 0 : 1,
+        borderColor: palette.border,
+        backgroundColor: menu && !state.pressed && !state.hovered ? "transparent" : palette.background,
+        opacity: inactive ? 0.55 : state.pressed ? 0.8 : 1,
+      })}
+    >
+      {busy ? (
+        <ActivityIndicator size="small" color={palette.foreground} />
+      ) : icon ? (
+        // A View keeps its size beside a wrapped label; a bare icon shrinks.
+        <View>
           <Icon name={icon} size={small ? 13 : 15} color={palette.foreground} />
-        ) : null}
-        <Text style={{ color: palette.foreground, flexShrink: 1, fontSize: small ? 12 : 13, fontWeight: "600" }}>
-          {label}
-        </Text>
-      </Pressable>
-      {tip.visible && tooltip ? (
-        <TooltipBubble theme={theme} text={tooltip} placement={tooltipPlacement} align={tooltipAlign} />
+        </View>
       ) : null}
-    </View>
+      <Text style={{ color: palette.foreground, flexShrink: 1, fontSize: small ? 12 : 13, fontWeight: "600" }}>
+        {label}
+      </Text>
+    </Control>
   );
 }
 
@@ -279,116 +354,124 @@ const IconControl = memo(function IconControl({
   icon,
   label,
   tone = "default",
-  onPress,
-  disabled,
   busy,
-  expanded,
-  pressed,
   tooltip,
   tooltipAlign = "end",
   tooltipPlacement = "top",
+  ...control
 }: IconButtonProps) {
   const colors = theme.colors;
-  const inactive = disabled || busy;
-  const hint = tooltip ?? label;
-  const tip = useTooltip(hint);
-  const [focused, setFocused] = useState(false);
+  const size = targetSize(30);
   return (
-    <View style={{ position: "relative", zIndex: tip.visible ? 1000 : undefined }}>
-      <Pressable
-        accessibilityRole="button"
-        accessibilityLabel={label}
-        accessibilityHint={tooltip}
-        onFocus={() => setFocused(true)}
-        onBlur={() => setFocused(false)}
-        accessibilityState={{
-          disabled: Boolean(inactive),
-          busy: Boolean(busy),
-          expanded,
-          selected: pressed,
-        }}
-        aria-pressed={pressed}
-        disabled={inactive}
-        onPress={onPress}
-        hitSlop={4}
-        {...tip.handlers}
-        style={(state) => {
-          const active = state.pressed || (state as { hovered?: boolean }).hovered;
-          return {
-            width: targetSize(30),
-            height: targetSize(30),
-            borderRadius: RADIUS.control,
-            alignItems: "center",
-            justifyContent: "center",
-            backgroundColor: active ? colors.surface2 : "transparent",
-            ...focusRing(focused, colors.accent),
-            opacity: inactive ? 0.45 : 1,
-          };
-        }}
-      >
-        {({ pressed, hovered }: { pressed: boolean; hovered?: boolean }) =>
-          busy ? (
-            <ActivityIndicator size="small" color={colors.foregroundMuted} />
-          ) : (
+    <Control
+      {...control}
+      theme={theme}
+      label={label}
+      hint={tooltip}
+      tooltip={tooltip ?? label}
+      tooltipWidth={176}
+      tooltipAlign={tooltipAlign}
+      tooltipPlacement={tooltipPlacement}
+      busy={busy}
+      hitSlop={4}
+      style={({ pressed, hovered }, inactive) => ({
+        width: size,
+        height: size,
+        backgroundColor: pressed || hovered ? colors.surface2 : "transparent",
+        opacity: inactive ? 0.45 : 1,
+      })}
+    >
+      {({ pressed, hovered }) =>
+        busy ? (
+          <ActivityIndicator size="small" color={colors.foregroundMuted} />
+        ) : (
+          // A hovered glyph swapped out mid-press would keep the browser from ending the hover.
+          <View pointerEvents="none">
             <Icon
               name={icon}
-              size={15}
+              size={GLYPH}
               color={tone === "danger" && (pressed || hovered) ? colors.statusDanger : colors.foregroundMuted}
             />
-          )
-        }
-      </Pressable>
-      {tip.visible ? (
-        <TooltipBubble theme={theme} text={hint} width={176} placement={tooltipPlacement} align={tooltipAlign} />
-      ) : null}
-    </View>
+          </View>
+        )
+      }
+    </Control>
   );
 });
 
 const BADGE_COLOR = {
   inverse: "foreground",
+  strong: "foreground",
   muted: "foregroundMuted",
-  accent: "accent",
   success: "statusSuccess",
-  warning: "statusWarning",
-  danger: "statusDanger",
 } as const;
 
 export const Badge = memo(function Badge({
   theme,
   label,
+  icon,
   tone = "muted",
 }: {
   theme: Theme;
   label: string;
-  tone?: keyof typeof BADGE_COLOR;
+  icon?: string;
+  tone?: keyof typeof BADGE_COLOR | "warning" | "danger";
 }) {
   const colors = theme.colors;
-  const color = colors[BADGE_COLOR[tone]];
+  const text = useText(theme);
+  const inverse = tone === "inverse";
+  const color = tone === "warning" || tone === "danger" ? text[tone].color : colors[BADGE_COLOR[tone]];
+  const ink = inverse ? colors.surface0 : color;
   return (
     <View
       style={{
+        flexDirection: "row",
+        alignItems: "center",
+        gap: 4,
         paddingHorizontal: 7,
         paddingVertical: 2,
         borderRadius: RADIUS.pill,
         borderWidth: 1,
-        borderColor: tone === "muted" ? colors.border : color,
-        backgroundColor: tone === "inverse" ? color : undefined,
+        borderColor: inverse ? color : colors.border,
+        backgroundColor: inverse ? color : colors.surface2,
       }}
     >
-      <Text
-        style={{ color: tone === "inverse" ? colors.surface0 : color, fontSize: 12, lineHeight: 16, fontWeight: "600" }}
-      >
-        {label}
-      </Text>
+      {icon ? <Icon name={icon} size={12} color={ink} /> : null}
+      <Text style={{ color: ink, fontSize: 12, lineHeight: 16, fontWeight: "600", flexShrink: 1 }}>{label}</Text>
     </View>
   );
 });
 
+/** A rounded track of fills from its left end, widest first. */
+export function Track({
+  theme,
+  fills,
+}: {
+  theme: Theme;
+  fills: ReadonlyArray<readonly [percent: number, color: string, opacity: number]>;
+}) {
+  return (
+    <View style={{ height: 6, borderRadius: RADIUS.bar, overflow: "hidden" }}>
+      {[[100, theme.colors.foregroundMuted, 0.18] as const, ...fills].map(([percent, color, opacity]) => (
+        <View
+          key={opacity}
+          style={{
+            position: "absolute",
+            height: 6,
+            borderRadius: RADIUS.bar,
+            width: `${Math.min(100, percent)}%`,
+            backgroundColor: color,
+            opacity,
+          }}
+        />
+      ))}
+    </View>
+  );
+}
+
 export const UsageBar = memo(function UsageBar({
   theme,
   muted,
-  compact,
   label,
   usedPercent,
   reset,
@@ -400,7 +483,6 @@ export const UsageBar = memo(function UsageBar({
   theme: Theme;
   label: string;
   usedPercent: number;
-  compact?: boolean;
   reset: string | null;
   ceiling: number;
   windowId: string;
@@ -410,7 +492,7 @@ export const UsageBar = memo(function UsageBar({
   const colors = theme.colors;
   const percent = Math.min(100, Math.max(0, usedPercent));
   const used = formatPercent(percent);
-  const fill = quotaColor(quotaPalette(colors.surface1), percent, colors.foreground);
+  const fill = muted ? colors.foregroundMuted : quotaColor(quotaPalette(colors.surface1), percent, colors.foreground);
   const [draft, setDraft] = useState<number | null>(null);
   const [focused, setFocused] = useState(false);
   const trackWidth = useRef(0);
@@ -445,42 +527,20 @@ export const UsageBar = memo(function UsageBar({
     if (point.released) void save(value);
     else setDraft(value);
   };
-  const value = (
-    <Text
-      accessibilityLabel={`${used} used`}
-      style={{
-        color: fill,
-        fontFamily: MONO,
-        fontSize: 12,
-        minWidth: 34,
-        textAlign: "right",
-        fontWeight: "700",
-        flexShrink: 0,
-      }}
-    >
-      {used}
-    </Text>
-  );
-  const resetText = reset ? <Text style={{ color: colors.foregroundMuted, fontSize: 12 }}>Resets {reset}</Text> : null;
-  const maximum =
-    max < 100 || draft !== null || !reset ? (
-      <Text style={{ color: colors.foreground, fontFamily: MONO, fontSize: 12, fontWeight: "600" }}>Max {max}%</Text>
-    ) : null;
+  const held = max < 100 || draft !== null;
+  const small = { fontSize: 12, lineHeight: 16, fontVariant: NUMERALS };
   return (
-    <View style={compact ? {} : { flexDirection: "row", alignItems: "center", gap: 7 }}>
-      {compact ? (
-        <View style={{ flexDirection: "row", alignItems: "center", gap: 6, flexWrap: "wrap" }}>
-          <Text style={{ color: colors.foregroundMuted, fontSize: 12, flexGrow: 1 }}>{label}</Text>
-          {value}
-          {maximum}
-          {resetText}
-        </View>
-      ) : (
-        <>
-          <Text style={{ color: colors.foregroundMuted, fontSize: 12, width: 64 }}>{label.replace(" · ", "\n")}</Text>
-          {value}
-        </>
-      )}
+    <View>
+      <View style={{ flexDirection: "row", gap: 8 }}>
+        <Text style={{ ...small, flex: 1, color: colors.foregroundMuted }}>
+          <Text style={{ color: colors.foreground }}>{label}</Text>
+          {reset ? ` · resets ${reset}` : ""}
+        </Text>
+        {held ? <Text style={{ ...small, color: colors.foreground }}>Max {max}%</Text> : null}
+        <Text accessibilityLabel={`${used} used`} style={{ ...small, color: fill, fontWeight: "700" }}>
+          {used}
+        </Text>
+      </View>
       <View
         accessible
         accessibilityRole="adjustable"
@@ -495,7 +555,7 @@ export const UsageBar = memo(function UsageBar({
           const step = event.nativeEvent.actionName === "increment" ? 1 : -1;
           void save(Math.min(100, Math.max(1, max + step)));
         }}
-        onFocus={() => setFocused(true)}
+        onFocus={(event) => setFocused(focusVisible(event))}
         onBlur={() => setFocused(false)}
         {...(Platform.OS === "web"
           ? {
@@ -556,43 +616,32 @@ export const UsageBar = memo(function UsageBar({
           setDraft(null);
         }}
         style={{
-          flex: compact ? undefined : 1,
-          minWidth: 0,
-          minHeight: targetSize(32),
+          minHeight: targetSize(24),
           justifyContent: "center",
           borderRadius: RADIUS.control,
           ...focusRing(focused, colors.accent),
         }}
       >
-        <View pointerEvents="none" style={{ marginHorizontal: 4 }}>
-          <View
-            style={{ height: 4, borderRadius: RADIUS.bar, backgroundColor: muted ? colors.surface1 : colors.surface2 }}
-          >
-            <View style={{ width: `${percent}%`, height: 4, borderRadius: RADIUS.bar, backgroundColor: fill }} />
+        <View pointerEvents="none">
+          <Track theme={theme} fills={[[percent, fill, 1]]} />
+          {/* The thumb travels inside the track, so its ends line up with the card's text. */}
+          <View style={{ position: "absolute", left: 0, right: 6, top: -6 }}>
+            <View
+              style={{
+                position: "absolute",
+                left: `${max}%`,
+                marginLeft: -2,
+                width: 10,
+                height: 18,
+                borderRadius: RADIUS.field,
+                borderWidth: 2,
+                borderColor: muted ? colors.surface2 : colors.surface1,
+                backgroundColor: held || focused ? colors.foreground : colors.foregroundMuted,
+              }}
+            />
           </View>
-          <View
-            style={{
-              position: "absolute",
-              left: `${max}%`,
-              top: "50%",
-              marginLeft: -4,
-              marginTop: -9,
-              width: 8,
-              height: 18,
-              borderRadius: RADIUS.field,
-              backgroundColor: colors.foreground,
-              borderWidth: 1,
-              borderColor: colors.surface1,
-            }}
-          />
         </View>
       </View>
-      {!compact ? (
-        <View style={{ minWidth: 98, alignItems: "flex-end", gap: 1 }}>
-          {resetText}
-          {maximum}
-        </View>
-      ) : null}
     </View>
   );
 });
@@ -638,18 +687,42 @@ export function ErrorText({ theme, error }: { theme: Theme; error: string | null
   ) : null;
 }
 
+/** An icon beside setup notes, with an optional button at the row's right edge. */
+export function Note({
+  theme,
+  icon,
+  color = theme.colors.foregroundMuted,
+  action,
+  children,
+}: {
+  theme: Theme;
+  icon: string;
+  color?: string;
+  action?: ReactNode;
+  children: ReactNode;
+}) {
+  return (
+    <View style={{ flexDirection: "row", gap: 10 }}>
+      <Icon name={icon} size={GLYPH} color={color} />
+      <View style={{ flex: 1, gap: 4 }}>{children}</View>
+      {action ? <View style={{ ...iconEdge(), marginTop: -7 }}>{action}</View> : null}
+    </View>
+  );
+}
+
 /** Inline error or warning text announced to assistive tech (the `alert` role). */
 export function AlertText({
   theme,
   tone = "danger",
   selectable,
-  style,
+  small,
   children,
 }: {
   theme: Theme;
   tone?: "danger" | "warning";
   selectable?: boolean;
-  style?: object;
+  /** Sized for an account card's lines. */
+  small?: boolean;
   children: ReactNode;
 }) {
   const text = useText(theme);
@@ -657,7 +730,7 @@ export function AlertText({
     <Text
       selectable={selectable}
       accessibilityRole="alert"
-      style={[tone === "danger" ? text.danger : text.warning, style]}
+      style={small ? [text.small, { color: text[tone].color }] : text[tone]}
     >
       {children}
     </Text>
@@ -675,6 +748,7 @@ export function useText(theme: Theme) {
       strong: { color: c.foreground, fontSize: 14, lineHeight: 19, fontWeight: "600" as const },
       muted: { color: c.foregroundMuted, fontSize: 13, lineHeight: 18 },
       small: { color: c.foregroundMuted, fontSize: 12, lineHeight: 16 },
+      code: { color: c.foreground, fontFamily: MONO, fontSize: 12, lineHeight: 16 },
       danger: { color: palette?.critical ?? c.statusDanger, fontSize: 13, lineHeight: 18 },
       warning: { color: palette?.warn ?? c.statusWarning, fontSize: 13, lineHeight: 18 },
       mono: {

@@ -1,13 +1,14 @@
 import type { PluginSurfaceProps } from "@getpaseo/plugin/client";
 import { Modal, useToast } from "@getpaseo/plugin/client/ui";
 import { useEffect, useRef, useState } from "react";
-import { Platform, Pressable, Text, View } from "react-native";
+import { Text, View } from "react-native";
 import type { AccountView, BedrockModels, BedrockSource } from "../../shared/model";
 import { addBedrockAccount, detectBedrockRegion, updateBedrockAccount } from "../../shared/rpc";
+import { useSegments } from "../segments";
 import type { ZeroSubStore } from "../store";
-import { RADIUS, ROW, targetSize, useText } from "../ui";
+import { useText } from "../ui";
 import { type BedrockPriceRow, editedPrices, PriceFields, toBedrockPriceRows } from "./api-price-form";
-import { Field, FormFooter, kept, useSave, useTextInput } from "./form";
+import { billingNote, Field, FormFooter, kept, useSave, useTextInput } from "./form";
 import { SessionsSwitch } from "./sessions-switch";
 
 type Theme = PluginSurfaceProps["theme"];
@@ -15,28 +16,16 @@ type Theme = PluginSurfaceProps["theme"];
 /** Bedrock accounts: Claude Code on AWS credentials (host, profile, or stored key). Secrets never return. */
 
 const SOURCES: ReadonlyArray<{ value: BedrockSource; label: string }> = [
-  { value: "host", label: "Host's AWS credentials" },
+  { value: "host", label: "Host credentials" },
   { value: "profile", label: "AWS profile" },
   { value: "keys", label: "Access key" },
 ];
 
-const MODEL_FIELDS: ReadonlyArray<{ field: keyof BedrockModels; title: string; placeholder: string }> = [
-  {
-    field: "model",
-    title: "Default model (ANTHROPIC_MODEL)",
-    placeholder: "For example: global.anthropic.claude-sonnet-4-5-20250929-v1:0",
-  },
-  { field: "opus", title: "Opus (ANTHROPIC_DEFAULT_OPUS_MODEL)", placeholder: "Opus model or inference-profile ID" },
-  {
-    field: "sonnet",
-    title: "Sonnet (ANTHROPIC_DEFAULT_SONNET_MODEL)",
-    placeholder: "Sonnet model or inference-profile ID",
-  },
-  {
-    field: "haiku",
-    title: "Haiku (ANTHROPIC_DEFAULT_HAIKU_MODEL)",
-    placeholder: "Haiku model or inference-profile ID",
-  },
+const MODEL_FIELDS: ReadonlyArray<[field: keyof BedrockModels, title: string]> = [
+  ["model", "Default model (ANTHROPIC_MODEL)"],
+  ["opus", "Opus (ANTHROPIC_DEFAULT_OPUS_MODEL)"],
+  ["sonnet", "Sonnet (ANTHROPIC_DEFAULT_SONNET_MODEL)"],
+  ["haiku", "Haiku (ANTHROPIC_DEFAULT_HAIKU_MODEL)"],
 ];
 
 const REGION_FROM: Record<"environment" | "config" | "instance", string> = {
@@ -104,7 +93,7 @@ export function BedrockAccountForm({
   const input = useTextInput(theme, !saving);
   /** The region was typed in, so a lookup answering late leaves it alone. */
   const regionTyped = useRef(editing);
-  const sourceRefs = useRef<(View | null)[]>([]);
+  const segments = useSegments(theme);
 
   // The host's region is only looked up here, as the form opens: it can take a moment (an EC2 host's
   // comes from its metadata service), and the field stays editable meanwhile.
@@ -143,11 +132,9 @@ export function BedrockAccountForm({
     source === "keys" && !keepsKey && !secret.trim() && "secret access key",
   ];
   const regionChanged = region.trim() !== opened?.region;
-  const modelsChanged = MODEL_FIELDS.some(({ field }) => models[field].trim() !== opened?.models[field]);
+  const modelsChanged = MODEL_FIELDS.some(([field]) => models[field].trim() !== opened?.models[field]);
   const prices = editedPrices(rows, opened?.prices, current?.prices, true);
-  // Credentials AWS refused can work once they're fixed on its side: check them again as they are.
-  const changed =
-    account?.status === "signed_out" || regionChanged || credentialsChanged || modelsChanged || prices !== undefined;
+  const changed = regionChanged || credentialsChanged || modelsChanged || prices !== undefined;
 
   async function submit() {
     const keys = source === "keys";
@@ -168,7 +155,7 @@ export function BedrockAccountForm({
       });
     if (typeof prices === "string") throw new Error(prices);
     const latest = { ...models };
-    for (const { field } of MODEL_FIELDS)
+    for (const [field] of MODEL_FIELDS)
       latest[field] = kept(models[field].trim(), opened?.models[field], current?.models[field]) ?? "";
     const { warning } = await store.rpc(updateBedrockAccount, {
       accountId: account.id,
@@ -183,7 +170,7 @@ export function BedrockAccountForm({
   const used = Object.keys(current?.usage?.models ?? {});
 
   return (
-    <View style={{ gap: 12 }}>
+    <View style={{ gap: 16 }}>
       {editing ? null : (
         <Field theme={theme} title="Name">
           {input({
@@ -211,71 +198,14 @@ export function BedrockAccountForm({
         {regionNote ? <Text style={text.small}>{regionNote}</Text> : null}
       </Field>
       <Field theme={theme} title="Credentials">
-        <View accessibilityRole="radiogroup" accessibilityLabel="Credentials" style={ROW}>
-          {SOURCES.map((option, radioIndex) => (
-            <Pressable
-              key={option.value}
-              accessibilityRole="radio"
-              disabled={saving}
-              accessibilityState={{ checked: source === option.value }}
-              aria-checked={source === option.value}
-              tabIndex={source === option.value ? 0 : -1}
-              accessibilityLabel={option.label}
-              {...(Platform.OS === "web"
-                ? {
-                    ref: (node: View | null) => {
-                      sourceRefs.current[radioIndex] = node;
-                    },
-                    onKeyDown: (event: { key: string; preventDefault(): void }) => {
-                      if (saving) return;
-                      const index = SOURCES.findIndex((entry) => entry.value === option.value);
-                      const move =
-                        event.key === "ArrowRight" || event.key === "ArrowDown"
-                          ? (index + 1) % SOURCES.length
-                          : event.key === "ArrowLeft" || event.key === "ArrowUp"
-                            ? (index - 1 + SOURCES.length) % SOURCES.length
-                            : event.key === "Home"
-                              ? 0
-                              : event.key === "End"
-                                ? SOURCES.length - 1
-                                : -1;
-                      if (move < 0) {
-                        if (event.key === " " || event.key === "Enter") {
-                          event.preventDefault();
-                          setSource(option.value);
-                        }
-                        return;
-                      }
-                      event.preventDefault();
-                      setSource(SOURCES[move]?.value ?? option.value);
-                      sourceRefs.current[move]?.focus();
-                    },
-                  }
-                : {})}
-              onPress={() => setSource(option.value)}
-              style={{
-                paddingHorizontal: 10,
-                paddingVertical: 6,
-                minHeight: targetSize(32),
-                borderRadius: RADIUS.control,
-                borderWidth: 1,
-                borderColor: source === option.value ? theme.colors.accent : theme.colors.border,
-                backgroundColor: source === option.value ? theme.colors.surface2 : "transparent",
-              }}
-            >
-              <Text
-                style={{
-                  color: theme.colors.foreground,
-                  fontSize: 13,
-                  lineHeight: 18,
-                  fontWeight: source === option.value ? "600" : "400",
-                }}
-              >
-                {option.label}
-              </Text>
-            </Pressable>
-          ))}
-        </View>
+        {segments({
+          role: "radio",
+          label: "Credentials",
+          options: SOURCES,
+          value: source,
+          disabled: saving,
+          onChange: setSource,
+        })}
         {source === "host" ? (
           <Text style={text.small}>
             The AWS default chain on the host: the daemon's environment, ~/.aws, or an EC2 instance or ECS task role.
@@ -298,7 +228,7 @@ export function BedrockAccountForm({
               value: accessKeyId,
               onChangeText: setAccessKeyId,
               placeholder: current?.keyHint
-                ? `Leave empty to keep …${current.keyHint}`
+                ? `Keep the current key (…${current.keyHint})`
                 : "Access key ID (AKIA… or ASIA…)",
               label: "Access key ID",
               maxLength: 128,
@@ -306,7 +236,7 @@ export function BedrockAccountForm({
             {input({
               value: secret,
               onChangeText: setSecret,
-              placeholder: keepsKey ? "Leave empty to keep the current secret" : "Secret access key",
+              placeholder: keepsKey ? "Keep the current secret" : "Secret access key",
               label: "Secret access key",
               maxLength: 1024,
               secure: true,
@@ -316,8 +246,8 @@ export function BedrockAccountForm({
               onChangeText: setSessionToken,
               placeholder:
                 keepsKey && !secret.trim() && current?.sessionToken
-                  ? "Leave empty to keep the current session token"
-                  : "Session token (optional, for temporary credentials)",
+                  ? "Keep the current session token"
+                  : "Session token (temporary keys only)",
               label: "Session token",
               maxLength: 4096,
               secure: true,
@@ -328,16 +258,16 @@ export function BedrockAccountForm({
       </Field>
       <Field theme={theme} title="Models (optional)">
         <Text style={text.small}>
-          Bedrock model or inference-profile IDs, as enabled in your AWS account. Empty uses Claude Code's own Bedrock
-          defaults.
+          Bedrock model or inference-profile IDs enabled in your AWS account, like
+          global.anthropic.claude-sonnet-4-5-20250929-v1:0. Empty uses Claude Code's own Bedrock defaults.
         </Text>
-        {MODEL_FIELDS.map(({ field, title, placeholder }) => (
-          <View key={field} style={{ gap: 4 }}>
+        {MODEL_FIELDS.map(([field, title]) => (
+          <View key={field} style={{ gap: 6 }}>
             <Text style={text.small}>{title}</Text>
             {input({
               value: models[field],
               onChangeText: (value) => setModels((all) => ({ ...all, [field]: value })),
-              placeholder,
+              placeholder: "Model or inference-profile ID",
               label: title,
               maxLength: 200,
             })}
@@ -357,9 +287,7 @@ export function BedrockAccountForm({
       ) : null}
       {editing ? null : <SessionsSwitch value={shareSessions} disabled={saving} onValueChange={setShareSessions} />}
       <Text style={text.small}>
-        {paidFallback
-          ? "Billed per token by AWS. With paid API accounts turned on, Paseo Subscriptions moves Claude agents onto it by itself only when every Claude subscription account is out, and back once one has room; you can always pick it for an agent or make it the default."
-          : "Billed per token by AWS, so Paseo Subscriptions never moves agents onto it by itself: it's used only as the default or when you pick it for an agent."}{" "}
+        {billingNote("token", paidFallback && "Claude")}
         The credentials are checked with the host's aws command when it has one.
       </Text>
       <FormFooter
@@ -367,6 +295,8 @@ export function BedrockAccountForm({
         editing={editing}
         missing={missing}
         changed={changed}
+        // Credentials AWS refused can work once they're fixed on its side.
+        recheck={account?.status === "signed_out"}
         error={error}
         saving={saving}
         tooltip={

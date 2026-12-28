@@ -53,6 +53,7 @@ vi.mock("react-native", () => ({
       getTranslateTransform = () => [];
     },
   },
+  Dimensions: { get: () => ({ width: 1200 }) },
   Platform: { OS: "web" },
   ScrollView: "ScrollView",
   Text: "Text",
@@ -78,15 +79,8 @@ vi.mock("@getpaseo/plugin/client/ui", () => ({
   TextInput: "TextInput",
   useToast: () => paseo.toast,
 }));
-vi.mock("./ui", () => ({
-  ACTIONS: {},
-  ROW: {},
-  CANCEL_TIP: "Close without adding an account",
-  KEEP_TIP: "Keep the current settings",
-  RADIUS: { field: 6, control: 8, card: 12, pill: 999 },
-  targetSize: (web: number) => web,
-  focusRing: (focused: boolean, color: string) =>
-    focused ? { outlineColor: color, outlineWidth: 2, outlineStyle: "solid" as const } : {},
+vi.mock("./ui", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("./ui")>()),
   Badge: "Badge",
   Button: "Button",
   ErrorText: "ErrorText",
@@ -143,6 +137,8 @@ it("locks Vertex coordinates during discovery and displays the submitted project
     find(draw(), (element) => element.type === "TextInput" && element.props.accessibilityLabel === label);
   const project = "Google Cloud project ID";
   const typeProject = (value: string) => (input(project).props.onChangeText as (value: string) => void)(value);
+  const lines = () =>
+    [...elements(draw())].filter((element) => element.type === "Text" && element.props.selectable === true).map(textOf);
   press("Discover Vertex AI models");
   typeProject("   ");
   expect(find(draw(), named("Button", "List deployments")).props.disabled).toBe(true);
@@ -153,8 +149,13 @@ it("locks Vertex coordinates during discovery and displays the submitted project
   expect(input("Region").props.editable).toBe(false);
   finish([{ name: "Deployed model", endpoint: "Endpoint", traffic: 100 }]);
   await nextTurn();
-  expect(textOf(draw())).toContain("my-project · us-central1\nDeployed model");
+  expect(lines()).toEqual(["my-project · us-central1", "Deployed model · Endpoint · 100% traffic"]);
   expect(input(project).props.editable).toBe(true);
+  press("List deployments");
+  expect(lines()).toEqual([]);
+  finish([]);
+  await nextTurn();
+  expect(lines()).toEqual(["my-project · us-central1", "No deployments · Publisher models can still be available."]);
 });
 
 const Confirm = () => null;
@@ -210,9 +211,9 @@ describe("the preferences screen", () => {
     };
     const press = (tree: Element, label: string) =>
       (find(tree, named("SettingsAction", label)).props.onPress as () => void)();
-    const saveDisabled = (tree: Element) =>
-      find(tree, named("SettingsAction", "Save the follow-up message")).props.disabled;
-    return { settings, render, box, press, saveDisabled };
+    const offers = (tree: Element, label: string) => [...elements(tree)].some(named("SettingsAction", label));
+    const offersSave = (tree: Element) => offers(tree, "Save the follow-up message");
+    return { settings, render, box, press, offers, offersSave };
   }
 
   it("opens on limits, separates paid fallback from switching and preserves drafts between tabs", () => {
@@ -240,7 +241,7 @@ describe("the preferences screen", () => {
     select("Handoffs");
     expect(sections()).toEqual(["Continue with another provider", "Continue on OpenCode"]);
     select("Setup");
-    expect(sections()).toEqual(["New agents", "Composer", "Claude sign-ins"]);
+    expect(sections()).toEqual(["New agents", "Backup model", "Composer", "Claude sign-ins"]);
     select("Resume");
     expect(box(render()).text).toBe("Unsaved");
   });
@@ -254,32 +255,33 @@ describe("the preferences screen", () => {
   });
 
   it("keeps nothing typed before a save once the default is restored", async () => {
-    const { settings, render, box, press, saveDisabled } = setUp(DEFAULT_CONTINUE_PROMPT);
+    const { settings, render, box, press, offers, offersSave } = setUp(DEFAULT_CONTINUE_PROMPT);
+    expect(offers(render(), "Restore the default follow-up")).toBe(false);
     box(render()).type("Mine");
     press(render(), "Save the follow-up message");
     expect(settings.values.continuePrompt).toBe("Mine");
     expect(box(render()).text).toBe("Mine");
-    expect(saveDisabled(render())).toBe(true);
+    expect(offersSave(render())).toBe(false);
 
     box(render()).type("Unsaved");
-    expect(saveDisabled(render())).toBe(false);
+    expect(offersSave(render())).toBe(true);
     press(render(), "Restore the default follow-up");
     expect(settings.values.continuePrompt).toBe(DEFAULT_CONTINUE_PROMPT);
     expect(box(render()).text).toBe(DEFAULT_CONTINUE_PROMPT);
-    expect(saveDisabled(render())).toBe(true);
+    expect(offersSave(render())).toBe(false);
   });
 
   it("keeps nothing typed while the settings couldn't be shown", () => {
-    const { settings, render, box, saveDisabled } = setUp("Keep at it.");
+    const { settings, render, box, offersSave } = setUp("Keep at it.");
     box(render()).type("Mine");
-    expect(saveDisabled(render())).toBe(false);
+    expect(offersSave(render())).toBe(true);
 
     // A refresh fails, and the next works: the box is made again, with the saved message in it.
     Object.assign(settings, { status: "error", error: "Plugin is not available" });
     expect(textOf(render())).toContain("Plugin is not available");
     Object.assign(settings, { status: "ready", error: null });
     expect(box(render()).text).toBe("Keep at it.");
-    expect(saveDisabled(render())).toBe(true);
+    expect(offersSave(render())).toBe(false);
   });
 
   it("says why restoring the defaults of damaged settings failed", () => {
@@ -537,10 +539,10 @@ describe("the accounts screen", () => {
       account: work,
       expanded: true,
     } as unknown as Parameters<typeof AccountPlan>[0]);
-    expect(textOf(render())).toContain("Plan change · 2027-02-02 · then Plus · EUR 20/mo");
+    expect(textOf(render())).toContain("Plan change · Feb 2 · then Plus · EUR 20/mo");
     work.planSettings = { kind: "renewal", date: "2027-03-03", estimated: true };
-    expect(textOf(render())).toContain("Estimated renewal · 2027-03-03");
-    expect(textOf(render())).not.toMatch(/then Plus|EUR|2027-02-02|Plan change/);
+    expect(textOf(render())).toContain("Estimated renewal · Mar 3");
+    expect(textOf(render())).not.toMatch(/then Plus|EUR|Feb 2|Plan change/);
   });
 
   it("says agents wait at a switch when they don't keep going by themselves", () => {
@@ -587,7 +589,7 @@ describe("the accounts screen", () => {
     expect(textOf(draw())).toContain("Weekly average · 77% used");
     expect(
       [...elements(draw())].find((e) => e.type === "Text" && textOf(e) === "Weekly average · 77% used")?.props.style,
-    ).toEqual(expect.arrayContaining([expect.objectContaining({ fontFamily: "monospace" })]));
+    ).toEqual(expect.arrayContaining([expect.objectContaining({ fontVariant: ["tabular-nums"] })]));
     expect(textOf(draw())).toContain("5 banked resets (1 Fable)");
     (find(draw(), named("Pressable")).props.onPress as () => void)();
     expect([...elements(draw())].some((element) => element.props.account)).toBe(false);
@@ -897,11 +899,11 @@ describe("the accounts screen", () => {
       store.rpc.mockResolvedValue({});
       const skip = find(render(), named("SettingsInput", "Skip models")).props;
       (skip.onChangeText as (text: string) => void)("opus,gpt-5.4");
-      const save = () => find(render(), named("SettingsAction", "Model exclusions")).props;
-      expect(save().disabled).toBe(false);
-      (save().onPress as () => void)();
+      const save = () => [...elements(render())].find(named("SettingsAction", "Save skipped models"))?.props;
+      expect(save()?.disabled).toBe(false);
+      (required(save()).onPress as () => void)();
       await nextTurn();
-      expect(save().disabled).toBe(true);
+      expect(save()).toBeUndefined();
       expect(held()).toEqual([]);
     });
 
@@ -917,7 +919,7 @@ describe("the accounts screen", () => {
       const plan = openPlan();
       press(plan, "Renewal date");
       type(plan, "Renewal (YYYY-MM-DD)", "2027-01-31");
-      press(plan, "Save renewal date");
+      press(plan, "Save");
       toggle("Hide details for one");
       plan();
       saved({ planSettings: { kind: "renewal", date: "2027-01-31", estimated: false } });
@@ -943,9 +945,9 @@ describe("the accounts screen", () => {
       const plan = openPlan();
       press(plan, "Budget and billing cycle");
       saved({ planSettings: { ...budget, input: 5, output: 25 } });
-      expect(find(plan(), named("Button", "Save budget and estimate")).props.disabled).toBe(true);
+      expect(find(plan(), named("Button", "Save")).props.disabled).toBe(true);
       type(plan, "Monthly budget (USD)", "20");
-      press(plan, "Save budget and estimate");
+      press(plan, "Save");
       expect(store.rpc.mock.calls.at(-1)?.[1]).toMatchObject({ plan: { ...budget, usd: 20, input: 5, output: 25 } });
     });
   });
@@ -1067,7 +1069,7 @@ describe("the accounts screen", () => {
     const render = card("home");
     (required(cardButton(render, "Priority and weight")).props.onPress as () => void)();
     const edit = find(render(), named("SettingsInput", "Skip models")).props.onChangeText as (text: string) => void;
-    const save = () => find(render(), named("SettingsAction", "Model exclusions")).props;
+    const save = () => find(render(), named("SettingsAction", "Save skipped models")).props;
     edit("*");
     expect(save().disabled).toBe(true);
     edit("opus, claude-fable-5");
@@ -1116,7 +1118,7 @@ describe("the accounts screen", () => {
       (element) => typeof element.type === "function" && element.type.name === "PiProxyNote",
     );
     const text = textOf(mount(note.type as (props: unknown) => ReactNode, note.props)());
-    expect(text).toContain("Agents already running keep the network they started with");
+    expect(text).toContain("Running agents keep their network until they reopen.");
     expect(text).toContain("It's also written as httpProxy in Pi's settings");
     // Hide the Pi section without a Pi account.
     expect(sections(setUp().surface()).map((section) => section.family)).toEqual(["claude", "codex"]);
@@ -1184,7 +1186,7 @@ describe("the accounts screen", () => {
         (element) => typeof element.type === "function" && element.type.name === "ProxyModal",
       );
       const shown = textOf(mount(modal.type as (props: unknown) => ReactNode, modal.props)());
-      expect(shown).toContain("Its agents started after saving use the new setting");
+      expect(shown).toContain("Agents started after saving use the new setting");
       expect(shown).not.toContain("httpProxy");
     });
 
@@ -1246,8 +1248,7 @@ describe("the accounts screen", () => {
       const draw = mount(modal.type as (props: unknown) => ReactNode, modal.props);
       const input = (tree: Element) => find(tree, named("TextInput"));
       const saveDisabled = (tree: Element) =>
-        find(tree, (element) => element.type === "Button" && element.props.label === "Save Fast mode date").props
-          .disabled;
+        find(tree, (element) => element.type === "Button" && element.props.label === "Save").props.disabled;
       const type = (text: string) => (input(draw()).props.onChangeText as (text: string) => void)(text);
       return { draw, input, saveDisabled, type, store };
     }
@@ -1259,7 +1260,7 @@ describe("the accounts screen", () => {
       type("2027-01-15");
       expect(saveDisabled(draw())).toBe(false);
       (
-        find(draw(), (element) => element.type === "Button" && element.props.label === "Save Fast mode date").props
+        find(draw(), (element) => element.type === "Button" && element.props.label === "Save").props
           .onPress as () => void
       )();
       await nextTurn();
@@ -1342,9 +1343,9 @@ describe("the accounts screen", () => {
       expect(cardButton(key, "Fast mode")).toBeUndefined();
       const badge = (render: () => Element) =>
         [...elements(render())].find(
-          (element) => element.type === "Badge" && element.props.label === "Fast until 2099-12-31",
+          (element) => element.type === "Badge" && element.props.label === "Fast until Dec 31, 2099",
         );
-      expect(badge(chat)?.props.label).toBe("Fast until 2099-12-31");
+      expect(badge(chat)?.props.label).toBe("Fast until Dec 31, 2099");
       expect(badge(work)).toBeUndefined();
     });
   });
@@ -1381,12 +1382,8 @@ describe("the accounts screen", () => {
         (element) => typeof element.type === "function" && element.type.name === "HomesHint",
       );
       const render = mount(hint.type as (props: unknown) => ReactNode, hint.props);
-      (
-        find(
-          render(),
-          (element) => element.type === "IconButton" && element.props.label === "Change where accounts are kept",
-        ).props.onPress as () => void
-      )();
+      const { action } = find(render(), (element) => element.props.icon === "FolderOpen").props;
+      (find(action as ReactNode, named("IconButton", "Change where accounts are kept")).props.onPress as () => void)();
       const modal = find(
         render(),
         (element) => typeof element.type === "function" && element.type.name === "HomesModal",
@@ -1428,7 +1425,7 @@ describe("the accounts screen", () => {
       await nextTurn();
       expect(store.rpc).toHaveBeenCalledWith(setClaudeHomesDir, { dir: "~/accounts" });
       expect(paseo.toast.show).toHaveBeenCalledWith(
-        "Claude accounts are kept in ~/accounts now · 2 accounts move there once nothing runs on them",
+        "Claude accounts are kept in ~/accounts now · 2 to move once idle",
         expect.anything(),
       );
     });
@@ -1908,8 +1905,14 @@ describe("an agent's account menu", () => {
     // The menu builds its entries afresh each time; what's open stays what was opened.
     entries[0] = { ...entries[0], behavior: { kind: "popover", Content: () => null } } as MenuEntry;
     const shown = render();
-    expect(shown.type).toBe(Confirm);
-    expect(shown.props).toMatchObject({ close });
+    expect(find(shown, (element) => element.type === Confirm).props).toMatchObject({ close });
+    // The pressed entry is gone, and with it the focus: the confirmation takes it, so Escape still closes the menu.
+    const page = find(shown, (element) => element.type === "View" && element.props.tabIndex === -1);
+    const focus = vi.fn();
+    (page.props.ref as (node: { focus(): void } | null) => void)({ focus });
+    expect(focus).toHaveBeenCalledOnce();
+    // The same function each time, so typing in the confirmation doesn't lose the focus as it re-renders.
+    expect(find(render(), (element) => element.props.tabIndex === -1).props.ref).toBe(page.props.ref);
   });
 
   it("marks the list a menu and its entries menu items, with Escape closing it", () => {

@@ -10,21 +10,23 @@ vi.mock("react", async (importOriginal) => ({
   ...(await importOriginal<typeof import("react")>()),
   ...(await import("../render.test-support")).hooks,
 }));
-vi.mock("react-native", () => ({ Platform: { OS: "web" }, Text: "Text", View: "View", Pressable: "Pressable" }));
+vi.mock("react-native", () => ({
+  Dimensions: { get: () => ({ width: 1200 }) },
+  Platform: { OS: "web" },
+  Text: "Text",
+  View: "View",
+  Pressable: "Pressable",
+}));
 vi.mock("@getpaseo/plugin/client/ui", () => ({
+  Icon: "Icon",
   SettingsCard: "SettingsCard",
   SettingsSwitch: "SettingsSwitch",
   Modal: Object.assign(() => null, { Content: "ModalContent" }),
   TextInput: "TextInput",
   useToast: () => ({ show: () => undefined, error: () => undefined }),
 }));
-vi.mock("../ui", () => ({
-  ACTIONS: {},
-  ROW: {},
-  CANCEL_TIP: "Close without adding an account",
-  KEEP_TIP: "Keep the current settings",
-  RADIUS: { field: 6, control: 8, card: 12, pill: 999 },
-  targetSize: (web: number) => web,
+vi.mock("../ui", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("../ui")>()),
   Button: "Button",
   ErrorText: "ErrorText",
   IconButton: "IconButton",
@@ -73,14 +75,16 @@ describe("the AWS Bedrock form", () => {
   it("names the field an edit left empty, instead of asking for a change", () => {
     const { draw, input, button } = setUp(async () => null, account);
     const shows = (text: string) => [...elements(draw())].some((element) => element.props.children === text);
-    expect(shows("Change something.")).toBe(true);
+    expect(shows("No changes yet.")).toBe(true);
     (input("AWS region").props.onChangeText as (value: string) => void)("");
     expect(button("Save").props.disabled).toBe(true);
-    expect(shows("Add the AWS region to save.")).toBe(true);
+    expect(shows("Enter the AWS region to save.")).toBe(true);
   });
 
   it("lets credentials AWS refused be checked again unchanged", () => {
-    const { button } = setUp(async () => null, { ...account, status: "signed_out" });
+    const { input, button } = setUp(async () => null, { ...account, status: "signed_out" });
+    expect(button("Check again").props.disabled).toBe(false);
+    (input("AWS region").props.onChangeText as (value: string) => void)("eu-west-3");
     expect(button("Save").props.disabled).toBe(false);
   });
 
@@ -195,7 +199,7 @@ describe("the AWS Bedrock form", () => {
       const label = String(element.props.accessibilityLabel);
       (element.props.ref as (node: unknown) => void)({ focus: () => focused.push(label) });
     }
-    const checked = radio("Host's AWS credentials");
+    const checked = radio("Host credentials");
     const onKeyDown = checked.props.onKeyDown as (event: { key: string; preventDefault(): void }) => void;
     onKeyDown({ key: "ArrowRight", preventDefault: () => undefined });
     expect(focused).toEqual(["AWS profile"]);
@@ -204,7 +208,7 @@ describe("the AWS Bedrock form", () => {
     );
     expect(next?.props.accessibilityState).toEqual({ checked: true });
     expect(next?.props.tabIndex).toBe(0);
-    expect(radio("Host's AWS credentials").props.tabIndex).toBe(-1);
+    expect(radio("Host credentials").props.tabIndex).toBe(-1);
   });
 });
 

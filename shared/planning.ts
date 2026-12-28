@@ -1,6 +1,6 @@
 import { defineRpc } from "@getpaseo/plugin";
 import { z } from "zod";
-import { formatUsd } from "./format";
+import { formatDay, formatResetAt, formatUsd } from "./format";
 import { type AccountView, type Billing, CloudProjectSchema, CloudRegionSchema, IdSchema, PlanSchema } from "./model";
 
 export const setPlan = defineRpc({
@@ -44,7 +44,7 @@ export function nextActions(accounts: AccountView[], now: number, countOnly = fa
       if (actions)
         actions.push({
           at: Date.parse(renewal.date),
-          text: `${account.label} · ${renewal.title ?? (renewal.estimated ? "Review estimated renewal" : "Review renewal")} on ${renewal.date}`,
+          text: `${account.label} · ${renewal.title ?? (renewal.estimated ? "Review estimated renewal" : "Review renewal")} on ${formatDay(renewal.date, now)}`,
         });
       else count++;
     }
@@ -52,12 +52,9 @@ export function nextActions(accounts: AccountView[], now: number, countOnly = fa
     if (reset?.available && reset.expiresAt) {
       const at = Date.parse(reset.expiresAt);
       if (at > now && at - now <= 7 * 86400000) {
-        if (actions) {
-          // An instant's day is its UTC date only at UTC: a 02:00Z expiry is the previous
-          // evening west of UTC. A date-only value is already a day, so it stays verbatim.
-          const day = reset.expiresAt.length === 10 ? reset.expiresAt : localDay(at);
-          actions.push({ at, text: `${account.label} · Banked reset expires ${day}` });
-        } else count++;
+        if (actions)
+          actions.push({ at, text: `${account.label} · Banked reset expires ${formatDay(reset.expiresAt, now)}` });
+        else count++;
       }
     }
     // Compare as spent*5 >= usd*4: `usd * 0.8` is 2.4000000000000004 for a $3 budget, so $2.40 spent would not warn.
@@ -85,7 +82,7 @@ export function nextActions(accounts: AccountView[], now: number, countOnly = fa
         if (actions)
           actions.push({
             at,
-            text: `${account.label} · ${window.label} has ${Math.round(left)}% left until ${new Date(at).toLocaleString()}`,
+            text: `${account.label} · ${window.label}: ${Math.round(left)}% left until ${formatResetAt(window.resetsAt, now)}`,
           });
         else count++;
       }

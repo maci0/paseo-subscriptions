@@ -107,9 +107,9 @@ export function removeText(
   // Removing moves this family's agents' conversations to the default account (see the server's `remove`).
   const moves = account.family === "claude" || account.family === "pi";
   const keyed = account.family === "pi" || account.auth === "api";
-  const folder = `Its folder${account.home ? ` (${account.home})` : ""} is outside Paseo Subscriptions's own`;
+  const folder = `Its folder${account.home ? ` (${account.home})` : ""} is outside Paseo Subscriptions' own`;
   // Kept a week by the server (`removeHome` in server/storage/homes.ts).
-  const trashed = "moves to Paseo Subscriptions's trash and is deleted after 7 days.";
+  const trashed = "moves to Paseo Subscriptions' trash and is deleted after 7 days.";
   const signingOut = signOut && offersSignOut(account);
   const what = account.vertex
     ? `This removes the Vertex AI profile. Your service account file stays in place. Its local folder ${trashed}`

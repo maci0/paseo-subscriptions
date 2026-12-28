@@ -11,6 +11,27 @@ Installs of ZeroSub, 1.x and 2.7 or earlier migrate once as [docs/migration.md](
 
 ## [Unreleased]
 
+### Changed
+
+- Match Paseo's own controls: the Account control in the message box has their size, colors and corners and no longer cuts off the second usage window, and its menu and all tooltips have Paseo's corners, color and shadow.
+- Hide the account pill while the message box shows the Account control with the same menu. On hosts with OpenCode both were shown for Claude agents.
+- Show dates in one format, for example "Dec 31", on cards, in **Plan** and in reset notes, and word **Next actions** as "5-hour: 70% left until 14:13".
+- Shorten labels: **Host credentials** for Bedrock, **Fork Claude chats to** in the handoff settings, **None** for no backup provider, **Cancel** during sign-in and **Save** in the budget, renewal and Fast mode forms. **Save skipped models** shows only once the list has changed.
+- Name the button **Check again** while the settings of a Vertex AI account, or of a Bedrock account AWS refused, are unedited. It said **Save**.
+- Show credits and extra usage right under the usage bars of an open card. They came after its settings.
+- Shorten the notes in the folder, proxy, API and budget forms, and the hint for Claude config folders in settings.
+- Start only the first detail of a line with a capital, for example "Billed per use · fallback off".
+- List discovered Vertex AI deployments in rows of their own. Wrapped ones ran together.
+- Line up icons, buttons, notes, badges and usage bars on cards, in dialogs, settings and menus, with the same spacing and corners in light and dark themes, on desktops and phones.
+
+### Fixed
+
+- Show the whole menu of the Account control where the window has room. It ended at 440 px.
+- Close a confirmation in that menu with Escape. The key did nothing after a click.
+- Keep a dialog in place in a phone's browser. Focusing its field while the sheet slid in moved the sheet to the top and could cut off a long form, so the field isn't focused there.
+- Fit an account's usage on its row in phone lists. Resets a day or more away are left out unless that limit is reached.
+- Keep a file path on the host out of the message shown when a provider's models can't be read.
+
 ## [2.30.0] - 2026-12-26
 
 ### Changed

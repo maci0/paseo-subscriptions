@@ -15,6 +15,7 @@ import {
   holdsApiKey,
   limitedModelPick,
   limitedPick,
+  modelsError,
   shownAccounts,
   usesApiKey,
   windowScope,
@@ -5466,7 +5467,10 @@ export class Service {
       );
     }
     const { models, error } = await paseo.providers.listModels(OPENCODE_PROVIDER);
-    if (error) return { skipped: `Couldn't read this host's ${OPENCODE_LABEL} models: ${error}` };
+    if (error) {
+      log(`could not list ${OPENCODE_LABEL} models to continue ${agentId}`, error);
+      return { skipped: modelsError(`Couldn't read this host's ${OPENCODE_LABEL} models`, error) };
+    }
     const savedModel = this.prefs.forkOpenCodeModel;
     const model = savedModel
       ? models?.find((entry) => entry.id === savedModel)

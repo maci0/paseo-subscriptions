@@ -1,5 +1,6 @@
 /** Show the account button only where running agents' Account controls are hidden. */
-const shown = new Map<string, Set<object>>();
+/** Per agent, its visible controls, and whether each opens the account button's whole menu. */
+const shown = new Map<string, Map<object, boolean>>();
 const listeners = new Set<(agentId: string) => void>();
 
 interface Watcher {
@@ -25,23 +26,22 @@ function removeSharedWatcher(watcher: Watcher): void {
   }
 }
 
-export function setControlShown(agentId: string, mount: object, visible: boolean): void {
-  const mounts = shown.get(agentId);
-  if (visible) {
-    if (mounts) {
-      mounts.add(mount);
-      return;
-    }
-    shown.set(agentId, new Set([mount]));
-  } else {
-    if (!mounts?.delete(mount) || mounts.size > 0) return;
-    shown.delete(agentId);
-  }
+export function setControlShown(agentId: string, mount: object, visible: boolean, fullMenu = false): void {
+  const before = controlShown(agentId);
+  const mounts = shown.get(agentId) ?? new Map<object, boolean>();
+  if (visible) mounts.set(mount, fullMenu);
+  else mounts.delete(mount);
+  if (mounts.size > 0) shown.set(agentId, mounts);
+  else shown.delete(agentId);
+  if (controlShown(agentId) === before) return;
   for (const listener of [...listeners]) listener(agentId);
 }
 
-export function controlShown(agentId: string): boolean {
-  return shown.has(agentId);
+/** The agent's visible control: `menu` with the account button's whole menu, `list` with accounts only. */
+export function controlShown(agentId: string): "menu" | "list" | null {
+  const mounts = shown.get(agentId);
+  if (!mounts) return null;
+  return [...mounts.values()].includes(true) ? "menu" : "list";
 }
 
 export function subscribeControlShown(listener: (agentId: string) => void): () => void {
@@ -57,9 +57,12 @@ export function watchControl(
   node: () => unknown,
   inSheet: (inside: boolean) => void,
   everyMs: number,
+  /** Whether the mount opens the whole menu, outside the sheet. */
+  hasMenu: () => boolean = () => false,
 ): { check(): void; stop(): void } {
   const mount = {};
   let visible = false;
+  let full = false;
   let inside: boolean | null = null;
   let stopped = false;
   const check = () => {
@@ -71,9 +74,11 @@ export function watchControl(
       inSheet(inside);
     }
     const nextVisible = onScreen(view);
-    if (nextVisible !== visible) {
+    const nextFull = !nextInside && hasMenu();
+    if (nextVisible !== visible || nextFull !== full) {
       visible = nextVisible;
-      setControlShown(agentId, mount, visible);
+      full = nextFull;
+      setControlShown(agentId, mount, visible, full);
     }
   };
   check();

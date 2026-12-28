@@ -70,7 +70,7 @@ export function accountChoices(state: StateView, provider: string | null, chosen
   const description = picked
     ? `One-time pick: ${predicted.label}`
     : predicted
-      ? `${strategy} · Next: ${predicted.label}`
+      ? `${strategy} · next: ${predicted.label}`
       : strategy;
   const options: AccountOption[] = [{ value: FOLLOW, label: "Automatic", description }];
   for (const account of offered) {
@@ -147,7 +147,13 @@ function choicesForAgent(
 }
 
 /** Usage and reset times for the combobox, in the same order as the plain Select. */
-function entriesForAgent(state: StateView, context: AgentContext, now: number, inSheet: boolean): ComboboxEntry[] {
+function entriesForAgent(
+  state: StateView,
+  context: AgentContext,
+  now: number,
+  inSheet: boolean,
+  narrow: boolean,
+): ComboboxEntry[] {
   const { accounts, current, route } = context;
   const choices = choicesForAgent(state, context);
   const byId = new Map(accounts.map((account) => [account.id, account]));
@@ -163,7 +169,7 @@ function entriesForAgent(state: StateView, context: AgentContext, now: number, i
     }
     const name = accountName(state, account, now);
     const reason = account === current ? selectionNote(route.selectionReason) : undefined;
-    const description = [reason, usageLine(account, now)].filter(Boolean).join(" · ");
+    const description = [reason, usageLine(account, now, narrow)].filter(Boolean).join(" · ");
     entries.push({
       id: option.value,
       label:
@@ -234,8 +240,9 @@ export function contributeComposerItem(
     const { route, current, running, waiting } = context;
     const agentId = route.agentId;
     const web = host.layout.platform === "web";
-    const { ref, inSheet, onLayout } = useControlShown(agentId, web);
-    const customPill = state.keepComposerPill && web && !host.layout.compact && !inSheet;
+    const wide = state.keepComposerPill && web && !host.layout.compact;
+    const { ref, inSheet, onLayout } = useControlShown(agentId, web, wide && provider !== null);
+    const customPill = wide && !inSheet;
     const Menu = useMemo(
       () => (customPill && provider ? agentMenu(client, store, { id: agentId, provider }) : null),
       [agentId, provider, customPill],
@@ -262,7 +269,10 @@ export function contributeComposerItem(
       );
     } else if (state.keepComposerPill) {
       const now = Date.now();
-      const { label } = pillFace(current, running, waiting, now);
+      const face = pillFace(current, running, waiting, now).label;
+      const narrow = inSheet || host.layout.compact;
+      // A sheet's row shows the title too, which names the provider already.
+      const label = narrow ? face.slice(face.indexOf(" · ") + 3) : face;
       let entries: ComboboxEntry[] | undefined;
       control = (
         <Combobox
@@ -270,7 +280,7 @@ export function contributeComposerItem(
           icon={icon}
           value={{ id: current.id, label }}
           search={async ({ query }) => {
-            entries ??= entriesForAgent(state, context, now, inSheet);
+            entries ??= entriesForAgent(state, context, now, inSheet, narrow);
             return matching(entries, query);
           }}
           onSelect={({ item }) => move(state, agentId, current.id, item.id)}
@@ -357,13 +367,21 @@ const VISIBILITY_CHECK_MS = 500;
  * Report visibility and sheet placement for this mount (control-visibility.ts). Narrow composers
  * hide the toolbar control into the sheet; show the account button only where it is hidden.
  */
-function useControlShown(agentId: string, web: boolean) {
+function useControlShown(agentId: string, web: boolean, hasMenu: boolean) {
+  const menu = useRef(hasMenu);
+  menu.current = hasMenu;
   const ref = useRef<View>(null);
   const watch = useRef<{ check(): void } | null>(null);
   const [inSheet, setInSheet] = useState(false);
   useEffect(() => {
     if (!web) return;
-    const watcher = watchControl(agentId, () => ref.current, setInSheet, VISIBILITY_CHECK_MS);
+    const watcher = watchControl(
+      agentId,
+      () => ref.current,
+      setInSheet,
+      VISIBILITY_CHECK_MS,
+      () => menu.current,
+    );
     watch.current = watcher;
     return () => {
       watch.current = null;

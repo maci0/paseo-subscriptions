@@ -2,25 +2,13 @@ import type { PluginButtonContentProps, PluginHostProps } from "@getpaseo/plugin
 import { useToast } from "@getpaseo/plugin/client/ui";
 import { type ComponentType, useCallback, useState } from "react";
 import { Text, View } from "react-native";
+import { formatDay } from "../shared/format";
 import type { AccountView, ResetOffer } from "../shared/model";
 import { type RedeemResult, redeemReset } from "../shared/rpc";
 import { describe, stoppedWaiting, useShown, useStore, type ZeroSubStore } from "./store";
 import { ACTIONS, AlertText, Button, useText } from "./ui";
 
 type Theme = PluginHostProps["theme"];
-
-function formatDay(iso: string | null): string | null {
-  if (!iso) return null;
-  const at = new Date(iso);
-  if (Number.isNaN(at.getTime())) return null;
-  // A date-only value (`2027-02-28`) parses as UTC midnight, so in a zone west of UTC the local
-  // calendar shows the previous day. It is already a day, so name that day in UTC; an instant
-  // keeps the viewer's local day.
-  const options: Intl.DateTimeFormatOptions = /^\d{4}-\d{2}-\d{2}$/.test(iso)
-    ? { month: "short", day: "numeric", timeZone: "UTC" }
-    : { month: "short", day: "numeric" };
-  return at.toLocaleDateString(undefined, options);
-}
 
 function list(items: readonly string[]): string {
   if (items.length <= 1) return items[0] ?? "";
@@ -91,15 +79,17 @@ export function ResetConfirm({
 
   if (!resets) {
     return (
-      <View style={{ gap: 12 }}>
+      <View style={{ gap: 16 }}>
         <Text style={text.body}>{account.label} has no banked resets right now.</Text>
-        <Button theme={theme} label="Close" tooltip="Close this window" tooltipAlign="end" onPress={onCancel} />
+        <View style={ACTIONS}>
+          <Button theme={theme} label="Close" onPress={onCancel} />
+        </View>
       </View>
     );
   }
   const refills = resets.refills.length > 0 ? `your ${list(resets.refills)} limits` : "your usage limits";
   return (
-    <View style={{ gap: 12 }}>
+    <View style={{ gap: 16 }}>
       <Text style={text.body}>
         Refills {refills} on {account.label} now{carriesOn ? ", then this agent carries on if a limit stopped it" : ""}.
         A reset can't be undone.
@@ -112,21 +102,12 @@ export function ResetConfirm({
         </AlertText>
       ) : null}
       <View style={ACTIONS}>
-        <Button
-          theme={theme}
-          label="No, keep it"
-          tooltip="Keep the reset for later"
-          tooltipAlign="end"
-          onPress={onCancel}
-          disabled={busy}
-        />
+        <Button theme={theme} label="No, keep it" onPress={onCancel} disabled={busy} />
         <Button
           theme={theme}
           tone="primary"
           icon="TimerReset"
           label="Yes, use my reset"
-          tooltip="Spend one banked reset now; it can't be undone"
-          tooltipAlign="end"
           busy={busy}
           disabled={!resets.usableNow}
           onPress={() => void confirm()}
@@ -173,7 +154,9 @@ export function resetPopover(
         ) : (
           <>
             <Text style={text.body}>That account is no longer in Paseo Subscriptions.</Text>
-            <Button theme={theme} label="Close" tooltip="Close this window" tooltipAlign="end" onPress={close} />
+            <View style={ACTIONS}>
+              <Button theme={theme} label="Close" onPress={close} />
+            </View>
           </>
         )}
       </View>

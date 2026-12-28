@@ -151,7 +151,7 @@ export function contributeCommands(client: PluginClientContext, store: ZeroSubSt
 async function currentState(store: ZeroSubStore): Promise<StateView> {
   if (!store.current.state) await store.refresh();
   const state = store.current.state;
-  if (!state) throw new Error(store.current.error ?? "Accounts are not available yet.");
+  if (!state) throw new Error(store.current.error ?? "Accounts aren't available yet.");
   return state;
 }
 

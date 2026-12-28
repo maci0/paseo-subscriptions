@@ -10,6 +10,7 @@ import {
   useToast,
 } from "@getpaseo/plugin/client/ui";
 import {
+  type ComponentProps,
   type Dispatch,
   memo,
   type ReactNode,
@@ -27,6 +28,7 @@ import {
   describeReopen,
   formatAge,
   formatCredits,
+  formatDay,
   formatExtraUsage,
   formatPercent,
   formatPlan,
@@ -61,21 +63,23 @@ import {
   setQuotaCeiling,
 } from "../../shared/rpc";
 import { firstGrapheme } from "../../shared/text";
-import { MONO, quotaColor, quotaPalette } from "../colors";
+import { NUMERALS, quotaColor, quotaPalette } from "../colors";
 import { useMinute } from "../minute";
 import { ResetConfirm, redeemToast, resetBadge } from "../reset-confirm";
 import { PreferencesScreen } from "../settings/settings-screen";
 import { describe, stoppedWaiting, useShown, useStore, VISIBLE_POLL_MS, type ZeroSubStore } from "../store";
 import {
-  ACTIONS,
   AlertText,
   Badge,
   Button,
   Card,
   ErrorText,
   focusRing,
+  focusVisible,
   Icon,
   IconButton,
+  iconEdge,
+  Note,
   RADIUS,
   ROW,
   targetSize,
@@ -84,7 +88,7 @@ import {
 } from "../ui";
 import { AddAccountModal } from "./add-account";
 import { ApiAccountModal } from "./api-account";
-import { ApiUsage } from "./api-price-form";
+import { ApiUsage, billingLine } from "./api-price-form";
 import { AzureAccountModal, azureCardDetails } from "./azure-account";
 import { BedrockAccountModal, bedrockCardDetails } from "./bedrock-account";
 import {
@@ -109,7 +113,7 @@ import {
   selectionLabel,
   TableHeader,
 } from "./dashboard";
-import { useSave, useTextInput } from "./form";
+import { Field, formActions, useSave, useTextInput } from "./form";
 import { metrics, sortedAccounts } from "./metrics";
 import { PaceSection } from "./pace";
 import { AddPiAccountModal, HomesHint, PiSectionNotes, ProxyModal, piCardDetails, ShellHint } from "./pi-accounts";
@@ -163,7 +167,7 @@ export function AccountsSurface(props: PluginSurfaceProps & { store: ZeroSubStor
     setDraft(undefined);
     if (!saved) {
       setDisplay((current) => (current === nextDisplay ? options : current));
-      toast.error("Could not save the account order. Try again.");
+      toast.error("Couldn't save the account order. Try again.");
       await tiles.reload();
     }
   };
@@ -243,7 +247,15 @@ export function AccountsSurface(props: PluginSurfaceProps & { store: ZeroSubStor
         }}
       >
         <View style={{ gap: 8, zIndex: toolbarLayer }}>
-          <View style={{ zIndex: toolbarLayer, flexDirection: "row", alignItems: "center", gap: narrow ? 0 : 4 }}>
+          <View
+            style={{
+              ...iconEdge(),
+              zIndex: toolbarLayer,
+              flexDirection: "row",
+              alignItems: "center",
+              gap: narrow ? 0 : 4,
+            }}
+          >
             <Text
               style={[text.title, { flex: compact ? 1 : undefined, fontSize: narrow ? 15 : text.title.fontSize }]}
               accessibilityRole="header"
@@ -264,7 +276,7 @@ export function AccountsSurface(props: PluginSurfaceProps & { store: ZeroSubStor
               <Button
                 theme={theme}
                 icon={planningOpen ? "X" : "CalendarDays"}
-                label={planningOpen ? "Close" : actionCount ? `Plan (${actionCount})` : "Plan"}
+                label={actionCount ? `Plan (${actionCount})` : "Plan"}
                 accessibilityLabel={planningOpen ? "Close planning" : planningLabel}
                 expanded={planningOpen}
                 size="small"
@@ -336,41 +348,31 @@ export function AccountsSurface(props: PluginSurfaceProps & { store: ZeroSubStor
           </Card>
         ) : null}
         {visitedSettings ? (
-          <View key={host.id} style={{ display: settingsOpen ? "flex" : "none" }}>
+          <View key={host.id} style={{ display: settingsOpen ? "flex" : "none", marginBottom: -24 }}>
             <PreferencesScreen theme={theme} host={host} store={store} />
           </View>
         ) : null}
 
         {offline || (error && !state) ? (
-          <Card theme={theme}>
-            <AlertText theme={theme} tone="danger">
-              {offline
-                ? `Cannot reach ${host.label}. ${state ? "Showing the last saved accounts." : "Accounts appear when the host reconnects."}`
-                : `Could not reach the daemon: ${error}`}
-            </AlertText>
-            <Button
-              theme={theme}
-              label="Ask host for accounts"
-              icon="RefreshCw"
-              tooltip="Ask this host for its accounts again"
-              tooltipAlign="start"
-              onPress={() => void store.refresh()}
-            />
-          </Card>
+          <Notice theme={theme} tone="danger" onRetry={() => void store.refresh()}>
+            {offline
+              ? `Can't reach ${host.label}. ${state ? "Showing the last saved accounts." : "Accounts appear when the host reconnects."}`
+              : `Couldn't reach the daemon: ${error}`}
+          </Notice>
         ) : null}
 
         {/* The daemon stopped answering, or answered with an error: say how old what's shown is. */}
         {error && state && !offline ? (
-          <StaleNotice theme={theme} message={staleNotice(updatedAt, error)} onRetry={() => void store.refresh()} />
+          <Notice theme={theme} onRetry={() => void store.refresh()}>
+            {staleNotice(updatedAt, error)}
+          </Notice>
         ) : null}
 
         {actions ? <Planning theme={theme} store={store} actions={actions} accounts={accounts} /> : null}
         {state?.warnings.map((warning) => (
-          <Card theme={theme} key={warning}>
-            <AlertText theme={theme} tone="warning">
-              {warning}
-            </AlertText>
-          </Card>
+          <Notice theme={theme} key={warning}>
+            {warning}
+          </Notice>
         ))}
 
         {!state && !error && !offline ? (
@@ -397,8 +399,6 @@ export function AccountsSurface(props: PluginSurfaceProps & { store: ZeroSubStor
                   size="small"
                   icon="X"
                   label="Show all accounts"
-                  tooltip="Clear the filter and show every account"
-                  tooltipAlign="start"
                   onPress={() => setDisplay({ ...display, filter: "all" })}
                 />
               </View>
@@ -446,38 +446,42 @@ export function AccountsSurface(props: PluginSurfaceProps & { store: ZeroSubStor
   );
 }
 
-/** Overlay stale state while the daemon is unresponsive. Clear on successful refresh. */
-function StaleNotice({ theme, message, onRetry }: { theme: Theme; message: string; onRetry(): void }) {
+/** A problem above the accounts; `onRetry` offers to ask the host again. */
+function Notice({
+  theme,
+  tone = "warning",
+  onRetry,
+  children,
+}: {
+  theme: Theme;
+  tone?: "warning" | "danger";
+  onRetry?(): void;
+  children: string;
+}) {
   const text = useText(theme);
   return (
-    <View
-      style={{
-        flexDirection: "row",
-        flexWrap: "wrap",
-        alignItems: "center",
-        gap: 10,
-        paddingVertical: 8,
-        paddingHorizontal: 12,
-        borderRadius: RADIUS.card,
-        borderWidth: 1,
-        borderColor: theme.colors.border,
-        backgroundColor: theme.colors.surface1,
-      }}
-    >
-      <Icon name="CircleAlert" size={15} color={theme.colors.statusWarning} />
-      <Text accessibilityRole="alert" style={[text.small, { flex: 1, minWidth: 160 }]}>
-        {message}
-      </Text>
-      <Button
-        theme={theme}
-        size="small"
-        icon="RefreshCw"
-        label="Ask host for accounts"
-        tooltip="Ask this host for its accounts again"
-        tooltipAlign="end"
-        onPress={onRetry}
-      />
-    </View>
+    <Card theme={theme}>
+      <View style={{ flexDirection: "row", alignItems: "center", gap: 12 }}>
+        <View style={{ flex: 1 }}>
+          <Note theme={theme} icon="CircleAlert" color={text[tone].color}>
+            <Text accessibilityRole="alert" style={text.small}>
+              {children}
+            </Text>
+          </Note>
+        </View>
+        {onRetry ? (
+          <Button
+            theme={theme}
+            size="small"
+            icon="RefreshCw"
+            label="Retry"
+            tooltip="Ask this host for its accounts again"
+            tooltipAlign="end"
+            onPress={onRetry}
+          />
+        ) : null}
+      </View>
+    </Card>
   );
 }
 
@@ -519,7 +523,8 @@ function FamilySection({
   const [headerFocused, setHeaderFocused] = useState(false);
   const [gridWidth, setGridWidth] = useState(0);
   const columns = compact ? 1 : Math.max(1, Math.floor((gridWidth + 12) / (328 + 12)));
-  const cardWidth = columns === 1 ? "100%" : Math.floor((gridWidth + 12) / columns) - 12;
+  // A hair under the exact share, so rounding can't push a row's last card to the next line.
+  const cardWidth = columns === 1 ? "100%" : (gridWidth + 12) / columns - 12.01;
   const now = Date.now();
   const next = accounts.find(
     (a) =>
@@ -581,21 +586,24 @@ function FamilySection({
   const resetSummary = banked ? resetBadge(banked, fable) : "";
   const weekly = readings ? formatPercent(total / readings) : null;
   const capacity = measured > 1 ? `${(weeklyLeft / 100).toFixed(2)} / ${measured} weekly quotas left` : null;
-  const strategy = next && selectionLabel(state, next);
+  const outlook = [next && selectionLabel(state, next), capacity].filter(Boolean).join(" · ");
+  // Continues the line on desktops, and starts its own on phones.
+  const wideOutlook = !compact && outlook ? ` · ${outlook.charAt(0).toLowerCase()}${outlook.slice(1)}` : "";
   const previewButton =
     !collapsed && family !== "pi" && (accounts.length > 1 || accounts.some((a) => a.excludedModels?.length)) ? (
       <Button
         size="small"
         theme={theme}
-        label={preview ? "Close" : "Preview"}
+        icon={preview ? "X" : "Route"}
+        label="Preview"
         accessibilityLabel={(preview ? "Close routing preview for " : "Preview routing for ") + title}
         expanded={preview}
         onPress={() => setSection(preview ? null : "preview")}
       />
     ) : null;
   return (
-    <View style={{ gap: 8 }}>
-      <View style={{ flexDirection: "row", alignItems: "center", gap: 6 }}>
+    <View style={{ gap: 12, marginTop: 12 }}>
+      <View style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
         <Pressable
           accessibilityRole={accounts.length ? "button" : "header"}
           accessibilityState={{ expanded: accounts.length ? !collapsed : undefined }}
@@ -606,46 +614,47 @@ function FamilySection({
             setCollapsed(!collapsed);
             setSection(null);
           }}
-          onFocus={() => setHeaderFocused(true)}
+          onFocus={(event) => setHeaderFocused(focusVisible(event))}
           onBlur={() => setHeaderFocused(false)}
           style={{
             flex: 1,
             minWidth: 0,
             minHeight: targetSize(32),
             flexDirection: "row",
+            flexWrap: "wrap",
             alignItems: "center",
-            gap: 6,
+            alignContent: "center",
+            columnGap: 8,
+            rowGap: 4,
             borderRadius: RADIUS.control,
             ...focusRing(headerFocused, theme.colors.accent),
           }}
         >
-          <ProviderIcon provider={family} size={19} color={accent} />
-          <View
-            style={{ flex: 1, flexDirection: "row", flexWrap: "wrap", alignItems: "center", columnGap: 8, rowGap: 4 }}
-          >
+          <View style={{ flexDirection: "row", alignItems: "center", gap: 6 }}>
+            <ProviderIcon provider={family} size={19} color={accent} />
             <Text style={[text.heading, { color: accent }]}>
               {title}
               {accounts.length > 1 ? ` (${count})` : ""}
             </Text>
-            {weekly !== null ? (
-              <Text
-                style={[
-                  text.small,
-                  {
-                    fontFamily: MONO,
-                    fontWeight: "600",
-                    color: quotaColor(palette, total / readings, theme.colors.foreground),
-                  },
-                ]}
-              >
-                Weekly{readings > 1 ? " average" : ""} · {weekly} used
-              </Text>
+            {accounts.length ? (
+              <Icon name={collapsed ? "ChevronRight" : "ChevronDown"} color={theme.colors.foregroundMuted} size={15} />
             ) : null}
-            {resetSummary ? <Text style={text.small}>{resetSummary}</Text> : null}
           </View>
-          {accounts.length ? (
-            <Icon name={collapsed ? "ChevronRight" : "ChevronDown"} color={theme.colors.foregroundMuted} size={15} />
+          {weekly !== null ? (
+            <Text
+              style={[
+                text.small,
+                {
+                  fontVariant: NUMERALS,
+                  fontWeight: "600",
+                  color: quotaColor(palette, total / readings, theme.colors.foreground),
+                },
+              ]}
+            >
+              Weekly{readings > 1 ? " average" : ""} · {weekly} used
+            </Text>
           ) : null}
+          {resetSummary ? <Text style={text.small}>{resetSummary}</Text> : null}
         </Pressable>
         {hasSetup ? (
           <IconButton
@@ -688,15 +697,14 @@ function FamilySection({
               <Text style={text.muted} numberOfLines={2}>
                 {next ? (
                   <>
-                    Next agent · <Text style={text.strong}>{next.label}</Text>
-                    {!compact ? ` · ${strategy}` : ""}
+                    Next agent · <Text style={{ color: theme.colors.foreground, fontWeight: "600" }}>{next.label}</Text>
                   </>
                 ) : (
                   "No suggested account"
                 )}
+                {wideOutlook}
               </Text>
-              {compact && strategy ? <Text style={text.small}>{strategy}</Text> : null}
-              {capacity ? <Text style={text.small}>{capacity}</Text> : null}
+              {compact && outlook ? <Text style={text.small}>{outlook}</Text> : null}
             </View>
             {compact ? previewButton : null}
           </View>
@@ -704,7 +712,7 @@ function FamilySection({
         </>
       ) : null}
       {hasSetup && showSetup ? (
-        <>
+        <Card theme={theme}>
           {family === "pi" ? <PiSectionNotes theme={theme} state={state} accounts={accounts} store={store} /> : null}
           {family === "claude" && state.launchers ? (
             <ShellHint
@@ -719,12 +727,12 @@ function FamilySection({
           {family === "claude" && state.claudeHomes ? (
             <HomesHint theme={theme} family="claude" homes={state.claudeHomes} store={store} />
           ) : null}
-        </>
+        </Card>
       ) : null}
       {!collapsed && accounts.length > 0 ? (
         <View
           onLayout={display.dense || compact ? undefined : (event) => setGridWidth(event.nativeEvent.layout.width)}
-          style={display.dense ? undefined : { flexDirection: "row", flexWrap: "wrap", gap: 12 }}
+          style={display.dense ? { gap: 4 } : { flexDirection: "row", flexWrap: "wrap", gap: 12 }}
         >
           {display.dense ? <TableHeader compact={compact} theme={theme} /> : null}
           {visible.map((account, index) => (
@@ -735,7 +743,7 @@ function FamilySection({
               style={
                 display.dense
                   ? selected === account.id
-                    ? { gap: 8, marginBottom: 8 }
+                    ? { gap: 4 }
                     : undefined
                   : { width: cardWidth, minHeight: columns > 1 ? 224 : undefined, ...drag.style(account.id) }
               }
@@ -821,20 +829,18 @@ function AccountCard({
   const shown = useShown();
   // Actions overlap (a usage read during a removal, say), so each keeps its own flag.
   const [busy, setBusy] = useState<Partial<Record<BusyKey, boolean>>>({});
-  const [renaming, setRenaming] = useState(false);
-  const [editingApi, setEditingApi] = useState(false);
-  const [editingProxy, setEditingProxy] = useState(false);
-  const [editingFast, setEditingFast] = useState(false);
+  const [dialog, setDialog] = useState<
+    "rename" | "api" | "azure" | "bedrock" | "proxy" | "fast" | "sessions" | "reset"
+  >();
+  const closeDialog = () => setDialog(undefined);
   const scheduledFast = account.codexFastUntil;
   const fastUntil =
     scheduledFast && codexFastLive(scheduledFast, account.codexFastZone, Date.now()) ? scheduledFast : undefined;
   const api = account.auth === "api";
   // Azure OpenAI (endpoint, key, prices) and AWS Bedrock (region, credentials, models, prices) have their own forms.
   const azure = account.azure !== null;
-  const [editingAzure, setEditingAzure] = useState(false);
   const bedrock = account.bedrock !== null;
   const directApi = api && !azure && !bedrock && paidStandIn(account);
-  const [editingBedrock, setEditingBedrock] = useState(false);
   // Open Remove dialog; a string is why the server refused, shown there until it reopens.
   const [confirmRemove, setConfirmRemove] = useState<boolean | string>(false);
   const [heldChats, setHeldChats] = useState<Array<{ agentId: string; title: string | null }> | null>(null);
@@ -854,11 +860,8 @@ function AccountCard({
       : (piCardDetails(account) ?? cardDetails(account) ?? azureCardDetails(account) ?? openAiCardDetails(account));
   // The buttons past the first few, shown under the name (see `splitCardActions`).
   const [moreActions, setMoreActions] = useState(false);
-  // Confirm session-folder moves because they copy and rename files.
-  const [confirmSessions, setConfirmSessions] = useState(false);
   // Reset to off whenever the Remove dialog opens for an account with a retained folder.
   const [signOut, setSignOut] = useState(false);
-  const [confirmReset, setConfirmReset] = useState(false);
   const [planDraft, setPlanDraft] = useState<PlanDraft>();
   const savedModels = account.excludedModels?.join(", ") ?? "";
   const [modelDraft, setModelDraft] = useState<{ saved: string; value: string }>();
@@ -866,18 +869,7 @@ function AccountCard({
   if (modelDraft && modelDraft.saved !== savedModels) setModelDraft(undefined);
   const draft = modelDraft?.saved === savedModels ? modelDraft.value : savedModels;
   const modelsEdited = routing && draft !== savedModels;
-  const asking =
-    (planDraft && expanded) ||
-    modelsEdited ||
-    renaming ||
-    editingApi ||
-    editingProxy ||
-    editingFast ||
-    editingAzure ||
-    editingBedrock ||
-    confirmRemove !== false ||
-    confirmSessions ||
-    confirmReset;
+  const asking = Boolean((planDraft && expanded) || modelsEdited || dialog || confirmRemove !== false);
   useEffect(() => {
     if (!asking) return;
     onHold((all) => [...all, account.id]);
@@ -1023,7 +1015,7 @@ function AccountCard({
       );
       await store.refresh();
     });
-    setConfirmSessions(false);
+    closeDialog();
   }
 
   // When the user knows better, for example after upgrading the plan or buying credits.
@@ -1139,7 +1131,7 @@ function AccountCard({
           fastUntil
             ? `Fast mode scheduled through the end of ${fastUntil}`
             : "Set when temporary Fast mode ends for this account",
-          () => setEditingFast(true),
+          () => setDialog("fast"),
           { pressed: Boolean(fastUntil) },
         );
       case "usage":
@@ -1153,24 +1145,22 @@ function AccountCard({
       case "api":
         if (vertex)
           return act("KeyRound", "Vertex AI settings", "Change the service account, project or location", () =>
-            setEditingApi(true),
+            setDialog("api"),
           );
         return act(
           "KeyRound",
           "API settings",
           `API settings: key${account.family === "codex" ? "" : account.family === "claude" ? ", base URL and traffic switches" : " and base URL"}`,
-          () => setEditingApi(true),
+          () => setDialog("api"),
         );
       case "azure":
-        return act("KeyRound", "Azure settings", "Azure settings: endpoint, key and prices", () =>
-          setEditingAzure(true),
-        );
+        return act("KeyRound", "Azure settings", "Azure settings: endpoint, key and prices", () => setDialog("azure"));
       case "bedrock":
         return act("KeyRound", "Bedrock settings", "Bedrock: region, credentials, models, prices", () =>
-          setEditingBedrock(true),
+          setDialog("bedrock"),
         );
       case "proxy":
-        return act("Globe", "Proxy", "Proxy: the network this account uses", () => setEditingProxy(true));
+        return act("Globe", "Proxy", "Proxy: the network this account uses", () => setDialog("proxy"));
       case "sessions":
         return act(
           account.sessionsShared ? "Unlink" : "Link",
@@ -1178,13 +1168,13 @@ function AccountCard({
           account.sessionsShared
             ? "Uses default sessions folder. Asks before giving it its own folder again"
             : "Uses its own sessions folder. Asks before switching to the default",
-          () => setConfirmSessions(true),
+          () => setDialog("sessions"),
           { busy: busy.sessions },
         );
       case "login":
         return act("LogIn", "Sign in again", `Renew your sign-in for ${account.label}`, () => onSignIn());
       case "rename":
-        return act("Pencil", "Rename", "Rename this account", () => setRenaming(true));
+        return act("Pencil", "Rename", "Rename", () => setDialog("rename"));
       case "remove":
         return act(
           "Trash2",
@@ -1217,14 +1207,14 @@ function AccountCard({
     />
   );
   const actionRow = (
-    <View style={{ flexDirection: "row", alignItems: "center", gap: 2 }}>
+    <View style={{ ...iconEdge(), flexDirection: "row", alignItems: "center", gap: 2 }}>
       {split.inline.map((key) => iconButton(key, offered(key)))}
       {split.more.length > 0
         ? iconButton("more", {
             icon: "Ellipsis",
             label: moreActions ? "Fewer actions" : "More actions",
             expanded: moreActions,
-            tooltip: moreActions ? "Hide the other actions" : "More actions for this account",
+            tooltip: moreActions ? "Fewer actions" : "More actions",
             onPress: () => setMoreActions((open) => !open),
           })
         : null}
@@ -1233,39 +1223,56 @@ function AccountCard({
   // Under the name and the card's full width, so the name stays readable; it starts at the card's left.
   const moreRow =
     moreActions && split.more.length > 0 ? (
-      <View
-        style={{
-          flexDirection: "row",
-          flexWrap: "wrap",
-          borderTopWidth: 1,
-          borderBottomWidth: 1,
-          borderColor: theme.colors.border,
-        }}
-      >
-        {split.more.map((key, index) => {
-          const action = offered(key);
-          return (
-            <Button
-              key={key}
-              theme={theme}
-              size="menu"
-              {...action}
-              accessibilityLabel={`${action.label} for ${account.label}`}
-              tooltipAlign={index % 2 ? "end" : "start"}
-              onPress={() => {
-                setMoreActions(false);
-                action.onPress();
-              }}
-            />
-          );
-        })}
+      <View style={{ paddingVertical: 4, borderTopWidth: 1, borderBottomWidth: 1, borderColor: theme.colors.border }}>
+        <View style={{ flexDirection: "row", flexWrap: "wrap", marginHorizontal: -6 }}>
+          {split.more.map((key, index) => {
+            const action = offered(key);
+            return (
+              <Button
+                key={key}
+                theme={theme}
+                size="menu"
+                {...action}
+                accessibilityLabel={`${action.label} for ${account.label}`}
+                tooltipAlign={index % 2 ? "end" : "start"}
+                onPress={() => {
+                  setMoreActions(false);
+                  action.onPress();
+                }}
+              />
+            );
+          })}
+        </View>
       </View>
     ) : null;
+  const badge = (label: string, tone?: ComponentProps<typeof Badge>["tone"], icon?: string) => (
+    <Badge key={label} theme={theme} label={label} tone={tone} icon={icon} />
+  );
+  const rank = [account.priority && `Priority ${account.priority}`, account.weight && `Weight ${account.weight}×`]
+    .filter(Boolean)
+    .join(" · ");
+  const badges = [
+    disabled && badge("Disabled", "inverse"),
+    account.isDefault && badge("Default", disabled ? "muted" : "strong", "Star"),
+    rank && badge(rank),
+    plan && badge(plan),
+    (api || azure || bedrock) &&
+      badge(azure ? "Azure · API" : bedrock ? "Bedrock · API" : vertex ? "Vertex AI" : "API"),
+    expanded && account.kind === "main" && badge("CLI login"),
+    account.status === "checking" && badge("Checking"),
+    account.status === "limited" &&
+      badge(account.ceilingHit ? "Quota maximum reached" : "Limit reached", "danger", "CircleAlert"),
+    signedOut && badge("Signed out", "warning", "LogOut"),
+    account.pace?.gated && badge("Held back", "warning", "Hourglass"),
+    fastUntil && badge(`Fast until ${formatDay(fastUntil)}`, "success", "Gauge"),
+    !signedOut && resets && badge(resetBadge(resets.available, fableResets, resets.expiresAt), "success", "TimerReset"),
+    !signedOut && expanded && fableResets === 0 && badge("0 Fable resets"),
+  ].filter(Boolean);
   const removeCopy = confirmRemove ? removeText(account, signOut) : null;
 
   return (
     <Card theme={theme} fill muted={disabled}>
-      <View style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
+      <View style={{ flexDirection: "row", alignItems: "center", gap: 8, minHeight: 38 }}>
         {grip}
         <Avatar theme={theme} label={account.label} status={disabled ? "disabled" : account.status} />
         <View style={{ flex: 1, minWidth: 0, gap: 3 }}>
@@ -1282,38 +1289,9 @@ function AccountCard({
       </View>
       {moreRow}
 
-      <View style={{ flexDirection: "row", flexWrap: "wrap", alignItems: "center", gap: 6 }}>
-        {disabled ? <Badge theme={theme} label="Disabled" tone="inverse" /> : null}
-        {account.isDefault ? <Badge theme={theme} label="Default" tone={disabled ? "muted" : "accent"} /> : null}
-        {account.priority || account.weight ? (
-          <Badge
-            theme={theme}
-            label={[account.priority && `Priority ${account.priority}`, account.weight && `Weight ${account.weight}×`]
-              .filter(Boolean)
-              .join(" · ")}
-          />
-        ) : null}
-        {plan ? <Badge theme={theme} label={plan} /> : null}
-        {azure ? (
-          <Badge theme={theme} label="Azure · API" />
-        ) : bedrock ? (
-          <Badge theme={theme} label="Bedrock · API" />
-        ) : api ? (
-          <Badge theme={theme} label={vertex ? "Vertex AI" : "API"} />
-        ) : null}
-        {expanded && account.kind === "main" ? <Text style={text.small}>CLI login</Text> : null}
-        {account.status === "checking" ? <Badge theme={theme} label="Checking" /> : null}
-        {account.status === "limited" ? (
-          <Badge theme={theme} label={account.ceilingHit ? "Quota maximum reached" : "Limit reached"} tone="danger" />
-        ) : null}
-        {account.status === "signed_out" ? <Badge theme={theme} label="Signed out" tone="warning" /> : null}
-        {account.pace?.gated ? <Badge theme={theme} label="Held back" tone="warning" /> : null}
-        {fastUntil ? <Badge theme={theme} label={`Fast until ${fastUntil}`} tone="accent" /> : null}
-        {resets && !signedOut ? (
-          <Badge theme={theme} label={resetBadge(resets.available, fableResets, resets.expiresAt)} tone="accent" />
-        ) : null}
-        {!signedOut && expanded && fableResets === 0 ? <Text style={text.small}>0 Fable resets</Text> : null}
-      </View>
+      {badges.length ? (
+        <View style={{ flexDirection: "row", flexWrap: "wrap", alignItems: "center", gap: 6 }}>{badges}</View>
+      ) : null}
 
       {details ? (
         <Text selectable accessibilityLiveRegion="polite" style={text.small} numberOfLines={3}>
@@ -1334,7 +1312,7 @@ function AccountCard({
         </Text>
       ) : null}
 
-      <View style={{ gap: 6 }}>
+      <View style={{ gap: 8 }}>
         {signedOut ? (
           <Text style={text.small}>
             {vertex
@@ -1347,33 +1325,27 @@ function AccountCard({
                     ? "The key was refused. Enter a working one to use this account."
                     : (account.apiError ?? "Sign in again to use this account.")}
           </Text>
-        ) : azure ? (
-          <ApiUsage theme={theme} account={account} paidFallback={paidFallback} familyLabel="ChatGPT" />
-        ) : bedrock ? (
-          <ApiUsage theme={theme} account={account} paidFallback={paidFallback} familyLabel="Claude" />
+        ) : azure || bedrock ? (
+          <ApiUsage theme={theme} account={account} paidFallback={paidFallback} expanded={expanded} />
         ) : vertex ? (
           <Text style={text.small}>
-            Pay per use · Manual only{vertex.openCode ? " · OpenCode" : ""}
-            {vertex.model ? ` · ${vertex.model}` : account.family === "pi" ? " · Select google-vertex in Pi" : ""}
-          </Text>
-        ) : api && !expanded ? (
-          <Text style={text.small}>
-            Pay per use{directApi ? (paidFallback ? " · Fallback on" : " · Fallback off") : " · Manual only"}
+            {billingLine("use", account, paidFallback, expanded)}
+            {vertex.openCode ? " · OpenCode" : ""}
+            {vertex.model ? ` · ${vertex.model}` : account.family === "pi" ? " · select google-vertex in Pi" : ""}
           </Text>
         ) : api ? (
           <Text style={text.small}>
             {[
-              paidFallback && directApi
-                ? "Billed per use · used alone when every subscription account is out, or as default or picked for an agent"
-                : "Billed per use · used only as default or picked for an agent",
-              account.api?.disableNonessentialTraffic
-                ? "nonessential traffic off"
-                : [
-                    account.api?.disableTelemetry ? "telemetry off" : null,
-                    account.api?.disableErrorReporting ? "error reporting off" : null,
-                  ]
-                    .filter(Boolean)
-                    .join(", ") || null,
+              billingLine("use", account, paidFallback, expanded),
+              expanded &&
+                (account.api?.disableNonessentialTraffic
+                  ? "nonessential traffic off"
+                  : [
+                      account.api?.disableTelemetry && "telemetry off",
+                      account.api?.disableErrorReporting && "error reporting off",
+                    ]
+                      .filter(Boolean)
+                      .join(", ")),
             ]
               .filter(Boolean)
               .join(" · ")}
@@ -1382,7 +1354,6 @@ function AccountCard({
           windows.map((limit) => (
             <UsageBar
               muted={disabled}
-              compact={compact}
               key={limit.id}
               theme={theme}
               label={limit.label}
@@ -1400,67 +1371,90 @@ function AccountCard({
           </Text>
         )}
         {stats.stale && !signedOut && !disabled && windows.length > 0 && !account.usage?.error ? (
-          <AlertText theme={theme} tone="warning">
+          <AlertText theme={theme} tone="warning" small>
             Usage may be out of date. Refresh to check.
           </AlertText>
         ) : null}
-        {stats.forecast || stats.waste ? <Text style={text.muted}>{stats.forecast ?? stats.waste}</Text> : null}
-        {routing && !usesApiKey(account) && account.family !== "pi" ? (
-          <SettingsCard>
-            <SettingsSelect
-              label="Priority"
-              hint="1 first, unranked last."
-              value={String(account.priority ?? "none")}
-              options={priorities}
-              disabled={busy.priority}
-              onValueChange={(value) => changePriority({ priority: value === "none" ? null : Number(value) })}
-            />
-            <SettingsSelect
-              label="Weight"
-              hint="Weighted rotation. 2× gets twice the starts"
-              value={String(account.weight ?? 1)}
-              options={weights}
-              disabled={busy.priority}
-              onValueChange={(value) => changePriority({ weight: Number(value) })}
-            />
-          </SettingsCard>
+        {stats.forecast || stats.waste ? <Text style={text.small}>{stats.forecast ?? stats.waste}</Text> : null}
+        {!signedOut && account.usage?.agyCredits != null ? (
+          <Text style={text.small}>
+            {creditsLeft(account.usage.agyCredits, "AI")}
+            {account.usage.agyCreditsCached ? " (last known)" : ""}
+          </Text>
         ) : null}
+        {!signedOut && credits ? <Text style={text.small}>{formatCredits(credits)}</Text> : null}
+        {!signedOut && extraUsage ? <Text style={text.small}>{extraUsage}</Text> : null}
+        {!signedOut && !disabled && windows.length > 0 && account.usage?.error ? (
+          <AlertText theme={theme} tone="warning" small>
+            Last known usage · {account.usage.error}
+          </AlertText>
+        ) : null}
+        {!signedOut && expanded && fableResets && !resets?.blockedReason ? (
+          <Text style={text.small}>Use Fable resets in Claude Settings → Usage.</Text>
+        ) : !signedOut && fableResets === undefined && account.usage?.checkResetsInClaude && !resets?.blockedReason ? (
+          <Text style={text.small}>Check for banked Fable resets in Claude under Settings → Usage.</Text>
+        ) : null}
+        {!signedOut && resets?.blockedReason ? <Text style={text.small}>{resets.blockedReason}</Text> : null}
         {routing && account.family !== "pi" ? (
           <SettingsCard>
+            {usesApiKey(account) ? null : (
+              <SettingsSelect
+                label="Priority"
+                hint="1 first, unranked last."
+                value={String(account.priority ?? "none")}
+                options={priorities}
+                disabled={busy.priority}
+                onValueChange={(value) => changePriority({ priority: value === "none" ? null : Number(value) })}
+              />
+            )}
+            {usesApiKey(account) ? null : (
+              <SettingsSelect
+                label="Weight"
+                hint="Weighted rotation. 2× gets twice the starts."
+                value={String(account.weight ?? 1)}
+                options={weights}
+                disabled={busy.priority}
+                onValueChange={(value) => changePriority({ weight: Number(value) })}
+              />
+            )}
             <SettingsInput
               key={savedModels}
               label="Skip models"
               placeholder="opus, gpt-5.4"
-              hint="Automatic routing · model IDs or single words"
+              hint="Automatic routing only. Model IDs or words."
               initialValue={draft}
               onChangeText={(value) => setModelDraft({ saved: savedModels, value })}
               error={models?.success === false ? "Enter up to 32 model IDs without spaces or wildcards." : null}
               disabled={busy.priority}
             />
-            <SettingsAction
-              label="Model exclusions"
-              actionLabel="Save"
-              disabled={busy.priority || !models?.success}
-              onPress={() => {
-                if (models?.success) void changePriority({ excludedModels: models.data });
-              }}
-            />
+            {modelsEdited ? (
+              <SettingsAction
+                label="Save skipped models"
+                actionLabel="Save"
+                disabled={busy.priority || !models?.success}
+                onPress={() => {
+                  if (models?.success) void changePriority({ excludedModels: models.data });
+                }}
+              />
+            ) : null}
           </SettingsCard>
         ) : null}
         {expanded && directApi ? (
-          <Button
-            theme={theme}
-            size="small"
-            label="Check provider credits"
-            icon="ExternalLink"
-            onPress={() =>
-              void openExternalUrl(
-                account.family === "codex"
-                  ? "https://platform.openai.com/settings/organization/billing/overview"
-                  : "https://platform.claude.com/spending/billing",
-              ).catch((error: unknown) => toast.error(describe(error)))
-            }
-          />
+          <View style={ROW}>
+            <Button
+              theme={theme}
+              size="small"
+              label="Check provider credits"
+              icon="ExternalLink"
+              onPress={() =>
+                void openExternalUrl(
+                  account.family === "codex"
+                    ? "https://platform.openai.com/settings/organization/billing/overview"
+                    : "https://platform.claude.com/spending/billing",
+                ).catch((error: unknown) => toast.error(describe(error)))
+              }
+            />
+          </View>
         ) : null}
         {expanded || planDraft || account.planSettings || account.billing ? (
           <AccountPlan
@@ -1477,25 +1471,6 @@ function AccountCard({
             <PaceSection theme={theme} pace={account.pace} />
           </View>
         ) : null}
-        {!signedOut && account.usage?.agyCredits != null ? (
-          <Text style={text.small}>
-            {creditsLeft(account.usage.agyCredits, "AI")}
-            {account.usage.agyCreditsCached ? " (last known)" : ""}
-          </Text>
-        ) : null}
-        {!signedOut && credits ? <Text style={text.small}>{formatCredits(credits)}</Text> : null}
-        {!signedOut && extraUsage ? <Text style={text.small}>{extraUsage}</Text> : null}
-        {!signedOut && !disabled && windows.length > 0 && account.usage?.error ? (
-          <AlertText theme={theme} tone="warning">
-            Last known usage · {account.usage.error}
-          </AlertText>
-        ) : null}
-        {!signedOut && expanded && fableResets && !resets?.blockedReason ? (
-          <Text style={text.small}>Use Fable resets in Claude Settings → Usage.</Text>
-        ) : !signedOut && fableResets === undefined && account.usage?.checkResetsInClaude && !resets?.blockedReason ? (
-          <Text style={text.small}>Check for banked Fable resets in Claude under Settings → Usage.</Text>
-        ) : null}
-        {!signedOut && resets?.blockedReason ? <Text style={text.small}>{resets.blockedReason}</Text> : null}
         {!signedOut && account.scopeHomes?.length ? (
           <View style={{ gap: 6, borderTopWidth: 1, borderTopColor: theme.colors.border, paddingTop: 10 }}>
             {account.scopeHomes.map((scope) => (
@@ -1518,6 +1493,7 @@ function AccountCard({
                     theme={theme}
                     size="small"
                     label="Sign in for this folder"
+                    icon="LogIn"
                     accessibilityLabel={`Sign in for ${scope.folder}`}
                     tooltip={`Sign ${account.label} in for agents of the provider whose config folder is ${scope.folder}, as the same account.`}
                     onPress={() => onSignIn(scope.folder)}
@@ -1554,8 +1530,6 @@ function AccountCard({
                 size="small"
                 icon="CirclePlay"
                 label="Enable"
-                tooltip="Enable this account"
-                tooltipAlign="end"
                 busy={busy.toggle}
                 onPress={() => void toggle()}
               />
@@ -1577,13 +1551,9 @@ function AccountCard({
               }
               tooltipAlign="end"
               onPress={
-                azure
-                  ? () => setEditingAzure(true)
-                  : bedrock
-                    ? () => setEditingBedrock(true)
-                    : api
-                      ? () => setEditingApi(true)
-                      : () => onSignIn()
+                api || azure || bedrock
+                  ? () => setDialog(azure ? "azure" : bedrock ? "bedrock" : "api")
+                  : () => onSignIn()
               }
             />
           </View>
@@ -1609,37 +1579,39 @@ function AccountCard({
             accessibilityLabel={`Use a banked reset for ${account.label}`}
             tooltip={
               resets.usableNow
-                ? "Spend a banked reset to refill limits now"
+                ? "Refill its limits with a banked reset"
                 : (resets.blockedReason ?? "This reset can't be used yet")
             }
             tooltipAlign="end"
             disabled={!resets.usableNow}
-            onPress={() => setConfirmReset(true)}
+            onPress={() => setDialog("reset")}
           />
         ) : null}
-        <IconButton
-          theme={theme}
-          icon={expanded ? "ChevronUp" : "ChevronDown"}
-          label={expanded ? `Hide details for ${account.label}` : `Show details for ${account.label}`}
-          expanded={expanded}
-          tooltip="Details and billing"
-          tooltipAlign="end"
-          onPress={() => {
-            setRouting(!expanded);
-            setExpanded(!expanded);
-          }}
-        />
+        <View style={iconEdge()}>
+          <IconButton
+            theme={theme}
+            icon={expanded ? "ChevronUp" : "ChevronDown"}
+            label={expanded ? `Hide details for ${account.label}` : `Show details for ${account.label}`}
+            expanded={expanded}
+            tooltip="Details and billing"
+            tooltipAlign="end"
+            onPress={() => {
+              setRouting(!expanded);
+              setExpanded(!expanded);
+            }}
+          />
+        </View>
       </View>
-      {confirmReset ? (
-        <Modal title="Use a banked reset?" open onOpenChange={setConfirmReset}>
+      {dialog === "reset" ? (
+        <Modal title="Use a banked reset?" open onOpenChange={closeDialog}>
           <Modal.Content>
             <ResetConfirm
               theme={theme}
               store={store}
               account={account}
-              onCancel={() => setConfirmReset(false)}
+              onCancel={closeDialog}
               onFinished={(result) => {
-                setConfirmReset(false);
+                closeDialog();
                 const { message, variant } = redeemToast(account.label, result);
                 if (variant === "error") toast.error(message);
                 else toast.show(message, { variant, durationMs: 5_000 });
@@ -1649,52 +1621,48 @@ function AccountCard({
         </Modal>
       ) : null}
 
-      {renaming ? (
-        <RenameModal theme={theme} account={account} store={store} onClose={() => setRenaming(false)} />
-      ) : null}
-      {editingApi ? (
+      {dialog === "rename" ? <RenameModal theme={theme} account={account} store={store} onClose={closeDialog} /> : null}
+      {dialog === "api" ? (
         vertex && (account.family === "claude" || account.family === "antigravity" || account.family === "pi") ? (
-          <Modal open title="Vertex AI settings" onOpenChange={setEditingApi}>
+          <Modal open title={`Vertex AI settings for ${account.label}`} onOpenChange={closeDialog}>
             <Modal.Content>
               <VertexAccountForm
                 theme={theme}
                 account={account}
                 family={account.family}
                 store={store}
-                onDone={() => setEditingApi(false)}
-                onCancel={() => setEditingApi(false)}
+                onDone={closeDialog}
+                onCancel={closeDialog}
               />
             </Modal.Content>
           </Modal>
         ) : (
-          <ApiAccountModal theme={theme} store={store} account={account} onClose={() => setEditingApi(false)} />
+          <ApiAccountModal theme={theme} store={store} account={account} onClose={closeDialog} />
         )
       ) : null}
-      {editingAzure ? (
+      {dialog === "azure" ? (
         <AzureAccountModal
           theme={theme}
           store={store}
           account={account}
           paidFallback={paidFallback}
-          onClose={() => setEditingAzure(false)}
+          onClose={closeDialog}
         />
       ) : null}
-      {editingBedrock ? (
+      {dialog === "bedrock" ? (
         <BedrockAccountModal
           theme={theme}
           store={store}
           account={account}
           paidFallback={paidFallback}
-          onClose={() => setEditingBedrock(false)}
+          onClose={closeDialog}
         />
       ) : null}
-      {editingProxy ? (
-        <ProxyModal theme={theme} store={store} account={account} onClose={() => setEditingProxy(false)} />
+      {dialog === "proxy" ? <ProxyModal theme={theme} store={store} account={account} onClose={closeDialog} /> : null}
+      {dialog === "fast" ? (
+        <CodexFastModal theme={theme} store={store} account={account} onClose={closeDialog} />
       ) : null}
-      {editingFast ? (
-        <CodexFastModal theme={theme} store={store} account={account} onClose={() => setEditingFast(false)} />
-      ) : null}
-      {confirmSessions ? (
+      {dialog === "sessions" ? (
         <Modal
           title={
             account.sessionsShared
@@ -1702,7 +1670,7 @@ function AccountCard({
               : `Use the default sessions folder for ${account.label}?`
           }
           open
-          onOpenChange={setConfirmSessions}
+          onOpenChange={closeDialog}
         >
           <Modal.Content>
             <Text style={text.body}>
@@ -1710,30 +1678,16 @@ function AccountCard({
                 ? `${account.label} gets an empty sessions folder of its own, and its sessions and the ones in ~/.claude/sessions stop seeing each other. What it registered in ~/.claude/sessions stays there.`
                 : `${account.label}'s sessions folder becomes Claude Code's default, ~/.claude/sessions, so its sessions, the CLI's and others using that folder share them. What its own folder holds is copied there first, without overwriting anything, and the folder is kept beside it as sessions.bak-<time>.`}
             </Text>
-            <View style={ACTIONS}>
-              <Button
-                theme={theme}
-                label="Cancel"
-                tooltip="Leave the sessions folder as it is"
-                tooltipAlign="end"
-                disabled={busy.sessions}
-                onPress={() => setConfirmSessions(false)}
-              />
-              <Button
-                theme={theme}
-                tone="primary"
-                icon={account.sessionsShared ? "Unlink" : "Link"}
-                label={account.sessionsShared ? "Use its own folder" : "Use the default folder"}
-                tooltip={
-                  account.sessionsShared
-                    ? "Give this account an empty sessions folder of its own"
-                    : "Switch this account to ~/.claude/sessions"
-                }
-                tooltipAlign="end"
-                busy={busy.sessions}
-                onPress={() => void shareSessions()}
-              />
-            </View>
+            {formActions(theme, {
+              onCancel: closeDialog,
+              saving: busy.sessions,
+              icon: account.sessionsShared ? "Unlink" : "Link",
+              label: account.sessionsShared ? "Use its own folder" : "Use the default folder",
+              tooltip: account.sessionsShared
+                ? "Give this account an empty sessions folder of its own"
+                : "Switch this account to ~/.claude/sessions",
+              onPress: () => void shareSessions(),
+            })}
           </Modal.Content>
         </Modal>
       ) : null}
@@ -1751,7 +1705,7 @@ function AccountCard({
               <SettingsCard>
                 <SettingsSwitch
                   label="Also sign it out"
-                  hint="Off: stays signed in, terminal script works, can be re-added. On: signed out here once no agent runs on it. Folder stays."
+                  hint="On this machine, once no agent runs on it."
                   value={signOut}
                   disabled={busy.remove}
                   onValueChange={setSignOut}
@@ -1763,41 +1717,20 @@ function AccountCard({
                 {confirmRemove}
               </AlertText>
             ) : null}
-            <View style={ACTIONS}>
-              <Button
-                theme={theme}
-                label="Cancel"
-                tooltip="Keep this account"
-                tooltipAlign="end"
-                disabled={busy.remove}
-                onPress={closeRemove}
-              />
-              {heldChats?.length ? (
-                <Button
-                  theme={theme}
-                  tone="danger"
-                  icon="Archive"
-                  label={
-                    heldChats.length === 1 ? "Archive it and remove" : `Archive all ${heldChats.length} and remove`
+            {formActions(theme, {
+              onCancel: closeRemove,
+              saving: busy.remove,
+              tone: "danger",
+              ...(heldChats?.length
+                ? {
+                    icon: "Archive",
+                    label:
+                      heldChats.length === 1 ? "Archive it and remove" : `Archive all ${heldChats.length} and remove`,
+                    tooltip: `Archive listed conversation${heldChats.length === 1 ? "" : "s"}, then remove ${account.label}. Working ones stay.`,
+                    onPress: () => void remove(heldChats.map((c) => c.agentId)),
                   }
-                  tooltip={`Archive listed conversation${heldChats.length === 1 ? "" : "s"}, then remove ${account.label}. Working ones stay.`}
-                  tooltipAlign="end"
-                  busy={busy.remove}
-                  onPress={() => void remove(heldChats.map((c) => c.agentId))}
-                />
-              ) : (
-                <Button
-                  theme={theme}
-                  tone="danger"
-                  icon="Trash2"
-                  label="Remove"
-                  tooltip={removeCopy.tooltip}
-                  tooltipAlign="end"
-                  busy={busy.remove}
-                  onPress={() => void remove()}
-                />
-              )}
-            </View>
+                : { icon: "Trash2", label: "Remove", tooltip: removeCopy.tooltip, onPress: () => void remove() }),
+            })}
           </Modal.Content>
         </Modal>
       ) : null}
@@ -1837,40 +1770,29 @@ function RenameModal({
     <Modal title="Rename account" open onOpenChange={(open) => !open && onClose()}>
       <Modal.Content>
         <Text style={text.muted}>A short name you'll recognize in the composer, like "Work" or "Personal".</Text>
-        {input({
-          value: label,
-          onChangeText: (value) => {
-            setLabel(value);
-            setError(null);
-          },
-          placeholder: "Account name",
-          label: "Account name",
-          maxLength: 40,
-          autoFocus: true,
-          onSubmit: submit,
+        <Field theme={theme}>
+          {input({
+            value: label,
+            onChangeText: (value) => {
+              setLabel(value);
+              setError(null);
+            },
+            placeholder: "Account name",
+            label: "Account name",
+            maxLength: 40,
+            autoFocus: true,
+            onSubmit: submit,
+          })}
+          <ErrorText theme={theme} error={error} />
+          {!error && unchanged ? <Text style={text.small}>Type a new name.</Text> : null}
+        </Field>
+        {formActions(theme, {
+          onCancel: onClose,
+          saving,
+          label: "Save",
+          disabled: !next || unchanged,
+          onPress: submit,
         })}
-        <ErrorText theme={theme} error={error} />
-        {!error && unchanged ? <Text style={text.small}>Type a new name.</Text> : null}
-        <View style={ACTIONS}>
-          <Button
-            theme={theme}
-            label="Cancel"
-            tooltip="Keep the current name"
-            tooltipAlign="end"
-            disabled={saving}
-            onPress={onClose}
-          />
-          <Button
-            theme={theme}
-            tone="primary"
-            label="Save"
-            tooltip={unchanged ? "Type a new name" : "Save the new name"}
-            tooltipAlign="end"
-            busy={saving}
-            disabled={!next || unchanged}
-            onPress={submit}
-          />
-        </View>
       </Modal.Content>
     </Modal>
   );
@@ -1882,6 +1804,7 @@ const Avatar = memo(function Avatar({
   status,
 }: { theme: Theme } & Pick<AccountView, "label" | "status">) {
   const c = theme.colors;
+  const text = useText(theme);
   const disabled = status === "disabled";
   const initial = disabled ? "" : firstGrapheme(label.trimStart()).toUpperCase() || "?";
   return (
@@ -1911,16 +1834,16 @@ const Avatar = memo(function Avatar({
               bottom: -3,
               width: 11,
               height: 11,
-              borderRadius: RADIUS.pill,
+              borderRadius: 6,
               borderWidth: 2,
               borderColor: c.surface1,
               backgroundColor:
                 status === "ready"
                   ? c.statusSuccess
                   : status === "limited"
-                    ? c.statusDanger
+                    ? text.danger.color
                     : status === "signed_out"
-                      ? c.statusWarning
+                      ? text.warning.color
                       : c.foregroundMuted,
             }}
           />

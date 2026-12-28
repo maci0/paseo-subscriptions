@@ -14,6 +14,7 @@ import {
   formatExtraUsage,
   formatPercent,
   formatPlan,
+  formatDay,
   formatResetAt,
   formatResetIn,
   formatTokens,
@@ -27,6 +28,7 @@ import {
   paidStandIn,
   pillText,
   reportsUsage,
+  modelsError,
   selectionNote,
   shortLabel,
   shortWindowLabel,
@@ -70,6 +72,26 @@ describe("formatResetAt", () => {
     expect(formatResetAt(at(2026, 9, 28, 15, 0), now)).toBeNull();
     expect(formatResetAt(null, now)).toBeNull();
     expect(formatResetAt("not a date", now)).toBeNull();
+  });
+});
+
+describe("formatDay", () => {
+  const now = new Date(2026, 11, 28, 12).getTime();
+
+  it("names a date-only value by its own day and an instant by the local one", () => {
+    expect(formatDay("2027-01-02", now)).toBe("Jan 2");
+    expect(formatDay(new Date(2027, 0, 2, 23, 30).toISOString(), now)).toBe("Jan 2");
+  });
+
+  it("adds the year once the month alone could be read as another year's", () => {
+    expect(formatDay("2027-10-28", now)).toBe("Oct 28");
+    expect(formatDay("2027-12-31", now)).toBe("Dec 31, 2027");
+    expect(formatDay("2025-12-31", now)).toBe("Dec 31, 2025");
+  });
+
+  it("is null without a date", () => {
+    expect(formatDay(null, now)).toBeNull();
+    expect(formatDay("not a date", now)).toBeNull();
   });
 });
 
@@ -455,7 +477,7 @@ describe("Azure usage on the card", () => {
     expect(formatTokens(999_999)).toBe("1.00M");
     expect(formatTokens(999_999_999)).toBe("1.00B");
     const unpriced = apiUsageLines(azure, NOW);
-    expect(unpriced.tokens).toBe("November: 2.50M input (1.00M cached) · 42.0K output tokens");
+    expect(unpriced.tokens).toBe("November tokens: 2.50M in (1.00M cached) · 42.0K out");
     expect(unpriced.cost).toMatch(/^Cost unknown/);
     const priced = apiUsageLines(
       { ...azure, prices: { "gpt-5": { input: 1, cachedInput: 0.1, cacheWrite: null, output: 10 } } },
@@ -616,5 +638,14 @@ describe("onAnthropicApi", () => {
     ]) {
       expect(onAnthropicApi(url), url).toBe(false);
     }
+  });
+});
+
+describe("modelsError", () => {
+  it("gives the reason, unless it's a file error naming a path on the host", () => {
+    expect(modelsError("Couldn't load models", "offline")).toBe("Couldn't load models: offline");
+    expect(modelsError("Couldn't load models", "EACCES: permission denied, open '/srv/x'")).toBe(
+      "Couldn't load models. Check the provider in Paseo's settings.",
+    );
   });
 });

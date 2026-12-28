@@ -1,8 +1,8 @@
-import { SettingsSwitch } from "@getpaseo/plugin/client/ui";
+import { SettingsCard, SettingsSwitch } from "@getpaseo/plugin/client/ui";
 import type { Preferences } from "../../shared/preferences";
 
 /**
- * The account pill's two switches, on Settings → Plugins → Paseo Subscriptions and on the Accounts
+ * The card with the account pill's two switches, on Settings → Plugins → Paseo Subscriptions and on the Accounts
  * screen, where the other switches people look for are.
  */
 export function ComposerPillRows({
@@ -15,7 +15,7 @@ export function ComposerPillRows({
   onSave(patch: Partial<Preferences>): void;
 }) {
   return (
-    <>
+    <SettingsCard>
       <SettingsSwitch
         label="Show account pill"
         hint="Appears on agents of a provider with two or more accounts, or when a single account has another way to carry on."
@@ -30,6 +30,6 @@ export function ComposerPillRows({
         disabled={saving || !values.showComposerPill}
         onValueChange={(keepComposerPill) => onSave({ keepComposerPill })}
       />
-    </>
+    </SettingsCard>
   );
 }

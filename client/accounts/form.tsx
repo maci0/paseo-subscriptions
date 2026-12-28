@@ -1,18 +1,52 @@
 import type { PluginSurfaceProps } from "@getpaseo/plugin/client";
 import { TextInput, useToast } from "@getpaseo/plugin/client/ui";
-import { type ReactNode, useMemo, useState } from "react";
-import { Text, View } from "react-native";
+import { type ComponentProps, type ReactNode, useMemo, useState } from "react";
+import { Dimensions, Platform, Text, View } from "react-native";
 import { describe, stoppedWaiting, useShown, type ZeroSubStore } from "../store";
-import { ACTIONS, Button, CANCEL_TIP, ErrorText, KEEP_TIP, RADIUS, useText } from "../ui";
+import { ACTIONS, Button, ErrorText, RADIUS, useText } from "../ui";
 
 type Theme = PluginSurfaceProps["theme"];
 
-export function Field({ theme, title, children }: { theme: Theme; title: string; children: ReactNode }) {
+/** A field with its hint or error close by, under `title` unless its dialog says what it is. */
+export function Field({ theme, title, children }: { theme: Theme; title?: string; children: ReactNode }) {
   const text = useText(theme);
   return (
-    <View style={{ gap: 6 }}>
-      <Text style={text.strong}>{title}</Text>
+    <View style={{ gap: 8 }}>
+      {title ? <Text style={text.strong}>{title}</Text> : null}
       {children}
+    </View>
+  );
+}
+
+/** When a paid account is used, for the form that adds or edits it. `family` is set if it can stand in by itself. */
+export const billingNote = (unit: string, family: "Claude" | "ChatGPT" | false, except = "") =>
+  `Billed per ${unit}${
+    family
+      ? `. With paid API accounts turned on, Paseo Subscriptions moves ${family} agents onto it by itself only when every ${family} subscription account is out${
+          family === "Claude" ? ", and back once one has room" : "; new agents go back to one once it has room"
+        }. You can always pick it for an agent or make it the default. `
+      : `, so Paseo Subscriptions never moves agents onto it by itself${except}: it's used only as the default or when you pick it for an agent. `
+  }`;
+
+/** A form's buttons on the right: Cancel, `extra`, then the one that submits. All but a busy one lock while saving. */
+export function formActions(
+  theme: Theme,
+  {
+    onCancel,
+    saving,
+    extra,
+    ...submit
+  }: Omit<ComponentProps<typeof Button>, "theme"> & {
+    onCancel(): void;
+    saving?: boolean;
+    extra?: ReactNode;
+  },
+) {
+  return (
+    <View style={ACTIONS}>
+      <Button theme={theme} label="Cancel" disabled={saving} onPress={onCancel} />
+      {extra}
+      <Button theme={theme} tone="primary" tooltipAlign="end" busy={saving} {...submit} />
     </View>
   );
 }
@@ -28,6 +62,7 @@ interface TextInputProps {
   /** Match the RPC length limit to prevent rejected input. */
   maxLength: number;
   secure?: boolean;
+  /** Ignored where a browser shows the form in Paseo's sheet (under 600px): focus scrolls the sheet out of place. */
   autoFocus?: boolean;
   /** Announced with the field (WCAG 3.3.2, 4.1.3); e.g. a format or an error to fix. */
   hint?: string;
@@ -63,7 +98,7 @@ export function useTextInput(theme: Theme, editable = true) {
         autoCapitalize="none"
         autoCorrect={false}
         keyboardType={props.numeric ? "numbers-and-punctuation" : undefined}
-        autoFocus={props.autoFocus}
+        autoFocus={props.autoFocus && (Platform.OS !== "web" || Dimensions.get("window").width >= 600)}
         secureTextEntry={props.secure}
         editable={editable && !props.locked}
         onSubmitEditing={props.onSubmit}
@@ -112,11 +147,11 @@ export function useSave(store: ZeroSubStore, onSaving?: (saving: boolean) => voi
   return { saving, error, setError, save };
 }
 
-/** "Add the name, key and base URL to add this account.", or that nothing changed yet. */
+/** "Enter the name, key and base URL to add this account.", or that nothing changed yet. */
 function waitingFor(editing: boolean, missing: string[]): string {
   const last = missing.pop();
-  if (!last) return "Change something.";
-  return `Add the ${missing.length ? `${missing.join(", ")} and ` : ""}${last} to ${editing ? "save" : "add this account"}.`;
+  if (!last) return "No changes yet.";
+  return `Enter the ${missing.length ? `${missing.join(", ")} and ` : ""}${last} to ${editing ? "save" : "add this account"}.`;
 }
 
 /** An account form's error, what its button waits for, and Cancel beside Add or Save. */
@@ -125,6 +160,7 @@ export function FormFooter({
   editing,
   missing,
   changed = true,
+  recheck,
   invalid,
   error,
   saving,
@@ -138,42 +174,32 @@ export function FormFooter({
   missing: readonly (string | false)[];
   /** Whether an edit has anything to save. */
   changed?: boolean;
+  /** Without an edit, the button checks the saved sign-in again. */
+  recheck?: boolean;
   /** What's wrong with a value typed in, which also keeps the button off. */
   invalid?: string | null;
   error: string | null;
   saving: boolean;
-  tooltip: string;
+  tooltip?: string;
   onCancel(): void;
   onSubmit(): void;
 }) {
   const text = useText(theme);
   const absent = missing.filter((name) => name !== false);
-  const ready = !invalid && !absent.length && (changed || !editing);
+  const ready = !invalid && !absent.length && (changed || recheck || !editing);
   const problem = invalid || error;
   return (
     <>
       <ErrorText theme={theme} error={problem} />
       {ready || problem ? null : <Text style={text.small}>{waitingFor(editing, absent)}</Text>}
-      <View style={ACTIONS}>
-        <Button
-          theme={theme}
-          label="Cancel"
-          tooltip={editing ? KEEP_TIP : CANCEL_TIP}
-          tooltipAlign="end"
-          disabled={saving}
-          onPress={onCancel}
-        />
-        <Button
-          theme={theme}
-          tone="primary"
-          label={editing ? "Save" : "Add account"}
-          tooltip={tooltip}
-          tooltipAlign="end"
-          busy={saving}
-          disabled={!ready}
-          onPress={onSubmit}
-        />
-      </View>
+      {formActions(theme, {
+        onCancel,
+        saving,
+        label: !editing ? "Add account" : changed || !recheck ? "Save" : "Check again",
+        tooltip,
+        disabled: !ready,
+        onPress: onSubmit,
+      })}
     </>
   );
 }
