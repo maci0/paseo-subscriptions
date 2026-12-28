@@ -2,7 +2,7 @@
 
 Manage Claude, ChatGPT (Codex), Antigravity, Grok (Cursor's agent included) and Pi accounts in [Paseo](https://paseo.sh). Check quotas, pick an account for each agent and switch accounts at limits where the provider allows it.
 
-<img src="images/dashboard.png" alt="Accounts with sample usage and reset times" width="920" height="670" decoding="async">
+<img src="images/dashboard.png" alt="Accounts with sample usage and reset times" width="920" height="751" decoding="async">
 
 [Dark mode](images/dashboard-dark.png) · [Phone layout](images/dashboard-compact.png) · [Guides](#guides) · [Report an issue](https://github.com/maci0/paseo-subscriptions/issues) · [Security](SECURITY.md)
 
