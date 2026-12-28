@@ -557,7 +557,11 @@ export class ClaudeAdapter implements FamilyAdapter {
       };
     if (!status.offer || !status.nextGrantId) {
       return status.checkInClaude
-        ? { outcome: "unavailable", message: "Check for banked resets in Claude under Settings → Usage.", left: 0 }
+        ? {
+            outcome: "unavailable",
+            message: "Check for banked resets in Claude under Settings\u00a0→\u00a0Usage.",
+            left: 0,
+          }
         : { outcome: "none", message: "No banked resets left on this account.", left: 0 };
     }
     if (!status.offer.usableNow) {

@@ -178,7 +178,7 @@ export function ModelFallback({
       <SettingsCard>
         <SettingsRow
           label="Saved backup"
-          hint={rule ? `${FAMILY_LABEL[rule.provider]} · ${rule.from} → ${rule.to}` : "Off"}
+          hint={rule ? `${FAMILY_LABEL[rule.provider]} · ${rule.from}\u00a0→ ${rule.to}` : "Off"}
         />
         {rule ? (
           <SettingsAction

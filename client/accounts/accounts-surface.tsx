@@ -1378,9 +1378,9 @@ function AccountCard({
           </AlertText>
         ) : null}
         {!signedOut && expanded && fableResets && !resets?.blockedReason ? (
-          <Text style={text.small}>Use Fable resets in Claude Settings → Usage.</Text>
+          <Text style={text.small}>Use Fable resets in Claude Settings&nbsp;→&nbsp;Usage.</Text>
         ) : !signedOut && fableResets === undefined && account.usage?.checkResetsInClaude && !resets?.blockedReason ? (
-          <Text style={text.small}>Check for banked Fable resets in Claude under Settings → Usage.</Text>
+          <Text style={text.small}>Check for banked Fable resets in Claude under Settings&nbsp;→&nbsp;Usage.</Text>
         ) : null}
         {!signedOut && resets?.blockedReason ? <Text style={text.small}>{resets.blockedReason}</Text> : null}
         {routing && account.family !== "pi" ? (

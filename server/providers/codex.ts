@@ -693,7 +693,7 @@ class CodexLogin extends ProgressEmitter implements LoginHandle {
           url: allowedUrl(result.verificationUrl, CODEX_LOGIN_HOSTS, true),
           userCode: typeof result.userCode === "string" ? result.userCode : null,
           message:
-            "If the page says device codes are off, turn on “device code login” in ChatGPT → Settings → Security, or use the browser option.",
+            "If the page says device codes are off, turn on “device code login” in ChatGPT's security settings, or use the browser option.",
         });
       } else {
         this.update({ step: "waiting", url: allowedUrl(result.authUrl, CODEX_LOGIN_HOSTS, true) });
@@ -729,7 +729,7 @@ function friendlyCodexError(message: string | null): string {
   message = message ? describeError(message) : message;
   if (!message) return "Sign-in did not finish.";
   if (/device code login is not enabled/i.test(message)) {
-    return "Device-code sign-in is turned off for this ChatGPT account. Turn on “device code login” in ChatGPT → Settings → Security, or sign in with the browser option.";
+    return "Device-code sign-in is turned off for this ChatGPT account. Turn on “device code login” in ChatGPT's security settings, or sign in with the browser option.";
   }
   if (/not completed|timed out/i.test(message)) return "Sign-in timed out or was closed. Try again.";
   return message;

@@ -479,7 +479,7 @@ export function SignInSteps({
           </View>
           {family === "codex" ? (
             <Text style={text.small}>
-              If the page says code sign-in is off, turn on device code sign-in in ChatGPT → Settings → Security (or ask
+              If the page says code sign-in is off, turn on device code sign-in in ChatGPT's security settings (or ask
               your workspace admin), then try again.
             </Text>
           ) : null}

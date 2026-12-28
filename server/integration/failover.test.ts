@@ -10337,7 +10337,7 @@ describe("a Claude API key as the last resort", () => {
     expect(reopened).toEqual([]);
     expect(notes.at(-1)).toMatchObject({
       outcome: "stayed",
-      detail: expect.stringContaining("Accounts → Account settings → Limits → Paid fallback"),
+      detail: expect.stringContaining("Accounts\u00a0→ Account settings\u00a0→ Limits\u00a0→ Paid fallback"),
     });
   });
 

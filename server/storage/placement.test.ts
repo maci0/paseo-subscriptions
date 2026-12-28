@@ -1147,7 +1147,7 @@ describe("adding a folder that's already signed in", () => {
       const id = await service.importAccount(folder);
       expect(findAccount(await store.read(), main.id)?.pausedFor).toBe(matching ? id : undefined);
     } else {
-      await expect(service.importAccount(folder)).rejects.toThrow("Use Add account → Claude sign-in");
+      await expect(service.importAccount(folder)).rejects.toThrow("Use Add account\u00a0→ Claude sign-in");
       expect((await store.read()).accounts).toHaveLength(1);
       expect(findAccount(await store.read(), main.id)?.disabled).toBe(false);
     }

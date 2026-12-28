@@ -4019,7 +4019,7 @@ export class Service {
         isUsable(candidate, now, model, this.usage.get(candidate.id)),
     );
     return fits
-      ? "Enable Accounts → Account settings → Limits → Paid fallback to use a paid API account when every subscription is out."
+      ? "Enable Accounts\u00a0→ Account settings\u00a0→ Limits\u00a0→ Paid fallback to use a paid API account when every subscription is out."
       : null;
   }
 
@@ -10133,7 +10133,7 @@ export class Service {
         (conflict === "indirect" && cli?.auth === "subscription" && sameAccountIdentity("claude", cli, identity))
       ) {
         throw new Error(
-          `${shown} shares the Claude CLI login's credentials. Use Add account → Claude sign-in for a separate sign-in.`,
+          `${shown} shares the Claude CLI login's credentials. Use Add account\u00a0→ Claude sign-in for a separate sign-in.`,
         );
       }
       const duplicate = managedLoginDuplicate(draft, "claude", identity);

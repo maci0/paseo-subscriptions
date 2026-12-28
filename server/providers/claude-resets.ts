@@ -149,7 +149,7 @@ export function parseClaudeResets(block: unknown, now: number = Date.now()): Cla
   const fable = !!next && isFableOnly(next);
   let blockedReason: string | null = null;
   if (fable) {
-    blockedReason = "Use this Fable reset in Claude under Settings → Usage.";
+    blockedReason = "Use this Fable reset in Claude under Settings\u00a0→\u00a0Usage.";
   } else if (!eligible) {
     blockedReason = ineligibleMessage(block.ineligible_reason) ?? UNAVAILABLE;
   } else if (cooldown && Date.parse(cooldown) > now) {

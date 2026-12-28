@@ -250,11 +250,13 @@ describe("ModelFallback", () => {
     };
     required(draw().find((row) => row.props.label === "Backup provider")?.props.onValueChange)("codex");
     const rows = draw();
-    expect(required(rows.find((row) => row.props.label === "Saved backup")).props.hint).toContain("old → backup");
+    expect(required(rows.find((row) => row.props.label === "Saved backup")).props.hint).toContain("old\u00a0→ backup");
     expect(save).not.toHaveBeenCalled();
     required(rows.find((row) => row.props.label === "Remove saved backup")?.props.onPress)();
     expect(save).toHaveBeenCalledWith(null);
-    expect(required(draw().find((row) => row.props.label === "Saved backup")).props.hint).toContain("old → backup");
+    expect(required(draw().find((row) => row.props.label === "Saved backup")).props.hint).toContain(
+      "old\u00a0→ backup",
+    );
   });
 
   const renderPair = async () => {
