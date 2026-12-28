@@ -1,6 +1,6 @@
-import { mkdtemp, rm, writeFile } from "node:fs/promises";
+import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { UsageSchema } from "../../shared/model";
 import { intEnv, mulberry32 } from "../testing/fuzz.test-support";
@@ -22,6 +22,7 @@ import { loadReadings, parseProviderTime, retryDelayMs } from "./readings";
 
 const BASE_SEED = intEnv("FUZZ_SEED", 0x5eed);
 const ITERATIONS = intEnv("FUZZ_ITERATIONS", 300);
+const LANES = 10;
 
 const VALID_WINDOW = { id: "five_hour", label: "5-hour", usedPercent: 42, resetsAt: "2026-09-23T08:10:00.000Z" };
 const VALID_READING = {
@@ -183,7 +184,6 @@ describe("usage readings load fuzz (seeded)", () => {
   it("non-object and torn usage.json shapes load as empty or salvaged, never throw", async () => {
     const rng = mulberry32(BASE_SEED ^ 0xf00d);
     const dir = await mkdtemp(join(tmpdir(), "readings-fuzz-"));
-    const path = join(dir, "usage.json");
     const fragments = [
       "{",
       "}",
@@ -202,20 +202,29 @@ describe("usage readings load fuzz (seeded)", () => {
       "1e999",
     ];
     try {
-      for (let i = 0; i < ITERATIONS; i++) {
-        const raw =
-          rng() < 0.5
-            ? Array.from(
-                { length: Math.floor(rng() * 24) },
-                () => fragments[Math.floor(rng() * fragments.length)],
-              ).join("")
-            : (JSON.stringify(hostile(rng, 4)) ?? "undefined");
-        await writeFile(path, raw);
-        const loaded = await loadReadings(path);
-        for (const reading of loaded.values())
-          expect(UsageSchema.safeParse(reading).success, `iteration ${i}`).toBe(true);
-      }
+      const cases = Array.from({ length: ITERATIONS }, () =>
+        rng() < 0.5
+          ? Array.from({ length: Math.floor(rng() * 24) }, () => fragments[Math.floor(rng() * fragments.length)]).join(
+              "",
+            )
+          : (JSON.stringify(hostile(rng, 4)) ?? "undefined"),
+      );
+      // Keeping a copy of a damaged file flushes it to disk, so one after another the cases take as
+      // long as the disk makes them wait. Each lane has its own file.
+      await Promise.all(
+        Array.from({ length: LANES }, async (_, lane) => {
+          const path = join(dir, `${lane}`, "usage.json");
+          await mkdir(dirname(path));
+          for (let i = lane; i < cases.length; i += LANES) {
+            await writeFile(path, cases[i] ?? "");
+            const loaded = await loadReadings(path);
+            for (const reading of loaded.values())
+              expect(UsageSchema.safeParse(reading).success, `iteration ${i}`).toBe(true);
+          }
+        }),
+      );
       // Deeply nested but valid JSON: parsed or recovered cleanly, never a stack blow-up.
+      const path = join(dir, "usage.json");
       await writeFile(path, `[${"[".repeat(2000)}${"]".repeat(2000)}]`);
       await expect(loadReadings(path)).resolves.toBeDefined();
     } finally {
