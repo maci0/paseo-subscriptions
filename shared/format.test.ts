@@ -152,7 +152,7 @@ describe("accountSubtitle", () => {
 
   it("keeps a real organization", () => {
     expect(accountSubtitle({ email: "a@acme.dev", organization: "Acme Engineering" })).toBe(
-      "a@acme.dev\u00a0· Acme Engineering",
+      "a@acme.dev · Acme Engineering",
     );
     expect(accountSubtitle({ email: null, organization: null })).toBeNull();
   });
