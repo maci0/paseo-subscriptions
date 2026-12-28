@@ -265,7 +265,7 @@ export function PreferencesScreen({
                   !settings.values.balanceNewAgents
                     ? "Default if available."
                     : settings.values.routingStrategy === "soonest"
-                      ? "Within priority, prefer weekly resets, then short windows."
+                      ? "Soonest weekly reset within each priority, then short windows."
                       : settings.values.routingStrategy === "weighted"
                         ? "Split starts by weight within each priority."
                         : "Compare quota within each priority."
