@@ -111,8 +111,6 @@ export function AddAccountModal({
       tone="primary"
       icon="RefreshCw"
       label="Restart sign-in"
-      tooltip="Start the sign-in again"
-      tooltipAlign="end"
       busy={starting}
       disabled={starting}
       onPress={() => void begin(method)}
@@ -161,7 +159,7 @@ export function AddAccountModal({
     <Button
       theme={theme}
       label="Change proxy"
-      tooltip="Go back and change the proxy for this account"
+      tooltip="Change this account's proxy"
       tooltipAlign="end"
       onPress={() => {
         started.current = false;
@@ -431,7 +429,7 @@ export function SignInSteps({
                 theme={theme}
                 icon="ExternalLink"
                 label="Open in browser"
-                tooltip={`Open the sign-in page in your browser. Your browser will stay signed in to ${service} with this account.`}
+                tooltip={`Your browser stays signed in to ${service} with this account`}
                 tooltipAlign="start"
                 disabled={!link}
                 onPress={open}

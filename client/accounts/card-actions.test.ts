@@ -210,7 +210,7 @@ describe("a card's details and Remove dialog with Grok", () => {
       launcher: "claude-work.sh",
     } as unknown as AccountView);
     expect(details).toBe(
-      "Key …abcd · Anthropic API · Via http://127.0.0.1:7890 · IP: 203.0.113.9 (US) · Terminal: claude-work.sh",
+      "Key …abcd · Anthropic API · via http://127.0.0.1:7890 · IP: 203.0.113.9 (US) · terminal: claude-work.sh",
     );
     expect(
       cardDetails({
@@ -234,7 +234,7 @@ describe("a card's details and Remove dialog with Grok", () => {
       egress: null,
       launcher: null,
     } as unknown as AccountView;
-    expect(cardDetails(gateway)).toBe("Key …abcd · https://gw.example.com · Via http://127.0.0.1:7890");
+    expect(cardDetails(gateway)).toBe("Key …abcd · https://gw.example.com · via http://127.0.0.1:7890");
     expect(cardDetails({ ...gateway, api: null, proxy: null })).toBeNull();
   });
 });

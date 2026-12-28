@@ -21,12 +21,14 @@ Installs of ZeroSub, 1.x and 2.7 or earlier migrate once as [docs/migration.md](
 - Show credits and extra usage right under the usage bars of an open card. They came after its settings.
 - Shorten the notes in the folder, proxy, API and budget forms, and the hint for Claude config folders in settings.
 - Start only the first detail of a line with a capital, for example "Billed per use · fallback off".
+- Drop the tooltips of **Retry** and **Restart sign-in**, which repeated their labels, and shorten others.
 - List discovered Vertex AI deployments in rows of their own. Wrapped ones ran together.
 - Line up icons, buttons, notes, badges and usage bars on cards, in dialogs, settings and menus, with the same spacing and corners in light and dark themes, on desktops and phones.
 
 ### Fixed
 
 - Show the whole menu of the Account control where the window has room. It ended at 440 px.
+- Show the whole focus ring of a card's drag handle. The avatar covered its right side.
 - Close a confirmation in that menu with Escape. The key did nothing after a click.
 - Keep a dialog in place in a phone's browser. Focusing its field while the sheet slid in moved the sheet to the top and could cut off a long form, so the field isn't focused there.
 - Fit an account's usage on its row in phone lists. Resets a day or more away are left out unless that limit is reached.

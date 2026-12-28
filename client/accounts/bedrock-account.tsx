@@ -299,9 +299,7 @@ export function BedrockAccountForm({
         recheck={account?.status === "signed_out"}
         error={error}
         saving={saving}
-        tooltip={
-          editing ? "Check the credentials and save these settings" : "Check the credentials and add this account"
-        }
+        tooltip={editing ? "Check the credentials and save" : "Check the credentials and add this account"}
         onCancel={onCancel}
         onSubmit={() => void save(submit, ({ accountId, warning }) => onDone(accountId, warning))}
       />

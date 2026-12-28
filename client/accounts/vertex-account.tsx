@@ -161,7 +161,7 @@ export function VertexAccountForm({
         invalid={invalid}
         error={error}
         saving={saving}
-        tooltip={account ? "Check sign-in and save these settings" : "Check sign-in and add this account"}
+        tooltip={account ? "Check sign-in and save" : "Check sign-in and add this account"}
         onCancel={onCancel}
         onSubmit={() => void save(submit, done)}
       />

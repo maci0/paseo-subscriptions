@@ -455,7 +455,7 @@ describe("the accounts screen", () => {
     const api = { keyKind: "api_key", keyHint: "abcd", baseUrl: "https://gw.example.com" } as AccountView["api"];
     const gateway = account("gw", { family: "antigravity", auth: "api", api, proxy: "http://127.0.0.1:7890" });
     const render = setUp({ accounts: [gateway] }).card("gw", "antigravity");
-    const details = "Key …abcd · https://gw.example.com · Via http://127.0.0.1:7890";
+    const details = "Key …abcd · https://gw.example.com · via http://127.0.0.1:7890";
     expect(textOf(render())).not.toContain(details);
     const expand = find(render(), (e) => e.props.expanded === false && !String(e.props.label).includes("More actions"));
     (expand.props.onPress as () => void)();
@@ -546,9 +546,9 @@ describe("the accounts screen", () => {
   });
 
   it("says agents wait at a switch when they don't keep going by themselves", () => {
-    expect(textOf(setUp().surface())).toContain("Auto-switch and resume");
-    expect(textOf(setUp({ autoContinue: false }).surface())).toContain("Pause after switching");
-    expect(textOf(setUp({ autoSwitch: false }).surface())).toContain("Manual switching");
+    expect(textOf(setUp().surface())).toContain(" ready · auto-switch and resume");
+    expect(textOf(setUp({ autoContinue: false }).surface())).toContain("pause after switching");
+    expect(textOf(setUp({ autoSwitch: false }).surface())).toContain("manual switching");
   });
 
   it("warns when no accounts are ready", () => {

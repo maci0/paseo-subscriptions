@@ -95,6 +95,7 @@ import {
   type CardActionKey,
   cardActions,
   cardDetails,
+  joinDetails,
   conversationsMove,
   offersSignOut,
   openAiCardDetails,
@@ -209,24 +210,21 @@ export function AccountsSurface(props: PluginSurfaceProps & { store: ZeroSubStor
     Platform.OS === "web" ? ("auto" as unknown as ViewStyle["zIndex"]) : undefined;
   const summary =
     state && accounts.length > 0 ? (
-      <View style={{ flexDirection: "row", alignItems: "center", flexWrap: "wrap", gap: 6 }}>
+      <View style={{ flexDirection: "row", alignItems: "center", gap: 6 }}>
         <Icon
           name={ready ? "CircleCheck" : "CircleAlert"}
           size={14}
           color={ready ? theme.colors.statusSuccess : theme.colors.statusWarning}
         />
-        <Text style={text.muted}>
-          {ready} of {accounts.length} ready
-        </Text>
-        <Text style={text.muted}>·</Text>
-        <Text style={text.muted}>
+        <Text style={[text.muted, { flexShrink: 1 }]}>
+          {ready} of {accounts.length} ready ·{" "}
           {state.autoSwitch
             ? state.autoContinue
-              ? "Auto-switch and resume"
-              : "Pause after switching"
-            : "Manual switching"}
+              ? "auto-switch and resume"
+              : "pause after switching"
+            : "manual switching"}
+          {multiHost ? ` · ${host.label}` : ""}
         </Text>
-        {multiHost ? <Text style={text.muted}>· {host.label}</Text> : null}
       </View>
     ) : null;
   return (
@@ -469,17 +467,7 @@ function Notice({
             </Text>
           </Note>
         </View>
-        {onRetry ? (
-          <Button
-            theme={theme}
-            size="small"
-            icon="RefreshCw"
-            label="Retry"
-            tooltip="Ask this host for its accounts again"
-            tooltipAlign="end"
-            onPress={onRetry}
-          />
-        ) : null}
+        {onRetry ? <Button theme={theme} size="small" icon="RefreshCw" label="Retry" onPress={onRetry} /> : null}
       </View>
     </Card>
   );
@@ -856,7 +844,7 @@ function AccountCard({
   const details = !expanded
     ? null
     : bedrock
-      ? [bedrockCardDetails(account), cardDetails(account)].filter(Boolean).join(" · ")
+      ? joinDetails([bedrockCardDetails(account), cardDetails(account)])
       : (piCardDetails(account) ?? cardDetails(account) ?? azureCardDetails(account) ?? openAiCardDetails(account));
   // The buttons past the first few, shown under the name (see `splitCardActions`).
   const [moreActions, setMoreActions] = useState(false);

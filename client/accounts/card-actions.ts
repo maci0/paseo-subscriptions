@@ -154,19 +154,25 @@ export function openAiCardDetails(account: Pick<AccountView, "family" | "auth" |
   return `Key${account.api.keyHint ? ` …${account.api.keyHint}` : ""} · OpenAI API`;
 }
 
+/** Details on one line; Via, Folder and Terminal keep their capital only at its start. */
+export const joinDetails = (parts: Array<string | null>): string | null =>
+  parts
+    .filter(Boolean)
+    .join(" · ")
+    .replace(/ · [VFT]/g, (label) => label.toLowerCase()) || null;
+
 /** The line under a Claude or Antigravity card's name: its key or token and where it goes, its proxy, the address Anthropic sees, its script. */
 export function cardDetails(
   account: Pick<AccountView, "family" | "api" | "proxy" | "egress" | "launcher">,
 ): string | null {
   if (account.family !== "claude" && account.family !== "antigravity") return null;
   const api = account.api;
-  const parts = [
+  return joinDetails([
     api
       ? `${api.keyKind === "api_key" ? "Key" : "Token"}${api.keyHint ? ` …${api.keyHint}` : ""} · ${api.baseUrl ?? "Anthropic API"}`
       : null,
     account.proxy ? `Via ${account.proxy}` : null,
     egressText(account.egress),
     account.launcher ? `Terminal: ${account.launcher}` : null,
-  ].filter(Boolean);
-  return parts.length > 0 ? parts.join(" · ") : null;
+  ]);
 }

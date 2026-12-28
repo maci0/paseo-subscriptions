@@ -15,6 +15,7 @@ import { useSegments } from "../segments";
 import { describe, type ZeroSubStore } from "../store";
 import { ACTIONS, AlertText, Button, ErrorText, IconButton, Note, useText } from "../ui";
 import { ApiAccountForm } from "./api-account";
+import { joinDetails } from "./card-actions";
 import { Field, formActions, useSave, useTextInput } from "./form";
 import { VertexAccountForm } from "./vertex-account";
 
@@ -30,14 +31,13 @@ type Theme = PluginSurfaceProps["theme"];
 export function piCardDetails(account: AccountView): string | null {
   if (account.family !== "pi") return null;
   const api = account.api;
-  const parts = [
+  return joinDetails([
     api ? `Key${api.keyHint ? ` …${api.keyHint}` : ""} · ${api.baseUrl ?? "Anthropic API"}` : null,
     account.proxy ? `Via ${account.proxy}` : null,
     egressText(account.egress),
     account.kind === "managed" && account.home ? `Folder: ${account.home}` : null,
     account.launcher ? `Terminal: ${account.launcher}` : null,
-  ].filter(Boolean);
-  return parts.length > 0 ? parts.join(" · ") : null;
+  ]);
 }
 
 /** Above the Pi accounts: what they are, what a proxy on them reaches, and the way to run them from a terminal. */
@@ -233,7 +233,7 @@ export function HomesHint({
           theme={theme}
           icon="FolderPen"
           label="Change where accounts are kept"
-          tooltip="Keep the accounts' folders somewhere else; they move there"
+          tooltip="Move the accounts' folders"
           tooltipAlign="end"
           onPress={() => setEditing(true)}
         />
