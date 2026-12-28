@@ -112,7 +112,7 @@ export function removeText(
   const trashed = "moves to Paseo Subscriptions' trash and is deleted after 7 days.";
   const signingOut = signOut && offersSignOut(account);
   const what = account.vertex
-    ? `This removes the Vertex AI profile. Your service account file stays in place. Its local folder ${trashed}`
+    ? `The account's folder ${trashed} Your service account file stays in place.`
     : signingOut
       ? `This removes the account from Paseo Subscriptions and signs it out on this machine once no agent runs on it. ${folder}, so its files${
           account.launcher ? ` and its terminal script ${account.launcher}` : ""
@@ -132,7 +132,7 @@ export function removeText(
     ? "Agents using it move to the default account; their conversations are kept."
     : `New agents use the default account. ${FAMILY_LABEL[account.family]} conversations on it can't move: archive them first, or it isn't removed.${HAND_OFF[account.family] ? " To carry on with one, continue it on another account before that." : ""}`;
   const action = account.vertex
-    ? "Remove this Vertex AI profile"
+    ? "Remove it, but not its service account file"
     : signingOut
       ? "Remove it from Paseo Subscriptions and sign it out"
       : account.externalHome

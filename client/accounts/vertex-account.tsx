@@ -118,7 +118,7 @@ export function VertexAccountForm({
   }
   return (
     <View style={{ gap: 16 }}>
-      {field("Name", label, setLabel, "Work", 40)}
+      {field("Name", label, setLabel, "For example: Vertex AI", 40)}
       {field(
         "Service account file on host",
         path,

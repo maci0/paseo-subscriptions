@@ -69,7 +69,7 @@ export function CodexFastModal({
           onChangeText: setDate,
           placeholder: "YYYY-MM-DD",
           label: "Fast mode until, YYYY-MM-DD",
-          hint: typed !== "" && !valid ? "Enter a real date" : `For example ${example}`,
+          hint: typed !== "" && !valid ? "Enter a real date" : `For example: ${example}`,
           invalid: typed !== "" && !valid,
           maxLength: 10,
           numeric: true,

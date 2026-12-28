@@ -28,7 +28,8 @@ Installs of ZeroSub, 1.x and 2.7 or earlier migrate once as [docs/migration.md](
 - Say "No changes yet." in the Fast mode, account folder, proxy and rename forms too while their **Save** is off for that reason, and "Enter a name." for an empty name.
 - Call Muse Code by its full name in forms, menus and messages too. They said Muse.
 - Show one button to clear a filter that no account matches. There were two, and a sentence that repeated them.
-- Suggest "OpenAI" as the name of an OpenAI API account and "Gateway" for an Antigravity gateway. Both said "API or Gateway".
+- Suggest a fitting name for an OpenAI API account ("OpenAI"), an Antigravity gateway ("Gateway") and a Vertex AI account ("Vertex AI"). They said "API or Gateway" or "Work".
+- Say in the confirmation to remove a Vertex AI account that the account's folder moves to the trash. It could be read as the folder of your service account file.
 - Say **None** in an empty **Skip models** field. It suggested Claude and GPT models on every account, Grok and Muse Code included.
 - Shorten the key type of Claude API accounts to **Token (Bearer)**, and call it a token, not a key, in the rest of their form. The menu cut it off, and on phones it pushed the menu below its label.
 - Show one line, not two, on a paid API account's card before its first tokens of the month.

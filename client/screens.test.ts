@@ -489,7 +489,7 @@ describe("the accounts screen", () => {
       ],
     });
     const tooltip = (label: string) => cardButton(card(label), "Remove")?.props.tooltip;
-    expect(tooltip("vtx")).toBe("Remove this Vertex AI profile; its agents move to the default");
+    expect(tooltip("vtx")).toBe("Remove it, but not its service account file; its agents move to the default");
     expect(tooltip("aws")).toBe("Remove it and its AWS settings; its agents move to the default");
     expect(tooltip("own")).toBe("Remove it from Paseo Subscriptions only; its agents move to the default");
   });
