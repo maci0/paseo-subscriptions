@@ -775,7 +775,7 @@ type BusyKey = "default" | "remove" | "clear" | "toggle" | "usage" | "next" | "s
 interface CardAction {
   icon: string;
   label: string;
-  tooltip: string;
+  tooltip?: string;
   tone?: "danger";
   busy?: boolean;
   expanded?: boolean;
@@ -1066,7 +1066,7 @@ function AccountCard({
   function act(
     icon: string,
     label: string,
-    tooltip: string,
+    tooltip: string | undefined,
     onPress: CardAction["onPress"],
     extra?: Partial<CardAction>,
   ): CardAction {
@@ -1162,7 +1162,7 @@ function AccountCard({
       case "login":
         return act("LogIn", "Sign in again", `Renew your sign-in for ${account.label}`, () => onSignIn());
       case "rename":
-        return act("Pencil", "Rename", "Rename", () => setDialog("rename"));
+        return act("Pencil", "Rename", undefined, () => setDialog("rename"));
       case "remove":
         return act(
           "Trash2",

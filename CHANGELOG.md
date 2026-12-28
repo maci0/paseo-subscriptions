@@ -21,7 +21,7 @@ Installs of ZeroSub, 1.x and 2.7 or earlier migrate once as [docs/migration.md](
 - Show credits and extra usage right under the usage bars of an open card. They came after its settings.
 - Shorten the notes in the folder, proxy, API and budget forms, and the hint for Claude config folders in settings.
 - Start only the first detail of a line with a capital, for example "Billed per use · fallback off".
-- Drop the tooltips of **Retry** and **Restart sign-in**, which repeated their labels, and shorten others.
+- Drop the tooltips of **Rename**, **Retry** and **Restart sign-in**, which repeated their labels, and shorten others.
 - List discovered Vertex AI deployments in rows of their own. Wrapped ones ran together.
 - Line up icons, buttons, notes, badges and usage bars on cards, in dialogs, settings and menus, with the same spacing and corners in light and dark themes, on desktops and phones.
 
