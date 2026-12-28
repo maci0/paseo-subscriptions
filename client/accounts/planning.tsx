@@ -105,7 +105,7 @@ export function Planning({
                 value={accountId}
                 disabled={busy}
                 options={[
-                  { value: "", label: "Host gcloud login" },
+                  { value: "", label: "Host gcloud" },
                   ...choices.map((a) => ({ value: a.id, label: `${a.label} · ${FAMILY_LABEL[a.family]}` })),
                 ]}
                 onValueChange={(id) => {

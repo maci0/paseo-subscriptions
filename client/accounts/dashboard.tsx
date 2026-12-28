@@ -159,7 +159,7 @@ export function RoutePreview({
   return (
     <Card theme={theme}>
       <Text style={text.strong}>Routing preview</Text>
-      <Text style={text.small}>Check which account a new agent would use. No credits spent.</Text>
+      <Text style={text.small}>Shows which account a new agent gets. Costs nothing.</Text>
       <SettingsCard>
         <SettingsSelect
           label="Skip account"

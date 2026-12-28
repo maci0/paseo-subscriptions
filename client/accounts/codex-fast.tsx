@@ -59,7 +59,7 @@ export function CodexFastModal({
       <Modal.Content>
         <Text style={text.muted}>
           Eligible agents on this account use Fast through the end of that day in your time zone when usage allows. Fast
-          typically uses more of the account's included usage.
+          typically uses more of the account's quota.
         </Text>
         {current && !codexFastLive(current, account.codexFastZone, Date.now()) ? (
           <Text style={text.muted}>The saved date has passed.</Text>

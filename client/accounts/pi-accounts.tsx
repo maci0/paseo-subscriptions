@@ -495,7 +495,7 @@ export function ProxyModal({
                   : " It's kept in the env of its folder's settings.json, so Claude Code started on that folder uses it too."
               : account.kind === "main"
                 ? ` Saving writes it as httpProxy in ~/.pi/agent/settings.json, so plain pi uses it too unless its environment names a proxy${followers || ", and so do added accounts without a proxy of their own"}.`
-                : " Every request goes through it. It's also httpProxy in the settings of its folder, and its script uses it."}
+                : " Every request goes through it. It's also httpProxy in its folder's settings, and its script uses it."}
         </Text>
         {blocked ? <AlertText theme={theme}>{blocked}</AlertText> : null}
         {blocked ? null : (
@@ -511,7 +511,7 @@ export function ProxyModal({
             })}
             <Text style={text.small}>
               {hidden
-                ? `${HIDDEN} hides the proxy's password: type it in full to save a change.`
+                ? `${HIDDEN} hides the password: type it in full to save a change.`
                 : "http:// or https://, with user:password@ if the proxy needs it."}
             </Text>
           </Field>

@@ -720,8 +720,7 @@ function ImportStep({
       <Field theme={theme} title="Folder on this host">
         <Text style={text.small}>
           The folder Claude Code was started with as CLAUDE_CONFIG_DIR, written the same way: its sign-in is saved under
-          that exact path. Paseo Subscriptions checks who it's signed in as, and adds it unless that account is here
-          already.
+          that exact path. Paseo Subscriptions checks who it's signed in as, and adds it if that account is new.
         </Text>
         {input({
           value: path,

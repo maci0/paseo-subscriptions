@@ -133,7 +133,7 @@ export function PreferencesScreen({
               />
               <SettingsSwitch
                 label="Use banked resets"
-                hint="When all accounts hit their limits, use a reset before paying. This can't be undone. Off by default."
+                hint="When all accounts hit their limits, use a reset before paying. This can't be undone."
                 value={settings.values.autoRedeem}
                 disabled={settings.saving || !settings.values.autoSwitch}
                 onValueChange={(autoRedeem) => save({ autoRedeem })}
@@ -234,7 +234,7 @@ export function PreferencesScreen({
             <SettingsCard>
               <SettingsSwitch
                 label="Fork when all accounts are out"
-                hint="Copy the conversation to a new agent. The original stays intact. Claude and ChatGPT keep permissions at least as strict. OpenCode uses this host's Plan or Build policy, which may allow more."
+                hint="Copy the conversation to a new agent; the original stays. Claude and ChatGPT keep permissions at least as strict. OpenCode uses this host's Plan or Build policy, which may allow more."
                 value={settings.values.forkOtherProvider}
                 disabled={settings.saving || !settings.values.autoSwitch}
                 onValueChange={(forkOtherProvider) => save({ forkOtherProvider })}
