@@ -393,7 +393,7 @@ describe("scripts for homes outside homes/", () => {
   });
 });
 
-describe("what isn't a plain script of Paseo Subscriptions's", () => {
+describe("what isn't a plain script of Paseo Subscriptions'", () => {
   const work = () => ({ id: "claude-abc123", label: "Work", home: own("claude-abc123") });
 
   it("is never replaced or removed: a symlink of the same name, or one pointing at a script", async () => {

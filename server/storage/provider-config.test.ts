@@ -161,7 +161,7 @@ describe("a provider's env from Paseo's config", () => {
     expect(bypassesProxy("localhost", "http://gateway:PORT/v1")).toBe(false);
   });
 
-  it("decides the proxy for Paseo Subscriptions's own calls under the account's settings, and its no-proxy list too", async () => {
+  it("decides the proxy for Paseo Subscriptions' own calls under the account's settings, and its no-proxy list too", async () => {
     const home = join(root, "homes", "claude-a");
     await mkdir(home, { recursive: true });
     await writeFile(join(home, "settings.json"), "{}");

@@ -383,7 +383,7 @@ it("automatically continues an Antigravity chat after its model hits a quota", a
 });
 
 describe("Codex account continuations", () => {
-  it("starts a hand-off from Paseo Subscriptions's Fast at Standard and names its account for the create hook", async () => {
+  it("starts a hand-off from Paseo Subscriptions' Fast at Standard and names its account for the create hook", async () => {
     const t = await setup();
     const root = required(t.agents.get("root"));
     Object.assign(root, {

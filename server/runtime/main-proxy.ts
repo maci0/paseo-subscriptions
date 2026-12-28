@@ -262,7 +262,7 @@ const writes = new Mutex();
 /**
  * Sets (or clears, with `null`) the CLI login's proxy: in main's settings when they set one (then
  * also used by every account without its own, and `claude` in a terminal), else in Paseo
- * Subscriptions's own file. Refused while main's settings send Anthropic past any proxy (see
+ * Subscriptions' own file. Refused while main's settings send Anthropic past any proxy (see
  * `mainProxyBlock`).
  */
 export function writeMainProxy(proxy: string | null): Promise<void> {

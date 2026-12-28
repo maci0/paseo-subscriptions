@@ -226,7 +226,7 @@ const live = (id: string, provider: "claude" | "codex" = "claude"): Agent => ({
   lastUserMessageAt: EARLIER,
 });
 
-describe("a session that opens without Paseo Subscriptions's answer", () => {
+describe("a session that opens without Paseo Subscriptions' answer", () => {
   it("forgets a disabled session when there is no replacement but keeps the binding for reactivation", async () => {
     const { store, open } = await setUp(
       {

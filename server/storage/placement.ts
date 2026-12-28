@@ -99,7 +99,7 @@ export async function chooseHomesDir(
       throw new Error(`Pick a folder of their own for the accounts, not ${shownPath(dir)} itself.`);
     if (within(chosen, await at(dataDir())))
       throw new Error(
-        `${shownPath(dir)} is inside Paseo Subscriptions's own folder (${shownPath(dataDir())}). Pick one outside it.`,
+        `${shownPath(dir)} is inside Paseo Subscriptions' own folder (${shownPath(dataDir())}). Pick one outside it.`,
       );
     for (const main of cliFolders)
       if (within(chosen, await at(main)))
@@ -142,7 +142,7 @@ export async function chooseImportedHome(input: string, accounts: readonly Store
   if (held)
     throw new Error(`${shown} holds the folder of ${held.label}. Enter the folder of the account to add itself.`);
   if (within(home, dataDir()) && !samePath(dirname(home), homesDir()))
-    throw new Error(`${shown} is inside Paseo Subscriptions's own folder (${shownPath(dataDir())}).`);
+    throw new Error(`${shown} is inside Paseo Subscriptions' own folder (${shownPath(dataDir())}).`);
   // The same refusals through a symlink: the lexical checks above see the link's path, not its target,
   // and registering a folder another account (or the CLI login) already uses would share one home
   // between two accounts.
@@ -151,7 +151,7 @@ export async function chooseImportedHome(input: string, accounts: readonly Store
   if (within(canon, await canonical(cliHome))) throw new Error(cliFolder);
   const canonData = await canonical(dataDir());
   if (within(canon, canonData) && (await canonical(dirname(canon))) !== (await canonical(homesDir())))
-    throw new Error(`${shown} is inside Paseo Subscriptions's own folder (${shownPath(dataDir())}).`);
+    throw new Error(`${shown} is inside Paseo Subscriptions' own folder (${shownPath(dataDir())}).`);
   for (const account of accounts) {
     if (!account.home) continue;
     const heldCanon = await canonical(account.home);
@@ -189,13 +189,13 @@ export async function chooseImportedPiHome(input: string, accounts: readonly Sto
   if (holder)
     throw new Error(`${shown} is inside or holds the folder of ${holder.label}. Enter the account's folder itself.`);
   if (within(home, dataDir()) && !samePath(dirname(home), homesDir()))
-    throw new Error(`${shown} is inside Paseo Subscriptions's own folder (${shownPath(dataDir())}).`);
+    throw new Error(`${shown} is inside Paseo Subscriptions' own folder (${shownPath(dataDir())}).`);
   // The same refusals through a symlink (see `chooseImportedHome`).
   const canon = await canonical(home);
   if (canon === (await canonical(homedir())) || canon === resolve("/") || within(canon, await canonical(mainPiDir())))
     throw new Error(`${shown} isn't a Pi account's folder.`);
   if (within(canon, await canonical(dataDir())) && (await canonical(dirname(canon))) !== (await canonical(homesDir())))
-    throw new Error(`${shown} is inside Paseo Subscriptions's own folder (${shownPath(dataDir())}).`);
+    throw new Error(`${shown} is inside Paseo Subscriptions' own folder (${shownPath(dataDir())}).`);
   for (const account of accounts) {
     if (!account.home) continue;
     const heldCanon = await canonical(account.home);

@@ -146,11 +146,11 @@ describe("describing a switch row", () => {
         to: "marketing",
         outcome: "stayed",
         detail:
-          "The saved OpenCode model is no longer in this host's catalog. Pick one in Paseo Subscriptions's settings.",
+          "The saved OpenCode model is no longer in this host's catalog. Pick one in Paseo Subscriptions' settings.",
       }),
     );
     expect(note).toBe(
-      "Every Claude account is at its limit. Add another account, use a banked reset from the account button, or wait. The saved OpenCode model is no longer in this host's catalog. Pick one in Paseo Subscriptions's settings.",
+      "Every Claude account is at its limit. Add another account, wait or use a banked reset from the account button. The saved OpenCode model is no longer in this host's catalog. Pick one in Paseo Subscriptions' settings.",
     );
   });
 
@@ -173,7 +173,7 @@ describe("describing a switch row", () => {
   ] as const)("suggests a banked reset only where there are any: %s", (family, suggested) => {
     const note = describeRow(row({ family, outcome: "stayed", continued: false }));
     expect(note.includes("banked reset")).toBe(suggested);
-    expect(note).toMatch(/Add another account(, use a banked reset from the account button,)? or wait\.$/);
+    expect(note).toMatch(/Add another account(, wait or use a banked reset from the account button| or wait)\.$/);
   });
 
   it("announces a used reset as that, not as a warning", () => {

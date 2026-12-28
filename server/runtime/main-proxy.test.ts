@@ -405,7 +405,7 @@ describe("the CLI login's proxy", () => {
     }
   });
 
-  it("still can't be set past any other entry for Anthropic or Claude there, beside Paseo Subscriptions's own", async () => {
+  it("still can't be set past any other entry for Anthropic or Claude there, beside Paseo Subscriptions' own", async () => {
     const file = join(root, "main", "settings.json");
     const block = `${file} sets NO_PROXY in its env with Anthropic or Claude on it, so Claude Code goes around any proxy for them. Take those entries out there first.`;
     const old = "http://127.0.0.1:1133";

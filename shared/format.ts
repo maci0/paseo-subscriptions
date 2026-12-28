@@ -413,7 +413,7 @@ export function apiUsageLines(
   const cost =
     usd === null
       ? total.input + total.output > 0
-        ? "Cost unknown: add its models' prices in settings"
+        ? "Cost unknown · add its models' prices in settings"
         : "No tokens used yet this month"
       : `≈ ${formatUsd(usd)} this month${complete ? "" : " (some models have no price yet)"}`;
   const uncounted = month?.uncounted ?? 0;

@@ -533,7 +533,7 @@ const MOVED_REFUSAL =
 const MODE_REFUSAL =
   "This agent's mode changed since the OpenCode continuation was set up. Nothing was sent; check both chats before retrying.";
 const HOLD_REFUSAL =
-  "Paseo Subscriptions's record of what it sent to OpenCode for this agent is damaged or incomplete, so it can't tell whether a continuation already has this work. Nothing was sent. Check this agent's OpenCode chats; to start a new continuation anyway, choose Continue on OpenCode again.";
+  "Paseo Subscriptions' record of what it sent to OpenCode for this agent is damaged or incomplete, so it can't tell whether a continuation already has this work. Nothing was sent. Check this agent's OpenCode chats; to start a new continuation anyway, choose Continue on OpenCode again.";
 const SOURCE_BUSY_REFUSAL =
   "This agent is working or waiting for permission. Wait for it to stop, then continue it elsewhere.";
 const IN_USE_REFUSAL = "This agent was used or archived after it hit its limit.";
@@ -543,7 +543,7 @@ const NEWER_REFUSAL =
 /** Timeline row types the handoff keeps; a Set so `meaningful` does no per-entry array scan. */
 const MEANINGFUL_TYPES = new Set(["user_message", "assistant_message", "tool_call", "todo"]);
 
-/** Handoff conversation excluding plugin rows and Paseo Subscriptions's handoff prompts. */
+/** Handoff conversation excluding plugin rows and Paseo Subscriptions' handoff prompts. */
 function meaningful<T extends { item: AgentTimelineItem }>(entries: readonly T[]): T[] {
   return entries.filter(
     (entry) =>
@@ -5362,7 +5362,7 @@ export class Service {
       // A gap or new epoch means what the fork has can't be proven: refuse.
       return this.openCodeFound(fork, error instanceof UnresolvableEpochError ? FOUND_DETAIL : HISTORY_GAP_DETAIL);
     }
-    // Only meaningful conversation advances a turn. Plugin rows, Paseo Subscriptions's notes included, do not.
+    // Only meaningful conversation advances a turn. Plugin rows, Paseo Subscriptions' notes included, do not.
     const items = meaningful(delta.entries).map((entry) => entry.item);
     if (!items.length) {
       await this.store.update((draft) => {
@@ -5478,18 +5478,18 @@ export class Service {
     if (savedModel && !model) {
       return {
         skipped:
-          "The saved OpenCode model is no longer in this host's catalog. Pick one in Paseo Subscriptions's settings.",
+          "The saved OpenCode model is no longer in this host's catalog. Pick one in Paseo Subscriptions' settings.",
       };
     }
     if (!model)
       return {
-        skipped: `No OpenCode model is marked default on this host. Pick one in Paseo Subscriptions's settings.`,
+        skipped: `No OpenCode model is marked default on this host. Pick one in Paseo Subscriptions' settings.`,
       };
     // A "default" saved from Paseo's own Default option sends no variant, as the model default does.
     const thinking = this.prefs.forkOpenCodeThinking === "default" ? "" : this.prefs.forkOpenCodeThinking;
     if (thinking && !model.thinkingOptions?.some((option) => option.id === thinking)) {
       return {
-        skipped: `“${model.label}” no longer offers the saved thinking option. Pick one in Paseo Subscriptions's settings.`,
+        skipped: `“${model.label}” no longer offers the saved thinking option. Pick one in Paseo Subscriptions' settings.`,
       };
     }
 
@@ -8245,7 +8245,7 @@ export class Service {
       if (!enabled && target.family === "pi") {
         // No Pi account stands in for another (each key may be billed), so a disabled one would still be used.
         throw new Error(
-          "Pi accounts can't be disabled. Make another one the default, or pick another for its agents, or remove it.",
+          "Pi accounts can't be disabled. Make another one the default, pick another for its agents or remove it.",
         );
       }
       if (!enabled && !this.replacement(draft, target)) {
@@ -10577,8 +10577,8 @@ export class Service {
           !atFrom
             ? `Paseo Subscriptions stopped while moving ${shownPath(move.from)} to ${shownPath(move.to)}, and neither is there now. Put one of them back, or remove ${account.label}.`
             : holdsFrom
-              ? `Paseo Subscriptions stopped while copying ${shownPath(move.from)} to ${shownPath(move.to)} on another disk, and both are there now. The account still uses ${shownPath(move.from)}: delete ${shownPath(move.to)}, and the move starts again at Paseo Subscriptions's next check.`
-              : `Both ${shownPath(move.from)} and ${shownPath(move.to)} are there, and neither holds ${account.label}'s sign-in or key. Delete the one you don't need, and the move is finished or started again at Paseo Subscriptions's next check. Then sign it in again, or give it its key again, from its card.`,
+              ? `Paseo Subscriptions stopped while copying ${shownPath(move.from)} to ${shownPath(move.to)} on another disk, and both are there now. The account still uses ${shownPath(move.from)}: delete ${shownPath(move.to)}, and the move starts again at Paseo Subscriptions' next check.`
+              : `Both ${shownPath(move.from)} and ${shownPath(move.to)} are there, and neither holds ${account.label}'s sign-in or key. Delete the one you don't need, and the move is finished or started again at Paseo Subscriptions' next check. Then sign it in again, or give it its key again, from its card.`,
         );
       }
       await adapter?.copyCredentials?.(move.from, move.to);
