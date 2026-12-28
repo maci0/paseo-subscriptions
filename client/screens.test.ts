@@ -545,6 +545,15 @@ describe("the accounts screen", () => {
     ]);
   });
 
+  it("keeps a table row's forecast on the line of its window name", () => {
+    const row = mount(AccountRow, {
+      theme,
+      account: account("work"),
+      stats: { room: 5, reset: null, cost: null, stale: false, forecast: "5-hour: limit in ~1h", waste: null },
+    } as unknown as Parameters<typeof AccountRow>[0]);
+    expect(textOf(row())).toContain("5-hour:\u00a0limit");
+  });
+
   it("shows the consumer tier on an Antigravity card", () => {
     const { card } = setUp({ accounts: [account("home", { family: "antigravity", plan: "Google AI Ultra" })] });
     expect(find(card("home", "antigravity")(), named("Badge", "Google AI Ultra")).props.label).toBe("Google AI Ultra");

@@ -274,7 +274,7 @@ export function AccountRow({
   const reset = stats.reset ? formatResetIn(new Date(stats.reset).toISOString()) : null;
   const room = stats.room === null ? "–" : `${Math.max(stats.room > 0 ? 1 : 0, Math.round(stats.room))}%`;
   const cost = stats.cost === null ? "–" : formatUsd(stats.cost);
-  const alert = stats.forecast ?? stats.waste;
+  const alert = (stats.forecast ?? stats.waste)?.replace(" ", "\u00a0");
   const detail = [compact && reset && `Resets ${reset}`, compact && stats.cost !== null && `${cost} spent`, alert]
     .filter(Boolean)
     .join(" · ");
