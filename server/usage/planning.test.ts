@@ -173,7 +173,7 @@ it("only reminds about ready accounts with room in windows resetting within a da
     expect(formatDate).not.toHaveBeenCalled();
     expect(nextActions(accounts, at)).toEqual([
       `API · Review API spend ($${budget.usd.toFixed(2)} of $${budget.usd.toFixed(2)})`,
-      `Work · 5-hour: 70% left until\u00a0${formatResetAt(resetsAt, at)}`,
+      `Work · 5-hour: 70%\u00a0left until\u00a0${formatResetAt(resetsAt, at)}`,
     ]);
   } finally {
     formatDate.mockRestore();

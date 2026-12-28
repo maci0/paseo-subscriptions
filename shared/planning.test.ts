@@ -18,9 +18,9 @@ it("counts the room left in a window up to the account's own maximum", () => {
     expect(nextActions([view], now, true)).toBe(actions.length);
     return actions.map((action) => action.replace(/ until\s.*/, ""));
   };
-  expect(left(account(48))).toEqual(["Work · Weekly: 52% left"]);
-  expect(left(account(48, { five_hour: 50 }))).toEqual(["Work · Weekly: 52% left"]);
-  expect(left(account(10, { seven_day: 50 }))).toEqual(["Work · Weekly: 40% left"]);
+  expect(left(account(48))).toEqual(["Work · Weekly: 52%\u00a0left"]);
+  expect(left(account(48, { five_hour: 50 }))).toEqual(["Work · Weekly: 52%\u00a0left"]);
+  expect(left(account(10, { seven_day: 50 }))).toEqual(["Work · Weekly: 40%\u00a0left"]);
   // Routing stops at 50%, so 2% is left, not 52%.
   expect(left(account(48, { seven_day: 50 }))).toEqual([]);
 });
