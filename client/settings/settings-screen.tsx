@@ -254,7 +254,7 @@ export function PreferencesScreen({
             <SettingsCard>
               {onOpenAccounts ? (
                 <SettingsAction
-                  label="Add, remove, and choose default accounts"
+                  label="Add, remove and choose default accounts"
                   actionLabel="Open accounts"
                   onPress={onOpenAccounts}
                 />
