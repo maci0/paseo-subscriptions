@@ -1151,8 +1151,10 @@ describe("the accounts screen", () => {
       const { draw, input, saveDisabled, type } = open("http://127.0.0.1:2020");
       expect(input(draw()).props.value).toBe("http://127.0.0.1:2020");
       expect(saveDisabled(draw())).toBe(true);
+      expect(textOf(draw())).toContain("No changes yet.");
       type("http://127.0.0.1:7890");
       expect(saveDisabled(draw())).toBe(false);
+      expect(textOf(draw())).not.toContain("No changes yet.");
     });
 
     it("shows a proxy's password hidden, and saves a change only with it typed again", () => {
@@ -1161,6 +1163,7 @@ describe("the accounts screen", () => {
       type("http://me:•••@proxy.example:8443");
       expect(saveDisabled(draw())).toBe(true);
       expect(textOf(draw())).toContain("type it in full");
+      expect(textOf(draw())).not.toContain("No changes yet.");
       type("http://me:secret@proxy.example:8443");
       expect(saveDisabled(draw())).toBe(false);
     });
@@ -1200,6 +1203,7 @@ describe("the accounts screen", () => {
       }).draw();
       expect(textOf(tree)).toContain("~/.claude/settings.json sets HTTPS_PROXY in its env");
       expect(textOf(tree)).not.toContain("Agents started after saving");
+      expect(textOf(tree)).not.toContain("No changes yet.");
       const buttons = [...elements(tree)]
         .filter((element) => element.type === "Button")
         .map((element) => element.props.label);

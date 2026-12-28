@@ -518,6 +518,7 @@ export function ProxyModal({
           </Field>
         )}
         <ErrorText theme={theme} error={error} />
+        {blocked || saving || typed !== current ? null : <Text style={text.small}>No changes yet.</Text>}
         {blocked ? (
           <View style={ACTIONS}>
             <Button theme={theme} label="Close" onPress={onClose} />
