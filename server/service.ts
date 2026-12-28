@@ -60,7 +60,7 @@ import {
 import { DEFAULT_PREFERENCES, type Preferences } from "../shared/preferences";
 import { asRecord } from "../shared/record";
 import type { RedeemResult, ReopenSummary, saveVertex } from "../shared/rpc";
-import { capText, fold, keyHint, lowerFirst, nfc, redactPersonalData, truncate } from "../shared/text";
+import { capitalizeFirst, capText, fold, keyHint, lowerFirst, nfc, redactPersonalData, truncate } from "../shared/text";
 import { type ForkDelivery, SWITCH_ROW_KIND, SWITCH_ROW_VERSION, type SwitchRow } from "../shared/timeline";
 import {
   type AgentTimelineItem,
@@ -6569,7 +6569,7 @@ export class Service {
       selected: chosen?.label ?? null,
       reasons: accounts.map((a) => ({
         label: a.label,
-        reason:
+        reason: capitalizeFirst(
           a.id === unavailable
             ? "simulated unavailable"
             : a === chosen
@@ -6580,6 +6580,7 @@ export class Service {
                   : chosen && (a.priority ?? 10) > (chosen.priority ?? 10)
                     ? "lower priority"
                     : "eligible")),
+        ),
       })),
     };
   }

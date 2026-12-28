@@ -40,7 +40,7 @@ export function ApiUsage({
   const { tokens, cost, note } = apiUsageLines(priced);
   return (
     <>
-      <Text style={text.small}>{tokens}</Text>
+      {tokens ? <Text style={text.small}>{tokens}</Text> : null}
       <Text style={text.small}>{cost}</Text>
       {note ? <Text style={text.small}>{note}</Text> : null}
       <Text style={text.small}>{billingLine("token", account, paidFallback, expanded)}</Text>

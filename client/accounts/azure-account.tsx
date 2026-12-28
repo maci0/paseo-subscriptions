@@ -23,7 +23,7 @@ const ENDPOINT_PLACEHOLDER = "https://<resource>.openai.azure.com/openai/v1";
 export function azureCardDetails(account: AccountView): string | null {
   const azure = account.azure;
   if (!azure) return null;
-  return `${azure.host} · key${azure.keyHint ? ` …${azure.keyHint}` : ""}`;
+  return `${azure.host}${azure.keyHint ? ` · key …${azure.keyHint}` : ""}`;
 }
 
 /**

@@ -20,7 +20,9 @@ Installs of ZeroSub, 1.x and 2.7 or earlier migrate once as [docs/migration.md](
 - Name the button **Check again** while the settings of a Vertex AI account, or of a Bedrock account AWS refused, are unedited. It said **Save**.
 - Show credits and extra usage right under the usage bars of an open card. They came after its settings.
 - Shorten the notes in the folder, proxy, API, budget and Fast mode forms, in Pi's setup and in **Preview**, and some hints in settings. Times and rates stay with the word before them when a line wraps. On the web and desktop, a paragraph no longer ends in a single word on its own line.
-- Start only the first detail of a line with a capital, for example "Billed per use · fallback off".
+- Start only the first detail of a line with a capital, for example "Billed per use · fallback off", and start the reasons in **Preview** with one.
+- Show a plan's monthly price with its currency sign, for example "€22.50/mo".
+- Show one line, not two, on a paid API account's card before its first tokens of the month.
 - List **Continue on OpenCode (new agent)…** and a banked reset an agent doesn't need yet below the accounts in the account button's menu, with the other actions. **Continue on OpenCode (new agent)…** has the fork icon of its confirmation.
 - Drop the tooltips of **Rename**, **Retry** and **Restart sign-in**, which repeated their labels, and shorten others.
 - List discovered Vertex AI deployments in rows of their own. Wrapped ones ran together.

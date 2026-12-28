@@ -190,7 +190,12 @@ it("formats a read as a date and a short note", () => {
   expect(billingView({ date: "2027-01-15", estimated: false })).toEqual({ date: "2027-01-15", estimated: false });
   expect(
     billingView({ date: "2027-01-15", estimated: false, next: "Plus", price: { amount: 22.5, currency: "EUR" } }),
-  ).toEqual({ date: "2027-01-15", estimated: false, title: "Plan change", note: "then Plus · EUR 22.50/mo" });
+  ).toEqual({ date: "2027-01-15", estimated: false, title: "Plan change", note: "then Plus · €22.50/mo" });
+  const priced = (amount: number, currency: string) =>
+    billingView({ date: "2027-01-15", estimated: false, price: { amount, currency } }).note;
+  expect(priced(100, "USD")).toBe("$100/mo");
+  expect(priced(30.5, "CAD")).toBe("30.50 CAD/mo");
+  expect(priced(29_000, "KRW")).toBe("29,000 KRW/mo");
   expect(billingView({ date: "2027-01-15", estimated: false, ends: true, next: "Plus" })).toEqual({
     date: "2027-01-15",
     estimated: false,
@@ -268,7 +273,7 @@ describe("billingGet", () => {
     const auth = { tokens: { access_token: "fake-token", account_id: "acct-1" } };
     expect(await codexBilling(null, auth)).toEqual({
       plan: "pro",
-      billing: { date: "2027-01-15", estimated: false, note: "EUR 229/mo" },
+      billing: { date: "2027-01-15", estimated: false, note: "€229/mo" },
     });
     expect(fetch.mock.calls.map(([url]) => url)).toEqual([
       `${CODEX_SUBSCRIPTION_URL}acct-1`,

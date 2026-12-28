@@ -118,7 +118,7 @@ export function removeText(
           account.launcher ? ` and its terminal script ${account.launcher}` : ""
         } stay.`
       : account.externalHome
-        ? `This only removes the account from Paseo Subscriptions. ${folder}, so its sign-in${
+        ? `This only removes the account from Paseo Subscriptions. ${folder}, so its ${keyed ? "key" : "sign-in"}${
             account.launcher ? `, its files and its terminal script ${account.launcher}` : " and its files"
           } stay as they are, and you can add it back by hand.`
         : account.bedrock

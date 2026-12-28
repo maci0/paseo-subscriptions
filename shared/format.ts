@@ -117,7 +117,7 @@ export function formatUsd(usd: number): string {
 
 /** Currencies whose minor unit is the unit itself. */
 const NO_CENTS = new Set(["JPY", "KRW", "VND", "CLP"]);
-const CURRENCY_SIGNS: Record<string, string> = { USD: "$", EUR: "€", GBP: "£" };
+export const CURRENCY_SIGNS: Record<string, string | undefined> = { USD: "$", EUR: "€", GBP: "£" };
 
 /** An amount in minor units of `currency` (cents for USD): "$12.34", "1,234.50 CAD". */
 function formatMoney(minor: number, currency: string | null): string {
@@ -395,11 +395,11 @@ export function formatTokens(count: number): string {
 
 let utcMonthName: Intl.DateTimeFormat | undefined;
 
-/** Paid API month on its card: tokens and price-table cost ("cost unknown" while a used model lacks a price). */
+/** Paid API month on its card: tokens (null before any) and price-table cost ("cost unknown" while a used model lacks a price). */
 export function apiUsageLines(
   account: Pick<AzureSummary, "prices" | "usage">,
   now: number = Date.now(),
-): { tokens: string; cost: string; note: string | null } {
+): { tokens: string | null; cost: string; note: string | null } {
   const month = account.usage;
   utcMonthName ??= new Intl.DateTimeFormat("en-US", { month: "long", timeZone: "UTC" });
   const name = utcMonthName.format(now);
@@ -408,13 +408,16 @@ export function apiUsageLines(
     total.cacheWrite > 0
       ? `cache: ${formatTokens(total.cachedInput)} read, ${formatTokens(total.cacheWrite)} write`
       : `${formatTokens(total.cachedInput)} cached`;
-  const tokens = `${name} tokens: ${formatTokens(total.input)} in (${cache}) · ${formatTokens(total.output)} out`;
+  const tokens =
+    total.input + total.output > 0
+      ? `${name} tokens: ${formatTokens(total.input)} in (${cache}) · ${formatTokens(total.output)} out`
+      : null;
   const { usd, complete } = estimateApiCost(month, account.prices);
   const cost =
     usd === null
-      ? total.input + total.output > 0
+      ? tokens
         ? "Cost unknown · add its models' prices in settings"
-        : "No tokens used yet this month"
+        : "No tokens counted yet this month"
       : `≈ ${formatUsd(usd)} this month${complete ? "" : " (some models have no price yet)"}`;
   const uncounted = month?.uncounted ?? 0;
   const note =

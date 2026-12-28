@@ -1,4 +1,5 @@
 import type { Billing } from "../../shared/model";
+import { CURRENCY_SIGNS } from "../../shared/format";
 import { isRecord } from "../../shared/record";
 import { hasControlCharacter, nfc, truncate, wellFormed } from "../../shared/text";
 import { proxiedFetch } from "../runtime/proxy";
@@ -17,14 +18,20 @@ export interface BillingRead {
   price?: { amount: number; currency: string };
 }
 
+/** "$100", "€22.50" or "30 CAD". */
+function listPrice({ amount, currency }: { amount: number; currency: string }): string {
+  const digits = Number.isInteger(amount) ? 0 : 2;
+  const text = amount.toLocaleString("en-US", { minimumFractionDigits: digits, maximumFractionDigits: digits });
+  const sign = CURRENCY_SIGNS[currency];
+  return sign ? `${sign}${text}` : `${text} ${currency}`;
+}
+
 /** Give an end or change its own title so reminders never call it a renewal. */
 export function billingView(read: BillingRead): Billing {
   const title = read.ends ? "Subscription ends" : read.next ? "Plan change" : undefined;
   const note = [
     !read.ends && read.next ? `then ${read.next}` : null,
-    read.price
-      ? `${read.price.currency} ${Number.isInteger(read.price.amount) ? read.price.amount : read.price.amount.toFixed(2)}/mo`
-      : null,
+    read.price ? `${listPrice(read.price)}/mo` : null,
   ].filter(Boolean);
   return {
     date: read.date,

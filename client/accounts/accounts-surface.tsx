@@ -330,7 +330,7 @@ export function AccountsSurface(props: PluginSurfaceProps & { store: ZeroSubStor
               theme={theme}
               size="small"
               icon="X"
-              label={`Showing ${filterLabels[display.filter].toLowerCase()} only · Show all`}
+              label={`${filterLabels[display.filter]} only · show all`}
               onPress={() => setDisplay({ ...display, filter: "all" })}
             />
           </View>
@@ -356,7 +356,7 @@ export function AccountsSurface(props: PluginSurfaceProps & { store: ZeroSubStor
           <Notice theme={theme} tone="danger" onRetry={() => void store.refresh()}>
             {offline
               ? `Can't reach ${host.label}. ${state ? "Showing the last saved accounts." : "Accounts appear when the host reconnects."}`
-              : `Couldn't reach the daemon: ${error}`}
+              : `Couldn't load accounts: ${error}`}
           </Notice>
         ) : null}
 
@@ -1289,13 +1289,15 @@ function AccountCard({
         <Text
           accessibilityLiveRegion={account.moving.error ? "assertive" : "polite"}
           accessibilityRole={account.moving.error ? "alert" : undefined}
-          style={account.moving.error ? text.danger : text.small}
+          style={account.moving.error ? [text.small, { color: text.danger.color }] : text.small}
         >
-          {account.moving.error
-            ? `Couldn't move its folder to ${account.moving.to}: ${account.moving.error}`
-            : account.moving.stays
-              ? `Its folder stays where it is instead of moving to ${account.moving.to}: ${account.moving.stays}`
-              : `Moving its folder to ${account.moving.to}${account.moving.waiting ? `: ${account.moving.waiting}` : "…"}`}
+          {sentence(
+            account.moving.error
+              ? `Couldn't move its folder to ${account.moving.to}: ${account.moving.error}`
+              : account.moving.stays
+                ? `Its folder stays where it is instead of moving to ${account.moving.to}: ${account.moving.stays}`
+                : `Moving its folder to ${account.moving.to}${account.moving.waiting ? `: ${account.moving.waiting}` : "…"}`,
+          )}
         </Text>
       ) : null}
 
@@ -1836,9 +1838,9 @@ const Avatar = memo(function Avatar({
   );
 });
 
-/** A provider's own words, ended so advice can follow them. */
+/** A provider's or the daemon's own words, ended like a sentence. */
 function sentence(message: string): string {
-  return /[.!?]$/.test(message) ? message : `${message}.`;
+  return /[.!?…]$/.test(message) ? message : `${message}.`;
 }
 
 /** The daemon continues moving agents after Paseo stops waiting. */

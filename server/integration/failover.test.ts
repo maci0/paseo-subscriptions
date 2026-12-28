@@ -9277,14 +9277,14 @@ describe("pending placements", () => {
     expect(before.accounts.find((a) => a.id === HELLO)?.excludedModels).toEqual(["opus", "gpt-5.4"]);
     expect(await service.previewRoute("claude", "claude-opus-4")).toMatchObject({
       selected: "work",
-      reasons: expect.arrayContaining([{ label: "personal", reason: "model excluded" }]),
+      reasons: expect.arrayContaining([{ label: "personal", reason: "Model excluded" }]),
     });
     expect((await service.previewRoute("claude", "gpt-5.4-mini")).selected).toBe("personal");
     expect((await service.previewRoute("claude", "GPT-5.4")).selected).toBe("work");
     expect((await service.previewRoute("claude", "")).selected).toBe("personal");
     expect(await service.previewRoute("claude", "", HELLO)).toMatchObject({
       selected: "work",
-      reasons: expect.arrayContaining([{ label: "personal", reason: "simulated unavailable" }]),
+      reasons: expect.arrayContaining([{ label: "personal", reason: "Simulated unavailable" }]),
     });
     expect(await store.read()).toEqual(before);
     await service.setPriority(HELLO, undefined, undefined, []);
@@ -9606,7 +9606,7 @@ describe("AWS Bedrock as the last resort", () => {
     );
     service.setPreferences(preferences.schema.parse({ paidApiFallback: true }));
     const { reasons } = await service.previewRoute("claude", "");
-    expect(reasons.find(({ label }) => label === bedrock.label)?.reason).toBe("paid reserve");
+    expect(reasons.find(({ label }) => label === bedrock.label)?.reason).toBe("Paid reserve");
   });
 
   it("isn't used with paid API fallback off (the default): the agent stays at its limit", async () => {

@@ -531,7 +531,7 @@ describe("the accounts screen", () => {
 
   it("replaces a provider change and price with a manual renewal", () => {
     const work = account("work", {
-      billing: { date: "2027-02-02", estimated: false, title: "Plan change", note: "then Plus · EUR 20/mo" },
+      billing: { date: "2027-02-02", estimated: false, title: "Plan change", note: "then Plus · €20/mo" },
     });
     const render = mount(AccountPlan, {
       theme,
@@ -539,7 +539,7 @@ describe("the accounts screen", () => {
       account: work,
       expanded: true,
     } as unknown as Parameters<typeof AccountPlan>[0]);
-    expect(textOf(render())).toContain("Plan change · Feb 2 · then Plus · EUR 20/mo");
+    expect(textOf(render())).toContain("Plan change · Feb 2 · then Plus · €20/mo");
     work.planSettings = { kind: "renewal", date: "2027-03-03", estimated: true };
     expect(textOf(render())).toContain("Estimated renewal · Mar 3");
     expect(textOf(render())).not.toMatch(/then Plus|EUR|Feb 2|Plan change/);

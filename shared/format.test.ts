@@ -488,7 +488,11 @@ describe("Azure usage on the card", () => {
     expect(priced.cost).toBe("≈ $2.02 this month");
     const inherited = Object.create({ "gpt-5": { input: 1, cachedInput: 0.1, cacheWrite: null, output: 10 } });
     expect(apiUsageLines({ ...azure, prices: inherited }, NOW).cost).toMatch(/^Cost unknown/);
-    expect(apiUsageLines({ ...azure, usage: null }, NOW).cost).toBe("No tokens used yet this month");
+    expect(apiUsageLines({ ...azure, usage: null }, NOW)).toEqual({
+      tokens: null,
+      cost: "No tokens counted yet this month",
+      note: null,
+    });
   });
 
   it("says when some turns couldn't be counted", () => {
