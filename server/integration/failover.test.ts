@@ -303,6 +303,39 @@ const inPast = () => new Date(Date.now() - 60_000).toISOString();
 const TWIN = "claude-twin";
 const signedInAs = (key: string) => ({ ...account(key, key, "managed"), identity: key, email: `${key}@example.com` });
 
+describe("resuming when subscription quota returns", () => {
+  it.each(["current", "alternate", "new turn", "disabled"] as const)("handles %s", async (scenario) => {
+    const backup = { ...signedInAs(HELLO), limitedUntil: inFuture() };
+    const { service, store, limitTurn, startTurn, paseo, sent, reopened } = await setUp(
+      {
+        accounts: [signedInAs(MAIN), backup] as never,
+        defaults: { claude: MAIN, codex: null, pi: null },
+        sessions: { [AGENT]: { accountId: MAIN, family: "claude", openedAt: inPast() } },
+      },
+      () => ({ kind: "window", resetsAt: inFuture(), message: "usage limit" }),
+      { reload: "works" },
+    );
+    service.setPreferences(preferences.schema.parse({ autoResumeAfterLimit: scenario !== "disabled" }));
+    const poll = () =>
+      (service as unknown as { resumeQuotaWaiters(host: unknown): Promise<void> }).resumeQuotaWaiters(paseo);
+
+    await limitTurn();
+    await poll();
+    expect(sent).toEqual([]);
+    expect(reopened).toEqual([]);
+    if (scenario === "new turn") await startTurn();
+    await store.update((draft) => {
+      const restored = required(draft.accounts.find((a) => a.id === (scenario === "alternate" ? HELLO : MAIN)));
+      restored.limitedUntil = null;
+    });
+    await poll();
+    await poll();
+
+    expect(sent).toHaveLength(scenario === "current" || scenario === "alternate" ? 1 : 0);
+    expect(reopened).toEqual(scenario === "alternate" ? [AGENT] : []);
+  });
+});
+
 describe("a Pi agent whose model's provider refuses its key", () => {
   it.each([
     ["anthropic/claude-opus-4-1", "kimi-coding/k2p5", false],

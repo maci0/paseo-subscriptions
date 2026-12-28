@@ -1074,6 +1074,7 @@ export class Service {
   private cleaning: Promise<void> | null = null;
   /** Failed cleanup attempts this run, by home. */
   private readonly cleanupFailures = new Map<string, number>();
+  private readonly quotaWait = new Map<string, { account: StoredAccount; problem: Problem; endedAt: number }>();
   private timer: ReturnType<typeof setInterval> | null = null;
   private upkeep: Promise<void> | null = null;
   private stopped = false;
@@ -1144,6 +1145,7 @@ export class Service {
     const routingChanged =
       prefs.autoSwitch !== this.prefs.autoSwitch || prefs.paidApiFallback !== this.prefs.paidApiFallback;
     this.prefs = prefs;
+    if (!prefs.autoResumeAfterLimit || !prefs.autoContinue) this.quotaWait.clear();
     setShareMcpSignIns(prefs.shareMcpSignIns);
     setClaudeMains(prefs.routeClaudeConfigDirs);
     // Whether limited accounts are skipped, and paid API accounts may stand in, decides where agents
@@ -1395,6 +1397,7 @@ export class Service {
       await this.forgetEndedSessions(this.paseo).catch((error: unknown) =>
         log("could not check which agents closed while Paseo Subscriptions was off", error),
       );
+      await this.resumeQuotaWaiters(this.paseo);
       void this.alignSessions(this.paseo).catch((error: unknown) => log("aligning agents failed", error));
       await this.cleanUpHomes(this.paseo);
     }
@@ -2918,6 +2921,7 @@ export class Service {
   private noteTurn(agentId: string): number {
     const at = Math.max(Date.now(), (this.turnAt.get(agentId) ?? 0) + 1);
     this.turnAt.set(agentId, at);
+    this.quotaWait.delete(agentId);
     return at;
   }
 
@@ -3218,6 +3222,7 @@ export class Service {
     this.naming.delete(agentId);
     this.unnamed.delete(agentId);
     this.turnAt.delete(agentId);
+    this.quotaWait.delete(agentId);
     this.continuedTurns.delete(agentId);
     this.turnStartedAt.delete(agentId);
     this.turnStartedId.delete(agentId);
@@ -3518,6 +3523,52 @@ export class Service {
     if (retry) await retry().finally(release);
   }
 
+  private async resumeQuotaWaiters(paseo: PaseoApi): Promise<void> {
+    for (const [agentId, waiting] of this.quotaWait) {
+      if (this.stopped || !this.prefs.autoResumeAfterLimit || !this.prefs.autoContinue) return;
+      const { account, problem, endedAt } = waiting;
+      const { family } = account;
+      const release = this.tryClaim(agentId);
+      if (!release) continue;
+      try {
+        const agent = await this.untouchedSince(paseo, agentId, endedAt);
+        if (this.quotaWait.get(agentId) !== waiting) continue;
+        if (!agent || this.continuedTurns.get(agentId) === endedAt) {
+          this.quotaWait.delete(agentId);
+          continue;
+        }
+        if (!ready(agent) || this.deferred.has(agentId)) continue;
+        if (!this.adapters[family].portable && (await this.continuations.continuesElsewhere(paseo, agentId))) {
+          this.quotaWait.delete(agentId);
+          continue;
+        }
+        const state = await this.store.read();
+        const current = matchingAccount(state, account);
+        if (!current || this.runningOn(state, agentId, family) !== current.id) {
+          this.quotaWait.delete(agentId);
+          continue;
+        }
+        const now = Date.now();
+        if (this.quotaWait.get(agentId) !== waiting || !this.switchGuard.allows(agentId, now)) continue;
+        if (isUsable(current, now, this.agentModels.get(agentId), this.usage.get(current.id))) {
+          if (await this.carryOn(paseo, agentId, endedAt)) {
+            this.switchGuard.note(agentId, now);
+            if (this.quotaWait.get(agentId) === waiting) this.quotaWait.delete(agentId);
+          }
+        } else if (this.prefs.autoSwitch) {
+          const retry = await this.failoverLocks.run(current.id, () =>
+            this.failover(paseo, agentId, family, current, problem, endedAt, undefined, true),
+          );
+          await retry?.();
+        }
+      } catch (error) {
+        log(`could not resume ${agentId} after a limit`, error);
+      } finally {
+        release();
+      }
+    }
+  }
+
   /** Records the limit a turn hit on `account`, unless a reset refilled the account just now. */
   private async noteLimit(account: StoredAccount, problem: Problem, agentId: string): Promise<void> {
     if (problem.kind !== "limit") return;
@@ -3571,6 +3622,7 @@ export class Service {
     problem: Problem,
     endedAt: number,
     prefer?: string,
+    resuming = false,
   ): Promise<(() => Promise<void>) | undefined> {
     const adapter = this.adapters[family];
     const now = Date.now();
@@ -3590,7 +3642,7 @@ export class Service {
       detail: null,
       at: new Date(now).toISOString(),
     });
-    if (await this.predatesReset(account, problem)) {
+    if (!resuming && (await this.predatesReset(account, problem))) {
       // This turn hit the limit just before a reset refilled it (another agent's failover or the
       // user spent one moments ago). The account has room again: carry on instead of switching.
       if (elsewhere) {
@@ -3605,11 +3657,25 @@ export class Service {
       } else await this.noteGuarded({ paseo, agentId, family, account, now, base: row(null) }, problem.kind);
       return;
     }
-    const resetsAt = problem.kind === "limit" ? await this.recordLimit(account, problem.hit, agentId, now) : null;
+    const resetsAt =
+      !resuming && problem.kind === "limit" ? await this.recordLimit(account, problem.hit, agentId, now) : null;
+    const waitForQuota = () => {
+      if (
+        problem.kind === "limit" &&
+        !usesApiKey(account) &&
+        this.prefs.autoResumeAfterLimit &&
+        this.prefs.autoContinue &&
+        this.turnAt.get(agentId) === endedAt
+      )
+        this.quotaWait.set(agentId, { account, problem, endedAt });
+    };
     if (problem.kind === "signed_out")
       console.log(logLine(`[Paseo Subscriptions] ${account.label} is signed out (agent ${agentId})`));
 
-    if (!this.prefs.autoSwitch) return;
+    if (!this.prefs.autoSwitch) {
+      if (!resuming && !elsewhere) waitForQuota();
+      return;
+    }
     const latest = await this.store.read();
     if (!matchingAccount(latest, account)) return;
     if (problem.kind === "limit" && this.keptAtLimit(latest, agentId, account.id)) {
@@ -3674,8 +3740,15 @@ export class Service {
       return roomiest && { account: roomiest, pin: false };
     };
     let state = latest;
-    let move = choose(state, false);
+    let move = choose(
+      resuming ? { ...state, accounts: state.accounts.filter((candidate) => !usesApiKey(candidate)) } : state,
+      false,
+    );
     let next = move?.account;
+    if (resuming) {
+      const agent = next && (await this.untouchedSince(paseo, agentId, endedAt));
+      if (!agent || !ready(agent) || !this.prefs.autoResumeAfterLimit || !this.prefs.autoContinue) return;
+    }
     if (!next) {
       if (
         problem.kind === "limit" &&
@@ -3721,10 +3794,11 @@ export class Service {
       next = move?.account;
     }
     if (!next) {
-      if (reason === "limit") await this.outOfAccounts(stopped, state);
+      if (reason === "limit" && (await this.outOfAccounts(stopped, state))) waitForQuota();
       return;
     }
 
+    if (resuming) this.quotaWait.delete(agentId);
     // The thread's earlier move, if one still waits, was off this same account: this one replaces it.
     await this.dropThreadMove(agentId, account);
     if (problem.kind === "limit" && !adapter.portable) {
@@ -3740,7 +3814,7 @@ export class Service {
           // The thread is back where it was: failover starts over, for a new tab rather than another reload.
           this.sameConversationBlocked.add(agentId);
           const again = await this.failoverLocks.run(account.id, () =>
-            this.failover(paseo, agentId, family, account, problem, endedAt, next.id),
+            this.failover(paseo, agentId, family, account, problem, endedAt, next.id, resuming),
           );
           await again?.();
         };
@@ -3950,7 +4024,7 @@ export class Service {
    * the other provider, or on the host's OpenCode when a stopped Claude chat was pointed there.
    * Otherwise it stays, with a row saying what else would help and why each account was skipped.
    */
-  private async outOfAccounts(stopped: StoppedTurn, state: StoredState): Promise<void> {
+  private async outOfAccounts(stopped: StoppedTurn, state: StoredState): Promise<boolean> {
     const { paseo, agentId, family, account, endedAt, now, base } = stopped;
     let detail: string | null = null;
     const otherFamily = OTHER_FAMILY[family];
@@ -3980,7 +4054,7 @@ export class Service {
           delivery: result.delivery,
           detail: result.detail ?? null,
         });
-        return;
+        return false;
       }
       console.log(logLine(`[Paseo Subscriptions] not continuing ${agentId}: ${result.skipped}`));
       detail = result.skipped;
@@ -4006,6 +4080,7 @@ export class Service {
         skipped.length ? `${skipped.join(", ")}.` : null,
       ),
     });
+    return true;
   }
 
   /** Where to turn on paid fallback, when it's off and a paid account could run the stopped agent. */
@@ -7078,7 +7153,8 @@ export class Service {
           !family ||
           this.availability.get(family)?.ok === false ||
           routing.has(agentId) ||
-          this.switching.has(agentId)
+          this.switching.has(agentId) ||
+          this.quotaWait.has(agentId)
         )
           continue;
         await this.noteAgentMain(agent, family, state);

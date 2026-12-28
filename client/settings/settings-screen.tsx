@@ -198,6 +198,13 @@ export function PreferencesScreen({
                 disabled={settings.saving}
                 onValueChange={(autoContinue) => save({ autoContinue })}
               />
+              <SettingsSwitch
+                label="Resume when quota returns"
+                hint="Continue turns stopped by a limit when the current subscription has room again. Automatic switching also lets them resume on another subscription."
+                value={settings.values.autoResumeAfterLimit}
+                disabled={settings.saving || !settings.values.autoContinue}
+                onValueChange={(autoResumeAfterLimit) => save({ autoResumeAfterLimit })}
+              />
               {/* Narrow enough that Paseo puts the box under its label, where it fits the default message. */}
               <View style={{ maxWidth: 380 }}>
                 <SettingsInput

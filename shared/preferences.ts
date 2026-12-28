@@ -68,6 +68,7 @@ export const preferences = defineSettings({
     failoverRetries: z.number().int().min(0).max(MAX_FAILOVER_RETRIES).default(MAX_FAILOVER_RETRIES),
     /** Send a follow-up after a switch to resume the interrupted turn. */
     autoContinue: z.boolean().default(true),
+    autoResumeAfterLimit: z.boolean().default(false),
     continuePrompt: nfcText(500).default(DEFAULT_CONTINUE_PROMPT),
     /** Move open agents following the default when it changes; off pins them while usable. */
     moveAgentsOnDefaultChange: z.boolean().default(true),
