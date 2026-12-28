@@ -173,7 +173,7 @@ export function ShellHint({
       {migration ? (
         <View style={{ alignItems: "flex-start", gap: 8 }}>
           <Text style={text.small}>
-            Keep scripts separate from credentials in {migration.directory}. Your current PATH still works.
+            Keep scripts separate from credentials, in {migration.directory}. Your current PATH still works.
           </Text>
           <Button
             theme={theme}
