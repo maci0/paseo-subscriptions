@@ -106,7 +106,7 @@ export function metrics(account: AccountView, now: number) {
       const unused = Math.round(ceiling - used - rate * (at - fetched));
       if (elapsed >= duration / 4 && at - now <= DAY && unused > mostUnused) {
         mostUnused = unused;
-        waste = `${limit.label}: ~${unused}% unused at\u00a0reset`;
+        waste = `${limit.label}: ~${unused}%\u00a0unused at\u00a0reset`;
       }
     }
   }
