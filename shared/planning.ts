@@ -82,7 +82,7 @@ export function nextActions(accounts: AccountView[], now: number, countOnly = fa
         if (actions)
           actions.push({
             at,
-            text: `${account.label} · ${window.label}: ${Math.round(left)}% left until ${formatResetAt(window.resetsAt, now)}`,
+            text: `${account.label} · ${window.label}: ${Math.round(left)}% left until\u00a0${formatResetAt(window.resetsAt, now)}`,
           });
         else count++;
       }

@@ -25,7 +25,7 @@ describe("account metrics", () => {
       cost: null,
       stale: false,
       forecast: "5-hour · limit in ~1h",
-      waste: "Weekly · ~78% unused at reset",
+      waste: "Weekly · ~78% unused at\u00a0reset",
       weekly: 80,
     });
   });

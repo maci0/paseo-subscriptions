@@ -19,7 +19,7 @@ Installs of ZeroSub, 1.x and 2.7 or earlier migrate once as [docs/migration.md](
 - Shorten labels: **Host credentials** for Bedrock, **Fork Claude chats to** in the handoff settings, **None** for no backup provider, **Account** and **Host gcloud** in the Vertex AI list of **Plan**, "$12.34 spent" in the phone table, **Cancel** during sign-in, **Save** in the budget, renewal and Fast mode forms, and **Default sessions folder** and **Fast mode until Jan 3** in a card's actions. **Save skipped models** shows only once the list has changed.
 - Name the button **Check again** while the settings of a Vertex AI account, or of a Bedrock account AWS refused, are unedited. It said **Save**.
 - Show credits and extra usage right under the usage bars of an open card. They came after its settings.
-- Shorten the notes in the folder, proxy, API, budget and Fast mode forms and in **Preview**, and some hints in settings.
+- Shorten the notes in the folder, proxy, API, budget and Fast mode forms, in Pi's setup and in **Preview**, and some hints in settings. Times and rates stay with the word before them when a line wraps.
 - Start only the first detail of a line with a capital, for example "Billed per use · fallback off".
 - Drop the tooltips of **Rename**, **Retry** and **Restart sign-in**, which repeated their labels, and shorten others.
 - List discovered Vertex AI deployments in rows of their own. Wrapped ones ran together.

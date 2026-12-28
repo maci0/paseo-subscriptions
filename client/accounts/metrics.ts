@@ -93,13 +93,13 @@ export function metrics(account: AccountView, now: number) {
         forecast =
           when === "now"
             ? `${limit.label} · near limit`
-            : `${limit.label} · limit ${when?.replace("in ", "in ~")}${burn ? ` at ${burn}%/h` : ""}`;
+            : `${limit.label} · limit ${when?.replace("in ", "in ~")}${burn ? ` at\u00a0${burn}%/h` : ""}`;
       }
 
       const unused = Math.round(ceiling - used - rate * (at - fetched));
       if (elapsed >= duration / 4 && at - now <= DAY && unused > mostUnused) {
         mostUnused = unused;
-        waste = `${limit.label} · ~${unused}% unused at reset`;
+        waste = `${limit.label} · ~${unused}% unused at\u00a0reset`;
       }
     }
   }

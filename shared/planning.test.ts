@@ -16,7 +16,7 @@ it("counts the room left in a window up to the account's own maximum", () => {
   const left = (view: AccountView) => {
     const actions = nextActions([view], now);
     expect(nextActions([view], now, true)).toBe(actions.length);
-    return actions.map((action) => action.replace(/ until .*/, ""));
+    return actions.map((action) => action.replace(/ until\s.*/, ""));
   };
   expect(left(account(48))).toEqual(["Work · Weekly: 52% left"]);
   expect(left(account(48, { five_hour: 50 }))).toEqual(["Work · Weekly: 52% left"]);

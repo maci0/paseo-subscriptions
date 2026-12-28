@@ -1118,7 +1118,7 @@ describe("the accounts screen", () => {
       (element) => typeof element.type === "function" && element.type.name === "PiProxyNote",
     );
     const text = textOf(mount(note.type as (props: unknown) => ReactNode, note.props)());
-    expect(text).toContain("Running agents keep their network until they reopen.");
+    expect(text).toContain("Running agents switch when they reopen.");
     expect(text).toContain("It's also written as httpProxy in Pi's settings");
     // Hide the Pi section without a Pi account.
     expect(sections(setUp().surface()).map((section) => section.family)).toEqual(["claude", "codex"]);

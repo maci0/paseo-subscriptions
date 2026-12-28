@@ -82,8 +82,8 @@ export function PiSectionNotes({
 function PiProxyNote({ theme }: { theme: Theme }) {
   const text = useText(theme);
   const points = [
-    "Pi agents Paseo starts or reopens on the account get it as https_proxy, HTTPS_PROXY, http_proxy and HTTP_PROXY, ahead of httpProxy in Pi's settings. Every request goes through it, to Anthropic and to other providers; only localhost, 127.0.0.1 and ::1 stay direct.",
-    "Running agents keep their network until they reopen.",
+    "Pi agents Paseo starts or reopens on the account get it as https_proxy, HTTPS_PROXY, http_proxy and HTTP_PROXY, ahead of httpProxy in Pi's settings. Requests to every provider go through it; only localhost, 127.0.0.1 and ::1 stay direct.",
+    "Running agents switch when they reopen.",
     "It's also written as httpProxy in Pi's settings: an added account's in the settings.json of its folder, and Pi's own login's in ~/.pi/agent/settings.json once you set one on its card (added accounts without a proxy of their own share it). So pi started anywhere else goes through it too, but only when its environment names no proxy of its own, and a NO_PROXY there can still send Anthropic's requests around it. An account's pi-<account>.sh script sets the variables its agents get, so neither applies there.",
     "An agent whose routing doesn't answer in time (Paseo Subscriptions stopped, say) opens without it, on the CLI login.",
     "The IP on a card is the address Anthropic sees through that account's proxy. Behind a system-wide or TUN proxy, going direct can show the same address, so give each key a proxy with its own exit to tell them apart.",
