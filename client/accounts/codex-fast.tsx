@@ -80,6 +80,8 @@ export function CodexFastModal({
           <AlertText theme={theme}>Use a real date, for example {example}.</AlertText>
         ) : typed !== "" && typed !== current && !live ? (
           <AlertText theme={theme}>That date has passed. Use today or later.</AlertText>
+        ) : live && !changed && !saving && !error ? (
+          <Text style={text.small}>No changes yet.</Text>
         ) : null}
         <ErrorText theme={theme} error={error} />
         {formActions(theme, {

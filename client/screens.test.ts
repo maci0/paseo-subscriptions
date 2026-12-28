@@ -1260,8 +1260,10 @@ describe("the accounts screen", () => {
       const { draw, input, saveDisabled, type, store } = open("2026-12-31");
       expect(input(draw()).props.value).toBe("2026-12-31");
       expect(saveDisabled(draw())).toBe(true);
+      expect(textOf(draw())).toContain("No changes yet.");
       type("2027-01-15");
       expect(saveDisabled(draw())).toBe(false);
+      expect(textOf(draw())).not.toContain("No changes yet.");
       (
         find(draw(), (element) => element.type === "Button" && element.props.label === "Save").props
           .onPress as () => void
