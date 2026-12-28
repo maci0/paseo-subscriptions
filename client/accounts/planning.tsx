@@ -261,9 +261,10 @@ export function AccountPlan({
       : { kind: "renewal", date: shown?.date?.trim(), estimated: shown?.estimated === "true" },
   );
   const canSave = parsedPlan.success && JSON.stringify(parsedPlan.data) !== JSON.stringify(plan ?? null);
-  const unmet = parsedPlan.success ? [] : parsedPlan.error.issues.map((issue) => String(issue.path[0]));
+  const unmet = parsedPlan.error?.issues.map(({ path }) => String(path[0])) ?? [];
   // What was typed wrong comes before what's still empty, and in red.
   const wrong = unmet.filter((key) => shown?.[key]?.trim());
+  const typo = wrong.length ? planHint(wrong, api) : null;
   const submit = (clear: boolean) => {
     if (!clear && !canSave) return;
     void save(
@@ -371,8 +372,8 @@ export function AccountPlan({
               </SettingsCard>
             </>
           )}
-          <ErrorText theme={theme} error={error || (wrong.length ? planHint(wrong, api) : null)} />
-          {!error && !saving && !canSave && !wrong.length ? (
+          <ErrorText theme={theme} error={error || typo} />
+          {!error && !saving && !canSave && !typo ? (
             <Text style={text.small}>{parsedPlan.success ? "No changes yet." : planHint(unmet, api)}</Text>
           ) : null}
           {formActions(theme, {

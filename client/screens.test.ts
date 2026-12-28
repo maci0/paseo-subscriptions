@@ -545,13 +545,15 @@ describe("the accounts screen", () => {
     ]);
   });
 
-  it("keeps a table row's forecast on the line of its window name", () => {
+  it("wraps a narrow table row's details between them, not inside one", () => {
     const row = mount(AccountRow, {
       theme,
+      compact: true,
       account: account("work"),
-      stats: { room: 5, reset: null, cost: null, stale: false, forecast: "5-hour: limit in ~1h", waste: null },
+      stats: { room: 5, reset: null, cost: 12.34, stale: false, forecast: "5-hour: limit in ~1h", waste: null },
     } as unknown as Parameters<typeof AccountRow>[0]);
-    expect(textOf(row())).toContain("5-hour:\u00a0limit");
+    const lines = [...elements(row())].filter(named("Text")).map(textOf);
+    expect(lines.slice(-2)).toEqual(["$12.34 spent ·", "5-hour: limit in ~1h"]);
   });
 
   it("shows the consumer tier on an Antigravity card", () => {

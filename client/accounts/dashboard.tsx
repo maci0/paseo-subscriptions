@@ -255,7 +255,6 @@ export function AccountRow({
 }) {
   const text = useText(theme);
   const disabled = isDisabled(account);
-  const heldBack = account.status === "ready" && !next && account.pace?.gated;
   const status = disabled
     ? "Disabled"
     : account.status === "ready"
@@ -263,7 +262,7 @@ export function AccountRow({
         ? "Stale"
         : next
           ? "Next"
-          : heldBack
+          : account.pace?.gated
             ? "Held back"
             : "Ready"
       : account.status === "limited"
@@ -274,16 +273,18 @@ export function AccountRow({
   const reset = stats.reset ? formatResetIn(new Date(stats.reset).toISOString()) : null;
   const room = stats.room === null ? "–" : `${Math.max(stats.room > 0 ? 1 : 0, Math.round(stats.room))}%`;
   const cost = stats.cost === null ? "–" : formatUsd(stats.cost);
-  const alert = (stats.forecast ?? stats.waste)?.replace(" ", "\u00a0");
-  const detail = [compact && reset && `Resets ${reset}`, compact && stats.cost !== null && `${cost} spent`, alert]
+  const alert = stats.forecast ?? stats.waste;
+  // A narrow row breaks between these, not inside one.
+  const details = [compact && reset && `Resets ${reset}`, compact && stats.cost !== null && `${cost} spent`, alert]
     .filter(Boolean)
-    .join(" · ");
+    .join(" ·\n")
+    .split("\n");
   const palette = quotaPalette(theme.colors.surface1);
   const [focused, setFocused] = useState(false);
   const statusColor =
     account.status === "limited"
       ? (palette?.critical ?? theme.colors.foreground)
-      : stats.stale || heldBack || account.status === "signed_out"
+      : stats.stale || status === "Held back" || account.status === "signed_out"
         ? (palette?.warn ?? theme.colors.foreground)
         : next
           ? theme.colors.statusSuccess
@@ -345,7 +346,15 @@ export function AccountRow({
         ) : null}
         <Icon name={open ? "ChevronUp" : "ChevronDown"} size={14} color={theme.colors.foregroundMuted} />
       </View>
-      {detail ? <Text style={[text.small, { marginTop: 2 }]}>{detail}</Text> : null}
+      {details[0] ? (
+        <View style={{ flexDirection: "row", flexWrap: "wrap", columnGap: 3, marginTop: 2 }}>
+          {details.map((detail) => (
+            <Text key={detail} style={text.small}>
+              {detail}
+            </Text>
+          ))}
+        </View>
+      ) : null}
     </Pressable>
   );
 }
