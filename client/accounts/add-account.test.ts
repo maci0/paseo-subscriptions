@@ -1,7 +1,7 @@
 import { setImmediate as nextTurn } from "node:timers/promises";
 import type { ReactNode } from "react";
 import { describe, expect, it, vi } from "vitest";
-import type { AccountView, LoginView } from "../../shared/model";
+import type { AccountView, Family, LoginView } from "../../shared/model";
 import { required } from "../../shared/required.test-support";
 import { startLogin } from "../../shared/rpc";
 import { elements, find, mount, textOf, theme } from "../render.test-support";
@@ -42,7 +42,7 @@ vi.mock("../store", async (importOriginal) => ({
   useStore: (store: { state: unknown }) => ({ state: store.state }),
 }));
 
-function setUpAccount(family: "claude" | "codex" | "antigravity", accountId?: string) {
+function setUpAccount(family: Family, accountId?: string) {
   const store = {
     state: {
       accounts: [] as Partial<AccountView>[],
@@ -260,10 +260,10 @@ describe("a sign-in in the dialog", () => {
     ...fields,
   });
   /** The dialog with its sign-in started and at `first`. */
-  async function signIn(first: LoginView, accountId?: string) {
-    const dialog = setUpAccount("claude", accountId);
+  async function signIn(first: LoginView, accountId?: string, family: Family = "claude") {
+    const dialog = setUpAccount(family, accountId);
     dialog.store.rpc.mockResolvedValue(first);
-    if (!accountId) {
+    if (!accountId && family === "claude") {
       dialog.choose("subscription");
       (dialog.step("ProxyStep").props.onContinue as () => void)();
     }
@@ -280,6 +280,15 @@ describe("a sign-in in the dialog", () => {
     expect(titles(renewed.draw())).not.toContain("Account added");
     const added = await signIn(login("done"));
     expect(titles(added.draw())).toContain("Account added");
+  });
+
+  it("says the account button moves agents to a new account only where conversations can move", async () => {
+    const claude = await signIn(login("done"));
+    expect(textOf(claude.draw())).toContain(
+      "New Claude agents can use it, and the message box's account button moves agents to it.",
+    );
+    const grok = await signIn(login("done", { family: "grok" }), undefined, "grok");
+    expect(textOf(grok.draw())).toContain("New Grok agents can use it.");
   });
 
   it("keeps showing how a sign-in ended once the host forgets it", async () => {

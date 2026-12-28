@@ -25,7 +25,7 @@ Installs of ZeroSub, 1.x and 2.7 or earlier migrate once as [docs/migration.md](
 - Start only the first detail of a line with a capital, for example "Billed per use · fallback off", and start the reasons in **Preview** with one.
 - Show a plan's monthly price with its currency sign, for example "€22.50/mo".
 - Highlight the selected account in **Preview**.
-- Show one button to clear a filter that no account matches. There were two.
+- Show one button to clear a filter that no account matches. There were two, and a sentence that repeated them.
 - Shorten the key type of Claude API accounts to **Auth token (Bearer)**. The menu cut it off.
 - Show one line, not two, on a paid API account's card before its first tokens of the month.
 - List **Continue on OpenCode (new agent)…** and a banked reset an agent doesn't need yet below the accounts in the account button's menu, with the other actions. **Continue on OpenCode (new agent)…** has the fork icon of its confirmation.
@@ -43,6 +43,7 @@ Installs of ZeroSub, 1.x and 2.7 or earlier migrate once as [docs/migration.md](
 - Fit an account's usage on its row in phone lists. Resets a day or more away are left out unless that limit is reached.
 - Show a Pi login as **Ready** in the table. It said **Stale**, though Pi reports no usage.
 - Line up the fields of the budget form, two in a row. At some widths a wrapped label pushed one down.
+- Say only that new agents can use an account just added for Grok or Muse Code. The dialog promised that the account button moves agents to it, but their conversations stay on their account.
 - Keep a file path on the host out of the message shown when a provider's models can't be read.
 
 ## [2.30.0] - 2026-12-26

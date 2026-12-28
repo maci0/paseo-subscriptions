@@ -3,7 +3,14 @@ import { copyText, Modal, useToast } from "@getpaseo/plugin/client/ui";
 import { type ReactNode, useCallback, useEffect, useRef, useState } from "react";
 import { ActivityIndicator, Pressable, Text, View } from "react-native";
 import { formatPlan, paidStandIn } from "../../shared/format";
-import { type AccountView, FAMILY_LABEL, type Family, type LoginMethod, type LoginView } from "../../shared/model";
+import {
+  type AccountView,
+  FAMILY_LABEL,
+  type Family,
+  HAND_OFF,
+  type LoginMethod,
+  type LoginView,
+} from "../../shared/model";
 import { cancelLogin, importAccount, startLogin, submitLoginCode } from "../../shared/rpc";
 import { describe, useStore, type ZeroSubStore } from "../store";
 import { ACTIONS, AlertText, backRow, Button, ErrorText, Icon, RADIUS, ROW, targetSize, useText } from "../ui";
@@ -188,7 +195,7 @@ export function AddAccountModal({
             : mode === "import"
               ? "Add a signed-in folder"
               : `Add ${FAMILY_LABEL[family]} account`;
-  const usableFrom = `New ${FAMILY_LABEL[family]} agents${multiHost ? ` on ${host.label}` : ""} can use it, and the message box's account button moves agents to it.`;
+  const usableFrom = `New ${FAMILY_LABEL[family]} agents${multiHost ? ` on ${host.label}` : ""} can use it${HAND_OFF[family] ? ", and the message box's account button moves agents to it" : ""}.`;
   let body: ReactNode;
   if (mode === "ask") {
     body = (

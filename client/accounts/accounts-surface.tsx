@@ -386,10 +386,8 @@ export function AccountsSurface(props: PluginSurfaceProps & { store: ZeroSubStor
         {state && filtered && !groups.length ? (
           <View style={{ gap: 8 }}>
             <Text style={text.muted}>
-              {filterEmptyText(display.filter)}{" "}
-              {accounts.length
-                ? "Clear the filter to see every account."
-                : "Choose Add beside a provider to connect one."}
+              {filterEmptyText(display.filter)}
+              {accounts.length ? null : " Choose Add beside a provider to connect one."}
             </Text>
             {accounts.length ? (
               <View style={ROW}>
