@@ -108,32 +108,20 @@ export function openCodeForkPopover(store: ZeroSubStore, agentId: string): Compo
       setBusy(true);
       setError(null);
       try {
-        const fork = await store.rpc(forkAgent, { agentId, destination: "opencode" });
+        const { delivery, title } = await store.rpc(forkAgent, { agentId, destination: "opencode" });
         if (shown.current) close();
-        if (fork.delivery === "up-to-date") {
-          toast.show("No update was sent: the OpenCode continuation already has everything from this agent.", {
-            variant: "default",
-            durationMs: 5_000,
-          });
-        } else if (fork.delivery === "found") {
-          toast.show(
-            `Found the existing OpenCode continuation “${fork.title}”. Nothing was sent; open that chat to inspect it.`,
-            {
-              variant: "default",
-              durationMs: 5_000,
-            },
-          );
-        } else if (fork.delivery === "uncertain") {
-          toast.show(
-            `The last handoff to “${fork.title}” couldn't be confirmed. Nothing more was sent; open that chat before retrying. To continue in a new chat instead, archive that one.`,
-            {
-              variant: "default",
-              durationMs: 5_000,
-            },
-          );
-        } else {
-          toast.show(`Continuing on OpenCode in “${fork.title}”`, { variant: "success", durationMs: 5_000 });
-        }
+        const unsent =
+          delivery === "up-to-date"
+            ? "No update was sent: the OpenCode continuation already has everything from this agent."
+            : delivery === "found"
+              ? `Found the existing OpenCode continuation “${title}”. Nothing was sent; open that chat to inspect it.`
+              : delivery === "uncertain"
+                ? `The last handoff to “${title}” couldn't be confirmed. Nothing more was sent; open that chat before retrying. To continue in a new chat instead, archive that one.`
+                : null;
+        toast.show(unsent ?? `Continuing on OpenCode in “${title}”`, {
+          variant: unsent ? "default" : "success",
+          durationMs: 5_000,
+        });
       } catch (failure) {
         if (stoppedWaiting(failure)) {
           if (shown.current) close();
@@ -150,10 +138,10 @@ export function openCodeForkPopover(store: ZeroSubStore, agentId: string): Compo
       <View style={{ gap: 12, maxWidth: 360 }}>
         <Text style={text.heading}>Continue on OpenCode?</Text>
         <Text style={text.body}>
-          This starts a new OpenCode agent in this workspace with the conversation so far, using the OpenCode model and
-          thinking option picked in Paseo Subscriptions' settings. It gets Plan or Build under this host's OpenCode
-          permission policy. Build edits files and runs shell without asking, so it can allow more than Claude does.
-          Claude's Auto classifier and sandbox rules aren't copied. This agent stays as it is.
+          This starts a new OpenCode agent in this workspace with the conversation so far, on the model and thinking
+          option set in Paseo Subscriptions. It gets Plan or Build under this host's OpenCode permission policy. Build
+          can edit files and run shell without asking. That can allow more than Claude does. Claude's Auto classifier
+          and sandbox rules aren't copied. This agent stays as it is.
         </Text>
         <ErrorText theme={theme} error={error} />
         <View style={ACTIONS}>

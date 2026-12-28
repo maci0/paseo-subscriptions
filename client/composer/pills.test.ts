@@ -994,6 +994,20 @@ describe("the OpenCode entry", () => {
     expect(pill.items()).toContainEqual(entry);
   });
 
+  it("lists what the agent can do below the accounts, apart from them", async () => {
+    const resets = { available: 1, usableNow: true, blockedReason: null, expiresAt: null, refills: [], label: null };
+    const work = account("work", { isDefault: true, usage: { ...used(40), resets } });
+    const pill = await harness(view([work, account("home")], openCode));
+    expect(pill.items().map((item) => item.id)).toEqual([
+      "account-0",
+      "account-1",
+      "manage-divider",
+      "use-reset",
+      "fork-opencode",
+      "manage",
+    ]);
+  });
+
   it("leaves the OpenCode entry out when this host has no OpenCode", async () => {
     const pill = await harness(view([account("a", { isDefault: true }), account("b")]));
     expect(pill.items().map((item) => item.id)).not.toContain("fork-opencode");

@@ -657,17 +657,16 @@ function menuEntries(
   }));
   // When the agent is stuck on a limit, a way out is the most useful thing in the menu.
   const wayOut: MenuEntry[] = [];
+  const actions: MenuEntry[] = [{ kind: "separator", id: "manage-divider" }];
   const resets = current.usage?.resets ?? null;
   if (offerReset && resets) {
-    const entry: MenuEntry = {
+    (current.status === "limited" ? wayOut : actions).push({
       kind: "item",
       id: "use-reset",
       title: `Use a banked reset on ${current.label} (${resets.available} left)…`,
       icon: "TimerReset",
       behavior: { kind: "popover", Content: resetPopover(store, current.id, agent.id) },
-    };
-    if (current.status === "limited") wayOut.push(entry);
-    else items.push(entry);
+    });
   }
   if (offerFork && other) {
     wayOut.push({
@@ -680,7 +679,7 @@ function menuEntries(
   }
   if (wayOut.length > 0) items.unshift(...wayOut, { kind: "separator", id: "way-out-divider" });
   if (offerOpenCode) {
-    items.push({
+    actions.push({
       kind: "item",
       id: "fork-opencode",
       title: "Continue on OpenCode (new agent)…",
@@ -709,7 +708,7 @@ function menuEntries(
       behavior: { kind: "action", onPress() {} },
     });
   }
-  items.push({ kind: "separator", id: "manage-divider" });
+  items.push(...actions);
   if (route?.pinned && movable) {
     const fallback = accounts.find((account) => account.isDefault);
     items.push({
