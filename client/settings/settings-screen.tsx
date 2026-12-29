@@ -134,7 +134,7 @@ export function PreferencesScreen({
               />
               <SettingsSelect
                 label="Reload retries"
-                hint="Retry a failed reload after an automatic switch. 0 stops after the first attempt."
+                hint="Reload retries after an automatic switch. 0 tries once."
                 options={failoverRetryOptions}
                 value={String(settings.values.failoverRetries)}
                 disabled={settings.saving || !settings.values.autoSwitch}
@@ -153,7 +153,7 @@ export function PreferencesScreen({
             <SettingsCard>
               <SettingsSelect
                 label="Usage alert"
-                hint="Notify once per window when usage reaches this level. Accounts can override it."
+                hint="Notify once per window at this threshold. Account overrides apply."
                 options={alertOptions}
                 value={String(settings.values.usageAlert)}
                 disabled={settings.saving}
@@ -194,17 +194,24 @@ export function PreferencesScreen({
             <SettingsCard>
               <SettingsSwitch
                 label="Resume Codex in the same tab"
-                hint="Switch in place within a ChatGPT workspace. Other workspaces, email-only logins and depleted workspace credits require a new tab. If resume fails, restore the original account and open a new tab."
+                hint="Switch within a ChatGPT workspace. Use a new tab across workspaces, for email-only logins or when workspace credits run out. On failure, restore the account and open a new tab."
                 value={settings.values.codexSameConversation}
                 disabled={settings.saving || !settings.values.autoSwitch}
                 onValueChange={(codexSameConversation) => save({ codexSameConversation })}
               />
               <SettingsSwitch
                 label="Keep going after a switch"
-                hint="Send the follow-up after a switch or banked reset. When off, a stopped ChatGPT task isn't continued in a new tab."
+                hint="Send a follow-up after a switch or banked reset. Also enables ChatGPT handoffs."
                 value={settings.values.autoContinue}
                 disabled={settings.saving}
                 onValueChange={(autoContinue) => save({ autoContinue })}
+              />
+              <SettingsSwitch
+                label="Resume when quota returns"
+                hint="Use the current subscription or switch if enabled."
+                value={settings.values.autoResumeAfterLimit}
+                disabled={settings.saving || !settings.values.autoContinue}
+                onValueChange={(autoResumeAfterLimit) => save({ autoResumeAfterLimit })}
               />
               {/* Narrow enough that Paseo puts the box under its label, where it fits the default message. */}
               <View style={{ maxWidth: 380 }}>
