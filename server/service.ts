@@ -299,7 +299,7 @@ const PROVIDER_NAME: Record<Family, string> = {
   claude: "Claude Code",
   codex: "Codex",
   pi: "Pi",
-  grok: "Grok",
+  grok: "Grok Build",
   antigravity: "Antigravity",
   muse: "Muse Code",
 };

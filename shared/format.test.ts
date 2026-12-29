@@ -296,7 +296,7 @@ describe("accountTitle", () => {
       claude: "Claude account",
       codex: "ChatGPT account",
       pi: "Pi account",
-      grok: "Grok account",
+      grok: "Grok Build account",
       antigravity: "Antigravity account",
       muse: "Muse Code account",
     });
