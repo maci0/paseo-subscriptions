@@ -288,7 +288,7 @@ describe("a sign-in in the dialog", () => {
       "New Claude agents can use it, and the message box's account button moves agents to it.",
     );
     const grok = await signIn(login("done", { family: "grok" }), undefined, "grok");
-    expect(textOf(grok.draw())).toContain("New Grok agents can use it.");
+    expect(textOf(grok.draw())).toContain("New Grok Build agents can use it.");
   });
 
   it("keeps showing how a sign-in ended once the host forgets it", async () => {

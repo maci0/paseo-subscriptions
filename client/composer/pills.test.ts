@@ -963,7 +963,7 @@ describe("the account button on a Grok conversation", () => {
     };
   }
 
-  for (const [family, label] of [["grok", "Grok"]] as const) {
+  for (const [family, label] of [["grok", "Grok Build"]] as const) {
     it(`lists ${label}'s other accounts without offering them, and says why`, async () => {
       const pill = await harness(staying(family), family);
       const items = pill.items();

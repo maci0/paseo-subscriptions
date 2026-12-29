@@ -146,7 +146,7 @@ describe("a card's details and Remove dialog with Grok", () => {
       expect(body.includes("continue it on another account")).toBe(family === "codex");
       expect(tooltip).not.toContain("agents move");
     }
-    expect(removeText(removable("grok")).body).toContain("Grok conversations on it can't move");
+    expect(removeText(removable("grok")).body).toContain("Grok Build conversations on it can't move");
   });
 
   it("asks about signing out only where the folder stays, and says what happens either way", () => {

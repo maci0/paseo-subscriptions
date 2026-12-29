@@ -656,7 +656,7 @@ describe("Grok is optional", () => {
   });
 
   it("isn't missed where it isn't there, until a Grok account was added", async () => {
-    const notInstalled = expect.arrayContaining([expect.stringContaining("Grok isn't installed")]);
+    const notInstalled = expect.arrayContaining([expect.stringContaining("Grok Build isn't installed")]);
     // Grok missing, and a service given no Grok adapter at all.
     for (const grok of [missingGrok(), undefined]) {
       const { service } = await grokService([], grok);

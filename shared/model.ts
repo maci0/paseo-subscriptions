@@ -43,7 +43,7 @@ export const FAMILY_LABEL: Record<Family, string> = {
   claude: "Claude",
   codex: "ChatGPT",
   pi: "Pi",
-  grok: "Grok",
+  grok: "Grok Build",
   antigravity: "Antigravity",
   muse: "Muse Code",
 };
