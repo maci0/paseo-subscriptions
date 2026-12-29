@@ -11,6 +11,18 @@ Installs of ZeroSub, 1.x and 2.7 or earlier migrate once as [docs/migration.md](
 
 ## [Unreleased]
 
+## [2.31.0] - 2026-12-29
+
+### Added
+
+- Routing and failover activity feed (`subscriptions.activity`) showing recent routes, switches, limits, resets and fallbacks in the Accounts toolbar without logging secrets or emails.
+- Per-provider aggregate pool health bar with ready, limited, signed-out and paused counts plus earliest reset when exhausted.
+- `fill_first` routing strategy to concentrate new agents on one account at a time for prompt-cache reuse before spilling to the next.
+- Multiple ordered model fallback rules (`modelFallbacks[]`) with cycle-safe chaining up to three hops, keeping legacy `modelFallback` compatible.
+- Bulk family pool controls (`subscriptions.accounts.family_action`: clear limits, enable all, pause non-default) and per-family usage refresh.
+- Registry backup snapshot listing and safe atomic restore UI (`subscriptions.backups.list`, `subscriptions.backups.restore`) under Setup settings.
+- Optional automatic resume of rate-limited subscription agents once quota returns (`autoResumeAfterLimit`).
+
 ### Changed
 
 - Match Paseo's own controls: the Account control in the message box has their size, colors and corners, and its menu and all tooltips have Paseo's corners, color and shadow.
@@ -57,6 +69,10 @@ Installs of ZeroSub, 1.x and 2.7 or earlier migrate once as [docs/migration.md](
 - Say only that new agents can use an account just added for Grok or Muse Code. The dialog promised that the account button moves agents to it, but their conversations stay on their account.
 - Keep a file path on the host out of the message shown when a provider's models can't be read.
 - Show why preferences can't be loaded in a card with **Reload** and **Restore**, and keep a space below their loading and save messages. These ran into the tabs or the first provider's name.
+
+### Compatibility
+
+- Minimum Paseo is still 0.21.1.
 
 ## [2.30.0] - 2026-12-26
 
