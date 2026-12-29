@@ -71,7 +71,7 @@ interface Row {
 const rowsOf = (element: unknown): Row[] => {
   const { type, props } = element as { type: unknown; props: { children?: unknown } };
   if (type !== "SettingsCard" && type !== "View") return [element as Row];
-  return [props.children].flat().filter(Boolean).flatMap(rowsOf);
+  return [props.children].flat(Infinity).filter(Boolean).flatMap(rowsOf);
 };
 
 /** Render loading, await the catalog, then rerender and report rows. */
@@ -237,28 +237,30 @@ describe("OpenCodeForkRows and ForkDestinationRows", () => {
 
 describe("ModelFallback", () => {
   const rule = { provider: "claude", from: "old", to: "backup" } as const;
+  const second = { provider: "codex", from: "gpt-5", to: "gpt-5-mini" } as const;
   const backup = { id: "backup", label: "Backup" };
 
-  it("keeps the saved backup visible during edits and a failed disable", () => {
+  it("keeps saved backups visible during edits and removes one rule at a time", () => {
     const save = vi.fn();
     const draw = () => {
       cursor = 0;
-      return rowsOf(ModelFallback({ rule, save, saving: false }));
+      return rowsOf(ModelFallback({ rules: [rule, second], save, saving: false }));
     };
     required(draw().find((row) => row.props.label === "Backup provider")?.props.onValueChange)("codex");
     const rows = draw();
-    expect(required(rows.find((row) => row.props.label === "Saved backup")).props.hint).toContain("old\u00a0→ backup");
+    const savedRows = rows.filter((row) => row.props.label === "Saved backup");
+    expect(savedRows.map((row) => row.props.hint)).toEqual([
+      "Claude · old\u00a0→ backup",
+      "ChatGPT · gpt-5\u00a0→ gpt-5-mini",
+    ]);
     expect(save).not.toHaveBeenCalled();
-    required(rows.find((row) => row.props.label === "Remove saved backup")?.props.onPress)();
-    expect(save).toHaveBeenCalledWith(null);
-    expect(required(draw().find((row) => row.props.label === "Saved backup")).props.hint).toContain(
-      "old\u00a0→ backup",
-    );
+    required(savedRows[0]?.props.onPress)();
+    expect(save).toHaveBeenCalledWith([second]);
   });
 
-  const renderPair = async () => {
+  const renderPair = async (rules: readonly (typeof rule | typeof second)[] = [rule]) => {
     const save = vi.fn();
-    const pair = rowsOf(ModelFallback({ rule, save, saving: false })).at(-1) as Row & {
+    const pair = rowsOf(ModelFallback({ rules, save, saving: false })).at(-1) as Row & {
       type(props: Row["props"]): unknown;
     };
     const draw = () => {
@@ -270,7 +272,7 @@ describe("ModelFallback", () => {
     return { draw, save };
   };
 
-  it("shows a saved unavailable model and requires a valid replacement", async () => {
+  it("shows a saved unavailable model and appends a new valid pair", async () => {
     catalog = [{ id: "new", label: "New" }, backup];
     const { draw, save } = await renderPair();
     const requested = required(draw()[0]);
@@ -280,7 +282,7 @@ describe("ModelFallback", () => {
     const action = required(draw().at(-1));
     expect(action.props.disabled).toBe(false);
     required(action.props.onPress)();
-    expect(save).toHaveBeenCalledWith({ ...rule, from: "new" });
+    expect(save).toHaveBeenCalledWith([rule, { ...rule, from: "new" }]);
   });
 
   it.each([

@@ -7,6 +7,7 @@ import {
   AccountKindSchema,
   ApiProviderSchema,
   AuthKindSchema,
+  type BackupSummary,
   ExcludedModelsSchema,
   type Family,
   FamilySchema,
@@ -758,6 +759,60 @@ export class StateStore {
 
   private async snapshotNames(): Promise<string[]> {
     return (await listDirectoryNames(this.backups)).filter((name) => SNAPSHOT_NAME.test(name));
+  }
+
+  /** Lists up to 20 newest valid registry snapshots with label diffs against current state (no secrets/emails). */
+  async listBackups(limit = 20): Promise<BackupSummary[]> {
+    const current = await this.read();
+    const currentIds = new Map(current.accounts.map((account) => [account.id, account.label]));
+    const names = (await this.snapshotNames()).sort().reverse().slice(0, limit);
+    const out: BackupSummary[] = [];
+    for (const name of names) {
+      const path = join(this.backups, name);
+      const raw = mergeCursorAccounts(await readRecoverableJson(path)).raw;
+      if (raw === undefined) continue;
+      const parsed = StoredStateSchema.safeParse(raw);
+      if (!parsed.success) continue;
+      const snap = parsed.data;
+      const snapIds = new Set(snap.accounts.map((account) => account.id));
+      const addedLabels = snap.accounts
+        .filter((account) => !currentIds.has(account.id))
+        .map((account) => account.label);
+      const removedLabels = [...currentIds.entries()].filter(([id]) => !snapIds.has(id)).map(([, label]) => label);
+      const stamp = name.slice("state-".length, -".json".length);
+      const iso = stamp.replace(/T(\d{2})-(\d{2})-(\d{2})-(\d{3})Z$/, "T$1:$2:$3.$4Z");
+      out.push({
+        name,
+        at: Number.isFinite(Date.parse(iso)) ? iso : null,
+        accountCount: snap.accounts.length,
+        labels: snap.accounts.map((account) => account.label),
+        addedLabels,
+        removedLabels,
+      });
+    }
+    return out;
+  }
+
+  /** Restores a validated snapshot after backing up the current state atomically. */
+  restoreBackup(name: string): Promise<StoredState> {
+    if (!SNAPSHOT_NAME.test(name)) return Promise.reject(new Error("Invalid backup snapshot name."));
+    return this.mutex.run(async () => {
+      if (this.cached) await this.refreshIfChangedExternally();
+      else this.cached = await this.load();
+      const path = join(this.backups, name);
+      const raw = mergeCursorAccounts(await readRecoverableJson(path)).raw;
+      if (raw === undefined) throw new Error(`Backup ${name} could not be read.`);
+      const parsed = StoredStateSchema.safeParse(raw);
+      if (!parsed.success) throw new Error(`Backup ${name} is not a valid registry snapshot.`);
+      // Back up current state before overwriting so a restore is always reversible.
+      const before = `${JSON.stringify(this.cached, null, 2)}\n`;
+      await this.snapshot(before).catch(() => undefined);
+      const text = await this.write(parsed.data);
+      this.cached = parsed.data;
+      this.cachedText = text;
+      this.cachedVersion = null;
+      return parsed.data;
+    });
   }
 
   /**

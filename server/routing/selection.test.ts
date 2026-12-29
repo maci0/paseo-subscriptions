@@ -442,6 +442,27 @@ describe("chooseAccount", () => {
     expect(pick(Number.NaN)).toBe(a.id);
   });
 
+  it("concentrates new agents on one account until full under fill_first", () => {
+    const first = account({ id: "first", priority: 1, createdAt: "2026-09-01T00:00:00Z" });
+    const second = account({ id: "second", priority: 1, createdAt: "2026-09-02T00:00:00Z" });
+    const lower = account({ id: "lower", priority: 2, createdAt: "2026-08-01T00:00:00Z" });
+    const state = stateWith([second, lower, first], { defaults: { claude: second.id, codex: null, pi: null } });
+    const pick = (used: Record<string, number>) =>
+      chooseAccount(state, {
+        ...base,
+        balanceNewAgents: true,
+        reason: "create",
+        routingStrategy: "fill_first",
+        usageOf: (id) => usage(used[id] ?? 0),
+      })?.account.id;
+    // Default within top priority wins even at 90% used while another account is idle.
+    expect(pick({ [second.id]: 90, [first.id]: 5, [lower.id]: 0 })).toBe(second.id);
+    // Spills to the next top-priority account once the first hits 100%.
+    expect(pick({ [second.id]: 100, [first.id]: 75, [lower.id]: 0 })).toBe(first.id);
+    // Spills to lower priority once all top-priority accounts are full.
+    expect(pick({ [second.id]: 100, [first.id]: 100, [lower.id]: 40 })).toBe(lower.id);
+  });
+
   it("prefers a near weekly reset for new Codex agents with sufficient headroom", () => {
     const soon = account({ id: "codex-soon", family: "codex" });
     const later = account({ id: "codex-later", family: "codex" });

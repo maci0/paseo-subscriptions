@@ -2,8 +2,10 @@ import { defineRpc } from "@getpaseo/plugin";
 import { z } from "zod";
 import { CodexFastUntilSchema, CodexFastZoneSchema } from "./codex-fast-date";
 import {
+  ActivityEventSchema,
   ApiKeyKindSchema,
   ApiPriceSchema,
+  BackupSummarySchema,
   BedrockSourceSchema,
   CloudProjectSchema,
   ExcludedModelsSchema,
@@ -54,10 +56,44 @@ export const getState = defineRpc({
     refreshUsage: z.boolean().optional(),
     /** With `refreshUsage`, only this account's usage is read. */
     accountId: IdSchema.optional(),
+    /** With `refreshUsage`, only this provider family's usage is read. */
+    family: FamilySchema.optional(),
     /** Cursor from the previous state's `agentsSince`; returns only changed agent rows. */
     agentsSince: z.string().max(100).optional(),
   }),
   output: StateViewSchema,
+});
+
+export const getActivity = defineRpc({
+  name: "subscriptions.activity",
+  input: z.strictObject({ limit: z.number().int().min(1).max(100).optional() }),
+  output: z.object({ events: z.array(ActivityEventSchema) }),
+});
+
+export const familyAction = defineRpc({
+  name: "subscriptions.accounts.family_action",
+  input: z.strictObject({
+    family: FamilySchema,
+    action: z.enum(["clear_limits", "enable_all", "pause_non_default"]),
+  }),
+  output: z.object({ ok: z.literal(true), changed: z.number(), moves: ReopenSummarySchema }),
+});
+
+export const listBackups = defineRpc({
+  name: "subscriptions.backups.list",
+  input: z.strictObject({}),
+  output: z.object({ backups: z.array(BackupSummarySchema) }),
+});
+
+export const restoreBackup = defineRpc({
+  name: "subscriptions.backups.restore",
+  input: z.strictObject({
+    name: z
+      .string()
+      .regex(/^[a-zA-Z0-9._-]+\.json$/)
+      .max(120),
+  }),
+  output: z.object({ ok: z.literal(true), accounts: z.number() }),
 });
 
 export const previewRoute = defineRpc({

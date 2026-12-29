@@ -23,6 +23,7 @@ import {
 import {
   ACCOUNT_METADATA_KEY,
   type AccountView,
+  type ActivityEvent,
   AGENT_METADATA_KEY,
   type AgentRoute,
   ANTHROPIC_API,
@@ -31,6 +32,7 @@ import {
   type ApiSummary,
   ApiSummarySchema,
   type AzureSummary,
+  type BackupSummary,
   type BedrockModels,
   type BedrockSource,
   type BedrockSummary,
@@ -57,7 +59,7 @@ import {
   type Usage,
   type UsageWindow,
 } from "../shared/model";
-import { DEFAULT_PREFERENCES, type Preferences } from "../shared/preferences";
+import { DEFAULT_PREFERENCES, effectiveModelFallbacks, type Preferences } from "../shared/preferences";
 import { asRecord } from "../shared/record";
 import type { RedeemResult, ReopenSummary, saveVertex } from "../shared/rpc";
 import { capitalizeFirst, capText, fold, keyHint, lowerFirst, nfc, redactPersonalData, truncate } from "../shared/text";
@@ -945,6 +947,9 @@ export class Service {
   /** Provider-owned Claude config folder each agent last opened in. */
   private readonly agentMains = new Map<string, string>();
   private viewAgentsSeq = 0;
+  /** Bounded in-memory ring buffer of recent routing, failover, limit, reset and fallback events. */
+  private readonly activity: ActivityEvent[] = [];
+  private activitySeq = 0;
   private readonly loginLocks = new KeyedMutex();
   /** Homes of API accounts being set up, which cleanup must leave alone. */
   private readonly creatingHomes = new Set<string>();
@@ -1138,6 +1143,21 @@ export class Service {
   private mintedId(): string {
     const minted = this.nextId();
     return /^[0-9a-f]{12}$/.test(minted) ? minted : createHash("sha256").update(minted).digest("hex").slice(0, 12);
+  }
+
+  private recordActivity(event: Omit<ActivityEvent, "id" | "at">): void {
+    this.activity.push({
+      id: `${++this.activitySeq}`,
+      at: new Date().toISOString(),
+      ...event,
+    });
+    if (this.activity.length > 100) this.activity.splice(0, this.activity.length - 100);
+  }
+
+  /** Returns up to `limit` newest routing/failover/limit/reset/fallback events. */
+  getActivity(limit = 50): ActivityEvent[] {
+    const count = Math.max(1, Math.min(100, limit));
+    return this.activity.slice(-count).reverse();
   }
 
   setPreferences(prefs: Preferences): void {
@@ -2260,16 +2280,25 @@ export class Service {
       if (!id || id === "default" || result?.error) return request;
       return { ...request, metadata: { ...metadata, [CREATED_MODEL_METADATA_KEY]: id } };
     }
-    const rule = this.prefs.modelFallback;
+    const allRules = effectiveModelFallbacks(this.prefs);
+    const chain: string[] = [];
+    let family: Family | null = null;
+    if (this.prefs.autoSwitch && !requestedAccount(request)) {
+      const seen = new Set<string>([model]);
+      let current = model;
+      for (let hop = 0; hop < 3; hop += 1) {
+        const match = allRules.find(
+          (rule) => rule.provider === provider && rule.from === current && rule.to !== current && rule.to !== "default",
+        );
+        if (!match || seen.has(match.to)) break;
+        family ??= match.provider;
+        seen.add(match.to);
+        chain.push(match.to);
+        current = match.to;
+      }
+    }
     const state = await this.store.read();
-    const applies =
-      rule &&
-      rule.provider === provider &&
-      rule.from === model &&
-      rule.to !== model &&
-      rule.to !== "default" &&
-      this.prefs.autoSwitch &&
-      !requestedAccount(request);
+    const applies = chain.length > 0 && family !== null;
     if (
       !applies &&
       !agy &&
@@ -2283,25 +2312,30 @@ export class Service {
       config: id === model ? config : { ...config, model: id },
       metadata: { ...metadata, [CREATED_MODEL_METADATA_KEY]: id },
     });
-    if (!applies) return withModel(model);
-    const family = rule.provider;
-    const eligible = (snapshot: StoredState) => {
+    if (!applies || !family) return withModel(model);
+    const pickTarget = (
+      snapshot: StoredState,
+      candidates: readonly string[],
+    ): { to: string; account: StoredAccount } | null => {
       const now = Date.now();
       const pick = snapshot.nextAgent?.[family];
-      if (pick && Date.parse(pick.until) > now) return false;
-      if (this.predict(snapshot, family, now, model)) return false;
+      if (pick && Date.parse(pick.until) > now) return null;
+      if (this.predict(snapshot, family, now, model)) return null;
       if (
         this.prefs.paidApiFallback &&
         snapshot.accounts.some(
           (a) => a.family === family && isPaidStandIn(a, true) && isUsable(a, now, model, this.usage.get(a.id)),
         )
       )
-        return false;
-      const target = this.predict(snapshot, family, now, rule.to)?.account;
-      return target && canStandIn(target, now, rule.to, this.usage.get(target.id));
+        return null;
+      for (const to of candidates) {
+        const target = this.predict(snapshot, family, now, to)?.account;
+        if (target && canStandIn(target, now, to, this.usage.get(target.id))) return { to, account: target };
+      }
+      return null;
     };
     if (
-      !eligible(state) ||
+      !pickTarget(state, chain) ||
       this.availability.get(family)?.ok === false ||
       (await this.families.resolve(paseo))[provider] !== family
     )
@@ -2310,25 +2344,31 @@ export class Service {
       models?: { id: string; isSelectable?: boolean; thinkingOptions?: { id: string }[] }[];
       error?: unknown;
     } | null> = paseo.providers.listModels(provider, { cwd: config.cwd }).catch((error: unknown) => {
-      log(`could not list models from ${provider} to check a fallback to ${rule.to}`, error);
+      log(`could not list models from ${provider} to check a fallback`, error);
       return null;
     });
     if (!(await settles(catalog, 1500))) return withModel(model);
     const result = await catalog;
-    if (!result) return withModel(model);
-    const { models, error } = result;
-    const target = models?.find((entry) => entry.id === rule.to && entry.isSelectable !== false);
-    if (
-      error ||
-      !target ||
-      (thinkingOptionId &&
-        thinkingOptionId !== "default" &&
-        !target.thinkingOptions?.some((option) => option.id === thinkingOptionId))
-    )
-      return withModel(model);
-    if (this.prefs.modelFallback !== rule || !this.prefs.autoSwitch || !eligible(await this.store.read()))
-      return withModel(model);
-    return withModel(rule.to);
+    if (!result || result.error || !result.models) return withModel(model);
+    const selectable = chain.filter((id) => {
+      const target = result.models?.find((entry) => entry.id === id && entry.isSelectable !== false);
+      if (!target) return false;
+      return (
+        !thinkingOptionId ||
+        thinkingOptionId === "default" ||
+        Boolean(target.thinkingOptions?.some((option) => option.id === thinkingOptionId))
+      );
+    });
+    if (selectable.length === 0 || !this.prefs.autoSwitch) return withModel(model);
+    const chosen = pickTarget(await this.store.read(), selectable);
+    if (!chosen) return withModel(model);
+    this.recordActivity({
+      kind: "fallback",
+      family,
+      accountLabel: chosen.account.label,
+      reason: `Model fallback ${model} → ${chosen.to}`,
+    });
+    return withModel(chosen.to);
   }
 
   async onAgentCreate(
@@ -2882,6 +2922,20 @@ export class Service {
       );
     }
     this.activeAt.set(account.id, now);
+    if (interactive && (request.reason === "create" || decision.skipped)) {
+      this.recordActivity({
+        kind: decision.skipped ? "switch" : "route",
+        family,
+        accountLabel: account.label,
+        fromLabel: decision.skipped?.account.label ?? null,
+        agentId: request.agentId,
+        reason: decision.skipped
+          ? `Skipped ${decision.skipped.account.label} (${decision.skipped.why})`
+          : decision.bind?.source === "balance"
+            ? `New agent (${this.prefs.routingStrategy})`
+            : `New agent (${request.reason})`,
+      });
+    }
     console.log(
       logLine(
         `[Paseo Subscriptions] ${request.provider} agent ${request.agentId} → ${account.label} (${request.reason}${
@@ -3840,6 +3894,13 @@ export class Service {
    * one, then asks for the exact reset time. Returns when the limit ends.
    */
   private async recordLimit(account: StoredAccount, hit: LimitHit, agentId: string, now: number): Promise<string> {
+    this.recordActivity({
+      kind: "limit",
+      family: account.family,
+      accountLabel: account.label,
+      agentId,
+      reason: hit.scope ? `${hit.scope} ${hit.kind} limit` : `${hit.kind} limit reached`,
+    });
     let resetsAt = limitUntil(hit, now);
     if (hit.kind === "window" && hit.scope) {
       this.rememberScope(agentId, hit.scope);
@@ -7267,6 +7328,16 @@ export class Service {
   }
 
   private async appendRow(paseo: PaseoApi, agentId: string, row: SwitchRow): Promise<void> {
+    if (row.outcome === "switched" || row.outcome === "reset") {
+      this.recordActivity({
+        kind: row.outcome === "reset" ? "reset" : "switch",
+        family: row.family,
+        accountLabel: row.to,
+        fromLabel: row.from,
+        agentId,
+        reason: row.outcome === "reset" ? "Spent banked reset" : `Switched (${row.reason})`,
+      });
+    }
     const held = this.heldRows.get(agentId);
     // The thread's move is made, so a held row that says it's still to come has nothing left to say.
     if (held && row.sameConversation && row.outcome === "switched")
@@ -7578,11 +7649,16 @@ export class Service {
     accountId?: string,
     agentsSince?: string,
     changes?: AgentChanges,
+    familyFilter?: Family,
   ): Promise<StateView> {
     this.attach(paseo);
     if (refreshUsage) {
       const state = await this.store.read();
-      const accounts = accountId ? state.accounts.filter((account) => account.id === accountId) : state.accounts;
+      const accounts = accountId
+        ? state.accounts.filter((account) => account.id === accountId)
+        : familyFilter
+          ? state.accounts.filter((account) => account.family === familyFilter)
+          : state.accounts;
       // Renewing a sign-in can take longer than Paseo waits for an answer; later readings show at the next poll.
       await settles(
         Promise.allSettled(
@@ -8420,6 +8496,101 @@ export class Service {
     void this.refreshUsage(accountId, true).catch((error: unknown) =>
       log(`usage refresh for ${accountId} failed`, error),
     );
+  }
+
+  /** Bulk family pool action: clear limits, enable all, or pause non-default accounts. */
+  async familyAction(
+    paseo: PaseoApi,
+    family: Family,
+    action: "clear_limits" | "enable_all" | "pause_non_default",
+  ): Promise<{ changed: number; moves: ReopenSummary }> {
+    const replyBy = performance.now() + REPLY_WAIT_MS;
+    this.attach(paseo);
+    if (action === "pause_non_default" && family === "pi") {
+      throw new Error("Pi accounts can't be disabled.");
+    }
+    let changed = 0;
+    const touchedIds: string[] = [];
+    const now = Date.now();
+    await this.store.update((draft) => {
+      const preferred = defaultAccount(draft, family)?.id ?? null;
+      for (const account of draft.accounts) {
+        if (account.family !== family) continue;
+        if (action === "clear_limits") {
+          const hasLimit = account.limitedUntil !== null || Object.keys(account.modelLimits).length > 0;
+          if (!hasLimit || this.atQuotaCeiling(draft, account.id, now)) continue;
+          liftLimits(account);
+          changed += 1;
+          touchedIds.push(account.id);
+        } else if (action === "enable_all") {
+          if (!account.disabled) continue;
+          account.disabled = false;
+          delete account.pausedFor;
+          changed += 1;
+          touchedIds.push(account.id);
+        } else if (action === "pause_non_default") {
+          if (account.disabled || account.id === preferred) continue;
+          account.disabled = true;
+          dropNextPick(draft, account);
+          changed += 1;
+          touchedIds.push(account.id);
+        }
+      }
+    });
+    if (action === "clear_limits") {
+      if (family === "antigravity") {
+        for (const id of touchedIds) {
+          const usage = this.usage.get(id);
+          if (usage)
+            this.setUsage(id, { ...usage, windows: usage.windows.filter((window) => window.usedPercent < 100) });
+        }
+      }
+      for (const id of touchedIds) {
+        void this.refreshUsage(id, true).catch((error: unknown) => log(`usage refresh for ${id} failed`, error));
+      }
+    }
+    if (changed > 0) {
+      this.recordActivity({
+        kind: action === "clear_limits" ? "reset" : "switch",
+        family,
+        accountLabel: `${FAMILY_LABEL[family]} (${changed})`,
+        reason:
+          action === "clear_limits"
+            ? "Cleared family limits"
+            : action === "enable_all"
+              ? "Enabled all accounts"
+              : "Paused non-default accounts",
+      });
+    }
+    const summary = emptySummary();
+    const moves =
+      changed > 0 && action !== "clear_limits"
+        ? await this.answerBy(replyBy, this.reconcile(paseo, null, undefined, new Map(), { summary }), summary)
+        : summary;
+    return { changed, moves };
+  }
+
+  /** Lists recent registry snapshots with label diffs (no secrets/emails). */
+  listBackups(): Promise<BackupSummary[]> {
+    return this.store.listBackups();
+  }
+
+  /** Restores a validated registry snapshot after backing up current state. */
+  async restoreBackup(paseo: PaseoApi, name: string): Promise<{ accounts: number }> {
+    this.attach(paseo);
+    if (this.moving.size > 0) throw new Error("Wait for active home moves to finish before restoring a backup.");
+    for (const login of this.logins.values()) {
+      if (login.saving) throw new Error("Wait for the active sign-in to finish before restoring a backup.");
+    }
+    const restored = await this.store.restoreBackup(name);
+    this.agentCache = null;
+    this.noteAccountHomes(restored);
+    void this.refreshLaunchers().catch((error: unknown) => log("could not write the shell launchers", error));
+    void this.alignSessions(paseo).catch((error: unknown) => log("aligning agents failed", error));
+    console.log(
+      logLine(`[Paseo Subscriptions] restored registry snapshot ${name} (${restored.accounts.length} accounts)`),
+    );
+    return { accounts: restored.accounts.length };
   }
 
   private assertManualPick(target: StoredAccount, model: string | null | undefined, allowLimited: boolean): void {

@@ -311,6 +311,7 @@ function availablePicks(
   if (!first || candidates.length < 2) return { headroom: first };
 
   const weightTurn = pacing?.routingStrategy === "weighted" && !usesApiKey(first) ? pacing.weightTurn : undefined;
+  const fillFirst = pacing?.routingStrategy === "fill_first";
   const preferred = defaultAccount(state, family)?.id;
   const ranked = candidates.map((account) => {
     const usage = usageOf(account.id);
@@ -326,6 +327,15 @@ function availablePicks(
     const score = groupScore ?? headroomScore(usage, now);
     const tier = [score >= 100 ? 1 : 0, usesApiKey(account) ? UNRANKED : (account.priority ?? UNRANKED)];
     if (weightTurn !== undefined) return { account, tier, room: null, tail: [] };
+    if (fillFirst) {
+      // Concentrate new agents on one account (priority -> default -> CLI login -> oldest) until full/capped.
+      return {
+        account,
+        tier,
+        room: null,
+        tail: [account.id === preferred ? 0 : 1, account.kind === "main" ? 0 : 1, Date.parse(account.createdAt) || 0],
+      };
+    }
     const pending = pacing?.pendingOf(account.id) ?? 0;
     const pace = pacing && groupScore === undefined ? paceScore(usage, pending, now) : undefined;
     if (pacing?.routingStrategy === "soonest") tier.push(...resetRank(usage, now, group));

@@ -1,9 +1,16 @@
 import type { PluginClientContext } from "@getpaseo/plugin/client";
 import { useEffect, useRef, useSyncExternalStore } from "react";
 import { moveProblem } from "../shared/format";
-import { HIDDEN, type StateView } from "../shared/model";
+import { type Family, HIDDEN, type StateView } from "../shared/model";
 import { discoverVertex } from "../shared/planning";
-import { detectBedrockRegion, getState, previewRoute, type ReopenSummary } from "../shared/rpc";
+import {
+  detectBedrockRegion,
+  getActivity,
+  getState,
+  listBackups,
+  previewRoute,
+  type ReopenSummary,
+} from "../shared/rpc";
 import { redactPersonalData } from "../shared/text";
 import { withEveryAgent } from "./agent-routes";
 
@@ -32,8 +39,8 @@ export interface ZeroSubStore {
   getSnapshot(): StoreSnapshot;
   watch(intervalMs: number): () => void;
   watchClosely(): () => void;
-  /** `refreshUsage` reads usage first: only `accountId`'s, or every account's. */
-  refresh(options?: { refreshUsage?: boolean; fresh?: boolean; accountId?: string }): Promise<void>;
+  /** `refreshUsage` reads usage first: `accountId`'s, `family`'s, or every account's. */
+  refresh(options?: { refreshUsage?: boolean; fresh?: boolean; accountId?: string; family?: Family }): Promise<void>;
 }
 
 /** Closure store: Hermes lacks classes in evaluated code, so `new` would throw. */
@@ -74,7 +81,9 @@ export function createZeroSubStore(client: PluginClientContext): ZeroSubStore {
     if (
       contract.name === previewRoute.name ||
       contract.name === discoverVertex.name ||
-      contract.name === detectBedrockRegion.name
+      contract.name === detectBedrockRegion.name ||
+      contract.name === getActivity.name ||
+      contract.name === listBackups.name
     )
       return client.rpc(contract, input);
     try {
@@ -112,9 +121,11 @@ export function createZeroSubStore(client: PluginClientContext): ZeroSubStore {
     return watch(ACTIVE_POLL_MS);
   }
 
-  function refresh(options: { refreshUsage?: boolean; fresh?: boolean; accountId?: string } = {}): Promise<void> {
+  function refresh(
+    options: { refreshUsage?: boolean; fresh?: boolean; accountId?: string; family?: Family } = {},
+  ): Promise<void> {
     if (stopped) return Promise.resolve();
-    if (options.refreshUsage) return refreshUsage(options.accountId);
+    if (options.refreshUsage) return refreshUsage(options.accountId, options.family);
     if (inFlight) {
       if (next) return next;
       if (!options.fresh) return inFlight;
@@ -132,12 +143,12 @@ export function createZeroSubStore(client: PluginClientContext): ZeroSubStore {
     return run;
   }
 
-  /** Asks the daemon to read usage now, `accountId`'s or every account's, then shows the result. */
-  function refreshUsage(accountId?: string): Promise<void> {
-    const key = accountId ?? "";
+  /** Asks the daemon to read usage now, `accountId`'s, `family`'s or every account's, then shows the result. */
+  function refreshUsage(accountId?: string, family?: Family): Promise<void> {
+    const key = accountId ?? (family ? `family:${family}` : "");
     const pending = usageInFlight.get(key);
     if (pending) return pending;
-    const run = query(true, accountId).then((shown) => {
+    const run = query(true, accountId, family).then((shown) => {
       // A poll started during the usage read answered first, maybe with older readings: ask once more.
       if (!shown) return refresh({ fresh: true });
       return undefined;
@@ -150,12 +161,13 @@ export function createZeroSubStore(client: PluginClientContext): ZeroSubStore {
   }
 
   /** Return whether this query's result was shown. Older responses never overwrite newer ones. */
-  function query(withUsage: boolean, accountId?: string): Promise<boolean> {
+  function query(withUsage: boolean, accountId?: string, family?: Family): Promise<boolean> {
     const sequence = ++issued;
     return client
       .rpc(getState, {
         refreshUsage: withUsage ? true : undefined,
         accountId,
+        family,
         agentsSince: snapshot.state?.agentsSince,
       })
       .then((raw) => {

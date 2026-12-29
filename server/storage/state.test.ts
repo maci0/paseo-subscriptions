@@ -872,6 +872,52 @@ describe("StateStore backups", () => {
     expect(kept.at(-1)).toBe(written.at(-1));
     expect(kept[0]?.slice(0, 16)).toBe("state-2026-10-01"); // the oldest day is still there
   });
+
+  it("lists validated snapshots with label diffs and restores safely after backing up current state", async () => {
+    vi.useFakeTimers({ toFake: ["Date"] });
+    vi.setSystemTime(new Date("2026-10-01T00:00:00Z"));
+    const store = new StateStore(path());
+    await store.update((draft) =>
+      Object.assign(draft, {
+        accounts: [{ ...account, id: "a1", label: "Work", email: "secret@example.com" }],
+      }),
+    );
+    vi.setSystemTime(new Date("2026-10-01T00:05:00Z"));
+    await store.update((draft) =>
+      Object.assign(draft, {
+        accounts: [
+          { ...account, id: "a1", label: "Work", email: "secret@example.com" },
+          { ...account, id: "a2", label: "Personal", kind: "managed", home: "/homes/p" },
+        ],
+      }),
+    );
+
+    const list = await store.listBackups();
+    expect(list).toHaveLength(2);
+    expect(list[0]).toMatchObject({
+      accountCount: 2,
+      addedLabels: [],
+      removedLabels: [],
+    });
+    expect(list[1]).toMatchObject({
+      accountCount: 1,
+      addedLabels: [],
+      removedLabels: ["Personal"],
+    });
+    // Never leaks emails into backup summaries.
+    expect(JSON.stringify(list)).not.toContain("secret@example.com");
+
+    // Rejects path traversal and non-snapshot filenames.
+    await expect(store.restoreBackup("../state.json")).rejects.toThrow("Invalid backup snapshot name");
+    await expect(store.restoreBackup("state-2099-01-01T00-00-00-000Z.json")).rejects.toThrow("could not be read");
+
+    vi.setSystemTime(new Date("2026-10-01T00:10:00Z"));
+    const restored = await store.restoreBackup(required(list[1]).name);
+    expect(restored.accounts.map((a) => a.label)).toEqual(["Work"]);
+    // Restoring writes a fresh snapshot of the pre-restore state first.
+    const afterList = await store.listBackups();
+    expect(afterList.length).toBeGreaterThanOrEqual(3);
+  });
 });
 
 describe("stateSnapshotsToKeep", () => {

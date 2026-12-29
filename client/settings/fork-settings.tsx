@@ -4,7 +4,7 @@ import { useEffect, useState } from "react";
 import { View } from "react-native";
 import { modelsError } from "../../shared/format";
 import { FAMILY_LABEL, MODEL_FALLBACK_FAMILIES, OPENCODE_LABEL, OPENCODE_PROVIDER } from "../../shared/model";
-import type { Preferences } from "../../shared/preferences";
+import { MAX_MODEL_FALLBACKS, type ModelFallbackRule, type Preferences } from "../../shared/preferences";
 import { describe } from "../store";
 
 interface CatalogModel {
@@ -150,36 +150,36 @@ function useCatalog(provider: string) {
   return loaded?.paseo === paseo && loaded.provider === provider ? loaded.catalog : { status: "loading" as const };
 }
 
-type Rule = NonNullable<Preferences["modelFallback"]>;
-
 export function ModelFallback({
-  rule,
+  rules,
   save,
   saving,
 }: {
-  rule: Rule | null;
-  save(value: Rule | null): void;
+  rules: readonly ModelFallbackRule[];
+  save(value: ModelFallbackRule[]): void;
   saving: boolean;
 }) {
-  const [provider, setProvider] = useState<Rule["provider"] | "">(rule?.provider ?? "");
+  const [provider, setProvider] = useState<ModelFallbackRule["provider"] | "">(rules[0]?.provider ?? "");
   return (
     <View style={{ gap: 12 }}>
       <SettingsCard>
-        <SettingsRow
-          label="Saved backup"
-          hint={rule ? `${FAMILY_LABEL[rule.provider]} · ${rule.from}\u00a0→ ${rule.to}` : "Off"}
-        />
-        {rule ? (
-          <SettingsAction
-            label="Remove saved backup"
-            actionLabel="Remove"
-            disabled={saving}
-            onPress={() => save(null)}
-          />
-        ) : null}
-        <SettingsSelect<Rule["provider"] | "">
+        {rules.length === 0 ? (
+          <SettingsRow label="Saved backups" hint="Off" />
+        ) : (
+          rules.map((rule) => (
+            <SettingsAction
+              key={`${rule.provider}:${rule.from}`}
+              label="Saved backup"
+              hint={`${FAMILY_LABEL[rule.provider]} · ${rule.from}\u00a0→ ${rule.to}`}
+              actionLabel="Remove"
+              disabled={saving}
+              onPress={() => save(rules.filter((r) => !(r.provider === rule.provider && r.from === rule.from)))}
+            />
+          ))
+        )}
+        <SettingsSelect<ModelFallbackRule["provider"] | "">
           label="Backup provider"
-          hint="With auto-switching on, for new agents whose model is&nbsp;unavailable."
+          hint="With auto-switching on, for new agents whose model is&nbsp;unavailable. Rules can chain."
           value={provider}
           disabled={saving}
           options={[
@@ -189,7 +189,7 @@ export function ModelFallback({
           onValueChange={setProvider}
         />
       </SettingsCard>
-      {provider ? <ModelPair key={provider} provider={provider} rule={rule} save={save} saving={saving} /> : null}
+      {provider ? <ModelPair key={provider} provider={provider} rules={rules} save={save} saving={saving} /> : null}
     </View>
   );
 }
@@ -207,18 +207,19 @@ const noModels = (catalog: Catalog, label = "Models", hint = "This provider has 
 
 function ModelPair({
   provider,
-  rule,
+  rules,
   save,
   saving,
 }: {
-  provider: Rule["provider"];
-  rule: Rule | null;
-  save(value: Rule): void;
+  provider: ModelFallbackRule["provider"];
+  rules: readonly ModelFallbackRule[];
+  save(value: ModelFallbackRule[]): void;
   saving: boolean;
 }) {
   const catalog = useCatalog(provider);
-  const [from, setFrom] = useState(rule?.provider === provider ? rule.from : "");
-  const [to, setTo] = useState(rule?.provider === provider ? rule.to : "");
+  const initial = rules.find((r) => r.provider === provider) ?? null;
+  const [from, setFrom] = useState(initial?.from ?? "");
+  const [to, setTo] = useState(initial?.to ?? "");
   const options =
     catalog.status === "ready"
       ? catalog.models
@@ -238,7 +239,9 @@ function ModelPair({
     ...(id && !available(id) ? [{ value: id, label: `${id} (unavailable)` }] : []),
     ...options.filter((option) => option.value !== exclude),
   ];
-  const unchanged = rule?.provider === provider && from === rule.from && to === rule.to;
+  const replaces = rules.some((r) => r.provider === provider && r.from === from);
+  const unchanged = rules.some((r) => r.provider === provider && r.from === from && r.to === to);
+  const full = !replaces && rules.length >= MAX_MODEL_FALLBACKS;
   return (
     <SettingsCard>
       <SettingsSelect
@@ -259,10 +262,12 @@ function ModelPair({
         onValueChange={setTo}
       />
       <SettingsAction
-        label="Save model pair"
+        label={replaces ? "Update model pair" : "Add model pair"}
         actionLabel="Save"
-        disabled={saving || unchanged || from === to || !available(from) || !available(to)}
-        onPress={() => save({ provider, from, to })}
+        disabled={saving || full || unchanged || from === to || !available(from) || !available(to)}
+        onPress={() =>
+          save([...rules.filter((r) => !(r.provider === provider && r.from === from)), { provider, from, to }])
+        }
       />
     </SettingsCard>
   );

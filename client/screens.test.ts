@@ -242,7 +242,7 @@ describe("the preferences screen", () => {
     select("Handoffs");
     expect(sections()).toEqual(["Continue with another provider", "Continue on OpenCode"]);
     select("Setup");
-    expect(sections()).toEqual(["New agents", "Backup model", "Composer", "Claude sign-ins"]);
+    expect(sections()).toEqual(["New agents", "Backup model", "Composer", "Claude sign-ins", "Backups"]);
     select("Resume");
     expect(box(render()).text).toBe("Unsaved");
   });

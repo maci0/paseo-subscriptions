@@ -24,16 +24,20 @@ import {
   cancelLogin,
   clearAccountLimit,
   detectBedrockRegion,
+  familyAction,
   forkAgent,
+  getActivity,
   getState,
   heldConversations,
   importAccount,
   importPiAccount,
+  listBackups,
   migrateClaudeLaunchers,
   previewRoute,
   redeemReset,
   removeAccount,
   renameAccount,
+  restoreBackup,
   saveVertex,
   setAccountEnabled,
   setAccountPriority,
@@ -194,10 +198,20 @@ export default function contribute(server: PluginServerContext) {
   });
   server.handle(previewRoute, ({ family, model, unavailable }) => service.previewRoute(family, model, unavailable));
   const changes = new AgentChanges();
-  server.handle(getState, async ({ refreshUsage, accountId, agentsSince }, { paseo }) => {
+  server.handle(getState, async ({ refreshUsage, accountId, family, agentsSince }, { paseo }) => {
     await ready;
-    return service.view(paseo, refreshUsage, accountId, agentsSince, changes);
+    return service.view(paseo, refreshUsage, accountId, agentsSince, changes, family);
   });
+  server.handle(getActivity, async ({ limit }) => ({ events: service.getActivity(limit) }));
+  server.handle(familyAction, async ({ family, action }, { paseo }) => ({
+    ok: true as const,
+    ...(await service.familyAction(paseo, family, action)),
+  }));
+  server.handle(listBackups, async () => ({ backups: await service.listBackups() }));
+  server.handle(restoreBackup, async ({ name }, { paseo }) => ({
+    ok: true as const,
+    ...(await service.restoreBackup(paseo, name)),
+  }));
   server.handle(startLogin, ({ family, method, accountId, proxy, shareSessions, scope }) =>
     service.startLogin(family, method, accountId, proxy, shareSessions, scope),
   );

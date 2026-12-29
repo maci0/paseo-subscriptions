@@ -567,7 +567,32 @@ export type AccountView = z.infer<typeof AccountViewSchema>;
 
 export const SelectionReasonSchema = z.enum(["weekly_reset", "weekly_room", "headroom"]);
 
-export const RoutingStrategySchema = z.enum(["usage", "soonest", "weighted"]);
+export const RoutingStrategySchema = z.enum(["usage", "soonest", "weighted", "fill_first"]);
+
+export const ActivityKindSchema = z.enum(["route", "switch", "limit", "reset", "fallback"]);
+export type ActivityKind = z.infer<typeof ActivityKindSchema>;
+
+export const ActivityEventSchema = z.object({
+  id: z.string(),
+  at: z.string(),
+  kind: ActivityKindSchema,
+  family: FamilySchema,
+  accountLabel: z.string(),
+  fromLabel: z.string().nullable().optional(),
+  agentId: z.string().nullable().optional(),
+  reason: z.string(),
+});
+export type ActivityEvent = z.infer<typeof ActivityEventSchema>;
+
+export const BackupSummarySchema = z.object({
+  name: z.string(),
+  at: z.string().nullable(),
+  accountCount: z.number().int().nonnegative(),
+  labels: z.array(z.string()),
+  addedLabels: z.array(z.string()),
+  removedLabels: z.array(z.string()),
+});
+export type BackupSummary = z.infer<typeof BackupSummarySchema>;
 
 export const AgentRouteSchema = z.object({
   agentId: z.string(),

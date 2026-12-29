@@ -1,4 +1,4 @@
-import { formatResetIn } from "../../shared/format";
+import { formatResetIn, isDisabled } from "../../shared/format";
 import {
   type AccountView,
   estimateApiCost,
@@ -122,6 +122,47 @@ export function metrics(account: AccountView, now: number) {
   }
 
   return { room, reset, cost, stale, forecast, waste, weekly: stale || account.ceilingHit ? null : weekly };
+}
+
+export interface PoolHealth {
+  total: number;
+  ready: number;
+  limited: number;
+  signedOut: number;
+  disabled: number;
+  earliestResetAt: string | null;
+}
+
+/** Aggregate health breakdown for a provider family's accounts. */
+export function poolHealth(accounts: readonly AccountView[], now: number): PoolHealth {
+  let ready = 0;
+  let limited = 0;
+  let signedOut = 0;
+  let disabled = 0;
+  let earliest = Infinity;
+  for (const account of accounts) {
+    if (isDisabled(account)) {
+      disabled++;
+      continue;
+    }
+    if (account.status === "signed_out") {
+      signedOut++;
+    } else if (account.status === "limited" || account.ceilingHit) {
+      limited++;
+      const at = Date.parse(account.limitedUntil ?? "");
+      if (Number.isFinite(at) && at > now && at < earliest) earliest = at;
+    } else if (account.status === "ready") {
+      ready++;
+    }
+  }
+  return {
+    total: accounts.length,
+    ready,
+    limited,
+    signedOut,
+    disabled,
+    earliestResetAt: Number.isFinite(earliest) ? new Date(earliest).toISOString() : null,
+  };
 }
 
 export function sortedAccounts<T extends AccountView>(

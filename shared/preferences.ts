@@ -8,6 +8,7 @@ export const STRATEGY_LABEL: Record<z.infer<typeof RoutingStrategySchema>, strin
   usage: "Available quota",
   soonest: "Soonest reset",
   weighted: "Weighted rotation",
+  fill_first: "Fill first",
 };
 
 /**
@@ -42,6 +43,22 @@ export const tileOrder = defineSettings({
   schema: z.preprocess(withoutCursorKey, z.partialRecord(FamilySchema, z.array(z.string()))),
 });
 
+export const MAX_MODEL_FALLBACKS = 16;
+
+const ModelFallbackRuleSchema = z
+  .object({
+    provider: ModelFallbackFamilySchema,
+    from: nfcText(200),
+    to: nfcText(200),
+  })
+  .superRefine((rule, ctx) => {
+    if (rule.from === rule.to)
+      ctx.addIssue({ code: "custom", message: "modelFallback from and to must differ", path: ["to"] });
+    if (rule.to === "default")
+      ctx.addIssue({ code: "custom", message: 'modelFallback to must not be "default"', path: ["to"] });
+  });
+export type ModelFallbackRule = z.output<typeof ModelFallbackRuleSchema>;
+
 export const preferences = defineSettings({
   id: "preferences",
   scope: "host",
@@ -49,21 +66,21 @@ export const preferences = defineSettings({
   schema: z.strictObject({
     /** Move agents that hit usage limits to another account of the same provider. */
     autoSwitch: z.boolean().default(true),
-    modelFallback: z
-      .object({
-        provider: ModelFallbackFamilySchema,
-        from: nfcText(200),
-        to: nfcText(200),
-      })
-      .nullable()
-      .default(null)
-      .superRefine((rule, ctx) => {
-        // The service treats these as never-applies (modelOnCreate: to===model/to==="default"):
-        // accept-and-ignore would save a dead rule the user believes is active.
-        if (rule && rule.from === rule.to)
-          ctx.addIssue({ code: "custom", message: "modelFallback from and to must differ", path: ["to"] });
-        if (rule && rule.to === "default")
-          ctx.addIssue({ code: "custom", message: 'modelFallback to must not be "default"', path: ["to"] });
+    /** Legacy single model fallback rule (merged with `modelFallbacks` via `effectiveModelFallbacks`). */
+    modelFallback: ModelFallbackRuleSchema.nullable().default(null),
+    /** Ordered per-provider model fallback rules for new agents when a model is unavailable. */
+    modelFallbacks: z
+      .array(ModelFallbackRuleSchema)
+      .max(MAX_MODEL_FALLBACKS)
+      .default([])
+      .superRefine((rules, ctx) => {
+        const seen = new Set<string>();
+        rules.forEach((rule, index) => {
+          const key = `${rule.provider}:${rule.from}`;
+          if (seen.has(key))
+            ctx.addIssue({ code: "custom", message: "duplicate model fallback rule", path: [index, "from"] });
+          seen.add(key);
+        });
       }),
     failoverRetries: z.number().int().min(0).max(MAX_FAILOVER_RETRIES).default(MAX_FAILOVER_RETRIES),
     /** Send a follow-up after a switch to resume the interrupted turn. */
@@ -116,6 +133,18 @@ export const preferences = defineSettings({
 });
 
 export type Preferences = z.output<typeof preferences.schema>;
+
+/** Merged fallback rules: `modelFallbacks` plus legacy `modelFallback` when not already listed. */
+export function effectiveModelFallbacks(
+  prefs: Pick<Preferences, "modelFallback" | "modelFallbacks">,
+): ModelFallbackRule[] {
+  const list = [...(prefs.modelFallbacks ?? [])];
+  const legacy = prefs.modelFallback;
+  if (legacy && !list.some((rule) => rule.provider === legacy.provider && rule.from === legacy.from)) {
+    list.push(legacy);
+  }
+  return list;
+}
 
 /** Defaults before first read, derived from the schema so they cannot drift from it. */
 export const DEFAULT_PREFERENCES: Preferences = preferences.schema.parse({});

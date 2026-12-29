@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { AccountView, UsageWindow } from "../../shared/model";
 import { required } from "../../shared/required.test-support";
-import { metrics, sortedAccounts, windowElapsed } from "./metrics";
+import { metrics, poolHealth, sortedAccounts, windowElapsed } from "./metrics";
 
 const now = Date.parse("2026-12-12T12:00:00Z");
 const iso = (hours: number) => new Date(now + hours * 3_600_000).toISOString();
@@ -101,5 +101,25 @@ describe("account metrics", () => {
     expect(ids("reset")).toEqual(["first", "later", "weekly", "unknown"]);
     expect(ids("room")).toEqual(["weekly", "first", "later", "unknown"]);
     expect(ids("cost")).toEqual(["weekly", "first", "later", "unknown"]);
+  });
+
+  it("summarizes aggregate pool health and earliest future reset", () => {
+    const accounts = [
+      account([week], { id: "ready-1", status: "ready" }),
+      account([week], { id: "limited-late", status: "limited", limitedUntil: iso(5) }),
+      account([week], { id: "limited-soon", status: "limited", limitedUntil: iso(2) }),
+      account([week], { id: "limited-past", status: "limited", limitedUntil: iso(-1) }),
+      account([week], { id: "capped", status: "ready", ceilingHit: true }),
+      account([], { id: "out", status: "signed_out" }),
+      account([], { id: "off", status: "ready", disabled: true }),
+    ];
+    expect(poolHealth(accounts, now)).toEqual({
+      total: 7,
+      ready: 1,
+      limited: 4,
+      signedOut: 1,
+      disabled: 1,
+      earliestResetAt: iso(2),
+    });
   });
 });

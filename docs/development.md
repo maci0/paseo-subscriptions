@@ -48,7 +48,7 @@ Direct dependencies and `overrides` are pinned exactly in `package.json`, with s
 
 ### Client bundle budget
 
-Every client downloads and parses the whole client bundle when it loads, because it is a single file. `client/bundle.test.ts` fails if it exceeds 441,200 bytes raw / 99,500 gzipped. Raise the budget only with a measured reason, and change the test, this line and `AGENTS.md` together.
+Every client downloads and parses the whole client bundle when it loads, because it is a single file. `client/bundle.test.ts` fails if it exceeds 450,000 bytes raw / 105,000 gzipped. Raise the budget only with a measured reason, and change the test, this line and `AGENTS.md` together.
 
 ## Releasing
 

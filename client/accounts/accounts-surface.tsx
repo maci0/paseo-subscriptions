@@ -42,6 +42,7 @@ import {
 } from "../../shared/format";
 import {
   type AccountView,
+  type ActivityEvent,
   ExcludedModelsSchema,
   FAMILY_LABEL,
   type Family,
@@ -52,6 +53,8 @@ import { nextActions } from "../../shared/planning";
 import { tileOrder } from "../../shared/preferences";
 import {
   clearAccountLimit,
+  familyAction,
+  getActivity,
   heldConversations,
   removeAccount,
   renameAccount,
@@ -116,7 +119,7 @@ import {
   TableHeader,
 } from "./dashboard";
 import { Field, formActions, useSave, useTextInput } from "./form";
-import { metrics, sortedAccounts, windowElapsed } from "./metrics";
+import { metrics, poolHealth, sortedAccounts, windowElapsed } from "./metrics";
 import { PaceSection } from "./pace";
 import { AddPiAccountModal, HomesHint, PiSectionNotes, ProxyModal, piCardDetails, ShellHint } from "./pi-accounts";
 import { AccountPlan, type PlanDraft, Planning } from "./planning";
@@ -173,7 +176,7 @@ export function AccountsSurface(props: PluginSurfaceProps & { store: ZeroSubStor
       await tiles.reload();
     }
   };
-  const [panel, setPanel] = useState<"display" | "settings" | "plan" | null>(null);
+  const [panel, setPanel] = useState<"display" | "settings" | "plan" | "activity" | null>(null);
   // Keep settings drafts when another toolbar panel takes focus.
   const [visitedSettings, setVisitedSettings] = useState(false);
   const togglePanel = (name: NonNullable<typeof panel>) => {
@@ -183,6 +186,7 @@ export function AccountsSurface(props: PluginSurfaceProps & { store: ZeroSubStor
   const displayOpen = panel === "display";
   const settingsOpen = panel === "settings";
   const planningOpen = panel === "plan";
+  const activityOpen = panel === "activity";
   const accounts = state ? shownAccounts(state) : [];
   const actions = state && planningOpen ? nextActions(accounts, Date.now()) : null;
   const actionCount = actions?.length ?? (state ? nextActions(accounts, Date.now(), true) : 0);
@@ -288,6 +292,17 @@ export function AccountsSurface(props: PluginSurfaceProps & { store: ZeroSubStor
             {state ? (
               <IconButton
                 theme={theme}
+                icon={activityOpen ? "X" : "Activity"}
+                label={activityOpen ? "Close activity" : "Routing activity"}
+                expanded={activityOpen}
+                tooltip={activityOpen ? undefined : "Recent routes, switches and limits"}
+                tooltipPlacement="bottom"
+                onPress={() => togglePanel("activity")}
+              />
+            ) : null}
+            {state ? (
+              <IconButton
+                theme={theme}
                 icon={displayOpen ? "X" : "ListFilter"}
                 label={displayOpen ? "Close display options" : "Account display"}
                 expanded={displayOpen}
@@ -322,6 +337,7 @@ export function AccountsSurface(props: PluginSurfaceProps & { store: ZeroSubStor
           </View>
           {compact ? summary : null}
         </View>
+        {activityOpen ? <ActivityPanel theme={theme} store={store} /> : null}
         {displayOpen ? (
           <DisplayControls display={display} change={setDisplay} store={store} state={state} accounts={accounts} />
         ) : filtered && groups.length ? (
@@ -443,6 +459,88 @@ export function AccountsSurface(props: PluginSurfaceProps & { store: ZeroSubStor
   );
 }
 
+const ACTIVITY_LABEL: Record<ActivityEvent["kind"], string> = {
+  route: "Route",
+  switch: "Switch",
+  limit: "Limit",
+  reset: "Reset",
+  fallback: "Fallback",
+};
+
+function ActivityPanel({ theme, store }: { theme: Theme; store: ZeroSubStore }) {
+  const text = useText(theme);
+  const shown = useShown();
+  const [events, setEvents] = useState<ActivityEvent[] | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const [loading, setLoading] = useState(false);
+  const load = useCallback(async () => {
+    setLoading(true);
+    setError(null);
+    try {
+      const result = await store.rpc(getActivity, { limit: 50 });
+      if (shown.current) setEvents(result.events);
+    } catch (err) {
+      if (shown.current) setError(describe(err));
+    } finally {
+      if (shown.current) setLoading(false);
+    }
+  }, [store, shown]);
+  useEffect(() => {
+    void load();
+  }, [load]);
+  const now = Date.now();
+  return (
+    <Card theme={theme}>
+      <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: 8 }}>
+        <Text style={text.strong}>Routing activity</Text>
+        <IconButton
+          theme={theme}
+          icon="RefreshCw"
+          label="Refresh activity"
+          busy={loading}
+          onPress={() => void load()}
+        />
+      </View>
+      {error ? <ErrorText theme={theme} error={error} /> : null}
+      {!events && loading ? <Text style={text.muted}>Loading…</Text> : null}
+      {events && !events.length ? <Text style={text.muted}>No recent routing events.</Text> : null}
+      {events?.length ? (
+        <View style={{ gap: 6 }}>
+          {events.map((event) => {
+            const target = event.fromLabel
+              ? `${event.fromLabel} → ${event.accountLabel ?? "none"}`
+              : (event.accountLabel ?? "");
+            const detail = [FAMILY_LABEL[event.family], target, event.reason].filter(Boolean).join(" · ");
+            return (
+              <View key={event.id} style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
+                <Badge
+                  theme={theme}
+                  tone={
+                    event.kind === "limit"
+                      ? "warning"
+                      : event.kind === "reset"
+                        ? "success"
+                        : event.kind === "switch" || event.kind === "fallback"
+                          ? "strong"
+                          : "muted"
+                  }
+                  label={ACTIVITY_LABEL[event.kind]}
+                />
+                <Text style={[text.small, { flex: 1 }]} numberOfLines={2}>
+                  {detail}
+                </Text>
+                <Text style={[text.small, { color: theme.colors.foregroundMuted, fontVariant: NUMERALS }]}>
+                  {formatAge(event.at, now)}
+                </Text>
+              </View>
+            );
+          })}
+        </View>
+      ) : null}
+    </Card>
+  );
+}
+
 /** A problem above the accounts; `onRetry` offers to ask the host again. */
 function Notice({
   theme,
@@ -502,8 +600,10 @@ function FamilySection({
   onSignIn(account: AccountView, scope?: string): void;
 }) {
   const text = useText(theme);
+  const toast = useToast();
   const [collapsed, setCollapsed] = useState(false);
   const [section, setSection] = useState<"preview" | "setup" | null>(null);
+  const [familyBusy, setFamilyBusy] = useState<string | null>(null);
   const preview = section === "preview";
   const showSetup = section === "setup";
   const [selected, setSelected] = useState("");
@@ -513,6 +613,23 @@ function FamilySection({
   // A hair under the exact share, so rounding can't push a row's last card to the next line.
   const cardWidth = columns === 1 ? "100%" : (gridWidth + 12) / columns - 12.01;
   const now = Date.now();
+  const health = poolHealth(accounts, now);
+  const runFamilyAction = async (action: "clear_limits" | "enable_all" | "pause_non_default", doneLabel: string) => {
+    setFamilyBusy(action);
+    try {
+      const { changed } = await store.rpc(familyAction, { family, action });
+      toast.show(changed ? `${doneLabel} (${changed})` : "No accounts changed", { variant: "success" });
+    } catch (err) {
+      toast.error(describe(err));
+    } finally {
+      setFamilyBusy(null);
+    }
+  };
+  const refreshFamily = async () => {
+    setFamilyBusy("refresh");
+    await store.refresh({ refreshUsage: true, family });
+    setFamilyBusy(null);
+  };
   const next = accounts.find(
     (a) =>
       a.id === state.nextAccount?.[family] && !isDisabled(a) && a.status !== "signed_out" && a.status !== "checking",
@@ -643,6 +760,17 @@ function FamilySection({
           ) : null}
           {resetSummary ? <Text style={text.small}>{resetSummary}</Text> : null}
         </Pressable>
+        {accounts.length > 0 && family !== "pi" ? (
+          <IconButton
+            theme={theme}
+            icon="RefreshCw"
+            label={`Refresh ${title} usage`}
+            tooltip={`Refresh ${title}`}
+            tooltipAlign="end"
+            busy={familyBusy === "refresh"}
+            onPress={() => void refreshFamily()}
+          />
+        ) : null}
         {hasSetup ? (
           <IconButton
             theme={theme}
@@ -677,6 +805,79 @@ function FamilySection({
           onPress={onAdd}
         />
       </View>
+      {!collapsed && accounts.length >= 2 ? (
+        <View style={{ gap: 6 }}>
+          <View
+            style={{
+              height: 4,
+              borderRadius: RADIUS.bar,
+              overflow: "hidden",
+              flexDirection: "row",
+              gap: 2,
+              backgroundColor: theme.colors.surface2,
+            }}
+          >
+            {health.ready ? <View style={{ flex: health.ready, backgroundColor: theme.colors.statusSuccess }} /> : null}
+            {health.limited ? (
+              <View style={{ flex: health.limited, backgroundColor: theme.colors.statusWarning }} />
+            ) : null}
+            {health.signedOut ? (
+              <View style={{ flex: health.signedOut, backgroundColor: theme.colors.statusDanger }} />
+            ) : null}
+            {health.disabled ? <View style={{ flex: health.disabled, backgroundColor: theme.colors.border }} /> : null}
+          </View>
+          <View style={{ flexDirection: "row", alignItems: "center", flexWrap: "wrap", gap: 6 }}>
+            <Text style={[text.small, { flex: 1, minWidth: 160 }]}>
+              {[
+                health.ready ? `${health.ready} ready` : "",
+                health.limited ? `${health.limited} limited` : "",
+                health.signedOut ? `${health.signedOut} signed out` : "",
+                health.disabled ? `${health.disabled} paused` : "",
+                !health.ready && health.earliestResetAt
+                  ? `next reset ${formatResetIn(health.earliestResetAt, now)}`
+                  : "",
+              ]
+                .filter(Boolean)
+                .join(" · ")}
+            </Text>
+            {health.limited > 0 ? (
+              <Button
+                theme={theme}
+                size="small"
+                tone="secondary"
+                label="Clear limits"
+                busy={familyBusy === "clear_limits"}
+                disabled={familyBusy !== null}
+                onPress={() => void runFamilyAction("clear_limits", "Cleared limits")}
+              />
+            ) : null}
+            {family !== "pi" && health.disabled > 0 ? (
+              <Button
+                theme={theme}
+                size="small"
+                tone="secondary"
+                label="Enable all"
+                busy={familyBusy === "enable_all"}
+                disabled={familyBusy !== null}
+                onPress={() => void runFamilyAction("enable_all", "Enabled accounts")}
+              />
+            ) : null}
+            {family !== "pi" &&
+            accounts.some((a) => a.isDefault) &&
+            accounts.some((a) => !isDisabled(a) && !a.isDefault) ? (
+              <Button
+                theme={theme}
+                size="small"
+                tone="secondary"
+                label="Pause backups"
+                busy={familyBusy === "pause_non_default"}
+                disabled={familyBusy !== null}
+                onPress={() => void runFamilyAction("pause_non_default", "Paused non-default accounts")}
+              />
+            ) : null}
+          </View>
+        </View>
+      ) : null}
       {previewButton ? (
         <>
           <View style={{ flexDirection: "row", alignItems: "center", flexWrap: "wrap", gap: 6 }}>

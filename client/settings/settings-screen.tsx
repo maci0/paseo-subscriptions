@@ -1,24 +1,30 @@
 import { type PluginSurfaceProps, useHosts, useSettings } from "@getpaseo/plugin/client";
 import {
+  Modal,
   SettingsAction,
   SettingsCard,
   SettingsInput,
   SettingsSection,
   SettingsSelect,
   SettingsSwitch,
+  useToast,
 } from "@getpaseo/plugin/client/ui";
 import { useState } from "react";
 import { Platform, Text, View } from "react-native";
+import { formatAge } from "../../shared/format";
+import type { BackupSummary } from "../../shared/model";
 import {
   DEFAULT_CONTINUE_PROMPT,
+  effectiveModelFallbacks,
   MAX_FAILOVER_RETRIES,
   type Preferences,
   preferences,
   STRATEGY_LABEL,
 } from "../../shared/preferences";
-import { PRETTY, useText } from "../ui";
+import { listBackups, restoreBackup } from "../../shared/rpc";
+import { ACTIONS, Button, PRETTY, useText } from "../ui";
 import { useSegments } from "../segments";
-import { useStore, type ZeroSubStore } from "../store";
+import { describe, useShown, useStore, type ZeroSubStore } from "../store";
 import { ComposerPillRows } from "./composer-settings";
 import { ForkDestinationRows, ModelFallback, OpenCodeForkRows } from "./fork-settings";
 
@@ -270,13 +276,16 @@ export function PreferencesScreen({
                       ? "Soonest weekly reset within each priority, then short windows."
                       : settings.values.routingStrategy === "weighted"
                         ? "Split starts by weight within each priority."
-                        : "Compare quota within each priority."
+                        : settings.values.routingStrategy === "fill_first"
+                          ? "Fill one account before spilling to the next (best prompt caching)."
+                          : "Compare quota within each priority."
                 }
                 options={[
                   { value: "default", label: "Default account" },
                   { value: "usage", label: STRATEGY_LABEL.usage },
                   { value: "soonest", label: STRATEGY_LABEL.soonest },
                   { value: "weighted", label: STRATEGY_LABEL.weighted },
+                  { value: "fill_first", label: STRATEGY_LABEL.fill_first },
                 ]}
                 value={settings.values.balanceNewAgents ? settings.values.routingStrategy : "default"}
                 disabled={settings.saving}
@@ -298,9 +307,9 @@ export function PreferencesScreen({
           </SettingsSection>
           <SettingsSection title="Backup model">
             <ModelFallback
-              key={JSON.stringify(settings.values.modelFallback)}
-              rule={settings.values.modelFallback}
-              save={(modelFallback) => save({ modelFallback })}
+              key={JSON.stringify(effectiveModelFallbacks(settings.values))}
+              rules={effectiveModelFallbacks(settings.values)}
+              save={(modelFallbacks) => save({ modelFallbacks, modelFallback: null })}
               saving={settings.saving}
             />
           </SettingsSection>
@@ -327,8 +336,115 @@ export function PreferencesScreen({
               ) : null}
             </SettingsCard>
           </SettingsSection>
+          <SettingsSection title="Backups">
+            <BackupsCard theme={theme} store={store} />
+          </SettingsSection>
         </View>
       ) : null}
     </View>
+  );
+}
+
+function BackupsCard({ theme, store }: { theme: PluginSurfaceProps["theme"]; store: ZeroSubStore }) {
+  const toast = useToast();
+  const text = useText(theme);
+  const shown = useShown();
+  const [backups, setBackups] = useState<BackupSummary[] | null>(null);
+  const [loading, setLoading] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [confirm, setConfirm] = useState<BackupSummary | null>(null);
+  const [restoring, setRestoring] = useState(false);
+
+  const load = async () => {
+    setLoading(true);
+    setError(null);
+    try {
+      const result = await store.rpc(listBackups, {});
+      if (shown.current) setBackups(result.backups);
+    } catch (err) {
+      if (shown.current) setError(describe(err));
+    } finally {
+      if (shown.current) setLoading(false);
+    }
+  };
+
+  const applyRestore = async (target: BackupSummary) => {
+    setRestoring(true);
+    try {
+      const result = await store.rpc(restoreBackup, { name: target.name });
+      if (!shown.current) return;
+      setConfirm(null);
+      toast.show(`Restored ${result.accounts} accounts`, { variant: "success" });
+      await load();
+    } catch (err) {
+      if (shown.current) toast.error(describe(err));
+    } finally {
+      if (shown.current) setRestoring(false);
+    }
+  };
+
+  return (
+    <>
+      <SettingsCard>
+        <SettingsAction
+          label="Registry snapshots"
+          hint={
+            backups
+              ? backups.length
+                ? `${backups.length} snapshot${backups.length === 1 ? "" : "s"}. Current state is saved before restoring.`
+                : "No snapshots yet. Backups are written before registry changes."
+              : "Inspect or restore previous account registries."
+          }
+          error={error}
+          actionLabel={backups ? "Refresh" : "Show"}
+          disabled={loading || restoring}
+          onPress={() => void load()}
+        />
+        {backups?.map((backup) => {
+          const parts = [
+            backup.addedLabels.length ? `+${backup.addedLabels.join(", ")}` : "",
+            backup.removedLabels.length ? `-${backup.removedLabels.join(", ")}` : "",
+          ].filter(Boolean);
+          return (
+            <SettingsAction
+              key={backup.name}
+              label={`${backup.at ? formatAge(backup.at) : backup.name} · ${backup.accountCount} account${backup.accountCount === 1 ? "" : "s"}`}
+              hint={parts.length ? parts.join(" · ") : "Same accounts as now"}
+              actionLabel="Restore"
+              disabled={restoring}
+              onPress={() => setConfirm(backup)}
+            />
+          );
+        })}
+      </SettingsCard>
+      {confirm ? (
+        <Modal title="Restore registry backup" open onOpenChange={(open) => !open && !restoring && setConfirm(null)}>
+          <Modal.Content>
+            <View style={{ gap: 12 }}>
+              <Text style={text.body}>
+                Restore {confirm.accountCount} account{confirm.accountCount === 1 ? "" : "s"} from{" "}
+                {confirm.at ? formatAge(confirm.at) : confirm.name}? Your current registry is backed up first.
+              </Text>
+              <View style={ACTIONS}>
+                <Button
+                  theme={theme}
+                  tone="secondary"
+                  label="Cancel"
+                  disabled={restoring}
+                  onPress={() => setConfirm(null)}
+                />
+                <Button
+                  theme={theme}
+                  tone="danger"
+                  label="Restore"
+                  busy={restoring}
+                  onPress={() => void applyRestore(confirm)}
+                />
+              </View>
+            </View>
+          </Modal.Content>
+        </Modal>
+      ) : null}
+    </>
   );
 }
