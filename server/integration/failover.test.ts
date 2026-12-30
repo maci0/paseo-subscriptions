@@ -6518,7 +6518,9 @@ describe("changing the default account", () => {
       context,
     );
     const changing = service.setDefault(paseo, HELLO);
-    await vi.waitFor(async () => expect((await store.read()).defaults.claude).toBe(HELLO));
+    await vi.waitFor(() => expect((service as unknown as { pinning: number }).pinning).toBe(1));
+    // Default and pins are written together in one update, so disk still holds the old default while routing settles.
+    expect((await store.read()).defaults.claude).toBe(WORK);
     release();
     const [summary, opened] = await Promise.all([changing, opening]);
 
@@ -6531,10 +6533,7 @@ describe("changing the default account", () => {
   });
 
   it("leaves agents that are only starting now to the new default", async () => {
-    let release = () => {};
-    let gate: Promise<void> | undefined;
-    let reloading: Promise<unknown> | undefined;
-    const { service, store, paseo, reopened } = await setUpAgents(
+    const { service, store, paseo, context, reopened } = await setUpAgents(
       {
         accounts: [
           account(MAIN, "marketing", "main"),
@@ -6543,37 +6542,22 @@ describe("changing the default account", () => {
         ] as never,
         defaults: { claude: WORK, codex: null, pi: null },
         bindings: {},
-        sessions: { reloading: session(WORK) },
+        sessions: { existing: session(WORK) },
       },
       [
         { id: "fresh", status: "initializing" }, // listed before Paseo asked Paseo Subscriptions where to open it
-        { id: "reloading", status: "idle" },
+        { id: "existing", status: "idle" },
       ],
-      {
-        claude: { prepareHome: async () => gate },
-        // Paseo reloads this one after the default changed, while the open agents are being listed.
-        onList: async (service, context) => {
-          // The service also lists agents as it attaches, before the default changes.
-          if ((await store.read()).defaults.claude !== HELLO) return;
-          reloading ??= service.onSessionOpen(
-            { agentId: "reloading", provider: "claude", reason: "refresh", purpose: "interactive", env: {} } as never,
-            context,
-          );
-        },
-      },
     );
-    await service.onSessionOpen(
-      { agentId: "reloading", provider: "claude", reason: "resume", purpose: "interactive", env: {} } as never,
-      { paseo } as never,
-    );
-    gate = new Promise<void>((resolve) => (release = resolve));
     expect(await service.setDefault(paseo, HELLO)).toEqual(NOTHING_MOVED);
-    release();
-    await reloading;
+    await service.onSessionOpen(
+      { agentId: "fresh", provider: "claude", reason: "create", purpose: "interactive", env: {} } as never,
+      context,
+    );
     const state = await store.read();
-    expect(state.sessions.reloading?.accountId).toBe(HELLO);
-    expect(state.bindings.reloading).toBeUndefined();
+    expect(state.sessions.fresh?.accountId).toBe(HELLO);
     expect(state.bindings.fresh).toBeUndefined();
+    expect(state.bindings.existing).toMatchObject({ accountId: WORK, source: "auto" });
     expect(reopened).toEqual([]);
   });
 
@@ -6693,7 +6677,8 @@ describe("changing the default account", () => {
     );
     await vi.waitFor(() => expect(preparing).toBe(true));
     const changing = service.setDefault(paseo, HELLO);
-    await vi.waitFor(async () => expect((await store.read()).defaults.claude).toBe(HELLO));
+    await vi.waitFor(() => expect((service as unknown as { pinning: number }).pinning).toBe(1));
+    expect((await store.read()).defaults.claude).toBe(WORK);
     expect(await service.alignSessions(paseo)).toEqual(NOTHING_MOVED);
     release();
     await Promise.all([changing, opening]);

@@ -8271,35 +8271,45 @@ export class Service {
     if (!portable) await this.pinThreads(paseo, account.family);
     // Conversations that can't move (Codex threads) are pinned, so this only moves portable ones.
     let agentIds: string[] | undefined;
-    let previous: string | null = null;
+    let kept = 0;
     this.pinning += 1;
     try {
+      const keepOpen = portable && !this.prefs.moveAgentsOnDefaultChange;
+      let openToKeep: Awaited<ReturnType<typeof matchingAgents>> | null = null;
+      let beforeOpen = 0;
+      if (keepOpen) {
+        // A session being routed may have gone by the old default: let it record where it opens first.
+        if (this.routing.size > 0) await settles(Promise.allSettled(this.routing.keys()), ROUTING_WAIT_MS);
+        beforeOpen = Date.now();
+        const families = await this.families.resolve(paseo);
+        openToKeep = await matchingAgents(
+          paseo,
+          (agent) => families[agent.provider] === account.family && !agent.archivedAt && isLive(agent.status),
+        );
+        // This listing is fresh, so it's also where the agents' models are read from.
+        for (const agent of openToKeep) this.noteModel(agent);
+      }
       await this.store.update((draft) => {
         const target = eligible(draft);
-        previous = draft.defaults[target.family] ?? null;
+        const previous = draft.defaults[target.family] ?? null;
         draft.defaults[target.family] = target.id;
         // Explicitly choosing an Antigravity default can pair entries added before identity was available.
         const peer = target.family === "antigravity" ? subscriptionLoginPeer(draft, target) : undefined;
         if (peer?.signedIn) preferSubscriptionLogin(draft, target, peer, portable);
+        if (openToKeep) {
+          // Write the new default and open-agent pins in one atomic update so a crash can't leave
+          // open agents unpinned against the "move open agents" setting.
+          const pinned = this.applyOpenAgentPins(draft, account.family, target.id, previous, openToKeep, beforeOpen);
+          kept = pinned.kept;
+          agentIds = pinned.moving;
+        }
       });
-      if (portable && !this.prefs.moveAgentsOnDefaultChange) {
-        // The new default is for what comes next: open agents stay on the account they run on. If they
-        // can't be kept, the old default comes back, or alignment would move them all to the new one.
-        const { kept, moving } = await this.keepOpenAgents(paseo, account.family, account.id, previous).catch(
-          async (error: unknown) => {
-            await this.store.update((draft) => {
-              if (draft.defaults[account.family] === account.id) draft.defaults[account.family] = previous;
-            });
-            throw error;
-          },
-        );
+      if (keepOpen) {
         console.log(
           logLine(
             `[Paseo Subscriptions] ${account.label} is the default now; ${kept} open agent${kept === 1 ? " stays on its" : "s stay on their"} account`,
           ),
         );
-        // Agents that can't stay where they are move as they would with the switch on; nothing else does.
-        agentIds = moving;
       }
     } finally {
       this.pinning -= 1;
@@ -8496,58 +8506,54 @@ export class Service {
    * (`previous`), which they chose; otherwise it was only standing in, and an "auto" binding there
    * lets it go once a subscription account can take it (see `chooseAccount`).
    */
-  private async keepOpenAgents(
-    paseo: PaseoApi,
+  private applyOpenAgentPins(
+    draft: StoredState,
     family: Family,
     newDefault: string,
-    previous: string | null = null,
-  ): Promise<{ kept: number; moving: string[] }> {
-    // A session being routed may have gone by the old default: let it record where it opens first.
-    if (this.routing.size > 0) await settles(Promise.allSettled(this.routing.keys()), ROUTING_WAIT_MS);
-    const families = await this.families.resolve(paseo);
-    const open = await matchingAgents(
-      paseo,
-      (agent) => families[agent.provider] === family && !agent.archivedAt && isLive(agent.status),
-    );
+    previous: string | null,
+    open: Awaited<ReturnType<typeof matchingAgents>>,
+    beforeOpen: number,
+  ): { kept: number; moving: string[] } {
     let kept = 0;
     const moving: string[] = [];
-    if (open.length === 0) return { kept, moving };
-    // This listing is fresh, so it's also where the agents' models are read from.
-    for (const agent of open) this.noteModel(agent);
     const now = Date.now();
     const at = new Date(now).toISOString();
-    await this.store.update((draft) => {
-      // Where these open isn't recorded yet, and a session routed now goes by the new default.
-      const routing = new Set(this.routing.values());
-      for (const agent of open) {
-        if (routing.has(agent.id)) continue;
-        // An agent with an account of its own never followed the default.
-        if (findAccount(draft, draft.bindings[agent.id]?.accountId)?.family === family) continue;
-        // Still starting, and not routed yet: it will be, by the new default.
-        if (agent.status === "initializing" && !draft.sessions[agent.id]) continue;
-        const current = findAccount(draft, this.runningOn(draft, agent.id, family));
-        if (
-          !current ||
-          current.family !== family ||
-          !isUsable(current, now, this.agentModels.get(agent.id), this.usage.get(current.id))
-        )
-          moving.push(agent.id);
-        else if (current.id !== newDefault) {
-          // "auto", like a limit switch, so the account button still offers "Follow default". On a paid
-          // stand-in it wasn't on by the old default, it's there only because every subscription was out:
-          // also when paid fallback opened its session there and the setting has been turned off since.
-          const session = draft.sessions[agent.id];
-          const standIn =
-            isPaidStandIn(current, this.prefs.paidApiFallback) ||
-            (session?.standIn === true && session.accountId === current.id);
-          draft.bindings[agent.id] =
-            standIn && current.id === previous
-              ? { accountId: current.id, source: "user", at }
-              : { accountId: current.id, source: "auto", at, ...(standIn ? { standIn: true as const } : {}) };
-          kept += 1;
-        }
+    // Where these open isn't recorded yet, and a session routed after this update goes by the new default.
+    const seen = new Set<string>();
+    const pinOne = (agentId: string, status: string | null) => {
+      seen.add(agentId);
+      // An agent with an account of its own never followed the default.
+      if (findAccount(draft, draft.bindings[agentId]?.accountId)?.family === family) return;
+      // Still starting, and not routed yet: it will be, by the new default.
+      if (status === "initializing" && !draft.sessions[agentId]) return;
+      const current = findAccount(draft, this.runningOn(draft, agentId, family));
+      if (
+        !current ||
+        current.family !== family ||
+        !isUsable(current, now, this.agentModels.get(agentId), this.usage.get(current.id))
+      ) {
+        moving.push(agentId);
+      } else if (current.id !== newDefault) {
+        // "auto", like a limit switch, so the account button still offers "Follow default". On a paid
+        // stand-in it wasn't on by the old default, it's there only because every subscription was out:
+        // also when paid fallback opened its session there and the setting has been turned off since.
+        const session = draft.sessions[agentId];
+        const standIn =
+          isPaidStandIn(current, this.prefs.paidApiFallback) ||
+          (session?.standIn === true && session.accountId === current.id);
+        draft.bindings[agentId] =
+          standIn && current.id === previous
+            ? { accountId: current.id, source: "user", at }
+            : { accountId: current.id, source: "auto", at, ...(standIn ? { standIn: true as const } : {}) };
+        kept += 1;
       }
-    });
+    };
+    for (const agent of open) pinOne(agent.id, agent.status);
+    // Also pin any agent that opened under the old default while `matchingAgents` was in flight.
+    for (const [agentId, session] of Object.entries(draft.sessions)) {
+      if (seen.has(agentId) || session.family !== family) continue;
+      if (Date.parse(session.openedAt) >= beforeOpen) pinOne(agentId, null);
+    }
     return { kept, moving };
   }
 
@@ -8651,14 +8657,31 @@ export class Service {
     return this.store.listBackups();
   }
 
+  private assertCanRestoreBackup(current?: StoredState): void {
+    if (this.moving.size > 0 || (current && Object.keys(current.moves).length > 0)) {
+      throw new Error("Wait for active home moves to finish before restoring a backup.");
+    }
+    for (const login of this.logins.values()) {
+      if (!login.finishedAt || login.saving) {
+        throw new Error("Wait for the active sign-in to finish before restoring a backup.");
+      }
+    }
+    if (this.creatingHomes.size > 0) {
+      throw new Error("Wait for account setup to finish before restoring a backup.");
+    }
+    if (this.redeeming.size > 0) {
+      throw new Error("Wait for the active limit reset to finish before restoring a backup.");
+    }
+    if (this.switching.size > 0 || this.reloads.size > 0 || this.pinning > 0) {
+      throw new Error("Wait for active account switches to finish before restoring a backup.");
+    }
+  }
+
   /** Restores a validated registry snapshot after backing up current state. */
   async restoreBackup(paseo: PaseoApi, name: string): Promise<{ accounts: number }> {
     this.attach(paseo);
-    if (this.moving.size > 0) throw new Error("Wait for active home moves to finish before restoring a backup.");
-    for (const login of this.logins.values()) {
-      if (login.saving) throw new Error("Wait for the active sign-in to finish before restoring a backup.");
-    }
-    const restored = await this.store.restoreBackup(name);
+    this.assertCanRestoreBackup();
+    const restored = await this.store.restoreBackup(name, (current) => this.assertCanRestoreBackup(current));
     this.agentCache = null;
     this.noteAccountHomes(restored);
     void this.refreshLaunchers().catch((error: unknown) => log("could not write the shell launchers", error));
@@ -10015,17 +10038,17 @@ export class Service {
             "This account sends its key over plain http://, which a proxy can read. To use a new proxy, remove the account and add it again with its key and the proxy, or switch to an https:// base URL.",
           );
         }
-        await adapter.setProxy(main ? null : account.home, proxy, this.stillHas(account));
-        // Without its own, it goes through the one it inherits: put its own back if that would read the key.
+        // Check the resulting settings before writing: without its own proxy it would fall back to the
+        // inherited one, which must never read an API key over plain http:// even briefly.
         if (clearTextProxy && keyed && !proxy && before && account.home) {
-          const through = await clearTextProxy(account.home, keyed.baseUrl);
+          const through = await clearTextProxy(account.home, keyed.baseUrl, null);
           if (through) {
-            await adapter.setProxy(account.home, before, this.stillHas(account));
             throw new Error(
               `This account sends its key over plain http://, and without its own proxy it would go through ${maskProxy(through)}, which could read it. Switch to an https:// base URL first, or keep this proxy.`,
             );
           }
         }
+        await adapter.setProxy(main ? null : account.home, proxy, this.stillHas(account));
         return { account, proxy, kept };
       }),
     );

@@ -1,6 +1,6 @@
 import { type ChildProcessWithoutNullStreams, spawn } from "node:child_process";
 import { randomUUID } from "node:crypto";
-import { mkdir } from "node:fs/promises";
+import { chmod, copyFile, mkdir, rename } from "node:fs/promises";
 import { join } from "node:path";
 import {
   type ApiSummary,
@@ -35,6 +35,7 @@ import { azureIdentity, readAzureAccount } from "./azure";
 import { CODEX_SUBSCRIPTION_URL, codexBilling, planLabel } from "./billing";
 import { providerCommand } from "./binaries";
 import { detectCodexLimit, detectCodexSignOut } from "./limits";
+import { runStagedLogin } from "./staged-login";
 
 /** The originator Codex's own CLI logs in with; the sign-in service knows it. */
 const CLIENT_NAME = "codex_cli_rs";
@@ -520,14 +521,49 @@ export class CodexAdapter implements FamilyAdapter {
     }
   }
 
-  async login(home: string | null, method: LoginMethod): Promise<LoginHandle> {
+  async login(home: string | null, method: LoginMethod, expectedIdentity?: string | null): Promise<LoginHandle> {
     if (isAzureHome(home)) throw new Error("Azure OpenAI accounts use an API key: change it from the account's card.");
-    this.snapshots.delete(home ?? "");
-    this.modelCatalogs.delete(home);
-    const server = await AppServer.open(spawnEnv(await this.env(home), "codex"));
-    return new CodexLogin(server, method, () => {
+    if (!home || !expectedIdentity) {
       this.snapshots.delete(home ?? "");
       this.modelCatalogs.delete(home);
+      const server = await AppServer.open(spawnEnv(await this.env(home), "codex"));
+      return new CodexLogin(server, method, () => {
+        this.snapshots.delete(home ?? "");
+        this.modelCatalogs.delete(home);
+      });
+    }
+
+    return runStagedLogin({
+      family: "codex",
+      home,
+      expectedIdentity,
+      prepare: async (staged) => {
+        await copyFile(join(home, "config.toml"), join(staged, "config.toml")).catch((error: unknown) => {
+          if ((error as NodeJS.ErrnoException).code !== "ENOENT") throw error;
+        });
+      },
+      start: async (staged) => {
+        this.snapshots.delete(staged);
+        this.modelCatalogs.delete(staged);
+        const server = await AppServer.open(spawnEnv(await this.env(staged), "codex"));
+        return new CodexLogin(server, method, () => {
+          this.snapshots.delete(staged);
+          this.modelCatalogs.delete(staged);
+        });
+      },
+      readIdentity: (staged) => this.identity(staged),
+      commit: async (staged, isCanceled) => {
+        const source = join(staged, "auth.json");
+        await chmod(source, 0o600);
+        if (isCanceled()) return;
+        await rename(source, join(home, "auth.json"));
+        this.snapshots.delete(home);
+        this.modelCatalogs.delete(home);
+      },
+      cleanup: async (staged) => {
+        this.snapshots.delete(staged);
+        this.modelCatalogs.delete(staged);
+      },
     });
   }
 

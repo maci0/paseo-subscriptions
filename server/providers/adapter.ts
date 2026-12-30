@@ -165,7 +165,7 @@ export interface FamilyAdapter {
   clearTextProxy?(
     home: string,
     baseUrl: string | null,
-    through?: string,
+    through?: string | null,
     entryEnv?: Readonly<Record<string, string>>,
   ): Promise<string | null>;
   /**

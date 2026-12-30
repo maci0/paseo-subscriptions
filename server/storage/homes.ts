@@ -1347,18 +1347,38 @@ function keyKindOf(env: Record<string, string>): ApiKeyKind | null {
  * Proxy that can read an added Claude account's plain http:// requests to `baseUrl`, including
  * the key. Null for https://, no proxy or a bypass. Apply generated settings env over daemon
  * and Paseo env, as Claude Code does. `through` tests another proxy (for example a new CLI proxy)
- * with the same bypass list. Both http_proxy and https_proxy count.
+ * with the same bypass list; `through === null` checks the resulting settings with the account's
+ * own proxy cleared, without writing to disk. Both http_proxy and https_proxy count.
  */
 export async function claudeClearTextProxy(
   home: string,
   baseUrl: string | null,
-  through?: string,
+  through?: string | null,
   entryEnv?: Readonly<Record<string, string>>,
 ): Promise<string | null> {
   if (!baseUrl || !plainHttp(baseUrl)) return null;
-  // An unreadable settings file must not read as "no proxy": the no-proxy list it may carry is
-  // what keeps this key direct, so the check throws and names the file.
-  const settings = await readSettings(join(home, "settings.json"));
+  let settings: Json | null;
+  if (through === null) {
+    const main = await readMainSettings();
+    const target = join(home, "settings.json");
+    const current = await lstat(target).catch(() => null);
+    let account = await readSettings(join(home, ACCOUNT_SETTINGS));
+    if (!account) {
+      account = current?.isFile() ? ((await readSettings(target)) ?? {}) : {};
+    } else if (current?.isFile()) {
+      account = (await foldSavedSettings(home, account, main)) ?? account;
+    }
+    const nextEnv: Json = isRecord(account.env) ? { ...account.env } : {};
+    for (const key of PROXY_KEYS) delete nextEnv[key];
+    const nextAccount: Json = { ...account, env: nextEnv };
+    if (Object.keys(nextEnv).length === 0) delete nextAccount.env;
+    const inherited = { ...process.env, ...providerEnv("claude") };
+    settings = accountSettings(main, nextAccount, inherited);
+  } else {
+    // An unreadable settings file must not read as "no proxy": the no-proxy list it may carry is
+    // what keeps this key direct, so the check throws and names the file.
+    settings = await readSettings(join(home, "settings.json"));
+  }
   const env: Record<string, string | undefined> = {
     ...process.env,
     ...providerEnv("claude"),

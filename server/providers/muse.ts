@@ -1,7 +1,7 @@
 import { spawn } from "node:child_process";
-import { readFile } from "node:fs/promises";
+import { chmod, mkdir, readFile, rename } from "node:fs/promises";
 import { join } from "node:path";
-import type { UsageWindow } from "../../shared/model";
+import type { LoginMethod, UsageWindow } from "../../shared/model";
 import { fold } from "../../shared/text";
 import { run, stripAnsi, urlFromOutput } from "../runtime/run-command";
 import { prepareMuseHome } from "../storage/homes";
@@ -21,6 +21,7 @@ import {
   type UsageRead,
 } from "./adapter";
 import { browserCaptureScript, museRouted, providerCommand } from "./binaries";
+import { runStagedLogin } from "./staged-login";
 
 /**
  * Muse Code (`muse` CLI, built-in `muse` provider): stores login in `$XDG_CONFIG_HOME/muse/auth.json`;
@@ -255,13 +256,31 @@ export class MuseAdapter implements FamilyAdapter {
     return { outcome: "none", message: "Muse has no banked resets.", left: null };
   }
 
-  async login(home: string | null): Promise<LoginHandle> {
+  async login(home: string | null, _method?: LoginMethod, expectedIdentity?: string | null): Promise<LoginHandle> {
     if (home && this.platform !== "linux") throw new Error(UNSUPPORTED);
-    const { command, prefix } = await museCommand();
-    const env = await this.commandEnv(home);
-    const shim = await browserCaptureScript();
-    env.BROWSER = shim ?? "true";
-    return new MuseLogin(command, [...prefix, "login"], env);
+    const startIn = async (dir: string | null): Promise<LoginHandle> => {
+      const { command, prefix } = await museCommand();
+      const env = await this.commandEnv(dir);
+      const shim = await browserCaptureScript();
+      env.BROWSER = shim ?? "true";
+      return new MuseLogin(command, [...prefix, "login"], env);
+    };
+    if (!home || !expectedIdentity) return startIn(home);
+
+    return runStagedLogin({
+      family: "muse",
+      home,
+      expectedIdentity,
+      start: (staged) => startIn(staged),
+      readIdentity: (staged) => this.identity(staged),
+      commit: async (staged, isCanceled) => {
+        const source = join(staged, "muse", "auth.json");
+        await mkdir(join(home, "muse"), { recursive: true, mode: 0o700 });
+        await chmod(source, 0o600);
+        if (isCanceled()) return;
+        await rename(source, join(home, "muse", "auth.json"));
+      },
+    });
   }
 
   async logout(home: string): Promise<void> {

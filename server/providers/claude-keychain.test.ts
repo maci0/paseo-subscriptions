@@ -1,3 +1,6 @@
+import { chmod, mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { required } from "../../shared/required.test-support";
 
@@ -156,6 +159,54 @@ describe("moving a home's Keychain entry", () => {
     Object.defineProperty(process, "platform", { ...platform, value: "linux" });
     expect(await new ClaudeAdapter().homeStays(FROM)).toBeNull();
     expect(commands).toEqual([]);
+  });
+
+  it("stages macOS Keychain re-login: wrong account leaves live Keychain intact and cleans up staged entry", async () => {
+    const dir = await mkdtemp(join(tmpdir(), "zerosub-claude-kc-login-"));
+    const binDir = join(dir, "bin");
+    const home = join(dir, "home-a");
+    const stagedRecord = join(dir, "staged-dir");
+    const previousPath = process.env.PATH;
+    try {
+      await mkdir(binDir, { recursive: true });
+      await mkdir(home, { recursive: true, mode: 0o700 });
+      await writeFile(
+        join(binDir, "claude"),
+        `#!/usr/bin/env node
+const fs = require("node:fs");
+fs.writeFileSync(${JSON.stringify(stagedRecord)}, process.env.CLAUDE_CONFIG_DIR);
+process.exit(0);
+`,
+      );
+      await chmod(join(binDir, "claude"), 0o755);
+      process.env.PATH = `${binDir}:${previousPath ?? ""}`;
+
+      keychain.set(keychainService(home), '{"claudeAiOauth":{"accessToken":"live-A"}}');
+      const adapter = new ClaudeAdapter();
+      vi.spyOn(adapter, "identity").mockImplementation(async (target) => {
+        if (target && target !== home) {
+          keychain.set(keychainService(target), '{"claudeAiOauth":{"accessToken":"staged-B"}}');
+        }
+        return {
+          signedIn: true,
+          email: "bob@example.com",
+          plan: "Pro",
+          organization: null,
+          identity: "org-b|bob@example.com",
+        };
+      });
+
+      const handle = await adapter.login(home, "browser", "org-a|alice@example.com");
+      expect(await handle.finished).toMatchObject({ ok: false, message: expect.stringContaining("bob@example.com") });
+      expect(keychain.get(keychainService(home))).toBe('{"claudeAiOauth":{"accessToken":"live-A"}}');
+      // Only the live home's Keychain entry remains; the staged entry was deleted.
+      expect([...keychain.keys()]).toEqual([keychainService(home)]);
+    } finally {
+      vi.restoreAllMocks();
+      if (previousPath === undefined) delete process.env.PATH;
+      else process.env.PATH = previousPath;
+      await rm(dir, { recursive: true, force: true });
+    }
   });
 });
 
