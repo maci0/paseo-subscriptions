@@ -11,6 +11,20 @@ Installs of ZeroSub, 1.x and 2.7 or earlier migrate once as [docs/migration.md](
 
 ## [Unreleased]
 
+## [2.31.1] - 2026-12-30
+
+### Changed
+
+- Use "Grok Build" consistently in account and provider labels.
+
+### Fixed
+
+- Align the README install command and Codex app-server handshake version with the current release.
+
+### Compatibility
+
+- Minimum Paseo is still 0.21.1.
+
 ## [2.31.0] - 2026-12-29
 
 ### Added
