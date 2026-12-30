@@ -793,25 +793,39 @@ export class StateStore {
     return out;
   }
 
-  /** Restores a validated snapshot after backing up the current state atomically. */
-  restoreBackup(name: string): Promise<StoredState> {
+  /**
+   * Restores user-level registry fields from a validated snapshot after backing up the current state
+   * atomically. Runtime state (sessions, cleanup journal, home moves, continuation/fork handoffs,
+   * reset claims, and home locations) is preserved from the current registry.
+   */
+  restoreBackup(name: string, beforeWrite?: (current: StoredState) => void): Promise<StoredState> {
     if (!SNAPSHOT_NAME.test(name)) return Promise.reject(new Error("Invalid backup snapshot name."));
     return this.mutex.run(async () => {
       if (this.cached) await this.refreshIfChangedExternally();
       else this.cached = await this.load();
+      const current = this.cached;
+      if (Object.keys(current.moves).length > 0) {
+        throw new Error("Wait for active home moves to finish before restoring a backup.");
+      }
+      beforeWrite?.(current);
       const path = join(this.backups, name);
       const raw = mergeCursorAccounts(await readRecoverableJson(path)).raw;
       if (raw === undefined) throw new Error(`Backup ${name} could not be read.`);
       const parsed = StoredStateSchema.safeParse(raw);
       if (!parsed.success) throw new Error(`Backup ${name} is not a valid registry snapshot.`);
+      const merged = mergeRestoredState(current, parsed.data);
+      const validated = StoredStateSchema.safeParse(merged);
+      if (!validated.success) {
+        throw new Error(`Backup ${name} could not be merged cleanly with current runtime state.`);
+      }
       // Back up current state before overwriting so a restore is always reversible.
-      const before = `${JSON.stringify(this.cached, null, 2)}\n`;
+      const before = `${JSON.stringify(current, null, 2)}\n`;
       await this.snapshot(before).catch(() => undefined);
-      const text = await this.write(parsed.data);
-      this.cached = parsed.data;
+      const text = await this.write(validated.data);
+      this.cached = validated.data;
       this.cachedText = text;
       this.cachedVersion = null;
-      return parsed.data;
+      return validated.data;
     });
   }
 
@@ -973,4 +987,64 @@ export function defaultAccount(state: StoredState, family: Family): StoredAccoun
 /** The CLI's own login for a family, if registered. */
 export function mainAccount(state: StoredState, family: Family): StoredAccount | undefined {
   return findAccount(state, MAIN_ACCOUNT_ID[family]);
+}
+
+function laterIso(a: string | undefined, b: string | undefined): string | undefined {
+  if (!a) return b;
+  if (!b) return a;
+  return Date.parse(a) >= Date.parse(b) ? a : b;
+}
+
+/**
+ * Merges user-level fields from `snapshot` with live runtime state from `current`.
+ * Never imports `cleanup` or stale `pendingReset` claims from the snapshot, and preserves current
+ * sessions, journals (`moves`, `continuations`, `opencodeForks`, `opencodeHolds`, unproven
+ * bindings), active reset claims, and home locations.
+ */
+function mergeRestoredState(current: StoredState, snapshot: StoredState): StoredState {
+  const currentById = new Map(current.accounts.map((account) => [account.id, account]));
+  const currentByIdentity = new Map<string, StoredAccount>();
+  for (const account of current.accounts) {
+    if (account.identity) currentByIdentity.set(`${account.family}\0${account.identity}`, account);
+  }
+  const accounts = snapshot.accounts.map((snap) => {
+    const live =
+      currentById.get(snap.id) ??
+      (snap.identity ? currentByIdentity.get(`${snap.family}\0${snap.identity}`) : undefined);
+    const { pendingReset: _droppedSnapReset, lastResetAt: snapLastResetAt, ...snapBase } = snap;
+    const lastResetAt = laterIso(live?.lastResetAt, snapLastResetAt);
+    const pendingReset = live?.pendingReset;
+    return {
+      ...snapBase,
+      home: live?.id === snap.id ? live.home : snap.home,
+      ...(lastResetAt ? { lastResetAt } : {}),
+      ...(pendingReset ? { pendingReset } : {}),
+    };
+  });
+  const ownedHomes = new Set(accounts.flatMap((account) => (account.home ? [account.home] : [])));
+  const cleanup: Record<string, Cleanup> = {};
+  for (const [home, entry] of Object.entries(current.cleanup)) {
+    if (!ownedHomes.has(home)) cleanup[home] = entry;
+  }
+  const bindings: Record<string, Binding> = { ...snapshot.bindings };
+  for (const [agentId, binding] of Object.entries(current.bindings)) {
+    if (binding.unproven) bindings[agentId] = binding;
+  }
+  return {
+    version: 1,
+    accounts,
+    ...(snapshot.pausedCliLogins !== undefined ? { pausedCliLogins: snapshot.pausedCliLogins } : {}),
+    defaults: snapshot.defaults,
+    bindings,
+    sessions: current.sessions,
+    continuations: current.continuations,
+    opencodeForks: current.opencodeForks,
+    opencodeHolds: current.opencodeHolds,
+    cleanup,
+    nextAgent: snapshot.nextAgent,
+    piHomes: current.piHomes,
+    ...(snapshot.claudeLaunchers !== undefined ? { claudeLaunchers: snapshot.claudeLaunchers } : {}),
+    claudeHomes: current.claudeHomes,
+    moves: current.moves,
+  };
 }

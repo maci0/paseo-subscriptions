@@ -1,6 +1,6 @@
 import { spawn } from "node:child_process";
 import { createHash, randomUUID } from "node:crypto";
-import { lstat, mkdtemp, readFile, rm, stat } from "node:fs/promises";
+import { chmod, copyFile, lstat, mkdtemp, readFile, rename, rm, stat } from "node:fs/promises";
 import { homedir, tmpdir, userInfo } from "node:os";
 import { dirname, join } from "node:path";
 import type { ApiSummary, Billing, ExtraUsage, LoginMethod, Usage, UsageWindow } from "../../shared/model";
@@ -41,7 +41,8 @@ import {
   writeAccountApi,
   writeAccountProxy,
 } from "../storage/homes";
-import { readJson } from "../storage/json-file";
+import { readJson, writeJsonAtomic } from "../storage/json-file";
+import { runStagedLogin } from "./staged-login";
 import { claudeStorageHome, mainClaudeGlobalConfig } from "../storage/paths";
 import { providerEnv } from "../storage/provider-config";
 import { proxyFor, proxyFromEnv } from "../storage/proxy-env";
@@ -237,7 +238,7 @@ export class ClaudeAdapter implements FamilyAdapter {
   clearTextProxy(
     home: string,
     baseUrl: string | null,
-    through?: string,
+    through?: string | null,
     entryEnv?: Readonly<Record<string, string>>,
   ): Promise<string | null> {
     return claudeClearTextProxy(home, baseUrl, through, entryEnv);
@@ -643,36 +644,119 @@ export class ClaudeAdapter implements FamilyAdapter {
     return id && /^[0-9a-f-]{8,64}$/i.test(id) ? id : null;
   }
 
-  async login(home: string | null, _method: LoginMethod): Promise<LoginHandle> {
+  async login(home: string | null, _method: LoginMethod, expectedIdentity?: string | null): Promise<LoginHandle> {
     if (isBedrockHome(home))
       throw new Error("AWS Bedrock accounts use AWS credentials: change them from the account's card.");
-    const { command, prefix } = await providerCommand("claude");
-    const shim = await browserCaptureScript();
-    // A private directory (mkdtemp creates it 0700): a guessable path in the shared temp dir could
-    // be pre-created as a link to a file the daemon user can write, and the shim's write would follow it.
-    const captureDir = shim ? await mkdtemp(join(tmpdir(), "zerosub-login-")) : null;
-    try {
-      const capture = captureDir ? join(captureDir, "url") : null;
-      const env = spawnEnv(await this.env(home), "claude");
-      // `claude auth login` would sign in with it instead of opening its page.
-      env.CLAUDE_CODE_OAUTH_REFRESH_TOKEN = "";
-      if (shim && capture) {
-        env.BROWSER = shim;
-        env.ZEROSUB_BROWSER_OUT = capture;
+    const startIn = async (dir: string | null): Promise<LoginHandle> => {
+      const { command, prefix } = await providerCommand("claude");
+      const shim = await browserCaptureScript();
+      // A private directory (mkdtemp creates it 0700): a guessable path in the shared temp dir could
+      // be pre-created as a link to a file the daemon user can write, and the shim's write would follow it.
+      const captureDir = shim ? await mkdtemp(join(tmpdir(), "zerosub-login-")) : null;
+      try {
+        const capture = captureDir ? join(captureDir, "url") : null;
+        const env = spawnEnv(await this.env(dir), "claude");
+        // `claude auth login` would sign in with it instead of opening its page.
+        env.CLAUDE_CODE_OAUTH_REFRESH_TOKEN = "";
+        if (shim && capture) {
+          env.BROWSER = shim;
+          env.ZEROSUB_BROWSER_OUT = capture;
+        }
+        return new ClaudeLogin(command, [...prefix, "auth", "login", "--claudeai"], env, capture);
+      } catch (error) {
+        // The sign-in never started, so its `stop()` cleanup will never run: drop the capture dir here
+        // instead of leaving it in the shared temp dir.
+        if (captureDir)
+          await rm(captureDir, { recursive: true, force: true }).catch((cleanupError: unknown) =>
+            console.warn(
+              "[Paseo Subscriptions] could not remove the sign-in capture directory after a failed sign-in start",
+              describeError(cleanupError),
+            ),
+          );
+        throw error;
       }
-      return new ClaudeLogin(command, [...prefix, "auth", "login", "--claudeai"], env, capture);
-    } catch (error) {
-      // The sign-in never started, so its `stop()` cleanup will never run: drop the capture dir here
-      // instead of leaving it in the shared temp dir.
-      if (captureDir)
-        await rm(captureDir, { recursive: true, force: true }).catch((error: unknown) =>
-          console.warn(
-            "[Paseo Subscriptions] could not remove the sign-in capture directory after a failed sign-in start",
-            describeError(error),
-          ),
-        );
-      throw error;
-    }
+    };
+    if (!home || !expectedIdentity) return startIn(home);
+
+    return runStagedLogin({
+      family: "claude",
+      home,
+      expectedIdentity,
+      prepare: async (staged) => {
+        await copyFile(join(home, "settings.json"), join(staged, "settings.json")).catch((error: unknown) => {
+          if ((error as NodeJS.ErrnoException).code !== "ENOENT") throw error;
+        });
+      },
+      start: (staged) => startIn(staged),
+      readIdentity: (staged) => this.identity(staged),
+      commit: async (staged, isCanceled) => {
+        let previousSecret: string | null = null;
+        let swappedKeychain = false;
+        if (process.platform === "darwin") {
+          const stagedSecret = await readKeychainEntry(staged);
+          if (stagedSecret !== null) {
+            previousSecret = await readKeychainEntry(home).catch(() => null);
+            if (isCanceled()) return;
+            try {
+              await writeKeychainEntry(home, stagedSecret);
+              swappedKeychain = true;
+              if ((await readKeychainEntry(home)) !== stagedSecret) {
+                throw new Error(`the Keychain entry “${keychainService(home)}” didn't read back the same`);
+              }
+            } catch (error) {
+              if (previousSecret !== null) {
+                await writeKeychainEntry(home, previousSecret).catch(() => undefined);
+              } else if (swappedKeychain) {
+                await deleteKeychainEntry(home).catch(() => undefined);
+              }
+              throw error;
+            }
+          }
+        }
+        try {
+          const stagedCredsPath = join(staged, ".credentials.json");
+          const hasStagedCreds = (await lstat(stagedCredsPath).catch(() => null))?.isFile() ?? false;
+          if (hasStagedCreds) {
+            const stagedCreds = parseJsonObject(await readFile(stagedCredsPath, "utf8").catch(() => ""));
+            const liveCreds = parseJsonObject(await readFile(join(home, ".credentials.json"), "utf8").catch(() => ""));
+            if (stagedCreds && !stagedCreds.mcpOAuth && isRecord(liveCreds?.mcpOAuth)) {
+              await writeJsonAtomic(
+                stagedCredsPath,
+                { ...stagedCreds, mcpOAuth: liveCreds.mcpOAuth },
+                { mode: 0o600, createParent: false },
+              );
+            } else {
+              await chmod(stagedCredsPath, 0o600);
+            }
+            if (isCanceled()) return;
+            await rename(stagedCredsPath, join(home, ".credentials.json"));
+          }
+          const stagedConfig = parseJsonObject(await readFile(join(staged, ".claude.json"), "utf8").catch(() => ""));
+          if (stagedConfig && isRecord(stagedConfig.oauthAccount)) {
+            const liveConfig =
+              parseJsonObject(await readFile(join(home, ".claude.json"), "utf8").catch(() => "")) ?? {};
+            if (isCanceled()) return;
+            await writeJsonAtomic(
+              join(home, ".claude.json"),
+              { ...liveConfig, oauthAccount: stagedConfig.oauthAccount },
+              { mode: 0o600, createParent: false },
+            );
+          }
+        } catch (error) {
+          if (swappedKeychain) {
+            if (previousSecret !== null) {
+              await writeKeychainEntry(home, previousSecret).catch(() => undefined);
+            } else {
+              await deleteKeychainEntry(home).catch(() => undefined);
+            }
+          }
+          throw error;
+        }
+      },
+      cleanup: async (staged) => {
+        if (process.platform === "darwin") await deleteKeychainEntry(staged);
+      },
+    });
   }
 
   async logout(home: string): Promise<void> {

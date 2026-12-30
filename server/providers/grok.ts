@@ -1,4 +1,4 @@
-import { readFile } from "node:fs/promises";
+import { chmod, readFile, rename } from "node:fs/promises";
 import { homedir } from "node:os";
 import { join } from "node:path";
 import type { LoginMethod } from "../../shared/model";
@@ -24,6 +24,7 @@ import {
 } from "./adapter";
 import { grokBilling, grokLogin } from "./billing";
 import { browserCaptureScript, grokBinary } from "./binaries";
+import { runStagedLogin } from "./staged-login";
 
 /**
  * Logins Grok would use instead of the home's `auth.json`, or fall back to once its sign-in lapses.
@@ -199,13 +200,30 @@ export class GrokAdapter implements FamilyAdapter {
     return { outcome: "none", message: "Grok has no banked resets.", left: null };
   }
 
-  async login(home: string | null, method: LoginMethod): Promise<LoginHandle> {
-    const command = (await grokBinary()) ?? "grok";
-    const env = spawnEnv(await this.env(home), "grok");
-    // The link is read from what `grok login` prints; no browser opens on the daemon's machine.
-    const shim = await browserCaptureScript();
-    if (shim) env.BROWSER = shim;
-    return new GrokLogin(command, ["login", method === "code" ? "--device-auth" : "--oauth"], env);
+  async login(home: string | null, method: LoginMethod, expectedIdentity?: string | null): Promise<LoginHandle> {
+    const startIn = async (dir: string | null): Promise<LoginHandle> => {
+      const command = (await grokBinary()) ?? "grok";
+      const env = spawnEnv(await this.env(dir), "grok");
+      // The link is read from what `grok login` prints; no browser opens on the daemon's machine.
+      const shim = await browserCaptureScript();
+      if (shim) env.BROWSER = shim;
+      return new GrokLogin(command, ["login", method === "code" ? "--device-auth" : "--oauth"], env);
+    };
+    if (!home || !expectedIdentity) return startIn(home);
+
+    return runStagedLogin({
+      family: "grok",
+      home,
+      expectedIdentity,
+      start: (staged) => startIn(staged),
+      readIdentity: (staged) => this.identity(staged),
+      commit: async (staged, isCanceled) => {
+        const source = join(staged, "auth.json");
+        await chmod(source, 0o600);
+        if (isCanceled()) return;
+        await rename(source, join(home, "auth.json"));
+      },
+    });
   }
 
   async logout(home: string): Promise<void> {
