@@ -20,7 +20,7 @@ The [Security policy](../SECURITY.md) covers reporting and supported versions, a
 | T8 | Provider CLI output and API replies are untrusted: usage, identity, limits and sign-in URLs are parsed and acted on | provider to plugin | Medium | `server/providers/`, `server/usage/readings.ts` |
 | T9 | Editing the registry or a home redirects homes, proxies or defaults | local user to files | Medium | `server/storage/state.ts`, `server/usage/api-usage.ts` |
 | T10 | Repeated RPC, usage or sign-in work exhausts the daemon | client to plugin to CLI | Medium | `server/service.ts` |
-| T11 | Logs record labels, paths and errors, and there is no other audit trail | plugin to daemon log | Low | `server/storage/redact.ts`, `server/service.ts` (`logLine`) |
+| T11 | Logs record labels, paths and errors, and there is no other audit trail | plugin to daemon log | Low | `server/storage/redact.ts`, `server/runtime/service-log.ts` (`logLine`) |
 | T12 | A half-written or hand-edited registry loses accounts | local write to files | Low | `server/storage/state.ts`, `server/storage/json-file.ts` |
 
 ## System shape
