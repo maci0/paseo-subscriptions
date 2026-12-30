@@ -291,15 +291,14 @@ describe("a new Claude account", () => {
       { paseo } as never,
     );
     const cache = service as unknown as {
-      moved: Map<string, unknown>;
-      routedAt: Map<string, number>;
+      homePlacement: { moved: Map<string, unknown>; routedAt: Map<string, number> };
       pendingOn(id: string, now: number): number;
     };
-    expect(cache.routedAt.has(id)).toBe(true);
+    expect(cache.homePlacement.routedAt.has(id)).toBe(true);
     expect(cache.pendingOn(id, Date.now())).toBe(1);
     await service.remove(paseo, id);
-    expect(cache.moved.has(id)).toBe(false);
-    expect(cache.routedAt.has(id)).toBe(false);
+    expect(cache.homePlacement.moved.has(id)).toBe(false);
+    expect(cache.homePlacement.routedAt.has(id)).toBe(false);
     expect(cache.pendingOn(id, Date.now())).toBe(0);
     expect(fake.calls.filter((call) => call.startsWith("logout"))).toEqual([]);
     expect(await there(placed)).toBe(true);
