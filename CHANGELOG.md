@@ -11,6 +11,10 @@ Installs of ZeroSub, 1.x and 2.7 or earlier migrate once as [docs/migration.md](
 
 ## [Unreleased]
 
+### Added
+
+- Describe the actions that TurboPaseo Manager can run in the `managerActions` of `paseo-plugin.json`. Actions that take keys, codes or proxies are hidden from it.
+
 ## [2.31.1] - 2026-12-30
 
 ### Changed
