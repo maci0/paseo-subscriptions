@@ -213,6 +213,15 @@ describe("redactSecrets", () => {
       expect(redactSecrets(`refused ${key} here`)).toBe("refused ••• here");
   });
 
+  it("drops browser cookie headers and session cookie values", () => {
+    expect(redactSecrets("Cookie: sessionKey=abc123456789; cf_clearance=xyz987654321")).toBe("Cookie: •••");
+    expect(redactSecrets("Set-Cookie: __Secure-next-auth.session-token=secret999; HttpOnly")).toBe("Set-Cookie: •••");
+    expect(redactSecrets("header __Secure-session=topsecretvalue failed")).not.toContain("topsecretvalue");
+    expect(redactSecrets("header __Host-csrf=csrfvalue123 failed")).not.toContain("csrfvalue123");
+    expect(redactSecrets("sessionKey=mysecretcookie123 rejected")).not.toContain("mysecretcookie123");
+    expect(redactSecrets("cf_clearance=clearancevalue999 rejected")).not.toContain("clearancevalue999");
+  });
+
   it("drops a separator-less secret echo a CLI or fetch error can produce", () => {
     const value = "AZURESECRETKEYVALUE1234567890";
     for (const echo of [

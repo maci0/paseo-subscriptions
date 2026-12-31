@@ -56,8 +56,10 @@ import {
   familyAction,
   getActivity,
   heldConversations,
+  openBrowserProfile,
   removeAccount,
   renameAccount,
+  resetBrowserProfile,
   setAccountEnabled,
   setAccountPriority,
   setAccountSessionsShared,
@@ -957,6 +959,7 @@ function FamilySection({
                   theme={theme}
                   store={store}
                   paidFallback={state.paidApiFallback ?? false}
+                  isolatedBrowserProfiles={state.isolatedBrowserProfiles === true}
                   onHold={onHold}
                   onSignIn={(scope) => onSignIn(account, scope)}
                 />
@@ -969,7 +972,7 @@ function FamilySection({
   );
 }
 
-type BusyKey = "default" | "remove" | "clear" | "toggle" | "usage" | "next" | "sessions" | "priority";
+type BusyKey = "default" | "remove" | "clear" | "toggle" | "usage" | "next" | "sessions" | "priority" | "browser";
 
 /** Card header icon button. */
 interface CardAction {
@@ -996,6 +999,7 @@ function AccountCard({
   theme,
   store,
   paidFallback,
+  isolatedBrowserProfiles,
   onHold,
   onSignIn,
 }: {
@@ -1007,6 +1011,8 @@ function AccountCard({
   dense: boolean;
   /** Paid API accounts may take over automatically once all subscriptions are exhausted. */
   paidFallback: boolean;
+  /** Experimental isolated browser profiles setting is enabled. */
+  isolatedBrowserProfiles?: boolean;
   compact: boolean;
   /** Adds the account while a form or question of its card is open. */
   onHold: Dispatch<SetStateAction<readonly string[]>>;
@@ -1018,7 +1024,7 @@ function AccountCard({
   // Actions overlap (a usage read during a removal, say), so each keeps its own flag.
   const [busy, setBusy] = useState<Partial<Record<BusyKey, boolean>>>({});
   const [dialog, setDialog] = useState<
-    "rename" | "api" | "azure" | "bedrock" | "proxy" | "fast" | "sessions" | "reset"
+    "rename" | "api" | "azure" | "bedrock" | "proxy" | "fast" | "sessions" | "reset" | "resetBrowser"
   >();
   const closeDialog = () => setDialog(undefined);
   const scheduledFast = account.codexFastUntil;
@@ -1206,6 +1212,28 @@ function AccountCard({
     closeDialog();
   }
 
+  function openProfile() {
+    void run("browser", () =>
+      store.rpc(openBrowserProfile, { accountId: account.id }).then((info) => {
+        toast.show(
+          info.exists
+            ? `Isolated browser profile: ${info.profileDir}`
+            : "Browser profile missing on disk. Sign in again.",
+          { variant: info.exists ? "info" : "warning" },
+        );
+      }),
+    );
+  }
+
+  function resetProfile() {
+    void run("browser", () =>
+      store.rpc(resetBrowserProfile, { accountId: account.id }).then(() => {
+        toast.show(`Cleared browser profile for ${account.label}`, { variant: "success" });
+        closeDialog();
+      }),
+    );
+  }
+
   // When the user knows better, for example after upgrading the plan or buying credits.
   async function markAvailable() {
     await run("clear", async () => {
@@ -1357,6 +1385,22 @@ function AccountCard({
           () => setDialog("sessions"),
           { busy: busy.sessions },
         );
+      case "openBrowser":
+        return act(
+          "ExternalLink",
+          "Open browser profile",
+          "Open this account's isolated browser profile",
+          openProfile,
+          { busy: busy.browser },
+        );
+      case "resetBrowser":
+        return act(
+          "RotateCcw",
+          "Reset browser profile",
+          "Clear this account's isolated browser profile",
+          () => setDialog("resetBrowser"),
+          { tone: "danger", busy: busy.browser },
+        );
       case "login":
         return act("LogIn", "Sign in again", `Renew your sign-in for ${account.label}`, () => onSignIn());
       case "rename":
@@ -1375,7 +1419,7 @@ function AccountCard({
         );
     }
   }
-  const keys = cardActions(account);
+  const keys = cardActions(account, isolatedBrowserProfiles);
   const split = splitCardActions(keys, compact ? (targetSize(30) > 30 ? 1 : 2) : 3);
   const iconButton = (key: CardActionKey | "more", action: CardAction) => (
     <IconButton
@@ -1453,6 +1497,7 @@ function AccountCard({
     fastUntil && badge(`Fast until ${formatDay(fastUntil)}`, "success", "Gauge"),
     !signedOut && resets && badge(resetBadge(resets.available, fableResets, resets.expiresAt), "success", "TimerReset"),
     !signedOut && expanded && fableResets === 0 && badge("0 Fable resets"),
+    isolatedBrowserProfiles && account.browserProfile?.enabled && badge("Browser profile", undefined, "Globe"),
   ].filter(Boolean);
   const removeCopy = confirmRemove ? removeText(account, signOut) : null;
 
@@ -1872,6 +1917,23 @@ function AccountCard({
                 ? "Give this account an empty sessions folder of its own"
                 : "Switch this account to ~/.claude/sessions",
               onPress: () => void shareSessions(),
+            })}
+          </Modal.Content>
+        </Modal>
+      ) : null}
+      {dialog === "resetBrowser" ? (
+        <Modal title={`Reset browser profile for ${account.label}?`} open onOpenChange={closeDialog}>
+          <Modal.Content>
+            <Text style={text.body}>
+              Clears the isolated browser profile and cookies for {account.label}. Your CLI login stays signed in.
+            </Text>
+            {formActions(theme, {
+              onCancel: closeDialog,
+              saving: busy.browser,
+              tone: "danger",
+              icon: "RotateCcw",
+              label: "Reset profile",
+              onPress: resetProfile,
             })}
           </Modal.Content>
         </Modal>

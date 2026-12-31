@@ -1,5 +1,5 @@
 import { openExternalUrl, type PluginSurfaceProps } from "@getpaseo/plugin/client";
-import { copyText, Modal, useToast } from "@getpaseo/plugin/client/ui";
+import { copyText, Modal, SettingsCard, SettingsSwitch, useToast } from "@getpaseo/plugin/client/ui";
 import { type ReactNode, useCallback, useEffect, useRef, useState } from "react";
 import { ActivityIndicator, Pressable, Text, View } from "react-native";
 import { formatPlan, paidStandIn } from "../../shared/format";
@@ -63,6 +63,8 @@ export function AddAccountModal({
   const [proxy, setProxy] = useState("");
   // And it can start on the default sessions folder (see `SessionsSwitch`).
   const [shareSessions, setShareSessions] = useState(false);
+  const isolatedBrowser = state?.isolatedBrowserProfiles === true;
+  const [useInAppBrowser, setUseInAppBrowser] = useState(isolatedBrowser);
   const [proxyDone, setProxyDone] = useState(!askProxy);
   // How the account connects is asked first (see `ModeStep`).
   const askMode = askProxy || ((family === "codex" || family === "antigravity") && !accountId);
@@ -90,6 +92,7 @@ export function AddAccountModal({
           proxy: askProxy && proxy.trim() ? proxy.trim() : undefined,
           shareSessions: askProxy && shareSessions ? true : undefined,
           scope: accountId ? scope : undefined,
+          ...(isolatedBrowser ? { useInAppBrowser } : {}),
         });
         // The modal closed (or a newer start replaced this one) before the daemon answered.
         if (closed.current || mine !== attempt.current) {
@@ -103,7 +106,7 @@ export function AddAccountModal({
         if (!closed.current && mine === attempt.current) setStarting(false);
       }
     },
-    [store, family, accountId, askProxy, proxy, shareSessions, scope],
+    [store, family, accountId, askProxy, proxy, shareSessions, scope, isolatedBrowser, useInAppBrowser],
   );
 
   useEffect(() => {
@@ -263,6 +266,9 @@ export function AddAccountModal({
         onChange={setProxy}
         shareSessions={shareSessions}
         onShareSessions={setShareSessions}
+        isolatedBrowser={isolatedBrowser}
+        useInAppBrowser={useInAppBrowser}
+        onUseInAppBrowser={setUseInAppBrowser}
         onCancel={close}
         onBack={backToMode}
         onContinue={() => setProxyDone(true)}
@@ -421,6 +427,11 @@ export function SignInSteps({
             <Text style={text.muted}>Open the link in a private window to keep your current browser sign-in.</Text>
           </>
         ) : null}
+        {login.useInAppBrowser && login.browserProfileDir ? (
+          <Text selectable style={text.small}>
+            Isolated in-app browser profile: {login.browserProfileDir}
+          </Text>
+        ) : null}
         <View style={ROW}>
           {privateWindow ? (
             <>
@@ -435,8 +446,12 @@ export function SignInSteps({
               <Button
                 theme={theme}
                 icon="ExternalLink"
-                label="Open in browser"
-                tooltip={`Your browser stays signed in to ${service} with this account`}
+                label={login.useInAppBrowser ? "Open in-app browser" : "Open in browser"}
+                tooltip={
+                  login.useInAppBrowser
+                    ? "Sign in with this account's isolated in-app browser profile"
+                    : `Your browser stays signed in to ${service} with this account`
+                }
                 tooltipAlign="start"
                 disabled={!link}
                 onPress={open}
@@ -765,6 +780,9 @@ function ProxyStep({
   onChange,
   shareSessions,
   onShareSessions,
+  isolatedBrowser,
+  useInAppBrowser,
+  onUseInAppBrowser,
   onCancel,
   onBack,
   onContinue,
@@ -774,6 +792,9 @@ function ProxyStep({
   onChange(proxy: string): void;
   shareSessions: boolean;
   onShareSessions(share: boolean): void;
+  isolatedBrowser: boolean;
+  useInAppBrowser: boolean;
+  onUseInAppBrowser(enabled: boolean): void;
   onCancel(): void;
   onBack(): void;
   onContinue(): void;
@@ -799,6 +820,16 @@ function ProxyStep({
         </Text>
       </Field>
       <SessionsSwitch value={shareSessions} onValueChange={onShareSessions} />
+      {isolatedBrowser ? (
+        <SettingsCard>
+          <SettingsSwitch
+            label="Use isolated in-app browser profile (Experimental)"
+            hint="Sign in using an isolated in-app browser profile saved for this account."
+            value={useInAppBrowser}
+            onValueChange={onUseInAppBrowser}
+          />
+        </SettingsCard>
+      ) : null}
       {formActions(theme, {
         onCancel,
         label: proxy.trim() ? "Continue" : "Continue without a proxy",

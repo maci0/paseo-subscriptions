@@ -27,8 +27,10 @@ const IDENTITY_ID_PAIR = new RegExp(
   String.raw`((?:organization|org(?:ani[sz]ation)?[-_]?id|orguuid|workspace|account|user|member|team|principal|sub)${NAME_REST}${PAIR})("[^"]{12,}"|'[^']{12,}'|[^\s,;]{12,})`,
   "gi",
 );
+const COOKIE_HEADER = /\b((?:Set-)?Cookie\s*:\s*)[^\r\n]+/gi;
+const COOKIE_PREFIX_PAIR = /\b((?:__Secure-|__Host-)[A-Za-z0-9._-]{1,64}\s*=\s*)[^\s,;"]+/g;
 const SECRET_PAIR = new RegExp(
-  String.raw`((?:secret|token|password|passwd|api[-_]?key|access[-_]?key|credential)${NAME_REST}${PAIR})("(?:[^"\\]|\\.)*"|'[^']*'|[^\s,;]+)`,
+  String.raw`((?:secret|token|password|passwd|api[-_]?key|access[-_]?key|credential|cookie|session[-_]?key|session[-_]?id|csrf|xsrf|cf_clearance)${NAME_REST}${PAIR})("(?:[^"\\]|\\.)*"|'[^']*'|[^\s,;]+)`,
   "gi",
 );
 /**
@@ -100,6 +102,8 @@ export function redactIdentityIds(text: string): string {
 export function redactSecrets(text: string): string {
   return redactIdentityIds(
     text
+      .replace(COOKIE_HEADER, "$1•••")
+      .replace(COOKIE_PREFIX_PAIR, "$1•••")
       .replace(SECRET_VALUE, "•••")
       .replace(AUTH_VALUE, "$1 •••")
       .replace(SECRET_PAIR, "$1•••")

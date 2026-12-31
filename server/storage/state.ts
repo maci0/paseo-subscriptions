@@ -8,6 +8,7 @@ import {
   ApiProviderSchema,
   AuthKindSchema,
   type BackupSummary,
+  BrowserProfileSchema,
   ExcludedModelsSchema,
   type Family,
   FamilySchema,
@@ -117,6 +118,8 @@ export const StoredAccountSchema = z
      * as UTC, the pre-zone meaning.
      */
     codexFastZone: z.string().trim().min(1).max(80).optional(),
+    /** Optional isolated in-app browser profile metadata (experimental). */
+    browserProfile: BrowserProfileSchema.optional(),
     createdAt: z.string(),
   })
   .transform(({ lastResetAt, pendingReset, codexFastZone, modelLimits, limitSource, ...account }) => {
@@ -328,6 +331,8 @@ const CleanupSchema = z.object({
    * the plugin's `homes/`, so its folder is theirs and stays.
    */
   signOutOnly: z.boolean().optional(),
+  /** Isolated browser profile directory allocated for an unfinished sign-in. */
+  browserProfileDir: z.string().optional(),
 });
 export type Cleanup = z.infer<typeof CleanupSchema>;
 
@@ -399,6 +404,7 @@ export const StoredStateSchema = z
   .superRefine((state, ctx) => {
     const ids = new Set<string>();
     const homes = new Set<string>();
+    const browserProfiles = new Set<string>();
     state.accounts.forEach((account, index) => {
       // An empty id is no id: `findAccount` answers undefined for it, so the account would be
       // registered yet unreachable by every lookup that names it.
@@ -410,6 +416,16 @@ export const StoredStateSchema = z
         if (homes.has(account.home))
           ctx.addIssue({ code: "custom", path: ["accounts", index, "home"], message: "duplicate account home" });
         homes.add(account.home);
+      }
+      const profileDir = account.browserProfile?.profileDir;
+      if (profileDir) {
+        if (browserProfiles.has(profileDir))
+          ctx.addIssue({
+            code: "custom",
+            path: ["accounts", index, "browserProfile", "profileDir"],
+            message: "duplicate browser profile directory",
+          });
+        browserProfiles.add(profileDir);
       }
     });
     // `pausedCliLogins` is a set of account ids (see `pauseCliLogins`): no repeats.
@@ -504,6 +520,7 @@ export function salvageState(saved: unknown): { state: StoredState; dropped: boo
   const accounts: StoredAccount[] = [];
   const seenIds = new Set<string>();
   const seenHomes = new Set<string>();
+  const seenBrowserProfiles = new Set<string>();
   for (const entry of Array.isArray(source.accounts) ? source.accounts : []) {
     const parsed = keep(StoredAccountSchema, entry);
     // An empty id is no id: the whole-file schema rejects it and `findAccount` answers
@@ -511,6 +528,10 @@ export function salvageState(saved: unknown): { state: StoredState; dropped: boo
     if (!parsed?.id || seenIds.has(parsed.id) || (parsed.home !== null && seenHomes.has(parsed.home))) continue;
     seenIds.add(parsed.id);
     if (parsed.home !== null) seenHomes.add(parsed.home);
+    if (parsed.browserProfile?.profileDir) {
+      if (seenBrowserProfiles.has(parsed.browserProfile.profileDir)) delete parsed.browserProfile;
+      else seenBrowserProfiles.add(parsed.browserProfile.profileDir);
+    }
     accounts.push(parsed);
   }
   const records = <T>(schema: z.ZodType<T>, value: unknown): Record<string, T> => {

@@ -6,6 +6,7 @@
 - [The `subscriptions.state` RPC (read-only)](#the-subscriptionsstate-rpc-read-only)
 - [The `subscriptions.agents.account` RPC](#the-subscriptionsagentsaccount-rpc)
 - [The `subscriptions.agents.move_before_limit` RPC](#the-subscriptionsagentsmove_before_limit-rpc)
+- [Experimental: isolated browser profiles](#experimental-isolated-browser-profiles)
 - [The `zerosub-switch` timeline row](#the-zerosub-switch-timeline-row)
 
 ## Upgrade to 2.7
@@ -123,6 +124,29 @@ With `stopBackgroundWork: true`, the plugin stops the jobs that Paseo can stop b
 A completed move writes a `zerosub-switch` row with `reason: "near_limit"`, `outcome: "switched"`, `continued: false` and the destination in `to`. If the reload times out, the row has `outcome: "pending"` and the move happens when the session next opens. After a `pending` reply, the reload writes the `switched` row if it works. If it fails, the binding is restored without a row. `waiting` and `refused` write no row, except for `landed_elsewhere`, whose `switched` row names the account the agent opened on. Only moves that changed the account count toward the four switches in 10 minutes, `landed_elsewhere` included. If the call times out, or returns `pending` without a row, check `subscriptions.state` as above before you try again.
 
 If the installed release answers that it doesn't know the method, keep the agent stopped or on its current account.
+
+## Experimental: isolated browser profiles
+
+Off by default (`experimental.isolatedBrowserProfiles: false` in plugin preferences). When enabled, `subscriptions.state` includes `isolatedBrowserProfiles: true`, and `subscriptions.login.start` prepares an isolated `0700` directory at `<dataDir>/browser-profiles/<sanitized-account-id>` up front (unless `useInAppBrowser: false` is passed).
+
+While the sign-in runs, its `LoginView` entry in `subscriptions.login.start` and `subscriptions.state` (`logins[]`) includes:
+
+- `url` (or `codeUrl` for code flows)
+- `accountId` (pre-allocated account ID)
+- `provider` (provider family, e.g. `claude`, `codex`)
+- `browserProfileDir` (absolute `0700` profile path for the in-app browser's `--user-data-dir`)
+- `useInAppBrowser: true`
+
+When disabled, `provider`, `browserProfileDir`, and `useInAppBrowser` are omitted, and passing `useInAppBrowser: true` to `subscriptions.login.start` throws.
+
+Completed accounts store optional `browserProfile: { enabled, profileDir, createdAt, lastUsedAt }` metadata (exposed on `AccountView`). Removing an account deletes its isolated browser profile directory.
+
+RPCs:
+
+- `subscriptions.accounts.browser_profile.open`: input `{ accountId, create? }`, output `{ accountId, provider, profileDir, exists, enabled, createdAt, lastUsedAt }`. Updates `lastUsedAt` when the profile exists; `create: true` requires `experimental.isolatedBrowserProfiles: true` and a subscription account.
+- `subscriptions.accounts.browser_profile.reset`: input `{ accountId }`, output `{ ok: true, accountId, removed }`. Deletes the profile directory and clears saved `browserProfile` metadata without signing out the CLI login.
+
+Server-side authenticated lookups use `runWithBrowserProfile` (`server/storage/browser-profiles.ts`) / `Service.withAccountBrowserProfile`: gated on `experimental.isolatedBrowserProfiles`, verified against account ownership and directory integrity, and redacted via `describeError` so raw cookies or tokens never reach logs or errors.
 
 ## The `zerosub-switch` timeline row
 

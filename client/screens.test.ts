@@ -7,6 +7,8 @@ import { DEFAULT_CONTINUE_PROMPT, type Preferences, preferences, tileOrder } fro
 import { required } from "../shared/required.test-support";
 import {
   migrateClaudeLaunchers,
+  openBrowserProfile,
+  resetBrowserProfile,
   setAccountPriority,
   setClaudeHomesDir,
   setCliLoginsHidden,
@@ -242,7 +244,18 @@ describe("the preferences screen", () => {
     select("Handoffs");
     expect(sections()).toEqual(["Continue with another provider", "Continue on OpenCode"]);
     select("Setup");
-    expect(sections()).toEqual(["New agents", "Backup model", "Composer", "Claude sign-ins", "Backups"]);
+    expect(sections()).toEqual([
+      "New agents",
+      "Backup model",
+      "Composer",
+      "Claude sign-ins",
+      "Experimental",
+      "Backups",
+    ]);
+    const experimental = find(render(), named("SettingsSwitch", "Isolated in-app browser profiles (Experimental)"));
+    expect(experimental.props.value).toBe(false);
+    (experimental.props.onValueChange as (value: boolean) => void)(true);
+    expect(settings.values.experimental).toEqual({ isolatedBrowserProfiles: true });
     select("Resume");
     expect(box(render()).text).toBe("Unsaved");
   });
@@ -452,6 +465,39 @@ describe("the accounts screen", () => {
     const tree = card("work")();
     expect(find(tree, named("Badge")).props).toMatchObject({ label: "Disabled", tone: "inverse" });
     expect(find(tree, named("Button", "Enable")).props).toMatchObject({ label: "Enable" });
+  });
+
+  it("shows isolated browser profile badge and open/reset actions when experimental flag is enabled", async () => {
+    const withProfile = account("work", {
+      browserProfile: {
+        enabled: true,
+        profileDir: "/tmp/paseo/browser-profiles/work",
+        createdAt: "2026-12-01T00:00:00.000Z",
+        lastUsedAt: null,
+      },
+    });
+    const { card, store } = setUp({ accounts: [withProfile], isolatedBrowserProfiles: true });
+    const render = card("work");
+    expect(find(render(), named("Badge", "Browser profile")).props.label).toBe("Browser profile");
+
+    store.rpc.mockResolvedValueOnce({
+      accountId: "work",
+      provider: "claude",
+      profileDir: "/tmp/paseo/browser-profiles/work",
+      exists: true,
+      enabled: true,
+      createdAt: "2026-12-01T00:00:00.000Z",
+      lastUsedAt: "2026-12-02T00:00:00.000Z",
+    });
+    (required(cardButton(render, "Open browser profile")).props.onPress as () => void)();
+    await nextTurn();
+    expect(store.rpc).toHaveBeenCalledWith(openBrowserProfile, { accountId: "work" });
+
+    store.rpc.mockResolvedValueOnce({ ok: true, accountId: "work", removed: true });
+    (required(cardButton(render, "Reset browser profile")).props.onPress as () => void)();
+    (find(render(), named("Button", "Reset profile")).props.onPress as () => void)();
+    await nextTurn();
+    expect(store.rpc).toHaveBeenCalledWith(resetBrowserProfile, { accountId: "work" });
   });
 
   it("says which gateway, key and proxy an expanded Antigravity gateway account uses", () => {

@@ -92,6 +92,26 @@ describe("an added Claude account's sessions button", () => {
   });
 });
 
+describe("experimental isolated browser profile card actions", () => {
+  const withProfile = {
+    ...claude,
+    browserProfile: {
+      enabled: true,
+      profileDir: "/p/browser-profiles/claude-1",
+      createdAt: "2026-12-01T00:00:00.000Z",
+      lastUsedAt: null,
+    },
+  };
+
+  it("shows open and reset actions only when experimental isolated browser profiles are enabled and present on the account", () => {
+    expect(cardActions(withProfile, true)).toEqual(expect.arrayContaining(["openBrowser", "resetBrowser"]));
+    expect(cardActions(withProfile, false)).not.toContain("openBrowser");
+    expect(cardActions(withProfile, false)).not.toContain("resetBrowser");
+    expect(cardActions(claude, true)).not.toContain("openBrowser");
+    expect(cardActions(claude, true)).not.toContain("resetBrowser");
+  });
+});
+
 describe("a ChatGPT account's Fast mode button", () => {
   const codex: CardAccount = { ...claude, family: "codex", proxyEditable: false };
 

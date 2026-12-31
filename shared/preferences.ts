@@ -130,6 +130,13 @@ export const preferences = defineSettings({
     usageAlerts: z.record(z.string().max(200), z.number().int().min(0).max(100)).default({}),
     /** Notify once when a banked reset expires within a day or a renewal is tomorrow. */
     reminderAlerts: z.boolean().default(true),
+    /** Experimental opt-in features (all off by default). */
+    experimental: z
+      .strictObject({
+        /** Prepare a per-account isolated in-app browser profile for sign-ins. */
+        isolatedBrowserProfiles: z.boolean().default(false),
+      })
+      .default({ isolatedBrowserProfiles: false }),
   }),
 });
 

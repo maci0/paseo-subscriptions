@@ -482,6 +482,14 @@ const BillingSchema = z.object({
 });
 export type Billing = z.infer<typeof BillingSchema>;
 
+export const BrowserProfileSchema = z.object({
+  enabled: z.boolean().default(false),
+  profileDir: z.string(),
+  createdAt: z.string(),
+  lastUsedAt: z.string().nullable().default(null),
+});
+export type BrowserProfile = z.infer<typeof BrowserProfileSchema>;
+
 const AccountViewSchema = z.object({
   planSettings: PlanSchema.optional(),
   billing: BillingSchema.optional(),
@@ -562,6 +570,8 @@ const AccountViewSchema = z.object({
     .default(null),
   /** Pacing view; null unless spreading is on with 2+ stand-in accounts. */
   pace: PaceViewSchema.nullable().default(null),
+  /** Isolated in-app browser profile metadata, when enabled for this account. */
+  browserProfile: BrowserProfileSchema.optional(),
 });
 export type AccountView = z.infer<typeof AccountViewSchema>;
 
@@ -656,6 +666,12 @@ export const LoginViewSchema = z.object({
   userCode: z.string().nullable(),
   message: z.string().nullable(),
   startedAt: z.string(),
+  /** Provider family alias on isolated in-app browser sign-ins. */
+  provider: FamilySchema.optional(),
+  /** Pre-created isolated browser profile directory (0700), omitted when disabled. */
+  browserProfileDir: z.string().optional(),
+  /** True when clients should open the sign-in URL in the in-app browser bound to `browserProfileDir`. */
+  useInAppBrowser: z.literal(true).optional(),
 });
 export type LoginView = z.infer<typeof LoginViewSchema>;
 
@@ -719,6 +735,8 @@ export const StateViewSchema = z.object({
   paidApiFallback: z.boolean().optional(),
   /** "Keep going after a switch": follow-up goes out after a switch or banked reset. */
   autoContinue: z.boolean().default(true),
+  /** Experimental: isolate per-account in-app browser profiles during sign-in. */
+  isolatedBrowserProfiles: z.boolean().optional(),
   warnings: z.array(z.string()),
 });
 export type StateView = z.infer<typeof StateViewSchema>;

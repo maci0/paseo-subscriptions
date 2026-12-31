@@ -14,6 +14,8 @@ export type CardActionKey =
   | "bedrock"
   | "proxy"
   | "sessions"
+  | "openBrowser"
+  | "resetBrowser"
   | "login"
   | "rename"
   | "remove";
@@ -35,7 +37,8 @@ export function cardActions(
     | "azure"
     | "bedrock"
   > &
-    Partial<Pick<AccountView, "sessionsShared" | "ceilingHit">>,
+    Partial<Pick<AccountView, "sessionsShared" | "ceilingHit" | "browserProfile">>,
+  isolatedBrowserProfiles = false,
 ): CardActionKey[] {
   const disabled = isDisabled(account);
   const signedOut = account.status === "signed_out";
@@ -61,6 +64,7 @@ export function cardActions(
   if (account.proxyEditable) keys.push("proxy");
   // Absent or null where the folder can't be shared.
   if (typeof account.sessionsShared === "boolean") keys.push("sessions");
+  if (isolatedBrowserProfiles && account.browserProfile?.enabled) keys.push("openBrowser", "resetBrowser");
   if (!signedOut && account.family !== "pi" && account.auth === "subscription") keys.push("login");
   keys.push("rename");
   if (account.kind !== "main") keys.push("remove");

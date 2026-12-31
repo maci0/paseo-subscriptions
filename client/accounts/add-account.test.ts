@@ -24,6 +24,8 @@ vi.mock("@getpaseo/plugin/client/ui", () => ({
   Icon: "Icon",
   copyText: () => undefined,
   Modal: Object.assign(() => null, { Content: "ModalContent" }),
+  SettingsCard: "SettingsCard",
+  SettingsSwitch: "SettingsSwitch",
   TextInput: "TextInput",
   useToast: () => ({ show: () => undefined, error: () => undefined }),
 }));
@@ -42,7 +44,7 @@ vi.mock("../store", async (importOriginal) => ({
   useStore: (store: { state: unknown }) => ({ state: store.state }),
 }));
 
-function setUpAccount(family: Family, accountId?: string) {
+function setUpAccount(family: Family, accountId?: string, isolatedBrowserProfiles = false) {
   const store = {
     state: {
       accounts: [] as Partial<AccountView>[],
@@ -50,6 +52,7 @@ function setUpAccount(family: Family, accountId?: string) {
       autoSwitch: true,
       browserSignIn: true,
       paidApiFallback: false,
+      ...(isolatedBrowserProfiles ? { isolatedBrowserProfiles: true } : {}),
     },
     rpc: vi.fn(),
     refresh: vi.fn(async () => undefined),
@@ -162,6 +165,36 @@ describe("adding a Claude account", () => {
     choose("subscription");
     expect(step("ProxyStep")).toBeTruthy();
     expect(store.rpc).not.toHaveBeenCalled();
+  });
+
+  it("offers the isolated in-app browser profile option on Claude sign-in when experimental setting is enabled", async () => {
+    const { store, step, choose, draw } = setUpAccount("claude", undefined, true);
+    store.rpc.mockResolvedValue({
+      id: "login-iso",
+      family: "claude",
+      method: "browser",
+      accountId: "claude-111111111111",
+      provider: "claude",
+      browserProfileDir: "/tmp/paseo/browser-profiles/claude-111111111111",
+      useInAppBrowser: true,
+      step: "waiting",
+      url: "https://claude.example/oauth",
+      codeUrl: null,
+      userCode: null,
+      message: null,
+      startedAt: "2026-01-01T00:00:00.000Z",
+    });
+    choose("subscription");
+    const proxy = step("ProxyStep");
+    expect(proxy.props.isolatedBrowser).toBe(true);
+    expect(proxy.props.useInAppBrowser).toBe(true);
+    (proxy.props.onContinue as () => void)();
+    draw();
+    await nextTurn();
+    expect(store.rpc).toHaveBeenCalledWith(
+      startLogin,
+      expect.objectContaining({ family: "claude", useInAppBrowser: true }),
+    );
   });
 });
 
@@ -391,5 +424,20 @@ describe("the sign-in link", () => {
     expect(textOf(tree)).not.toContain("private window");
     expect(buttons.map((element) => element.props.label)).toEqual(["Open sign-in page", "Copy link"]);
     expect(required(button("Open sign-in page")).props.tone).toBe("primary");
+  });
+
+  it("shows isolated in-app browser profile details and label when useInAppBrowser is active", () => {
+    const { tree, button } = draw(
+      "claude",
+      {
+        url: "https://claude.example/oauth",
+        provider: "claude",
+        browserProfileDir: "/tmp/paseo/browser-profiles/claude-1234",
+        useInAppBrowser: true,
+      },
+      "browser",
+    );
+    expect(textOf(tree)).toContain("/tmp/paseo/browser-profiles/claude-1234");
+    expect(button("Open in-app browser")).toBeTruthy();
   });
 });
