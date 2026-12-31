@@ -2,6 +2,7 @@ import { isAbsolute } from "node:path";
 import type { Family } from "../../shared/model";
 import type { FamilyAdapter } from "../providers/adapter";
 import { isAzureHome, isBedrockHome } from "./account-files";
+import { removeBrowserProfileDir } from "./browser-profiles";
 import { isAccountHome, removeHome } from "./homes";
 import { isOwnHome, reachesCliHome, shownPath } from "./paths";
 import type { Cleanup, StateStore, StoredState } from "./state";
@@ -170,6 +171,14 @@ export class HomeCleanup {
         ),
       );
       return;
+    }
+    if (
+      entry.browserProfileDir &&
+      !state.accounts.some((account) => account.browserProfile?.profileDir === entry.browserProfileDir)
+    ) {
+      await removeBrowserProfileDir(entry.browserProfileDir).catch((error: unknown) =>
+        log(`cleaning up browser profile for ${entry.accountId} failed`, error),
+      );
     }
     await this.store.update((draft) => {
       delete draft.cleanup[home];

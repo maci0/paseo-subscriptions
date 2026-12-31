@@ -24,6 +24,11 @@ export function homesDir(): string {
   return join(dataDir(), "homes");
 }
 
+/** Per-account isolated in-app browser profiles (experimental). */
+export function browserProfilesDir(): string {
+  return join(dataDir(), "browser-profiles");
+}
+
 /** Per-provider-config-dir Claude homes (`claudeMainHome`), outside `homesDir()`. */
 export function mainsDir(): string {
   return join(dataDir(), "mains");
@@ -143,6 +148,11 @@ export function inHomesDir(home: string): boolean {
   return samePath(dirname(resolve(home)), homesDir());
 }
 
+/** Whether `dir` is a direct child of `browserProfilesDir()`. */
+export function inBrowserProfilesDir(dir: string): boolean {
+  return samePath(dirname(resolve(dir)), browserProfilesDir());
+}
+
 /** Whether `path` is `folder` or a descendant. Compared in NFC: filesystems may spell a name NFD (macOS). */
 export function within(path: string, folder: string): boolean {
   const inside = relative(folder.normalize("NFC"), path.normalize("NFC"));
@@ -198,6 +208,15 @@ export async function isOwnHome(home: string): Promise<boolean> {
 export async function isOwnMainHome(home: string): Promise<boolean> {
   const path = resolve(home);
   if (dirname(dirname(path)) !== mainsDir() || cliPaths().some((main) => within(main, path))) return false;
+  const entry = await lstat(path).catch(() => null);
+  return !entry?.isSymbolicLink();
+}
+
+/** Whether `dir` is a plugin-managed browser profile directly in `browserProfilesDir()`, not a symlink or CLI home. */
+export async function isOwnBrowserProfile(dir: string): Promise<boolean> {
+  const path = resolve(dir);
+  if (path !== dir || !inBrowserProfilesDir(path) || cliPaths().some((main) => within(main, path))) return false;
+  if (await reachesCliHome(path)) return false;
   const entry = await lstat(path).catch(() => null);
   return !entry?.isSymbolicLink();
 }

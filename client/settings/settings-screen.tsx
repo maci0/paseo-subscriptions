@@ -343,6 +343,19 @@ export function PreferencesScreen({
               ) : null}
             </SettingsCard>
           </SettingsSection>
+          <SettingsSection title="Experimental">
+            <SettingsCard>
+              <SettingsSwitch
+                label="Isolated in-app browser profiles (Experimental)"
+                hint="Save an isolated in-app browser profile per account during sign-in so browser logins and cookies stay separate."
+                value={settings.values.experimental.isolatedBrowserProfiles}
+                disabled={settings.saving}
+                onValueChange={(isolatedBrowserProfiles) =>
+                  save({ experimental: { ...settings.values.experimental, isolatedBrowserProfiles } })
+                }
+              />
+            </SettingsCard>
+          </SettingsSection>
           <SettingsSection title="Backups">
             <BackupsCard theme={theme} store={store} />
           </SettingsSection>

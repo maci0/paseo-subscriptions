@@ -75,6 +75,7 @@ plugin server ──files──▶ $PASEO_HOME/paseo-subscriptions/{data,bin}
 | API keys (Anthropic, OpenAI, Azure, Bedrock, Antigravity gateway, Pi) | `0600` files in account homes, and session environments | Charges to the owner |
 | Proxy passwords | `0600` files in account homes, `cli-login.json`, `cli-login-no-proxy.json`, their `.before-*` copies, `backups/claude-settings-*.json`, `backups/pi-settings-*.json`; `~/.claude/settings.json`, Pi's own `settings.json` | Use of the proxy |
 | Registry and snapshots | `$PASEO_HOME/paseo-subscriptions/data/` | Names, emails, plans and assignments are disclosed, and edits redirect routing |
+| Isolated browser profiles (experimental) | `$PASEO_HOME/paseo-subscriptions/data/browser-profiles/<sanitized-account-id>` (`0700`) | Web session cookies and browser logins for that account; deleted on account removal or reset, never shared across accounts or logged |
 | Conversation history | Agent timelines, session files | Disclosure across accounts and providers |
 | Provider quota and banked resets | Provider accounts | Used-up quota, charges |
 

@@ -122,6 +122,8 @@ export const startLogin = defineRpc({
     shareSessions: z.boolean().optional(),
     /** With `accountId`, sign that Claude account in for this provider-owned config folder (`scopeHomes`). */
     scope: z.string().min(1).max(4096).optional(),
+    /** Opt-in: prepare an isolated in-app browser profile (requires experimental.isolatedBrowserProfiles). */
+    useInAppBrowser: z.boolean().optional(),
   }),
   output: LoginViewSchema,
 });
@@ -308,6 +310,31 @@ export const setAccountSessionsShared = defineRpc({
   name: "subscriptions.accounts.sessions",
   input: z.strictObject({ accountId: IdSchema, shared: z.boolean() }),
   output: z.object({ ok: z.literal(true), shared: z.boolean() }),
+});
+
+/** Returns (and optionally initializes) an account's isolated browser profile metadata for client launch. */
+export const openBrowserProfile = defineRpc({
+  name: "subscriptions.accounts.browser_profile.open",
+  input: z.strictObject({
+    accountId: IdSchema,
+    create: z.boolean().optional(),
+  }),
+  output: z.object({
+    accountId: z.string(),
+    provider: FamilySchema,
+    profileDir: z.string(),
+    exists: z.boolean(),
+    enabled: z.boolean(),
+    createdAt: z.string().nullable(),
+    lastUsedAt: z.string().nullable(),
+  }),
+});
+
+/** Clears an account's isolated browser profile directory and metadata. */
+export const resetBrowserProfile = defineRpc({
+  name: "subscriptions.accounts.browser_profile.reset",
+  input: z.strictObject({ accountId: IdSchema }),
+  output: z.object({ ok: z.literal(true), accountId: z.string(), removed: z.boolean() }),
 });
 
 export const migrateClaudeLaunchers = defineRpc({

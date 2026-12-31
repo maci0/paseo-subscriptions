@@ -155,6 +155,15 @@ import { canSignInWithBrowser } from "./runtime/machine";
 import { readMainProxy } from "./runtime/main-proxy";
 import { isBedrockHome } from "./storage/account-files";
 import {
+  browserProfileExists,
+  type BrowserProfileLookupFn,
+  type BrowserProfileLookupResult,
+  browserProfilePath,
+  ensureBrowserProfileDir,
+  removeBrowserProfileDir,
+  runWithBrowserProfile,
+} from "./storage/browser-profiles";
+import {
   antigravityModelScope,
   canStandIn,
   excludesModel,
@@ -418,6 +427,10 @@ interface LoginSession extends HomeLogin {
   view: LoginView;
   /** Signing the account in for this provider-owned config folder (`startLogin`). */
   scope?: string;
+  /** Isolated browser profile directory prepared for this sign-in, when enabled. */
+  browserProfileDir?: string;
+  /** True when this login created a new profile directory to clean up on cancel/failure. */
+  createdBrowserProfile?: boolean;
 }
 
 const MOVE_LOST = "Paseo Subscriptions restarted before the move was made.";
@@ -816,7 +829,8 @@ export class Service {
           `claudeForkDestination=${prefs.claudeForkDestination} codexSameConversation=${prefs.codexSameConversation} ` +
           `failoverRetries=${prefs.failoverRetries} modelFallback=${prefs.modelFallback ? "set" : "unset"} ` +
           `forkOpenCodeModel=${prefs.forkOpenCodeModel ? "set" : "unset"} forkOpenCodeThinking=${prefs.forkOpenCodeThinking ? "set" : "unset"} ` +
-          `showComposerPill=${prefs.showComposerPill} keepComposerPill=${prefs.keepComposerPill}`,
+          `showComposerPill=${prefs.showComposerPill} keepComposerPill=${prefs.keepComposerPill} ` +
+          `isolatedBrowserProfiles=${prefs.experimental.isolatedBrowserProfiles}`,
       ),
     );
     // Upkeep runs even when a startup step fails (the registry can't be read or written for a
@@ -6780,6 +6794,7 @@ export class Service {
             : account.mergedFromCursor
               ? CURSOR_MERGED_NOTE
               : null,
+        ...(account.browserProfile ? { browserProfile: account.browserProfile } : {}),
       };
     });
 
@@ -6804,6 +6819,7 @@ export class Service {
       agentMetadata: true,
       paidApiFallback: this.prefs.paidApiFallback,
       autoContinue: this.prefs.autoContinue,
+      ...(this.prefs.experimental.isolatedBrowserProfiles ? { isolatedBrowserProfiles: true } : {}),
       warnings: this.warnings(state),
       launchers: claudeScripts.length ? (state.claudeLaunchers && bin) || launcherDir() : null,
       launcherMigration: state.claudeLaunchers ? undefined : (bin ?? undefined),
@@ -8212,6 +8228,7 @@ export class Service {
     await this.apiUsage
       .forget(accountId, heirId)
       .catch((error: unknown) => log(`could not forget ${account.label}'s token counts`, error));
+    await this.deleteAccountBrowserProfile(account);
     if (account.home && kept) {
       const what = signsOut
         ? "it's signed out once nothing runs on it, and its files and script stay"
@@ -9249,6 +9266,143 @@ export class Service {
     return this.homePlacement.placeHomes();
   }
 
+  // ------------------------------------------------------------------ RPC: browser profiles (experimental)
+
+  /**
+   * Returns an account's isolated browser profile metadata for in-app browser launch.
+   * When `create` is true (requires experimental.isolatedBrowserProfiles), creates the 0700 directory.
+   */
+  async openBrowserProfile(
+    accountId: string,
+    create = false,
+  ): Promise<{
+    accountId: string;
+    provider: Family;
+    profileDir: string;
+    exists: boolean;
+    enabled: boolean;
+    createdAt: string | null;
+    lastUsedAt: string | null;
+  }> {
+    const state = await this.store.read();
+    const account = findAccount(state, accountId);
+    if (!account) throw new Error("That account no longer exists.");
+    const profileDir = browserProfilePath(account.id);
+    if (create) {
+      if (!this.prefs.experimental.isolatedBrowserProfiles) {
+        throw new Error(
+          "Isolated in-app browser profiles are disabled. Enable the experimental setting in Preferences first.",
+        );
+      }
+      if (account.family === "pi" || account.auth === "api") {
+        throw new Error("Isolated browser profiles are only available for subscription accounts.");
+      }
+      await ensureBrowserProfileDir(account.id);
+      const nowIso = new Date().toISOString();
+      let createdAt = account.browserProfile?.createdAt ?? nowIso;
+      await this.store.update((draft) => {
+        const target = findAccount(draft, accountId);
+        if (!target) throw new Error("That account no longer exists.");
+        createdAt = target.browserProfile?.createdAt ?? nowIso;
+        target.browserProfile = {
+          enabled: true,
+          profileDir,
+          createdAt,
+          lastUsedAt: nowIso,
+        };
+      });
+      return {
+        accountId: account.id,
+        provider: account.family,
+        profileDir,
+        exists: true,
+        enabled: true,
+        createdAt,
+        lastUsedAt: nowIso,
+      };
+    }
+    const exists = await browserProfileExists(profileDir);
+    let lastUsedAt = account.browserProfile?.lastUsedAt ?? null;
+    if (account.browserProfile?.enabled && exists) {
+      lastUsedAt = new Date().toISOString();
+      await this.store.update((draft) => {
+        const target = findAccount(draft, accountId);
+        if (target?.browserProfile?.enabled) target.browserProfile.lastUsedAt = lastUsedAt;
+      });
+    }
+    return {
+      accountId: account.id,
+      provider: account.family,
+      profileDir,
+      exists,
+      enabled: account.browserProfile?.enabled === true,
+      createdAt: account.browserProfile?.createdAt ?? null,
+      lastUsedAt,
+    };
+  }
+
+  /** Clears an account's isolated browser profile directory and removes its saved metadata. */
+  async resetBrowserProfile(accountId: string): Promise<{ ok: true; accountId: string; removed: boolean }> {
+    const state = await this.store.read();
+    const account = findAccount(state, accountId);
+    if (!account) throw new Error("That account no longer exists.");
+    const removed = await this.deleteAccountBrowserProfile(account);
+    await this.store.update((draft) => {
+      const target = findAccount(draft, accountId);
+      if (target) delete target.browserProfile;
+    });
+    console.log(logLine(`[Paseo Subscriptions] reset browser profile for ${account.id}`));
+    return { ok: true as const, accountId: account.id, removed };
+  }
+
+  /**
+   * Gated helper contract for server-side authenticated lookups against a specific account's
+   * isolated browser profile. Never exposes raw cookies or credentials in logs or errors.
+   */
+  async withAccountBrowserProfile<T>(
+    accountId: string,
+    lookup: BrowserProfileLookupFn<T>,
+    expectedFamily?: Family,
+  ): Promise<BrowserProfileLookupResult<T>> {
+    const account = findAccount(await this.store.read(), accountId);
+    if (!account) return { ok: false, error: "That account no longer exists." };
+    const result = await runWithBrowserProfile(
+      account,
+      { enabled: this.prefs.experimental.isolatedBrowserProfiles, expectedFamily },
+      lookup,
+    );
+    if (result.ok) {
+      const nowIso = new Date().toISOString();
+      await this.store
+        .update((draft) => {
+          const target = findAccount(draft, accountId);
+          if (target?.browserProfile?.enabled) target.browserProfile.lastUsedAt = nowIso;
+        })
+        .catch((error: unknown) => log(`could not update browser profile usage time for ${accountId}`, error));
+    }
+    return result;
+  }
+
+  private async deleteAccountBrowserProfile(account: Pick<StoredAccount, "id" | "browserProfile">): Promise<boolean> {
+    const dirs = new Set<string>();
+    if (account.browserProfile?.profileDir) dirs.add(account.browserProfile.profileDir);
+    try {
+      dirs.add(browserProfilePath(account.id));
+    } catch {
+      // Non-profile account ID; nothing else to clean up.
+    }
+    let removed = false;
+    for (const dir of dirs) {
+      const existed = await browserProfileExists(dir).catch(() => false);
+      const ok = await removeBrowserProfileDir(dir).catch((error: unknown) => {
+        log(`could not delete browser profile for ${account.id}`, error);
+        return false;
+      });
+      if (existed && ok) removed = true;
+    }
+    return removed;
+  }
+
   // ------------------------------------------------------------------ RPC: sign-in
 
   startLogin(
@@ -9258,8 +9412,11 @@ export class Service {
     proxy?: string,
     shareSessions?: boolean,
     scope?: string,
+    useInAppBrowser?: boolean,
   ): Promise<LoginView> {
-    return this.loginLocks.run(family, () => this.beginLogin(family, method, accountId, proxy, shareSessions, scope));
+    return this.loginLocks.run(family, () =>
+      this.beginLogin(family, method, accountId, proxy, shareSessions, scope, useInAppBrowser),
+    );
   }
 
   private async beginLogin(
@@ -9269,6 +9426,7 @@ export class Service {
     proxyInput?: string,
     shareSessions?: boolean,
     scope?: string,
+    useInAppBrowser?: boolean,
   ): Promise<LoginView> {
     if (this.stopped) throw new Error("The plugin stopped before sign-in could start.");
     // Pi's added accounts are API keys, and its own login signs in inside Pi.
@@ -9276,6 +9434,13 @@ export class Service {
       throw new Error(
         "Pi accounts use an Anthropic API key: add one with Add account, or change its key from its card. Sign Pi's own login in with /login inside Pi.",
       );
+    const experimentalBrowserProfiles = this.prefs.experimental.isolatedBrowserProfiles;
+    if (useInAppBrowser === true && !experimentalBrowserProfiles) {
+      throw new Error(
+        "Isolated in-app browser profiles are disabled. Enable the experimental setting in Preferences first.",
+      );
+    }
+    const isolateBrowser = experimentalBrowserProfiles && useInAppBrowser !== false;
     let availability = this.availability.get(family);
     if (!availability?.ok) {
       await this.ensureFamily(family);
@@ -9322,6 +9487,15 @@ export class Service {
     this.canShareSessions(family, share);
 
     const id = this.mintedId();
+    const profileAccountId = existing?.id ?? `${family}-${id}`;
+    let browserProfileDir: string | undefined;
+    let createdBrowserProfile = false;
+    if (isolateBrowser) {
+      const expectedDir = browserProfilePath(profileAccountId);
+      const existedBefore = await browserProfileExists(expectedDir);
+      browserProfileDir = await ensureBrowserProfileDir(profileAccountId);
+      createdBrowserProfile = !existedBefore && !existing?.browserProfile?.enabled;
+    }
     const home =
       main !== null && existing
         ? await this.prepareMainHome(main, existing, this.homePlacement.homeNow(existing))
@@ -9337,11 +9511,12 @@ export class Service {
       finishedAt: null,
       saving: false,
       ...(main !== null ? { scope: main } : {}),
+      ...(browserProfileDir ? { browserProfileDir, createdBrowserProfile } : {}),
       view: {
         id,
         family,
         method,
-        accountId: existing?.id ?? null,
+        accountId: browserProfileDir ? profileAccountId : (existing?.id ?? null),
         ...(main !== null ? { scope: main } : {}),
         step: "starting",
         url: null,
@@ -9349,6 +9524,7 @@ export class Service {
         userCode: null,
         message: null,
         startedAt: new Date().toISOString(),
+        ...(browserProfileDir ? { provider: family, browserProfileDir, useInAppBrowser: true as const } : {}),
       },
     };
     this.logins.set(id, session);
@@ -9362,6 +9538,7 @@ export class Service {
             accountId: `${family}-${id}`,
             why: "unfinished",
             at: new Date().toISOString(),
+            ...(browserProfileDir ? { browserProfileDir } : {}),
           };
         });
       }
@@ -9411,6 +9588,7 @@ export class Service {
     session.finishedAt = Date.now();
     session.handle?.cancel();
     session.view = { ...session.view, step: "canceled", message: "Sign-in was canceled." };
+    this.cleanupUnusedLoginBrowserProfile(session);
     this.scheduleCleanup();
     return session.view;
   }
@@ -9531,6 +9709,15 @@ export class Service {
         this.identitySeq.delete(account.id);
         heirId = planHeir(draft, account);
         handedOver = applyIdentity(account, identity, draft, changedPlans);
+        if (session.browserProfileDir) {
+          const nowIso = new Date().toISOString();
+          account.browserProfile = {
+            enabled: true,
+            profileDir: session.browserProfileDir,
+            createdAt: account.browserProfile?.createdAt ?? nowIso,
+            lastUsedAt: nowIso,
+          };
+        }
         const { portable } = this.adapters[account.family];
         enforceSubscriptionLoginPair(draft, account, portable);
         replaceSignedOut(draft, account, portable);
@@ -9543,6 +9730,7 @@ export class Service {
         step: "failed",
         message: `Signed in, but Paseo Subscriptions couldn't save the account: ${describe(error)}`,
       };
+      this.cleanupUnusedLoginBrowserProfile(session);
       this.scheduleCleanup();
       return;
     } finally {
@@ -9550,6 +9738,7 @@ export class Service {
     }
     if (removed) {
       session.view = { ...session.view, step: "failed", message: REMOVED_WHILE_SIGNING_IN };
+      this.cleanupUnusedLoginBrowserProfile(session);
       this.scheduleCleanup();
       return;
     }
@@ -9594,7 +9783,17 @@ export class Service {
     session.finishedAt = Date.now();
     session.handle?.cancel();
     session.view = { ...session.view, step: "failed", message };
+    this.cleanupUnusedLoginBrowserProfile(session);
     this.scheduleCleanup();
+  }
+
+  private cleanupUnusedLoginBrowserProfile(session: LoginSession): void {
+    if (!session.createdBrowserProfile || !session.browserProfileDir) return;
+    const dir = session.browserProfileDir;
+    session.createdBrowserProfile = false;
+    void removeBrowserProfileDir(dir).catch((error: unknown) =>
+      log(`could not delete unused browser profile for login ${session.id}`, error),
+    );
   }
 }
 

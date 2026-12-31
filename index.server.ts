@@ -33,10 +33,12 @@ import {
   importPiAccount,
   listBackups,
   migrateClaudeLaunchers,
+  openBrowserProfile,
   previewRoute,
   redeemReset,
   removeAccount,
   renameAccount,
+  resetBrowserProfile,
   restoreBackup,
   saveVertex,
   setAccountEnabled,
@@ -212,8 +214,8 @@ export default function contribute(server: PluginServerContext) {
     ok: true as const,
     ...(await service.restoreBackup(paseo, name)),
   }));
-  server.handle(startLogin, ({ family, method, accountId, proxy, shareSessions, scope }) =>
-    service.startLogin(family, method, accountId, proxy, shareSessions, scope),
+  server.handle(startLogin, ({ family, method, accountId, proxy, shareSessions, scope, useInAppBrowser }) =>
+    service.startLogin(family, method, accountId, proxy, shareSessions, scope, useInAppBrowser),
   );
   server.handle(submitLoginCode, ({ loginId, code }) => service.submitCode(loginId, code));
   server.handle(cancelLogin, ({ loginId }) => service.cancelLogin(loginId));
@@ -282,6 +284,8 @@ export default function contribute(server: PluginServerContext) {
     ok: true as const,
     shared: await service.setSessionsShared(accountId, shared),
   }));
+  server.handle(openBrowserProfile, ({ accountId, create }) => service.openBrowserProfile(accountId, create === true));
+  server.handle(resetBrowserProfile, ({ accountId }) => service.resetBrowserProfile(accountId));
   server.handle(migrateClaudeLaunchers, async () => {
     await service.migrateClaudeLaunchers();
     return { ok: true as const };
