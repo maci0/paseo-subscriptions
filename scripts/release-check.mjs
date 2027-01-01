@@ -1,8 +1,8 @@
 #!/usr/bin/env bun
 // Fails when the places that name the release disagree: package.json `version`,
 // SECURITY.md "current release", CHANGELOG.md's latest heading, the
-// v<version> git tag, and paseo-plugin.json's Paseo floor against the one the
-// latest CHANGELOG release pins. Skips the tag outside a git checkout
+// v<version> git tag, and paseo-plugin.json's Paseo floor against the one
+// CHANGELOG compatibility notes pin. Skips the tag outside a git checkout
 // (exported tarball). Read-only; prints nothing on success.
 
 import { execFileSync } from "node:child_process";
@@ -67,7 +67,7 @@ else if (heading[1] !== version)
 if (!/^## \[Unreleased\]/m.test(changelog)) problems.push("CHANGELOG.md: missing '## [Unreleased]' section.");
 
 // paseo-plugin.json holds the floor the daemon enforces at install; the
-// release's Compatibility notes ("Minimum Paseo is still X.Y.Z") must name it.
+// Unreleased or latest release Compatibility notes must name it.
 const manifest = readJson("../paseo-plugin.json");
 const floor = manifest?.requirements?.paseo;
 const floorMatch = /^>=(\d+\.\d+\.\d+)$/.exec(typeof floor === "string" ? floor : "");
@@ -75,11 +75,13 @@ if (!floorMatch)
   problems.push(`paseo-plugin.json: requirements.paseo ${JSON.stringify(floor)} is not a '>=X.Y.Z' floor.`);
 else if (heading) {
   const latest = changelog.slice(heading.index + heading[0].length).split(/^## \[/m, 1)[0] ?? "";
-  const pinned = /Minimum Paseo is still\s+(\d+\.\d+\.\d+)/.exec(latest);
+  const unreleased = changelog.slice(0, heading.index).split(/^## \[Unreleased\]/m)[1] ?? "";
+  const compatibility = /Minimum Paseo is(?: still)?\s+(\d+\.\d+\.\d+)/;
+  const pinned = compatibility.exec(unreleased) ?? compatibility.exec(latest);
   if (!pinned)
     problems.push("CHANGELOG.md: latest release does not pin its Paseo floor ('Minimum Paseo is still X.Y.Z').");
   else if (pinned[1] !== floorMatch[1])
-    problems.push(`paseo-plugin.json: Paseo floor ${floorMatch[1]} != CHANGELOG.md latest-release pin ${pinned[1]}.`);
+    problems.push(`paseo-plugin.json: Paseo floor ${floorMatch[1]} != CHANGELOG.md compatibility pin ${pinned[1]}.`);
 }
 
 /** @param {string[]} gitArgs */

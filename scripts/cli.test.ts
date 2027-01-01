@@ -206,7 +206,7 @@ describe("release-check CLI", () => {
     expect(run(RELEASE, ["--version", "extra"]).stderr).toContain("unexpected argument 'extra'");
   });
 
-  it("requires the version tag and a matching Paseo floor in the latest release", async () => {
+  it("requires the version tag and a matching Paseo compatibility pin", async () => {
     // Fixture repo: release-check resolves package.json/SECURITY.md/CHANGELOG.md
     // relative to its own location, so copy the script beside copies of them.
     const root = await mkdtemp(join(tmpdir(), "release-check-"));
@@ -259,7 +259,7 @@ describe("release-check CLI", () => {
     await writeFile(manifestPath, JSON.stringify(manifest));
     const drifted = run(script, []);
     expect(drifted.status).toBe(1);
-    expect(drifted.stderr).toContain("Paseo floor 0.99.0 != CHANGELOG.md latest-release pin");
+    expect(drifted.stderr).toContain("Paseo floor 0.99.0 != CHANGELOG.md compatibility pin");
     // A corrupt manifest is a clean exit 1 on stderr, not a Bun stack dump.
     await writeFile(manifestPath, "{ not json");
     const corrupt = run(script, []);

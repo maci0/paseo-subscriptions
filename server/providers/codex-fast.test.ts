@@ -168,21 +168,21 @@ describe("temporary Fast mode for one ChatGPT account", () => {
     await expect(service.onAgentCreate(request, context)).resolves.not.toHaveProperty(
       "config.providerOptions.service_tier",
     );
-    await service.setCodexFastUntil(context.paseo, MAIN, UNTIL);
+    await service.setCodexFastUntil(MAIN, UNTIL);
     await vi.waitFor(() => expect(setOptions).toHaveBeenCalledExactlyOnceWith("supported", { service_tier: "fast" }));
     expect(setMetadata).toHaveBeenCalledExactlyOnceWith("supported", { [CODEX_FAST_METADATA_KEY]: true });
   });
 
   it("refuses a date that has passed", async () => {
-    const { service, context } = await setUp([]);
-    await expect(service.setCodexFastUntil(context.paseo, MAIN, "2020-01-01")).rejects.toThrow(/has passed/);
+    const { service } = await setUp([]);
+    await expect(service.setCodexFastUntil(MAIN, "2020-01-01")).rejects.toThrow(/has passed/);
   });
 
   it("updates a running agent on the opted-in account and rolls back only its Fast choice", async () => {
     const agents = [live("running"), live("other"), live("manual", { options: { service_tier: "priority" } })];
-    const { service, context, setOptions, setMetadata } = await setUp(agents);
+    const { service, setOptions, setMetadata } = await setUp(agents);
     vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
-    await service.setCodexFastUntil(context.paseo, MAIN, UNTIL);
+    await service.setCodexFastUntil(MAIN, UNTIL);
     await vi.waitFor(() => expect(setOptions).toHaveBeenCalledExactlyOnceWith("running", { service_tier: "fast" }));
     expect(setMetadata).toHaveBeenCalledExactlyOnceWith("running", { [CODEX_FAST_METADATA_KEY]: true });
     vi.mocked(Date.now).mockReturnValue(CUTOFF);
@@ -256,10 +256,10 @@ describe("temporary Fast mode for one ChatGPT account", () => {
   });
 
   it("validates the date and clears only the specified account", async () => {
-    const { service, context, store } = await setUp();
+    const { service, store } = await setUp();
     expect(setCodexFastUntil.input.safeParse({ accountId: MAIN, until: "2026-02-30" }).success).toBe(false);
-    await service.setCodexFastUntil(context.paseo, OTHER, "2026-11-30");
-    await service.setCodexFastUntil(context.paseo, MAIN, "");
+    await service.setCodexFastUntil(OTHER, "2026-11-30");
+    await service.setCodexFastUntil(MAIN, "");
     const state = await store.read();
     expect(state.accounts.map((account) => account.codexFastUntil)).toEqual([undefined, "2026-11-30"]);
   });

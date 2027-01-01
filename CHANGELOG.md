@@ -15,6 +15,14 @@ Installs of ZeroSub, 1.x and 2.7 or earlier migrate once as [docs/migration.md](
 
 - Describe the actions that TurboPaseo Manager can run in the `managerActions` of `paseo-plugin.json`. Actions that take keys, codes or proxies are hidden from it.
 
+### Fixed
+
+- Keep upkeep and failover running after the caller disconnects or the handler returns.
+
+### Compatibility
+
+- Minimum Paseo is 0.23.0.
+
 ## [2.31.1] - 2026-12-30
 
 ### Changed

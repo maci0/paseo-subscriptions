@@ -257,6 +257,7 @@ async function setUp(state: Partial<StoredState>, hit: () => LimitHit, options: 
     families as unknown as FamilyResolver,
     reopen,
   );
+  service.attach(fake.paseo as never);
   services.push(service);
   // A reload failover tries again goes at once (see "a reload that doesn't land", which times it).
   service.failoverReloadWaitMs = 0;
@@ -5544,6 +5545,7 @@ describe("changing the default account", () => {
         return { ok: true as const };
       },
     );
+    service.attach(paseo as never);
     services.push(service);
     service.setPreferences(KEEP);
     return { service, store, paseo: paseo as never, context, reopened, agents, notes };

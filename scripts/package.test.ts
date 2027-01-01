@@ -263,7 +263,7 @@ it("keeps the local verify/test path in step with CI", () => {
 it("keeps plugin manifest metadata in sync with package metadata and ships a 512px icon", () => {
   const pkg = readJson("package.json") as { description?: string };
   const manifest = readJson("paseo-plugin.json") as { name?: string; description?: string; icon?: string };
-  expect(manifest.name).toBe("Paseo Subscriptions");
+  expect(manifest.name).toBe("Subscriptions");
   expect(manifest.description).toBe(pkg.description);
   const icon = readFileSync(join(ROOT, manifest.icon ?? ""));
   expect(icon.subarray(0, 8).equals(Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]))).toBe(true);

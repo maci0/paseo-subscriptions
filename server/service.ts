@@ -813,7 +813,6 @@ export class Service {
   attach(serverPaseo: PaseoApi): void {
     if (this.serverPaseo) return;
     this.serverPaseo = serverPaseo;
-    this.checkCodexSpeed();
   }
 
   async start(): Promise<void> {
@@ -1498,7 +1497,7 @@ export class Service {
     const paseo = this.serverPaseo;
     if (paseo)
       this.after(LOGIN_GRACE_MS + 500, () => {
-        void this.cleanUpHomes(this.serverPaseo ?? paseo).catch((error: unknown) => log("cleanup failed", error));
+        void this.cleanUpHomes(paseo).catch((error: unknown) => log("cleanup failed", error));
       });
   }
 
@@ -1882,7 +1881,7 @@ export class Service {
     context: PluginHookContext,
     abandoned?: AbortSignal,
   ): Promise<PluginSessionOpenRequest | undefined> {
-    if (request.purpose !== "interactive") return this.route(request, context);
+    if (request.purpose !== "interactive") return this.route(request, context, undefined, abandoned);
     // Nothing opens, so there's nothing to record, nor to undo should routing fail.
     if (await this.keepsSession(request, context.paseo))
       return this.route(request, context, undefined, abandoned, true);
@@ -1913,7 +1912,7 @@ export class Service {
         return result;
       }
       this.unrouted.add(agentId);
-      await this.openedUnrouted(context.paseo, request, opening).catch((undo: unknown) =>
+      await this.openedUnrouted(this.serverPaseo ?? context.paseo, request, opening).catch((undo: unknown) =>
         log(`could not undo routing ${agentId}`, undo),
       );
       return undefined;
@@ -1923,7 +1922,7 @@ export class Service {
         throw error;
       }
       this.unrouted.add(agentId);
-      await this.openedUnrouted(context.paseo, request, opening).catch((undo: unknown) =>
+      await this.openedUnrouted(this.serverPaseo ?? context.paseo, request, opening).catch((undo: unknown) =>
         log(`could not undo routing ${agentId}`, undo),
       );
       throw error;
@@ -2114,6 +2113,7 @@ export class Service {
         process.platform === "win32"
       )
         return undefined;
+      if (abandoned?.aborted) return undefined;
       const model =
         request.reason === "create"
           ? request.metadata?.[CREATED_MODEL_METADATA_KEY]
@@ -2125,6 +2125,7 @@ export class Service {
       )
         return undefined;
       // A dedicated wrapper cannot be applied to a configured external server.
+      if (abandoned?.aborted) return undefined;
       const config = await context.paseo.config.get().catch(() => null);
       if (!config) return undefined;
       const provider = asRecord(asRecord(config.config.providers)?.[request.provider]);
@@ -2132,6 +2133,7 @@ export class Service {
       await assertVertexIdentity(account);
       const current = findAccount(await this.store.read(), account.id);
       if (
+        abandoned?.aborted ||
         !current ||
         !isDeepStrictEqual(current.vertex, account.vertex) ||
         current.identity !== account.identity ||
@@ -2146,6 +2148,7 @@ export class Service {
       };
     }
     this.noteAccountHomes(await this.store.read());
+    if (abandoned?.aborted) return undefined;
     const family = (await this.families.resolve(context.paseo))[request.provider];
     if (!family) return undefined;
     // A family known not to work here (Antigravity off Linux, with a registry made on Linux, say) gives an
@@ -2163,6 +2166,7 @@ export class Service {
     const adapter = this.adapters[family];
     // A move a stop cut short is finished first, so no session opens on a folder that has moved.
     await this.homePlacement.finishRecordedMoves(true);
+    if (abandoned?.aborted) return undefined;
     const now = Date.now();
     const interactive = request.purpose === "interactive";
     // The first session a Paseo Subscriptions reload opens is the one it rolls back if the reload fails.
@@ -2184,6 +2188,7 @@ export class Service {
     } else {
       this.agentMains.delete(request.agentId);
     }
+    if (abandoned?.aborted) return undefined;
     if (interactive && !reload && (await this.dropStaleMove(context.paseo, request, family, state, kept)))
       state = await this.store.read();
     const scoped = this.scopedState(state, main);
@@ -7706,7 +7711,7 @@ export class Service {
     });
   }
 
-  async setCodexFastUntil(_paseo: PaseoApi, accountId: string, until: string, zone?: string): Promise<void> {
+  async setCodexFastUntil(accountId: string, until: string, zone?: string): Promise<void> {
     await this.store.update((draft) => {
       const account = findAccount(draft, accountId);
       if (!account) throw new Error("That account no longer exists.");

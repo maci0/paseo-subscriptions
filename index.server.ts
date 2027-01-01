@@ -85,6 +85,7 @@ export default function contribute(server: DaemonPluginContext) {
     antigravity: new AntigravityAdapter(),
     muse: new MuseAdapter(),
   });
+  service.attach(server.paseo);
 
   server.registerSettings(tileOrder);
   const settings = server.registerSettings(preferences);
@@ -99,10 +100,7 @@ export default function contribute(server: DaemonPluginContext) {
   const stopSettings = settings.subscribe(applySettings);
 
   void ready
-    .then(() => {
-      service.attach(server.paseo);
-      return service.start();
-    })
+    .then(() => service.start())
     .catch((error: unknown) =>
       console.error("[Paseo Subscriptions] startup failed; trying again in 30 s", describe(error)),
     );
@@ -235,8 +233,8 @@ export default function contribute(server: DaemonPluginContext) {
     await service.setPriority(accountId, priority, weight, excludedModels);
     return { ok: true as const };
   });
-  server.handle(setCodexFastUntil, async ({ accountId, until, zone }, { paseo }) => {
-    await service.setCodexFastUntil(paseo, accountId, until, zone);
+  server.handle(setCodexFastUntil, async ({ accountId, until, zone }) => {
+    await service.setCodexFastUntil(accountId, until, zone);
     return { ok: true as const };
   });
   server.handle(renameAccount, async ({ accountId, label }) => {
