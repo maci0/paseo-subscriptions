@@ -1,11 +1,7 @@
 {
   "id": "paseo-subscriptions",
   "icon": "images/icon.png",
-  "media": [
-    "images/dashboard.png",
-    "images/dashboard-dark.png",
-    "images/dashboard-compact.png"
-  ],
+  "media": ["images/dashboard.png", "images/dashboard-dark.png", "images/dashboard-compact.png"],
   "managerActions": {
     "subscriptions.state": {
       "description": "Read accounts, usage and routing. With refreshUsage, also ask the providers for new usage.",
@@ -80,7 +76,7 @@
     }
   },
   "requirements": {
-    "paseo": ">=0.21.1",
+    "paseo": ">=0.23.0",
     "app": ">=0.20.2"
   },
   "name": "Subscriptions",

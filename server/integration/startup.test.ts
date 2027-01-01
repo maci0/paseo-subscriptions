@@ -109,3 +109,40 @@ describe("starting up", () => {
     }
   });
 });
+
+it("uses only the daemon API for interval upkeep after an RPC returns", async () => {
+  vi.useFakeTimers({ toFake: ["setInterval", "clearInterval"] });
+  const service = new Service(
+    { claude: adapter("claude"), codex: adapter("codex"), pi: absentPi() },
+    new StateStore(join(root, "state.json")),
+    { resolve: async () => ({ claude: "claude" as const }) } as unknown as FamilyResolver,
+  );
+  const ticks = trackTicks(service);
+  const page = { entries: [], pageInfo: { hasMore: false, nextCursor: null } };
+  const daemonList = vi.fn(async () => page);
+  let expired = false;
+  const callerList = vi.fn(async () => {
+    if (expired) throw new Error("Caller-scoped API expired");
+    return page;
+  });
+  const errors = vi.spyOn(console, "error").mockImplementation(() => {});
+  try {
+    await service.view({ agents: { list: callerList } } as never);
+    expired = true;
+    const handlerCalls = callerList.mock.calls.length;
+    expect(handlerCalls).toBeGreaterThan(0);
+    service.attach({ agents: { list: daemonList } } as never);
+    await service.start();
+    await Promise.all(ticks);
+    daemonList.mockClear();
+    await vi.advanceTimersByTimeAsync(30_000);
+    await Promise.all(ticks);
+    expect(daemonList).toHaveBeenCalled();
+    expect(callerList).toHaveBeenCalledTimes(handlerCalls);
+    expect(errors.mock.calls.flat().join(" ")).not.toContain("Caller-scoped API expired");
+  } finally {
+    await service.stop();
+    await Promise.all(ticks);
+    errors.mockRestore();
+  }
+});

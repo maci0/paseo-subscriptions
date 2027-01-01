@@ -6,7 +6,7 @@
 
 - [Bun](https://bun.sh) 1.5.0 (`.bun-version`) and Node 22.20.0 (`.nvmrc`, run `nvm install && nvm use`). The versions must match exactly, or `bun run guard:toolchain` fails. `.tool-versions`, `packageManager`, `engines` and `@types/node` repeat them, and `scripts/toolchain-pins.test.ts` keeps them equal.
 - `sqlite3` for the Antigravity copy tests, which skip silently without it. CI requires it.
-- A Paseo daemon 0.21.1 or newer and a client 0.20.2 or newer, only to run the plugin live.
+- A Paseo daemon 0.23.0 or newer and a client 0.20.2 or newer, only to run the plugin live.
 
 ## Build and test
 
@@ -41,7 +41,7 @@ CI runs `bun run verify` and `guard:history`, then generates the SBOM again as i
 Direct dependencies and `overrides` are pinned exactly in `package.json`, with sha512 integrity in `bun.lock`. Only `esbuild` may run an install script (`trustedDependencies`). `scripts/package.test.ts` enforces both.
 
 - Two overrides are security fixes: `glob` 14.0.9 (GHSA-c6wh-w8c3-cv3g), and 7.8.6 in place of `semver@7.8.5` (GHSA-rfgr-cjwv-66j6). The second doesn't affect packages that use 6.x.
-- `@getpaseo/*` stays at 0.21.1, the daemon minimum in `paseo-plugin.json`.
+- `@getpaseo/*` stays at 0.21.1 for SDK builds. The runtime API requires the daemon minimum in `paseo-plugin.json`.
 - `bunfig.toml` keeps the lockfile from changing. To change a dependency, set `frozenLockfile = false`, run `bun install`, set it back and commit both files. Never edit `bun.lock` by hand.
 - A lockfile mismatch on a clean checkout means your Bun differs from `.bun-version`.
 - Never use `bunx` or `npx` for build and test tools. They fetch unpinned code.

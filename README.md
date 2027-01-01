@@ -10,7 +10,7 @@ Manage Claude, ChatGPT (Codex), Antigravity, Grok (Cursor's agent included) and 
 
 Install the plugin once on each host. If you have ZeroSub or v2.7 or earlier, [migrate before installing](docs/migration.md) to keep your accounts, settings and sessions, and change integrations to the [`subscriptions.*`](docs/contracts.md) RPC names. The old names no longer work.
 
-The daemon must run Paseo 0.21.1 or newer, and desktop and mobile apps 0.20.2 or newer. Turn on **Settings → Plugins → Enable plugins**, install the provider's CLI on the daemon host and enable that provider in Paseo.
+The daemon must run Paseo 0.23.0 or newer, and desktop and mobile apps 0.20.2 or newer. Turn on **Settings → Plugins → Enable plugins**, install the provider's CLI on the daemon host and enable that provider in Paseo.
 
 Some features need other tools on the daemon host:
 

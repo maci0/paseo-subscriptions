@@ -1,4 +1,3 @@
-import type { PluginServerContext } from "@getpaseo/plugin/server";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import contribute from "../index.server";
 import { DEFAULT_PREFERENCES, preferences } from "../shared/preferences";
@@ -11,6 +10,9 @@ vi.mock("./service", () => ({
     setPreferences(values: { autoSwitch: boolean }) {
       calls.push(`preferences autoSwitch=${values.autoSwitch}`);
     }
+    attach(paseo: { daemon: boolean }) {
+      expect(paseo.daemon).toBe(true);
+    }
     start() {
       calls.push("start");
       return Promise.resolve();
@@ -18,7 +20,8 @@ vi.mock("./service", () => ({
     stop() {
       return Promise.resolve();
     }
-    onSessionOpen() {
+    onSessionOpen(_request: unknown, context: { paseo: { daemon: boolean } }) {
+      expect(context.paseo.daemon).toBe(false);
       calls.push("route");
       return Promise.resolve(undefined);
     }
@@ -26,7 +29,8 @@ vi.mock("./service", () => ({
       calls.push(`turn ${agent.turnId} of ${agent.id} started`);
       return Promise.resolve();
     }
-    onTurnEnded() {
+    onTurnEnded(_event: unknown, context: { paseo: { daemon: boolean } }) {
+      expect(context.paseo.daemon).toBe(true);
       calls.push("turn ended");
       return Promise.resolve();
     }
@@ -43,6 +47,7 @@ function harness() {
     answer = (autoSwitch) => resolve({ status: "ready", values: { ...DEFAULT_PREFERENCES, autoSwitch } });
   });
   const server = {
+    paseo: { daemon: true },
     registerSettings: (definition: unknown) => ({
       read: () => (definition === preferences ? saved : new Promise(() => {})),
       subscribe: () => () => {},
@@ -52,9 +57,12 @@ function harness() {
     registerUsageSource: () => {},
     notifications: { send: () => Promise.resolve() },
   };
-  const stop = contribute(server as unknown as PluginServerContext);
+  const stop = contribute(server as unknown as Parameters<typeof contribute>[0]);
   const fire = (name: string) =>
-    hooks.get(name)?.({ request: { agentId: "agent-1" }, agent: { id: "agent-1" }, turnId: "turn-1" }, { paseo: {} });
+    hooks.get(name)?.(
+      { request: { agentId: "agent-1" }, agent: { id: "agent-1" }, turnId: "turn-1" },
+      { paseo: { daemon: false } },
+    );
   return { answer, fire, stop };
 }
 

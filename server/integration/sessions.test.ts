@@ -925,9 +925,6 @@ describe("archived agents", () => {
     const { service, paseo, asked } = await setUp({ ...accounts(), bindings: bound("archived") }, [
       archived("archived"),
     ]);
-    // The service scans for Codex speeds as it starts.
-    await vi.waitFor(() => expect(asked.lists).toBe(1));
-    asked.lists = 0;
     await onClock(async (moveTo) => {
       await prune(service, paseo);
       moveTo(PRUNE_GAP);

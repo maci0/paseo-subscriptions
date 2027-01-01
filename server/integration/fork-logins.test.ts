@@ -397,7 +397,9 @@ describe("the CLI login a paired account stood in for", () => {
     // One typed on the entry that's out of use stays quiet too.
     const { apiUsage } = service as unknown as { apiUsage: ApiUsageStore };
     await apiUsage.setPlan(main.id, { kind: "renewal", date: tomorrow, estimated: false });
-    await service.view(fakePaseo(), true);
+    const paseo = fakePaseo();
+    service.attach(paseo);
+    await service.view(paseo, true);
     // The family's header adds up what its cards say.
     const { accounts } = await service.view(fakePaseo());
     expect(accounts.map(({ usage }) => usage?.fableResets)).toEqual([undefined, 1]);
@@ -734,7 +736,7 @@ describe("the CLI login a paired account stood in for", () => {
         { identity: "chatgpt|ws|z@example.com" },
       );
       expect((await store.read()).accounts[0]).toMatchObject({ plan: "API key" });
-      await expect(service.setCodexFastUntil(fakePaseo({}, "codex"), id, "")).rejects.toThrow(/ChatGPT subscription/);
+      await expect(service.setCodexFastUntil(id, "")).rejects.toThrow(/ChatGPT subscription/);
       const view = await service.view(fakePaseo({}, "codex"));
       expect(view.accounts.find((entry) => entry.id === id)?.codexFastUntil).toBeUndefined();
     });
@@ -1150,6 +1152,7 @@ describe("the CLI login a paired account stood in for", () => {
 
     it("leaves the renewal date typed for the subscription to the one that takes its place", async () => {
       const { service, partner, out } = await setUp("cli");
+      service.attach(fakePaseo());
       const day = new Date(Date.now() + 86_400_000);
       const date = [day.getFullYear(), day.getMonth() + 1, day.getDate()]
         .map((part) => String(part).padStart(2, "0"))
