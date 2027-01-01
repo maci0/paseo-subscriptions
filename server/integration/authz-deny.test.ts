@@ -263,14 +263,8 @@ describe("deny side: unknown objects", () => {
   });
 
   it("refuses a Fast-mode date on a Claude account", async () => {
-    const paseo = {
-      agents: { ref: () => ({ setMetadata: async () => undefined }) },
-      providers: { listControls: async () => [] },
-    } as never;
-    await expect(service.setCodexFastUntil(paseo, "claude-sub", "2026-11-01")).rejects.toThrow(
-      /needs a ChatGPT subscription/,
-    );
-    await expect(service.setCodexFastUntil(paseo, "claude-nope", "2026-11-01")).rejects.toThrow(/no longer exists/);
+    await expect(service.setCodexFastUntil("claude-sub", "2026-11-01")).rejects.toThrow(/needs a ChatGPT subscription/);
+    await expect(service.setCodexFastUntil("claude-nope", "2026-11-01")).rejects.toThrow(/no longer exists/);
   });
 
   it("refuses a quota ceiling on an unknown account once the window check passes anonymously", async () => {

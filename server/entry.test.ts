@@ -20,7 +20,8 @@ vi.mock("./service", () => ({
     stop() {
       return Promise.resolve();
     }
-    onSessionOpen() {
+    onSessionOpen(_request: unknown, context: { paseo: { daemon: boolean } }) {
+      expect(context.paseo.daemon).toBe(false);
       calls.push("route");
       return Promise.resolve(undefined);
     }
@@ -28,7 +29,8 @@ vi.mock("./service", () => ({
       calls.push(`turn ${agent.turnId} of ${agent.id} started`);
       return Promise.resolve();
     }
-    onTurnEnded() {
+    onTurnEnded(_event: unknown, context: { paseo: { daemon: boolean } }) {
+      expect(context.paseo.daemon).toBe(true);
       calls.push("turn ended");
       return Promise.resolve();
     }
@@ -57,7 +59,10 @@ function harness() {
   };
   const stop = contribute(server as unknown as Parameters<typeof contribute>[0]);
   const fire = (name: string) =>
-    hooks.get(name)?.({ request: { agentId: "agent-1" }, agent: { id: "agent-1" }, turnId: "turn-1" }, { paseo: {} });
+    hooks.get(name)?.(
+      { request: { agentId: "agent-1" }, agent: { id: "agent-1" }, turnId: "turn-1" },
+      { paseo: { daemon: false } },
+    );
   return { answer, fire, stop };
 }
 

@@ -257,7 +257,6 @@ async function setUp(state: Partial<StoredState>, hit: () => LimitHit, options: 
     families as unknown as FamilyResolver,
     reopen,
   );
-  service.attach(fake.paseo as never);
   services.push(service);
   // A reload failover tries again goes at once (see "a reload that doesn't land", which times it).
   service.failoverReloadWaitMs = 0;
@@ -4860,6 +4859,7 @@ describe("disabling an account", () => {
       () => ({ kind: "window", resetsAt: inFuture(), message: "" }),
     );
     const paseo = fakePaseo().paseo as never;
+    service.attach(paseo);
     await service.setCliLoginsHidden(paseo, true);
     await service.setCliLoginsHidden(paseo, true);
     const state = await store.read();
@@ -5545,7 +5545,6 @@ describe("changing the default account", () => {
         return { ok: true as const };
       },
     );
-    service.attach(paseo as never);
     services.push(service);
     service.setPreferences(KEEP);
     return { service, store, paseo: paseo as never, context, reopened, agents, notes };
@@ -5626,6 +5625,7 @@ describe("changing the default account", () => {
         preferences.schema.parse({ autoSwitch: true, balanceNewAgents: true, autoContinue: false, ...options.prefs }),
       );
       for (let n = 0; n < (options.pending ?? 0); n += 1) placed(setup.service, HELLO);
+      setup.service.attach(setup.paseo);
       await setup.service.view(setup.paseo, true);
       // The pass runs after the readings land; wait until it's done.
       await vi.waitFor(() => expect((setup.service as unknown as { relieving: Set<string> }).relieving.size).toBe(0), {
@@ -8079,6 +8079,7 @@ describe("aligning agents with their accounts", () => {
         expect(sent).toHaveLength(1);
       } else {
         service.setPreferences(preferences.schema.parse({ autoSwitch: false }));
+        service.attach(paseo as never);
         await service.refreshUsage(from.id, true);
         await service.refreshUsage(blocked.id, true);
         await service.setQuotaCeiling(from.id, quotaWindow, 80);
@@ -8142,6 +8143,7 @@ describe("aligning agents with their accounts", () => {
     await service.refreshUsage(MAIN, true);
     agent.status = "running";
     await service.onTurnStarted({ id: AGENT, provider: "claude" }, { paseo } as never);
+    service.attach(paseo as never);
     const refresh = service.refreshUsage(MAIN, true);
     await vi.waitFor(() => expect(usage).toHaveBeenCalledTimes(2));
     const align = vi.spyOn(service, "alignSessions");

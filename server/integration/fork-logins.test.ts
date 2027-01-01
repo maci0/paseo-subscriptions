@@ -736,7 +736,7 @@ describe("the CLI login a paired account stood in for", () => {
         { identity: "chatgpt|ws|z@example.com" },
       );
       expect((await store.read()).accounts[0]).toMatchObject({ plan: "API key" });
-      await expect(service.setCodexFastUntil(fakePaseo({}, "codex"), id, "")).rejects.toThrow(/ChatGPT subscription/);
+      await expect(service.setCodexFastUntil(id, "")).rejects.toThrow(/ChatGPT subscription/);
       const view = await service.view(fakePaseo({}, "codex"));
       expect(view.accounts.find((entry) => entry.id === id)?.codexFastUntil).toBeUndefined();
     });
