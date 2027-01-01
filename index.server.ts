@@ -149,9 +149,11 @@ export default function contribute(server: DaemonPluginContext) {
   });
 
   server.addHook("agent.turn.before", async (event) => {
-    void service.onTurnStarted({ ...event.agent, turnId: event.turnId }, { paseo: server.paseo }).catch((error: unknown) => {
-      console.error(logLine(`[Paseo Subscriptions] turn start for ${event.agent.id} failed`), describe(error));
-    });
+    void service
+      .onTurnStarted({ ...event.agent, turnId: event.turnId }, { paseo: server.paseo })
+      .catch((error: unknown) => {
+        console.error(logLine(`[Paseo Subscriptions] turn start for ${event.agent.id} failed`), describe(error));
+      });
   });
 
   // Failover can outlast a hook invocation, so it runs in the background.

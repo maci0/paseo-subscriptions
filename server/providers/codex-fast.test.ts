@@ -133,6 +133,7 @@ async function setUp(agents: ReturnType<typeof live>[] = []) {
     workspaceId: null,
     config: { provider: "codex", cwd: "/repo", model: "codex-test-model", featureValues: { plan_mode: true } },
   };
+  service.attach(context.paseo);
   return { service, context, request, store, listControls, setOptions, setMetadata, usage };
 }
 

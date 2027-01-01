@@ -4072,12 +4072,17 @@ export class Service {
       let continued = false;
       if ((spent || hasRoom) && agentId) {
         const detail = spent ? reply.message : null;
-        continued = await this.continueAfterReset(this.serverPaseo ?? paseo, agentId, account, detail, turn, askedAt).catch(
-          (error: unknown) => {
-            log(`could not carry ${agentId} on after a reset`, error);
-            return false;
-          },
-        );
+        continued = await this.continueAfterReset(
+          this.serverPaseo ?? paseo,
+          agentId,
+          account,
+          detail,
+          turn,
+          askedAt,
+        ).catch((error: unknown) => {
+          log(`could not carry ${agentId} on after a reset`, error);
+          return false;
+        });
       }
       return { ...reply, continued };
     })();
@@ -6029,7 +6034,7 @@ export class Service {
       }
       await Promise.all(waiting.map(({ agentId, family }) => this.finishDeferred(paseo, agentId, family, true)));
       if (due.size === 0) return emptySummary();
-      const summary = await this.reconcile(this.serverPaseo ?? paseo, null, [...due.keys()], undefined, {
+      const summary = await this.reconcile(paseo, null, [...due.keys()], undefined, {
         background: true,
         expected: due,
       });
@@ -7093,7 +7098,11 @@ export class Service {
     }
     if (agentIds?.length === 0) return emptySummary();
     const summary = emptySummary();
-    return this.answerBy(replyBy, this.reconcile(this.serverPaseo ?? paseo, "default", agentIds, undefined, { summary }), summary);
+    return this.answerBy(
+      replyBy,
+      this.reconcile(this.serverPaseo ?? paseo, "default", agentIds, undefined, { summary }),
+      summary,
+    );
   }
 
   private replacement(state: StoredState, account: StoredAccount) {
@@ -7421,7 +7430,11 @@ export class Service {
     const summary = emptySummary();
     const moves =
       changed > 0 && action !== "clear_limits"
-        ? await this.answerBy(replyBy, this.reconcile(this.serverPaseo ?? paseo, null, undefined, new Map(), { summary }), summary)
+        ? await this.answerBy(
+            replyBy,
+            this.reconcile(this.serverPaseo ?? paseo, null, undefined, new Map(), { summary }),
+            summary,
+          )
         : summary;
     return { changed, moves };
   }
@@ -7577,7 +7590,9 @@ export class Service {
             undefined,
             accountId && account && this.prefs.codexSameConversation
               ? async () =>
-                  (await this.keptSameConversation(backgroundPaseo, agentId, account, target, row, { reason: "manual" })) === true
+                  (await this.keptSameConversation(backgroundPaseo, agentId, account, target, row, {
+                    reason: "manual",
+                  })) === true
               : undefined,
             now,
           );
@@ -7619,7 +7634,11 @@ export class Service {
       } else delete draft.bindings[agentId];
     });
     const summary = emptySummary();
-    return this.answerBy(replyBy, this.reconcile(this.serverPaseo ?? paseo, "manual", [agentId], undefined, { summary }), summary);
+    return this.answerBy(
+      replyBy,
+      this.reconcile(this.serverPaseo ?? paseo, "manual", [agentId], undefined, { summary }),
+      summary,
+    );
   }
 
   async setQuotaCeiling(accountId: string, windowId: string, percent: number): Promise<void> {
@@ -7635,7 +7654,8 @@ export class Service {
       if (percent === 100 && !Object.keys(ceilings).length) delete account.quotaCeilings;
       else account.quotaCeilings = ceilings;
     });
-    if (this.serverPaseo) void this.alignSessions(this.serverPaseo).catch((error: unknown) => log("aligning agents failed", error));
+    if (this.serverPaseo)
+      void this.alignSessions(this.serverPaseo).catch((error: unknown) => log("aligning agents failed", error));
   }
 
   async managedUsageAccounts() {
@@ -7686,7 +7706,7 @@ export class Service {
     });
   }
 
-  async setCodexFastUntil(paseo: PaseoApi, accountId: string, until: string, zone?: string): Promise<void> {
+  async setCodexFastUntil(_paseo: PaseoApi, accountId: string, until: string, zone?: string): Promise<void> {
     await this.store.update((draft) => {
       const account = findAccount(draft, accountId);
       if (!account) throw new Error("That account no longer exists.");
@@ -8230,7 +8250,9 @@ export class Service {
     const summary = emptySummary();
     const moves = await this.answerBy(
       replyBy,
-      this.reconcile(this.serverPaseo ?? paseo, "removed", affected, new Map([[account.id, account.label]]), { summary }),
+      this.reconcile(this.serverPaseo ?? paseo, "removed", affected, new Map([[account.id, account.label]]), {
+        summary,
+      }),
       summary,
     );
     void this.cleanUpHomes(this.serverPaseo ?? paseo).catch((error: unknown) => log("cleanup failed", error));
