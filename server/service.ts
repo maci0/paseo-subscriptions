@@ -543,7 +543,7 @@ const RELOAD_RESERVE_MS = 5_000;
 export class Service {
   private readonly continuations: CodexContinuations;
   private readonly openCodeForks: OpenCodeForks;
-  private paseo: PaseoApi | null = null;
+  private serverPaseo: PaseoApi | null = null;
   private prefs: Preferences = DEFAULT_PREFERENCES;
   private syncingCodexSpeed = false;
   private codexSpeedRescan = false;
@@ -805,14 +805,14 @@ export class Service {
     setClaudeMains(prefs.routeClaudeConfigDirs);
     // Whether limited accounts are skipped, and paid API accounts may stand in, decides where agents
     // belong: move them now, not at the next upkeep.
-    if (routingChanged && this.paseo)
-      void this.alignSessions(this.paseo).catch((error: unknown) => log("aligning agents failed", error));
+    if (routingChanged && this.serverPaseo)
+      void this.alignSessions(this.serverPaseo).catch((error: unknown) => log("aligning agents failed", error));
   }
 
-  /** Keeps the plugin's SDK connection for background work (cleanup, failover). */
-  attach(paseo: PaseoApi): void {
-    if (this.paseo) return;
-    this.paseo = paseo;
+  /** Attaches the daemon-scoped API once during plugin setup. */
+  attach(serverPaseo: PaseoApi): void {
+    if (this.serverPaseo) return;
+    this.serverPaseo = serverPaseo;
     this.checkCodexSpeed();
   }
 
@@ -1048,14 +1048,14 @@ export class Service {
     );
     await this.placeHomes().catch((error: unknown) => log("moving accounts' homes failed", error));
     await this.refreshLaunchers().catch((error: unknown) => log("could not write the shell launchers", error));
-    if (this.paseo) {
+    if (this.serverPaseo) {
       this.checkCodexSpeed();
-      await this.forgetEndedSessions(this.paseo).catch((error: unknown) =>
+      await this.forgetEndedSessions(this.serverPaseo).catch((error: unknown) =>
         log("could not check which agents closed while Paseo Subscriptions was off", error),
       );
-      await this.resumeQuotaWaiters(this.paseo);
-      void this.alignSessions(this.paseo).catch((error: unknown) => log("aligning agents failed", error));
-      await this.cleanUpHomes(this.paseo);
+      await this.resumeQuotaWaiters(this.serverPaseo);
+      void this.alignSessions(this.serverPaseo).catch((error: unknown) => log("aligning agents failed", error));
+      await this.cleanUpHomes(this.serverPaseo);
     }
   }
 
@@ -1495,10 +1495,10 @@ export class Service {
   }
 
   private scheduleCleanup(): void {
-    const paseo = this.paseo;
+    const paseo = this.serverPaseo;
     if (paseo)
       this.after(LOGIN_GRACE_MS + 500, () => {
-        void this.cleanUpHomes(paseo).catch((error: unknown) => log("cleanup failed", error));
+        void this.cleanUpHomes(this.serverPaseo ?? paseo).catch((error: unknown) => log("cleanup failed", error));
       });
   }
 
@@ -1593,7 +1593,7 @@ export class Service {
 
   /** Adjust an open agent without reloading its session. Codex reads its new speed on its next turn. */
   private checkCodexSpeed(rescan = false): void {
-    const paseo = this.paseo;
+    const paseo = this.serverPaseo;
     if (!paseo || this.stopped) return;
     if (this.syncingCodexSpeed) {
       this.codexSpeedRescan ||= rescan;
@@ -1847,7 +1847,6 @@ export class Service {
     original: AgentCreateRequest,
     context: PluginHookContext,
   ): Promise<AgentCreateRequest | undefined> {
-    this.attach(context.paseo);
     // A hand-off's account is only for this hook: it isn't kept on the agent.
     const { metadata: sent = {} } = original;
     const named = sent[HANDOFF_ACCOUNT_METADATA_KEY];
@@ -2106,7 +2105,6 @@ export class Service {
     kept = false,
   ): Promise<PluginSessionOpenRequest | undefined> {
     if (abandoned?.aborted) return undefined;
-    this.attach(context.paseo);
     if (request.provider === OPENCODE_PROVIDER && request.purpose === "interactive") {
       const account = (await this.store.read()).accounts.find((a) => a.vertex?.openCode);
       if (
@@ -2383,7 +2381,7 @@ export class Service {
     // Not waited for: Paseo applies a write to the agent being opened once it has opened.
     const { metadata } = request;
     if (interactive && metadata && metadata[AGENT_METADATA_KEY] !== request.agentId)
-      this.nameAgent(context.paseo, request.agentId);
+      this.nameAgent(this.serverPaseo ?? context.paseo, request.agentId);
     // A new agent is in the next state the app reads, so its composer has its account at once. Paseo
     // lists the agent only after this, so the list is dropped again once it says so (`onAgentCreated`).
     if (request.reason === "create") this.agentCache = null;
@@ -2457,7 +2455,7 @@ export class Service {
   /** A turn uses the account from its first token, so a long one keeps its usage fresh too. */
   async onTurnStarted(
     agent: { id: string; provider: string; turnId?: string | null },
-    context: PluginHookContext,
+    context: Pick<PluginHookContext, "paseo">,
   ): Promise<void> {
     // A redelivered start for the turn already noted (and whose end may already be handled) must not
     // mint a fresh stamp: `endedTurns` keys on that stamp, so a new one would let the redelivered
@@ -2469,7 +2467,6 @@ export class Service {
     // A noted start is a new turn, so its end is handled again even when it carries the id (and
     // filler) of a turn already handled: the ended hook dedups on that id only until here.
     this.endedTurns.delete(agent.id);
-    this.attach(context.paseo);
     const family = (await this.families.resolve(context.paseo))[agent.provider];
     const state = await this.store.read();
     const accountId =
@@ -2528,14 +2525,13 @@ export class Service {
     return false;
   }
 
-  async onTurnEnded(event: TurnEnded, context: PluginHookContext): Promise<void> {
+  async onTurnEnded(event: TurnEnded, context: Pick<PluginHookContext, "paseo">): Promise<void> {
     const agentId = event.agent.id;
     // Asked before the end is noted: a second noted end would read as newer activity, and cancel the
     // follow-up of the first delivery.
     if (this.alreadyEnded(agentId, event)) return;
     const startedAt = this.startOf(agentId, event);
     const endedAt = this.noteTurn(agentId);
-    this.attach(context.paseo);
     const family = (await this.families.resolve(context.paseo))[event.agent.provider];
     if (!family) return;
     const adapter = this.adapters[family];
@@ -2736,12 +2732,9 @@ export class Service {
    * Paseo has listed a new agent. A list read between its session opening and now doesn't have it,
    * and would keep its composer without an account until the app next asks.
    */
-  onAgentCreated(context?: PluginHookContext): void {
+  onAgentCreated(): void {
     this.agentCache = null;
-    if (context) {
-      this.attach(context.paseo);
-      this.checkCodexSpeed(true);
-    }
+    this.checkCodexSpeed(true);
   }
 
   /** Drops everything kept in memory for an agent that's gone. */
@@ -4050,7 +4043,6 @@ export class Service {
     const askedAt = Date.now();
     const turn = agentId ? this.turnAt.get(agentId) : undefined;
     const replyBy = performance.now() + REPLY_WAIT_MS;
-    this.attach(paseo);
     const state = await this.store.read();
     const account = findAccount(state, accountId);
     if (!account) throw new Error("That account no longer exists.");
@@ -4080,7 +4072,7 @@ export class Service {
       let continued = false;
       if ((spent || hasRoom) && agentId) {
         const detail = spent ? reply.message : null;
-        continued = await this.continueAfterReset(paseo, agentId, account, detail, turn, askedAt).catch(
+        continued = await this.continueAfterReset(this.serverPaseo ?? paseo, agentId, account, detail, turn, askedAt).catch(
           (error: unknown) => {
             log(`could not carry ${agentId} on after a reset`, error);
             return false;
@@ -4695,7 +4687,6 @@ export class Service {
     agentId: string,
     destination: "other" | "opencode",
   ): Promise<Continuation & { delivery: ForkDelivery }> {
-    this.attach(paseo);
     const info = await lookUpAgent(paseo, agentId);
     if (!info || info.archived) throw new Error("That agent is no longer available.");
     const family = (await this.families.resolve(paseo))[info.provider];
@@ -5029,7 +5020,7 @@ export class Service {
     if (!session || findAccount(await this.store.read(), session.accountId)?.label !== row.to) return;
     if (row.reason === "limit") this.switchGuard.note(agentId, Date.now());
     // Not waited for, as above.
-    void this.appendRow(paseo, agentId, { ...row, at: new Date().toISOString() });
+    void this.appendRow(this.serverPaseo ?? paseo, agentId, { ...row, at: new Date().toISOString() });
   }
 
   /**
@@ -5053,7 +5044,7 @@ export class Service {
     if (!binding?.unproven || binding.accountId !== target || !from || !to) return false;
     const { unproven } = binding;
     await this.restoreThreadPin(agentId, this.threadPin(state, agentId, from));
-    const noted = this.appendRow(paseo, agentId, {
+    const noted = this.appendRow(waits ? paseo : (this.serverPaseo ?? paseo), agentId, {
       family,
       from: from.label,
       to: to.label,
@@ -5594,7 +5585,7 @@ export class Service {
    * portable account projected past the 5-hour gate (see `moveIdleAgentsOff`).
    */
   private relieveIfPaced(accountId: string): void {
-    const paseo = this.paseo;
+    const paseo = this.serverPaseo;
     if (
       !paseo ||
       !this.prefs.balanceNewAgents ||
@@ -6038,7 +6029,7 @@ export class Service {
       }
       await Promise.all(waiting.map(({ agentId, family }) => this.finishDeferred(paseo, agentId, family, true)));
       if (due.size === 0) return emptySummary();
-      const summary = await this.reconcile(paseo, null, [...due.keys()], undefined, {
+      const summary = await this.reconcile(this.serverPaseo ?? paseo, null, [...due.keys()], undefined, {
         background: true,
         expected: due,
       });
@@ -6333,11 +6324,11 @@ export class Service {
       while (history.length >= 4) history.shift();
       history.push(fiveHourWindow(usage)?.usedPercent ?? "?");
       this.usageHistory.set(accountId, history);
-      if (this.prefs.autoSwitch && this.paseo) {
+      if (this.prefs.autoSwitch && this.serverPaseo) {
         const latest = await this.store.read();
         if (!current()) return;
-        if (this.prefs.autoSwitch && this.paseo && this.atQuotaCeiling(latest, accountId, now)) {
-          void this.alignSessions(this.paseo).catch((error: unknown) => log("aligning agents failed", error));
+        if (this.prefs.autoSwitch && this.serverPaseo && this.atQuotaCeiling(latest, accountId, now)) {
+          void this.alignSessions(this.serverPaseo).catch((error: unknown) => log("aligning agents failed", error));
         }
       }
       // With "Use ChatGPT credits at the limit" on, credits keep an account going past a
@@ -6514,7 +6505,7 @@ export class Service {
 
   /** Listed accounts and preferences for alerts, or `null` before Paseo attaches. */
   async alertInputs(): Promise<{ accounts: AccountView[]; prefs: Preferences } | null> {
-    return this.paseo ? { accounts: shownAccounts(await this.view(this.paseo)), prefs: this.prefs } : null;
+    return this.serverPaseo ? { accounts: shownAccounts(await this.view(this.serverPaseo)), prefs: this.prefs } : null;
   }
 
   /** With `refreshUsage`, reads usage now first: `accountId`'s only, or every account's. */
@@ -6526,7 +6517,6 @@ export class Service {
     changes?: AgentChanges,
     familyFilter?: Family,
   ): Promise<StateView> {
-    this.attach(paseo);
     if (refreshUsage) {
       const state = await this.store.read();
       const accounts = accountId
@@ -6547,7 +6537,7 @@ export class Service {
         USAGE_REPLY_MS,
       );
     }
-    void this.prune(paseo).catch((error: unknown) => log("prune failed", error));
+    void this.prune(this.serverPaseo ?? paseo).catch((error: unknown) => log("prune failed", error));
     const [state, families, agents] = await Promise.all([
       this.store.read(),
       this.families.resolve(paseo),
@@ -7042,7 +7032,6 @@ export class Service {
   /** Makes an account the default. Moving agents can outlast the RPC: see `answerBy`. */
   async setDefault(paseo: PaseoApi, accountId: string): Promise<ReopenSummary> {
     const replyBy = performance.now() + REPLY_WAIT_MS;
-    this.attach(paseo);
     const eligible = (state: StoredState) => {
       const account = findAccount(state, accountId);
       if (!account) throw new Error("That account no longer exists.");
@@ -7104,7 +7093,7 @@ export class Service {
     }
     if (agentIds?.length === 0) return emptySummary();
     const summary = emptySummary();
-    return this.answerBy(replyBy, this.reconcile(paseo, "default", agentIds, undefined, { summary }), summary);
+    return this.answerBy(replyBy, this.reconcile(this.serverPaseo ?? paseo, "default", agentIds, undefined, { summary }), summary);
   }
 
   private replacement(state: StoredState, account: StoredAccount) {
@@ -7141,7 +7130,6 @@ export class Service {
   }
 
   async setCliLoginsHidden(paseo: PaseoApi, hidden: boolean): Promise<ReopenSummary> {
-    this.attach(paseo);
     const replyBy = performance.now() + REPLY_WAIT_MS;
     await this.store.update((draft) => {
       if (hidden) {
@@ -7164,7 +7152,7 @@ export class Service {
     const summary = emptySummary();
     return this.answerBy(
       replyBy,
-      this.reconcile(paseo, hidden ? "disabled" : "enabled", undefined, undefined, { summary }),
+      this.reconcile(this.serverPaseo ?? paseo, hidden ? "disabled" : "enabled", undefined, undefined, { summary }),
       summary,
     );
   }
@@ -7181,7 +7169,6 @@ export class Service {
     enabled: boolean,
   ): Promise<ReopenSummary & { stayed: number }> {
     const replyBy = performance.now() + REPLY_WAIT_MS;
-    this.attach(paseo);
     const state = await this.store.read();
     const account = findAccount(state, accountId);
     if (!account) throw new Error("That account no longer exists.");
@@ -7254,7 +7241,7 @@ export class Service {
     const summary = emptySummary();
     const moved = await this.answerBy(
       replyBy,
-      this.reconcile(paseo, enabled ? "enabled" : "disabled", undefined, undefined, { summary }),
+      this.reconcile(this.serverPaseo ?? paseo, enabled ? "enabled" : "disabled", undefined, undefined, { summary }),
       summary,
     );
     return { ...moved, stayed };
@@ -7375,7 +7362,6 @@ export class Service {
     action: "clear_limits" | "enable_all" | "pause_non_default",
   ): Promise<{ changed: number; moves: ReopenSummary }> {
     const replyBy = performance.now() + REPLY_WAIT_MS;
-    this.attach(paseo);
     if (action === "pause_non_default" && family === "pi") {
       throw new Error("Pi accounts can't be disabled.");
     }
@@ -7435,7 +7421,7 @@ export class Service {
     const summary = emptySummary();
     const moves =
       changed > 0 && action !== "clear_limits"
-        ? await this.answerBy(replyBy, this.reconcile(paseo, null, undefined, new Map(), { summary }), summary)
+        ? await this.answerBy(replyBy, this.reconcile(this.serverPaseo ?? paseo, null, undefined, new Map(), { summary }), summary)
         : summary;
     return { changed, moves };
   }
@@ -7467,13 +7453,12 @@ export class Service {
 
   /** Restores a validated registry snapshot after backing up current state. */
   async restoreBackup(paseo: PaseoApi, name: string): Promise<{ accounts: number }> {
-    this.attach(paseo);
     this.assertCanRestoreBackup();
     const restored = await this.store.restoreBackup(name, (current) => this.assertCanRestoreBackup(current));
     this.agentCache = null;
     this.noteAccountHomes(restored);
     void this.refreshLaunchers().catch((error: unknown) => log("could not write the shell launchers", error));
-    void this.alignSessions(paseo).catch((error: unknown) => log("aligning agents failed", error));
+    void this.alignSessions(this.serverPaseo ?? paseo).catch((error: unknown) => log("aligning agents failed", error));
     console.log(
       logLine(`[Paseo Subscriptions] restored registry snapshot ${name} (${restored.accounts.length} accounts)`),
     );
@@ -7513,7 +7498,6 @@ export class Service {
     const replyBy = performance.now() + REPLY_WAIT_MS;
     const allowLimited = options.allowLimited === true;
     if (allowLimited && !accountId) throw new Error("Name the account to keep the agent on.");
-    this.attach(paseo);
     const info = await lookUpAgent(paseo, agentId);
     if (!info) throw new Error("That agent is no longer available.");
     const family = (await this.families.resolve(paseo))[info.provider];
@@ -7572,19 +7556,20 @@ export class Service {
           continuedIn: null,
           detail: null,
         };
+        const backgroundPaseo = this.serverPaseo ?? paseo;
         const handoff = this.withSwitch(agentId, async (): Promise<ReopenSummary> => {
           // This pick replaces a move that still waits to leave the same account.
           if (account) await this.dropThreadMove(agentId, account);
           if (
             family === "antigravity" &&
             account &&
-            (await this.switchAntigravityInPlace(paseo, agentId, account, target, "user"))
+            (await this.switchAntigravityInPlace(backgroundPaseo, agentId, account, target, "user"))
           ) {
-            await this.appendRow(paseo, agentId, { ...row, outcome: "switched", sameConversation: true });
+            await this.appendRow(backgroundPaseo, agentId, { ...row, outcome: "switched", sameConversation: true });
             return { ...emptySummary(), reopened: [agentId] };
           }
           const continuation = await this.continueElsewhere(
-            paseo,
+            backgroundPaseo,
             agentId,
             target,
             `you moved the work to your ${FAMILY_LABEL[family]} account “${target.label}”`,
@@ -7592,12 +7577,12 @@ export class Service {
             undefined,
             accountId && account && this.prefs.codexSameConversation
               ? async () =>
-                  (await this.keptSameConversation(paseo, agentId, account, target, row, { reason: "manual" })) === true
+                  (await this.keptSameConversation(backgroundPaseo, agentId, account, target, row, { reason: "manual" })) === true
               : undefined,
             now,
           );
           if (continuation.agentId === agentId) return { ...emptySummary(), reopened: [agentId] };
-          await this.appendRow(paseo, agentId, {
+          await this.appendRow(backgroundPaseo, agentId, {
             ...row,
             continued: true,
             continuedIn: continuation,
@@ -7609,7 +7594,7 @@ export class Service {
         // Creating the other tab outlasts the RPC: it finishes in the background, and says if it can't.
         handoff.catch(async (error: unknown) => {
           log(`could not continue ${agentId} on ${target.label}`, error);
-          await this.appendRow(paseo, agentId, {
+          await this.appendRow(backgroundPaseo, agentId, {
             ...row,
             outcome: "stayed",
             detail: `Couldn't continue on ${target.label}: ${describe(error)}`,
@@ -7634,7 +7619,7 @@ export class Service {
       } else delete draft.bindings[agentId];
     });
     const summary = emptySummary();
-    return this.answerBy(replyBy, this.reconcile(paseo, "manual", [agentId], undefined, { summary }), summary);
+    return this.answerBy(replyBy, this.reconcile(this.serverPaseo ?? paseo, "manual", [agentId], undefined, { summary }), summary);
   }
 
   async setQuotaCeiling(accountId: string, windowId: string, percent: number): Promise<void> {
@@ -7650,7 +7635,7 @@ export class Service {
       if (percent === 100 && !Object.keys(ceilings).length) delete account.quotaCeilings;
       else account.quotaCeilings = ceilings;
     });
-    if (this.paseo) void this.alignSessions(this.paseo).catch((error: unknown) => log("aligning agents failed", error));
+    if (this.serverPaseo) void this.alignSessions(this.serverPaseo).catch((error: unknown) => log("aligning agents failed", error));
   }
 
   async managedUsageAccounts() {
@@ -7719,7 +7704,6 @@ export class Service {
         delete account.codexFastZone;
       }
     });
-    this.attach(paseo);
     this.checkCodexSpeed(true);
     if (until)
       void this.refreshUsage(accountId, true).catch((error: unknown) =>
@@ -7754,7 +7738,6 @@ export class Service {
     options: { stopBackgroundWork?: boolean } = {},
   ): Promise<MoveBeforeLimitResult> {
     const replyBy = performance.now() + REPLY_WAIT_MS;
-    this.attach(paseo);
     const stopWork = options.stopBackgroundWork === true;
     let liveOn: string | null = null;
     const reply = (
@@ -7889,18 +7872,19 @@ export class Service {
         at: new Date(now).toISOString(),
       };
       const hadDeferred = this.deferred.has(agentId);
+      const backgroundPaseo = this.serverPaseo ?? paseo;
       const move = (async (): Promise<MoveBeforeLimitResult> => {
         try {
           // Background work was dealt with above; a turn that starts now still holds the reload back.
-          const result = await this.reopenAgent(paseo, agentId, { unattended: !stopWork });
+          const result = await this.reopenAgent(backgroundPaseo, agentId, { unattended: !stopWork });
           const after = await this.store.read();
           liveOn = this.runningOn(after, agentId, family) ?? liveOn;
           if (result.outcome === "deferred") {
             // Nothing is left waiting: the caller asks again.
             if (!hadDeferred) this.deferred.delete(agentId);
             await restore();
-            const latest = await agentInfo(paseo, agentId);
-            const left = latest && !busy(latest) ? await this.workingInBackground(paseo, latest) : null;
+            const latest = await agentInfo(backgroundPaseo, agentId);
+            const left = latest && !busy(latest) ? await this.workingInBackground(backgroundPaseo, latest) : null;
             return left ? waitWork(left.jobs, stopped) : waitTurn(stopped);
           }
           if (result.outcome === "reopened" && liveOn === current) {
@@ -7917,7 +7901,7 @@ export class Service {
             // Counted once it has changed accounts, wherever it landed.
             this.switchGuard.note(agentId, Date.now());
             this.notePlacement(liveOn ?? target.id, Date.now());
-            await this.appendRow(paseo, agentId, await this.landed(row, agentId));
+            await this.appendRow(backgroundPaseo, agentId, await this.landed(row, agentId));
             if (liveOn === target.id) return reply("moved", null, null, { stopped: ended });
             const there = findAccount(after, liveOn)?.label ?? liveOn;
             return reply(
@@ -7929,7 +7913,7 @@ export class Service {
           }
           if (result.outcome === "failed" && result.timedOut) {
             // The reload may yet open: the binding stays, and the row says the move is still to come.
-            await this.noteOutcome(paseo, agentId, row, result);
+            await this.noteOutcome(backgroundPaseo, agentId, row, result);
             return reply(
               "pending",
               null,
@@ -8003,7 +7987,6 @@ export class Service {
     paseo: PaseoApi,
     accountId: string,
   ): Promise<Array<{ agentId: string; title: string | null }>> {
-    this.attach(paseo);
     const state = await this.store.read();
     const account = findAccount(state, accountId);
     if (!account) throw new Error("That account no longer exists.");
@@ -8098,7 +8081,6 @@ export class Service {
     archive: readonly string[] = [],
   ): Promise<{ affected: number; moves: ReopenSummary; archived: number }> {
     const replyBy = performance.now() + REPLY_WAIT_MS;
-    this.attach(paseo);
     let state = await this.store.read();
     const account = findAccount(state, accountId);
     if (!account) throw new Error("That account no longer exists.");
@@ -8248,10 +8230,10 @@ export class Service {
     const summary = emptySummary();
     const moves = await this.answerBy(
       replyBy,
-      this.reconcile(paseo, "removed", affected, new Map([[account.id, account.label]]), { summary }),
+      this.reconcile(this.serverPaseo ?? paseo, "removed", affected, new Map([[account.id, account.label]]), { summary }),
       summary,
     );
-    void this.cleanUpHomes(paseo).catch((error: unknown) => log("cleanup failed", error));
+    void this.cleanUpHomes(this.serverPaseo ?? paseo).catch((error: unknown) => log("cleanup failed", error));
     return { affected: affected.length, moves, archived: archived.length };
   }
 

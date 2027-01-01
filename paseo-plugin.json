@@ -80,7 +80,7 @@
     }
   },
   "requirements": {
-    "paseo": ">=0.21.1",
+    "paseo": ">=0.23.0",
     "app": ">=0.20.2"
   },
   "name": "Subscriptions",

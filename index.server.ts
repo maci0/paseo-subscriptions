@@ -1,6 +1,6 @@
 import { lstatSync, realpathSync } from "node:fs";
 import { join } from "node:path";
-import type { PluginServerContext, PluginSettingsState } from "@getpaseo/plugin/server";
+import type { PluginHandlerContext, PluginServerContext, PluginSettingsState } from "@getpaseo/plugin/server";
 import { z } from "zod";
 import { ALERT_INTERVAL_MS, AlertSender, dueAlerts, lapsedAlerts } from "./server/alerts";
 import { AntigravityAdapter } from "./server/providers/antigravity";
@@ -60,10 +60,13 @@ import {
   updateBedrockAccount,
 } from "./shared/rpc";
 
+// The daemon exposes this API from 0.23.0. The pinned SDK predates the server property.
+type DaemonPluginContext = PluginServerContext & { readonly paseo: PluginHandlerContext["paseo"] };
+
 /** How long startup and hooks wait for the saved preferences. */
 const PREFERENCES_MS = 5_000;
 
-export default function contribute(server: PluginServerContext) {
+export default function contribute(server: DaemonPluginContext) {
   if (lstatSync(join(paseoHome(), "paseo-subscriptions", ".migrating"), { throwIfNoEntry: false })) {
     throw new Error("Migration incomplete. Run bun run migrate --resume before installing. See docs/migration.md.");
   }
@@ -96,7 +99,10 @@ export default function contribute(server: PluginServerContext) {
   const stopSettings = settings.subscribe(applySettings);
 
   void ready
-    .then(() => service.start())
+    .then(() => {
+      service.attach(server.paseo);
+      return service.start();
+    })
     .catch((error: unknown) =>
       console.error("[Paseo Subscriptions] startup failed; trying again in 30 s", describe(error)),
     );
@@ -142,23 +148,23 @@ export default function contribute(server: PluginServerContext) {
     }
   });
 
-  server.addHook("agent.turn.before", async (event, context) => {
-    void service.onTurnStarted({ ...event.agent, turnId: event.turnId }, context).catch((error: unknown) => {
+  server.addHook("agent.turn.before", async (event) => {
+    void service.onTurnStarted({ ...event.agent, turnId: event.turnId }, { paseo: server.paseo }).catch((error: unknown) => {
       console.error(logLine(`[Paseo Subscriptions] turn start for ${event.agent.id} failed`), describe(error));
     });
   });
 
   // Failover can outlast a hook invocation, so it runs in the background.
-  server.addHook("agent.turn.after", async (event, context) => {
+  server.addHook("agent.turn.after", async (event) => {
     void ready
-      .then(() => service.onTurnEnded(event, context))
+      .then(() => service.onTurnEnded(event, { paseo: server.paseo }))
       .catch((error: unknown) => {
         console.error(logLine(`[Paseo Subscriptions] failover for ${event.agent.id} failed`), describe(error));
       });
   });
   // A new agent is in the next state the app reads, so its composer shows its account at once.
-  server.addHook("agent.create.after", async (_event, context) => {
-    service.onAgentCreated(context);
+  server.addHook("agent.create.after", async () => {
+    service.onAgentCreated();
   });
   server.addHook("agent.archive.after", async (event) => {
     void service.onAgentArchived(event.agent.id).catch((error: unknown) => {
@@ -299,7 +305,7 @@ export default function contribute(server: PluginServerContext) {
   server.handle(setPiHomesDir, async ({ dir }) => ({ ok: true as const, ...(await service.setPiHomesDir(dir)) }));
   server.handle(importPiAccount, async ({ path }) => ({ accountId: await service.importPiAccount(path) }));
 
-  // Proactive alerts: checked every five minutes once a client or hook has attached Paseo.
+  // Proactive alerts: checked every five minutes after startup.
   const alerts = new AlertSender(server.notifications);
   const checkAlerts = async () => {
     const inputs = await service.alertInputs();
