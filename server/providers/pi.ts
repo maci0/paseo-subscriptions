@@ -146,7 +146,7 @@ async function inheritedPiProxy(
         ? null
         : { proxy: given, from: `the CLI login (httpProxy in ${shownPath(mainSettingsPath())})` };
   }
-  // Otherwise Pi goes as without Paseo Subscriptions: the environment's proxy, else `httpProxy`, past
+  // Otherwise Pi goes as without Accounts: the environment's proxy, else `httpProxy`, past
   // the environment's no-proxy list.
   if (bypassesProxy(env.no_proxy ?? env.NO_PROXY ?? null, target)) return null;
   for (const key of PROXY_KEYS) {
@@ -171,7 +171,7 @@ async function piProxyFor(env: Record<string, string | undefined>, target: strin
 // --------------------------------------------------------------------------- the CLI login's files
 //
 // Only ever written when the user changes the CLI login's key, base URL or proxy from its card:
-// nothing else in Paseo Subscriptions writes Pi's own files.
+// nothing else in Accounts writes Pi's own files.
 
 function mainAuthPath(): string {
   return join(mainPiDir(), "auth.json");
@@ -219,7 +219,7 @@ const PI_BACKUP_PATTERNS: Record<"auth" | "models" | "settings", RegExp> = {
 };
 
 /**
- * Backs up one of Pi's own files before Paseo Subscriptions changes it, to its `backups/` (readable
+ * Backs up one of Pi's own files before Accounts changes it, to its `backups/` (readable
  * only by you), keeping the last five of each.
  */
 async function backUp(kind: "auth" | "models" | "settings", value: unknown): Promise<void> {
@@ -233,9 +233,7 @@ async function backUp(kind: "auth" | "models" | "settings", value: unknown): Pro
       .slice(0, overflow)
       .map((name) =>
         rm(join(backups, name), { force: true }).catch((error: unknown) =>
-          console.error(
-            describeError(`[Paseo Subscriptions] could not prune an old Pi ${kind} backup: ${describeError(error)}`),
-          ),
+          console.error(describeError(`[Accounts] could not prune an old Pi ${kind} backup: ${describeError(error)}`)),
         ),
       ),
   );
@@ -277,7 +275,7 @@ async function withPiLock<T>(file: string, action: () => Promise<T>): Promise<T>
         await rmdir(lock).catch((error: unknown) => {
           if ((error as NodeJS.ErrnoException).code !== "ENOENT")
             console.warn(
-              describeError(`[Paseo Subscriptions] could not remove Pi's stale lock for ${shownPath(file)}`),
+              describeError(`[Accounts] could not remove Pi's stale lock for ${shownPath(file)}`),
               describeError(error),
             );
         });
@@ -291,7 +289,7 @@ async function withPiLock<T>(file: string, action: () => Promise<T>): Promise<T>
       await rmdir(lock).catch((error: unknown) => {
         if ((error as NodeJS.ErrnoException).code !== "ENOENT")
           console.warn(
-            describeError(`[Paseo Subscriptions] could not release Pi's lock for ${shownPath(file)}`),
+            describeError(`[Accounts] could not release Pi's lock for ${shownPath(file)}`),
             describeError(error),
           );
       });
@@ -325,7 +323,7 @@ const mainWrites = new Mutex();
 /**
  * Sets (or clears, with `null`) Pi's own login's proxy as `httpProxy` in its `settings.json`, which Pi
  * applies on that login while its environment names no proxy, and which added accounts without their
- * own proxy share. Paseo Subscriptions also gives it to Pi agents as variables (see `PiAdapter.env`).
+ * own proxy share. Accounts also gives it to Pi agents as variables (see `PiAdapter.env`).
  * As for an added account, a new proxy is refused while a key or sign-in it would carry goes over plain
  * http://, from wherever Pi takes it (see `clearTextProviders`), including to this machine unless the
  * no-proxy list keeps it direct: a terminal `pi` applies the setting without our variables, and Pi adds
@@ -396,7 +394,7 @@ async function writeMainPiApi(config: { key: string | null; baseUrl: string | nu
         ? undefined
         : await readJson(modelsPath).catch(() => {
             throw new Error(
-              `${shownPath(modelsPath)} isn't plain JSON (it may have comments), so Paseo Subscriptions leaves it as it is. Change the Anthropic base URL there by hand.`,
+              `${shownPath(modelsPath)} isn't plain JSON (it may have comments), so Accounts leaves it as it is. Change the Anthropic base URL there by hand.`,
             );
           });
     if (models !== undefined && !isRecord(models)) throw new Error(`${shownPath(modelsPath)} isn't a JSON object`);
@@ -467,7 +465,7 @@ async function writeMainPiApi(config: { key: string | null; baseUrl: string | nu
  */
 async function writeLaunchEnv(home: string, variables: Record<string, string>): Promise<void> {
   const lines = [
-    "# Written by Paseo Subscriptions: the proxy and environment this account's Pi agents get in Paseo. Don't edit: it's rewritten when that changes.",
+    "# Written by Accounts: the proxy and environment this account's Pi agents get in Paseo. Don't edit: it's rewritten when that changes.",
   ];
   for (const [key, value] of Object.entries(variables)) {
     // Only a plain POSIX name may become a shell line: a caller-supplied key like `X=1; rm -rf ~ #`

@@ -106,7 +106,7 @@ describe("normalizeProxy", () => {
     expect(normalizeProxy(proxy)).toBe(proxy);
   });
 
-  it("refuses anything Claude Code, Pi and Paseo Subscriptions can't all use", () => {
+  it("refuses anything Claude Code, Pi and Accounts can't all use", () => {
     expect(() => normalizeProxy("socks5://127.0.0.1:1080")).toThrow("socks5 proxies aren't supported");
     expect(() => normalizeProxy("127.0.0.1:7890")).toThrow();
     expect(() => normalizeProxy("http://127.0.0.1:7890/path")).toThrow("scheme, host and port");

@@ -10,10 +10,10 @@ import {
   egressText,
   formatAge,
   formatCredits,
+  formatDay,
   formatExtraUsage,
   formatPercent,
   formatPlan,
-  formatDay,
   formatResetAt,
   formatResetIn,
   formatTokens,
@@ -22,12 +22,12 @@ import {
   limitedModelPick,
   limitedPick,
   limitSummary,
+  modelsError,
   moveProblem,
   paceVerdict,
   paidStandIn,
   pillText,
   reportsUsage,
-  modelsError,
   selectionNote,
   shortLabel,
   staleNotice,
@@ -404,19 +404,19 @@ describe("account state for the app", () => {
 describe("formatExtraUsage", () => {
   it("prints currencies without a minor unit as they are", () => {
     expect(formatExtraUsage({ enabled: true, spend: 3000, limit: 5000, currency: "jpy" })).toBe(
-      "Extra usage on · 2,000 JPY left of 5,000 JPY this month",
+      "Extra usage on · 3,000 JPY spent of 5,000 JPY this month",
     );
   });
 
   it("shows spend and the monthly cap in the account's currency", () => {
     expect(formatExtraUsage({ enabled: true, spend: 1234, limit: 5000, currency: "USD" })).toBe(
-      "Extra usage on · $37.66 left of $50.00 this month",
+      "Extra usage on · $12.34 spent of $50.00 this month",
     );
     expect(formatExtraUsage({ enabled: true, spend: 123456, limit: null, currency: "EUR" })).toBe(
       "Extra usage on · €1,234.56 spent this month",
     );
     expect(formatExtraUsage({ enabled: true, spend: 50, limit: 1000, currency: "cad" })).toBe(
-      "Extra usage on · 9.50 CAD left of 10.00 CAD this month",
+      "Extra usage on · 0.50 CAD spent of 10.00 CAD this month",
     );
     // 1e24 cents is 1e22 dollars: `toFixed` would print exponential notation there.
     expect(formatExtraUsage({ enabled: true, spend: 1e24, limit: null, currency: "usd" })).toBe(

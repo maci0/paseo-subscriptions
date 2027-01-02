@@ -59,7 +59,7 @@ export function PiSectionNotes({
       <Text style={text.small}>
         Each added Pi account is an Anthropic API key, with its own base URL and proxy if you like. Its agents use that
         key for Claude models and share Pi's settings, sessions and other API keys; subscription sign-ins (/login) stay
-        on the CLI login, whose files Paseo Subscriptions changes only when you edit its key or proxy on its card.
+        on the CLI login, whose files Accounts changes only when you edit its key or proxy on its card.
       </Text>
       <PiProxyNote theme={theme} />
       {state.piLaunchers ? (
@@ -77,7 +77,7 @@ export function PiSectionNotes({
 }
 
 /**
- * What a proxy set on a Pi card does and doesn't reach: it goes to the agents Paseo Subscriptions routes as
+ * What a proxy set on a Pi card does and doesn't reach: it goes to the agents Accounts routes as
  * environment variables, and to Pi elsewhere as its `httpProxy` setting and through the scripts.
  */
 function PiProxyNote({ theme }: { theme: Theme }) {
@@ -86,7 +86,7 @@ function PiProxyNote({ theme }: { theme: Theme }) {
     "Pi agents Paseo starts or reopens on the account get it as https_proxy, HTTPS_PROXY, http_proxy and HTTP_PROXY, ahead of httpProxy in Pi's settings. Requests to every provider go through it; only localhost, 127.0.0.1 and ::1 stay direct.",
     "Running agents switch when they reopen.",
     "It's also written as httpProxy in Pi's settings: an added account's in the settings.json of its folder, and Pi's own login's in ~/.pi/agent/settings.json once you set one on its card (added accounts without a proxy of their own share it). So pi started anywhere else goes through it too, but only when its environment names no proxy of its own, and a NO_PROXY there can still send Anthropic's requests around it. An account's pi-<account>.sh script sets the variables its agents get, so neither applies there.",
-    "An agent whose routing doesn't answer in time (Paseo Subscriptions stopped, say) opens without it, on the CLI login.",
+    "An agent whose routing doesn't answer in time (Accounts stopped, say) opens without it, on the CLI login.",
     "The IP on a card is the address Anthropic sees through that account's proxy. Behind a system-wide or TUN proxy, going direct can show the same address, so give each key a proxy with its own exit to tell them apart.",
   ];
   return (
@@ -190,7 +190,7 @@ export function ShellHint({
   );
 }
 
-/** What the folder setting says for each family whose added accounts' folders Paseo Subscriptions keeps outside its own. */
+/** What the folder setting says for each family whose added accounts' folders Accounts keeps outside its own. */
 const HOMES_COPY = {
   claude: {
     name: "Claude",
@@ -318,7 +318,7 @@ function HomesModal({
   );
 }
 
-/** Adds back a Pi account from the folder Paseo Subscriptions kept when it was removed (its key, base URL and proxy are in it). */
+/** Adds back a Pi account from the folder Accounts kept when it was removed (its key, base URL and proxy are in it). */
 function FolderForm({
   theme,
   store,

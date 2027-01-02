@@ -22,7 +22,7 @@ import {
 import { describeError } from "./redact";
 import type { Homes, StoredAccount } from "./state";
 
-/** The families whose added accounts' homes Paseo Subscriptions keeps outside its own folder: Claude's and Pi's. */
+/** The families whose added accounts' homes Accounts keeps outside its own folder: Claude's and Pi's. */
 export type PlacedFamily = LauncherKind;
 export const PLACED: readonly PlacedFamily[] = ["claude", "pi"];
 
@@ -35,7 +35,7 @@ export function homesDirFor(family: PlacedFamily, homes: Homes): string {
 }
 
 /**
- * `path` with symlinks resolved, for comparing against folders Paseo Subscriptions owns: a typed path
+ * `path` with symlinks resolved, for comparing against folders Accounts owns: a typed path
  * through a link into one of those folders (or into an account's) must be refused like the folder
  * itself, which the lexical checks alone miss. A path that doesn't exist yet resolves through its
  * nearest existing ancestor. The typed (lexical) path is still what gets returned and stored.
@@ -99,7 +99,7 @@ export async function chooseHomesDir(
       throw new Error(`Pick a folder of their own for the accounts, not ${shownPath(dir)} itself.`);
     if (within(chosen, await at(dataDir())))
       throw new Error(
-        `${shownPath(dir)} is inside Paseo Subscriptions' own folder (${shownPath(dataDir())}). Pick one outside it.`,
+        `${shownPath(dir)} is inside Accounts' own folder (${shownPath(dataDir())}). Pick one outside it.`,
       );
     for (const main of cliFolders)
       if (within(chosen, await at(main)))
@@ -114,7 +114,7 @@ export async function chooseHomesDir(
     await mkdir(dir, { recursive: true, mode: 0o700 });
     await access(dir, constants.W_OK);
   } catch (error) {
-    throw new Error(`Paseo Subscriptions can't use ${shownPath(dir)}: ${describeError(error, homedir())}`);
+    throw new Error(`Accounts can't use ${shownPath(dir)}: ${describeError(error, homedir())}`);
   }
   const usual = homesDirFor(family, { dir: null, from: [] });
   return dir === resolve(usual) || (await canonical(dir)) === (await canonical(usual)) ? null : dir;
@@ -142,7 +142,7 @@ export async function chooseImportedHome(input: string, accounts: readonly Store
   if (held)
     throw new Error(`${shown} holds the folder of ${held.label}. Enter the folder of the account to add itself.`);
   if (within(home, dataDir()) && !samePath(dirname(home), homesDir()))
-    throw new Error(`${shown} is inside Paseo Subscriptions' own folder (${shownPath(dataDir())}).`);
+    throw new Error(`${shown} is inside Accounts' own folder (${shownPath(dataDir())}).`);
   // The same refusals through a symlink: the lexical checks above see the link's path, not its target,
   // and registering a folder another account (or the CLI login) already uses would share one home
   // between two accounts.
@@ -151,7 +151,7 @@ export async function chooseImportedHome(input: string, accounts: readonly Store
   if (within(canon, await canonical(cliHome))) throw new Error(cliFolder);
   const canonData = await canonical(dataDir());
   if (within(canon, canonData) && (await canonical(dirname(canon))) !== (await canonical(homesDir())))
-    throw new Error(`${shown} is inside Paseo Subscriptions' own folder (${shownPath(dataDir())}).`);
+    throw new Error(`${shown} is inside Accounts' own folder (${shownPath(dataDir())}).`);
   for (const account of accounts) {
     if (!account.home) continue;
     const heldCanon = await canonical(account.home);
@@ -172,10 +172,10 @@ export async function chooseImportedHome(input: string, accounts: readonly Store
 }
 
 /**
- * The folder typed in the app to add back as a Pi account (one Paseo Subscriptions set up, kept when its account
+ * The folder typed in the app to add back as a Pi account (one Accounts set up, kept when its account
  * was removed), as a full path. Refused, saying why: a path that isn't full, or isn't a folder; Pi's
  * own; one already added, inside an added account's folder or holding one; anywhere in the plugin's
- * folder but directly in `homes/`; and a folder without the `zerosub.json` Paseo Subscriptions keeps an
+ * folder but directly in `homes/`; and a folder without the `zerosub.json` Accounts keeps an
  * account's key in.
  */
 export async function chooseImportedPiHome(input: string, accounts: readonly StoredAccount[]): Promise<string> {
@@ -189,13 +189,13 @@ export async function chooseImportedPiHome(input: string, accounts: readonly Sto
   if (holder)
     throw new Error(`${shown} is inside or holds the folder of ${holder.label}. Enter the account's folder itself.`);
   if (within(home, dataDir()) && !samePath(dirname(home), homesDir()))
-    throw new Error(`${shown} is inside Paseo Subscriptions' own folder (${shownPath(dataDir())}).`);
+    throw new Error(`${shown} is inside Accounts' own folder (${shownPath(dataDir())}).`);
   // The same refusals through a symlink (see `chooseImportedHome`).
   const canon = await canonical(home);
   if (canon === (await canonical(homedir())) || canon === resolve("/") || within(canon, await canonical(mainPiDir())))
     throw new Error(`${shown} isn't a Pi account's folder.`);
   if (within(canon, await canonical(dataDir())) && (await canonical(dirname(canon))) !== (await canonical(homesDir())))
-    throw new Error(`${shown} is inside Paseo Subscriptions' own folder (${shownPath(dataDir())}).`);
+    throw new Error(`${shown} is inside Accounts' own folder (${shownPath(dataDir())}).`);
   for (const account of accounts) {
     if (!account.home) continue;
     const heldCanon = await canonical(account.home);
@@ -215,7 +215,7 @@ export async function chooseImportedPiHome(input: string, accounts: readonly Sto
 }
 
 /**
- * Where an account's home goes in `dir`. One Paseo Subscriptions set up inside `homes/` is named after the
+ * Where an account's home goes in `dir`. One Accounts set up inside `homes/` is named after the
  * account, `claude-<name>` or `pi-<name>` like its script; one from a folder picked before keeps its name. A name
  * already there, or in `taken` (other accounts' homes and places), gets the first six hex digits of
  * the account's ID added, then a number. The name stays when the account is renamed later.

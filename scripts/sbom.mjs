@@ -333,7 +333,7 @@ const bom = {
   version: 1,
   metadata: {
     ...(timestamp ? { timestamp } : {}),
-    tools: [{ vendor: "paseo-subscriptions", name: "sbom.mjs", version: manifest.version }],
+    tools: [{ vendor: "accounts", name: "sbom.mjs", version: manifest.version }],
     component: {
       type: "application",
       "bom-ref": rootPurl,

@@ -60,7 +60,7 @@ afterEach(async () => {
   await rm(root, { recursive: true, force: true, maxRetries: 5 });
 });
 
-const homes = () => join(root, "paseo-subscriptions", "data", "homes");
+const homes = () => join(root, "accounts", "data", "homes");
 const kept = () => join(root, "claude-config");
 
 interface Fake {
@@ -270,7 +270,7 @@ describe("a new Claude account", () => {
     expect([...fake.keychain]).toEqual([[placed, '{"claudeAiOauth":{"accessToken":"t"}}']]);
     expect((await store.read()).moves).toEqual({});
 
-    // Kept outside homes/, removing it only takes it out of Paseo Subscriptions.
+    // Kept outside homes/, removing it only takes it out of Accounts.
     const view = await service.view(paseo);
     expect(view.claudeHomes).toEqual({ dir: kept(), isDefault: true });
     expect(view.accounts.find((account) => account.home === placed)).toMatchObject({
@@ -829,8 +829,8 @@ describe("changing where accounts are kept", () => {
     // Its launcher script couldn't be read back, so every pass would write another one.
     await expect(chooseHomesDir(join(root, "two\nlines"), accounts)).rejects.toThrow("line breaks");
     await expect(chooseHomesDir("~", accounts)).rejects.toThrow("not ~ itself");
-    await expect(chooseHomesDir(join(root, "paseo-subscriptions", "data", "x"), accounts)).rejects.toThrow(
-      "inside Paseo Subscriptions' own folder",
+    await expect(chooseHomesDir(join(root, "accounts", "data", "x"), accounts)).rejects.toThrow(
+      "inside Accounts' own folder",
     );
     await expect(chooseHomesDir(join(root, "main", "accounts"), accounts)).rejects.toThrow("a CLI's own folder");
     await expect(chooseHomesDir(join(kept(), "claude-work", "x"), accounts)).rejects.toThrow(
@@ -972,7 +972,7 @@ describe("adding a folder that's already signed in", () => {
   });
 
   it.each([false, true])(
-    "restores the CLI routing on removal only if Paseo Subscriptions paused it (manually disabled: %s)",
+    "restores the CLI routing on removal only if Accounts paused it (manually disabled: %s)",
     async (disabled) => {
       const { service, store, fake } = start();
       const folder = join(root, "elsewhere", "claude-isolated");
@@ -1190,8 +1190,8 @@ describe("adding a folder that's already signed in", () => {
     expect(await refusal(work)).toContain("is already added, as Work");
     expect(await refusal(join(work, "projects"))).toContain("inside the folder of Work");
     expect(await refusal(kept())).toContain("holds the folder of Work");
-    expect(await refusal(join(root, "paseo-subscriptions", "data"))).toContain("Paseo Subscriptions' own folder");
-    expect(await refusal(homes())).toContain("Paseo Subscriptions' own folder");
+    expect(await refusal(join(root, "accounts", "data"))).toContain("Accounts' own folder");
+    expect(await refusal(homes())).toContain("Accounts' own folder");
     expect(await refusal("~")).toContain("isn't a Claude Code folder");
     // Not a folder Claude Code was started with: it isn't even asked, so it writes nothing there.
     expect(await refusal(elsewhere("project"))).toContain("there's no .claude.json in it");

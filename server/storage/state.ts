@@ -155,7 +155,7 @@ const PlainBindingSchema = z.object({
   at: z.string(),
   selectionReason: SelectionReasonSchema.optional(),
   /**
-   * Paseo Subscriptions bound the agent to a paid stand-in by itself (a fork while every subscription was out, or
+   * Accounts bound the agent to a paid stand-in by itself (a fork while every subscription was out, or
    * kept there when the default changed), so it isn't the agent's own route: routing lets go of it once
    * a subscription account can take the agent, even after `paidApiFallback` is turned off and a Claude
    * key no longer counts as a stand-in (see `chooseAccount` and `Service.leavesPaid`).
@@ -164,7 +164,7 @@ const PlainBindingSchema = z.object({
   /**
    * Keep the agent on this account even while it's at its limit (it runs on the account's extra
    * usage, say): routing doesn't swap it, and a limit doesn't move it or carry it on elsewhere. Only
-   * set by `subscriptions.agents.account` with `allowLimited`; signed-out and disabled accounts still swap.
+   * set by `accounts.agents.account` with `allowLimited`; signed-out and disabled accounts still swap.
    */
   allowLimited: z.literal(true).optional(),
   /** Another account couldn't read this Codex thread: it carries on elsewhere in a new tab, never in its own. */
@@ -745,7 +745,7 @@ export class StateStore {
       else this.cached = await this.load();
       const current = this.cached;
       const draft = structuredClone(current);
-      change(draft);
+      await change(draft);
       if (isDeepStrictEqual(draft, current)) return current;
       const next = StoredStateSchema.parse(draft);
       const text = await this.write(next);
@@ -762,7 +762,7 @@ export class StateStore {
     await writeTextAtomic(this.path, text);
     // The registry itself is saved; a snapshot that can't be written only costs a backup.
     await this.snapshot(text).catch((error: unknown) =>
-      console.error("[Paseo Subscriptions] could not back up the state file", describeError(error)),
+      console.error("[Accounts] could not back up the state file", describeError(error)),
     );
     return text;
   }
@@ -887,7 +887,7 @@ export class StateStore {
         parsed = parseJson(text, this.path);
         const merged = mergeCursorAccounts(parsed);
         raw = merged.raw;
-        for (const line of merged.report) console.log(`[Paseo Subscriptions] ${line}`);
+        for (const line of merged.report) console.log(`[Accounts] ${line}`);
       } catch {
         // Recovered below.
       }
@@ -928,7 +928,7 @@ export class StateStore {
     Object.assign(state, recoveredForks(raw, new Date(this.now()).toISOString()));
     console.error(
       describeError(
-        `[Paseo Subscriptions] ${shownPath(this.path)} was ${problem}${kept ? `; kept it as ${shownPath(kept)}` : ""}; ${outcome}`,
+        `[Accounts] ${shownPath(this.path)} was ${problem}${kept ? `; kept it as ${shownPath(kept)}` : ""}; ${outcome}`,
       ),
     );
     await this.saveLoaded(state);
@@ -937,7 +937,7 @@ export class StateStore {
 
   private async saveLoaded(state: StoredState): Promise<void> {
     const savedText = await this.write(state).catch((error: unknown) => {
-      console.error("[Paseo Subscriptions] could not save the recovered state file", describeError(error));
+      console.error("[Accounts] could not save the recovered state file", describeError(error));
       return null;
     });
     if (savedText !== null) {

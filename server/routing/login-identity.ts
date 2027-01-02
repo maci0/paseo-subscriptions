@@ -3,6 +3,9 @@ import { holdsApiKey } from "../../shared/format";
 import { FAMILY_LABEL, type Family } from "../../shared/model";
 import { fold, truncate } from "../../shared/text";
 import type { Identity } from "../providers/adapter";
+import { isLimited } from "../storage/eligibility";
+import { accountsOf, defaultAccount, findAccount, type StoredAccount, type StoredState } from "../storage/state";
+import type { ApiUsageFile } from "../usage/api-usage";
 import {
   accountEmail,
   isOtherIdentity,
@@ -10,11 +13,8 @@ import {
   sameSubscription,
   withoutWorkspace,
 } from "./account-identity";
-import { isLimited } from "../storage/eligibility";
-import { accountsOf, defaultAccount, findAccount, type StoredAccount, type StoredState } from "../storage/state";
-import type { ApiUsageFile } from "../usage/api-usage";
-import { dropNextPick } from "./session-bindings";
 import { liftLimit, liftLimits } from "./account-limits";
+import { dropNextPick } from "./session-bindings";
 
 /** The other entry of the account's subscription, when that's in use instead: it shows and reminds of its renewal and resets. */
 export function stoodInBy(state: StoredState, account: StoredAccount): StoredAccount | undefined {

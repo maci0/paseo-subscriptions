@@ -82,7 +82,7 @@ Some plans include ChatGPT reset credits or Claude Code limit resets. The card o
 
 ## Codex Fast mode
 
-Choose **Fast mode** from a ChatGPT subscription's actions in **Paseo Subscriptions**. Enter a `YYYY-MM-DD` date, today or later. Fast mode lasts to the end of that day in your device's time zone. Select **Clear** to end it early. Each login has its own date, so you can use a banked reset or an offer on just one of them.
+Choose **Fast mode** from a ChatGPT subscription's actions in **Accounts**. Enter a `YYYY-MM-DD` date, today or later. Fast mode lasts to the end of that day in your device's time zone. Select **Clear** to end it early. Each login has its own date, so you can use a banked reset or an offer on just one of them.
 
 The plugin checks the latest usage and switches only agents at Standard speed whose model offers Fast in Paseo's speed control. Fast pauses at 90% of the week, when another account-wide window is full, at a quota maximum or without a current reading. It can start again before the end date once a fresh reading shows room.
 

@@ -32,7 +32,7 @@ import { cycleKey } from "./planning";
 
 /**
  * Monthly token totals of the paid API accounts under ChatGPT and Claude, counted per turn from the
- * CLIs' own session files, in `$PASEO_HOME/paseo-subscriptions/data/api-usage.json`.
+ * CLIs' own session files, in `$PASEO_HOME/accounts/data/api-usage.json`.
  * No keys, no text. The totals and per-thread/session marks cannot be rebuilt once lost (the
  * session files are gone), so each write also leaves a snapshot beside it in `backups/`: the
  * newest parseable one restores a missing/corrupt file (marks are kept as-is, so restored
@@ -407,7 +407,7 @@ export class ApiUsageStore {
       await writeTextAtomic(this.path, text);
       // The ledger itself is saved; a snapshot that can't be written only costs a backup.
       await this.snapshot(draft).catch((error: unknown) =>
-        console.error("[Paseo Subscriptions] could not back up api-usage.json", describeError(error)),
+        console.error("[Accounts] could not back up api-usage.json", describeError(error)),
       );
       this.cached = draft;
       this.cachedText = text;

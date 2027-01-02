@@ -171,7 +171,7 @@ export class AlertSender {
       const parsed = SentFileSchema.safeParse(await readJson(this.path));
       if (parsed.success) sent = parsed.data.sent;
     } catch (error) {
-      console.error("[Paseo Subscriptions] could not read alert history; starting empty", describeError(error));
+      console.error("[Accounts] could not read alert history; starting empty", describeError(error));
     }
     this.sent = sent;
     return sent;

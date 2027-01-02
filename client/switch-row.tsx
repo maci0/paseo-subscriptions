@@ -4,8 +4,8 @@ import { Text, View } from "react-native";
 import { formatResetIn } from "../shared/format";
 import { FAMILY_LABEL } from "../shared/model";
 import type { SwitchRow } from "../shared/timeline";
-import { useMinute } from "./minute";
 import { quotaPalette } from "./colors";
+import { useMinute } from "./minute";
 import { PRETTY, RADIUS } from "./ui";
 
 /** When the limit ends; null once it has, as the row outlives it. */
@@ -51,13 +51,13 @@ export function describeRow(row: SwitchRow): string {
   if (isFork(row) && row.continuedIn) {
     const title = row.continuedIn.title;
     if (row.delivery === "up-to-date") {
-      return `The work is already up to date in “${title}” on ${row.to}; Paseo Subscriptions sent nothing new.${detail}`;
+      return `The work is already up to date in “${title}” on ${row.to}; Accounts sent nothing new.${detail}`;
     }
     if (row.delivery === "found") {
-      return `Paseo Subscriptions found the existing continuation “${title}” but couldn't tell what it has received. Nothing was sent; open that chat to check it against the latest instructions.${detail}`;
+      return `Accounts found the existing continuation “${title}” but couldn't tell what it has received. Nothing was sent; open that chat to check it against the latest instructions.${detail}`;
     }
     if (row.delivery === "uncertain") {
-      return `Paseo Subscriptions couldn't confirm its last handoff to “${title}”. Nothing more was sent; open that chat before retrying.${detail}`;
+      return `Accounts couldn't confirm its last handoff to “${title}”. Nothing more was sent; open that chat before retrying.${detail}`;
     }
     const reset = row.reason === "exhausted" ? resetIn(row) : null;
     const lead =
@@ -106,7 +106,7 @@ export function describeRow(row: SwitchRow): string {
   }
 }
 
-/** Inline note in an agent's timeline when Paseo Subscriptions moved it to another account. */
+/** Inline note in an agent's timeline when Accounts moved it to another account. */
 export function SwitchRowView({ item, theme }: PluginTimelineItemProps<SwitchRow>) {
   const row = item.data;
   useMinute();

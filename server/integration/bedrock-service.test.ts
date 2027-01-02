@@ -116,10 +116,10 @@ function claudeAdapter(): ClaudeAdapter {
 }
 
 function setUp(aws: BedrockHost = fakeAws(), claude: FamilyAdapter = claudeAdapter()) {
-  const store = new StateStore(join(root, "paseo", "paseo-subscriptions", "data", "state.json"));
+  const store = new StateStore(join(root, "paseo", "accounts", "data", "state.json"));
   const families = { resolve: async () => ({ claude: "claude" }) } as unknown as FamilyResolver;
   const reopen = async () => ({ ok: true as const });
-  const apiUsage = new ApiUsageStore(join(root, "paseo", "paseo-subscriptions", "data", "api-usage.json"));
+  const apiUsage = new ApiUsageStore(join(root, "paseo", "accounts", "data", "api-usage.json"));
   const service = new Service(
     { claude, codex: { ...absentPi(), family: "codex" } as FamilyAdapter, pi: absentPi() },
     store,
@@ -196,7 +196,7 @@ describe("AWS Bedrock accounts in the service", () => {
       plan: "AWS Bedrock",
       kind: "managed",
     });
-    const registry = await readFile(join(root, "paseo", "paseo-subscriptions", "data", "state.json"), "utf8");
+    const registry = await readFile(join(root, "paseo", "accounts", "data", "state.json"), "utf8");
     expect(registry).not.toContain(SECRET);
     expect(registry).not.toContain(KEY_ID);
 
@@ -718,7 +718,7 @@ describe("a Bedrock account's home (#69)", () => {
       secretAccessKey: SECRET,
     });
     const home = required(findAccount(await store.read(), accountId)?.home);
-    expect(dirname(home)).toBe(join(root, "paseo", "paseo-subscriptions", "data", "homes"));
+    expect(dirname(home)).toBe(join(root, "paseo", "accounts", "data", "homes"));
     await service.placeHomes();
     expect(findAccount(await store.read(), accountId)?.home).toBe(home);
     expect((await store.read()).moves).toEqual({});

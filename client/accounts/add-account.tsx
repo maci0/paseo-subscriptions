@@ -13,7 +13,7 @@ import {
 } from "../../shared/model";
 import { cancelLogin, importAccount, startLogin, submitLoginCode } from "../../shared/rpc";
 import { describe, useStore, type ZeroSubStore } from "../store";
-import { ACTIONS, AlertText, backRow, Button, ErrorText, Icon, RADIUS, ROW, targetSize, useText } from "../ui";
+import { ACTIONS, AlertText, Button, backRow, ErrorText, Icon, RADIUS, ROW, targetSize, useText } from "../ui";
 import { ApiAccountForm } from "./api-account";
 import { AzureAccountForm } from "./azure-account";
 import { BedrockAccountForm } from "./bedrock-account";
@@ -226,8 +226,8 @@ export function AddAccountModal({
               {shown?.label ?? "The account"} is ready. Make it the default, or pick it for an agent from the account
               button in the message box;{" "}
               {shown && paidStandIn(shown) && state?.paidApiFallback
-                ? `Paseo Subscriptions moves agents onto it by itself only when every ${azure ? "ChatGPT" : "Claude"} subscription account is out.`
-                : "Paseo Subscriptions never moves agents onto it by itself."}
+                ? `Accounts moves agents onto it by itself only when every ${azure ? "ChatGPT" : "Claude"} subscription account is out.`
+                : "Accounts never moves agents onto it by itself."}
             </>
           )}
         </Text>
@@ -419,6 +419,11 @@ export function SignInSteps({
             ? "Sign in on any device, including your phone."
             : "Use a browser on the computer running Paseo. No code needed."}
         </Text>
+        {login.browserDiagnostic ? (
+          <Text style={text.muted}>
+            {login.browserDiagnostic === "launched" ? "Opened in the account profile." : "Use the sign-in link below."}
+          </Text>
+        ) : null}
         {privateWindow && link ? (
           <>
             <Text selectable numberOfLines={2} style={text.small}>
@@ -744,7 +749,7 @@ function ImportStep({
       <Field theme={theme} title="Folder on this host">
         <Text style={text.small}>
           The folder Claude Code was started with as CLAUDE_CONFIG_DIR, written the same way: its sign-in is saved under
-          that exact path. Paseo Subscriptions checks who it's signed in as, and adds it if that account is new.
+          that exact path. Accounts checks who it's signed in as, and adds it if that account is new.
         </Text>
         {input({
           value: path,

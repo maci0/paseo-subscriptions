@@ -297,7 +297,7 @@ it("can't be canceled while the account is added, and says so when Paseo stops w
   (input("AWS region").props.onChangeText as (value: string) => void)("us-east-1");
   const saving = (button("Add account").props.onPress as () => Promise<void>)();
   expect(button("Cancel").props.disabled).toBe(true);
-  fail(new Error("Plugin RPC timed out: subscriptions.bedrock.add"));
+  fail(new Error("Plugin RPC timed out: accounts.bedrock.add"));
   await saving;
   await nextTurn();
   expect(button("Cancel").props.disabled).toBe(false);

@@ -2,6 +2,17 @@ import { modelsError } from "../../shared/format";
 import { OPENCODE_LABEL, OPENCODE_PROVIDER } from "../../shared/model";
 import type { Preferences } from "../../shared/preferences";
 import type { AgentTimelineItem } from "../providers/adapter";
+import { deadline } from "../runtime/deadline";
+import { log } from "../runtime/service-log";
+import { ALL_SOURCES, type OpenCodeFork, type StateStore, type TimelineMark } from "../storage/state";
+import {
+  type AgentInfo,
+  continuationTabs,
+  type PaseoApi,
+  PROVIDER_NAME,
+  scanAgents,
+  TURN_READ_MS,
+} from "./agent-snapshots";
 import {
   type Agent,
   type CodexContinuations,
@@ -16,6 +27,20 @@ import {
   waitForSource,
 } from "./continuations";
 import {
+  alreadyContinued,
+  type ForkOutcome,
+  forkRef,
+  HOLD_REFUSAL,
+  IN_USE_REFUSAL,
+  MODE_REFUSAL,
+  MOVED_REFUSAL,
+  meaningful,
+  modesOf,
+  NEWER_REFUSAL,
+  noModeDetail,
+  SOURCE_BUSY_REFUSAL,
+} from "./fork-policy";
+import {
   buildTranscript,
   continuationPrompt,
   continuedFrom,
@@ -27,31 +52,6 @@ import {
 } from "./handoff";
 import { equivalentMode, withinMode } from "./modes";
 import { readUpdates, UnresolvableEpochError } from "./timeline";
-import { deadline } from "../runtime/deadline";
-import { ALL_SOURCES, type OpenCodeFork, type StateStore, type TimelineMark } from "../storage/state";
-import {
-  type PaseoApi,
-  PROVIDER_NAME,
-  TURN_READ_MS,
-  type AgentInfo,
-  continuationTabs,
-  scanAgents,
-} from "./agent-snapshots";
-import {
-  type ForkOutcome,
-  alreadyContinued,
-  MOVED_REFUSAL,
-  MODE_REFUSAL,
-  HOLD_REFUSAL,
-  SOURCE_BUSY_REFUSAL,
-  IN_USE_REFUSAL,
-  NEWER_REFUSAL,
-  meaningful,
-  modesOf,
-  noModeDetail,
-  forkRef,
-} from "./fork-policy";
-import { log } from "../runtime/service-log";
 
 type OpenCodeCreateConfig = NonNullable<NonNullable<OpenCodeFork["pending"]>["config"]>;
 
@@ -61,9 +61,9 @@ const RECEIPT_PAGES = 10;
 const FOUND_DETAIL =
   "Found the existing OpenCode continuation, but couldn't tell what it has already received. Nothing was sent; open that chat to inspect it against this agent's latest instructions.";
 const HISTORY_GAP_DETAIL =
-  "Paseo Subscriptions couldn't read this agent's handoff history, so it can't prove what the continuation has. Nothing was sent; check both chats.";
+  "Accounts couldn't read this agent's handoff history, so it can't prove what the continuation has. Nothing was sent; check both chats.";
 const uncertainDetail = (title: string, messageId: string): string =>
-  `The last handoff to “${title}” couldn't be confirmed (transfer ${messageId}). Open that chat before retrying; Paseo Subscriptions won't send it a second copy. To continue in a new chat instead, archive that one.`;
+  `The last handoff to “${title}” couldn't be confirmed (transfer ${messageId}). Open that chat before retrying; Accounts won't send it a second copy. To continue in a new chat instead, archive that one.`;
 
 /** Compare OpenCode create requests to Paseo ignoring only the prompt's reason. */
 function sameCreate(reserved: OpenCodeCreateConfig | undefined, next: OpenCodeCreateConfig): boolean {
@@ -407,7 +407,7 @@ export class OpenCodeForks {
       // A gap or new epoch means what the fork has can't be proven: refuse.
       return this.openCodeFound(fork, error instanceof UnresolvableEpochError ? FOUND_DETAIL : HISTORY_GAP_DETAIL);
     }
-    // Only meaningful conversation advances a turn. Plugin rows, Paseo Subscriptions' notes included, do not.
+    // Only meaningful conversation advances a turn. Plugin rows, Accounts' notes included, do not.
     const items = meaningful(delta.entries).map((entry) => entry.item);
     if (!items.length) {
       await this.store.update((draft) => {
@@ -522,20 +522,19 @@ export class OpenCodeForks {
       : models?.find((entry) => entry.isDefault);
     if (savedModel && !model) {
       return {
-        skipped:
-          "The saved OpenCode model is no longer in this host's catalog. Pick one in Paseo Subscriptions' settings.",
+        skipped: "The saved OpenCode model is no longer in this host's catalog. Pick one in Accounts' settings.",
       };
     }
     if (!model)
       return {
-        skipped: `No OpenCode model is marked default on this host. Pick one in Paseo Subscriptions' settings.`,
+        skipped: `No OpenCode model is marked default on this host. Pick one in Accounts' settings.`,
       };
     // A "default" saved from Paseo's own Default option sends no variant, as the model default does.
     const thinking =
       this.preferences().forkOpenCodeThinking === "default" ? "" : this.preferences().forkOpenCodeThinking;
     if (thinking && !model.thinkingOptions?.some((option) => option.id === thinking)) {
       return {
-        skipped: `“${model.label}” no longer offers the saved thinking option. Pick one in Paseo Subscriptions' settings.`,
+        skipped: `“${model.label}” no longer offers the saved thinking option. Pick one in Accounts' settings.`,
       };
     }
 

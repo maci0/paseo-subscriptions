@@ -164,7 +164,7 @@ const FETCH_TIMEOUT_MS = 30_000;
 
 /**
  * `fetch` through `proxy` when set, as the account's CLI would reach the host. Only https://
- * targets, the only kind Paseo Subscriptions calls. Without a caller signal,
+ * targets, the only kind Accounts calls. Without a caller signal,
  * the request gets a deadline of its own: a peer that accepts the connection and never answers
  * would otherwise hang the caller forever (the tunnel path bounds its handshake the same way,
  * and every caller that passes a signal keeps its own, usually shorter, one). The deadline

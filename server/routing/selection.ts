@@ -655,8 +655,8 @@ export function chooseAccount(
     }
   }
   if (!account) {
-    // An existing Codex thread Paseo Subscriptions never routed (imported from the user's own CLI, or started
-    // while Paseo Subscriptions was off) ran on the CLI login, so it belongs to that login: on any other account
+    // An existing Codex thread Accounts never routed (imported from the user's own CLI, or started
+    // while Accounts was off) ran on the CLI login, so it belongs to that login: on any other account
     // its encrypted reasoning can't be read. Only a brand-new agent follows the default.
     const unrouted =
       !input.portable && !fresh && !state.sessions[input.agentId] ? mainAccount(state, input.family) : undefined;

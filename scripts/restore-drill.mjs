@@ -33,7 +33,7 @@ const USAGE = `Usage: bun scripts/restore-drill.mjs [--data-dir <path>] [--keep]
        bun run restore:drill [-- --data-dir <path>] [--keep]
 
 Copies the files and backups/ of the data directory (default:
-$PASEO_HOME/paseo-subscriptions/data) to a temp folder, without account homes, Pi login
+$PASEO_HOME/accounts/data) to a temp folder, without account homes, Pi login
 backups or symbolic links. Deletes state.json, api-usage.json
 and usage.json there and corrupts cli-login.json and cli-login-no-proxy.json when a kept copy
 exists. Proves the newest backups/ snapshots and kept copies restore each one. When
@@ -80,7 +80,7 @@ for (let i = 0; i < args.length; i++) {
 }
 
 const paseoHome = process.env.PASEO_HOME?.trim() ? resolve(process.env.PASEO_HOME.trim()) : join(homedir(), ".paseo");
-dataDir = dataDir ? resolve(dataDir) : join(paseoHome, "paseo-subscriptions", "data");
+dataDir = dataDir ? resolve(dataDir) : join(paseoHome, "accounts", "data");
 let drill;
 try {
   drill = mkdtempSync(resolve(tmpdir(), "zerosub-restore-drill-"));
@@ -88,7 +88,7 @@ try {
   console.error(`restore-drill: could not create drill copy in '${tmpdir()}': ${reason(error)}`);
   process.exit(1);
 }
-const liveCopy = join(drill, "paseo", "paseo-subscriptions", "data");
+const liveCopy = join(drill, "paseo", "accounts", "data");
 // The copy holds proxies and settings. With a listener a signal no longer ends the process, so the
 // `finally` below still removes it.
 for (const signal of ["SIGINT", "SIGTERM", "SIGHUP"]) process.on(signal, () => undefined);
@@ -171,7 +171,7 @@ try {
     );
     exitCode = 1;
   } else {
-    mkdirSync(join(drill, "paseo", "paseo-subscriptions"), { recursive: true });
+    mkdirSync(join(drill, "paseo", "accounts"), { recursive: true });
     const root = realpathSync(dataDir);
     cpSync(root, liveCopy, { recursive: true, filter: (source) => neededForDrill(root, source) });
     const liveState = readJson(join(liveCopy, "state.json"));

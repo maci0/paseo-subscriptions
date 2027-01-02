@@ -1618,7 +1618,7 @@ describe("a move that isn't confirmed", () => {
     await refresh(t, next);
     expect(await place()).toEqual(onA);
     expect(t.notes.slice(1)).toMatchObject([
-      { outcome: "stayed", to: "B", detail: "Paseo Subscriptions restarted before the move was made." },
+      { outcome: "stayed", to: "B", detail: "Accounts restarted before the move was made." },
     ]);
   });
 

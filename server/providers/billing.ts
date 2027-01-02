@@ -1,5 +1,5 @@
-import type { Billing } from "../../shared/model";
 import { CURRENCY_SIGNS } from "../../shared/format";
+import type { Billing } from "../../shared/model";
 import { isRecord } from "../../shared/record";
 import { hasControlCharacter, nfc, truncate, wellFormed } from "../../shared/text";
 import { proxiedFetch } from "../runtime/proxy";

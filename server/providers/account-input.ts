@@ -11,10 +11,10 @@ import {
   OPENAI_API_IDENTITY,
   type TrafficSwitches,
 } from "../../shared/model";
-import { normalizeAntigravityGatewayUrl } from "./antigravity";
-import { type BedrockAccount, normalizeRegion } from "./bedrock";
 import { normalizeBaseUrl } from "../storage/homes";
 import { accountsOf, type StoredState } from "../storage/state";
+import { normalizeAntigravityGatewayUrl } from "./antigravity";
+import { type BedrockAccount, normalizeRegion } from "./bedrock";
 
 /** A Bedrock account's settings without the ones that don't take part in signing in. */
 export function bedrockCredentials({ models: _models, prices: _prices, ...credentials }: BedrockAccount) {

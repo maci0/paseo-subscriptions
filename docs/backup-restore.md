@@ -2,7 +2,7 @@
 
 [All guides](../README.md#guides)
 
-The plugin's state is on one host, under `$PASEO_HOME/paseo-subscriptions/data/` (`~/.paseo/paseo-subscriptions/data/` by default). Its snapshots are on the same disk, so they help only against corruption and bad writes. To survive the loss of the machine or its zone, include `data/` (0600/0700) in the host's own backups and store them somewhere that doesn't fail with it.
+The plugin's state is on one host, under `$PASEO_HOME/accounts/data/` (`~/.paseo/accounts/data/` by default). Its snapshots are on the same disk, so they help only against corruption and bad writes. To survive the loss of the machine or its zone, include `data/` (0600/0700) in the host's own backups and store them somewhere that doesn't fail with it.
 
 ## What exists, and what covers it
 
@@ -45,7 +45,7 @@ The plugin rewrites the generated files under `data/` (`bin/capture-url`, `launc
 
 ## Restore
 
-Turn both plugins off while you restore (`paseo plugin disable paseo-subscriptions`), and stop the daemon if something still rewrites the state.
+Turn both plugins off while you restore (`paseo plugin disable accounts`), and stop the daemon if something still rewrites the state.
 
 **Registry, automatic.** Delete or fix `state.json`. Startup restores the newest valid snapshot and keeps a damaged file as `state.json.bad-<time>`.
 
@@ -66,7 +66,7 @@ If a home couldn't be moved to the trash, the removal stops, and the home stays 
 
 **A whole host.** Restore `data/`, `plugin-settings/paseo-subscriptions/` and external homes from the host's backup, then start. The registry has absolute paths. With a new `$PASEO_HOME` or user the stored `home` paths no longer match, so fix them or restore to the same paths.
 
-**Undo a migration.** The registry from before the migration is `$PASEO_HOME/paseo-subscriptions/pre-migration-state.json` if you migrated with v2.10.0, as the guide does, or `$PASEO_HOME/paseo-subscriptions-pre-migration-state.json` from 2.22.0. See [Migration](migration.md).
+**Undo a migration.** The registry from before the migration is `$PASEO_HOME/accounts/pre-migration-state.json` if you migrated with v2.10.0, as the guide does, or `$PASEO_HOME/paseo-subscriptions-pre-migration-state.json` from 2.22.0. See [Migration](migration.md).
 
 ## Copy routing settings to another host
 
@@ -78,7 +78,7 @@ bun run routing:settings -- import routing.json                  # on the target
 bun run routing:settings -- import routing.json --apply          # write it
 ```
 
-Both take `--data-dir <path>` (`$PASEO_HOME/paseo-subscriptions/data` by default).
+Both take `--data-dir <path>` (`$PASEO_HOME/accounts/data` by default).
 
 For each account the file has the provider, the stored identity, label, priority, weight, model exclusions, quota maximums, whether it is disabled, the renewal date or budget (not the amount spent), and whether it is the provider's default. The identity is an ID based on the email address. For an API account it is the endpoint or base URL, region, AWS profile or Google Cloud project, with the truncated key digest. The file never has keys, tokens, homes, proxies, account IDs or an account's other Azure, Bedrock or Vertex settings. It does have email addresses, so `--out` writes it with mode `0600`. Keep it that way.
 

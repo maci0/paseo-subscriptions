@@ -152,13 +152,13 @@ it("finds closures that use a loop's let or const, and nothing else", () => {
 });
 
 /**
- * Budget for what every client downloads and parses on load: 455,000 bytes raw / 106,000 gzipped
- * (esbuild cjs, same options as above; gzip from Node's zlib; measured 453,128 / 104,928 after
- * experimental isolated browser profiles UI, settings toggle, and RPC contracts).
+ * Budget for what every client downloads and parses on load: 457,000 bytes raw / 106,000 gzipped
+ * (esbuild cjs, same options as above; gzip from Node's zlib). Subscriptions v3 measures
+ * 456,779 / 105,468 with browser launch and Claude auth import controls and RPCs.
  * The daemon builds one cjs file with no splitting, so no lazy chunk hides growth. Trim before raising
  * it, and give the measured reason in the commit that does.
  */
-const CLIENT_BUDGET_BYTES = 455_000;
+const CLIENT_BUDGET_BYTES = 457_000;
 const CLIENT_BUDGET_GZIP_BYTES = 106_000;
 
 it("keeps the client bundle within its load budget", () => {

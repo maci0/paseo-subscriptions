@@ -29,6 +29,8 @@ export default async function setup(): Promise<() => Promise<void>> {
   process.env.LC_ALL = "C.UTF-8";
   const home = await mkdtemp(join(tmpdir(), "zerosub-test-home-"));
   for (const name of CONFIG_DIRS) process.env[name] = join(home, name.toLowerCase());
+  // Synthetic sign-ins must never start an installed browser.
+  process.env.HEXU_ACCOUNTS_BROWSER = join(home, "missing-browser");
   // Set when run from a Claude Code session; points at that session's real sign-in.
   delete process.env.CLAUDE_SECURESTORAGE_CONFIG_DIR;
   // A host `config.toml` sqlite_home would still apply (the code reads it); blanking the env

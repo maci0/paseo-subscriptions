@@ -1,4 +1,4 @@
-import { openExternalUrl, type PluginSurfaceProps, useHosts, useSettings } from "@getpaseo/plugin/client";
+import { type PluginSurfaceProps, useHosts, useSettings } from "@getpaseo/plugin/client";
 import {
   Modal,
   ProviderIcon,
@@ -35,11 +35,11 @@ import {
   formatResetIn,
   isDisabled,
   limitSummary,
-  paidStandIn,
   shownAccounts,
   staleNotice,
   usesApiKey,
 } from "../../shared/format";
+import { sideBySide } from "../../shared/mode";
 import {
   type AccountView,
   type ActivityEvent,
@@ -56,6 +56,8 @@ import {
   familyAction,
   getActivity,
   heldConversations,
+  importLocalAuth,
+  openAccountBrowser,
   openBrowserProfile,
   removeAccount,
   renameAccount,
@@ -101,8 +103,8 @@ import {
   type CardActionKey,
   cardActions,
   cardDetails,
-  joinDetails,
   conversationsMove,
+  joinDetails,
   offersSignOut,
   openAiCardDetails,
   removeText,
@@ -144,6 +146,10 @@ export function AccountsSurface(props: PluginSurfaceProps & { store: ZeroSubStor
   const compact = layout.compact || size !== "wide";
   const narrow = size === "narrow";
   const [adding, setAdding] = useState<{ family: Family; accountId?: string; scope?: string } | null>(null);
+  const [dismissedAuth, setDismissedAuth] = useState<string>();
+  const { saving: importingAuth, error: importError, save: importAuth } = useSave(store);
+  const existingAuth = state?.importableAuth?.[0];
+  const authKey = existingAuth && `${host.id}:${existingAuth.label}`;
   const [refreshing, setRefreshing] = useState(false);
   const refreshUsage = useCallback(async () => {
     setRefreshing(true);
@@ -339,6 +345,30 @@ export function AccountsSurface(props: PluginSurfaceProps & { store: ZeroSubStor
           </View>
           {compact ? summary : null}
         </View>
+        {sideBySide ? (
+          <Text style={text.small}>
+            Preview · Subscriptions still routes agents. Sign in here to test a separate account.
+          </Text>
+        ) : null}
+        {existingAuth && authKey !== dismissedAuth ? (
+          <View style={{ gap: 8, padding: 12, borderRadius: 8, backgroundColor: theme.colors.surface0 }}>
+            <Text style={text.muted}>
+              Found existing Claude login ({existingAuth.label}). Import into Subscriptions.
+            </Text>
+            <View style={{ flexDirection: "row", gap: 8 }}>
+              <Button
+                theme={theme}
+                size="small"
+                label="Import Auth"
+                busy={importingAuth}
+                disabled={offline}
+                onPress={() => void importAuth(() => store.rpc(importLocalAuth, {}))}
+              />
+              <Button theme={theme} size="small" label="Dismiss" onPress={() => setDismissedAuth(authKey)} />
+            </View>
+            {importError ? <Text style={text.muted}>{importError}</Text> : null}
+          </View>
+        ) : null}
         {activityOpen ? <ActivityPanel theme={theme} store={store} /> : null}
         {displayOpen ? (
           <DisplayControls display={display} change={setDisplay} store={store} state={state} accounts={accounts} />
@@ -1034,7 +1064,6 @@ function AccountCard({
   // Azure OpenAI (endpoint, key, prices) and AWS Bedrock (region, credentials, models, prices) have their own forms.
   const azure = account.azure !== null;
   const bedrock = account.bedrock !== null;
-  const directApi = api && !azure && !bedrock && paidStandIn(account);
   // Open Remove dialog; a string is why the server refused, shown there until it reopens.
   const [confirmRemove, setConfirmRemove] = useState<boolean | string>(false);
   const [heldChats, setHeldChats] = useState<Array<{ agentId: string; title: string | null }> | null>(null);
@@ -1047,6 +1076,7 @@ function AccountCard({
   };
   const [routing, setRouting] = useState(dense);
   const [expanded, setExpanded] = useState(false);
+  const links = expanded ? (account.portals ?? []) : [];
   const details = !expanded
     ? null
     : bedrock
@@ -1300,6 +1330,12 @@ function AccountCard({
   ): CardAction {
     return { icon, label, tooltip, onPress, ...extra };
   }
+  function openSite(url?: string) {
+    void run("browser", async () => {
+      const result = await store.rpc(openAccountBrowser, { accountId: account.id, ...(url ? { url } : {}) });
+      if (!result.opened) toast.error("Isolated browser unavailable on this host.");
+    });
+  }
   function offered(key: CardActionKey): CardAction {
     switch (key) {
       case "clear":
@@ -1385,6 +1421,14 @@ function AccountCard({
           () => setDialog("sessions"),
           { busy: busy.sessions },
         );
+      case "launchBrowser":
+        return act(
+          "ExternalLink",
+          "Open Browser",
+          "Open this account's isolated browser on the host",
+          () => openSite(),
+          { busy: busy.browser },
+        );
       case "openBrowser":
         return act(
           "ExternalLink",
@@ -1419,7 +1463,9 @@ function AccountCard({
         );
     }
   }
-  const keys = cardActions(account, isolatedBrowserProfiles);
+  const keys = cardActions(account, isolatedBrowserProfiles).filter(
+    (key) => !sideBySide || !["next", "default", "toggle", "sessions", "remove"].includes(key),
+  );
   const split = splitCardActions(keys, compact ? (targetSize(30) > 30 ? 1 : 2) : 3);
   const iconButton = (key: CardActionKey | "more", action: CardAction) => (
     <IconButton
@@ -1673,21 +1719,23 @@ function AccountCard({
             ) : null}
           </SettingsCard>
         ) : null}
-        {expanded && directApi ? (
-          <View style={ROW}>
-            <Button
-              theme={theme}
-              size="small"
-              label="Check provider credits"
-              icon="ExternalLink"
-              onPress={() =>
-                void openExternalUrl(
-                  account.family === "codex"
-                    ? "https://platform.openai.com/settings/organization/billing/overview"
-                    : "https://platform.claude.com/spending/billing",
-                ).catch((error: unknown) => toast.error(describe(error)))
-              }
-            />
+        {links.length ? (
+          <View style={{ gap: 8, borderTopWidth: 1, borderTopColor: theme.colors.border, paddingTop: 10 }}>
+            <Text style={text.body}>Billing and spending</Text>
+            <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 6 }}>
+              {links.map(([label, url]) => (
+                <Button
+                  key={url}
+                  theme={theme}
+                  size="small"
+                  label={label}
+                  icon="ExternalLink"
+                  disabled={busy.browser}
+                  onPress={() => openSite(url)}
+                />
+              ))}
+            </View>
+            <Text style={text.small}>Verify the account and organization before confirming changes.</Text>
           </View>
         ) : null}
         {expanded || planDraft || account.planSettings || account.billing ? (

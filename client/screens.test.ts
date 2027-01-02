@@ -6,7 +6,9 @@ import { discoverVertex } from "../shared/planning";
 import { DEFAULT_CONTINUE_PROMPT, type Preferences, preferences, tileOrder } from "../shared/preferences";
 import { required } from "../shared/required.test-support";
 import {
+  importLocalAuth,
   migrateClaudeLaunchers,
+  openAccountBrowser,
   openBrowserProfile,
   resetBrowserProfile,
   setAccountPriority,
@@ -467,6 +469,44 @@ describe("the accounts screen", () => {
     expect(find(tree, named("Button", "Enable")).props).toMatchObject({ label: "Enable" });
   });
 
+  it("offers host Claude auth import and lets the user dismiss it", async () => {
+    const { surface, store } = setUp({
+      importableAuth: [{ family: "claude", label: "local@example.com", plan: "pro" }],
+    });
+    expect(textOf(surface())).toContain("Found existing Claude login (local@example.com)");
+    store.rpc.mockResolvedValueOnce({ accountId: "claude-imported" });
+    (find(surface(), named("Button", "Import Auth")).props.onPress as () => void)();
+    await nextTurn();
+    expect(store.rpc).toHaveBeenCalledWith(importLocalAuth, {});
+    expect(store.refresh).toHaveBeenCalledOnce();
+    (find(surface(), named("Button", "Dismiss")).props.onPress as () => void)();
+    expect(textOf(surface())).not.toContain("Found existing Claude login");
+  });
+
+  it("opens provider spending controls in the selected account's browser", async () => {
+    const { card, store } = setUp({
+      accounts: [account("work", { portals: [["Usage and spending limits", "https://claude.ai/settings/usage"]] })],
+    });
+    const render = card("work");
+    (required(cardButton(render, "Show details for work")).props.onPress as () => void)();
+    store.rpc.mockResolvedValueOnce({ opened: true, url: "https://claude.ai/settings/usage", diagnostic: "launched" });
+    (find(render(), named("Button", "Usage and spending limits")).props.onPress as () => void)();
+    await nextTurn();
+    expect(store.rpc).toHaveBeenCalledWith(openAccountBrowser, {
+      accountId: "work",
+      url: "https://claude.ai/settings/usage",
+    });
+  });
+
+  it("opens a subscription browser without opting into the legacy experiment", async () => {
+    const { card, store } = setUp();
+    const render = card("work");
+    store.rpc.mockResolvedValueOnce({ opened: true, url: "https://claude.ai/", diagnostic: "launched" });
+    (required(cardButton(render, "Open Browser")).props.onPress as () => void)();
+    await nextTurn();
+    expect(store.rpc).toHaveBeenCalledWith(openAccountBrowser, { accountId: "work" });
+  });
+
   it("shows isolated browser profile badge and open/reset actions when experimental flag is enabled", async () => {
     const withProfile = account("work", {
       browserProfile: {
@@ -537,7 +577,7 @@ describe("the accounts screen", () => {
     const tooltip = (label: string) => cardButton(card(label), "Remove")?.props.tooltip;
     expect(tooltip("vtx")).toBe("Remove it, but not its service account file; its agents move to the default");
     expect(tooltip("aws")).toBe("Remove it and its AWS settings; its agents move to the default");
-    expect(tooltip("own")).toBe("Remove it from Paseo Subscriptions only; its agents move to the default");
+    expect(tooltip("own")).toBe("Remove it from Accounts only; its agents move to the default");
   });
 
   it("shows whole AI credits on an Antigravity card", () => {
@@ -1848,7 +1888,7 @@ describe("the accounts screen", () => {
     // Opened again, it starts off.
     (required(cardButton(render, "Remove")).props.onPress as () => void)();
     expect(required(signOutSwitch(render)).props.value).toBe(false);
-    // A folder Paseo Subscriptions deletes is always signed out: nothing to ask.
+    // A folder Accounts deletes is always signed out: nothing to ask.
     const own = card("own");
     (required(cardButton(own, "Remove")).props.onPress as () => void)();
     expect(signOutSwitch(own)).toBeUndefined();

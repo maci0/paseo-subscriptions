@@ -2,15 +2,15 @@ import { lstat } from "node:fs/promises";
 import { dirname, resolve } from "node:path";
 import { type AccountView, FAMILY_LABEL, type Family, isBedrockAccount } from "../../shared/model";
 import type { FamilyAdapter } from "../providers/adapter";
+import { PROVIDER_NAME } from "../routing/agent-snapshots";
+import { describe, log, logLine } from "../runtime/service-log";
+import { withinTtl } from "../usage/readings";
+import type { HomeLogin } from "./home-cleanup";
 import { moveHome } from "./homes";
 import type { LauncherKind } from "./launchers";
 import { homesDir, shownPath } from "./paths";
 import { chooseHomesDir, homesDirFor, PLACED, type PlacedFamily, placeFor } from "./placement";
 import { accountsOf, findAccount, type Move, type StateStore, type StoredAccount, type StoredState } from "./state";
-import { withinTtl } from "../usage/readings";
-import { PROVIDER_NAME } from "../routing/agent-snapshots";
-import { describe, logLine, log } from "../runtime/service-log";
-import type { HomeLogin } from "./home-cleanup";
 
 /** Delay home moves after routing because the session may still be starting. */
 const ROUTED_SETTLE_MS = 30_000;
@@ -150,9 +150,7 @@ export class HomePlacement {
     });
     this.moveNotes.clear();
     const dir = homesDirFor(family, updated[key]);
-    console.log(
-      logLine(`[Paseo Subscriptions] added ${FAMILY_LABEL[family]} accounts' homes are kept in ${shownPath(dir)} now`),
-    );
+    console.log(logLine(`[Accounts] added ${FAMILY_LABEL[family]} accounts' homes are kept in ${shownPath(dir)} now`));
     void this.placeHomes().catch((error: unknown) => log("moving accounts' homes failed", error));
     const moving = (await this.dueMoves(updated)).filter(
       (account) => account.family === family && this.staying.get(account.id)?.home !== account.home,
@@ -245,7 +243,7 @@ export class HomePlacement {
             unknown.add(account.id);
             this.moveNotes.set(account.id, {
               waiting: null,
-              error: `Paseo Subscriptions couldn't tell whether anything runs on it: ${describe(error)}`,
+              error: `Accounts couldn't tell whether anything runs on it: ${describe(error)}`,
             });
           }
         }
@@ -327,7 +325,7 @@ export class HomePlacement {
     if (this.creatingHomes.has(home)) return "it's being set up";
     if (inUse.has(home))
       return `${PROVIDER_NAME[account.family]} runs on it (an agent or a terminal); it moves once that stops`;
-    if ((this.homeCalls.get(home) ?? 0) > 0) return "Paseo Subscriptions is working on it";
+    if ((this.homeCalls.get(home) ?? 0) > 0) return "Accounts is working on it";
     if (withinTtl(this.routedAt.get(account.id) ?? 0, Date.now(), ROUTED_SETTLE_MS))
       return "an agent has just started on it";
     return null;
@@ -347,9 +345,7 @@ export class HomePlacement {
       return null;
     }
     if (known?.home !== account.home || known.why !== why)
-      console.log(
-        logLine(`[Paseo Subscriptions] the home of ${account.label} stays in ${shownPath(account.home)}: ${why}`),
-      );
+      console.log(logLine(`[Accounts] the home of ${account.label} stays in ${shownPath(account.home)}: ${why}`));
     this.staying.set(account.id, { home: account.home, why, at: Date.now() });
     return why;
   }
@@ -396,7 +392,7 @@ export class HomePlacement {
             : [...this.logins.values()].some((login) => login.home === from && !login.finishedAt)
               ? "it's being signed in"
               : (this.homeCalls.get(from) ?? 0) > 0
-                ? "Paseo Subscriptions is working on it"
+                ? "Accounts is working on it"
                 : (this.routedAt.get(account.id) ?? 0) >= startedAt
                   ? "an agent has just started on it"
                   : null;
@@ -473,16 +469,16 @@ export class HomePlacement {
       if (atFrom && atTo && holdsTo && !holdsFrom) {
         console.log(
           logLine(
-            `[Paseo Subscriptions] ${shownPath(move.from)} was made again while ${account.label} moved to ${shownPath(move.to)}, which holds its sign-in or key; finishing the move and leaving ${shownPath(move.from)} alone (delete it yourself)`,
+            `[Accounts] ${shownPath(move.from)} was made again while ${account.label} moved to ${shownPath(move.to)}, which holds its sign-in or key; finishing the move and leaving ${shownPath(move.from)} alone (delete it yourself)`,
           ),
         );
       } else if (atFrom || !atTo) {
         throw new Error(
           !atFrom
-            ? `Paseo Subscriptions stopped while moving ${shownPath(move.from)} to ${shownPath(move.to)}, and neither is there now. Put one of them back, or remove ${account.label}.`
+            ? `Accounts stopped while moving ${shownPath(move.from)} to ${shownPath(move.to)}, and neither is there now. Put one of them back, or remove ${account.label}.`
             : holdsFrom
-              ? `Paseo Subscriptions stopped while copying ${shownPath(move.from)} to ${shownPath(move.to)} on another disk, and both are there now. The account still uses ${shownPath(move.from)}: delete ${shownPath(move.to)}, and the move starts again at Paseo Subscriptions' next check.`
-              : `Both ${shownPath(move.from)} and ${shownPath(move.to)} are there, and neither holds ${account.label}'s sign-in or key. Delete the one you don't need, and the move is finished or started again at Paseo Subscriptions' next check. Then sign it in again, or give it its key again, from its card.`,
+              ? `Accounts stopped while copying ${shownPath(move.from)} to ${shownPath(move.to)} on another disk, and both are there now. The account still uses ${shownPath(move.from)}: delete ${shownPath(move.to)}, and the move starts again at Accounts' next check.`
+              : `Both ${shownPath(move.from)} and ${shownPath(move.to)} are there, and neither holds ${account.label}'s sign-in or key. Delete the one you don't need, and the move is finished or started again at Accounts' next check. Then sign it in again, or give it its key again, from its card.`,
         );
       }
       await adapter?.copyCredentials?.(move.from, move.to);
@@ -498,7 +494,7 @@ export class HomePlacement {
       if (adapter?.dropOldCredentials && !(await adapter.dropOldCredentials(move.from, move.to))) {
         console.log(
           logLine(
-            `[Paseo Subscriptions] kept the sign-in saved for ${shownPath(move.from)}: ${shownPath(move.to)} has none of its own`,
+            `[Accounts] kept the sign-in saved for ${shownPath(move.from)}: ${shownPath(move.to)} has none of its own`,
           ),
         );
       }
@@ -508,15 +504,13 @@ export class HomePlacement {
     if (account?.home === move.to && atFrom) {
       console.log(
         logLine(
-          `[Paseo Subscriptions] ${shownPath(move.from)} is still there after ${account.label} moved to ${shownPath(move.to)}; it's an old copy, left alone (delete it yourself)`,
+          `[Accounts] ${shownPath(move.from)} is still there after ${account.label} moved to ${shownPath(move.to)}; it's an old copy, left alone (delete it yourself)`,
         ),
       );
     }
     if (account?.home === move.to)
       console.log(
-        logLine(
-          `[Paseo Subscriptions] moved the home of ${account.label} from ${shownPath(move.from)} to ${shownPath(move.to)}`,
-        ),
+        logLine(`[Accounts] moved the home of ${account.label} from ${shownPath(move.from)} to ${shownPath(move.to)}`),
       );
   }
 

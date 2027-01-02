@@ -47,7 +47,7 @@ function account(family: Family, id: string, kind: "main" | "managed"): StoredAc
     autoLabel: false,
     kind,
     auth: "subscription",
-    home: kind === "main" ? null : join(root, "paseo", "paseo-subscriptions", "data", "homes", id),
+    home: kind === "main" ? null : join(root, "paseo", "accounts", "data", "homes", id),
     email: null,
     plan: null,
     organization: null,
@@ -78,7 +78,7 @@ function fakeAdapter(family: "claude" | "codex", availability: { ok: boolean }):
  * account, whose last session was recorded there (the registry was last used where it worked).
  */
 async function setUp(family: Family, adapters: Partial<Record<Family, FamilyAdapter>>) {
-  const store = new StateStore(join(root, "paseo", "paseo-subscriptions", "data", "state.json"));
+  const store = new StateStore(join(root, "paseo", "accounts", "data", "state.json"));
   const binding: Binding = { accountId: `${family}-a`, source: "user", at: EARLIER };
   await store.update((draft) => {
     draft.accounts.push(account(family, `${family}-main`, "main"), account(family, `${family}-a`, "managed"));
@@ -116,7 +116,7 @@ describe("routing a session of a family that isn't available", () => {
       const { service, store, open, check } = await setUp(family, { [family]: fakeAdapter(family, { ok: true }) });
       await check();
       expect((await open())?.env).toMatchObject({
-        HOME_VAR: join(root, "paseo", "paseo-subscriptions", "data", "homes", `${family}-a`),
+        HOME_VAR: join(root, "paseo", "accounts", "data", "homes", `${family}-a`),
       });
       expect((await store.read()).sessions[AGENT]).toMatchObject({ accountId: `${family}-a` });
       await service.stop();
@@ -126,7 +126,7 @@ describe("routing a session of a family that isn't available", () => {
       // Its check would say it isn't there, but a session can open before startup has checked.
       const { service, store, open } = await setUp(family, { [family]: fakeAdapter(family, { ok: false }) });
       expect((await open())?.env).toMatchObject({
-        HOME_VAR: join(root, "paseo", "paseo-subscriptions", "data", "homes", `${family}-a`),
+        HOME_VAR: join(root, "paseo", "accounts", "data", "homes", `${family}-a`),
       });
       expect((await store.read()).sessions[AGENT]).toMatchObject({ accountId: `${family}-a` });
       await service.stop();
@@ -144,7 +144,7 @@ describe("routing a session of a family that isn't available", () => {
     availability.ok = true;
     await check();
     expect((await open())?.env).toMatchObject({
-      HOME_VAR: join(root, "paseo", "paseo-subscriptions", "data", "homes", "claude-a"),
+      HOME_VAR: join(root, "paseo", "accounts", "data", "homes", "claude-a"),
     });
     const state = await store.read();
     expect(state.sessions[AGENT]).toMatchObject({ accountId: "claude-a" });

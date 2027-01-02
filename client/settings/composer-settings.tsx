@@ -2,7 +2,7 @@ import { SettingsCard, SettingsSwitch } from "@getpaseo/plugin/client/ui";
 import type { Preferences } from "../../shared/preferences";
 
 /**
- * The card with the account pill's two switches, on Settings → Plugins → Paseo Subscriptions and on the Accounts
+ * The card with the account pill's two switches, on Settings → Plugins → Accounts and on the Accounts
  * screen, where the other switches people look for are.
  */
 export function ComposerPillRows({

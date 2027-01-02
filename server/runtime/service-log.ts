@@ -11,5 +11,5 @@ export function logLine(text: string): string {
 }
 
 export function log(message: string, error: unknown): void {
-  console.error(logLine(`[Paseo Subscriptions] ${message}`), describe(error));
+  console.error(logLine(`[Accounts] ${message}`), describe(error));
 }

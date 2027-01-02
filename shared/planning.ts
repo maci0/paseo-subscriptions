@@ -4,13 +4,13 @@ import { formatDay, formatResetAt, formatUsd } from "./format";
 import { type AccountView, type Billing, CloudProjectSchema, CloudRegionSchema, IdSchema, PlanSchema } from "./model";
 
 export const setPlan = defineRpc({
-  name: "subscriptions.plan",
+  name: "accounts.plan",
   input: z.strictObject({ accountId: IdSchema, plan: PlanSchema.nullable() }),
   output: z.object({ ok: z.literal(true) }),
 });
 
 export const discoverVertex = defineRpc({
-  name: "subscriptions.vertex",
+  name: "accounts.vertex",
   input: z.strictObject({
     project: CloudProjectSchema,
     region: CloudRegionSchema,

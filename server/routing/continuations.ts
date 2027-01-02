@@ -212,7 +212,7 @@ export class CodexContinuations {
       return parent && !parent.archivedAt ? parent.id : undefined;
     } catch (error) {
       console.error(
-        describeError(`[Paseo Subscriptions] couldn't look up the parent of ${agentId}; continuing it without one`),
+        describeError(`[Accounts] couldn't look up the parent of ${agentId}; continuing it without one`),
         describeError(error),
       );
       return undefined;
@@ -493,7 +493,7 @@ export class CodexContinuations {
       // own error is otherwise lost between the reservation and that later check.
       console.error(
         describeError(
-          `[Paseo Subscriptions] sending the handoff to ${targetId} (message ${messageId}) failed; its receipt is checked on the next switch`,
+          `[Accounts] sending the handoff to ${targetId} (message ${messageId}) failed; its receipt is checked on the next switch`,
         ),
         describeError(error),
       );

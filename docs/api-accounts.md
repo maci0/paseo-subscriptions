@@ -40,7 +40,7 @@ Paseo reads the provider's model list before the plugin routes a session. Keep t
 
 ## Azure OpenAI accounts
 
-A ChatGPT (Codex) account can run agents on your own deployments with an Azure OpenAI resource and key. Azure bills per token. Otherwise Paseo Subscriptions manages it like any other account.
+A ChatGPT (Codex) account can run agents on your own deployments with an Azure OpenAI resource and key. Azure bills per token. Otherwise Accounts manages it like any other account.
 
 Under ChatGPT (Codex), choose **Add → Azure OpenAI (API key)** and enter:
 
@@ -62,7 +62,7 @@ Azure bills each use. Unless you change it, an agent uses the account only when 
 
 To change that, turn on **Use paid APIs as a last resort** in **Accounts → Account settings → Limits → Paid fallback** or in plugin preferences. It applies to the whole host and is off by default. Charges can continue after your credits run out.
 
-- Automatic routing then uses Azure only when every ChatGPT subscription is limited, disabled or signed out. If **Use banked resets** is on, a limited agent first spends an available reset, its own account's or another subscription's. Otherwise it continues in its Azure tab, as it would with another ChatGPT account, and the timeline says that it uses paid Azure because the subscriptions are used up. A stopped Claude chat forked by **Fork when all accounts are out** can also use Azure when no ChatGPT subscription has room, with a note that says so. Forks to OpenCode use no Paseo Subscriptions account.
+- Automatic routing then uses Azure only when every ChatGPT subscription is limited, disabled or signed out. If **Use banked resets** is on, a limited agent first spends an available reset, its own account's or another subscription's. Otherwise it continues in its Azure tab, as it would with another ChatGPT account, and the timeline says that it uses paid Azure because the subscriptions are used up. A stopped Claude chat forked by **Fork when all accounts are out** can also use Azure when no ChatGPT subscription has room, with a note that says so. Forks to OpenCode use no Accounts account.
 - If **Use banked resets** is on too, a new ChatGPT agent, including the fork of a Claude chat, prefers a limited subscription whose latest reading shows a reset that can be used. Its first turn spends the reset. Azure is used only when no reset can be spent.
 - New agents return to subscriptions once one has room. Existing Azure conversations stay where they are.
 
@@ -70,7 +70,7 @@ Azure has no 5-hour or weekly limits. A failed turn can put the account on a coo
 
 ### Key storage
 
-`$PASEO_HOME/paseo-subscriptions/data/homes/codex-<id>/azure.json` holds the key, endpoint and prices, and only the owner can read it. The home stays in `homes/` and has no terminal script. When you remove the account, it moves with the key to `data/trash/` for 7 days once no open agent uses it. **A folder that's signed in already** accepts only Claude Code folders, so to bring an Azure account back, add it again with its key. `azure.json` is never linked into or out of a Codex home. The registry marks the account as an Azure one and stores a short hash of the key to recognize duplicates. The app gets only the last four characters. The plugin never logs the key.
+`$PASEO_HOME/accounts/data/homes/codex-<id>/azure.json` holds the key, endpoint and prices, and only the owner can read it. The home stays in `homes/` and has no terminal script. When you remove the account, it moves with the key to `data/trash/` for 7 days once no open agent uses it. **A folder that's signed in already** accepts only Claude Code folders, so to bring an Azure account back, add it again with its key. `azure.json` is never linked into or out of a Codex home. The registry marks the account as an Azure one and stores a short hash of the key to recognize duplicates. The app gets only the last four characters. The plugin never logs the key.
 
 ### Session setup
 
@@ -88,7 +88,7 @@ If `~/.codex/config.toml` has changed, the plugin generates the file again when 
 
 ### Usage
 
-Instead of bars, the card shows the input, cached input and output tokens of the UTC calendar month and an estimated cost. After each turn, the plugin reads `~/.codex/sessions/…/rollout-…-<thread>.jsonl` and adds what was used since the last count. It stores monthly totals per model in `$PASEO_HOME/paseo-subscriptions/data/api-usage.json`. The estimate uses Codex's counts and the account's prices in USD per million input, cached input and output tokens of each model. Cache writes, and cached input without a price, use the input price. Without any prices, the card says "cost unknown". Azure's bill is separate.
+Instead of bars, the card shows the input, cached input and output tokens of the UTC calendar month and an estimated cost. After each turn, the plugin reads `~/.codex/sessions/…/rollout-…-<thread>.jsonl` and adds what was used since the last count. It stores monthly totals per model in `$PASEO_HOME/accounts/data/api-usage.json`. The estimate uses Codex's counts and the account's prices in USD per million input, cached input and output tokens of each model. Cache writes, and cached input without a price, use the input price. Without any prices, the card says "cost unknown". Azure's bill is separate.
 
 ### Limitations
 
@@ -99,7 +99,7 @@ Instead of bars, the card shows the input, cached input and output tokens of the
 
 ## AWS Bedrock accounts
 
-A Claude account can run Claude Code on Amazon Bedrock in your AWS account. AWS bills per token. Otherwise Paseo Subscriptions manages it like any other account.
+A Claude account can run Claude Code on Amazon Bedrock in your AWS account. AWS bills per token. Otherwise Accounts manages it like any other account.
 
 Under Claude, choose **Add → AWS Bedrock** and enter:
 
@@ -139,7 +139,7 @@ Bedrock has no 5-hour or weekly limits. After a failed turn, the plugin reads th
 
 ### Credential storage
 
-`$PASEO_HOME/paseo-subscriptions/data/homes/claude-<id>/bedrock.json` holds the region, the credential source, the profile's name, the models and the prices. With an access key, it also holds the key ID, secret and session token. Only the owner can read it. The home stays in `homes/`. It never moves to `~/.claude-config` or the Claude folder you selected, and has no terminal script, because sessions get the access key in their environment. When you remove the account, the home moves with `bedrock.json` to `data/trash/` for 7 days.
+`$PASEO_HOME/accounts/data/homes/claude-<id>/bedrock.json` holds the region, the credential source, the profile's name, the models and the prices. With an access key, it also holds the key ID, secret and session token. Only the owner can read it. The home stays in `homes/`. It never moves to `~/.claude-config` or the Claude folder you selected, and has no terminal script, because sessions get the access key in their environment. When you remove the account, the home moves with `bedrock.json` to `data/trash/` for 7 days.
 
 **A folder that's signed in already** refuses a folder with a `bedrock.json`. Add the account again with **AWS Bedrock**. `bedrock.json` is never linked into or out of a Claude home. The registry records `provider: "bedrock"`, the region, the source and a short hash of the access key ID. Claude API-key accounts don't have that entry and keep their own form. The app gets only the ID's last four characters. The plugin never logs secrets, and removes them from `aws` output before it shows it.
 
@@ -157,7 +157,7 @@ The variables for models are set from the account's settings, or blanked so that
 
 ### Bedrock usage
 
-Instead of bars, the card shows the input, cache read, cache write and output tokens of the UTC calendar month and an estimated cost. After each turn, the plugin counts each assistant message written since the turn started once, from the shared Claude Code files `~/.claude/projects/<project>/<session>.jsonl` and `~/.claude/projects/<project>/<session>/subagents/*.jsonl`. It stores monthly totals per model beside Azure's in `$PASEO_HOME/paseo-subscriptions/data/api-usage.json`. The estimate uses Claude Code's counts and prices in USD per million input, cache read, cache write and output tokens, by Claude Code's names for the models. Cache reads and writes without a price use the input price. Without any prices, the card says "cost unknown". AWS's bill is separate.
+Instead of bars, the card shows the input, cache read, cache write and output tokens of the UTC calendar month and an estimated cost. After each turn, the plugin counts each assistant message written since the turn started once, from the shared Claude Code files `~/.claude/projects/<project>/<session>.jsonl` and `~/.claude/projects/<project>/<session>/subagents/*.jsonl`. It stores monthly totals per model beside Azure's in `$PASEO_HOME/accounts/data/api-usage.json`. The estimate uses Claude Code's counts and prices in USD per million input, cache read, cache write and output tokens, by Claude Code's names for the models. Cache reads and writes without a price use the input price. Without any prices, the card says "cost unknown". AWS's bill is separate.
 
 ### Bedrock limitations
 

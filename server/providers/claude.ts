@@ -42,7 +42,6 @@ import {
   writeAccountProxy,
 } from "../storage/homes";
 import { readJson, writeJsonAtomic } from "../storage/json-file";
-import { runStagedLogin } from "./staged-login";
 import { claudeStorageHome, mainClaudeGlobalConfig } from "../storage/paths";
 import { providerEnv } from "../storage/provider-config";
 import { proxyFor, proxyFromEnv } from "../storage/proxy-env";
@@ -65,6 +64,7 @@ import { claudeBilling, planLabel } from "./billing";
 import { browserCaptureScript, providerCommand } from "./binaries";
 import { CLAUDE_RESET_PROGRAM, describeResetBlock, isoTime, parseClaudeResets, readClaimReply } from "./claude-resets";
 import { detectClaudeLimit, detectClaudeSignOut } from "./limits";
+import { runStagedLogin } from "./staged-login";
 
 const API = "https://api.anthropic.com";
 /** Usage plus banked resets, and extra-usage spend (Claude Code's own /usage reads spend too). */
@@ -464,12 +464,12 @@ export class ClaudeAdapter implements FamilyAdapter {
     this.resetNotedAt.set(key, now);
     // The note quotes the server's reason, surface and tier texts: one line, secrets out, like every
     // other log line (see `logLine` in service.ts), so it can't forge extra log lines.
-    console.log(describeError(`[Paseo Subscriptions] Claude limit resets for ${key}: ${note}`, homedir()));
+    console.log(describeError(`[Accounts] Claude limit resets for ${key}: ${note}`, homedir()));
   }
 
   /**
    * Has Claude Code refresh an expired sign-in: `claude -p /usage` runs locally (no model call, no
-   * cost) with Claude Code's own refresh-and-lock logic. Paseo Subscriptions never refreshes tokens
+   * cost) with Claude Code's own refresh-and-lock logic. Accounts never refreshes tokens
    * itself, so two refreshers can't race and burn a single-use refresh token.
    */
   private renewLogin(home: string | null): Promise<Credentials | null> {
@@ -669,7 +669,7 @@ export class ClaudeAdapter implements FamilyAdapter {
         if (captureDir)
           await rm(captureDir, { recursive: true, force: true }).catch((cleanupError: unknown) =>
             console.warn(
-              "[Paseo Subscriptions] could not remove the sign-in capture directory after a failed sign-in start",
+              "[Accounts] could not remove the sign-in capture directory after a failed sign-in start",
               describeError(cleanupError),
             ),
           );
@@ -813,7 +813,7 @@ export class ClaudeAdapter implements FamilyAdapter {
     if (secret === null) return;
     if (!secret.trimStart().startsWith("{") || !parseJsonObject(secret)) {
       throw new Error(
-        `the Keychain entry “${keychainService(from)}” isn't what Claude Code writes, so Paseo Subscriptions left it where it is`,
+        `the Keychain entry “${keychainService(from)}” isn't what Claude Code writes, so Accounts left it where it is`,
       );
     }
     const there = await readKeychainEntry(to);
@@ -827,7 +827,7 @@ export class ClaudeAdapter implements FamilyAdapter {
     if ((await readKeychainEntry(to)) !== secret) {
       await deleteKeychainEntry(to).catch((error: unknown) =>
         console.warn(
-          `[Paseo Subscriptions] could not remove the Keychain entry copied to “${keychainService(to)}” after it didn't read back the same`,
+          `[Accounts] could not remove the Keychain entry copied to “${keychainService(to)}” after it didn't read back the same`,
           describeError(error),
         ),
       );
@@ -943,7 +943,7 @@ class ClaudeLogin extends ProgressEmitter implements LoginHandle {
             // waiting out the window without a message just looks like a sign-in that never produces a link.
             if ((error as NodeJS.ErrnoException).code === "ENOENT") return;
             console.error(
-              "[Paseo Subscriptions] could not read the sign-in link from the browser capture file",
+              "[Accounts] could not read the sign-in link from the browser capture file",
               describeError(error),
             );
             if (this.poll) clearInterval(this.poll);
@@ -987,7 +987,7 @@ class ClaudeLogin extends ProgressEmitter implements LoginHandle {
     // The capture file sits in its own private directory (see `login`); remove both.
     if (this.capture)
       void rm(dirname(this.capture), { recursive: true, force: true }).catch((error: unknown) =>
-        console.warn("[Paseo Subscriptions] could not remove the sign-in capture file", describeError(error)),
+        console.warn("[Accounts] could not remove the sign-in capture file", describeError(error)),
       );
   }
 }
@@ -1235,6 +1235,50 @@ export async function claudeCliCredentialConflict(home: string): Promise<"shared
   ]);
   const token = candidate && parseCredentials(candidate)?.refreshToken;
   return token && cli && token === parseCredentials(cli)?.refreshToken ? "shared" : indirect;
+}
+
+/** Supplies existing credentials to an explicit, owner-authorized copy or export. */
+export async function claudeCredentialFile(home: string | null): Promise<Buffer | null> {
+  if (process.platform === "darwin") {
+    const result = await findKeychainEntry(home);
+    if (result.code === 0 && parseCredentials(result.stdout)?.accessToken) {
+      const raw = result.stdout.trim();
+      return /^[0-9a-f]+$/i.test(raw) ? Buffer.from(raw, "hex") : Buffer.from(raw);
+    }
+  }
+  const raw = await readFile(join(storageDir(home).path, ".credentials.json")).catch(() => null);
+  return raw && parseCredentials(raw.toString())?.accessToken ? raw : null;
+}
+
+/** Imports a portable login into the native store when Claude uses the system Keychain. */
+export async function installClaudeKeychain(
+  home: string,
+  file: Buffer | null,
+): Promise<(() => Promise<void>) | undefined> {
+  if (process.platform !== "darwin") return undefined;
+  const before = await readKeychainEntry(home);
+  const raw = file?.toString() ?? null;
+  const next = raw && parseCredentials(raw)?.accessToken ? raw : null;
+  if (next === before) return undefined;
+  const restore = () => (before === null ? deleteKeychainEntry(home) : writeKeychainEntry(home, before));
+  if (next === null) await deleteKeychainEntry(home);
+  else await writeKeychainEntry(home, next);
+  return restore;
+}
+
+export async function hostClaudeLogin() {
+  const credentials = await claudeCredentialFile(null);
+  if (!credentials) return null;
+  const config = parseJsonObject(await readFile(mainClaudeGlobalConfig(), "utf8").catch(() => ""));
+  const profile = config?.oauthAccount;
+  if (!isRecord(profile)) return null;
+  const email = str(profile.emailAddress);
+  if (!email || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) || email.length > 254) return null;
+  const organization = str(profile.organizationUuid);
+  const identity = `${fold(organization ?? "personal")}|${fold(email)}`;
+  const plan =
+    planLabel(profile.planDisplayName) ?? planFromTier(parseCredentials(credentials.toString())?.rateLimitTier);
+  return { credentials, profile, email, identity, plan, organization: null, signedIn: true };
 }
 
 /** Reads the account's OAuth token only to ask Anthropic for its usage. Never logged or stored. */

@@ -10,7 +10,7 @@
 
 ## Account homes
 
-Each managed sign-in starts in a credential home of its own under `$PASEO_HOME/paseo-subscriptions/data/homes/`. Added Claude and Pi accounts can move to the **Provider setup** folder. Imported homes can stay where they are.
+Each managed sign-in starts in a credential home of its own under `$PASEO_HOME/accounts/data/homes/`. Added Claude and Pi accounts can move to the **Provider setup** folder. Imported homes can stay where they are.
 
 - A session receives the account's folder as `CLAUDE_CONFIG_DIR` for Claude, `CODEX_HOME` for Codex, `PI_CODING_AGENT_DIR` for Pi, `GROK_HOME` and `GROK_AUTH_PATH` for Grok (Cursor's unified agent included) or `HOME` for Antigravity.
 - Each home keeps its login apart from the others. Claude uses a separate Keychain entry (`.credentials.json` on Linux). Codex and Grok each use an `auth.json` and a file of MCP sign-ins of their own.
@@ -33,9 +33,9 @@ The plugin checks sign-ins every 30 minutes and after a sign of a sign-out ("Not
 
 ## Plugin integrations
 
-A plugin or script can pin an agent to an account with `subscriptions.agents.account`, as the account button does. With `allowLimited: true` the agent stays there past a provider limit. See [Plugin contracts](contracts.md#the-subscriptionsagentsaccount-rpc).
+A plugin or script can pin an agent to an account with `accounts.agents.account`, as the account button does. With `allowLimited: true` the agent stays there past a provider limit. See [Plugin contracts](contracts.md#the-subscriptionsagentsaccount-rpc).
 
-A plugin that stops sessions below 100% (at 95% of the week, for example) can move them to a named account with room before Paseo Subscriptions sees a limit. See [`subscriptions.agents.move_before_limit`](contracts.md#the-subscriptionsagentsmove_before_limit-rpc).
+A plugin that stops sessions below 100% (at 95% of the week, for example) can move them to a named account with room before Accounts sees a limit. See [`accounts.agents.move_before_limit`](contracts.md#the-subscriptionsagentsmove_before_limit-rpc).
 
 ## Session recovery
 
@@ -56,4 +56,4 @@ The official CLIs sign in:
 - Codex: the account API of `codex app-server`.
 - Grok: `grok login --oauth`, or `grok login --device-auth` for a code.
 
-Paseo Subscriptions leaves OAuth to the CLIs and never copies provider sign-ins between accounts. It can copy MCP OAuth sign-ins if you turn that on. See [Share MCP sign-ins between Claude accounts](accounts.md#share-mcp-sign-ins-between-claude-accounts-optional).
+Accounts leaves OAuth to the CLIs and never copies provider sign-ins between accounts. It can copy MCP OAuth sign-ins if you turn that on. See [Share MCP sign-ins between Claude accounts](accounts.md#share-mcp-sign-ins-between-claude-accounts-optional).

@@ -82,9 +82,7 @@ export async function readJsonOrKeptCopy(path: string): Promise<unknown | undefi
     if ((error as NodeJS.ErrnoException).code !== undefined) throw error;
     const kept = await readPreviousCopyJson(path);
     if (kept === undefined) throw error;
-    console.error(
-      describeError(`[Paseo Subscriptions] ${shownPath(path)} isn't valid JSON; using its newest kept copy`),
-    );
+    console.error(describeError(`[Accounts] ${shownPath(path)} isn't valid JSON; using its newest kept copy`));
     return kept;
   }
 }
@@ -307,7 +305,7 @@ export async function keepPreviousCopyLogged(path: string, now: () => number = (
   } catch (error) {
     console.error(
       describeError(
-        `[Paseo Subscriptions] could not keep a copy of ${basename(path)} before replacing it: ${describeError(error)}`,
+        `[Accounts] could not keep a copy of ${basename(path)} before replacing it: ${describeError(error)}`,
       ),
     );
     throw error;

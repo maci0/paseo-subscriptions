@@ -88,7 +88,7 @@ it("pins a sha512 hash for every component and a license for installed ones", as
   // Duplicate names at different versions keep their own license: keying by
   // name alone mislabeled the nested minimatch 3 copy with the top-level
   // minimatch 11 license (BlueOak-1.0.0 instead of ISC).
-  expect(bom.components.find((c) => c.name === "minimatch" && c.version === "11.0.13")?.licenses?.[0]?.expression).toBe(
+  expect(bom.components.find((c) => c.name === "minimatch" && c.version === "11.0.26")?.licenses?.[0]?.expression).toBe(
     "BlueOak-1.0.0",
   );
   expect(bom.components.find((c) => c.name === "minimatch" && c.version === "3.1.5")?.licenses?.[0]?.expression).toBe(

@@ -120,7 +120,7 @@ function formatMoney(minor: number, currency: string | null): string {
   return code ? `${amount} ${code}` : amount;
 }
 
-/** "Extra usage on · $37.66 left of $50.00 this month" (or "…$12.34 spent…"), bare "Extra usage on"
+/** "Extra usage on · $12.34 spent of $50.00 this month" (or "…$12.34 spent…"), bare "Extra usage on"
  * when spend unknown. `null` when off. */
 export function formatExtraUsage(extra: ExtraUsage): string | null {
   if (!extra.enabled) return null;
@@ -128,7 +128,7 @@ export function formatExtraUsage(extra: ExtraUsage): string | null {
   const limit = extra.limit !== null && Number.isFinite(extra.limit) && extra.limit >= 0 ? extra.limit : null;
   return limit === null
     ? `Extra usage on · ${formatMoney(extra.spend, extra.currency)} spent this month`
-    : `Extra usage on · ${formatMoney(limit - extra.spend, extra.currency)} left of ${formatMoney(limit, extra.currency)} this month`;
+    : `Extra usage on · ${formatMoney(extra.spend, extra.currency)} spent of ${formatMoney(limit, extra.currency)} this month`;
 }
 
 /** Account-wide window ids (Claude's pair, Codex's two). Unknown windows count as narrow. */

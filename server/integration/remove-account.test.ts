@@ -49,7 +49,7 @@ const accounts = () =>
       label: "work",
       autoLabel: false,
       kind: "managed",
-      home: join(root, "paseo-subscriptions", "data", "homes", WORK),
+      home: join(root, "accounts", "data", "homes", WORK),
       createdAt: "2026-11-01T00:00:00Z",
     },
   ] as StoredState["accounts"];
@@ -67,7 +67,7 @@ const agent = (id: string, title: string | null, history = true) => ({
 });
 
 async function setUp(state: Partial<StoredState>, agents: ReturnType<typeof agent>[]) {
-  const store = new StateStore(join(root, "paseo-subscriptions", "data", "state.json"));
+  const store = new StateStore(join(root, "accounts", "data", "state.json"));
   await store.update((draft) => Object.assign(draft, state));
   const archivedIds: string[] = [];
   // A ChatGPT conversation can't change accounts in place.

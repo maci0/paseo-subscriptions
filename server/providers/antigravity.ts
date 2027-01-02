@@ -502,7 +502,7 @@ export class AntigravityAdapter implements FamilyAdapter {
       return { signedIn, email: null, plan: "API key", organization: null, identity: null };
     const email = signedIn
       ? await signedInEmail(env).catch((error: unknown) => {
-          console.warn("[Paseo Subscriptions] could not read the Antigravity sign-in email", describeError(error));
+          console.warn("[Accounts] could not read the Antigravity sign-in email", describeError(error));
           return undefined;
         })
       : null;
@@ -587,7 +587,7 @@ export class AntigravityAdapter implements FamilyAdapter {
   async logout(): Promise<void> {}
 
   async redeemReset(): Promise<RedeemReply> {
-    return { outcome: "none", message: "Antigravity has no banked resets in Paseo Subscriptions.", left: null };
+    return { outcome: "none", message: "Antigravity has no banked resets in Accounts.", left: null };
   }
 
   detectLimit(event: TurnEvent) {

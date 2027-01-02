@@ -222,7 +222,7 @@ export function ApiAccountForm({
       ) : null}
       <Text style={text.small}>
         {pi && account?.kind === "main"
-          ? "This changes Pi's own ~/.pi/agent/auth.json and models.json, which pi in a terminal uses too (a copy of each as it was is kept in Paseo Subscriptions' backups). An Anthropic sign-in made with /login there is replaced by the key. Pi agents started afterwards use it; running ones keep theirs until they reopen."
+          ? "This changes Pi's own ~/.pi/agent/auth.json and models.json, which pi in a terminal uses too (a copy of each as it was is kept in Accounts' backups). An Anthropic sign-in made with /login there is replaced by the key. Pi agents started afterwards use it; running ones keep theirs until they reopen."
           : `${billingNote(
               "use",
               paidFallback && (family === "codex" ? "ChatGPT" : claude && onAnthropicApi(baseUrl) && "Claude"),

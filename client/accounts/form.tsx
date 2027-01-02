@@ -23,10 +23,10 @@ export function Field({ theme, title, children }: { theme: Theme; title?: string
 export const billingNote = (unit: string, family: "Claude" | "ChatGPT" | false, except = "") =>
   `Billed per ${unit}${
     family
-      ? `. With paid API accounts turned on, Paseo Subscriptions moves ${family} agents onto it by itself only when every ${family} subscription account is out${
+      ? `. With paid API accounts turned on, Accounts moves ${family} agents onto it by itself only when every ${family} subscription account is out${
           family === "Claude" ? ", and back once one has room" : "; new agents go back to one once it has room"
         }. You can always pick it for an agent or make it the default. `
-      : `, so Paseo Subscriptions never moves agents onto it by itself${except}: it's used only as the default or when you pick it for an agent. `
+      : `, so Accounts never moves agents onto it by itself${except}: it's used only as the default or when you pick it for an agent. `
   }`;
 
 /** A form's buttons on the right: Cancel, `extra`, then the one that submits. All but a busy one lock while saving. */

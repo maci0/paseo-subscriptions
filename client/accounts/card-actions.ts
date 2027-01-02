@@ -14,6 +14,7 @@ export type CardActionKey =
   | "bedrock"
   | "proxy"
   | "sessions"
+  | "launchBrowser"
   | "openBrowser"
   | "resetBrowser"
   | "login"
@@ -64,6 +65,7 @@ export function cardActions(
   if (account.proxyEditable) keys.push("proxy");
   // Absent or null where the folder can't be shared.
   if (typeof account.sessionsShared === "boolean") keys.push("sessions");
+  keys.push("launchBrowser");
   if (isolatedBrowserProfiles && account.browserProfile?.enabled) keys.push("openBrowser", "resetBrowser");
   if (!signedOut && account.family !== "pi" && account.auth === "subscription") keys.push("login");
   keys.push("rename");
@@ -111,18 +113,18 @@ export function removeText(
   // Removing moves this family's agents' conversations to the default account (see the server's `remove`).
   const moves = account.family === "claude" || account.family === "pi";
   const keyed = account.family === "pi" || account.auth === "api";
-  const folder = `Its folder${account.home ? ` (${account.home})` : ""} is outside Paseo Subscriptions' own`;
+  const folder = `Its folder${account.home ? ` (${account.home})` : ""} is outside Accounts' own`;
   // Kept a week by the server (`removeHome` in server/storage/homes.ts).
-  const trashed = "moves to Paseo Subscriptions' trash and is deleted after 7 days.";
+  const trashed = "moves to Accounts' trash and is deleted after 7 days.";
   const signingOut = signOut && offersSignOut(account);
   const what = account.vertex
     ? `The account's folder ${trashed} Your service account file stays in place.`
     : signingOut
-      ? `This removes the account from Paseo Subscriptions and signs it out on this machine once no agent runs on it. ${folder}, so its files${
+      ? `This removes the account from Accounts and signs it out on this machine once no agent runs on it. ${folder}, so its files${
           account.launcher ? ` and its terminal script ${account.launcher}` : ""
         } stay.`
       : account.externalHome
-        ? `This only removes the account from Paseo Subscriptions. ${folder}, so its ${keyed ? "key" : "sign-in"}${
+        ? `This only removes the account from Accounts. ${folder}, so its ${keyed ? "key" : "sign-in"}${
             account.launcher ? `, its files and its terminal script ${account.launcher}` : " and its files"
           } stay as they are, and you can add it back by hand.`
         : account.bedrock
@@ -138,9 +140,9 @@ export function removeText(
   const action = account.vertex
     ? "Remove it, but not its service account file"
     : signingOut
-      ? "Remove it from Paseo Subscriptions and sign it out"
+      ? "Remove it from Accounts and sign it out"
       : account.externalHome
-        ? "Remove it from Paseo Subscriptions only"
+        ? "Remove it from Accounts only"
         : account.bedrock
           ? "Remove it and its AWS settings"
           : keyed

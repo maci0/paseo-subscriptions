@@ -51,7 +51,7 @@ function asciiHost(entry: string): string {
   return `${prefix}${host.replace(/\.$/, "")}${port}`;
 }
 
-/** Hosts kept direct when Paseo Subscriptions gives a process a proxy: this machine, which may run a local gateway. */
+/** Hosts kept direct when Accounts gives a process a proxy: this machine, which may run a local gateway. */
 export const REQUIRED_NO_PROXY = ["localhost", "127.0.0.1", "::1"] as const;
 
 /** For Claude Code, its updater's host as well. */

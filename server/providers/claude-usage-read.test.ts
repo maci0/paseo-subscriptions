@@ -173,7 +173,7 @@ describe("Claude usage read", () => {
           ...body,
           cedar_ember: {
             eligible: false,
-            ineligible_reason: "x\n[Paseo Subscriptions] FAKE token=sk-ant-api03-secretsecret",
+            ineligible_reason: "x\n[Accounts] FAKE token=sk-ant-api03-secretsecret",
             grants: [],
             event_props: { surface: "cli\ninjected", tier: "max" },
           },
@@ -191,7 +191,7 @@ describe("Claude usage read", () => {
     expect(resetLines).toHaveLength(1);
     expect(resetLines[0]).not.toContain("\n");
     expect(resetLines[0]).not.toContain("secretsecret");
-    expect(resetLines[0]).not.toContain("[Paseo Subscriptions] FAKE token=sk-");
+    expect(resetLines[0]).not.toContain("[Accounts] FAKE token=sk-");
   });
 
   it("shows zero when the normal usage response confirms there are no grants", async () => {

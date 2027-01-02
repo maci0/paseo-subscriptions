@@ -11,16 +11,17 @@ import { answerInfoFlag, argumentProblem, cliArgs, reason } from "./cli.mjs";
  * move). No pagination, field selector, schema subcommand, or terminal requirement:
  * a single bounded result, never prompts, runs unattended.
  */
-const MIGRATE_USAGE = `Usage: bun scripts/migrate.ts [--resume] [--json]
+const MIGRATE_USAGE = `Usage: bun scripts/migrate.ts [--from-v2] [--resume] [--json]
        bun scripts/migrate.ts --help | --version
-       bun run migrate -- [--resume] [--json]
+       bun run migrate -- [--from-v2] [--resume] [--json]
 
-Migrate a ZeroSub installation to Paseo Subscriptions, once per daemon host.
-Moves $PASEO_HOME/zerosub to $PASEO_HOME/paseo-subscriptions/data, copies host
+Migrate a ZeroSub installation to Accounts, once per daemon host.
+Moves $PASEO_HOME/zerosub to $PASEO_HOME/accounts/data, copies host
 preferences, saves a recovery snapshot and leaves a compatibility link.
 Prints one JSON object: {"accounts": <count>, "sessions": <count>, "target": <path>}.
 
 Options:
+  --from-v2    Move a disabled v2 installation and its settings to accounts
   --resume     Finish an interrupted migration (see docs/migration.md Recovery)
   --json       Output JSON (the default; accepted for explicit scripting)
   --help, -h   Print this help to stdout and exit 0
@@ -39,7 +40,7 @@ if (process.argv[1] && pathToFileURL(process.argv[1]).href === import.meta.url) 
   // Help, version and usage errors never touch paseo or the filesystem.
   answerInfoFlag("migrate", MIGRATE_USAGE, args);
   const json = args.includes("--json");
-  const flags = ["--resume", "--json"];
+  const flags = ["--from-v2", "--resume", "--json"];
   const duplicate = args.find((arg, i) => args.indexOf(arg) !== i);
   const unknown = args.findIndex((arg) => !flags.includes(arg));
   if (duplicate !== undefined || unknown !== -1) {
@@ -70,13 +71,17 @@ if (process.argv[1] && pathToFileURL(process.argv[1]).href === import.meta.url) 
     if (!Array.isArray(plugins)) throw new Error(`'${cli} plugin ls --json' did not return a plugin list.`);
     for (const plugin of plugins as Array<{ id?: unknown; enabled?: unknown; status?: unknown }>) {
       if (
-        plugin.id === "paseo-subscriptions" ||
+        plugin.id === "accounts" ||
+        (["subscriptions", "paseo-subscriptions"].includes(String(plugin.id)) &&
+          (plugin.enabled || plugin.status === "running")) ||
         (plugin.id === "zerosub" && (plugin.enabled || plugin.status === "running"))
       ) {
-        throw new Error("Disable zerosub and migrate before installing paseo-subscriptions.");
+        throw new Error("Disable previous plugins and migrate before installing accounts.");
       }
     }
-    const { migrate } = await import("../server/storage/migrate");
+    const migrate = args.includes("--from-v2")
+      ? (await import("../server/storage/migrate-v2")).migrateV2
+      : (await import("../server/storage/migrate")).migrate;
     const result = await migrate(args.includes("--resume"));
     // One JSON document on stdout (declared default). Bun's console.log would print
     // util.inspect ({ accounts: 1, ... } unquoted), which scripts cannot parse.

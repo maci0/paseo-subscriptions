@@ -102,7 +102,7 @@ export interface ProxyState {
 
 /**
  * Launch-environment changes for a session. `null` means "inherit the daemon's value": the key is
- * dropped from the per-session override map, and left untouched for processes Paseo Subscriptions spawns.
+ * dropped from the per-session override map, and left untouched for processes Accounts spawns.
  */
 export type EnvPatch = Record<string, string | null>;
 
@@ -170,7 +170,7 @@ export interface FamilyAdapter {
   ): Promise<string | null>;
   /**
    * Where an account's CLI (`home === null`: the CLI login) gets its proxy, for providers that
-   * let Paseo Subscriptions set one per account (Claude's, Pi's and Antigravity gateways').
+   * let Accounts set one per account (Claude's, Pi's and Antigravity gateways').
    */
   proxyState?(home: string | null): Promise<ProxyState>;
   /** Read-only account lookups sharing file reads for one Accounts response. */
@@ -250,7 +250,7 @@ export function missingAdapter(family: Family): FamilyAdapter {
 }
 
 /**
- * The environment for a process Paseo Subscriptions spawns against `patch`: what Paseo gives a session of the
+ * The environment for a process Accounts spawns against `patch`: what Paseo gives a session of the
  * family's provider, the daemon's environment with the provider's configured `env` over it.
  */
 export function spawnEnv(patch: EnvPatch, family: Family): NodeJS.ProcessEnv {

@@ -34,16 +34,16 @@ Paseo client ──RPC, hooks──▶ Paseo daemon ──▶ plugin server (ind
                                                  ▼
                              provider APIs and user-configured endpoints
 
-plugin server ──files──▶ $PASEO_HOME/paseo-subscriptions/{data,bin}
+plugin server ──files──▶ $PASEO_HOME/accounts/{data,bin}
                     └──▶ CLI homes (~/.claude, ~/.codex, ~/.grok, ~/.pi/agent, ~/.aws), macOS Keychain
 ```
 
 ## Entry points
 
-- **RPCs:** `subscriptions.*`, defined in `shared/rpc.ts`, `shared/planning.ts` and `server/rpc-move.ts` and handled in `index.server.ts`.
+- **RPCs:** `accounts.*`, defined in `shared/rpc.ts`, `shared/planning.ts` and `server/rpc-move.ts` and handled in `index.server.ts`.
 - **Hooks:** agent open, create, turn, archive and close (`index.server.ts`).
 - **Usage source:** read-only and only for the host as a whole.
-- **Agent metadata:** `subscriptions.account` at creation. See [Plugin contracts](contracts.md).
+- **Agent metadata:** `accounts.account` at creation. See [Plugin contracts](contracts.md).
 - **Settings:** plugin preferences (`shared/preferences.ts`).
 - **Timer:** the check that runs every 30 seconds (`UPKEEP_MS` in `server/service.ts`).
 - **Scripts run by the operator:** `migrate`, `restore:drill` and `routing:settings`. No RPC can start them. `restore:drill` copies the data directory's own files and snapshots, which can hold proxy passwords and settings keys, to a temporary folder and deletes it unless given `--keep`. It leaves out account homes and Pi login backups.
@@ -59,7 +59,7 @@ plugin server ──files──▶ $PASEO_HOME/paseo-subscriptions/{data,bin}
 
 ## Trust boundaries
 
-1. **Paseo client to plugin.** Paseo authenticates callers. The plugin adds no check of its own, so anyone who can call `subscriptions.*` can administer every account (T1).
+1. **Paseo client to plugin.** Paseo authenticates callers. The plugin adds no check of its own, so anyone who can call `accounts.*` can administer every account (T1).
 2. **Other plugins to plugin.** They can pin and move agents. The account must still be usable, and quota maximums, model exclusions and the limit of 4 completed moves per agent in 10 minutes still apply. `allowLimited` lifts only provider limits.
 3. **Plugin to CLI process.** Arguments are arrays, never shell strings. The exception is a Windows `.cmd` `paseo` CLI, for which the plugin refuses quotes, `%` and newlines first (`server/routing/reopen.ts`). A child process inherits the daemon's environment with the account's changes. Added accounts blank the variables that would override their sign-in, except a Codex workload identity ([limitation](limitations.md#usage-sessions-and-sign-in)).
 4. **Plugin to network.** Requests go to HTTPS targets, directly or through the account's proxy, except the Bedrock form's region lookup at `http://169.254.169.254`. The proxy sees host names, and the content of anything the CLI sends to an `http://` base URL. Billing reads send an account's own token only to `chatgpt.com`, `grok.com` and `api2.cursor.sh` (`BILLING_HOSTS`).
@@ -74,8 +74,8 @@ plugin server ──files──▶ $PASEO_HOME/paseo-subscriptions/{data,bin}
 | Subscription credentials | CLI stores, one per home (`.credentials.json`, `auth.json`, Keychain) | Account takeover and billed usage |
 | API keys (Anthropic, OpenAI, Azure, Bedrock, Antigravity gateway, Pi) | `0600` files in account homes, and session environments | Charges to the owner |
 | Proxy passwords | `0600` files in account homes, `cli-login.json`, `cli-login-no-proxy.json`, their `.before-*` copies, `backups/claude-settings-*.json`, `backups/pi-settings-*.json`; `~/.claude/settings.json`, Pi's own `settings.json` | Use of the proxy |
-| Registry and snapshots | `$PASEO_HOME/paseo-subscriptions/data/` | Names, emails, plans and assignments are disclosed, and edits redirect routing |
-| Isolated browser profiles (experimental) | `$PASEO_HOME/paseo-subscriptions/data/browser-profiles/<sanitized-account-id>` (`0700`) | Web session cookies and browser logins for that account; deleted on account removal or reset, never shared across accounts or logged |
+| Registry and snapshots | `$PASEO_HOME/accounts/data/` | Names, emails, plans and assignments are disclosed, and edits redirect routing |
+| Isolated browser profiles (experimental) | `$PASEO_HOME/accounts/data/browser-profiles/<sanitized-account-id>` (`0700`) | Web session cookies and browser logins for that account; deleted on account removal or reset, never shared across accounts or logged |
 | Conversation history | Agent timelines, session files | Disclosure across accounts and providers |
 | Provider quota and banked resets | Provider accounts | Used-up quota, charges |
 

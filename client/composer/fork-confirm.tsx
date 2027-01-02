@@ -68,7 +68,7 @@ export function forkPopover(
         {target ? null : (
           <Text style={text.warning}>
             {api
-              ? `Your ${FAMILY_LABEL[to]} accounts with room use an API key, which Paseo Subscriptions doesn't move work onto by itself${
+              ? `Your ${FAMILY_LABEL[to]} accounts with room use an API key, which Accounts doesn't move work onto by itself${
                   setting
                     ? ` unless “Use paid APIs as a last resort” is on`
                     : `: start a ${FAMILY_LABEL[to]} agent and pick one from its account button`
@@ -139,9 +139,9 @@ export function openCodeForkPopover(store: ZeroSubStore, agentId: string): Compo
         <Text style={text.heading}>Continue on OpenCode?</Text>
         <Text style={text.body}>
           This starts a new OpenCode agent in this workspace with the conversation so far, on the model and thinking
-          option set in Paseo Subscriptions. It gets Plan or Build under this host's OpenCode permission policy. Build
-          can edit files and run shell commands without asking. That can allow more than Claude does. Claude's Auto
-          classifier and sandbox rules aren't copied. This agent stays as it is.
+          option set in Accounts. It gets Plan or Build under this host's OpenCode permission policy. Build can edit
+          files and run shell commands without asking. That can allow more than Claude does. Claude's Auto classifier
+          and sandbox rules aren't copied. This agent stays as it is.
         </Text>
         <ErrorText theme={theme} error={error} />
         <View style={ACTIONS}>

@@ -4,7 +4,7 @@ import { sampleState, sampleSwitchTimelineItems } from "./sample-payloads.test-s
 import { SWITCH_ROW_KIND, SWITCH_ROW_VERSION, SwitchRowSchema } from "./timeline";
 
 describe("sample payloads", () => {
-  it("matches the subscriptions.state RPC output", () => {
+  it("matches the accounts.state RPC output", () => {
     expect(StateViewSchema.parse(sampleState)).toEqual(sampleState);
   });
 
@@ -12,7 +12,7 @@ describe("sample payloads", () => {
     expect(item).toMatchObject({
       type: "plugin",
       id: `switch-${Date.parse(item.data.at)}`,
-      pluginId: "paseo-subscriptions",
+      pluginId: "accounts",
       kind: SWITCH_ROW_KIND,
       version: SWITCH_ROW_VERSION,
     });

@@ -132,7 +132,7 @@ it("waits for active upkeep before shutdown returns", async () => {
 it("deletes homes past their week in the trash, at startup and once a day", async () => {
   vi.useFakeTimers({ toFake: ["Date"] });
   const start = Date.now();
-  const trash = join(root, "paseo-subscriptions", "data", "trash");
+  const trash = join(root, "accounts", "data", "trash");
   const day = 24 * 60 * 60_000;
   const trashed = async (daysAgo: number) => {
     const name = `claude-${daysAgo}--${new Date(start - daysAgo * day).toISOString().replace(/[:.]/g, "-")}`;

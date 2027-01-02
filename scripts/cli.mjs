@@ -30,7 +30,7 @@ export function answerInfoFlag(name, usage, args) {
   if (flag === "--version") {
     try {
       const { version } = JSON.parse(readFileSync(new URL("../package.json", import.meta.url), "utf8"));
-      console.log(`${name} ${version} (paseo-subscriptions)`);
+      console.log(`${name} ${version} (accounts)`);
     } catch (error) {
       console.error(`${name}: could not read package.json: ${reason(error)}`);
       process.exit(1);

@@ -288,8 +288,8 @@ describe("redactSecrets", () => {
 
 describe("log lines (service logLine)", () => {
   it("redacts a full-email account label interpolated into a log message", () => {
-    expect(logLine("[Paseo Subscriptions] usage refresh for ada@example.com failed")).not.toContain("ada@example.com");
-    expect(logLine("[Paseo Subscriptions] placed a1 on ada@example.com (x)")).toContain("•••");
+    expect(logLine("[Accounts] usage refresh for ada@example.com failed")).not.toContain("ada@example.com");
+    expect(logLine("[Accounts] placed a1 on ada@example.com (x)")).toContain("•••");
     expect(logLine("signed in as ada@example.com at /Users/ada/x")).not.toContain("ada");
     expect(logLine("plain line")).toBe("plain line");
   });
@@ -297,7 +297,7 @@ describe("log lines (service logLine)", () => {
 
 describe("describeError as whole-line redaction", () => {
   it("redacts labels and paths interpolated into a whole log line and collapses newlines", () => {
-    expect(describeError("[Paseo Subscriptions] placed a1 on ada@example.com (x)")).not.toContain("ada@example.com");
+    expect(describeError("[Accounts] placed a1 on ada@example.com (x)")).not.toContain("ada@example.com");
     expect(describeError("signed in as ada@example.com at /Users/ada/x")).not.toContain("ada");
     expect(describeError("first\nsecond token=ghp_1234567890abcdefghij")).not.toContain("ghp_");
     expect(describeError("first\nsecond")).toBe("first second");

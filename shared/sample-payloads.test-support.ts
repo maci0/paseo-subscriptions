@@ -30,12 +30,12 @@ const usageDefaults = {
 } as const;
 
 /**
- * Synthetic Paseo Subscriptions payloads for documentation, tests, and other plugins.
+ * Synthetic Accounts payloads for documentation, tests, and other plugins.
  *
- * `sampleState` is a `subscriptions.state` RPC response with two Claude and two
+ * `sampleState` is a `accounts.state` RPC response with two Claude and two
  * ChatGPT (Codex) subscription accounts: one ready and one limited account per
  * family. The switch examples show independent scenarios as read from a
- * Paseo timeline, with the Paseo Subscriptions row in `data`.
+ * Paseo timeline, with the Accounts row in `data`.
  *
  * All account and agent identities and paths are fictional.
  */
@@ -204,7 +204,7 @@ type SampleSwitchTimelineItem = Omit<PluginTimelineItem, "data"> & {
 const sampleSwitchedTimelineItem: SampleSwitchTimelineItem = {
   type: "plugin",
   id: "switch-1795543200000",
-  pluginId: "paseo-subscriptions",
+  pluginId: "accounts",
   kind: "zerosub-switch",
   version: 1,
   data: {
@@ -227,7 +227,7 @@ const sampleSwitchedTimelineItem: SampleSwitchTimelineItem = {
 const sampleContinuedTimelineItem: SampleSwitchTimelineItem = {
   type: "plugin",
   id: "switch-1795543500000",
-  pluginId: "paseo-subscriptions",
+  pluginId: "accounts",
   kind: "zerosub-switch",
   version: 1,
   data: {
@@ -250,7 +250,7 @@ const sampleContinuedTimelineItem: SampleSwitchTimelineItem = {
 const sampleExhaustedTimelineItem: SampleSwitchTimelineItem = {
   type: "plugin",
   id: "switch-1795543800000",
-  pluginId: "paseo-subscriptions",
+  pluginId: "accounts",
   kind: "zerosub-switch",
   version: 1,
   data: {

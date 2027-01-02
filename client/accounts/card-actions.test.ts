@@ -77,7 +77,7 @@ describe("an AWS Bedrock account's card", () => {
       bedrock: bedrock.bedrock,
     });
     expect(text.body).toBe(
-      "This deletes the account's token counts. Its folder, with its AWS settings (and access key, if it has one), moves to Paseo Subscriptions' trash and is deleted after 7 days. Agents using it move to the default account; their conversations are kept.",
+      "This deletes the account's token counts. Its folder, with its AWS settings (and access key, if it has one), moves to Accounts' trash and is deleted after 7 days. Agents using it move to the default account; their conversations are kept.",
     );
     expect(text.tooltip).toBe("Remove it and its AWS settings; its agents move to the default");
   });
@@ -178,13 +178,13 @@ describe("a card's details and Remove dialog with Grok", () => {
     // Nor a Claude API account's: its key is in the folder too (settings.account.json, settings.json).
     expect(offersSignOut(removable("claude", { externalHome: true, auth: "api" }))).toBe(false);
     const kept = removeText(outside);
-    expect(kept.body).toContain("only removes the account from Paseo Subscriptions");
+    expect(kept.body).toContain("only removes the account from Accounts");
     expect(kept.body).toContain("its sign-in, its files and its terminal script claude-work.sh stay as they are");
-    expect(kept.tooltip).toContain("Paseo Subscriptions");
+    expect(kept.tooltip).toContain("Accounts");
     const signingOut = removeText(outside, true);
     expect(signingOut.body).toContain("signs it out on this machine once no agent runs on it");
     expect(signingOut.body).toContain("its files and its terminal script claude-work.sh stay.");
-    expect(signingOut.tooltip).toContain("Remove it from Paseo Subscriptions and sign it out");
+    expect(signingOut.tooltip).toContain("Remove it from Accounts and sign it out");
     // Where it isn't asked, it changes nothing.
     expect(removeText(removable("pi", { externalHome: true }), true)).toEqual(
       removeText(removable("pi", { externalHome: true })),

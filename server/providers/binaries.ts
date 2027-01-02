@@ -70,9 +70,7 @@ function commandsFrom(entries: Record<string, unknown> | undefined): Providers["
     if (typeof binary === "string" && binary.trim() && prefix.every((part) => typeof part === "string"))
       commands[id] = { command: binary, prefix };
     else
-      console.warn(
-        `[Paseo Subscriptions] ignoring invalid agents.providers.${id}.command in config.json; falling back to PATH`,
-      );
+      console.warn(`[Accounts] ignoring invalid agents.providers.${id}.command in config.json; falling back to PATH`);
   }
   return commands;
 }
@@ -83,9 +81,7 @@ export async function providerCommand(provider: Family): Promise<Command> {
     (providers) => providers.commands,
     (error: NodeJS.ErrnoException) => {
       // The reason only: config.json holds provider env, which can be secret.
-      console.warn(
-        `[Paseo Subscriptions] could not read config.json for provider commands (${error.code ?? "invalid JSON"})`,
-      );
+      console.warn(`[Accounts] could not read config.json for provider commands (${error.code ?? "invalid JSON"})`);
       return lastRead?.home === paseoHome() ? lastRead.commands : {};
     },
   );
@@ -101,7 +97,7 @@ export async function providerCommand(provider: Family): Promise<Command> {
       if (piShadowWarned !== key) {
         piShadowWarned = key;
         console.warn(
-          "[Paseo Subscriptions] both PI_COMMAND and PI_ACP_PI_COMMAND are set; PI_COMMAND wins and PI_ACP_PI_COMMAND is ignored",
+          "[Accounts] both PI_COMMAND and PI_ACP_PI_COMMAND are set; PI_COMMAND wins and PI_ACP_PI_COMMAND is ignored",
         );
       }
     }
@@ -212,7 +208,7 @@ export function browserCaptureScript(): Promise<string | null> {
       return path;
     } catch (error) {
       browserShim = null;
-      console.warn("[Paseo Subscriptions] could not create the browser shim", describeError(error));
+      console.warn("[Accounts] could not create the browser shim", describeError(error));
       return null;
     }
   })();

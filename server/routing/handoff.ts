@@ -9,7 +9,7 @@ import { readUpdates } from "./timeline";
 type PaseoApi = PluginHookContext["paseo"];
 
 /** Label on a continuation agent naming the agent it continues from. */
-export const CONTINUED_FROM_LABEL = "subscriptions.continued-from";
+export const CONTINUED_FROM_LABEL = "accounts.continued-from";
 
 /** Existing continuation tabs retain their original parent label. */
 export function continuedFrom(labels?: Readonly<Record<string, string>> | null) {
@@ -370,9 +370,7 @@ async function defaultModel(paseo: PaseoApi, provider: string): Promise<string |
     return (models?.find((entry) => entry.isDefault) ?? models?.[0])?.id ?? null;
   } catch (error) {
     console.error(
-      describeError(
-        `[Paseo Subscriptions] could not list ${provider} models for a default model: ${describeError(error)}`,
-      ),
+      describeError(`[Accounts] could not list ${provider} models for a default model: ${describeError(error)}`),
     );
     return null;
   }
@@ -404,7 +402,7 @@ interface ContinuationTarget {
 }
 
 /**
- * A hand-off's options without the speed Paseo Subscriptions set on its source: the new agent starts at Standard,
+ * A hand-off's options without the speed Accounts set on its source: the new agent starts at Standard,
  * and its own account decides whether it runs Fast. A speed the user chose is carried over.
  */
 function withoutManagedSpeed(

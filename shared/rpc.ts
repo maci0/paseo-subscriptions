@@ -39,7 +39,7 @@ const OkSchema = z.object({ ok: z.literal(true) });
 const AccountIdSchema = z.object({ accountId: z.string() });
 
 export const saveVertex = defineRpc({
-  name: "subscriptions.accounts.vertex.save",
+  name: "accounts.vertex.save",
   input: VertexSchema.extend({
     family: VertexFamilySchema,
     accountId: IdSchema.min(1).optional(),
@@ -51,7 +51,7 @@ export const saveVertex = defineRpc({
 });
 
 export const getState = defineRpc({
-  name: "subscriptions.state",
+  name: "accounts.state",
   input: z.strictObject({
     refreshUsage: z.boolean().optional(),
     /** With `refreshUsage`, only this account's usage is read. */
@@ -65,13 +65,13 @@ export const getState = defineRpc({
 });
 
 export const getActivity = defineRpc({
-  name: "subscriptions.activity",
+  name: "accounts.activity",
   input: z.strictObject({ limit: z.number().int().min(1).max(100).optional() }),
   output: z.object({ events: z.array(ActivityEventSchema) }),
 });
 
 export const familyAction = defineRpc({
-  name: "subscriptions.accounts.family_action",
+  name: "accounts.family_action",
   input: z.strictObject({
     family: FamilySchema,
     action: z.enum(["clear_limits", "enable_all", "pause_non_default"]),
@@ -80,13 +80,13 @@ export const familyAction = defineRpc({
 });
 
 export const listBackups = defineRpc({
-  name: "subscriptions.backups.list",
+  name: "accounts.backups.list",
   input: z.strictObject({}),
   output: z.object({ backups: z.array(BackupSummarySchema) }),
 });
 
 export const restoreBackup = defineRpc({
-  name: "subscriptions.backups.restore",
+  name: "accounts.backups.restore",
   input: z.strictObject({
     name: z
       .string()
@@ -97,7 +97,7 @@ export const restoreBackup = defineRpc({
 });
 
 export const previewRoute = defineRpc({
-  name: "subscriptions.preview",
+  name: "accounts.preview",
   input: z.strictObject({
     family: FamilySchema,
     model: NfcStringSchema.pipe(z.string().trim().max(200)),
@@ -110,7 +110,7 @@ export const previewRoute = defineRpc({
 });
 
 export const startLogin = defineRpc({
-  name: "subscriptions.login.start",
+  name: "accounts.login.start",
   input: z.strictObject({
     family: FamilySchema,
     /** Re-authenticate an existing account. */
@@ -129,19 +129,19 @@ export const startLogin = defineRpc({
 });
 
 export const submitLoginCode = defineRpc({
-  name: "subscriptions.login.code",
+  name: "accounts.login.code",
   input: z.strictObject({ loginId: IdSchema, code: z.string().trim().min(1).max(4096) }),
   output: LoginViewSchema,
 });
 
 export const cancelLogin = defineRpc({
-  name: "subscriptions.login.cancel",
+  name: "accounts.login.cancel",
   input: z.strictObject({ loginId: IdSchema }),
   output: LoginViewSchema.nullable(),
 });
 
 export const setQuotaCeiling = defineRpc({
-  name: "subscriptions.accounts.quota-ceiling",
+  name: "accounts.quota-ceiling",
   input: z.strictObject({
     accountId: IdSchema,
     windowId: NfcStringSchema.pipe(
@@ -157,7 +157,7 @@ export const setQuotaCeiling = defineRpc({
 });
 
 export const setAccountPriority = defineRpc({
-  name: "subscriptions.accounts.priority",
+  name: "accounts.priority",
   input: z.strictObject({
     accountId: IdSchema,
     priority: z.number().int().min(1).max(9).nullable().optional(),
@@ -168,13 +168,13 @@ export const setAccountPriority = defineRpc({
 });
 
 export const setCodexFastUntil = defineRpc({
-  name: "subscriptions.accounts.codex-fast-until",
+  name: "accounts.codex-fast-until",
   input: z.strictObject({ accountId: IdSchema, until: CodexFastUntilSchema, zone: CodexFastZoneSchema }),
   output: OkSchema,
 });
 
 export const renameAccount = defineRpc({
-  name: "subscriptions.accounts.rename",
+  name: "accounts.rename",
   input: z.strictObject({ accountId: IdSchema, label: LabelSchema }),
   output: OkSchema,
 });
@@ -196,7 +196,7 @@ const ApiFieldsSchema = z.strictObject({
  * (key, required Gemini-compatible base URL, optional proxy).
  */
 export const addApiAccount = defineRpc({
-  name: "subscriptions.accounts.api.add",
+  name: "accounts.api.add",
   input: ApiFieldsSchema.extend({
     /** Left out, it's a Claude one when `keyKind` is given and a Pi one otherwise. */
     family: z.enum(["claude", "codex", "pi", "antigravity"]).optional(),
@@ -211,14 +211,14 @@ export const addApiAccount = defineRpc({
 
 /** Changes an API account's key (empty/omitted keeps it), base URL or traffic switches; Pi's own login's too. */
 export const updateApiAccount = defineRpc({
-  name: "subscriptions.accounts.api.update",
+  name: "accounts.api.update",
   input: ApiFieldsSchema.extend({ accountId: IdSchema }),
   output: OkSchema,
 });
 
 /** Adds an Azure account (endpoint, API key) under ChatGPT (Codex). A refused key isn't saved; `warning` when unchecked. */
 export const addAzureAccount = defineRpc({
-  name: "subscriptions.accounts.azure.add",
+  name: "accounts.azure.add",
   input: z.strictObject({
     label: LabelSchema,
     /** `https://<resource>.openai.azure.com/openai/v1`; a bare resource URL gains `/openai/v1`. */
@@ -230,7 +230,7 @@ export const addAzureAccount = defineRpc({
 
 /** Changes an Azure account's endpoint, key (empty/omitted keeps it) or price table (USD per million tokens, by model). */
 export const updateAzureAccount = defineRpc({
-  name: "subscriptions.accounts.azure.update",
+  name: "accounts.azure.update",
   input: z.strictObject({
     accountId: IdSchema,
     endpoint: z.string().trim().max(2048).optional(),
@@ -268,7 +268,7 @@ const BedrockFields = {
 
 /** Adds a Bedrock account under Claude. Credentials checked via the host `aws` CLI if present; refused ones aren't saved; `warning` when unchecked. */
 export const addBedrockAccount = defineRpc({
-  name: "subscriptions.accounts.bedrock.add",
+  name: "accounts.bedrock.add",
   input: z.strictObject({
     label: LabelSchema,
     ...BedrockFields,
@@ -280,7 +280,7 @@ export const addBedrockAccount = defineRpc({
 
 /** Changes a Bedrock account's region, credentials (empty secret keeps it), models or prices. */
 export const updateBedrockAccount = defineRpc({
-  name: "subscriptions.accounts.bedrock.update",
+  name: "accounts.bedrock.update",
   input: z.strictObject({
     accountId: IdSchema,
     ...BedrockFields,
@@ -293,28 +293,28 @@ export const updateBedrockAccount = defineRpc({
 
 /** Host AWS region (env, ~/.aws/config, EC2 instance) to prefill the Bedrock form; asked only on open, answers in seconds, null when none. */
 export const detectBedrockRegion = defineRpc({
-  name: "subscriptions.accounts.bedrock.region",
+  name: "accounts.bedrock.region",
   input: z.strictObject({}),
   output: z.object({ region: z.string().nullable(), source: z.enum(["environment", "config", "instance"]).nullable() }),
 });
 
 /** Sets a Claude, Pi or Antigravity gateway account's proxy (Claude's and Pi's CLI logins' included); empty clears it. */
 export const setAccountProxy = defineRpc({
-  name: "subscriptions.accounts.proxy",
+  name: "accounts.proxy",
   input: z.strictObject({ accountId: IdSchema, proxy: z.string().trim().max(2048) }),
   output: z.object({ ok: z.literal(true), proxy: z.string().nullable() }),
 });
 
 /** Shares an added Claude account's sessions folder with the CLI's own, or gives it its own again. */
 export const setAccountSessionsShared = defineRpc({
-  name: "subscriptions.accounts.sessions",
+  name: "accounts.sessions",
   input: z.strictObject({ accountId: IdSchema, shared: z.boolean() }),
   output: z.object({ ok: z.literal(true), shared: z.boolean() }),
 });
 
 /** Returns (and optionally initializes) an account's isolated browser profile metadata for client launch. */
 export const openBrowserProfile = defineRpc({
-  name: "subscriptions.accounts.browser_profile.open",
+  name: "accounts.browser_profile.open",
   input: z.strictObject({
     accountId: IdSchema,
     create: z.boolean().optional(),
@@ -332,41 +332,41 @@ export const openBrowserProfile = defineRpc({
 
 /** Clears an account's isolated browser profile directory and metadata. */
 export const resetBrowserProfile = defineRpc({
-  name: "subscriptions.accounts.browser_profile.reset",
+  name: "accounts.browser_profile.reset",
   input: z.strictObject({ accountId: IdSchema }),
   output: z.object({ ok: z.literal(true), accountId: z.string(), removed: z.boolean() }),
 });
 
 export const migrateClaudeLaunchers = defineRpc({
-  name: "subscriptions.accounts.migrate-launchers",
+  name: "accounts.migrate-launchers",
   input: z.strictObject({}),
   output: OkSchema,
 });
 
 /** Changes the added-Claude-homes folder (empty: default `~/.claude-config`); existing homes move there. `moving`: how many are due. */
 export const setClaudeHomesDir = defineRpc({
-  name: "subscriptions.accounts.homes",
+  name: "accounts.homes",
   input: z.strictObject({ dir: z.string().trim().max(1024) }),
   output: z.object({ ok: z.literal(true), dir: z.string(), moving: z.number() }),
 });
 
 /** Add an existing signed-in Claude Code folder in place as a Claude account. */
 export const importAccount = defineRpc({
-  name: "subscriptions.accounts.import",
+  name: "accounts.import",
   input: z.strictObject({ path: z.string().trim().min(1).max(1024) }),
   output: AccountIdSchema,
 });
 
 /** Changes the added-Pi-homes folder (empty: default `~/.pi-config`); existing homes move there. `moving`: how many are due. */
 export const setPiHomesDir = defineRpc({
-  name: "subscriptions.accounts.pi.homes",
+  name: "accounts.pi.homes",
   input: z.strictObject({ dir: z.string().trim().max(1024) }),
   output: z.object({ ok: z.literal(true), dir: z.string(), moving: z.number() }),
 });
 
-/** Adds back a Pi account from the folder Paseo Subscriptions kept when it was removed. */
+/** Adds back a Pi account from the folder Accounts kept when it was removed. */
 export const importPiAccount = defineRpc({
-  name: "subscriptions.accounts.pi.import",
+  name: "accounts.pi.import",
   input: z.strictObject({ path: z.string().trim().min(1).max(1024) }),
   output: AccountIdSchema,
 });
@@ -375,7 +375,7 @@ export type { ReopenSummary } from "./model";
 
 /** `movedAgents`: agents that ran on the account. `moves`: how moving them went. `archived`: held chats archived first. */
 export const removeAccount = defineRpc({
-  name: "subscriptions.accounts.remove",
+  name: "accounts.remove",
   input: z.strictObject({
     accountId: IdSchema,
     /** Also sign out an account whose folder stays. */
@@ -393,13 +393,13 @@ export const removeAccount = defineRpc({
 
 /** Started conversations on non-portable providers that keep an account from being removed. */
 export const heldConversations = defineRpc({
-  name: "subscriptions.accounts.held_conversations",
+  name: "accounts.held_conversations",
   input: z.strictObject({ accountId: IdSchema }),
   output: z.object({ conversations: z.array(z.object({ agentId: z.string(), title: z.string().nullable() })) }),
 });
 
 export const clearAccountLimit = defineRpc({
-  name: "subscriptions.accounts.available",
+  name: "accounts.available",
   input: z.strictObject({ accountId: IdSchema }),
   output: OkSchema,
 });
@@ -437,7 +437,7 @@ const RedeemResultSchema = z.object({
 export type RedeemResult = z.infer<typeof RedeemResultSchema>;
 
 export const redeemReset = defineRpc({
-  name: "subscriptions.accounts.redeem",
+  name: "accounts.redeem",
   input: z.strictObject({
     accountId: IdSchema,
     /** An agent stopped by this account's limit; it continues after a successful reset. */
@@ -447,26 +447,26 @@ export const redeemReset = defineRpc({
 });
 
 export const setNextAgentAccount = defineRpc({
-  name: "subscriptions.accounts.next_agent",
+  name: "accounts.next_agent",
   input: z.strictObject({ accountId: IdSchema, enabled: z.boolean() }),
   output: z.object({ until: z.string().nullable() }),
 });
 
 export const setDefaultAccount = defineRpc({
-  name: "subscriptions.accounts.default",
+  name: "accounts.default",
   input: z.strictObject({ accountId: IdSchema }),
   output: ReopenSummarySchema,
 });
 
 export const setCliLoginsHidden = defineRpc({
-  name: "subscriptions.accounts.hide-cli-logins",
+  name: "accounts.hide-cli-logins",
   input: z.strictObject({ hidden: z.boolean() }),
   output: ReopenSummarySchema,
 });
 
 /** Sets an account aside for a while (nothing is routed to it) or brings it back. */
 export const setAccountEnabled = defineRpc({
-  name: "subscriptions.accounts.enabled",
+  name: "accounts.enabled",
   input: z.strictObject({ accountId: IdSchema, enabled: z.boolean() }),
   output: ReopenSummarySchema.extend({
     /** ChatGPT conversations staying on the disabled account (they can't change accounts). */
@@ -476,7 +476,7 @@ export const setAccountEnabled = defineRpc({
 
 /** Carries an agent's work on in a new agent on the other provider (Claude ↔ ChatGPT) or this host's OpenCode. */
 export const forkAgent = defineRpc({
-  name: "subscriptions.agents.fork",
+  name: "accounts.agents.fork",
   input: z.strictObject({ agentId: IdSchema, destination: z.enum(["other", "opencode"]).default("other") }),
   output: z.object({
     agentId: z.string(),
@@ -487,7 +487,7 @@ export const forkAgent = defineRpc({
 });
 
 export const setAgentAccount = defineRpc({
-  name: "subscriptions.agents.account",
+  name: "accounts.agents.account",
   input: z.strictObject({
     agentId: IdSchema,
     /** `null` makes the agent follow the default account again. */
@@ -497,3 +497,31 @@ export const setAgentAccount = defineRpc({
   }),
   output: ReopenSummarySchema,
 });
+
+export const openAccountBrowser = {
+  ...defineRpc({
+    name: "accounts.browser.open",
+    input: z.strictObject({ accountId: IdSchema, url: z.string().max(2048).optional() }),
+    output: z.object({
+      url: z.string(),
+      opened: z.boolean(),
+      diagnostic: z.enum([
+        "browser_unavailable",
+        "display_unavailable",
+        "proxy_unsupported",
+        "launch_failed",
+        "launched",
+      ]),
+    }),
+  }),
+  permissions: "daemon.manage" as const,
+};
+
+export const importLocalAuth = {
+  ...defineRpc({
+    name: "accounts.import_local",
+    input: z.strictObject({}),
+    output: AccountIdSchema,
+  }),
+  permissions: "daemon.manage" as const,
+};
