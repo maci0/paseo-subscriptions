@@ -1,0 +1,77 @@
+{
+  "version": 1,
+  "accounts": [
+    {
+      "id": "codex-111111111111",
+      "family": "codex",
+      "label": "codex-111111111111",
+      "autoLabel": false,
+      "kind": "managed",
+      "auth": "subscription",
+      "home": "HOME/codex-111111111111",
+      "email": null,
+      "plan": "plus",
+      "organization": null,
+      "identity": "codex-111111111111",
+      "signedIn": true,
+      "disabled": false,
+      "limitedUntil": null,
+      "limitKind": null,
+      "limitedAt": null,
+      "createdAt": "2026-01-01T00:00:00.000Z",
+      "modelLimits": {}
+    },
+    {
+      "id": "codex-222222222222",
+      "family": "codex",
+      "label": "codex-222222222222",
+      "autoLabel": false,
+      "kind": "managed",
+      "auth": "subscription",
+      "home": "HOME/codex-222222222222",
+      "email": null,
+      "plan": "plus",
+      "organization": null,
+      "identity": "codex-222222222222",
+      "signedIn": true,
+      "disabled": true,
+      "limitedUntil": null,
+      "limitKind": null,
+      "limitedAt": null,
+      "createdAt": "2026-01-01T00:00:00.000Z",
+      "modelLimits": {}
+    }
+  ],
+  "defaults": {
+    "claude": null,
+    "codex": null,
+    "pi": null
+  },
+  "bindings": {
+    "agent": {
+      "accountId": "codex-111111111111",
+      "source": "user",
+      "at": "2026-01-01T00:00:00.000Z"
+    }
+  },
+  "sessions": {},
+  "continuations": {},
+  "opencodeForks": {},
+  "opencodeHolds": {},
+  "cleanup": {},
+  "nextAgent": {
+    "claude": null,
+    "codex": null,
+    "pi": null
+  },
+  "piHomes": {
+    "dir": null,
+    "from": []
+  },
+  "claudeLaunchers": "paseo",
+  "claudeHomes": {
+    "dir": null,
+    "from": []
+  },
+  "moves": {}
+}

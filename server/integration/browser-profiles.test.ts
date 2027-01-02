@@ -13,9 +13,9 @@ import {
 } from "../../shared/rpc";
 import { type FamilyAdapter, type Identity, ProgressEmitter } from "../providers/adapter";
 import { exportBundle, importBundle } from "../rpc-account-bundle";
-import { manifestName } from "../storage/account-bundle";
 import { launchBrowser } from "../runtime/browser-profile";
 import { Service } from "../service";
+import { manifestName } from "../storage/account-bundle";
 import { browserProfileExists, browserProfilePath } from "../storage/browser-profiles";
 import { browserProfilesDir, homesDir } from "../storage/paths";
 import { StateStore, StoredStateSchema } from "../storage/state";
@@ -348,6 +348,45 @@ describe("experimental isolated browser profiles (enabled login, isolation, RPCs
 });
 
 describe("v3 accounts", () => {
+  it("upgrades a 2.31.1 registry in place and reuses separate profiles after restart", async () => {
+    const path = join(root, "state.json");
+    const fixture = await readFile(join(import.meta.dirname, "fixtures/subscriptions-2.31.1.json"), "utf8");
+    const legacy = JSON.parse(fixture) as { accounts: { id: string; home: string }[] };
+    for (const account of legacy.accounts) {
+      account.home = join(homesDir(), account.id);
+      await mkdir(account.home, { recursive: true });
+      await writeFile(join(account.home, "marker"), account.id);
+    }
+    await writeFile(path, JSON.stringify(legacy));
+    const launch = vi.mocked(launchBrowser);
+    for (const restart of [false, true]) {
+      store = new StateStore(path);
+      expect(await store.read()).toMatchObject(legacy);
+      service = new Service(
+        { claude: makeAdapter("claude").adapter, codex: makeAdapter("codex").adapter, pi: absentPi() },
+        store,
+      );
+      for (const { id, home } of legacy.accounts) {
+        launch.mockResolvedValueOnce({ opened: true, url: "https://example.com", diagnostic: "launched" });
+        await service.openAccountBrowser(id);
+        const profile = join(home, "browser-profile");
+        expect(launch).toHaveBeenLastCalledWith(profile, expect.any(String), undefined);
+        expect(await readFile(join(home, "marker"), "utf8")).toBe(id);
+        const marker = join(profile, "marker");
+        if (restart) expect(await readFile(marker, "utf8")).toBe(id);
+        else await writeFile(marker, id);
+      }
+      await service.stop();
+      if (!restart) {
+        const label = "Updated";
+        await store.update((draft) => {
+          required(draft.accounts[0]).label = label;
+        });
+        Object.assign(required(legacy.accounts[0]), { label });
+      }
+    }
+  });
+
   it("requires daemon management for browser and credential operations", () => {
     for (const contract of [openAccountBrowser, importLocalAuth, exportBundle, importBundle])
       expect(contract.permissions).toBe("daemon.manage");
