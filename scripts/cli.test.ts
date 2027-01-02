@@ -137,7 +137,7 @@ describe("migrate CLI", () => {
     expect(JSON.parse(r.stdout)).toEqual({
       accounts: 1,
       sessions: 0,
-      target: join(home, "paseo-subscriptions", "data"),
+      target: join(home, "accounts", "data"),
     });
     expect(r.stderr).toBe("");
   });

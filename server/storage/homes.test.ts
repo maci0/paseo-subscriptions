@@ -260,7 +260,7 @@ describe("prepareClaudeHome", () => {
     expect(await readFile(join(main, "settings.json"), "utf8")).toBe('{"model":"opus"}');
   });
 
-  it("leaves a link to other settings alone in a home that isn't Paseo Subscriptions' own", async () => {
+  it("leaves a link to other settings alone in a home that isn't Accounts' own", async () => {
     const main = join(root, "main");
     const dotfiles = join(root, "dotfiles");
     const home = join(root, "elsewhere", "claude-work");
@@ -284,10 +284,10 @@ describe("prepareClaudeHome", () => {
     expect(await readFile(join(dotfiles, "work.json"), "utf8")).toBe('{"model":"haiku"}');
   });
 
-  it("replaces any link in a home of Paseo Subscriptions' own", async () => {
+  it("replaces any link in a home of Accounts' own", async () => {
     const main = join(root, "main");
     const dotfiles = join(root, "dotfiles");
-    const home = join(root, "paseo-subscriptions", "data", "homes", "claude-own");
+    const home = join(root, "accounts", "data", "homes", "claude-own");
     process.env.CLAUDE_CONFIG_DIR = main;
     process.env.PASEO_HOME = root;
     await mkdir(home, { recursive: true });
@@ -495,11 +495,11 @@ describe("prepareClaudeHome", () => {
     expect({ ino: (await stat(join(home, ".claude.json"))).ino, files: await files() }).toEqual(before);
   });
 
-  it("leaves the user's own links alone in a home that isn't Paseo Subscriptions' own", async () => {
+  it("leaves the user's own links alone in a home that isn't Accounts' own", async () => {
     const main = join(root, "main");
     const dotfiles = join(root, "dotfiles");
     const elsewhere = join(root, "elsewhere", "claude-work");
-    const own = join(root, "paseo-subscriptions", "data", "homes", "claude-own");
+    const own = join(root, "accounts", "data", "homes", "claude-own");
     process.env.CLAUDE_CONFIG_DIR = main;
     process.env.PASEO_HOME = root;
     await mkdir(join(main, "skills"), { recursive: true });
@@ -543,7 +543,7 @@ describe("prepareClaudeHome", () => {
 
     it("follow main's to a new target, and go with it, whoever's folder the home is in", async () => {
       for (const home of [
-        join(root, "paseo-subscriptions", "data", "homes", "claude-own"),
+        join(root, "accounts", "data", "homes", "claude-own"),
         join(root, "elsewhere", "claude-work"),
       ]) {
         const { main, files, point, link } = await dotfiles(home);
@@ -558,8 +558,8 @@ describe("prepareClaudeHome", () => {
       }
     });
 
-    it("still do after the home moved out of Paseo Subscriptions' own folder", async () => {
-      const home = join(root, "paseo-subscriptions", "data", "homes", "claude-moved");
+    it("still do after the home moved out of Accounts' own folder", async () => {
+      const home = join(root, "accounts", "data", "homes", "claude-moved");
       const { files, point } = await dotfiles(home);
       const to = join(root, "elsewhere", "claude-moved");
       await moveHome(home, to, async () => undefined);
@@ -673,7 +673,7 @@ describe("prepareClaudeHome", () => {
       expect((await lstat(join(home, "sessions"))).isDirectory()).toBe(true);
     });
 
-    it("are shared the same in a home that isn't Paseo Subscriptions' own", async () => {
+    it("are shared the same in a home that isn't Accounts' own", async () => {
       const { main, home } = paths("claude-f", "elsewhere");
       process.env.PASEO_HOME = join(root, "paseo");
       await mkdir(join(home, "sessions"), { recursive: true });
@@ -1093,7 +1093,7 @@ describe("removeHome", () => {
   it("deletes the home without touching what its links point at", async () => {
     process.env.PASEO_HOME = root;
     const main = join(root, "main");
-    const home = join(root, "paseo-subscriptions", "data", "homes", "claude-x");
+    const home = join(root, "accounts", "data", "homes", "claude-x");
     await mkdir(join(main, "projects"), { recursive: true });
     await writeFile(join(main, "projects", "conversation.jsonl"), "keep");
     await mkdir(home, { recursive: true });
@@ -1104,7 +1104,7 @@ describe("removeHome", () => {
 
     expect(await lstat(home).catch(() => null)).toBeNull();
     expect(await readFile(join(main, "projects", "conversation.jsonl"), "utf8")).toBe("keep");
-    const trash = join(root, "paseo-subscriptions", "data", "trash");
+    const trash = join(root, "accounts", "data", "trash");
     const trashed = await readdir(trash);
     expect(trashed).toHaveLength(1);
     expect(await readFile(join(trash, trashed[0] ?? "", ".claude.json"), "utf8")).toBe("{}");
@@ -1113,7 +1113,7 @@ describe("removeHome", () => {
 
   it("leaves the home in place when it can't be moved to the trash", async () => {
     process.env.PASEO_HOME = root;
-    const data = join(root, "paseo-subscriptions", "data");
+    const data = join(root, "accounts", "data");
     const home = join(data, "homes", "claude-x");
     await mkdir(home, { recursive: true });
     await writeFile(join(home, ".claude.json"), "{}");
@@ -1133,7 +1133,7 @@ describe("removeHome", () => {
       if ((await stat(elsewhere)).dev === (await stat(root)).dev) return skip("no second filesystem");
       process.env.PASEO_HOME = root;
       process.env.CLAUDE_CONFIG_DIR = join(root, "main");
-      const data = join(root, "paseo-subscriptions", "data");
+      const data = join(root, "accounts", "data");
       await mkdir(data, { recursive: true });
       await symlink(elsewhere, join(data, "homes"));
       const home = join(data, "homes", "claude-x");
@@ -1150,7 +1150,7 @@ describe("removeHome", () => {
 
   it("purges only trashed homes older than the retention week", async () => {
     process.env.PASEO_HOME = root;
-    const trash = join(root, "paseo-subscriptions", "data", "trash");
+    const trash = join(root, "accounts", "data", "trash");
     const stamp = (daysAgo: number) => new Date(Date.now() - daysAgo * 86_400_000).toISOString().replace(/[:.]/g, "-");
     const old = join(trash, `claude-old--${stamp(8)}`);
     const recent = join(trash, `claude-new--${stamp(1)}`);
@@ -1176,7 +1176,7 @@ describe("removeHome", () => {
 
   it("keeps a managed home and its links when the trash directory is itself a link", async () => {
     process.env.PASEO_HOME = root;
-    const data = join(root, "paseo-subscriptions", "data");
+    const data = join(root, "accounts", "data");
     const home = join(data, "homes", "claude-x");
     const outside = join(root, "elsewhere");
     await mkdir(home, { recursive: true });
@@ -1204,17 +1204,17 @@ describe("removeHome", () => {
     process.env.CLAUDE_CONFIG_DIR = main;
     await mkdir(main, { recursive: true });
     await writeFile(join(main, "settings.json"), "{}");
-    await mkdir(join(root, "paseo-subscriptions", "data"), { recursive: true });
-    await symlink(outside, join(root, "paseo-subscriptions", "data", "homes"), "junction");
+    await mkdir(join(root, "accounts", "data"), { recursive: true });
+    await symlink(outside, join(root, "accounts", "data", "homes"), "junction");
 
-    await removeHome(join(root, "paseo-subscriptions", "data", "homes", "claude-main"));
+    await removeHome(join(root, "accounts", "data", "homes", "claude-main"));
 
     expect(await readFile(join(main, "settings.json"), "utf8")).toBe("{}");
   });
 
   it("keeps a managed directory that contains the main Claude credential store", async () => {
     process.env.PASEO_HOME = root;
-    const managed = join(root, "paseo-subscriptions", "data", "homes", "claude-x");
+    const managed = join(root, "accounts", "data", "homes", "claude-x");
     const storage = join(managed, "secure-storage");
     const credentials = join(storage, ".credentials.json");
     process.env.CLAUDE_CONFIG_DIR = join(root, "main");
@@ -1230,7 +1230,7 @@ describe("removeHome", () => {
   it("does not reuse the sync cache after a home is recreated", async () => {
     process.env.PASEO_HOME = root;
     const main = join(root, "main");
-    const home = join(root, "paseo-subscriptions", "data", "homes", "claude-x");
+    const home = join(root, "accounts", "data", "homes", "claude-x");
     process.env.CLAUDE_CONFIG_DIR = main;
     await prepareClaudeHome(home);
     await removeHome(home);
@@ -1242,19 +1242,17 @@ describe("removeHome", () => {
 
   it("refuses a path that only starts with the homes directory", async () => {
     process.env.PASEO_HOME = root;
-    const outside = join(root, "paseo-subscriptions", "data", "elsewhere");
+    const outside = join(root, "accounts", "data", "elsewhere");
     await mkdir(outside, { recursive: true });
-    await mkdir(join(root, "paseo-subscriptions", "data", "homes", "claude-x"), { recursive: true });
-    await removeHome(
-      [join(root, "paseo-subscriptions", "data", "homes", "claude-x"), "..", "..", "elsewhere"].join(sep),
-    );
+    await mkdir(join(root, "accounts", "data", "homes", "claude-x"), { recursive: true });
+    await removeHome([join(root, "accounts", "data", "homes", "claude-x"), "..", "..", "elsewhere"].join(sep));
     expect((await lstat(outside)).isDirectory()).toBe(true);
   });
 
   it("isn't undone by a sync that was waiting for the home, once its account has gone", async () => {
     process.env.PASEO_HOME = root;
     const main = join(root, "main");
-    const home = join(root, "paseo-subscriptions", "data", "homes", "claude-y");
+    const home = join(root, "accounts", "data", "homes", "claude-y");
     process.env.CLAUDE_CONFIG_DIR = main;
     await mkdir(join(main, "projects"), { recursive: true });
     await prepareClaudeHome(home, true);
@@ -1270,7 +1268,7 @@ describe("removeHome", () => {
 
   it("leaves a Codex home alone once its account has gone", async () => {
     const main = join(root, "codex-main");
-    const home = join(root, "paseo-subscriptions", "data", "homes", "codex-y");
+    const home = join(root, "accounts", "data", "homes", "codex-y");
     process.env.CODEX_HOME = main;
     await mkdir(main, { recursive: true });
     await prepareCodexHome(home, true, async () => false);
@@ -1701,10 +1699,10 @@ describe("a home's settings.account.json marker", () => {
     });
   });
 
-  it("is added to a home of Paseo Subscriptions' own left without one, keeping what Claude Code wrote there as its overrides", async () => {
+  it("is added to a home of Accounts' own left without one, keeping what Claude Code wrote there as its overrides", async () => {
     process.env.PASEO_HOME = root;
     const main = join(root, "main");
-    const home = join(root, "paseo-subscriptions", "data", "homes", "claude-stuck");
+    const home = join(root, "accounts", "data", "homes", "claude-stuck");
     process.env.CLAUDE_CONFIG_DIR = main;
     await mkdir(home, { recursive: true });
     await mkdir(main, { recursive: true });
@@ -1797,8 +1795,8 @@ describe("removeHome through a link", () => {
     await mkdir(real, { recursive: true });
     await writeFile(join(real, ".claude.json"), "{}");
     await symlink(join(main, "projects"), join(real, "projects"));
-    await mkdir(join(root, "paseo-subscriptions", "data", "homes"), { recursive: true });
-    const link = join(root, "paseo-subscriptions", "data", "homes", "claude-mine");
+    await mkdir(join(root, "accounts", "data", "homes"), { recursive: true });
+    const link = join(root, "accounts", "data", "homes", "claude-mine");
     await symlink(real, link);
 
     await removeHome(link);

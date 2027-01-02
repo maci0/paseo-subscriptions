@@ -5,7 +5,7 @@ import type { AgentRoute, StateView } from "../../shared/model";
 const MAX_GONE = 5_000;
 
 /**
- * Turns full `subscriptions.state` answers into deltas since `agentsSince`. Clients that echo
+ * Turns full `accounts.state` answers into deltas since `agentsSince`. Clients that echo
  * `agentsSince` receive only changed `agents` rows plus `agentsGone`; unknown or expired cursors
  * receive the full `agents` list.
  */

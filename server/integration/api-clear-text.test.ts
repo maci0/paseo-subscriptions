@@ -13,7 +13,7 @@ import { MAIN_ACCOUNT_ID, StateStore } from "../storage/state";
 import { absentPi } from "../testing/fakes.test-support";
 
 // An API account's key goes in a header Claude Code sends to its base URL. Over plain http:// any
-// proxy on the way reads it, so Paseo Subscriptions never sends one through a proxy it wasn't typed in with.
+// proxy on the way reads it, so Accounts never sends one through a proxy it wasn't typed in with.
 // The real adapter writes the account's files here; nothing is started and nothing goes out.
 
 const VARIABLES = [
@@ -83,7 +83,7 @@ afterEach(async () => {
 const mainSettings = (env: Record<string, string>) =>
   writeFile(join(root, "main", "settings.json"), JSON.stringify({ env }));
 const homes = async () => [
-  ...(await readdir(join(root, "paseo-subscriptions", "data", "homes")).catch(() => [] as string[])),
+  ...(await readdir(join(root, "accounts", "data", "homes")).catch(() => [] as string[])),
   ...(await readdir(join(root, "launchers")).catch(() => [] as string[])),
 ];
 const KEY = "sk-ant-api03-test-0123456789";

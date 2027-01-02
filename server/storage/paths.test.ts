@@ -80,17 +80,17 @@ describe("env-driven directories", () => {
     expect(paseoHome()).toBe(join(homedir(), ".paseo"));
     process.env.PASEO_HOME = "  /srv/paseo  ";
     expect(paseoHome()).toBe("/srv/paseo");
-    expect(dataDir()).toBe(join("/srv/paseo", "paseo-subscriptions", "data"));
-    expect(homesDir()).toBe(join("/srv/paseo", "paseo-subscriptions", "data", "homes"));
+    expect(dataDir()).toBe(join("/srv/paseo", "accounts", "data"));
+    expect(homesDir()).toBe(join("/srv/paseo", "accounts", "data", "homes"));
   });
 
   it("paseoBin is null only when ZEROSUB_LAUNCHER_DIR is set", () => {
     process.env.PASEO_HOME = "/srv/paseo";
-    expect(paseoBin()).toBe(join("/srv/paseo", "paseo-subscriptions", "bin"));
+    expect(paseoBin()).toBe(join("/srv/paseo", "accounts", "bin"));
     process.env.ZEROSUB_LAUNCHER_DIR = "/srv/launchers";
     expect(paseoBin()).toBeNull();
     process.env.ZEROSUB_LAUNCHER_DIR = "   ";
-    expect(paseoBin()).toBe(join("/srv/paseo", "paseo-subscriptions", "bin"));
+    expect(paseoBin()).toBe(join("/srv/paseo", "accounts", "bin"));
   });
 
   it("mainPiDir expands a leading ~ and defaults to ~/.pi/agent", () => {
@@ -159,8 +159,8 @@ describe("shownPath and homesDir membership", () => {
     expect(inHomesDir("/srv/paseo/other/claude-a")).toBe(false);
     // An NFD-spelled homes folder (macOS) still counts: NFC comparison like `within`.
     process.env.PASEO_HOME = "/srv/caf\u00e9-paseo";
-    expect(inHomesDir(join("/srv/cafe\u0301-paseo/paseo-subscriptions/data/homes", "claude-a"))).toBe(true);
-    expect(inHomesDir(join("/srv/cafe\u0301-paseo/paseo-subscriptions/data", "claude-a"))).toBe(false);
+    expect(inHomesDir(join("/srv/cafe\u0301-paseo/accounts/data/homes", "claude-a"))).toBe(true);
+    expect(inHomesDir(join("/srv/cafe\u0301-paseo/accounts/data", "claude-a"))).toBe(false);
   });
 
   it("isOwnHome is false outside homesDir() (a user's folder is never deleted as an account's)", async () => {

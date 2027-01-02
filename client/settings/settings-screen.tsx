@@ -22,9 +22,9 @@ import {
   STRATEGY_LABEL,
 } from "../../shared/preferences";
 import { listBackups, restoreBackup } from "../../shared/rpc";
-import { ACTIONS, Button, PRETTY, useText } from "../ui";
 import { useSegments } from "../segments";
 import { describe, useShown, useStore, type ZeroSubStore } from "../store";
+import { ACTIONS, Button, PRETTY, useText } from "../ui";
 import { ComposerPillRows } from "./composer-settings";
 import { ForkDestinationRows, ModelFallback, OpenCodeForkRows } from "./fork-settings";
 

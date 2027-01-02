@@ -390,7 +390,7 @@ it("restores the proxy from the newest kept copy that parses", async () => {
   }
 });
 
-it("passes with a number in the main settings' env, which Paseo Subscriptions doesn't read", async () => {
+it("passes with a number in the main settings' env, which Accounts doesn't read", async () => {
   const dir = await fixture();
   try {
     await writeFile(

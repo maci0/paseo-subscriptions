@@ -24,11 +24,11 @@ The key button on the CLI login's card changes the Anthropic key in `auth.json` 
 
 - For Paseo agents, the plugin sets `https_proxy`, `HTTPS_PROXY`, `http_proxy` and `HTTP_PROXY`, which take precedence over the daemon's proxy settings. `no_proxy` and `NO_PROXY` get the inherited list without `*` and without entries that bypass the proxy for Anthropic, plus `localhost`, `127.0.0.1` and `::1`.
 - If one of the CLI login's credentials would cross the proxy over plain `http://`, the plugin passes no proxy variables, and Pi applies `httpProxy`. The plugin refuses a proxy change that would expose a key or sign-in of Anthropic or another provider at that provider's or model's base URL. It looks for them in `auth.json`, `models.json` (read with comments, as Pi does) and the environment.
-- The plugin follows symbolic links and keeps the rest of each file, holding Pi's lock while it writes. It backs up each original to `$PASEO_HOME/paseo-subscriptions/data/backups/` (the last five of each file, readable only by the owner). Files with keys or proxy passwords are readable only by the owner. If you leave the key field empty, the saved key stays, and it can go only to its present base URL.
+- The plugin follows symbolic links and keeps the rest of each file, holding Pi's lock while it writes. It backs up each original to `$PASEO_HOME/accounts/data/backups/` (the last five of each file, readable only by the owner). Files with keys or proxy passwords are readable only by the owner. If you leave the key field empty, the saved key stays, and it can go only to its present base URL.
 
 ### How Pi accounts work
 
-**Folder.** An added account has its own `PI_CODING_AGENT_DIR`. The plugin creates it in `$PASEO_HOME/paseo-subscriptions/data/homes/pi-<id>` and moves it to `~/.pi-config/pi-<account>`, beside the terminal script. Set `ZEROSUB_PI_DIR` on the daemon to change that place. The folder button under Pi accounts moves accounts to another folder one at a time.
+**Folder.** An added account has its own `PI_CODING_AGENT_DIR`. The plugin creates it in `$PASEO_HOME/accounts/data/homes/pi-<id>` and moves it to `~/.pi-config/pi-<account>`, beside the terminal script. Set `ZEROSUB_PI_DIR` on the daemon to change that place. The folder button under Pi accounts moves accounts to another folder one at a time.
 
 - A folder moves only if no Pi process uses it as `PI_CODING_AGENT_DIR` (checked with `ps -E` on macOS and `/proc` on Linux), no agent was routed there in the last 30 seconds and the plugin is doing nothing else with it. Sessions and other work don't wait for a move. If one starts during a move, the plugin undoes the move and tries again at a later check.
 - After a completed move, new sessions use the new folder. If neither path has the folder, a session opens on Pi's CLI login, so that it can't run on the account without its proxy.
@@ -57,7 +57,7 @@ The key button on the CLI login's card changes the Anthropic key in `auth.json` 
 
 **Terminal script.** Each account has a script `~/.pi-config/pi-<account>.sh`. Add `~/.pi-config` to `PATH` with the line shown under Pi accounts, then run `pi-work.sh`, for example. The script sets `PI_CODING_AGENT_DIR`, reads `zerosub.env` from the account's folder and runs `pi`. The plugin keeps `zerosub.env` up to date with Paseo's proxy variables and blank `ANTHROPIC_*` variables for keys, custom headers and federation, which override what your shell exports. The script's name follows the account's. The plugin never overwrites a script it didn't write, so several daemons can use one directory.
 
-**Removal.** Removing a Pi account outside `homes/` leaves its folder, key and script. The second line of the script then says that Paseo Subscriptions no longer manages it. To bring the account back, use **Add → A folder set up already** with its path. It keeps the key, base URL and proxy and gets the folder's name. For an account still in `homes/`, the folder and key move to `data/trash/` for 7 days once no open agent uses them. You can't disable a Pi account, because no other Pi account would take over. Change the default or remove the account instead.
+**Removal.** Removing a Pi account outside `homes/` leaves its folder, key and script. The second line of the script then says that Accounts no longer manages it. To bring the account back, use **Add → A folder set up already** with its path. It keeps the key, base URL and proxy and gets the folder's name. For an account still in `homes/`, the folder and key move to `data/trash/` for 7 days once no open agent uses them. You can't disable a Pi account, because no other Pi account would take over. Change the default or remove the account instead.
 
 ## Grok accounts
 
@@ -73,7 +73,7 @@ Grok works with SuperGrok and X Premium+. The section appears when a Paseo provi
 How it works:
 
 - The plugin manages Grok providers that extend `acp` and run `grok` (also by path, or as `grok-<version>`) with `agent … stdio`. It leaves a provider as configured if that is disabled, joins a shared leader (`--leader`) or has login or endpoint overrides in `env` (`GROK_HOME`, `GROK_AUTH`, `GROK_AUTH_PATH`, a variable for an API key, external provider or OIDC, `GROK_DEPLOYMENT_KEY` or `GROK_CLI_CHAT_PROXY_BASE_URL`).
-- Agents on an added account get `$PASEO_HOME/paseo-subscriptions/data/homes/grok-<id>` as `GROK_HOME` and its `auth.json` as `GROK_AUTH_PATH`. The plugin blanks the daemon's known overrides for login, API key, external provider, OIDC, deployment key and chat proxy, so that agents can't fall back to another login, key or endpoint.
+- Agents on an added account get `$PASEO_HOME/accounts/data/homes/grok-<id>` as `GROK_HOME` and its `auth.json` as `GROK_AUTH_PATH`. The plugin blanks the daemon's known overrides for login, API key, external provider, OIDC, deployment key and chat proxy, so that agents can't fall back to another login, key or endpoint.
 - The home keeps its own `auth.json`, MCP sign-ins (`mcp_credentials.json`), account data that Grok fetched (`settings_cache.json`, `models_cache.json`, `experiments_remote_opt_out`, a team's `managed_config.toml` and `requirements.toml`), and process locks, sockets, leader and logs. Grok's sandbox policy on Linux needs real paths, so the plugin copies `hooks/`, `hooks-paths`, `config.toml`, `trusted_folders.toml`, `sandbox.toml`, `bundled/` and `bundles/` for each account. When a source changes, the plugin updates the copy only if you haven't changed it. Sessions, memory, skills and plugins are links to the CLI home.
 - The plugin reads the identity (email, user and team) from the home's `auth.json`. The billing check uses the token in it (see [Privacy](privacy.md)).
 
@@ -109,7 +109,7 @@ Limits apply to groups of models:
 
 ## Muse Code accounts
 
-Linux only, with `muse` 1.3 or newer and Paseo's built-in `muse` provider enabled (or profiles extending it without `META_API_KEY` or `XDG_CONFIG_HOME`). Added accounts use `$PASEO_HOME/paseo-subscriptions/data/homes/muse-<id>` as `XDG_CONFIG_HOME`, mirroring `~/.config` with only `muse/auth.json` (and its lock) private; sessions, memory and caches stay in `$XDG_DATA_HOME/muse`.
+Linux only, with `muse` 1.3 or newer and Paseo's built-in `muse` provider enabled (or profiles extending it without `META_API_KEY` or `XDG_CONFIG_HOME`). Added accounts use `$PASEO_HOME/accounts/data/homes/muse-<id>` as `XDG_CONFIG_HOME`, mirroring `~/.config` with only `muse/auth.json` (and its lock) private; sessions, memory and caches stay in `$XDG_DATA_HOME/muse`.
 
 - **Add** runs `muse login` (device page + code, works from any device; open in a private window to keep your Meta browser sign-in separate). Identity and 5-hour/weekly usage come from `muse usage --json` and `auth.json` display fields.
 - Conversations stay on the account they started on (no mid-conversation switching or cross-provider hand-off). New agents follow the next-agent pick or the default, skipping accounts at their usage limit when **Switch at the limit** is on.
@@ -117,6 +117,6 @@ Linux only, with `muse` 1.3 or newer and Paseo's built-in `muse` provider enable
 
 ## Other agents and host usage
 
-GitHub Copilot, Oh My Pi (OMP) and other agents use their own logins. OpenCode can take over [a stopped Claude chat](failover.md#when-every-account-of-a-provider-is-out) and use [a Vertex profile](usage.md#vertex-ai-discovery). Paseo Subscriptions manages accounts for Claude, ChatGPT (Codex), Pi, Grok (Cursor's agent included), Antigravity and Muse Code.
+GitHub Copilot, Oh My Pi (OMP) and other agents use their own logins. OpenCode can take over [a stopped Claude chat](failover.md#when-every-account-of-a-provider-is-out) and use [a Vertex profile](usage.md#vertex-ai-discovery). Accounts manages accounts for Claude, ChatGPT (Codex), Pi, Grok (Cursor's agent included), Antigravity and Muse Code.
 
 Paseo's **Host → Usage** shows quota reports from its own sources, including Copilot, Cursor, Grok, Oh My Pi, Muse Code and OpenCode Go. A report appears when the source can read a login's usage. These reports don't affect this plugin's routing. See [Paseo usage sources](https://paseo.sh/docs/plugins/reference#usage-sources).

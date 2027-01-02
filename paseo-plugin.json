@@ -1,90 +1,90 @@
 {
-  "id": "paseo-subscriptions",
+  "id": "accounts",
   "version": "3.0.0",
   "icon": "images/icon.png",
   "media": ["images/dashboard.png", "images/dashboard-dark.png", "images/dashboard-compact.png"],
   "managerActions": {
-    "subscriptions.state": {
+    "accounts.state": {
       "description": "Read accounts, usage and routing. With refreshUsage, also ask the providers for new usage.",
       "effect": "read"
     },
-    "subscriptions.activity": {
+    "accounts.activity": {
       "description": "List recent account switches and other events, newest first.",
       "effect": "read"
     },
-    "subscriptions.preview": {
+    "accounts.preview": {
       "description": "Predict which account a family and model would use now, optionally without one account.",
       "effect": "read"
     },
-    "subscriptions.backups.list": {
+    "accounts.backups.list": {
       "description": "List backups of the account registry.",
       "effect": "read"
     },
-    "subscriptions.accounts.held_conversations": {
+    "accounts.held_conversations": {
       "description": "List conversations that keep an account from being removed.",
       "effect": "read"
     },
-    "subscriptions.backups.restore": {
+    "accounts.backups.restore": {
       "description": "Replace the account registry with a backup."
     },
-    "subscriptions.accounts.default": {
+    "accounts.default": {
       "description": "Set the default account of a family."
     },
-    "subscriptions.accounts.enabled": {
+    "accounts.enabled": {
       "description": "Set an account aside or bring it back."
     },
-    "subscriptions.accounts.redeem": {
+    "accounts.redeem": {
       "description": "Spend a banked limit reset of an account."
     },
-    "subscriptions.accounts.remove": {
+    "accounts.remove": {
       "description": "Remove an account, optionally sign it out and archive conversations that hold it."
     },
-    "subscriptions.agents.account": {
+    "accounts.agents.account": {
       "description": "Choose the account of one agent. A null account follows the default again."
     },
-    "subscriptions.agents.fork": {
+    "accounts.agents.fork": {
       "description": "Continue an agent's work in a new agent on another provider."
     },
-    "subscriptions.accounts.api.add": {
+    "accounts.api.add": {
       "hidden": true
     },
-    "subscriptions.accounts.api.update": {
+    "accounts.api.update": {
       "hidden": true
     },
-    "subscriptions.accounts.azure.add": {
+    "accounts.azure.add": {
       "hidden": true
     },
-    "subscriptions.accounts.azure.update": {
+    "accounts.azure.update": {
       "hidden": true
     },
-    "subscriptions.accounts.bedrock.add": {
+    "accounts.bedrock.add": {
       "hidden": true
     },
-    "subscriptions.accounts.bedrock.update": {
+    "accounts.bedrock.update": {
       "hidden": true
     },
-    "subscriptions.accounts.proxy": {
+    "accounts.proxy": {
       "hidden": true
     },
-    "subscriptions.accounts.browser.open": {
+    "accounts.browser.open": {
       "hidden": true
     },
-    "subscriptions.accounts.bundle.export": {
+    "accounts.bundle.export": {
       "hidden": true
     },
-    "subscriptions.accounts.bundle.import": {
+    "accounts.bundle.import": {
       "hidden": true
     },
-    "subscriptions.accounts.import_local": {
+    "accounts.import_local": {
       "hidden": true
     },
-    "subscriptions.login.start": {
+    "accounts.login.start": {
       "hidden": true
     },
-    "subscriptions.login.code": {
+    "accounts.login.code": {
       "hidden": true
     },
-    "subscriptions.login.cancel": {
+    "accounts.login.cancel": {
       "hidden": true
     }
   },
@@ -92,6 +92,6 @@
     "paseo": ">=0.23.0",
     "app": ">=0.20.2"
   },
-  "name": "Subscriptions",
+  "name": "Accounts",
   "description": "Manage subscriptions, track usage and switch accounts in Hexu."
 }

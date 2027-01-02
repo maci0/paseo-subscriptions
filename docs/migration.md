@@ -1,4 +1,20 @@
-# Migrate from ZeroSub or Paseo Subscriptions through 2.7
+# Migrate to Accounts
+
+## From Subscriptions v2.8 and later
+
+The preview and production plugin share the ID `accounts`. Uninstall the preview before migration. Save its `accounts-preview` data separately if needed. Move any preview settings folder at `$PASEO_HOME/plugin-settings/accounts` to a private backup outside the plugin directories. The migration refuses to merge existing installations.
+
+1. Use the daemon host and its correct `PASEO_HOME`. Finish account moves and cleanup. Close browsers, launchers and agents using the old homes. On macOS move managed Claude homes to an external location with Provider setup first to retain Keychain access.
+2. Disable the old plugin with `paseo plugin disable paseo-subscriptions` or `paseo plugin disable subscriptions` according to the installed ID. Back up the plugin data and settings privately.
+3. In the v3 checkout run `bun install --frozen-lockfile`, then `bun run migrate --from-v2`. An interrupted move leaves `.accounts-v2-migration`. With both plugins still off, resume using `bun run migrate --from-v2 --resume`.
+4. Install the standard checkout using `paseo plugin install .`. Check the account list, bindings and preferences. Update integrations to the `accounts` plugin and [new RPC names](contracts.md). Keep v2 disabled.
+
+This moves the plugin directory and settings to `accounts`, updates managed paths in the current registry and saves `accounts-pre-v3-state.json` in the daemon home. Existing external paths remain unchanged. Old snapshots and external scripts can still reference old paths. Review them before restoring or running them.
+
+## From ZeroSub or Subscriptions through 2.7
+
+First migrate to v2.10 using the procedure below. Then follow the v2 migration above.
+
 
 [All guides](../README.md#guides)
 
@@ -42,8 +58,8 @@ Versions before 2.22.0 wrote the pre-migration registry inside the plugin folder
 ## Moving subscription accounts between hosts
 
 Close the account's browser and pause work using the account before exporting. Call
-`subscriptions.accounts.bundle.export` with its account ID on the source daemon.
-Pass the returned bundle as `bundle` to `subscriptions.accounts.bundle.import`
+`accounts.bundle.export` with its account ID on the source daemon.
+Pass the returned bundle as `bundle` to `accounts.bundle.import`
 on the destination daemon. Both operations require daemon management access.
 The destination preserves the account ID so a migration can restore account bindings
 after importing the accounts. Replacing a matching managed account requires

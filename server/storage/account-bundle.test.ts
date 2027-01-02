@@ -31,7 +31,7 @@ describe("portable account bundle", () => {
     const bundle = await exportAccountBundle(home, "claude", metadata);
     expect(await exportAccountBundle(home, "claude", metadata)).toEqual(bundle);
     expect(bundle[manifestName]).toEqual({
-      schema: "hexu.subscriptions.bundle@3",
+      schema: "hexu.accounts.bundle@3",
       family: "claude",
       account: metadata,
       files: [

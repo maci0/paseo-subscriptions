@@ -48,7 +48,7 @@ describe("migrate", () => {
   it("migrates homes, live sessions and preferences without merging or moving external accounts", async () => {
     vi.stubEnv("PASEO_HOME", dir);
     const old = join(dir, "zerosub");
-    const root = join(dir, "paseo-subscriptions");
+    const root = join(dir, "accounts");
     const home = join(old, "homes", "grok-one");
     const settings = join(dir, "plugin-settings", "zerosub");
     const custom = join(dir, "custom");
@@ -74,10 +74,10 @@ describe("migrate", () => {
     expect(updated.sessions).toEqual(state.sessions);
     expect(updated.accounts.map((a) => a.home)).toEqual([join(root, "data", "homes", "grok-one"), custom]);
     expect(await readFile(join(home, "probe"), "utf8")).toBe("active");
-    const backup = join(dir, "paseo-subscriptions-pre-migration-state.json");
+    const backup = join(dir, "accounts-pre-migration-state.json");
     expect(await readFile(backup, "utf8")).toBe(JSON.stringify(state));
     if (process.platform !== "win32") expect((await stat(backup)).mode & 0o777).toBe(0o600);
-    expect(await readFile(join(dir, "plugin-settings", "paseo-subscriptions", "preferences.json"), "utf8")).toContain(
+    expect(await readFile(join(dir, "plugin-settings", "accounts", "preferences.json"), "utf8")).toContain(
       '"autoSwitch":false',
     );
     await expect(migrate()).rejects.toThrow("Expected a local");
@@ -91,7 +91,7 @@ describe("migrate", () => {
   it("turns Cursor accounts into Grok ones, with their old homes to clean up at the new path", async () => {
     vi.stubEnv("PASEO_HOME", dir);
     const old = join(dir, "zerosub");
-    const homes = join(dir, "paseo-subscriptions", "data", "homes");
+    const homes = join(dir, "accounts", "data", "homes");
     const cursor = (id: string, extra: object) => ({ ...account, id, family: "cursor", ...extra });
     await mkdir(join(old, "homes", "cursor-one"), { recursive: true });
     await writeFile(
@@ -114,7 +114,7 @@ describe("migrate", () => {
 
   it("resumes after the directory move only if the registry still matches", async () => {
     vi.stubEnv("PASEO_HOME", dir);
-    const root = join(dir, "paseo-subscriptions");
+    const root = join(dir, "accounts");
     const registry = join(root, "data", "state.json");
     const marker = join(root, ".migrating");
     await mkdir(dirname(registry), { recursive: true });
@@ -132,7 +132,7 @@ describe("migrate", () => {
   it("resumes if the new registry was installed before its directory sync failed", async () => {
     vi.stubEnv("PASEO_HOME", dir);
     const old = join(dir, "zerosub");
-    const target = join(dir, "paseo-subscriptions", "data");
+    const target = join(dir, "accounts", "data");
     const home = join(old, "homes", "grok-one");
     await mkdir(home, { recursive: true });
     const original = JSON.stringify({ accounts: [{ ...account, id: "one", family: "grok", kind: "managed", home }] });
@@ -144,13 +144,13 @@ describe("migrate", () => {
 
     await expect(migrate(true)).resolves.toMatchObject({ accounts: 1 });
     expect((await new StateStore().read()).accounts[0]?.home).toBe(join(target, "homes", "grok-one"));
-    expect(await readFile(join(dir, "paseo-subscriptions-pre-migration-state.json"), "utf8")).toBe(original);
+    expect(await readFile(join(dir, "accounts-pre-migration-state.json"), "utf8")).toBe(original);
   });
 
   it("refuses to move two registered accounts onto one home path", async () => {
     vi.stubEnv("PASEO_HOME", dir);
     const old = join(dir, "zerosub");
-    const target = join(dir, "paseo-subscriptions", "data");
+    const target = join(dir, "accounts", "data");
     const home = join(old, "homes", "grok-one");
     await mkdir(home, { recursive: true });
     const original = JSON.stringify({

@@ -88,7 +88,7 @@ const work = () => ({
   family: "claude" as const,
   label: "Work",
   kind: "managed" as const,
-  home: join(root, "paseo-subscriptions", "data", "homes", "claude-work01"),
+  home: join(root, "accounts", "data", "homes", "claude-work01"),
   createdAt: at,
 });
 
@@ -135,13 +135,12 @@ describe("a new Claude account's sessions", () => {
   it("are shared from the start when asked as it signs in, before the CLI starts", async () => {
     const { service } = await setUp({ accounts: [main] as never });
     const shared = await service.startLogin("claude", "code", undefined, undefined, true);
-    expect(
-      (await sessionsOf(join(root, "paseo-subscriptions", "data", "homes", `claude-${shared.id}`)))?.isSymbolicLink(),
-    ).toBe(true);
+    expect((await sessionsOf(join(root, "accounts", "data", "homes", `claude-${shared.id}`)))?.isSymbolicLink()).toBe(
+      true,
+    );
     const own = await service.startLogin("claude", "code");
     expect(
-      (await sessionsOf(join(root, "paseo-subscriptions", "data", "homes", `claude-${own.id}`)))?.isSymbolicLink() ??
-        false,
+      (await sessionsOf(join(root, "accounts", "data", "homes", `claude-${own.id}`)))?.isSymbolicLink() ?? false,
     ).toBe(false);
   });
 

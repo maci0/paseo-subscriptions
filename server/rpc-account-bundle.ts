@@ -5,7 +5,7 @@ import { AccountBundleSchema } from "./storage/account-bundle";
 
 export const exportBundle = {
   ...defineRpc({
-    name: "subscriptions.accounts.bundle.export",
+    name: "accounts.bundle.export",
     input: z.strictObject({ accountId: IdSchema }),
     output: AccountBundleSchema,
   }),
@@ -14,7 +14,7 @@ export const exportBundle = {
 
 export const importBundle = {
   ...defineRpc({
-    name: "subscriptions.accounts.bundle.import",
+    name: "accounts.bundle.import",
     input: z.strictObject({ bundle: AccountBundleSchema, overwrite: z.boolean().optional() }),
     output: z.object({ accountId: IdSchema }),
   }),

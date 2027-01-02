@@ -315,7 +315,8 @@ export function AccountPlan({
           />
           {expanded ? (
             <Text style={text.small}>
-              Resets on day {plan.day} at {plan.time} {plan.zone}
+              Local estimate only. Set spending limits with the provider. Resets on day {plan.day} at {plan.time}{" "}
+              {plan.zone}
             </Text>
           ) : null}
           {account.uncounted ? (

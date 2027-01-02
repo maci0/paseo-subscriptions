@@ -11,7 +11,7 @@ import { Service } from "../service";
 import { MAIN_ACCOUNT_ID, StateStore, type StoredState } from "../storage/state";
 import { absentPi } from "../testing/fakes.test-support";
 
-// Where Paseo Subscriptions records an agent's session must be where it really runs: the account button, the
+// Where Accounts records an agent's session must be where it really runs: the account button, the
 // 30-second check and failover all go by that record.
 
 const MAIN = MAIN_ACCOUNT_ID.claude;
@@ -226,7 +226,7 @@ const live = (id: string, provider: "claude" | "codex" = "claude"): Agent => ({
   lastUserMessageAt: EARLIER,
 });
 
-describe("a session that opens without Paseo Subscriptions' answer", () => {
+describe("a session that opens without Accounts' answer", () => {
   it("forgets a disabled session when there is no replacement but keeps the binding for reactivation", async () => {
     const { store, open } = await setUp(
       {
@@ -716,7 +716,7 @@ describe("a running session Paseo only asks about", () => {
 });
 
 describe("closed agents", () => {
-  it("forget where they ran, so one reopened while Paseo Subscriptions is off counts as on the CLI login", async () => {
+  it("forget where they ran, so one reopened while Accounts is off counts as on the CLI login", async () => {
     const { service, store, paseo } = await setUp(
       {
         accounts: claudeAccounts(),
@@ -742,7 +742,7 @@ describe("closed agents", () => {
     expect((await store.read()).sessions[AGENT]?.accountId).toBe(HELLO);
   });
 
-  it("left from before Paseo Subscriptions started are forgotten once Paseo says they've closed, without listing archived agents", async () => {
+  it("left from before Accounts started are forgotten once Paseo says they've closed, without listing archived agents", async () => {
     const { service, store, asked } = await setUp(
       {
         accounts: claudeAccounts(),
@@ -1053,7 +1053,7 @@ describe("archived agents", () => {
     }
   });
 
-  it("left from before Paseo Subscriptions started are asked about again at the next upkeep when Paseo can't say", async () => {
+  it("left from before Accounts started are asked about again at the next upkeep when Paseo can't say", async () => {
     const lookupFails = ["archived"];
     const { service, store, paseo, asked } = await setUp(
       { ...accounts(), sessions: recorded("archived") },
@@ -1070,7 +1070,7 @@ describe("archived agents", () => {
     expect(asked.archivedLists).toBe(0);
   });
 
-  it("left from before Paseo Subscriptions started are left as they are once Paseo can't say about them a few times", async () => {
+  it("left from before Accounts started are left as they are once Paseo can't say about them a few times", async () => {
     const { service, store, paseo, asked } = await setUp(
       { ...accounts(), sessions: recorded("unsure", "deleted", "archived") },
       [archived("unsure"), archived("archived")],
@@ -1085,7 +1085,7 @@ describe("archived agents", () => {
 });
 
 describe("ChatGPT threads with history", () => {
-  it("go back to their own account when their session opened without Paseo Subscriptions", async () => {
+  it("go back to their own account when their session opened without Accounts", async () => {
     const { service, store, paseo, reopened } = await setUp(
       {
         accounts: codexAccounts(),
@@ -1102,7 +1102,7 @@ describe("ChatGPT threads with history", () => {
     expect(state.sessions[AGENT]?.accountId).toBe(CODEX_WORK);
   });
 
-  it("stay where Paseo Subscriptions opened them when they gained history while waiting to move", async () => {
+  it("stay where Accounts opened them when they gained history while waiting to move", async () => {
     const { service, store, paseo, reopened } = await setUp(
       {
         accounts: codexAccounts(),

@@ -1,6 +1,6 @@
 import { expect, it } from "vitest";
-import type { AccountView } from "./model";
 import { formatDay } from "./format";
+import type { AccountView } from "./model";
 import { localDay, nextActions } from "./planning";
 
 const now = Date.parse("2027-02-26T12:00:00Z");

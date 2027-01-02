@@ -4,8 +4,8 @@
 
 ## Privacy and security
 
-- Credentials stay in the CLIs' own stores. The registry (`$PASEO_HOME/paseo-subscriptions/data/state.json`) records names, emails, plans, which agent uses which account, and links between continued chats with their timeline positions. The text of a hand-off stays in the agents' histories.
-- Each registry write saves a snapshot that only the owner can read in `$PASEO_HOME/paseo-subscriptions/data/backups/`. The plugin keeps the last 5 writes, the last write of each hour for 12 hours and the last of each day for 7 days, 24 at most. If the registry is missing, empty or invalid, the plugin restores the newest valid snapshot, keeps the damaged file as `state.json.bad-<time>` and logs the recovery. `api-usage.json` and `usage.json` have snapshots in the same folder, kept as long, and restore the newest that isn't empty.
+- Credentials stay in the CLIs' own stores. The registry (`$PASEO_HOME/accounts/data/state.json`) records names, emails, plans, which agent uses which account, and links between continued chats with their timeline positions. The text of a hand-off stays in the agents' histories.
+- Each registry write saves a snapshot that only the owner can read in `$PASEO_HOME/accounts/data/backups/`. The plugin keeps the last 5 writes, the last write of each hour for 12 hours and the last of each day for 7 days, 24 at most. If the registry is missing, empty or invalid, the plugin restores the newest valid snapshot, keeps the damaged file as `state.json.bad-<time>` and logs the recovery. `api-usage.json` and `usage.json` have snapshots in the same folder, kept as long, and restore the newest that isn't empty.
 - An edit to an account's key or settings file (`azure.json`, `bedrock.json`, `settings.account.json`, `.claude.json`, the Pi account file) or to the CLI login's proxy (`cli-login.json`, `cli-login-no-proxy.json`) saves the previous copy beside the file and keeps the last 5. So does restoring a corrupt `api-usage.json` or `usage.json`. Those copies, `backups/claude-settings-*.json`, `backups/pi-settings-*.json` and `backups/pi-auth-*.json` (the last 5 of each) still hold a replaced key or a cleared proxy, its password included, until you delete them.
 - Snapshots are on the same host. Copy `data/` to another machine to survive the loss of this one. See [Backup and restore](backup-restore.md).
 - Files named `.credentials.json.before-<time>` in Claude homes and `~/.claude` come from 2.28.0 and earlier, with **Share MCP sign-ins** on. They hold refresh tokens, signing out leaves them, and nothing reads them. Delete them by hand.
@@ -45,12 +45,12 @@ Remove added accounts in **Accounts** before you uninstall. For an external Clau
 `paseo plugin remove` keeps the plugin's folder. Delete these yourself:
 
 - the copies of the Claude scripts in `bin/` beside `data/`, which point to the deleted homes
-- on a migrated host, the original registry, `$PASEO_HOME/paseo-subscriptions/pre-migration-state.json` or `$PASEO_HOME/paseo-subscriptions-pre-migration-state.json`
+- on a migrated host, the original registry, `$PASEO_HOME/accounts/pre-migration-state.json` or `$PASEO_HOME/paseo-subscriptions-pre-migration-state.json`
 - `plugin-settings/paseo-subscriptions/`, if it is still there. Paseo owns these host preferences and may have removed them.
 
 Terminal scripts in `~/.claude-config/` and `~/.pi-config/` stay.
 
 ```bash
-paseo plugin remove paseo-subscriptions
+paseo plugin remove accounts
 rm -rf "${PASEO_HOME:-$HOME/.paseo}/paseo-subscriptions/data" "${PASEO_HOME:-$HOME/.paseo}/paseo-subscriptions/bin"
 ```

@@ -49,7 +49,7 @@ export function azureKeyEnv(endpoint: string): string {
 const AZURE_PROVIDER_ID = "zerosub_azure";
 /** The generated header, dropped on a re-run so rewriting generated output is a fixed point. */
 const AZURE_HEADER_LINES = [
-  "# Made by Paseo Subscriptions for an Azure OpenAI account from ~/.codex/config.toml; it's remade when that changes,",
+  "# Made by Accounts for an Azure OpenAI account from ~/.codex/config.toml; it's remade when that changes,",
   "# so edit ~/.codex/config.toml instead. Codex reads the API key from the env_key below.",
 ];
 const LEGACY_AZURE_HEADER =

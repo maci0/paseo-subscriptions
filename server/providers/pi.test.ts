@@ -221,7 +221,7 @@ describe("a Pi account's generated files", () => {
 
 describe("a Pi account's home", () => {
   it("shares the CLI login's entries and keeps its sign-ins, models and catalog to itself", async () => {
-    const home = join(root, "paseo", "paseo-subscriptions", "data", "homes", "pi-aaaaaaaaaaaa");
+    const home = join(root, "paseo", "accounts", "data", "homes", "pi-aaaaaaaaaaaa");
     await writePiAccountApi(home, { key: KEY, baseUrl: "https://gw.example.com/" });
     await preparePiHome(home, true);
 
@@ -334,7 +334,7 @@ describe("a Pi account's home", () => {
   });
 });
 
-/** The variables Paseo Subscriptions sends a Pi process through `proxy` with, this machine kept direct. */
+/** The variables Accounts sends a Pi process through `proxy` with, this machine kept direct. */
 const viaProxy = (P: string) => ({
   https_proxy: P,
   HTTPS_PROXY: P,
@@ -455,7 +455,7 @@ describe("PiAdapter", () => {
       httpProxy: "http://127.0.0.1:7890",
     });
     expect(
-      (await readdir(join(root, "paseo", "paseo-subscriptions", "data", "backups"))).filter((name) =>
+      (await readdir(join(root, "paseo", "accounts", "data", "backups"))).filter((name) =>
         name.startsWith("pi-settings-"),
       ),
     ).toHaveLength(1);
@@ -475,14 +475,14 @@ describe("PiAdapter", () => {
 
   it("gives agents a proxy already in Pi's settings only while a plain-http:// key in models.json wouldn't cross it", async () => {
     const adapter = new PiAdapter();
-    // Set before Paseo Subscriptions checked anything, or manually: nothing refused it.
+    // Set before Accounts checked anything, or manually: nothing refused it.
     await writeFile(
       join(main, "settings.json"),
       JSON.stringify({ defaultProvider: "anthropic", httpProxy: "http://10.0.0.1:3128" }),
     );
     const plain = { providers: { ollama: { baseUrl: "http://gw.example.com", apiKey: "k" } } };
     await writeFile(join(main, "models.json"), JSON.stringify(plain));
-    // No proxy variables: Pi applies httpProxy itself with the environment's no-proxy list, as without Paseo Subscriptions.
+    // No proxy variables: Pi applies httpProxy itself with the environment's no-proxy list, as without Accounts.
     expect(await adapter.env(null)).toEqual({ PI_CODING_AGENT_DIR: null });
     // `*` and `.com` keep the gateway direct for a terminal's `pi`, but not in the list agents would get.
     for (const noProxy of ["*", ".com"]) {
@@ -571,7 +571,7 @@ describe("PiAdapter", () => {
     await writeFile(join(main, "auth.json"), "{}");
     await writeFile(join(main, "models.json"), JSON.stringify({ providers: { anthropic: { baseUrl: remote } } }));
     await adapter.setProxy(null, "http://10.0.0.1:3128");
-    // A gateway on this machine is no way around it: Paseo Subscriptions keeps it direct for the agents it starts,
+    // A gateway on this machine is no way around it: Accounts keeps it direct for the agents it starts,
     // but a `pi` run from a terminal applies httpProxy with no NO_PROXY of Pi's own, and undici then
     // sends every host through the proxy, this machine's included.
     await writeFile(join(main, "auth.json"), JSON.stringify(keyed));
@@ -583,7 +583,7 @@ describe("PiAdapter", () => {
       /Anthropic.*plain http:\/\/.*NO_PROXY/,
     );
     expect(JSON.parse(await readFile(join(main, "settings.json"), "utf8")).httpProxy).toBe("http://10.0.0.1:3128");
-    // Unless the environment's NO_PROXY keeps it direct; the agents Paseo Subscriptions starts keep it direct too.
+    // Unless the environment's NO_PROXY keeps it direct; the agents Accounts starts keep it direct too.
     process.env.NO_PROXY = "127.0.0.1";
     await adapter.setProxy(null, "http://10.0.0.2:3128");
     expect(JSON.parse(await readFile(join(main, "settings.json"), "utf8")).httpProxy).toBe("http://10.0.0.2:3128");
@@ -619,9 +619,7 @@ describe("PiAdapter", () => {
     await adapter.setProxy(null, null);
     await adapter.setProxy(null, null);
     expect(JSON.parse(await readFile(settingsPath, "utf8")).httpProxy).toBeUndefined();
-    const names = await readdir(join(root, "paseo", "paseo-subscriptions", "data", "backups")).catch(
-      () => [] as string[],
-    );
+    const names = await readdir(join(root, "paseo", "accounts", "data", "backups")).catch(() => [] as string[]);
     // One backup for the real change, one for clearing it; the repeats add none.
     expect(names.filter((name) => name.startsWith("pi-settings-"))).toHaveLength(2);
   });
@@ -691,12 +689,12 @@ describe("PiAdapter", () => {
     expect((await lstat(join(main, "settings.json"))).isSymbolicLink()).toBe(true);
     expect(JSON.parse(await readFile(real, "utf8")).httpProxy).toBe("http://u:secret@127.0.0.1:7890");
     expect((await stat(real)).mode & 0o777).toBe(0o600);
-    const backups = join(root, "paseo", "paseo-subscriptions", "data", "backups");
+    const backups = join(root, "paseo", "accounts", "data", "backups");
     for (const name of await readdir(backups)) expect((await stat(join(backups, name))).mode & 0o077).toBe(0);
   });
 
   it("gives an added account with a proxy its own settings with httpProxy, and the shared ones back without", async () => {
-    const home = join(root, "paseo", "paseo-subscriptions", "data", "homes", "pi-bbbbbbbbbbbb");
+    const home = join(root, "paseo", "accounts", "data", "homes", "pi-bbbbbbbbbbbb");
     await writePiAccountApi(home, { key: KEY, baseUrl: null });
     await preparePiHome(home, true);
     expect((await lstat(join(home, "settings.json"))).isSymbolicLink()).toBe(true);
@@ -725,7 +723,7 @@ describe("PiAdapter", () => {
   });
 
   it("takes a cleared or changed proxy out of the account's own settings when Pi's login has none to share, or none that parse", async () => {
-    const home = join(root, "paseo", "paseo-subscriptions", "data", "homes", "pi-cccccccccccc");
+    const home = join(root, "paseo", "accounts", "data", "homes", "pi-cccccccccccc");
     await writePiAccountApi(home, { key: KEY, baseUrl: null });
     await rm(join(main, "settings.json"));
     await writePiAccountProxy(home, "http://u:p@127.0.0.1:7890");
@@ -781,7 +779,7 @@ describe("Pi's own login's key", () => {
       providers: { ollama: { baseUrl: "http://localhost" }, anthropic: { baseUrl: "https://gw.example.com" } },
     });
     expect(await adapter.api(null)).toMatchObject({ keyHint: "4242", baseUrl: "https://gw.example.com" });
-    const backups = join(root, "paseo", "paseo-subscriptions", "data", "backups");
+    const backups = join(root, "paseo", "accounts", "data", "backups");
     const names = await readdir(backups);
     expect(names.filter((name) => name.startsWith("pi-auth-"))).toHaveLength(1);
     expect(names.filter((name) => name.startsWith("pi-models-"))).toHaveLength(1);
@@ -803,9 +801,8 @@ describe("Pi's own login's key", () => {
       key: "$!echo$$X",
     });
     const backups = async () =>
-      (await readdir(join(root, "paseo", "paseo-subscriptions", "data", "backups"))).filter((name) =>
-        name.startsWith("pi-auth-"),
-      ).length;
+      (await readdir(join(root, "paseo", "accounts", "data", "backups"))).filter((name) => name.startsWith("pi-auth-"))
+        .length;
     const before = await backups();
     await adapter.setApi(null, { key: "!echo$X", baseUrl: null });
     expect(await backups()).toBe(before);
@@ -1147,7 +1144,7 @@ describe("Pi accounts in the service", () => {
       expect(id).toMatch(/^pi-[0-9a-f]{12}$/);
       // Set up in homes/, then kept beside its script in ~/.pi-config (ZEROSUB_PI_DIR here).
       const home = join(root, "pi-config", "pi-work-key");
-      await expect(stat(join(root, "paseo", "paseo-subscriptions", "data", "homes", id))).rejects.toThrow();
+      await expect(stat(join(root, "paseo", "accounts", "data", "homes", id))).rejects.toThrow();
       expect(JSON.parse(await readFile(join(home, "auth.json"), "utf8")).anthropic).toEqual({
         type: "api_key",
         key: KEY,
@@ -1221,7 +1218,7 @@ describe("Pi accounts in the service", () => {
       expect((await store.read()).cleanup).toEqual({});
       expect((await stat(join(home, "zerosub.json"))).isFile()).toBe(true);
       expect(await readFile(join(root, "pi-config", "pi-work-key.sh"), "utf8")).toContain(
-        "# No longer managed by Paseo Subscriptions",
+        "# No longer managed by Accounts",
       );
 
       // And it comes back from its folder, key, proxy and script as they were.
@@ -1235,9 +1232,7 @@ describe("Pi accounts in the service", () => {
         label: "pi-work-key",
       });
       await expect(service.importPiAccount(home)).rejects.toThrow(/already added/);
-      expect(await readFile(join(root, "pi-config", "pi-work-key.sh"), "utf8")).toContain(
-        "# Generated by Paseo Subscriptions",
-      );
+      expect(await readFile(join(root, "pi-config", "pi-work-key.sh"), "utf8")).toContain("# Generated by Accounts");
       // Another folder holding the same key is the same account.
       const copy = join(root, "pi-config", "pi-work-copy");
       await cp(home, copy, { recursive: true });
@@ -1396,7 +1391,7 @@ describe("Pi accounts in the service", () => {
     try {
       const id = await service.addApiAccount({ label: "Local", key: KEY, baseUrl: "http://127.0.0.1:4000" });
       const home = required(findAccount(await store.read(), id)?.home);
-      // Paseo Subscriptions keeps this machine direct for the agents it starts, but the login's proxy also reaches
+      // Accounts keeps this machine direct for the agents it starts, but the login's proxy also reaches
       // the account as httpProxy, which Pi applies elsewhere with nothing but the environment's NO_PROXY.
       await expect(service.setProxy(MAIN_ACCOUNT_ID.pi, "http://10.0.0.1:3128")).rejects.toThrow(
         /Local.*plain http:\/\//,
@@ -1458,7 +1453,7 @@ describe("Pi accounts in the service", () => {
       pi.homesInUse = async (homes) =>
         pi.inUse.has("*") ? new Set(homes.filter((home) => home.includes("/homes/"))) : scan(homes);
       const id = await service.addApiAccount({ label: "Work key", key: KEY });
-      const from = join(root, "paseo", "paseo-subscriptions", "data", "homes", id);
+      const from = join(root, "paseo", "accounts", "data", "homes", id);
       const to = join(root, "pi-config", "pi-work-key");
       expect(findAccount(await store.read(), id)?.home).toBe(from);
       let card = (await service.view(paseo as never)).accounts.find((account) => account.id === id);
@@ -1510,7 +1505,7 @@ describe("Pi accounts in the service", () => {
       const proxy = "http://127.0.0.1:7890";
       const id = await service.addApiAccount({ label: "Work key", key: KEY, proxy });
       await service.setDefault(paseo as never, id);
-      const from = join(root, "paseo", "paseo-subscriptions", "data", "homes", id);
+      const from = join(root, "paseo", "accounts", "data", "homes", id);
       const to = join(root, "pi-config", "pi-work-key");
       pi.inUse.clear();
       vi.setSystemTime(Date.now() + 31_000);
@@ -1557,7 +1552,7 @@ describe("Pi accounts in the service", () => {
       const scan = pi.homesInUse.bind(pi);
       pi.homesInUse = async (homes) => (pi.inUse.has("held") ? new Set(homes) : scan(homes));
       const id = await service.addApiAccount({ label: "Work key", key: KEY });
-      const from = join(root, "paseo", "paseo-subscriptions", "data", "homes", id);
+      const from = join(root, "paseo", "accounts", "data", "homes", id);
       const to = join(root, "pi-config", "pi-work-key");
       pi.inUse.clear();
       vi.setSystemTime(Date.now() + 31_000);
@@ -1626,7 +1621,7 @@ describe("Pi accounts in the service", () => {
       // The message names the proxy without its password, as the card does.
       expect(refused).not.toContain("S3cr3tPw");
       expect(JSON.parse(await readFile(join(home, "zerosub.json"), "utf8")).proxy).toBe("http://127.0.0.1:7890");
-      // Without one there, the key goes straight to the gateway, as it would without Paseo Subscriptions.
+      // Without one there, the key goes straight to the gateway, as it would without Accounts.
       await writeFile(join(main, "settings.json"), JSON.stringify({ defaultProvider: "anthropic" }));
       await service.setProxy(id, "");
       expect(JSON.parse(await readFile(join(home, "zerosub.json"), "utf8")).proxy).toBeUndefined();
@@ -1731,7 +1726,7 @@ describe("Pi accounts in the service", () => {
     const moved = await first.addApiAccount({ label: "Moved", key: KEY });
     const stayed = await first.addApiAccount({ label: "Stayed", key: `${KEY}-2` });
     await first.stop();
-    const homes = join(root, "paseo", "paseo-subscriptions", "data", "homes");
+    const homes = join(root, "paseo", "accounts", "data", "homes");
     const movedTo = join(root, "pi-config", "moved");
     // Stopped after the folder was renamed but before the account's new home was saved, and stopped
     // before the other's folder moved at all.
@@ -1836,7 +1831,7 @@ describe("Pi accounts in the service", () => {
   it("can't disable a Pi account, and deletes a home an add left unsaved before a restart", async () => {
     const store = new StateStore(join(root, "state.json"));
     // An add cut short after its key was written: the home is on the cleanup list, and no account has it.
-    const left = join(root, "paseo", "paseo-subscriptions", "data", "homes", "pi-cccccccccccc");
+    const left = join(root, "paseo", "accounts", "data", "homes", "pi-cccccccccccc");
     await writePiAccountApi(left, { key: KEY, baseUrl: null });
     await store.update((draft) => {
       draft.cleanup[left] = {
@@ -1938,7 +1933,7 @@ describe("the account scripts", () => {
     const view = () =>
       service.view({ agents: { list: async () => ({ entries: [], pageInfo: { hasMore: false } }) } } as never);
     const legacy = join(root, ".claude-config");
-    const folder = join(root, "paseo", "paseo-subscriptions");
+    const folder = join(root, "paseo", "accounts");
     const bin = join(folder, "bin");
     try {
       expect((await store.read()).claudeLaunchers).toBe("paseo");

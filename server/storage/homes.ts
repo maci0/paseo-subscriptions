@@ -225,7 +225,7 @@ async function syncOverlay(home: string, spec: OverlaySpec): Promise<void> {
       await symlink(target, link, type);
     } catch (error) {
       console.warn(
-        describeError(`[Paseo Subscriptions] could not share ${basename(link)} with ${shownPath(home)}`),
+        describeError(`[Accounts] could not share ${basename(link)} with ${shownPath(home)}`),
         describeError(error),
       );
     }
@@ -233,7 +233,7 @@ async function syncOverlay(home: string, spec: OverlaySpec): Promise<void> {
 }
 
 /**
- * Whether `home` is a folder Paseo Subscriptions made for an account (of `family`, when given): a direct child
+ * Whether `home` is a folder Accounts made for an account (of `family`, when given): a direct child
  * of `homesDir()`, named `<family>-<id>`, written out in full. A path with `..` in it, or one
  * elsewhere, is not, even if it starts with `homesDir()`.
  */
@@ -388,7 +388,7 @@ async function trashHome(home: string): Promise<boolean> {
       await rm(home, { recursive: true, force: true }).catch((error: unknown) =>
         console.error(
           describeError(
-            `[Paseo Subscriptions] copied ${shownPath(home)} to the trash, but could not delete all of it. Delete what is left by hand`,
+            `[Accounts] copied ${shownPath(home)} to the trash, but could not delete all of it. Delete what is left by hand`,
           ),
           describeError(error),
         ),
@@ -396,13 +396,13 @@ async function trashHome(home: string): Promise<boolean> {
     }
   } catch (error) {
     console.warn(
-      describeError(`[Paseo Subscriptions] could not move ${shownPath(home)} to the trash, so it wasn't deleted`),
+      describeError(`[Accounts] could not move ${shownPath(home)} to the trash, so it wasn't deleted`),
       describeError(error),
     );
     return false;
   }
   await purgeHomeTrash().catch((error: unknown) =>
-    console.warn(`[Paseo Subscriptions] could not purge old trashed homes`, describeError(error)),
+    console.warn(`[Accounts] could not purge old trashed homes`, describeError(error)),
   );
   return true;
 }
@@ -593,7 +593,7 @@ async function readJsonObject(path: string): Promise<Record<string, unknown> | n
 }
 
 /**
- * One of Pi's own files as Pi reads it, so nothing Pi acts on is hidden from Paseo Subscriptions: a byte order
+ * One of Pi's own files as Pi reads it, so nothing Pi acts on is hidden from Accounts: a byte order
  * mark is dropped, and in `models.json` (`comments`) so are `//` comments and trailing commas
  * (`stripJsonComments` in Pi, the same from 1.4.0 to 1.5.2). Undefined without the file; throws when Pi couldn't parse it either.
  */
@@ -678,7 +678,7 @@ async function withClaudeConfigLock(file: string, action: () => Promise<boolean>
         // (the call below still refuses to run unlocked, so nothing writes without the lock).
         if ((error as NodeJS.ErrnoException).code !== "ENOENT")
           console.warn(
-            describeError(`[Paseo Subscriptions] could not remove the stale settings lock for ${shownPath(file)}`),
+            describeError(`[Accounts] could not remove the stale settings lock for ${shownPath(file)}`),
             describeError(error),
           );
       });
@@ -693,7 +693,7 @@ async function withClaudeConfigLock(file: string, action: () => Promise<boolean>
       // A release that fails must be visible: a stuck lock silently blocks every later sync.
       if ((error as NodeJS.ErrnoException).code !== "ENOENT")
         console.warn(
-          describeError(`[Paseo Subscriptions] could not release the settings lock for ${shownPath(file)}`),
+          describeError(`[Accounts] could not release the settings lock for ${shownPath(file)}`),
           describeError(error),
         );
     });
@@ -774,9 +774,7 @@ async function syncClaudeGlobalConfig(home: string, source = mainClaudeGlobalCon
       // The account's identity lives in this file, so one that doesn't read (half written, damaged,
       // unreadable) is never replaced by just what's shared. The next sync tries again.
       if (!unreadableConfigs.has(home))
-        console.warn(
-          describeError(`[Paseo Subscriptions] left ${shownPath(target)} alone: it doesn't read as a JSON object`),
-        );
+        console.warn(describeError(`[Accounts] left ${shownPath(target)} alone: it doesn't read as a JSON object`));
       unreadableConfigs.delete(home);
       unreadableConfigs.add(home);
       boundMcpRecords();
@@ -1022,7 +1020,7 @@ async function syncClaudeSettings(
     await replaceSecretJson(overrides, account);
     console.log(
       describeError(
-        `[Paseo Subscriptions] kept ${shownPath(target)}, which had no ${ACCOUNT_SETTINGS}, as that account's own settings; main's settings apply under it again`,
+        `[Accounts] kept ${shownPath(target)}, which had no ${ACCOUNT_SETTINGS}, as that account's own settings; main's settings apply under it again`,
       ),
     );
   }
@@ -1270,7 +1268,7 @@ async function readOverrides(home: string): Promise<Json> {
   // Overrides written here would never reach Claude Code, which reads the linked file.
   if (link)
     throw new Error(
-      `${join(home, "settings.json")} links to ${link}, which Paseo Subscriptions leaves as it is: set this there instead`,
+      `${join(home, "settings.json")} links to ${link}, which Accounts leaves as it is: set this there instead`,
     );
   await readMainSettings();
   // What was saved in `settings.json` since the last sync goes in first: folded in after the edit, it
@@ -1512,7 +1510,7 @@ export function prepareClaudeHome(home: string, force = false, wanted?: () => Pr
     // Last, and on its own: a credential store that can't be written now is tried again next sync.
     await syncClaudeMcpOAuth(home).catch((error: unknown) =>
       console.warn(
-        describeError(`[Paseo Subscriptions] could not share MCP sign-ins with ${shownPath(home)}`),
+        describeError(`[Accounts] could not share MCP sign-ins with ${shownPath(home)}`),
         describeError(error),
       ),
     );
@@ -1589,7 +1587,7 @@ export function prepareClaudeMainHome(
     await syncApprovedKeys(home, accountHome ? join(accountHome, ".claude.json") : mainClaudeGlobalConfig());
     await syncClaudeMcpOAuth(home, main).catch((error: unknown) =>
       console.warn(
-        describeError(`[Paseo Subscriptions] could not share MCP sign-ins with ${shownPath(home)}`),
+        describeError(`[Accounts] could not share MCP sign-ins with ${shownPath(home)}`),
         describeError(error),
       ),
     );
@@ -1671,7 +1669,7 @@ export async function pruneClaudeMainHomes(
         if (logout && holdsMcpToken(store?.claudeAiOauth)) {
           await logout(home).catch((error: unknown) =>
             console.warn(
-              describeError(`[Paseo Subscriptions] could not sign out of ${shownPath(home)} before deleting it`),
+              describeError(`[Accounts] could not sign out of ${shownPath(home)} before deleting it`),
               describeError(error),
             ),
           );
@@ -2049,7 +2047,7 @@ export function normalizeBaseUrl(input: string): string {
 }
 
 /**
- * An added Pi account's own settings, kept by Paseo Subscriptions in its home (mode 600): the Anthropic API key
+ * An added Pi account's own settings, kept by Accounts in its home (mode 600): the Anthropic API key
  * and base URL it uses, and its proxy. Pi never reads it; `auth.json` and `models.json` are made
  * from it (see `preparePiHome`), and the proxy goes to the account's sessions as environment
  * variables (see `PiAdapter.env`).
@@ -2216,7 +2214,7 @@ async function syncPiFiles(home: string, account: PiAccount): Promise<void> {
     if (!unreadablePiModels.has(modelsPath))
       console.warn(
         describeError(
-          `[Paseo Subscriptions] ${shownPath(modelsPath)} doesn't parse; added Pi accounts don't get its models until it's fixed`,
+          `[Accounts] ${shownPath(modelsPath)} doesn't parse; added Pi accounts don't get its models until it's fixed`,
         ),
       );
     unreadablePiModels.add(modelsPath);
@@ -2246,7 +2244,7 @@ async function syncPiSettings(home: string, proxy: string | null): Promise<void>
       if (!unreadablePiSettings.has(mainSettings))
         console.warn(
           describeError(
-            `[Paseo Subscriptions] ${shownPath(mainSettings)} isn't valid JSON; added Pi accounts with a proxy keep the rest of their settings as they were until it's fixed`,
+            `[Accounts] ${shownPath(mainSettings)} isn't valid JSON; added Pi accounts with a proxy keep the rest of their settings as they were until it's fixed`,
           ),
         );
       unreadablePiSettings.add(mainSettings);
@@ -2471,7 +2469,7 @@ export async function clearTextProviders(login: boolean): Promise<string[]> {
   } catch {
     if (login)
       throw new Error(
-        `${modelsPath} doesn't parse, so Paseo Subscriptions can't tell whether a key there would cross the proxy over plain http://. Fix it before setting a proxy.`,
+        `${modelsPath} doesn't parse, so Accounts can't tell whether a key there would cross the proxy over plain http://. Fix it before setting a proxy.`,
       );
   }
   const providers = isRecord(models) && isRecord(models.providers) ? models.providers : {};
@@ -2510,9 +2508,9 @@ export async function clearTextProviders(login: boolean): Promise<string[]> {
 }
 
 /**
- * Whether requests to `baseUrl` would cross a proxy Paseo Subscriptions gives an added account unencrypted:
+ * Whether requests to `baseUrl` would cross a proxy Accounts gives an added account unencrypted:
  * plain http:// to anywhere but the hosts that always stay direct (`REQUIRED_NO_PROXY`, which
- * Paseo Subscriptions puts in that account's no-proxy list; see `proxyVariables`). For a proxy Pi takes itself,
+ * Accounts puts in that account's no-proxy list; see `proxyVariables`). For a proxy Pi takes itself,
  * see `crossesInheritedProxy`.
  */
 export function sentInTheClear(baseUrl: string | null): boolean {
@@ -2542,7 +2540,7 @@ export function plainHttp(baseUrl: string | null): boolean {
 const PI_ANTHROPIC_DOMAINS = ["anthropic.com", "claude.ai", "claude.com"];
 
 /**
- * The no-proxy list Paseo Subscriptions gives a Pi agent it sends through a proxy: the one in `env`, the agent's
+ * The no-proxy list Accounts gives a Pi agent it sends through a proxy: the one in `env`, the agent's
  * environment otherwise, without anything that would send Anthropic's traffic, or `baseHost`'s, past
  * the proxy (`*`, or an entry like `.com`; see `withoutDomains`), plus this machine's addresses.
  */
@@ -2555,7 +2553,7 @@ export function piAgentNoProxy(env: Record<string, string | undefined>, baseHost
 /**
  * Whether a Pi process goes straight to `target` past a proxy it inherits. Only when both no-proxy
  * lists keep it direct: the one in `env`, as a `pi` run from a terminal reads it (as undici does:
- * `no_proxy` wherever it's set, even empty, else `NO_PROXY`), and the one Paseo Subscriptions gives its agents
+ * `no_proxy` wherever it's set, even empty, else `NO_PROXY`), and the one Accounts gives its agents
  * (`piAgentNoProxy`), which drops `*` and entries like `.com`.
  */
 export function piKeepsDirect(target: string, env: Record<string, string | undefined>): boolean {

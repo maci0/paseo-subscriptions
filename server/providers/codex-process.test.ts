@@ -135,7 +135,7 @@ describe("Codex app-server process handling", () => {
       } else if (request.method === "account/rateLimits/read") reply(child, request.id, LIMITS);
     });
     await expect(new CodexAdapter().identity(null)).resolves.toMatchObject({ signedIn: true });
-    expect(warn).toHaveBeenCalledExactlyOnceWith("[Paseo Subscriptions] skipped a malformed Codex message");
+    expect(warn).toHaveBeenCalledExactlyOnceWith("[Accounts] skipped a malformed Codex message");
   });
 
   it("reads a login on an API key as one without windows, not as a failed reading", async () => {

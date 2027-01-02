@@ -1,17 +1,10 @@
-import { accountBrowserUrl, accountProfile, ensurePrivateDirectory, launchBrowser } from "./runtime/browser-profile";
-import {
-  type AccountBundleSchema,
-  exportAccountBundle,
-  extractAccountBundle,
-  manifestName,
-} from "./storage/account-bundle";
-import type { output } from "zod";
 import { createHash, randomUUID } from "node:crypto";
 import { lstat, mkdir, mkdtemp, readFile, rename, rm, stat, writeFile } from "node:fs/promises";
 import { homedir } from "node:os";
 import { basename, join, resolve } from "node:path";
 import { isDeepStrictEqual } from "node:util";
 import type { PluginHookContext, PluginHookEvents, PluginSessionOpenRequest } from "@getpaseo/plugin/server";
+import type { output } from "zod";
 import { codexFastDeadline, codexFastLive } from "../shared/codex-fast-date";
 import {
   capsAccount,
@@ -22,6 +15,7 @@ import {
   usesApiKey,
   windowScope,
 } from "../shared/format";
+import { sideBySide } from "../shared/mode";
 import {
   type AccountView,
   type ActivityEvent,
@@ -53,11 +47,25 @@ import {
   type Usage,
   type UsageWindow,
 } from "../shared/model";
+import { portals } from "../shared/portals";
 import { DEFAULT_PREFERENCES, effectiveModelFallbacks, type Preferences } from "../shared/preferences";
 import { asRecord } from "../shared/record";
 import type { RedeemResult, ReopenSummary, saveVertex } from "../shared/rpc";
 import { capitalizeFirst, capText, fold, keyHint, lowerFirst, nfc, redactPersonalData, truncate } from "../shared/text";
 import { type ForkDelivery, SWITCH_ROW_KIND, SWITCH_ROW_VERSION, type SwitchRow } from "../shared/timeline";
+import {
+  type ApiAccountInput,
+  apiBaseUrl,
+  apiIdentity,
+  apiView,
+  type BedrockInput,
+  bedrockCredentials,
+  bedrockFromInput,
+  refuseTwin,
+  sameApiIdentity,
+  trafficSwitches,
+  trimPrices,
+} from "./providers/account-input";
 import {
   type AgentTimelineItem,
   applyEnv,
@@ -127,6 +135,43 @@ import { checkVertexFile, readVertexFile, vertexEnv, vertexModels } from "./prov
 import { vertexClientEnv } from "./providers/vertex-clients";
 import { openClaim, sameAccountIdentity, sameSubscription, withoutWorkspace } from "./routing/account-identity";
 import {
+  accountLimitEnd,
+  type Limit,
+  latestReset,
+  liftLimit,
+  liftLimits,
+  limitEnd,
+  limitUntil,
+  replacesReading,
+} from "./routing/account-limits";
+import type { AgentChanges } from "./routing/agent-changes";
+import {
+  type AgentInfo,
+  agentInfo,
+  agentLines,
+  atWork,
+  busy,
+  continuationTabs,
+  describeJob,
+  describeWork,
+  findAgent,
+  hasBackgroundWork,
+  heldRefusal,
+  INCOMPLETE_AGENTS,
+  isLive,
+  type ListedWork,
+  lookUpAgent,
+  matchingAgents,
+  type PaseoApi,
+  PROVIDER_NAME,
+  SUBAGENTS_OPEN,
+  scanAgents,
+  settled,
+  TURN_READ_MS,
+  toAgentInfo,
+  workAReopenEnds,
+} from "./routing/agent-snapshots";
+import {
   codexHandoffMode,
   encryptedResumeFailure,
   sameWorkspace,
@@ -141,14 +186,38 @@ import {
   waitForCreated,
   waitForSource,
 } from "./routing/continuations";
+import {
+  alreadyContinued,
+  type ForkOutcome,
+  forkRef,
+  IN_USE_REFUSAL,
+  modesOf,
+  noModeDetail,
+  SOURCE_BUSY_REFUSAL,
+} from "./routing/fork-policy";
 import { buildTranscript, type Continuation, continuationPrompt, continueInNewAgent } from "./routing/handoff";
-import type { AgentChanges } from "./routing/agent-changes";
+import {
+  applyCheckedIdentity,
+  applyIdentity,
+  enforceSubscriptionLoginPair,
+  isOtherLogin,
+  managedLoginDuplicate,
+  planHeir,
+  planOwner,
+  preferSubscriptionLogin,
+  replaceSignedOut,
+  resumeKeyLogins,
+  resumePartners,
+  stoodInBy,
+  subscriptionLoginPeer,
+} from "./routing/login-identity";
 import { equivalentMode } from "./routing/modes";
+import { OpenCodeForks } from "./routing/opencode-forks";
 import { reopenSession, type SessionReopen } from "./routing/reopen";
 import {
+  CodexModelUnavailable,
   chooseAccount,
   chooseCodexAccount,
-  CodexModelUnavailable,
   headroomScore,
   mostAvailable,
   type Pacing,
@@ -160,22 +229,45 @@ import {
   weeklyRoomScore,
   withBankedReset,
 } from "./routing/selection";
+import {
+  type AgentCreateRequest,
+  applyThreadPin,
+  CREATED_MODEL_METADATA_KEY,
+  dropNextPick,
+  endSession,
+  NEXT_PICK_MS,
+  nextPickUntil,
+  requestedAccount,
+  sameBinding,
+  samePick,
+  type ThreadPin,
+  takesNextPick,
+  threadOn,
+} from "./routing/session-bindings";
 import { SwitchGuard } from "./routing/switch-guard";
 import { readUpdates } from "./routing/timeline";
 import type { BackgroundJob, MoveBeforeLimitReason, MoveBeforeLimitResult } from "./rpc-move";
+import { accountBrowserUrl, accountProfile, ensurePrivateDirectory, launchBrowser } from "./runtime/browser-profile";
 import { deadline } from "./runtime/deadline";
 import { canSignInWithBrowser } from "./runtime/machine";
 import { readMainProxy } from "./runtime/main-proxy";
+import { describe as describeFailure, logLine as formatLogLine, log } from "./runtime/service-log";
+import {
+  type AccountBundleSchema,
+  exportAccountBundle,
+  extractAccountBundle,
+  manifestName,
+} from "./storage/account-bundle";
 import { isBedrockHome } from "./storage/account-files";
 import {
-  browserProfileExists,
   type BrowserProfileLookupFn,
   type BrowserProfileLookupResult,
+  browserProfileExists,
   browserProfilePath,
   ensureBrowserProfileDir,
   removeBrowserProfileDir,
-  sanitizeBrowserProfileId,
   runWithBrowserProfile,
+  sanitizeBrowserProfileId,
 } from "./storage/browser-profiles";
 import {
   antigravityModelScope,
@@ -191,6 +283,8 @@ import {
   quotaCeilingHit,
   scopeCoversModel,
 } from "./storage/eligibility";
+import { HomeCleanup, type HomeLogin, LOGIN_GRACE_MS } from "./storage/home-cleanup";
+import { currentHomesDir, HomePlacement } from "./storage/home-placement";
 import {
   claudeMainHome,
   claudeMainSignedIn,
@@ -211,7 +305,6 @@ import {
   sentInTheClear,
   setShareMcpSignIns,
 } from "./storage/homes";
-import { forgetSyncs } from "./storage/sync-state";
 import { KeyedMutex, listDirectoryNames, Mutex } from "./storage/json-file";
 import { type LauncherAccount, type LauncherKind, launcherNames, writeLaunchers } from "./storage/launchers";
 import {
@@ -245,6 +338,7 @@ import {
   type StoredAccount,
   type StoredState,
 } from "./storage/state";
+import { forgetSyncs } from "./storage/sync-state";
 import { type ApiUsageFile, ApiUsageStore, currentMonth, planView } from "./usage/api-usage";
 import { recordHistory, usageView } from "./usage/history";
 import {
@@ -258,98 +352,6 @@ import {
   withinTtl,
 } from "./usage/readings";
 import { fiveHourWindow } from "./usage/windows";
-import {
-  type PaseoApi,
-  PROVIDER_NAME,
-  TURN_READ_MS,
-  type AgentInfo,
-  agentLines,
-  atWork,
-  SUBAGENTS_OPEN,
-  heldRefusal,
-  isLive,
-  settled,
-  busy,
-  hasBackgroundWork,
-  type ListedWork,
-  workAReopenEnds,
-  describeWork,
-  describeJob,
-  toAgentInfo,
-  lookUpAgent,
-  agentInfo,
-  findAgent,
-  INCOMPLETE_AGENTS,
-  continuationTabs,
-  matchingAgents,
-  scanAgents,
-} from "./routing/agent-snapshots";
-import { LOGIN_GRACE_MS, type HomeLogin, HomeCleanup } from "./storage/home-cleanup";
-import { currentHomesDir, HomePlacement } from "./storage/home-placement";
-import {
-  type ForkOutcome,
-  alreadyContinued,
-  SOURCE_BUSY_REFUSAL,
-  IN_USE_REFUSAL,
-  modesOf,
-  noModeDetail,
-  forkRef,
-} from "./routing/fork-policy";
-import {
-  limitUntil,
-  latestReset,
-  replacesReading,
-  accountLimitEnd,
-  limitEnd,
-  type Limit,
-  liftLimit,
-  liftLimits,
-} from "./routing/account-limits";
-import {
-  type ThreadPin,
-  applyThreadPin,
-  threadOn,
-  endSession,
-  sameBinding,
-  NEXT_PICK_MS,
-  nextPickUntil,
-  samePick,
-  dropNextPick,
-  takesNextPick,
-  CREATED_MODEL_METADATA_KEY,
-  type AgentCreateRequest,
-  requestedAccount,
-} from "./routing/session-bindings";
-import {
-  stoodInBy,
-  planOwner,
-  planHeir,
-  managedLoginDuplicate,
-  subscriptionLoginPeer,
-  preferSubscriptionLogin,
-  isOtherLogin,
-  applyCheckedIdentity,
-  replaceSignedOut,
-  resumeKeyLogins,
-  resumePartners,
-  applyIdentity,
-  enforceSubscriptionLoginPair,
-} from "./routing/login-identity";
-import {
-  bedrockCredentials,
-  type BedrockInput,
-  bedrockFromInput,
-  apiView,
-  type ApiAccountInput,
-  trafficSwitches,
-  apiIdentity,
-  sameApiIdentity,
-  apiBaseUrl,
-  refuseTwin,
-  trimPrices,
-} from "./providers/account-input";
-import { describe as describeFailure, logLine as formatLogLine, log } from "./runtime/service-log";
-import { OpenCodeForks } from "./routing/opencode-forks";
 
 export const describe = describeFailure;
 export const logLine = formatLogLine;
@@ -447,7 +449,7 @@ interface LoginSession extends HomeLogin {
   createdBrowserProfile?: boolean;
 }
 
-const MOVE_LOST = "Paseo Subscriptions restarted before the move was made.";
+const MOVE_LOST = "Accounts restarted before the move was made.";
 
 /** A timeline row's fields for work that carries on nowhere else. */
 const NOT_CONTINUED = { continued: false, continuedIn: null, toFamily: null, toProvider: null } as const;
@@ -540,7 +542,7 @@ function emptySummary(): ReopenSummary {
   return { reopened: [], deferred: [], failed: [], pending: [], continuedIn: null };
 }
 
-/** Retry unchanged when the agent or Paseo Subscriptions is busy and the request is valid. */
+/** Retry unchanged when the agent or Accounts is busy and the request is valid. */
 const RETRYABLE_MOVE_REASONS: ReadonlySet<MoveBeforeLimitReason | null> = new Set([
   "busy_turn",
   "background_work",
@@ -720,9 +722,9 @@ export class Service {
   /** Startup's steps have all worked; until they have, each upkeep tries them again. See `startUp`. */
   private started = false;
   private starting: Promise<void> | null = null;
-  /** When this run began: a session recorded before it may have ended while Paseo Subscriptions was off. */
+  /** When this run began: a session recorded before it may have ended while Accounts was off. */
   private readonly startedAt = Date.now();
-  /** Whether records of sessions that ended while Paseo Subscriptions was off are forgotten yet (once a run). */
+  /** Whether records of sessions that ended while Accounts was off are forgotten yet (once a run). */
   private endedForgotten = false;
   /** Upkeeps in which Paseo failed to say what became of each agent (see `forgetEndedSessions`). */
   private readonly endedUnanswered = new Map<string, number>();
@@ -832,10 +834,14 @@ export class Service {
 
   async start(): Promise<void> {
     if (this.stopped) return;
+    if (sideBySide) {
+      await Promise.all(FAMILIES.map((family) => this.ensureFamily(family)));
+      return;
+    }
     const prefs = this.prefs;
     console.log(
       logLine(
-        `[Paseo Subscriptions] data ${shownPath(dataDir())} launcher ${shownPath(launcherDir())} pi ${shownPath(piLauncherDir())} ` +
+        `[Accounts] data ${shownPath(dataDir())} launcher ${shownPath(launcherDir())} pi ${shownPath(piLauncherDir())} ` +
           `autoSwitch=${prefs.autoSwitch} paidApiFallback=${prefs.paidApiFallback} shareMcpSignIns=${prefs.shareMcpSignIns} ` +
           `autoContinue=${prefs.autoContinue} moveAgentsOnDefaultChange=${prefs.moveAgentsOnDefaultChange} ` +
           `balanceNewAgents=${prefs.balanceNewAgents} routingStrategy=${prefs.routingStrategy} ` +
@@ -909,7 +915,7 @@ export class Service {
     const adapter = this.adapters[family];
     const availability = await adapter.available().catch((error: unknown) => ({ ok: false, detail: describe(error) }));
     this.availability.set(family, { ...availability, at: Date.now() });
-    if (!availability.ok || this.stopped) return;
+    if (sideBySide || !availability.ok || this.stopped) return;
     const id = MAIN_ACCOUNT_ID[family];
     const seq = Symbol();
     this.identitySeq.set(id, seq);
@@ -1037,7 +1043,7 @@ export class Service {
         );
     }
     // Keep added Claude and Pi homes in step with main (shared entries, generated settings; a Pi home's
-    // sign-ins too) even when they're only used from a terminal, which Paseo Subscriptions never sees start.
+    // sign-ins too) even when they're only used from a terminal, which Accounts never sees start.
     // Homes sync independently (`prepareHome` takes that home's lock), so run them together: a tick
     // then waits for the slowest home, not the sum of all of them.
     const syncing = (await this.store.read()).accounts.filter(
@@ -1065,7 +1071,7 @@ export class Service {
     if (this.serverPaseo) {
       this.checkCodexSpeed();
       await this.forgetEndedSessions(this.serverPaseo).catch((error: unknown) =>
-        log("could not check which agents closed while Paseo Subscriptions was off", error),
+        log("could not check which agents closed while Accounts was off", error),
       );
       await this.resumeQuotaWaiters(this.serverPaseo);
       void this.alignSessions(this.serverPaseo).catch((error: unknown) => log("aligning agents failed", error));
@@ -1231,9 +1237,7 @@ export class Service {
         // Codex keys without a member don't tell whose they are.
         const known = target.family !== "codex" || (!!target.email && !!identity.email);
         if (target.kind === "managed" && known && isOtherLogin(target, identity)) {
-          console.log(
-            logLine(`[Paseo Subscriptions] ${target.label}'s folder holds another login; it needs a sign-in`),
-          );
+          console.log(logLine(`[Accounts] ${target.label}'s folder holds another login; it needs a sign-in`));
           target.signedIn = false;
           dropNextPick(draft, target);
           replaceSignedOut(draft, target, this.adapters[target.family].portable);
@@ -1268,9 +1272,7 @@ export class Service {
    * entry of that person's subscription.
    */
   private forgetReading(accountId: string, heirId?: string): void {
-    console.log(
-      logLine(`[Paseo Subscriptions] the CLI login for ${accountId} changed hands; dropping its old usage and limit`),
-    );
+    console.log(logLine(`[Accounts] the CLI login for ${accountId} changed hands; dropping its old usage and limit`));
     this.clearReadings(accountId);
     void this.apiUsage
       .leavePlan(accountId, heirId)
@@ -1295,10 +1297,10 @@ export class Service {
 
   /**
    * Forgets records from before this run of sessions that have ended since: an agent that closed
-   * while Paseo Subscriptions was off sent no `agent.closed`, and opened again while Paseo Subscriptions is off it runs on
+   * while Accounts was off sent no `agent.closed`, and opened again while Accounts is off it runs on
    * the CLI login. Once a run, once Paseo has said what became of each. Only open agents are listed and
    * the other recorded ones looked up by ID: listing archived agents pages through every agent the host
-   * ever had. One that closed and opened again while Paseo Subscriptions was off looks like one that
+   * ever had. One that closed and opened again while Accounts was off looks like one that
    * stayed open, so its record stays until its session next opens.
    */
   private async forgetEndedSessions(paseo: PaseoApi): Promise<void> {
@@ -1341,7 +1343,7 @@ export class Service {
       });
     }
     // No later hook drops what's kept for these: `onAgentArchived` never fires for an agent that ended
-    // while Paseo Subscriptions was off. One that reopens notes its model and turns again.
+    // while Accounts was off. One that reopens notes its model and turns again.
     for (const agentId of ended) this.forgetAgent(agentId);
     if (answered) this.endedForgotten = true;
   }
@@ -1490,7 +1492,7 @@ export class Service {
     this.unclaimedHomes = stray.map((name) => shownPath(join(homesDir(), name)));
     console.error(
       logLine(
-        `[Paseo Subscriptions] no account uses ${stray.join(", ")} in ${shownPath(homesDir())}, so ${stray.length === 1 ? "it is" : "they are"} left alone. ` +
+        `[Accounts] no account uses ${stray.join(", ")} in ${shownPath(homesDir())}, so ${stray.length === 1 ? "it is" : "they are"} left alone. ` +
           "If accounts are missing, restore state.json; otherwise sign them out and delete them yourself.",
       ),
     );
@@ -2042,7 +2044,7 @@ export class Service {
         const room = family === "claude" ? weeklyRoomScore(usage, pending, now) : null;
         return `${account.label} 5h ${pace.fiveHour.toFixed(1)} wk ${pace.weekly.toFixed(1)} score ${pace.score.toFixed(1)} gated ${pace.gated ? "yes" : "no"} pending ${pending} seen 5h ${seen}${family === "claude" ? ` week room ${room === null ? "?" : room.toFixed(2)}` : ""}`;
       });
-    console.log(logLine(`[Paseo Subscriptions] placed ${agentId} on ${chosen.label} (${why}): ${parts.join("; ")}`));
+    console.log(logLine(`[Accounts] placed ${agentId} on ${chosen.label} (${why}): ${parts.join("; ")}`));
   }
 
   /**
@@ -2173,7 +2175,7 @@ export class Service {
       if (opening) opening.unavailable = true;
       console.log(
         logLine(
-          `[Paseo Subscriptions] ${request.provider} agent ${request.agentId} not routed: ${PROVIDER_NAME[family]} isn't available here (${request.reason})`,
+          `[Accounts] ${request.provider} agent ${request.agentId} not routed: ${PROVIDER_NAME[family]} isn't available here (${request.reason})`,
         ),
       );
       return undefined;
@@ -2184,7 +2186,7 @@ export class Service {
     if (abandoned?.aborted) return undefined;
     const now = Date.now();
     const interactive = request.purpose === "interactive";
-    // The first session a Paseo Subscriptions reload opens is the one it rolls back if the reload fails.
+    // The first session a Accounts reload opens is the one it rolls back if the reload fails.
     const reload = interactive ? this.reloads.get(request.agentId) : undefined;
     if (reload) reload.opens += 1;
     const ownReload = reload?.opens === 1;
@@ -2248,7 +2250,7 @@ export class Service {
       if (opening) opening.unavailable = true;
       console.log(
         logLine(
-          `[Paseo Subscriptions] ${request.provider} agent ${request.agentId} not routed: no account is signed in in ${shownPath(main)}`,
+          `[Accounts] ${request.provider} agent ${request.agentId} not routed: no account is signed in in ${shownPath(main)}`,
         ),
       );
       return undefined;
@@ -2392,7 +2394,7 @@ export class Service {
     if (decision.nextPick && Date.parse(decision.nextPick.until) > now) {
       console.log(
         logLine(
-          `[Paseo Subscriptions] next-agent pick ${decision.bind?.source === "user" ? "used" : "dropped, as its account can't take agents now"}: ${request.agentId}`,
+          `[Accounts] next-agent pick ${decision.bind?.source === "user" ? "used" : "dropped, as its account can't take agents now"}: ${request.agentId}`,
         ),
       );
     }
@@ -2412,7 +2414,7 @@ export class Service {
     ) {
       console.log(
         logLine(
-          `[Paseo Subscriptions] the account chosen for ${request.agentId} before it started can't take it now, so it starts as any new agent would`,
+          `[Accounts] the account chosen for ${request.agentId} before it started can't take it now, so it starts as any new agent would`,
         ),
       );
     }
@@ -2433,7 +2435,7 @@ export class Service {
     }
     console.log(
       logLine(
-        `[Paseo Subscriptions] ${request.provider} agent ${request.agentId} → ${account.label} (${request.reason}${
+        `[Accounts] ${request.provider} agent ${request.agentId} → ${account.label} (${request.reason}${
           decision.skipped ? `; skipped ${decision.skipped.account.label}: ${decision.skipped.why}` : ""
         }${kept && account.id !== this.runningOn(state, request.agentId, family) ? "; once its running work ends" : ""})`,
       ),
@@ -2556,7 +2558,7 @@ export class Service {
     if (!family) return;
     const adapter = this.adapters[family];
     // The account the turn ran on, read before anything that takes a while: the agent may be moved
-    // meanwhile, and the limit is still this account's. While a Paseo Subscriptions reload is under way, it's the
+    // meanwhile, and the limit is still this account's. While a Accounts reload is under way, it's the
     // account of the session that reload's record replaced: Paseo asks where the new session opens
     // before it closes the old one, which can go on answering until then.
     const ranOn = await this.store.read();
@@ -2605,9 +2607,7 @@ export class Service {
       const unavailable = bedrock ? detectBedrockModelUnavailable(turn) : null;
       if (unavailable && ranAccount) {
         console.log(
-          logLine(
-            `[Paseo Subscriptions] ${agentId}'s model isn't available on ${ranAccount.label}: ${unavailable.message}`,
-          ),
+          logLine(`[Accounts] ${agentId}'s model isn't available on ${ranAccount.label}: ${unavailable.message}`),
         );
         await this.noteBedrockTurn(
           context.paseo,
@@ -2722,7 +2722,7 @@ export class Service {
 
   /**
    * A closed agent runs nowhere until a session opens again: through routing, which records it, or
-   * while Paseo Subscriptions is off, on the CLI login, which no record stands for. So its record goes, unless a
+   * while Accounts is off, on the CLI login, which no record stands for. So its record goes, unless a
    * session opened since the close.
    */
   async onAgentClosed(agentId: string): Promise<void> {
@@ -2886,7 +2886,7 @@ export class Service {
     if (!check.fatal)
       console.log(
         logLine(
-          `[Paseo Subscriptions] ${account.label}'s turn failed on what looked like a refused key, but it couldn't be checked: ${check.message} It stays signed in.`,
+          `[Accounts] ${account.label}'s turn failed on what looked like a refused key, but it couldn't be checked: ${check.message} It stays signed in.`,
         ),
       );
     return check.fatal;
@@ -2916,7 +2916,7 @@ export class Service {
     if (!check.fatal) {
       console.log(
         logLine(
-          `[Paseo Subscriptions] ${account.label}'s turn failed on what looked like refused AWS credentials, but they couldn't be checked: ${check.message} It stays usable.`,
+          `[Accounts] ${account.label}'s turn failed on what looked like refused AWS credentials, but they couldn't be checked: ${check.message} It stays usable.`,
         ),
       );
       return null;
@@ -3142,7 +3142,7 @@ export class Service {
     const { paseo, agentId, account, now, base } = stopped;
     console.warn(
       logLine(
-        `[Paseo Subscriptions] not switching ${agentId} again: it changed accounts ${this.switchGuard.limit} times in 10 minutes`,
+        `[Accounts] not switching ${agentId} again: it changed accounts ${this.switchGuard.limit} times in 10 minutes`,
       ),
     );
     if (!this.noticeDue(agentId, now)) return;
@@ -3151,7 +3151,7 @@ export class Service {
       to: account.label,
       reason,
       outcome: "stayed",
-      detail: `It changed accounts ${this.switchGuard.limit} times in 10 minutes, so Paseo Subscriptions stopped switching it for now. Pick an account from the account button to carry on.`,
+      detail: `It changed accounts ${this.switchGuard.limit} times in 10 minutes, so Accounts stopped switching it for now. Pick an account from the account button to carry on.`,
     });
   }
 
@@ -3191,7 +3191,7 @@ export class Service {
         await this.noteElsewhere(paseo, agentId, account, "limit", null, elsewhere, "resume");
         return;
       }
-      console.log(logLine(`[Paseo Subscriptions] ${account.label} was just reset; ${agentId} carries on where it is`));
+      console.log(logLine(`[Accounts] ${account.label} was just reset; ${agentId} carries on where it is`));
       if (!this.prefs.autoContinue) return;
       if (this.switchGuard.allows(agentId, now)) {
         this.switchGuard.note(agentId, now);
@@ -3212,7 +3212,7 @@ export class Service {
         this.quotaWait.set(agentId, { account, problem, endedAt });
     };
     if (problem.kind === "signed_out")
-      console.log(logLine(`[Paseo Subscriptions] ${account.label} is signed out (agent ${agentId})`));
+      console.log(logLine(`[Accounts] ${account.label} is signed out (agent ${agentId})`));
 
     if (!this.prefs.autoSwitch) {
       if (!resuming && !elsewhere) waitForQuota();
@@ -3223,9 +3223,7 @@ export class Service {
     if (problem.kind === "limit" && this.keptAtLimit(latest, agentId, account.id)) {
       // Pinned there with `allowLimited`: its work belongs on this account, so it stops where it is.
       // The row says so, so a caller sees the stop was intended (`allowLimited`), not a lack of room.
-      console.log(
-        logLine(`[Paseo Subscriptions] ${agentId} is kept on ${account.label} past its limit; not moving it`),
-      );
+      console.log(logLine(`[Accounts] ${agentId} is kept on ${account.label} past its limit; not moving it`));
       await this.appendRow(paseo, agentId, {
         family,
         from: account.label,
@@ -3235,7 +3233,7 @@ export class Service {
         ...NOT_CONTINUED,
         outcome: "stayed",
         allowLimited: true,
-        detail: `It's pinned to ${account.label} past its limit, so Paseo Subscriptions left it there. Pick another account from the account button to carry on elsewhere.`,
+        detail: `It's pinned to ${account.label} past its limit, so Accounts left it there. Pick another account from the account button to carry on elsewhere.`,
         at: new Date(now).toISOString(),
       });
       return;
@@ -3485,7 +3483,7 @@ export class Service {
     }
     console.log(
       logLine(
-        `[Paseo Subscriptions] ${account.label} hit ${hit.kind === "window" && hit.scope ? `its ${hit.scope}` : `a ${hit.kind}`} limit (agent ${agentId}): ${hit.message}`,
+        `[Accounts] ${account.label} hit ${hit.kind === "window" && hit.scope ? `its ${hit.scope}` : `a ${hit.kind}`} limit (agent ${agentId}): ${hit.message}`,
       ),
     );
     return resetsAt;
@@ -3498,9 +3496,7 @@ export class Service {
   ): Promise<boolean> {
     const persistedAt = findAccount(await this.store.read(), account.id)?.lastResetAt;
     if (this.recentlyRedeemed(account.id, persistedAt) && !(await this.predatesReset(account, problem))) {
-      console.log(
-        logLine(`[Paseo Subscriptions] no automatic reset for ${account.label}: the last one didn't lift this limit`),
-      );
+      console.log(logLine(`[Accounts] no automatic reset for ${account.label}: the last one didn't lift this limit`));
       this.refuseResets(await this.store.read(), account);
       return false;
     }
@@ -3522,13 +3518,13 @@ export class Service {
     if (reply.outcome === "not_limited") {
       // Refilled since this turn stopped (another host sharing the account, or the user, spent a
       // reset), so carry on here without spending a second one.
-      console.log(logLine(`[Paseo Subscriptions] ${account.label} has room again; ${agentId} carries on where it is`));
+      console.log(logLine(`[Accounts] ${account.label} has room again; ${agentId} carries on where it is`));
       this.switchGuard.note(agentId, now);
       await this.refilled(account.id, reply.left);
       if (this.prefs.autoContinue) await this.carryOn(paseo, agentId, endedAt);
       return true;
     }
-    console.log(logLine(`[Paseo Subscriptions] no automatic reset for ${account.label}: ${reply.message}`));
+    console.log(logLine(`[Accounts] no automatic reset for ${account.label}: ${reply.message}`));
     return false;
   }
 
@@ -3564,7 +3560,7 @@ export class Service {
         await this.refilled(banked.id, reply.left);
         return { account: banked, note: null };
       }
-      console.log(logLine(`[Paseo Subscriptions] no automatic reset for ${banked.label}: ${reply.message}`));
+      console.log(logLine(`[Accounts] no automatic reset for ${banked.label}: ${reply.message}`));
     }
   }
 
@@ -3605,7 +3601,7 @@ export class Service {
         });
         return false;
       }
-      console.log(logLine(`[Paseo Subscriptions] not continuing ${agentId}: ${result.skipped}`));
+      console.log(logLine(`[Accounts] not continuing ${agentId}: ${result.skipped}`));
       detail = result.skipped;
     } else if (
       otherFamily &&
@@ -3775,7 +3771,7 @@ export class Service {
     return true;
   }
 
-  /** Says why Paseo Subscriptions left a parked Codex tab alone. */
+  /** Says why Accounts left a parked Codex tab alone. */
   private async noteElsewhere(
     paseo: PaseoApi,
     agentId: string,
@@ -3787,7 +3783,7 @@ export class Service {
   ): Promise<void> {
     console.log(
       logLine(
-        `[Paseo Subscriptions] not ${skipped === "switch" ? "switching" : "resuming"} ${agentId} automatically: its task continues in ${elsewhere.agentId}`,
+        `[Accounts] not ${skipped === "switch" ? "switching" : "resuming"} ${agentId} automatically: its task continues in ${elsewhere.agentId}`,
       ),
     );
     const now = Date.now();
@@ -3800,7 +3796,7 @@ export class Service {
       resetsAt,
       ...NOT_CONTINUED,
       outcome: "stayed",
-      detail: `This task continues in “${elsewhere.title}”, so Paseo Subscriptions didn't ${skipped} this tab automatically. Carry on there, or pick an account from the account button to continue from here.`,
+      detail: `This task continues in “${elsewhere.title}”, so Accounts didn't ${skipped} this tab automatically. Carry on there, or pick an account from the account button to continue from here.`,
       at: new Date(now).toISOString(),
     });
   }
@@ -3979,7 +3975,7 @@ export class Service {
         retry: pending !== minted,
       })
       .catch((error: unknown): RedeemReply => ({ outcome: "error", message: describe(error), left: null }));
-    console.log(logLine(`[Paseo Subscriptions] banked reset on ${account.label}: ${reply.outcome}`));
+    console.log(logLine(`[Accounts] banked reset on ${account.label}: ${reply.outcome}`));
     const afterCall = await this.store.read();
     const answered = findAccount(afterCall, account.id);
     if (!answered || openClaim(afterCall, answered, Date.now())?.claimId !== pending) return changed;
@@ -4166,8 +4162,8 @@ export class Service {
   }
 
   /**
-   * The account an agent's live session really runs on. Paseo Subscriptions records every session it routes; one
-   * it never routed (opened before Paseo Subscriptions was installed, or while it was stopped) has no account
+   * The account an agent's live session really runs on. Accounts records every session it routes; one
+   * it never routed (opened before Accounts was installed, or while it was stopped) has no account
    * override, so it runs on the CLI login.
    */
   private runningOn(state: StoredState, agentId: string, family: Family): string | undefined {
@@ -4252,7 +4248,7 @@ export class Service {
     if (!this.prefs.autoContinue) return false;
     const agent = await this.untouchedSince(paseo, agentId, turn, messageBy);
     if (!agent || !ready(agent) || this.stopped || this.turnAt.get(agentId) !== turn) {
-      console.log(logLine(`[Paseo Subscriptions] not continuing ${agentId}: it was used or put away since its limit`));
+      console.log(logLine(`[Accounts] not continuing ${agentId}: it was used or put away since its limit`));
       return false;
     }
     if (!this.prefs.autoContinue) return false;
@@ -4597,7 +4593,7 @@ export class Service {
       return {
         skipped:
           api.length > 0
-            ? `The only ${name} accounts with room use an API key, which Paseo Subscriptions doesn't move work onto by itself. To use one, start a ${name} agent and pick it from the agent's account button${setting ? ", or turn on “Use paid APIs as a last resort”" : ""}.`
+            ? `The only ${name} accounts with room use an API key, which Accounts doesn't move work onto by itself. To use one, start a ${name} agent and pick it from the agent's account button${setting ? ", or turn on “Use paid APIs as a last resort”" : ""}.`
             : `Every ${name} account is at its limit too.`,
       };
     }
@@ -4656,7 +4652,7 @@ export class Service {
         });
       },
     });
-    console.log(logLine(`[Paseo Subscriptions] ${agentId} continues on ${name} (${account.label}) in ${fork.agentId}`));
+    console.log(logLine(`[Accounts] ${agentId} continues on ${name} (${account.label}) in ${fork.agentId}`));
     return {
       fork,
       to: account.label,
@@ -5486,9 +5482,7 @@ export class Service {
       account.signedIn = true;
     });
     console.log(
-      logLine(
-        `[Paseo Subscriptions] ${previous ? "updated" : "added"} Vertex AI account ${label} (${project}, ${region})`,
-      ),
+      logLine(`[Accounts] ${previous ? "updated" : "added"} Vertex AI account ${label} (${project}, ${region})`),
     );
     return { accountId: id };
   }
@@ -5669,7 +5663,7 @@ export class Service {
     const families = await this.families.resolve(paseo);
     const family = families[info.provider];
     const state = await this.store.read();
-    // A thread whose session opened without Paseo Subscriptions (on the CLI login) belongs to the account it's
+    // A thread whose session opened without Accounts (on the CLI login) belongs to the account it's
     // pinned to, which holds its history, so it reopens there.
     // A same-conversation reload already pinned this thread to the other account, and one on its way
     // back to the account that can read it to that. This guard would pin it to the session it's leaving.
@@ -5739,12 +5733,12 @@ export class Service {
         // Paseo stopped waiting for routing and reopened the session as it was (see `onSessionOpen`).
         result = {
           ok: false,
-          error: "Paseo Subscriptions couldn't pick its account in time, so it reopened on your CLI login",
+          error: "Accounts couldn't pick its account in time, so it reopened on your CLI login",
           timedOut: false,
         };
       }
       if (!result.ok) {
-        console.warn(logLine(`[Paseo Subscriptions] could not reopen ${agentId}: ${result.error}`));
+        console.warn(logLine(`[Accounts] could not reopen ${agentId}: ${result.error}`));
         // Paseo asks for the new session's environment before it closes the old one, so a failed reload
         // has still recorded a session that never opened. One that ran out of time may yet open, unless
         // it's tried again: the next reload records where the session opens. Only this reload's own
@@ -6062,7 +6056,7 @@ export class Service {
       if (summary.reopened.length + summary.deferred.length + summary.failed.length > 0) {
         console.log(
           logLine(
-            `[Paseo Subscriptions] aligned agents with their accounts: ${summary.reopened.length} moved, ${summary.deferred.length} after their turn, ${summary.failed.length} failed`,
+            `[Accounts] aligned agents with their accounts: ${summary.reopened.length} moved, ${summary.deferred.length} after their turn, ${summary.failed.length} failed`,
           ),
         );
       }
@@ -6172,9 +6166,9 @@ export class Service {
    * (picked for it, or made the default) is routed there anyway, so it never comes to this.
    *
    * A Claude key is a stand-in only while `paidApiFallback` is on. A session paid fallback opened on
-   * one (`LiveSession.standIn`), or a binding Paseo Subscriptions made to one (`Binding.standIn`), still counts
+   * one (`LiveSession.standIn`), or a binding Accounts made to one (`Binding.standIn`), still counts
    * after the setting is turned off, so the agent is moved back, once the account it goes
-   * to can take it: not onto one that's out too. So does a login that Paseo Subscriptions bound the
+   * to can take it: not onto one that's out too. So does a login that Accounts bound the
    * agent to before it switched to an API key. A stand-in that's the agent's own route is where it
    * belongs, so a move onto it (Bedrock to the key the user picked) goes ahead as on any other account.
    */
@@ -6196,7 +6190,7 @@ export class Service {
 
   /**
    * Whether a session opening on `account` is there only by paid fallback: a paid stand-in, or an
-   * account Paseo Subscriptions bound the agent to as one (`Binding.standIn`), that isn't where the agent routes
+   * account Accounts bound the agent to as one (`Binding.standIn`), that isn't where the agent routes
    * (see `routeOf`).
    */
   private fellBackTo(state: StoredState, agentId: string, family: Family, account: StoredAccount): boolean {
@@ -6210,7 +6204,7 @@ export class Service {
 
   /**
    * Where an agent routes by its own choice: the account it's bound to, or else the default it
-   * follows. A binding Paseo Subscriptions made to a paid stand-in (`Binding.standIn`) isn't its choice.
+   * follows. A binding Accounts made to a paid stand-in (`Binding.standIn`) isn't its choice.
    */
   private routeOf(state: StoredState, agentId: string, family: Family): StoredAccount | undefined {
     const binding = state.bindings[agentId];
@@ -6813,10 +6807,11 @@ export class Service {
       };
     });
 
+    for (const account of accounts) account.portals = portals(account);
     const view: StateView = {
       version: 1 as const,
       accounts,
-      ...(!familyFilter || familyFilter === "claude" ? await this.localAuthSummary(state) : {}),
+      ...(!sideBySide && (!familyFilter || familyFilter === "claude") ? await this.localAuthSummary(state) : {}),
       hideCliLogins: state.pausedCliLogins !== undefined,
       agents: routes,
       logins: [...this.logins.values()].map((login) => login.view),
@@ -6936,6 +6931,7 @@ export class Service {
   }
 
   private cachedAgents(paseo: PaseoApi): Promise<AgentInfo[]> {
+    if (sideBySide) return Promise.resolve([]);
     const cached = this.agentCache;
     if (cached && withinTtl(cached.at, Date.now(), cached.pending ? AGENT_LIST_WAIT_MS : AGENT_LIST_MS))
       return cached.agents;
@@ -7049,9 +7045,7 @@ export class Service {
     });
     const account = findAccount(state, accountId);
     if (!account) throw new Error("That account no longer exists.");
-    console.log(
-      logLine(`[Paseo Subscriptions] next new ${account.family} agent: ${enabled ? account.label : "pick canceled"}`),
-    );
+    console.log(logLine(`[Accounts] next new ${account.family} agent: ${enabled ? account.label : "pick canceled"}`));
     return { until };
   }
 
@@ -7110,7 +7104,7 @@ export class Service {
       if (keepOpen) {
         console.log(
           logLine(
-            `[Paseo Subscriptions] ${account.label} is the default now; ${kept} open agent${kept === 1 ? " stays on its" : "s stay on their"} account`,
+            `[Accounts] ${account.label} is the default now; ${kept} open agent${kept === 1 ? " stays on its" : "s stay on their"} account`,
           ),
         );
       }
@@ -7248,7 +7242,7 @@ export class Service {
       changed = true;
     });
     if (!changed) return { ...emptySummary(), stayed: 0 };
-    console.log(logLine(`[Paseo Subscriptions] ${account.label} is ${enabled ? "enabled" : "disabled"}`));
+    console.log(logLine(`[Accounts] ${account.label} is ${enabled ? "enabled" : "disabled"}`));
     let stayed = 0;
     if (!enabled && !this.adapters[account.family].portable) {
       // Threads with history can't move, so they stay whatever reconciling does.
@@ -7279,7 +7273,7 @@ export class Service {
 
   /**
    * Pins every existing agent of a non-portable provider to the account it runs on now, before the
-   * default changes. Agents that haven't opened a session since Paseo Subscriptions was installed have no pin yet.
+   * default changes. Agents that haven't opened a session since Accounts was installed have no pin yet.
    */
   private async pinThreads(paseo: PaseoApi, family: Family): Promise<void> {
     const families = await this.families.resolve(paseo);
@@ -7295,7 +7289,7 @@ export class Service {
     await this.store.update((draft) => {
       for (const id of ids) {
         if (draft.bindings[id]) continue;
-        // A thread lives where its session ran: the CLI login when Paseo Subscriptions never routed it.
+        // A thread lives where its session ran: the CLI login when Accounts never routed it.
         draft.bindings[id] = { accountId: this.runningOn(draft, id, family) ?? current.id, source: "thread", at };
       }
     });
@@ -7493,9 +7487,7 @@ export class Service {
     this.noteAccountHomes(restored);
     void this.refreshLaunchers().catch((error: unknown) => log("could not write the shell launchers", error));
     void this.alignSessions(this.serverPaseo ?? paseo).catch((error: unknown) => log("aligning agents failed", error));
-    console.log(
-      logLine(`[Paseo Subscriptions] restored registry snapshot ${name} (${restored.accounts.length} accounts)`),
-    );
+    console.log(logLine(`[Accounts] restored registry snapshot ${name} (${restored.accounts.length} accounts)`));
     return { accounts: restored.accounts.length };
   }
 
@@ -7958,7 +7950,7 @@ export class Service {
             return reply(
               "pending",
               null,
-              "The reload is taking a while. The agent's timeline and subscriptions.state say where it lands.",
+              "The reload is taking a while. The agent's timeline and accounts.state say where it lands.",
               { stopped: ended },
             );
           }
@@ -7975,12 +7967,9 @@ export class Service {
       handedOff = true;
       if (await settles(move, replyBy - performance.now())) return move;
       move.catch((error: unknown) => log(`moving ${agentId} before the limit failed`, error));
-      return reply(
-        "pending",
-        null,
-        "It's still moving. The agent's timeline and subscriptions.state say where it lands.",
-        { stopped: ended },
-      );
+      return reply("pending", null, "It's still moving. The agent's timeline and accounts.state say where it lands.", {
+        stopped: ended,
+      });
     } finally {
       if (!handedOff) release();
     }
@@ -8107,9 +8096,7 @@ export class Service {
     }
     if (archived.length > 0)
       console.log(
-        logLine(
-          `[Paseo Subscriptions] archived ${archived.length} conversation(s) that kept ${account.label} from being removed`,
-        ),
+        logLine(`[Accounts] archived ${archived.length} conversation(s) that kept ${account.label} from being removed`),
       );
     return archived;
   }
@@ -8154,7 +8141,7 @@ export class Service {
       }
     }
     // A home kept outside the plugin's `homes/` (where added Claude and Pi accounts are kept) is the
-    // user's: removing its account only takes it out of Paseo Subscriptions, and its folder, sign-in or key and
+    // user's: removing its account only takes it out of Accounts, and its folder, sign-in or key and
     // script stay. Asked to, it's signed out too, once nothing runs on it. A Pi or Claude API account's
     // sign-in is the key in its folder, which stays, so there's nothing to sign out.
     const { home } = account;
@@ -8265,7 +8252,7 @@ export class Service {
         : "its files and script stay";
       console.log(
         logLine(
-          `[Paseo Subscriptions] removed ${account.label} from Paseo Subscriptions only: ${shownPath(account.home)} isn't a folder Paseo Subscriptions made in ${shownPath(homesDir())}; ${what}`,
+          `[Accounts] removed ${account.label} from Accounts only: ${shownPath(account.home)} isn't a folder Accounts made in ${shownPath(homesDir())}; ${what}`,
         ),
       );
     }
@@ -8359,7 +8346,7 @@ export class Service {
     });
     console.log(
       logLine(
-        `[Paseo Subscriptions] added Azure OpenAI account ${input.label.trim()} (${new URL(endpoint).host})${check.ok ? "" : "; its key couldn't be checked"}`,
+        `[Accounts] added Azure OpenAI account ${input.label.trim()} (${new URL(endpoint).host})${check.ok ? "" : "; its key couldn't be checked"}`,
       ),
     );
     return { accountId: id, warning: check.ok ? null : `Saved, but the key couldn't be checked: ${check.message}` };
@@ -8427,9 +8414,7 @@ export class Service {
         });
       });
       console.log(
-        logLine(
-          `[Paseo Subscriptions] updated ${account.label}'s Azure settings (endpoint ${endpoint}, key …${keyHint(key)})`,
-        ),
+        logLine(`[Accounts] updated ${account.label}'s Azure settings (endpoint ${endpoint}, key …${keyHint(key)})`),
       );
       await this.adapters.codex
         .prepareHome(home)
@@ -8486,9 +8471,7 @@ export class Service {
   /** Notes a turn without a token count, so the card says its totals are short. */
   private async noteUncounted(accountId: string, agentId: string, turnKey: string): Promise<void> {
     if (!(await this.accountForUsage(accountId)) || !(await this.apiUsage.noteUncounted(accountId, turnKey))) return;
-    console.log(
-      logLine(`[Paseo Subscriptions] found no token count for ${agentId}'s last turn, so its tokens aren't counted`),
-    );
+    console.log(logLine(`[Accounts] found no token count for ${agentId}'s last turn, so its tokens aren't counted`));
   }
 
   // ------------------------------------------------------------------ AWS Bedrock accounts
@@ -8522,6 +8505,7 @@ export class Service {
     const id = await this.withNewHome("claude", async (id, home) => {
       await writeBedrockAccount(home, account);
       await this.adapters.claude.prepareHome(home);
+      if (sideBySide && input.shareSessions) throw new Error("Preview accounts keep separate sessions.");
       if (input.shareSessions) await this.adapters.claude.shareSessions?.(home, true);
       await this.accountSettings.run(() =>
         this.store.update((draft) => {
@@ -8538,7 +8522,7 @@ export class Service {
     });
     console.log(
       logLine(
-        `[Paseo Subscriptions] added AWS Bedrock account ${input.label.trim()} (${account.region}, ${account.source} credentials)${check.ok ? "" : "; its credentials couldn't be checked"}`,
+        `[Accounts] added AWS Bedrock account ${input.label.trim()} (${account.region}, ${account.source} credentials)${check.ok ? "" : "; its credentials couldn't be checked"}`,
       ),
     );
     return { accountId: id, warning: check.ok ? null : `Saved, but ${lowerFirst(check.message)}` };
@@ -8548,7 +8532,7 @@ export class Service {
    * Changes a Bedrock account's region, credentials (an access key's secret left empty keeps it, for
    * the same key ID), model overrides or price table. Changed credentials or region are checked as when
    * adding, and its `settings.json` is remade at once. Saving a refused account checks it even when
-   * nothing changed, since credentials outside Paseo Subscriptions may work again (after an
+   * nothing changed, since credentials outside Accounts may work again (after an
    * `aws sso login`, say); a change to its prices alone doesn't.
    */
   async updateBedrockAccount(
@@ -8629,7 +8613,7 @@ export class Service {
       if (!settingsChanged) return { warning };
       console.log(
         logLine(
-          `[Paseo Subscriptions] updated ${stored.label}'s Bedrock settings (region ${account.region}, source ${account.source})`,
+          `[Accounts] updated ${stored.label}'s Bedrock settings (region ${account.region}, source ${account.source})`,
         ),
       );
       // Its settings.json follows bedrock.json (see bedrockSettings): remade now, not at the next sync.
@@ -8842,7 +8826,7 @@ export class Service {
         return { account, proxy, kept };
       }),
     );
-    console.log(logLine(`[Paseo Subscriptions] set ${account.label}'s proxy to ${proxy ? maskProxy(proxy) : "none"}`));
+    console.log(logLine(`[Accounts] set ${account.label}'s proxy to ${proxy ? maskProxy(proxy) : "none"}`));
     void this.checkEgress(account).catch((error: unknown) => log(`egress check for ${account.label} failed`, error));
     if (account.kind === "main" && account.family === "pi") await this.followMainSettings(account.family);
     // Added accounts without proxies inherit the CLI login's proxy from main's settings.
@@ -8855,6 +8839,7 @@ export class Service {
 
   /** Refuses sharing a new account's sessions folder where the family has no such choice. */
   private canShareSessions(family: Family, share: boolean): void {
+    if (sideBySide && share) throw new Error("Preview accounts keep separate sessions.");
     if (share && !this.adapters[family].shareSessions)
       throw new Error("Sessions can only be shared for Claude accounts.");
   }
@@ -8884,7 +8869,7 @@ export class Service {
   /**
    * A new proxy on the CLI login is also every added account's without one of its own, so it's
    * refused while one of those sends its key over plain http:// through it: to this machine too,
-   * unless the no-proxy list keeps it direct. Paseo Subscriptions gives Paseo's agents this machine's addresses
+   * unless the no-proxy list keeps it direct. Accounts gives Paseo's agents this machine's addresses
    * as direct, but the proxy also reaches the account as `httpProxy` in its settings, which Pi
    * applies without that list wherever the variables are missing (see `crossesInheritedProxy`).
    */
@@ -8984,7 +8969,7 @@ export class Service {
     const adapter = this.adapters[account.family];
     const egress = adapter.egress?.bind(adapter);
     if (this.stopped || !egress || account.vertex || !account.signedIn) return;
-    // Paseo Subscriptions checks Pi's CLI login too: its proxy reaches its agents (see `PiAdapter.env`).
+    // Accounts checks Pi's CLI login too: its proxy reaches its agents (see `PiAdapter.env`).
     if (account.kind === "main" ? account.family !== "claude" && account.family !== "pi" : !account.home) return;
     const { id } = account;
     const probe = Symbol();
@@ -9069,9 +9054,7 @@ export class Service {
       });
     });
     console.log(
-      logLine(
-        `[Paseo Subscriptions] added ${FAMILY_LABEL[family]} API account ${input.label.trim()} (key …${keyHint(key)})`,
-      ),
+      logLine(`[Accounts] added ${FAMILY_LABEL[family]} API account ${input.label.trim()} (key …${keyHint(key)})`),
     );
     await this.placeHomes().catch((error: unknown) => log("moving accounts' homes failed", error));
     await this.refreshLaunchers().catch((error: unknown) => log("could not write the shell launchers", error));
@@ -9091,7 +9074,7 @@ export class Service {
         const key = input.key?.trim() || null;
         const baseUrl = apiBaseUrl(account.family, input.baseUrl);
         const updated = logLine(
-          `[Paseo Subscriptions] updated ${account.label}'s API settings${key ? ` (key …${keyHint(key)})` : ""}${baseUrl ? ` (base URL ${baseUrl})` : ""}`,
+          `[Accounts] updated ${account.label}'s API settings${key ? ` (key …${keyHint(key)})` : ""}${baseUrl ? ` (base URL ${baseUrl})` : ""}`,
         );
         // Pi's own login keeps its key in Pi's own files, which the adapter changes in place.
         if (account.kind === "main" && adapter.mainApi && adapter.setApi) {
@@ -9306,9 +9289,9 @@ export class Service {
 
   /**
    * Adds a folder Claude Code is signed in with already (with a subscription) as an account: one the
-   * user set up, or one Paseo Subscriptions kept when its account was removed. The folder stays put,
+   * user set up, or one Accounts kept when its account was removed. The folder stays put,
    * unless it's in the plugin's `homes/` or a folder picked before, which it moves out of like any
-   * account's (see `placeHomes`); removing the account later only takes it out of Paseo Subscriptions, as for
+   * account's (see `placeHomes`); removing the account later only takes it out of Accounts, as for
    * any folder outside `homes/`. Refused, saying why, for a folder `chooseImportedHome` turns down,
    * one not signed in with a Claude subscription, or one signed in as an account here already.
    * Returns the new account's ID.
@@ -9325,7 +9308,7 @@ export class Service {
         `${shown} is an AWS Bedrock account's folder, not one signed in with a Claude subscription. Add it again with “AWS Bedrock” instead.`,
       );
     const identity = await this.adapters.claude.identity(home, { livePlan: true }).catch((error: unknown) => {
-      throw new Error(`Paseo Subscriptions couldn't tell whether ${shown} is signed in: ${describe(error)}`);
+      throw new Error(`Accounts couldn't tell whether ${shown} is signed in: ${describe(error)}`);
     });
     if (!identity.signedIn) {
       throw new Error(
@@ -9368,7 +9351,7 @@ export class Service {
     if (!added) throw new Error(`Could not find the imported account in ${shown}.`);
     this.identityCheckedAt.set(added.id, Date.now());
     this.noteBilling(added.id, identity);
-    console.log(logLine(`[Paseo Subscriptions] added ${shownPath(home)}, signed in already, as ${added.label}`));
+    console.log(logLine(`[Accounts] added ${shownPath(home)}, signed in already, as ${added.label}`));
     await this.placeHomes().catch((error: unknown) => log("moving accounts' homes failed", error));
     await this.refreshLaunchers().catch((error: unknown) => log("could not write the shell launchers", error));
     void this.refreshUsage(added.id, true).catch((error: unknown) =>
@@ -9378,7 +9361,7 @@ export class Service {
   }
 
   /**
-   * Adds back a Pi account from its folder, which Paseo Subscriptions set up and kept when the account was
+   * Adds back a Pi account from its folder, which Accounts set up and kept when the account was
    * removed (outside `homes/`, removing one only unregisters it): its key, base URL and proxy are
    * still in its `zerosub.json`. The folder stays put, unless it's in `homes/` or a folder
    * picked before, which it moves out of like any account's. Its name is the folder's.
@@ -9427,7 +9410,7 @@ export class Service {
     await this.adapters.pi
       .prepareHome(home, this.stillHas(added))
       .catch((error: unknown) => log(`could not refresh the home of ${added.label}`, error));
-    console.log(logLine(`[Paseo Subscriptions] added the Pi account in ${shownPath(home)} back as ${added.label}`));
+    console.log(logLine(`[Accounts] added the Pi account in ${shownPath(home)} back as ${added.label}`));
     await this.placeHomes().catch((error: unknown) => log("moving accounts' homes failed", error));
     await this.refreshLaunchers().catch((error: unknown) => log("could not write the shell launchers", error));
     void this.checkEgress(added).catch((error: unknown) => log(`egress check for ${added.label} failed`, error));
@@ -9447,6 +9430,7 @@ export class Service {
   }
 
   placeHomes(): Promise<void> {
+    if (sideBySide) return Promise.resolve();
     return this.homePlacement.placeHomes();
   }
 
@@ -9535,7 +9519,7 @@ export class Service {
       const target = findAccount(draft, accountId);
       if (target) delete target.browserProfile;
     });
-    console.log(logLine(`[Paseo Subscriptions] reset browser profile for ${account.id}`));
+    console.log(logLine(`[Accounts] reset browser profile for ${account.id}`));
     return { ok: true as const, accountId: account.id, removed };
   }
 
@@ -9643,18 +9627,16 @@ export class Service {
       throw new Error(`${existing.label} uses AWS credentials. Change them from its card instead.`);
     if (existing?.auth === "api")
       throw new Error(`${existing.label} uses an API key. Change the key from its card instead.`);
+    if (sideBySide && (scope !== undefined || existing?.kind === "main" || shareSessions))
+      throw new Error("Preview supports isolated account sign-in only.");
     const main = scope === undefined ? null : resolve(scope);
     if (main !== null) {
       if (family !== "claude" || !existing)
         throw new Error("Only an existing Claude account signs in for a provider's own config folder.");
       if (!existing.identity)
-        throw new Error(
-          `Paseo Subscriptions doesn't know who ${existing.label} is signed in as yet. Refresh it, then try again.`,
-        );
+        throw new Error(`Accounts doesn't know who ${existing.label} is signed in as yet. Refresh it, then try again.`);
       if (!(claudeMainDirs() ?? []).includes(main))
-        throw new Error(
-          `No Claude provider routed by Paseo Subscriptions uses ${shownPath(main)} as its config folder.`,
-        );
+        throw new Error(`No Claude provider routed by Accounts uses ${shownPath(main)} as its config folder.`);
     }
     // The CLI would sign in into the folder the account is leaving, and the sign-in go with it.
     if (existing && (this.homePlacement.isMoving(existing.id) || state.moves[existing.id])) {
@@ -9820,7 +9802,7 @@ export class Service {
       if (session.scope && session.home) await adapter.logout(session.home).catch(() => undefined);
       return this.failLogin(
         session,
-        "Sign-in finished, but Paseo Subscriptions couldn't confirm the account is signed in. Try again.",
+        "Sign-in finished, but Accounts couldn't confirm the account is signed in. Try again.",
       );
     }
 
@@ -9936,7 +9918,7 @@ export class Service {
       session.view = {
         ...session.view,
         step: "failed",
-        message: `Signed in, but Paseo Subscriptions couldn't save the account: ${describe(error)}`,
+        message: `Signed in, but Accounts couldn't save the account: ${describe(error)}`,
       };
       this.cleanupUnusedLoginBrowserProfile(session);
       this.scheduleCleanup();
@@ -9955,7 +9937,7 @@ export class Service {
     else if (accountId && !this.usageRetryAt.get(accountId)?.provider) this.usageRetryAt.delete(accountId);
     this.invalidatePlans(changedPlans);
     if (accountId) this.noteBilling(accountId, identity);
-    console.log(logLine(`[Paseo Subscriptions] ${session.accountId ? "signed in to" : "added"} ${accountId}`));
+    console.log(logLine(`[Accounts] ${session.accountId ? "signed in to" : "added"} ${accountId}`));
     session.accountId = accountId;
     // A new account's script is there by the time the app says it's added; its home then moves out
     // of `homes/` to where accounts are kept.
@@ -9983,7 +9965,7 @@ export class Service {
     session.finishedAt = Date.now();
     if (session.scope) await this.checkScopeSignIns(session.scope, await this.store.read());
     session.view = { ...session.view, step: "done", message: null };
-    console.log(logLine(`[Paseo Subscriptions] ${account.label} signed in for ${session.scope}`));
+    console.log(logLine(`[Accounts] ${account.label} signed in for ${session.scope}`));
   }
 
   private failLogin(session: LoginSession, message: string): void {

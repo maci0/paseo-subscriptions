@@ -410,7 +410,7 @@ describe("v3 accounts", () => {
     const local = join(root, "local-claude");
     vi.stubEnv("CLAUDE_CONFIG_DIR", local);
     vi.stubEnv("CLAUDE_SECURESTORAGE_CONFIG_DIR", local);
-    vi.stubEnv("HEXU_SUBSCRIPTIONS_BROWSER", join(root, "missing-browser"));
+    vi.stubEnv("HEXU_ACCOUNTS_BROWSER", join(root, "missing-browser"));
     await mkdir(local, { mode: 0o700 });
     const credential = JSON.stringify({
       claudeAiOauth: { accessToken: "fake-import-token", refreshToken: "fake-refresh" },

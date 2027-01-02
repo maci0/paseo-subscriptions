@@ -91,7 +91,7 @@ describe("starting up", () => {
       resolve: async () => ({ claude: "claude" as const }),
     } as unknown as FamilyResolver);
     const ticks = trackTicks(service);
-    // The registry can't be written for a moment (a full disk, say) just as Paseo Subscriptions starts.
+    // The registry can't be written for a moment (a full disk, say) just as Accounts starts.
     const update = store.update.bind(store);
     let failures = 1;
     store.update = (change) =>

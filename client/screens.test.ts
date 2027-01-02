@@ -483,6 +483,21 @@ describe("the accounts screen", () => {
     expect(textOf(surface())).not.toContain("Found existing Claude login");
   });
 
+  it("opens provider spending controls in the selected account's browser", async () => {
+    const { card, store } = setUp({
+      accounts: [account("work", { portals: [["Usage and spending limits", "https://claude.ai/settings/usage"]] })],
+    });
+    const render = card("work");
+    (required(cardButton(render, "Show details for work")).props.onPress as () => void)();
+    store.rpc.mockResolvedValueOnce({ opened: true, url: "https://claude.ai/settings/usage", diagnostic: "launched" });
+    (find(render(), named("Button", "Usage and spending limits")).props.onPress as () => void)();
+    await nextTurn();
+    expect(store.rpc).toHaveBeenCalledWith(openAccountBrowser, {
+      accountId: "work",
+      url: "https://claude.ai/settings/usage",
+    });
+  });
+
   it("opens a subscription browser without opting into the legacy experiment", async () => {
     const { card, store } = setUp();
     const render = card("work");
@@ -562,7 +577,7 @@ describe("the accounts screen", () => {
     const tooltip = (label: string) => cardButton(card(label), "Remove")?.props.tooltip;
     expect(tooltip("vtx")).toBe("Remove it, but not its service account file; its agents move to the default");
     expect(tooltip("aws")).toBe("Remove it and its AWS settings; its agents move to the default");
-    expect(tooltip("own")).toBe("Remove it from Paseo Subscriptions only; its agents move to the default");
+    expect(tooltip("own")).toBe("Remove it from Accounts only; its agents move to the default");
   });
 
   it("shows whole AI credits on an Antigravity card", () => {
@@ -1873,7 +1888,7 @@ describe("the accounts screen", () => {
     // Opened again, it starts off.
     (required(cardButton(render, "Remove")).props.onPress as () => void)();
     expect(required(signOutSwitch(render)).props.value).toBe(false);
-    // A folder Paseo Subscriptions deletes is always signed out: nothing to ask.
+    // A folder Accounts deletes is always signed out: nothing to ask.
     const own = card("own");
     (required(cardButton(own, "Remove")).props.onPress as () => void)();
     expect(signOutSwitch(own)).toBeUndefined();

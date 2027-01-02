@@ -157,7 +157,7 @@ describe("the accounts a composer without an agent offers", () => {
     }
   });
 
-  it("offers nothing without a second account, with the account button off, or for a provider Paseo Subscriptions doesn't route", () => {
+  it("offers nothing without a second account, with the account button off, or for a provider Accounts doesn't route", () => {
     expect(accountChoices(view([main]), "claude", undefined)).toBeNull();
     expect(accountChoices(view([main, account("chatgpt", { family: "codex" })]), "claude", undefined)).toBeNull();
     expect(accountChoices(view([main, work], { showComposerPill: false }), "claude", undefined)).toBeNull();

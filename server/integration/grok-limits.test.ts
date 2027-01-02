@@ -20,7 +20,7 @@ const saved = Object.fromEntries(KEYS.map((key) => [key, process.env[key]]));
 const EARLIER = new Date(Date.now() - 60_000).toISOString();
 const WEEK = new Date(Date.now() + 3 * 86_400_000).toISOString();
 
-const homes = () => join(root, "paseo", "paseo-subscriptions", "data", "homes");
+const homes = () => join(root, "paseo", "accounts", "data", "homes");
 
 beforeEach(async () => {
   root = await realpath(await mkdtemp(join(tmpdir(), "zerosub-grok-limits-")));
@@ -94,7 +94,7 @@ const unavailable = (family: "claude" | "codex"): FamilyAdapter => ({
 });
 
 async function setUp() {
-  const store = new StateStore(join(root, "paseo", "paseo-subscriptions", "data", "state.json"));
+  const store = new StateStore(join(root, "paseo", "accounts", "data", "state.json"));
   const full = grokAccount("grok-full");
   const room = grokAccount("grok-room");
   await report(full.id, 100);

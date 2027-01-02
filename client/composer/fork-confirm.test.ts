@@ -49,10 +49,7 @@ describe.each([
   ["OpenCode", (store: ZeroSubStore) => openCodeForkPopover(store, "agent-1")],
 ])("continuing on %s", (name, popover) => {
   it("closes and says it goes on once Paseo stops waiting, rather than that it failed", async () => {
-    const { close, error } = await press(
-      popover,
-      "Plugin RPC timed out: paseo-subscriptions.subscriptions.agents.fork",
-    );
+    const { close, error } = await press(popover, "Plugin RPC timed out: accounts.accounts.agents.fork");
     expect(error).toBeNull();
     expect(close).toHaveBeenCalledOnce();
     expect(toast.show).toHaveBeenCalledExactlyOnceWith(
@@ -112,7 +109,7 @@ describe.each([
 
   it("doesn't close what is open by then once Paseo stops waiting", async () => {
     const close = await closedFirst(() => {
-      throw new Error("Plugin RPC timed out: paseo-subscriptions.subscriptions.agents.fork");
+      throw new Error("Plugin RPC timed out: accounts.accounts.agents.fork");
     });
     expect(toast.show).toHaveBeenCalledOnce();
     expect(close).not.toHaveBeenCalled();

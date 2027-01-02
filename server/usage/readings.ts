@@ -272,7 +272,7 @@ export async function saveReadings(readings: ReadonlyMap<string, Usage>): Promis
   await writeJsonAtomic(path, entries);
   // The readings themselves are saved; a snapshot that can't be written only costs a backup.
   await snapshotReadings(path, entries).catch((error: unknown) =>
-    console.error("[Paseo Subscriptions] could not back up usage.json", describeError(error)),
+    console.error("[Accounts] could not back up usage.json", describeError(error)),
   );
 }
 

@@ -2,6 +2,7 @@ import { chmod, mkdtemp, rm, stat, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { portals } from "../../shared/portals";
 import { accountBrowserUrl, accountProfile, browserArgs, findBrowser } from "./browser-profile";
 
 let root: string;
@@ -46,8 +47,8 @@ describe("isolated account browser", () => {
   it("resolves an explicit override before PATH discovery", async () => {
     const override = join(root, "browser");
     await writeFile(override, "", { mode: 0o700 });
-    expect(await findBrowser({ HEXU_SUBSCRIPTIONS_BROWSER: override })).toBe(override);
-    expect(await findBrowser({ HEXU_SUBSCRIPTIONS_BROWSER: join(root, "missing"), PATH: root })).toBeUndefined();
+    expect(await findBrowser({ HEXU_ACCOUNTS_BROWSER: override })).toBe(override);
+    expect(await findBrowser({ HEXU_ACCOUNTS_BROWSER: join(root, "missing"), PATH: root })).toBeUndefined();
   });
 
   it.each([
@@ -60,4 +61,22 @@ describe("isolated account browser", () => {
   ])("rejects %s when opening a Claude account", (url) => {
     expect(() => accountBrowserUrl("claude", url)).toThrow();
   });
+});
+
+it("chooses fixed billing portals by actual provider and ignores lookalike gateways", () => {
+  const base = { family: "claude", auth: "api", azure: null, bedrock: null, api: null } as const;
+  const forEndpoint = (baseUrl: string) =>
+    portals({ ...base, api: { baseUrl } as NonNullable<Parameters<typeof portals>[0]["api"]> });
+  for (const [host, platform] of [
+    ["api.deepseek.com", "platform.deepseek.com"],
+    ["api.openai.com", "platform.openai.com"],
+    ["api.anthropic.com", "platform.claude.com"],
+  ] as const) {
+    const links = forEndpoint(`https://${host}/v1`);
+    expect(links.length).toBeGreaterThan(1);
+    for (const [, url] of links) expect(new URL(accountBrowserUrl("claude", url)).hostname).toBe(platform);
+    expect(forEndpoint(`https://${host}.example.com/`)).toEqual([]);
+  }
+  expect(() => accountBrowserUrl("claude", "https://platform.deepseek.com/unknown")).toThrow();
+  expect(portals({ ...base, auth: "subscription" }).some(([label]) => label === "Manage plan and invoices")).toBe(true);
 });

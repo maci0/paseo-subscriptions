@@ -34,7 +34,7 @@ this host are updated; unknown ones are listed under "skipped". Disable the plug
 (see docs/backup-restore.md).
 
 Options:
-  --data-dir <path>  Data directory (default: $PASEO_HOME/paseo-subscriptions/data)
+  --data-dir <path>  Data directory (default: $PASEO_HOME/accounts/data)
   --out <file>       Write the export to <file> (0600) instead of stdout
   --apply            Write the import instead of previewing it
   --help, -h         Print this help to stdout and exit 0

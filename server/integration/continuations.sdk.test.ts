@@ -171,7 +171,7 @@ class FakeDaemon {
     return entry;
   }
 
-  /** What the person does in the app: a typed prompt and the agent's answer, outside Paseo Subscriptions. */
+  /** What the person does in the app: a typed prompt and the agent's answer, outside Accounts. */
   userTurn(agentId: string, text: string, answer: string): void {
     const agent = required(this.agents.get(agentId));
     const turnId = `turn-${++this.serial}`;
@@ -663,7 +663,7 @@ describe("Codex continuations through the Paseo SDK", () => {
       agentId: b.agentId,
       idempotencyKey: b.agentId,
       workspaceId: WORKSPACE_ID,
-      labels: { "subscriptions.continued-from": ROOT },
+      labels: { "accounts.continued-from": ROOT },
     });
     expect(required(creates[0]).initialPrompt).toBeUndefined();
     expect(t.daemon.agents.size).toBe(2);
@@ -705,13 +705,13 @@ describe("Codex continuations through the Paseo SDK", () => {
     expect(creates[0]).toMatchObject({
       agentId: b.agentId,
       workspaceId: WORKSPACE_ID,
-      labels: { "subscriptions.continued-from": ROOT, "paseo.parent-agent-id": lead },
+      labels: { "accounts.continued-from": ROOT, "paseo.parent-agent-id": lead },
     });
     // `parent` would go out as callerAgentId, which Paseo also uses to place the agent and attribute its prompts.
     expect(required(creates[0]).callerAgentId).toBeUndefined();
     expect(required(creates[0]).initialPrompt).toBeUndefined();
     expect(required(t.daemon.agents.get(b.agentId)).snapshot.labels).toEqual({
-      "subscriptions.continued-from": ROOT,
+      "accounts.continued-from": ROOT,
       "paseo.parent-agent-id": lead,
     });
     expect(t.daemon.requests("send_agent_message_request").map((send) => send.agentId)).toEqual([b.agentId]);

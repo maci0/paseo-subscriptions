@@ -331,7 +331,7 @@ async function checkCaller(
     // The check above already passed on exit code alone; a body that doesn't parse only loses the
     // ARN, so the profile check below still decides. Log it: otherwise a changed `aws` output shape
     // would silently drop the ARN from every result.
-    console.warn("[Paseo Subscriptions] could not read the caller ARN from the AWS credentials check");
+    console.warn("[Accounts] could not read the caller ARN from the AWS credentials check");
     return { ok: true, detail: null };
   }
 }

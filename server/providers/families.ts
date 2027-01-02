@@ -438,7 +438,7 @@ export class FamilyResolver {
       mainEnvs = Object.fromEntries(own.map((id) => [id, mergedEnvOf(id)]));
     } catch (error) {
       const fallback = this.cache ? "using the previous routing map" : "using built-in providers only";
-      console.warn(`[Paseo Subscriptions] could not read provider config, ${fallback}`, describeError(error));
+      console.warn(`[Accounts] could not read provider config, ${fallback}`, describeError(error));
       value = this.cache?.value ?? familiesFromConfig(undefined);
     }
     this.cache = { at: Date.now(), value, claudeMains, homes: accountHomesVersion };

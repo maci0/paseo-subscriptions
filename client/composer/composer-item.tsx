@@ -353,7 +353,7 @@ export function contributeComposerItem(
   try {
     return { added: true, stop: client.addComposerItem({ id: "account", Component: AccountItem }) };
   } catch (error) {
-    console.warn("[Paseo Subscriptions] could not add the account control to composers", describe(error));
+    console.warn("[Accounts] could not add the account control to composers", describe(error));
     return { added: false, stop() {} };
   }
 }

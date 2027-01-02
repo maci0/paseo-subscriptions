@@ -321,7 +321,7 @@ function contributeListedPills(client: PluginClientContext, store: ZeroSubStore,
       pills.set(agentId, { agent, registration, face });
       syncClock();
     } catch (error) {
-      console.warn("[Paseo Subscriptions] could not add account pill", describe(error));
+      console.warn("[Accounts] could not add account pill", describe(error));
     }
   }
 
@@ -341,7 +341,7 @@ function contributeListedPills(client: PluginClientContext, store: ZeroSubStore,
     const updated = new Set(superseded.flatMap((set) => [...set]));
     updatedDuringPaging.set(generation, updated);
     void loadOlder(cursor, generation).catch((error: unknown) => {
-      if (!stopped) console.warn("[Paseo Subscriptions] could not list older agents", describe(error));
+      if (!stopped) console.warn("[Accounts] could not list older agents", describe(error));
     });
   }
 
@@ -445,7 +445,7 @@ function contributeListedPills(client: PluginClientContext, store: ZeroSubStore,
       return undefined;
     })
     .catch((error: unknown) => {
-      if (!stopped) console.error("[Paseo Subscriptions] agent observation failed", describe(error));
+      if (!stopped) console.error("[Accounts] agent observation failed", describe(error));
     });
 
   return () => {

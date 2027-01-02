@@ -729,7 +729,7 @@ describe("starting the new agent", () => {
     expect(created).toHaveLength(1);
     expect(required(created[0]).via).toBe("workspace");
     expect(required(created[0]).request.labels).toEqual({
-      "subscriptions.continued-from": "sub",
+      "accounts.continued-from": "sub",
       "paseo.parent-agent-id": "lead",
     });
     // `parent` would send the prompt as a message from the lead agent instead.
@@ -752,7 +752,7 @@ describe("starting the new agent", () => {
     expect(required(created[0]).via).toBe("folder");
     expect(required(created[0]).request.cwd).toBe("/repo/packages/parser");
     expect(required(created[0]).request.labels).toEqual({
-      "subscriptions.continued-from": "sub",
+      "accounts.continued-from": "sub",
       "paseo.parent-agent-id": "lead",
     });
     expect(required(created[0]).request).not.toHaveProperty("parent");
@@ -769,7 +769,7 @@ describe("starting the new agent", () => {
       nextId: () => "seeded-agent",
       bind: async () => {},
     });
-    expect(required(created[0]).request.labels).toEqual({ "subscriptions.continued-from": "sub" });
+    expect(required(created[0]).request.labels).toEqual({ "accounts.continued-from": "sub" });
   });
 
   it("skips loading history for a promptless create", async () => {
@@ -874,7 +874,7 @@ describe("starting the new agent", () => {
     expect(required(created[0]).request.prompt).toContain("never touch the public API");
   });
 
-  it("leaves behind the Fast speed Paseo Subscriptions set, and names the account for the create hook", async () => {
+  it("leaves behind the Fast speed Accounts set, and names the account for the create hook", async () => {
     const { paseo, created } = fake("ws-1");
     const fastSource = (metadata: Record<string, unknown>) =>
       (() => ({

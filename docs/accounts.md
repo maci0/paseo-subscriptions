@@ -12,7 +12,7 @@
 
 ## Add an account
 
-1. Open **Paseo Subscriptions** in the sidebar. It lists your Claude Code and Codex logins already.
+1. Open **Accounts** in the sidebar. It lists your Claude Code and Codex logins already.
 2. Under Claude or ChatGPT (Codex), select **Add**, choose the subscription, then **Copy link**. Open the link in a private window to keep your claude.ai or chatgpt.com sign-in. **Open in browser** uses your default browser.
    - A browser on the host finishes the sign-in by itself.
    - Anywhere else, choose **Use a code on another device**. Paste the code Claude shows after sign-in, or enter Paseo's code on the ChatGPT page. Phones and hosts without a desktop (servers, containers, daemons started over SSH) use codes by default.
@@ -25,7 +25,7 @@ To renew a sign-in before it expires, open **More actions → Sign in again** on
 [Account selection](routing.md) describes how new agents get an account, and [Switching at a limit](failover.md) what happens at a limit.
 
 - **Make default** applies to new agents and to agents that follow the default. Open Claude agents switch at once, or after their turn if they are busy.
-  - Turn off **Move agents to the new default** to keep open agents that follow the default on their current accounts, also when they reopen, unless that account is signed out, disabled or limited. New agents and agents closed at that moment use the new default. The setting is under Accounts → **Account settings → Setup** and under **Settings → Plugins → Paseo Subscriptions** (called "plugin preferences" below).
+  - Turn off **Move agents to the new default** to keep open agents that follow the default on their current accounts, also when they reopen, unless that account is signed out, disabled or limited. New agents and agents closed at that moment use the new default. The setting is under Accounts → **Account settings → Setup** and under **Settings → Plugins → Accounts** (called "plugin preferences" below).
   - Agents kept this way still switch at limits. To use the new default, select **Follow default** from the account button or enter `/account default`.
 - **The account button in an agent's message box** moves that agent. Its tooltip and the heading of the phone menu name the provider (for example `Claude account: work`). While a move waits, the button shows both accounts (for example `personal → work`), and the first stays active until the agent reopens. The tooltip says when that is: when the agent is idle, when its turn or its background work ends, or at the next session start. If a reload fails, the button and the timeline say so and why.
 - Automatic switching skips limited accounts. When several account-wide windows are full, the account is available again after the last of them resets. A limit on one model blocks only agents that use that model. Choose another account or, if there is room left, click **Mark as available again**.
@@ -52,9 +52,9 @@ After the first message, the control stays in place and shows the agent's accoun
 Turn off **Keep usage visible** (Accounts → **Account settings → Setup → Composer**, or plugin preferences) to show only the account name in the control and no usage pill, even when the control is hidden. The pill then appears only for those confirmations.
 
 - An older agent gets the control when its session next opens, usually with the next message.
-- The control finds its agent through metadata written when the session opens (`subscriptions.agent`). If writing it fails, only the account button is available.
+- The control finds its agent through metadata written when the session opens (`accounts.agent`). If writing it fails, only the account button is available.
 
-To choose an account from a script, set `subscriptions.account` in the creation metadata to the account ID from `$PASEO_HOME/paseo-subscriptions/data/state.json`, for example `paseo.agents.create({ …, metadata: { "subscriptions.account": "claude-main" } })`. The plugin reads it once, at creation.
+To choose an account from a script, set `accounts.account` in the creation metadata to the account ID from `$PASEO_HOME/accounts/data/state.json`, for example `paseo.agents.create({ …, metadata: { "accounts.account": "claude-main" } })`. The plugin reads it once, at creation.
 
 ## Pick the account for the next new agent
 
@@ -66,7 +66,7 @@ Use **⌘K → "Next new … agent: use …"** or the **plus-square** button on 
 
 ## Claude terminal scripts
 
-A fresh install puts Claude scripts in `$PASEO_HOME/paseo-subscriptions/bin` (normally `~/.paseo/paseo-subscriptions/bin`). On an existing install, select **Accounts → Claude → Provider setup → Migrate scripts** to keep managed scripts in both places, there and in `~/.claude-config`, with the same command names. Copy the new PATH line to your shell profile. The old line still works, and scripts that the plugin no longer manages may still need it. Migrating doesn't change account homes, credentials or shell profiles. Setting `ZEROSUB_LAUNCHER_DIR` changes where scripts are written and hides the migration.
+A fresh install puts Claude scripts in `$PASEO_HOME/accounts/bin` (normally `~/.paseo/accounts/bin`). On an existing install, select **Accounts → Claude → Provider setup → Migrate scripts** to keep managed scripts in both places, there and in `~/.claude-config`, with the same command names. Copy the new PATH line to your shell profile. The old line still works, and scripts that the plugin no longer manages may still need it. Migrating doesn't change account homes, credentials or shell profiles. Setting `ZEROSUB_LAUNCHER_DIR` changes where scripts are written and hides the migration.
 
 ## Share MCP sign-ins between Claude accounts (optional)
 
@@ -82,7 +82,7 @@ Claude Code keeps MCP OAuth sign-ins (Linear or Notion, for example) per account
 
 ## Several hosts
 
-Install Paseo Subscriptions on every daemon host whose agents should use it. All installs share one **Paseo Subscriptions** entry in the sidebar, with a host picker at the top.
+Install Accounts on every daemon host whose agents should use it. All installs share one **Accounts** entry in the sidebar, with a host picker at the top.
 
 - Accounts, defaults and preferences belong to one host, and sign-ins are stored on the host where the agents run. The Accounts screen and the sign-in dialog name the host.
 - An account button belongs to its agent's host. **Manage accounts…** opens Accounts on that host.

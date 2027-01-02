@@ -491,6 +491,7 @@ export const BrowserProfileSchema = z.object({
 export type BrowserProfile = z.infer<typeof BrowserProfileSchema>;
 
 const AccountViewSchema = z.object({
+  portals: z.array(z.tuple([z.string(), z.string()])).optional(),
   planSettings: PlanSchema.optional(),
   billing: BillingSchema.optional(),
   // Finite, or the dashboard would show "$Infinity".
@@ -677,22 +678,22 @@ export const LoginViewSchema = z.object({
 export type LoginView = z.infer<typeof LoginViewSchema>;
 
 /** Agent metadata naming a new agent's starting account; routing reads it once at creation. */
-export const ACCOUNT_METADATA_KEY = "subscriptions.account";
+export const ACCOUNT_METADATA_KEY = "accounts.account";
 
-/** Metadata marking a Fast speed set by Paseo Subscriptions (only that speed is undone). */
-export const CODEX_FAST_METADATA_KEY = "subscriptions.codex-fast";
+/** Metadata marking a Fast speed set by Accounts (only that speed is undone). */
+export const CODEX_FAST_METADATA_KEY = "accounts.codex-fast";
 
 /** Hand-off create metadata naming the bound account; the create hook removes it. */
-export const HANDOFF_ACCOUNT_METADATA_KEY = "subscriptions.handoff-account";
+export const HANDOFF_ACCOUNT_METADATA_KEY = "accounts.handoff-account";
 
 /** Agent metadata holding the agent's ID, written by the daemon for the Account control. */
-export const AGENT_METADATA_KEY = "subscriptions.agent";
+export const AGENT_METADATA_KEY = "accounts.agent";
 
 export const StateViewSchema = z.object({
   importableAuth: z
     .array(z.object({ family: z.literal("claude"), label: z.string(), plan: z.string().nullable() }))
     .optional(),
-  /** Paseo Subscriptions 1.30.0 and earlier omit the version but use the same v1 shape. */
+  /** Accounts 1.30.0 and earlier omit the version but use the same v1 shape. */
   version: z.literal(1).default(1),
   accounts: z.array(AccountViewSchema),
   hideCliLogins: z.boolean().optional(),

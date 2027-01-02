@@ -149,7 +149,7 @@ export function resetPopover(
           />
         ) : (
           <>
-            <Text style={text.body}>That account is no longer in Paseo Subscriptions.</Text>
+            <Text style={text.body}>That account is no longer in Accounts.</Text>
             <View style={ACTIONS}>
               <Button theme={theme} label="Close" onPress={close} />
             </View>

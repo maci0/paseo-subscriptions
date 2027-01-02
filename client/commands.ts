@@ -12,10 +12,10 @@ export function contributeCommands(client: PluginClientContext, store: ZeroSubSt
   removers.push(
     client.addCommandCenterItem({
       id: "open-accounts",
-      title: "Manage subscription accounts (Paseo Subscriptions)",
+      title: "Manage accounts",
       icon: "Users",
       keywords: [
-        "paseo-subscriptions",
+        "accounts",
         "claude",
         "chatgpt",
         "codex",
@@ -44,7 +44,7 @@ export function contributeCommands(client: PluginClientContext, store: ZeroSubSt
       async onSubmit({ args, agent, openScreen }) {
         const state = await currentState(store);
         const family = state.providers[agent.provider];
-        if (!family) throw new Error(`${agent.provider} agents don't use accounts managed by Paseo Subscriptions.`);
+        if (!family) throw new Error(`${agent.provider} agents don't use accounts managed by Accounts.`);
         const query = args.trim();
         if (!query) {
           openScreen({ screenId: "accounts" });

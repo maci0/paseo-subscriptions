@@ -1271,7 +1271,7 @@ describe("failover", () => {
     expect(notes.at(-1)?.detail).not.toMatch(/changed accounts/);
   });
 
-  it("blames the CLI login for a session Paseo Subscriptions never routed, even when the agent is bound elsewhere", async () => {
+  it("blames the CLI login for a session Accounts never routed, even when the agent is bound elsewhere", async () => {
     // Today's incident: the agent's session predates zerosub, and a switch to "hello" was waiting.
     const { store, reopened, sent, notes, limitTurn } = await setUp(
       {
@@ -2274,7 +2274,7 @@ describe("forking to the other provider", () => {
               data: (typeof notes)[number];
             }) => {
               notes.push(item.data);
-              addTurn(id, { ...item, pluginId: "paseo-subscriptions" } as AgentTimelineItem);
+              addTurn(id, { ...item, pluginId: "accounts" } as AgentTimelineItem);
             },
             refetch: async (
               options: { direction?: string; cursor?: { epoch: string; seq: number } | null; limit?: number } = {},
@@ -2378,7 +2378,7 @@ describe("forking to the other provider", () => {
     const fork = created[0];
     expect(fork?.config).toEqual({ provider: "codex/gpt-5.6-sol", modeId: "full-access" });
     expect(fork?.title).toBe("Fix the build (continued on ChatGPT)");
-    expect(fork?.labels).toEqual({ "subscriptions.continued-from": AGENT });
+    expect(fork?.labels).toEqual({ "accounts.continued-from": AGENT });
     expect(fork?.prompt).toMatch(
       /earlier Claude Code session that stopped because every Claude account reached its usage limit/,
     );
@@ -2589,7 +2589,7 @@ describe("forking to the other provider", () => {
     ["its parent", [], "lead"],
     [
       "where its parent's own work went on ChatGPT",
-      [{ id: "lead-on-chatgpt", provider: "codex", labels: { "subscriptions.continued-from": "lead" } }],
+      [{ id: "lead-on-chatgpt", provider: "codex", labels: { "accounts.continued-from": "lead" } }],
       "lead-on-chatgpt",
     ],
   ])("carries a sub-agent's work on as a sub-agent of %s", async (_, moved, parent) => {
@@ -2620,7 +2620,7 @@ describe("forking to the other provider", () => {
     );
     await limitTurn();
     expect(created).toHaveLength(1);
-    expect(created[0]?.labels).toEqual({ "subscriptions.continued-from": AGENT, "paseo.parent-agent-id": parent });
+    expect(created[0]?.labels).toEqual({ "accounts.continued-from": AGENT, "paseo.parent-agent-id": parent });
     expect(created[0]?.prompt).toMatch(
       /earlier Claude Code session that stopped because every Claude account reached its usage limit/,
     );
@@ -2655,7 +2655,7 @@ describe("forking to the other provider", () => {
     workspaceId: "ws-1",
     archivedAt,
     lastUserMessageAt: `2026-09-23T0${hour}:00:00.000Z`,
-    labels: { "subscriptions.continued-from": from },
+    labels: { "accounts.continued-from": from },
   });
 
   it("names the agent that did the work last when several carry it on", async () => {
@@ -2849,7 +2849,7 @@ describe("forking to the other provider", () => {
         thinkingOptionId: "high",
       });
       expect(fork?.title).toBe("Fix the build (continued on OpenCode)");
-      expect(fork?.labels).toEqual({ "subscriptions.continued-from": AGENT });
+      expect(fork?.labels).toEqual({ "accounts.continued-from": AGENT });
       expect(fork?.idempotencyKey).toBe(fork?.agentId);
       // The fork is created promptless; the handoff is delivered afterward under a reserved ID.
       expect(created[0]?.prompt).toBeUndefined();
@@ -2904,7 +2904,7 @@ describe("forking to the other provider", () => {
       currentModeId: "build",
       workspaceId: "ws-1",
       archivedAt: null,
-      labels: { "subscriptions.continued-from": AGENT },
+      labels: { "accounts.continued-from": AGENT },
       ...overrides,
     });
     const digestOf = (text: string) => createHash("sha256").update(text).digest("hex");
@@ -3097,10 +3097,7 @@ describe("forking to the other provider", () => {
     });
 
     it("never sends to a recorded fork that names a different source", async () => {
-      const setup = await setUpReuse(
-        { labels: { "subscriptions.continued-from": "different-source" } },
-        { seen: MARK },
-      );
+      const setup = await setUpReuse({ labels: { "accounts.continued-from": "different-source" } }, { seen: MARK });
       setup.addTurn(AGENT, { type: "user_message", text: "Now also update the CHANGELOG" }, "user-2");
       await expect(setup.service.forkAgent(setup.paseo, AGENT, "opencode")).rejects.toThrow(/moved/);
       expect(setup.sends).toHaveLength(0);
@@ -3157,7 +3154,7 @@ describe("forking to the other provider", () => {
           modeId: CREATE_CONFIG.modeId,
           thinkingOptionId: CREATE_CONFIG.thinkingOptionId,
         },
-        labels: { "subscriptions.continued-from": AGENT },
+        labels: { "accounts.continued-from": AGENT },
       });
       expect(setup.sends).toHaveLength(1);
       expect(required(setup.sends[0]).messageId).toBe(RESERVED.messageId);
@@ -3351,7 +3348,7 @@ describe("forking to the other provider", () => {
       await setUpFork("bypassPermissions", [], {}, [], { prefs: PREFS });
       await writeFile(join(root, "state.json"), "{ not json");
       // Another agent's OpenCode continuation, whose record went with the damaged registry.
-      const older = opencodeAgent("oc-older", { labels: { "subscriptions.continued-from": "agent-older" } });
+      const older = opencodeAgent("oc-older", { labels: { "accounts.continued-from": "agent-older" } });
       const second = await setUpFork("bypassPermissions", [], {}, [older], { prefs: PREFS });
       expect(Object.keys((await second.store.read()).opencodeHolds)).toEqual(["*"]);
       await second.limitTurn();
@@ -3619,7 +3616,7 @@ describe("forking to the other provider", () => {
       setup.byId.set(
         RESERVED.targetId,
         opencodeAgent(RESERVED.targetId, {
-          labels: { "subscriptions.continued-from": AGENT, "paseo.parent-agent-id": "parent-a" },
+          labels: { "accounts.continued-from": AGENT, "paseo.parent-agent-id": "parent-a" },
         }),
       );
       setup.addTurn(AGENT, { type: "user_message", text: "Now also update the CHANGELOG" }, "user-2");
@@ -3665,7 +3662,7 @@ describe("forking to the other provider", () => {
       ["moved workspace", { workspaceId: "ws-2" }],
       ["busy target", { status: "running" }],
       ["pending permission", { pendingPermissions: [{ id: "p1" }] }],
-      ["changed parent", { labels: { "subscriptions.continued-from": AGENT, "paseo.parent-agent-id": "elsewhere" } }],
+      ["changed parent", { labels: { "accounts.continued-from": AGENT, "paseo.parent-agent-id": "elsewhere" } }],
       ["changed provider", { provider: "claude" }],
     ])("keeps a resumed creation reserved when its target has a %s", async (_, overrides) => {
       const setup = await setUpReuse(overrides, reservedCreation());
@@ -4008,7 +4005,7 @@ describe("forking to the other provider", () => {
       };
       await refused({ workspaceId: "ws-2" });
       await refused({ status: "running" });
-      await refused({ labels: { "subscriptions.continued-from": AGENT, "paseo.parent-agent-id": "elsewhere" } });
+      await refused({ labels: { "accounts.continued-from": AGENT, "paseo.parent-agent-id": "elsewhere" } });
       await refused({ pendingPermissions: [{ id: "p1" }] });
     });
 
@@ -4070,7 +4067,7 @@ describe("forking to the other provider", () => {
       expect(setup.sends).toHaveLength(1);
       expect(required(setup.sends[0]).messageId).toBe(RESERVED.messageId);
       expect(required(setup.sends[0]).text).toContain("STOP, DO NOT MODIFY ANYTHING");
-      // The rebuilt reservation's mark covers the STOP, not the row Paseo Subscriptions appended afterward.
+      // The rebuilt reservation's mark covers the STOP, not the row Accounts appended afterward.
       expect(required((await setup.store.read()).opencodeForks[AGENT]).seen?.seq).toBe(stopSeq);
     });
 
@@ -4404,7 +4401,7 @@ describe("forking to the other provider", () => {
       title: "Fix the build (continued on ChatGPT)",
       workspaceId: "ws-1",
       archivedAt: null,
-      labels: { "subscriptions.continued-from": AGENT },
+      labels: { "accounts.continued-from": AGENT },
     };
     const openCodeAgent = {
       ...chatGptAgent,
@@ -4461,7 +4458,7 @@ describe("forking to the other provider", () => {
           provider: "claude",
           title: "Fix the build (continued on Claude)",
           lastUserMessageAt: "2026-09-23T08:00:00.000Z",
-          labels: { "subscriptions.continued-from": chatGptAgent.id },
+          labels: { "accounts.continued-from": chatGptAgent.id },
         };
         const { created, service, paseo, notes, limitTurn } = await setUpFork(
           "bypassPermissions",
@@ -5505,7 +5502,7 @@ describe("changing the default account", () => {
       updatedAt,
       backgroundWork: { count: backgroundWork ?? 0 },
     }));
-    /** The timeline notes Paseo Subscriptions added, by agent. */
+    /** The timeline notes Accounts added, by agent. */
     const notes: Array<{ agentId: string; data: { reason: string } }> = [];
     const paseo = {
       config: { get: async () => ({ config: { providers: {} } }) },
@@ -6350,7 +6347,7 @@ describe("changing the default account", () => {
       [
         { id: "idle", status: "idle" },
         { id: "busy", status: "running" },
-        { id: "unrouted", status: "idle" }, // opened before Paseo Subscriptions routed anything, so on the CLI login
+        { id: "unrouted", status: "idle" }, // opened before Accounts routed anything, so on the CLI login
         { id: "chosen", status: "idle" },
         { id: "closed", status: "closed" },
         { id: "there", status: "idle" }, // already on the new default
@@ -6547,7 +6544,7 @@ describe("changing the default account", () => {
         sessions: { existing: session(WORK) },
       },
       [
-        { id: "fresh", status: "initializing" }, // listed before Paseo asked Paseo Subscriptions where to open it
+        { id: "fresh", status: "initializing" }, // listed before Paseo asked Accounts where to open it
         { id: "existing", status: "idle" },
       ],
     );
@@ -7762,11 +7759,11 @@ describe("aligning agents with their accounts", () => {
         { config: { cwd: root, provider: "antigravity", model }, metadata: {} } as never,
         { paseo } as never,
       );
-    expect((await create("claude-opus"))?.metadata?.["subscriptions.created-model"]).toBe("claude-opus");
+    expect((await create("claude-opus"))?.metadata?.["accounts.created-model"]).toBe("claude-opus");
     expect(listModels).not.toHaveBeenCalled();
     expect(await create("default")).toMatchObject({
       config: { model: "default" },
-      metadata: { "subscriptions.created-model": "gemini-4-neon" },
+      metadata: { "accounts.created-model": "gemini-4-neon" },
     });
     models.pop();
     expect(await create()).toBeUndefined();
@@ -9259,7 +9256,7 @@ describe("pending placements", () => {
     service.setPreferences(
       preferences.schema.parse({ modelFallback: { provider: "claude", from: "opus", to: "sonnet" } }),
     );
-    expect((await create("low", { "subscriptions.account": MAIN })).config.model).toBe("opus");
+    expect((await create("low", { "accounts.account": MAIN })).config.model).toBe("opus");
     expect(listModels).not.toHaveBeenCalled();
     expect((await create("high")).config.model).toBe("opus");
     const changed = await create();
@@ -9431,7 +9428,7 @@ describe("pending placements", () => {
       );
       expect(logged.mock.calls.map((call) => String(call[0]))).toContainEqual(
         expect.stringMatching(
-          /\[Paseo Subscriptions\] placed agent-new on .*5h .* wk .* score .* gated (yes|no) pending \d+ seen 5h \S+ week room /,
+          /\[Accounts\] placed agent-new on .*5h .* wk .* score .* gated (yes|no) pending \d+ seen 5h \S+ week room /,
         ),
       );
     } finally {
@@ -10521,7 +10518,7 @@ describe("a Claude API key as the last resort", () => {
     expect((await store.read()).sessions[AGENT]?.accountId).toBe(work.id);
   });
 
-  it("says why when an agent Paseo Subscriptions bound to the key goes back onto it, with the setting off", async () => {
+  it("says why when an agent Accounts bound to the key goes back onto it, with the setting off", async () => {
     // Bound there by an earlier fallback (`standIn`), and every subscription is out again.
     const { service, store, notes, limitTurn } = await setUp(
       {
@@ -10701,7 +10698,7 @@ describe("the state contract", () => {
   });
 
   it("serves version 1 of the state RPC, including unversioned responses", async () => {
-    expect(getState.name).toBe("subscriptions.state");
+    expect(getState.name).toBe("accounts.state");
     expect(getState.output).toBe(StateViewSchema);
     const { service, paseo } = await setUp(oneAccount(), () => null as never);
     const view = await service.view(paseo as never);
@@ -10714,7 +10711,7 @@ describe("the state contract", () => {
 });
 
 // A plugin that stops a session at its own threshold (95% of the week, say) sees the limit coming
-// before Paseo Subscriptions does, which sees the account as not out yet, so nothing moves the
+// before Accounts does, which sees the account as not out yet, so nothing moves the
 // session and it stays stopped while another account has room. `moveBeforeLimit` lets that plugin move this one agent,
 // between turns, with the plugin's guards.
 describe("what the user or a reset changes while an agent is being moved", () => {

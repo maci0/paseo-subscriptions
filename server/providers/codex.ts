@@ -116,7 +116,7 @@ class AppServer {
       await server.request(
         "initialize",
         {
-          clientInfo: { name: CLIENT_NAME, title: "Paseo Subscriptions", version: PLUGIN_VERSION },
+          clientInfo: { name: CLIENT_NAME, title: "Accounts", version: PLUGIN_VERSION },
           capabilities: { experimentalApi: false },
         },
         60_000,
@@ -213,7 +213,7 @@ class AppServer {
       // The parser error quotes the frame, which can contain credentials.
       if (!this.warnedMalformed) {
         this.warnedMalformed = true;
-        console.warn("[Paseo Subscriptions] skipped a malformed Codex message");
+        console.warn("[Accounts] skipped a malformed Codex message");
       }
       return;
     }
@@ -224,13 +224,13 @@ class AppServer {
   private skipOversized(): void {
     if (this.warnedOversized) return;
     this.warnedOversized = true;
-    console.warn("[Paseo Subscriptions] skipped a Codex message over the 1 MiB limit");
+    console.warn("[Accounts] skipped a Codex message over the 1 MiB limit");
   }
 
   private dispatch(message: Json): void {
     const id = typeof message.id === "number" ? message.id : null;
     if (id !== null && typeof message.method === "string") {
-      // A request from the server (for example external token refresh); Paseo Subscriptions never uses external auth.
+      // A request from the server (for example external token refresh); Accounts never uses external auth.
       this.send({ id, error: { code: -32601, message: "Not supported" } });
       return;
     }
@@ -752,7 +752,7 @@ class CodexLogin extends ProgressEmitter implements LoginHandle {
     // nothing else reports it, so it is logged here once.
     if (loginId)
       void this.server.request("account/login/cancel", { loginId }, 5_000).catch((error: unknown) => {
-        if (!this.done) console.error("[Paseo Subscriptions] Codex sign-in cancel was refused", describeError(error));
+        if (!this.done) console.error("[Accounts] Codex sign-in cancel was refused", describeError(error));
       });
     clearTimeout(this.cancelTimer);
     this.cancelTimer = setTimeout(() => this.settle({ ok: false, message: "Sign-in was canceled." }), 300);

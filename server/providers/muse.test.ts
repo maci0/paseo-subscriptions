@@ -1,23 +1,23 @@
-import { chmod, lstat, mkdir, mkdtemp, readFile, readdir, readlink, realpath, rm, writeFile } from "node:fs/promises";
+import { chmod, lstat, mkdir, mkdtemp, readdir, readFile, readlink, realpath, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { HAND_OFF, OTHER_FAMILY, shownFamilies } from "../../shared/model";
+import { Service } from "../service";
+import { prepareMuseHome, removeHome } from "../storage/homes";
+import { findAccount, StateStore } from "../storage/state";
 import { missingAdapter, type TurnEvent } from "./adapter";
 import { familiesFromConfig } from "./families";
-import { prepareMuseHome, removeHome } from "../storage/homes";
 import {
-  MuseAdapter,
-  MuseLogin,
   detectMuseLimit,
   detectMuseSignOut,
+  MuseAdapter,
+  MuseLogin,
   musePlan,
   parseMuseAuth,
   parseMuseUsage,
   readMuseLogin,
 } from "./muse";
-import { Service } from "../service";
-import { StateStore, findAccount } from "../storage/state";
 
 let root: string;
 const KEYS = ["HOME", "XDG_CONFIG_HOME", "META_API_KEY", "PASEO_HOME", "PATH"] as const;
@@ -158,7 +158,7 @@ describe("recognising Muse providers", () => {
 describe("prepareMuseHome", () => {
   it("mirrors ~/.config except muse/, which mirrors ~/.config/muse except the account's login", async () => {
     const { config, muse } = await mainFolders();
-    const home = join(root, "paseo", "paseo-subscriptions", "data", "homes", "muse-a");
+    const home = join(root, "paseo", "accounts", "data", "homes", "muse-a");
     await prepareMuseHome(home, true);
 
     expect(await linkedTo(join(home, "git"), join(config, "git"))).toBe(true);
@@ -183,7 +183,7 @@ describe("prepareMuseHome", () => {
     await mkdir(join(xdg, "muse"), { recursive: true });
     await writeFile(join(xdg, "muse", "settings.json"), "{}");
     await writeFile(join(xdg, "muse", "auth.json"), authJson("first@example.com"));
-    const home = join(root, "paseo", "paseo-subscriptions", "data", "homes", "muse-a");
+    const home = join(root, "paseo", "accounts", "data", "homes", "muse-a");
     await prepareMuseHome(home, true);
     expect(await linkedTo(join(home, "muse", "settings.json"), join(xdg, "muse", "settings.json"))).toBe(true);
     expect(await missing(join(home, "muse", "auth.json"))).toBe(true);
@@ -262,7 +262,7 @@ describe("the Muse CLI, run for an account", () => {
   it("checks the sign-in with `muse usage` in the account's folder, never prompting the launcher's own sign-in", async () => {
     const calls = await fakeMuse();
     await mainFolders();
-    const home = join(root, "paseo", "paseo-subscriptions", "data", "homes", "muse-a");
+    const home = join(root, "paseo", "accounts", "data", "homes", "muse-a");
     const adapter = new MuseAdapter("linux");
     expect(await adapter.identity(null)).toEqual({
       signedIn: true,
@@ -304,7 +304,7 @@ describe("the Muse CLI, run for an account", () => {
 
   it("signs in with `muse login`, showing the device page and code, without opening a browser", async () => {
     const calls = await fakeMuse();
-    const home = join(root, "paseo", "paseo-subscriptions", "data", "homes", "muse-a");
+    const home = join(root, "paseo", "accounts", "data", "homes", "muse-a");
     await prepareMuseHome(home, true);
     const login = await new MuseAdapter("linux").login(home);
     expect(await login.finished).toEqual({ ok: true, message: null });
@@ -409,7 +409,7 @@ describe("the service with Muse", () => {
     async () => {
       await fakeMuse();
       await mainFolders();
-      const store = new StateStore(join(root, "paseo", "paseo-subscriptions", "state.json"));
+      const store = new StateStore(join(root, "paseo", "accounts", "state.json"));
       const service = new Service(
         { claude: missingAdapter("claude"), codex: missingAdapter("codex"), muse: new MuseAdapter("linux") },
         store,
@@ -520,7 +520,7 @@ describe("the service with Muse", () => {
       const providers = { muse: { enabled: false } };
       await mkdir(join(root, "paseo"), { recursive: true });
       await writeFile(join(root, "paseo", "config.json"), JSON.stringify({ agents: { providers } }));
-      const store = new StateStore(join(root, "paseo", "paseo-subscriptions", "state.json"));
+      const store = new StateStore(join(root, "paseo", "accounts", "state.json"));
       const service = new Service(
         { claude: missingAdapter("claude"), codex: missingAdapter("codex"), muse: new MuseAdapter("linux") },
         store,

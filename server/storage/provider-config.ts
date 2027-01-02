@@ -15,7 +15,7 @@ export function providerEnv(family: Family): Record<string, string> {
   return envs.get(family) ?? {};
 }
 
-/** Remembers the built-in providers' `env` from the config's `providers`, given the families Paseo Subscriptions routes. */
+/** Remembers the built-in providers' `env` from the config's `providers`, given the families Accounts routes. */
 export function rememberProviderEnvs(
   routed: Readonly<Record<string, Family>>,
   providers: Record<string, unknown> | undefined,
@@ -43,7 +43,7 @@ export function rememberProviderEnvs(
         if (reported.has(problem)) continue;
         reported.add(problem);
         // The name only: the value may be a secret.
-        console.warn(describeError(`[Paseo Subscriptions] ignoring ${problem} in config.json`));
+        console.warn(describeError(`[Accounts] ignoring ${problem} in config.json`));
       }
     }
     envs.set(family, strings);

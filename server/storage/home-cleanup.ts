@@ -1,14 +1,14 @@
 import { isAbsolute } from "node:path";
 import type { Family } from "../../shared/model";
 import type { FamilyAdapter } from "../providers/adapter";
+import { lookUpAgent, type PaseoApi } from "../routing/agent-snapshots";
+import { log, logLine } from "../runtime/service-log";
+import { withinTtl } from "../usage/readings";
 import { isAzureHome, isBedrockHome } from "./account-files";
 import { removeBrowserProfileDir } from "./browser-profiles";
 import { isAccountHome, removeHome } from "./homes";
 import { isOwnHome, reachesCliHome, shownPath } from "./paths";
 import type { Cleanup, StateStore, StoredState } from "./state";
-import { withinTtl } from "../usage/readings";
-import { type PaseoApi, lookUpAgent } from "../routing/agent-snapshots";
-import { logLine, log } from "../runtime/service-log";
 
 export const LOGIN_GRACE_MS = 3_000;
 /** Failed home sign-out or sign-in check passes allowed before cleanup gives up. */
@@ -55,7 +55,7 @@ export class HomeCleanup {
         await this.store.update((draft) => {
           delete draft.cleanup[home];
         });
-        console.error(logLine(`[Paseo Subscriptions] left ${shownPath(home)} alone: unsafe cleanup entry`));
+        console.error(logLine(`[Accounts] left ${shownPath(home)} alone: unsafe cleanup entry`));
         continue;
       }
       if (owned.has(home)) {
@@ -167,7 +167,7 @@ export class HomeCleanup {
     if (deleteFolder && !(await removeHome(home))) {
       console.log(
         logLine(
-          `[Paseo Subscriptions] left ${shownPath(home)} alone: it could not be moved to the trash, so it stays on the cleanup list`,
+          `[Accounts] left ${shownPath(home)} alone: it could not be moved to the trash, so it stays on the cleanup list`,
         ),
       );
       return;
@@ -185,7 +185,7 @@ export class HomeCleanup {
       for (const agentId of users)
         if (draft.sessions[agentId]?.accountId === entry.accountId) delete draft.sessions[agentId];
     });
-    console.log(logLine(`[Paseo Subscriptions] ${outcome}`));
+    console.log(logLine(`[Accounts] ${outcome}`));
   }
 
   /**

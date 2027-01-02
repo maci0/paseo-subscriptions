@@ -86,7 +86,7 @@ it("preserves a destination that appeared during a move between disks", async ()
 describe("trashing a home from another disk", () => {
   const homeWithFile = async () => {
     vi.stubEnv("PASEO_HOME", root);
-    const data = join(root, "paseo-subscriptions", "data");
+    const data = join(root, "accounts", "data");
     const home = join(data, "homes", "claude-x");
     await mkdir(home, { recursive: true });
     await writeFile(join(home, "settings.account.json"), "{}");
@@ -133,7 +133,7 @@ describe("trashing a home from another disk", () => {
   });
 });
 
-describe("an edit Claude Code saves to settings.json while Paseo Subscriptions writes it", () => {
+describe("an edit Claude Code saves to settings.json while Accounts writes it", () => {
   /** Runs `write`, and saves `text` to `path` once `write` gets to reading `at`, which is after `path`. */
   async function during(write: () => Promise<unknown>, at: string, path: string, text: string) {
     const reached = new Promise<void>((resolve) => (gate.reached = resolve));
@@ -152,7 +152,7 @@ describe("an edit Claude Code saves to settings.json while Paseo Subscriptions w
     const path = join(root, "main", "settings.json");
     const env = { HTTPS_PROXY: "http://127.0.0.1:1" };
     await writeFile(path, JSON.stringify({ model: "opus", env }));
-    const record = join(root, "paseo-subscriptions", "data", "cli-login-no-proxy.json");
+    const record = join(root, "accounts", "data", "cli-login-no-proxy.json");
     await during(() => writeMainProxy("http://127.0.0.1:2"), record, path, JSON.stringify({ model: "haiku", env }));
     expect(JSON.parse(await readFile(path, "utf8"))).toMatchObject({
       model: "haiku",
@@ -216,7 +216,7 @@ describe("an edit Claude Code saves to settings.json while Paseo Subscriptions w
     const written = JSON.parse(await readFile(path, "utf8"));
     written.env.NO_PROXY += ",corp.example";
     await writeFile(path, JSON.stringify(written));
-    const record = join(root, "paseo-subscriptions", "data", "cli-login-no-proxy.json");
+    const record = join(root, "accounts", "data", "cli-login-no-proxy.json");
     const edited = JSON.stringify({ ...written, model: "haiku" });
     await during(() => writeMainProxy("http://127.0.0.1:3"), record, path, edited);
     await writeMainProxy(null);

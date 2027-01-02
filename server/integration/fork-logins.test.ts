@@ -45,7 +45,7 @@ afterEach(async () => {
   await rm(root, { recursive: true, force: true, maxRetries: 5 });
 });
 
-const homes = () => join(root, "paseo-subscriptions", "data", "homes");
+const homes = () => join(root, "accounts", "data", "homes");
 
 interface Fake {
   mainSignedIn?: boolean;
@@ -1526,7 +1526,7 @@ describe("a sign-in into an account that's being removed", () => {
     await completeLogin();
     expect(await stepOf(service, login.id)).toMatchObject({
       step: "failed",
-      message: "Signed in, but Paseo Subscriptions couldn't save the account: disk full",
+      message: "Signed in, but Accounts couldn't save the account: disk full",
     });
     // Still listed for cleanup, as any failed sign-in.
     expect(Object.keys((await store.read()).cleanup)).toEqual([home]);

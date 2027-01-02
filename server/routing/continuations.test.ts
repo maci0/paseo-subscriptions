@@ -383,7 +383,7 @@ it("automatically continues an Antigravity chat after its model hits a quota", a
 });
 
 describe("Codex account continuations", () => {
-  it("starts a hand-off from Paseo Subscriptions' Fast at Standard and names its account for the create hook", async () => {
+  it("starts a hand-off from Accounts' Fast at Standard and names its account for the create hook", async () => {
     const t = await setup();
     const root = required(t.agents.get("root"));
     Object.assign(root, {
@@ -1433,7 +1433,7 @@ describe("Codex account continuations", () => {
 
 describe("Codex continuations of a sub-agent", () => {
   const PARENT = "paseo.parent-agent-id";
-  const FROM = "subscriptions.continued-from";
+  const FROM = "accounts.continued-from";
 
   /** Makes root a sub-agent of a lead agent with a task and a ChatGPT tab of its own. */
   async function withLead(t: Awaited<ReturnType<typeof setup>>) {
@@ -1491,7 +1491,7 @@ describe("Codex continuations of a sub-agent", () => {
     expect(required(t.created[0]).labels).toEqual({ [FROM]: "root" });
   });
 
-  it("follows a parent that Paseo Subscriptions continued on the other provider", async () => {
+  it("follows a parent that Accounts continued on the other provider", async () => {
     const t = await setup();
     await withLead(t);
     t.addAgent("old-fork", { provider: "claude", labels: { [FROM]: "lead" }, archivedAt: "2026-10-02T00:00:00Z" });

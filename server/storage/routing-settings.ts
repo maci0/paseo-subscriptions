@@ -13,7 +13,7 @@ import type { StoredAccount, StoredState } from "./state";
  * endpoint or base URL, region, AWS profile or Google Cloud project) with a truncated key digest. Homes,
  * keys, tokens, proxies and an account's other settings are never part of it.
  */
-export const ROUTING_SETTINGS_FORMAT = "paseo-subscriptions-routing-settings";
+export const ROUTING_SETTINGS_FORMAT = "accounts-routing-settings";
 /** Import refuses larger files before parsing them. */
 export const ROUTING_SETTINGS_MAX_BYTES = 1024 * 1024;
 

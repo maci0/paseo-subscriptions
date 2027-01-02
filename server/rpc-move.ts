@@ -14,7 +14,7 @@ const BackgroundJobSchema = z.object({
 });
 export type BackgroundJob = z.infer<typeof BackgroundJobSchema>;
 
-/** Why `subscriptions.agents.move_before_limit` didn't move the agent (`detail` is display text). Callers treat unknown values as `refused`, not retryable. */
+/** Why `accounts.agents.move_before_limit` didn't move the agent (`detail` is display text). Callers treat unknown values as `refused`, not retryable. */
 const MoveBeforeLimitReasonSchema = z.enum([
   /** `waiting`: a turn is running. Ask again once it ends. */
   "busy_turn",
@@ -28,7 +28,7 @@ const MoveBeforeLimitReasonSchema = z.enum([
   "unsupported_provider",
   /** The account is missing, of another provider, an API key or paid stand-in, or can't take the agent now. */
   "ineligible_target",
-  /** The agent is pinned to an account by the user or `subscriptions.agents.account`. */
+  /** The agent is pinned to an account by the user or `accounts.agents.account`. */
   "user_pinned",
   /** It changed accounts too often in the last 10 minutes. Ask again later. */
   "switch_guard",
@@ -44,7 +44,7 @@ export type MoveBeforeLimitReason = z.infer<typeof MoveBeforeLimitReasonSchema>;
 const MoveBeforeLimitResultSchema = z.object({
   /**
    * `moved`: now on the account. `already`: was there. `waiting`: unchanged, a turn or background work
-   * runs (`waitingFor`); ask again later. `pending`: reload outlasted the answer; `subscriptions.state` and the
+   * runs (`waitingFor`); ask again later. `pending`: reload outlasted the answer; `accounts.state` and the
    * timeline say where it lands. `refused`: not moved (`reason`). Releases before `reason` answered
    * `waiting` for a move they queued instead.
    */
@@ -53,7 +53,7 @@ const MoveBeforeLimitResultSchema = z.object({
   reason: MoveBeforeLimitReasonSchema.nullable().default(null),
   /** Asking again as is can succeed later (see `reason`). */
   retryable: z.boolean().default(false),
-  /** The account the agent's live session runs on when Paseo Subscriptions answered, or null if it has none. */
+  /** The account the agent's live session runs on when Accounts answered, or null if it has none. */
   accountId: z.string().nullable().default(null),
   /** Display text; not for matching. */
   detail: z.string().nullable(),
@@ -68,12 +68,12 @@ export type MoveBeforeLimitResult = z.infer<typeof MoveBeforeLimitResultSchema>;
 
 /**
  * Moves one agent between turns to the named account before its own hits its limit. For plugins that
- * stop a session at their own threshold below 100% (no limit yet for Paseo Subscriptions), to move it
+ * stop a session at their own threshold below 100% (no limit yet for Accounts), to move it
  * to an account with room instead of holding it. Handled as an automatic move: not pinned, every
  * guard applies. See docs/contracts.md.
  */
 export const moveBeforeLimit = defineRpc({
-  name: "subscriptions.agents.move_before_limit",
+  name: "accounts.agents.move_before_limit",
   input: z.strictObject({
     agentId: IdSchema,
     accountId: IdSchema,

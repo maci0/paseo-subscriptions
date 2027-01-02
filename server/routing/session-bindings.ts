@@ -79,7 +79,7 @@ export function takesNextPick(request: PluginSessionOpenRequest): boolean {
 }
 
 /** The requested model, for the first session, which opens before the agent can be looked up. */
-export const CREATED_MODEL_METADATA_KEY = "subscriptions.created-model";
+export const CREATED_MODEL_METADATA_KEY = "accounts.created-model";
 
 export type AgentCreateRequest = PluginBeforeRequests["agent.create"];
 

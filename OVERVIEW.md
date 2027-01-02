@@ -1,6 +1,6 @@
 Manage Claude, Codex, Antigravity, Grok and Pi accounts in the Paseo sidebar. Pick an account in the message box, see the usage each provider reports and switch accounts at limits where the provider allows it.
 
-Subscriptions 3.0.0 adds isolated browser sign-in, local Claude auth import and portable account bundles. See [Moving accounts](docs/migration.md#moving-subscription-accounts-between-hosts).
+Accounts 3.0.0 adds isolated browser sign-in, local Claude auth import and portable account bundles. See [Moving accounts](docs/migration.md#moving-subscription-accounts-between-hosts).
 
 ## Getting started
 
@@ -14,6 +14,6 @@ Cards show renewal dates, mark the estimated ones and list banked resets that ar
 
 ## Access and account switching
 
-The plugin reads CLI sign-ins, usage reports, session files and Paseo's chat history. It creates account folders, writes configuration and terminal scripts, and contacts providers to sign in, read usage and carry out account actions. Install it once on each host. Migrate ZeroSub and Paseo Subscriptions 2.7 or earlier before installing. Since 2.8, the plugin ID is `paseo-subscriptions` and the RPCs are named `subscriptions.*`.
+The plugin reads CLI sign-ins, usage reports, session files and Paseo's chat history. It creates account folders, writes configuration and terminal scripts, and contacts providers to sign in, read usage and carry out account actions. Install it once on each host. Migrate ZeroSub and Accounts 2.7 or earlier before installing. Since 2.8, the plugin ID is `accounts` and the RPCs are named `accounts.*`.
 
 Switching an account can copy the chat's history to that account's folder. Continuing a chat in another agent can send the conversation and its tool results to another account or provider. Forking to another provider and automatic paid API fallback are both optional. Providers bill paid requests.

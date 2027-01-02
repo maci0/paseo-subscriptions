@@ -3,6 +3,7 @@ import { constants } from "node:fs";
 import { access, chmod, lstat, mkdir } from "node:fs/promises";
 import { delimiter, join } from "node:path";
 import type { Family } from "../../shared/model";
+import { isApiPortal } from "../../shared/portals";
 import { writeTextAtomic } from "../storage/json-file";
 import { reachesCliHome } from "../storage/paths";
 
@@ -16,6 +17,7 @@ const sites: Record<Family, readonly string[]> = {
 };
 
 export function accountBrowserUrl(family: Family, input?: string): string {
+  if (input && isApiPortal(input)) return input;
   const url = new URL(input ?? `https://${sites[family][0]}/`);
   if (url.protocol !== "https:" || url.username || url.password || url.port || !sites[family].includes(url.hostname)) {
     throw new Error("Choose an HTTPS address on a supported provider site.");
@@ -55,7 +57,7 @@ const windows = [
 ];
 
 export async function findBrowser(env = process.env, platform = process.platform): Promise<string | undefined> {
-  const names = env.HEXU_SUBSCRIPTIONS_BROWSER ? [env.HEXU_SUBSCRIPTIONS_BROWSER] : [...chromium, "firefox"];
+  const names = env.HEXU_ACCOUNTS_BROWSER ? [env.HEXU_ACCOUNTS_BROWSER] : [...chromium, "firefox"];
   const candidates = names.flatMap((name) =>
     /[/\\]/.test(name)
       ? [name]
@@ -64,9 +66,9 @@ export async function findBrowser(env = process.env, platform = process.platform
           .filter(Boolean)
           .map((dir) => join(dir, name)),
   );
-  if (!env.HEXU_SUBSCRIPTIONS_BROWSER && platform === "darwin")
+  if (!env.HEXU_ACCOUNTS_BROWSER && platform === "darwin")
     candidates.push(...mac.map((name) => join("/Applications", name)));
-  if (!env.HEXU_SUBSCRIPTIONS_BROWSER && platform === "win32")
+  if (!env.HEXU_ACCOUNTS_BROWSER && platform === "win32")
     // biome-ignore lint/security/noSecrets: Standard Windows environment variable name.
     for (const root of [env.LOCALAPPDATA, env.ProgramFiles, env["ProgramFiles(x86)"]])
       if (root) candidates.push(...windows.map((name) => join(root, name)));

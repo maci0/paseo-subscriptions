@@ -98,7 +98,7 @@ it("goes on with the defaults when the preferences take too long, and applies th
   await opened;
   expect([...calls].sort()).toEqual(["route", "start"]);
   expect(console.error).toHaveBeenCalledWith(
-    "[Paseo Subscriptions] could not read preferences",
+    "[Accounts] could not read preferences",
     expect.stringContaining("too long"),
   );
 

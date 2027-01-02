@@ -7,6 +7,7 @@ import { contributePills } from "./client/composer/pills";
 import { PreferencesScreen } from "./client/settings/settings-screen";
 import { createZeroSubStore } from "./client/store";
 import { SwitchRowView } from "./client/switch-row";
+import { sideBySide } from "./shared/mode";
 import { SWITCH_ROW_KIND, SWITCH_ROW_VERSION, SwitchRowSchema } from "./shared/timeline";
 
 function AccountsSidebarItem({ currentScreen, openScreen }: PluginSidebarItemProps) {
@@ -25,24 +26,25 @@ export default function contribute(client: PluginClientContext) {
 
   client.addScreen({
     id: "accounts",
-    title: "Paseo Subscriptions",
+    title: sideBySide ? "Accounts (preview)" : "Accounts",
     // biome-ignore lint/correctness/noComponentHookFactories: Registration binds the store once per plugin activation.
     Component: (props) => <AccountsSurface {...props} store={store} />,
   });
   client.addSidebarHeaderItem({
     id: "accounts",
-    title: "Paseo Subscriptions",
+    title: sideBySide ? "Accounts (preview)" : "Accounts",
     Component: AccountsSidebarItem,
   });
   client.addSettingsScreen({
     id: "preferences",
-    title: "Paseo Subscriptions preferences",
+    title: "Accounts preferences",
     icon: "SlidersHorizontal",
     // biome-ignore lint/correctness/noComponentHookFactories: Registration binds the client once per plugin activation.
     Component: (props) => (
       <PreferencesScreen {...props} store={store} onOpenAccounts={() => client.openScreen({ screenId: "accounts" })} />
     ),
   });
+  if (sideBySide) return () => store.stop();
   client.addTimelineRenderer({
     kind: SWITCH_ROW_KIND,
     version: SWITCH_ROW_VERSION,

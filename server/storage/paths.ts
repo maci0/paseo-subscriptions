@@ -1,6 +1,7 @@
 import { lstat, realpath } from "node:fs/promises";
 import { homedir } from "node:os";
 import { dirname, isAbsolute, join, relative, resolve, sep } from "node:path";
+import { sideBySide } from "../../shared/mode";
 
 export function paseoHome(): string {
   const configured = process.env.PASEO_HOME?.trim();
@@ -8,12 +9,13 @@ export function paseoHome(): string {
 }
 
 export function paseoBin(): string | null {
-  return process.env.ZEROSUB_LAUNCHER_DIR?.trim() ? null : join(paseoHome(), "paseo-subscriptions", "bin");
+  if (sideBySide) return null;
+  return process.env.ZEROSUB_LAUNCHER_DIR?.trim() ? null : join(paseoHome(), "accounts", "bin");
 }
 
 /** Registry and per-account credential homes. */
 export function dataDir(): string {
-  return join(paseoHome(), "paseo-subscriptions", "data");
+  return join(paseoHome(), sideBySide ? "accounts-preview" : "accounts", "data");
 }
 
 export function statePath(): string {
@@ -123,6 +125,7 @@ export function mainPiDir(): string {
  * `~/.claude-config`, or `ZEROSUB_LAUNCHER_DIR`.
  */
 export function launcherDir(): string {
+  if (sideBySide) return join(dataDir(), "launchers", "claude");
   const configured = process.env.ZEROSUB_LAUNCHER_DIR?.trim();
   return configured ? resolve(configured) : join(homedir(), ".claude-config");
 }
@@ -132,6 +135,7 @@ export function launcherDir(): string {
  * are kept unless the user picks another folder: `~/.pi-config`, or `ZEROSUB_PI_DIR`.
  */
 export function piLauncherDir(): string {
+  if (sideBySide) return join(dataDir(), "launchers", "pi");
   const configured = process.env.ZEROSUB_PI_DIR?.trim();
   return configured ? resolve(configured) : join(homedir(), ".pi-config");
 }
@@ -142,7 +146,7 @@ export function shownPath(path: string): string {
   return path === home ? "~" : path.startsWith(`${home}${sep}`) ? `~${path.slice(home.length)}` : path;
 }
 
-/** Whether `home` is a folder directly in `homesDir()`, where Paseo Subscriptions makes homes.
+/** Whether `home` is a folder directly in `homesDir()`, where Accounts makes homes.
  * Compared in NFC like `within`/`samePath`: a homes folder under an NFD-spelled home (macOS) must match. */
 export function inHomesDir(home: string): boolean {
   return samePath(dirname(resolve(home)), homesDir());
@@ -193,7 +197,7 @@ export async function reachesCliHome(home: string): Promise<boolean> {
 }
 
 /**
- * Whether Paseo Subscriptions may delete `home`: its own folder directly in `homesDir()`, not a link to one
+ * Whether Accounts may delete `home`: its own folder directly in `homesDir()`, not a link to one
  * elsewhere and never a CLI's own home. Every other home (where added Pi accounts are kept, say)
  * belongs to the user: removing its account only unregisters it.
  */

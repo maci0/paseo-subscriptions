@@ -358,7 +358,7 @@ describe("saved readings backup", () => {
     try {
       const value = reading();
       await saveReadings(new Map([["a", value]]));
-      const data = join(home, "paseo-subscriptions", "data");
+      const data = join(home, "accounts", "data");
       await writeFile(join(data, "usage.json"), "{ not json");
       const loaded = await loadReadings();
       expect(loaded.get("a")?.windows).toEqual(value.windows);
@@ -380,7 +380,7 @@ describe("loadReadings", () => {
     process.env.PASEO_HOME = home;
     try {
       await saveReadings(new Map([["a", reading()]]));
-      const data = join(home, "paseo-subscriptions", "data");
+      const data = join(home, "accounts", "data");
       await writeFile(join(data, "usage.json"), "{ not json");
       expect((await loadReadings()).has("a")).toBe(true);
       const kept = (await readdir(data)).filter((name) => name.startsWith("usage.json.before-"));
@@ -415,7 +415,7 @@ describe("loadReadings", () => {
     process.env.PASEO_HOME = home;
     try {
       await saveReadings(new Map([["a", reading()]]));
-      const data = join(home, "paseo-subscriptions", "data");
+      const data = join(home, "accounts", "data");
       await writeFile(join(data, "usage.json"), "{}\n");
       expect((await loadReadings()).size).toBe(0);
     } finally {
@@ -430,7 +430,7 @@ describe("loadReadings", () => {
     const previous = process.env.PASEO_HOME;
     process.env.PASEO_HOME = root;
     try {
-      const data = join(root, "paseo-subscriptions", "data");
+      const data = join(root, "accounts", "data");
       await mkdir(data, { recursive: true });
       await writeFile(join(data, "usage.json"), "{ not json");
       await writeFile(join(data, "backups"), "occupied");

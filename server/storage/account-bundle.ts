@@ -33,7 +33,7 @@ const fileSchema = z.strictObject({
   sha256: z.string().regex(/^[a-f0-9]{64}$/),
 });
 const manifestSchema = z.strictObject({
-  schema: z.literal("hexu.subscriptions.bundle@3"),
+  schema: z.literal("hexu.accounts.bundle@3"),
   family: FamilySchema,
   account: z.strictObject({
     id: z.string().regex(/^[a-z][a-z0-9_-]{0,127}$/),
@@ -115,7 +115,7 @@ export async function exportAccountBundle(
     append(path, data);
   }
   return AccountBundleSchema.parse({
-    [manifestName]: { schema: "hexu.subscriptions.bundle@3", family, account, files },
+    [manifestName]: { schema: "hexu.accounts.bundle@3", family, account, files },
     contents,
   });
 }

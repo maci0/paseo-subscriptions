@@ -60,7 +60,7 @@ describe("copying routing settings between hosts", () => {
     const { status, stdout, stderr } = run(["export", "--data-dir", dir]);
     expect(status, stderr).toBe(0);
     expect(JSON.parse(stdout)).toHaveProperty("accounts");
-    expect(stderr).toContain("[Paseo Subscriptions]");
+    expect(stderr).toContain("[Accounts]");
   });
 
   it("exports a private file without secrets or host-specific paths and IDs", () => {
@@ -104,7 +104,7 @@ describe("copying routing settings between hosts", () => {
 it("rejects an invalid file without echoing its values", async () => {
   const target = await host([account("t1", { label: "A", identity: "codex|x|a@example.test" })]);
   const bad = join(target, "bad.json");
-  await writeFile(bad, JSON.stringify({ format: "paseo-subscriptions-routing-settings", key: FAKE_KEY }));
+  await writeFile(bad, JSON.stringify({ format: "accounts-routing-settings", key: FAKE_KEY }));
   const result = run(["import", bad, "--data-dir", target, "--apply"]);
   expect(result.status).toBe(1);
   expect(result.stderr).toContain("invalid routing settings file");

@@ -30,7 +30,7 @@ import { describeError } from "../storage/redact";
 import { forgetSyncs } from "../storage/sync-state";
 
 /**
- * Where the CLI login's proxy set in Paseo Subscriptions is kept while `~/.claude/settings.json` sets
+ * Where the CLI login's proxy set in Accounts is kept while `~/.claude/settings.json` sets
  * none. Every account's settings are made from that file, so the proxy isn't added to it: the CLI
  * login's sessions and the CLI processes started for it get environment variables instead (see
  * `mainProxyEnv`). When the file sets a proxy, Claude Code applies it over those variables, so the
@@ -60,7 +60,7 @@ function mainSettingsName(): string {
 /** Main's settings files already reported unreadable, so each is logged once, not per session. */
 const unreadableSettings = new Set<string>();
 
-/** Backups kept of main's settings from before Paseo Subscriptions changed them. */
+/** Backups kept of main's settings from before Accounts changed them. */
 const SETTINGS_BACKUPS = 5;
 const SETTINGS_BACKUP = /^claude-settings-\d{4}-\d{2}-\d{2}T\d{2}-\d{2}-\d{2}-\d{3}Z\.json$/;
 
@@ -90,9 +90,7 @@ export async function mainSettingsEnv(): Promise<Record<string, string>> {
   const unreadable = (why: string): Record<string, string> => {
     if (!unreadableSettings.has(path)) {
       unreadableSettings.add(path);
-      console.error(
-        describeError(`[Paseo Subscriptions] ${why}; its env sets no proxy for the CLI login until it's fixed`),
-      );
+      console.error(describeError(`[Accounts] ${why}; its env sets no proxy for the CLI login until it's fixed`));
     }
     return {};
   };
@@ -133,7 +131,7 @@ export async function mainSettingsEnv(): Promise<Record<string, string>> {
 
 /**
  * The no-proxy variables in `settingsEnv` that send Anthropic or Claude traffic past any proxy.
- * Entries Paseo Subscriptions adds itself (see `withClaudeNoProxy`) don't count: its list includes
+ * Entries Accounts adds itself (see `withClaudeNoProxy`) don't count: its list includes
  * Claude's updater host, which mustn't stop the proxy being changed.
  */
 function bypassingClaude(settingsEnv: Readonly<Record<string, string>>): string[] {
@@ -155,7 +153,7 @@ export async function mainProxyBlock(env = mainSettingsEnv()): Promise<string | 
 
 /**
  * The CLI login's own proxy: main's settings' (which Claude Code applies over all else), with `file`
- * naming them; else the one set in Paseo Subscriptions. Null when inherited.
+ * naming them; else the one set in Accounts. Null when inherited.
  */
 export async function readMainProxy(env = mainSettingsEnv()): Promise<{ proxy: string | null; file: string | null }> {
   const inSettings = proxyFromEnv(await env);
@@ -164,7 +162,7 @@ export async function readMainProxy(env = mainSettingsEnv()): Promise<{ proxy: s
 }
 
 /**
- * Records main's settings' no-proxy variables from before Paseo Subscriptions wrote its list with a
+ * Records main's settings' no-proxy variables from before Accounts wrote its list with a
  * proxy, to restore them when the proxy is cleared (see `writeProxyToMainSettings`), plus that list and
  * the proxy.
  */
@@ -180,7 +178,7 @@ async function noProxyBefore(env: Readonly<Record<string, unknown>>): Promise<Re
   const recordPath = noProxyRecordPath();
   const record = await readJsonOrKeptCopy(recordPath).catch((error: unknown) => {
     console.error(
-      describeError(`[Paseo Subscriptions] ${describeError(error)}; the CLI login's previous no-proxy values are lost`),
+      describeError(`[Accounts] ${describeError(error)}; the CLI login's previous no-proxy values are lost`),
     );
     return undefined;
   });
@@ -285,7 +283,7 @@ export function writeMainProxy(proxy: string | null): Promise<void> {
 }
 
 /**
- * Env the CLI login starts with for the proxy set in Paseo Subscriptions; empty without one or while
+ * Env the CLI login starts with for the proxy set in Accounts; empty without one or while
  * main's settings set a proxy (Claude Code would use theirs) and can be read. All four proxy variables, so nothing
  * inherited outranks it, and the no-proxy list it would otherwise have (daemon environment, the
  * Claude provider's `env` in Paseo's config, main's settings) minus entries sending Anthropic or

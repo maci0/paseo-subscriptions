@@ -12,7 +12,7 @@
 
 ```bash
 git clone https://github.com/maci0/paseo-subscriptions.git
-cd paseo-subscriptions
+cd accounts
 bun install --frozen-lockfile
 
 bun run check        # lint, format check and typecheck
@@ -23,8 +23,8 @@ bun run format       # Biome, writes
 bun run verify       # everything CI runs except `guard:history` and the online `bun audit`
 
 paseo plugin install "$(pwd)"             # run the working copy
-paseo plugin reload paseo-subscriptions
-paseo plugin logs paseo-subscriptions
+paseo plugin reload accounts
+paseo plugin logs accounts
 ```
 
 - `verify` runs the toolchain guard, `.context` guard, install preflight, lint, format check, typecheck, mobile audit and tests, and builds the SBOM. Run it before you open a pull request.
@@ -79,7 +79,7 @@ Daemon environment variables the plugin reads:
 
 | Variable | Default | Purpose |
 | --- | --- | --- |
-| `PASEO_HOME` | `~/.paseo` | Daemon home. The registry is under `paseo-subscriptions/data/` |
+| `PASEO_HOME` | `~/.paseo` | Daemon home. The registry is under `accounts/data/` |
 | `CLAUDE_CONFIG_DIR` | `~/.claude` | Main Claude login home |
 | `CLAUDE_SECURESTORAGE_CONFIG_DIR` | unset (follows `CLAUDE_CONFIG_DIR`) | Main Claude credential store. Set but empty means `~/.claude` |
 | `CODEX_HOME` | `~/.codex` | Main Codex home |
@@ -95,7 +95,7 @@ Daemon environment variables the plugin reads:
 | `SOURCE_DATE_EPOCH` | unset (timestamp omitted) | Development and tests only: the SBOM's timestamp in seconds, for a reproducible file. Blank means unset. Any other value that isn't a decimal number, or is negative, is refused |
 | `ZEROSUB_REAL_PS` | unset | Development and tests only: any value that isn't blank turns on the integration test with the real `ps` |
 | `PI_COMMAND`, `PI_ACP_PI_COMMAND` | `pi` | Pi binary when `config.json` sets no command. `PI_COMMAND` comes first, then `PI_ACP_PI_COMMAND`, which is the old name. If both are set and differ, the old one is ignored with a single warning. Blank means unset for each |
-| `ZEROSUB_LAUNCHER_DIR` | `~/.claude-config` | Folder for Claude terminal scripts and homes (`launcherDir()`). When set, `paseoBin()` returns null and scripts are written only there, never to `$PASEO_HOME/paseo-subscriptions/bin` |
+| `ZEROSUB_LAUNCHER_DIR` | `~/.claude-config` | Folder for Claude terminal scripts and homes (`launcherDir()`). When set, `paseoBin()` returns null and scripts are written only there, never to `$PASEO_HOME/accounts/bin` |
 | `ZEROSUB_PI_DIR` | `~/.pi-config` | Folder for Pi terminal scripts and homes |
 | `PASEO_CLI` | `paseo` | Migration script only: the CLI that checks the installed plugins. Set but blank is refused |
 | `ANTHROPIC_API_KEY`, `ANTHROPIC_AUTH_TOKEN`, `CLAUDE_CODE_OAUTH_TOKEN`, `ANTHROPIC_PROFILE`, `ANTHROPIC_FEDERATION_RULE_ID` | unset | These override the Claude CLI login: its sessions use them. Added accounts blank them all. The Accounts screen warns when one is set |
@@ -106,6 +106,6 @@ Daemon environment variables the plugin reads:
 
 Provider sessions also inherit the daemon's environment: `HTTPS_PROXY`/`https_proxy`, `HTTP_PROXY`/`http_proxy`, `NO_PROXY`/`no_proxy`, `PATH`, `HOME`, and each provider's own sign-in variables such as `ANTHROPIC_API_KEY`, `OPENAI_API_KEY`, `XAI_API_KEY` and `CURSOR_API_KEY`. Added accounts blank the variables that would override their sign-in (listed per provider in `server/providers/families.ts`), so the daemon's login can't reach them, except a Codex workload identity (`OPENAI_FEDERATION_RULE_ID`), which applies to every Codex agent. No secret is read only from a variable of the plugin's own. You enter an added account's API key in the app, and the plugin stores it in the account home, readable only by the owner (`azure.json`, `bedrock.json`, Claude and Pi settings), never in `config.json` or the registry.
 
-To check the configuration, run `paseo plugin logs paseo-subscriptions`. The startup line shows the `data`, `launcher` and `pi` paths and these plugin settings: `autoSwitch`, `paidApiFallback`, `shareMcpSignIns`, `autoContinue`, `moveAgentsOnDefaultChange`, `balanceNewAgents`, `routingStrategy`, `autoRedeem`, `useCredits`, `forkOtherProvider`, `claudeForkDestination`, `codexSameConversation`, `failoverRetries`, `showComposerPill` and `keepComposerPill`. `modelFallback`, `forkOpenCodeModel` and `forkOpenCodeThinking` appear as `set` or `unset`. `continuePrompt` isn't printed, because it is free text, and neither are `usageAlert`, `usageAlerts` and `reminderAlerts`. Provider commands come from `agents.providers.<id>.command` (an array) in `$PASEO_HOME/config.json`. An invalid command is logged and ignored, and the plugin uses the provider's name from the PATH.
+To check the configuration, run `paseo plugin logs accounts`. The startup line shows the `data`, `launcher` and `pi` paths and these plugin settings: `autoSwitch`, `paidApiFallback`, `shareMcpSignIns`, `autoContinue`, `moveAgentsOnDefaultChange`, `balanceNewAgents`, `routingStrategy`, `autoRedeem`, `useCredits`, `forkOtherProvider`, `claudeForkDestination`, `codexSameConversation`, `failoverRetries`, `showComposerPill` and `keepComposerPill`. `modelFallback`, `forkOpenCodeModel` and `forkOpenCodeThinking` appear as `set` or `unset`. `continuePrompt` isn't printed, because it is free text, and neither are `usageAlert`, `usageAlerts` and `reminderAlerts`. Provider commands come from `agents.providers.<id>.command` (an array) in `$PASEO_HOME/config.json`. An invalid command is logged and ignored, and the plugin uses the provider's name from the PATH.
 
 Report problems at [github.com/maci0/paseo-subscriptions/issues](https://github.com/maci0/paseo-subscriptions/issues).
