@@ -93,7 +93,7 @@
   },
   "overrides": {
     "glob": "15.0.14",
-    "minimatch@^11.0.0": "11.0.25",
+    "minimatch@^11.0.0": "11.0.26",
     "@isaacs/nonrecursive-glob-match": "1.1.13",
     "semver@7.8.5": "7.8.6",
     "i18next": "26.3.4",
