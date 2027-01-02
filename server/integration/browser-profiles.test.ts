@@ -1,16 +1,27 @@
-import { mkdir, mkdtemp, rm, stat, writeFile } from "node:fs/promises";
+import { mkdir, mkdtemp, readFile, rm, stat, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { DEFAULT_PREFERENCES, preferences } from "../../shared/preferences";
 import { required } from "../../shared/required.test-support";
-import { openBrowserProfile, resetBrowserProfile, startLogin } from "../../shared/rpc";
+import {
+  importLocalAuth,
+  openAccountBrowser,
+  openBrowserProfile,
+  resetBrowserProfile,
+  startLogin,
+} from "../../shared/rpc";
 import { type FamilyAdapter, type Identity, ProgressEmitter } from "../providers/adapter";
+import { exportBundle, importBundle } from "../rpc-account-bundle";
+import { manifestName } from "../storage/account-bundle";
+import { launchBrowser } from "../runtime/browser-profile";
 import { Service } from "../service";
 import { browserProfileExists, browserProfilePath } from "../storage/browser-profiles";
-import { browserProfilesDir } from "../storage/paths";
+import { browserProfilesDir, homesDir } from "../storage/paths";
 import { StateStore, StoredStateSchema } from "../storage/state";
 import { absentPi } from "../testing/fakes.test-support";
+
+vi.mock("../runtime/browser-profile", { spy: true });
 
 let root: string;
 let store: StateStore;
@@ -333,5 +344,96 @@ describe("experimental isolated browser profiles (enabled login, isolation, RPCs
     expect(allLogs).not.toContain("LEAKME999");
     expect(allLogs).not.toContain("SECRETTOKEN777");
     expect(allLogs).not.toContain("alpha@example.com");
+  });
+});
+
+describe("v3 accounts", () => {
+  it("requires daemon management for browser and credential operations", () => {
+    for (const contract of [openAccountBrowser, importLocalAuth, exportBundle, importBundle])
+      expect(contract.permissions).toBe("daemon.manage");
+  });
+
+  it("launches OAuth in the account home before the login is saved", async () => {
+    const url = "https://auth.openai.com/authorize?state=synthetic";
+    const launch = vi.mocked(launchBrowser).mockResolvedValueOnce({ opened: true, url, diagnostic: "launched" });
+    const codex = makeAdapter("codex", { autoFinish: false, loginUrl: url });
+    service = new Service({ claude: makeAdapter("claude").adapter, codex: codex.adapter, pi: absentPi() }, store);
+    const login = await service.startLogin("codex", "browser");
+    const home = join(homesDir(), `codex-${login.id}`);
+    await vi.waitFor(() => expect(launch).toHaveBeenCalledWith(join(home, "browser-profile"), url, undefined));
+    codex.finish?.(true);
+    await vi.waitFor(async () =>
+      expect((await store.read()).accounts.some((account) => account.home === home)).toBe(true),
+    );
+  });
+
+  it("offers an existing Claude login, imports it once and exports an isolated copy", async () => {
+    const local = join(root, "local-claude");
+    vi.stubEnv("CLAUDE_CONFIG_DIR", local);
+    vi.stubEnv("CLAUDE_SECURESTORAGE_CONFIG_DIR", local);
+    vi.stubEnv("HEXU_SUBSCRIPTIONS_BROWSER", join(root, "missing-browser"));
+    await mkdir(local, { mode: 0o700 });
+    const credential = JSON.stringify({
+      claudeAiOauth: { accessToken: "fake-import-token", refreshToken: "fake-refresh" },
+    });
+    await writeFile(join(local, ".credentials.json"), credential, { mode: 0o600 });
+    await writeFile(
+      join(local, ".claude.json"),
+      JSON.stringify({
+        oauthAccount: { emailAddress: "local@example.com", organizationUuid: "org-test", planDisplayName: "pro" },
+      }),
+    );
+    const claude = makeAdapter("claude", { email: "local@example.com", identity: "org-test|local@example.com" });
+    service = new Service({ claude: claude.adapter, codex: makeAdapter("codex").adapter, pi: absentPi() }, store);
+
+    const state = await service.view(mockPaseo as never);
+    expect(state.importableAuth).toEqual([{ family: "claude", label: "local@example.com", plan: "pro" }]);
+    expect(JSON.stringify(state)).not.toContain("fake-import-token");
+    const id = await service.importLocalAuth();
+    expect(await service.importLocalAuth()).toBe(id);
+    expect((await service.view(mockPaseo as never)).importableAuth).toBeUndefined();
+    const home = join(homesDir(), id);
+    const profile = join(home, "browser-profile");
+    const auth = join(home, ".credentials.json");
+    expect(await readFile(auth, "utf8")).toBe(credential);
+    if (process.platform !== "win32") {
+      expect((await stat(home)).mode & 0o777).toBe(0o700);
+      expect((await stat(profile)).mode & 0o777).toBe(0o700);
+      expect((await stat(auth)).mode & 0o777).toBe(0o600);
+    }
+
+    await expect(service.openAccountBrowser(id, "https://claude.ai.evil.example/")).rejects.toThrow(
+      /supported provider/,
+    );
+    await expect(service.openAccountBrowser(id)).resolves.toEqual({
+      url: "https://claude.ai/",
+      opened: false,
+      diagnostic: "browser_unavailable",
+    });
+    await writeFile(join(profile, "Cookies"), "fake cookie");
+    const bundle = await service.exportBundle(id);
+    expect(bundle[manifestName].files.map((file) => file.path)).toContain(".credentials.json");
+    expect(bundle[manifestName].files.map((file) => file.path)).toContain("browser-profile/Cookies");
+    await expect(service.importBundle(bundle, false)).rejects.toThrow(/already uses this ID/);
+    await expect(service.importBundle(bundle, true)).resolves.toBe(id);
+    expect(await readFile(join(profile, "Cookies"), "utf8")).toBe("fake cookie");
+    // Destination state starts empty; the original account ID remains available for agent bindings.
+    const destinationRoot = join(root, "destination");
+    vi.stubEnv("PASEO_HOME", destinationRoot);
+    const destination = new Service(
+      { claude: claude.adapter, codex: makeAdapter("codex").adapter, pi: absentPi() },
+      new StateStore(join(destinationRoot, "state.json")),
+    );
+    try {
+      expect(await destination.importBundle(bundle, false)).toBe(id);
+      expect(await readFile(join(homesDir(), id, ".credentials.json"), "utf8")).toBe(credential);
+      expect(await readFile(join(homesDir(), id, "browser-profile", "Cookies"), "utf8")).toBe("fake cookie");
+    } finally {
+      await destination.stop();
+      vi.stubEnv("PASEO_HOME", root);
+    }
+    await service.remove(mockPaseo as never, id);
+    await expect(stat(profile)).rejects.toMatchObject({ code: "ENOENT" });
+    expect(await readFile(join(local, ".credentials.json"), "utf8")).toBe(credential);
   });
 });

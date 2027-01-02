@@ -38,3 +38,25 @@ If a migration with 2.10 or later stops abruptly, keep both plugins off, wait fo
 The migration refuses to run while the old plugin is active, when the new one is installed or when the destination has conflicting data. It never merges registries. If it stops before moving data and there is no `.migrating` link, check that `zerosub` is still the original directory and, if needed, turn it back on with `paseo plugin enable zerosub`. After a successful move, repeat a failed install without running the migration again. Never run both plugins against the same accounts.
 
 Versions before 2.22.0 wrote the pre-migration registry inside the plugin folder (`$PASEO_HOME/paseo-subscriptions/pre-migration-state.json`). 2.22.0 and later write `$PASEO_HOME/paseo-subscriptions-pre-migration-state.json` beside that folder, so uninstalling keeps it. To recover a registry from 2.21.0 or earlier, stop both plugins, copy the old file over `data/state.json`, change any `home` path that points to the old `zerosub` directory, and start again. The migration doesn't pick that file up by itself.
+
+## Moving subscription accounts between hosts
+
+Close the account's browser and pause work using the account before exporting. Call
+`subscriptions.accounts.bundle.export` with its account ID on the source daemon.
+Pass the returned bundle as `bundle` to `subscriptions.accounts.bundle.import`
+on the destination daemon. Both operations require daemon management access.
+The destination preserves the account ID so a migration can restore account bindings
+after importing the accounts. Replacing a matching managed account requires
+`overwrite: true` and an unused destination home.
+
+Bundles contain sensitive browser and CLI credentials. Use a trusted private transfer
+channel and import bundles only from a trusted source. Browser and provider credentials
+are copied in their existing format. Sessions protected by the original device or
+operating-system keychain may require signing in again. Install the same browser on the
+destination to reopen the profile. Browser caches, locks and extensions are omitted.
+Shared folders referenced through symlinks must travel separately.
+
+Use **Open Browser** to reopen the account's profile. Existing accounts create the
+profile when first used. Set `HEXU_SUBSCRIPTIONS_BROWSER` to an executable name or
+path on the daemon to override discovery. On a headless host the sign-in shows the
+link so you can complete a supported device-code or manual flow.

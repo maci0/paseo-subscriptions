@@ -1,6 +1,8 @@
 # Paseo Subscriptions
 
-Manage Claude, ChatGPT (Codex), Antigravity, Grok (Cursor's agent included) and Pi accounts in [Paseo](https://paseo.sh). Check quotas, pick an account for each agent and switch accounts at limits where the provider allows it.
+Manage Claude, ChatGPT (Codex), Antigravity, Grok and Pi accounts in [Paseo](https://paseo.sh). Check quotas, pick an account for each agent and switch accounts at limits where the provider allows it.
+
+Subscriptions 3.0.0 adds isolated browser sign-in, local Claude auth import and portable account bundles. See [Moving accounts](docs/migration.md#moving-subscription-accounts-between-hosts).
 
 <img src="images/dashboard.png" alt="Accounts with sample usage and reset times" width="920" height="751" decoding="async">
 
@@ -22,7 +24,7 @@ Some features need other tools on the daemon host:
 For the latest version, paste `https://github.com/maci0/paseo-subscriptions` into **Install from source**. To install this release from a terminal on the host, run:
 
 ```bash
-paseo plugin install git:maci0/paseo-subscriptions --ref v2.31.1
+paseo plugin install git:maci0/paseo-subscriptions --ref v3.0.0
 ```
 
 ## First account

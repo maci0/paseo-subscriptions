@@ -1,8 +1,10 @@
-Manage Claude, Codex, Antigravity, Grok (Cursor's agent included) and Pi accounts in the Paseo sidebar. Pick an account in the message box, see the usage each provider reports and switch accounts at limits where the provider allows it.
+Manage Claude, Codex, Antigravity, Grok and Pi accounts in the Paseo sidebar. Pick an account in the message box, see the usage each provider reports and switch accounts at limits where the provider allows it.
+
+Subscriptions 3.0.0 adds isolated browser sign-in, local Claude auth import and portable account bundles. See [Moving accounts](docs/migration.md#moving-subscription-accounts-between-hosts).
 
 ## Getting started
 
-The daemon must run Paseo 0.21.1 or newer, and desktop and mobile apps 0.20.2 or newer. Install the provider's CLI on the host, enable the provider in Paseo, then sign in or add accounts from the sidebar.
+The daemon must run Paseo 0.23.0 or newer, and desktop and mobile apps 0.20.2 or newer. Install the provider's CLI on the host, enable the provider in Paseo, then sign in or add accounts from the sidebar.
 
 Added Antigravity accounts need Linux. Moving their conversations uses `sqlite3` on the daemon host, and finding the CLI login's desktop sign-in uses `secret-tool` and `gdbus`. On Debian and Ubuntu, install `sqlite3 libsecret-tools libglib2.0-bin`. On macOS, the plugin runs the system's `/bin/ps` to see which processes use an account's folder. Install `aws` for Bedrock checks and `gcloud` for Vertex AI accounts and discovery.
 

@@ -40,7 +40,7 @@ import { runStagedLogin } from "./staged-login";
 /** The originator Codex's own CLI logs in with; the sign-in service knows it. */
 const CLIENT_NAME = "codex_cli_rs";
 // Paseo bundles the server as CommonJS and disallows importing the root package.json.
-const PLUGIN_VERSION = "2.31.1";
+const PLUGIN_VERSION = "3.0.0";
 
 /** Hosts whose sign-in links the app-server may hand back (parsed, so a look-alike host never matches). */
 const CODEX_LOGIN_HOSTS = ["openai.com", "chatgpt.com"] as const;

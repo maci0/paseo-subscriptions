@@ -187,3 +187,20 @@ The Paseo daemon authenticates clients and calls these handlers. The plugin adds
 | Lifecycle hooks (`agent.*`, settings) | Paseo daemon | The event's agent | Act only on the agent the daemon reports. No object comes from a client. |
 
 A handler refuses whatever it doesn't recognize. An unknown account, agent or login ID throws or reads as unavailable, and a finished sign-in refuses further codes and cancellation. The plugin has one operator and no roles, tenants or objects per user, so there is no access between users to deny. What the handlers refuse is the wrong object, family or kind of account (subscription, API, Azure, Bedrock), and accounts that are signed out, disabled, at a limit or pinned. The tests are beside each handler, and those for the wrong kind and for finished sign-ins in `server/integration/authz-deny.test.ts`. Adding, removing, moving or signing out an account, and changing a key, credential, endpoint or proxy, is written to the daemon log with masked hints and no secrets. There is no separate audit store.
+
+## Subscription browser and account bundles
+
+- `subscriptions.accounts.browser.open` takes an account ID and optional allowlisted
+  HTTPS URL. It returns the URL, whether an isolated browser launched, and a diagnostic.
+- `subscriptions.state` can include `importableAuth`, a list of host Claude login
+  summaries. `subscriptions.accounts.import_local` copies the detected login into
+  a managed home and returns its account ID.
+- `subscriptions.accounts.bundle.export` takes an account ID and returns a
+  `bundle-manifest.json` object and base64 file contents in manifest order.
+  `subscriptions.accounts.bundle.import` takes that bundle and optional
+  `overwrite`. The manifest schema is `hexu.subscriptions.bundle@3`. Each entry
+  specifies a relative path, byte length and SHA-256. Bundles support up to
+  4,096 files and 32 MiB of file data.
+
+Browser opening, credential import and bundle transfer require `daemon.manage`.
+See [Moving accounts](migration.md#moving-subscription-accounts-between-hosts).

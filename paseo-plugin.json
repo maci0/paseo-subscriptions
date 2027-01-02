@@ -1,5 +1,6 @@
 {
   "id": "paseo-subscriptions",
+  "version": "3.0.0",
   "icon": "images/icon.png",
   "media": ["images/dashboard.png", "images/dashboard-dark.png", "images/dashboard-compact.png"],
   "managerActions": {
@@ -63,6 +64,18 @@
       "hidden": true
     },
     "subscriptions.accounts.proxy": {
+      "hidden": true
+    },
+    "subscriptions.accounts.browser.open": {
+      "hidden": true
+    },
+    "subscriptions.accounts.bundle.export": {
+      "hidden": true
+    },
+    "subscriptions.accounts.bundle.import": {
+      "hidden": true
+    },
+    "subscriptions.accounts.import_local": {
       "hidden": true
     },
     "subscriptions.login.start": {

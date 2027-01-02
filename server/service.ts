@@ -1,5 +1,13 @@
+import { accountBrowserUrl, accountProfile, ensurePrivateDirectory, launchBrowser } from "./runtime/browser-profile";
+import {
+  type AccountBundleSchema,
+  exportAccountBundle,
+  extractAccountBundle,
+  manifestName,
+} from "./storage/account-bundle";
+import type { output } from "zod";
 import { createHash, randomUUID } from "node:crypto";
-import { lstat, mkdir, stat } from "node:fs/promises";
+import { lstat, mkdir, mkdtemp, readFile, rename, rm, stat, writeFile } from "node:fs/promises";
 import { homedir } from "node:os";
 import { basename, join, resolve } from "node:path";
 import { isDeepStrictEqual } from "node:util";
@@ -87,7 +95,12 @@ import {
   readClaudeSessionAndSubagents,
   writeBedrockAccount,
 } from "./providers/bedrock";
-import { claudeCliCredentialConflict } from "./providers/claude";
+import {
+  claudeCliCredentialConflict,
+  claudeCredentialFile,
+  hostClaudeLogin,
+  installClaudeKeychain,
+} from "./providers/claude";
 import { canUseCodexFast, codexFastChoice, standardSpeed, syncCodexSpeed } from "./providers/codex-fast";
 import {
   CODEX_WORKLOAD_IDENTITY_ENV,
@@ -161,6 +174,7 @@ import {
   browserProfilePath,
   ensureBrowserProfileDir,
   removeBrowserProfileDir,
+  sanitizeBrowserProfileId,
   runWithBrowserProfile,
 } from "./storage/browser-profiles";
 import {
@@ -585,6 +599,7 @@ export class Service {
   /** Bounded in-memory ring buffer of recent routing, failover, limit, reset and fallback events. */
   private readonly activity: ActivityEvent[] = [];
   private activitySeq = 0;
+  private readonly transferLocks = new KeyedMutex();
   private readonly loginLocks = new KeyedMutex();
   /** Homes of API accounts being set up, which cleanup must leave alone. */
   private readonly creatingHomes = new Set<string>();
@@ -6801,6 +6816,7 @@ export class Service {
     const view: StateView = {
       version: 1 as const,
       accounts,
+      ...(!familyFilter || familyFilter === "claude" ? await this.localAuthSummary(state) : {}),
       hideCliLogins: state.pausedCliLogins !== undefined,
       agents: routes,
       logins: [...this.logins.values()].map((login) => login.view),
@@ -8235,7 +8251,14 @@ export class Service {
     await this.apiUsage
       .forget(accountId, heirId)
       .catch((error: unknown) => log(`could not forget ${account.label}'s token counts`, error));
-    await this.deleteAccountBrowserProfile(account);
+    await this.transferLocks.run(accountId, async () => {
+      await this.deleteAccountBrowserProfile(account);
+      const home = this.browserHome(account);
+      if (!(await reachesCliHome(home)) && (await lstat(home).catch(() => null))?.isDirectory()) {
+        await rm(join(home, "browser-profile"), { recursive: true, force: true });
+        if (!account.home) await rm(home, { recursive: true, force: true });
+      }
+    });
     if (account.home && kept) {
       const what = signsOut
         ? "it's signed out once nothing runs on it, and its files and script stay"
@@ -9129,6 +9152,158 @@ export class Service {
       void this.checkEgress(account).catch((error: unknown) => log(`egress check for ${account.label} failed`, error));
   }
 
+  private async localAuthSummary(state: StoredState): Promise<Pick<StateView, "importableAuth">> {
+    const login = await hostClaudeLogin().catch(() => null);
+    if (!login || managedLoginDuplicate(state, "claude", login)) return {};
+    return { importableAuth: [{ family: "claude", label: login.email, plan: login.plan }] };
+  }
+
+  async importLocalAuth(): Promise<string> {
+    return this.transferLocks.run("host-claude", async () => {
+      const login = await hostClaudeLogin().catch(() => null);
+      if (!login) throw new Error("No host Claude subscription login is available.");
+      const state = await this.store.read();
+      const duplicate = managedLoginDuplicate(state, "claude", login);
+      if (duplicate) return duplicate.id;
+      const id = `claude-${this.mintedId()}`;
+      const home = join(homesDir(), id);
+      await ensurePrivateDirectory(homesDir());
+      await mkdir(home, { mode: 0o700 });
+      let restoreKeychain: (() => Promise<void>) | undefined;
+      try {
+        await accountProfile(home);
+        await writeFile(join(home, ".credentials.json"), login.credentials, { mode: 0o600, flag: "wx" });
+        await writeFile(join(home, ".claude.json"), JSON.stringify({ oauthAccount: login.profile }), {
+          mode: 0o600,
+          flag: "wx",
+        });
+        restoreKeychain = await installClaudeKeychain(home, login.credentials);
+        await this.store.update((draft) => {
+          if (managedLoginDuplicate(draft, "claude", login)) throw new Error("This Claude login is already managed.");
+          const account = newAccount({ id, family: "claude", kind: "managed", home });
+          draft.accounts.push(account);
+          applyIdentity(account, login, draft);
+          enforceSubscriptionLoginPair(draft, account, this.adapters.claude.portable);
+        });
+      } catch (error) {
+        await restoreKeychain?.();
+        await rm(home, { recursive: true, force: true });
+        throw error;
+      }
+      return id;
+    });
+  }
+
+  private browserHome(account: StoredAccount): string {
+    return account.home ?? join(homesDir(), `browser-${sanitizeBrowserProfileId(account.id)}`);
+  }
+
+  async openAccountBrowser(accountId: string, input?: string) {
+    return this.transferLocks.run(accountId, async () => {
+      const state = await this.store.read();
+      const account = findAccount(state, accountId);
+      if (!account) throw new Error("That account no longer exists.");
+      if (state.moves[accountId] || this.homePlacement.isMoving(accountId)) throw new Error("The account is moving.");
+      const url = accountBrowserUrl(account.family, input);
+      const proxy = await this.adapters[account.family].proxyState?.(account.home);
+      return launchBrowser(await accountProfile(this.browserHome(account)), url, proxy?.own ?? proxy?.inherited?.proxy);
+    });
+  }
+
+  async exportBundle(accountId: string) {
+    return this.transferLocks.run(accountId, async () => {
+      const state = await this.store.read();
+      const account = findAccount(state, accountId);
+      if (!account?.home || account.kind !== "managed" || account.auth !== "subscription")
+        throw new Error("Choose an isolated subscription account to export.");
+      if (state.moves[accountId] || this.homePlacement.isMoving(accountId)) throw new Error("The account is moving.");
+      const extras = new Map<string, Buffer>();
+      if (account.family === "claude" && process.platform === "darwin") {
+        const credentials = await claudeCredentialFile(account.home);
+        if (credentials) extras.set(".credentials.json", credentials);
+      }
+      return exportAccountBundle(account.home, account.family, { id: account.id, label: account.label }, extras);
+    });
+  }
+
+  async importBundle(bundle: output<typeof AccountBundleSchema>, overwrite: boolean): Promise<string> {
+    const {
+      family,
+      account: { id, label },
+    } = bundle[manifestName];
+    return this.transferLocks.run(id, async () => {
+      if (id === MAIN_ACCOUNT_ID[family] || !id.startsWith(`${family}-`))
+        throw new Error("Bundle account ID does not match its provider.");
+      await ensurePrivateDirectory(homesDir());
+      const home = join(homesDir(), id);
+      const scratch = await mkdtemp(join(homesDir(), ".import-"));
+      const staged = join(scratch, "account");
+      const previous = join(scratch, "previous");
+      let displaced = false;
+      let installed = false;
+      let restoreKeychain: (() => Promise<void>) | undefined;
+      try {
+        await mkdir(staged, { mode: 0o700 });
+        await extractAccountBundle(bundle, staged);
+        await accountProfile(staged);
+        await this.store.update(async (draft) => {
+          const existing = findAccount(draft, id);
+          const entry = await lstat(home).catch((error: NodeJS.ErrnoException) => {
+            if (error.code === "ENOENT") return null;
+            throw error;
+          });
+          if (
+            draft.moves[id] ||
+            this.homePlacement.isMoving(id) ||
+            [...this.logins.values()].some((login) => login.home === home && !login.finishedAt)
+          )
+            throw new Error("Wait for the account's current operation to finish.");
+          if (existing || entry) {
+            if (
+              !overwrite ||
+              !existing ||
+              existing.kind !== "managed" ||
+              existing.home !== home ||
+              existing.auth !== "subscription" ||
+              !entry?.isDirectory()
+            )
+              throw new Error("A local account or home already uses this ID.");
+            if (Object.values(draft.sessions).some((session) => session.accountId === id))
+              throw new Error("Release the account's active sessions before replacing its files.");
+            await rename(home, previous);
+            displaced = true;
+          }
+          await rename(staged, home);
+          installed = true;
+          if (family === "claude" && process.platform === "darwin") {
+            const credentials = await readFile(join(home, ".credentials.json")).catch(
+              (error: NodeJS.ErrnoException) => {
+                if (error.code === "ENOENT") return null;
+                throw error;
+              },
+            );
+            restoreKeychain = await installClaudeKeychain(home, credentials);
+          }
+          if (!existing) {
+            const account = newAccount({ id, family, kind: "managed", home });
+            account.label = label;
+            draft.accounts.push(account);
+          }
+          keepHome(draft, home);
+        });
+      } catch (error) {
+        await restoreKeychain?.();
+        if (installed) await rm(home, { recursive: true, force: true });
+        if (displaced) await rename(previous, home);
+        await rm(scratch, { recursive: true, force: true });
+        throw error;
+      }
+      await rm(scratch, { recursive: true, force: true });
+      this.identityCheckedAt.delete(id);
+      return id;
+    });
+  }
+
   /**
    * Adds a folder Claude Code is signed in with already (with a subscription) as an account: one the
    * user set up, or one Paseo Subscriptions kept when its account was removed. The folder stays put,
@@ -9557,14 +9732,38 @@ export class Service {
       // Shared before the CLI starts, as the proxy is; an abandoned sign-in's home goes with its link.
       if (home && share) await this.adapters[family].shareSessions?.(home, true);
       if (session.finishedAt) return session.view;
+      const profileHome = existing ? this.browserHome(existing) : home;
+      const profile = profileHome ? await accountProfile(profileHome) : null;
+      if (session.finishedAt) return session.view;
       const handle = await this.adapters[family].login(home, method, existing?.identity);
       if (session.finishedAt) {
         handle.cancel();
         return session.view;
       }
       session.handle = handle;
+      let launched = false;
       const sync = () => {
-        if (!session.finishedAt) session.view = { ...session.view, ...handle.progress };
+        if (session.finishedAt) return;
+        session.view = { ...session.view, ...handle.progress };
+        const link =
+          method === "code"
+            ? (handle.progress.codeUrl ?? handle.progress.url)
+            : (handle.progress.url ?? (family === "claude" ? null : handle.progress.codeUrl));
+        if (launched || !link || !link.startsWith("https://")) return;
+        launched = true;
+        if (!profile) return;
+        void this.transferLocks
+          .run(profileAccountId, async () => {
+            if (session.finishedAt) return;
+            const network =
+              proxy ??
+              (await this.adapters[family].proxyState?.(home).then((value) => value.own ?? value.inherited?.proxy));
+            const result = await launchBrowser(profile, link, network);
+            session.view = { ...session.view, browserDiagnostic: result.diagnostic };
+          })
+          .catch(() => {
+            session.view = { ...session.view, browserDiagnostic: "launch_failed" };
+          });
       };
       handle.onProgress(sync);
       sync();

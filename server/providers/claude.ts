@@ -1237,6 +1237,50 @@ export async function claudeCliCredentialConflict(home: string): Promise<"shared
   return token && cli && token === parseCredentials(cli)?.refreshToken ? "shared" : indirect;
 }
 
+/** Supplies existing credentials to an explicit, owner-authorized copy or export. */
+export async function claudeCredentialFile(home: string | null): Promise<Buffer | null> {
+  if (process.platform === "darwin") {
+    const result = await findKeychainEntry(home);
+    if (result.code === 0 && parseCredentials(result.stdout)?.accessToken) {
+      const raw = result.stdout.trim();
+      return /^[0-9a-f]+$/i.test(raw) ? Buffer.from(raw, "hex") : Buffer.from(raw);
+    }
+  }
+  const raw = await readFile(join(storageDir(home).path, ".credentials.json")).catch(() => null);
+  return raw && parseCredentials(raw.toString())?.accessToken ? raw : null;
+}
+
+/** Imports a portable login into the native store when Claude uses the system Keychain. */
+export async function installClaudeKeychain(
+  home: string,
+  file: Buffer | null,
+): Promise<(() => Promise<void>) | undefined> {
+  if (process.platform !== "darwin") return undefined;
+  const before = await readKeychainEntry(home);
+  const raw = file?.toString() ?? null;
+  const next = raw && parseCredentials(raw)?.accessToken ? raw : null;
+  if (next === before) return undefined;
+  const restore = () => (before === null ? deleteKeychainEntry(home) : writeKeychainEntry(home, before));
+  if (next === null) await deleteKeychainEntry(home);
+  else await writeKeychainEntry(home, next);
+  return restore;
+}
+
+export async function hostClaudeLogin() {
+  const credentials = await claudeCredentialFile(null);
+  if (!credentials) return null;
+  const config = parseJsonObject(await readFile(mainClaudeGlobalConfig(), "utf8").catch(() => ""));
+  const profile = config?.oauthAccount;
+  if (!isRecord(profile)) return null;
+  const email = str(profile.emailAddress);
+  if (!email || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) || email.length > 254) return null;
+  const organization = str(profile.organizationUuid);
+  const identity = `${fold(organization ?? "personal")}|${fold(email)}`;
+  const plan =
+    planLabel(profile.planDisplayName) ?? planFromTier(parseCredentials(credentials.toString())?.rateLimitTier);
+  return { credentials, profile, email, identity, plan, organization: null, signedIn: true };
+}
+
 /** Reads the account's OAuth token only to ask Anthropic for its usage. Never logged or stored. */
 async function readCredentials(home: string | null): Promise<Credentials | null> {
   if (process.platform === "darwin") {

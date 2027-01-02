@@ -419,6 +419,11 @@ export function SignInSteps({
             ? "Sign in on any device, including your phone."
             : "Use a browser on the computer running Paseo. No code needed."}
         </Text>
+        {login.browserDiagnostic ? (
+          <Text style={text.muted}>
+            {login.browserDiagnostic === "launched" ? "Opened in the account profile." : "Use the sign-in link below."}
+          </Text>
+        ) : null}
         {privateWindow && link ? (
           <>
             <Text selectable numberOfLines={2} style={text.small}>

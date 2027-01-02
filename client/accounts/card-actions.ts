@@ -14,6 +14,7 @@ export type CardActionKey =
   | "bedrock"
   | "proxy"
   | "sessions"
+  | "launchBrowser"
   | "openBrowser"
   | "resetBrowser"
   | "login"
@@ -64,6 +65,7 @@ export function cardActions(
   if (account.proxyEditable) keys.push("proxy");
   // Absent or null where the folder can't be shared.
   if (typeof account.sessionsShared === "boolean") keys.push("sessions");
+  keys.push("launchBrowser");
   if (isolatedBrowserProfiles && account.browserProfile?.enabled) keys.push("openBrowser", "resetBrowser");
   if (!signedOut && account.family !== "pi" && account.auth === "subscription") keys.push("login");
   keys.push("rename");

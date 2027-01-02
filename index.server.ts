@@ -1,3 +1,4 @@
+import { exportBundle, importBundle } from "./server/rpc-account-bundle";
 import { lstatSync, realpathSync } from "node:fs";
 import { join } from "node:path";
 import type { PluginHandlerContext, PluginServerContext, PluginSettingsState } from "@getpaseo/plugin/server";
@@ -30,9 +31,11 @@ import {
   getState,
   heldConversations,
   importAccount,
+  importLocalAuth,
   importPiAccount,
   listBackups,
   migrateClaudeLaunchers,
+  openAccountBrowser,
   openBrowserProfile,
   previewRoute,
   redeemReset,
@@ -290,6 +293,20 @@ export default function contribute(server: DaemonPluginContext) {
     ok: true as const,
     shared: await service.setSessionsShared(accountId, shared),
   }));
+  server.handle(openAccountBrowser, async ({ accountId, url }) => {
+    return service.openAccountBrowser(accountId, url);
+  });
+  server.handle(importLocalAuth, async () => {
+    return { accountId: await service.importLocalAuth() };
+  });
+  server.handle(exportBundle, async ({ accountId }) => {
+    return service.exportBundle(accountId).catch(() => {
+      throw new Error("Could not export the account. Close its browser and retry with an isolated subscription.");
+    });
+  });
+  server.handle(importBundle, async ({ bundle, overwrite }) => {
+    return { accountId: await service.importBundle(bundle, overwrite === true) };
+  });
   server.handle(openBrowserProfile, ({ accountId, create }) => service.openBrowserProfile(accountId, create === true));
   server.handle(resetBrowserProfile, ({ accountId }) => service.resetBrowserProfile(accountId));
   server.handle(migrateClaudeLaunchers, async () => {

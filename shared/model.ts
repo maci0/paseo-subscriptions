@@ -665,6 +665,7 @@ export const LoginViewSchema = z.object({
   /** Device code the user types on the sign-in page (ChatGPT device flow). */
   userCode: z.string().nullable(),
   message: z.string().nullable(),
+  browserDiagnostic: z.string().optional(),
   startedAt: z.string(),
   /** Provider family alias on isolated in-app browser sign-ins. */
   provider: FamilySchema.optional(),
@@ -688,6 +689,9 @@ export const HANDOFF_ACCOUNT_METADATA_KEY = "subscriptions.handoff-account";
 export const AGENT_METADATA_KEY = "subscriptions.agent";
 
 export const StateViewSchema = z.object({
+  importableAuth: z
+    .array(z.object({ family: z.literal("claude"), label: z.string(), plan: z.string().nullable() }))
+    .optional(),
   /** Paseo Subscriptions 1.30.0 and earlier omit the version but use the same v1 shape. */
   version: z.literal(1).default(1),
   accounts: z.array(AccountViewSchema),

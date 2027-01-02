@@ -23,6 +23,14 @@ Installs of ZeroSub, 1.x and 2.7 or earlier migrate once as [docs/migration.md](
 
 - Minimum Paseo is 0.23.0.
 
+## [3.0.0]
+
+- Open OAuth sign-ins and subscription websites in persistent, isolated browser profiles.
+- Export and import account bundles with browser data and CLI credentials.
+- Offer to import an existing host Claude login.
+
+Minimum Paseo is 0.23.0. Existing 2.x registries upgrade in place.
+
 ## [2.31.1] - 2026-12-30
 
 ### Changed

@@ -745,7 +745,7 @@ export class StateStore {
       else this.cached = await this.load();
       const current = this.cached;
       const draft = structuredClone(current);
-      change(draft);
+      await change(draft);
       if (isDeepStrictEqual(draft, current)) return current;
       const next = StoredStateSchema.parse(draft);
       const text = await this.write(next);

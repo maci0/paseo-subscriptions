@@ -497,3 +497,31 @@ export const setAgentAccount = defineRpc({
   }),
   output: ReopenSummarySchema,
 });
+
+export const openAccountBrowser = {
+  ...defineRpc({
+    name: "subscriptions.accounts.browser.open",
+    input: z.strictObject({ accountId: IdSchema, url: z.string().max(2048).optional() }),
+    output: z.object({
+      url: z.string(),
+      opened: z.boolean(),
+      diagnostic: z.enum([
+        "browser_unavailable",
+        "display_unavailable",
+        "proxy_unsupported",
+        "launch_failed",
+        "launched",
+      ]),
+    }),
+  }),
+  permissions: "daemon.manage" as const,
+};
+
+export const importLocalAuth = {
+  ...defineRpc({
+    name: "subscriptions.accounts.import_local",
+    input: z.strictObject({}),
+    output: AccountIdSchema,
+  }),
+  permissions: "daemon.manage" as const,
+};

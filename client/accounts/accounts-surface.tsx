@@ -56,6 +56,8 @@ import {
   familyAction,
   getActivity,
   heldConversations,
+  importLocalAuth,
+  openAccountBrowser,
   openBrowserProfile,
   removeAccount,
   renameAccount,
@@ -144,6 +146,10 @@ export function AccountsSurface(props: PluginSurfaceProps & { store: ZeroSubStor
   const compact = layout.compact || size !== "wide";
   const narrow = size === "narrow";
   const [adding, setAdding] = useState<{ family: Family; accountId?: string; scope?: string } | null>(null);
+  const [dismissedAuth, setDismissedAuth] = useState<string>();
+  const { saving: importingAuth, error: importError, save: importAuth } = useSave(store);
+  const existingAuth = state?.importableAuth?.[0];
+  const authKey = existingAuth && `${host.id}:${existingAuth.label}`;
   const [refreshing, setRefreshing] = useState(false);
   const refreshUsage = useCallback(async () => {
     setRefreshing(true);
@@ -339,6 +345,25 @@ export function AccountsSurface(props: PluginSurfaceProps & { store: ZeroSubStor
           </View>
           {compact ? summary : null}
         </View>
+        {existingAuth && authKey !== dismissedAuth ? (
+          <View style={{ gap: 8, padding: 12, borderRadius: 8, backgroundColor: theme.colors.surface0 }}>
+            <Text style={text.muted}>
+              Found existing Claude login ({existingAuth.label}). Import into Subscriptions.
+            </Text>
+            <View style={{ flexDirection: "row", gap: 8 }}>
+              <Button
+                theme={theme}
+                size="small"
+                label="Import Auth"
+                busy={importingAuth}
+                disabled={offline}
+                onPress={() => void importAuth(() => store.rpc(importLocalAuth, {}))}
+              />
+              <Button theme={theme} size="small" label="Dismiss" onPress={() => setDismissedAuth(authKey)} />
+            </View>
+            {importError ? <Text style={text.muted}>{importError}</Text> : null}
+          </View>
+        ) : null}
         {activityOpen ? <ActivityPanel theme={theme} store={store} /> : null}
         {displayOpen ? (
           <DisplayControls display={display} change={setDisplay} store={store} state={state} accounts={accounts} />
@@ -1384,6 +1409,21 @@ function AccountCard({
             : "Share its sessions with the CLI. Asks first.",
           () => setDialog("sessions"),
           { busy: busy.sessions },
+        );
+      case "launchBrowser":
+        return act(
+          "ExternalLink",
+          "Open Browser",
+          "Open this account's isolated browser on the host",
+          () =>
+            void run("browser", () =>
+              store.rpc(openAccountBrowser, { accountId: account.id }).then((result) => {
+                if (result.opened) return;
+                toast.show("Opening in your default browser.", { variant: "warning" });
+                return openExternalUrl(result.url);
+              }),
+            ),
+          { busy: busy.browser },
         );
       case "openBrowser":
         return act(

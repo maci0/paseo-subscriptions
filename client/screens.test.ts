@@ -6,7 +6,9 @@ import { discoverVertex } from "../shared/planning";
 import { DEFAULT_CONTINUE_PROMPT, type Preferences, preferences, tileOrder } from "../shared/preferences";
 import { required } from "../shared/required.test-support";
 import {
+  importLocalAuth,
   migrateClaudeLaunchers,
+  openAccountBrowser,
   openBrowserProfile,
   resetBrowserProfile,
   setAccountPriority,
@@ -465,6 +467,29 @@ describe("the accounts screen", () => {
     const tree = card("work")();
     expect(find(tree, named("Badge")).props).toMatchObject({ label: "Disabled", tone: "inverse" });
     expect(find(tree, named("Button", "Enable")).props).toMatchObject({ label: "Enable" });
+  });
+
+  it("offers host Claude auth import and lets the user dismiss it", async () => {
+    const { surface, store } = setUp({
+      importableAuth: [{ family: "claude", label: "local@example.com", plan: "pro" }],
+    });
+    expect(textOf(surface())).toContain("Found existing Claude login (local@example.com)");
+    store.rpc.mockResolvedValueOnce({ accountId: "claude-imported" });
+    (find(surface(), named("Button", "Import Auth")).props.onPress as () => void)();
+    await nextTurn();
+    expect(store.rpc).toHaveBeenCalledWith(importLocalAuth, {});
+    expect(store.refresh).toHaveBeenCalledOnce();
+    (find(surface(), named("Button", "Dismiss")).props.onPress as () => void)();
+    expect(textOf(surface())).not.toContain("Found existing Claude login");
+  });
+
+  it("opens a subscription browser without opting into the legacy experiment", async () => {
+    const { card, store } = setUp();
+    const render = card("work");
+    store.rpc.mockResolvedValueOnce({ opened: true, url: "https://claude.ai/", diagnostic: "launched" });
+    (required(cardButton(render, "Open Browser")).props.onPress as () => void)();
+    await nextTurn();
+    expect(store.rpc).toHaveBeenCalledWith(openAccountBrowser, { accountId: "work" });
   });
 
   it("shows isolated browser profile badge and open/reset actions when experimental flag is enabled", async () => {
